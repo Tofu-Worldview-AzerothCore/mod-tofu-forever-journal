@@ -280,7 +280,7 @@ namespace
         for (auto const& [id, item] : *sObjectMgr->GetItemTemplateStore())
         {
             Material m = MaterialOf(item);
-            // The lookup counts a recipe nobody can learn as a source; allWays has the others.
+            // allWays has the crafts.
             if (m.page != NO_PAGE && (given.count(id) || (Sources::SourceBits(Sources::KIND_ITEM, id) & ~SRC_CRAFTED)))
             {
                 sPages.emplace(id, Where{ m.page, ANY_LEVEL });     // the band once it is known

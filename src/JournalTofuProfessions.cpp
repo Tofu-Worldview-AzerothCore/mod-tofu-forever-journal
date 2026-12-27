@@ -817,6 +817,11 @@ namespace Journal::Recipes
         return itr == sBySpell.end() ? nullptr : &sRecipes.at(itr->second.first)[itr->second.second];
     }
 
+    bool ListedMissing(uint32 spell)
+    {
+        return std::any_of(std::begin(MISSING), std::end(MISSING), [spell](MissingRecipe const& m) { return m.spell == spell; });
+    }
+
     bool IsPoison(ItemTemplate const& item)
     {
         if (item.Class != ITEM_CLASS_CONSUMABLE || item.AllowableClass != CLASS_MASK_ROGUE)

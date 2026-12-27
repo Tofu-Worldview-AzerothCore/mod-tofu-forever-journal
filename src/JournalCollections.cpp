@@ -97,6 +97,7 @@
 #include "JournalTofuGoalsQuests.h"
 #include "JournalTofuGoals.h"
 #include "JournalTofuHomes.h"
+#include "JournalTofuProfessions.h"
 #include "JournalTofuSpawnEras.h"
 #include "AchievementMgr.h"
 #include "Config.h"
@@ -289,9 +290,6 @@ namespace Journal::Collections
             { 54847, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Self-Made challenge at level 80" },
         } };
 
-        // Tofu: crafts that are no source, because nobody can learn the recipe (MISSING in JournalTofuProfessions.cpp): what they make is unobtainable.
-        constexpr std::array<uint32, 1> UNTAUGHT_CRAFTS = { 32810 }; // Primal Stone Statue
-
         // Tofu: the containers with a heading of their own: Landro's two boxes, then Meezlo Coinwhistle's.
         constexpr uint32 LANDRO_GIFT_BOX = 54218;
         constexpr uint32 LANDRO_PET_BOX = 50301;
@@ -458,6 +456,7 @@ namespace Journal::Collections
         std::unordered_map<uint32, std::vector<uint32>> sGivenWith;       // item -> quests that hand it out at their start
         struct Maker { uint32 item = 0; float chance = 100.0f; };             // an item whose use makes another
         std::unordered_map<uint32, std::vector<Maker>> sMadeBy;           // by the item made
+        std::unordered_set<uint32> sUntaughtMade;                         // Tofu: items made by a craft nobody can learn
         std::unordered_map<uint32, std::unordered_map<uint32, float>> sSpellLoot; // spell -> the items it makes one of, such as a random Darkmoon card, and their chances
         std::unordered_set<uint32> sBoxes;                                // containers and makers of what the catalogs list, themselves in the lookup
         std::unordered_map<uint32, std::unordered_set<uint32>> sRefsOf;   // item -> the reference loot tables it stands in
@@ -2520,7 +2519,7 @@ namespace Journal::Collections
             for (uint32 i = 0; i < sSkillLineAbilityStore.GetNumRows(); ++i)
             {
                 SkillLineAbilityEntry const* sla = sSkillLineAbilityStore.LookupEntry(i);
-                if (!sla || std::find(UNTAUGHT_CRAFTS.begin(), UNTAUGHT_CRAFTS.end(), sla->Spell) != UNTAUGHT_CRAFTS.end())
+                if (!sla)
                     continue;
                 SkillLineEntry const* skill = sSkillLineStore.LookupEntry(sla->SkillLine);
                 if (!skill || (skill->categoryId != SKILL_CATEGORY_PROFESSION && skill->categoryId != SKILL_CATEGORY_SECONDARY))
@@ -2534,10 +2533,17 @@ namespace Journal::Collections
                 for (SpellEffectInfo const& eff : spell->Effects)
                     if ((eff.Effect == SPELL_EFFECT_CREATE_ITEM || eff.Effect == SPELL_EFFECT_CREATE_ITEM_2) && eff.ItemType)
                         outputs[eff.ItemType] = 100.0f;
+                bool const untaught = Recipes::ListedMissing(sla->Spell);
                 for (auto const& [output, chance] : outputs)
                 {
                     if (!sData.byItem.count(output))
                         continue;
+                    // Tofu: a craft nobody can learn is no source.
+                    if (untaught)
+                    {
+                        sUntaughtMade.insert(output);
+                        continue;
+                    }
                     Source src;
                     src.chance = chance;
                     src.kind = 'C';
@@ -3138,6 +3144,7 @@ namespace Journal::Collections
         sQuestMail.clear();
         sAchievementMail.clear();
         sMadeBy.clear();
+        sUntaughtMade.clear();
         sSpellLoot.clear();
         sBoxes.clear();
         sRefsOf.clear();
@@ -3244,9 +3251,11 @@ namespace Journal::Collections
         for (uint8 kind = 0; kind < KIND_COUNT; ++kind)
         {
             auto& list = sData.entries[kind];
-            // Tofu (C8, C15): a piece of the wardrobe, a curiosity, or a treasure nothing gives is left out even with ShowUnobtainable.
-            if ((!GetConfig().showUnobtainable && IsCatalogKind(kind)) || kind == KIND_APPEARANCE || kind == KIND_CURIOSITY || kind == KIND_FISH)
+            // Tofu (C8, C15): a piece of the wardrobe, a curiosity, or a treasure nothing gives is left out even with ShowUnobtainable, unless a craft nobody can learn makes it (Chris, 2026-12-27).
+            if (!GetConfig().showUnobtainable && IsCatalogKind(kind))
                 list.erase(std::remove_if(list.begin(), list.end(), [](Entry const& e) { return e.list.empty(); }), list.end());
+            else if (kind == KIND_APPEARANCE || kind == KIND_CURIOSITY || kind == KIND_FISH)
+                list.erase(std::remove_if(list.begin(), list.end(), [](Entry const& e) { return e.list.empty() && !sUntaughtMade.count(e.id); }), list.end());
             // Tofu: nor a mount or pet nothing teaches, nor a retired copy: whoever has one still sees it (the addon lists what the client has).
             if (kind == KIND_MOUNT || kind == KIND_PET)
                 list.erase(std::remove_if(list.begin(), list.end(), [](Entry const& e)
@@ -3280,6 +3289,7 @@ namespace Journal::Collections
         sQuestMail.clear();
         sAchievementMail.clear();
         sMadeBy.clear();
+        sUntaughtMade.clear();
         sSpellLoot.clear();
         sRefsOf.clear();
         sData.hash = Fnv(Fnv(h, uint32(GetConfig().showUnobtainable)), CATALOG_FORMAT);
