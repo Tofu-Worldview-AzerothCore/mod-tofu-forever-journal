@@ -11,7 +11,7 @@ Fork of [wow-mod-forever-journal](https://github.com/EvilTactician/wow-mod-forev
 
 ## Install
 
-Clone into `modules/` of your AzerothCore source, re-run CMake, and rebuild. Copy `conf/mod_forever_journal.conf.dist` to `mod_forever_journal.conf`.
+Clone into your AzerothCore source: `git clone https://github.com/Tofu-Worldview-AzerothCore/mod-tofu-forever-journal modules/mod-forever-journal`, re-run CMake, and rebuild. Copy `conf/mod_forever_journal.conf.dist` to `mod_forever_journal.conf`.
 
 Requires the client addon `addon/Journal` in each player's `Interface/AddOns`.
 
