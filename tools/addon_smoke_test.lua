@@ -3065,7 +3065,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	assert(caret and caret.__kind == "Button", "the caret beside the bar")
 	caret.__scripts.OnClick(caret)
 	tick(1)
-	local tabard = block(function (b) return b.text == "Consortium Tabard" end)
+	local tabard = block(function (b) return (b.text or ""):find("Consortium Tabard", 1, true) end)
 	assert(tabard and tabard.block.done and tabard.block.item == 31776 and textShown("Contest Winner's Tabard"), "the expanded list or what the account has of it")
 	assert(textShown("^WHERE$") and buttonShown("Map") == nil, "where, without a map flag for a vendor")
 	-- earned: a full bar, no WHERE, and no guess at which ones counted
@@ -3083,7 +3083,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	caret = block(function (b) return b.toggle end)
 	caret.__scripts.OnClick(caret)
 	tick(1)
-	assert(textShown("^Lost Boots$") and textShown("^Grateful$"), "the zone's quests")
+	assert(textShown("Lost Boots|r$") and textShown("Grateful|r$"), "the zone's quests")
 	-- Feats of Strength in subsections
 	Journal.OpenAchievement(701)
 	tick(1)
