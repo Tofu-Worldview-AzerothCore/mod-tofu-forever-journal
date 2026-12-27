@@ -14,7 +14,6 @@ local setShown = J.SetShown
 
 local ROW, GAP = 24, 2
 local TALL = 38 -- a row with the names of who did it since the reset under the quest's
-local MAP_WIDTH, MAP_HEIGHT = 1002, 668
 local ICONS = "Interface\\Icons\\"
 local TALK = "Interface\\GossipFrame\\GossipGossipIcon"
 local SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
@@ -266,7 +265,7 @@ end
 -- the pane of the quest picked
 
 local function createPane(host, list)
-	local pane = { data = {}, sel = 1 }
+	local pane = { data = {} }
 	local scroll = J.CreateScrollArea(host)
 	scroll:SetPoint("TOPLEFT", host, "TOPLEFT", 10, -10)
 	scroll:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -28, 8)
@@ -294,7 +293,7 @@ local function createPane(host, list)
 	badge.icon:SetSize(24, 24)
 	badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
 	local lines = J.CreatePool(function () return text(c, "GameFontHighlight") end)
-	local map, pins
+	local questMap
 	local noMap = text(c, "GameFontDisableSmall")
 
 	local rows = J.CreatePool(function ()
@@ -312,12 +311,16 @@ local function createPane(host, list)
 		quietHighlight(b)
 		b:SetScript("OnClick", function (self) if self.click then self.click() end end)
 		b:SetScript("OnEnter", function (self)
+			if self.what and questMap then questMap:Light(self.what) end
 			if not self.item then return end
 			J.ShowItemTooltip(self, self.item)
 			if self.choice then GameTooltip:AddLine("One of these rewards, your choice.", 0.8, 0.8, 0.8) end
 			GameTooltip:Show()
 		end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		b:SetScript("OnLeave", function (self)
+			if self.what and questMap then questMap:Light(nil) end
+			GameTooltip:Hide()
+		end)
 		return b
 	end)
 
@@ -368,6 +371,7 @@ local function createPane(host, list)
 			else say("That place can't be flagged.") end
 		end
 		if s.old then J.ShowOnMap("Q", q.id) return end
+		if s.what then J.FlagQuestStep(q.id, s, answer) return end
 		if s.giver then
 			J.Request("QSTM", { tostring(q.id), tostring(s.giver) }, function (result)
 				answer(result and tostring(result.meta[1]), result and Unescape(tostring(result.meta[2] or "-")))
@@ -379,37 +383,41 @@ local function createPane(host, list)
 			end)
 		end
 	end)
-	J.SetTooltip(way, "Puts the red flag on your world map and minimap at the source picked. The game can't take a flag off again: the next one replaces it.")
+	J.SetTooltip(way, "Puts the red flag on your world map and minimap at what is picked: where the quest starts, the nearest area of an objective, or who takes it back. The game shows one flag at a time: the next one replaces it.")
 
 	explore:SetScript("OnClick", function ()
 		local s = pane.picked
 		if s and s.zone then J.OpenExploreSpot(s.zone, { area = s.area, x = s.x, y = s.y, name = s.name or s.title }) end
 	end)
-	J.SetTooltip(explore, "Opens the zone on the Exploration page with this source marked. Back returns here.")
+	J.SetTooltip(explore, "Opens the zone on the Exploration page with what is picked marked. Back returns here.")
 
-	local function pinOf()
-		local b = CreateFrame("Button", nil, map.top)
-		b.icon = b:CreateTexture(nil, "OVERLAY")
-		b.icon:SetAllPoints(b)
-		b:SetScript("OnEnter", function (self)
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText(self.source.name or self.source.title, 1, 0.82, 0)
-			if self.source.detail then GameTooltip:AddLine(self.source.detail, 1, 1, 1, true) end
-			GameTooltip:Show()
-		end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function (self) pane.sel = self.index pane:Draw() end)
-		return b
-	end
-
-	-- The zone of the source picked, with every source that stands in it.
-	local function drawMap(list_, width, y)
-		local zone = pane.picked and pane.picked.zone
-		local look = zone and J.WORLD_ZONES and J.WORLD_ZONES[zone]
-		if not look then
-			if map then map:Hide() end
-			noMap:Hide()
-			if #list_ > 0 and pane.data.src then
+	-- The zone picked, with where the quest starts, where it is done, and who takes it back.
+	local function drawMap(starts, steps, areas, width, y)
+		noMap:Hide()
+		if not J.CreateMapCanvas or not J.WORLD_ZONES then return y end
+		if not questMap then
+			questMap = J.CreateQuestMap(c)
+			pane.questMap = questMap
+		end
+		if pane.auto then pane.zone = nil end
+		local spec = { starts = starts, steps = steps, areas = areas, picked = pane.picked, onPick = function (row) pane:PickRow(row) end, onZone = function (zone) pane.zone, pane.auto = zone, nil pane:Draw() end }
+		local zones = questMap.ZonesOf(spec)
+		local has = false
+		for _, z in ipairs(zones) do if z == pane.zone then has = true end end
+		if not has then
+			-- the zone of the next step, else where most of the work is, else the zone of what is picked, else the first
+			local count, best = {}, nil
+			for _, a in ipairs(areas) do
+				count[a.zone] = (count[a.zone] or 0) + 1
+				if J.WORLD_ZONES[a.zone] and (not best or count[a.zone] > count[best]) then best = a.zone end
+			end
+			local step = pane.picked and pane.picked.group and pane.picked.zone
+			pane.zone = (step and J.WORLD_ZONES[step] and step) or best or (pane.picked and J.WORLD_ZONES[pane.picked.zone or 0] and pane.picked.zone) or zones[1]
+		end
+		spec.zone = pane.zone
+		if not spec.zone then
+			questMap:Hide()
+			if (#starts > 0 or #steps > 0) and pane.data.src then
 				noMap:SetText("No map of a zone to show: this one isn't at a place in the open world.")
 				noMap:ClearAllPoints()
 				noMap:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
@@ -419,34 +427,15 @@ local function createPane(host, list)
 			end
 			return y
 		end
-		noMap:Hide()
-		if not map then
-			map = J.CreateMapCanvas(c)
-			pins = J.CreatePool(pinOf)
-			pane.map, pane.pins = map, pins
-		end
-		local h = math.floor(width * MAP_HEIGHT / MAP_WIDTH)
-		map:ClearAllPoints()
-		map:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
-		map:Show()
-		if map.zone ~= zone or map.width ~= width then
-			map.zone, map.width, map.height = zone, width, h
-			map:Begin({ folder = look.map, tile = look.tile, x = 0, y = 0, w = MAP_WIDTH, overlays = look.overlays })
-		end
-		pins:Reset()
-		for i, s in ipairs(list_) do
-			if s.zone == zone and s.x and s.y then
-				local b, picked = pins:Get(), i == pane.sel
-				b.source, b.index = s, i
-				b:SetSize(picked and 24 or 15, picked and 24 or 15)
-				b.icon:SetTexture(s.drop and s.icon or "Interface\\GossipFrame\\AvailableQuestIcon")
-				b.icon:SetDesaturated(not picked)
-				b:SetFrameLevel(map.top:GetFrameLevel() + (picked and 3 or 2))
-				b:ClearAllPoints()
-				b:SetPoint("CENTER", map, "TOPLEFT", s.x * MAP_WIDTH * map.scale, -s.y * MAP_HEIGHT * map.scale)
-			end
-		end
-		return y + h + 8
+		return questMap:Draw(spec, width, y)
+	end
+
+	-- A row of the pane, or its pin or area on the map: what the buttons are for, and its zone on the map.
+	function pane:PickRow(row)
+		self.sel, self.auto = row.key, nil
+		if row.zone and J.WORLD_ZONES and J.WORLD_ZONES[row.zone] then self.zone = row.zone end
+		message:SetText("")
+		self:Draw()
 	end
 
 	function pane:Draw()
@@ -468,20 +457,21 @@ local function createPane(host, list)
 		end
 		local function head(str) y = heads:Put(str, y, width) end
 		local function line(str) local fs = lines:Get() fs:SetText(str) put(fs, 3) end
-		-- a line with an icon: spec = { icon, grey, dim, title, item, choice, lit, click }
+		-- a line with an icon: spec = { icon, grey, dim, title, detail, item, choice, what, lit, click }; what: the step of the map it lights up
 		local function row(spec)
 			local b = rows:Get()
-			b.item, b.choice, b.click = spec.item, spec.choice, spec.click
+			b.item, b.choice, b.what, b.click = spec.item, spec.choice, spec.what, spec.click
 			b.icon:SetTexture(spec.icon)
 			b.icon:SetDesaturated(spec.grey and true or false)
 			b.icon:SetAlpha(spec.dim and 0.5 or 1)
 			b.title:SetText(spec.title)
 			b.title:SetWidth(width - 30)
-			b.detail:SetText("")
+			b.detail:SetText(spec.detail or "")
+			b.detail:SetWidth(width - 30)
 			b.band:SetTexture(1, 0.82, 0, spec.lit and 0.14 or 0)
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
-			local h = math.max(22, 7 + (b.title:GetStringHeight() or 12))
+			local h = math.max(22, 7 + (b.title:GetStringHeight() or 12) + ((spec.detail or "") ~= "" and ((b.detail:GetStringHeight() or 10) + 1) or 0))
 			b:SetSize(width, h)
 			y = y + h + 1
 		end
@@ -524,48 +514,38 @@ local function createPane(host, list)
 			for _, m in ipairs(list.all or {}) do if m.reset and m.reset.set == q.reset.set then member(m) end end
 		end
 
-		-- where it comes from
+		-- where it starts, what to do, and who takes it back: one of these rows is picked
 		local list_ = sourceList()
 		self.sources = list_
-		if self.sel > #list_ or self.auto then
-			-- the first that has a place on a map, else the first with a place, else the first
-			self.sel = 1
-			local best = 0
-			for i, s in ipairs(list_) do
-				local rank = s.zone and s.x and 3 or s.placed and 2 or 1
-				if rank > best then best, self.sel = rank, i end
+		local steps = J.QuestSteps(q, d.detail, d.places)
+		local all = {}
+		for i, s in ipairs(list_) do s.key = "S" .. i table.insert(all, s) end
+		for _, s in ipairs(steps) do s.key = s.what table.insert(all, s) end
+		self.rows, self.picked = all, nil
+		if self.auto then
+			self.picked = J.QuestNextStep(q, steps)
+			if not self.picked then
+				-- of the sources the first that has a place on a map, else the first with a place, else the first
+				local best = 0
+				for _, s in ipairs(list_) do
+					local rank = s.zone and s.x and 3 or s.placed and 2 or 1
+					if rank > best then best, self.picked = rank, s end
+				end
 			end
+			self.sel = self.picked and self.picked.key
 		end
-		self.picked = list_[self.sel]
-		head(#list_ > 1 and "SOURCES" or "SOURCE")
-		y = drawMap(list_, width, y)
-		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
-		for i, s in ipairs(list_) do
-			local b = rows:Get()
-			b.item, b.choice = s.item, nil
-			b.icon:SetTexture(s.icon)
-			b.icon:SetDesaturated(false)
-			b.icon:SetAlpha(1)
-			b.title:SetText(s.title)
-			b.title:SetWidth(width - 30)
-			b.detail:SetText(s.detail or "")
-			b.detail:SetWidth(width - 30)
-			b.band:SetTexture(1, 0.82, 0, i == self.sel and #list_ > 1 and 0.14 or 0)
-			b.click = function () self.sel, self.auto = i, nil message:SetText("") self:Draw() end
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
-			local h = math.max(24, 6 + b.title:GetStringHeight() + ((s.detail or "") ~= "" and (b.detail:GetStringHeight() + 1) or 0))
-			b:SetSize(width, h)
-			y = y + h + 1
-		end
-		if #list_ > 0 then
-			y = y + 4
+		for _, s in ipairs(all) do if s.key == self.sel then self.picked = s end end
+		self.picked = self.picked or all[1]
+		head("WHERE")
+		y = drawMap(list_, steps, d.places and d.places.areas or {}, width, y)
+
+		if #all > 0 then
 			way:ClearAllPoints()
 			way:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
 			explore:ClearAllPoints()
 			explore:SetPoint("LEFT", way, "RIGHT", 6, 0)
 			local p = self.picked
-			J.SetEnabled(way, p and p.placed and (p.giver ~= nil or p.drop ~= nil or p.old) and true or false)
+			J.SetEnabled(way, p and p.placed and (p.giver ~= nil or p.drop ~= nil or p.what ~= nil or p.old) and true or false)
 			J.SetEnabled(explore, p and p.zone and J.WORLD_ZONES and J.WORLD_ZONES[p.zone] and true or false)
 			way:Show()
 			explore:Show()
@@ -577,15 +557,28 @@ local function createPane(host, list)
 		setShown(message, message:GetText() ~= nil and message:GetText() ~= "")
 		if message:IsShown() then put(message, 4) end
 
-		-- what to do
+		local function pickable(s)
+			row({ icon = s.icon, title = s.title, detail = s.detail, item = s.item, what = s.group == "do" and s.placed and s.what or nil, lit = s == self.picked and #all > 1, click = function () self:PickRow(s) end })
+		end
+		head(#list_ > 1 and "SOURCES" or "SOURCE")
+		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
+		for _, s in ipairs(list_) do pickable(s) end
+
 		head("OBJECTIVES")
 		if not d.detail then
 			line(d.detailFailed and "The objectives couldn't be loaded." or "|cff9d9d9dLoading...|r")
 		else
-			local objectives = L.objectivesOf(d.detail)
-			local box = (q.state == Q.COMPLETE or q.state == Q.DONE) and "|TInterface\\RaidFrame\\ReadyCheck-Ready:13:13:0:0|t " or "|TInterface\\Buttons\\UI-CheckBox-Up:15:15:0:0|t "
-			for _, str in ipairs(objectives) do line((str:gsub("^|cffffd200%-|r ", box))) end
-			if #objectives == 0 then line("|cff9d9d9dNone: turning it in is enough.|r") end
+			if d.detail.objectives ~= "" then line(d.detail.objectives) end
+			local any = false
+			for _, s in ipairs(steps) do if s.group == "do" then any = true pickable(s) end end
+			if not any and d.detail.objectives == "" then line("|cff9d9d9dNone: turning it in is enough.|r") end
+		end
+		local ends = false
+		for _, s in ipairs(steps) do
+			if s.group == "end" then
+				if not ends then head("TURN IN") ends = true end
+				pickable(s)
+			end
 		end
 
 		-- what it gives
@@ -640,7 +633,7 @@ local function createPane(host, list)
 		local again = self.quest and self.quest.id == q.id
 		self.quest = q
 		if not again then
-			self.data, self.sel, self.auto = {}, 1, true
+			self.data, self.sel, self.auto, self.zone = {}, nil, true, nil
 			message:SetText("")
 			scroll:ScrollToTop()
 		end
@@ -654,6 +647,7 @@ local function createPane(host, list)
 		end
 		self:Draw()
 		if not d.detail then J.LoadQuestDetail(q.id, got("detail", "detailFailed")) end
+		if not d.places then J.LoadQuestPlaces(q.id, got("places", "placesFailed")) end
 		loadSource(q.id, function (src)
 			got("src", "failed")(src)
 			if src and src.item and not d.drops and self.data == d then

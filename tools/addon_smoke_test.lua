@@ -635,6 +635,20 @@ local function serve(msg)
 			reply("QSTID:" .. req .. ":G,0,C,1,0,40,108,500,500,1,Somebody,Sentinel Hill,-")
 			reply("QSTIE:" .. req)
 		end
+	elseif cmd == "QAR" then
+		-- Tofu: where a quest is done: two areas and a spot in Westfall, one across the border, and who takes it back
+		if args[3] == "167" then
+			reply("QARR:" .. req .. ":167:6")
+			reply("QARD:" .. req .. ":E,0,C,234,0,40,108,563,475,1,Gryan Stoutmantle,Sentinel Hill,Westfall;A,K639,0,40,1,100_100_300_100_300_300_100_300;A,K639,0,40,1,600_600_700_600_650_700;A,I3637,0,40,1,500_200")
+			reply("QARD:" .. req .. ":A,I3637,0,12,1,100_100_200_100_200_200;N,O,The Deadmines")
+			reply("QARE:" .. req)
+		else
+			reply("QARR:" .. req .. ":" .. args[3] .. ":0")
+			reply("QARE:" .. req)
+		end
+	elseif cmd == "QARM" then
+		reply("QARMR:" .. req .. ":ok:Westfall (20%2C 20)%2C 300 yards away")
+		reply("QARME:" .. req)
 	elseif cmd == "QSTM" then
 		reply("QSTMR:" .. req .. (args[4] == "1" and ":far:The Barrens (52%2C 30)" or ":ok:Westfall (56%2C 47)%2C 120 yards away"))
 		reply("QSTME:" .. req)
@@ -1913,7 +1927,7 @@ local function questHeader(key)
 end
 local function asked()
 	for i = #sent, 1, -1 do
-		if not sent[i]:match("^QD:") and not sent[i]:match("^QST") and not sent[i]:match("^W:") then return sent[i] end
+		if not sent[i]:match("^QD:") and not sent[i]:match("^QST") and not sent[i]:match("^QAR") and not sent[i]:match("^W:") then return sent[i] end
 	end
 end
 local function wasSent(pattern)
@@ -1950,7 +1964,7 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 	assert(textShown("Needs an earlier quest") and textShown("Finish The Defias Brotherhood first"), "the pane doesn't say why")
 	assert(wasSent("^QD:%d+:167$") and wasSent("^QSTI:%d+:167$"), "the quest's detail or sources not asked")
 	-- the pane: both givers, the one on a map picked, a flag, and one on another continent
-	assert(textShown("^Sources$") and textShown("^Gryan Stoutmantle$") and textShown("^Sentinel Hill, The tower$") and textShown("^Wanted Poster$"), "sources missing")
+	assert(textShown("^SOURCES$") and textShown("^Gryan Stoutmantle$") and textShown("^Sentinel Hill, The tower$") and textShown("^Wanted Poster$"), "sources missing")
 	local way = buttonShown("Set waypoint")
 	way.__scripts.OnClick(way)
 	tick(0.5)
@@ -1960,6 +1974,26 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 	way.__scripts.OnClick(way)
 	tick(0.5)
 	assert(wasSent("^QSTM:%d+:167:1$") and textShown("only flag places on the continent") and not textShown("Flag set"), "a flag claimed on another continent")
+	-- where it is done: areas filled with strips, a spot, a button per zone, the objectives and the turn-in as rows
+	local function paneRow(what) return find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "click") and f:IsVisible() and (f.title:GetText() or ""):find(what, 1, true) end) end
+	assert(textShown("^TURN IN$") and paneRow("Slay Edwin VanCleef") and paneRow("Head of VanCleef") and textShown("^Inside The Deadmines$"), "what to do isn't listed")
+	local function zoneButton(name) return find(function (f) return f.__kind == "Button" and rawget(f, "zone") and f.GetText and (f:GetText() or ""):find(name, 1, true) and f:IsVisible() end) end
+	assert(zoneButton("Westfall") and zoneButton("Elwynn Forest"), "no button for each zone")
+	paneRow("Slay Edwin VanCleef").__scripts.OnClick(paneRow("Slay Edwin VanCleef"))
+	assert(textShown("^Westfall$") or zoneButton("Westfall"), "the picked objective's zone isn't shown")
+	way.__scripts.OnClick(way)
+	tick(0.5)
+	assert(wasSent("^QARM:%d+:167:K639$") and textShown("Flag set:|r Westfall %(20, 20%)"), "no waypoint on an objective")
+	paneRow("Slay Edwin VanCleef").__scripts.OnEnter(paneRow("Slay Edwin VanCleef"))
+	paneRow("Slay Edwin VanCleef").__scripts.OnLeave(paneRow("Slay Edwin VanCleef"))
+	zoneButton("Elwynn Forest").__scripts.OnClick(zoneButton("Elwynn Forest"))
+	assert(zoneButton("Westfall"), "the zone buttons go when one is clicked")
+	local ends = find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "click") and f.title:GetText() == "Gryan Stoutmantle" and f.detail:GetText() == "Sentinel Hill, Westfall" and f:IsVisible() end)
+	ends.__scripts.OnClick(ends)
+	way.__scripts.OnClick(way)
+	tick(0.5)
+	assert(wasSent("^QARM:%d+:167:E0$"), "no waypoint on the turn-in")
+	other.__scripts.OnClick(find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "click") and f.title:GetText() == "Wanted Poster" and f:IsVisible() end))
 	-- Exploration opens on the spot, and Back returns
 	local there = buttonShown("Open in Exploration")
 	there.__scripts.OnClick(there)
@@ -1987,7 +2021,8 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 	fold.__scripts.OnClick(fold)
 	assert(fold:GetText():find("Collapse all") and questLine(167), "Expand all")
 	fold.__scripts.OnClick(fold)
-	assert(fold:GetText():find("Expand all") and not questLine(167), "Collapse all")
+	assert(fold:GetText():find("Expand all") and not questLine(167) and not questLine(7778), "Collapse all, sections included")
+	fold.__scripts.OnClick(fold)
 	-- the title bar's Filter
 	J.SetFilterShown("quests", "later", false)
 	assert(questHeader(166) == nil or not questLine(167), "Not ready yet") assert(questLine(7778), "Not ready yet hides too much")
@@ -2017,7 +2052,7 @@ step("quests tab: views, Organize, restrictions, tags, and marks", function ()
 		if not railRow(id) then clickRail(id == 17 and "ZK" or id >= 300000 and "ZX" or "ZE") end
 		clickRail(id)
 	end
-	local function marks(row) return select(2, (row.marks:GetText() or ""):gsub("|T", "")) end
+	local function marks(row) return #J.QuestLook.marksOf(row.quest) end
 	local function status(id) return (J.QuestLook.statusOf(rowOf(id).quest, "E")) end
 	local function tags(row) return table.concat(J.QuestLook.tagsOf(row.quest), "|") end
 	local function who(id) return J.QuestLook.whoOf(rowOf(id).quest) end
@@ -2028,15 +2063,15 @@ step("quests tab: views, Organize, restrictions, tags, and marks", function ()
 	pick(17)
 	assert(asked():match("^Z:%d+:17:E:Z$"), "the Barrens not asked for the account: " .. asked())
 	assert(textShown("^The Barrens %(10%-25, Horde%)$"), "the Barrens' title")
-	assert(marks(rowOf(6361)) == 2 and who(6361) == "Tauren", "race icons: " .. marks(rowOf(6361)))
-	assert(marks(rowOf(6365)) == 3 and who(6365) == "Orc or Troll", "two races")
+	assert(marks(rowOf(6361)) == 2 and who(6361) == "Tauren only", "race icons: " .. marks(rowOf(6361)))
+	assert(marks(rowOf(6365)) == 3 and who(6365) == "Orc or Troll only", "two races")
 	assert(status(6365) == "Needs an Orc or Troll", "who a quest needs: " .. status(6365))
 	assert(status(844) == "Done", "done by another character")
 	assert(status(4021) == "Needs a Horde character" and tags(rowOf(4021)) == "Group", "group quest of the other faction")
 	assert(status(865) == "Leaves at stage 4" and rowOf(865).icon:GetTexture():match("QuestTimedAvailable"), "a quest that leaves isn't marked")
 	assert(rowOf(1718).icon:GetTexture():match("ActiveQuestIcon"), "ready to turn in")
-	assert(who(1718) == "Warrior", "class icon")
-	assert(who(1505) == "Horde, Warrior" and marks(rowOf(1505)) >= 1, "faction and class icons")
+	assert(who(1718) == "Warrior only", "class icon")
+	assert(who(1505) == "Horde, Warrior only" and marks(rowOf(1505)) >= 1, "faction and class icons")
 	assert(status(850) == "Missed here", "missed by this character only")
 	assert(status(5892) == "Not offered today" and tags(rowOf(5892)) == "PvP|Repeatable", "rotation or PvP tag: " .. tags(rowOf(5892)))
 	local open = rowOf(844)

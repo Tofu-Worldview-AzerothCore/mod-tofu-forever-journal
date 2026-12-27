@@ -77,9 +77,9 @@ function J.QuestSteps(q, detail, found)
 	local out = {}
 	local progress = progressOf(q.id)
 	local function step(what, icon, title, item, state)
-		local s = { group = "do", what = what, icon = icon, title = title, item = item, done = state and state.done, name = title }
+		local s = { group = "do", what = what, icon = icon, title = title, item = item, done = state and state.done or q.state == Q.COMPLETE or q.state == Q.DONE, name = title }
 		if state and state.text then s.title = title .. "  |cffc8c8c8" .. state.text .. "|r" end
-		if state and state.done then s.icon = CHECK end
+		if s.done then s.icon = CHECK end
 		for _, a in ipairs(found and found.areas or {}) do
 			if a.what == what then
 				s.placed = true
