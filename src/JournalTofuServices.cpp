@@ -5,6 +5,7 @@
  *
  *   SVCS:<req>                    -> SVCSR:<req>:<rows>:<available 0/1>, SVCSD rows <key>,<value>, SVCSE          the state of every service (keys: that header's Overview)
  *   SVCC:<req>                    -> SVCCR:<req>:<rows>, SVCCD rows, SVCCE    <guid>,<name>,<level>,<race>,<gender>,<class>,<shelved>,<being played>,<autonomous>
+ *   SVCL:<req>                    -> SVCLR:<req>:<rows>, SVCLD rows, SVCLE    the account's deleted characters that can be restored: <guid>,<name>,<level>,<race>,<gender>,<class>,<seconds left, 0 forever>,<name taken>
  *   SVCT:<req>                    -> SVCTR:<req>:<rows>, SVCTD rows, SVCTE    <set id>,<name>,<points>,<points>,<points>,<active>
  *   SVCD:<req>:<set id>           -> SVCDR:<req>:<rows>:<set id>, SVCDD rows, SVCDE    T,<talent>,<rank> and G,<major>,<spell>
  *   SVCA:<req>                    -> SVCAR:<req>:<rows>, SVCAD rows, SVCAE    every autonomous alt on the realm: <name>,<level>,<class>,<in the world>
@@ -63,6 +64,8 @@ namespace
         }
         else if (command == "SVCC")
             Answer(player, "SVCC", req, TofuCharServices::Roster(player));
+        else if (command == "SVCL")
+            Answer(player, "SVCL", req, TofuCharServices::DeletedCharacters(player));
         else if (command == "SVCT")
             Answer(player, "SVCT", req, TofuCharServices::TalentSets(player));
         else if (command == "SVCD")

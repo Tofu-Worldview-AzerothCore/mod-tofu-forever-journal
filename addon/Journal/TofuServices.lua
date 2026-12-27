@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Character Services page, the first page of the Server tab (item I5 in claude/cj/info.md, 2026-12-23). Every service the Archivist used to sell by talking to her: Unstuck, Leave Combat, Refresh Cooldowns, name, race, faction, and account changes, AoE loot, Realm Firsts, node tracking and glow, the experience rate, the character screen's order and shelf, talent sets, and autonomous alts. Identity's settings share one card, Character Settings (Chris, 2026-12-25). Server side: src/JournalTofuServices.cpp (commands SVCS, SVCC, SVCT, SVCD, SVCA, SVCX), which only carries mod-tofu-character-services' answers; the rules, costs, and cooldowns are that module's.
+-- Tofu Worldview fork: the Character Services page, the first page of the Server tab (item I5 in claude/cj/info.md, 2026-12-23). Every service the Archivist used to sell by talking to her: Unstuck, Leave Combat, Refresh Cooldowns, Change Character (name, race, gender, and look on the client's one race change screen), faction and account changes, restoring deleted characters, AoE loot, Realm Firsts, node tracking and glow, the experience rate, the character screen's order and shelf, talent sets, and autonomous alts. Identity's settings share one card, Character Settings (Chris, 2026-12-25). Server side: src/JournalTofuServices.cpp (commands SVCS, SVCC, SVCL, SVCT, SVCD, SVCA, SVCX), which only carries mod-tofu-character-services' answers; the rules, costs, and cooldowns are that module's.
 --
 -- Layout: the rail at the left shows on every view (the character on its race's backdrop, then the Character Commands card: three icons and buttons with live countdowns, their text in the hovers); the view buttons at the top right pick Identity, My Characters, Talent Sets, or Autonomous Alts. The Autonomous Alts view is a preview: a notice covers it each time it opens and none of its buttons do anything (Chris, 2026-12-23).
 --
@@ -23,7 +23,7 @@ local VIEWS = {
 	{ key = "alts", text = "Autonomous Alts", icon = ICON .. "Spell_Holy_PrayerOfSpirit" },
 }
 
-local state = { view = "identity", s = {}, readyAt = {}, roster = nil, sets = nil, setId = nil, details = {}, showDetails = false, swap = nil, realm = nil }
+local state = { view = "identity", s = {}, readyAt = {}, roster = nil, sets = nil, setId = nil, details = {}, showDetails = false, swap = nil, realm = nil, restoring = false, deleted = nil }
 local panel
 local renderAll, loadState, loadView, showView
 
@@ -41,6 +41,15 @@ end
 local function span(seconds)
 	if seconds >= 3600 and seconds % 3600 == 0 then return seconds == 3600 and "1 hour" or (seconds / 3600 .. " hours") end
 	return math.ceil(seconds / 60) .. " minutes"
+end
+
+-- "2 days 4 hours", "9 hours", and "12 minutes": the two largest units of a long wait, the largest of a short one.
+local function wait(seconds)
+	local function unit(n, name) return n .. " " .. name .. (n == 1 and "" or "s") end
+	local days, hours = math.floor(seconds / 86400), math.floor(seconds % 86400 / 3600)
+	if days > 0 then return unit(days, "day") .. (hours > 0 and " " .. unit(hours, "hour") or "") end
+	if hours > 0 then return unit(hours, "hour") end
+	return unit(math.max(1, math.ceil(seconds / 60)), "minute")
 end
 
 local function left(key)
@@ -227,6 +236,17 @@ local function loadRoster()
 	end)
 end
 
+local function loadDeleted()
+	J.Request("SVCL", nil, function (result)
+		if not result then return end
+		state.deleted = {}
+		for _, row in ipairs(result.rows) do
+			table.insert(state.deleted, { guid = num(row[1]), name = tostring(J.Unescape(row[2])), level = num(row[3]), race = num(row[4]), gender = num(row[5]), class = num(row[6]), left = num(row[7]), taken = num(row[8]) == 1 })
+		end
+		renderAll()
+	end)
+end
+
 local function loadRealm()
 	J.Request("SVCA", nil, function (result)
 		if not result then return end
@@ -277,7 +297,9 @@ local function loadDetails(id)
 end
 
 loadView = function ()
-	if state.view == "characters" then loadRoster()
+	if state.view == "identity" then
+		if state.restoring then loadDeleted() end
+	elseif state.view == "characters" then loadRoster()
 	elseif state.view == "talents" then loadSets()
 	elseif state.view == "alts" then
 		loadRoster()
@@ -451,6 +473,87 @@ end
 -----------------------------------------
 -- Identity
 
+local function characterLine(c)
+	return "Level " .. c.level .. " " .. (RACES[c.race] or "") .. " " .. className(c.class)
+end
+
+local function portrait(c, size)
+	return J.Pvp and (J.Pvp.RaceIcon(c.race, c.gender, size) .. " " .. J.Pvp.ClassIcon(c.class, size)) or ""
+end
+
+local NOT_RESTORED = "|cffff8a70Not restored:|r guild, arena teams, group, calendar events, and open GM tickets."
+local GUILD_AFTER = "If it has no guild, it gets one invite to Tofu Worldview at its first login. On a challenge, it joins Tofu Challengers instead."
+
+local function restoreTip()
+	tipLines("Restore Character", "Brings back a deleted character of this account with its items, gold, mail, quests, achievements, and challenges.", NOT_RESTORED, GUILD_AFTER)
+	if not on("restore") then GameTooltip:AddLine("Restoring is turned off right now.", 1, 0.33, 0.33, true)
+	elseif num(S("restoreCount")) == 0 then GameTooltip:AddLine("You have no deleted character to restore.", 1, 0.33, 0.33, true) end
+end
+
+-- The list of deleted characters, over the four cards while state.restoring.
+local function buildRestore(v)
+	local list = card(v)
+	list:SetFrameLevel(v:GetFrameLevel() + 10)
+	list:SetBackdropColor(0.04, 0.03, 0.02, 0.97)
+	list:EnableMouse(true)
+	local title = label(list, "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", list, "TOPLEFT", 12, -12)
+	title:SetText("Restore Character")
+	local back = button(list, "Back", 80, 22, function ()
+		state.restoring = false
+		renderAll()
+	end)
+	back:SetPoint("TOPRIGHT", list, "TOPRIGHT", -10, -9)
+	local foot = label(list, "GameFontHighlightSmall")
+	foot:SetPoint("BOTTOMLEFT", list, "BOTTOMLEFT", 12, 11)
+	foot:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -12, 11)
+	foot:SetText(NOT_RESTORED .. " " .. GUILD_AFTER)
+	local area = J.CreateScrollArea(list)
+	area:SetPoint("TOPLEFT", list, "TOPLEFT", 8, -38)
+	area:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -30, 42)
+	local empty = label(list, "GameFontHighlight", "CENTER")
+	empty:SetPoint("CENTER", area, "CENTER", 0, 0)
+	local rows = J.CreatePool(function ()
+		local r = CreateFrame("Frame", nil, area.content)
+		r:SetHeight(42)
+		local bg = r:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints(r)
+		bg:SetTexture(1, 1, 1, 0.06)
+		r.icons = label(r, "GameFontNormal")
+		r.icons:SetPoint("LEFT", r, "LEFT", 8, 0)
+		r.name = label(r, "GameFontNormal")
+		r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 62, -7)
+		r.line = label(r, "GameFontHighlightSmall")
+		r.line:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
+		r.action = button(r, "Restore", 80, 24)
+		r.action:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+		r.left = label(r, "GameFontHighlightSmall", "RIGHT")
+		r.left:SetPoint("RIGHT", r.action, "LEFT", -10, 0)
+		return r
+	end)
+
+	function list.Render()
+		rows:Reset()
+		local deleted = state.deleted or {}
+		for i, c in ipairs(deleted) do
+			local r = rows:Get()
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", area.content, "TOPLEFT", 0, -(i - 1) * 44)
+			r:SetWidth(area.content:GetWidth())
+			r.icons:SetText(portrait(c, 22))
+			r.name:SetText(colored(c.name, c.class))
+			r.line:SetText(characterLine(c) .. (c.taken and "   |cffff8a70Name taken: you pick a new one|r" or ""))
+			r.left:SetText(c.left > 0 and wait(c.left) .. " left" or "")
+			r.action:SetScript("OnClick", function ()
+				confirm("Restore " .. c.name .. "?\n\n" .. NOT_RESTORED .. (c.taken and "\n\nAnother character took the name, so you pick a new one at the character screen." or ""), "Restore", function () act("restore", c.guid) end)
+			end)
+		end
+		area:SetContentHeight(#deleted * 44)
+		empty:SetText(not state.deleted and "Loading..." or #deleted == 0 and "You have no deleted character to restore." or "")
+	end
+	return list
+end
+
 local function buildIdentity(v)
 	local cards = {}
 	local function change(key, title, path, art, text, buttonText, service, onClick, tip)
@@ -482,9 +585,15 @@ local function buildIdentity(v)
 		local price = costText(S(cost))
 		confirm(what .. (price ~= "" and ("\n\nCost: " .. price) or "") .. "\n\nLog out to the character screen to finish.", "Continue", function () act(service) end)
 	end
-	change("name", "Change Name", ICON .. "INV_Feather_04", "Kalimdor", "Pick a new name at the character screen.", "Change Name", "name", function () buy("name", "Change this character's name?", "nameCost") end)
-	change("race", "Change Race", ICON .. "Ability_Rogue_Disguise", "Dungeon", "Pick a new race and look. You stay in the " .. own .. ".", "Change Race", "race", function () buy("race", "Change this character's race?", "raceCost") end)
+	change("change", "Change Character", ICON .. "Ability_Rogue_Disguise", "Dungeon", "Pick a new name, race, gender, or look.", "Change Character", "change", function () buy("change", "Change this character?", "changeCost") end, function ()
+		tipLines("Change Character", "Everything on one screen, after you log out:", "- Name\n- Race, within the " .. own .. "\n- Gender\n- Skin, face, hair, and other features", "Leave what you want to keep as it is.")
+	end)
 	change("faction", "Join the " .. other, ICON .. (alliance and "INV_BannerPVP_01" or "INV_BannerPVP_02"), "PVPBattleground", "Your items, spells, titles, and reputations convert. Empty your mail and auctions first.", "Change Faction", "faction", function () buy("faction", "Leave the " .. own .. " and join the " .. other .. "?", "factionCost") end)
+	change("restore", "Restore Character", ICON .. "Spell_Holy_Resurrection", "Kalimdor", "", "Restore Character", nil, function ()
+		state.restoring, state.deleted = true, nil
+		loadDeleted()
+		renderAll()
+	end, restoreTip)
 	change("migrate", "Move to Another Account", ICON .. "Spell_Arcane_Blink", "Northrend", "|cffff8a70Permanent.|r Only the new account can play this character or move it again.", "Move Character", nil, function ()
 		askText("Move " .. UnitName("player") .. " to which account?\n\n|cffff8a70This is permanent.|r You go to the character screen right away.", "Move", "", 32, function (text)
 			local account = clean(text)
@@ -695,11 +804,17 @@ local function buildIdentity(v)
 	end
 	v:SetScript("OnSizeChanged", layout)
 
+	local restore = buildRestore(v)
+	restore:SetPoint("TOPLEFT", v, "TOPLEFT", 0, 0)
+	restore:SetPoint("BOTTOMRIGHT", settings, "TOPRIGHT", 0, 7)
+
 	function v.Render()
 		local pending = S("pending") or ""
+		local count, days = num(S("restoreCount")), num(S("restoreDays"))
 		for _, c in ipairs(cards) do
 			local mine = c.service and pending == c.service
-			local offered = c.key ~= "migrate" or on("migrate")
+			local offered = (c.key ~= "migrate" and c.key ~= "restore") or on(c.key)
+			if c.key == "restore" then c.plain = "Bring back a character you deleted" .. (days > 0 and " in the last " .. (days == 1 and "day" or days .. " days") or "") .. "." end
 			if mine then
 				c.text:SetText("|cffffd200Waiting.|r Log out, then finish it at the character screen.")
 				c.button:SetText("Cancel Change")
@@ -707,13 +822,18 @@ local function buildIdentity(v)
 				c.text:SetText(c.plain)
 				c.button:SetText(c.buttonText)
 			end
-			J.SetEnabled(c.button, S("account") ~= nil and offered and (mine or pending == ""))
+			-- Restoring has nothing to do with a change that waits.
+			if c.key == "restore" then J.SetEnabled(c.button, offered and count > 0)
+			else J.SetEnabled(c.button, S("account") ~= nil and offered and (mine or pending == "")) end
 			local note = ""
 			if not offered then note = "Not offered now"
+			elseif c.key == "restore" then note = count > 0 and count .. " can be restored" or "None to restore"
 			elseif pending ~= "" and not mine then note = "One change at a time"
 			elseif not mine and c.service then note = costText(S(c.key .. "Cost")) end
 			c.note:SetText(note)
 		end
+		setShown(restore, state.restoring)
+		if state.restoring then restore.Render() end
 		for _, r in ipairs(rows) do r.Render() end
 		local rate, max = num(S("xp") or -1), math.max(1.5, num(S("xpMax")))
 		slider.setting = true
@@ -738,14 +858,6 @@ end
 -- My Characters
 
 local function fallenMark(c) return c.fallen and "   |cffff6659Dead (Oathfallen)|r" or "" end
-
-local function characterLine(c)
-	return "Level " .. c.level .. " " .. (RACES[c.race] or "") .. " " .. className(c.class) .. fallenMark(c)
-end
-
-local function portrait(c, size)
-	return J.Pvp and (J.Pvp.RaceIcon(c.race, c.gender, size) .. " " .. J.Pvp.ClassIcon(c.class, size)) or ""
-end
 
 local LOGOUT = "\n\n|cffff8a70You are playing this character, so you go to the character screen right away.|r"
 
@@ -879,7 +991,7 @@ local function buildCharacters(v)
 			r.index:SetText(i)
 			r.icons:SetText(portrait(c, 22))
 			r.name:SetText(colored(c.name, c.class) .. (c.me and " |cffffffff(you)|r" or ""))
-			r.line:SetText(characterLine(c))
+			r.line:SetText(characterLine(c) .. fallenMark(c))
 			J.SetEnabled(r.up, i > 1)
 			J.SetEnabled(r.down, i < #listed)
 			setShown(r.up, not swap)
@@ -1397,6 +1509,7 @@ local function build(p)
 	showView = function (key)
 		state.view = key
 		state.swap = nil
+		state.restoring = false
 		if not views[key] then
 			local v = CreateFrame("Frame", nil, host)
 			v:SetAllPoints(host)
@@ -1447,5 +1560,5 @@ Journal.TofuTab("services", {
 	icon = ICON .. "INV_Misc_Book_09",
 	build = build,
 	onShow = function (p) if p.Open then p.Open() end end,
-	onHide = function () state.swap = nil end,
+	onHide = function () state.swap, state.restoring = nil, false end,
 })
