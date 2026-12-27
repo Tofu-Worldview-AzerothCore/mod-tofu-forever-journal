@@ -3,11 +3,12 @@
  *
  * Everything shown is read from the server: the challenges, their rules text, and their rewards from mod-challenge-modes (ChallengeModes.h, as loaded from challenge_modes.conf), the tier names from mod-individual-progression-announce, and what each character did from its player settings (character_settings, source mod-challenge-modes) and rewarded quests.
  *
- *   CHL:<req>  -> CHLR:<req>:<rows>:<module on 0/1>:<master achievement>:<master gold copper>:<reward mail sender's name>:<this character can take challenges now 0/1>, CHLD rows, CHLE
+ *   CHL:<req>  -> CHLR:<req>:<rows>:<module on 0/1>:<master achievement>:<master gold copper>:<reward mail sender's name>:<this character can take challenges now 0/1, 2: it can, and has to say first whether it wants any>, CHLD rows, CHLE
  *       C,<index>,<end level>,<talent points>,<gold copper>,<achievement>,<title bit index>,<name>,<title name>
  *           index   mod-challenge-modes' setting index (0 Hardcore, 2 Self-Made, 3 Threadbare, 6 Wayfarer, 9 The Long Road, 10 Progression, 14 Exiled)
  *           end level 0: it never ends (Progression); rewards are summed over every level; title bit index -1 when there is none
  *       R,<index>,<text>          the rules, in pieces (join them in order)
+ *       B,<index>,<n>,<kind>,<text>   the short rules for the tooltips (ChallengeModes::shortRules), rule n in pieces; kind: W how it ends and with whom it deals, R a restriction, G what the one above means
  *       I,<index>,<item>,<count>  an item in the reward letter
  *       K,<index>,<name>          a redemption code in the reward letter (what it is for)
  *       T,<tier>,<name>,<next>    a progression tier, its name, and the next gate
@@ -15,6 +16,8 @@
  *           one per character of the account, the viewer first. active and completed are masks, bit 1 << index; dead: a Hardcore character that died; master: it has the master achievement; tier: its progression tier, only for a character on Progression, else -1
  *
  *   CHLT:<req>:<index>  -> CHLTR:<req>:<ok|no>:<reason>, CHLTE   takes a challenge for good; the reason is a sentence for the player, - when it was taken
+ *   CHLQ:<req>  -> CHLQR:<req>:0:<0/1>, CHLQE   whether this character still has to say if it takes challenges (ChallengeModes::isUndecided)
+ *   CHLA:<req>:<indexes joined by ".", or none>  -> CHLAR:<req>:<ok|no>:<reason>, CHLAE   its answer, for good; with ok, the reason says which of them could not be taken
  *   CHLB:<req>:<player guid>:<spell>  -> CHLBR:<req>:<rows>, CHLBD rows, CHLBE   the lines of one of an online player's status buffs (ChallengeModes::statusLines), one L,<text> each; none for a buff without a list, or no buff
  *
  * The addon counts from the S rows by character, faction, account, and class. The viewer's state comes from memory, every other character's from the database, so an online altbot lags until its next save.
@@ -170,6 +173,16 @@ namespace
             rows.push_back("C," + index + "," + std::to_string(def->disableLevel) + "," + std::to_string(talents) + "," + std::to_string(gold) + "," + std::to_string(achievement) + "," + std::to_string(titleBit) + "," + Escape(def->displayName, 40) + "," + Escape(titleName, 50));
             for (std::string const& piece : Pieces(Rules(cm, setting), 90))
                 rows.push_back("R," + index + "," + Escape(piece, 90));
+            if constexpr (requires { cm->shortRules(setting); })
+            {
+                uint32 number = 0;
+                for (auto const& rule : cm->shortRules(setting))
+                {
+                    ++number;
+                    for (std::string const& piece : Pieces(rule.text, 90))
+                        rows.push_back("B," + index + "," + std::to_string(number) + "," + char(rule.kind) + "," + Escape(piece, 90));
+                }
+            }
             for (auto const& [level, items] : def->itemRewards)
                 for (ChallengeItemReward const& item : items)
                     rows.push_back("I," + index + "," + std::to_string(item.itemId) + "," + std::to_string(item.count));
@@ -207,7 +220,7 @@ namespace
             rows.push_back(Acore::StringFormat("S,{},{},{},{},{},{},{},{},{},{}", c.guid, Escape(c.name), c.team, c.cls, c.level, s.active, s.completed, s.dead ? 1 : 0, master ? 1 : 0, tier));
         }
         CreatureTemplate const* sender = cm->rewardMailSender ? sObjectMgr->GetCreatureTemplate(cm->rewardMailSender) : nullptr;
-        Send(player, "CHLR:" + req + ":" + std::to_string(rows.size()) + ":1:" + std::to_string(cm->masterAchievementId) + ":" + std::to_string(cm->masterGoldReward) + ":" + Escape(sender ? sender->Name : "") + ":" + (cm->canTakeChallenges(player) ? "1" : "0"));
+        Send(player, "CHLR:" + req + ":" + std::to_string(rows.size()) + ":1:" + std::to_string(cm->masterAchievementId) + ":" + std::to_string(cm->masterGoldReward) + ":" + Escape(sender ? sender->Name : "") + ":" + (cm->isUndecided(player) ? "2" : cm->canTakeChallenges(player) ? "1" : "0"));
         SendRows(player, "CHLD:" + req, rows);
         Send(player, "CHLE:" + req);
     }
@@ -221,6 +234,34 @@ namespace
             reason = "This character cannot take that challenge.";
         Send(player, "CHLTR:" + req + ":" + (taken ? "ok" : "no") + ":" + Escape(taken ? "" : reason, 180));
         Send(player, "CHLTE:" + req);
+    }
+
+    void SendUndecided(Player* player, std::string const& req)
+    {
+        Send(player, "CHLQR:" + req + ":0:" + (sChallengeModes->isUndecided(player) ? "1" : "0"));
+        Send(player, "CHLQE:" + req);
+    }
+
+    void Decide(Player* player, std::string const& req, std::string_view answer)
+    {
+        std::vector<ChallengeModeSettings> settings;
+        bool good = !answer.empty();
+        if (answer != "none")
+            for (std::size_t start = 0; good && start <= answer.size();)
+            {
+                std::size_t const end = std::min(answer.find('.', start), answer.size());
+                uint32 index = 0;
+                good = ParseUInt(answer.substr(start, end - start), index) && std::any_of(std::begin(CHALLENGES), std::end(CHALLENGES), [index](ChallengeModeSettings setting) { return uint32(setting) == index; });
+                if (good)
+                    settings.push_back(ChallengeModeSettings(index));
+                start = end + 1;
+            }
+        std::string reason;
+        bool const decided = good && sChallengeModes->decide(player, settings, &reason);
+        if (!decided && reason.empty())
+            reason = "That answer couldn't be taken.";
+        Send(player, "CHLAR:" + req + ":" + (decided ? "ok" : "no") + ":" + Escape(reason, 180));
+        Send(player, "CHLAE:" + req);
     }
 
     void SendStatusLines(Player* player, std::string const& req, uint32 guid, uint32 spell)
@@ -244,6 +285,16 @@ namespace
     void HandleChallenges(Player* player, std::string_view command, std::string const& req, [[maybe_unused]] std::vector<std::string_view> const& args)
     {
 #ifdef TOFU_JOURNAL_HAS_CHALLENGES
+        if (command == "CHLQ")
+        {
+            SendUndecided(player, req);
+            return;
+        }
+        if (command == "CHLA")
+        {
+            Decide(player, req, args.size() > 2 ? args[2] : std::string_view());
+            return;
+        }
         uint32 number = 0, spell = 0;
         if (command == "CHLT" || command == "CHLB")
         {
