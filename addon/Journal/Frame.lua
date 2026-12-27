@@ -1262,7 +1262,10 @@ local function averageTop(top, reported)
 	local only = AVERAGED[top.key]
 	local function counts(s) return s.progress and s.progress.total > 0 and (only == true or only[s.key]) end
 	local lead = counts(reported) and reported or nil
-	for _, s in ipairs(top.subs) do if not lead and counts(s) then lead = s end end
+	-- One with both factions leads, so that the title is the same whichever sub-tab reported last (World: Quests is split, the others are shared).
+	for _, s in ipairs(top.subs) do
+		if counts(s) and (not lead or (s.progress.sides and s.progress.sides.H and s.progress.sides.A and not (lead.progress.sides and lead.progress.sides.H and lead.progress.sides.A))) then lead = s end
+	end
 	if not lead then Journal.SetTopProgress(top.key, nil) return end
 	local parts, complete = {}, true
 	local function average(f)
@@ -1367,9 +1370,19 @@ function Journal.SetTabProgress(key, done, total, tip, sides)
 	return setProgress(key, done, total, tip, sides)
 end
 
+-- Whether both factions add to one progress on a sub-tab (J.TOP_TABS).
+local function isShared(key)
+	local s = sections[key]
+	for _, def in ipairs(J.TOP_TABS) do
+		if s and def.key == s.top then return def.shared and not (def.split and def.split[key]) or false end
+	end
+	return false
+end
+
 function setProgress(key, done, total, tip, sides)
 	local s = sections[key]
 	if not s then return false end
+	if type(sides) == "table" and sides.H and sides.A and isShared(key) then sides = nil end -- kept from before it was shared
 	local p = done and { done = tonumber(done) or 0, total = tonumber(total) or 0, tip = tip } or nil
 	if p then
 		p.complete = p.total > 0 and p.done >= p.total
@@ -1409,7 +1422,7 @@ local function askNext()
 	now = false
 end
 
--- J.ReportProgress(key, view, done, total, tip, sides): a sub-tab's count in a view, for a page whose count differs by faction. On a faction view it is in that faction's color, on the character view white, on the account view split in two: sides is then { H = { done, total }, A = { done, total } }, or fn(faction, got) that calls got(done, total) once it knows, or got(nil). fn is asked when the account's count changed or after SIDE_FRESH; until its answer the factions' last known counts show, or the account's own when there are none.
+-- J.ReportProgress(key, view, done, total, tip, sides): a sub-tab's count in a view, for a page whose count differs by faction. A shared sub-tab (isShared) needs no sides: its account view has one count, in white. On a faction view it is in that faction's color, on the character view white, on the account view split in two: sides is then { H = { done, total }, A = { done, total } }, or fn(faction, got) that calls got(done, total) once it knows, or got(nil). fn is asked when the account's count changed or after SIDE_FRESH; until its answer the factions' last known counts show, or the account's own when there are none.
 local split = {}
 -- What the account view learned of each faction is what that faction's own view shows.
 local function keepSides(key, tip, sides)
@@ -1420,7 +1433,7 @@ local function keepSides(key, tip, sides)
 end
 function J.ReportProgress(key, view, done, total, tip, sides)
 	if view == "H" or view == "A" then return Journal.SetTabProgress(key, done, total, tip, { [view] = { done = done, total = total } }) end
-	if view ~= "E" or not sides then return Journal.SetTabProgress(key, done, total, tip) end
+	if view ~= "E" or not sides or isShared(key) then return Journal.SetTabProgress(key, done, total, tip) end
 	if type(sides) == "table" then
 		keepSides(key, tip, sides)
 		return Journal.SetTabProgress(key, done, total, tip, sides)

@@ -744,7 +744,7 @@ local function serve(msg)
 		list("O", req, "5", { "1973,1", "13379,0", "4984,2,Hordechar", "38233,5", "6292,1" })
 	-- Tofu: bosses defeated, and who has what (field order as src/JournalTofuCounts.cpp sends it).
 	elseif cmd == "DNG" then
-		list("DNG", req, "3", { "6,72,8,0,72", "18,7,0,7,0", "159,257,0,1,0" })
+		list("DNG", req, "3", { "6,72,8,0,72,0", "18,7,0,7,0,1", "159,257,0,1,0,0" })
 	elseif cmd == "OWN" then
 		list("OWN", req, args[3] .. ":1", args[3] == "M" and (ownedByHorde and { "32244,2" } or {}) or {})
 	elseif cmd == "TRPL" then
@@ -905,7 +905,7 @@ local function serve(msg)
 		list("BTY", req, "3:2:1:0:0:2:1:1:4:1", { "G,1,R,O,40,0,2,1,0,Westfall,Eastern Kingdoms", "G,2,C,O,12,0,2,1,1,Elwynn Forest,Eastern Kingdoms", "G,3,W,O,16,0,4,1,0,Azshara,Kalimdor" })
 	elseif cmd == "BTYG" then
 		list("BTYG", req, args[3], args[3] == "1" and { "1,519,4,15,15,0,1,3,1766200000,0,1,1,0,Slark,-,Altchar,1766100000,-,0", "1,1424,4,15,15,9,0,0,0,0,1,1,0,Master Digger,-,-,0,-,0" }
-			or args[3] == "3" and { "3,6109,3,60,60,0,33,0,0,0,1,1,0,Azuregos,-,Hordechar,1766100000,-,0", "3,6110,3,60,60,0,49,0,0,0,1,1,0,Twice Slain,-,Hordechar,1766100000,-,0" } or { "2,721,0,1,1,0,5,1,1766200000,1766200000,9,9,0,Rabbit,-", "2,883,0,1,1,0,0,0,0,0,9,9,0,Deer,-" })
+			or args[3] == "3" and { "3,6109,3,60,60,0,1,0,0,0,1,1,0,Azuregos,-,Hordechar,1766100000,-,0", "3,6110,3,60,60,0,1,0,0,0,1,1,0,Twice Slain,-,Hordechar,1766100000,-,0" } or { "2,721,0,1,1,0,5,1,1766200000,1766200000,9,9,0,Rabbit,-", "2,883,0,1,1,0,0,0,0,0,9,9,0,Deer,-" })
 	elseif cmd == "PROF" then
 		list("PROF", req, "1:3", { "S,171,120,150,3,1,Alchemy" })
 	elseif cmd == "PROFL" then
@@ -2964,10 +2964,10 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	local function cell(name) return find(function (f) return f.__kind == "Button" and rawget(f, "spec") and f.spec.name == name and f:IsVisible() end) end
 	local function block(test) return find(function (f) return rawget(f, "block") and f:IsVisible() and test(f.block) end) end
 	-- the series is one card: n of m, then the furthest character's progress; its steps under it while open
-	assert(textShown("^1 of 2 · Zhaal 20 / 20$") and cell("Level 10"), "the series' card or its open steps")
-	-- the detail: one PROGRESS line for one both factions can earn outside PvP, the furthest character, the union only as a note
-	assert(textShown("^PROGRESS$") and textShown("^CRITERIA$") and textShown("^SERIES$"), "detail sections")
-	assert(block(function (b) return b.text == "Zhaal 20 / 20" end) and not textShown("Horde|r  Zhaal 20 / 20$"), "one progress line outside PvP")
+	assert(textShown("^1 of 2 · Horde: Zhaal 20 / 20 · Alliance: Tester 12 / 20$") and cell("Level 10"), "the series' card or its open steps")
+	-- the detail: a PROGRESS line for each faction, its furthest character, the union only as a note
+	assert(textShown("^PROGRESS$") and textShown("^CRITERIA %(|cff%x+Horde|r%)$") and textShown("^SERIES$"), "detail sections")
+	assert(textShown("Horde|r  Zhaal 20 / 20$") and textShown("Alliance|r  Tester 12 / 20$"), "a progress line for each faction")
 	assert(textShown("It completes when one of them gets there%.$"), "the together note")
 	assert(textShown("^7$") and not textShown("Origin"), "the ID at the bottom, no origin line")
 	assert(A.byId[6].doneHere and A.byId[6].first.name == "Zhaal" and A.byId[6].by.A.name == "Tester", "who earned it")
@@ -2977,7 +2977,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	-- the Sync row, by the server's count
 	assert(textShown("^Your character is out of sync with the Journal%. Sync%?$") and buttonShown("Sync now"), "Sync row")
 	-- the points card and Recently earned follow the view, over distinct achievements
-	assert(textShown("^4 / 12$") and textShown("^achievements earned$") and textShown("^Recently earned$") and textShown("^Zhaal %d%d/%d%d/%d%d$"), "summary row")
+	assert(textShown("4 / 8|r\n|c%x+1 / 8|r$") and textShown("^achievements earned$") and textShown("^Recently earned$") and textShown("^Zhaal %d%d/%d%d/%d%d$"), "summary row")
 	-- Sync now copies, says so once, and leaves the row without its notice
 	local syncButton = find(function (f) return f.__kind == "Button" and f:IsVisible() and f.GetText and f:GetText() == "Sync now" end)
 	syncButton.__scripts.OnClick(syncButton)
@@ -2999,7 +2999,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 
 	-- counts: distinct achievements, both factions' exclusives on the account, Feats of Strength left out
 	local function count(view) local d, n = A.Count(A.Counted(), view) return d .. "/" .. n end
-	assert(count("E") == "4/12" and count("C") == "1/8" and count("A") == "1/8" and count("H") == "4/8", "counts: " .. count("E") .. " " .. count("C") .. " " .. count("A") .. " " .. count("H"))
+	assert(count("E") == "5/16" and count("C") == "1/8" and count("A") == "1/8" and count("H") == "4/8", "counts: " .. count("E") .. " " .. count("C") .. " " .. count("A") .. " " .. count("H"))
 	assert(J.ViewsOf("achievements") and J.ViewsOf("titles") and not J.ViewsOf("statistics"), "views registered with the master view")
 	local function rail(name) return find(function (f) return f.__kind == "Button" and rawget(f, "category") and f.category.name == name and f:IsVisible() end) end
 	rail("Player vs. Player").__scripts.OnClick(rail("Player vs. Player"))
@@ -3030,13 +3030,13 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	tick(1)
 	rail("General").__scripts.OnClick(rail("General"))
 	tick(1)
-	assert(cell("Outland Hero").spec.state == "done" and cell("Outland Hero").fill:IsShown() and cell("Level 10") == nil, "card states: one character is enough outside PvP")
+	assert(cell("Outland Hero").spec.state == "started" and not cell("Outland Hero").fill:IsShown() and cell("Outland Hero").spec.line:find("^Horde: Zhaal .* · Alliance: ") and cell("Level 10") == nil, "card states: outside PvP too the account needs both factions")
 	cell("Outland Hero").__scripts.OnClick(cell("Outland Hero"))
 	tick(1)
 	assert(textShown("^PROGRESS$"), "the details of the card clicked")
 
 	-- a PvP one both factions can earn: each faction's progress, and done on the account view only with both
-	assert(A.byId[166].scope == "faction" and A.byId[1786].scope == "faction" and not A.byId[900].scope and not A.byId[610].scope, "which ones are counted for each faction")
+	assert(A.byId[166].scope == "faction" and A.byId[900].scope == "faction" and not A.byId[610].scope and not A.byId[328].scope, "which ones are counted for each faction")
 	rail("Player vs. Player").__scripts.OnClick(rail("Player vs. Player"))
 	tick(1)
 	assert(cell("Flag Hero").spec.state == "started" and not cell("Flag Hero").fill:IsShown() and cell("Flag Hero").spec.line:find("^Horde: Zhaal .* · Alliance: Tester 3 / 5$") and cell("Flag Hero").spec.amount.have == 3, "a PvP card one faction has: " .. tostring(cell("Flag Hero").spec.line))
@@ -3057,13 +3057,13 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	-- any of these count: the stock line and bar, the list behind the caret
 	Journal.OpenAchievement(1020)
 	tick(1)
-	assert(textShown("^Any 2 of 3$") and textShown("^1 / 2$") and not textShown("Consortium Tabard"), "the stock criteria")
+	assert(textShown("^Any 2 of 3$") and textShown("^1 / 2$") and not textShown("Arathor Battle Tabard"), "the stock criteria")
 	local caret = block(function (b) return b.toggle end)
 	assert(caret and caret.__kind == "Button", "the caret beside the bar")
 	caret.__scripts.OnClick(caret)
 	tick(1)
-	local tabard = block(function (b) return (b.text or ""):find("Consortium Tabard", 1, true) end)
-	assert(tabard and tabard.block.done and tabard.block.item == 31776 and textShown("Contest Winner's Tabard"), "the expanded list or what the account has of it")
+	local tabard = block(function (b) return (b.text or ""):find("Arathor Battle Tabard", 1, true) end) -- the player's own faction has this one, Zhaal the Consortium's
+	assert(tabard and tabard.block.done and tabard.block.item == 20132 and textShown("Contest Winner's Tabard"), "the expanded list or what the account has of it")
 	assert(textShown("^WHERE$") and buttonShown("Map") == nil, "where, without a map flag for a vendor")
 	-- earned: a full bar, no WHERE, and no guess at which ones counted
 	local by = A.byId[1020].by
@@ -3093,12 +3093,12 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	local firsts = rail("Realm Firsts")
 	firsts.__scripts.OnClick(firsts)
 	tick(1)
-	assert(JournalCharDB.tofuAchievements.category == 15249 and not cell("Realm First! Miner") and textShown("^%d / 3$"), "Realm Firsts lists what is in its subcategories, or has no bars")
+	assert(JournalCharDB.tofuAchievements.category == 15249 and not cell("Realm First! Miner") and textShown("^|c%x+%d / 3|r | |c%x+%d / 3|r$"), "Realm Firsts lists what is in its subcategories, or has no bars")
 	-- the Filter, and OpenAchievement through it
 	J.SetFilterShown("achievements", "earned", false)
-	Journal.OpenAchievement(900)
+	Journal.OpenAchievement(6)
 	tick(1)
-	assert(cell("Outland Hero") and J.FilterShown("achievements", "earned"), "OpenAchievement didn't open a filtered one")
+	assert(cell("Level 10") and J.FilterShown("achievements", "earned"), "OpenAchievement didn't open a filtered one")
 	-- Back returns to the tab that opened it
 	J.OpenSection("pvp", true)
 	tick(1)
@@ -3117,7 +3117,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	J.OpenSection("titles", true)
 	tick(2)
 	-- the title in use, the count, and the latest ones first (Loremaster 12/20, Scout 12/19, Private 12/18)
-	assert(textShown("^Current title$") and textShown("^None$") and textShown("^3 / 4 titles earned$"), "the title in use and the count")
+	assert(textShown("^Current title$") and textShown("^None$") and textShown("2 / 3|r | |c%x+1 / 3|r titles earned$"), "the title in use and the count")
 	local tiles = {}
 	find(function (f) if f.__kind == "Button" and rawget(f, "recent") and f:IsVisible() then table.insert(tiles, f.recent.name) end end)
 	assert(#tiles == 3, "recent titles: " .. table.concat(tiles, ", "))
@@ -3332,13 +3332,13 @@ step("Accomplishments: REWARDS, the category tree, and Challenges and Progressio
 	-- General lists only its own; a mount count opens its subcategory, and an empty one (Toys) is left out
 	assert(JournalCharDB.tofuAchievements.category == 15216 and rail("Mount Collection").shownIcon and rail("Mount Collection").progress:IsShown() and not rail("Toys"), "General's subcategories")
 	press(rail("General"))
-	assert(cells("Level 10") == 1 and cells("Leading the Cavalry") == 0 and rail("General").category.total == 3 and textShown("^0 / 1$"), "General's own list and its count")
+	assert(cells("Level 10") == 1 and cells("Leading the Cavalry") == 0 and rail("General").category.total == 6 and textShown("^|c%x+0 / 1|r | |c%x+0 / 1|r$"), "General's own list and its count")
 	-- a subcategory with one achievement, both factions' versions of one included, folds into its parent
 	press(rail("Player vs. Player"))
 	assert(rail("Level 19 Bracket") and not rail("Warsong Gulch") and not rail("City Raids and Defense"), "PvP's subcategories")
 	assert(cells("First Stripes") == 1 and cells("Nineteen Flags") == 1 and cells("Unsorted PvP") == 0, "PvP's own list")
 	-- a faction pair counts once each, one both can earn once for each faction
-	assert(rail("Level 19 Bracket").category.total == 4 and rail("Player vs. Player").category.total == 7 and textShown("^0 / 3$"), "PvP's totals: " .. rail("Player vs. Player").category.total)
+	assert(rail("Level 19 Bracket").category.total == 4 and rail("Player vs. Player").category.total == 7 and textShown("^|c%x+0 / 1|r | |c%x+0 / 2|r$"), "PvP's totals: " .. rail("Player vs. Player").category.total)
 	Journal.OpenAchievement(60019)
 	tick(1)
 	assert(cells("Nineteen Flags") == 1 and JournalCharDB.tofuAchievements.category == 95, "one whose subcategory folded opens in its parent")
@@ -3346,12 +3346,12 @@ step("Accomplishments: REWARDS, the category tree, and Challenges and Progressio
 	-- Challenges and Progression
 	press(rail("Challenges and Progression"))
 	assert(cells("Making the Impossible Possible") == 1 and cells("The Unfallen: Warrior") == 1 and not rail("Hardcore") and rail("Progression").shownIcon ~= rail("Challenges and Progression").shownIcon, "the category and its icons")
-	assert(rail("Challenges and Progression").category.total == 6 and rail("Challenges and Progression").category.done == 2, "its totals")
+	assert(rail("Challenges and Progression").category.total == 7 and rail("Challenges and Progression").category.done == 2, "its totals")
 	press(rail("Progression"))
 	local n, card = cells("Azeroth Reclaimed: Warrior")
 	local m, meta = cells("Azeroth Reclaimed")
 	assert(n == 1 and m == 1 and card.spec.state == "started" and meta.spec.points == 50 and not A.byId[60166].scope, "a class goal and the goal's own, each one card for both factions")
-	assert(textShown("^60$"), "points: the Horde's 10 and 50")
+	assert(textShown("^|c%x+60|r\n|c%x+0|r$"), "points: the Horde's 10 and 50, the Alliance's none")
 	Journal.OpenAchievement(60166)
 	tick(1)
 	local footer = find(function (f) return rawget(f, "tip") == "Achievement ID: Tofu Worldview" end)
@@ -3396,16 +3396,16 @@ step("sub-tab labels and averaged titles fill in when a top tab opens", function
 	tick(1)
 	J.OpenSection("explore", true)
 	tick(12) -- each faction's counts are asked one at a time
-	assert(subLabel("Exploration"):find("^Exploration %(4/%d+ | 4/%d+%)$"), "Exploration's own label: " .. subLabel("Exploration"))
-	assert(subLabel("Quests"):find("^Quests %(%d+%% | %d+%%%)$") and subLabel("Rares"):find("^Rares %(50%% | 50%%%)$") and subLabel("Critters"):find("^Critters %(50%% | 50%%%)$") and subLabel("World Bosses"):find("^World Bosses %(25%% | 25%%%)$") and subLabel("Library"):find("^Library %(40%% | 50%%%)$"),
+	assert(subLabel("Exploration"):find("^Exploration %(4/%d+, %d+%%%)$"), "Exploration's own label: " .. subLabel("Exploration"))
+	assert(subLabel("Quests"):find("^Quests %(%d+%% | %d+%%%)$") and subLabel("Rares"):find("^Rares %(50%%%)$") and subLabel("Critters"):find("^Critters %(50%%%)$") and subLabel("World Bosses"):find("^World Bosses %(25%%%)$") and subLabel("Library"):find("^Library %(%d+%%%)$"),
 		"World's other labels: " .. table.concat({ subLabel("Quests"), subLabel("Rares"), subLabel("Critters"), subLabel("World Bosses"), subLabel("Library") }, "; "))
 	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("^PvE: World %(%d+%.%d%% | %d+%.%d%%%)$"), "World's title: " .. tostring(JournalFrame.title:GetText()))
 	J.OpenSection("mounts", true)
 	tick(4)
-	local split = " %(%d+%% | %d+%%%)$"
-	assert(subLabel("Mounts") == "Mounts (1/1 | 1/2)", "Mounts by faction: " .. subLabel("Mounts"))
-	for _, name in ipairs({ "Pets", "Toys", "Consumables", "Armory" }) do assert(subLabel(name):find("^" .. name .. split), "Collections' label: " .. subLabel(name)) end
-	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("^Collections %(%d+%.%d%% | %d+%.%d%%%)$"), "Collections' title: " .. tostring(JournalFrame.title:GetText()))
+	local one = " %(%d+%%%)$"
+	assert(subLabel("Mounts"):find("^Mounts %(%d/%d, %d+%%%)$"), "Mounts, one count for the account: " .. subLabel("Mounts"))
+	for _, name in ipairs({ "Pets", "Toys", "Consumables", "Armory" }) do assert(subLabel(name):find("^" .. name .. one), "Collections' label: " .. subLabel(name)) end
+	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("^Collections %(%d+%.%d%%%)$"), "Collections' title: " .. tostring(JournalFrame.title:GetText()))
 	J.OpenSection("professions", true)
 	tick(2)
 	assert(subLabel("Primary") ~= "not shown", "Primary isn't shown") -- its count is professions_test.lua's
@@ -3420,9 +3420,10 @@ step("sub-tab labels and averaged titles fill in when a top tab opens", function
 	end
 	J.OpenSection("dungeons", true)
 	tick(0.5)
-	assert(subLabel("Dungeons") == "Dungeons (3/5 | 2/5)" and subLabel("Raids") == "Raids (50% | 0%)", "bosses defeated: " .. subLabel("Dungeons") .. ", " .. subLabel("Raids"))
-	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "PvE: Dungeons & Raids (55.0% | 20.0%)", "PvE's title: " .. tostring(JournalFrame.title:GetText()))
-	assert(textShown("0/2|r | |cff6aa8ff2/2"), "a dungeon's own count")
+	assert(subLabel("Dungeons") == "Dungeons (4/5, 80%)" and subLabel("Raids") == "Raids (50%)", "bosses defeated: " .. subLabel("Dungeons") .. ", " .. subLabel("Raids"))
+	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "PvE: Dungeons & Raids (65.0%)", "PvE's title: " .. tostring(JournalFrame.title:GetText()))
+	assert(textShown("^|cffffffff2/2|r$") and textShown("^|cffffffff2/3|r$"), "a dungeon's own count, and one with a fight that needs both factions")
+	assert(J.BossDefeated({ id = 18 }, { key = 1 }, "E") and not J.BossDefeated({ id = 18 }, { key = 0 }, "E") and J.BossDefeated({ id = 18 }, { key = 0 }, "H") and J.BossTwoSided({ id = 18 }, { key = 0 }), "a fight with a version for each faction")
 	J.SetMasterView("H")
 	tick(1)
 	assert(subLabel("Dungeons") == "Dungeons (3/5, 60%)" and textShown("^|cffff5a4a3/3|r$"), "the Horde view: " .. subLabel("Dungeons"))
@@ -3440,14 +3441,17 @@ step("every label fills in after login without a click, and the last ones show a
 	J.FillProgress(true, 0)
 	tick(90)
 	local kept = JournalCharDB.counts.E
-	for _, key in ipairs({ "titles", "explore", "quests", "rares", "library", "dungeons", "raids", "mounts", "pets", "toys", "consumables", "gear" }) do
+	for _, key in ipairs({ "titles", "quests" }) do
 		assert(kept[key] and kept[key].sides and kept[key].sides.H and kept[key].sides.A, key .. " has no split though no tab was opened")
 	end
-	assert(JournalCharDB.counts.H.mounts.total == kept.mounts.sides.H.total, "what the account view learned of Horde isn't kept for its view")
+	for _, key in ipairs({ "explore", "rares", "library", "dungeons", "raids", "mounts", "pets", "toys", "consumables", "gear" }) do
+		assert(kept[key] and not kept[key].sides, key .. " is one shared count")
+	end
+	assert(JournalCharDB.counts.H.quests.total == kept.quests.sides.H.total, "what the account view learned of Horde isn't kept for its view")
 	-- A new session: the labels are there before any answer.
 	J.Fire("LOGIN")
 	J.OpenSection("mounts", true)
-	assert(subLabel("Pets"):find("^Pets %(%d+%% | %d+%%%)$"), "the kept label: " .. subLabel("Pets"))
+	assert(subLabel("Pets"):find("^Pets %(%d+%%%)$"), "the kept label: " .. subLabel("Pets"))
 	tick(1)
 	backgroundProgress = false
 	J.FillProgress(false, 0)
@@ -3637,7 +3641,7 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.SetFilterShown("gear", "locked", false)
 	assert(not textShown("^Tier 5$"), "Gear's Locked")
 	J.ResetFilters("gear")
-	-- Rares, Critters, World Bosses: a page each, from the continents; Loved and Not loved only on Critters; a world boss once per faction.
+	-- Rares, Critters, World Bosses: a page each, from the continents; Loved and Not loved only on Critters; a world boss once, whoever killed it.
 	J.OpenSection("rares", true)
 	tick(0.5)
 	fb.__scripts.OnClick(fb)
@@ -3658,14 +3662,14 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.ResetFilters("critters")
 	J.OpenSection("bosses", true)
 	tick(0.5)
-	assert(railRow("W:Kalimdor").category.done == 1 and railRow("W:Kalimdor").category.total == 4, "World Bosses count once per faction")
+	assert(railRow("W:Kalimdor").category.done == 1 and railRow("W:Kalimdor").category.total == 4, "World Bosses' sidebar")
 	J.SetFilterShown("bosses", "killed", false)
-	assert(textShown("^Azuregos$") and not textShown("^Twice Slain$"), "a boss killed by one faction isn't Killed")
+	assert(not textShown("^Azuregos$") and not textShown("^Twice Slain$"), "a boss killed by either faction is Killed")
 	J.ResetFilters("bosses")
 	local azuregos = find(function (f) return type(rawget(f, "entry")) == "table" and f.entry.name == "Azuregos" and f:IsVisible() end)
 	azuregos.__scripts.OnClick(azuregos)
 	tick(0.5)
-	assert(textShown("Killed on Horde") and textShown("^Still to kill on Alliance$"), "a half-done boss's page")
+	assert(textShown("Killed|r by Hordechar") and not textShown("Still to kill"), "a killed boss's page")
 	-- Professions: a recipe from several sources shows while one is ticked; a locked one has no filter.
 	local spellInfo = GetSpellInfo
 	GetSpellInfo = function (id) local names = { [2330] = "Minor Healing", [2337] = "Lesser Healing", [28590] = "Fel Mana" } if names[id] then return names[id], "", "Interface\\Icons\\X" end return spellInfo(id) end

@@ -379,13 +379,13 @@ local VIEW_FIELD = { C = "viewer", H = "horde", A = "alliance" }
 for _, key in ipairs({ "dungeons", "raids" }) do J.RegisterViews(key, { E = true, H = true, A = true, C = true }) end
 
 local kills, killsAt
--- Calls done(kills) with { [instance] = { counted, viewer, horde, alliance } }, bit masks by boss key, or nil from a server without it. fresh asks again, at most every few seconds; else the last answer will do.
+-- Calls done(kills) with { [instance] = { counted, viewer, horde, alliance, both } }, bit masks by boss key (both: a boss with a version for each faction), or nil from a server without it. fresh asks again, at most every few seconds; else the last answer will do.
 function J.LoadBossKills(done, fresh)
 	if kills and (not fresh or GetTime() - killsAt < 5) then done(kills) return end
 	fetch("DNG", "DNG", nil, function (result)
 		local out = {}
 		for _, r in ipairs(result.rows) do
-			out[tonumber(r[1]) or 0] = { counted = tonumber(r[2]) or 0, viewer = tonumber(r[3]) or 0, horde = tonumber(r[4]) or 0, alliance = tonumber(r[5]) or 0 }
+			out[tonumber(r[1]) or 0] = { counted = tonumber(r[2]) or 0, viewer = tonumber(r[3]) or 0, horde = tonumber(r[4]) or 0, alliance = tonumber(r[5]) or 0, both = tonumber(r[6]) or 0 }
 		end
 		return out
 	end, function (value)
@@ -400,12 +400,23 @@ end
 J.On("LOCKOUTS_CHANGED", function () if killsAt then killsAt = -100 end end)
 J.On("CACHE_RESET", function () kills = nil end)
 
--- Whether a view's characters have defeated a boss; nil while unknown. The account view: any of them.
+-- What a view's characters have defeated, as a mask. The account view: any of them, and for a boss with a version for each faction both of them (Chris, 2026-12-26).
+local function defeated(k, view)
+	if view == "E" then return bit.bor(k.horde, k.alliance) - bit.band(bit.bor(k.horde, k.alliance), k.both) + bit.band(bit.band(k.horde, k.alliance), k.both) end
+	return k[VIEW_FIELD[view]]
+end
+
+-- Whether a boss has a Horde and an Alliance version.
+function J.BossTwoSided(inst, boss)
+	local k = kills and kills[inst.id]
+	return k ~= nil and boss.key < 32 and bit.band(k.both, 2 ^ boss.key) ~= 0
+end
+
+-- Whether a view's characters have defeated a boss; nil while unknown.
 function J.BossDefeated(inst, boss, view)
 	local k = kills and kills[inst.id]
 	if not k or boss.key >= 32 then return nil end
-	if view == "E" then return bit.band(bit.bor(k.horde, k.alliance), 2 ^ boss.key) ~= 0 end
-	return bit.band(k[VIEW_FIELD[view]], 2 ^ boss.key) ~= 0
+	return bit.band(defeated(k, view), 2 ^ boss.key) ~= 0
 end
 
 local function bitsIn(mask)
@@ -414,24 +425,18 @@ local function bitsIn(mask)
 	return n
 end
 
--- Bosses defeated and in all, of one instance in a view: on the account view the ones any character has. nil while unknown.
+-- Bosses defeated and in all, of one instance in a view. nil while unknown.
 function J.BossCount(inst, view)
 	local k = kills and kills[inst.id]
 	if not k then return nil end
-	local mask = view == "E" and bit.bor(k.horde, k.alliance) or k[VIEW_FIELD[view]]
-	return bitsIn(bit.band(mask, k.counted)), bitsIn(k.counted)
+	return bitsIn(bit.band(defeated(k, view), k.counted)), bitsIn(k.counted)
 end
 
--- The same as text, "4/6", on the account view each faction's in its color, "2/6 | 4/6", and whether every count in it is full; nil while unknown or with no boss that counts.
+-- The same as text, "4/6", a faction's in its color, and whether it is full; nil while unknown or with no boss that counts.
 function J.BossCountText(inst, view)
-	local parts, complete = {}, true
-	for _, f in ipairs(view == "E" and { "H", "A" } or { view }) do
-		local done, total = J.BossCount(inst, f)
-		if not done or total == 0 then return nil end
-		if done < total then complete = false end
-		table.insert(parts, "|cff" .. (J.FACTION_COLOR[f] or "ffffff") .. done .. "/" .. total .. "|r")
-	end
-	return table.concat(parts, " | "), complete
+	local done, total = J.BossCount(inst, view)
+	if not done or total == 0 then return nil end
+	return "|cff" .. (J.FACTION_COLOR[view] or "ffffff") .. done .. "/" .. total .. "|r", done >= total
 end
 
 local function countBosses(raid, view, list)
@@ -450,11 +455,7 @@ local function reportBosses(list)
 	for key, raid in pairs({ dungeons = false, raids = true }) do
 		local view = J.ViewFor(key)
 		local done, total = countBosses(raid, view, list)
-		if total > 0 then
-			local hd, ht = countBosses(raid, "H", list)
-			local ad, at = countBosses(raid, "A", list)
-			J.ReportProgress(key, view, done, total, "Bosses defeated at least once, on any difficulty. Rares don't count.", { H = { done = hd, total = ht }, A = { done = ad, total = at } })
-		end
+		if total > 0 then J.ReportProgress(key, view, done, total, "Bosses defeated at least once, on any difficulty. A fight that differs for Horde and Alliance needs both on the Account view. Rares don't count.") end
 	end
 end
 J.On("BOSS_KILLS", function () J.LoadInstances(function (_, list) if list then reportBosses(list) end end) end)

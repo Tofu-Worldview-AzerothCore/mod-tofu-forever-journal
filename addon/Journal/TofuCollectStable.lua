@@ -200,9 +200,7 @@ end
 local function report()
 	local view = J.ViewFor(KEY)
 	local done, total = countLooks(view)
-	local hd, ht = countLooks("H")
-	local ad, at = countLooks("A")
-	J.ReportProgress(KEY, view, done, total, "Looks of hunter pets collected. One counts while a hunter has a pet with it, stored ones included.", { H = { done = hd, total = ht }, A = { done = ad, total = at } })
+	J.ReportProgress(KEY, view, done, total, "Looks of hunter pets collected. One counts while a hunter has a pet with it, stored ones included.")
 end
 
 J.RegisterViews(KEY, { E = true, H = true, A = true, C = true })

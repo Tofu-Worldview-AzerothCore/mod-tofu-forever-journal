@@ -204,12 +204,7 @@ local function report()
 	for _, page in ipairs(PAGES) do
 		local done, total = countPage(page, view)
 		if total > 0 then
-			local sides = {}
-			for _, f in ipairs({ "H", "A" }) do
-				local d, t = countPage(page, f)
-				sides[f] = { done = d, total = t }
-			end
-			J.ReportProgress(page.key, view, done, total, "Recipes the characters of this view know. A recipe counts while a character knows it: unlearning its profession or deleting the character takes it back. The recipes nobody can learn are not counted.", sides)
+			J.ReportProgress(page.key, view, done, total, "Recipes the characters of this view know. A recipe counts while a character knows it: unlearning its profession or deleting the character takes it back. The recipes nobody can learn are not counted.")
 		else
 			Journal.SetTabProgress(page.key, nil)
 		end

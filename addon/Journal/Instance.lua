@@ -138,9 +138,9 @@ local function makeBossRow()
 		if not inst or not self.boss or J.BossDefeated(inst, self.boss, "E") == nil then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(self.boss.name)
-		for _, f in ipairs(view == "E" and { "H", "A" } or { view }) do
+		for _, f in ipairs(view == "E" and J.BossTwoSided(inst, self.boss) and { "H", "A" } or { view }) do
 			local done = J.BossDefeated(inst, self.boss, f)
-			GameTooltip:AddDoubleLine(J.FACTION_NAME[f] or "This character", done and "Defeated" or "Not defeated yet", 1, 0.82, 0, done and 0.25 or 0.6, done and 1 or 0.6, done and 0.25 or 0.6)
+			GameTooltip:AddDoubleLine(J.FACTION_NAME[f] or f == "E" and "Your account" or "This character", done and "Defeated" or "Not defeated yet", 1, 0.82, 0, done and 0.25 or 0.6, done and 1 or 0.6, done and 0.25 or 0.6)
 		end
 		if self.check:IsShown() then GameTooltip:AddLine("Killed in the current lockout.", 1, 1, 1) end
 		GameTooltip:Show()
@@ -251,7 +251,7 @@ end
 local CHECK_RGB = { H = { 1, 0.35, 0.29 }, A = { 0.42, 0.66, 1 } }
 local function paintBefore(b, inst)
 	local view = J.ViewFor(inst.raid and "raids" or "dungeons")
-	for i, f in ipairs(view == "E" and { "H", "A" } or { false, view }) do
+	for i, f in ipairs(view == "E" and J.BossTwoSided(inst, b.boss) and { "H", "A" } or { false, view }) do
 		local rgb = CHECK_RGB[f]
 		b.before[i]:SetVertexColor(rgb and rgb[1] or 1, rgb and rgb[2] or 1, rgb and rgb[3] or 1)
 		setShown(b.before[i], f and J.BossDefeated(inst, b.boss, f) or false)

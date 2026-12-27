@@ -128,10 +128,8 @@ local function makeTile()
 			GameTooltip:AddLine("Wings: " .. table.concat(names, ", "), 0.8, 0.8, 0.8, true)
 		end
 		local view = J.ViewFor(inst.raid and "raids" or "dungeons")
-		for _, f in ipairs(view == "E" and { "H", "A" } or { view }) do
-			local text = J.BossCountText(inst, f)
-			if text then GameTooltip:AddDoubleLine((J.FACTION_NAME[f] or "This character") .. ": bosses defeated", text, 1, 0.82, 0, 1, 1, 1) end
-		end
+		local text = J.BossCountText(inst, view)
+		if text then GameTooltip:AddDoubleLine((J.FACTION_NAME[view] or view == "E" and "Your account" or "This character") .. ": bosses defeated", text, 1, 0.82, 0, 1, 1, 1) end
 		if inst.zone ~= "" then GameTooltip:AddLine("Entrance: " .. inst.zone, 0.8, 0.8, 0.8) end
 		GameTooltip:Show()
 	end)

@@ -127,9 +127,7 @@ end
 local function report(world)
 	local best, places = countPlaces(world)
 	if places > 0 then
-		J.ReportProgress(KEY, world.view, best, places, "Places explored, in the view shown: for each zone, by the character who has explored the most of it. " .. world.explored .. " of " .. world.total .. " zones are explored.", function (faction, got)
-			loadWorld(faction, function (w) if w then got(countPlaces(w)) else got(nil) end end)
-		end)
+		J.ReportProgress(KEY, world.view, best, places, "Places explored, in the view shown: for each zone, by the character who has explored the most of it. " .. world.explored .. " of " .. world.total .. " zones are explored.")
 	end
 end
 

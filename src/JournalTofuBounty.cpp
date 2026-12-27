@@ -22,7 +22,7 @@
  *   BTYG:<req>:<group>[:<view>]      -> BTYGR:<req>:<group>:<rows>, BTYGD rows, BTYGE        the group's creatures
  *   BTYF:<req>:<text>[:<view>[:<section>]] -> BTYFR:<req>:<rows>, BTYFD rows, BTYFE          search by name or entry, at most 100, in one section or in all
  *       row  <group>,<entry>,<rank>,<min level>,<max level>,<era>,<state>,<kills>,<last kill>,<first love>,<spawns here>,<spawns>,<summoned>,<name>,<areas>,<killed first by>,<when>,<loved first by>,<when>
- *            state    0x1 killed (recorded), 0x2 killed (achievement), 0x4 loved (recorded), 0x8 loved (achievement), 0x10 an Alliance character killed it, 0x20 a Horde one did
+ *            state    0x1 killed (recorded), 0x2 killed (achievement), 0x4 loved (recorded), 0x8 loved (achievement)
  *            kills, last kill, first love: the player's own character's; who was first ("-", 0 when unknown) is not sent for the view C
  *            summoned 1 when it has no spawn of its own in this group (it is summoned there)
  *            areas    the subzones it spawns in here, most spawns first, or how it is summoned
@@ -88,8 +88,6 @@ namespace
     constexpr uint8 STATE_KILLED_ACH = 0x2;
     constexpr uint8 STATE_LOVED = 0x4;
     constexpr uint8 STATE_LOVED_ACH = 0x8;
-    constexpr uint8 STATE_KILLED_ALLIANCE = 0x10; // a character of that faction killed it, by its record or its achievements
-    constexpr uint8 STATE_KILLED_HORDE = 0x20;
 
     constexpr uint32 GM_ISLAND_ZONE = 876;
     constexpr std::size_t MAX_SPOTS_SENT = 60;
@@ -929,7 +927,6 @@ namespace
         }
         bool const own = !snapshot;
         bool const viewerCounts = own || snapshot->InView(player->GetGUID().GetCounter(), view);
-        uint8 const viewerSide = player->GetTeamId(true) == TEAM_HORDE ? STATE_KILLED_HORDE : STATE_KILLED_ALLIANCE;
         for (uint32 i = 0; i < sEntries.size(); ++i)
         {
             Entry const& e = sEntries[i];
@@ -940,7 +937,7 @@ namespace
                 if (r != v.records.end())
                 {
                     if (r->second.kills)
-                        s |= STATE_KILLED | viewerSide;
+                        s |= STATE_KILLED;
                     if (r->second.firstLove)
                         s |= STATE_LOVED;
                 }
@@ -954,7 +951,7 @@ namespace
                     Account::Character const* c = snapshot->Find(d.guid);
                     if (!c)
                         continue;
-                    s |= STATE_KILLED | (c->team == TEAM_HORDE ? STATE_KILLED_HORDE : STATE_KILLED_ALLIANCE);
+                    s |= STATE_KILLED;
                     v.kills.try_emplace(e.entry, First{ c->name, d.date });
                 }
                 for (Account::Done const& d : snapshot->Who(Account::KIND_LOVE, e.entry, view))
@@ -963,14 +960,13 @@ namespace
                     if (Account::Character const* c = snapshot->Find(d.guid))
                         v.loves.try_emplace(e.entry, First{ c->name, d.date });
                 }
-                for (auto const& [side, bit] : { std::pair{ Account::View::ALLIANCE, STATE_KILLED_ALLIANCE }, std::pair{ Account::View::HORDE, STATE_KILLED_HORDE } })
-                    if ((view == Account::View::ACCOUNT || view == side) && !(s & bit) && AnyAchieved(*snapshot, killCriteria, side))
-                        s |= bit | (s & STATE_KILLED ? 0 : STATE_KILLED_ACH);
+                if (!(s & STATE_KILLED) && AnyAchieved(*snapshot, killCriteria, view))
+                    s |= STATE_KILLED_ACH;
                 if (!(s & STATE_LOVED) && AnyAchieved(*snapshot, loveCriteria, view))
                     s |= STATE_LOVED_ACH;
             }
-            if (viewerCounts && !(s & viewerSide) && AnyDone(player, killCriteria, copies))
-                s |= viewerSide | (s & STATE_KILLED ? 0 : STATE_KILLED_ACH);
+            if (viewerCounts && !(s & (STATE_KILLED | STATE_KILLED_ACH)) && AnyDone(player, killCriteria, copies))
+                s |= STATE_KILLED_ACH;
             if (viewerCounts && !(s & (STATE_LOVED | STATE_LOVED_ACH)) && AnyDone(player, loveCriteria, copies))
                 s |= STATE_LOVED_ACH;
             v.state[i] = s;
@@ -1008,7 +1004,7 @@ namespace
         });
     }
 
-    // How often a creature counts in a view: not at all when the view's faction can't attack it, twice for a world boss on the whole account (once for each faction; Chris, 2026-12-26), else once.
+    // How often a creature counts in a view: not at all when the view's faction can't attack it, else once.
     uint32 Weight(View const& v, Player* player, Entry const& e)
     {
         if (e.section == SECTION_CRITTER)
@@ -1016,7 +1012,7 @@ namespace
         bool const horde = player->GetTeamId(true) == TEAM_HORDE;
         switch (v.view)
         {
-            case Account::View::ACCOUNT: return e.section == SECTION_WORLD_BOSS ? 2 : 1;
+            case Account::View::ACCOUNT: return 1;
             case Account::View::ALLIANCE: return e.alliance ? 1 : 0;
             case Account::View::HORDE: return e.horde ? 1 : 0;
             default: return (horde ? e.horde : e.alliance) ? 1 : 0;
@@ -1025,10 +1021,7 @@ namespace
 
     uint32 KilledIn(View const& v, uint32 index)
     {
-        uint8 s = v.state[index];
-        if (v.view == Account::View::ACCOUNT && sEntries[index].section == SECTION_WORLD_BOSS)
-            return (s & STATE_KILLED_ALLIANCE ? 1 : 0) + (s & STATE_KILLED_HORDE ? 1 : 0);
-        return s & (STATE_KILLED | STATE_KILLED_ACH) ? 1 : 0;
+        return v.state[index] & (STATE_KILLED | STATE_KILLED_ACH) ? 1 : 0;
     }
 
     uint32 LovedIn(View const& v, uint32 index) { return v.state[index] & (STATE_LOVED | STATE_LOVED_ACH) ? 1 : 0; }

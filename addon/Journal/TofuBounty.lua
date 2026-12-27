@@ -2,13 +2,13 @@
 --
 -- Three checklists on the same page layout: every rare players can reach, every critter, and every world boss, each creature entry its own row. The faction leaders are on PvP's Cities (TofuPvpBosses.lua), which flags them on the map through J.FlagSpot below. Each list is grouped by where the creatures live: open world by continent and zone, dungeons and raids by instance. Each creature shows who of the view killed it (and, for critters, gave it a /love), counting from install plus what the achievements already prove, and every spawn with its zone map coordinates and a Map button.
 --
--- Counted: rares and critters once for the account; world bosses once for each faction, so twice on the Account view (Chris, 2026-12-26).
+-- Counted: every entry once for the account, whichever faction did it (Chris, 2026-12-26).
 
 local J = Journal
 local setShown = J.SetShown
 local Unescape = J.Unescape
 
-local STATE_KILLED, STATE_KILLED_ACH, STATE_LOVED, STATE_LOVED_ACH, STATE_ALLIANCE, STATE_HORDE = 0x1, 0x2, 0x4, 0x8, 0x10, 0x20
+local STATE_KILLED, STATE_KILLED_ACH, STATE_LOVED, STATE_LOVED_ACH = 0x1, 0x2, 0x4, 0x8
 local RANK_ELITE, RANK_RARE_ELITE, RANK_BOSS, RANK_RARE = 1, 2, 3, 4
 
 local ENTRY_ROW = 36
@@ -18,7 +18,7 @@ local LIST_WIDTH = 330
 local SECTIONS = {
 	R = { key = "rares", name = "Rares", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_01", tip = "Rares killed, in the view shown. One kill counts for the whole account." },
 	C = { key = "critters", name = "Critters", icon = "Interface\\Icons\\Spell_Magic_PolymorphRabbit", tip = "Critters given a /love, in the view shown. One counts for the whole account." },
-	W = { key = "bosses", name = "World Bosses", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", tip = "World bosses killed, in the view shown. On the Account view each counts once for Alliance and once for Horde." },
+	W = { key = "bosses", name = "World Bosses", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", tip = "World bosses killed, in the view shown. One kill counts for the whole account." },
 }
 local PLACE_ICONS = { ["Dungeons and raids"] = "Interface\\Icons\\Achievement_Boss_EdwinVancleef", ["Summoned"] = "Interface\\Icons\\INV_Misc_Rune_01" }
 
@@ -30,22 +30,14 @@ local function lockedEra(era)
 	return (era or 0) > 0 and J.Has(J.HELLO_PROGRESSION) and era > (J.state or 18)
 end
 
--- Whether an entry is done in the view: a world boss on the Account view needs a kill by each faction.
-local function halfDone(e)
-	return e.section == "W" and e.view == "E" and has(e.state, STATE_ALLIANCE) ~= has(e.state, STATE_HORDE)
-end
-local function killedAll(e) return killed(e.state) and not halfDone(e) end
-
 -- The Filter button's categories (title bar), per page.
 for letter, s in pairs(SECTIONS) do
 	local cats = {
-		{ key = "killed", section = "Progress", text = "Killed", test = killedAll },
+		{ key = "killed", section = "Progress", text = "Killed", test = function (e) return killed(e.state) end },
 		{ key = "notKilled", section = "Progress", text = "Not killed", test = function (e) return not killed(e.state) end },
 		{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (e) return lockedEra(e.era) and not killed(e.state) end },
 	}
-	if letter == "W" then
-		table.insert(cats, 2, { key = "half", section = "Progress", text = "Killed by one faction only", when = function () return J.ViewFor("bosses") == "E" end, test = halfDone })
-	elseif letter == "C" then
+	if letter == "C" then
 		table.insert(cats, 3, { key = "loved", section = "Love", text = "Loved", test = function (e) return loved(e.state) end })
 		table.insert(cats, 4, { key = "notLoved", section = "Love", text = "Not loved", test = function (e) return not loved(e.state) end })
 	end
@@ -204,9 +196,7 @@ local function report(overview)
 			return letter == "C" and t.loved or t.killed, t.total
 		end
 		local done, total = count(overview)
-		J.ReportProgress(s.key, overview.view, done, total, s.tip, function (faction, got)
-			J.LoadBounty(faction, function (o) if o then got(count(o)) else got(nil) end end)
-		end)
+		J.ReportProgress(s.key, overview.view, done, total, s.tip)
 	end
 end
 
@@ -458,7 +448,7 @@ local function build(panel, SECTION)
 				b:Hide()
 			else
 				b:Show()
-				b.killIcon:SetTexture(halfDone(e) and "Interface\\RaidFrame\\ReadyCheck-Waiting" or killed(e.state) and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\RaidFrame\\ReadyCheck-NotReady")
+				b.killIcon:SetTexture(killed(e.state) and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\RaidFrame\\ReadyCheck-NotReady")
 				setShown(b.loveIcon, SECTION == "C")
 				b.loveIcon:SetDesaturated(not loved(e.state))
 				b.loveIcon:SetAlpha(loved(e.state) and 1 or 0.35)
@@ -538,11 +528,7 @@ local function build(panel, SECTION)
 			local day = dateText(at)
 			return (who and (" by " .. who) or "") .. (day and (" on " .. day) or "")
 		end
-		if halfDone(e) then
-			local did = has(e.state, STATE_ALLIANCE) and "Alliance" or "Horde"
-			line("|cffffd200Killed on " .. did .. "|r" .. byWhom(e.killedBy, e.killedAt))
-			line("Still to kill on " .. (did == "Alliance" and "Horde" or "Alliance"), 1, 0.4, 0.4)
-		elseif killed(e.state) then
+		if killed(e.state) then
 			line("|cff66ff66Killed|r" .. (byWhom(e.killedBy, e.killedAt) ~= "" and byWhom(e.killedBy, e.killedAt) or has(e.state, STATE_KILLED) and "" or " (an achievement shows it)"))
 		else
 			line("|cffff6666Not killed yet|r")

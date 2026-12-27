@@ -4,7 +4,7 @@
  * A boss counts once it was defeated on any difficulty. Everyone in the instance when the core credits the encounter gets it (Account::KIND_BOSS), so a boss that surrenders or an event counts as the core counts it. Kills from before this record come from what else the character database keeps (Account::SetBossProofs): boss kill statistics, unfinished achievements, and earned achievements that a kill of the boss is needed for.
  *
  *   DNG:<req>         -> DNGR:<req>:<rows>, DNGD rows, DNGE
- *       <instance>,<bosses>,<viewer>,<Horde>,<Alliance>   bit masks by boss key; bosses: the ones that count (an encounter that is a rare by rank does not)
+ *       <instance>,<bosses>,<viewer>,<Horde>,<Alliance>,<both>   bit masks by boss key; bosses: the ones that count (an encounter that is a rare by rank does not); both: the ones with a Horde and an Alliance version, done for the account only once each faction has defeated its own
  *   OWN:<req>:<kind>  -> OWNR:<req>:<kind>:<rows>, OWND rows, OWNE
  *       <id>,<who>    kind M mounts, P pets, K consumables; who: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; only what someone has
  *
@@ -41,6 +41,20 @@ namespace
     constexpr uint32 WHO_VIEWER = 1;
     constexpr uint32 WHO_HORDE = 2;
     constexpr uint32 WHO_ALLIANCE = 4;
+
+    // Encounters whose enemies are the other faction's (Chris, 2026-12-26): one entry, for which the account needs both versions. The Frozen Commander of heroic Nexus is one too, but shares its bit with Grand Magus Telestra on normal (claude/cj/pve.md, Open work).
+    struct TwoSided { uint32 map; uint32 key; };
+    constexpr TwoSided TWO_SIDED[] =
+    {
+        { 650, 0 }, // Trial of the Champion: Grand Champions
+        { 649, 2 }, // Trial of the Crusader: Faction Champions
+        { 631, 2 }, // Icecrown Citadel: Gunship Battle
+    };
+
+    bool IsTwoSided(uint32 map, uint32 key)
+    {
+        return std::any_of(std::begin(TWO_SIDED), std::end(TWO_SIDED), [&](TwoSided const& t) { return t.map == map && t.key == key; });
+    }
 
     // Built at startup and only read after, from map threads too.
     std::vector<Index::BossRef> sBosses;
@@ -138,7 +152,7 @@ namespace
     {
         Account::Load(player, { { Account::KIND_BOSS, {} } }, [req](Player* viewer, Account::Snapshot const& snap)
         {
-            struct Masks { uint32 bosses = 0, viewer = 0, horde = 0, alliance = 0; };
+            struct Masks { uint32 bosses = 0, viewer = 0, horde = 0, alliance = 0, both = 0; };
             std::map<uint32, Masks> byInstance;
             for (Index::BossRef const& b : sBosses)
             {
@@ -146,6 +160,8 @@ namespace
                 Masks& m = byInstance[b.instance];
                 if (!b.rare)
                     m.bosses |= bit;
+                if (IsTwoSided(b.map, b.key))
+                    m.both |= bit;
                 uint32 const who = WhoHas(snap, Account::KIND_BOSS, Counts::BossId(b.map, b.key));
                 m.viewer |= who & WHO_VIEWER ? bit : 0;
                 m.horde |= who & WHO_HORDE ? bit : 0;
@@ -153,7 +169,7 @@ namespace
             }
             std::vector<std::string> rows;
             for (auto const& [instance, m] : byInstance)
-                rows.push_back(Acore::StringFormat("{},{},{},{},{}", instance, m.bosses, m.viewer, m.horde, m.alliance));
+                rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", instance, m.bosses, m.viewer, m.horde, m.alliance, m.both));
             Send(viewer, "DNGR:" + req + ":" + std::to_string(rows.size()));
             SendRows(viewer, "DNGD:" + req, rows);
             Send(viewer, "DNGE:" + req);
