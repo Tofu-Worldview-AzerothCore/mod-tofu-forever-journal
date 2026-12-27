@@ -59,7 +59,7 @@ local function build(panel)
 		local function fought(view) return P.Figure(figures, DUELS_WON, view) + P.Figure(figures, DUELS_LOST, view) end
 		local function percent(view)
 			local all = fought(view)
-			return all > 0 and math.floor(100 * P.Figure(figures, DUELS_WON, view) / all) .. "%" or "--"
+			return all > 0 and J.Percent(P.Figure(figures, DUELS_WON, view), all) or "--"
 		end
 		tiles({
 			{ "Duels Won, Percent", percent(v), function (tip)
@@ -156,40 +156,11 @@ local function build(panel)
 		duels(v)
 	end
 
-	-- The Sync row.
-	local sync = P.TabSyncSpec("combat", "enemy faction kill, dueling, or world combat achievement", "", function () panel.Render() end)
-	J.CreateSyncBar(panel, {
-		-- achievements the player's faction has that this character lacks and its stage allows (not on the other faction's view, where Sync is off)
-		notice = function ()
-			if not ach or P.View() ~= P.Own() then return end
-			local open = {}
-			for _, list in ipairs({ ach.entries("DUEL"), ach.entries("COMBAT") }) do
-				for _, e in ipairs(list) do
-					if not J.StageLocked(e.era) then table.insert(open, e) end
-				end
-			end
-			local missing = P.MissingHere({ open })
-			if missing > 0 then
-				return string.format("This character is missing %d achievement%s your %s characters have; sync to get %s.", missing, missing == 1 and "" or "s", P.NAME[P.Own()], missing == 1 and "it" or "them")
-			end
-		end,
-		blocked = function ()
-			local own = P.NAME[P.Own()]
-			if P.View() ~= P.Own() then
-				return string.format("You're on a %s character, so Sync works only on the %s view. Pick %s at the top left to sync.", own, own, own)
-			end
-		end,
-		auto = {
-			get = function () return P.auto and P.auto.combat end,
-			set = function (on) P.LoadAutoSync("combat", on) end,
-			tip = "When on, this character gets these achievements from your other " .. P.NAME[P.Own()] .. " characters each time it logs in, up to its progression stage, with their titles and rewards (reward items come by mail). On by default.",
-		},
-		tip = function ()
-			return "Gives this character the enemy faction kill, dueling, and world combat achievements your other " .. P.NAME[P.Own()] .. " characters have earned (titles, mounts, and rewards come with them). Kills, honor, and statistics stay with each character. Nothing is taken away."
-		end,
-		run = sync.run,
+	P.CreateSyncRow(panel, pg, {
+		tab = "combat", what = "enemy faction kill, dueling, or world combat achievement",
+		entries = function () return ach and P.EntriesOf(ach, { "DUEL", "COMBAT" }) end,
+		gives = "enemy faction kill, dueling, and world combat", extra = "titles, mounts, and rewards", stays = "Kills, honor, and statistics",
 	})
-	pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT)
 
 	local page = P.Loader(panel, pg, {
 		key = "pvpcombat", loading = "Loading World...", failed = "This page couldn't be loaded. Try again in a moment.",

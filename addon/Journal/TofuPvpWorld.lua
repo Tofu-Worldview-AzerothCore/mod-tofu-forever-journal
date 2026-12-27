@@ -54,15 +54,9 @@ local NEWEST_FIRST = { "GH", "HP", "ZM", "TF", "NA", "EP", "SI", "GURU" }
 local BAR_HEIGHT = 18
 local DONE, HALF, OPEN = "40ff40", "ffd200", "b8b0a0"
 
--- The factions shown.
-local function factionsShown()
-	local v = P.BoxView("pvpworld")
-	return v == "E" and { "H", "A" } or { v }
-end
-
 P.NEEDS.pvpworld = function ()
 	local marks = {}
-	for _, f in ipairs(factionsShown()) do table.insert(marks, "marks:" .. f) end
+	for _, f in ipairs(P.FactionsShown("pvpworld")) do table.insert(marks, "marks:" .. f) end
 	return { "pvp", unpack(P.BoxNames(P.BoxView("pvpworld"))) }, marks
 end
 
@@ -74,7 +68,7 @@ local function build(panel)
 
 	-- E, H, or A
 	local function view() return P.BoxView("pvpworld") end
-	local factions = factionsShown
+	local function factions() return P.FactionsShown("pvpworld") end
 
 	-----------------------------------------
 	-- the pieces of a card
@@ -86,19 +80,9 @@ local function build(panel)
 		f:EnableMouse(true)
 		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		f.text:SetPoint("LEFT", f, "LEFT", 0, 0)
-		local bar = CreateFrame("StatusBar", nil, f)
-		bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-		bar:SetHeight(12)
+		local bar = J.CreateBar(f, 12, true)
 		bar:SetPoint("LEFT", f.text, "RIGHT", 8, 0)
 		bar:SetPoint("RIGHT", f, "RIGHT", -2, 0)
-		bar.edge = bar:CreateTexture(nil, "BACKGROUND")
-		bar.edge:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
-		bar.edge:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 1, -1)
-		bar.edge:SetTexture(0.5, 0.45, 0.35, 1)
-		bar.bg = bar:CreateTexture(nil, "BORDER")
-		bar.bg:SetAllPoints(bar)
-		bar.bg:SetTexture(0.06, 0.05, 0.04, 1)
-		bar:EnableMouse(false)
 		f.bar = bar
 		return f
 	end)
@@ -110,10 +94,8 @@ local function build(panel)
 		f:SetPoint("TOPLEFT", pg.content, "TOPLEFT", x, pg.y)
 		f:SetWidth(w)
 		local full = total > 0 and done >= total
-		f.text:SetText(string.format("|cff%s%s %d / %d|r", full and DONE or "d8c8a0", label, done, total))
-		f.bar:SetMinMaxValues(0, math.max(1, total))
-		f.bar:SetValue(done)
-		if full then f.bar:SetStatusBarColor(0.25, 1, 0.25) else f.bar:SetStatusBarColor(0.9, 0.7, 0.1) end
+		f.text:SetText("|cff" .. (full and DONE or "d8c8a0") .. label .. " " .. J.Count(done, total) .. "|r")
+		f.bar:SetCount(done, total)
 		J.SetTooltip(f, tip)
 		pg.y = pg.y - BAR_HEIGHT - 2
 	end
@@ -140,23 +122,12 @@ local function build(panel)
 	end
 
 	local function tokens(key, x, w)
-		local cx, any = x, false
+		local row = P.LinkRow(pg, x, w)
 		for _, c in ipairs(data.currencies) do
 			local only = TOKEN_FACTION[c.item]
-			if c.group == key and (view() == "E" or not only or only == view()) then
-				local l = pg:Link(tokenText(c), nil, P.OpenCurrency, tokenTip(c.name), { cx, pg.y, w })
-				local tw = l.text:GetStringWidth() + 14
-				-- the next line when it doesn't fit beside the one before
-				if cx > x and cx + tw > x + w then
-					pg.y = pg.y - 18
-					cx = x
-					l:ClearAllPoints()
-					l:SetPoint("TOPLEFT", pg.content, "TOPLEFT", cx, pg.y)
-				end
-				cx, any = cx + tw, true
-			end
+			if c.group == key and (view() == "E" or not only or only == view()) then row.Add(tokenText(c), P.OpenCurrency, tokenTip(c.name)) end
 		end
-		if any then pg.y = pg.y - 18 end
+		row.Finish()
 	end
 
 	-- A zone's objectives with each faction's record: { { name, H = o, A = o }, ... }. Silithyst is one row, although each faction has its own camp.
@@ -296,7 +267,7 @@ local function build(panel)
 		if not open then
 			local done, total = objectiveCount(c.key)
 			if total > 0 then
-				local _, fs = pg:Cell("|cff" .. (done >= total and DONE or "d8c8a0") .. done .. " / " .. total .. "|r", x + w - 60, top - 5, 60, GameFontHighlight)
+				local _, fs = pg:Cell("|cff" .. (done >= total and DONE or "d8c8a0") .. J.Count(done, total) .. "|r", x + w - 60, top - 5, 60, GameFontHighlight)
 				fs:SetJustifyH("RIGHT")
 				table.insert(rightAligned, fs)
 			end
@@ -366,42 +337,16 @@ local function build(panel)
 		}, "Bots don't attack these objectives yet. Scripted battles for each zone are still being built.")
 	end
 
-	-- The Sync row.
-	local sync = P.TabSyncSpec("world", "world objective achievement", "", function () panel.Render() end)
-	J.CreateSyncBar(panel, {
-		-- achievements the player's faction has that this character lacks and its stage allows (not on the other faction's view, where Sync is off)
-		notice = function ()
-			if not ach or P.View() ~= P.Own() then return end
-			local open = {}
-			local function take(key)
-				for _, e in ipairs(ach.entries(key)) do
-					if not J.StageLocked(e.era) then table.insert(open, e) end
-				end
-			end
-			for _, key in pairs(BOX) do take(key) end
-			take(EVERY_ZONE)
-			local missing = P.MissingHere({ open })
-			if missing > 0 then
-				return string.format("This character is missing %d achievement%s your %s characters have; sync to get %s.", missing, missing == 1 and "" or "s", P.NAME[P.Own()], missing == 1 and "it" or "them")
-			end
+	P.CreateSyncRow(panel, pg, {
+		tab = "world", what = "world objective achievement",
+		entries = function ()
+			if not ach then return end
+			local keys = { EVERY_ZONE }
+			for _, key in pairs(BOX) do table.insert(keys, key) end
+			return P.EntriesOf(ach, keys)
 		end,
-		blocked = function ()
-			local own = P.NAME[P.Own()]
-			if P.View() ~= P.Own() then
-				return string.format("You're on a %s character, so Sync works only on the %s view. Pick %s at the top left to sync.", own, own, own)
-			end
-		end,
-		auto = {
-			get = function () return P.auto and P.auto.world end,
-			set = function (on) P.LoadAutoSync("world", on) end,
-			tip = "When on, this character gets these achievements from your other " .. P.NAME[P.Own()] .. " characters each time it logs in, up to its progression stage, with their titles and rewards (reward items come by mail). On by default.",
-		},
-		tip = function ()
-			return "Gives this character the Gurubashi Arena and Venture Bay achievements your other " .. P.NAME[P.Own()] .. " characters have earned (titles and rewards come with them). Captures, turn-ins, chests, and tokens stay with each character. Nothing is taken away."
-		end,
-		run = sync.run,
+		gives = "Gurubashi Arena and Venture Bay", stays = "Captures, turn-ins, chests, and tokens",
 	})
-	pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT)
 
 	local page = P.Loader(panel, pg, {
 		key = "pvpworld", loading = "Loading the world objectives...", failed = "The world objectives couldn't be loaded. Try again in a moment.",

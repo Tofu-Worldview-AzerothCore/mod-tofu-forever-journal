@@ -153,9 +153,9 @@ local function build(panel)
 		title:SetHeight(0)
 		cell("<" .. (guild or g.guild) .. ">", titleX + title:GetStringWidth() + 8, start - 5, 260, GameFontHighlight, 0.9, 0.84, 0.67)
 		local full = #all > 0 and done == #all
-		local count = string.format("%d / %d", done, #all)
+		local count = J.Count(done, #all)
 		if J.ViewFor(KEY) == "E" then
-			local function part(f) return string.format("|cff%s%d / %d|r", P.COLOR[f], by[f][1], by[f][2]) end
+			local function part(f) return J.FactionText(f, J.Count(by[f][1], by[f][2])) end
 			count = part("H") .. " | " .. part("A")
 		end
 		-- the same width as its text, so it ends at the right edge
@@ -210,36 +210,11 @@ local function build(panel)
 		for _, g in ipairs(GROUPS) do group(g, targets, guilds[g.tier]) end
 	end
 
-	-- The Sync row.
-	local sync = P.TabSyncSpec("bounty", "bounty achievement", "", function () panel.Render() end)
-	J.CreateSyncBar(panel, {
-		-- achievements the player's faction has that this character lacks and its stage allows (not on the other faction's view, where Sync is off)
-		notice = function ()
-			if not ach or P.View() ~= P.Own() then return end
-			local open = {}
-			for _, e in ipairs(allEntries()) do
-				if not J.StageLocked(e.era) then table.insert(open, e) end
-			end
-			local missing = P.MissingHere({ open })
-			if missing > 0 then
-				return string.format("This character is missing %d achievement%s your %s characters have; sync to get %s.", missing, missing == 1 and "" or "s", P.NAME[P.Own()], missing == 1 and "it" or "them")
-			end
-		end,
-		blocked = function ()
-			local own = P.NAME[P.Own()]
-			if P.View() ~= P.Own() then
-				return string.format("You're on a %s character, so Sync works only on the %s view. Pick %s at the top left to sync.", own, own, own)
-			end
-		end,
-		auto = {
-			get = function () return P.auto and P.auto.bounty end,
-			set = function (on) P.LoadAutoSync("bounty", on) end,
-			tip = "When on, this character gets these achievements from your other " .. P.NAME[P.Own()] .. " characters each time it logs in, up to its progression stage, with their titles and rewards (reward items come by mail). On by default.",
-		},
-		tip = function ()
-			return "Gives this character the bounty achievements your other " .. P.NAME[P.Own()] .. " characters have earned (titles, mounts, and rewards come with them). Kills stay with each character. Nothing is taken away."
-		end,
-		run = sync.run,
+	P.CreateSyncRow(panel, pg, {
+		tab = "bounty", what = "bounty achievement",
+		entries = function () return ach and allEntries() end,
+		gives = "bounty", extra = "titles, mounts, and rewards", stays = "Kills",
+		placed = true,
 	})
 
 	local page = P.Loader(panel, pg, {

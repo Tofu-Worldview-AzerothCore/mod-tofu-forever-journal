@@ -472,11 +472,7 @@ local function build(panel)
 	end
 
 	-- "56% (22 / 39)" of a won and a played statistic in a view, or a dash without a game.
-	local function rate(won, played, v)
-		local games, wins = P.Figure(figures, played, v), P.Figure(figures, won, v)
-		if games <= 0 then return NONE end
-		return string.format("%d%% (%d / %d)", math.floor(100 * wins / games), wins, games)
-	end
+	local function rate(won, played, v) return J.Rate(P.Figure(figures, won, v), P.Figure(figures, played, v), NONE) end
 
 	-- A statistic in a view: a dash while the view has no game there (played), 0 once it has.
 	local function figure(id, played, v)
@@ -650,40 +646,11 @@ local function build(panel)
 	render = page.Render
 	panel.Render = page.Refresh
 
-	-- The Sync row, as on every PvP page.
-	local sync = P.TabSyncSpec("bg", "battleground achievement", "", function () panel.Render() end)
-	J.CreateSyncBar(panel, {
-		-- achievements the player's faction has that this character lacks and its stage allows (not on the other faction's view, where Sync is off)
-		notice = function ()
-			if not boxes or P.View() ~= P.Own() then return end
-			local open = {}
-			for _, key in ipairs({ "CTA", "ANYBG", "NINETEEN", "WG", BOX[1], BOX[2], BOX[3], BOX[7], BOX[9], BOX[30] }) do
-				for _, e in ipairs(boxes.entries(key)) do
-					if not J.StageLocked(e.era) then table.insert(open, e) end
-				end
-			end
-			local missing = P.MissingHere({ open })
-			if missing > 0 then
-				return string.format("This character is missing %d achievement%s your %s characters have; sync to get %s.", missing, missing == 1 and "" or "s", P.NAME[P.Own()], missing == 1 and "it" or "them")
-			end
-		end,
-		blocked = function ()
-			local own = P.NAME[P.Own()]
-			if P.View() ~= P.Own() then
-				return string.format("You're on a %s character, so Sync works only on the %s view. Pick %s at the top left to sync.", own, own, own)
-			end
-		end,
-		auto = {
-			get = function () return P.auto and P.auto.bg end,
-			set = function (on) P.LoadAutoSync("bg", on) end,
-			tip = "When on, this character gets these achievements from your other " .. P.NAME[P.Own()] .. " characters each time it logs in, up to its progression stage, with their titles and rewards (reward items come by mail). On by default.",
-		},
-		tip = function ()
-			return "Gives this character the battleground, Call to Arms, and Wintergrasp achievements your other " .. P.NAME[P.Own()] .. " characters have earned (titles and rewards come with them). Reputations, marks, and honor stay with each character. Nothing is taken away."
-		end,
-		run = sync.run,
+	P.CreateSyncRow(panel, pg, {
+		tab = "bg", what = "battleground achievement",
+		entries = function () return boxes and P.EntriesOf(boxes, { "CTA", "ANYBG", "NINETEEN", "WG", BOX[1], BOX[2], BOX[3], BOX[7], BOX[9], BOX[30] }) end,
+		gives = "battleground, Call to Arms, and Wintergrasp", stays = "Reputations, marks, and honor",
 	})
-	pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT)
 
 	local events = CreateFrame("Frame")
 	for _, ev in ipairs({ "PVPQUEUE_ANYWHERE_SHOW", "UPDATE_BATTLEFIELD_STATUS", "PARTY_MEMBERS_CHANGED", "RAID_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do events:RegisterEvent(ev) end

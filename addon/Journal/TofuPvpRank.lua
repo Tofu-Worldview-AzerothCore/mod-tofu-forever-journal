@@ -51,36 +51,18 @@ local function build(panel)
 		panel.Render()
 	end
 
-	-- The Sync row.
-	J.CreateSyncBar(panel, {
-		-- this character's titles are behind its own faction's rank (not on the other faction's view, where Sync is off)
+	P.CreateSyncRow(panel, pg, {
+		tab = "rank", what = "honorable kill achievement",
+		-- this character's titles are behind its own faction's rank
 		notice = function ()
 			local own = P.Own()
 			local ownRank = rk and rk.factions[own] and rk.factions[own].rank
 			if ownRank and (rk.view == "E" or rk.view == own) and rk.held < ownRank then
 				return "This character's Honor Rank is outdated; sync to gain the appropriate unlocks."
 			end
-			if not ach or P.View() ~= own then return end
-			local open = {}
-			for _, e in ipairs(ach.entries("HONOR")) do
-				if not J.StageLocked(e.era) then table.insert(open, e) end
-			end
-			local missing = P.MissingHere({ open })
-			if missing > 0 then
-				return string.format("This character is missing %d honorable kill achievement%s your %s characters have; sync to get %s.", missing, missing == 1 and "" or "s", P.NAME[own], missing == 1 and "it" or "them")
-			end
 		end,
-		blocked = function ()
-			local own = P.NAME[P.Own()]
-			if P.View() ~= P.Own() then
-				return string.format("You're on a %s character, so Sync works only on the %s view. Pick %s at the top left to sync.", own, own, own)
-			end
-		end,
-		auto = {
-			get = function () return P.auto and P.auto.rank end,
-			set = function (on) P.LoadAutoSync("rank", on) end,
-			tip = "When on, this character gets your account's rank titles at login and after each honorable kill, and its honorable kill achievements at login. On by default.",
-		},
+		entries = function () return ach and P.EntriesOf(ach, { "HONOR" }) end,
+		auto = "When on, this character gets your account's rank titles at login and after each honorable kill, and its honorable kill achievements at login. On by default.",
 		tip = function ()
 			return "Gives this character the honor rank your " .. P.NAME[P.Own()] .. " characters have reached together: each rank's title and its rank achievement, up to that rank. It also gives the honorable kill achievements they have earned. Nothing is taken away, and honor and honorable kills stay with each character."
 		end,
@@ -105,7 +87,6 @@ local function build(panel)
 			end)
 		end,
 	})
-	pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT)
 
 	-- The hover of the ladder's Unlocks heading (Chris, 2026-12-24).
 	local function unlocksTip(tip)
@@ -307,7 +288,7 @@ local function build(panel)
 				pg:Line(view == "E" and "No characters on this account." or ("No " .. P.NAME[view] .. " characters on this account."), GameFontHighlightSmall, 0, 0.6, 0.6, 0.6)
 			end
 			for _, ch in ipairs(list) do
-				local share = rk.kills > 0 and string.format("%d%%", math.floor(100 * ch.kills / rk.kills + 0.5)) or "-"
+				local share = rk.kills > 0 and J.Percent(ch.kills, rk.kills) or "-"
 				local rowTop = pg.y
 				pg:Row({
 					{ tostring(ch.place), c[1], cw[1] },

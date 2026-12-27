@@ -62,10 +62,7 @@ local MEMBER_COLUMNS = {
 
 local function bracketName(size) return size .. "v" .. size end
 
--- "60% (12 / 20)", or "-" without a game
-local function rate(wins, games)
-	return games > 0 and string.format("%d%% (%d / %d)", math.floor(100 * wins / games), wins, games) or "-"
-end
+local rate = J.Rate
 
 -- "a match", "3 matches"
 local function matches(count) return count == 1 and "1 match" or J.Number(count) .. " matches" end
@@ -559,38 +556,11 @@ local function build(panel)
 		}, "Arenas aren't finished on this server. Gladiator titles, seasons, and a rating graph are still being built.")
 	end
 
-	-- The Sync row.
-	local sync = P.TabSyncSpec("arena", "arena achievement", "", function () panel.Render() end)
-	J.CreateSyncBar(panel, {
-		-- achievements the player's faction has that this character lacks and its stage allows (not on the other faction's view, where Sync is off)
-		notice = function ()
-			if not ach or P.View() ~= P.Own() then return end
-			local open = {}
-			for _, e in ipairs(allEntries()) do
-				if not J.StageLocked(e.era) then table.insert(open, e) end
-			end
-			local missing = P.MissingHere({ open })
-			if missing > 0 then
-				return string.format("This character is missing %d arena achievement%s your %s characters have.", missing, missing == 1 and "" or "s", P.NAME[P.Own()])
-			end
-		end,
-		blocked = function ()
-			local own = P.NAME[P.Own()]
-			if P.View() ~= P.Own() then
-				return string.format("You're on a %s character, so Sync works only on the %s view. Pick %s at the top left to sync.", own, own, own)
-			end
-		end,
-		auto = {
-			get = function () return P.auto and P.auto.arena end,
-			set = function (on) P.LoadAutoSync("arena", on) end,
-			tip = "When on, this character gets these achievements from your other " .. P.NAME[P.Own()] .. " characters each time it logs in, up to its progression stage, with their titles and rewards (reward items come by mail). On by default.",
-		},
-		tip = function ()
-			return "Gives this character the arena achievements your other " .. P.NAME[P.Own()] .. " characters have earned (titles and rewards come with them), once its progression has reached the arenas. Nothing is taken away."
-		end,
-		run = sync.run,
+	P.CreateSyncRow(panel, pg, {
+		tab = "arena", what = "arena achievement",
+		entries = function () return ach and allEntries() end,
+		gives = "arena", note = "Its progression must have reached the arenas. ",
 	})
-	pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT)
 
 	local page = P.Loader(panel, pg, {
 		key = "pvparena", loading = "Loading your arena record...", failed = "Your arena record couldn't be loaded. Try again in a moment.",

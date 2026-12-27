@@ -39,9 +39,7 @@ local OPEN_SPELL = {
 	[185] = 2550, [129] = 3273, [186] = 2656, [776] = 53428,
 }
 
-local VIEW_COLORS = { H = { 1, 0.42, 0.37 }, A = { 0.49, 0.71, 1 } }
 local TICK = "Interface\\RaidFrame\\ReadyCheck-Ready"
-local LOCK = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK"
 
 local function has(flags, bit_) return bit.band(flags or 0, bit_) ~= 0 end
 
@@ -137,14 +135,6 @@ local function recipeTooltip(owner, r)
 	if r.item > 0 then GameTooltip:SetHyperlink("item:" .. r.item) else GameTooltip:SetHyperlink("spell:" .. r.spell) end
 	GameTooltip:Show()
 end
-
-local function classColored(name, class)
-	local file = J.CLASS_FILE[class]
-	local c = file and RAID_CLASS_COLORS and RAID_CLASS_COLORS[file]
-	return c and string.format("|cff%02x%02x%02x%s|r", math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255), name) or name
-end
-
-J.ClassColored = classColored -- also for the Overview
 
 -----------------------------------------
 -- data: the professions, and each one's recipes when they are needed, from the server
@@ -388,65 +378,9 @@ local function difficultyColor(r)
 end
 
 -----------------------------------------
--- a recipe's sources (the upstream W command, kind S; rows as CollectionData.lua's buildSources reads them)
+-- a recipe's sources (the upstream W command, kind S; rows J.ParseSources reads them)
 
 local sourceCache = {}
-
-local function buildSources(rows)
-	local list = {}
-	for _, r in ipairs(rows) do
-		local kind = r[1]
-		local s = { kind = kind, index = r[2] }
-		if kind == "V" then
-			s.npc, s.copper, s.honor, s.arena, s.items, s.reqState, s.placed = r[3], r[4], r[5], r[6], r[7], r[8], r[9] == 1
-			s.name, s.where, s.event = Unescape(tostring(r[10])), Unescape(tostring(r[11] or "-")), Unescape(tostring(r[12] or "-"))
-		elseif kind == "D" then
-			s.creature, s.chance, s.instance, s.boss, s.reqState, s.placed, s.rare = r[3], r[4], r[5], r[6], r[7], r[8] == 1, r[9] == 1
-			s.name, s.where = Unescape(tostring(r[10])), Unescape(tostring(r[11] or "-"))
-			s.variant, s.tabs = r[12] ~= 255 and r[12] or nil, Unescape(tostring(r[13] or "-"))
-			s.base = r[14]
-		elseif kind == "G" then
-			s.object, s.chance, s.instance, s.boss, s.reqState, s.placed = r[3], r[4], r[5], r[6], r[7], r[8] == 1
-			s.name, s.where = Unescape(tostring(r[9])), Unescape(tostring(r[10] or "-"))
-			s.variant, s.tabs = r[11] ~= 255 and r[11] or nil, Unescape(tostring(r[12] or "-"))
-		elseif kind == "P" then
-			s.creature, s.chance, s.reqState, s.placed = r[3], r[4], r[5], r[6] == 1
-			s.name, s.where, s.base = Unescape(tostring(r[7])), Unescape(tostring(r[8] or "-")), r[9]
-		elseif kind == "F" then
-			s.area, s.chance, s.reqState, s.name = r[3], r[4], r[5], Unescape(tostring(r[6]))
-		elseif kind == "I" then
-			s.item, s.chance = r[3], r[4]
-		elseif kind == "R" then
-			s.oneIn = tonumber(r[3]) or 0
-		elseif kind == "Q" then
-			s.quest, s.level, s.reqState, s.placed, s.faction = r[3], r[4], r[5], r[6] == 1, r[7]
-			s.name, s.giver, s.where = Unescape(tostring(r[8])), Unescape(tostring(r[9] or "-")), Unescape(tostring(r[10] or "-"))
-		elseif kind == "A" then
-			s.achievement = r[3]
-		elseif kind == "C" then
-			s.spell, s.skill, s.rank, s.name = r[3], r[4], r[5], Unescape(tostring(r[6]))
-			s.recipe, s.reqSpell, s.reqState = r[7] ~= 0 and r[7] or nil, r[8] ~= 0 and r[8] or nil, r[9]
-		elseif kind == "T" then
-			s.class, s.level, s.copper, s.reqState, s.placed, s.trainers = r[3], r[4], r[5], r[6], r[7] == 1, r[8]
-			s.name, s.where = Unescape(tostring(r[9])), Unescape(tostring(r[10] or "-"))
-		elseif kind == "S" then
-			s.offer, s.coins, s.reqState = r[3], r[4], r[5]
-		elseif kind == "B" then
-			s.template, s.copper, s.reqState, s.placed = r[3], r[4], r[5], r[6] == 1
-			s.name, s.where, s.seller = Unescape(tostring(r[7])), Unescape(tostring(r[8] or "-")), Unescape(tostring(r[9] or "-"))
-		elseif kind == "U" then
-			s.guildLevel, s.rank, s.copper, s.faction, s.reqState, s.placed, s.vendors = r[3], r[4], r[5], r[6], r[7], r[8] == 1, r[9]
-			s.name, s.where = Unescape(tostring(r[10])), Unescape(tostring(r[11] or "-"))
-		elseif kind == "N" then
-			s.text = Unescape(tostring(r[3]))
-		elseif kind == "+" then
-			s.of, s.more = r[3], r[4]
-		end
-		s.reqState = s.reqState or 0
-		table.insert(list, s)
-	end
-	return list
-end
 
 -- kind S: a recipe's spell; I: an item (a poison).
 local function loadSources(kind, id, done)
@@ -454,7 +388,7 @@ local function loadSources(kind, id, done)
 	if sourceCache[key] then done(sourceCache[key]) return end
 	if not J.Has(J.HELLO_COLLECTIONS) then done({}) return end
 	J.Request("W", { kind, tostring(id) }, function (result)
-		if result then sourceCache[key] = buildSources(result.rows) end
+		if result then sourceCache[key] = J.ParseSources(result.rows) end
 		done(sourceCache[key] or {})
 	end)
 end
@@ -936,7 +870,7 @@ local function specTooltip(owner, spec, view)
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:SetHyperlink("spell:" .. spec.spell)
 	local names = {}
-	for _, c in ipairs(spec.who) do if charInView(c, view) then table.insert(names, classColored(c.name, c.class)) end end
+	for _, c in ipairs(spec.who) do if charInView(c, view) then table.insert(names, J.ClassColored(c.name, c.class)) end end
 	GameTooltip:AddLine(" ")
 	GameTooltip:AddLine(#names > 0 and "Learned by " .. table.concat(names, ", ") or "Not learned by anyone in this view", #names > 0 and 0.4 or 1, #names > 0 and 1 or 0.4, 0.4, true)
 	if #names == 0 then GameTooltip:AddLine((TOME_ONLY[spec.spell] and "From" or "From its quest, or from") .. " a tome sold by Meezlo Coinwhistle on GM Island. One specialization doesn't rule out another.", 0.8, 0.8, 0.8, true) end
@@ -959,73 +893,51 @@ local function build(panel, page)
 	local withQueue = page.group ~= OTHER
 	local state = { skill = db.picked[page.key], cat = nil, queue = false, selected = nil, rows = {}, search = "", shut = {} }
 
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(560)
-
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
+	local shell = J.CreatePageBody(panel)
+	local body = shell.body
 
 	local needPage
 	local render, renderRail, renderMiddle, renderList, renderDetail, renderQueue
-	local listScroll
+	local listing
 
 	local function view() return J.ViewFor(page.key) end
 
 	-----------------------------------------
 	-- left: the professions, and the queue under them
 
-	local left = CreateFrame("Frame", nil, body)
-	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, withQueue and QUEUE_BUTTON or 0)
-	left:SetWidth(J.RAIL_WIDTH)
-	local searchBox = J.CreateEditBox(left, J.RAIL_WIDTH - 110)
+	local left = J.CreateSide(body, J.RAIL_WIDTH, withQueue and QUEUE_BUTTON)
+	local searchBox = J.CreateSearch(left, J.RAIL_WIDTH - 110, { hint = "Search", delay = 0 })
 	searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
-	searchBox.hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	searchBox.hint:SetPoint("LEFT", searchBox, "LEFT", 2, 0)
-	searchBox.hint:SetText("Search")
-	searchBox.hint:SetTextColor(0.6, 0.6, 0.6)
 	J.SetTooltip(searchBox, "Finds a recipe, what it makes, or a reagent in every profession of this page.")
-	searchBox:SetScript("OnTextChanged", function (self)
-		local was = state.search
-		state.search = (self:GetText() or ""):lower()
-		setShown(self.hint, state.search == "" and not self:HasFocus())
-		if was == state.search or not P.skills then return end
-		FauxScrollFrame_SetOffset(listScroll, 0)
+	searchBox.onText = function (text)
+		state.search = text:lower()
+		if not P.skills then return end
+		listing.Top()
 		if state.search ~= "" then needPage() end
 		renderRail()
 		renderMiddle()
-	end)
-	searchBox:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-	searchBox:SetScript("OnEditFocusLost", function (self) setShown(self.hint, (self:GetText() or "") == "") end)
+	end
 
-	local organize = J.CreateDropdown(left, 96, function ()
-		local items = {}
-		for _, o in ipairs(kit.orders) do
-			table.insert(items, { text = o.name, checked = kit.orderNow() == o, tooltipTitle = o.name, tooltipText = o.tip, func = function ()
-				CloseDropDownMenus()
-				db.organize, state.cat = o.key, nil
-				FauxScrollFrame_SetOffset(listScroll, 0)
-				renderRail(true)
-				renderMiddle()
-			end })
-		end
-		return items
-	end)
+	local organize = J.CreateOrganize(left, 96, {
+		orders = function () return kit.orders end,
+		current = function () return kit.orderNow().key end,
+		pick = function (key)
+			db.organize, state.cat = key, nil
+			listing.Top()
+			renderRail(true)
+			renderMiddle()
+		end,
+	})
 	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -3)
-	organize:SetText("Organize")
-	J.SetTooltip(organize, function (tip)
-		tip:SetText("Organize: " .. kit.orderNow().name, 1, 0.82, 0)
-		tip:AddLine(kit.orderNow().tip, 1, 1, 1, true)
-	end)
 
 	local rail = J.CreateRail(left, function (id)
 		local skill = tonumber(id) or tonumber(tostring(id):match("^(%d+):"))
 		local goneAgain = skill == GONE and state.skill ~= GONE
 		state.skill, state.cat, state.selected, state.queue = skill, tonumber(id) == nil and id or nil, nil, false
 		db.picked[page.key] = skill
-		if state.search ~= "" then searchBox:SetText("") end
-		FauxScrollFrame_SetOffset(listScroll, 0)
+		state.search = ""
+		searchBox:Clear()
+		listing.Top()
 		render()
 		if goneAgain and panel.ShowGoneNotice then panel.ShowGoneNotice() end
 	end, { top = 30 })
@@ -1066,12 +978,7 @@ local function build(panel, page)
 	-- Neutral, Horde, and Alliance recipes apart, for a profession that has one side's.
 	local bars = {}
 	for i = 1, 3 do
-		local bar = CreateFrame("StatusBar", nil, middle)
-		bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-		bar:SetHeight(6)
-		local back = bar:CreateTexture(nil, "BACKGROUND")
-		back:SetAllPoints(bar)
-		back:SetTexture(0.22, 0.2, 0.17, 1)
+		local bar = J.CreateBar(middle, 6)
 		bar.name = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		bar.name:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, 2)
 		bar.count = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1114,7 +1021,7 @@ local function build(panel, page)
 		for _, l in ipairs(kit.sorts) do
 			table.insert(items, { text = l.name, checked = sortNow() == l, func = function ()
 				db.sort = l.key
-				FauxScrollFrame_SetOffset(listScroll, 0)
+				listing.Top()
 				renderMiddle()
 			end })
 		end
@@ -1145,22 +1052,7 @@ local function build(panel, page)
 	listPane:SetPoint("TOPLEFT", tools, "BOTTOMLEFT", 0, -4)
 	listPane:SetPoint("BOTTOMRIGHT", middle, "BOTTOMRIGHT", 0, 22)
 
-	local listScrollName = J.UniqueName("TofuProfessionsListScroll")
-	listScroll = CreateFrame("ScrollFrame", listScrollName, listPane, "FauxScrollFrameTemplate")
-	listScroll:SetPoint("TOPLEFT", listPane, "TOPLEFT", 4, -4)
-	listScroll:SetPoint("BOTTOMRIGHT", listPane, "BOTTOMRIGHT", -26, 4)
-	J.SkinScrollBar(listScroll, listScrollName)
-
-	local empty = listPane:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	empty:SetPoint("TOP", listPane, "TOP", 0, -60)
-	empty:SetWidth(280)
-
-	local listRows = {}
-	local function makeListRow(i)
-		local b = CreateFrame("Button", nil, listPane)
-		b:SetHeight(LIST_ROW)
-		b:SetPoint("TOPLEFT", listPane, "TOPLEFT", 6, -6 - (i - 1) * LIST_ROW)
-		b:SetPoint("RIGHT", listScroll, "RIGHT", 0, 0)
+	local function makeListRow(b)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(16, 16)
 		b.icon:SetPoint("LEFT", b, "LEFT", 2, 0)
@@ -1178,15 +1070,8 @@ local function build(panel, page)
 		b.name:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
 		b.name:SetPoint("RIGHT", b.side, "LEFT", -4, 0)
 		b.name:SetJustifyH("LEFT")
-		b.selectedBg = b:CreateTexture(nil, "BACKGROUND")
-		b.selectedBg:SetAllPoints(b)
-		b.selectedBg:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-		b.selectedBg:SetBlendMode("ADD")
-		b.selectedBg:SetVertexColor(1, 0.82, 0, 0.5)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		b.selectedBg = J.CreateSelected(b)
+		J.CreateHighlight(b)
 		b:SetScript("OnClick", function (self)
 			if self.head then
 				state.shut[self.head] = not state.shut[self.head]
@@ -1206,7 +1091,6 @@ local function build(panel, page)
 		end)
 		b:SetScript("OnEnter", function (self) if self.recipe then recipeTooltip(self, self.recipe) end end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		return b
 	end
 
 	-----------------------------------------
@@ -1378,10 +1262,7 @@ local function build(panel, page)
 		return tostring(r.spell) == state.search
 	end
 
-	local function sideText(faction)
-		local c = VIEW_COLORS[faction]
-		return c and string.format("|cff%02x%02x%02x%s|r", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), faction == "H" and "Horde" or "Alliance") or ""
-	end
+	local function sideText(faction) return J.FactionText(faction, J.FACTION_NAME[faction]) end
 
 	-- Every profession of the page, in every view.
 	local function shownSkills()
@@ -1425,12 +1306,12 @@ local function build(panel, page)
 			local children = s.id == state.skill and s.id ~= POISONS and groupRows(s.id) or nil
 			table.insert(tree, { id = s.id, name = s.name, icon = ROW_ICONS[s.id] or J.NameIcon(s.name), note = note, done = done, total = total, children = children and #children > 1 and children or nil, tip = function (tip)
 				if c and c.hordeAll + c.allianceAll > 0 then
-					tip:AddLine("Neutral: " .. c.neutral .. " / " .. c.neutralAll, 1, 1, 1)
-					if c.hordeAll > 0 then tip:AddLine("Horde: " .. c.horde .. " / " .. c.hordeAll, unpack(VIEW_COLORS.H)) end
-					if c.allianceAll > 0 then tip:AddLine("Alliance: " .. c.alliance .. " / " .. c.allianceAll, unpack(VIEW_COLORS.A)) end
+					tip:AddLine("Neutral: " .. J.Count(c.neutral, c.neutralAll), 1, 1, 1)
+					if c.hordeAll > 0 then tip:AddLine("Horde: " .. J.Count(c.horde, c.hordeAll), unpack(J.FACTION_RGB.H)) end
+					if c.allianceAll > 0 then tip:AddLine("Alliance: " .. J.Count(c.alliance, c.allianceAll), unpack(J.FACTION_RGB.A)) end
 				end
 				if top then
-					tip:AddLine("Highest skill: " .. top.value .. " / " .. top.max .. (v ~= "C" and " (" .. top.char.name .. ")" or ""), 0.8, 0.8, 0.8)
+					tip:AddLine("Highest skill: " .. J.Count(top.value, top.max) .. (v ~= "C" and " (" .. top.char.name .. ")" or ""), 0.8, 0.8, 0.8)
 				elseif s.id ~= POISONS then
 					tip:AddLine(v == "C" and "Not trained on this character" or "Not trained by anyone in this view", 0.8, 0.8, 0.8)
 				end
@@ -1517,7 +1398,7 @@ local function build(panel, page)
 		b.name:SetText(h.name)
 		b.name:SetTextColor(unpack(h.color or { 1, 0.82, 0 }))
 		b.side:SetText("")
-		b.level:SetText(h.plain and tostring(h.total) or (h.done .. " / " .. h.total))
+		b.level:SetText(h.plain and tostring(h.total) or (J.Count(h.done, h.total)))
 	end
 
 	local function drawRecipe(b, r, v)
@@ -1535,7 +1416,7 @@ local function build(panel, page)
 			b.name:SetTextColor(0.45, 0.45, 0.45)
 			b.icon:SetDesaturated(true)
 			b.icon:SetAlpha(0.5)
-			b.mark:SetTexture(LOCK)
+			b.mark:SetTexture(J.LOCK_TEXTURE)
 			b.mark:SetTexCoord(0, 0.71875, 0, 0.875)
 			b.mark:SetVertexColor(1, 1, 1)
 			b.mark:Show()
@@ -1558,28 +1439,27 @@ local function build(panel, page)
 		if not P.skills then return end
 		local list = state.skill and P.lists[state.skill]
 		state.rows = buildRows()
-		local offset = FauxScrollFrame_GetOffset(listScroll)
-		local count = J.FitRows(listRows, listPane, LIST_ROW, makeListRow, renderList)
+		local count, offset = listing.Begin()
 		offset = math.max(0, math.min(offset, #state.rows - count))
 		local v = view()
 		for i = 1, count do
-			local b, r = listRows[i], state.rows[offset + i]
+			local b, r = listing.rows[i], state.rows[offset + i]
 			setShown(b, r ~= nil)
 			if not r then b.recipe, b.head = nil, nil elseif r.head then drawHead(b, r) else drawRecipe(b, r, v) end
 		end
-		FauxScrollFrame_Update(listScroll, #state.rows, count, LIST_ROW)
-		if NO_RECIPES[state.skill] and not searching() then
-			empty:SetText((skillById(state.skill) or {}).name .. " has no recipes. Its skill is above, and everyone who has it is at the right.")
+		local message
+		if #state.rows > 0 then
+			message = nil
+		elseif NO_RECIPES[state.skill] and not searching() then
+			message = (skillById(state.skill) or {}).name .. " has no recipes. Its skill is above, and everyone who has it is at the right."
 		elseif not list then
-			empty:SetText(state.failed and "The recipes couldn't be loaded. Try again in a moment." or "Loading...")
+			message = state.failed and "The recipes couldn't be loaded. Try again in a moment." or "Loading..."
 		else
-			empty:SetText(#list > 0 and "Nothing here matches the search or filters." or "No recipes.")
+			message = #list > 0 and "Nothing here matches the search or filters." or "No recipes."
 		end
-		setShown(empty, #state.rows == 0)
+		listing.Update(#state.rows, message)
 	end
-	listScroll:SetScript("OnVerticalScroll", function (self, offset)
-		FauxScrollFrame_OnVerticalScroll(self, offset, LIST_ROW, renderList)
-	end)
+	listing = J.CreateList(listPane, LIST_ROW, makeListRow, renderList)
 
 	renderMiddle = function ()
 		local s, v = skillById(state.skill or -1), view()
@@ -1594,11 +1474,11 @@ local function build(panel, page)
 			local done, total = countOf(s, v)
 			title:SetText(s.name)
 			if state.cat then for _, g in ipairs(groupRows(s.id)) do if g.id == state.cat then title:SetText(g.name) done, total = g.done, g.total end end end
-			totals:SetText(done .. " of " .. total .. (s.id == POISONS and " usable" or " known"))
+			totals:SetText(J.Count(done, total) .. (s.id == POISONS and " usable" or " known"))
 			if c.hordeAll + c.allianceAll > 0 then
 				table.insert(shown, { "Neutral", c.neutral, c.neutralAll, { 1, 1, 1 }, { 0.18, 0.66, 0.29 } })
-				if c.hordeAll > 0 then table.insert(shown, { "Horde", c.horde, c.hordeAll, VIEW_COLORS.H, { 0.75, 0.22, 0.17 } }) end
-				if c.allianceAll > 0 then table.insert(shown, { "Alliance", c.alliance, c.allianceAll, VIEW_COLORS.A, { 0.25, 0.5, 0.84 } }) end
+				if c.hordeAll > 0 then table.insert(shown, { "Horde", c.horde, c.hordeAll, J.FACTION_RGB.H, { 0.75, 0.22, 0.17 } }) end
+				if c.allianceAll > 0 then table.insert(shown, { "Alliance", c.alliance, c.allianceAll, J.FACTION_RGB.A, { 0.25, 0.5, 0.84 } }) end
 			end
 		else
 			title:SetText(s and s.name or "")
@@ -1609,7 +1489,7 @@ local function build(panel, page)
 			totals:SetText("")
 			shown = {}
 		elseif s and s.id ~= POISONS then
-			best:SetText(top and ("Highest skill " .. top.value .. " / " .. top.max .. (v ~= "C" and "   " .. classColored(top.char.name, top.char.class) or "")) or v == "C" and "Not trained on this character" or "Not trained by anyone in this view")
+			best:SetText(top and ("Highest skill " .. J.Count(top.value, top.max) .. (v ~= "C" and "   " .. J.ClassColored(top.char.name, top.char.class) or "")) or v == "C" and "Not trained on this character" or "Not trained by anyone in this view")
 		end
 		local specs = s and not searching() and P.specs[s.id] or {}
 		for i, b in ipairs(specIcons) do
@@ -1634,12 +1514,11 @@ local function build(panel, page)
 				bar:ClearAllPoints()
 				bar:SetPoint("TOPLEFT", middle, "TOPLEFT", 2 + (i - 1) * (width + 10), -58)
 				bar:SetWidth(width)
-				bar:SetMinMaxValues(0, math.max(1, d[3]))
-				bar:SetValue(d[2])
-				bar:SetStatusBarColor(unpack(d[5]))
+				bar:SetTint(unpack(d[5]))
+				bar:SetCount(d[2], d[3])
 				bar.name:SetText(d[1])
 				bar.name:SetTextColor(unpack(d[4]))
-				bar.count:SetText(d[2] .. " / " .. d[3])
+				bar.count:SetText(J.Count(d[2], d[3]))
 			end
 		end
 		tools:ClearAllPoints()
@@ -1658,7 +1537,7 @@ local function build(panel, page)
 		local got = have(g.item)
 		local color = got >= need and "|cff66ff66" or "|cffff6666"
 		local hex = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or 1] and ITEM_QUALITY_COLORS[quality or 1].hex or "|cffffffff"
-		local text = (name and (hex .. name .. "|r") or ("item " .. g.item)) .. "  " .. color .. got .. " / " .. need .. "|r"
+		local text = (name and (hex .. name .. "|r") or ("item " .. g.item)) .. "  " .. color .. J.Count(got, need) .. "|r"
 		local f = addLine(text, { icon = J.ItemIcon(g.item), indent = 6 })
 		f:SetScript("OnEnter", function (self) J.ShowItemTooltip(self, g.item) end)
 		f:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -1735,7 +1614,7 @@ local function build(panel, page)
 		for _, l in ipairs(P.levels[s.id] or {}) do
 			if charInView(l.char, v) then
 				any = true
-				addLine(classColored(l.char.name, l.char.class) .. "  |cffffffff" .. l.value .. " / " .. l.max .. "|r" .. (l.char.me and v ~= "C" and "  |cffc0c0c0this character|r" or ""), { indent = 6 })
+				addLine(J.ClassColored(l.char.name, l.char.class) .. "  |cffffffff" .. J.Count(l.value, l.max) .. "|r" .. (l.char.me and v ~= "C" and "  |cffc0c0c0this character|r" or ""), { indent = 6 })
 			end
 		end
 		if not any and s.id ~= POISONS and s.id ~= RUNEFORGING then addLine(v == "C" and "This character has not trained it." or "Nobody in this view has trained it.", { indent = 6, font = GameFontDisableSmall }) end
@@ -1785,7 +1664,7 @@ local function build(panel, page)
 			else
 				stateText = r.poison and "|cffffd200Not usable yet|r" or "|cffffd200Not known|r"
 			end
-			addLine(stateText .. (VIEW_COLORS[r.faction] and ("   " .. sideText(r.faction) .. " only") or ""))
+			addLine(stateText .. (J.FACTION_RGB[r.faction] and ("   " .. sideText(r.faction) .. " only") or ""))
 			local skillText = r.poison and ("Rogues of level " .. r.learnAt) or r.skill == RUNEFORGING and "Death Knights only" or ("Learn at " .. r.learnAt)
 			if r.gray > 0 then
 				skillText = skillText .. "   |cffff8040" .. math.min(r.learnAt, r.yellow) .. "|r |cffffff00" .. r.yellow .. "|r |cff40c040" .. math.floor((r.yellow + r.gray) / 2) .. "|r |cff808080" .. r.gray .. "|r"
@@ -1798,7 +1677,7 @@ local function build(panel, page)
 			for _, c in ipairs(who) do
 				local note = r.poison and ("level " .. c.value) or (c.value > 0 and s) and (s.name .. " " .. c.value) or ""
 				if c.me then note = "this character" .. (note ~= "" and (", " .. note) or "") end
-				addLine(classColored(c.name, c.class) .. (note ~= "" and ("  |cffc0c0c0" .. note .. "|r") or ""), { indent = 6 })
+				addLine(J.ClassColored(c.name, c.class) .. (note ~= "" and ("  |cffc0c0c0" .. note .. "|r") or ""), { indent = 6 })
 			end
 			if #who == 0 then addLine("Nobody in this view.", { indent = 6, font = GameFontDisableSmall }) end
 			y = y - 6
@@ -1983,8 +1862,7 @@ local function build(panel, page)
 	end
 
 	local function draw()
-		status:Hide()
-		body:Show()
+		shell.Show()
 		report()
 		choose()
 		renderRail()
@@ -1996,23 +1874,16 @@ local function build(panel, page)
 	end
 
 	render = function ()
-		if not J.serverReady then
-			body:Hide()
-			status:SetText(J.noServer and "The Journal's server part isn't answering." or "Loading...")
-			status:Show()
-			return
-		end
+		if not shell.Ready() then return end
 		if P.skills and not P.dirty then draw() return end
 		if P.skills then
 			draw()
 		else
-			body:Hide()
-			status:SetText("Loading professions...")
-			status:Show()
+			shell.Say("Loading professions...")
 		end
 		loadSkills(function (ok)
 			if not panel:IsVisible() then return end
-			if ok then draw() elseif not P.skills then status:SetText("The professions couldn't be loaded. Try again in a moment.") end
+			if ok then draw() elseif not P.skills then shell.Say("The professions couldn't be loaded. Try again in a moment.") end
 		end)
 	end
 
@@ -2029,13 +1900,13 @@ local function build(panel, page)
 	J.On("READY", function () if panel:IsVisible() then render() end end)
 	J.On("MASTER_VIEW", function ()
 		if not panel:IsVisible() or not P.skills then return end
-		FauxScrollFrame_SetOffset(listScroll, 0)
+		listing.Top()
 		state.selected = nil
 		draw()
 	end)
 	J.On("FILTER_CHANGED", function (scope)
 		if scope ~= page.key or not panel:IsVisible() or not P.skills then return end
-		FauxScrollFrame_SetOffset(listScroll, 0)
+		listing.Top()
 		renderList()
 	end)
 	J.On("TOFU_PROFESSIONS_QUEUE", function () if panel:IsVisible() and P.skills then renderRail() renderDetail() end end)

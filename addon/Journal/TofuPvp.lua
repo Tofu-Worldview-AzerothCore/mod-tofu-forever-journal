@@ -2,7 +2,7 @@
 --
 -- The PvP top tab has seven sub-tabs, each a file of its own: Honor Rank (TofuPvpRank.lua, key pvp), Battlegrounds (TofuPvpBattlegrounds.lua, pvpbg), Arena (TofuPvpArena.lua, pvparena), Objectives (TofuPvpWorld.lua, pvpworld), Bounties (TofuPvpBounty.lua, pvpbounty), Combat (TofuPvpCombat.lua, pvpcombat), and Cities (TofuPvpBosses.lua, pvpbosses). This file holds what they share, as Journal.Pvp (J.Pvp):
 --   the faction view: core's master view (the button at the left of the title bar, J.MasterView) picks which faction's account records every sub-tab shows (P.View, P.SetView). Which views a sub-tab has: J.RegisterViews below and in its own file. Horde and Alliance never mix.
---   Sync: each sub-tab with achievements has a Sync row at its top (core's J.CreateSyncBar) with its own Sync (P.TabSyncSpec, or Honor Rank's P.SyncRank) and Auto-sync (P.LoadAutoSync, PVPU), both grayed out while the other faction is shown. A sub-tab calls P.OnShow(key) and P.OnHide(key).
+--   Sync: each sub-tab with achievements has a Sync row at its top (core's J.CreateSyncBar) drawn by P.CreateSyncRow, with its own Sync (P.SyncTab, or Honor Rank's P.SyncRank) and Auto-sync (P.LoadAutoSync, PVPU), both grayed out while the other faction is shown. A sub-tab calls P.OnShow(key) and P.OnHide(key).
 --   completion: PVPC gives every sub-tab's done/total for both factions; each sub-tab's label shows the viewed faction's count, both factions' on the account view (J.ReportProgress), and the window title both factions' average of the sub-tabs' percentages.
 --   the data requests (PVP, PVPK, PVPA, PVPM, PVPB, PVPS, PVPU, PVPY, PVPG, PVPL, and Arena's PVPF, PVPQ, PVPT), a page layout helper (P.Page), achievement boxes (pg:AchBox, on core's J.CreateAchievementBox), mark chips (P.MarkCounts), the tab's icons (P.ICON, P.Icon), and the Buffian tooltip lines.
 
@@ -13,39 +13,20 @@ J.Pvp = P
 -- The race, class, and faction names and icons are core's (Widgets.lua).
 P.CLASS_FILE, P.RACE_FACTION, P.RACE_ICON, P.RACE_NAME = J.CLASS_FILE, J.RACE_FACTION, J.RACE_ICON, J.RACE_NAME
 P.COLOR, P.NAME = J.FACTION_COLOR, J.FACTION_NAME
-P.ClassIcon, P.RaceIcon, P.ClassName = J.ClassIcon, J.RaceIcon, J.ClassName
+P.ClassIcon, P.RaceIcon, P.ClassName, P.ClassColored = J.ClassIcon, J.RaceIcon, J.ClassName, J.ClassColored
 
 function P.n(v) return tonumber(v) or 0 end
 local n = P.n
 
-function P.EraName(era)
-	if era >= 13 then return "Wrath of the Lich King" end
-	if era >= 8 then return "The Burning Crusade" end
-	return "Classic"
-end
-
--- The lock line every Journal tab uses (Shell's helper when there is one).
-function P.LockText(era)
-	if J.LockLine then return "|cffff5555" .. J.LockLine(era) .. "|r" end
-	return "|cffff5555Locked: " .. P.EraName(era) .. ". Your progression has not reached this yet.|r"
-end
+-- The lock line every Journal tab uses, in red.
+function P.LockText(era) return "|cffff5555" .. J.LockLine(era) .. "|r" end
 
 function P.FactionText(letter)
 	if not P.COLOR[letter] then return "Neutral" end
-	return "|cff" .. P.COLOR[letter] .. P.NAME[letter] .. "|r"
+	return J.FactionText(letter)
 end
 
-function P.ClassColored(name, class)
-	local file = P.CLASS_FILE[class]
-	local c = file and RAID_CLASS_COLORS and RAID_CLASS_COLORS[file]
-	return c and string.format("|cff%02x%02x%02x%s|r", math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255), name) or name
-end
-
-function P.Date(t)
-	if not t or t == 0 then return nil end
-	if J.FormatDate then return J.FormatDate(t) end
-	return date and date("%m/%d/%y", t) or nil
-end
+P.Date = J.FormatDate
 
 -- The game's Currency tab (marks, tokens, honor, and arena points).
 function P.OpenCurrency()
@@ -54,6 +35,12 @@ end
 
 -----------------------------------------
 -- the faction view
+
+-- The factions a sub-tab's boxes show: both on the account view.
+function P.FactionsShown(key)
+	local v = P.BoxView(key)
+	return v == "E" and { "H", "A" } or { v }
+end
 
 function P.Own()
 	return UnitFactionGroup and UnitFactionGroup("player") == "Horde" and "H" or "A"
@@ -518,7 +505,7 @@ function P.Loader(panel, pg, spec)
 		if not panel:IsVisible() then return end
 		if not J.serverReady then
 			wait.Stop()
-			status(J.noServer and "The Journal's server part isn't answering." or "Loading...")
+			status(J.LoadingText())
 		elseif ready() then
 			wait.Stop()
 			if spec.clear then spec.clear() end
@@ -743,20 +730,60 @@ function P.ReportSync(granted, what, held)
 	J.Print(string.format("Sync: %d achievement%s for this character.", granted, granted == 1 and "" or "s") .. (later and " " .. later or ""))
 end
 
--- A sub-tab's achievement Sync spec (tab bg, arena, world, bounty, combat, bosses); after it, onDone() redraws the sub-tab.
-function P.TabSyncSpec(tab, what, tip, onDone)
-	return {
-		tip = function () return tip end,
-		run = function ()
+-- A sub-tab's Sync row, over its page (pg.area moves under it, unless the page places it itself: spec.placed). spec:
+--   tab        the server's name for it (bg, arena, world, bounty, combat, bosses, rank)
+--   what       "arena achievement", as the messages and the red notice say it
+--   entries()  its achievements; nil until they are loaded. The notice counts those the player's faction has, this character lacks, and its stage allows; on the other faction's view, where Sync is off, it is hidden.
+--   gives, extra, stays, note   the tooltip: which achievements, what comes with them, what stays with each character, and one more sentence
+--   notice(), auto, tip(), run()   Honor Rank's own: a notice that goes first, and its texts and Sync in place of the usual ones
+function P.CreateSyncRow(panel, pg, spec)
+	local tab = spec.tab
+	local function own() return P.NAME[P.Own()] end
+	J.CreateSyncBar(panel, {
+		notice = function ()
+			local first = spec.notice and spec.notice()
+			if first then return first end
+			local entries = P.View() == P.Own() and spec.entries()
+			if not entries then return end
+			local open = {}
+			for _, e in ipairs(entries) do if not J.StageLocked(e.era) then table.insert(open, e) end end
+			local missing = P.MissingHere({ open })
+			if missing > 0 then
+				return string.format("This character is missing %d %s%s your %s characters have; sync to get %s.", missing, spec.what, missing == 1 and "" or "s", own(), missing == 1 and "it" or "them")
+			end
+		end,
+		blocked = function ()
+			if P.View() == P.Own() then return end
+			return string.format("You're on a %s character, so Sync works only on the %s view. Pick %s at the top left to sync.", own(), own(), own())
+		end,
+		auto = {
+			get = function () return P.auto and P.auto[tab] end,
+			set = function (on) P.LoadAutoSync(tab, on) end,
+			tip = spec.auto or "When on, this character gets these achievements from your other " .. own() .. " characters each time it logs in, up to its progression stage, with their titles and rewards (reward items come by mail). On by default.",
+		},
+		tip = spec.tip or function ()
+			return "Gives this character the " .. spec.gives .. " achievements your other " .. own() .. " characters have earned (" .. (spec.extra or "titles and rewards") .. " come with them). " .. (spec.stays and (spec.stays .. " stay with each character. ") or "") .. (spec.note or "") .. "Nothing is taken away."
+		end,
+		run = spec.run or function ()
 			P.SyncTab(tab, function (granted, held)
-				P.ReportSync(granted, what, held)
+				P.ReportSync(granted, spec.what, held)
 				P.Forget()
 				lastCompletion = 0
 				P.RefreshCompletion()
-				if onDone then onDone() end
+				panel.Render()
 			end)
 		end,
-	}
+	})
+	if not spec.placed then pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT) end
+end
+
+-- The entries of several achievement boxes in one list (keys in order), for a Sync row.
+function P.EntriesOf(boxes, keys)
+	local out = {}
+	for _, key in ipairs(keys) do
+		for _, e in ipairs(boxes.entries(key)) do table.insert(out, e) end
+	end
+	return out
 end
 
 -----------------------------------------
@@ -871,24 +898,11 @@ function P.Page(panel)
 		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.text:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
 		b.text:SetJustifyH("LEFT")
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		J.CreateHighlight(b)
 		return b
 	end)
 	local bars = J.CreatePool(function ()
-		local s = CreateFrame("StatusBar", nil, content)
-		s:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-		s:SetHeight(14)
-		-- the border and dark track of the achievement bars
-		s.edge = s:CreateTexture(nil, "BACKGROUND")
-		s.edge:SetPoint("TOPLEFT", s, "TOPLEFT", -1, 1)
-		s.edge:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", 1, -1)
-		s.edge:SetTexture(0.5, 0.45, 0.35, 1)
-		s.bg = s:CreateTexture(nil, "BORDER")
-		s.bg:SetAllPoints(s)
-		s.bg:SetTexture(0.06, 0.05, 0.04, 1)
+		local s = J.CreateBar(content, 14, true)
 		s.text = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		s.text:SetPoint("CENTER", s, "CENTER", 0, 0)
 		return s
@@ -1046,9 +1060,8 @@ function P.Page(panel)
 		s:ClearAllPoints()
 		s:SetPoint("TOPLEFT", content, "TOPLEFT", x or 0, top or self.y)
 		s:SetWidth(w or math.min(380, self.width - (x or 0)))
-		s:SetMinMaxValues(0, math.max(1, max))
-		s:SetValue(math.min(value, max))
-		s:SetStatusBarColor(r or 0.9, g or 0.7, b or 0.1)
+		s:SetTint(r or 0.9, g or 0.7, b or 0.1)
+		s:SetCount(math.min(value, max), max)
 		s.text:SetText(label or "")
 		s:EnableMouse(false)
 		s:SetScript("OnEnter", nil)
@@ -1544,6 +1557,24 @@ function P.CountBox(entries, view)
 	return done, total
 end
 
+-- Links side by side from pg.y down, each on the next line when it doesn't fit beside the one before. row.Finish() moves pg.y under them.
+function P.LinkRow(pg, x, w)
+	local cx, row = x, {}
+	function row.Add(text, click, tip)
+		local l = pg:Link(text, nil, click, tip, { cx, pg.y, w })
+		local tw = l.text:GetStringWidth() + 14
+		if cx > x and cx + tw > x + w then
+			pg.y = pg.y - 18
+			cx = x
+			l:ClearAllPoints()
+			l:SetPoint("TOPLEFT", pg.content, "TOPLEFT", cx, pg.y)
+		end
+		cx = cx + tw
+	end
+	function row.Finish() if cx > x then pg.y = pg.y - 18 end end
+	return row
+end
+
 function P.WintergraspCard(pg, x, w, data, marks, ach, redraw, figures, view, head)
 	local wg = data.wg or {}
 	if not head then
@@ -1552,22 +1583,11 @@ function P.WintergraspCard(pg, x, w, data, marks, ach, redraw, figures, view, he
 		local done, total = P.CountBox(ach.entries("WG"), ach.view)
 		return total > 0 and done >= total, false
 	end
-	local cx = x
+	local row = P.LinkRow(pg, x, w)
 	for _, c in ipairs(data.currencies) do
-		if c.group == "WG" then
-			local l = pg:Link(P.MarkCounts(c, marks, view), nil, P.OpenCurrency, P.MarkTip(c.name), { cx, pg.y, w })
-			local tw = l.text:GetStringWidth() + 14
-			-- the next line when it doesn't fit beside the one before
-			if cx > x and cx + tw > x + w then
-				pg.y = pg.y - 18
-				cx = x
-				l:ClearAllPoints()
-				l:SetPoint("TOPLEFT", pg.content, "TOPLEFT", cx, pg.y)
-			end
-			cx = cx + tw
-		end
+		if c.group == "WG" then row.Add(P.MarkCounts(c, marks, view), P.OpenCurrency, P.MarkTip(c.name)) end
 	end
-	if cx > x then pg.y = pg.y - 18 end
+	row.Finish()
 	if not wg.loaded then
 		pg:Line("Off on this server.", GameFontHighlightSmall, x, 0.8, 0.8, 0.8, w)
 	else

@@ -35,15 +35,9 @@ local TARGETS = {
 	A = { title = "Horde Leaders", icon = "leadersH" },
 }
 
--- The factions shown.
-local function factionsShown()
-	local v = P.BoxView(KEY)
-	return v == "E" and { "H", "A" } or { v }
-end
-
 P.NEEDS[KEY] = function ()
 	local names = P.BoxNames(P.BoxView(KEY))
-	for _, f in ipairs(factionsShown()) do table.insert(names, "bosses:" .. f) end
+	for _, f in ipairs(P.FactionsShown(KEY)) do table.insert(names, "bosses:" .. f) end
 	return names
 end
 
@@ -56,7 +50,7 @@ local function build(panel)
 	local function infoKey(b) return "boss-" .. b.entry end
 
 	local function view() return P.BoxView(KEY) end
-	local factions = factionsShown
+	local function factions() return P.FactionsShown(KEY) end
 
 	-----------------------------------------
 	-- The models lie on the panel, not in the scroll area, where the 3.3.5a client draws a model in the wrong place (Overview.lua). Each is pinned to its card and hidden while its card is not wholly in sight.
@@ -179,7 +173,7 @@ local function build(panel)
 		title:SetHeight(0) -- a pooled text a cell may have cut to one line
 		local done = 0
 		for _, b in ipairs(list) do if b.killed then done = done + 1 end end
-		local count = pg:Link(P.Icon("kills") .. " |cff" .. P.COLOR[f] .. done .. " / " .. #list .. "|r", nil, nil, function (tip)
+		local count = pg:Link(P.Icon("kills") .. " " .. J.FactionText(f, J.Count(done, #list)), nil, nil, function (tip)
 			tip:AddLine("Killed")
 			tip:AddLine("Leaders killed at least once by your " .. P.NAME[f] .. " characters.", 1, 1, 1, true)
 		end, { 0, start - 4, 120 })
@@ -225,40 +219,11 @@ local function build(panel)
 		pg:Box(start)
 	end
 
-	-- The Sync row.
-	local sync = P.TabSyncSpec("bosses", "city achievement", "", function () panel.Render() end)
-	J.CreateSyncBar(panel, {
-		-- achievements the player's faction has that this character lacks and its stage allows (not on the other faction's view, where Sync is off)
-		notice = function ()
-			if not ach or P.View() ~= P.Own() then return end
-			local open = {}
-			for _, key in ipairs({ "LEADERS", "CITIES" }) do
-				for _, e in ipairs(ach.entries(key)) do
-					if not J.StageLocked(e.era) then table.insert(open, e) end
-				end
-			end
-			local missing = P.MissingHere({ open })
-			if missing > 0 then
-				return string.format("This character is missing %d achievement%s your %s characters have; sync to get %s.", missing, missing == 1 and "" or "s", P.NAME[P.Own()], missing == 1 and "it" or "them")
-			end
-		end,
-		blocked = function ()
-			local own = P.NAME[P.Own()]
-			if P.View() ~= P.Own() then
-				return string.format("You're on a %s character, so Sync works only on the %s view. Pick %s at the top left to sync.", own, own, own)
-			end
-		end,
-		auto = {
-			get = function () return P.auto and P.auto.bosses end,
-			set = function (on) P.LoadAutoSync("bosses", on) end,
-			tip = "When on, this character gets these achievements from your other " .. P.NAME[P.Own()] .. " characters each time it logs in, up to its progression stage, with their titles and rewards (reward items come by mail). On by default.",
-		},
-		tip = function ()
-			return "Gives this character the city achievements your other " .. P.NAME[P.Own()] .. " characters have earned (titles, mounts, and rewards come with them). Kills stay with each character. Nothing is taken away."
-		end,
-		run = sync.run,
+	P.CreateSyncRow(panel, pg, {
+		tab = "bosses", what = "city achievement",
+		entries = function () return ach and P.EntriesOf(ach, { "LEADERS", "CITIES" }) end,
+		gives = "city", extra = "titles, mounts, and rewards", stays = "Kills",
 	})
-	pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT)
 
 	-----------------------------------------
 	-- loading and drawing
