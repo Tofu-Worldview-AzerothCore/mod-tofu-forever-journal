@@ -253,6 +253,56 @@ function J.CompanionNow(kind, e)
 	return nil
 end
 
+-- Tofu (Chris, 2026-12-26): summons this one, whatever is out. Gets off the mount or sends the pet away first and waits for the client to notice, because it refuses a mount while mounted and would only send away a pet that is out. Not in the air, where getting off means a fall.
+local summoner = CreateFrame("Frame")
+summoner:Hide()
+local function busy(kind)
+	if kind == "mounts" then return IsMounted() and true or false end
+	for i = 1, GetNumCompanions("CRITTER") do
+		if select(5, GetCompanionInfo("CRITTER", i)) then return true end
+	end
+	return false
+end
+local function call(kind, e)
+	local c = J.CompanionNow(kind, e)
+	if c then CallCompanion(J.KINDS[kind].companion, c.index) end
+	J.Debounce("collection-companions", 0.5, function () J.Fire("COMPANIONS") end)
+end
+summoner:SetScript("OnUpdate", function (self, elapsed)
+	self.left = self.left - elapsed
+	if self.left > 0 and busy(self.kind) then return end
+	self:Hide()
+	if self.left > 0 then call(self.kind, self.entry) end
+end)
+function J.SummonCompanion(kind, e)
+	if not (e and J.CompanionNow(kind, e)) then return end
+	if kind == "mounts" and IsFlying and IsFlying() then
+		UIErrorsFrame:AddMessage("Land before you change mounts.", 1, 0.1, 0.1)
+		return
+	end
+	if not busy(kind) then call(kind, e) return end
+	if kind == "mounts" then Dismount() else DismissCompanion("CRITTER") end
+	summoner.kind, summoner.entry, summoner.left = kind, e, 2
+	summoner:Show()
+end
+
+-- Tofu: the newest of a kind this character has, newest first, count at most. What it had before the journal kept count (0) is left out.
+function J.RecentCompanions(kind, catalog, count)
+	local list = {}
+	for _, from in ipairs({ catalog.list, catalog.extras or {} }) do
+		for _, e in pairs(from) do
+			if J.Owned(kind, e) and (J.AcquiredAt(kind, e) or 0) > 0 then table.insert(list, e) end
+		end
+	end
+	table.sort(list, function (a, b)
+		local x, y = J.AcquiredAt(kind, a), J.AcquiredAt(kind, b)
+		if x ~= y then return x > y end
+		return a.id > b.id
+	end)
+	for i = #list, count + 1, -1 do list[i] = nil end
+	return list
+end
+
 -- A toy in the bags (or worn) can be used; one only in the bank, on another character or used up
 -- is collected but can't.
 function J.ToyInBags(e)

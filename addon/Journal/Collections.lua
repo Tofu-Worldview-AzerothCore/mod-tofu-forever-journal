@@ -444,6 +444,51 @@ local function buildTab(kind, panel)
 		end, "ANCHOR_LEFT")
 	end
 
+	-- Tofu: the newest five, like the Recently earned card; a click summons one.
+	local recent
+	if info.companion then
+		recent = J.CreateInset(left)
+		recent:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -listTop)
+		recent:SetPoint("RIGHT", left, "RIGHT", 0, 0)
+		recent:SetHeight(58)
+		listTop = listTop + 62
+		local caption = recent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		caption:SetPoint("TOPLEFT", recent, "TOPLEFT", 8, -7)
+		caption:SetText(kind == "mounts" and "Recent mounts" or "Recent pets")
+		recent.none = recent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		recent.none:SetPoint("CENTER", recent, "CENTER", 0, -8)
+		recent.none:SetText("The next one you collect shows here.")
+		recent.tiles = {}
+		for i = 1, 5 do
+			local b = CreateFrame("Button", nil, recent)
+			b:SetSize(28, 28)
+			b:SetPoint("TOPLEFT", recent, "TOPLEFT", 10 + (i - 1) * 47, -23)
+			b.icon = b:CreateTexture(nil, "ARTWORK")
+			b.icon:SetAllPoints(b)
+			b:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
+			b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+			b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+			b:SetScript("OnClick", function (self) J.SummonCompanion(kind, self.companion) end)
+			J.SetTooltip(b, function (tip, self)
+				if not self.companion then return end
+				tip:SetHyperlink("spell:" .. self.companion.id)
+				tip:AddLine("Collected on " .. date("%m/%d/%y", J.AcquiredAt(kind, self.companion) or 0) .. ".", 1, 1, 1)
+				tip:AddLine("Click to summon it.", 0.6, 0.8, 1)
+			end, "ANCHOR_RIGHT")
+			recent.tiles[i] = b
+		end
+	end
+	local function renderRecent()
+		if not recent then return end
+		local list = J.RecentCompanions(kind, state.catalog, #recent.tiles)
+		for i, b in ipairs(recent.tiles) do
+			b.companion = list[i]
+			setShown(b, list[i] ~= nil)
+			if list[i] then b.icon:SetTexture(J.EntryIcon(kind, list[i])) end
+		end
+		setShown(recent.none, #list == 0)
+	end
+
 	local listInset = J.CreateInset(left)
 	listInset:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -listTop)
 	listInset:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", 0, 0)
@@ -559,9 +604,15 @@ local function buildTab(kind, panel)
 			hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
 			hl:SetBlendMode("ADD")
 		end
-		b:SetScript("OnClick", function (self)
+		if info.companion then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+		b:SetScript("OnClick", function (self, button)
 			local e = self.entry
 			if not e then return end
+			-- Tofu: a right-click summons it.
+			if button == "RightButton" and info.companion then
+				J.SummonCompanion(kind, e)
+				return
+			end
 			-- Tofu (C8): an item dropped on a toy's or tabard's row goes in its trophy slot.
 			if info.trophy and J.CursorItem() then
 				J.TrophyDeposit(kind, e)
@@ -585,6 +636,7 @@ local function buildTab(kind, panel)
 			if not e then return end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetHyperlink(info.item and ("item:" .. e.id) or ("spell:" .. e.id))
+			if info.companion and e.here then GameTooltip:AddLine("Right-click to summon it.", 0.6, 0.8, 1) end
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -830,7 +882,7 @@ local function buildTab(kind, panel)
 	end
 
 	-- Summon (mounts, pets) or Use (toys, a secure button so the item can be used).
-	local action = J.CreateButton(right, "Summon", 110, 24)
+	local action = J.CreateButton(right, kind == "mounts" and "Mount" or "Summon", 110, 24)
 	action:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6)
 	-- The model takes the mouse (drag to turn) and in the client it ends up above this button,
 	-- a sibling made after it: clicks on Summon turned the model instead. So the button sits a
@@ -842,17 +894,8 @@ local function buildTab(kind, panel)
 	end
 	raiseAction()
 	action:SetScript("OnClick", function ()
-		local e = state.selected
-		local c = e and J.CompanionNow(kind, e)
-		if not c then return end
-		if kind == "mounts" and IsMounted and IsMounted() then
-			Dismount()
-		elseif c.active then
-			DismissCompanion(info.companion)
-		else
-			CallCompanion(info.companion, c.index)
-		end
-		J.Debounce("collection-companions", 0.5, function () J.Fire("COMPANIONS") end)
+		-- Tofu: always summons; one that is out makes way.
+		J.SummonCompanion(kind, state.selected)
 	end)
 
 	-- One not collected yet: make it the character's goal, and the tracker (GoalTracker.lua) shows
@@ -1329,10 +1372,6 @@ local function buildTab(kind, panel)
 				star.tex:SetDesaturated(not fav)
 				star.tex:SetAlpha(fav and 1 or 0.75)
 			end
-			if c then
-				local mounted = kind == "mounts" and IsMounted and IsMounted()
-				action:SetText((c.active or mounted) and (kind == "mounts" and "Dismount" or "Dismiss") or "Summon")
-			end
 		end
 		syncGoal()
 		syncRename()
@@ -1400,6 +1439,7 @@ local function buildTab(kind, panel)
 		else
 			empty:Hide()
 		end
+		renderRecent()
 		renderList()
 		-- Opened on one entry: scroll the list to it when it's out of view. Through the scroll bar,
 		-- after renderList has set its range, so the bar and the rows agree.
