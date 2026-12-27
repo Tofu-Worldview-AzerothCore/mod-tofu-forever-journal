@@ -58,6 +58,7 @@ local function loadTitles(done)
 					faction = faction ~= "-" and faction or nil, name = J.Unescape(tostring(r[8] or "-")), sourceName = J.Unescape(tostring(r[9] or "-")), era = tonumber(r[10]) or 0,
 					group = LEAVES[tostring(r[13])] and tostring(r[13]) or GROUP_OF_KIND[kind] or "X", classMask = mask(r[14]), raceMask = mask(r[15]),
 				}
+				t.scope = A.ScopeOf(kind == "A" and t.source or 0, t.faction)
 				if t.name == "" then t.name = GetTitleName and GetTitleName(t.bit) or ("Title " .. t.id) end
 				-- "%s the Diplomat" reads "<name> the Diplomat"; the list sorts by the title itself.
 				t.text = t.name:gsub("%%s", UnitName("player"))
@@ -189,15 +190,9 @@ local function build(panel)
 	remove:SetScript("OnClick", function () wear(-1) end)
 	local countText = use:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	countText:SetPoint("BOTTOMLEFT", use, "BOTTOMLEFT", 10, 23)
-	local countBar = CreateFrame("StatusBar", nil, use)
-	countBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-	countBar:SetStatusBarColor(0.1, 0.6, 0.1)
-	countBar:SetHeight(8)
+	local countBar = A.CreateCountBar(use)
 	countBar:SetPoint("BOTTOMLEFT", use, "BOTTOMLEFT", 10, 10)
 	countBar:SetPoint("RIGHT", use, "RIGHT", -12, 0)
-	local track = countBar:CreateTexture(nil, "BACKGROUND")
-	track:SetAllPoints(countBar)
-	track:SetTexture(0, 0, 0, 0.6)
 
 	local recent = A.CreateRecent(body)
 	recent:SetPoint("TOPLEFT", use, "TOPRIGHT", 6, 0)
@@ -275,8 +270,12 @@ local function build(panel)
 	local function item(t, v)
 		local current = worn() == t.bit
 		local state, line, amount = "open", nil, nil
+		local sides = v == "E" and t.scope == "faction" and A.EarnedViews(t, v) or {}
 		if J.DoneIn(t, v) then
 			state, line = "done", firstText(t, v)
+		elseif #sides == 1 then
+			local has = sides[1]
+			state, line = "started", J.FACTION_NAME[has] .. ": " .. firstText(t, has) .. " · " .. J.FACTION_NAME[has == "H" and "A" or "H"] .. ": not yet"
 		elseif J.StageLocked(t.era) then
 			state, line = "locked", J.LockLine(t.era)
 		elseif t.kind == "H" and t.faction == J.OwnFaction() and data.kills > 0 then
@@ -295,24 +294,26 @@ local function build(panel)
 		for _, t in ipairs(data.list) do if t.bit == current then text = t.text end end
 		useText:SetText(text or "None")
 		J.SetShown(remove, text ~= nil)
-		local done, total = report()
-		countText:SetText(J.Number(done) .. " / " .. J.Number(total) .. " titles earned")
-		countBar:SetMinMaxValues(0, math.max(1, total))
-		countBar:SetValue(done)
+		report()
+		local counted = {}
+		for _, t in ipairs(data.list) do if t.group ~= "X" then table.insert(counted, t) end end
+		countText:SetText(A.CountText(counted, v) .. " titles earned")
+		countBar:Set(counted, v)
 
 		-- Newest first; the ones without a date (quest rewards) after the dated ones.
 		local held = {}
-		for _, t in ipairs(data.list) do if (J.CountIn(t, v)) > 0 then table.insert(held, t) end end
-		local function when(t) local first = firstIn(t, v) return first and first.date or 0 end
+		for _, t in ipairs(data.list) do for _, side in ipairs(A.EarnedViews(t, v)) do table.insert(held, { t = t, side = side, id = t.id }) end end
+		local function when(h) local first = firstIn(h.t, h.side) return first and first.date or 0 end
 		table.sort(held, function (a, b)
 			local x, y = when(a), when(b)
 			if x ~= y then return x > y end
-			return a.id > b.id
+			if a.id ~= b.id then return a.id > b.id end
+			return a.side > b.side
 		end)
 		local latest = {}
 		for i = 1, math.min(5, #held) do
-			local t = held[i]
-			table.insert(latest, { name = t.short, icon = iconOf(t), who = firstText(t, v), tip = function (tip) tooltip(t, tip) end, click = function ()
+			local t, side = held[i].t, held[i].side
+			table.insert(latest, { name = t.short, icon = iconOf(t), who = firstText(t, side), tip = function (tip) tooltip(t, tip) end, click = function ()
 				choose(t.group)
 				list:ScrollTo(function (i_) return i_.id == t.id end)
 			end })
@@ -338,6 +339,7 @@ local function build(panel)
 			table.insert(nodes, node)
 		end
 		local tree, byId, home = J.BuildCategories(nodes, { keep = function (t) return select(2, J.CountIn(t, v)) > 0 end, count = function (some) return A.Count(some, v) end })
+		A.SplitCounts(byId, v)
 		local selected = byId[home[db.group or ""] or ""] or tree[1]
 		local pool, bars = {}, nil
 		if text ~= "" then
@@ -345,10 +347,10 @@ local function build(panel)
 			headerName:SetText("Search")
 			headerCount:SetText("")
 		elseif selected then
-			local titles, children, done, total = J.CategoryPage(selected)
+			local titles, children, _, _, counted = J.CategoryPage(selected)
 			pool, bars = titles or {}, children
 			headerName:SetText(selected.name)
-			headerCount:SetText(J.Number(done) .. " / " .. J.Number(total))
+			headerCount:SetText(A.CountText(counted, v))
 		end
 		table.sort(pool, function (a, b)
 			if a.sort ~= b.sort then return a.sort < b.sort end
@@ -358,7 +360,7 @@ local function build(panel)
 		for _, t in ipairs(J.FilterEntries(pool, KEY, nil, v)) do
 			if text == "" or t.text:lower():find(text, 1, true) or t.sourceName:lower():find(text, 1, true) then table.insert(items, item(t, v)) end
 		end
-		if bars then items = A.CategoryBars(bars, choose) end
+		if bars then items = A.CategoryBars(bars, choose, v) end
 		if #items == 0 then table.insert(items, { kind = "note", height = 40, text = "No titles match." }) end
 		rail:Set(tree, text == "" and selected and selected.id or nil)
 		list:Set(items, keepScroll)

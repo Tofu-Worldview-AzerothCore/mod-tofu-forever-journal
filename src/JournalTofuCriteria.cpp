@@ -19,12 +19,8 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "World.h"
-#include <algorithm>
-#include <array>
 #include <map>
-#include <set>
 #include <string_view>
-#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -32,8 +28,6 @@
 namespace
 {
     using namespace Journal;
-
-    constexpr uint32 CATEGORY_PVP = 95;
 
     // Names by criterion. The data has a developer's note, a wrong text, or nothing for these (Chris, 2026-12-26).
     std::unordered_map<uint32, char const*> const LABELS =
@@ -297,97 +291,7 @@ namespace
     // Achievements only a Progression character can earn, and the stage at which even that ends (Chris, 2026-12-26).
     std::map<uint32, uint8> const GONE_AT = { { 425, 13 }, { 430, 13 }, { 432, 18 }, { 533, 13 }, { 684, 13 }, { 879, 2 }, { 2019, 16 }, { 2079, 8 }, { 2116, 7 }, { 2456, 13 }, { 9391, 8 }, { 60388, 8 }, { 61600, 2 }, { 61601, 2 }, { 61659, 13 }, { 61855, 13 }, { 61856, 13 } };
 
-    // Pairs that count as one although the five opposing champions have other names on each side: both Trials of the Champion.
-    std::map<uint32, uint32> const SAME_BY_HAND = { { 4296, 3778 }, { 4298, 4297 } };
-
     std::unordered_map<uint32, std::string> sTexts;
-    std::set<uint32> sSame;
-
-    // A criterion as text, for comparing two achievements; one that asks for a merged achievement reads as its partner's.
-    using Conditions = std::unordered_map<uint32, std::vector<std::string>>;
-    std::string Print(AchievementCriteriaEntry const* c, Conditions const& conditions, std::map<uint32, uint32> const& partner)
-    {
-        uint32 asset = c->raw.field3;
-        if (c->requiredType == ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_ACHIEVEMENT)
-            if (auto itr = partner.find(asset); itr != partner.end())
-                asset = itr->second;
-        std::string out = std::to_string(c->requiredType) + ":" + std::to_string(asset) + ":" + std::to_string(c->raw.count) + ":" + std::to_string(c->timeLimit);
-        if (auto itr = conditions.find(c->ID); itr != conditions.end())
-            for (std::string const& d : itr->second)
-                out += "|" + d;
-        return out;
-    }
-
-    std::vector<std::string> PrintAll(AchievementEntry const* ach, Conditions const& conditions, std::map<uint32, uint32> const& partner)
-    {
-        std::vector<std::string> out;
-        if (AchievementCriteriaEntryList const* criteria = sAchievementMgr->GetAchievementCriteriaByAchievement(ach->refAchievement ? ach->refAchievement : ach->ID))
-            for (AchievementCriteriaEntry const* c : *criteria)
-                out.push_back(Print(c, conditions, partner));
-        std::sort(out.begin(), out.end());
-        return out;
-    }
-
-    bool IsPvp(uint32 category)
-    {
-        for (uint8 depth = 0; depth < 8; ++depth)
-        {
-            if (category == CATEGORY_PVP)
-                return true;
-            AchievementCategoryEntry const* entry = sAchievementCategoryStore.LookupEntry(category);
-            if (!entry || entry->parentCategory < 0 || uint32(entry->parentCategory) == category)
-                return false;
-            category = uint32(entry->parentCategory);
-        }
-        return false;
-    }
-
-    // Finds the achievements that are the very same for both factions. A meta over merged ones is compared after them, so this runs until nothing new is found.
-    void FindSame()
-    {
-        sSame.clear();
-        Conditions conditions;
-        if (QueryResult result = WorldDatabase.Query("SELECT criteria_id, type, value1, value2, ScriptName FROM achievement_criteria_data ORDER BY criteria_id, type, value1, value2, ScriptName"))
-        {
-            do
-            {
-                Field* f = result->Fetch();
-                conditions[f[0].Get<uint32>()].push_back(std::to_string(f[1].Get<uint32>()) + "," + std::to_string(f[2].Get<uint32>()) + "," + std::to_string(f[3].Get<uint32>()) + "," + f[4].Get<std::string>());
-            } while (result->NextRow());
-        }
-        // Same name, category, and points on both sides, one of each.
-        std::map<std::tuple<std::string, uint32, uint32>, std::array<std::vector<AchievementEntry const*>, 2>> named;
-        for (uint32 id = 0; id < sAchievementStore.GetNumRows(); ++id)
-            if (AchievementEntry const* ach = sAchievementStore.LookupEntry(id))
-                if ((ach->requiredFaction == 0 || ach->requiredFaction == 1) && !(ach->flags & (ACHIEVEMENT_FLAG_HIDDEN | ACHIEVEMENT_FLAG_COUNTER)) && !Goals::IsChallenge(id) && !IsPvp(ach->categoryId))
-                    named[{ DbcString(ach->name), ach->categoryId, ach->points }][ach->requiredFaction].push_back(ach);
-        std::map<uint32, uint32> partner; // Alliance achievement -> Horde achievement
-        for (auto const& [horde, alliance] : SAME_BY_HAND)
-            if (sAchievementStore.LookupEntry(horde) && sAchievementStore.LookupEntry(alliance))
-                partner[alliance] = horde;
-        for (bool found = true; found;)
-        {
-            found = false;
-            for (auto const& [key, sides] : named)
-            {
-                if (sides[0].size() != 1 || sides[1].size() != 1)
-                    continue;
-                AchievementEntry const* horde = sides[0].front();
-                AchievementEntry const* alliance = sides[1].front();
-                if (partner.count(alliance->ID) || horde->count != alliance->count || horde->flags != alliance->flags)
-                    continue;
-                std::vector<std::string> const a = PrintAll(alliance, conditions, partner);
-                if (!a.empty() && a == PrintAll(horde, conditions, partner))
-                {
-                    partner[alliance->ID] = horde->ID;
-                    found = true;
-                }
-            }
-        }
-        for (auto const& [alliance, horde] : partner)
-            sSame.insert({ alliance, horde });
-    }
-
     void LoadTexts()
     {
         sTexts.clear();
@@ -433,7 +337,6 @@ namespace Journal::Criteria
     void Load()
     {
         LoadTexts();
-        FindSame();
     }
 
     std::string Label(uint32 criterion)
@@ -502,10 +405,5 @@ namespace Journal::Criteria
     {
         auto itr = GONE_AT.find(achievement);
         return itr != GONE_AT.end() ? itr->second : 0;
-    }
-
-    bool IsSame(uint32 achievement)
-    {
-        return sSame.count(achievement) > 0;
     }
 }

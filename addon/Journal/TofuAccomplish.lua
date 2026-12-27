@@ -1,13 +1,14 @@
 -- Tofu Worldview fork: what the sub-tabs of Accomplishments share (claude/cj/achievements.md): the account's achievements, whose records count (views), and the stock achievement window's look. Loads before TofuAchievements.lua, TofuStatistics.lua, TofuTitles.lua, and TofuChallenges.lua. Server: src/JournalTofuAchievements.cpp.
 --
 --   A.Load(done)                     the achievement list with who on the account has each; done(true) or done(false)
---   A.entries, A.byId                entries { id, flags, faction, scope, era, gone, doneHere, first, by } for the shared done helpers (Widgets.lua); scope "faction": PvP, each faction's progress on its own
+--   A.entries, A.byId                entries { id, flags, faction, scope, era, gone, doneHere, first, by } for the shared done helpers (Widgets.lua); scope "faction": each faction's progress on its own
 --   A.Info(id)                       the client's name, points, description, icon, reward, category, completed, and date
 --   A.Count(list, view)              done, total
+--   A.Sides(list, view)              on the account view { H = { done, total }, A = { done, total } }, else nil; A.CountText(list, view): "done / total", there each faction's in its color; A.CreateCountBar(parent): a bar for either, bar:Set(list, view)
+--   A.EarnedViews(entry, view)       the views whose first earner stands for an entry: on the account view each faction that has it
 --   A.DateIn(entry, view)            "MM/DD/YY" and a sortable number, for the view's first earner
 --   A.AmountIn(entry, view)          have, need, kind, of: progress toward an achievement that asks for more than one of something
 --   entry.twin, A.VersionFor(e, side)   the other faction's version of a one-faction achievement; the version a faction can earn
---   entry.same                       the twin again, when both ask for the very same thing: the account view shows and counts the two as one (J.CountIn)
 --   A.LoadRewards(done)              asks once per session for what every achievement gives; A.RewardOf(id): nil until the server answered (an older one never does), false for none, else { item, quality, itemName, once, title, buff, buffName, extras }, extras: { { item, count } } that come in the same letter; A.ExtrasText(extras) names them
 --   A.series                         { [achievement id] = series }, a series { root, list }: the steps in order
 --   A.CategoryOf(entry)              the id of the category the Journal lists an achievement in
@@ -27,7 +28,7 @@ local setShown = J.SetShown
 local A = {}
 J.Accomplish = A
 
-A.FLAG_STATISTIC, A.FLAG_REALM_FIRST, A.FLAG_FEAT, A.FLAG_TOFU, A.FLAG_RETAIL, A.FLAG_SAME, A.FLAG_SHARED_WORK = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40
+A.FLAG_STATISTIC, A.FLAG_REALM_FIRST, A.FLAG_FEAT, A.FLAG_TOFU, A.FLAG_RETAIL, A.FLAG_SHARED_WORK = 0x01, 0x02, 0x04, 0x08, 0x10, 0x40
 A.TOP = 30 -- height of the row with the view buttons, search, and filter
 
 local ART = "Interface\\AchievementFrame\\"
@@ -81,7 +82,7 @@ end
 
 A.entries, A.byId = nil, nil
 
-local INDEX_FORM = 2 -- raised when a row gets another field: a list kept in the older form is asked for again
+local INDEX_FORM = 3 -- raised when a row gets another field: a list kept in the older form is asked for again
 local function loadIndex(done)
 	local cache = J.Cache()
 	if cache and cache.accomplishments and cache.accomplishments.form == INDEX_FORM then done(cache.accomplishments) return end
@@ -160,13 +161,8 @@ local function loadTexts(done)
 	done()
 end
 
--- Progress by view: core's (TofuSeries.lua). Of two that are the same (e.same), the account view gives the one further along.
+-- Progress by view: core's (TofuSeries.lua).
 function A.AmountIn(e, view)
-	if view == "E" and e.same then
-		local have, need = J.Series.AmountIn(e.id, view)
-		local other, of = J.Series.AmountIn(e.same.id, view)
-		if other and have and other / of > have / need then return J.Series.AmountIn(e.same.id, view) end
-	end
 	return J.Series.AmountIn(e.id, view)
 end
 
@@ -181,25 +177,11 @@ local function loadPairs(done)
 	J.Request("ACHT", nil, function (result)
 		for _, r in ipairs(result and A.byId and result.rows or {}) do
 			local a, h = A.byId[tonumber(r[1]) or 0], A.byId[tonumber(r[2]) or 0]
-			if a and h then
-				a.twin, h.twin = h, a
-				if A.Has(a.flags, A.FLAG_SAME) and A.Has(h.flags, A.FLAG_SAME) then a.same, h.same = h, a end
-			end
+			if a and h then a.twin, h.twin = h, a end
 		end
 		pairsAsked = result ~= nil and A.byId ~= nil
 		done()
 	end)
-end
-
--- Two that are the same have one first earner on the account, the earlier of both.
-local function joinSame()
-	for _, e in ipairs(A.entries or {}) do
-		if e.same and e.faction == "A" then
-			local a, h = e.first, e.same.first
-			local first = a and h and ((h.date or 0) > 0 and ((a.date or 0) == 0 or h.date < a.date) and h or a) or a or h
-			e.first, e.same.first = first, first
-		end
-	end
 end
 
 -- The version of an achievement that a faction can earn: itself, or its twin; nil when that faction has none.
@@ -299,23 +281,10 @@ function A.CategoryOf(e)
 	return categories and categories.place[e.id] or A.Info(e.id).category
 end
 
--- PvP is not the same for both factions, so an achievement of it both can earn counts once for each (core's "faction" scope): on the account view it is done when both have it. Everything else both can earn counts once for the account. The four of world events and the Argent Tournament are earned by fighting players.
-local PVP_CATEGORY = 95
-local PVP_ELSEWHERE = { [252] = true, [1261] = true, [1786] = true, [2772] = true }
-local pvpCategory = {}
-local function isPvpCategory(id)
-	if not id then return false end
-	if pvpCategory[id] == nil then
-		local ok, _, parent = pcall(GetCategoryInfo, id)
-		pvpCategory[id] = id == PVP_CATEGORY or (ok and parent and parent > 0 and parent ~= id and isPvpCategory(parent)) or false
-	end
-	return pvpCategory[id]
-end
-
-local function setScopes()
-	for _, e in ipairs(A.entries) do
-		if not e.faction and not A.Has(e.flags, A.FLAG_STATISTIC) and (PVP_ELSEWHERE[e.id] or isPvpCategory(A.Info(e.id).category)) then e.scope = "faction" end
-	end
+-- All of Accomplishments counts each faction by itself (Chris, 2026-12-26): what both can earn counts once for each (core's "faction" scope), so on the account view it is done when both have it. The exceptions are the two the whole account finishes together and only one character is ever given: a full run with every class, whatever the faction, and with every class of both (src/JournalTofuFullRuns.cpp).
+local ONCE = { [60590] = true, [60593] = true }
+function A.ScopeOf(id, faction)
+	return not faction and not ONCE[id] and "faction" or nil
 end
 
 function A.Load(done)
@@ -327,13 +296,13 @@ function A.Load(done)
 			A.entries, A.byId = {}, {}
 			for _, r in ipairs(idx.list) do
 				local e = { id = r.id, flags = r.flags, era = r.era, gone = r.gone or 0, faction = r.faction ~= "-" and r.faction or nil }
+				if not A.Has(e.flags, A.FLAG_STATISTIC) then e.scope = A.ScopeOf(e.id, e.faction) end
 				table.insert(A.entries, e)
 				A.byId[e.id] = e
 			end
 		end
 		infos = {}
 		loadTexts(function () loadCategories(function ()
-			if A.entries then setScopes() end
 			J.Account.Roster(function ()
 				J.Request("ACHA", nil, function (result)
 					if not A.entries then finish(false) return end -- the cache was reset meanwhile
@@ -341,7 +310,7 @@ function A.Load(done)
 					J.Series.Load(function ()
 						if not A.entries then finish(false) return end
 						buildSeries()
-						loadPairs(function () joinSame() J.Series.LoadAmounts(function () finish(A.entries ~= nil) end) end)
+						loadPairs(function () J.Series.LoadAmounts(function () finish(A.entries ~= nil) end) end)
 					end)
 				end)
 			end)
@@ -362,19 +331,83 @@ function A.Count(list, view)
 	return c.done, c.total
 end
 
+function A.Sides(list, view)
+	if view ~= "E" then return nil end
+	local sides = {}
+	for _, f in ipairs({ "H", "A" }) do
+		local d, t = A.Count(list, f)
+		sides[f] = { done = d, total = t }
+	end
+	return sides
+end
+
+function A.CountText(list, view, between)
+	local sides = A.Sides(list, view)
+	local function text(d, t) return J.Number(d) .. " / " .. J.Number(t) end
+	if not sides then return text(A.Count(list, view)) end
+	local parts = {}
+	for _, f in ipairs({ "H", "A" }) do
+		if sides[f].total > 0 then table.insert(parts, "|cff" .. J.FACTION_COLOR[f] .. text(sides[f].done, sides[f].total) .. "|r") end
+	end
+	return table.concat(parts, between or " | ")
+end
+
+-- 8 px high: one green bar, or on the account view the Horde's over the Alliance's.
+function A.CreateCountBar(parent)
+	local host = CreateFrame("Frame", nil, parent)
+	host:SetHeight(8)
+	local bars = {}
+	for i = 1, 2 do
+		local bar = CreateFrame("StatusBar", nil, host)
+		bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+		bar:SetPoint("LEFT", host, "LEFT", 0, 0)
+		bar:SetPoint("RIGHT", host, "RIGHT", 0, 0)
+		local track = bar:CreateTexture(nil, "BACKGROUND")
+		track:SetAllPoints(bar)
+		track:SetTexture(0, 0, 0, 0.6)
+		bars[i] = bar
+	end
+	bars[1]:SetPoint("TOP", host, "TOP", 0, 0)
+	bars[2]:SetPoint("BOTTOM", host, "BOTTOM", 0, 0)
+	bars[2]:SetHeight(4)
+	bars[2]:SetStatusBarColor(0.42, 0.66, 1)
+	function host:Set(list, view)
+		local sides = A.Sides(list, view)
+		local function fill(bar, done, total)
+			bar:SetMinMaxValues(0, math.max(1, total))
+			bar:SetValue(done)
+		end
+		J.SetShown(bars[2], sides ~= nil)
+		bars[1]:SetHeight(sides and 4 or 8)
+		if sides then
+			bars[1]:SetStatusBarColor(1, 0.35, 0.29)
+			fill(bars[1], sides.H.done, sides.H.total)
+			fill(bars[2], sides.A.done, sides.A.total)
+		else
+			bars[1]:SetStatusBarColor(0.1, 0.6, 0.1)
+			fill(bars[1], A.Count(list, view))
+		end
+	end
+	return host
+end
+
+-- The sidebar's hover of a category from J.BuildCategories counts by faction too.
+function A.SplitCounts(byId, view)
+	for _, c in pairs(byId) do c.countText = function () return A.CountText(c.branch, view) end end
+end
+
+function A.EarnedViews(entry, view)
+	if view ~= "E" or entry.scope ~= "faction" then return (J.CountIn(entry, view)) > 0 and { view } or {} end
+	local out = {}
+	for _, f in ipairs({ "H", "A" }) do if (J.CountIn(entry, f)) > 0 then table.insert(out, f) end end
+	return out
+end
+
 -- The sub-tab's label, from entries: the view's count, on the account view each faction's too. Returns the view's done and total.
 function A.ReportList(key, list, view, tip)
 	local done, total = A.Count(list, view)
 	if total == 0 then Journal.SetTabProgress(key, nil) return done, total end
-	local sides
-	if view == "E" then
-		sides = {}
-		for _, f in ipairs({ "H", "A" }) do
-			local d, t = A.Count(list, f)
-			sides[f] = { done = d, total = t }
-		end
-	end
-	J.ReportProgress(key, view, done, total, tip, sides)
+	J.ReportProgress(key, view, done, total, tip, A.Sides(list, view))
 	return done, total
 end
 
@@ -1225,9 +1258,9 @@ function A.BarItems(bars, single)
 end
 
 -- The bars of a category that has nothing of its own (J.CategoryPage), one to a row; a click opens the subcategory.
-function A.CategoryBars(children, choose)
+function A.CategoryBars(children, choose, view)
 	local bars = {}
-	for _, c in ipairs(children) do table.insert(bars, { text = c.name, done = c.done, total = c.total, tip = c.tip, click = function () choose(c.id) end }) end
+	for _, c in ipairs(children) do table.insert(bars, { text = c.name, done = c.done, total = c.total, right = A.CountText(c.branch, view), tip = c.tip, click = function () choose(c.id) end }) end
 	return A.BarItems(bars, true)
 end
 

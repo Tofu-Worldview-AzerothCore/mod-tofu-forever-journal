@@ -61,7 +61,8 @@ function J.BuildCategories(top, opts)
 			return false
 		end
 		c.ownDone, c.ownTotal = opts.count(list)
-		c.done, c.total = opts.count(everything(c, {}))
+		c.branch = everything(c, {})
+		c.done, c.total = opts.count(c.branch)
 		byId[c.id] = c
 		return true
 	end
@@ -84,8 +85,8 @@ function J.BuildCategories(top, opts)
 	return shown, byId, home
 end
 
--- J.CategoryPage(c): what the page of a category from J.BuildCategories shows: its own entries, or nil and its subcategories, which the page draws as bars; then the done and total of its heading.
+-- J.CategoryPage(c): what the page of a category from J.BuildCategories shows: its own entries, or nil and its subcategories, which the page draws as bars; then the done, the total, and the list of entries its heading counts.
 function J.CategoryPage(c)
-	if #c.list > 0 then return c.list, nil, c.ownDone, c.ownTotal end
-	return nil, c.children, c.done, c.total
+	if #c.list > 0 then return c.list, nil, c.ownDone, c.ownTotal, c.list end
+	return nil, c.children, c.done, c.total, c.branch
 end

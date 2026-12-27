@@ -45,9 +45,6 @@ namespace Journal::Criteria
 
     // The progression stage at which an achievement goes away for good, 0 for all that stay: only a Progression character before that stage can earn it.
     uint8 GoneAt(uint32 achievement);
-
-    // Whether the other faction has the very same achievement (same name, criteria, and conditions, and not PvP or a challenge): the account view shows and counts the two as one.
-    bool IsSame(uint32 achievement);
 }
 
 #endif

@@ -20,7 +20,7 @@ source = source:sub(1, first) .. [==[
 CHECK({ step = step, tick = tick, find = find, errors = function () return errors end })
 ]==]
 
--- 4784 and 4785 are the same for both factions, 547 is Alliance only; guid 1 is the player (Alliance), 2 Zhaal (Horde).
+-- 4784 and 4785 are each faction's version of one achievement, 547 is Alliance only; guid 1 is the player (Alliance), 2 Zhaal (Horde).
 local HOW = {
 	[684] = { 1, 0, { "1,0,U,10184,1,0,Kill: Onyxia,Onyxia's Lair,-,1,0", "2,42,I,17068,1,0,Loot: Deathbringer,Drop,-,2,0", "3,27,Q,7495,0,0,Complete the quest: Victory for the Alliance,-,-,3,0" } },
 	[1436] = { 1, 0, { "11,34,S,49322,0,0,Learn: Swift Zhevra,-,-,11,0", "12,36,I,37719,1,0,Own: Swift Zhevra,No source,-,11,0" } },
@@ -32,10 +32,10 @@ local HOW = {
 	[4784] = { 1, 0, { "71,41,I,8,1,0,Use: Emblem A,Vendor,-,71,0", "72,41,I,9,1,0,Use: Emblem B,Vendor,-,72,0" } },
 	[4785] = { 1, 0, { "81,41,I,8,1,0,Use: Emblem A,Vendor,-,81,0", "82,41,I,9,1,0,Use: Emblem B,Vendor,-,82,0" } },
 }
-local MASKS = { [23] = 9, [31] = 9, [82] = 12, [72] = 0 }
+local MASKS = { [23] = 11, [31] = 11, [82] = 12, [72] = 0 }
 local HAVE = { [33] = 2 }
 CRIT = {
-	ACH = function () return nil, { "429,0,-,0", "432,4,-,0,18", "547,0,A,0", "621,0,-,0", "684,0,-,0", "1436,0,-,0", "1563,64,-,0,0", "1723,0,-,0", "4784,32,A,0", "4785,32,H,0" } end,
+	ACH = function () return nil, { "429,0,-,0", "432,4,-,0,18", "547,0,A,0", "621,0,-,0", "684,0,-,0", "1436,0,-,0", "1563,64,-,0,0", "1723,0,-,0", "4784,0,A,0", "4785,0,H,0" } end,
 	ACHA = function () return nil, OWNED or {} end,
 	ACHT = function () return nil, { "4784,4785" } end,
 	ACHG = function () return nil, {} end,
@@ -120,24 +120,23 @@ function CHECK(t)
 		assert(counted(684), "684 counts")
 		hides(A.SHARED_NOTE)
 	end)
-	t.step("the same for both factions", function ()
+	t.step("each faction counts by itself", function ()
 		local A = J.Accomplish
-		assert(A.byId[4784].same == A.byId[4785] and not A.byId[547].same, "which are the same")
-		local own = J.OwnFaction()
-		local mine, other = own == "A" and 4784 or 4785, own == "A" and 4785 or 4784
-		assert(select(2, J.CountIn(A.byId[mine], "E")) == 1 and select(2, J.CountIn(A.byId[other], "E")) == 0, "counted once")
-		assert(select(2, J.CountIn(A.byId[4785], "H")) == 1 and select(2, J.CountIn(A.byId[4784], "H")) == 0 and select(2, J.CountIn(A.byId[4784], "A")) == 1, "a faction view has its own")
-		open(other)
-		shows(tostring(mine)) hides("Horde") -- the player's own of the two, without a faction
-		fresh({ "4785,0,0,2,1766016000,0" })
-		assert(J.DoneIn(A.byId[4784], "E") == (own == "A") and J.DoneIn(A.byId[4785], "H") and not J.DoneIn(A.byId[4784], "A"), "done when either is")
-		assert(A.byId[4784].first and A.byId[4784].first.guid == 2, "the first of both")
-		open(4784)
-		shows("Use: [Emblem B]") hides("WHERE")
-		hides("no longer keeps")
-		fresh({ "684,1,1766016000,0,0,1" })
+		assert(A.byId[684].scope == "faction" and not A.byId[547].scope and A.ScopeOf(60590) == nil and A.ScopeOf(60593) == nil, "which count once for each faction")
+		local done, total = J.CountIn(A.byId[4784], "E")
+		assert(total == 1 and select(2, J.CountIn(A.byId[4785], "E")) == 1 and select(2, J.CountIn(A.byId[4784], "H")) == 0, "a version of each faction")
+		fresh({ "4785,0,0,2,1766016000,0", "684,0,0,2,1766016000,0" })
+		assert(not J.DoneIn(A.byId[4784], "E") and J.DoneIn(A.byId[4785], "E"), "one version done is not the other")
+		done, total = J.CountIn(A.byId[684], "E")
+		assert(done == 1 and total == 2 and J.DoneIn(A.byId[684], "H") and not J.DoneIn(A.byId[684], "A"), "one faction of two has it")
+		assert(A.CountText({ A.byId[684] }, "E"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "1 / 1 | 0 / 1" and A.CountText({ A.byId[684] }, "H") == "1 / 1", "side by side, never added up")
+		assert(table.concat(A.EarnedViews(A.byId[684], "E")) == "H", "whose it is")
+		open(684)
+		shows("CRITERIA (Alliance)") -- the faction still at it
+		fresh({ "684,1,1766116000,2,1766016000,1" })
 		open(684)
 		shows("Earned. The game no longer keeps which one counted.") hides("WHERE")
+		assert(J.DoneIn(A.byId[684], "E") and table.concat(A.EarnedViews(A.byId[684], "E")) == "HA", "both have it: each is an entry of Recently earned")
 	end)
 	print(t.errors() == 0 and "criteria test OK" or t.errors() .. " error(s)")
 	os.exit(t.errors() == 0 and 0 or 1)

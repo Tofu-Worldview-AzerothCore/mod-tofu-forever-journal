@@ -812,10 +812,6 @@ function J.CountIn(entry, view)
 		if f and f ~= view then return 0, 0 end
 		return entry.by and entry.by[view] and 1 or 0, 1
 	end
-	if entry.same then -- the two factions' versions of the very same thing: the account view has one, the player's own faction's, done when either is
-		if entry.faction ~= J.OwnFaction() then return 0, 0 end
-		return (doneOnAccount(entry) or doneOnAccount(entry.same)) and 1 or 0, 1
-	end
 	if entry.scope == "faction" then
 		local doneA, totalA = J.CountIn(entry, "A")
 		local doneH, totalH = J.CountIn(entry, "H")
@@ -1959,7 +1955,7 @@ end
 -- The one sidebar of every page that lists categories at its left (Chris, 2026-12-24 and 2026-12-25; claude/cj/core/sidebar.md): stock achievement buttons on parchment, an icon on every row, a green bar under each with its count on hover, and core's arrow on every row that opens. One branch is open at a time at each level. The scroll bar shows when the rows don't fit.
 --
 -- J.CreateRail(parent, onSelect, opts) fills the parent's left side; onSelect(id) runs at a click. opts: top (how far below the parent's top it starts, 0 by default), width (J.RAIL_WIDTH by default; J.RAIL_WIDE for lists of zones), icons (textures by row id, for rows that bring none), folders (true: a row with children only opens and closes; without it such a row is a page of its own, and a second click on it closes it).
--- rail:Set(tree, selected, reveal): tree = { { id, name, icon, coords, color, note, locked, done, total, tip, children = { the same } } }. A row without an icon has its parent's, else a question mark; one without a total has no bar. note is a short gray text at the right; locked draws the padlock and grays the name; tip is a line of the hover, or fn(tooltip). The branch that holds selected opens when selected changes; reveal opens it again and scrolls to it.
+-- rail:Set(tree, selected, reveal): tree = { { id, name, icon, coords, color, note, locked, done, total, countText, tip, children = { the same } } }. countText() replaces "done / total" in the hover. A row without an icon has its parent's, else a question mark; one without a total has no bar. note is a short gray text at the right; locked draws the padlock and grays the name; tip is a line of the hover, or fn(tooltip). The branch that holds selected opens when selected changes; reveal opens it again and scrolls to it.
 J.RAIL_WIDTH, J.RAIL_WIDE = 196, 230
 local RAIL_ROW = 30
 local RAIL_ART = "Interface\\AchievementFrame\\"
@@ -2039,7 +2035,7 @@ function J.CreateRail(parent, onSelect, opts)
 			local c = self.category
 			if not c then return end
 			tip:AddLine(c.name)
-			if (c.total or 0) > 0 then tip:AddLine(J.Number(c.done or 0) .. " / " .. J.Number(c.total), 1, 1, 1) end
+			if (c.total or 0) > 0 then tip:AddLine(c.countText and c.countText() or J.Number(c.done or 0) .. " / " .. J.Number(c.total), 1, 1, 1) end
 			if type(c.tip) == "function" then c.tip(tip) elseif c.tip then tip:AddLine(c.tip, 1, 1, 1, true) end
 		end)
 		return b

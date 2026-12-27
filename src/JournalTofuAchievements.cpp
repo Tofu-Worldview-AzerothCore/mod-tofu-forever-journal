@@ -5,7 +5,7 @@
  *
  *   ACH:<req>                   -> ACHR:<req>:<rows>, ACHD rows, ACHE   every achievement and statistic the server has
  *       row  <id>[-<last id>],<flags>,<faction>,<era>,<gone>   (consecutive ids with the same values share a row)
- *            flags   0x01 statistic (counter), 0x02 Realm First, 0x04 Feat of Strength (category 81), 0x08 challenge or progression (Journal::Goals::IsChallenge: 60000 to 60006, 60100 to 60321, and 60590 to 60593), 0x10 mod-retail-achievements or mod-retail-pets (9200 to 9799), 0x20 the other faction has the very same one (Journal::Criteria::IsSame), 0x40 several characters of the account can work on it together (IsSharedWork); every other one must be completed by one character
+ *            flags   0x01 statistic (counter), 0x02 Realm First, 0x04 Feat of Strength (category 81), 0x08 challenge or progression (Journal::Goals::IsChallenge: 60000 to 60006, 60100 to 60321, and 60590 to 60593), 0x10 mod-retail-achievements or mod-retail-pets (9200 to 9799), 0x40 several characters of the account can work on it together (IsSharedWork); every other one must be completed by one character
  *            faction A Alliance only, H Horde only, - both
  *            era     the mod-individual-progression state it can be earned at (Journal::Era::Achievement), 0 without era locks
  *            gone    the progression stage at which it goes away for good (Journal::Criteria::GoneAt), 0 for never
@@ -105,7 +105,6 @@ namespace
         FLAG_FEAT        = 0x04,
         FLAG_TOFU        = 0x08,
         FLAG_RETAIL      = 0x10,
-        FLAG_SAME        = 0x20,
         FLAG_SHARED_WORK = 0x40,
     };
 
@@ -313,6 +312,21 @@ namespace
         return row + "," + std::to_string(flags) + "," + faction + "," + std::to_string(era) + "," + std::to_string(gone);
     }
 
+    char FactionOf(bool alliance, bool horde)
+    {
+        return alliance == horde ? '-' : alliance ? 'A' : 'H';
+    }
+
+    // The faction the races of a mask belong to, or - for both or no race limit.
+    char FactionOfRaces(uint32 raceMask)
+    {
+        bool side[2] = { false, false };
+        for (uint8 race = 1; race <= 32; ++race)
+            if (raceMask & (1u << (race - 1)))
+                side[Player::TeamIdForRace(race) == TEAM_HORDE ? TEAM_HORDE : TEAM_ALLIANCE] = true;
+        return FactionOf(side[TEAM_ALLIANCE], side[TEAM_HORDE]);
+    }
+
     void BuildIndex()
     {
         sIndexRows.clear();
@@ -336,12 +350,16 @@ namespace
                 f |= FLAG_TOFU;
             if (id >= FIRST_RETAIL_ACHIEVEMENT && id <= LAST_RETAIL_ACHIEVEMENT)
                 f |= FLAG_RETAIL;
-            if (Criteria::IsSame(id))
-                f |= FLAG_SAME;
             if (IsSharedWork(ach))
                 f |= FLAG_SHARED_WORK;
             // Achievement.dbc's faction: 0 Horde, 1 Alliance, -1 both (DBCStructure.h).
             char fac = ach->requiredFaction == 0 ? 'H' : ach->requiredFaction == 1 ? 'A' : '-';
+            // A race's own (Realm First! Level 80 Orc) names no faction in the data, but only one can earn it.
+            uint32 classes = 0;
+            uint32 races = 0;
+            Achievements::RestrictTo(ach, classes, races);
+            if (fac == '-' && races)
+                fac = FactionOfRaces(races);
             uint8 e = Era::On() ? Era::Achievement(id) : 0;
             uint8 g = Era::On() ? Criteria::GoneAt(id) : 0;
             if (open && id == last + 1 && f == flags && fac == faction && e == era && g == gone)
@@ -360,11 +378,6 @@ namespace
         }
         if (open)
             sIndexRows.push_back(IndexRow(first, last, flags, faction, era, gone));
-    }
-
-    char FactionOf(bool alliance, bool horde)
-    {
-        return alliance == horde ? '-' : alliance ? 'A' : 'H';
     }
 
     // The Titles list's category and subcategory of an achievement's title: D dungeons and raids, PB battlegrounds and combat, F1 to F5 Realm Firsts (RealmFirstKind), WH holidays, WA Argent Tournament, R reputation, Q quests and exploration, T professions, C challenges and progression. Elsewhere: PH honor ranks, X unobtainable.
@@ -398,16 +411,6 @@ namespace
                 return ach->ID == 871 || ach->ID == 2336 ? "R" : "D"; // Bloodsail Admiral and the Insane; the Burning Crusade's raid attunements
             default:  return "Q";
         }
-    }
-
-    // The faction the races of a mask belong to, or - for both or no race limit.
-    char FactionOfRaces(uint32 raceMask)
-    {
-        bool side[2] = { false, false };
-        for (uint8 race = 1; race <= 32; ++race)
-            if (raceMask & (1u << (race - 1)))
-                side[Player::TeamIdForRace(race) == TEAM_HORDE ? TEAM_HORDE : TEAM_ALLIANCE] = true;
-        return FactionOf(side[TEAM_ALLIANCE], side[TEAM_HORDE]);
     }
 
     // Honor rank titles are not here: their thresholds can change with .reload config, so HandleTitles asks Journal::PvpRank each time.

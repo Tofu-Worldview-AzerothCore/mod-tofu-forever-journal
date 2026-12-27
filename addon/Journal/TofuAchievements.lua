@@ -103,9 +103,9 @@ J.RegisterFilter(KEY, {
 	{ key = "locked", text = "Locked by a later stage", test = function (e, view) return J.StageLocked(e.era) and not J.DoneIn(e, view) and not started(e, view) end },
 })
 
--- The sub-tab's label, and with it the window title: each achievement once, a PvP one both factions can earn once for each on the account view.
+-- The sub-tab's label, and with it the window title: each achievement once, one both factions can earn once for each on the account view.
 local function report()
-	return A.ReportList(KEY, A.Counted(), J.ViewFor(KEY), "Achievements earned, each once however many characters have it. On the account view a PvP one counts once for each faction. Feats of Strength count and give no points; Other is not counted.")
+	return A.ReportList(KEY, A.Counted(), J.ViewFor(KEY), "Achievements earned, each once however many characters have it. On the account view each faction counts by itself. Feats of Strength count and give no points; Other is not counted.")
 end
 
 J.ProvideProgress(KEY, function ()
@@ -126,7 +126,7 @@ local function build(panel)
 	local render, open, choose, drawDetail
 
 	-----------------------------------------
-	-- Sync row: every achievement the account earned that this character can earn too, with its title and reward mail (src/JournalTofuSync.h says which)
+	-- Sync row: every achievement the account's characters of the same faction earned that this character can earn too, with its title and reward mail (src/JournalTofuSync.h says which)
 
 	local sync, syncState
 	local function loadSync()
@@ -138,7 +138,7 @@ local function build(panel)
 	sync = J.CreateSyncBar(body, {
 		notice = function () if syncState and syncState.missing > 0 and not J.Sync.Running("ach") then return "Your character is out of sync with the Journal. Sync?" end end,
 		tip = function ()
-			local text = "Copies the achievements your account has to this character, with their titles and reward mail: every one it could earn itself, up to its progression stage. PvP achievements come only from characters of its own faction. Realm Firsts, honor ranks, and challenge and progression achievements are never copied."
+			local text = "Copies the achievements your account has to this character, with their titles and reward mail: every one it could earn itself, up to its progression stage. They come only from your characters of the same faction. Realm Firsts, honor ranks, and challenge and progression achievements are never copied."
 			if syncState then
 				text = text .. "\n\nMissing here: " .. J.Number(syncState.missing) .. "."
 				if syncState.held > 0 then text = text .. " Waiting for a later progression stage: " .. J.Number(syncState.held) .. "." end
@@ -195,18 +195,12 @@ local function build(panel)
 	local earnedSub = points:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	earnedSub:SetPoint("TOPLEFT", earnedText, "BOTTOMLEFT", 0, -2)
 	earnedSub:SetText("achievements earned")
-	local earnedBar = CreateFrame("StatusBar", nil, points)
-	earnedBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-	earnedBar:SetStatusBarColor(0.1, 0.6, 0.1)
-	earnedBar:SetHeight(8)
+	local earnedBar = A.CreateCountBar(points)
 	earnedBar:SetPoint("TOPLEFT", earnedSub, "BOTTOMLEFT", 0, -6)
 	earnedBar:SetPoint("RIGHT", points, "RIGHT", -12, 0)
-	local track = earnedBar:CreateTexture(nil, "BACKGROUND")
-	track:SetAllPoints(earnedBar)
-	track:SetTexture(0, 0, 0, 0.6)
 	J.SetTooltip(points, function (tip)
 		tip:AddLine("Achievement points")
-		tip:AddLine("Unique achievements: one earned on two characters counts once. Viewing Account, a PvP one counts once for each faction. Feats of Strength are in the count and give no points. Other is in neither.", 1, 1, 1, true)
+		tip:AddLine("Unique achievements: one earned on two characters counts once. Viewing Account, each faction has its own count and points. Feats of Strength are in the count and give no points. Other is in neither.", 1, 1, 1, true)
 	end)
 
 	local recent = A.CreateRecent(body)
@@ -266,7 +260,7 @@ local function build(panel)
 		return have and have / need or 0
 	end
 
-	-- Whose progress the account view still waits for, on a PvP achievement counted for each faction: the faction without it, else the one further along, the player's own on a tie. Otherwise the view itself.
+	-- Whose progress the account view still waits for, on an achievement counted for each faction: the faction without it, else the one further along, the player's own on a tie. Otherwise the view itself.
 	local function focus(e, v)
 		if v ~= "E" or e.scope ~= "faction" or J.DoneIn(e, v) then return v end
 		local own = J.OwnFaction()
@@ -274,14 +268,6 @@ local function build(panel)
 		if J.DoneIn(e, own) then return other end
 		if J.DoneIn(e, other) then return own end
 		return share(e, other) > share(e, own) and other or own
-	end
-
-	-- Of two achievements that are the same (e.same), the version whose criteria the account view shows, and its faction: the one that is done, else the one further along.
-	local function ahead(e)
-		local x = e.same
-		if J.DoneIn(e, e.faction) then return e, e.faction end
-		if J.DoneIn(x, x.faction) or share(x, x.faction) > share(e, e.faction) then return x, x.faction end
-		return e, e.faction
 	end
 
 	-- "Horde: Zhaal 12/20/26", for a faction's version of an achievement.
@@ -334,7 +320,7 @@ local function build(panel)
 		end
 		return {
 			name = inf.name, description = inf.description, icon = inf.icon, points = inf.points, state = st, line = line, amount = amount,
-			tag = v == "E" and e.faction and not e.same and FACTION_TEXT[e.faction] or nil, marks = A.Marks(e), selected = state.selected == e.id,
+			tag = v == "E" and e.faction and FACTION_TEXT[e.faction] or nil, marks = A.Marks(e), selected = state.selected == e.id,
 			click = function () if IsModifiedClick("CHATLINK") then link(e.id) else select_(e.id) end end,
 			tip = function (tip)
 				tip:AddLine(inf.name)
@@ -422,7 +408,7 @@ local function build(panel)
 		for _, step in ipairs(s.list) do
 			if member[step.id] and select(2, J.CountIn(step, v)) > 0 then
 				table.insert(steps, step)
-				if step.faction and not step.same then factions[step.faction] = true end
+				if step.faction then factions[step.faction] = true end
 			end
 		end
 		if v ~= "E" or not next(factions) then return { { key = s.root, steps = steps } } end
@@ -446,7 +432,7 @@ local function build(panel)
 			local s = A.series[e.id]
 			local runs = s and runsOf(s, member, v)
 			if not s or (#runs == 1 and #runs[1].steps < 2) then
-				local twin = v == "E" and not e.same and e.twin
+				local twin = v == "E" and e.twin
 				if twin and member[twin.id] and not A.series[twin.id] and not s then
 					local key = "pair" .. math.min(e.id, twin.id)
 					if not seen[key] and (shown[e.id] or shown[twin.id]) then
@@ -460,11 +446,11 @@ local function build(panel)
 					local any = false
 					for _, step in ipairs(run.steps) do any = any or shown[step.id] end
 					if any and #run.steps >= 2 then
-						local item = seriesItem(run.key, run.steps, v)
+						local item = seriesItem(run.key, run.steps, run.faction or v) -- a faction's run by that faction alone, its shared steps too
 						if run.faction then item.spec.tag = FACTION_TEXT[run.faction] end
 						table.insert(items, item)
 						if state.openSeries[run.key] then
-							for _, step in ipairs(run.steps) do if shown[step.id] then table.insert(items, cardItem(step, v, 18)) end end
+							for _, step in ipairs(run.steps) do if shown[step.id] then table.insert(items, cardItem(step, run.faction or v, 18)) end end
 						end
 					elseif any then
 						for _, step in ipairs(run.steps) do if shown[step.id] then table.insert(items, cardItem(step, v)) end end
@@ -498,7 +484,7 @@ local function build(panel)
 			if have and union and union > have then row.tip = "Your characters together: " .. amountText(math.min(union, wants), wants, unit) .. ". Only one character's own progress can complete it." .. (tip and (" " .. tip) or "") end
 			return row
 		end
-		if v == "E" and not e.same and (e.faction or e.scope == "faction") then
+		if v == "E" and (e.faction or e.scope == "faction") then
 			for _, side in ipairs({ "H", "A" }) do
 				local x = A.VersionFor(e, side)
 				if x then table.insert(blocks, line(x, side, FACTION_TEXT[side])) end
@@ -625,7 +611,7 @@ local function build(panel)
 		end
 	end
 
-	-- v: the view, or on the account view of a PvP achievement the faction still at it (focus); side: that faction, for the title.
+	-- v: the view, or on the account view of an achievement counted for each the faction still at it (focus); side: that faction, for the title.
 	local function criteriaBlocks(e, v, blocks, side)
 		local how = state.howTo[e.id]
 		local have, need, kind, of = A.AmountIn(e, v)
@@ -755,12 +741,11 @@ local function build(panel)
 		table.insert(blocks, { kind = "text", text = inf.description, font = GameFontHighlight })
 		if J.StageLocked(e.era) and not J.DoneIn(e, v) then table.insert(blocks, { kind = "text", text = J.LockLine(e.era), color = J.LOCK_LINE_COLOR }) end
 		local c, f = e, focus(e, v)
-		if v == "E" and e.same then c, f = ahead(e) end
 		if A.Has(e.flags, A.FLAG_FEAT) then table.insert(blocks, { kind = "text", text = A.FEAT_NOTE, color = A.FEAT_COLOR }) end
 		if A.GoneNote(c) then table.insert(blocks, { kind = "text", text = A.GoneNote(c), color = A.PROGRESSION_COLOR }) end
 		if A.Has(e.flags, A.FLAG_SHARED_WORK) then table.insert(blocks, { kind = "text", text = "\n" .. A.SHARED_NOTE, color = A.SHARED_COLOR }) end
 		progressBlocks(e, v, blocks)
-		criteriaBlocks(c, f, blocks, v == "E" and not e.same and (f ~= v and f or e.twin and e.faction) or nil)
+		criteriaBlocks(c, f, blocks, v == "E" and (f ~= v and f or e.twin and e.faction) or nil)
 		rewardBlocks(e, blocks)
 		local s = A.series[e.id]
 		if s then
@@ -794,30 +779,40 @@ local function build(panel)
 	-----------------------------------------
 
 	local function drawSummary(v)
-		local done, total = report()
-		local sum = 0
-		for _, e in ipairs(A.Counted()) do sum = sum + (J.CountIn(e, v)) * A.Info(e.id).points end
-		pointsText:SetText(J.Number(sum))
-		earnedText:SetText(J.Number(done) .. " / " .. J.Number(total))
-		earnedBar:SetMinMaxValues(0, math.max(1, total))
-		earnedBar:SetValue(done)
+		report()
+		local counted = A.Counted()
+		local function sumOf(side)
+			local sum = 0
+			for _, e in ipairs(counted) do sum = sum + (J.CountIn(e, side)) * A.Info(e.id).points end
+			return J.Number(sum)
+		end
+		-- The account view: the Horde's over the Alliance's, never added up.
+		local split = v == "E"
+		pointsText:SetFontObject(split and GameFontHighlightSmall or GameFontHighlightLarge)
+		pointsText:SetText(split and ("|cff" .. J.FACTION_COLOR.H .. sumOf("H") .. "|r\n|cff" .. J.FACTION_COLOR.A .. sumOf("A") .. "|r") or sumOf(v))
+		earnedText:SetPoint("TOPLEFT", shieldRight, "TOPRIGHT", 6, split and -7 or -14)
+		earnedText:SetText(A.CountText(counted, v, "\n"))
+		earnedBar:Set(counted, v)
 
 		local dated = {}
 		for _, e in ipairs(A.entries) do
-			if not A.Has(e.flags, A.FLAG_STATISTIC) and (J.CountIn(e, v)) > 0 then
-				local _, order = A.DateIn(e, v)
-				table.insert(dated, { e = e, order = order or 0 })
+			if not A.Has(e.flags, A.FLAG_STATISTIC) then
+				for _, side in ipairs(A.EarnedViews(e, v)) do
+					local _, order = A.DateIn(e, side)
+					table.insert(dated, { e = e, side = side, order = order or 0 })
+				end
 			end
 		end
 		table.sort(dated, function (a, b)
 			if a.order ~= b.order then return a.order > b.order end
-			return a.e.id > b.e.id
+			if a.e.id ~= b.e.id then return a.e.id > b.e.id end
+			return a.side > b.side
 		end)
 		local latest = {}
 		for i = 1, math.min(5, #dated) do
-			local e = dated[i].e
+			local e, side = dated[i].e, dated[i].side
 			local inf = A.Info(e.id)
-			table.insert(latest, { name = inf.name, icon = inf.icon, who = firstIn(e, v), click = function () J.RememberPlace(KEY) open(e.id) end, tip = function (tip)
+			table.insert(latest, { name = inf.name, icon = inf.icon, who = firstIn(e, side), click = function () J.RememberPlace(KEY) open(e.id) end, tip = function (tip)
 				tip:AddLine(inf.name)
 				tip:AddLine(inf.description, 1, 1, 1, true)
 			end })
@@ -833,16 +828,17 @@ local function build(panel)
 		local shown = {}
 		for _, e in ipairs(J.FilterEntries(A.entries, KEY, nil, v)) do shown[e.id] = true end
 		local top, byId, home = A.AchievementTree(v)
+		A.SplitCounts(byId, v)
 		local selected = home[db.category or 0] or top[1] and top[1].id
 		db.category = selected
 
 		local items = {}
 		local c = selected and byId[selected]
 		if c then
-			local entries, children, done, total = J.CategoryPage(c)
-			if entries then cardItems(entries, shown, v, items) else items = A.CategoryBars(children, choose) end
+			local entries, children, _, _, counted = J.CategoryPage(c)
+			if entries then cardItems(entries, shown, v, items) else items = A.CategoryBars(children, choose, v) end
 			headerName:SetText(c.name)
-			headerCount:SetText(J.Number(done) .. " / " .. J.Number(total))
+			headerCount:SetText(A.CountText(counted, v))
 		end
 		if #items == 0 then table.insert(items, { kind = "note", height = 40, text = "Nothing here with this filter." }) end
 		rail:Set(top, selected)
@@ -872,7 +868,6 @@ local function build(panel)
 		local e = A.byId and A.byId[id]
 		if not e then return end
 		if select(2, J.CountIn(e, view())) == 0 then J.SetMasterView("E", KEY) end
-		if e.same and view() == "E" and e.faction ~= J.OwnFaction() then e = e.same id = e.id end -- the account view has the player's own of the two
 		if #J.FilterEntries({ e }, KEY, nil, view()) == 0 then J.ShowAll(KEY) end
 		db.category = A.CategoryOf(e) or "lost"
 		if state.selected ~= id then state.open = false end
