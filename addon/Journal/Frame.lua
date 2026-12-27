@@ -71,7 +71,16 @@ J.subBar = subBar
 
 -- Tofu (Shell): a bordered pane under the sub-tabs that holds every tab's content, with the sub-tabs on its top edge (Chris, 2026-12-21). The stock tabs overlap its border by 2 pixels, as the Interface Options tabs do on their box.
 local pane = J.CreateInset(frame)
-pane:SetPoint("TOPLEFT", frame, "TOPLEFT", dragon and 10 or 16, contentTop - (dragon and 8 or 0) - SUBBAR_H + (dragon and 0 or 2))
+-- Rows of sub-tabs: a second one makes the row's frame taller and the pane shorter (fitSubs).
+local SUB_ROW, subRows = 25, 0
+local function setSubRows(rows)
+	if rows == subRows then return end
+	subRows = rows
+	local height = SUBBAR_H + (rows - 1) * SUB_ROW
+	subBar:SetHeight(height)
+	pane:SetPoint("TOPLEFT", frame, "TOPLEFT", dragon and 10 or 16, contentTop - (dragon and 8 or 0) - height + (dragon and 0 or 2))
+end
+setSubRows(1)
 pane:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", dragon and -10 or -16, dragon and 10 or 16)
 pane:SetFrameLevel(frame:GetFrameLevel() + 1)
 J.pane = pane
@@ -755,7 +764,7 @@ local function layoutTabs()
 	end
 end
 
--- The sub-tab row of the shown top tab. A top tab with one section still shows it, so every tab's content area is the same size.
+-- The sub-tabs of the shown top tab, in as many rows as the window's width needs: the last one sits on the pane's edge. A top tab with one section still shows it, so every tab's content area is the same size.
 local SUB_GAP = 4
 local function layoutSubs(top)
 	for _, t in ipairs(tops) do
@@ -764,16 +773,29 @@ local function layoutSubs(top)
 		end
 	end
 	if not top then return end
-	local prev
+	local gap, room = dragon and SUB_GAP or -SUB_GAP * 2, WIDTH - 2 * (dragon and 10 or 16) - 4
+	local rows, used = {}, 0
 	for _, s in ipairs(top.subs) do
-		s.subTab:ClearAllPoints()
-		if prev then
-			s.subTab:SetPoint("LEFT", prev.subTab, "RIGHT", dragon and SUB_GAP or -SUB_GAP * 2, 0)
+		local width = s.subTab:GetWidth()
+		if #rows == 0 or used + gap + width > room then
+			table.insert(rows, {})
+			used = width
 		else
-			s.subTab:SetPoint("BOTTOMLEFT", subBar, "BOTTOMLEFT", 2, dragon and 4 or 0)
+			used = used + gap + width
 		end
-		s.subTab:Show()
-		prev = s
+		table.insert(rows[#rows], s)
+	end
+	setSubRows(math.max(1, #rows))
+	for i, row in ipairs(rows) do
+		for j, s in ipairs(row) do
+			s.subTab:ClearAllPoints()
+			if j > 1 then
+				s.subTab:SetPoint("LEFT", row[j - 1].subTab, "RIGHT", gap, 0)
+			else
+				s.subTab:SetPoint("BOTTOMLEFT", subBar, "BOTTOMLEFT", 2, (dragon and 4 or 0) + (#rows - i) * SUB_ROW)
+			end
+			s.subTab:Show()
+		end
 	end
 end
 
@@ -956,7 +978,7 @@ end
 function labelSub(s, selected)
 	local p = s.progress
 	local text = s.name
-	if p and p.total and p.total > 0 and (selected or not s.short) then
+	if p and p.total and p.total > 0 then
 		local both = p.sides and p.sides.H and p.sides.A
 		local parts = {}
 		local function part(color, c)
@@ -981,20 +1003,10 @@ function labelSub(s, selected)
 	paintTab(s.subTab, p and p.complete)
 end
 
--- Labels and places the sub-tabs of the shown top tab. A row too long for the window drops the completion from the tabs that aren't open; it stays in their hovers.
+-- Labels and places the sub-tabs of the shown top tab.
 function fitSubs(top)
-	local current, room, used = sections[J.view.section], WIDTH - 2 * (dragon and 10 or 16) - 4, 0
-	for i, s in ipairs(top.subs) do
-		s.short = nil
-		labelSub(s, s == current)
-		used = used + s.subTab:GetWidth() + (i > 1 and (dragon and SUB_GAP or -SUB_GAP * 2) or 0)
-	end
-	if used > room then
-		for _, s in ipairs(top.subs) do
-			s.short = true
-			labelSub(s, s == current)
-		end
-	end
+	local current = sections[J.view.section]
+	for _, s in ipairs(top.subs) do labelSub(s, s == current) end
 	layoutSubs(top)
 end
 
@@ -1245,7 +1257,7 @@ end)
 -- completion in the title and on the tabs (Tofu Worldview fork, Shell; PvP silo build 1)
 
 -- Top tabs with a completion in the title: the average of their sub-tabs' percentages, one decimal, or of the sub-tabs named here alone. By faction like the labels: one percentage per faction of the sub-tab reported last, in its color; a sub-tab without a faction split counts the same for each. White without a split.
-local AVERAGED = { achievements = { achievements = true }, world = true, pvp = true, collections = true, professions = true }
+local AVERAGED = { achievements = { achievements = true }, world = true, pve = { dungeons = true, raids = true }, pvp = true, collections = true, professions = true }
 local function averageTop(top, reported)
 	local only = AVERAGED[top.key]
 	local function counts(s) return s.progress and s.progress.total > 0 and (only == true or only[s.key]) end
@@ -1272,10 +1284,17 @@ local function averageTop(top, reported)
 	Journal.SetTopProgress(top.key, table.concat(parts, " | "), complete)
 end
 
--- J.ProvideProgress(key, fn): fn(fresh) works out a sub-tab's count without its page and passes it to Journal.SetTabProgress, so the labels of a top tab fill in when it opens. fresh is false when only the master view changed since the last time: what was loaded then will do. The page that is shown reports its own count when it draws.
+-- J.ProvideProgress(key, fn): fn(fresh) works out a sub-tab's count without its page and passes it to J.ReportProgress or Journal.SetTabProgress. fresh is false when only the master view changed since the last time: what was loaded then will do. It runs for every sub-tab after login and after a change of view, whether the window is open or not (fillAll), and for a top tab's when it opens (askProgress). The page that is shown reports its own count when it draws.
 local PROGRESS_FRESH, PROGRESS_GAP = 30, 0.3 -- seconds between two askings of a top tab, and between its sub-tabs' (the server's request budget)
-local providers, asked = {}, {}
+local FILL_DELAY, FILL_GAP = 10, 2 -- seconds after login, and between two sub-tabs nobody looks at
+local providers, asked, loaded = {}, {}, {}
 function J.ProvideProgress(key, fn) providers[key] = fn end
+
+local function provide(key, fresh)
+	fresh = fresh or not loaded[key]
+	loaded[key] = true
+	providers[key](fresh)
+end
 
 askProgress = function (topKey)
 	local top = topByKey[topKey]
@@ -1289,15 +1308,66 @@ askProgress = function (topKey)
 		local fn = providers[s.key]
 		if fn and s ~= shownSection then
 			wait = wait + PROGRESS_GAP
-			J.After(wait, function () fn(fresh) end)
+			J.After(wait, function () provide(s.key, fresh) end)
 		end
 	end
 end
-J.On("MASTER_VIEW", function () if shownSection then askProgress(shownSection.top) end end)
-J.On("CACHE_RESET", function () asked = {} end)
+
+-- Every sub-tab's count, one after the other, so that a tab nobody has opened yet has its label and title too. A new run ends the one before.
+local fill = 0
+local function fillAll(fresh, delay)
+	fill = fill + 1
+	local run, jobs = fill, {}
+	for _, top in ipairs(tops) do
+		for _, s in ipairs(top.subs) do
+			if providers[s.key] then table.insert(jobs, { key = s.key, top = top.key }) end
+		end
+	end
+	local function step(i)
+		local job = jobs[i]
+		if run ~= fill or not job then return end
+		local last, view = asked[job.top], J.MasterView()
+		-- Not what opening its top tab has just asked, nor what the open page reports itself.
+		local recent = last and last.view == view and not last.filled and GetTime() - last.at < PROGRESS_FRESH
+		if not recent and not (shownSection and shownSection.key == job.key) then provide(job.key, fresh) end
+		if not recent and (not jobs[i + 1] or jobs[i + 1].top ~= job.top) then asked[job.top] = { at = GetTime(), view = view, filled = true } end
+		J.After(recent and 0 or FILL_GAP, function () step(i + 1) end)
+	end
+	J.After(delay, function () step(1) end)
+end
+J.FillProgress = fillAll
+
+-- What each sub-tab's label showed last, by view and kept for this character, so the labels are there from the first moment: JournalCharDB.counts[view][key] = { done, total, tip, sides }.
+local function saved(view)
+	if not JournalCharDB then return {} end
+	JournalCharDB.counts = JournalCharDB.counts or {}
+	JournalCharDB.counts[view] = JournalCharDB.counts[view] or {}
+	return JournalCharDB.counts[view]
+end
+local setProgress -- defined below
+local function showSaved()
+	for key in pairs(sections) do
+		local c = saved(J.ViewFor(key))[key]
+		if c then setProgress(key, c.done, c.total, c.tip, c.sides) elseif sections[key].progress then setProgress(key, nil) end
+	end
+end
+J.On("LOGIN", showSaved)
+J.On("READY", function () fillAll(true, FILL_DELAY) end)
+J.On("MASTER_VIEW", function ()
+	showSaved()
+	if shownSection then askProgress(shownSection.top) end
+	if J.serverReady then fillAll(false, 1) end
+end)
+J.On("CACHE_RESET", function () asked, loaded = {}, {} end)
 
 -- Journal.SetTabProgress(key, done, total, tip, sides): what a sub-tab's label shows (labelSub), with tip in its hover. sides splits it by faction: { H = { done, total }, A = { done, total } } on the account view, one of them on a faction view; the tab is complete once every side is, without sides once done >= total. nil done clears it. A page with a split calls J.ReportProgress instead.
 function Journal.SetTabProgress(key, done, total, tip, sides)
+	if not sections[key] then return false end
+	saved(J.ViewFor(key))[key] = done and { done = tonumber(done) or 0, total = tonumber(total) or 0, tip = tip, sides = type(sides) == "table" and sides or nil } or nil
+	return setProgress(key, done, total, tip, sides)
+end
+
+function setProgress(key, done, total, tip, sides)
 	local s = sections[key]
 	if not s then return false end
 	local p = done and { done = tonumber(done) or 0, total = tonumber(total) or 0, tip = tip } or nil
@@ -1321,44 +1391,61 @@ end
 
 -- What J.ReportProgress still has to ask the server, one at a time and with a pause after each, because of the request budget (16, and 4 more a second) the page shown needs too.
 local SIDE_GAP, SIDE_FRESH = 0.7, 30 -- seconds between two askings, and how long a faction's count holds while the account's stays the same
+local SIDE_GAP_IDLE = 1.5 -- the pause after one of a top tab that isn't open
 local queue, asking = {}, false
 local function askNext()
-	if asking then return end
-	local job = table.remove(queue, 1)
-	if not job then return end
+	if asking or #queue == 0 then return end
+	-- The open top tab's first.
+	local at, seen = 1, false
+	for i, job in ipairs(queue) do
+		if shownSection and sections[job.key].top == shownSection.top then at, seen = i, true break end
+	end
+	local job = table.remove(queue, at)
 	asking = true
 	local now = true
-	job(function ()
-		if now then J.After(0, function () asking = false askNext() end) else J.After(SIDE_GAP, function () asking = false askNext() end) end
+	job.run(function ()
+		J.After(now and 0 or seen and SIDE_GAP or SIDE_GAP_IDLE, function () asking = false askNext() end)
 	end)
 	now = false
 end
 
--- J.ReportProgress(key, view, done, total, tip, sides): a sub-tab's count in a view, for a page whose count differs by faction. On a faction view it is in that faction's color, on the character view white, on the account view split in two: sides is then { H = { done, total }, A = { done, total } }, or fn(faction, got) that calls got(done, total) once it knows, or got(nil). fn is asked when the account's count changed or after SIDE_FRESH; until its first answer the account's own count shows.
+-- J.ReportProgress(key, view, done, total, tip, sides): a sub-tab's count in a view, for a page whose count differs by faction. On a faction view it is in that faction's color, on the character view white, on the account view split in two: sides is then { H = { done, total }, A = { done, total } }, or fn(faction, got) that calls got(done, total) once it knows, or got(nil). fn is asked when the account's count changed or after SIDE_FRESH; until its answer the factions' last known counts show, or the account's own when there are none.
 local split = {}
+-- What the account view learned of each faction is what that faction's own view shows.
+local function keepSides(key, tip, sides)
+	for _, f in ipairs(SIDES) do
+		local c = sides[f]
+		if c then saved(f)[key] = { done = c.done, total = c.total, tip = saved(f)[key] and saved(f)[key].tip or tip, sides = { [f] = c } } end
+	end
+end
 function J.ReportProgress(key, view, done, total, tip, sides)
 	if view == "H" or view == "A" then return Journal.SetTabProgress(key, done, total, tip, { [view] = { done = done, total = total } }) end
 	if view ~= "E" or not sides then return Journal.SetTabProgress(key, done, total, tip) end
-	if type(sides) == "table" then return Journal.SetTabProgress(key, done, total, tip, sides) end
+	if type(sides) == "table" then
+		keepSides(key, tip, sides)
+		return Journal.SetTabProgress(key, done, total, tip, sides)
+	end
 	local s = split[key]
 	if s and s.done == done and s.total == total and GetTime() - s.at < SIDE_FRESH then
 		return Journal.SetTabProgress(key, done, total, tip, s.sides)
 	end
-	s = { done = done, total = total, at = GetTime(), sides = s and s.sides }
+	local last = saved("E")[key]
+	s = { done = done, total = total, at = GetTime(), sides = s and s.sides or last and last.sides }
 	split[key] = s
 	local found = {}
 	for _, f in ipairs(SIDES) do
-		table.insert(queue, function (finished)
+		table.insert(queue, { key = key, run = function (finished)
 			if split[key] ~= s then finished() return end -- asked again since
 			sides(f, function (d, t)
 				if d then found[f] = { done = d, total = t } end
 				if f == SIDES[#SIDES] and split[key] == s then
 					if found.H and found.A then s.sides = found else s.at = GetTime() - SIDE_FRESH + 5 end -- failed: again in 5 seconds
+					if found.H and found.A then keepSides(key, tip, found) end
 					if found.H and found.A and J.ViewFor(key) == "E" then Journal.SetTabProgress(key, done, total, tip, found) end
 				end
 				finished()
 			end)
-		end)
+		end })
 	end
 	Journal.SetTabProgress(key, done, total, tip, s.sides)
 	askNext()
