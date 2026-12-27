@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: World's Exploration tab (key explore), the summary of the PvE: World pages on a map. Server prefix EXP (src/JournalTofuExplore.cpp); the cells and their positions are WorldMapData.lua and Art\World, made by tools/build_world_map.py.
 --
--- Three pages: the world (its four continents), one continent, and one zone. On the first two each zone is a cell over the game's own painted map, muted so the colors read: blue unexplored, yellow in progress, green explored, and dark slate for lands nobody can enter. A zone's page is its painted map in full color with a cell for each place, the quest givers, inns, and flight masters, its progress on every World tab, and its lore; a place's lore opens once the place is found.
+-- Three pages: the world (its four continents), one continent, and one zone. On the first two each zone is a cell over the game's own painted map, muted so the colors read: dark gray unexplored, yellow in progress, green explored, and dark orange for lands nobody can enter. A zone's page is its painted map in full color with a cell for each place, the quest givers, inns, and flight masters, its progress on every World tab, and its lore; a place's lore opens once the place is found.
 --
 -- A zone is green when ONE character has explored every place of it (and so everything the game's own achievement asks for); it is green for places alone, whatever is left of its quests or rares (Chris, 2026-12-26). The other numbers are the other tabs' own: J.LoadQuestHeadings, J.LoadBounty, J.CountBooks, J.LoadLoreZones.
 --
@@ -18,10 +18,10 @@ local MAP_WIDTH, MAP_HEIGHT, TILE = 1002, 668, 256
 local UNEXPLORED, STARTED, EXPLORED, CLOSED = 0, 1, 2, 3
 -- cell: the tint of a cell; head: the top of the hover card, light enough for dark text
 local STATE = {
-	[UNEXPLORED] = { text = "Unexplored", cell = { 0.2, 0.5, 1 }, head = { 0.62, 0.78, 0.96 }, name = { 0.5, 0.72, 1 } },
+	[UNEXPLORED] = { text = "Unexplored", cell = { 0.1, 0.1, 0.11 }, head = { 0.72, 0.72, 0.74 }, name = { 0.68, 0.68, 0.7 } },
 	[STARTED] = { text = "In progress", cell = { 1, 0.82, 0.1 }, head = { 0.96, 0.86, 0.48 }, name = { 1, 0.82, 0 }, mark = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
 	[EXPLORED] = { text = "Explored", cell = { 0.25, 0.85, 0.25 }, head = { 0.65, 0.89, 0.61 }, name = { 0.25, 1, 0.25 }, mark = "Interface\\RaidFrame\\ReadyCheck-Ready" },
-	[CLOSED] = { text = "Inaccessible", cell = { 0.16, 0.18, 0.25 }, head = { 0.6, 0.62, 0.68 }, name = { 0.6, 0.62, 0.68 }, mark = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
+	[CLOSED] = { text = "Inaccessible", cell = { 0.85, 0.34, 0 }, head = { 0.95, 0.66, 0.42 }, name = { 0.95, 0.55, 0.2 }, mark = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
 }
 local PINS = {
 	Q = { key = "givers", icon = "Interface\\GossipFrame\\AvailableQuestIcon", done = "Interface\\GossipFrame\\ActiveQuestIcon", text = "Quest giver" },
@@ -545,7 +545,7 @@ local function build(panel)
 			if id > 0 then
 				showCard(m, J.WORLD_ZONES[id].name, kindOf(id), stateOf(id), zoneCardRows(state.data, id))
 			else
-				showCard(m, c.closed[-id].name or "Unnamed highlands", nil, CLOSED, { c.closed[-id].why })
+				showCard(m, c.closed[-id].name, nil, CLOSED, { c.closed[-id].why })
 			end
 		end
 		m.click = function (x, y)
@@ -604,7 +604,7 @@ local function build(panel)
 			end
 		end
 		if showsState(CLOSED) and not painted then
-			for _, n in ipairs(c.closed) do if n.name then m:Label(n.name, n.at[1], n.at[2], n.at[3], 9, 1.3) end end
+			for _, n in ipairs(c.closed) do m:Label(n.name, n.at[1], n.at[2], n.at[3], 9, 1.3) end
 		end
 		m.title:SetText(state.page == c.key and "Back to Azeroth" or c.name)
 		m:Show()

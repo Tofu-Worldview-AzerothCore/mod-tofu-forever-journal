@@ -152,6 +152,14 @@ def middle(mask):
     return x - 0.5, y - 0.5, float(d.max())
 
 
+def nearest(ids, gaps):
+    """ids with every square of gaps set to the id of the nearest square that has one."""
+    _, label = cv2.distanceTransformWithLabels((ids == 0).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    owner = np.zeros(label.max() + 1, ids.dtype)
+    owner[label[ids != 0]] = ids[ids != 0]
+    return np.where(gaps, owner[label], ids)
+
+
 # ---- the continents --------------------------------------------------------------------------------
 
 class Continent:
@@ -235,6 +243,23 @@ class Continent:
             shore |= self.gilneas
         _, parts = cv2.connectedComponents((~shore).astype(np.uint8))
         self.shore = shore | (parts != parts[0, 0])
+        self.named = self.closed()
+        self.join_gaps()
+
+    def join_gaps(self):
+        """Ground between zones that the game gives no name (area ID 0), and Searing Gorge's lava around Blackrock Mountain, goes to the nearest zone, so that the land has no holes. joined: those chunks; no place of a zone gets them."""
+        self.joined = np.zeros((1024, 1024), bool)
+        if self.key not in ('kal', 'ek'):
+            return
+        rest = (cv2.resize(self.shore.astype(np.float32), (1024, 1024), interpolation=cv2.INTER_AREA) > .45) & ~self.land
+        for _, _, mask in self.named:
+            rest &= ~mask
+        count, parts, stats, _ = cv2.connectedComponentsWithStats(rest.astype(np.uint8), connectivity=4)
+        for u in range(1, count):
+            if stats[u, 4] >= 40:
+                self.joined |= parts == u
+        self.zone = nearest(self.zone * self.land, self.joined)
+        self.land = self.land | self.joined
 
     def closed(self):
         """The lands nobody can enter: (name, why, mask of chunks)."""
@@ -245,16 +270,10 @@ class Continent:
         if self.key == 'kal':
             hyjal = rest & (self.zone == 616) & (rr > 270) & (rr < 450) & (cc > 520) & (cc < 660)
             south = rest & (rr > 740) & (cc > 410) & (cc < 600)
-            out += [('Mount Hyjal', 'The land is there, but the way in is closed.', hyjal), ('Uldum', 'The titan land behind its sealed gate. Empty ground.', south & (cc >= 490)), ("Ahn'Qiraj", 'The fallen kingdom behind the Scarab Wall. Only its raids can be entered.', south & (cc < 490))]
-            rest &= ~((self.zone == 616) | south)
+            out = [('Mount Hyjal', 'The land is there, but the way in is closed.', hyjal), ('Uldum', 'The titan land behind its sealed gate. Empty ground.', south & (cc >= 490)), ("Ahn'Qiraj", 'The fallen kingdom behind the Scarab Wall. Only its raids can be entered.', south & (cc < 490))]
         if self.key == 'ek':
             gil = (cv2.resize(self.gilneas.astype(np.float32), (1024, 1024), interpolation=cv2.INTER_AREA) > .4) & ~self.land
             out.append(('Gilneas', 'The kingdom behind the Greymane Wall. Nobody can enter it.', gil))
-            rest &= ~gil
-        count, parts, stats, _ = cv2.connectedComponentsWithStats(rest.astype(np.uint8), connectivity=4)
-        for u in range(1, count):
-            if stats[u, 4] >= 40:
-                out.append(('', 'Mountains nobody can enter.', parts == u))
         return [o for o in out if o[2].sum() >= 20]
 
     def fine(self, mask):
@@ -374,12 +393,12 @@ def main():
                 x, y = ox + (512 - wy / CHUNK) * sx, oy + (512 - wx / CHUNK) * sy
                 zones_lua.append(zone_entry(z, c, None, None, area, wma, zone_map, overlays, hit, places, levels, to_map, box_of, art, f1, args.preview, (x, y)))
         closed = []
-        for i, (name, why, mask) in enumerate(c.closed()):
+        for i, (name, why, mask) in enumerate(c.named):
             tag = 'n%s%d' % ({'kal': 1, 'nor': 2, 'out': 3, 'ek': 4}[key], i + 1)
             cell, at = draw(tag, mask, 1.0)
             order.append(-(i + 1))
             look[mask] = len(order)
-            closed.append('{ name = %s, why = %s, art = "%s", cell = %s, at = %s }' % (lua_text(name) if name else 'nil', lua_text(why), tag, cell, at))
+            closed.append('{ name = %s, why = %s, art = "%s", cell = %s, at = %s }' % (lua_text(name), lua_text(why), tag, cell, at))
         if len(order) > 90:
             sys.exit('%s has %d cells; the hover rows hold 90' % (key, len(order)))
         lx0, ly0 = ox + c0 * sx, oy + r0 * sy
@@ -424,7 +443,7 @@ def zone_entry(z, c, mask, draw, area, wma, zone_map, overlays, hit, places, lev
         a, b, l, r = bounds(mask, 1)
         look = np.zeros((b - a, r - l), np.int32)
         for n, place in enumerate(places[z]):
-            here = mask & (c.areas == place)
+            here = mask & (c.areas == place) & ~c.joined
             if here.sum() < 2:
                 continue
             look[here[a:b, l:r]] = n + 1
