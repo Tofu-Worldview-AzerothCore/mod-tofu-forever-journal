@@ -294,9 +294,10 @@ namespace Journal::Lore
             }
         }
 
+        // Tofu: altbots find lore and read books as their player does; random and addclass bots don't.
         bool Tracks(Player* player)
         {
-            return sEnabled && sData.ready && player && GetConfig().enabled && !IsBot(player);
+            return sEnabled && sData.ready && player && GetConfig().enabled && Account::Tracked(player);
         }
 
         void Save(Player* player, std::vector<Entry const*> const& found, uint32 time)
@@ -338,6 +339,8 @@ namespace Journal::Lore
 
         void Announce(Player* player, std::vector<Entry const*> const& found)
         {
+            if (IsBot(player))
+                return; // Tofu: nobody reads an altbot's banner
             for (Entry const* e : found)
                 Send(player, Acore::StringFormat("LN:0:{}:{}:{}:{}", e->id, e->zone, e->kind, Fit(e->title, 120)));
         }
@@ -396,7 +399,8 @@ namespace Journal::Lore
             state.books[page] = { now, zone };
             CharacterDatabase.Execute("INSERT IGNORE INTO `mod_forever_journal_book_read` (`guid`, `book`, `zone`, `time`) VALUES ({}, {}, {}, {})",
                 player->GetGUID().GetCounter(), page, zone, now);
-            Send(player, Acore::StringFormat("BN:0:{}:{}", page, Fit(book->second, 120)));
+            if (!IsBot(player))
+                Send(player, Acore::StringFormat("BN:0:{}:{}", page, Fit(book->second, 120)));
         }
 
         // Letters and plaques written as HTML (<HTML><BODY><H1>..</H1><P>..</P>) as plain text: the
@@ -1352,7 +1356,7 @@ public:
         if (!Lore::Ready())
             return false;
         Player* target = Target(handler);
-        if (!target || IsBot(target))
+        if (!target || !Account::Tracked(target))
             return false;
         Lore::KnownState& state = Lore::StateOf(target);
         if (!state.loaded)
