@@ -240,6 +240,14 @@ local function saved()
 	return s
 end
 
+-- The server learns that a stat is pinned, for an achievement; once a session is enough.
+local pinTold = false
+local function tellPin()
+	if pinTold or not J.serverReady or next(saved().pins) == nil then return end
+	pinTold = true
+	J.Request("CSTP")
+end
+
 local function targetFields()
 	local s = saved()
 	return s.target, s.behind and "1" or "0", tostring(s.armor), tostring(s.resilience)
@@ -1150,6 +1158,7 @@ local function buildList(parent)
 		b.pin:SetScript("OnClick", function (self)
 			PlaySound(self:GetChecked() and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
 			saved().pins[b.r.key] = self:GetChecked() and true or nil
+			tellPin()
 			renderAll()
 		end)
 		J.SetTooltip(b.pin, "Shows this stat in Pinned Stats.")
@@ -1360,6 +1369,7 @@ local function build(p)
 	p.Open = function ()
 		loadAll()
 		renderAll()
+		tellPin()
 	end
 	J.On("FILTER_CHANGED", function (scope) if scope == "stats" and p:IsVisible() then renderAll() end end)
 	J.On("ITEM_INFO", function () if p:IsVisible() then J.Debounce("tofu-stats-items", 0.3, renderAll) end end)
