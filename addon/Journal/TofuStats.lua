@@ -8,6 +8,7 @@ local ICONS = "Interface\\Icons\\"
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local GOLD, GRAY, GREEN, RED = "ffffd200", "ff9d9d9d", "ff40ff40", "ffff6060"
+local TALENT_BLUE = "ff4e96f7" -- the color of a talent's link in chat
 local SLOT = 36
 
 local SCHOOLS = { "holy", "fire", "nature", "frost", "shadow", "arcane" }
@@ -223,7 +224,8 @@ J.StatsList, J.StatsHas = LIST, has -- tools/stats_test.lua
 -----------------------------------------
 -- state and requests
 
-local state = { stats = nil, target = nil, abilities = nil, work = {}, sources = {} }
+-- sources: by stat, for the hovers, asked again after every change. opened: the stats whose sources stand under their row. listed: what stands there now, kept until the new answer is in.
+local state = { stats = nil, target = nil, abilities = nil, work = {}, sources = {}, opened = {}, listed = {} }
 local panel, renderAll
 
 -- The player's choices, kept per character.
@@ -276,9 +278,38 @@ local function ask(name, cmd, fields, done)
 	end)
 end
 
+-- Asks where a stat comes from, once until the stats change. done() when the answer is new.
+local function loadSources(key, done)
+	local sources = state.sources
+	if sources[key] ~= nil then return end
+	sources[key] = false
+	J.Request("CSTH", { key }, function (result)
+		if not result then sources[key] = nil return end
+		sources[key] = result.rows
+		if state.sources == sources then done() end
+	end)
+end
+
+-- The sources of the opened stats, one after the other so that the server isn't asked for all at once.
+local function loadOpened()
+	for key in pairs(state.opened) do
+		if state.sources[key] == nil then
+			loadSources(key, function ()
+				state.listed[key] = state.sources[key]
+				if panel and panel:IsVisible() then renderAll() end
+				loadOpened()
+			end)
+			return
+		elseif state.sources[key] then
+			state.listed[key] = state.sources[key]
+		end
+	end
+end
+
 local function loadStats()
 	ask("stats", "CSTS", nil, function (result, err)
 		state.sources = {}
+		J.After(0, loadOpened)
 		state.stats, state.failed = result and byKey(result.rows) or nil, err
 	end)
 end
@@ -934,28 +965,84 @@ end
 -- the list of every stat, with the caps
 
 local COLUMNS = { 0, 0.31, 0.47, 0.62, 0.72 }
+local SOURCE_HEIGHT = 17
 local PIN_WIDTH = 24 -- the check box before a stat's name
 
--- The caps of a stat: the server's keys, with the name of what each is for when the stat has more than one.
+-- The caps of a stat: the server's key, the unit, what is so once it is reached, the name of its own row when the stat has more than one, and whether only those who gather the stat see it.
 local CAPS = {
-	mhit = { { "capMelee", "%", "hit rating", "your abilities never miss" }, { "capDual", "%", "hit rating", "your white swings never miss", "With Two Weapons, White Swings" } },
-	rhit = { { "capRanged", "%", "hit rating", "your shots never miss" } },
-	shit = { { "capSpell", "%", "hit rating", "your spells never miss" } },
-	expMh = { { "capDodge", "", "expertise rating", "can't dodge you" }, { "capParry", "", "expertise rating", "can't parry you", "Against Parry" } },
-	arp = { { "capArp", "%", "armor penetration rating", "more does nothing", nil, true } },
-	defense = { { "capDefense", "", "defense rating", "can't crit you in melee", nil, true } },
+	mhit = { { "capMelee", "%", "your abilities never miss" }, { "capDual", "%", "your white swings never miss", "With Two Weapons, White Swings" } },
+	rhit = { { "capRanged", "%", "your shots never miss" } },
+	shit = { { "capSpell", "%", "your spells never miss" } },
+	expMh = { { "capDodge", "", "the target can't dodge you" }, { "capParry", "", "the target can't parry you", "Against Parry" } },
+	arp = { { "capArp", "%", "more does nothing", nil, true } },
+	defense = { { "capDefense", "", "enemies can't crit you in melee", nil, true } },
 }
+
+-- "31.7 / 26": what the stat has, out of what the cap needs.
+local function outOf(c, r)
+	local n = c[2] == "%" and 2 or 1
+	return num(r[1], n) .. c[2] .. " / " .. num(r[2], n) .. c[2]
+end
 
 -- A cap in words, and how full its bar is.
 local function capText(c, r)
 	local have, need, rating = r[1], r[2], r[3]
-	local n = c[2] == "%" and 2 or 1
 	local done = have >= need - 0.005
 	local over = math.floor(-rating + 0.001)
-	local what = done and color(GREEN, "Capped: " .. c[4]) .. (over >= 1 and color(GRAY, ", " .. num(over) .. " over") or "") or color(GRAY, num(have, n) .. c[2] .. " / " .. num(need, n) .. c[2] .. ", " .. num(math.ceil(rating - 0.001)) .. " more " .. c[3])
+	local what = done and color(GREEN, "Capped: " .. outOf(c, r)) .. (over >= 1 and color(GRAY, " (" .. num(over) .. " rating over)") or "") or color(GRAY, outOf(c, r) .. " (" .. num(math.ceil(rating - 0.001)) .. " more rating)")
 	return what, need > 0 and math.max(0, math.min(1, have / need)) or 1, done
 end
 J.StatsCapText = capText -- tools/stats_test.lua
+
+-- The caps of a stat the target gives, each as { the CAPS entry, the server's numbers }.
+local function capsOf(r, v)
+	local mine = {}
+	for _, c in ipairs(CAPS[r.key] or {}) do
+		local cap = state.target and state.target[c[1]]
+		if cap and (not c[5] or (v[2] or 0) > 0) then table.insert(mine, { c, cap }) end
+	end
+	return mine
+end
+
+-- What a source is: its icon, its name in its color, its amount, the hover of the real thing, and its link for the chat. s: a row of the server's answer to CSTH.
+local EVERYONE_ICON = ICONS .. "Ability_Rogue_Sprint" -- only the speed of the server comes from no spell
+local function sourceOf(s)
+	local spell, kind, id, rank = s[1], s[4], s[5], s[6]
+	local name, _, icon = GetSpellInfo(spell)
+	local out = { icon = icon or EVERYONE_ICON, name = spell == 0 and "Tofu Worldview (everyone)" or name or ("Spell " .. spell), amount = (s[2] > 0 and "+" or "") .. num(s[2]) .. (s[3] == "p" and "%" or "") }
+	if kind == "I" then
+		local itemName, link, quality = GetItemInfo(id)
+		if not itemName then J.QueryItem(id) end
+		local _, _, _, hex = J.QualityColor(quality or 1)
+		out.icon, out.name, out.link = J.ItemIcon(id), hex .. (itemName or out.name) .. "|r", link
+		out.tip = function (owner) J.ShowItemTooltip(owner, id) end
+		out.click = function () J.HandleItemClick(id, itemName, quality or 1) end
+		return out
+	end
+	local target
+	if kind == "T" then
+		target = "talent:" .. id .. ":" .. rank
+		out.link = color(TALENT_BLUE, "|H" .. target .. "|h[" .. out.name .. "]|h")
+		out.name = color(TALENT_BLUE, out.name)
+	elseif spell ~= 0 then
+		target = "spell:" .. spell
+		out.link = GetSpellLink(spell)
+	end
+	out.tip = function (owner)
+		GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+		if target then
+			GameTooltip:SetHyperlink(target)
+		else
+			GameTooltip:SetText("Tofu Worldview", 1, 0.82, 0)
+			GameTooltip:AddLine("This server gives it to everyone.", 1, 1, 1, 1)
+		end
+		GameTooltip:Show()
+	end
+	out.click = function ()
+		if out.link and IsModifiedClick("CHATLINK") and not ChatEdit_InsertLink(out.link) then ChatFrame_OpenChat(out.link) end
+	end
+	return out
+end
 
 local function statTooltip(row, r, v)
 	GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
@@ -967,27 +1054,21 @@ local function statTooltip(row, r, v)
 		GameTooltip:AddDoubleLine("From " .. num(v[2]) .. " rating", num(v[3], 2) .. unit, 0.8, 0.8, 0.8, 1, 1, 1)
 		GameTooltip:AddDoubleLine("From everything else", num(v[4], 2) .. unit, 0.8, 0.8, 0.8, 1, 1, 1)
 	end
+	for _, cap in ipairs(capsOf(r, v)) do
+		local done = select(3, capText(cap[1], cap[2]))
+		GameTooltip:AddLine("At " .. num(cap[2][2], cap[1][2] == "%" and 2 or 1) .. cap[1][2] .. ", " .. cap[1][3] .. ".", done and 0.25 or 0.6, done and 1 or 0.6, done and 0.25 or 0.6, 1)
+	end
 	local list = state.sources[r.key]
 	if type(list) == "table" and #list > 0 then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine("Where it comes from", 1, 0.82, 0)
 		for i, s in ipairs(list) do
 			if i > 14 then GameTooltip:AddLine("and " .. (#list - 14) .. " more", 0.6, 0.6, 0.6) break end
-			GameTooltip:AddDoubleLine(s[1] == 0 and "Tofu Worldview (everyone)" or GetSpellInfo(s[1]) or ("Spell " .. s[1]), (s[2] > 0 and "+" or "") .. num(s[2]) .. (s[3] == "p" and "%" or ""), 0.8, 0.8, 0.8, 1, 1, 1)
+			local from = sourceOf(s)
+			GameTooltip:AddDoubleLine(string.format("|T%s:14:14:0:0:64:64:5:59:5:59|t ", from.icon) .. from.name, from.amount, 1, 1, 1, 1, 1, 1)
 		end
 	end
 	GameTooltip:Show()
-end
-
--- The caps of a stat the target gives, each as { the CAPS entry, the server's numbers }.
-local function capsOf(r, v)
-	local mine = {}
-	for _, c in ipairs(CAPS[r.key] or {}) do
-		local cap = state.target and state.target[c[1]]
-		-- Armor penetration and defense only for those who gather them.
-		if cap and (not c[6] or (v[2] or 0) > 0) then table.insert(mine, { c, cap }) end
-	end
-	return mine
 end
 
 local function showCap(bar, cap)
@@ -1008,15 +1089,7 @@ local function hoverStat(row, extra)
 		end
 	end
 	show()
-	if state.sources[r.key] == nil then
-		local sources = state.sources
-		sources[r.key] = false
-		J.Request("CSTH", { r.key }, function (result)
-			if not result then sources[r.key] = nil return end
-			sources[r.key] = result.rows
-			if state.sources == sources and row:IsVisible() and row.r == r and GameTooltip:IsOwned(row) then show() end
-		end)
-	end
+	loadSources(r.key, function () if row:IsVisible() and row.r == r and GameTooltip:IsOwned(row) then show() end end)
 end
 
 -----------------------------------------
@@ -1041,6 +1114,7 @@ local function buildPins(content)
 		b.bar:SetPoint("RIGHT", b, "RIGHT", -4, 0)
 		b.words = text(b)
 		b.words:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -26)
+		b.words:SetHeight(12)
 		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 		b:RegisterForClicks("RightButtonUp")
 		b:SetScript("OnClick", function (self)
@@ -1076,6 +1150,9 @@ local function buildPins(content)
 					b:SetSize(each - 8, p.cap and 40 or 18)
 					b.name:SetText(p.name)
 					b.value:SetText(SHOW[p.r.kind](p.r, p.v))
+					b.name:SetWidth(math.max(40, each - 28 - (b.value:GetStringWidth() or 0)))
+					b.name:SetHeight(12)
+					b.words:SetWidth(each - 16)
 					J.SetShown(b.bar, p.cap ~= nil)
 					b.words:SetText(p.cap and showCap(b.bar, p.cap) or "")
 					if p.cap then tall = 40 end
@@ -1125,7 +1202,7 @@ local function buildList(parent)
 		titles[i]:SetText(label)
 	end
 	local legend = text(content, "GameFontDisableSmall")
-	legend:SetText(color(GOLD, "*") .. " not in the game's own character window. Tick a stat to pin it above. Hover it for where it comes from.")
+	legend:SetText(color(GOLD, "*") .. " not in the game's own character window. Tick a stat to pin it above. Click it to list the talents, items, and buffs it comes from.")
 
 	local heads = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, content)
@@ -1151,7 +1228,15 @@ local function buildList(parent)
 		for i = 1, 5 do b.cells[i] = text(b) end
 		b.bar = createBar(b)
 		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		b:SetScript("OnEnter", function (self) hoverStat(self) end)
+		b:SetScript("OnEnter", function (self) hoverStat(self, state.opened[self.r.key] and "Click to close what it comes from." or "Click to list what it comes from.") end)
+		b:SetScript("OnClick", function (self)
+			local key = self.r.key
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			state.opened[key] = not state.opened[key] or nil
+			state.listed[key] = state.sources[key] or nil
+			loadOpened()
+			renderAll()
+		end)
 		b.pin = J.CreateCheck(b)
 		b.pin:SetSize(20, 20)
 		b.pin:SetPoint("LEFT", b, "LEFT", 2, 0)
@@ -1166,6 +1251,58 @@ local function buildList(parent)
 		return b
 	end)
 
+	-- What an opened stat comes from, a line each under its row: icon, name, and amount, with the hover of the talent, item, or spell itself.
+	local sources = J.CreatePool(function ()
+		local b = CreateFrame("Button", nil, content)
+		b:SetHeight(SOURCE_HEIGHT)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetSize(14, 14)
+		b.icon:SetPoint("LEFT", b, "LEFT", 4, 0)
+		b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		b.name = text(b)
+		b.name:SetHeight(12)
+		b.amount = text(b)
+		b.amount:SetPoint("LEFT", b.name, "RIGHT", 8, 0)
+		b.glow = J.CreateHighlight(b)
+		b:SetScript("OnEnter", function (self) if self.from then self.from.tip(self) end end)
+		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		b:SetScript("OnClick", function (self) if self.from then self.from.click() end end)
+		return b
+	end)
+	local function drawSource(width, y, name, amount, from)
+		local b = sources:Get()
+		b.from = from
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", content, "TOPLEFT", PIN_WIDTH + 12, -y)
+		J.SetShown(b.icon, from ~= nil)
+		if from then b.icon:SetTexture(from.icon) end
+		b.name:ClearAllPoints()
+		b.name:SetPoint("LEFT", b, "LEFT", from and 24 or 4, 0)
+		b.name:SetWidth(0)
+		b.name:SetText(name)
+		b.amount:SetText(amount)
+		local most = width - PIN_WIDTH - 60 - (b.amount:GetStringWidth() or 0)
+		local wide = math.min(most, (b.name:GetStringWidth() or 0) + 2)
+		b.name:SetWidth(wide)
+		b:SetWidth((from and 24 or 4) + wide + 16 + (b.amount:GetStringWidth() or 0))
+		J.SetShown(b.glow, from ~= nil)
+		b:EnableMouse(from ~= nil)
+		return y + SOURCE_HEIGHT
+	end
+	local function drawSources(width, y, r, v)
+		local unit = r.points and "" or "%"
+		local rated = r.rating and #v >= 4 and v[2] > 0
+		if rated then y = drawSource(width, y, "From " .. num(v[2]) .. " rating", "+" .. num(v[3], 2) .. unit) end
+		local list = state.listed[r.key]
+		if not list then return drawSource(width, y, color(GRAY, "Loading..."), "") + 4 end
+		for _, s in ipairs(list) do
+			local from = sourceOf(s)
+			y = drawSource(width, y, from.name, from.amount, from)
+		end
+		if #list == 0 then y = drawSource(width, y, color(GRAY, "No talent, buff, or bonus of an item adds to it."), "") end
+		return y + 4
+	end
+
 	-- One row: the stat's cells, and its cap when it has one. extra: a further cap of the stat above, with its own name.
 	local function drawRow(width, y, r, v, cap, extra)
 		local b = rows:Get()
@@ -1176,7 +1313,7 @@ local function buildList(parent)
 		local rated = not extra and r.rating and #v >= 4
 		local unit = r.points and "" or "%"
 		local name = r.title and r.title(state.stats) or r.name
-		local cells = { extra and color(GRAY, "    " .. extra) or name .. (r.hidden and color(GOLD, " *") or ""), not extra and SHOW[r.kind](r, v) or "", rated and num(v[2]) .. " = " .. num(v[3], 2) .. unit or "", rated and num(v[4], 2) .. unit or "" }
+		local cells = { extra and color(GRAY, "    " .. extra) or name .. (r.hidden and color(GOLD, " *") or ""), not extra and SHOW[r.kind](r, v) or "", rated and num(v[2]) .. " (" .. num(v[3], 2) .. unit .. ")" or "", rated and num(v[4], 2) .. unit or "" }
 		local bar = b.bar
 		J.SetShown(bar, cap ~= nil)
 		J.SetShown(b.pin, not extra)
@@ -1193,6 +1330,8 @@ local function buildList(parent)
 		for i, cell in ipairs(b.cells) do
 			cell:ClearAllPoints()
 			if i == 5 then cell:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6 + COLUMNS[5] * width, 2) else cell:SetPoint("LEFT", b, "LEFT", (i == 1 and PIN_WIDTH or 6) + COLUMNS[i] * width, 0) end
+			cell:SetWidth(((COLUMNS[i + 1] or 1) - COLUMNS[i]) * width - (i == 1 and PIN_WIDTH or i == 5 and 14 or 6))
+			cell:SetHeight(12)
 			cell:SetText(cells[i] or "")
 			if lit then cell:SetTextColor(1, 1, 1) else cell:SetTextColor(0.5, 0.5, 0.5) end
 		end
@@ -1203,6 +1342,7 @@ local function buildList(parent)
 		local width, y = outer - 16, 0
 		heads:Reset()
 		rows:Reset()
+		sources:Reset()
 		title:ClearAllPoints()
 		title:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -(y + 5))
 		fold:ClearAllPoints()
@@ -1245,9 +1385,10 @@ local function buildList(parent)
 					y = y + 28
 					for _, f in ipairs(open and found or {}) do
 						local mine = capsOf(f.r, f.v)
-						local first = mine[1] and not mine[1][1][5] and table.remove(mine, 1) or nil
+						local first = mine[1] and not mine[1][1][4] and table.remove(mine, 1) or nil
 						y = drawRow(width, y, f.r, f.v, first)
-						for _, cap in ipairs(mine) do y = drawRow(width, y, f.r, f.v, cap, cap[1][5]) end
+						for _, cap in ipairs(mine) do y = drawRow(width, y, f.r, f.v, cap, cap[1][4]) end
+						if state.opened[f.r.key] then y = drawSources(width, y, f.r, f.v) end
 					end
 				end
 			end
@@ -1256,6 +1397,7 @@ local function buildList(parent)
 		J.SetShown(legend, shown > 0)
 		legend:ClearAllPoints()
 		legend:SetPoint("TOPLEFT", content, "TOPLEFT", 6, -(y + 10))
+		legend:SetWidth(width - 12)
 		card:ClearAllPoints()
 		card:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -top)
 		card:SetSize(outer, y + 40)
@@ -1275,6 +1417,7 @@ local function build(p)
 	status:SetWidth(560)
 
 	local who = text(body, "GameFontHighlight")
+	who:SetHeight(14)
 	who:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -8)
 	local gear = CreateFrame("Frame", nil, body)
 	gear:SetPoint("LEFT", who, "RIGHT", 14, 0)
@@ -1350,6 +1493,9 @@ local function build(p)
 		who:SetText((UnitPVPName and UnitPVPName("player") or UnitName("player")) or "")
 		gear.text:SetText(J.GearScoreText("player"))
 		gear:SetWidth(math.max(10, gear.text:GetStringWidth() or 10))
+		-- A long title gives way to the scores and the controls at the right.
+		who:SetWidth(0)
+		who:SetWidth(math.min((who:GetStringWidth() or 0) + 2, math.max(80, body:GetWidth() - gear:GetWidth() - (s.target == "P" and 510 or 270))))
 		local name = ""
 		for _, t in ipairs(TARGETS) do if t.key == s.target then name = t.text end end
 		against:SetText("Against: " .. name .. ", " .. (s.behind and "Behind" or "Front"))

@@ -36,7 +36,7 @@ CST = {
 		local area = args[3] == "49909" and 1 or 0
 		return "", { "direct,1000", "over,0", "paperDirect,1500", "paperOver,0", "miss,8", "crit,20", "stopped,0", "area," .. area, "sharesDirect," .. area, "sharesOver,0", "most," .. (area == 1 and 0 or 1), "chain,1", "duration,0", "cast,0", "cooldown,0", "every,2", "perSecond,500", "notes,2", "hitLeast,900", "hitMost,1100", "critLeast,1350", "critMost,1650", "critAverage,1500", "critTimes,1.5" }
 	end,
-	CSTH = function (args) return "", args[3] == "run" and { "0,30,p", "48263,10,f" } or { "48263,10,p" } end,
+	CSTH = function (args) return "", args[3] == "run" and { "0,30,p,S,0,0", "48263,10,f" } or args[3] == "shit" and {} or { "48263,10,p,S,0,0", "12345,3,f,T,1862,2", "777,2,f,I,1973,0" } end,
 }
 
 date = date or os.date
@@ -91,8 +91,9 @@ function CHECK(t)
 		button("Against: Raid Boss, Behind")
 	end)
 	t.step("caps, the Filter, and folding", function ()
-		shows("8% / 17%, 237 more hit rating") shows("Capped: your abilities never miss") shows("20 / 26, 50 more expertise rating")
-		shows("Strength") shows("Runic Power") shows("164 = 5%") shows("130%, 9.1 yd/sec") hides("Off Hand Damage")
+		shows("8% / 17% (237 more rating)") shows("Capped: 8% / 8%") shows("20 / 26 (50 more rating)")
+		assert(J.StatsCapText({ "capDodge", "" }, { 31.74, 26, -47.2 }):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "Capped: 31.7 / 26 (47 rating over)", "over the cap")
+		shows("Strength") shows("Runic Power") shows("164 (5%)") shows("130%, 9.1 yd/sec") hides("Off Hand Damage")
 		J.SetFilterShown("stats", "zero", true) t.tick(0.5)
 		shows("Off Hand Damage") shows("Water Breathing *")
 		J.SetFilterShown("stats", "hidden", false) t.tick(0.5)
@@ -133,10 +134,29 @@ function CHECK(t)
 		row.__scripts.OnEnter(row) t.tick(1)
 		local tip = table.concat(t.tips(), "\n")
 		assert(tip:find("From 164 rating | 5%%") and tip:find("Spell 48263 | %+10%%"), tip)
+		assert(tip:find("At 8%, your abilities never miss.", 1, true) and tip:find("|TInterface\\Icons\\S:14:14:0:0:64:64:5:59:5:59|t |cff4e96f7Spell 12345|r | +3", 1, true), tip)
 		row = t.find(function (f) return f.r and f.r.key == "run" and f:IsVisible() end)
 		row.__scripts.OnEnter(row) t.tick(1)
 		tip = table.concat(t.tips(), "\n")
 		assert(tip:find("Tofu Worldview (everyone) | +30%", 1, true) and not tip:find("Spell 0", 1, true), tip)
+	end)
+	t.step("a stat's sources open under it", function ()
+		local function row(key) return t.find(function (f) return f.pin and f.r and f.r.key == key and f.pin:IsVisible() end) end
+		local function source(kind, id) return t.find(function (f) return f.from and f:IsVisible() and f.name:GetText():find(id, 1, true) end) end
+		local function open(key) local b = row(key) b.__scripts.OnClick(b, "LeftButton") t.tick(1) end
+		open("mhit")
+		shows("From 164 rating") shows("+5%") shows("+10%") shows("Spell 12345") shows("Spell 48263")
+		local link
+		GameTooltip.SetHyperlink = function (_, what) link = what end
+		local talent, item = source("T", "Spell 12345"), t.find(function (f) return f.from and f:IsVisible() and f.amount:GetText() == "+2" end)
+		talent.__scripts.OnEnter(talent)
+		assert(link == "talent:1862:2" and talent.name:GetText():find("|cff4e96f7", 1, true), "not the talent: " .. tostring(link))
+		item.__scripts.OnEnter(item)
+		assert(link == "item:1973", "not the item: " .. tostring(link))
+		t.fire("UNIT_AURA", "player") t.tick(2)
+		shows("Spell 12345") -- asked again and still open
+		open("shit") shows("No talent, buff, or bonus of an item adds to it.")
+		open("shit") open("mhit") hides("Spell 12345") hides("From 164 rating")
 	end)
 end
 

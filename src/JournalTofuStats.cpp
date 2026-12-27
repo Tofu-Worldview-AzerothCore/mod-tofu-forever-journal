@@ -5,7 +5,7 @@
  *
  *   CSTS:<req>              -> CSTSR:<req>:<rows>, CSTSD rows, CSTSE
  *       <key>,<total>[,<rating>,<percent from rating>,<percent from everything else>]    every stat of the character
- *   CSTH:<req>:<key>        -> CSTHD rows <spell>,<amount>,<p for a percent that multiplies, else f>    the talents and buffs behind a stat; spell 0 is what this server gives everyone
+ *   CSTH:<req>:<key>        -> CSTHD rows <spell>,<amount>,<p for a percent that multiplies, else f>,<T, I, or S>,<ID>,<rank>    what is behind a stat: T a talent (its Talent.dbc ID and its rank from 0), I a worn item (its entry), S any other spell (0, 0); spell 0 is what this server gives everyone
  *   CSTD:<req>:<target>:<behind 0 or 1>:<armor>:<resilience> -> CSTDD rows <key>,<value>[,<value>...]    caps, swings, and effective health against a target
  *   CSTL:<req>              -> CSTLD rows <spell>,<W, R, or S>,<D, H, or U>    the abilities for the slots: W with a melee weapon, R with a ranged one, S a spell; D damage, H healing, U one that can't be worked out
  *   CSTB:<req>:<spell>:<D or H>:<target>:<behind>:<armor>:<resilience> -> CSTBD rows <key>,<value>    one ability against a target
@@ -459,24 +459,43 @@ namespace
         Answer(player, "CSTS", req, "", Collect(player));
     }
 
+    // What a hover shows for a source: the talent it is, the worn item it comes from, or the spell alone.
+    std::string OriginOf(Player* player, AuraEffect const* effect)
+    {
+        if (TalentSpellPos const* talent = GetTalentSpellPos(effect->GetId()))
+            return ",T," + std::to_string(talent->talent_id) + "," + std::to_string(uint32(talent->rank));
+        if (ObjectGuid const guid = effect->GetBase()->GetCastItemGUID())
+            if (Item const* item = player->GetItemByGuid(guid))
+                if (item->IsEquipped())
+                    return ",I," + std::to_string(item->GetEntry()) + ",0";
+        return ",S,0,0";
+    }
+
     void HandleSources(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         if (args.size() < 3)
             return SendError(player, req, "none");
-        std::map<std::pair<uint32, bool>, int32> amounts;
+        struct Source
+        {
+            uint32 spell;
+            bool multiplies;
+            std::string origin;
+            auto operator<=>(Source const&) const = default;
+        };
+        std::map<Source, int32> amounts;
         for (std::vector<AuraStat> const* list : { &PureStats(), &PartStats() })
             for (AuraStat const& stat : *list)
                 if (args[2] == stat.key)
                     for (AuraEffect const* effect : player->GetAuraEffectsByType(stat.type))
                         if (Counts(stat, effect) && effect->GetAmount())
-                            amounts[{ effect->GetId(), stat.multiplies }] += effect->GetAmount();
+                            amounts[{ effect->GetId(), stat.multiplies, OriginOf(player, effect) }] += effect->GetAmount();
         std::vector<std::string> rows;
         // Rate.MoveSpeed.Player speeds up every way of moving and comes from no aura, so it has a row of its own.
         if (args[2] == "run" || args[2] == "swim" || args[2] == "fly")
             if (int32 const everyone = int32(std::lround((sWorld->getRate(RATE_MOVESPEED_PLAYER) - 1.0f) * 100.0f)))
-                rows.push_back("0," + std::to_string(everyone) + ",p");
+                rows.push_back("0," + std::to_string(everyone) + ",p,S,0,0");
         for (auto const& [what, amount] : amounts)
-            rows.push_back(std::to_string(what.first) + "," + std::to_string(amount) + (what.second ? ",p" : ",f"));
+            rows.push_back(std::to_string(what.spell) + "," + std::to_string(amount) + (what.multiplies ? ",p" : ",f") + what.origin);
         Answer(player, "CSTH", req, "", rows);
     }
 
