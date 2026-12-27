@@ -93,14 +93,20 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 	-- Every new thing a source says.
 	Journal.ShowCollection("mounts", 32244)
 	tick(1)
-	if not JournalDB.sourcesOpen then find(function (f) return rawget(f, "fold") and f:IsVisible() end).fold.__scripts.OnClick() end
 	tick(4)
-	assert(textShown("Exalted with Stormpike Guard") and textShown("PvP rank 11") and textShown("only before progression stage 2"), "a vendor's terms")
-	assert(textShown("under 0.01%%") and textShown("only on the hard version"), "a slight chance on the hard version")
-	assert(textShown("^Dungeon Finder: Coren Direbrew$") and textShown("once a day, |cff66ccffDuring Brewfest"), "a holiday boss")
-	assert(textShown("^Fishing: Highland Mixed School$") and textShown("^Auction House$"), "a school of fish, and the auction house")
-	assert(textShown("0.45%% %(about 1 in 220%)\n|cffc0c0c0To get that:|r Vendor: Meezlo Coinwhistle %- GM Island"), "where a box comes from")
-	JournalDB.sourcesOpen = nil
+	local source, said = sourceHover()
+	assert(not textShown("^Where to get it$"), "the list is in the hover alone")
+	local function says(...) for _, t in ipairs({ ... }) do assert(said:find(t), t .. " is not in:\n" .. said) end end
+	says("Exalted with Stormpike Guard", "PvP rank 11", "only before progression stage 2")
+	says("under 0.01%%", "only on the hard version", "Dungeon Finder: Coren Direbrew\n", "once a day, |cff66ccffDuring Brewfest")
+	says("Fishing: Highland Mixed School\n", "Auction House\n", "0.45%%\n|cffc0c0c0To get that:|r Vendor: Meezlo Coinwhistle %- GM Island")
+	assert(not said:find("about 1 in"), "a chance is a percentage alone")
+	local best, does = J.LikeliestSource({ { kind = "H" }, { kind = "D", placed = true, name = "Somebody", ppm = 20000 }, { kind = "D", placed = true, name = "Another", ppm = 50000 } })
+	assert(best.name == "Another" and does == "Click to flag Another on your map.", "the likeliest drop")
+	assert(J.LikeliestSource({ { kind = "H" }, { kind = "R" } }) == nil, "the auction house opens nothing")
+	best, does = J.LikeliestSource({ { kind = "I", item = 54218, ppm = 4490, from = { kind = "V", placed = true, name = "Meezlo" } }, { kind = "A", achievement = 1234 } })
+	assert(best.kind == "A" and does == "Click to open the achievement.", "an achievement before a box")
+	source.__scripts.OnClick(source)
 end)
 
 step("a key: collected by having had it, with no slot", function ()

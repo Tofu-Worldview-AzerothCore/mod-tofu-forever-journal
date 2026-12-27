@@ -312,6 +312,55 @@ end
 
 J.DescribeSource = describe
 
+-- Tofu: what a click on a source does, as the hover's last line, or nil when it does nothing (the auction house, a world drop); and what does it.
+local function opens(s, name)
+	if (s.kind == "D" or s.kind == "G") and s.instance and s.instance > 0 then return "Click to open it in the dungeon journal." end
+	if s.kind == "A" then return "Click to open the achievement." end
+	if s.kind == "I" then
+		local link = J.CollectionLink(s.item)
+		if link then return link.tip end
+		return s.from and opens(s.from, name)
+	end
+	if s.placed then return "Click to flag " .. (name and s.name and s.name ~= "" and s.name or "it") .. " on your map." end
+end
+
+-- Where a click goes: the source most likely to give it that a click can show, with the hover's line for it. One that always gives it (a vendor, a quest, an achievement) comes before a drop, a drop by its chance, and one the realm hasn't opened yet last.
+function J.LikeliestSource(list)
+	local best, bestScore, does
+	for _, s in ipairs(list) do
+		local line = opens(s, true)
+		if line then
+			local chance = s.ppm and s.ppm / 10000 or s.chance and s.chance > 0 and s.chance / 100 or 100
+			local score = chance - (s.untilState and (J.state or 18) >= s.untilState and 1000 or 0) - (J.StageLocked(s.reqState) and 1000 or 0)
+			if not best or score > bestScore then best, bestScore, does = s, score, line end
+		end
+	end
+	return best, does
+end
+
+-- Opens a source of an entry: its achievement, its boss in the dungeon journal, the page or the source of its box, or a flag on the map. say(text) is told where the flag went; the chat is when there's none.
+function J.OpenSource(kind, e, s, say)
+	if not s then return end
+	if (s.kind == "D" or s.kind == "G") and s.instance and s.instance > 0 then
+		J.OpenInstance(s.instance, { boss = s.boss and s.boss > 0 and s.boss or nil, tab = "loot", variant = s.variant })
+	elseif s.kind == "A" then
+		if Journal.OpenAchievement and Journal.OpenAchievement(s.achievement) then return end
+		if not AchievementFrame and AchievementFrame_LoadUI then AchievementFrame_LoadUI() end
+		if AchievementFrame and AchievementFrame_SelectAchievement then
+			ShowUIPanel(AchievementFrame)
+			AchievementFrame_SelectAchievement(s.achievement)
+		end
+	elseif s.kind == "I" then
+		local link = J.CollectionLink(s.item)
+		if link then link.open() elseif s.from then J.OpenSource("item", { id = s.item }, s.from, say) end
+	elseif s.placed then
+		J.ShowSourceOnMap(kind, e, s, function (where)
+			local text = where and ("|cff66ff66Flagged on your map:|r " .. where) or "|cff9d9d9dNot on any map the Journal knows|r"
+			if say then say(text) else J.Print(text) end
+		end)
+	end
+end
+
 -- DragonUI's Mounts and Pets window, when it's there: its art for the rows and the selected one,
 -- and its favourites, so a star set here shows there and the other way round.
 local function dragonCollections()
@@ -702,9 +751,8 @@ local function buildTab(kind, panel)
 	subtitle:SetJustifyH("LEFT")
 
 	local SOURCES_HEIGHT = 190
-	-- Tofu: Mounts and Pets give that room to the model; "Where to get it" is one line there until it's clicked.
-	local FOLDED_HEIGHT = 26
-	local foldable = not info.item
+	-- Tofu: Mounts and Pets give that room to the model, and a Source button says where to get one.
+	local compact = not info.item
 
 	-- Pets (mod-companion-auras): the aura it gives while it's out, one line under the subtitle.
 	-- Hover for the spell's tooltip.
@@ -733,7 +781,7 @@ local function buildTab(kind, panel)
 		auraLine:Hide()
 	end
 
-	-- Tofu: the space between the heading and "Where to get it", which the model fills; items leave a strip under theirs for the trophy slot and the buttons, and one above for what using them does.
+	-- Tofu: the space under the heading (down to "Where to get it" for items), which the model fills; items leave a strip under theirs for the trophy slot and the buttons, and one above for what using them does.
 	local stage = CreateFrame("Frame", nil, right)
 	-- Below the gold ornament's flourishes with DragonUI (and below the pets' aura line).
 	stage:SetPoint("TOPLEFT", right, "TOPLEFT", 8, CO and -86 or (kind == "pets" and -76 or -60))
@@ -850,10 +898,50 @@ local function buildTab(kind, panel)
 	local function syncGoal()
 		local e = state.selected
 		goalButton:SetFrameLevel(model:GetFrameLevel() + 1)
+		if sourceButton then sourceButton:SetFrameLevel(model:GetFrameLevel() + 1) end
 		-- (Not for consumables: their Use button sits where this one does.)
 		local can = e and not info.consumable and not e.here and band(e.flags, J.ENTRY.UNOBTAINABLE) == 0 and J.Usable(e)
 		setShown(goalButton, can)
 		if can then goalButton:SetText(J.GoalIs(kind, e) and "Stop tracking" or "Set as goal") end
+		-- In the corner when neither button is there.
+		if sourceButton then
+			sourceButton:ClearAllPoints()
+			if can or action:IsShown() then sourceButton:SetPoint("RIGHT", action, "LEFT", -4, 0) else sourceButton:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6) end
+		end
+	end
+
+	-- Tofu: where to get it, for mounts and pets: the hover lists every source, and a click goes to the likeliest one.
+	local sourceButton, sourcesOf = nil, {} -- sourcesOf: { entry =, list =, live = }, list nil until the answer is in and false when there was none
+	if compact then
+		sourceButton = J.CreateButton(right, "Source", 80, 24)
+		sourceButton:SetPoint("RIGHT", action, "LEFT", -4, 0)
+		sourceButton:SetScript("OnClick", function ()
+			local e = state.selected
+			if e and sourcesOf.entry == e and sourcesOf.list then J.OpenSource(kind, e, (J.LikeliestSource(sourcesOf.list))) end
+		end)
+		J.SetTooltip(sourceButton, function (tip)
+			tip:SetText("Where to get it", 1, 1, 1)
+			local list = sourcesOf.entry == state.selected and sourcesOf.list
+			if not list or #list == 0 then
+				tip:AddLine(list and "Nothing on this realm gives it." or list == nil and "Loading..." or "Couldn't ask the server.", 0.6, 0.6, 0.6, true)
+				return
+			end
+			for _, s in ipairs(list) do
+				local t, detail, icon = describe(s, sourcesOf.live)
+				tip:AddLine((icon and "|T" .. icon .. ":16:16:0:0|t " or "") .. (t or ""), 1, 0.82, 0, true)
+				-- The percentage is enough here.
+				if detail and detail ~= "" then tip:AddLine((detail:gsub(" %(about 1 in [^)]*%)", "")), 1, 1, 1, true) end
+			end
+			local _, does = J.LikeliestSource(list)
+			if does then
+				tip:AddLine(" ")
+				tip:AddLine(does, 0.1, 1, 0.1, true)
+			end
+		end, "ANCHOR_TOP")
+	end
+	-- An answer that comes in while the button is hovered shows at once.
+	local function sourcesChanged()
+		if sourceButton and GameTooltip:IsOwned(sourceButton) then sourceButton:GetScript("OnEnter")(sourceButton) end
 	end
 
 	-- Pets (mod-companion-auras): name one you have, or give it its normal name back.
@@ -869,7 +957,7 @@ local function buildTab(kind, panel)
 	end
 	if kind == "pets" then
 		rename = J.CreateButton(right, "Rename", 80, 22)
-		-- Top left of the model: the bottom holds the turn and zoom buttons, Auto-summon, and Summon.
+		-- Top left of the model: the bottom holds the turn and zoom buttons, Source, and Summon.
 		rename:SetPoint("TOPLEFT", stage, "TOPLEFT", 6, -6)
 		rename:SetScript("OnClick", function ()
 			local e = state.selected
@@ -893,10 +981,10 @@ local function buildTab(kind, panel)
 		resetName:Hide()
 	end
 
-	-- Pets: pick the one that comes out on its own, left of Summon.
+	-- Pets: pick the one that comes out on its own, top right of the model.
 	if kind == "pets" then
 		auto = J.CreateCheck(right, "Auto-summon")
-		auto:SetPoint("RIGHT", action, "LEFT", -(auto.label:GetStringWidth() + 12), 0)
+		auto:SetPoint("TOPRIGHT", stage, "TOPRIGHT", -(auto.label:GetStringWidth() + 12), -4)
 		auto:SetScript("OnClick", function (self)
 			local e = state.selected
 			if not e then return end
@@ -961,13 +1049,6 @@ local function buildTab(kind, panel)
 	local sourcesTitle = right:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	sourcesTitle:SetPoint("TOPLEFT", stage, "BOTTOMLEFT", 4, -8)
 	sourcesTitle:SetText("Where to get it")
-	local foldMark
-	if foldable then
-		foldMark = right:CreateTexture(nil, "ARTWORK")
-		foldMark:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		foldMark:SetPoint("TOPLEFT", stage, "BOTTOMLEFT", 2, -7)
-		sourcesTitle:SetPoint("TOPLEFT", stage, "BOTTOMLEFT", 20, -8)
-	end
 	local mapNote = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	mapNote:SetPoint("LEFT", sourcesTitle, "RIGHT", 12, 0)
 	mapNote:SetPoint("RIGHT", right, "RIGHT", -12, 0)
@@ -981,37 +1062,9 @@ local function buildTab(kind, panel)
 		self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - delta * 40)))
 	end)
 
-	-- The folded line says the first source and how many more there are.
-	local summary = ""
-	local function layoutSources()
-		local folded = foldable and not JournalDB.sourcesOpen
-		stage:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -8, folded and FOLDED_HEIGHT + 4 or SOURCES_HEIGHT + 8)
-		setShown(sourceScroll, not folded)
-		if foldMark then
-			J.SetCaret(foldMark, not folded)
-			mapNote:SetText(folded and summary or "")
-		end
-	end
-	layoutSources()
-	if foldable then
-		mapNote:SetHeight(12)
-		local fold = CreateFrame("Button", nil, right)
-		right.fold = fold
-		fold:SetPoint("TOPLEFT", stage, "BOTTOMLEFT", 0, -3)
-		fold:SetPoint("TOPRIGHT", stage, "BOTTOMRIGHT", 0, -3)
-		fold:SetHeight(22)
-		J.CreateHighlight(fold, 0.4)
-		fold:SetScript("OnClick", function ()
-			JournalDB.sourcesOpen = not JournalDB.sourcesOpen or nil
-			layoutSources()
-			-- A list laid out while it was hidden has its width only now.
-			render()
-		end)
-		J.SetTooltip(fold, function (tip)
-			tip:SetText("Where to get it", 1, 1, 1)
-			tip:AddLine(JournalDB.sourcesOpen and "Click to fold it away and give the model the room." or "Click to see every way to get it.", 1, 0.82, 0, true)
-		end, "ANCHOR_TOP")
-	end
+	stage:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -8, compact and 8 or SOURCES_HEIGHT + 8)
+	setShown(sourcesTitle, not compact)
+	setShown(sourceScroll, not compact)
 
 	local function makeSourceRow()
 		local b = CreateFrame("Button", nil, sourceScroll.content)
@@ -1032,24 +1085,10 @@ local function buildTab(kind, panel)
 			local s, e = self.source, state.selected
 			if not s or not e then return end
 			if s.kind == "I" then
-				if J.HandleItemClick(s.item) then return end
-			elseif (s.kind == "D" or s.kind == "G") and s.instance and s.instance > 0 then
-				J.OpenInstance(s.instance, { boss = s.boss and s.boss > 0 and s.boss or nil, tab = "loot", variant = s.variant })
-				return
-			elseif s.kind == "A" then
-				if not AchievementFrame and AchievementFrame_LoadUI then AchievementFrame_LoadUI() end
-				if AchievementFrame and AchievementFrame_SelectAchievement then
-					ShowUIPanel(AchievementFrame)
-					AchievementFrame_SelectAchievement(s.achievement)
-				end
+				J.HandleItemClick(s.item)
 				return
 			end
-			if s.placed then
-				J.ShowSourceOnMap(kind, e, s, function (where)
-					if state.selected ~= e then return end
-					mapNote:SetText(where and ("|cff66ff66Flagged on your map:|r " .. where) or "|cff9d9d9dNot on any map the Journal knows|r")
-				end)
-			end
+			J.OpenSource(kind, e, s, function (text) if state.selected == e then mapNote:SetText(text) end end)
 		end)
 		b:SetScript("OnEnter", function (self)
 			local s = self.source
@@ -1087,8 +1126,26 @@ local function buildTab(kind, panel)
 	sourcesEmpty:SetPoint("TOPLEFT", sourceScroll.content, "TOPLEFT", 4, -4)
 
 	local function renderSources(e)
+		if compact then
+			local mine = { entry = e }
+			sourcesOf = mine
+			sourcesChanged()
+			J.LoadSources(kind, e, function (list)
+				mine.list = list or false
+				local function answered() if sourcesOf == mine then sourcesChanged() end end
+				answered()
+				if not list then return end
+				J.LoadOrigins(list, answered)
+				for _, s in ipairs(list) do
+					if s.kind == "S" or s.kind == "B" then
+						J.LoadLive(kind, e, function (live) mine.live = live or mine.live answered() end)
+						break
+					end
+				end
+			end)
+			return
+		end
 		sourceRows:Reset()
-		summary = ""
 		mapNote:SetText("")
 		sourcesEmpty:SetText("Loading...")
 		sourcesEmpty:Show()
@@ -1098,8 +1155,6 @@ local function buildTab(kind, panel)
 			if not list or #list == 0 then
 				sourcesEmpty:SetText(list and "Nothing on this realm gives it" or "Couldn't ask the server")
 				sourcesEmpty:Show()
-				summary = "|cff9d9d9d" .. sourcesEmpty:GetText() .. "|r"
-				layoutSources()
 				sourceScroll:SetContentHeight(20)
 				return
 			end
@@ -1109,14 +1164,10 @@ local function buildTab(kind, panel)
 				live = now or live
 				sourceRows:Reset()
 				local y = 0
-				for i, s in ipairs(list) do
+				for _, s in ipairs(list) do
 					local b = sourceRows:Get()
 					b.source = s
 					local t, detail, icon = describe(s, live)
-					if i == 1 and foldable then
-						summary = (t or "") .. (#list > 1 and ("  |cff9d9d9dand " .. #list - 1 .. " more|r") or "")
-						if not JournalDB.sourcesOpen then layoutSources() end
-					end
 					b.title:SetText(t)
 					b.detail:SetText(detail or "")
 					b.icon:SetTexture(icon)

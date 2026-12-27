@@ -1066,6 +1066,17 @@ step("open the journal: classic dungeons", function ()
 	end
 end)
 
+-- The Source button of Mounts and Pets, and all its hover says.
+local function sourceHover()
+	local button = assert(find(function (f) return f.__kind == "Button" and f.__text == "Source" and f:IsVisible() end), "no Source button")
+	local said, real = {}, GameTooltip
+	GameTooltip = setmetatable({ SetText = function (_, t) said = { t } end, AddLine = function (_, t) table.insert(said, t) end }, { __index = real })
+	button.__scripts.OnEnter(button)
+	GameTooltip = real
+	said = table.concat(said, "\n")
+	return button, said, function (text) return said:find(text) end
+end
+
 step("raids tab: 40 player Naxxramas under classic, locked by era", function ()
 	J.Show({ raids = true })
 	tick(0.5)
@@ -1369,7 +1380,7 @@ step("mounts tab: catalog, collected first, owned count", function ()
 	assert(textShown("Collected: |cffffffff1 / 3|r"), "collected count wrong (the unknown spell must not count)")
 	assert(textShown("^Black Stallion$") and textShown("^Brown Horse$") and textShown("^Blue Wind Rider$"), "mount rows missing")
 	assert(textShown("Opens at progression stage 8"), "era lock on the wind rider missing")
-	assert(textShown("Vendor: Katie Hunter"), "sources of the first (collected) mount not shown")
+	assert(select(3, sourceHover())("Vendor: Katie Hunter"), "sources of the first (collected) mount not shown")
 	if DragonUI then
 		-- DragonUI's grip follows the slider, not the OnVerticalScroll the list sets after skinning it.
 		local bar = find(function (f) return f.__kind == "Slider" and f:IsVisible()
@@ -1382,36 +1393,39 @@ step("mounts tab: catalog, collected first, owned count", function ()
 end)
 
 step("mount sources: cost, boss link, quest, achievement, trainer, note, more", function ()
-	assert(textShown("and %d+ more") and not textShown("40 Player"), "Where to get it isn't folded to its first source")
-	local pane = find(function (f) return rawget(f, "fold") and f:IsVisible() end)
-	pane.fold.__scripts.OnClick(pane.fold)
-	assert(JournalDB.sourcesOpen, "a click didn't unfold it")
-	assert(textShown("Boss: Edwin VanCleef"), "boss source missing")
-	assert(textShown("40 Player"), "the difficulty a boss drops it on is missing")
-	assert(textShown("from a trainer"), "where a crafted one's recipe comes from is missing")
-	assert(textShown("Quest: The Defias Brotherhood"), "quest source missing")
-	local questLines = findAll(function (f) return f.__kind == "FontString" and f.__text == "Quest: The Defias Brotherhood" and f:IsVisible() end)
-	assert(#questLines == 1, "a quest's versions are listed apart: " .. #questLines)
-	assert(textShown("from Gryan Stoutmantle") and not textShown("Horde Giver"), "not the character's faction's version")
-	assert(textShown("^from Gryan Stoutmantle, Westfall, level 22 %- "), "a quest both factions have is marked with one")
-	assert(textShown("Achievement: Leeroy!"), "achievement source missing")
-	assert(textShown("Trainer: Paladin trainers") or textShown("Trainer: "), "trainer source missing")
-	assert(textShown("Ask a GM, nicely."), "note missing")
-	assert(textShown("and 3 more vendors"), "more row missing")
-	assert(textShown("Coin Shop: 180"), "coin shop source missing")
-	assert(textShown("you have 34 %(%+5 in your bags%)"), "coins in hand not filled in from T: " .. tostring(sent[#sent]))
-	assert(textShown("Black Market: Mister Chu") and textShown("Up for bid now: 6500"), "Black Market source or its auction missing")
-	assert(textShown("Guild Vendor: Mirabel Ashford") and textShown("guild level 20, Exalted with your guild"),
+	assert(not textShown("Where to get it") and not textShown("40 Player"), "the list isn't in the hover alone")
+	local button, said, says = sourceHover()
+	assert(says("Boss: Edwin VanCleef"), "boss source missing")
+	assert(says("40 Player"), "the difficulty a boss drops it on is missing")
+	assert(says("from a trainer"), "where a crafted one's recipe comes from is missing")
+	assert(says("Quest: The Defias Brotherhood"), "quest source missing")
+	local _, questLines = said:gsub("Quest: The Defias Brotherhood", "")
+	assert(questLines == 1, "a quest's versions are listed apart: " .. questLines)
+	assert(says("from Gryan Stoutmantle") and not says("Horde Giver"), "not the character's faction's version")
+	assert(says("\nfrom Gryan Stoutmantle, Westfall, level 22 %- "), "a quest both factions have is marked with one")
+	assert(says("Achievement: Leeroy!"), "achievement source missing")
+	assert(says("Trainer: Paladin trainers") or says("Trainer: "), "trainer source missing")
+	assert(says("Ask a GM, nicely."), "note missing")
+	assert(says("and 3 more vendors"), "more row missing")
+	assert(says("Coin Shop: 180"), "coin shop source missing")
+	assert(says("you have 34 %(%+5 in your bags%)"), "coins in hand not filled in from T: " .. tostring(sent[#sent]))
+	assert(says("Black Market: Mister Chu") and says("Up for bid now: 6500"), "Black Market source or its auction missing")
+	assert(says("Guild Vendor: Mirabel Ashford") and says("guild level 20, Exalted with your guild"),
 		"guild vendor source missing")
-	assert(textShown("%(about 1 in 67 kills%)"), "drop chance not put in plain words")
+	assert(says("1.5%%") and not says("about 1 in"), "a drop chance is a percentage alone")
 	assert(counts.T and counts.T >= 1, "live coin shop / auction info not asked")
-	local vendor = find(function (f) return f.__kind == "Button" and rawget(f, "source") and f.source.kind == "V" and f:IsVisible() end)
-	vendor.__scripts.OnClick(vendor)
+	-- A click goes to the likeliest source: the vendor, which always has it.
+	assert(says("Click to flag Katie Hunter on your map."), "the hover doesn't say what a click does")
+	local printed, say = nil, J.Print
+	J.Print = function (text) printed = text end
+	button.__scripts.OnClick(button)
 	tick(0.5)
+	J.Print = say
 	assert(sent[#sent]:match("^M:%d+:S:M:470:0$"), "vendor map flag not asked: " .. sent[#sent])
-	assert(textShown("Flagged on your map"), "map flag answer not shown")
-	local boss = find(function (f) return f.__kind == "Button" and rawget(f, "source") and f.source.kind == "D" and f:IsVisible() end)
-	boss.__scripts.OnClick(boss)
+	assert(printed and printed:find("Flagged on your map"), "map flag answer not shown")
+	J.LoadSources("mounts", { id = 470 }, function (list)
+		for _, s in ipairs(list) do if s.kind == "D" then J.OpenSource("mounts", { id = 470 }, s) break end end
+	end)
 	tick(1)
 	assert(J.view.section == "dungeons" and J.view.instance == 6 and J.view.boss == 6 and J.view.tab == "loot"
 		and J.view.variant == 0, "boss source didn't open the dungeon journal on its loot and difficulty")
@@ -1692,7 +1706,7 @@ step("pets and toys tabs", function ()
 	gurky.__scripts.OnClick(gurky)
 	tick(0.5)
 	assert((counts.W or 0) == before, "sources asked for a pet the catalog lacks")
-	assert(textShown("Nothing on this realm gives it"), "no 'nothing gives it' for a pet the catalog lacks")
+	assert(select(3, sourceHover())("Nothing on this realm gives it"), "no 'nothing gives it' for a pet the catalog lacks")
 	assert(buttonShown("Summon"), "no Summon button for an owned pet the catalog lacks")
 	-- It's new, so it's in the recent strip; a click there sends the pet that is out away and calls it.
 	local tile = find(function (f) return f.__kind == "Button" and type(rawget(f, "recent")) == "table" and f.recent.id == 27241 and f:IsVisible() end)
@@ -1922,14 +1936,13 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 	-- Every new thing a source says.
 	Journal.ShowCollection("mounts", 32244)
 	tick(1)
-	if not JournalDB.sourcesOpen then find(function (f) return rawget(f, "fold") and f:IsVisible() end).fold.__scripts.OnClick() end
 	tick(4)
-	assert(textShown("Exalted with Stormpike Guard") and textShown("PvP rank 11") and textShown("only before progression stage 2"), "a vendor's terms")
-	assert(textShown("under 0.01%%") and textShown("only on the hard version"), "a slight chance on the hard version")
-	assert(textShown("^Dungeon Finder: Coren Direbrew$") and textShown("once a day, |cff66ccffDuring Brewfest"), "a holiday boss")
-	assert(textShown("^Fishing: Highland Mixed School$") and textShown("^Auction House$"), "a school of fish, and the auction house")
-	assert(textShown("0.45%% %(about 1 in 220%)\n|cffc0c0c0To get that:|r Vendor: Meezlo Coinwhistle %- GM Island"), "where a box comes from")
-	JournalDB.sourcesOpen = nil
+	local _, said, says = sourceHover()
+	assert(says("Exalted with Stormpike Guard") and says("PvP rank 11") and says("only before progression stage 2"), "a vendor's terms")
+	assert(says("under 0.01%%") and says("only on the hard version"), "a slight chance on the hard version")
+	assert(says(" Dungeon Finder: Coren Direbrew\n") and says("once a day, |cff66ccffDuring Brewfest"), "a holiday boss")
+	assert(says(" Fishing: Highland Mixed School\n") and says(" Auction House\n"), "a school of fish, and the auction house")
+	assert(says("0.45%%\n|cffc0c0c0To get that:|r Vendor: Meezlo Coinwhistle %- GM Island"), "where a box comes from")
 end)
 
 -- Tofu: a quest's line and a chain's header on the Quests page, and the last request that isn't the pane's own.
