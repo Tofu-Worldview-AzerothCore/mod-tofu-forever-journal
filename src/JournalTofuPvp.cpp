@@ -80,6 +80,7 @@
 #include <vector>
 
 #include "JournalAccount.h"
+#include "JournalShared.h"
 
 #include "JournalTofuGoals.h"
 #include "JournalTofuPvpArena.h"
@@ -99,12 +100,6 @@
 #if __has_include("TofuBattlefieldJoin.h")
 #include "TofuBattlefieldJoin.h"
 #define TOFU_PVP_HAS_WINTERGRASP_JOIN 1
-#endif
-
-#if __has_include("TofuAutonomousAlt.h") && __has_include("RandomPlayerbotMgr.h")
-#include "RandomPlayerbotMgr.h"
-#include "TofuAutonomousAlt.h"
-#define TOFU_PVP_HAS_GANKERS 1
 #endif
 
 namespace
@@ -303,11 +298,6 @@ namespace
         }
     }
 
-    char TeamLetter(TeamId team)
-    {
-        return team == TEAM_ALLIANCE ? 'A' : team == TEAM_HORDE ? 'H' : 'N';
-    }
-
     std::string LockFields(Player* player, uint8 era)
     {
         return std::string(Era::Locked(player, era) ? "1" : "0") + "," + std::to_string(era);
@@ -353,29 +343,17 @@ namespace
         return id < events.size() ? events[id].Description : std::string();
     }
 
-    // A real player: not a random or addclass bot (altbots count).
-    bool RealPlayer(Player* player)
-    {
-        if (!player)
-            return false;
-#ifdef TOFU_PVP_HAS_GANKERS
-        if (sRandomPlayerbotMgr.IsRandomBot(player) || sRandomPlayerbotMgr.IsAddclassBot(player))
-            return false;
-#endif
-        return true;
-    }
-
     // Map threads: one row per character and target.
     void RecordPvpKill(Player* killer, Player* victim)
     {
         if (!killer || !victim || killer == victim)
             return;
         uint32 now = uint32(GameTime::GetGameTime().count());
-        if (RealPlayer(killer) && PvpProgress::IsBountyTarget(victim))
+        if (Account::Tracked(killer) && PvpProgress::IsBountyTarget(victim))
             CharacterDatabase.Execute("INSERT INTO `mod_forever_journal_tofu_pvp_kills` (`guid`, `ganker`, `kills`, `deaths`, `first_kill`, `last_time`) VALUES ({}, {}, 1, 0, {}, {}) "
                 "ON DUPLICATE KEY UPDATE `kills` = `kills` + 1, `first_kill` = IF(`first_kill` = 0, VALUES(`first_kill`), `first_kill`), `last_time` = VALUES(`last_time`)",
                 killer->GetGUID().GetCounter(), victim->GetGUID().GetCounter(), now, now);
-        else if (RealPlayer(victim) && PvpProgress::IsBountyTarget(killer))
+        else if (Account::Tracked(victim) && PvpProgress::IsBountyTarget(killer))
             CharacterDatabase.Execute("INSERT INTO `mod_forever_journal_tofu_pvp_kills` (`guid`, `ganker`, `kills`, `deaths`, `first_kill`, `last_time`) VALUES ({}, {}, 0, 1, 0, {}) "
                 "ON DUPLICATE KEY UPDATE `deaths` = `deaths` + 1, `last_time` = VALUES(`last_time`)",
                 victim->GetGUID().GetCounter(), killer->GetGUID().GetCounter(), now);
@@ -732,7 +710,7 @@ namespace
         {
             Battlefield* wg = sBattlefieldMgr->GetBattlefieldByBattleId(BATTLEFIELD_BATTLEID_WG);
             bool loaded = wg && wg->IsEnabled();
-            rows.push_back(std::string("W,") + (loaded ? "1" : "0") + "," + (loaded ? TeamLetter(wg->GetDefenderTeam()) : 'N') + "," + (loaded && wg->IsWarTime() ? "1" : "0")
+            rows.push_back(std::string("W,") + (loaded ? "1" : "0") + "," + (loaded ? Shared::TeamLetter(wg->GetDefenderTeam(), 'N') : 'N') + "," + (loaded && wg->IsWarTime() ? "1" : "0")
                 + "," + std::to_string(loaded ? wg->GetTimer() / IN_MILLISECONDS : 0) + "," + LockFields(player, Era::Zone(571, AREA_WINTERGRASP))
                 + "," + std::to_string(sWorld->getIntConfig(CONFIG_WINTERGRASP_PLR_MIN_LVL)) + "," + (WINTERGRASP_JOIN ? "1" : "0")
                 + "," + (loaded && wg->GetPlayersInWarSet(player->GetTeamId()).count(player->GetGUID()) ? "1" : "0")
@@ -779,7 +757,7 @@ namespace
             OutdoorPvP* pvp = sOutdoorPvPMgr->GetOutdoorPvPToZoneId(z.zone);
             Holder const h = HolderOf(z.key, pvp);
             rows.push_back(std::string("Z,") + z.key + "," + std::to_string(z.zone) + "," + (pvp ? "1" : "0") + "," + LockFields(player, Era::Zone(z.map, z.zone)) + "," + Escape(Index::AreaName(z.zone), 40)
-                + "," + TeamLetter(h.team) + "," + std::to_string(h.horde) + "," + std::to_string(h.alliance) + "," + std::to_string(h.of));
+                + "," + Shared::TeamLetter(h.team, 'N') + "," + std::to_string(h.horde) + "," + std::to_string(h.alliance) + "," + std::to_string(h.of));
         }
 
         for (Currency const& c : sCurrencies)
@@ -806,7 +784,7 @@ namespace
             rows.push_back("V," + std::to_string(id) + "," + (active ? "1" : "0") + "," + std::to_string(delay) + "," + Escape(EventName(id), 50) + "," + std::to_string(EventLength(id)));
         }
 
-        Send(player, "PVPR:" + req + ":" + std::to_string(rows.size()) + ":" + TeamLetter(player->GetTeamId()));
+        Send(player, "PVPR:" + req + ":" + std::to_string(rows.size()) + ":" + Shared::TeamLetter(player->GetTeamId(), 'N'));
         SendRows(player, header, rows);
         Send(player, "PVPE:" + req);
     }

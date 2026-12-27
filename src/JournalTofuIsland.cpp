@@ -25,6 +25,7 @@
 #include "Item.h"
 #include "Journal.h"
 #include "JournalAccount.h"
+#include "JournalShared.h"
 #include "JournalTofuGoals.h"
 #include "Log.h"
 #include "ObjectAccessor.h"
@@ -364,46 +365,28 @@ namespace
 
         void OnUpdate(uint32 diff) override
         {
-            _elapsed += diff;
-            if (_elapsed < CHECK_MS || !GetConfig().enabled)
-                return;
-            _elapsed = 0;
-            std::vector<uint32> ready;
-            {
-                std::lock_guard<std::mutex> guard(sLock);
-                for (auto const& [guid, session] : sSessions)
-                    if (session.ready)
-                        ready.push_back(guid);
-            }
-            for (uint32 guid : ready)
-                if (Player* player = ObjectAccessor::FindPlayerByLowGUID(guid); player && player->IsInWorld() && !player->IsBeingTeleported())
-                    Check(player);
+            if (_timer.Due(diff))
+                Shared::CheckReady(sLock, sSessions, Check);
         }
 
         void OnStartup() override
         {
             std::string wrong;
-            auto need = [&wrong](uint32 criterion, uint32 achievement, uint32 type, uint32 asset)
-            {
-                AchievementCriteriaEntry const* c = sAchievementCriteriaStore.LookupEntry(criterion);
-                if (!sAchievementStore.LookupEntry(achievement) || !c || c->referredAchievement != achievement || c->requiredType != type || c->kill_creature.creatureID != asset || (type == ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE && !sAchievementMgr->GetCriteriaDataSet(c)))
-                    wrong += (wrong.empty() ? "" : ", ") + std::to_string(achievement) + " (criterion " + std::to_string(criterion) + ")";
-            };
             for (uint32 id = FIRST; id <= LAST_LATER; ++id)
                 if (id >= FIRST_SPECIALTY && id < FIRST_SPECIALTY + SPECIALTY_COUNT)
-                    need(CriterionOf(id), id, ACHIEVEMENT_CRITERIA_TYPE_LEARN_SPELL, SPECIALTIES[id - FIRST_SPECIALTY]);
+                    Shared::NeedCriterion(wrong, CriterionOf(id), id, ACHIEVEMENT_CRITERIA_TYPE_LEARN_SPELL, SPECIALTIES[id - FIRST_SPECIALTY]);
                 else if (uint32 const criterion = CriterionOf(id))
-                    need(criterion, id, ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE, Goals::MadeUpAsset(criterion));
+                    Shared::NeedMadeUpCriterion(wrong, criterion, id);
             for (uint32 n = 0; n < TOME_SKILL_COUNT; ++n)
-                need(FIRST_TOME_CRITERION + n, FOUR_TOMES, ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE, Goals::MadeUpAsset(FIRST_TOME_CRITERION + n));
+                Shared::NeedMadeUpCriterion(wrong, FIRST_TOME_CRITERION + n, FOUR_TOMES);
             for (uint32 n = 0; n < LICENSE_COUNT; ++n)
-                need(FIRST_LICENSE_PART_CRITERION + n, LICENSES, ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_ACHIEVEMENT, FIRST_LICENSE_BOUGHT + n);
+                Shared::NeedCriterion(wrong, FIRST_LICENSE_PART_CRITERION + n, LICENSES, ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_ACHIEVEMENT, FIRST_LICENSE_BOUGHT + n);
             if (!wrong.empty())
                 LOG_ERROR("module", "mod-forever-journal: achievements 60399 to 60480 and 60492 to 60502: missing or not the ones expected: {}. Those can't be earned until the achievement tables have them (the internal repo's SQL) and the server restarts.", wrong);
         }
 
     private:
-        uint32 _elapsed = 0;
+        Shared::Timer _timer{ CHECK_MS };
     };
 }
 

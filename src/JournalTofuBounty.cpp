@@ -35,6 +35,7 @@
 
 #include "Journal.h"
 #include "JournalAccount.h"
+#include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
 #include "JournalTofuPvpBosses.h"
@@ -66,11 +67,6 @@
 #include <unordered_set>
 #include <vector>
 
-#if __has_include("RandomPlayerbotMgr.h")
-#include "RandomPlayerbotMgr.h"
-#define TOFU_BOUNTY_HAS_PLAYERBOTS 1
-#endif
-
 namespace
 {
     using namespace Journal;
@@ -93,11 +89,6 @@ namespace
     constexpr std::size_t MAX_SPOTS_SENT = 60;
     constexpr std::size_t MAX_SEARCH = 100;
     constexpr std::size_t SUMMONER_SPOTS = 16; // spots kept per summoner
-
-    bool IsOpenMap(uint32 map)
-    {
-        return map == 0 || map == 1 || map == 530 || map == 571 || map == 609;
-    }
 
     struct Spot
     {
@@ -203,27 +194,10 @@ namespace
         return itr == sBaseOf.end() ? entry : itr->second;
     }
 
-    bool Tracked(Player* player)
-    {
-        if (!player)
-            return false;
-#ifdef TOFU_BOUNTY_HAS_PLAYERBOTS
-        if (sRandomPlayerbotMgr.IsRandomBot(player) || sRandomPlayerbotMgr.IsAddclassBot(player))
-            return false;
-#endif
-        return true;
-    }
-
+    // Creatures of the database that nobody is meant to see.
     bool Unlisted(std::string const& name)
     {
-        std::string lower = Lower(name);
-        for (char const* mark : { "unused", "[ph]", "(ph)", "zzold", "(dnd)", "[dnd]", " test ", "(test)", "[test]" })
-            if (lower.find(mark) != std::string::npos)
-                return true;
-        for (char const* start : { "zz", "test ", "dnd " })
-            if (lower.rfind(start, 0) == 0)
-                return true;
-        return name.empty() || name[0] == '[';
+        return Shared::IsMarked(name, { "unused", "[ph]", "(ph)", "zzold", "(dnd)", "[dnd]", " test ", "(test)", "[test]" }, { "zz", "test ", "dnd ", "[" });
     }
 
     std::string ContinentName(uint32 map, uint32 zone)
@@ -360,7 +334,7 @@ namespace
         MapEntry const* map = sMapStore.LookupEntry(data.mapid);
         if (!map)
             return false;
-        bool open = IsOpenMap(data.mapid);
+        bool open = Shared::IsOpenMapOrEnclave(data.mapid);
         if (!open && !map->Instanceable())
             return false;
         out.map = data.mapid;
@@ -495,7 +469,7 @@ namespace
     bool Reachable(Spot const& s)
     {
         Index::Place place;
-        return IsOpenMap(s.map) || Index::FindInstanceOnMap(s.map, place);
+        return Shared::IsOpenMapOrEnclave(s.map) || Index::FindInstanceOnMap(s.map, place);
     }
 
     // Items whose use summons the creature: "Use <item>".
@@ -573,7 +547,7 @@ namespace
         char where = WHERE_OPEN;
         uint32 key = spot.zone;
         Index::Place place;
-        if (!IsOpenMap(spot.map))
+        if (!Shared::IsOpenMapOrEnclave(spot.map))
         {
             if (!Index::FindInstanceOnMap(spot.map, place))
                 return 0;
@@ -776,7 +750,7 @@ namespace
                 e.horde = !(ft->friendlyMask & FACTION_MASK_HORDE);
             }
             for (Spot const& s : c.spots)
-                if (Reachable(s) && (c.section != SECTION_WORLD_BOSS || IsOpenMap(s.map)))
+                if (Reachable(s) && (c.section != SECTION_WORLD_BOSS || Shared::IsOpenMapOrEnclave(s.map)))
                     e.spots.push_back(s);
             if (e.spots.empty() && c.section == SECTION_WORLD_BOSS)
                 continue; // a raid boss, or one no player can reach
@@ -1186,7 +1160,7 @@ namespace
                     GroupData const& g = sGroups[group - 1];
                     if (g.where == WHERE_OPEN && (s.map != g.map || s.zone != g.zone))
                         continue;
-                    if (g.where == WHERE_INSTANCE && IsOpenMap(s.map))
+                    if (g.where == WHERE_INSTANCE && Shared::IsOpenMapOrEnclave(s.map))
                         continue;
                 }
                 out.push_back(&s);
@@ -1225,7 +1199,7 @@ namespace
         for (Spot const* s : SpotsIn(*e, group))
         {
             int32 x = -1, y = -1;
-            if (s->zone && IsOpenMap(s->map))
+            if (s->zone && Shared::IsOpenMapOrEnclave(s->map))
             {
                 float zx = s->x, zy = s->y;
                 Map2ZoneCoordinates(zx, zy, s->zone);
@@ -1237,7 +1211,7 @@ namespace
             }
             std::string zone = s->zone ? Index::AreaName(s->zone) : "";
             Index::Place place;
-            if (zone.empty() && !IsOpenMap(s->map) && Index::FindInstanceOnMap(s->map, place))
+            if (zone.empty() && !Shared::IsOpenMapOrEnclave(s->map) && Index::FindInstanceOnMap(s->map, place))
                 zone = place.name;
             std::string area = s->area && s->area != s->zone ? Index::AreaName(s->area) : "";
             rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", index++, s->map, x, y, Escape(zone, 36), Escape(area, 36)));
@@ -1311,7 +1285,7 @@ namespace
 
     void RecordKill(Player* player, uint32 entry)
     {
-        if (!Tracked(player))
+        if (!Account::Tracked(player))
             return;
         uint32 guid = player->GetGUID().GetCounter();
         uint32 now = uint32(GameTime::GetGameTime().count());
@@ -1330,7 +1304,7 @@ namespace
 
     void RecordLove(Player* player, uint32 entry)
     {
-        if (!Tracked(player))
+        if (!Account::Tracked(player))
             return;
         uint32 guid = player->GetGUID().GetCounter();
         uint32 now = uint32(GameTime::GetGameTime().count());
@@ -1373,7 +1347,7 @@ namespace
 
         void OnPlayerLogin(Player* player) override
         {
-            if (GetConfig().enabled && Tracked(player))
+            if (GetConfig().enabled && Account::Tracked(player))
                 LoadRecords(player);
         }
 

@@ -14,17 +14,13 @@
 #include "Config.h"
 #include "DBCStores.h"
 #include "Journal.h"
+#include "JournalAccount.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include <algorithm>
 #include <array>
 #include <string>
-
-#if __has_include("RandomPlayerbotMgr.h")
-#include "RandomPlayerbotMgr.h"
-#define TOFU_PVPRANK_HAS_PLAYERBOTS 1
-#endif
 
 namespace
 {
@@ -184,12 +180,7 @@ namespace Journal::PvpRank
 
     bool Excluded(Player* player)
     {
-#ifdef TOFU_PVPRANK_HAS_PLAYERBOTS
-        return sRandomPlayerbotMgr.IsRandomBot(player) || sRandomPlayerbotMgr.IsAddclassBot(player);
-#else
-        (void)player;
-        return false;
-#endif
+        return !Account::Tracked(player);
     }
 }
 

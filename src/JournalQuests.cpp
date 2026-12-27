@@ -85,6 +85,7 @@
 #include "JournalSources.h"
 #include "JournalTofuWorld.h"
 #include "JournalAccount.h"
+#include "JournalShared.h"
 #include "JournalTofuSpawnEras.h"
 #include "ConditionMgr.h"
 #include "Config.h"
@@ -440,18 +441,6 @@ namespace Journal::Quests
         Data sData;
         Entry const NO_ENTRY; // Tofu: for a quest the tab doesn't list
 
-        // The zone an area is in (an area of a subzone, a subzone of a zone).
-        AreaTableEntry const* TopZone(uint32 areaId)
-        {
-            AreaTableEntry const* area = sAreaTableStore.LookupEntry(areaId);
-            for (uint8 i = 0; area && area->zone && i < 4; ++i)
-                if (AreaTableEntry const* parent = sAreaTableStore.LookupEntry(area->zone))
-                    area = parent;
-                else
-                    break;
-            return area;
-        }
-
         char MapGroup(uint32 mapId)
         {
             switch (mapId)
@@ -556,24 +545,6 @@ namespace Journal::Quests
             return h;
         }
 
-        // The zone a spot on an open map is in; 0 in instances. A first start may load terrain
-        // here, before the world loop runs: keep the freeze detector from taking it for a hang.
-        uint32 ZoneAt(uint32 map, float x, float y, float z, uint32* areaOut = nullptr)
-        {
-            static uint32 computed = 0;
-            MapEntry const* entry = sMapStore.LookupEntry(map);
-            if (!entry || entry->Instanceable())
-                return 0;
-            uint32 zone = 0;
-            uint32 area = 0;
-            sMapMgr->GetZoneAndAreaId(PHASEMASK_NORMAL, zone, area, map, x, y, z);
-            if (++computed % 50 == 0)
-                ++World::m_worldLoopCounter;
-            if (areaOut)
-                *areaOut = area;
-            return zone;
-        }
-
         // Where each giver stands: of its spawns, one in the normal phase on an open map in the
         // most open era (a Darkmoon Faire barker in Elwynn rather than Terokkar), else the first.
         // Its era window covers all its spawns: one spawn for classic and one for later is there
@@ -620,7 +591,7 @@ namespace Journal::Quests
             for (auto& [entry, spot] : wanted)
                 if (spot.placed)
                 {
-                    spot.zone = ZoneAt(spot.map, spot.x, spot.y, spot.z, &spot.area);
+                    spot.zone = Shared::ZoneAt(spot.map, spot.x, spot.y, spot.z, &spot.area);
                     ApplyEraPhase(spot);
                 }
         }
@@ -1022,7 +993,7 @@ namespace Journal::Quests
                 if (known != std::end(ENTRANCES))
                     itr->second = known->zone;
                 else if (entry && entry->Instanceable() && entry->GetEntrancePos(map, x, y) && (x != 0.0f || y != 0.0f))
-                    if (AreaTableEntry const* zone = TopZone(ZoneAt(uint32(map), x, y, 0.0f)))
+                    if (AreaTableEntry const* zone = Shared::TopArea(Shared::ZoneAt(uint32(map), x, y, 0.0f)))
                         itr->second = zone->ID;
             }
             return itr->second;
@@ -1051,7 +1022,7 @@ namespace Journal::Quests
                     return 0;
                 if (!e.spot.zone)
                     return EntranceZone(e.spot.map);
-                AreaTableEntry const* zone = TopZone(e.spot.zone);
+                AreaTableEntry const* zone = Shared::TopArea(e.spot.zone);
                 return zone ? zone->ID : 0;
             };
             std::unordered_map<uint32, std::size_t> index;
@@ -1562,16 +1533,7 @@ namespace Journal::Quests
         // Quests something else hands out: a spell, a SmartAI script, the Dungeon Finder's reward
         // quests, or the quest before them in a chain. handedOut (Tofu): the same without the last, which hands out nothing by itself: the core offers the next quest only from an NPC that starts it too.
         std::unordered_set<uint32> started, handedOut;
-        for (uint32 i = 0; i < sSpellMgr->GetSpellInfoStoreSize(); ++i)
-            if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(i))
-                for (SpellEffectInfo const& eff : spell->Effects)
-                    if (eff.Effect == SPELL_EFFECT_QUEST_START && eff.MiscValue > 0)
-                        started.insert(uint32(eff.MiscValue));
-        if (QueryResult result = WorldDatabase.Query("SELECT CAST(action_param1 AS UNSIGNED) FROM smart_scripts WHERE action_type = 7"))
-            do
-            {
-                started.insert(uint32(result->Fetch()[0].Get<uint64>())); // SMART_ACTION_OFFER_QUEST
-            } while (result->NextRow());
+        Shared::AddOfferedQuests(started);
         // Tofu: each with the levels it is given at: a random dungeon's row covers the levels from the
         // one after the row before it to its maxLevel, the last row to the dungeon's own highest
         // level (LFGMgr::GetRandomDungeonReward, GetRandomAndSeasonalDungeons).
@@ -1843,9 +1805,9 @@ namespace Journal::Quests
             AreaTableEntry const* zone = nullptr;
             int32 sort = q->GetZoneOrSort();
             if (sort > 0)
-                zone = TopZone(uint32(sort));
+                zone = Shared::TopArea(uint32(sort));
             else if (sort == 0 && e.spot.placed && e.spot.zone)
-                zone = TopZone(e.spot.zone);
+                zone = Shared::TopArea(e.spot.zone);
 
             // A quest the dungeon journal lists under an instance is under that instance here too
             // (Gnomeregan's quests are sorted under its subzone of Dun Morogh), unless it is a
@@ -2413,7 +2375,7 @@ namespace Journal::Quests
         // The heading of where the player is: their zone, or the instance they're in (by zone: its entrance's zone).
         Player* player = look.player;
         uint32 here = OTHER;
-        if (AreaTableEntry const* zone = TopZone(player->GetZoneId()); zone && look.Find(zone->ID))
+        if (AreaTableEntry const* zone = Shared::TopArea(player->GetZoneId()); zone && look.Find(zone->ID))
             here = zone->ID;
         else if (look.Find(INSTANCE_BASE + player->GetMapId()))
             here = INSTANCE_BASE + player->GetMapId();
@@ -2694,7 +2656,7 @@ namespace Journal::Quests
 
     uint32 ZoneOf(uint32 areaId)
     {
-        AreaTableEntry const* zone = areaId ? TopZone(areaId) : nullptr;
+        AreaTableEntry const* zone = areaId ? Shared::TopArea(areaId) : nullptr;
         return zone ? zone->ID : 0;
     }
 
@@ -3053,7 +3015,7 @@ namespace Journal::Quests
             GiverOption g = PickGiver(player, e);
             if (!g.spot.placed || g.kind == '-')
                 continue;
-            AreaTableEntry const* top = g.spot.zone ? TopZone(g.spot.zone) : nullptr;
+            AreaTableEntry const* top = g.spot.zone ? Shared::TopArea(g.spot.zone) : nullptr;
             if (!top || top->ID != zoneId)
                 continue;
             auto [itr, inserted] = index.emplace(std::make_pair(g.kind, g.entry), out.size());

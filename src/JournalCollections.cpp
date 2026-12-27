@@ -92,6 +92,7 @@
 #include "JournalTofuCounts.h"
 #include "JournalSources.h"
 #include "JournalAccount.h"
+#include "JournalShared.h"
 #include "JournalTofuWorld.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
@@ -136,10 +137,6 @@
 #include <unordered_set>
 
 // Tofu: random and addclass bots are not recorded (T2).
-#if __has_include("RandomPlayerbotMgr.h")
-#include "RandomPlayerbotMgr.h"
-#define TOFU_COLLECTIONS_HAS_PLAYERBOTS 1
-#endif
 
 namespace Journal::Collections
 {
@@ -629,6 +626,23 @@ namespace Journal::Collections
             sData.byItem[item].push_back({ kind, index });
         }
 
+        // Lists an entry that is an item, with the spell it is used for.
+        void AddItemEntry(Entry e, ItemTemplate const* proto)
+        {
+            for (auto const& s : proto->Spells)
+                if (s.SpellId > 0 && s.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE)
+                {
+                    e.spell = uint32(s.SpellId);
+                    break;
+                }
+            uint8 const kind = e.kind;
+            uint32 const item = e.id;
+            std::size_t const index = sData.entries[kind].size();
+            sData.byId[kind][item] = index;
+            sData.entries[kind].push_back(std::move(e));
+            LinkItem(sData.entries[kind][index], kind, index, item);
+        }
+
         // Tofu: an item of a catalog, or one that teaches a mount or pet, or a container or maker of one: what gets the sources only the Collections pages show.
         bool IsCatalogItem(uint32 item)
         {
@@ -928,16 +942,7 @@ namespace Journal::Collections
                     e.category = f[2].Get<std::string>();
                     if (e.category == CATEGORY_HAD)
                         e.flags |= ENTRY_HAD;
-                    for (auto const& s : proto->Spells)
-                        if (s.SpellId > 0 && s.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE)
-                        {
-                            e.spell = uint32(s.SpellId);
-                            break;
-                        }
-                    std::size_t index = sData.entries[kind].size();
-                    sData.byId[kind][itemId] = index;
-                    sData.entries[kind].push_back(std::move(e));
-                    LinkItem(sData.entries[kind][index], kind, index, itemId);
+                    AddItemEntry(std::move(e), proto);
                 } while (result->NextRow());
             else
                 LOG_ERROR("server.loading", "mod-forever-journal: mod_forever_journal_tofu_collections_curiosity is empty or missing; the Curiosities and Treasures pages are empty");
@@ -958,16 +963,7 @@ namespace Journal::Collections
                     Entry e;
                     e.kind = kind;
                     e.id = itemId;
-                    for (auto const& s : proto->Spells)
-                        if (s.SpellId > 0 && s.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE)
-                        {
-                            e.spell = uint32(s.SpellId);
-                            break;
-                        }
-                    std::size_t index = sData.entries[kind].size();
-                    sData.byId[kind][itemId] = index;
-                    sData.entries[kind].push_back(std::move(e));
-                    LinkItem(sData.entries[kind][index], kind, index, itemId);
+                    AddItemEntry(std::move(e), proto);
                 } while (result->NextRow());
             };
             loadItems("SELECT ItemID FROM mod_forever_journal_toy ORDER BY ItemID", KIND_TOY);
@@ -1231,22 +1227,6 @@ namespace Journal::Collections
             return 0;
         }
 
-        // The zone a spot on an open map is in; 0 in instances. A first start may load terrain
-        // here, before the world loop runs: keep the freeze detector from taking it for a hang.
-        uint32 ZoneAt(uint32 map, float x, float y, float z)
-        {
-            static uint32 computed = 0;
-            MapEntry const* entry = sMapStore.LookupEntry(map);
-            if (!entry || entry->Instanceable())
-                return 0;
-            uint32 zone = 0;
-            uint32 area = 0;
-            sMapMgr->GetZoneAndAreaId(PHASEMASK_NORMAL, zone, area, map, x, y, z);
-            if (++computed % 50 == 0)
-                ++World::m_worldLoopCounter;
-            return zone;
-        }
-
         // Where each wanted creature or object stands: of all its spawns, the one in the most
         // open era (a Darkmoon Faire vendor in Elwynn rather than Terokkar), placed in its zone.
         // Every spawn is kept for the map flag, which picks the nearest.
@@ -1300,7 +1280,7 @@ namespace Journal::Collections
                             if (lookups >= MAX_ZONE_LOOKUPS)
                                 continue;
                             ++lookups;
-                            zone = ZoneAt(s.map, s.x, s.y, s.z);
+                            zone = Shared::ZoneAt(s.map, s.x, s.y, s.z);
                         }
                         uint8 era = WorldEra(s.map, zone);
                         if (era < bestEra)
@@ -1312,7 +1292,7 @@ namespace Journal::Collections
                             break;
                     }
                     if (spot.placed && !spot.zone && spot.map != 530)
-                        spot.zone = ZoneAt(spot.map, spot.x, spot.y, spot.z);
+                        spot.zone = Shared::ZoneAt(spot.map, spot.x, spot.y, spot.z);
                 }
             }
 
@@ -1572,6 +1552,19 @@ namespace Journal::Collections
                 spawnEras = ReadSpawnEras();
                 for (Index::BossRef const& boss : Index::Bosses())
                     instanceMap[boss.instance] = boss.map;
+            }
+
+            // Fills in where a boss, or a boss's chest, drops something.
+            void PlaceIn(Source& src, Index::Place const& place) const
+            {
+                src.b = place.instance;
+                src.c = place.boss;
+                src.where = place.name;
+                src.reqState = place.reqState;
+                src.variant = place.variant;
+                src.extra = place.label;
+                if (auto map = instanceMap.find(place.instance); map != instanceMap.end())
+                    src.map = map->second;
             }
 
             Needs const* Find(uint32 type, uint32 group, uint32 entry) const
@@ -1868,16 +1861,7 @@ namespace Journal::Collections
                         src.d = (t->rank == CREATURE_ELITE_RARE || t->rank == CREATURE_ELITE_RAREELITE) ? 1 : 0;
                         Index::Place place;
                         if (Index::FindBossOf(entry, place))
-                        {
-                            src.b = place.instance;
-                            src.c = place.boss;
-                            src.where = place.name;
-                            src.reqState = place.reqState;
-                            src.variant = place.variant;
-                            src.extra = place.label;
-                            if (auto map = ctx.instanceMap.find(place.instance); map != ctx.instanceMap.end())
-                                src.map = map->second;
-                        }
+                            ctx.PlaceIn(src, place);
                         spots.WantCreature(entry);
                         spots.WantCreature(BaseOf(entry));
                         src.sort = chance;
@@ -1935,16 +1919,7 @@ namespace Journal::Collections
                         src.name = t->name;
                         Index::Place place;
                         if (Index::FindBossOfChest(entry, place))
-                        {
-                            src.b = place.instance;
-                            src.c = place.boss;
-                            src.where = place.name;
-                            src.reqState = place.reqState;
-                            src.variant = place.variant;
-                            src.extra = place.label;
-                            if (auto map = ctx.instanceMap.find(place.instance); map != ctx.instanceMap.end())
-                                src.map = map->second;
-                        }
+                            ctx.PlaceIn(src, place);
                         spots.WantObject(entry);
                         src.sort = chance;
                         pending.emplace_back(item, std::move(src));
@@ -2083,16 +2058,7 @@ namespace Journal::Collections
             for (auto const& [itemId, proto] : *sObjectMgr->GetItemTemplateStore())
                 if (proto.StartQuest)
                     started.insert(proto.StartQuest);
-            for (uint32 i = 0; i < sSpellMgr->GetSpellInfoStoreSize(); ++i)
-                if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(i))
-                    for (SpellEffectInfo const& eff : spell->Effects)
-                        if (eff.Effect == SPELL_EFFECT_QUEST_START && eff.MiscValue > 0)
-                            started.insert(uint32(eff.MiscValue));
-            if (QueryResult result = WorldDatabase.Query("SELECT CAST(action_param1 AS UNSIGNED) FROM smart_scripts WHERE action_type = 7"))
-                do
-                {
-                    started.insert(uint32(result->Fetch()[0].Get<uint64>())); // SMART_ACTION_OFFER_QUEST
-                } while (result->NextRow());
+            Shared::AddOfferedQuests(started);
             if (QueryResult result = WorldDatabase.Query("SELECT CAST(firstQuestId AS UNSIGNED), CAST(otherQuestId AS UNSIGNED) FROM lfg_dungeon_rewards"))
                 do
                 {
@@ -2316,6 +2282,23 @@ namespace Journal::Collections
             return goal == Journal::Goals::GOAL_OUTLAND ? IP_TBC : goal == Journal::Goals::GOAL_NORTHREND ? IP_WOTLK : uint8(0);
         }
 
+        // Tofu: the first stage of the expansion whose heading a faction stands under in the reputation list.
+        uint8 ExpansionOf(uint32 factionId)
+        {
+            if (factionId == 1077) // Shattered Sun Offensive, under Shattrath City
+                return IP_TBC;
+            for (uint8 depth = 0; factionId && depth < 4; ++depth)
+            {
+                if (factionId == 980)  // The Burning Crusade
+                    return IP_TBC;
+                if (factionId == 1097) // Wrath of the Lich King
+                    return IP_WOTLK;
+                FactionEntry const* faction = sFactionStore.LookupEntry(factionId);
+                factionId = faction ? faction->team : 0;
+            }
+            return 0;
+        }
+
         // The era a reputation can be raised to its end at: its raid's, else its expansion's (the group it stands under in the reputation list).
         uint8 ReputationEra(uint32 factionId)
         {
@@ -2329,33 +2312,7 @@ namespace Journal::Collections
                 case 1156: return Index::MapEra(MAP_ICECROWN_CITADEL); // The Ashen Verdict
                 default:   break;
             }
-            for (uint8 depth = 0; factionId && depth < 4; ++depth)
-            {
-                if (factionId == 980)  // The Burning Crusade
-                    return IP_TBC;
-                if (factionId == 1097) // Wrath of the Lich King
-                    return IP_WOTLK;
-                FactionEntry const* faction = sFactionStore.LookupEntry(factionId);
-                factionId = faction ? faction->team : 0;
-            }
-            return 0;
-        }
-
-        // Tofu: the first stage of the expansion whose heading a faction stands under in the reputation list.
-        uint8 ExpansionOf(uint32 factionId)
-        {
-            if (factionId == 1077) // Shattered Sun Offensive, under Shattrath City
-                return IP_TBC;
-            for (uint8 depth = 0; factionId && depth < 4; ++depth)
-            {
-                if (factionId == 980)
-                    return IP_TBC;
-                if (factionId == 1097)
-                    return IP_WOTLK;
-                FactionEntry const* faction = sFactionStore.LookupEntry(factionId);
-                factionId = faction ? faction->team : 0;
-            }
-            return 0;
+            return ExpansionOf(factionId);
         }
 
         // The era state an achievement can be earned at: the most closed of its map, its category's expansion, the achievements it is made of, and what its criteria ask for (a boss's instance, a quest's zone, a level or skill past classic's, the arena, a reputation, a mount's or item's sources). One that needs only some of its criteria opens with that many of them. Glory of the Raider is Wrath's; Leading the Cavalry (count mounts) has no era.
@@ -3344,25 +3301,6 @@ namespace Journal::Collections
             return Find(kind, id);
         }
 
-        // A note, escaped, then cut to 200 bytes so its row fits one message (escaping can
-        // triple a character): never inside a %XX or a UTF-8 character.
-        std::string NoteText(std::string const& text)
-        {
-            constexpr std::size_t LIMIT = 200;
-            std::string out = Escape(text, LIMIT);
-            if (out.size() <= LIMIT)
-                return out;
-            std::size_t cut = LIMIT;
-            if (out[cut - 1] == '%')
-                cut -= 1;
-            else if (out[cut - 2] == '%')
-                cut -= 2;
-            while (cut > 0 && (uint8(out[cut]) & 0xC0) == 0x80)
-                --cut;
-            out.resize(cut);
-            return out;
-        }
-
         uint32 Ppm(Source const& s) { return uint32(std::lround(std::clamp(s.chance, 0.0f, 100.0f) * 10000.0f)); }
 
         std::string HolidayText(Source const& s) { return s.holiday ? Escape(Homes::HOLIDAYS[s.holiday - 1].name, 30) : "-"; }
@@ -3427,7 +3365,7 @@ namespace Journal::Collections
                     return Acore::StringFormat("H,{}", i);
                 case 'N':
                 default:
-                    return Acore::StringFormat("N,{},{}", i, NoteText(s.name));
+                    return Acore::StringFormat("N,{},{}", i, Shared::Fit(s.name, 200));
             }
         }
     }
@@ -3752,7 +3690,7 @@ namespace Journal::Collections
             if (auto itr = sData.objectSpawns.find(o); itr != sData.objectSpawns.end())
                 consider(itr->second, name);
         if (best >= 0.0f)
-            spot.zone = ZoneAt(spot.map, spot.x, spot.y, spot.z);
+            spot.zone = Shared::ZoneAt(spot.map, spot.x, spot.y, spot.z);
 
         Index::SendPoi(player, spot.map, spot.x, spot.y, name);
         Send(player, "M:" + req + ":ok:" + Escape(Index::WhereText(player, spot.map, spot.x, spot.y, spot.zone), 120));
@@ -3992,10 +3930,8 @@ public:
         uint32 const entry = item->GetEntry();
         if (!Journal::Collections::TofuTracksUse(entry))
             return;
-#ifdef TOFU_COLLECTIONS_HAS_PLAYERBOTS
-        if (sRandomPlayerbotMgr.IsRandomBot(player) || sRandomPlayerbotMgr.IsAddclassBot(player))
+        if (!Journal::Account::Tracked(player))
             return;
-#endif
         uint32 const guid = player->GetGUID().GetCounter();
         if (!Journal::Collections::TofuMarkUsed(guid, entry))
             return;

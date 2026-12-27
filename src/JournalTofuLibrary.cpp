@@ -25,6 +25,7 @@
 
 #include "Journal.h"
 #include "JournalAccount.h"
+#include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
 #include "JournalTofuSlots.h"
@@ -105,18 +106,10 @@ namespace
     std::vector<Book> sBooks;
     std::unordered_map<uint32, std::size_t> sBookOf; // first page -> index into sBooks
 
-    bool IsOpenMap(uint32 map)
-    {
-        return map == 0 || map == 1 || map == 530 || map == 571 || map == 609;
-    }
-
+    // Books of the database that nobody is meant to see.
     bool Unlisted(std::string const& name)
     {
-        std::string lower = Lower(name);
-        for (char const* mark : { "unused", "deprecated", "[ph]", "(ph)", "(dnd)", "[dnd]", " test ", "(test)", "[test]", "(old)" })
-            if (lower.find(mark) != std::string::npos)
-                return true;
-        return name.empty() || lower.rfind("test ", 0) == 0 || lower.rfind("zz", 0) == 0;
+        return Shared::IsMarked(name, { "unused", "deprecated", "[ph]", "(ph)", "(dnd)", "[dnd]", " test ", "(test)", "[test]", "(old)" }, { "test ", "zz" });
     }
 
     uint32 PagesOf(uint32 page)
@@ -131,14 +124,6 @@ namespace
             id = text->NextPage;
         }
         return count;
-    }
-
-    uint32 TopZone(uint32 areaId)
-    {
-        AreaTableEntry const* area = sAreaTableStore.LookupEntry(areaId);
-        for (uint8 i = 0; area && area->zone && i < 4; ++i)
-            area = sAreaTableStore.LookupEntry(area->zone);
-        return area ? area->ID : 0;
     }
 
     std::string PlaceName(uint32 place)
@@ -180,8 +165,8 @@ namespace
             copy.map = data.mapid;
             copy.x = data.posX;
             copy.y = data.posY;
-            if (IsOpenMap(data.mapid))
-                copy.zone = TopZone(sMapMgr->GetZoneId(PHASEMASK_NORMAL, data.mapid, data.posX, data.posY, data.posZ));
+            if (Shared::IsOpenMapOrEnclave(data.mapid))
+                copy.zone = Shared::TopZone(sMapMgr->GetZoneId(PHASEMASK_NORMAL, data.mapid, data.posX, data.posY, data.posZ));
             else
             {
                 Index::Place instance;
@@ -222,7 +207,7 @@ namespace
             b.title = info->name;
             std::map<uint32, uint32> count; // place -> copies
             for (Copy const& c : copies[page])
-                ++count[IsOpenMap(c.map) ? c.zone : Sources::INSTANCE_PLACE + c.map];
+                ++count[Shared::IsOpenMapOrEnclave(c.map) ? c.zone : Sources::INSTANCE_PLACE + c.map];
             count.erase(0);
             for (auto const& [place, n] : count)
                 b.places.push_back(place);

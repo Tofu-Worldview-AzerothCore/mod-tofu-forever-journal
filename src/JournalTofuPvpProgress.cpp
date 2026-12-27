@@ -55,6 +55,7 @@
 #include "GuildMgr.h"
 #include "Journal.h"
 #include "JournalAccount.h"
+#include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofuGoals.h"
 #include "JournalTofuPvpBosses.h"
@@ -75,11 +76,6 @@
 #include <mutex>
 #include <set>
 #include <unordered_set>
-
-#if __has_include("RandomPlayerbotMgr.h")
-#include "RandomPlayerbotMgr.h"
-#define TOFU_PVPP_HAS_RANDOM_BOTS 1
-#endif
 
 #if __has_include("TofuAutonomousAlt.h") && __has_include("RandomPlayerbotMgr.h")
 #include "RandomPlayerbotMgr.h"
@@ -212,13 +208,8 @@ namespace
     // Map threads: one row per character and objective.
     void RecordObjective(Player* player, uint32 id)
     {
-        if (!player || !ObjectiveKnown(id))
+        if (!Account::Tracked(player) || !ObjectiveKnown(id))
             return;
-#ifdef TOFU_PVPP_HAS_RANDOM_BOTS
-        // Random and addclass bots are on no player's account; altbots are, and count.
-        if (sRandomPlayerbotMgr.IsRandomBot(player) || sRandomPlayerbotMgr.IsAddclassBot(player))
-            return;
-#endif
         uint32 now = uint32(GameTime::GetGameTime().count());
         CharacterDatabase.Execute("INSERT INTO `mod_forever_journal_tofu_pvp_objectives` (`guid`, `objective`, `captures`, `first_time`, `last_time`) VALUES ({}, {}, 1, {}, {}) "
             "ON DUPLICATE KEY UPDATE `captures` = `captures` + 1, `last_time` = VALUES(`last_time`)", player->GetGUID().GetCounter(), id, now, now);
@@ -434,11 +425,6 @@ namespace
             if (CharacterTeam(&c) == team)
                 out += (out.empty() ? "" : ",") + std::to_string(c.guid);
         return out;
-    }
-
-    char TeamLetter(TeamId team)
-    {
-        return team == TEAM_HORDE ? 'H' : 'A';
     }
 
     // ---- bounty targets (the playerbots fork's two ganker guilds and its elite guild) ----
@@ -732,7 +718,7 @@ namespace Journal::PvpProgress
 #else
             bool const tracked = false;
 #endif
-            Send(viewer, "PVPAR:" + req + ":" + std::to_string(rows.size()) + ":" + TeamLetter(team) + ":" + (tracked ? "1" : "0"));
+            Send(viewer, "PVPAR:" + req + ":" + std::to_string(rows.size()) + ":" + Shared::TeamLetter(team) + ":" + (tracked ? "1" : "0"));
             SendRows(viewer, "PVPAD:" + req, rows);
             Send(viewer, "PVPAE:" + req);
         });
@@ -999,7 +985,7 @@ namespace Journal::PvpProgress
             std::vector<std::string> rows;
             for (uint32 item : items)
                 rows.push_back("M," + std::to_string(item) + "," + std::to_string(own ? viewer->GetItemCount(item, true) : 0) + "," + std::to_string(total[item]));
-            Send(viewer, "PVPMR:" + req + ":" + std::to_string(rows.size()) + ":" + TeamLetter(team));
+            Send(viewer, "PVPMR:" + req + ":" + std::to_string(rows.size()) + ":" + Shared::TeamLetter(team));
             SendRows(viewer, "PVPMD:" + req, rows);
             Send(viewer, "PVPME:" + req);
         });
@@ -1107,7 +1093,7 @@ namespace Journal::PvpProgress
                     + "," + Escape(r.firstBy ? NameOf(snap, r.firstBy) : std::string("-"), 16) + "," + Escape(g->name, 16) + "," + Escape(g->rank, 20)
                     + "," + (squad != squads.end() ? squad->second : std::string("-")));
             }
-            Send(viewer, "PVPBR:" + req + ":" + std::to_string(rows.size()) + ":" + (on ? "1" : "0") + ":" + TeamLetter(team));
+            Send(viewer, "PVPBR:" + req + ":" + std::to_string(rows.size()) + ":" + (on ? "1" : "0") + ":" + Shared::TeamLetter(team));
             SendRows(viewer, "PVPBD:" + req, rows);
             Send(viewer, "PVPBE:" + req);
         });

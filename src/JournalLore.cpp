@@ -59,6 +59,7 @@
 
 #include "Journal.h"
 #include "JournalAccount.h"
+#include "JournalShared.h"
 #include "JournalTofuWorld.h"
 #include "Chat.h"
 #include "ChatCommand.h"
@@ -224,17 +225,6 @@ namespace Journal::Lore
             return *player->CustomData.GetDefault<KnownState>("mod-forever-journal-lore");
         }
 
-        AreaTableEntry const* TopZone(uint32 areaId)
-        {
-            AreaTableEntry const* area = sAreaTableStore.LookupEntry(areaId);
-            for (uint8 i = 0; area && area->zone && i < 4; ++i)
-                if (AreaTableEntry const* parent = sAreaTableStore.LookupEntry(area->zone))
-                    area = parent;
-                else
-                    break;
-            return area;
-        }
-
         // The character can find it: its faction, race and class, and at least one trigger it can
         // reach (a quest only some races or classes are given, a creature hostile to it to talk to
         // or friendly to it to kill, can't unlock it).
@@ -319,30 +309,12 @@ namespace Journal::Lore
             }
         }
 
-        // A name, escaped, cut to fit `limit` bytes once escaped (escaping can triple a character):
-        // never inside a %XX or a UTF-8 character.
-        std::string Fit(std::string const& text, std::size_t limit)
-        {
-            std::string out = Escape(text, limit);
-            if (out.size() <= limit)
-                return out;
-            std::size_t cut = limit;
-            if (out[cut - 1] == '%')
-                cut -= 1;
-            else if (out[cut - 2] == '%')
-                cut -= 2;
-            while (cut > 0 && (uint8(out[cut]) & 0xC0) == 0x80)
-                --cut;
-            out.resize(cut);
-            return out;
-        }
-
         void Announce(Player* player, std::vector<Entry const*> const& found)
         {
             if (IsBot(player))
                 return; // Tofu: nobody reads an altbot's banner
             for (Entry const* e : found)
-                Send(player, Acore::StringFormat("LN:0:{}:{}:{}:{}", e->id, e->zone, e->kind, Fit(e->title, 120)));
+                Send(player, Acore::StringFormat("LN:0:{}:{}:{}:{}", e->id, e->zone, e->kind, Shared::Fit(e->title, 120)));
         }
 
         // A trigger fired while playing: saves and announces what it unlocked.
@@ -400,7 +372,7 @@ namespace Journal::Lore
             CharacterDatabase.Execute("INSERT IGNORE INTO `mod_forever_journal_book_read` (`guid`, `book`, `zone`, `time`) VALUES ({}, {}, {}, {})",
                 player->GetGUID().GetCounter(), page, zone, now);
             if (!IsBot(player))
-                Send(player, Acore::StringFormat("BN:0:{}:{}", page, Fit(book->second, 120)));
+                Send(player, Acore::StringFormat("BN:0:{}:{}", page, Shared::Fit(book->second, 120)));
         }
 
         // Letters and plaques written as HTML (<HTML><BODY><H1>..</H1><P>..</P>) as plain text: the
@@ -635,7 +607,7 @@ namespace Journal::Lore
 
         uint32 ZoneHere(Player* player)
         {
-            AreaTableEntry const* zone = TopZone(player->GetAreaId());
+            AreaTableEntry const* zone = Shared::TopArea(player->GetAreaId());
             return zone ? zone->ID : player->GetZoneId();
         }
 
@@ -712,7 +684,7 @@ namespace Journal::Lore
                                 auto byName = areasByName.find(AreaKey(areaName.c_str()));
                                 if (byName != areasByName.end())
                                     for (uint32 areaId : byName->second)
-                                        if (AreaTableEntry const* top = TopZone(areaId); top && top->ID == e.zone)
+                                        if (AreaTableEntry const* top = Shared::TopArea(areaId); top && top->ID == e.zone)
                                             values.push_back(areaId);
                             }
                             if (values.empty())
@@ -762,7 +734,7 @@ namespace Journal::Lore
                 for (Trigger const& t : e.triggers)
                     if (t.type == TRIGGER_AREA)
                         if (AreaTableEntry const* area = sAreaTableStore.LookupEntry(t.value))
-                            if (AreaTableEntry const* top = TopZone(area->ID))
+                            if (AreaTableEntry const* top = Shared::TopArea(area->ID))
                                 areaEra = std::max(areaEra, Collections::ZoneEra(area->mapid, top->ID));
                 e.era = std::max(e.era, areaEra);
                 e.hint = HintFor(e);
@@ -943,7 +915,7 @@ namespace Journal::Lore
                     continue;
                 knownAll += known;
                 totalAll += total;
-                rows.push_back(Acore::StringFormat("Z,{},{},{},{},{},{}", z.id, z.group, known, total, z.era, Fit(z.name, 100)));
+                rows.push_back(Acore::StringFormat("Z,{},{},{},{},{},{}", z.id, z.group, known, total, z.era, Shared::Fit(z.name, 100)));
             }
             Send(look.player, Acore::StringFormat("YR:{}:{}:{}:{}", req, knownAll, totalAll, ZoneHere(look.player)));
             SendRows(look.player, "YD:" + req, rows);
@@ -989,8 +961,8 @@ namespace Journal::Lore
                     {
                         areas += (sent++ ? "." : "") + std::to_string(t.value);
                     }
-                rows.push_back(Acore::StringFormat("E,{},{},{},{},{},{},{}", e.id, e.kind, entryState, e.era, Fit(e.title, 80),
-                    entryState == STATE_UNKNOWN ? Fit(e.hint, 80) : std::string("-"), areas.empty() ? "-" : "a" + areas));
+                rows.push_back(Acore::StringFormat("E,{},{},{},{},{},{},{}", e.id, e.kind, entryState, e.era, Shared::Fit(e.title, 80),
+                    entryState == STATE_UNKNOWN ? Shared::Fit(e.hint, 80) : std::string("-"), areas.empty() ? "-" : "a" + areas));
             }
             Send(look.player, Acore::StringFormat("UR:{}:{}:{}:{}", req, zoneId, known, total));
             SendRows(look.player, "UD:" + req, rows);
@@ -1000,7 +972,7 @@ namespace Journal::Lore
 
     void SendEntry(Player* player, std::string const& req, Entry const& e)
     {
-        Send(player, Acore::StringFormat("VR:{}:{}:{}:{}:{}", req, e.id, e.zone, e.kind, Fit(e.title, 120)));
+        Send(player, Acore::StringFormat("VR:{}:{}:{}:{}:{}", req, e.id, e.zone, e.kind, Shared::Fit(e.title, 120)));
         SendRows(player, "VD:" + req, Pieces(e.body));
         Send(player, "VE:" + req);
     }
@@ -1046,8 +1018,8 @@ namespace Journal::Lore
             auto book = sData.books.find(page);
             if (book == sData.books.end())
                 continue; // gone from the database since
-            rows.push_back(Acore::StringFormat("B,{},{},{},{}", page, read.time, Fit(book->second, 80),
-                read.zone ? Fit(Index::AreaName(read.zone), 60) : std::string("-")));
+            rows.push_back(Acore::StringFormat("B,{},{},{},{}", page, read.time, Shared::Fit(book->second, 80),
+                read.zone ? Shared::Fit(Index::AreaName(read.zone), 60) : std::string("-")));
         }
         Send(player, Acore::StringFormat("JR:{}:{}", req, rows.size()));
         SendRows(player, "JD:" + req, rows);
@@ -1068,7 +1040,7 @@ namespace Journal::Lore
                 rows.push_back(Acore::StringFormat("{}.{}", count + 1, piece));
             id = text->NextPage;
         }
-        Send(player, Acore::StringFormat("PR:{}:{}:{}:{}", req, page, count, Fit(title, 120)));
+        Send(player, Acore::StringFormat("PR:{}:{}:{}:{}", req, page, count, Shared::Fit(title, 120)));
         SendRows(player, "PD:" + req, rows);
         Send(player, "PE:" + req);
     }

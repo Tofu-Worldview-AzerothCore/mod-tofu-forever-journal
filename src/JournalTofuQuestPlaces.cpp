@@ -14,6 +14,7 @@
  */
 
 #include "Journal.h"
+#include "JournalShared.h"
 #include "JournalTofu.h"
 #include "JournalTofuWorld.h"
 #include "CreatureData.h"
@@ -88,17 +89,6 @@ namespace
     std::unordered_map<int32, std::vector<Spot>> sTargets;   // creature, or -object, of an objective without an area -> its spawns
     std::unordered_map<uint32, uint32> sMapAreas;            // WorldMapArea.dbc ID -> its zone
 
-    uint32 TopZone(uint32 areaId)
-    {
-        AreaTableEntry const* area = areaId ? sAreaTableStore.LookupEntry(areaId) : nullptr;
-        for (uint8 i = 0; area && area->zone && i < 4; ++i)
-            if (AreaTableEntry const* parent = sAreaTableStore.LookupEntry(area->zone))
-                area = parent;
-            else
-                break;
-        return area ? area->ID : 0;
-    }
-
     // Startup only: it reads the map files.
     void FindZone(Spot& spot, float z)
     {
@@ -108,7 +98,7 @@ namespace
             return;
         uint32 zone = 0;
         sMapMgr->GetZoneAndAreaId(PHASEMASK_NORMAL, zone, spot.area, spot.map, spot.x, spot.y, z);
-        spot.zone = TopZone(zone);
+        spot.zone = Shared::TopZone(zone);
         if (++read % 50 == 0)
             ++World::m_worldLoopCounter; // the freeze detector watches this
     }
@@ -137,7 +127,7 @@ namespace
             return;
         }
         for (uint32 i = 0; i < file.GetNumRows(); ++i)
-            sMapAreas[file.getRecord(i).getUInt(ID)] = TopZone(file.getRecord(i).getUInt(AREA));
+            sMapAreas[file.getRecord(i).getUInt(ID)] = Shared::TopZone(file.getRecord(i).getUInt(AREA));
     }
 
     void LoadEnders()

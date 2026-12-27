@@ -17,6 +17,7 @@
 
 #include "Journal.h"
 #include "JournalAccount.h"
+#include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
 #include "JournalTofuWorld.h"
@@ -76,14 +77,6 @@ namespace
     std::vector<Zone> sZones;
     std::unordered_map<uint32, std::size_t> sZoneOf;
 
-    uint32 TopZone(uint32 areaId)
-    {
-        AreaTableEntry const* area = sAreaTableStore.LookupEntry(areaId);
-        for (uint8 i = 0; area && area->zone && i < 4; ++i)
-            area = sAreaTableStore.LookupEntry(area->zone);
-        return area ? area->ID : 0;
-    }
-
     // The test of AchievementMgr and Player::CheckAreaExploreAndOutdoor.
     bool Explored(Bits const& bits, AreaTableEntry const* area)
     {
@@ -119,7 +112,7 @@ namespace
             std::map<uint32, uint32> count;
             for (auto const& areas : points)
                 for (AreaTableEntry const* area : areas)
-                    ++count[TopZone(area->ID)];
+                    ++count[Shared::TopZone(area->ID)];
             auto most = std::max_element(count.begin(), count.end(), [](auto const& a, auto const& b) { return a.second < b.second; });
             auto zone = sZoneOf.find(most->first);
             if (zone == sZoneOf.end())
@@ -151,7 +144,7 @@ namespace
                 continue;
             if (data.mapid != 0 && data.mapid != 1 && data.mapid != 530 && data.mapid != 571)
                 continue;
-            auto zone = sZoneOf.find(TopZone(sMapMgr->GetZoneId(PHASEMASK_NORMAL, data.mapid, data.posX, data.posY, data.posZ)));
+            auto zone = sZoneOf.find(Shared::TopZone(sMapMgr->GetZoneId(PHASEMASK_NORMAL, data.mapid, data.posX, data.posY, data.posZ)));
             if (zone == sZoneOf.end())
                 continue;
             Pin pin;
@@ -353,7 +346,7 @@ namespace
                 rows.push_back(Acore::StringFormat("{},{},{},{},{},{},{},{},{},{}", z.id, z.places.size(), s.best, s.together, z.points.size(), s.bestPoints,
                     z.achievement, uint32(s.state), uint32(z.era), s.who.empty() ? std::string("-") : Escape(s.who, 20)));
             }
-            Send(look.player, Acore::StringFormat("EXPR:{}:{}:{}:{}", req, sZones.size(), explored, TopZone(look.player->GetZoneId())));
+            Send(look.player, Acore::StringFormat("EXPR:{}:{}:{}:{}", req, sZones.size(), explored, Shared::TopZone(look.player->GetZoneId())));
             SendRows(look.player, "EXPD:" + req, rows);
             Send(look.player, "EXPE:" + req);
         });

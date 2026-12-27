@@ -20,6 +20,7 @@
 #include "GameTime.h"
 #include "Journal.h"
 #include "JournalAccount.h"
+#include "JournalShared.h"
 #include "JournalTofuGoals.h"
 #include "Log.h"
 #include "ObjectAccessor.h"
@@ -167,40 +168,22 @@ namespace
 
         void OnUpdate(uint32 diff) override
         {
-            _elapsed += diff;
-            if (_elapsed < CHECK_MS || !GetConfig().enabled)
-                return;
-            _elapsed = 0;
-            std::vector<uint32> ready;
-            {
-                std::lock_guard<std::mutex> guard(sLock);
-                for (auto const& [guid, session] : sSessions)
-                    if (session.ready)
-                        ready.push_back(guid);
-            }
-            for (uint32 guid : ready)
-                if (Player* player = ObjectAccessor::FindPlayerByLowGUID(guid); player && player->IsInWorld() && !player->IsBeingTeleported())
-                    Check(player);
+            if (_timer.Due(diff))
+                Shared::CheckReady(sLock, sSessions, Check);
         }
 
         void OnStartup() override
         {
             std::string wrong;
-            auto need = [&wrong](uint32 criterion, uint32 achievement)
-            {
-                AchievementCriteriaEntry const* c = sAchievementCriteriaStore.LookupEntry(criterion);
-                if (!sAchievementStore.LookupEntry(achievement) || !c || c->referredAchievement != achievement || c->requiredType != ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE || c->kill_creature.creatureID != Goals::MadeUpAsset(criterion) || !sAchievementMgr->GetCriteriaDataSet(c))
-                    wrong += (wrong.empty() ? "" : ", ") + std::to_string(achievement) + " (criterion " + std::to_string(criterion) + ")";
-            };
             for (uint32 id = FIRST; id <= LAST; ++id)
-                need(CriterionOf(id), id);
-            need(STAT_PINNED_CRITERION, CRUNCHING);
+                Shared::NeedMadeUpCriterion(wrong, CriterionOf(id), id);
+            Shared::NeedMadeUpCriterion(wrong, STAT_PINNED_CRITERION, CRUNCHING);
             if (!wrong.empty())
                 LOG_ERROR("module", "mod-forever-journal: achievements 60503 to 60513: missing or not the ones expected: {}. Those can't be earned until the achievement tables have them (the internal repo's SQL) and the server restarts.", wrong);
         }
 
     private:
-        uint32 _elapsed = 0;
+        Shared::Timer _timer{ CHECK_MS };
     };
 }
 

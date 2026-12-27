@@ -38,6 +38,7 @@
  */
 
 #include "Journal.h"
+#include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
 #include "CellImpl.h"
@@ -78,11 +79,6 @@
 #if __has_include("ChallengeModes.h")
 #include "ChallengeModes.h"
 #define TOFU_STABLE_HAS_CHALLENGES 1
-#endif
-
-#if __has_include("PlayerbotMgr.h")
-#include "PlayerbotMgr.h"
-#define TOFU_STABLE_HAS_PLAYERBOTS 1
 #endif
 
 namespace
@@ -143,11 +139,6 @@ namespace
     std::map<uint32, Look> sLooks;                                          // look -> look
     std::map<std::pair<uint32, uint32>, uint32> sLookOf;                    // family, display -> look
     std::unordered_set<uint32> sTalentSpells;                               // every rank of every pet talent
-
-    bool IsOpenMap(uint32 map)
-    {
-        return map == 0 || map == 1 || map == 530 || map == 571;
-    }
 
     Scarce ScarceOf(std::vector<Haunt> const& haunts)
     {
@@ -241,7 +232,7 @@ namespace
                 if (known == looksOf.end())
                     continue;
                 MapEntry const* map = sMapStore.LookupEntry(data.mapid);
-                bool const open = IsOpenMap(data.mapid);
+                bool const open = Shared::IsOpenMap(data.mapid);
                 if (!map || (!open && !map->IsDungeon()))
                     continue;
                 Spot spot;
@@ -322,15 +313,6 @@ namespace
 
     // ---- who may move pets, and where ----------------------------------------------------------------
 
-    bool IsBot(Player* player)
-    {
-#ifdef TOFU_STABLE_HAS_PLAYERBOTS
-        if (PlayerbotsMgr::instance().GetPlayerbotAI(player))
-            return true;
-#endif
-        return Journal::IsBot(player);
-    }
-
     class StableMasterCheck
     {
     public:
@@ -361,7 +343,7 @@ namespace
     {
         if (player->getClass() != CLASS_HUNTER)
             return "Only hunters have pets to stable.";
-        if (IsBot(player))
+        if (Shared::PlayedByBot(player))
             return "Bots can't use the Journal stable.";
         if (!sMovesOff.empty())
             return sMovesOff;

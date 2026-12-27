@@ -33,6 +33,7 @@
  */
 
 #include "Journal.h"
+#include "JournalShared.h"
 #include "JournalTofu.h"
 #include "JournalTofuSlots.h"
 #include "Bag.h"
@@ -53,11 +54,6 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-
-#if __has_include("PlayerbotMgr.h")
-#include "PlayerbotMgr.h"
-#define TOFU_TROPHY_HAS_PLAYERBOTS 1
-#endif
 
 namespace Journal::Collections
 {
@@ -90,16 +86,6 @@ namespace
                 list[f[0].Get<uint32>()] = std::move(k);
             } while (result->NextRow());
         return list;
-    }
-
-    bool IsBot(Player* player)
-    {
-#ifdef TOFU_TROPHY_HAS_PLAYERBOTS
-        return PlayerbotsMgr::instance().GetPlayerbotAI(player) != nullptr;
-#else
-        (void)player;
-        return false;
-#endif
     }
 
     // Not in a trade window, being looted, or a bag with something in it.
@@ -220,7 +206,7 @@ namespace
             SendError(player, req, "bad");
             return;
         }
-        if (IsBot(player))
+        if (Shared::PlayedByBot(player))
         {
             Reply(player, command, req, false, "Bots can't use trophy slots.");
             return;
@@ -357,7 +343,7 @@ namespace Journal::Slots
     std::vector<uint32> PutIn(Player* player, Store& store, std::vector<uint32> const& items)
     {
         std::vector<uint32> done;
-        if (IsBot(player))
+        if (Shared::PlayedByBot(player))
             return done;
         std::map<uint32, Place> const places = Missing(player, store);
         std::lock_guard<std::mutex> guard(store.lock);
@@ -375,7 +361,7 @@ namespace Journal::Slots
 
     void TakeOut(Player* player, Store& store, std::string_view command, std::string const& req, uint32 entry)
     {
-        if (IsBot(player))
+        if (Shared::PlayedByBot(player))
         {
             Reply(player, command, req, false, "Bots can't use these slots.");
             return;
