@@ -1,7 +1,7 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: counts and grants the zone quest achievements (IDs and rules: JournalTofuGoalsQuests.h).
  *
- * What is counted: the quests turned in by the account's characters of a faction, together. An account's are read once when one of its players logs in (Journal::Account::Load, KIND_QUEST) and kept up to date from OnPlayerCompleteQuest, which altbots fire too. The core calls that hook before it puts the quest into the character's own list, and another character's quests reach the database only at its next save, so what was turned in since the server started is kept by character (fresh) and added to every read.
+ * What is counted: the quests turned in by the account's characters of a faction, together. An account's are read once when one of its characters logs in (Journal::Account::Load, KIND_QUEST) and kept up to date from OnPlayerCompleteQuest, which altbots fire too. The core calls that hook before it puts the quest into the character's own list, and another character's quests reach the database only at its next save, so what was turned in since the server started is kept by character (fresh) and added to every read.
  *
  * Granting: a zone's achievement has one kill criterion on a creature that does not exist, completed for the character that turns in the last quest, or for the next one of the faction that logs in when a set is complete already (a fixed or removed quest, an altbot's). A meta is granted the same way once the account has all its parts; the core completes it by itself when one character has them all. When a character of the faction on the account has one already, nobody is granted a second: Sync copies it (JournalTofuSync.cpp).
  *
@@ -218,10 +218,9 @@ namespace
     public:
         JournalTofuGoalsQuestsPlayer() : PlayerScript("JournalTofuGoalsQuestsPlayer", { PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST, PLAYERHOOK_ON_ACHI_COMPLETE }) { }
 
-        // Account::Load answers no bot: an altbot adds to what its account's player read.
         void OnPlayerLogin(Player* player) override
         {
-            if (Counts(player) && !IsBot(player))
+            if (Counts(player))
                 player->m_Events.AddEventAtOffset([player] { Read(player); }, LOGIN_READ_DELAY);
         }
 

@@ -159,8 +159,9 @@ namespace Journal::Account
     // then nothing should be sent.
     using Callback = std::function<void(Player* viewer, Snapshot const& snapshot)>;
 
-    // Starts the two queries and calls back once with the result. Bots and a viewer without a
-    // session get no callback.
+    // Starts the two queries and calls back once with the result. Random and addclass bots and a
+    // viewer without a session get no callback; an altbot gets it on the world thread, where
+    // mod-playerbots runs its session's query callbacks.
     void Load(Player* viewer, Request request, Callback callback);
 
     // What proves that a character defeated a boss before KIND_BOSS was recorded: progress on a kill criterion, and an achievement it earned itself (one can prove several), each -> boss ids. Once, at startup.

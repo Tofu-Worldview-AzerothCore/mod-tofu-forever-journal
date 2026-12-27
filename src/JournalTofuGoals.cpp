@@ -20,7 +20,7 @@
  *
  * One-shot: the first damage to a player at full health by a character of level 19 or lower opens a record of that victim; damage by anyone else (falls and fire count as the victim's own) spoils it, and the kill counts within ONE_SHOT_MS of the opening. A pet's damage is its owner's.
  *
- * Every class: the all-classes achievements are counted over the account's characters of one faction when a character earns a class's and at login, and granted to that character unless someone on the account has it. Their criteria show the character's own class, and never complete them (IsCompletedCriteria). Journal::Account::Load answers no bot, so what an altbot adds is counted when a player next logs in or earns one.
+ * Every class: the all-classes achievements are counted over the account's characters of one faction when a character earns a class's and at login, and granted to that character unless someone on the account has it. Their criteria show the character's own class, and never complete them (IsCompletedCriteria).
  *
  * Reward letters: every character that gets one of these achievements gets its letter, altbots and copies from Sync included; the core sends it. The core puts one item in a letter, and the rest (LetterItems: Landro's boxes and the Level-Up Token) are added here as full stacks, saved in a transaction of their own just before the letter's, at the first question of the core's SendMailTo. The core mails at the end of CompletedAchievement, after the achievements that this one completes in turn have been through all of it, so the letters still to come are a stack (tLetters).
  *
@@ -569,7 +569,7 @@ namespace
                 {
                     return !Exists(Goal(g), cls) || snap.Has(Account::KIND_ACHIEVEMENT, Id(Goal(g), cls, team), view);
                 });
-                // The character that gets it has a part of the set itself (an altbot may have earned the last one, and no altbot is asked).
+                // The character that gets it has a part of the set itself (another may have earned the last one).
                 if (!every || !viewer->HasAchieved(Id(Goal(g), viewer->getClass(), team)))
                     continue;
                 viewer->CompletedAchievement(ach);

@@ -457,7 +457,7 @@ namespace Journal::Account
 
     void Load(Player* viewer, Request request, Callback callback)
     {
-        if (!viewer || !viewer->GetSession() || Journal::IsBot(viewer) || !callback)
+        if (!viewer || !viewer->GetSession() || !Tracked(viewer) || !callback)
             return;
 
         auto wanted = std::make_shared<Wanted>();

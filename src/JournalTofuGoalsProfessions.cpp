@@ -1,7 +1,7 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: counts and grants the profession achievements (the table and its rules: JournalTofuGoalsProfessions.h).
  *
- * Recipes: what the account's characters know is read (Journal::Account::Load, KIND_SPELL) after one of its players logs in and after one learns a recipe, never kept: a recipe counts while someone knows it. The character that completes a set gets it. What an altbot learns counts at the player's next read, because Account::Load answers no bot. An achievement some character of the account has is not granted to another one here, since Sync copies it; earned ones stay whatever is unlearned later (Chris, 2026-12-26).
+ * Recipes: what the account's characters know is read (Journal::Account::Load, KIND_SPELL) after one of its characters logs in and after one learns a recipe, never kept: a recipe counts while someone knows it. The character that completes a set gets it. Altbots are characters like any other here. An achievement some character of the account has is not granted to another one here, since Sync copies it; earned ones stay whatever is unlearned later (Chris, 2026-12-26).
  *
  * Work: the core's hooks for a craft (Player::UpdateCraftSkill, once per finished craft, gray and capped ones too), for a herb, vein, corpse, or lock (Player::UpdateGatherSkill, which mod-auto-gather calls as well), and for a milling's or prospecting's loot. Altbots count for their own character.
  *
@@ -120,7 +120,7 @@ namespace
     // Reads the account's recipes once the delay is over; asked again before that, it is the same read.
     void ReadSoon(Player* player, Milliseconds delay)
     {
-        if (!sBuilt || IsBot(player))
+        if (!sBuilt)
             return;
         uint32 const guid = player->GetGUID().GetCounter();
         {
