@@ -1,4 +1,4 @@
--- The Character Stats page (TofuStats.lua), GearScore (TofuGearScore.lua), and Inspect for enemies (TofuInspect.lua) on the smoke test's stand-in for the game: every stat of the page is one the server sends, the cards, the slots, the caps, the Filter, folding, more than 10 enemies, scores that match GearScoreLite's, the menu's line, and the character window's buttons. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/stats_test.lua addon/Journal (Lua 5.3 or later); expected: stats test OK.
+-- The Character Stats page (TofuStats.lua), GearScore (TofuGearScore.lua), and Inspect for enemies (TofuInspect.lua) on the smoke test's stand-in for the game: every stat of the page is one the server sends, the Damage table, the slots, the pinned stats, the caps, the Filter, folding, more than 10 enemies, scores that match GearScoreLite's, the menu's line, and the character window's buttons. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/stats_test.lua addon/Journal (Lua 5.3 or later); expected: stats test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -27,14 +27,14 @@ CST = {
 	end,
 	CSTD = function (args)
 		if args[3] == "T" and not HAS_TARGET then return "none" end
-		return "", { "target,83,10643,0,0", "mh,0,6.5,0,0,24,20,49.5,1250,2.5,500,300,43", "oh,0,6.5,0,0,24,20,49.5,600,2.5,240,140,43", "rw,8,0,0,0,0,20,72,400,2,200,110,43",
+		return "", { "target,83,10643,0,0", "mh,0,6.5,0,0,24,20,49.5,1250,2.5,500,300,43", "oh,0,6.5,0,0,24,20,49.5,600,2.5,240,140,43", "rw,8,0,0,0,0,20,72,400,2,200,110,43", "mhHit,600,900,420,720,1200,1800,1500,2", "ohHit,300,450,210,360,600,900,750,2", "rwHit,500,700,0,0,1000,1400,1200,2",
 			"capMelee,8,8,0", "capSpell,8,17,236.1", "capDodge,20,26,49.2", "capArp,0,100,1400", "spell,9,10,5,95,1.5", "avoid,5,10,5,0",
 			"ehp_phys,60000,50", "ehp_holy,30000,0", "ehp_fire,31000,3", "ehp_nature,30000,0", "ehp_frost,40000,25", "ehp_shadow,30000,0", "ehp_arcane,30000,0" }
 	end,
-	CSTL = function () return "", { "49909,S,D", "49930,W,D", "48785,S,H", "48505,S,U" } end,
+	CSTL = function () return "", { "49909,S,D", "49930,W,D", "49052,R,D", "48785,S,H", "48505,S,U" } end,
 	CSTB = function (args)
 		local area = args[3] == "49909" and 1 or 0
-		return "", { "direct,1000", "over,0", "paperDirect,1500", "paperOver,0", "miss,8", "crit,20", "stopped,0", "area," .. area, "sharesDirect," .. area, "sharesOver,0", "most," .. (area == 1 and 0 or 1), "chain,1", "duration,0", "cast,0", "cooldown,0", "every,2", "perSecond,500", "notes,2" }
+		return "", { "direct,1000", "over,0", "paperDirect,1500", "paperOver,0", "miss,8", "crit,20", "stopped,0", "area," .. area, "sharesDirect," .. area, "sharesOver,0", "most," .. (area == 1 and 0 or 1), "chain,1", "duration,0", "cast,0", "cooldown,0", "every,2", "perSecond,500", "notes,2", "hitLeast,900", "hitMost,1100", "critLeast,1350", "critMost,1650", "critAverage,1500", "critTimes,1.5" }
 	end,
 	CSTH = function (args) return "", args[3] == "run" and { "0,30,p", "48263,10,f" } or { "48263,10,p" } end,
 }
@@ -75,9 +75,16 @@ function CHECK(t)
 	t.step("the cards", function ()
 		assert(J.OpenTab("stats"))
 		t.tick(1)
-		shows("Melee Damage") shows("440") shows("740") -- both hands
-		shows("Main Hand") shows("300 DPS")
-		shows("Spell Output") shows("95%") shows("Effective Health") shows("60,000")
+		shows("Damage") shows("Melee") shows("440") shows("White DPS, Both Weapons") -- both hands, each in its column
+		shows("Main Hand") shows("300") shows("600 - 900") shows("420 - 720") shows("1,200 - 1,800") shows("1,500")
+		shows("Off Hand") shows("140") shows("300 - 450") shows("750") shows("Glancing Hit") shows("Dodge, Parry") shows("6.5%")
+		shows("Ranged") shows("White DPS") shows("110") shows("500 - 700") shows("2 sec") shows("55%")
+		shows("Spell") shows("95%") shows("Gets Through") shows("1.5x") shows("Effective Health") shows("60,000")
+		hides("On Paper") hides("Over Time") hides("Block")
+		local head = t.find(function (f) return f.__kind == "Frame" and f:IsVisible() and f.__scripts.OnEnter and f.__height == 34 end)
+		head.__scripts.OnEnter(head)
+		local tip = table.concat(t.tips(), "\n")
+		assert(tip:find("On Paper | 740", 1, true) and tip:find("if every swing landed", 1, true), tip)
 		local flame = t.find(function (f) return f.key == "spell" and f.__kind == "Button" and f:IsVisible() end)
 		flame.__scripts.OnClick(flame) t.tick(0.5)
 		shows("Holy, your lowest")
@@ -98,6 +105,28 @@ function CHECK(t)
 		click("   Expand all") shows("Melee Hit")
 		click("   Collapse all") hides("Strength") shows("Attributes")
 		click("   Expand all") shows("Strength")
+	end)
+	t.step("pinned stats", function ()
+		shows("Tick a stat in All Stats to pin it here.")
+		local function pin(key)
+			local row = t.find(function (f) return f.pin and f.r and f.r.key == key and f.pin:IsVisible() end)
+			row.pin:SetChecked(not JournalCharDB.stats.pins[key])
+			row.pin.__scripts.OnClick(row.pin) t.tick(0.5)
+		end
+		local function pinned(key) return t.find(function (f) return f.words and f.r and f.r.key == key and f:IsVisible() end) end
+		pin("shit") pin("str")
+		hides("Tick a stat in All Stats to pin it here.")
+		assert(pinned("str") and pinned("shit") and pinned("shit").bar:IsVisible() and not pinned("str").bar:IsVisible(), "not pinned, or without its cap")
+		J.SetFilterShown("stats", "stock", false) t.tick(0.5)
+		assert(pinned("str"), "the Filter hides a pinned stat")
+		J.ResetFilters("stats") t.tick(0.5)
+		pin("shit")
+		assert(not pinned("shit") and pinned("str"), "still pinned")
+		local row = pinned("str")
+		row.__scripts.OnEnter(row) t.tick(1)
+		assert(table.concat(t.tips(), "\n"):find("Right-click to unpin.", 1, true))
+		row.__scripts.OnClick(row, "RightButton") t.tick(0.5)
+		assert(not pinned("str") and next(JournalCharDB.stats.pins) == nil, "right-click doesn't unpin")
 	end)
 	t.step("a stat's hover", function ()
 		local row = t.find(function (f) return f.r and f.r.key == "mhit" and f:IsVisible() end)
@@ -157,20 +186,32 @@ function CHECK(t)
 	t.step("an area ability in the spell slot, and more than 10 enemies", function ()
 		s.spell = { id = 49909, mode = "D" }
 		J.OpenSection("dungeons", true) t.tick(1) J.OpenTab("stats") t.tick(1)
-		assert(written("Spell DPS") and written("500"), "no Spell DPS")
+		assert(written("DPS, Spell 49909") and written("500") and written("900 - 1,100") and written("1,350 - 1,650"), "no spell in the table")
 		local slider = assert(visible("Slider", function (f) return f.__name == "JournalStatsEnemiesspell" end), "no slider")
 		slider.__scripts.OnValueChanged(slider, 20) t.tick(1)
 		assert(written("5,000"), "20 enemies do not share the damage of 10") -- 500 a second on one: 10 full shares
+		assert(written("450 - 550") and written("Enemies Hit: 20"), "a hit isn't split among 20")
+	end)
+	t.step("a melee ability in place of both hands, a shot moved to its own slot, and back", function ()
+		s.weapon = { id = 49930, mode = "D" }
+		J.OpenSection("dungeons", true) t.tick(1) J.OpenTab("stats") t.tick(1)
+		assert(written("DPS, Spell 49930") and not written("Main Hand"), "the ability isn't in the table")
+		s.weapon = { id = 49052, mode = "D" }
+		t.fire("SPELLS_CHANGED") t.tick(2)
+		assert(s.ranged and s.ranged.id == 49052 and not s.weapon and written("DPS, Spell 49052") and written("Main Hand"), "the shot didn't move")
+		local bow = visible("Button", function (f) return f.hand and f.hand.key == "rw" end)
+		bow.__scripts.OnClick(bow, "LeftButton") t.tick(1)
+		assert(not s.ranged and written("500 - 700"), "the bow doesn't bring white damage back")
 	end)
 	t.step("the picker: an ability that can't be worked out is gray", function ()
-		local slot = visible("Button", function (f) return f.__scripts.OnReceiveDrag and f.__parent.name == "spell" end)
+		local slot = visible("Button", function (f) return f.card == "spell" end)
 		slot.__scripts.OnClick(slot, "LeftButton") t.tick(0.5)
 		local note = assert(written("Can't be worked out"), "not marked")
 		note.__parent.__scripts.OnClick(note.__parent)
 		assert(s.spell.id == 49909, "it went into the slot")
 		local heal = assert(written("Healing")).__parent
 		heal.__scripts.OnClick(heal) t.tick(1)
-		assert(s.spell.id == 48785 and s.spell.mode == "H" and written("Healing per Second"), "the healing spell didn't go in")
+		assert(s.spell.id == 48785 and s.spell.mode == "H" and written("HPS, Spell 48785"), "the healing spell didn't go in")
 	end)
 	t.step("the damage of many enemies", function ()
 		local work = { direct = 1000, over = 200, sharesDirect = 1, sharesOver = 0, area = 1, most = 0, chain = 1, perSecond = 600 }
@@ -188,7 +229,7 @@ function CHECK(t)
 		assert(written("Target a player or a creature you can see, or pick another target at the top right."), "no word on the missing target")
 		HAS_TARGET = true
 		t.fire("PLAYER_TARGET_CHANGED") t.tick(1.5)
-		assert(written("Melee Damage"), "the target didn't load")
+		assert(written("White DPS, Both Weapons"), "the target didn't load")
 	end)
 	t.step("GearScore: the addon's scores", function ()
 		local score, level, known = J.GearScore("player")

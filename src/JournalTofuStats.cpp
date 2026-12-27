@@ -7,7 +7,7 @@
  *       <key>,<total>[,<rating>,<percent from rating>,<percent from everything else>]    every stat of the character
  *   CSTH:<req>:<key>        -> CSTHD rows <spell>,<amount>,<p for a percent that multiplies, else f>    the talents and buffs behind a stat; spell 0 is what this server gives everyone
  *   CSTD:<req>:<target>:<behind 0 or 1>:<armor>:<resilience> -> CSTDD rows <key>,<value>[,<value>...]    caps, swings, and effective health against a target
- *   CSTL:<req>              -> CSTLD rows <spell>,<W or S>,<D, H, or U>    the abilities for the slots: W with a weapon, S a spell; D damage, H healing, U one that can't be worked out
+ *   CSTL:<req>              -> CSTLD rows <spell>,<W, R, or S>,<D, H, or U>    the abilities for the slots: W with a melee weapon, R with a ranged one, S a spell; D damage, H healing, U one that can't be worked out
  *   CSTB:<req>:<spell>:<D or H>:<target>:<behind>:<armor>:<resilience> -> CSTBD rows <key>,<value>    one ability against a target
  *
  * <target>: S a creature of the same level, D a dungeon boss (2 levels up), R a raid boss (3 levels up), P a player of the same level with the armor and resilience sent, T the character's target.
@@ -740,6 +740,13 @@ namespace
             }
             average = s.hit / 100.0 * lands + s.crit / 100.0 * lands * factor * (1.0f - t.critCut) + s.glance / 100.0 * lands * GlancingKept(t.level - int32(player->GetLevel())) + s.block / 100.0 * std::max(0.0f, lands - t.blockValue);
             average *= 1.0f - t.cut;
+            // What a swing that lands does: least and most of a normal hit, of a glancing blow, and of a crit, a crit's average, and how many times a normal hit a crit does.
+            float const kept = passes * (1.0f - t.cut);
+            float const low = AgainstTarget(player, t, least, hand.type, nullptr, SPELL_SCHOOL_MASK_NORMAL) * kept;
+            float const high = AgainstTarget(player, t, most, hand.type, nullptr, SPELL_SCHOOL_MASK_NORMAL) * kept;
+            float const times = factor * (1.0f - t.critCut);
+            int32 const above = t.level - int32(player->GetLevel());
+            add(std::string(hand.key) + "Hit", { low, high, s.glance > 0.0f ? low * GlancingLeast(above) : 0.0f, s.glance > 0.0f ? high * GlancingMost(above) : 0.0f, low * times, high * times, lands * (1.0f - t.cut) * times, times });
             add(hand.key, { s.miss, s.dodge, s.parry, s.block, s.glance, s.crit, s.hit, paper, seconds, paper / seconds, average / seconds, (1.0f - passes) * 100.0f });
         }
 
@@ -781,7 +788,7 @@ namespace
         for (uint8 i = SPELL_SCHOOL_FIRE; i < MAX_SPELL_SCHOOL; ++i)
             worst = std::min(worst, ThroughResist(player, t, SpellSchoolMask(1 << i)));
         float const spellFactor = 1.5f * player->GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_CRIT_DAMAGE_BONUS, 1 << best);
-        add("spell", { spellMiss, spellCrit, (1.0f - worst) * 100.0f, (1.0f - spellMiss / 100.0f) * worst * WithCrit(100.0f, spellCrit, spellFactor, t.critCut, t.cut), spellFactor });
+        add("spell", { spellMiss, spellCrit, (1.0f - worst) * 100.0f, (1.0f - spellMiss / 100.0f) * worst * WithCrit(100.0f, spellCrit, spellFactor, t.critCut, t.cut), spellFactor * (1.0f - t.critCut) });
 
         // Effective health: how much damage of a school it takes to kill the character. Resilience counts against players.
         double const health = player->GetMaxHealth();
@@ -815,10 +822,19 @@ namespace
         NOTE_POISON   = 0x40, // worked out with 5 doses of Deadly Poison
     };
 
+    // A point between two numbers. roll: -1 the first, 0 the middle, 1 the second.
+    double Between(double least, double most, double roll)
+    {
+        return (least + most) / 2.0 + (most - least) / 2.0 * roll;
+    }
+
     struct Work
     {
+        double roll = 0.0;         // set before the work: how the dice of weapons and effects fall (Between)
         double direct = 0.0;       // on the target, averaged over misses and crits
         double overTime = 0.0;
+        double hit = 0.0;          // the direct part when it lands and does not crit, past armor or resistance
+        double critHit = 0.0;      // the same when it crits
         double paperDirect = 0.0;  // before anything of the target
         double paperOverTime = 0.0;
         double miss = 0.0;         // of the ability itself: missed, dodged, or parried
@@ -834,8 +850,8 @@ namespace
         uint32 notes = 0;
     };
 
-    // A spell's effect value without its dice, with 5 combo points for a finisher.
-    double AverageValue(Player* player, SpellInfo const* spell, uint8 index, int32 const* base = nullptr)
+    // A spell's effect value with 5 combo points for a finisher. roll: how its dice fall, from -1 (lowest) over 0 (average) to 1 (highest).
+    double AverageValue(Player* player, SpellInfo const* spell, uint8 index, int32 const* base = nullptr, double roll = 0.0)
     {
         SpellEffectInfo const& effect = spell->Effects[index];
         double value = base ? *base : effect.BasePoints;
@@ -850,7 +866,7 @@ namespace
                     level = spell->BaseLevel;
                 value += int32((level - int32(std::max(spell->BaseLevel, spell->SpellLevel))) * effect.RealPointsPerLevel);
             }
-            value += effect.DieSides > 1 ? (1 + effect.DieSides) / 2.0 : effect.DieSides;
+            value += effect.DieSides > 1 ? Between(1.0, effect.DieSides, roll) : effect.DieSides;
         }
         if (spell->NeedsComboPoints())
             value += effect.PointsPerComboPoint * WEAPON_COMBO;
@@ -858,7 +874,7 @@ namespace
     }
 
     // Damage the core adds to a school damage effect by class (Spell::EffectSchoolDMG and the class scripts).
-    double ExtraDamage(Player* player, SpellInfo const* spell, uint8 index, double damage, uint32& notes)
+    double ExtraDamage(Player* player, SpellInfo const* spell, uint8 index, double damage, double roll, uint32& notes)
     {
         flag96 const& flags = spell->SpellFamilyFlags;
         double const ap = player->GetTotalAttackPowerValue(BASE_ATTACK);
@@ -900,7 +916,7 @@ namespace
                         least += player->GetWeaponDamageRange(RANGED_ATTACK, MINDAMAGE, i);
                         most += player->GetWeaponDamageRange(RANGED_ATTACK, MAXDAMAGE, i);
                     }
-                    return damage + (least + most) / 2.0 + player->GetAmmoDPS() * player->GetAttackTime(RANGED_ATTACK) * 0.001;
+                    return damage + Between(least, most, roll) + player->GetAmmoDPS() * player->GetAttackTime(RANGED_ATTACK) * 0.001;
                 }
                 break;
             case SPELLFAMILY_PALADIN:
@@ -908,7 +924,7 @@ namespace
                 {
                     float least = 0.0f, most = 0.0f;
                     WeaponRange(player, BASE_ATTACK, false, false, least, most);
-                    return damage + AverageValue(player, spell, EFFECT_2) * (least + most) / 2.0 * 1000.0 / std::max(1u, player->GetAttackTime(BASE_ATTACK));
+                    return damage + AverageValue(player, spell, EFFECT_2) * Between(least, most, roll) * 1000.0 / std::max(1u, player->GetAttackTime(BASE_ATTACK));
                 }
                 if (flags[1] & 0x100000) // Shield of Righteousness
                     return damage + (static_cast<Unit*>(player)->GetShieldBlockValue(uint32(level * 29.5f), uint32(level * 34.5f)) + (player->GetAuraEffect(64882, EFFECT_0) ? 225 : 0)) * AverageValue(player, spell, EFFECT_1) / 100.0;
@@ -1116,7 +1132,7 @@ namespace
         {
             case 47541: // Death Coil
             {
-                double value = AverageValue(player, spell, EFFECT_0);
+                double value = AverageValue(player, spell, EFFECT_0, nullptr, work.roll);
                 if (!healing)
                     if (AuraEffect const* sigil = player->GetAuraEffect(64962, EFFECT_1))
                         value += sigil->GetBaseAmount();
@@ -1137,7 +1153,7 @@ namespace
             case 1464: // Slam
                 if (!healing)
                 {
-                    int32 const amount = int32(AverageValue(player, spell, EFFECT_0));
+                    int32 const amount = int32(AverageValue(player, spell, EFFECT_0, nullptr, work.roll));
                     cast(50783, &amount);
                 }
                 return false;
@@ -1148,7 +1164,7 @@ namespace
                     int32 rage = std::max(0, 300 - spell->CalcPowerCost(player, SpellSchoolMask(spell->SchoolMask)));
                     if (AuraEffect const* glyph = player->GetAuraEffect(58367, EFFECT_0))
                         rage += glyph->GetAmount() * 10;
-                    int32 const amount = int32(AverageValue(player, spell, EFFECT_0) + rage * spell->Effects[EFFECT_0].DamageMultiplier + player->GetTotalAttackPowerValue(BASE_ATTACK) * 0.2f);
+                    int32 const amount = int32(AverageValue(player, spell, EFFECT_0, nullptr, work.roll) + rage * spell->Effects[EFFECT_0].DamageMultiplier + player->GetTotalAttackPowerValue(BASE_ATTACK) * 0.2f);
                     cast(20647, &amount);
                 }
                 return false;
@@ -1178,7 +1194,7 @@ namespace
             case 33763: // Lifebloom: the bloom at its end
                 if (healing)
                 {
-                    int32 const amount = int32(AverageValue(player, spell, EFFECT_1));
+                    int32 const amount = int32(AverageValue(player, spell, EFFECT_1, nullptr, work.roll));
                     cast(33778, &amount);
                 }
                 break;
@@ -1210,7 +1226,7 @@ namespace
             }
             else if (!healing && (effect.Effect == SPELL_EFFECT_SCHOOL_DAMAGE || effect.Effect == SPELL_EFFECT_HEALTH_LEECH))
             {
-                double damage = ExtraDamage(player, spell, i, AverageValue(player, spell, i, value), work.notes);
+                double damage = ExtraDamage(player, spell, i, AverageValue(player, spell, i, value, work.roll), work.roll, work.notes);
                 damage = player->SpellDamageBonusDone(victim, spell, uint32(std::max(0.0, damage)), SPELL_DIRECT_DAMAGE, i);
                 double const paper = damage;
                 if (t.unit)
@@ -1218,14 +1234,18 @@ namespace
                 Hit const h = HitOf(player, spell, t, false, work);
                 work.paperDirect += paper;
                 work.direct += h.lands / 100.0 * h.passes * WithCrit(float(damage), h.crit, h.factor, t.critCut, t.cut);
+                work.hit += h.passes * WithCrit(float(damage), 0.0f, h.factor, t.critCut, t.cut);
+                work.critHit += h.passes * WithCrit(float(damage), 100.0f, h.factor, t.critCut, t.cut);
                 Reach(spell, effect, true, work);
             }
             else if (healing && effect.Effect == SPELL_EFFECT_HEAL)
             {
-                double const heal = player->SpellHealingBonusDone(player, spell, uint32(std::max(0.0, AverageValue(player, spell, i, value))), HEAL, i);
+                double const heal = player->SpellHealingBonusDone(player, spell, uint32(std::max(0.0, AverageValue(player, spell, i, value, work.roll))), HEAL, i);
                 Hit const h = HitOf(player, spell, t, true, work);
                 work.paperDirect += heal;
                 work.direct += WithCrit(float(heal), h.crit, h.factor, 0.0f, 0.0f);
+                work.hit += heal;
+                work.critHit += heal * h.factor;
                 Reach(spell, effect, false, work);
             }
             else if (effect.Effect == SPELL_EFFECT_TRIGGER_SPELL || effect.Effect == SPELL_EFFECT_TRIGGER_MISSILE)
@@ -1337,7 +1357,7 @@ namespace
                     uint32 const effect = spell->Effects[i].Effect;
                     if (!IsWeaponEffect(effect))
                         continue;
-                    double const value = AverageValue(player, spell, i, i == EFFECT_0 ? base : nullptr);
+                    double const value = AverageValue(player, spell, i, i == EFFECT_0 ? base : nullptr, work.roll);
                     if (effect == SPELL_EFFECT_WEAPON_PERCENT_DAMAGE)
                         weaponPercent *= float(value / 100.0);
                     else
@@ -1355,18 +1375,20 @@ namespace
                     fixed *= 2.0;
                 float least = 0.0f, most = 0.0f;
                 WeaponRange(player, type, normalized, physical, least, most);
-                double damage = ((least + most) / 2.0 + (fixed + flat) * total) * weaponPercent / 100.0 * percent / 100.0;
+                double damage = (Between(least, most, work.roll) + (fixed + flat) * total) * weaponPercent / 100.0 * percent / 100.0;
                 double const paper = player->MeleeDamageBonusDone(player, uint32(std::max(0.0, damage)), type, spell, mask);
                 damage = AgainstTarget(player, t, float(damage), type, spell, mask);
                 Hit const h = HitOf(player, spell, t, false, work);
                 work.paperDirect += paper;
                 work.direct += h.lands / 100.0 * h.passes * WithCrit(float(damage), h.crit, h.factor, t.critCut, t.cut);
+                work.hit += h.passes * WithCrit(float(damage), 0.0f, h.factor, t.critCut, t.cut);
+                work.critHit += h.passes * WithCrit(float(damage), 100.0f, h.factor, t.critCut, t.cut);
             }
         }
     }
 
-    // Everything one cast does.
-    Work WorkOut(Player* player, SpellInfo const* spell, Target const& t, bool healing)
+    // Everything one cast does. roll: how the dice fall (Between); the averages need 0.
+    Work WorkOut(Player* player, SpellInfo const* spell, Target const& t, bool healing, double roll = 0.0)
     {
         // Asking the core for modifiers while a spell is being cast would count as that spell using them up.
         struct Hold
@@ -1377,6 +1399,7 @@ namespace
             ~Hold() { player->m_spellModTakingSpell = spell; }
         } const hold(player);
         Work work;
+        work.roll = roll;
         if (Follow(player, spell, t, healing, work, 0))
             Evaluate(player, spell, t, healing, work, 0);
         if (spell->IsChanneled())
@@ -1443,7 +1466,7 @@ namespace
             {
                 Work const work = WorkOut(player, spell, t, healing);
                 if (work.paperDirect + work.paperOverTime >= 1.0)
-                    rows.push_back(std::to_string(spell->Id) + (UsesWeapon(spell) && !healing ? ",W," : ",S,") + (healing ? "H" : "D"));
+                    rows.push_back(std::to_string(spell->Id) + (healing || !UsesWeapon(spell) ? ",S," : spell->DmgClass == SPELL_DAMAGE_CLASS_RANGED ? ",R," : ",W,") + (healing ? "H" : "D"));
             }
         }
         Answer(player, "CSTL", req, "", rows);
@@ -1514,6 +1537,18 @@ namespace
         add("every", every / 1000.0);
         add("perSecond", PerSecond(float(work.direct), float(work.overTime), float(every / 1000.0), float(holds / 1000.0)));
         add("notes", work.notes);
+        // One use that lands: the least and most it does, the same for a crit, a crit's average, and how many times a normal hit a crit does.
+        if (work.hit > 0.0)
+        {
+            Work const least = WorkOut(player, spell, t, healing, -1.0);
+            Work const most = WorkOut(player, spell, t, healing, 1.0);
+            add("hitLeast", least.hit);
+            add("hitMost", most.hit);
+            add("critLeast", least.critHit);
+            add("critMost", most.critHit);
+            add("critAverage", work.critHit);
+            add("critTimes", work.critHit / work.hit);
+        }
         Answer(player, "CSTB", req, "", rows);
     }
 

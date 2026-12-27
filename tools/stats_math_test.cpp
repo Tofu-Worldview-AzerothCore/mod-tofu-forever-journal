@@ -31,6 +31,9 @@ int main()
     Near("same level glancing", Glancing(0), 6.0f);
     Near("boss glancing kept", GlancingKept(3), 0.75f);
     Near("same level glancing kept", GlancingKept(0), 0.945f);
+    Near("boss glancing at worst and at best", GlancingLeast(3) + GlancingMost(3), 1.5f);
+    Near("same level glancing at worst", GlancingLeast(0), 0.9f);
+    Near("same level glancing at best", GlancingMost(0), 0.99f);
     Swing const s = RollSwing(8.0f, 6.5f, 14.0f, 5.0f, 24.0f, 50.0f);
     Near("crit pushed off the table", s.crit, 42.5f);
     Near("no normal hits left", s.hit, 0.0f);

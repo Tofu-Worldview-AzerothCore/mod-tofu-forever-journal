@@ -57,12 +57,20 @@ namespace Journal::StatsMath
         return std::clamp(6.0f + skillDiff * 1.2f, 0.0f, 40.0f);
     }
 
-    // The share of damage a glancing blow keeps on average.
+    // The share of damage a glancing blow keeps: at worst, at best, and on average.
+    inline float GlancingLeast(int levelDiff)
+    {
+        return 1.0f - std::clamp(levelDiff, 1, 3) / 10.0f;
+    }
+
+    inline float GlancingMost(int levelDiff)
+    {
+        return 1.0f - std::max(1, std::clamp(levelDiff, 1, 3) * 10 - 10) / 100.0f;
+    }
+
     inline float GlancingKept(int levelDiff)
     {
-        int const most = std::clamp(levelDiff, 1, 3) * 10;
-        int const least = std::max(1, most - 10);
-        return 1.0f - (most + least) / 200.0f;
+        return (GlancingLeast(levelDiff) + GlancingMost(levelDiff)) / 2.0f;
     }
 
     // One white swing: a single roll in this order, each outcome taking what is left of the 100.
