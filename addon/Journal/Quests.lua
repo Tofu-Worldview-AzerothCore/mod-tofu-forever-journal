@@ -72,9 +72,9 @@ function J.SetAllQuestGroups(open)
 	J.SetAllQuestSections(open)
 end
 
--- Tofu: a quest or breadcrumb that counts as done in its group. Since the last reset: once any character of the view did it.
+-- Tofu: a quest or breadcrumb that counts as done in its group. Since the last reset: once any character of the view did it, or another quest of its rotation.
 local function memberDone(m)
-	if m.reset then return #m.reset.did > 0 end
+	if m.reset then return #m.reset.did > 0 or m.reset.cover ~= nil end
 	return m.state == Q.DONE and not m.half or doneBefore(m)
 end
 J.QUEST_STATES = STATE
@@ -181,8 +181,11 @@ end
 
 -- A quest's icon, and whether it is drawn gray.
 local function iconOf(q)
-	-- Today and this week: the ! when this character can take it now, its check only in its own view (elsewhere each character's is beside its name), and nothing otherwise; the hover and the pane say why.
+	-- Weekly Progress: the ! when this character can take it now, its check only in its own view (elsewhere each character's is beside its name), and nothing otherwise; the hover and the pane say why.
 	if q.reset then
+		-- A rotation is done as a whole: a bright check on the quest that was done, a dim one on the rest (their third value).
+		if q.reset.cover and q.state ~= Q.ACTIVE and q.state ~= Q.COMPLETE then return STATE[Q.DONE].icon, false, true end
+		if q.reset.set and #q.reset.did > 0 then return STATE[Q.DONE].icon, false end
 		if q.state == Q.AVAILABLE then return DAILY.available, false end
 		if q.state == Q.DONE and q.reset.own then return STATE[Q.DONE].icon, false end
 		return nil, false
@@ -207,6 +210,7 @@ local function statusOf(q, view)
 	local st = STATE[q.state] or STATE[Q.LOCKED]
 	local text, color = st.text, st.color
 	if q.reset and q.state == Q.DONE then return (q.reset.weekly and "Done this week" or "Done today") .. (q.reset.own and "" or " by this character"), { 0.3, 1, 0.3 } end
+	if q.reset and q.reset.cover then return (q.reset.weekly and "Done this week" or "Done today") .. " with " .. q.reset.cover, { 0.5, 0.8, 0.5 } end
 	if q.half and q.state == Q.DONE then return "To do on " .. TEAM[q.half == "A" and "H" or "A"].name, { 1, 0.82, 0 } end
 	if q.state == Q.DONE then return text, color end
 	if (q.unobtainable or 0) > 0 and q.state == Q.LOCKED then return "Unobtainable", { 0.65, 0.6, 0.6 } end
@@ -764,7 +768,7 @@ local function sideText(q)
 end
 
 -----------------------------------------
--- Tofu: Today and this week (the Quests page's other record, QuestTab.lua)
+-- Tofu: Weekly Progress (the Quests page's other record, QuestTab.lua)
 
 local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12:0:0|t"
 local CROSS = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:12:12:0:0|t"
@@ -782,7 +786,18 @@ local function canEver(q, c)
 	return (q.classes or 0) == 0 or bit.band(q.classes, 2 ^ (c.class - 1)) ~= 0
 end
 
--- The quests of a list that the record (J.LoadQuestResets) has, as copies: their state is this character's own since the last reset, and q.reset = { own = the character's own view, weekly, did = the characters that did it, notDone = those that can and didn't, never = those that can't }.
+-- The quest done in place of another since the last reset, or nil: one of a set the two share (record.sets), done by one of the view's characters, or by guid's. Being in a set with a quest isn't passed on: A with B, and B with C, says nothing of A and C.
+function J.QuestDoneInstead(record, id, guid)
+	for _, set in ipairs(record.setsOf[id] or {}) do
+		for _, other in ipairs(record.sets[set]) do
+			local by = other ~= id and record.done[other]
+			if by and (not guid or by[guid]) then return other end
+		end
+	end
+	return nil
+end
+
+-- The quests of a list that the record (J.LoadQuestResets) has, as copies: their state is this character's own since the last reset, and q.reset = { own = the character's own view, weekly, did = the characters that did it, instead = { character, quest name } for those that did another of its rotation, notDone = those that can and didn't, never = those that can't, set = the first set it is in, size = that set's quests, cover = the name of the quest that was done in its place, when nobody did this one }.
 function J.QuestsSinceReset(quests, record, view)
 	local out = {}
 	for _, q in ipairs(quests or {}) do
@@ -795,10 +810,17 @@ function J.QuestsSinceReset(quests, record, view)
 			copy.state = by[record.me] and Q.DONE or state == Q.DONE and Q.LOCKED or state
 			copy.half = nil
 			if doneBefore(q) then copy.flags = q.flags - 128 end
-			local reset = { own = view == "C", weekly = bit.band(q.flags or 0, 3) == 2, did = {}, notDone = {}, never = {} }
+			local reset = { own = view == "C", weekly = bit.band(q.flags or 0, 3) == 2, did = {}, instead = {}, notDone = {}, never = {} }
+			local function nameOf(other) return record.names[other] or "another quest of its rotation" end
 			for _, c in ipairs(record.characters) do
-				table.insert(by[c.guid] and reset.did or canEver(q, c) and reset.notDone or reset.never, c)
+				local other = not by[c.guid] and J.QuestDoneInstead(record, q.id, c.guid)
+				if other then table.insert(reset.instead, { c, nameOf(other) })
+				else table.insert(by[c.guid] and reset.did or canEver(q, c) and reset.notDone or reset.never, c) end
 			end
+			reset.set = (record.setsOf[q.id] or {})[1]
+			reset.size = reset.set and #record.sets[reset.set]
+			local other = #reset.did == 0 and J.QuestDoneInstead(record, q.id)
+			reset.cover = other and nameOf(other) or nil
 			copy.reset = reset
 			table.insert(out, copy)
 		end
@@ -824,9 +846,15 @@ end
 local function resetLines(q)
 	local lines = {}
 	for _, c in ipairs(q.reset.did) do table.insert(lines, CHECK .. " " .. coloredName(c)) end
+	for _, d in ipairs(q.reset.instead) do table.insert(lines, CHECK .. " " .. coloredName(d[1]) .. " |cff7fae7fdid " .. d[2] .. "|r") end
 	for _, c in ipairs(q.reset.notDone) do table.insert(lines, CROSS .. " " .. coloredName(c) .. " |cff9d9d9dnot done|r") end
 	for _, c in ipairs(q.reset.never) do table.insert(lines, CROSS .. " " .. coloredName(c) .. " |cff9d9d9dnot done, can't do it|r") end
 	return lines
+end
+
+-- "One of 5 each day"
+local function oneOf(q)
+	return "One of " .. q.reset.size .. " each " .. (q.reset.weekly and "week" or "day")
 end
 
 -- What the Quests page's own list and pane share with this one.

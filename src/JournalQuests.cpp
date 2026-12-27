@@ -51,6 +51,8 @@
  *       C,<guid>,<name>,<class>,<race>,<team A/H>   a character of the view, the player first
  *       L,<heading>,<quest>/<state>,...   the daily and weekly quests under a heading; state: the player's own QuestState, whatever the view
  *       D,<guid>,<quest>,...              what a character did since the reset; both lists go on in more rows of the same start
+ *       S,<set>,<quest>,...               quests of which a character can do one a day or a week: a rotation's (set: its pool), or an exclusive group's (EXCLUSIVE_BASE + group); goes on in more rows
+ *       N,<quest>,<name>                  the name of a quest of a set that a character of the view did
  *   QSTM:<req>:<quest>:<index> -> QSTMR:<req>:<ok, far, or none>:<where>, QSTME   a map flag on giver <index>; far: it stands on another map, which a flag can't show
  *
  * A quest that's part of a chain has an S row after its Q/R rows: where the chain starts (see
@@ -114,6 +116,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <set>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -431,6 +434,7 @@ namespace Journal::Quests
             std::unordered_map<uint32, std::size_t> zoneById;
             std::unordered_map<uint32, uint32> entrances;  // instance map -> the zone its entrance is in, filled by Build
             std::unordered_map<uint32, std::string> chainNames; // Tofu: first quest -> its chain's name
+            std::unordered_map<uint32, uint32> rotations;  // Tofu: quest -> its pool, for the pools that offer one quest at a time
         };
 
         Data sData;
@@ -1508,6 +1512,13 @@ namespace Journal::Quests
             giver.emplace(quest, std::make_pair('C', creature));
             creatureGivers[quest].push_back(creature);
         }
+        // The pool manager doesn't tell how many quests a pool offers at once.
+        if (QueryResult result = WorldDatabase.Query("SELECT CAST(pool_quest.entry AS UNSIGNED), CAST(pool_quest.pool_entry AS UNSIGNED) FROM pool_quest JOIN pool_template ON pool_template.entry = pool_quest.pool_entry WHERE pool_template.max_limit = 1"))
+            do
+            {
+                Field* f = result->Fetch();
+                sData.rotations[uint32(f[0].Get<uint64>())] = uint32(f[1].Get<uint64>());
+            } while (result->NextRow());
         std::unordered_map<uint32, std::vector<uint32>> objectGivers;
         // Tofu: a rotation's quests that aren't on offer today are only in the pool manager's lists.
         for (auto const& [quest, creature] : sPoolMgr->mQuestCreatureRelation)
@@ -2736,6 +2747,9 @@ namespace Journal::Quests
         return state;
     }
 
+    // The ID of an exclusive group as a set of the QSTR answer, past every pool's.
+    constexpr uint32 EXCLUSIVE_BASE = 100000000;
+
     // The QSTR answer. done holds what the view's other characters did; the player's own is added here.
     void SendResets(Look const& look, std::string const& req, std::vector<Account::Character> const& characters, DoneByGuid done)
     {
@@ -2768,6 +2782,32 @@ namespace Journal::Quests
             }
             AppendList(rows, Acore::StringFormat("L,{}", h.id), items);
         }
+        // The sets: Player::SatisfyQuestExclusiveGroup refuses the rest of a group once one of its quests is done, and a pool offers one quest until its reset.
+        std::map<uint32, std::set<uint32>> sets;
+        for (uint32 questId : listed)
+        {
+            if (auto pool = sData.rotations.find(questId); pool != sData.rotations.end())
+                sets[pool->second].insert(questId);
+            if (int32 group = sObjectMgr->GetQuestTemplate(questId)->GetExclusiveGroup(); group > 0)
+                sets[EXCLUSIVE_BASE + uint32(group)].insert(questId);
+        }
+        std::set<uint32> named;
+        for (auto const& [set, quests] : sets)
+        {
+            if (quests.size() < 2)
+                continue;
+            std::vector<std::string> items;
+            for (uint32 questId : quests)
+            {
+                items.push_back(std::to_string(questId));
+                for (Account::Character const& c : characters)
+                    if (done[c.guid].count(questId))
+                        named.insert(questId);
+            }
+            AppendList(rows, Acore::StringFormat("S,{}", set), items);
+        }
+        for (uint32 questId : named)
+            rows.push_back(Acore::StringFormat("N,{},{}", questId, Escape(NameOf(questId))));
         for (Account::Character const& c : characters)
         {
             std::vector<std::string> items;

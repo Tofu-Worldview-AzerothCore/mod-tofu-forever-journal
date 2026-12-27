@@ -1,4 +1,4 @@
--- "Today and this week" on the Quests page (QuestTab.lua, TofuQuestLog.lua, Quests.lua, Data.lua) on the smoke test's stand-in for the game: the switch and its saved choice, the marks and counts of all four views, the search, the band's times and today's count, asking again at a reset and after a turn-in, Journal.OpenDailyQuests, Back, and a server without the command. Runs addon_smoke_test.lua with its own server answers (field order as src/JournalQuests.cpp sends it) and its own steps in place of the others. Run: lua tools/quest_daily_test.lua addon/Journal (Lua 5.3 or later); expected: quest daily test OK.
+-- "Weekly Progress" on the Quests page (QuestTab.lua, TofuQuestLog.lua, Quests.lua, Data.lua) on the smoke test's stand-in for the game: the switch and its saved choice, the marks and counts of all four views, the search, the band's times and today's count, a rotation done as a whole, sections and chains that fold, who a quest is limited to, the pane's dividers, asking again at a reset and after a turn-in, Journal.OpenDailyQuests, Back, and a server without the command. Runs addon_smoke_test.lua with its own server answers (field order as src/JournalQuests.cpp sends it) and its own steps in place of the others. Run: lua tools/quest_daily_test.lua addon/Journal (Lua 5.3 or later); expected: quest daily test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -36,11 +36,13 @@ function SERVER.resets(args)
 	table.insert(rows, "L,40,7778/" .. (mine and 3 or SERVER.own) .. ",7780/4")
 	if horde ~= "" then table.insert(rows, "L,40" .. horde) end -- a heading's list goes on in another row
 	table.insert(rows, "L,12,7782/3")
+	if SERVER.sets then table.insert(rows, "L,40,7791/" .. (SERVER.stew or 0) .. ",7792/6,7793/6") end
 	for _, c in ipairs(CHARACTERS) do
 		local did = {}
 		for _, q in ipairs(SERVER.did[c[1]] or {}) do if q ~= 7781 or horde ~= "" then table.insert(did, q) end end
 		if inView(c) and #did > 0 then table.insert(rows, "D," .. c[1] .. "," .. table.concat(did, ",")) end
 	end
+	for _, row in ipairs(SERVER.sets or {}) do table.insert(rows, row) end
 	return #rows .. ":" .. SERVER.weekly .. ":" .. SERVER.daily .. ":1", rows
 end
 function SERVER.quests(cmd, args)
@@ -58,6 +60,7 @@ function SERVER.quests(cmd, args)
 	end
 	add(7778, 40, 3, 133, "Daily Thing", "-", 0) -- Done: the view's own state, which must not become a check
 	add(7780, 40, 4, 2, "Weekly Thing", "-", 0)
+	for i = 1, SERVER.sets and 3 or 0 do add(7790 + i, 40, i == 1 and 0 or 6, 1, "Stew " .. i, "-", i == 1 and 0 or 8) end
 	if view == "E" or view == "H" then add(7781, 40, 6, 1, "Horde Thing", "H", 1) end
 	return out
 end
@@ -77,23 +80,24 @@ function CHECK(t)
 	local function count(id) local c = railRow(id).category return c.done .. "/" .. c.total end
 	local function hover(id) local r = rowOf(id) r.__scripts.OnEnter(r) return table.concat(t.tip(), "\n") end
 	local function pick(id) local r = rowOf(id) r.__scripts.OnClick(r) tick(0.5) end
+	local function dim(id) return select(3, J.QuestLook.iconOf(rowOf(id).quest)) end
 	local function status(id) return (J.QuestLook.statusOf(rowOf(id).quest, J.ViewFor("quests"))) end
 
-	t.step("Ever done is the default and asks nothing new", function ()
+	t.step("Quest Record is the default and asks nothing new", function ()
 		J.OpenSection("quests", true)
 		tick(1)
 		assert(rowOf(166) or textShown("^The Defias Brotherhood"), "the page as it was")
 		assert(asked("^QSTR") == 0 and asked(":R$") == 0, "the record asked without need")
 		assert(count(40) == "3/44" and rowOf(7778).check:IsShown() and rowOf(7778).who:GetText() == "", "Ever done changed")
-		for _, name in ipairs({ "Ever done", "Today and this week" }) do
+		for _, name in ipairs({ "Quest Record", "Weekly Progress" }) do
 			local b = assert(buttonShown(name), "no switch")
 			assert(6.5 * #name + 16 <= b:GetWidth(), name .. " doesn't fit")
 		end
-		assert(buttonShown("Ever done"):GetWidth() + buttonShown("Today and this week"):GetWidth() < J.RAIL_WIDE, "the switch is wider than the sidebar")
+		assert(buttonShown("Quest Record"):GetWidth() + buttonShown("Weekly Progress"):GetWidth() < J.RAIL_WIDE, "the switch is wider than the sidebar")
 		assert(not textShown("resets in"), "the resets in Ever done")
 	end)
 	t.step("Account: every character's own check", function ()
-		press("Today and this week")
+		press("Weekly Progress")
 		assert(JournalCharDB.questTab.record == "reset" and asked("^QSTR:%d+:E:Z$") == 1 and asked("^Z:%d+:40:E:Z:R$") == 1, "not asked")
 		assert(rowOf(7778) and rowOf(7780) and rowOf(7781) and not rowOf(167) and not rowOf(9999) and not textShown("^The Defias Brotherhood"), "not only daily and weekly quests")
 		assert(not railRow(1519) and count(40) == "2/3" and count(12) == "0/1" and count("ZE") == "2/4", "the counts: " .. count(40))
@@ -107,12 +111,18 @@ function CHECK(t)
 		assert(checks(tip) == 4 and tip:find("Ka") and tip:find("Tester.*not done"), "the hover: " .. tip)
 		assert(hover(7781):find("Bo.*not done, can't do it"), "who can't do it")
 		pick(7778)
-		assert(textShown("^Today$") and textShown("ReadyCheck%-Ready.*Ka") and textShown("ReadyCheck%-NotReady.*Tester.*not done"), "the pane")
+		assert(textShown("^TODAY$") and textShown("ReadyCheck%-Ready.*Ka") and textShown("ReadyCheck%-NotReady.*Tester.*not done"), "the pane")
 		assert(not textShown("Done by:"), "what was ever done, in the pane")
 		pick(7780)
-		assert(textShown("^This week$"), "a weekly quest's pane")
+		assert(textShown("^THIS WEEK$"), "a weekly quest's pane")
 		assert(textShown("Daily quests today: 7 / 25") and textShown("Daily: resets in 1h 59m") and textShown("Weekly: resets in 3d"), "the band")
-		assert(not find(function (f) return f.__kind == "Button" and f:IsVisible() and (f.__text or ""):find("pand all") or f.__kind == "Button" and f:IsVisible() and (f.__text or ""):find("lapse all") end), "a fold button with nothing to fold")
+		local fold = assert(buttonShown("   Collapse all"), "no fold button for the sections")
+		fold.__scripts.OnClick(fold)
+		tick(0.5)
+		assert(not rowOf(7778) and buttonShown("   Expand all"), "the sections stay open")
+		fold.__scripts.OnClick(fold)
+		tick(0.5)
+		assert(rowOf(7778) and buttonShown("   Collapse all"), "the sections stay closed")
 	end)
 	t.step("Horde and Alliance: only that faction's characters", function ()
 		view("H")
@@ -164,6 +174,41 @@ function CHECK(t)
 		J.Fire("SECTION_SERVER")
 		tick(1)
 	end)
+	t.step("a rotation: one quest completes the set", function ()
+		local function again() J.Fire("QUESTS_CHANGED") tick(6) end
+		local function header() return find(function (f) return f.__kind == "Button" and f:IsVisible() and rawget(f, "count") and rawget(f, "name") and f.name:GetText() == "Guard Thomas: one of 3 each day" end) end
+		-- 7791 to 7793 are a pool's; 7793 and 7778 an exclusive group: 7778, done by four, covers 7793 and says nothing of the others
+		SERVER.sets = { "S,500,7791,7792", "S,500,7793" }
+		again()
+		assert(header() and header().count:GetText() == "" and icon(7791):find("DailyQuestIcon") and icon(7792) == "nil" and status(7792) == "Not offered today", "nobody did it")
+		local before = count(40)
+		SERVER.did[2] = { 7778, 7781, 7791 }
+		table.insert(SERVER.sets, "N,7791,Stew 1")
+		again()
+		assert(count(40) == (tonumber(before:match("^%d+")) + 3) .. before:match("/.*"), "the set doesn't count as done: " .. before .. " to " .. count(40))
+		assert(header().count:GetText():find("Done"), "the section doesn't say so")
+		assert(icon(7791):find("ReadyCheck%-Ready") and not dim(7791) and rowOf(7791).who:GetText():find("Zo"), "the one that was done")
+		for _, id in ipairs({ 7792, 7793 }) do
+			assert(icon(id):find("ReadyCheck%-Ready") and dim(id) and rowOf(id).who:GetText():find("Covered by Stew 1", 1, true) and status(id) == "Done today with Stew 1", "the rest: " .. status(id))
+		end
+		assert(hover(7792):find("One of 3 each day", 1, true) and hover(7792):find("Zo.*did Stew 1") and hover(7792):find("Bo.*not done"), "its hover: " .. hover(7792))
+		pick(7792)
+		assert(textShown("^ROTATION$") and textShown("^One of 3 each day") or textShown("One of 3 each day%.|r$"), "the pane")
+		J.SetFilterShown("quests", "done", false)
+		assert(not rowOf(7791) and not rowOf(7792), "the filter Done")
+		J.ResetFilters("quests")
+		-- only the character's own in its own view
+		view("C")
+		assert(icon(7792) == "nil" and icon(7791):find("DailyQuestIcon"), "another character's in the character's own view")
+		view("E")
+		-- a set shared with one of them isn't passed on to the others
+		SERVER.did[2] = { 7778, 7781 }
+		SERVER.sets = { "S,500,7791,7792,7793", "S,100000600,7778,7793", "N,7778,Daily Thing" }
+		again()
+		assert(status(7793) == "Done today with Daily Thing" and status(7792) == "Not offered today", "passed on: " .. status(7792))
+		SERVER.sets = nil
+		again()
+	end)
 	t.step("a reset while the page is open", function ()
 		SERVER.daily = 30
 		t.fire("QUEST_LOG_UPDATE")
@@ -178,7 +223,7 @@ function CHECK(t)
 		assert(count(40) == "0/3" and rowOf(7778).who:GetText() == "" and icon(7778):find("DailyQuestIcon") and textShown("today: 0 / 25") and textShown("Daily: resets in 23h"), "after the reset")
 	end)
 	t.step("back to Ever done, OpenDailyQuests, and Back", function ()
-		press("Ever done")
+		press("Quest Record")
 		assert(JournalCharDB.questTab.record == "ever" and count(40) == "3/44" and rowOf(7778).check:IsShown() and not textShown("resets in"), "Ever done didn't come back as it was")
 		J.OpenSection("dungeons", true)
 		tick(0.5)
@@ -191,7 +236,7 @@ function CHECK(t)
 		Journal.Back()
 		tick(1)
 		assert(rowOf(7780) and JournalCharDB.questTab.record == "reset", "Back forgot the record")
-		press("Ever done")
+		press("Quest Record")
 		assert(Journal.OpenDailyQuests() and true, "refused on the page itself")
 		tick(1)
 		assert(rowOf(7780), "not opened from the page itself")
@@ -201,18 +246,65 @@ function CHECK(t)
 		assert(J.frame:IsShown() and rowOf(7780), "not opened with the window closed")
 	end)
 	t.step("no page, and a server without the command", function ()
-		press("Ever done")
+		press("Quest Record")
 		local flags = J.flags
 		J.flags = flags - J.HELLO_QUESTS
 		assert(Journal.OpenDailyQuests() == false and JournalCharDB.questTab.record == "ever", "no Quests page")
 		J.flags = flags
 		SERVER.old = true
 		tick(6)
-		press("Today and this week")
+		press("Weekly Progress")
 		tick(1)
-		assert(not buttonShown("Today and this week") and not buttonShown("Ever done"), "the switch stays")
+		assert(not buttonShown("Weekly Progress") and not buttonShown("Quest Record"), "the switch stays")
 		assert(count(40) == "3/44" and rowOf(7778), "the page is lost")
 		assert(Journal.OpenDailyQuests() == false, "opens what the server can't tell")
+	end)
+	t.step("chains and sections fold whatever is picked", function ()
+		local L = J.QuestLook
+		local host, paneHost = CreateFrame("Frame"), CreateFrame("Frame")
+		host:SetWidth(356) host:SetHeight(400) paneHost:SetWidth(300) paneHost:SetHeight(400)
+		local list = J.CreateQuestLog(host, paneHost)
+		list.heading = "test"
+		local function q(i, group) return { id = 48 + i, name = "Sweet Amber", state = 0, level = 44, minLevel = 30, flags = 0, giver = "G", where = "The Dagger Hills", giverKind = "C", rewards = {}, choices = {}, group = group, step = i, steps = 3 } end
+		local quests = { q(0, 48), q(1, 48), q(2, 48), q(9) }
+		local function rows() return list.rows.used end
+		J.SetAllQuestGroups(true)
+		list:Render(quests)
+		assert(rows() == 4, "expanded")
+		list:Pick(49)
+		L.setGroupOpen(48, false)
+		list:Render(quests)
+		assert(rows() == 1, "a chain with the picked quest in it stays open")
+		list:Pick(50)
+		assert(rows() == 4 and L.groupOpen(48), "a quest picked in the pane doesn't open its chain")
+		L.setSectionOpen("test:The Dagger Hills", false)
+		list:Render(quests)
+		assert(rows() == 3, "a section stays open")
+		J.SetAllQuestGroups(false)
+		list:Render(quests)
+		assert(rows() == 0, "Collapse all")
+		list.reveal = 57
+		list:Render(quests)
+		assert(rows() == 1, "a quest asked for stays hidden")
+		J.SetAllQuestGroups(false)
+		J.SetAllQuestSections(true)
+	end)
+	t.step("who a quest is limited to", function ()
+		local L = J.QuestLook
+		local function check(team, races, classes, marks, no, who)
+			local q = { team = team, races = races, classes = classes }
+			local got, out = L.marksOf(q), 0
+			for _, m in ipairs(got) do if m.no then out = out + 1 end end
+			assert(#got == marks and out == no and L.whoOf(q) == who, tostring(L.whoOf(q)) .. ", " .. #got .. " marks, " .. out .. " crossed out")
+		end
+		check(nil, 0, 0, 0, 0, nil)
+		check(nil, 0, 32, 1, 0, J.ClassName(6) .. " only")
+		check(nil, 0, 1503, 1, 1, "Every class but " .. J.ClassName(6))
+		check(nil, 0, 35, 3, 0, table.concat({ J.ClassName(1), J.ClassName(2), "or " .. J.ClassName(6) }, ", ") .. " only")
+		check("H", 0, 431, 4, 3, "Horde only, every class but " .. table.concat({ J.ClassName(5), J.ClassName(7), "and " .. J.ClassName(11) }, ", "))
+		check("H", 162, 0, 4, 0, "Orc, Tauren, or Troll only")
+		check("A", 77, 0, 2, 1, "Every Alliance race but Draenei")
+		check("H", 512, 1519, 3, 1, "Blood Elf only, every class but " .. J.ClassName(5))
 	end)
 	if t.errors() == 0 then print("quest daily test OK") end
 end

@@ -723,7 +723,7 @@ function J.LoadQuestResets(done, force, view, order)
 	local fields, key = look(view, order)
 	if not force and resets[key] and GetTime() - resetsAt[key] < 5 then done(resets[key]) return end
 	fetch("QSTR" .. key, "QSTR", fields, function (result)
-		local out = { characters = {}, me = tonumber(result.meta[4]) or 0, headings = {}, state = {}, done = {} }
+		local out = { characters = {}, me = tonumber(result.meta[4]) or 0, headings = {}, state = {}, done = {}, sets = {}, setsOf = {}, names = {} }
 		out.weeklyAt = GetTime() + (tonumber(result.meta[2]) or 0)
 		out.dailyAt = GetTime() + (tonumber(result.meta[3]) or 0)
 		for _, r in ipairs(result.rows) do
@@ -744,6 +744,16 @@ function J.LoadQuestResets(done, force, view, order)
 					out.done[r[i]] = out.done[r[i]] or {}
 					out.done[r[i]][r[2]] = true
 				end
+			elseif r[1] == "S" then -- quests of which a character can do one a day or a week
+				local set = out.sets[r[2]] or {}
+				out.sets[r[2]] = set
+				for i = 3, #r do
+					table.insert(set, r[i])
+					out.setsOf[r[i]] = out.setsOf[r[i]] or {}
+					if out.setsOf[r[i]][#out.setsOf[r[i]]] ~= r[2] then table.insert(out.setsOf[r[i]], r[2]) end
+				end
+			elseif r[1] == "N" then
+				out.names[r[2]] = Unescape(tostring(r[3]))
 			end
 		end
 		return out

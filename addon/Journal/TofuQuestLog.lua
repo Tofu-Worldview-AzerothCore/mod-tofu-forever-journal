@@ -188,6 +188,7 @@ local function makeRow(c, list)
 			if who then GameTooltip:AddLine(who, 1, 1, 1, true) end
 			local from = L.giverText(q)
 			if from ~= "" then GameTooltip:AddLine(from, 0.75, 0.75, 0.75, true) end
+			if q.reset and q.reset.set then GameTooltip:AddLine(L.oneOf(q) .. ".", 0.75, 0.75, 0.75) end
 			if q.reset and not q.reset.own then
 				GameTooltip:AddLine(" ")
 				for _, str in ipairs(L.resetLines(q)) do GameTooltip:AddLine(str, 1, 1, 1) end
@@ -512,10 +513,15 @@ local function createPane(host, list)
 		state:SetTextColor(color[1], color[2], color[3])
 		put(state, 3)
 		local why = d.src and (d.src.unobtainable or d.src.why)
-		if why and why ~= status then line("|cffff8060" .. why .. ".|r") end
+		if why and why ~= status and not (q.reset and q.reset.cover) then line("|cffff8060" .. why .. ".|r") end
 		if q.reset and not q.reset.own then
 			head(q.reset.weekly and "THIS WEEK" or "TODAY")
 			for _, str in ipairs(L.resetLines(q)) do line(str) end
+		end
+		if q.reset and q.reset.set then
+			head("ROTATION")
+			line("|cffc8c8c8" .. L.oneOf(q) .. ".|r")
+			for _, m in ipairs(list.all or {}) do if m.reset and m.reset.set == q.reset.set then member(m) end end
 		end
 
 		-- where it comes from
@@ -752,12 +758,18 @@ function J.CreateQuestLog(listHost, paneHost)
 			local lift = who ~= "" and 7 or 0
 			r:SetHeight(who ~= "" and TALL or ROW)
 			r:SetLift(lift)
+			if q.reset and q.reset.cover then
+				who, lift = "|cff7fae7fCovered by " .. q.reset.cover .. "|r", 7
+				r:SetHeight(TALL)
+				r:SetLift(lift)
+			end
 			r.who:SetText(who)
 			r.who:SetWidth(width - 53)
 			if crumb then
 				local st = J.QUEST_STATES[q.state] or J.QUEST_STATES[Q.LOCKED]
 				r.icon:SetTexture(st.icon)
 				r.icon:SetDesaturated(st.grey and true or false)
+				r.icon:SetAlpha(1)
 				r.level:SetText("")
 				r.name:SetText(q.name)
 				r.name:SetTextColor(0.75, 0.75, 0.75)
@@ -765,16 +777,17 @@ function J.CreateQuestLog(listHost, paneHost)
 				r.check:Hide()
 				side = "|cff9d9d9dBreadcrumb|r"
 			else
-				local icon, grey = L.iconOf(q)
+				local icon, grey, dim = L.iconOf(q)
 				r.icon:SetTexture(icon)
 				r.icon:SetDesaturated(grey)
+				r.icon:SetAlpha(dim and 0.5 or 1)
 				local level = q.level and q.level > 0 and q.level or q.minLevel or 0
 				local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level) or { r = 1, g = 0.82, b = 0 }
 				r.level:SetText(level > 0 and level or "")
 				r.level:SetTextColor(color.r, color.g, color.b)
 				r.name:SetText(q.name)
 				local gray = L.memberDone(q)
-				if q.reset then gray = q.state == Q.DONE end -- another character's doing leaves it to do here
+				if q.reset then gray = q.state == Q.DONE or q.reset.cover ~= nil end -- another character's doing leaves it to do here
 				if gray then r.name:SetTextColor(0.55, 0.55, 0.55) else r.name:SetTextColor(L.nameColor(q)) end
 				r.source:SetTexture(kindIcon(q))
 				side = L.sideText(q)

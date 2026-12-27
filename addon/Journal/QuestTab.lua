@@ -8,7 +8,7 @@
 -- The Organize button picks how the left side is sorted: by zone (continents and zones, then
 -- Miscellaneous) or by source (the world, dungeons, raids, PvP, classes, ...). The left side is core's
 -- sidebar, and the Filter button is the title bar's (J.RegisterFilter below).
--- Tofu: the switch over the sidebar picks the record: Ever done (the default), or Today and this week, which lists only the daily and weekly quests and shows who did them since the last reset (J.LoadQuestResets, J.QuestsSinceReset).
+-- Tofu: the switch over the sidebar picks the record: Quest Record, what was ever done (the default), or Weekly Progress, which lists only the daily and weekly quests and shows who did them since the last reset (J.LoadQuestResets, J.QuestsSinceReset).
 -- Tofu: Journal.OpenDailyQuests opens the page in it. A server that can't tell has no switch.
 
 local J = Journal
@@ -17,7 +17,7 @@ local Q = J.QUEST
 
 local LIST_WIDTH = J.RAIL_WIDE
 local BANNER = 62        -- Tofu: the band over the list and the pane
-local RESET_LINE = 16    -- Tofu: how much higher the band is in Today and this week, for the line about the resets
+local RESET_LINE = 16    -- Tofu: how much higher the band is in Weekly Progress, for the line about the resets
 local QUESTS_WIDTH = 356 -- Tofu: the list; the pane has the rest
 local UNOBTAINABLE = 400000 -- Tofu: the heading of what nobody can do (JournalQuests.cpp)
 
@@ -91,7 +91,7 @@ end
 -- The Filter button's categories (claude/cj/world.md, Decisions). A quest is in one of Progress, in at most one of Progression, and in Type once for how often it is done and once for how many players it takes; it hides when one it is in is unticked.
 local band = bit.band
 local function progressOf(q)
-	if q.reset and #q.reset.did > 0 and q.state ~= Q.ACTIVE and q.state ~= Q.COMPLETE then return "done" end
+	if q.reset and (#q.reset.did > 0 or q.reset.cover) and q.state ~= Q.ACTIVE and q.state ~= Q.COMPLETE then return "done" end
 	if (q.unobtainable or 0) > 0 and q.state == Q.LOCKED then return "unobtainable" end
 	if q.state == Q.ACTIVE or q.state == Q.COMPLETE then return "log" end
 	if q.state == Q.MISSED or band(q.bits or 0, 2) ~= 0 then return "missed" end
@@ -228,12 +228,12 @@ local function build(panel)
 	end)
 
 	-- Tofu: the record's switch.
-	local everButton = J.CreateButton(left, "Ever done", 82, 22)
+	local everButton = J.CreateButton(left, "Quest Record", 104, 22)
 	everButton:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -29)
-	local resetButton = J.CreateButton(left, "Today and this week", LIST_WIDTH - 85, 22)
+	local resetButton = J.CreateButton(left, "Weekly Progress", LIST_WIDTH - 107, 22)
 	resetButton:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -29)
 	J.SetTooltip(everButton, "Every quest, and whether it was ever done.")
-	J.SetTooltip(resetButton, "The daily and weekly quests, and who did them since the last reset.")
+	J.SetTooltip(resetButton, "The daily and weekly quests, and who did them since the last reset. Where only one of a set can be done, one of them completes the set.")
 	local function pickRecord(record)
 		if recordNow() == record then return end
 		PlaySound("igMainMenuOptionCheckBoxOn")
@@ -328,7 +328,7 @@ local function build(panel)
 	subtitle:SetPoint("RIGHT", right, "RIGHT", -12, 0)
 	subtitle:SetJustifyH("LEFT")
 
-	-- Tofu: today's count and the time to the resets, in Today and this week.
+	-- Tofu: today's count and the time to the resets, in Weekly Progress.
 	local resetText = front:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	resetText:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, -4)
 	resetText:SetPoint("RIGHT", right, "RIGHT", -12, 0)
@@ -585,7 +585,7 @@ local function build(panel)
 	end
 	local wait = J.CreateWait(function () if panel:IsVisible() then showProblem("Loading quests...") end end)
 
-	-- Tofu: the headings that have daily or weekly quests, counted since the last reset: a quest is done once a character of the view did it.
+	-- Tofu: the headings that have daily or weekly quests, counted since the last reset: a quest is done once a character of the view did it, or another of its rotation.
 	local function sinceReset(out, resets)
 		local fresh = { list = {}, byId = {}, here = out.here }
 		for _, h in ipairs(out.list) do
@@ -594,7 +594,7 @@ local function build(panel)
 				local copy = {}
 				for k, v in pairs(h) do copy[k] = v end
 				copy.total, copy.countable, copy.done = #quests, #quests, 0
-				for _, id in ipairs(quests) do if resets.done[id] then copy.done = copy.done + 1 end end
+				for _, id in ipairs(quests) do if resets.done[id] or J.QuestDoneInstead(resets, id) then copy.done = copy.done + 1 end end
 				table.insert(fresh.list, copy)
 				fresh.byId[copy.id] = copy
 			end
@@ -629,7 +629,7 @@ local function build(panel)
 			body:Show()
 			local first, reordered = not state.headings, state.order ~= order
 			if state.record ~= record then
-				-- The other record: a heading it has stays picked on the way to Today and this week, and the page as it was comes back on the way from it.
+				-- The other record: a heading it has stays picked on the way to Weekly Progress, and the page as it was comes back on the way from it.
 				if record == "ever" then state.selected = nil end
 				list:Reset()
 				reordered = true
@@ -789,7 +789,7 @@ function J.OpenQuestHeading(zone)
 	J.OpenSection("quests")
 end
 
--- Tofu: for other addons: opens the Journal on Quests in Today and this week. Returns false, and does nothing, when the page or that record isn't available.
+-- Tofu: for other addons: opens the Journal on Quests in Weekly Progress. Returns false, and does nothing, when the page or that record isn't available.
 function Journal.OpenDailyQuests()
 	if refused or not J.Has(J.HELLO_QUESTS) or not J.SectionName("quests") then return false end
 	J.RememberPlace("quests")
