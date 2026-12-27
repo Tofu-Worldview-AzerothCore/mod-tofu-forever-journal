@@ -207,8 +207,10 @@ local function build(panel)
 	-- the sidebar and the list
 
 	local search
+	local searched = "" -- the search the list shows
+	local marked -- the title a link opened, with a blue border until another category or search
 	local function choose(id)
-		db.group = id
+		db.group, searched, marked = id, "", nil
 		if search:GetText() ~= "" then search:SetText("") search:ClearFocus() end
 		render()
 	end
@@ -222,7 +224,13 @@ local function build(panel)
 	headerName:SetPoint("LEFT", header, "LEFT", 2, 0)
 	local headerCount = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	headerCount:SetPoint("LEFT", headerName, "RIGHT", 8, 0)
-	search = A.CreateSearch(header, function () if panel:IsVisible() then render() end end)
+	search = A.CreateSearch(header, function ()
+		local text = search:GetText() or ""
+		-- one cleared by a pick or a link has been drawn already, and drawing again would scroll to the top
+		if text == searched then return end
+		searched, marked = text, nil
+		if panel:IsVisible() then render() end
+	end)
 	search:SetPoint("RIGHT", header, "RIGHT", 0, 0)
 	local listHost = CreateFrame("Frame", nil, stage)
 	listHost:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -26)
@@ -277,7 +285,7 @@ local function build(panel)
 		end
 		return { kind = "title", height = 62, gap = 4, id = t.id, spec = {
 			name = t.text, description = sourceText(t), icon = iconOf(t), state = state, line = line, amount = amount, tag = v == "E" and t.faction and FACTION_TEXT[t.faction] or nil,
-			worn = current, status = not t.doneHere and t.first and "On another character" or "",
+			worn = current, selected = marked == t.id, status = not t.doneHere and t.first and "On another character" or "",
 			equip = t.doneHere and function () wear(t.bit) end or nil, source = opener(t), tip = function (tip) tooltip(t, tip) end,
 		} }
 	end
@@ -357,6 +365,26 @@ local function build(panel)
 		drawTop(v)
 	end
 
+	-- A link to one title (Journal.OpenTitle), kept until the list is loaded. A view or a filter that would hide it gives way.
+	local wanted
+	local function reveal()
+		if not wanted or not data or not page.Ready() then return end
+		local t
+		for _, x in ipairs(data.list) do if x.id == wanted then t = x end end
+		wanted = nil
+		if not t then return end
+		if select(2, J.CountIn(t, view())) == 0 then J.SetMasterView("E") end
+		if #J.FilterEntries({ t }, KEY, nil, view()) == 0 then J.ShowAll(KEY) end
+		choose(t.group)
+		marked = t.id
+		render()
+		list:ScrollTo(function (i) return i.id == t.id end)
+	end
+	function panel.Open(id)
+		wanted = id
+		reveal()
+	end
+
 	load = function ()
 		if not page.Ready() then return end
 		render(true)
@@ -366,7 +394,7 @@ local function build(panel)
 				return
 			end
 			data = d
-			if panel:IsVisible() then render(true) end
+			if panel:IsVisible() then render(true) reveal() end
 		end)
 	end
 	panel.Load = load
@@ -387,9 +415,18 @@ local function build(panel)
 	J.On("CACHE_RESET", function () if panel:IsVisible() then load() end end)
 end
 
-Journal.TofuTab(KEY, {
+local titlesPanel = Journal.TofuTab(KEY, {
 	enabled = true,
 	icon = "Interface\\Icons\\INV_Scroll_11",
 	build = build,
 	onShow = function (p) if p.Load then p.Load() end end,
 })
+
+-- Opens the page on one title, by its id (CharTitles.dbc). Used by the rewards of an achievement.
+function Journal.OpenTitle(id)
+	if not titlesPanel then return false end
+	J.RememberPlace(KEY)
+	if not Journal.OpenTab(KEY) then return false end
+	titlesPanel.Open(id)
+	return true
+end

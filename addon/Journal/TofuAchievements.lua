@@ -661,7 +661,7 @@ local function build(panel)
 		end
 	end
 
-	-- What it gives, by the server; an older server doesn't say, then the client's own line.
+	-- What it gives, each with a click to its own page (Collections or Titles) when the Journal has one. By the server; an older server doesn't say, then the client's own line.
 	local function rewardBlocks(e, blocks)
 		local reward = A.RewardOf(e.id)
 		if reward == nil then
@@ -675,19 +675,20 @@ local function build(panel)
 		table.insert(blocks, { kind = "title", text = "REWARDS" })
 		if reward.title then
 			local me = UnitName("player") or ""
-			table.insert(blocks, { kind = "row", icon = TITLE_ICON, text = (reward.title:gsub("%%s", function () return me end)), tip = "Title reward." })
+			table.insert(blocks, { kind = "row", icon = TITLE_ICON, text = (reward.title:gsub("%%s", function () return me end)), tip = "Title reward.\n|cff1aff1aClick to open it in Titles.|r",
+				click = function () Journal.OpenTitle(reward.titleId) end })
 		end
 		if reward.item then
 			local _, _, _, hex = J.QualityColor(reward.quality)
-			table.insert(blocks, { kind = "row", icon = J.ItemIcon(reward.item), text = hex .. reward.itemName .. "|r", item = reward.item, note = "Sent by mail",
-				click = function () J.HandleItemClick(reward.item, reward.itemName, reward.quality) end })
+			table.insert(blocks, { kind = "row", icon = J.ItemIcon(reward.item), text = hex .. reward.itemName .. "|r", item = reward.item, note = "Sent by mail", opens = true,
+				click = function () J.OpenItemClick(reward.item, reward.itemName, reward.quality) end })
 		end
 		for _, x in ipairs(reward.extras or {}) do
 			local name, _, quality = GetItemInfo(x.item)
 			if not name then J.QueryItem(x.item) end
 			local _, _, _, hex = J.QualityColor(quality or 1)
-			table.insert(blocks, { kind = "row", icon = J.ItemIcon(x.item), text = hex .. (name or "Loading...") .. "|r" .. (x.count > 1 and (" x " .. x.count) or ""), item = x.item, note = "Sent by mail",
-				click = function () J.HandleItemClick(x.item, name or "", quality or 1) end })
+			table.insert(blocks, { kind = "row", icon = J.ItemIcon(x.item), text = hex .. (name or "Loading...") .. "|r" .. (x.count > 1 and (" x " .. x.count) or ""), item = x.item, note = "Sent by mail", opens = true,
+				click = function () J.OpenItemClick(x.item, name or "", quality or 1) end })
 		end
 		if reward.buff then
 			local name, _, icon = GetSpellInfo(reward.buff)
@@ -876,6 +877,7 @@ local function build(panel)
 			state.criteria, state.howTo, state.eligible = {}, {}, {}
 			if not panel:IsVisible() then return end
 			loadSync()
+			J.LoadCollectionLinks()
 			A.LoadRewards(function () if state.selected and panel:IsVisible() then drawDetail(true) end end)
 			local id = wanted
 			wanted = nil

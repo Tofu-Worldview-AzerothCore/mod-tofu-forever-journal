@@ -57,7 +57,7 @@ local inflight = {}
 
 -- An entry is also a core entry (Widgets.lua, Account-wide display): faction, classMask (0 unless the row is limited to classes), and era.
 local function buildCatalog(rows)
-	local list, byId, sourceBits = {}, {}, {}
+	local list, byId, byItem, sourceBits = {}, {}, {}, {}
 	for _, r in ipairs(rows) do
 		local e = { id = r[1], creature = r[2], item = r[3], quality = r[4] or 1, flags = r[5] or 0, classMask = r[6] or 0,
 			sources = r[7] or 0, reqState = r[8] or 0, category = r[9] }
@@ -68,11 +68,12 @@ local function buildCatalog(rows)
 		for _, src in ipairs(J.SOURCE) do if band(e.sources, src.bit) ~= 0 then sourceBits[src.bit] = true end end
 		table.insert(list, e)
 		byId[e.id] = e
+		if (e.item or 0) > 0 then byItem[e.item] = e end
 	end
-	return { list = list, byId = byId, sourceBits = sourceBits }
+	return { list = list, byId = byId, byItem = byItem, sourceBits = sourceBits }
 end
 
--- Calls done(catalog) with { list = { entry, ... }, byId = { [id] = entry } }, or nil.
+-- Calls done(catalog) with { list = { entry, ... }, byId = { [id] = entry }, byItem = { [item] = entry } }, or nil.
 function J.LoadCatalog(kind, done)
 	if catalogs[kind] then done(catalogs[kind]) return end
 	local cache = J.Cache()
@@ -98,6 +99,38 @@ function J.LoadCatalog(kind, done)
 end
 
 J.On("CACHE_RESET", function () catalogs = {} end)
+
+-----------------------------------------
+-- Tofu: from an item to its Collections page (Chris, 2026-12-26), for pages that show items, such as an achievement's rewards.
+
+-- Asks for every catalog J.CollectionLink looks in; each is asked for once and kept. Call it when the page is shown.
+function J.LoadCollectionLinks()
+	if J.ServerStatus() or not J.Has(J.HELLO_COLLECTIONS) then return end
+	for kind in pairs(J.KINDS) do J.LoadCatalog(kind, function () end) end
+end
+
+-- The page an item is on: { kind, id, tip = "Click to open it in Mounts.", open = fn }; the item that teaches a mount or pet, else the item itself. nil when no page has it, or its catalog isn't loaded yet, so ask at the hover or the click and not when drawing.
+function J.CollectionLink(item)
+	if J.ServerStatus() or not J.Has(J.HELLO_COLLECTIONS) then return nil end
+	for kind, info in pairs(J.KINDS) do
+		local e = catalogs[kind] and catalogs[kind].byItem[item]
+		if e then return { kind = kind, id = e.id, tip = "Click to open it in " .. info.name .. ".", open = function () return Journal.ShowCollection(kind, e.id) end } end
+	end
+end
+
+-- A click on an item that has a page: Shift links it in chat and Ctrl tries it on, as everywhere; else its page opens.
+function J.OpenItemClick(item, name, quality)
+	if J.HandleItemClick(item, name, quality) then return true end
+	local link = J.CollectionLink(item)
+	return link ~= nil and link.open()
+end
+
+-- The hover's line for it, under the item's own tooltip.
+function J.AddCollectionLine(tip, item)
+	local link = J.CollectionLink(item)
+	if link then tip:AddLine(link.tip, 0.1, 1, 0.1) end
+	return link ~= nil
+end
 
 -----------------------------------------
 -- names and icons: mounts and pets from their spell, toys from their item

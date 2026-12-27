@@ -3725,6 +3725,88 @@ step("the redirected keys open one page each", function ()
 	end
 end)
 
+step("rewards open their own pages: a mount, a pet, a title, an item without a page, and Honor Rank's", function ()
+	local A = J.Accomplish
+	local steps = J.HistorySteps()
+	overhaul = { ACHI = { "900,5656,3,125,Brown Horse Bridle,Loremaster %25s,0,-,8485x1+90615x1+54218x10" } }
+	J.SetMasterView("E")
+	J.Fire("CACHE_RESET")
+	J.OpenSection("dungeons", true)
+	tick(33) -- an unanswered request of an earlier step is dropped
+	wipe(steps)
+	Journal.OpenAchievement(900)
+	tick(2)
+	local function row(item) return find(function (f) return rawget(f, "block") and f.block.kind == "row" and f:IsVisible() and (f.block.item == item or item == "title" and tostring(f.block.tip):find("^Title reward")) end) end
+	local function hover(item) local f = row(item) assert(f, "no row for " .. item) f.__scripts.OnEnter(f) return tipLines[#tipLines] end
+	local function press(item) local f = row(item) f.__scripts.OnClick(f) tick(1) end
+	local function back()
+		assert(Journal.Back(), "nothing to go back to")
+		tick(1)
+		assert(J.view.section == "achievements" and textShown("^" .. A.Info(900).name .. "$") and row(5656), "Back didn't return to the achievement")
+	end
+	-- a mount: its page, in its category, though another category, the view, and the filter hide it
+	assert(hover(5656) == "Click to open it in Mounts.", "the mount's hover: " .. tostring(tipLines[#tipLines]))
+	JournalCharDB.collectionTree = JournalCharDB.collectionTree or {}
+	JournalCharDB.collectionTree.mounts = { T = "T:wolf" }
+	J.SetMasterView("H")
+	J.SetFilterShown("mounts", "missing", false)
+	press(5656)
+	assert(J.view.section == "mounts" and JournalCharDB.collectionSelected.mounts == 458 and textShown("^Brown Horse$"), "the mount")
+	J.SetMasterView("E")
+	back()
+	-- one nothing gives, which the page hides by default
+	press(90615)
+	assert(J.view.section == "mounts" and JournalCharDB.collectionSelected.mounts == 90615, "the unobtainable mount")
+	J.ResetFilters("mounts")
+	back()
+	assert(hover(8485) == "Click to open it in Pets.", "the pet's hover")
+	press(8485)
+	assert(J.view.section == "pets" and JournalCharDB.collectionSelected.pets == 10673, "the pet")
+	back()
+	-- no page: no line, and a click does nothing
+	assert(hover(54218) == "Sent by mail", "a box's hover: " .. tostring(tipLines[#tipLines]))
+	local n = #steps
+	press(54218)
+	assert(J.view.section == "achievements" and #steps == n, "a box opened something")
+	-- Shift still links
+	inserted, modified.CHATLINK = nil, true
+	press(5656)
+	modified.CHATLINK = nil
+	assert(inserted and inserted:find("item:5656") and J.view.section == "achievements", "Shift-click")
+	-- a title: its category, though another one, a search, and the filter hide it; the second time the page is built and loaded already
+	for _, group in ipairs({ "PH", "X" }) do
+		JournalCharDB.tofuTitles = JournalCharDB.tofuTitles or {}
+		JournalCharDB.tofuTitles.group = group
+		J.SetFilterShown("titles", "doneAccount", false)
+		press("title")
+		tick(1)
+		local card = find(function (f) return f.__kind == "Button" and rawget(f, "spec") and f.spec.selected and f:IsVisible() and tostring(f.spec.name):find("Loremaster") end)
+		assert(J.view.section == "titles" and JournalCharDB.tofuTitles.group == "Q" and card, "the title, from " .. group)
+		back()
+	end
+	J.ResetFilters("titles")
+	-- Honor Rank's mailed rewards, by name on a faction view
+	J.SetMasterView("H")
+	Journal.OpenTab("pvp")
+	tick(2)
+	local linkOf, opened = J.CollectionLink, nil
+	J.CollectionLink = function (item) return { tip = "Click to open it in Pets.", open = function () opened = item return true end } end
+	local reached = false
+	for _, f in ipairs(findAll(function (f) return f.__kind == "Button" and f:IsVisible() and f.__scripts and f.__scripts.OnClick and rawget(f, "text") and type(f.text) == "table" and f.text.GetText and tostring(f.text:GetText()):find("Bucketshell") end)) do
+		f.__scripts.OnEnter(f)
+		reached = tipLines[#tipLines] == "Click to open it in Pets."
+		f.__scripts.OnClick(f)
+	end
+	J.CollectionLink = linkOf
+	assert(reached and opened == 412479, "Honor Rank's reward: " .. tostring(opened))
+	overhaul = nil
+	J.SetMasterView("E")
+	J.Fire("CACHE_RESET")
+	wipe(steps)
+	J.OpenSection("dungeons", true)
+	tick(1)
+end)
+
 step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse button 4", function ()
 	local A = J.Accomplish
 	local steps = J.HistorySteps()

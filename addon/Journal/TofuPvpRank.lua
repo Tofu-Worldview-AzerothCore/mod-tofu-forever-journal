@@ -117,12 +117,15 @@ local function build(panel)
 		tip:AddLine("Comes in the mail to each character that reaches the rank, with the rank's achievement.", 1, 1, 1, true)
 	end
 
-	-- A reward at x: its icon, and with a width its name; the hover is the item's, Shift links it, and Ctrl tries it on.
+	-- A reward at x: its icon, and with a width its name; the hover is the item's, a click opens its Collections page, Shift links it, and Ctrl tries it on.
 	local function drawReward(item, x, top, w)
 		local _, _, _, hex = J.QualityColor(item.quality)
 		J.QueryItem(item.item)
-		local b = pg:Link(P.Icon(J.ItemIcon(item.item), 16) .. (w and " " .. hex .. item.name .. "|r" or ""), nil, function () J.HandleItemClick(item.item, item.name, item.quality) end, nil, { x, top + 2, w or 22 })
-		b:SetScript("OnEnter", function (self) J.ShowItemTooltip(self, item.item) end)
+		local b = pg:Link(P.Icon(J.ItemIcon(item.item), 16) .. (w and " " .. hex .. item.name .. "|r" or ""), nil, function () J.OpenItemClick(item.item, item.name, item.quality) end, nil, { x, top + 2, w or 22 })
+		b:SetScript("OnEnter", function (self)
+			J.ShowItemTooltip(self, item.item)
+			if J.AddCollectionLine(GameTooltip, item.item) then GameTooltip:Show() end
+		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 	end
 
@@ -350,6 +353,7 @@ local function build(panel)
 
 	panel.Render = function ()
 		rk, ach = nil, nil
+		J.LoadCollectionLinks()
 		render()
 	end
 	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)

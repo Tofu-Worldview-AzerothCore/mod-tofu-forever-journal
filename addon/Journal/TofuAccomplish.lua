@@ -244,7 +244,7 @@ function A.LoadRewards(done)
 				local item, title = tonumber(r[2]) or 0, J.Unescape(tostring(r[6] or "-"))
 				rewards[tonumber(r[1]) or 0] = {
 					item = item > 0 and item or nil, quality = tonumber(r[3]) or 1, itemName = J.Unescape(tostring(r[5] or "-")),
-					title = (tonumber(r[4]) or 0) > 0 and title ~= "" and title or nil,
+					title = (tonumber(r[4]) or 0) > 0 and title ~= "" and title or nil, titleId = tonumber(r[4]) or 0,
 					buff = (tonumber(r[7]) or 0) > 0 and tonumber(r[7]) or nil, buffName = J.Unescape(tostring(r[8] or "-")), extras = readExtras(r[9]),
 				}
 			end
@@ -976,10 +976,9 @@ function A.CreateDetail(body, top)
 			local r = self.block
 			if r.item then
 				J.ShowItemTooltip(self, r.item)
-				if r.note then
-					GameTooltip:AddLine(r.note, 0.5, 0.85, 1, true)
-					GameTooltip:Show()
-				end
+				if r.note then GameTooltip:AddLine(r.note, 0.5, 0.85, 1, true) end
+				local linked = r.opens and J.AddCollectionLine(GameTooltip, r.item)
+				if r.note or linked then GameTooltip:Show() end
 				return
 			end
 			if not r.tip then return end
