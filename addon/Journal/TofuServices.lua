@@ -411,6 +411,7 @@ local function buildRail(p)
 	local account = label(strip, "GameFontHighlightSmall")
 	account:SetPoint("TOPLEFT", level, "BOTTOMLEFT", 0, -2)
 	account:SetPoint("RIGHT", strip, "RIGHT", -4, 0)
+	account:SetHeight(12)
 
 	-- Row 1 to 3 of the card: an icon and its button.
 	local function command(row, path, text, onClick, tip)
@@ -571,6 +572,7 @@ local function buildIdentity(v)
 		c.button:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 11, 11)
 		c.note = label(c, "GameFontHighlightSmall")
 		c.note:SetPoint("LEFT", c.button, "RIGHT", 8, 0)
+		c.note:SetJustifyV("MIDDLE")
 		c.key, c.service, c.buttonText = key, service, buttonText
 		table.insert(cards, c)
 		return c
@@ -827,6 +829,7 @@ local function buildIdentity(v)
 			elseif c.key == "restore" then note = count > 0 and count .. " can be restored" or "None to restore"
 			elseif pending ~= "" and not mine then note = "One change at a time"
 			elseif not mine and c.service then note = costText(S(c.key .. "Cost")) end
+			c.note:SetWidth(math.max(60, (c:GetWidth() or 240) - 157)) -- beside the button, on two lines when it must
 			c.note:SetText(note)
 		end
 		setShown(restore, state.restoring)

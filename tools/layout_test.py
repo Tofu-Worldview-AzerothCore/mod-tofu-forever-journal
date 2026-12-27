@@ -1,0 +1,83 @@
+"""Finds text of the Journal that leaves its card, its page, or its own place over another text.
+
+Runs every tools/*_test.lua with the real places and widths of tools/layout_geometry.lua added to the stand-in for the game, and looks at every page those tests open. Run from the repo's root, before every push that touches addon/Journal: python3 -I tools/layout_test.py. Needs lupa (pip install lupa). Expected: layout test OK.
+
+  PAST   a text ends beside its card or page
+  BELOW  a text ends under its card
+  OVER   two texts share the same place
+  LONG   the same would happen with a name of 40 letters, as the longest quests, items, and achievements have
+  LOST   nothing places the text (with --all)
+
+A finding that is right as it is goes in KNOWN with its reason. --all shows those too.
+"""
+import glob
+import os
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+# (kind, file the text is made in, part of the text or of the finding): why it is right.
+KNOWN = {
+    ("PAST", "TofuChallenges.lua", "Outland"): "the test's Progression has 2 tiers where the server has 18, so its segments are too wide",
+    ("PAST", "TofuChallenges.lua", "Northrend"): "the same",
+    ("LONG", "TofuExplore.lua", "Westfall"): "zone names on the map are fixed, and f:Label fits each into its room",
+    ("LONG", "button |cffffd200Westfall", ""): "the zone buttons over a quest's map are as wide as their names",
+}
+
+GEOMETRY_AT = "math.atan2 = math.atan2 or math.atan"
+STEP = 'local function step(name, fn)\n'
+LOOK = "do local wait = tick tick = function (seconds) wait(seconds) AUDIT(NOW or 'the login') end end\n"
+
+
+def run(test):
+    import lupa.lua54 as lupa
+
+    smoke = open("tools/addon_smoke_test.lua", encoding="utf-8").read()
+    for mark in (GEOMETRY_AT, STEP):
+        if mark not in smoke:
+            sys.exit("tools/addon_smoke_test.lua no longer has: " + mark)
+    smoke = smoke.replace(GEOMETRY_AT, open("tools/layout_geometry.lua", encoding="utf-8").read() + "\n" + GEOMETRY_AT, 1).replace(STEP, LOOK + STEP + "	NOW = name\n", 1)
+    lines = []
+    lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+    g = lua.globals()
+    g.SMOKE, g.TEST, g.print = smoke, test, lambda *parts: lines.append(" ".join(str(p) for p in parts))
+    lua.execute("""
+        arg = { [0] = TEST, "addon/Journal" }
+        local open = io.open
+        io.open = function (path, ...)
+            if path ~= "tools/addon_smoke_test.lua" then return open(path, ...) end
+            return { read = function () return SMOKE end, close = function () end }
+        end
+        local chunk = TEST == "tools/addon_smoke_test.lua" and assert(load(SMOKE, "=smoke")) or assert(loadfile(TEST))
+        os.exit = function () error("exit") end
+        RAN, WHY = pcall(chunk)
+    """)
+    if not g.RAN and "error(s)" not in str(g.WHY) and "exit" not in str(g.WHY):
+        lines.append("@@STOPPED\t%s\t\t%s\t" % (test, str(g.WHY).splitlines()[0]))
+    if "--count" in sys.argv:
+        print(test, dict(g.SEEN or {}))
+    return [tuple(line[2:].split("\t")) for line in lines if line.startswith("@@")]
+
+
+def main():
+    everything = "--all" in sys.argv
+    tests = sorted(glob.glob("tools/*_test.lua"))
+    found = {}
+    with ProcessPoolExecutor() as pool:
+        for rows in pool.map(run, tests):
+            for kind, made, step, more, text in rows:
+                found.setdefault((kind, made, "".join(c for c in text if not c.isdigit())[:24]), (kind, made, step, more, text))
+    shown = 0
+    for kind, made, step, more, text in sorted(found.values()):
+        why = next((why for (k, where, part), why in KNOWN.items() if k == kind and where in made and (part in text or part in more)), None)
+        if kind == "LOST":
+            why = why or "nothing places it in the test"
+        if why and not everything:
+            continue
+        shown += 0 if why else 1
+        print(f"{kind}  {made}  {more}  '{text}'  [{step}]" + (f"  KNOWN: {why}" if why else ""))
+    print("layout test OK" if not shown else f"{shown} text(s) out of place")
+    return 1 if shown else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

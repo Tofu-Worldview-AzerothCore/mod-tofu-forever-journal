@@ -23,12 +23,12 @@ CHECK({ step = step, tick = tick, find = find, sent = sent, errors = function ()
 
 CST = {
 	CSTS = function ()
-		return "", { "str,1200", "strPct,0", "hp,30000", "power,130", "powerType,6", "mhDmg,1000,1500", "ohDmg,0,0", "mhit,8,164,5,3", "shit,8,210,8,0", "expMh,20,123,15,5", "defense,400,0,0,400", "missMelee,1", "run,9.1,130", "size,100", "reach,1.5", "water,0" }
+		return "", { "str,1200", "strPct,0", "hp,30000", "power,130", "powerType,6", "mhDmg,1000,1500", "ohDmg,0,0", "mhit,8,164,5,3", "shit,8,210,8,0", "expMh,20,123,15,5", "arp,2.43,34,2.43,0", "defense,400,0,0,400", "missMelee,1", "run,9.1,130", "size,100", "reach,1.5", "water,0" }
 	end,
 	CSTD = function (args)
 		if args[3] == "T" and not HAS_TARGET then return "none" end
 		return "", { "target,83,10643,0,0", "mh,0,6.5,0,0,24,20,49.5,1250,2.5,500,300,43", "oh,0,6.5,0,0,24,20,49.5,600,2.5,240,140,43", "rw,8,0,0,0,0,20,72,400,2,200,110,43", "mhHit,600,900,420,720,1200,1800,1500,2", "ohHit,300,450,210,360,600,900,750,2", "rwHit,500,700,0,0,1000,1400,1200,2",
-			"capMelee,8,8,0", "capSpell,8,17,236.1", "capDodge,20,26,49.2", "capArp,0,100,1400", "spell,9,10,5,95,1.5", "avoid,5,10,5,0",
+			"capMelee,8,8,0", "capSpell,8,17,236.1", "capDodge,20,26,49.2", "capArp,2.43,100,1365.2", "spell,9,10,5,95,1.5", "avoid,5,10,5,0",
 			"ehp_phys,60000,50", "ehp_holy,30000,0", "ehp_fire,31000,3", "ehp_nature,30000,0", "ehp_frost,40000,25", "ehp_shadow,30000,0", "ehp_arcane,30000,0" }
 	end,
 	CSTL = function () return "", { "49909,S,D", "49930,W,D", "49052,R,D", "48785,S,H", "48505,S,U" } end,
@@ -91,7 +91,7 @@ function CHECK(t)
 		button("Against: Raid Boss, Behind")
 	end)
 	t.step("caps, the Filter, and folding", function ()
-		shows("8% / 17% (237 more rating)") shows("Capped: 8% / 8%") shows("20 / 26 (50 more rating)")
+		shows("8% / 17% (237 more rating)") shows("Capped: 8% / 8%") shows("20 / 26 (50 more rating)") shows("2.43% / 100% (1,366 more rating)") shows("34 (2.43%)")
 		assert(J.StatsCapText({ "capDodge", "" }, { 31.74, 26, -47.2 }):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "Capped: 31.7 / 26 (47 rating over)", "over the cap")
 		shows("Strength") shows("Runic Power") shows("164 (5%)") shows("130%, 9.1 yd/sec") hides("Off Hand Damage")
 		J.SetFilterShown("stats", "zero", true) t.tick(0.5)

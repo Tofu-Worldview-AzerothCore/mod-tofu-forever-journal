@@ -158,6 +158,9 @@ local function build(panel)
 		f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -4)
 		f.bonus = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		f.bonus:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
+		f.name:SetPoint("RIGHT", f.bonus, "LEFT", -6, 0)
+		f.name:SetHeight(14)
+		f.name:SetJustifyH("LEFT")
 		f.skills, f.dailies = {}, {}
 		for i = 1, 5 do
 			f.skills[i] = icon(f, 20)

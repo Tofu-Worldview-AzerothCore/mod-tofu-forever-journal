@@ -174,6 +174,7 @@ local function createCanvas(parent)
 		self.pieces:Reset()
 		self.cells:Reset()
 		self.labels:Reset()
+		self.named = {}
 		self.glow:Hide()
 		self.lit = nil
 		-- the smallest texture file side that holds this many pixels (WorldMapFrame.lua: 16 doubled until it fits)
@@ -242,6 +243,17 @@ local function createCanvas(parent)
 				y = c[2] + (c[3] / 2 + 8) / self.scale
 				if slack < 1.4 then best = nil end
 			end
+		end
+		-- Two names never share a place: the later one moves down or up a little, or is left out.
+		if best then
+			fs:SetText(best)
+			local w, h, free = fs:GetStringWidth() / 2 / self.scale, fs:GetStringHeight() / 2 / self.scale, nil
+			for _, step in ipairs({ 0, 1, -1 }) do
+				local at, clear = y + step * h, true
+				for _, o in ipairs(self.named) do clear = clear and (math.abs(o[1] - x) >= o[3] + w or math.abs(o[2] - at) >= o[4] + h) end
+				if clear then free = at break end
+			end
+			if free then y = free table.insert(self.named, { x, y, w, h }) else best = nil end
 		end
 		if not best or x < m.x or x > m.x + m.w or y < m.y or y > m.y + m.h then fs:Hide() return end
 		fs:SetText(best)
@@ -1005,9 +1017,11 @@ local function build(panel)
 		b.name:SetFontObject(GameFontNormalLarge)
 		b.name:SetTextColor(1, 0.82, 0)
 		b.name:SetText(J.WORLD_ZONES[zone].name)
+		fit(b)
 		b:EnableMouse(false)
 		b = row(16)
 		b.name:SetText(kindOf(zone))
+		fit(b)
 		b.name:SetTextColor(0.75, 0.75, 0.75)
 		b:EnableMouse(false)
 		b = row(17)
@@ -1019,7 +1033,9 @@ local function build(panel)
 			b.icon:SetTexCoord(0, 1, 0, 1)
 			b.icon:Show()
 			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 18, -3)
+			b.name:SetWidth(width - 20)
 		end
+		fit(b)
 		b:EnableMouse(info.together > info.best)
 		if info.together > info.best then
 			b.tip = function (tip) tip:SetText("Your characters have found " .. info.together .. " of " .. info.places .. " places between them. The zone turns green when one character has found them all.", 1, 1, 1, 1, true) end

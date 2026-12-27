@@ -120,6 +120,7 @@ local function makeBossRow()
 		b.before[i] = t
 	end
 	b.text:SetPoint("RIGHT", b.before[1], "LEFT", -4, 0)
+	b.text:SetHeight(26) -- two lines at most, as many as the row holds
 	b.text:SetJustifyH("LEFT")
 	b.selected = b:CreateTexture(nil, "BORDER")
 	b.selected:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
