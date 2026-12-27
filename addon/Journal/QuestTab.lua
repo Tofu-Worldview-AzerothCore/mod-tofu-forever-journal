@@ -347,12 +347,16 @@ local function build(panel)
 		if resetText:GetText() ~= str then resetText:SetText(str) end
 	end
 
-	local fold = J.CreateFoldButton(front, function () return JournalCharDB.questGroupsOpen end, function (open)
-		J.SetAllQuestGroups(open)
+	-- Weekly Progress has sections and no chains.
+	local fold = J.CreateFoldButton(front, function ()
+		if state.record == "reset" then return not JournalCharDB.questSectionsClosed end
+		return JournalCharDB.questGroupsOpen
+	end, function (open)
+		if state.record == "reset" then J.SetAllQuestSections(open) else J.SetAllQuestGroups(open) end
 		renderRight()
 	end)
 	fold:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -9)
-	J.SetTooltip(fold, "Opens or closes every quest chain on this page.")
+	J.SetTooltip(fold, "Opens or closes every section and quest chain on this page.")
 
 	local list = J.CreateQuestLog(listHost, paneHost) -- Tofu
 
@@ -361,7 +365,7 @@ local function build(panel)
 		local reset = state.record == "reset"
 		band:SetHeight(BANNER + (reset and RESET_LINE or 0))
 		setShown(resetText, reset)
-		setShown(fold, not reset) -- its quests stand a line each, in no chains
+		fold:Update()
 		writeResets()
 	end
 
@@ -484,8 +488,9 @@ local function build(panel)
 		end
 		if state.record == "reset" then quests = J.QuestsSinceReset(quests, state.resets, state.view) end
 		local shown = filtered(quests)
-		list.focus = state.focus and state.focus.id or nil -- Tofu: opens the focused quest's chain group
+		list.reveal = state.focus and state.focus.id or list.reveal -- Tofu: opens what the focused quest stands in, once
 		list.view = state.view -- Tofu
+		list.heading = #(search:GetText() or "") >= 3 and "search" or state.selected and state.selected.id or 0 -- Tofu: whose sections they are
 		list:Render(shown, quests)
 		if #shown == 0 then
 			empty:SetText(#quests == 0 and none or "No quests here match the filter.")

@@ -48,9 +48,28 @@ local function setGroupOpen(key, open)
 	JournalCharDB.questGroups[key] = open
 end
 
+-- The sections of the Quests page (Chains, a subzone, a rotation): open by default. JournalCharDB.questSections[key] true or false, else not JournalCharDB.questSectionsClosed.
+local function sectionOpen(key)
+	local open = JournalCharDB.questSections and JournalCharDB.questSections[key]
+	if open == nil then open = not JournalCharDB.questSectionsClosed end
+	return open
+end
+
+local function setSectionOpen(key, open)
+	JournalCharDB.questSections = JournalCharDB.questSections or {}
+	JournalCharDB.questSections[key] = open
+end
+
+function J.SetAllQuestSections(open)
+	JournalCharDB.questSections = {}
+	JournalCharDB.questSectionsClosed = not open or nil
+end
+
+-- Every chain and every section.
 function J.SetAllQuestGroups(open)
 	JournalCharDB.questGroups = {}
 	JournalCharDB.questGroupsOpen = open or nil
+	J.SetAllQuestSections(open)
 end
 
 -- Tofu: a quest or breadcrumb that counts as done in its group. Since the last reset: once any character of the view did it.
@@ -971,10 +990,6 @@ function J.CreateQuestList(parent, lazyItems)
 			for _, m in ipairs(item.crumbs) do table.insert(members, m) end
 			for _, m in ipairs(item.quests) do table.insert(members, m) end
 			local open = groupOpen(item.group)
-			for _, m in ipairs(members) do
-				local id = m.crumb and m.crumb.id or m.id
-				if id == list.highlight or id == list.open or id == list.focus then open = true end
-			end
 			-- the next step: the first one you can do now, else the first not done
 			local nextState, nextMember, low, high
 			for _, m in ipairs(members) do

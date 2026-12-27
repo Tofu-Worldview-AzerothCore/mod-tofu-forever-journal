@@ -1,5 +1,7 @@
 -- Tofu Worldview fork: the right side of World's Quests page (key quests; the page itself is QuestTab.lua): a compact list of a heading's quests, and beside it a pane for the quest picked, with a map of where it comes from. The states, icons, colors, tags, and chains are Quests.lua's (J.QuestLook), which draws the instance page's list.
 --
+-- The sections (Chains, a subzone, a rotation of Weekly Progress) fold as the chains do; the arrow alone decides, and a quest asked for (list.reveal) opens what it stands in once.
+--
 -- One line a quest: its state, level, name, who it is limited to, what kind it is, and what it comes from. Chains come first, a line each with a square per quest, and open on a click; the rest stands under the subzone it comes from. Everything else about a quest is in the pane.
 --
 -- Where a quest comes from is asked with QSTI (src/JournalQuests.cpp); what gives an item that starts one is the source lookup's (W, kind I). A server without QSTI answers with an error, and the pane then shows the giver the list already knows.
@@ -232,11 +234,21 @@ local function makeGroup(c, list)
 	return g
 end
 
-local function makeHub(c)
-	local h = CreateFrame("Frame", nil, c)
+local function makeHub(c, list)
+	local h = CreateFrame("Button", nil, c)
 	h:SetHeight(18)
+	h.toggle = h:CreateTexture(nil, "ARTWORK")
+	h.toggle:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+	h.toggle:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 4, 3)
 	h.name = text(h, "GameFontNormalSmall")
-	h.name:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 4, 3)
+	h.name:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 20, 3)
+	h.name:SetHeight(12)
+	quietHighlight(h)
+	h:SetScript("OnClick", function (self)
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		L.setSectionOpen(self.key, not self.open)
+		list:Render(list.quests, list.all)
+	end)
 	h.name:SetTextColor(0.8, 0.7, 0.5)
 	h.count = text(h, "GameFontHighlightSmall", "RIGHT")
 	h.count:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", -6, 3)
@@ -619,7 +631,7 @@ end
 -----------------------------------------
 -- the list
 
--- J.CreateQuestLog(listHost, paneHost): list:Render(quests, all), list.view, list:Reset(), list:ScrollTo(id), list.highlight, list.focus as J.CreateQuestList's; list.open is the quest the player picked, list.shown the one the pane shows (the first worth doing when none is picked), list:Pick(id) picks one, list.pane is the pane.
+-- J.CreateQuestLog(listHost, paneHost): list:Render(quests, all), list.view, list:Reset(), list:ScrollTo(id), list.highlight as J.CreateQuestList's; list.heading is the heading shown (its sections' open state is its own); list.reveal is a quest whose section and chain the next Render opens; list.open is the quest the player picked, list.shown the one the pane shows (the first worth doing when none is picked), list:Pick(id) picks one, list.pane is the pane.
 function J.CreateQuestLog(listHost, paneHost)
 	local list = {}
 	local scroll = J.CreateScrollArea(listHost)
@@ -634,7 +646,7 @@ function J.CreateQuestLog(listHost, paneHost)
 	local c = scroll.content
 	local rows = J.CreatePool(function () return makeRow(c, list) end)
 	local groups = J.CreatePool(function () return makeGroup(c, list) end)
-	local hubs = J.CreatePool(function () return makeHub(c) end)
+	local hubs = J.CreatePool(function () return makeHub(c, list) end)
 	list.rows = rows
 	local measure = text(c, "GameFontHighlightSmall")
 	measure:Hide()
@@ -662,6 +674,12 @@ function J.CreateQuestLog(listHost, paneHost)
 
 	function list:Pick(id)
 		self.open, self.shown = id, id
+		if not (self.rowY and self.rowY[id]) and find(id) then -- picked in the pane, and its chain is closed
+			self.reveal = id
+			self:Render(self.quests, self.all)
+			self:ScrollTo(id)
+			return
+		end
 		for i = 1, rows.used do paint(rows.items[i]) end
 		self.pane:Show(find(id))
 	end
@@ -745,15 +763,19 @@ function J.CreateQuestLog(listHost, paneHost)
 			y = y + (who ~= "" and TALL or ROW) + GAP
 		end
 
-		local function hub(name, note)
+		local function hub(key, name, note)
 			local h = hubs:Get()
+			h.key, h.open = key, L.sectionOpen(key)
+			J.SetCaret(h.toggle, h.open)
 			y = y + (y > 0 and 4 or 0)
 			h:ClearAllPoints()
 			h:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
 			h:SetWidth(full)
 			h.name:SetText(name)
 			h.count:SetText(note or "")
+			h.name:SetWidth(math.max(40, full - 34 - (h.count:GetStringWidth() or 0)))
 			y = y + 21
+			return h.open
 		end
 
 		local function chain(item)
@@ -763,8 +785,6 @@ function J.CreateQuestLog(listHost, paneHost)
 			local open = L.groupOpen(item.group)
 			local nextMember
 			for _, m in ipairs(members) do
-				local id = m.crumb and m.crumb.id or m.id
-				if id == self.highlight or id == self.open or id == self.focus then open = true end
 				local st = m.crumb and m.crumb.state or m.state
 				if not nextMember and (st == Q.AVAILABLE or st == Q.ACTIVE or st == Q.COMPLETE) then nextMember = m end
 			end
@@ -823,35 +843,68 @@ function J.CreateQuestLog(listHost, paneHost)
 			end
 		end
 
-		local chains, loose, order = {}, {}, {}
+		-- the sections: Chains, then a rotation with two or more quests here, or the place a quest comes from
+		local inSet, givers = {}, {}
+		for _, q in ipairs(self.all) do
+			local set = q.reset and q.reset.set
+			if set then
+				inSet[set] = (inSet[set] or 0) + 1
+				if givers[set] == nil then givers[set] = q.giver or "" elseif givers[set] ~= q.giver then givers[set] = "" end
+			end
+		end
+		local function sectionOf(q)
+			local set = q.reset and q.reset.set
+			if not set or inSet[set] < 2 then return hubOf(q), hubOf(q) end
+			local name = L.oneOf(q)
+			return "set " .. set, givers[set] ~= "" and (givers[set] .. ": " .. name:sub(1, 1):lower() .. name:sub(2)) or name, true
+		end
+		local function keyOf(section) return tostring(self.heading or 0) .. ":" .. section end
+		local chains, sections, order = {}, {}, {}
 		for _, item in ipairs(L.buildItems(self.quests, self.all)) do
 			if item.quest then
-				local name = hubOf(item.quest)
-				if not loose[name] then
-					loose[name] = {}
-					table.insert(order, name)
+				local section, name, rotation = sectionOf(item.quest)
+				if not sections[section] then
+					sections[section] = { name = name, rotation = rotation, quests = {}, at = #order }
+					table.insert(order, section)
 				end
-				table.insert(loose[name], item.quest)
+				table.insert(sections[section].quests, item.quest)
 			else
 				table.insert(chains, item)
 			end
 		end
-		if #chains > 0 then
-			hub("Chains", #chains .. (#chains == 1 and " chain" or " chains"))
+		local reveal = self.reveal
+		self.reveal = nil
+		if reveal then
+			for _, item in ipairs(chains) do
+				for _, list_ in ipairs({ item.quests, item.crumbs }) do
+					for _, m in ipairs(list_) do
+						if (m.crumb and m.crumb.id or m.id) == reveal then
+							L.setGroupOpen(item.group, true)
+							L.setSectionOpen(keyOf("Chains"), true)
+						end
+					end
+				end
+			end
+			for section, s in pairs(sections) do
+				for _, q in ipairs(s.quests) do if q.id == reveal then L.setSectionOpen(keyOf(section), true) end end
+			end
+		end
+		if #chains > 0 and hub(keyOf("Chains"), "Chains", #chains .. (#chains == 1 and " chain" or " chains")) then
 			for _, item in ipairs(chains) do chain(item) end
 		end
-		local at = {}
-		for i, name in ipairs(order) do at[name] = i end
 		table.sort(order, function (a, b)
 			local la, lb = LAST[a] or 0, LAST[b] or 0
 			if la ~= lb then return la < lb end
-			return at[a] < at[b]
+			return sections[a].at < sections[b].at
 		end)
-		for _, name in ipairs(order) do
-			local done = 0
-			for _, q in ipairs(loose[name]) do if L.memberDone(q) then done = done + 1 end end
-			hub(name, done .. "/" .. #loose[name])
-			for _, q in ipairs(loose[name]) do place(q, 0) end
+		for _, section in ipairs(order) do
+			local s, done = sections[section], 0
+			for _, q in ipairs(s.quests) do if L.memberDone(q) then done = done + 1 end end
+			local note = done .. "/" .. #s.quests
+			if s.rotation then note = done > 0 and "|cff40ff40Done|r" or "" end
+			if hub(keyOf(section), s.name, note) then
+				for _, q in ipairs(s.quests) do place(q, 0) end
+			end
 		end
 		scroll:SetContentHeight(y + 4)
 		self.pane:Show(shown)
