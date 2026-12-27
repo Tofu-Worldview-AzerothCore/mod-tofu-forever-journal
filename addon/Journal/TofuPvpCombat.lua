@@ -3,7 +3,7 @@
 -- Views (the master view), all four: Character this character's own figures, Horde and Alliance the faction's characters added up, Account both factions added up (P.Figure). Achievements count by the view as on Battlegrounds: Character counts the player's own faction, the account view each neutral achievement once per faction.
 -- From the top: the Sync row (core's J.CreateSyncBar); this character's honor points with Honor Vendors (pg:PointsCard); Combat, with enemy faction kills and honor gained (Account or faction, Character, Today, Yesterday), kills of and deaths to Players and NPCs, and the enemy faction kill achievements; then Duels. Figures of one battleground or arena are on their own pages.
 -- Enemy faction kills (PvP kills until 2026-12-26) are every kill of the enemy faction, NPCs too; honorable kills, which the ranks count, are on Honor Rank. A bot counts as a player: it plays a character.
--- Honor from duels, and the figures of P.OWN, are counted from the day the server began to: the game keeps no total of them.
+-- Honor from duels, and the figures of P.OWN, are counted from the day the server began to: the game keeps no total of them. No hover says so (Chris, 2026-12-26).
 
 local J = Journal
 local P = J.Pvp
@@ -36,14 +36,13 @@ local function build(panel)
 		pg.y = top - pg.TILE_HEIGHT - 8
 	end
 
-	-- A tile of one figure: its label, icon, id, view, and hover text; own: it is the Journal's own count (P.OWN); plus: another figure's id added to it.
-	local function tile(label, icon, id, v, text, own, plus)
+	-- A tile of one figure: its label, icon, id, view, and hover text; plus: another figure's id added to it.
+	local function tile(label, icon, id, v, text, plus)
 		local function value(view) return J.Number(P.Figure(figures, id, view) + (plus and P.Figure(figures, plus, view) or 0)) end
 		return { label, value(v), function (tip)
 			tip:AddLine(label)
 			tip:AddLine(text, 1, 1, 1, true)
 			split(tip, v, value)
-			if own then tip:AddLine(P.OWN_SINCE, 0.7, 0.7, 0.7, true) end
 		end, icon }
 	end
 
@@ -63,7 +62,7 @@ local function build(panel)
 		tiles({
 			{ "Duels Won, Percent", percent(v), function (tip)
 				tip:AddLine("Duels Won, Percent")
-				tip:AddLine("Duels won of duels fought. A duel that ends because someone fled counts for neither side, as in the game's own statistics.", 1, 1, 1, true)
+				tip:AddLine("Duels won of duels fought. A duel that ends because someone fled counts for neither side.", 1, 1, 1, true)
 				split(tip, v, percent)
 			end, "wins" },
 			tile("Duels Won", "duelsWon", DUELS_WON, v, "Duels against bots count."),
@@ -72,7 +71,7 @@ local function build(panel)
 				tip:AddLine("Duels won and duels lost.", 1, 1, 1, true)
 				split(tip, v, function (view) return J.Number(fought(view)) end)
 			end, "kills" },
-			tile("Honor Gained from Duels", "honor", "duelHonor", v, "Winning a duel pays honor on this server. The game keeps no total of it, so the Journal counts it, only from the day this page was added."),
+			tile("Honor Gained from Duels", "honor", "duelHonor", v, "Winning a duel pays honor on this server."),
 		})
 		pg:AchBox("pvpcombat-DUEL", "Achievements", ach.entries("DUEL"), ach.view, 0, render)
 		pg:Box(start)
@@ -110,7 +109,6 @@ local function build(panel)
 	end
 
 	local PVP_KILL = "Enemy players of any level and the enemy faction's NPCs, killed by you or by your group near you. Honorable kills are counted in."
-	local function since(tip) tip:AddLine(P.OWN_SINCE, 0.7, 0.7, 0.7, true) end
 
 	local function combat(v)
 		local start = pg.y
@@ -126,7 +124,7 @@ local function build(panel)
 		local function card(i, icon, title, view, kills, honor, own)
 			cell((i - 1) * (w + TILE_GAP), top, w, icon, title, {
 				figure("kills", "Enemy Faction Kills", PVP_KILL, view, of(kills), not own and day or nil),
-				figure("honor", "Honor Gained", "Every point of honor gained, spent or not: kills, battlegrounds, quests, and duels.", view, of(honor), own and since or day),
+				figure("honor", "Honor Gained", "Every point of honor gained, spent or not: kills, battlegrounds, quests, and duels.", view, of(honor), not own and day or nil),
 			})
 		end
 		card(1, faction == "E" and "account" or faction == "H" and "leadersH" or "leadersA", faction == "E" and "Account" or P.NAME[faction], faction, P.PVP.ALL, P.OWN.HONOR_EARNED, true)
@@ -140,8 +138,8 @@ local function build(panel)
 			figure("deaths", "Deaths to Players", "Times another player killed you, anywhere, by hand or through a pet.", v, of(DEATHS, P.OWN.PET_DEATHS)),
 		})
 		cell(w + TILE_GAP, top, w, "cities", "NPCs", {
-			figure("kills", "NPCs Killed", "The enemy faction's guards, townsfolk, soldiers, and leaders, of any level. Wild creatures and monsters don't count.", v, of(P.OWN.NPC_KILLS), since),
-			figure("deaths", "Deaths to NPCs", "Times one of the enemy faction's NPCs killed you.", v, of(P.OWN.NPC_DEATHS), since),
+			figure("kills", "NPCs Killed", "The enemy faction's guards, townsfolk, soldiers, and leaders, of any level. Wild creatures and monsters don't count.", v, of(P.OWN.NPC_KILLS)),
+			figure("deaths", "Deaths to NPCs", "Times one of the enemy faction's NPCs killed you.", v, of(P.OWN.NPC_DEATHS)),
 		})
 		pg.y = top - CELL_HEIGHT - 8
 		pg:AchBox("pvpcombat-COMBAT", "Achievements", ach.entries("COMBAT"), ach.view, 0, render)

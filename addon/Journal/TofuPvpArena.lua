@@ -323,7 +323,7 @@ local function build(panel)
 			end
 			if personal.c then tip:AddLine("Highest personal rating: " .. J.Number(personal.value) .. " (" .. personal.c.name .. ").", 0.8, 0.8, 0.8, true) end
 			local reached = rank and P.Date(rank.date)
-			tip:AddLine("Peak rank: the best place among this server's " .. name .. " teams right after a rated game" .. (rank and (", " .. rank.c.name .. "'s" .. (reached and " on " .. reached or "")) or "") .. ". Kept since the Journal began to.", 1, 1, 1, true)
+			tip:AddLine("Peak rank: the best place among this server's " .. name .. " teams right after a rated game" .. (rank and (", " .. rank.c.name .. "'s" .. (reached and " on " .. reached or "")) or "") .. ".", 1, 1, 1, true)
 		end
 	end
 
@@ -349,14 +349,14 @@ local function build(panel)
 			explain(tip)
 			tip:AddLine("All Rated " .. name .. " Games")
 			tellResults(tip, sum, v, "No rated " .. name .. " game of " .. whose(v) .. " yet.")
-			tip:AddLine("With any team, counted since the Journal began to. Skirmishes don't count.", 0.7, 0.7, 0.7, true)
+			tip:AddLine("With any team. Skirmishes don't count.", 0.7, 0.7, 0.7, true)
 		end, { TEXT_X, y, w }):GetHeight() - 3
 		local function figure(id, view) return figures and J.Number(P.Figure(figures, id, view)) or "-" end
 		local function combat(icon, label, id, text)
 			return { icon, figure(id, v), function (tip)
 				tip:AddLine(label .. ", " .. name)
 				if not figures then
-					tip:AddLine("The game's statistics aren't loaded.", 1, 1, 1, true)
+					tip:AddLine("Not loaded yet.", 1, 1, 1, true)
 					return
 				end
 				tip:AddLine(text .. " Rated games and skirmishes both count, with players and bots as enemies.", 1, 1, 1, true)
@@ -366,9 +366,9 @@ local function build(panel)
 		end
 		pg.y = y
 		pg:Stats({
-			combat("kills", "Honorable Kills", P.OwnArenaKills(size), "Enemies killed by you or by a team mate near you. Pets don't count. The game keeps no such count, so it starts on the day the Journal added it."),
-			combat("blows", "Killing Blows", P.OwnArenaBlows(size), "Enemies you landed the killing blow on. Pets don't count. The game keeps no such count, so it starts on the day the Journal added it."),
-			combat("deaths", "Deaths", DEATHS[size], "The game's own count, from your first arena game."),
+			combat("kills", "Honorable Kills", P.OwnArenaKills(size), "Enemies killed by you or by a teammate near you. Pets don't count."),
+			combat("blows", "Killing Blows", P.OwnArenaBlows(size), "Enemies you landed the killing blow on. Pets don't count."),
+			combat("deaths", "Deaths", DEATHS[size], "Every death in these arenas."),
 		}, TEXT_X, w)
 		return pg.y
 	end

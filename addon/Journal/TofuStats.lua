@@ -76,7 +76,7 @@ stat("mhSpeed", "Main Hand Speed", "sec", "Seconds between swings, haste counted
 stat("ohDmg", "Off Hand Damage", "range", "What one swing does before the target's armor, the off hand penalty counted.")
 stat("ohSpeed", "Off Hand Speed", "sec", "Seconds between swings, haste counted.")
 stat("ohPenalty", "Off Hand Penalty", "s", "What your off hand's damage loses. Talents make it smaller.", hidden())
-stat("mhit", "Melee Hit", "p", "Takes away from your chance to miss. The game's own window shows only the rating; hit from talents and buffs is counted here too.", { rating = true })
+stat("mhit", "Melee Hit", "p", "Takes away from your chance to miss. Includes hit from talents and buffs.", { rating = true })
 stat("mcrit", "Melee Crit", "p", "Your chance for double damage, before the target's defense.", { rating = true })
 stat("mhaste", "Melee Haste", "p", "How much faster you swing.", { rating = true })
 stat("expMh", "Expertise, Main Hand", "n", "Each point takes 0.25% off the target's chance to dodge and to parry.", { rating = true, points = true })
@@ -875,7 +875,6 @@ local function statTooltip(row, r, v)
 			GameTooltip:AddDoubleLine(s[1] == 0 and "Tofu Worldview (everyone)" or GetSpellInfo(s[1]) or ("Spell " .. s[1]), (s[2] > 0 and "+" or "") .. num(s[2]) .. (s[3] == "p" and "%" or ""), 0.8, 0.8, 0.8, 1, 1, 1)
 		end
 	end
-	if r.hidden then GameTooltip:AddLine("The game's own character window doesn't show this.", 0.6, 0.6, 0.6, 1) end
 	GameTooltip:Show()
 end
 
@@ -1129,7 +1128,7 @@ local function build(p)
 		if not p:IsVisible() then return end
 		if not J.serverReady then
 			body:Hide()
-			status:SetText(J.noServer and "The journal's server part isn't answering." or "Loading...")
+			status:SetText(J.noServer and "The Journal's server part isn't answering." or "Loading...")
 			status:Show()
 			return
 		end

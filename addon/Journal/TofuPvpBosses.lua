@@ -86,8 +86,6 @@ local function build(panel)
 				tip:AddLine((d and "First killed " .. d or "Killed") .. " by " .. b.firstBy .. ".", 0.25, 1, 0.25, true)
 				if b.most > 0 then
 					tip:AddLine(string.format("%s has killed it %s, the most of these characters. A group shares each kill, so characters are not added up.", b.mostBy, times(b.most)), 1, 1, 1, true)
-				else
-					tip:AddLine("An achievement shows the kill. The Journal counts kills only from the day it began recording this boss.", 1, 1, 1, true)
 				end
 			else
 				tip:AddLine("Not killed yet. Everyone in the group near the kill gets credit.", 0.7, 0.7, 0.7, true)
@@ -157,7 +155,7 @@ local function build(panel)
 		pg:Button("Info", x + 8, by, bw, function ()
 			pg:SetOpened(infoKey(b), not pg:IsOpened(infoKey(b)))
 			render()
-		end, melee and string.format("Level %d, %s health. Click to %s its abilities.", melee.level, J.Number(melee.health), pg:IsOpened(infoKey(b)) and "hide" or "show") or "The server doesn't send this leader's abilities yet.", melee ~= nil)
+		end, melee and string.format("Level %d, %s health. Click to %s its abilities.", melee.level, J.Number(melee.health), pg:IsOpened(infoKey(b)) and "hide" or "show") or "No abilities listed.", melee ~= nil)
 		pg:Button("Map", x + w - 8 - bw, by, bw, function () J.FlagSpot(b.entry, b.name, 0, 0) end, "Flags " .. b.name .. " on your map, when you are on the same continent.")
 	end
 

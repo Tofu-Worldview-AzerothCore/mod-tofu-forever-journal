@@ -127,8 +127,8 @@ end
 
 -- Results by Battleground: each battleground's statistics after its win rate (label, the statistic or the Journal's own count, hover text, icon). Its played and won statistics come with its B row. Killing blows and deaths are the Journal's own counts, because the game's count NPCs (Chris, 2026-12-24: only honorable kills, by or of players and bots).
 local KILLS = "Enemy players and bots worth honor killed in %s by you, or by your group near you."
-local BLOWS = "Honorable kills in %s where you landed the killing blow. Players and bots count. NPCs, pets, and enemies too low to give honor don't. " .. P.OWN_SINCE
-local DEATHS = "Times an enemy player or bot killed you in %s. Falls and NPCs don't count. " .. P.OWN_SINCE
+local BLOWS = "Honorable kills in %s where you landed the killing blow. Players and bots count. NPCs, pets, and enemies too low to give honor don't."
+local DEATHS = "Times an enemy player or bot killed you in %s. Falls and NPCs don't count."
 local WINS = "Games won of games finished in %s. A game you left early doesn't count."
 local function figuresOf(battleground, kills, ...)
 	return { { "Honorable Kills", kills, KILLS, "kills" }, { "Killing Blows", P.OwnBattlegroundBlows(battleground), BLOWS, "blows" }, { "Deaths", P.OwnBattlegroundDeaths(battleground), DEATHS, "deaths" }, ... }

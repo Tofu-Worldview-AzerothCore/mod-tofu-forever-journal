@@ -199,7 +199,6 @@ local function build(panel)
 			tip:AddLine(COUNTED[key] or "Captured")
 			tip:AddLine(COUNTED_TIP[key] or "Points your characters stood at when they turned to your faction.", 1, 1, 1, true)
 			if #shown == 2 then tip:AddLine("Each one counts once for the Horde and once for the Alliance.", 1, 1, 1, true) end
-			tip:AddLine("Counted from the day the Journal began to track it.", 0.6, 0.6, 0.6, true)
 		end)
 		local first = math.floor(w * 0.36)
 		local cw = math.floor((w - first) / #shown)

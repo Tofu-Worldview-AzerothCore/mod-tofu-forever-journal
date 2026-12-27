@@ -187,8 +187,6 @@ function P.OwnBattlegroundBlows(battleground) return "J" .. (100 + battleground)
 function P.OwnBattlegroundDeaths(battleground) return "J" .. (400 + battleground) end
 function P.OwnArenaBlows(size) return "J" .. (200 + size) end
 function P.OwnArenaKills(size) return "J" .. (300 + size) end
--- The last line of their hovers.
-P.OWN_SINCE = "The game keeps no such count, so the Journal does, from the day it was added."
 
 -- The tab's figures (PVPG): stats[<statistic id, or a key of P.OWN>] = { C, H, A } and duelHonor = { C, H, A }, for this character and for each faction's characters added up. done(figures) or done(nil).
 function P.LoadFigures(done)
@@ -1413,7 +1411,6 @@ function P.WintergraspCard(pg, x, w, data, marks, ach, redraw, figures, view, he
 			if view == "E" then
 				for _, f in ipairs({ "H", "A" }) do tip:AddLine(P.FactionText(f) .. "  " .. value(f), 1, 1, 1) end
 			end
-			tip:AddLine(P.OWN_SINCE, 0.7, 0.7, 0.7, true)
 		end }
 	end
 	pg:Stats({

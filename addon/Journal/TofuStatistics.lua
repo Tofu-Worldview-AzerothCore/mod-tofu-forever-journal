@@ -44,7 +44,7 @@ end
 
 local BLOWS = "Enemy players and bots you landed the killing blow on. NPCs, pets, and enemies too low to give honor don't count."
 local ARENA_BLOWS = "Enemies you landed the killing blow on. Pets don't count."
-local ARENA_KILLS = "Enemies killed by you or by a team mate near you. Pets don't count."
+local ARENA_KILLS = "Enemies killed by you or by a teammate near you. Pets don't count."
 local DEATHS = "Deaths to enemy players and bots there. NPCs and falls don't count."
 local RANK = "The best rank a team of this size reached while the character was on it. 1 is the best."
 local UNIQUE = "Each one counts once, however many of your characters have it."
@@ -147,8 +147,8 @@ local OWN_CATEGORIES = {
 }
 
 -- What a stock count really counts, where the name says something else.
-local EVERY_BLOW = "The game's own count: every creature, NPCs and pets included."
-local EVERY_DEATH = "The game's own count: every death there, falls and NPCs included."
+local EVERY_BLOW = "Every creature, NPCs and pets included."
+local EVERY_DEATH = "Every death there, falls and NPCs included."
 local NOTES = {}
 for _, id in ipairs({ 1487, 1488, 1489, 1490, 1491, 1492, 1493, 1494, 1495, 1496, 1497, 1498, 1499, 1716, 4777 }) do NOTES[id] = EVERY_BLOW end
 for _, id in ipairs({ 56, 57, 59, 1106, 1500 }) do NOTES[id] = EVERY_DEATH end
@@ -237,7 +237,6 @@ local function build(panel)
 					tip:AddLine(self.item.name)
 					for i, c in ipairs(COLUMNS) do tip:AddDoubleLine(c[2], self.item.full[i], 0.7, 0.7, 0.7, 1, 1, 1) end
 					if self.item.tip then tip:AddLine(self.item.tip, 0.7, 0.7, 0.7, true) end
-					if self.item.own then tip:AddLine("Tracked by the Journal.", 0.7, 0.7, 0.7, true) end
 				end)
 				return f
 			end,
