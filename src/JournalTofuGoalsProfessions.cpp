@@ -99,17 +99,18 @@ namespace
         }
     }
 
-    // Every goal of an account's recipes that is complete now, and that none of its characters has.
+    // Every goal of an account's recipes that is complete now, and that none of its characters of this faction has: both factions' recipes count together, and each faction earns the achievement once, because Sync never crosses over.
     void GrantRecipes(Player* player, Account::Snapshot const& snap)
     {
         // In GM mode the core gives no achievement, and says so in chat for each; the next read counts it.
         if (player->IsGameMaster())
             return;
+        Account::View const own = player->GetTeamId(true) == TEAM_HORDE ? Account::View::HORDE : Account::View::ALLIANCE;
         for (uint32 i = 0; i < GOAL_COUNT; ++i)
         {
             Asked const& asked = sAsked[i];
             uint32 const id = FIRST + i;
-            if (!asked.need || player->HasAchieved(id) || snap.Has(Account::KIND_ACHIEVEMENT, id, Account::View::ACCOUNT))
+            if (!asked.need || player->HasAchieved(id) || snap.Has(Account::KIND_ACHIEVEMENT, id, own))
                 continue;
             std::size_t const known = std::count_if(asked.spells.begin(), asked.spells.end(), [&](uint32 spell) { return snap.Has(Account::KIND_SPELL, spell, Account::View::ACCOUNT); });
             if (known >= asked.need)

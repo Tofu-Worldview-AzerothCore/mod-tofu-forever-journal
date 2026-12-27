@@ -50,29 +50,9 @@ namespace
     constexpr uint32 AUTO_ACHIEVEMENTS = 1;
     constexpr Milliseconds ALTBOT_LOGIN_DELAY = 12s; // the addon's own wait after login
 
-    constexpr uint32 CATEGORY_PVP = 95;
-
     // The session a grant is running for, on this thread; the packets it sends out are filtered while it is set.
     thread_local WorldSession const* sGranting = nullptr;
     thread_local uint32 sGranted = 0; // achievements it completed, the ones made of others included
-
-    // PvP as TofuAccomplish.lua's setScopes has it: the category and everything under it, the three holiday achievements earned by fighting players, and Tilted! (Argent Tournament), a duel.
-    bool IsPvp(AchievementEntry const* ach)
-    {
-        if (ach->ID == 252 || ach->ID == 1261 || ach->ID == 1786 || ach->ID == 2772)
-            return true;
-        uint32 category = ach->categoryId;
-        for (uint8 depth = 0; depth < 4; ++depth)
-        {
-            if (category == CATEGORY_PVP)
-                return true;
-            AchievementCategoryEntry const* c = sAchievementCategoryStore.LookupEntry(category);
-            if (!c || c->parentCategory < 0)
-                return false;
-            category = uint32(c->parentCategory);
-        }
-        return false;
-    }
 
     // What says something about one character alone: a challenge or stage it did, or how fast it reached level 80. Grant refuses these from any caller.
     bool IsPersonal(uint32 achievement)
@@ -145,7 +125,7 @@ namespace
         uint32 held = 0; // past the character's progression stage
     };
 
-    // What the account earned and the viewer lacks. A copy is no source: the character that earned it must still be on the account.
+    // What the account's characters of the viewer's faction earned and the viewer lacks: Accomplishments counts each faction by itself (Chris, 2026-12-26), so nothing crosses over. A copy is no source: the character that earned it must still be on the account.
     Missing MissingOf(Player* viewer, Account::Snapshot const& snap)
     {
         Missing out;
@@ -155,8 +135,7 @@ namespace
             AchievementEntry const* ach = sAchievementStore.LookupEntry(id);
             if (!Copyable(ach) || viewer->HasAchieved(id) || !CanEarn(viewer, ach))
                 continue;
-            Account::View const from = IsPvp(ach) ? own : Account::View::ACCOUNT;
-            if (std::none_of(who.begin(), who.end(), [&](Account::Done const& d) { return !d.copied && snap.InView(d.guid, from); }))
+            if (std::none_of(who.begin(), who.end(), [&](Account::Done const& d) { return !d.copied && snap.InView(d.guid, own); }))
                 continue;
             if (Era::On() && Era::Locked(viewer, Era::Achievement(id)))
                 ++out.held;
