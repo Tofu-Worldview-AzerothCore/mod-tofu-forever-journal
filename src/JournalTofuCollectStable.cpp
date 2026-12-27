@@ -21,8 +21,9 @@
  *       P,<number>,<home>,<slot>,<creature to show>,<look>,<family>,<level>,<exotic 0/1>,<stored, unix time>,<name>     home: A with the hunter, D dismissed, S stable slot, J the Journal stable
  *       T,<number>,<spell>/<spell>...     the pet's talents, by the spell of every rank it has
  *   STBL                        -> STBLR:<req>:<rows>
- *       L,<look>,<family>,<era>,<exotic 0/1>,<listed 0/1>,<creature to show>,<name>
+ *       L,<look>,<family>,<era>,<exotic 0/1>,<listed 0/1>,<creature to show>,<name>,<who has it: 0 an ordinary beast, 1 only rares, 2 only elites, 3 only rares and elites>
  *       O,<look>,<owner guid>,<team A or H>,<owner name>,<pet name>
+ *       Z,<continent>,<zone, or map of an instance>,<name>,<look>/<look>...     where looks can be tamed; continent: E Eastern Kingdoms, K Kalimdor, O Outland, N Northrend, I an instance. A place with many looks has several rows
  *   STBW:<look>                 -> STBWR:<req>:<look>:<rows>: where to tame it
  *       C,<index>,<creature>,<level from>,<level to>,<rank>,<era>,<name>,<place>,<inside an instance 0/1>
  *   STBM:<look>:<index>         -> STBMR:<req>:0:<ok or none>:<where>: puts the map flag on that creature's nearest spawn in that place
@@ -108,6 +109,15 @@ namespace
         std::vector<Spot> spots;
     };
 
+    // Which of the beasts that stand in the world have a look.
+    enum Scarce : uint8
+    {
+        SCARCE_NO       = 0,    // an ordinary one among them
+        SCARCE_RARES    = 1,    // only rares and rare elites
+        SCARCE_ELITES   = 2,    // only elites, rare elites and bosses among them
+        SCARCE_BOTH     = 3,    // no ordinary one, but a rare that is no elite and an elite that is not rare
+    };
+
     struct Look
     {
         uint32 id = 0;
@@ -117,6 +127,7 @@ namespace
         bool alone = false;     // creature has no other look
         bool exotic = false;
         uint8 era = 0;          // the most open of its haunts
+        uint8 scarce = 0;       // which beasts have it: Scarce
         std::vector<Haunt> haunts;
     };
 
@@ -127,6 +138,22 @@ namespace
     bool IsOpenMap(uint32 map)
     {
         return map == 0 || map == 1 || map == 530 || map == 571;
+    }
+
+    Scarce ScarceOf(std::vector<Haunt> const& haunts)
+    {
+        bool rares = !haunts.empty(), elites = !haunts.empty();
+        for (Haunt const& haunt : haunts)
+        {
+            uint32 const rank = sObjectMgr->GetCreatureTemplate(haunt.creature)->rank;
+            if (rank == CREATURE_ELITE_NORMAL)
+                return SCARCE_NO;
+            if (rank != CREATURE_ELITE_RARE && rank != CREATURE_ELITE_RAREELITE)
+                rares = false;
+            if (rank == CREATURE_ELITE_RARE)
+                elites = false;
+        }
+        return haunts.empty() ? SCARCE_NO : rares ? SCARCE_RARES : elites ? SCARCE_ELITES : SCARCE_BOTH;
     }
 
     // The look of a pet; one the table does not know (another module's beast) gets the number the table would give it.
@@ -273,6 +300,7 @@ namespace
         {
             if (!look.haunts.empty())
                 ++listed;
+            look.scarce = ScarceOf(look.haunts);
             std::sort(look.haunts.begin(), look.haunts.end(), [](Haunt const& a, Haunt const& b)
             {
                 CreatureTemplate const* ca = sObjectMgr->GetCreatureTemplate(a.creature);
@@ -808,6 +836,65 @@ namespace
 
     // ---- Looks ---------------------------------------------------------------------------------------
 
+    std::string PlaceOf(Haunt const& haunt)
+    {
+        if (haunt.zone)
+            return Index::AreaName(haunt.zone);
+        Index::Place place;
+        return Index::FindInstanceOnMap(haunt.map, place) ? place.name : Index::MapName(haunt.map);
+    }
+
+    char ContinentOf(Haunt const& haunt)
+    {
+        switch (haunt.zone)
+        {
+            case 3430: case 3433: case 3487: case 4080: // Eversong Woods, Ghostlands, Silvermoon, Isle of Quel'Danas: on Outland's map
+                return 'E';
+            case 3524: case 3525: case 3557:            // Azuremyst Isle, Bloodmyst Isle, the Exodar
+                return 'K';
+            default:
+                break;
+        }
+        switch (haunt.map)
+        {
+            case 0:   return 'E';
+            case 1:   return 'K';
+            case 530: return 'O';
+            case 571: return 'N';
+            default:  return 'I';
+        }
+    }
+
+    // The Z rows.
+    void AddPlaces(std::vector<std::string>& rows)
+    {
+        std::map<std::pair<char, uint32>, std::pair<std::string, std::set<uint32>>> places;
+        for (auto const& [id, look] : sLooks)
+            for (Haunt const& haunt : look.haunts)
+            {
+                char const continent = ContinentOf(haunt);
+                auto& [name, looks] = places[{ continent, continent == 'I' ? haunt.map : haunt.zone }];
+                if (looks.empty())
+                    name = PlaceOf(haunt);
+                looks.insert(id);
+            }
+        constexpr std::size_t PER_ROW = 14; // of at most 8 digits and a slash each: well under a message
+        for (auto const& [key, place] : places)
+        {
+            std::string line;
+            std::size_t count = 0;
+            for (uint32 id : place.second)
+            {
+                line += (line.empty() ? "" : "/") + std::to_string(id);
+                if (++count % PER_ROW == 0 || count == place.second.size())
+                {
+                    rows.push_back(Acore::StringFormat("Z,{},{},{},{}", key.first, key.second, Escape(place.first, 40), line));
+                    line.clear();
+                }
+            }
+        }
+    }
+
     void HandleLooks(Player* player, std::string const& req)
     {
         uint32 const account = player->GetSession()->GetAccountId();
@@ -833,29 +920,22 @@ namespace
                     uint32 const family = creature ? creature->family : 0;
                     uint32 const look = LookOf(family, uint32(f[4].Get<uint64>()));
                     if (creature && !sLooks.count(look))
-                        strange[look] = Acore::StringFormat("L,{},{},0,{},0,{},{}", look, family, creature->type_flags & CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC ? 1 : 0, entry, Escape(creature->Name, 48));
+                        strange[look] = Acore::StringFormat("L,{},{},0,{},0,{},{},0", look, family, creature->type_flags & CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC ? 1 : 0, entry, Escape(creature->Name, 48));
                     owned.insert(look);
                     owners.push_back(Acore::StringFormat("O,{},{},{},{},{}", look, f[0].Get<uint64>(), Player::TeamIdForRace(uint8(f[2].Get<uint64>())) == TEAM_ALLIANCE ? 'A' : 'H', Escape(f[1].Get<std::string>(), 24), Escape(f[5].Get<std::string>(), 40)));
                 } while (result->NextRow());
             std::vector<std::string> rows;
             for (auto const& [id, look] : sLooks)
                 if (!look.haunts.empty() || owned.count(id))
-                    rows.push_back(Acore::StringFormat("L,{},{},{},{},{},{},{}", id, look.family, look.era, look.exotic ? 1 : 0, look.haunts.empty() ? 0 : 1, look.creature, Escape(look.name, 48)));
+                    rows.push_back(Acore::StringFormat("L,{},{},{},{},{},{},{},{}", id, look.family, look.era, look.exotic ? 1 : 0, look.haunts.empty() ? 0 : 1, look.creature, Escape(look.name, 48), uint32(look.scarce)));
             for (auto const& [id, row] : strange)
                 rows.push_back(row);
             rows.insert(rows.end(), owners.begin(), owners.end());
+            AddPlaces(rows);
             Send(player, "STBLR:" + req + ":" + std::to_string(rows.size()));
             SendRows(player, "STBLD:" + req, rows);
             Send(player, "STBLE:" + req);
         }));
-    }
-
-    std::string PlaceOf(Haunt const& haunt)
-    {
-        if (haunt.zone)
-            return Index::AreaName(haunt.zone);
-        Index::Place place;
-        return Index::FindInstanceOnMap(haunt.map, place) ? place.name : Index::MapName(haunt.map);
     }
 
     void HandleWhere(Player* player, std::string const& req, std::vector<std::string_view> const& args)

@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Stable sub-tab of Collections (C16; claude/cj/collections/stable.md). Server prefix STB (src/JournalTofuCollectStable.cpp). Families and talent trees: PetTalentData.lua.
 --
--- Two views. My Stable: every pet of this hunter, the five of the stock stable and any number in the Journal stable, each with its model and talents; at a stable master they can be stored, taken out, and swapped. Looks: every look a tameable beast can have, by family, collected while a hunter of the account has a pet with it.
+-- Two views. My Stable: every pet of this hunter, the five of the stock stable and any number in the Journal stable, each with its model and talents; at a stable master they can be stored, taken out, and swapped. Looks: every look a tameable beast can have, collected while a hunter of the account has a pet with it. Organize sorts the sidebar of both; a silver eagle marks a look only rares have, a gold one a look no beast below elite has.
 --
 -- Nothing here decides anything: the server checks every move again, and after each one the page asks for the list anew.
 
@@ -22,13 +22,64 @@ local HOMES = {
 	{ key = "stored", name = "Journal Stable", icon = "Interface\\Icons\\INV_Misc_Book_09", homes = { J = true } },
 }
 
+-- The three talent trees (J.PET_TALENTS), in the order of the client's own list.
+local GROUPS = {
+	{ tree = 0, icon = "Interface\\Icons\\Ability_Druid_Swipe" },
+	{ tree = 1, icon = "Interface\\Icons\\Ability_Hunter_Pet_Bear" },
+	{ tree = 2, icon = "Interface\\Icons\\Ability_Hunter_CombatExperience" },
+}
+
+local CONTINENTS = {
+	{ key = "E", name = "Eastern Kingdoms" }, { key = "K", name = "Kalimdor" }, { key = "O", name = "Outland" }, { key = "N", name = "Northrend" },
+	{ key = "I", name = "Dungeons and Raids", icon = "Interface\\Icons\\Achievement_Boss_EdwinVancleef" },
+}
+
+-- By the first progression stage of each expansion, as CollectionTree.lua has them.
+local EXPANSIONS = {
+	{ key = "0", name = "Classic", icon = "Interface\\Icons\\INV_Misc_Map_01" },
+	{ key = "8", name = "The Burning Crusade", icon = "Interface\\Icons\\Achievement_Zone_Outland_01" },
+	{ key = "13", name = "Wrath of the Lich King", icon = "Interface\\Icons\\Achievement_Zone_Northrend_01" },
+}
+
+-- What Organize offers. mine: on My Stable too.
+local ORDERS = {
+	{ key = "family", name = "By family", tip = "Wolves, cats, bears, and the rest.", mine = true },
+	{ key = "group", name = "By group", tip = "Ferocity, Tenacity, and Cunning: the talents a pet gets.", mine = true },
+	{ key = "place", name = "By place", tip = "Where a beast with the look lives. A look found in several places is listed in each of them." },
+	{ key = "expansion", name = "By expansion", tip = "Which part of the progression opens each look on this server." },
+}
+
+-- Who has a look (STBL): the server's number, the eagle's color, and what it means. The eagle is the client's own nameplate mark for elites, gray for silver.
+local SCARCE = {
+	[1] = { silver = true, text = "Only rare beasts have this look." },
+	[2] = { text = "Only elite beasts have this look." },
+	[3] = { text = "No ordinary beast has this look, only elites and rares." },
+}
+local EAGLE = "Interface\\Tooltips\\EliteNameplateIcon"
+local EAGLE_RIGHT, EAGLE_BOTTOM = 37 / 64, 27 / 32
+
+local function drawEagle(texture, scarce)
+	local s = SCARCE[scarce or 0]
+	setShown(texture, s ~= nil)
+	if s then texture:SetDesaturated(s.silver or false) end
+end
+
+local function newEagle(parent, width)
+	local t = parent:CreateTexture(nil, "OVERLAY")
+	t:SetTexture(EAGLE)
+	t:SetTexCoord(0, EAGLE_RIGHT, 0, EAGLE_BOTTOM)
+	t:SetSize(width, width * 27 / 37)
+	t:Hide()
+	return t
+end
+
 local function family(id) return J.PET_FAMILIES[id] or { name = "Unknown", icon = "Interface\\Icons\\Ability_Hunter_BeastTaming" } end
 
 -----------------------------------------
 -- the server's lists
 
 local mine  -- { hunter, atMaster, slots, exotic, why, pets, byNumber }
-local looks -- { list, byId }
+local looks -- { list, byId, places = { { key, continent, name } }, scarce: whether the server says who has a look }
 
 local HOME_ORDER = { A = 1, D = 2, S = 3, J = 4 }
 
@@ -62,11 +113,13 @@ end
 local function loadLooks(done)
 	J.Request("STBL", nil, function (result)
 		if result then
-			local l = { list = {}, byId = {} }
+			local l = { list = {}, byId = {}, places = {}, scarce = false }
+			local placeOf = {}
 			local me = UnitName("player")
 			for _, r in ipairs(result.rows) do
 				if r[1] == "L" then
-					local e = { id = num(r[2]), family = num(r[3]), era = num(r[4]), exotic = num(r[5]) == 1, listed = num(r[6]) == 1, creature = num(r[7]), name = text(r[8]), classMask = 4, owners = {}, by = {} }
+					local e = { id = num(r[2]), family = num(r[3]), era = num(r[4]), exotic = num(r[5]) == 1, listed = num(r[6]) == 1, creature = num(r[7]), name = text(r[8]), scarce = num(r[9]), places = {}, classMask = 4, owners = {}, by = {} }
+					if r[9] ~= nil then l.scarce = true end
 					table.insert(l.list, e)
 					l.byId[e.id] = e
 				elseif r[1] == "O" and l.byId[num(r[2])] then
@@ -76,22 +129,34 @@ local function loadLooks(done)
 					e.first = e.first or o
 					e.by[o.team] = e.by[o.team] or o
 					if o.name == me then e.doneHere = true end
+				elseif r[1] == "Z" then
+					local key = tostring(r[2]) .. tostring(r[3])
+					if not placeOf[key] then
+						placeOf[key] = { key = key, continent = tostring(r[2]), name = text(r[4]) }
+						table.insert(l.places, placeOf[key])
+					end
+					for id in tostring(r[5]):gmatch("%d+") do
+						local e = l.byId[tonumber(id)]
+						if e then e.places[key] = true e.places[placeOf[key].continent] = true end
+					end
 				end
 			end
 			table.sort(l.list, function (a, b)
 				if a.family ~= b.family then return family(a.family).name < family(b.family).name end
 				return a.name < b.name
 			end)
+			table.sort(l.places, function (a, b) return a.name < b.name end)
 			looks = l
 		end
 		done(result and looks or nil)
 	end)
 end
 
-local function countLooks(view, familyId)
+-- test: which looks to count, every one without it.
+local function countLooks(view, test)
 	local done, total = 0, 0
 	for _, e in ipairs(looks and looks.list or {}) do
-		if not familyId or e.family == familyId then
+		if not test or test(e) then
 			local d, t = J.CountIn(e, view)
 			done, total = done + d, total + t
 		end
@@ -114,14 +179,50 @@ J.ProvideProgress(KEY, function (fresh)
 end)
 
 local function inLooks() return not JournalCharDB.tofuStable or JournalCharDB.tofuStable.view == "looks" end
+local function hasScarce() return inLooks() and looks ~= nil and looks.scarce end
 local function collected(e, view) return J.DoneIn(e, view or J.ViewFor(KEY)) end
 J.RegisterFilter(KEY, {
-	{ key = "collected", section = "Looks", text = "Collected", when = inLooks, test = function (e, view) return collected(e, view) end },
-	{ key = "missing", section = "Looks", text = "Not collected", when = inLooks, test = function (e, view) return not collected(e, view) end },
-	{ key = "exotic", section = "Kind", text = "Exotic (Beast Mastery)", when = inLooks, test = function (e) return e.exotic end },
-	{ key = "ordinary", section = "Kind", text = "Not exotic", when = inLooks, test = function (e) return not e.exotic end },
-	{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return inLooks() and J.Has(J.HELLO_PROGRESSION) end, test = function (e, view) return J.StageLocked(e.era) and not collected(e, view) end },
+	{ key = "collected", section = "Progress", text = "Collected", when = inLooks, test = function (e, view) return collected(e, view) end },
+	{ key = "missing", section = "Progress", text = "Not collected", when = inLooks, test = function (e, view) return not collected(e, view) end },
+	{ key = "locked", section = "Availability", text = "Locked by a later stage", when = function () return inLooks() and J.Has(J.HELLO_PROGRESSION) end, test = function (e, view) return J.StageLocked(e.era) and not collected(e, view) end },
+	-- A look nothing in the world has (listed only once owned) is in none of these three, and always shows.
+	{ key = "common", section = "Found on", any = true, text = "Ordinary beasts", when = hasScarce, test = function (e) return e.listed and e.scarce == 0 end },
+	{ key = "rares", section = "Found on", any = true, text = "Only rares (silver eagle)", when = hasScarce, test = function (e) return e.scarce == 1 end },
+	{ key = "elites", section = "Found on", any = true, text = "Only elites (gold eagle)", when = hasScarce, test = function (e) return e.scarce >= 2 end },
+	{ key = "ferocity", section = "Pet group", any = true, text = "Ferocity", when = inLooks, test = function (e) return family(e.family).tree == 0 end },
+	{ key = "tenacity", section = "Pet group", any = true, text = "Tenacity", when = inLooks, test = function (e) return family(e.family).tree == 1 end },
+	{ key = "cunning", section = "Pet group", any = true, text = "Cunning", when = inLooks, test = function (e) return family(e.family).tree == 2 end },
+	{ key = "exotic", section = "Beast Mastery", text = "Exotic", when = inLooks, test = function (e) return e.exotic end },
+	{ key = "ordinary", section = "Beast Mastery", text = "Not exotic", when = inLooks, test = function (e) return not e.exotic end },
 })
+
+-----------------------------------------
+-- categories: a sidebar row's id and what it lists
+
+-- "f<family>", "g<talent tree>", "c<continent>", "p<place>", "x<stage>" and "x<stage>:<family>", "none" for looks nothing in the world has; anything else lists all.
+local function expansionOf(e) return e.era >= 13 and "13" or e.era >= 8 and "8" or "0" end
+local function categoryTest(id)
+	local kind, rest = id:sub(1, 1), id:sub(2)
+	if id == "none" then return function (e) return next(e.places) == nil end end
+	if kind == "f" and tonumber(rest) then local f = tonumber(rest) return function (e) return e.family == f end end
+	if kind == "g" then local g = tonumber(rest) return function (e) return family(e.family).tree == g end end
+	if kind == "c" or kind == "p" then return function (e) return e.places[rest] == true end end
+	if kind == "x" then
+		local stage, f = rest:match("^(%d+):?(%d*)$")
+		f = tonumber(f)
+		return function (e) return next(e.places) ~= nil and expansionOf(e) == stage and (not f or e.family == f) end
+	end
+	return function () return true end
+end
+
+-- Whether a search finds a look or a pet. query: lower case.
+local function matches(query, ...)
+	for i = 1, select("#", ...) do
+		local s = select(i, ...)
+		if s and s:lower():find(query, 1, true) then return true end
+	end
+	return false
+end
 
 -----------------------------------------
 -- talents
@@ -153,7 +254,8 @@ local function build(panel)
 	local hunter = class == "HUNTER"
 	if not db.view then db.view = hunter and "mine" or "looks" end
 
-	local state = { group = "all", family = nil, pet = nil, look = nil, where = nil, rows = {}, busy = false, note = nil }
+	-- picks: the category picked in each order of Looks. query: what the search box holds, lower case, or nil.
+	local state = { group = "all", picks = {}, query = nil, pet = nil, look = nil, where = nil, rows = {}, busy = false, note = nil }
 
 	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
@@ -163,19 +265,34 @@ local function build(panel)
 
 	local renderAll, renderRail, renderList, renderDetail, refresh, choose
 
-	-- left: the two views, and the groups
+	-- The order of the view shown. Where a look can be tamed and what opens it come from the server, so an older one has fewer orders.
+	local function offered(o)
+		if db.view == "mine" then return o.mine end
+		if o.key == "place" then return looks ~= nil and #looks.places > 0 end
+		if o.key == "expansion" then return J.Has(J.HELLO_PROGRESSION) and looks ~= nil and #looks.places > 0 end
+		return true
+	end
+	local function orderKey() return db.view == "mine" and "mineOrder" or "order" end
+	local function order()
+		for _, o in ipairs(ORDERS) do if o.key == db[orderKey()] and offered(o) then return o end end
+		return ORDERS[1]
+	end
+	local function picked() return state.picks[order().key] or "all" end
+
+	-- left: the two views, search, Organize, and the categories
 
 	local left = CreateFrame("Frame", nil, body)
 	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
 	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
 	left:SetWidth(J.RAIL_WIDTH)
-	local tabMine, tabLooks
+	local tabMine, tabLooks, clearSearch
 
 	local function show(view)
 		if db.view == view then return end
 		J.RememberPlace(KEY)
 		db.view = view
 		state.note = nil
+		clearSearch()
 		J.UpdateFilterButton()
 		renderAll()
 	end
@@ -186,11 +303,62 @@ local function build(panel)
 	tabLooks:SetPoint("LEFT", tabMine, "RIGHT", 4, 0)
 	tabLooks:SetScript("OnClick", function () show("looks") end)
 
+	local search = J.CreateEditBox(left, J.RAIL_WIDTH - 110)
+	search:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -30)
+	search.hint = search:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	search.hint:SetPoint("LEFT", search, "LEFT", 2, 0)
+	search.hint:SetTextColor(0.6, 0.6, 0.6)
+	search:SetScript("OnTextChanged", function (self)
+		local typed = self:GetText() or ""
+		setShown(self.hint, typed == "" and not self:HasFocus())
+		local query = J.NonEmpty(typed:lower():match("^%s*(.-)%s*$"))
+		if query == state.query then return end
+		state.query = query
+		J.Debounce("stable-search", 0.2, function ()
+			if not panel:IsVisible() then return end
+			renderRail()
+			renderList(true)
+		end)
+	end)
+	search:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
+	search:SetScript("OnEditFocusLost", function (self) setShown(self.hint, (self:GetText() or "") == "") end)
+	clearSearch = function ()
+		state.query = nil
+		search:SetText("")
+		search:ClearFocus()
+	end
+
+	local organize = J.CreateDropdown(left, 92, function ()
+		local items = {}
+		for _, o in ipairs(ORDERS) do
+			if offered(o) then
+				table.insert(items, { text = o.name, checked = order() == o, tooltipTitle = o.name, tooltipText = o.tip,
+					func = function ()
+						CloseDropDownMenus()
+						if order() == o then return end
+						db[orderKey()] = o.key
+						clearSearch()
+						renderRail(true)
+						renderList(true)
+					end })
+			end
+		end
+		return items
+	end)
+	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -29)
+	organize:SetText("Organize")
+	J.SetTooltip(organize, function (tip)
+		tip:SetText("Organize: " .. order().name, 1, 0.82, 0)
+		tip:AddLine(order().tip, 1, 1, 1, true)
+	end)
+
+	-- A category ends a search, which looks through all of them.
 	local rail = J.CreateRail(left, function (id)
-		if db.view == "mine" then state.group = id else state.family = tonumber(id:match("^f(%d+)$")) end
+		clearSearch()
+		if db.view == "mine" then state.group = id else state.picks[order().key] = id end
 		renderRail()
 		renderList(true)
-	end, { top = 30, width = J.RAIL_WIDTH })
+	end, { top = 56, width = J.RAIL_WIDTH })
 
 	-- middle: the pets, or the looks
 
@@ -219,6 +387,8 @@ local function build(panel)
 		b.side = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.side:SetPoint("RIGHT", b, "RIGHT", -4, 0)
 		b.side:SetTextColor(0.7, 0.7, 0.7)
+		b.eagle = newEagle(b, 22)
+		b.eagle:SetPoint("RIGHT", b, "RIGHT", -4, 0)
 		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		b.label:SetPoint("LEFT", b, "LEFT", 26, 0)
 		b.label:SetPoint("RIGHT", b.side, "LEFT", -4, 0)
@@ -234,6 +404,15 @@ local function build(panel)
 		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
 		hl:SetBlendMode("ADD")
 		b:SetScript("OnClick", function (self) if self.row and not self.row.head then choose(self.row) end end)
+		b:SetScript("OnEnter", function (self)
+			local s = self.row and self.row.look and SCARCE[self.row.look.scarce]
+			if not s then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(self.row.look.name, 1, 1, 1)
+			GameTooltip:AddLine(s.text, 1, 0.82, 0, true)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		return b
 	end
 
@@ -244,9 +423,11 @@ local function build(panel)
 	right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
 	local title = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOPLEFT", right, "TOPLEFT", 12, -10)
-	title:SetPoint("RIGHT", right, "RIGHT", -12, 0)
+	title:SetPoint("RIGHT", right, "RIGHT", -52, 0)
 	title:SetHeight(18)
 	title:SetJustifyH("LEFT")
+	local eagle = newEagle(right, 34)
+	eagle:SetPoint("TOPRIGHT", right, "TOPRIGHT", -12, -9)
 	local info = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	info:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
 	info:SetPoint("RIGHT", right, "RIGHT", -12, 0)
@@ -363,9 +544,12 @@ local function build(panel)
 
 	local function groupOf(id)
 		for _, h in ipairs(HOMES) do if h.key == id then return function (p) return h.homes[p.home] end end end
-		local f = tonumber(id:match("^f(%d+)$"))
-		if f then return function (p) return p.family == f end end
-		return function () return true end
+		return categoryTest(id)
+	end
+
+	local function inTree(tree, id)
+		for _, row in ipairs(tree) do if row.id == id or row.children and inTree(row.children, id) then return true end end
+		return false
 	end
 
 	renderRail = function (reveal)
@@ -381,32 +565,77 @@ local function build(panel)
 			local seen, families = {}, {}
 			for _, p in ipairs(pets) do if not seen[p.family] then seen[p.family] = true table.insert(families, p.family) end end
 			table.sort(families, function (a, b) return family(a).name < family(b).name end)
-			for _, f in ipairs(families) do table.insert(tree, { id = "f" .. f, name = family(f).name, icon = family(f).icon, note = tostring(count(groupOf("f" .. f))) }) end
-			local known = false
-			for _, c in ipairs(tree) do if c.id == state.group then known = true end end
-			if not known then state.group = "all" end
-			rail:Set(tree, state.group, reveal)
+			local function familyRow(f) return { id = "f" .. f, name = family(f).name, icon = family(f).icon, note = tostring(count(groupOf("f" .. f))) } end
+			if order().key == "group" then
+				for _, g in ipairs(GROUPS) do
+					local row = { id = "g" .. g.tree, name = J.PET_TALENTS[g.tree].name, icon = g.icon, note = tostring(count(groupOf("g" .. g.tree))), children = {} }
+					for _, f in ipairs(families) do if family(f).tree == g.tree then table.insert(row.children, familyRow(f)) end end
+					if #row.children > 0 then table.insert(tree, row) end
+				end
+			else
+				for _, f in ipairs(families) do table.insert(tree, familyRow(f)) end
+			end
+			if not inTree(tree, state.group) then state.group = "all" end
+			rail:Set(tree, not state.query and state.group or nil, reveal)
 			return
 		end
 		local view = J.ViewFor(KEY)
-		local done, total = countLooks(view)
-		table.insert(tree, { id = "all", name = "All Looks", icon = "Interface\\Icons\\Ability_Hunter_BeastSoothe", done = done, total = total })
-		local last
-		for _, e in ipairs(looks and looks.list or {}) do
-			if e.family ~= last then
-				last = e.family
-				local d, t = countLooks(view, last)
-				local f = family(last)
-				if t > 0 then table.insert(tree, { id = "f" .. last, name = f.name, icon = f.icon, done = d, total = t, tip = f.tree and J.PET_TALENTS[f.tree].name or nil }) end
-			end
+		-- The row of a category, nil when the view has nothing in it.
+		local function row(id, name, icon, tip, children)
+			local done, total = countLooks(view, categoryTest(id))
+			if total == 0 then return nil end
+			return { id = id, name = name, icon = icon, done = done, total = total, tip = tip, children = children }
 		end
-		rail:Set(tree, state.family and ("f" .. state.family) or "all", reveal)
+		-- The families in what test lists, each with the id prefix .. family.
+		local function familyRows(out, prefix, test)
+			local last
+			for _, e in ipairs(looks and looks.list or {}) do
+				if e.family ~= last and (not test or test(e)) then
+					last = e.family
+					local f = family(last)
+					table.insert(out, row(prefix .. last, f.name, f.icon, f.tree and J.PET_TALENTS[f.tree].name or nil))
+				end
+			end
+			return out
+		end
+		local by = order().key
+		table.insert(tree, row("all", "All Looks", "Interface\\Icons\\Ability_Hunter_BeastSoothe") or { id = "all", name = "All Looks", icon = "Interface\\Icons\\Ability_Hunter_BeastSoothe", done = 0, total = 0 })
+		if by == "group" then
+			for _, g in ipairs(GROUPS) do
+				local id = "g" .. g.tree
+				table.insert(tree, row(id, J.PET_TALENTS[g.tree].name, g.icon, nil, familyRows({}, "f", categoryTest(id))))
+			end
+		elseif by == "place" then
+			for _, c in ipairs(CONTINENTS) do
+				local places = {}
+				for _, p in ipairs(looks.places) do
+					if p.continent == c.key then table.insert(places, row("p" .. p.key, p.name, J.NameIcon(p.name))) end
+				end
+				table.insert(tree, row("c" .. c.key, c.name, c.icon or J.NameIcon(c.name), "A look found in several places is in each of them, so these add up to more than All Looks.", places))
+			end
+		elseif by == "expansion" then
+			for _, x in ipairs(EXPANSIONS) do
+				local id = "x" .. x.key
+				table.insert(tree, row(id, x.name, x.icon, "By the progression stage that opens it here.", familyRows({}, id .. ":", categoryTest(id))))
+			end
+		else
+			familyRows(tree, "f")
+		end
+		if by == "place" or by == "expansion" then table.insert(tree, row("none", "No Known Place", "Interface\\Icons\\INV_Misc_QuestionMark", "Looks your pets have that no beast in the world has.")) end
+		if looks and not inTree(tree, picked()) then state.picks[by] = "all" end
+		rail:Set(tree, not state.query and picked() or nil, reveal)
 	end
 
 	local function buildRows()
 		local out = {}
 		if db.view == "mine" then
 			local test, last = groupOf(state.group), nil
+			if state.query then
+				test = function (p)
+					local look = looks and looks.byId[p.look]
+					return matches(state.query, p.name, family(p.family).name, look and look.name)
+				end
+			end
 			for _, p in ipairs(mine and mine.pets or {}) do
 				if test(p) then
 					for _, h in ipairs(HOMES) do
@@ -420,12 +649,13 @@ local function build(panel)
 			end
 			return out
 		end
-		local list, last = {}, nil
-		for _, e in ipairs(looks and looks.list or {}) do if not state.family or e.family == state.family then table.insert(list, e) end end
+		local list, last, test = {}, nil, categoryTest(picked())
+		if state.query then test = function (e) return matches(state.query, e.name, family(e.family).name) end end
+		for _, e in ipairs(looks and looks.list or {}) do if test(e) then table.insert(list, e) end end
 		for _, e in ipairs(J.FilterEntries(list, KEY, nil, J.ViewFor(KEY))) do
 			if e.family ~= last then
 				last = e.family
-				local d, t = countLooks(J.ViewFor(KEY), last)
+				local d, t = countLooks(J.ViewFor(KEY), function (x) return x.family == e.family and test(x) end)
 				table.insert(out, { head = family(last).name .. " (" .. d .. "/" .. t .. ")" })
 			end
 			table.insert(out, { look = e })
@@ -448,6 +678,8 @@ local function build(panel)
 				b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 				b.side:SetText("")
 				b.label:SetPoint("LEFT", b, "LEFT", r.head and 4 or 26, 0)
+				drawEagle(b.eagle, r.look and r.look.scarce)
+				b.label:SetPoint("RIGHT", b.eagle:IsShown() and b.eagle or b.side, "LEFT", -4, 0)
 				if r.head then
 					b.label:SetText(r.head)
 					b.label:SetTextColor(1, 0.82, 0)
@@ -477,9 +709,9 @@ local function build(panel)
 		if db.view == "mine" then
 			if not mine then message = "Loading..."
 			elseif not mine.hunter then message = "Only hunters have a stable. The looks your account's hunters have collected are under Looks."
-			elseif #state.rows == 0 then message = "No pets here." end
+			elseif #state.rows == 0 then message = state.query and "No pet matches the search." or "No pets here." end
 		elseif not looks then message = "Loading..."
-		elseif #state.rows == 0 then message = #looks.list > 0 and "Nothing here matches the filter or the view." or "The server sent no looks." end
+		elseif #state.rows == 0 then message = #looks.list > 0 and (state.query and "Nothing matches the search, the filter, and the view." or "Nothing here matches the filter or the view.") or "The server sent no looks." end
 		empty:SetText(message or "")
 		setShown(empty, message ~= nil)
 	end
@@ -571,6 +803,7 @@ local function build(panel)
 			y = y + line("Not collected yet", 1, 0.4, 0.4, "GameFontNormal") + 3
 		end
 		if J.StageLocked(e.era) then y = y + line(J.LockLine(e.era), 1, 0.4, 0.3) + 2 end
+		if SCARCE[e.scarce] then y = y + line(SCARCE[e.scarce].text, 1, 0.82, 0) + 2 end
 		y = y + 8
 		y = y + line("Where to tame it", 1, 0.82, 0, "GameFontNormal") + 4
 		if not state.where then
@@ -604,6 +837,7 @@ local function build(panel)
 		setShown(moves, pet ~= nil)
 		setShown(detail, look ~= nil)
 		setShown(model, pet ~= nil or look ~= nil)
+		drawEagle(eagle, look and look.scarce)
 		if pet then drawPet(pet) return end
 		if look then drawLook(look) return end
 		J.ShowCreature(model, nil)
@@ -649,6 +883,7 @@ local function build(panel)
 		status:Hide()
 		body:Show()
 		tabMine:SetText((db.view == "mine" and "|cffffffff" or "|cffb0b0b0") .. "My Stable|r")
+		search.hint:SetText(db.view == "mine" and "Search pets" or "Search looks")
 		tabLooks:SetText((db.view == "looks" and "|cffffffff" or "|cffb0b0b0") .. "Looks|r")
 		if looks then report() end
 		renderRail(true)
@@ -709,11 +944,14 @@ local function build(panel)
 
 	J.RegisterPlace(KEY, {
 		get = function ()
-			local picked = db.view == "mine" and state.pet or db.view == "looks" and state.look or nil
-			return { view = db.view, group = state.group, family = state.family, id = picked and (picked.number or picked.id) or nil, name = picked and picked.name or nil }
+			local shown = db.view == "mine" and state.pet or db.view == "looks" and state.look or nil
+			return { view = db.view, order = order().key, category = db.view == "mine" and state.group or picked(), id = shown and (shown.number or shown.id) or nil, name = shown and shown.name or nil }
 		end,
 		set = function (p)
-			db.view, state.group, state.family = p.view, p.group, p.family
+			clearSearch()
+			db.view = p.view
+			db[orderKey()] = p.order
+			if p.view == "mine" then state.group = p.category else state.picks[p.order] = p.category end
 			if p.view == "mine" then state.pet = mine and mine.byNumber[p.id] or nil else state.look = looks and looks.byId[p.id] or nil end
 			J.UpdateFilterButton()
 			renderAll()

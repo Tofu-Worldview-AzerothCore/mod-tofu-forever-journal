@@ -1,4 +1,4 @@
--- The Stable sub-tab (TofuCollectStable.lua) on the smoke test's stand-in for the game, as a hunter: the five stock pets and the stored ones, every move's message and what the page does with its answer, talents by family, why a move is refused, the looks in each view, the filter, and Back. Its own fake server keeps the pets, so a move changes the next list. Run: lua tools/stable_test.lua addon/Journal (Lua 5.3 or later); expected: stable test OK.
+-- The Stable sub-tab (TofuCollectStable.lua) on the smoke test's stand-in for the game, as a hunter: the five stock pets and the stored ones, every move's message and what the page does with its answer, talents by family, why a move is refused, the looks in each view, every order of Organize, the search, the filter, the eagles, an older server without them, and Back. Its own fake server keeps the pets, so a move changes the next list. Run: lua tools/stable_test.lua addon/Journal (Lua 5.3 or later); expected: stable test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -37,8 +37,9 @@ function STABLE(cmd, req, args, list, reply)
 		table.sort(rows)
 		list("STB", req, #rows .. ":1:1:" .. server.slots .. ":" .. server.exotic .. ":" .. server.why, rows)
 	elseif cmd == "STBL" then
-		list("STBL", req, nil, { "L,2000001,2,0,0,1,308,Tiger%3A black", "L,2000002,2,0,0,1,308,Tiger%3A white", "L,1000001,1,0,0,1,308,Wolf%3A timber", "L,39000001,39,13,1,1,308,Devilsaur%3A white",
-			"O,2000001,1,A,Tester,Mochi", "O,2000002,1,A,Tester,Noodle", "O,1000001,2,H,Zhaal,Rex" })
+		list("STBL", req, nil, server.old and { "L,2000001,2,0,0,1,308,Tiger%3A black", "L,39000001,39,13,1,1,308,Devilsaur%3A white" } or { "L,2000001,2,0,0,1,308,Tiger%3A black,0", "L,2000002,2,0,0,1,308,Tiger%3A white,1", "L,1000001,1,0,0,1,308,Wolf%3A timber,3", "L,39000001,39,13,1,1,308,Devilsaur%3A white,2", "L,3000009,3,0,0,0,308,Odd spider,0",
+			"Z,K,618,Winterspring,2000001/2000002", "Z,K,618,Winterspring,1000001", "Z,E,33,Stranglethorn Vale,2000001", "Z,I,309,Zul'Gurub,39000001",
+			"O,2000001,1,A,Tester,Mochi", "O,2000002,1,A,Tester,Noodle", "O,1000001,2,H,Zhaal,Rex", "O,3000009,1,A,Tester,Webs" })
 	elseif cmd == "STBW" then
 		list("STBW", req, args[3], { "C,0,308,20,21,2,0,Frostsaber,Winterspring,0", "C,1,308,80,80,1,13,Cave Cat,Zul'Gurub,1" })
 	elseif cmd == "STBM" then
@@ -150,19 +151,83 @@ function CHECK(t)
 		assert(textShown("^Cat %(2/2%)$") and textShown("^Wolf %(0/1%)$"), "the character view")
 		J.SetMasterView("E")
 		tick(1)
+		-- Organize: each order's rows, what a row lists, and the search, which looks through all of them.
+		local function railRow(name) return find(function (f) return f.__kind == "Button" and f:IsVisible() and not rawget(f, "side") and find(function (x) return x.__kind == "FontString" and x.__parent == f and x.__text == name and x:IsVisible() end) end) end
+		local function organize(name)
+			press(buttonShown("Organize"))
+			for _, item in ipairs(t.menu()) do if item.text == name then item.func() tick(1) return item end end
+			error("Organize has no " .. name)
+		end
+		organize("By group")
+		assert(railRow("Ferocity") and railRow("Cunning") and not railRow("Tenacity"), "the groups")
+		press(railRow("Ferocity"))
+		assert(row("Tiger: white") and row("Devilsaur: white") and not row("Odd spider"), "Ferocity's looks")
+		press(railRow("Devilsaur"))
+		assert(row("Devilsaur: white") and not row("Tiger: white"), "a family inside its group")
+		organize("By place")
+		assert(railRow("Kalimdor") and railRow("Eastern Kingdoms") and railRow("Dungeons and Raids") and railRow("No Known Place") and not railRow("Outland"), "the continents")
+		press(railRow("Kalimdor"))
+		press(railRow("Winterspring"))
+		assert(row("Tiger: black") and row("Wolf: timber") and not row("Devilsaur: white"), "Winterspring's looks, sent in two rows")
+		press(railRow("Eastern Kingdoms"))
+		assert(row("Tiger: black") and not row("Tiger: white") and textShown("^Cat %(1/1%)$"), "Eastern Kingdoms' looks, counted within it")
+		press(railRow("No Known Place"))
+		assert(row("Odd spider") and not row("Tiger: black"), "a look nothing in the world has")
+		organize("By expansion")
+		press(railRow("Wrath of the Lich King"))
+		assert(row("Devilsaur: white") and not row("Tiger: black"), "Wrath's looks")
+		local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint.__text == "Search looks" and f:IsVisible() end)
+		assert(box, "no search box")
+		box:SetText("tiger")
+		box.__scripts.OnTextChanged(box)
+		tick(1)
+		assert(row("Tiger: black") and row("Tiger: white") and not row("Devilsaur: white"), "the search")
+		press(railRow("Wrath of the Lich King"))
+		assert(row("Devilsaur: white") and not row("Tiger: white") and box:GetText() == "", "a category ends the search")
+		organize("By family")
+		assert(row("Tiger: white") and row("Devilsaur: white"), "By family lists every look")
+		-- Eagles: silver for only rares, gold for only elites and for the mixed ones, none for the rest.
+		-- The stand-in keeps no desaturation, so the rows' eagles note it themselves.
+		find(function (f) local e = rawget(f, "eagle") if e then e.SetDesaturated = function (self, on) self.__desaturated = on end end end)
+		organize("By group") organize("By family")
+		local function eagle(name) local e = row(name).eagle return e:IsShown() and (e.__desaturated and "silver" or "gold") or nil end
+		assert(eagle("Tiger: black") == nil and eagle("Odd spider") == nil, "an eagle on an ordinary look")
+		assert(eagle("Tiger: white") == "silver" and eagle("Devilsaur: white") == "gold" and eagle("Wolf: timber") == "gold", "the eagles' colors")
+		press(row("Devilsaur: white"))
+		assert(textShown("^Only elite beasts have this look%.$"), "what the eagle means")
+		J.SetFilterShown("stable", "elites", false)
+		assert(not row("Devilsaur: white") and row("Tiger: white") and row("Odd spider"), "the filter of elites")
+		J.ResetFilters("stable")
+		J.SetFilterShown("stable", "ferocity", false)
+		assert(not row("Tiger: white") and row("Odd spider"), "the filter of pet groups")
+		J.ResetFilters("stable")
 		J.SetFilterShown("stable", "collected", false)
 		assert(not row("Tiger: white") and row("Devilsaur: white"), "the filter")
 		J.ResetFilters("stable")
 		-- Back: to the look, then to My Stable.
+		organize("By place")
+		press(railRow("Kalimdor"))
 		press(row("Tiger: black"))
 		J.OpenSection("mounts", true)
 		tick(1)
 		Journal.Back()
 		tick(1.5)
 		assert(textShown("^Mochi, Tester's$"), "Back to the look")
+		assert(railRow("Winterspring") and not row("Devilsaur: white"), "Back to the category")
 		Journal.Back()
 		tick(1.5)
 		assert(J.view.section == "stable" and textShown("^Journal Stable$"), "Back to My Stable")
+		-- My Stable has two orders of its own, and keeps its three homes in both.
+		organize("By group")
+		assert(#t.menu() == 2 and railRow("With Me") and railRow("Ferocity"), "My Stable by group")
+		press(railRow("Ferocity"))
+		assert(row("Mochi") and row("Rexy"), "the pets of a group")
+		-- A server from before the eagles and the places.
+		server.old = true
+		press(find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^|c%x+Looks|r$") and f:IsVisible() end))
+		J.OpenSection("mounts", true) tick(1) J.OpenSection("stable", true) tick(3)
+		press(buttonShown("Organize"))
+		assert(#t.menu() == 2 and row("Tiger: black") and not row("Tiger: black").eagle:IsShown(), "an older server")
 		if t.errors() == 0 then print("stable test OK") end
 	end)
 end
