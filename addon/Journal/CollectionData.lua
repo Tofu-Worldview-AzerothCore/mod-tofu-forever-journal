@@ -197,6 +197,35 @@ function J.Owned(kind, e)
 	return owned[kind][e.id] ~= nil
 end
 
+-- Tofu (C1): who of the account has each mount, pet, and used consumable: id -> 1 this character, 2 a Horde one, 4 an Alliance one, added up (OWN, src/JournalTofuCounts.cpp). nil until the server answered, or for good from one without it.
+local owners, ownersAt = {}, {}
+local OWNER_KINDS = { mounts = true, pets = true, consumables = true }
+
+-- Calls done() once they are here, asked at most every few seconds.
+function J.RefreshOwners(kind, done)
+	if not OWNER_KINDS[kind] or not J.Has(J.HELLO_COLLECTIONS) or (ownersAt[kind] and GetTime() - ownersAt[kind] < 5) then if done then done() end return end
+	ownersAt[kind] = GetTime()
+	J.Request("OWN", { J.KINDS[kind].letter }, function (result)
+		if result then
+			local list = {}
+			for _, r in ipairs(result.rows) do if tonumber(r[1]) then list[tonumber(r[1])] = tonumber(r[2]) or 0 end end
+			owners[kind] = list
+			J.Fire("COLLECTION_OWNED", kind)
+		end
+		if done then done() end
+	end)
+end
+J.On("CACHE_RESET", function () owners, ownersAt = {}, {} end)
+
+-- Collected in a view: by any character of the account, of a faction, or by this one. The trophy kinds are the account's, so both factions'.
+function J.OwnedIn(kind, e, view)
+	local mine = J.Owned(kind, e)
+	if mine and (view == "C" or view == "E" or view == J.OwnFaction()) or not OWNER_KINDS[kind] then return mine end
+	local who = view ~= "C" and owners[kind] and owners[kind][e.id] or 0
+	if view == "E" then return who > 0 end
+	return band(who, view == "H" and 2 or view == "A" and 4 or 0) ~= 0
+end
+
 -- Tofu (C15): an entry collected by using it up; it has no trophy slot.
 function J.UsedUpKind(e)
 	return band(e.flags or 0, J.ENTRY.USED) ~= 0
@@ -558,16 +587,16 @@ end)
 -----------------------------------------
 -- views, filters, and the order, by kind
 
--- The views decide whose entries are listed (claude/cj/core.md, Decisions). Whether one is collected is still this character's in every view, except on the trophy kinds, which are the account's (C1 adds the account's for the rest).
+-- The views decide whose entries are listed and whose collection counts (J.OwnedIn; claude/cj/core.md, Decisions).
 local function flagged(e, flag) return band(e.flags, flag) ~= 0 end
 for kind, info in pairs(J.KINDS) do
 	J.RegisterViews(kind, { E = true, H = true, A = true, C = true })
-	local function mine(e) return J.Owned(kind, e) and true or false end
+	local function mine(e) return J.OwnedIn(kind, e, J.ViewFor(kind)) and true or false end
 	local cats = {
 		{ key = "collected", section = "Progress", text = info.have or "Collected", test = mine },
 		{ key = "missing", section = "Progress", text = info.missing or "Not collected", test = function (e) return not mine(e) end },
 		{ key = "locked", section = "Availability", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (e) return J.EntryLocked(e) and not mine(e) end },
-		-- Whatever the character has always shows.
+		-- Whatever is collected always shows.
 		{ key = "unobtainable", section = "Availability", text = "Unobtainable", default = false, tip = "The ones nothing on this realm gives yet.", test = function (e) return flagged(e, J.ENTRY.UNOBTAINABLE) and not mine(e) end },
 	}
 	if kind == "mounts" then
@@ -653,16 +682,17 @@ end
 
 -- Whether an entry is on the page, before the filters and the search, and whether it is collected.
 local function onPage(kind, e, view, showUnobtainable)
-	local mine = J.Owned(kind, e)
+	local mine = J.OwnedIn(kind, e, view)
 	-- Nothing gives it and the character hasn't got it: left out of the list and the count unless asked for, so a new player sees what they can go and get.
 	if not mine and not showUnobtainable and band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 then return false, mine end
 	-- What this character has shows in its own view even when its faction or class can't use it.
 	return J.InView(e, view) or (view == "C" and mine), mine
 end
 
--- Tofu: runs fn(entry, mine) for every entry of the view, whatever the filters hide, without asking the client for the item names.
-function J.EachListed(kind, catalog, fn)
-	local view, showUnobtainable = J.ViewFor(kind), J.FilterShown(kind, "unobtainable")
+-- Tofu: runs fn(entry, mine) for every entry of the view (the page's own unless given), whatever the filters hide, without asking the client for the item names.
+function J.EachListed(kind, catalog, fn, view)
+	local showUnobtainable = J.FilterShown(kind, "unobtainable")
+	view = view or J.ViewFor(kind)
 	for _, e in ipairs(withOwned(kind, catalog)) do
 		local listed, mine = onPage(kind, e, view, showUnobtainable)
 		if listed and (J.KINDS[kind].item or J.EntryName(kind, e)) then fn(e, mine) end
@@ -670,12 +700,12 @@ function J.EachListed(kind, catalog, fn)
 end
 
 -- Collected and total as J.FilteredEntries counts them.
-function J.CollectionCount(kind, catalog)
+function J.CollectionCount(kind, catalog, view)
 	local have, total = 0, 0
 	J.EachListed(kind, catalog, function (_, mine)
 		total = total + 1
 		if mine then have = have + 1 end
-	end)
+	end, view)
 	return have, total
 end
 
@@ -703,6 +733,7 @@ function J.FilteredEntries(kind, catalog, text, category)
 			if ok then
 				e.sortName = (custom or name or ("item " .. e.id)):lower()
 				e.mine = mine
+				e.here = J.Owned(kind, e) and true or false -- this character's own, which it can summon
 				table.insert(out, e)
 			end
 		end
@@ -720,7 +751,8 @@ function J.FilteredEntries(kind, catalog, text, category)
 	table.sort(out, function (a, b)
 		if a.mine ~= b.mine then return a.mine end
 		if at and a.mine then
-			local ta, tb = at[a.id] or math.huge, at[b.id] or math.huge
+			-- Tofu (C1): one that only another character has was never dated here: with the oldest.
+			local ta, tb = at[a.id] or a.here and math.huge or 0, at[b.id] or b.here and math.huge or 0
 			if ta ~= tb then
 				if newest then return ta > tb end
 				return ta < tb

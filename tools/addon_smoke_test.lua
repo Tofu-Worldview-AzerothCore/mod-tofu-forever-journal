@@ -426,6 +426,7 @@ local wikiTexts = {
 	[3] = "A tavern tale about boxes.%0A%0APlain words with `/journal` and [[Leveling > Challenge Rewards]].%0A%0A**Chances**%0A%7C Mount %7C Chance %7C%0A%7C Riding Turtle %7C 3.5%25 %7C%0A%0A- One%0A  - Deeper [[pet box]]%0A%0ALast [[No Such Page]].",
 }
 local trophyOrb = false -- Tofu (C8): the fake server's trophy slot for Orb of Deception
+local ownedByHorde = false -- the fake server: a Horde character has the Wind Rider
 local sent = {}
 -- Sync's fake server state (TofuSync.lua), and the game's pop-up frame it mutes
 local syncAuto, syncMissing = true, 0
@@ -740,6 +741,11 @@ local function serve(msg)
 	elseif cmd == "O" then
 		-- Orb of Deception in the bags, Piccolo of the Flaming Fire only in the bank.
 		list("O", req, "5", { "1973,1", "13379,0", "4984,2,Hordechar", "38233,5", "6292,1" })
+	-- Tofu: bosses defeated, and who has what (field order as src/JournalTofuCounts.cpp sends it).
+	elseif cmd == "DNG" then
+		list("DNG", req, "3", { "6,72,8,0,72", "18,7,0,7,0", "159,257,0,1,0" })
+	elseif cmd == "OWN" then
+		list("OWN", req, args[3] .. ":1", args[3] == "M" and (ownedByHorde and { "32244,2" } or {}) or {})
 	elseif cmd == "TRPL" then
 		-- Tofu (C8): Piccolo of the Flaming Fire is in its trophy slot; the Orb too once put in.
 		local rows = { "13379,22,Altchar,1700000000,0" }
@@ -1252,7 +1258,7 @@ step("mounts tab: catalog, collected first, owned count", function ()
 	tick(1)
 	assert(J.view.section == "mounts", "/mounts didn't open the Mounts tab")
 	assert(counts.C == 1 and sent[#sent - 0]:match("^[COWT]"), "catalog not asked")
-	assert(textShown("This character: |cffffffff1|r / 3"), "collected count wrong (the unknown spell must not count)")
+	assert(textShown("Collected: |cffffffff1|r / 3"), "collected count wrong (the unknown spell must not count)")
 	assert(textShown("^Black Stallion$") and textShown("^Brown Horse$") and textShown("^Blue Wind Rider$"), "mount rows missing")
 	assert(textShown("Progression stage 8"), "era lock on the wind rider missing")
 	assert(textShown("Vendor: Katie Hunter"), "sources of the first (collected) mount not shown")
@@ -1376,10 +1382,10 @@ step("mounts: summon, filters, search", function ()
 	assert(textShown("^Blue Wind Rider$") and not textShown("^Brown Horse$"), "flying filter")
 	J.SetFilterShown("mounts", "ground", true)
 	-- What nothing gives is left out (and out of the count) until asked for.
-	assert(not textShown("^Twilight Witch's Sweeper$") and textShown("This character: |cffffffff1|r / 3"),
+	assert(not textShown("^Twilight Witch's Sweeper$") and textShown("Collected: |cffffffff1|r / 3"),
 		"an unobtainable mount listed by default")
 	J.SetFilterShown("mounts", "unobtainable", true)
-	assert(textShown("^Twilight Witch's Sweeper$") and textShown("This character: |cffffffff1|r / 4"), "Show unobtainable")
+	assert(textShown("^Twilight Witch's Sweeper$") and textShown("Collected: |cffffffff1|r / 4"), "Show unobtainable")
 	J.SetFilterShown("mounts", "unobtainable", false)
 	assert(next(JournalCharDB.filters.mounts) == nil, "a choice back at its default is still saved")
 end)
@@ -1528,7 +1534,7 @@ step("pets and toys tabs", function ()
 	J.OpenSection("pets")
 	tick(1)
 	assert(textShown("^Bombay Cat$") and textShown("^Cornish Rex Cat$"), "pet rows missing")
-	assert(textShown("This character: |cffffffff1|r / 2"), "pet count wrong")
+	assert(textShown("Collected: |cffffffff1|r / 2"), "pet count wrong")
 	-- Auto-summon: the box shows once mod-pet-loot answers, and ticking it picks the pet.
 	local function autoBox()
 		return find(function (f) return f.__kind == "CheckButton" and rawget(f, "label") and f.label.__text == "Auto-summon" and f:IsVisible() end)
@@ -1572,7 +1578,7 @@ step("pets and toys tabs", function ()
 	J.Fire("COMPANIONS")
 	tick(1)
 	assert(textShown("^Gurky$"), "an owned pet the catalog lacks isn't listed")
-	assert(textShown("This character: |cffffffff2|r / 3"), "pet count wrong with an owned pet the catalog lacks")
+	assert(textShown("Collected: |cffffffff2|r / 3"), "pet count wrong with an owned pet the catalog lacks")
 	local gurky = find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f.entry.id == 27241 and f:IsVisible() end)
 	local before = counts.W or 0
 	gurky.__scripts.OnClick(gurky)
@@ -1710,7 +1716,7 @@ step("Curiosities and Trophy Fish: a used-up one counts once used and has no slo
 	assert(textShown("Collected: |cffffffff0|r / 2"), "trophy fish count wrong")
 	pick(6292)
 	assert(textShown("in your bags: drag it to its trophy slot"), "a fish in the bags doesn't say so")
-	-- A row of sub-tabs too long for the window: only the open one keeps its completion.
+	-- A row of sub-tabs too long for the window goes on in a second one, and no tab loses its completion.
 	local width, perLetter = methods.GetWidth, 5
 	methods.GetWidth = function (self)
 		if self.__kind == "Button" and rawget(self, "__parent") == J.subBar then return perLetter * #(self:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") + 24 end
@@ -1718,9 +1724,11 @@ step("Curiosities and Trophy Fish: a used-up one counts once used and has no slo
 	end
 	Journal.SetTabProgress("mounts", 1, 9, "")
 	assert(subLabel("Mounts") == "Mounts (11%)", "a row that fits lost its percentages: " .. subLabel("Mounts"))
+	local height = J.subBar:GetHeight()
 	perLetter = 9
 	Journal.SetTabProgress("mounts", 1, 9, "")
-	assert(subLabel("Mounts") == "Mounts" and subLabel("Trophy Fish"):find("^Trophy Fish %(0/2"), "a row too long kept them: " .. subLabel("Mounts") .. ", " .. subLabel("Trophy Fish"))
+	assert(subLabel("Mounts") == "Mounts (11%)" and subLabel("Trophy Fish"):find("^Trophy Fish %(0/2"), "a row too long lost them: " .. subLabel("Mounts") .. ", " .. subLabel("Trophy Fish"))
+	assert(J.subBar:GetHeight() > height, "no second row: " .. J.subBar:GetHeight())
 	methods.GetWidth = width
 end)
 
@@ -1748,7 +1756,7 @@ step("the Collections sidebar: a category's list and count, a link into another,
 	horses.__scripts.OnClick(horses)
 	tick(0.5)
 	assert(listed() == 1 and textShown("^Brown Horse$") and not textShown("^Blue Wind Rider$"), "Horses lists " .. listed())
-	assert(textShown("This character: |cffffffff0|r / 1"), "the category's count")
+	assert(textShown("Collected: |cffffffff0|r / 1"), "the category's count")
 	local tree = JournalCharDB.collectionTree.mounts
 	Journal.ShowCollection("mounts", 32244)
 	tick(0.5)
@@ -3385,7 +3393,7 @@ step("Accomplishments: REWARDS, the category tree, and Challenges and Progressio
 end)
 
 step("sub-tab labels and averaged titles fill in when a top tab opens", function ()
-	backgroundProgress = true
+	backgroundProgress, ownedByHorde = true, true
 	J.Fire("CACHE_RESET")
 	J.OpenSection("dungeons", true)
 	tick(1)
@@ -3397,11 +3405,13 @@ step("sub-tab labels and averaged titles fill in when a top tab opens", function
 	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("^PvE: World %(%d+%.%d%% | %d+%.%d%%%)$"), "World's title: " .. tostring(JournalFrame.title:GetText()))
 	J.OpenSection("mounts", true)
 	tick(4)
-	assert(subLabel("Mounts"):find("^Mounts %(1/3, 33%%%)$") and subLabel("Pets"):find("^Pets %(%d+%%%)$") and subLabel("Toys"):find("^Toys %(%d+%%%)$") and subLabel("Consumables"):find("^Consumables %(%d+%%%)$") and subLabel("Armory"):find("^Armory %(%d+%%%)$"), "Collections' labels: " .. table.concat({ subLabel("Mounts"), subLabel("Pets"), subLabel("Toys"), subLabel("Consumables"), subLabel("Armory") }, "; "))
-	assert(JournalFrame.title:GetText():find("^Collections %(|cffffffff%d+%.%d%%|r%)$"), "Collections' title: " .. tostring(JournalFrame.title:GetText()))
+	local split = " %(%d+%% | %d+%%%)$"
+	assert(subLabel("Mounts") == "Mounts (1/1 | 1/2)", "Mounts by faction: " .. subLabel("Mounts"))
+	for _, name in ipairs({ "Pets", "Toys", "Consumables", "Armory" }) do assert(subLabel(name):find("^" .. name .. split), "Collections' label: " .. subLabel(name)) end
+	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("^Collections %(%d+%.%d%% | %d+%.%d%%%)$"), "Collections' title: " .. tostring(JournalFrame.title:GetText()))
 	J.OpenSection("professions", true)
 	tick(2)
-	assert(subLabel("Professions"):find("^Professions %(%d+/%d+, %d+%%%)$"), "Professions' label: " .. subLabel("Professions"))
+	assert(subLabel("Primary") ~= "not shown", "Primary isn't shown") -- its count is professions_test.lua's
 	-- the page's own count and the one worked out without it agree
 	for _, kind in ipairs({ "mounts", "pets", "toys", "consumables", "appearance", "curiosities", "fish" }) do
 		J.LoadCatalog(kind, function (catalog)
@@ -3413,8 +3423,38 @@ step("sub-tab labels and averaged titles fill in when a top tab opens", function
 	end
 	J.OpenSection("dungeons", true)
 	tick(0.5)
-	assert(JournalFrame.title:GetText() == "PvE: Dungeons & Raids", "PvE has no percentage")
+	assert(subLabel("Dungeons") == "Dungeons (3/5 | 2/5)" and subLabel("Raids") == "Raids (50% | 0%)", "bosses defeated: " .. subLabel("Dungeons") .. ", " .. subLabel("Raids"))
+	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "PvE: Dungeons & Raids (55.0% | 20.0%)", "PvE's title: " .. tostring(JournalFrame.title:GetText()))
+	assert(textShown("0/2|r | |cff6aa8ff2/2"), "a dungeon's own count")
+	J.SetMasterView("H")
+	tick(1)
+	assert(subLabel("Dungeons") == "Dungeons (3/5, 60%)" and textShown("^|cffff5a4a3/3|r$"), "the Horde view: " .. subLabel("Dungeons"))
+	J.SetMasterView("E")
+	ownedByHorde = false
 	backgroundProgress = false
+end)
+
+step("every label fills in after login without a click, and the last ones show at once", function ()
+	backgroundProgress = true
+	JournalFrame:Hide()
+	tick(31) -- what opening a tab asked for less than 30 seconds ago isn't asked again
+	JournalCharDB.counts = nil
+	J.Fire("MASTER_VIEW", "E") -- nothing kept: no label
+	J.FillProgress(true, 0)
+	tick(90)
+	local kept = JournalCharDB.counts.E
+	for _, key in ipairs({ "titles", "explore", "quests", "rares", "library", "dungeons", "raids", "mounts", "pets", "toys", "consumables", "gear" }) do
+		assert(kept[key] and kept[key].sides and kept[key].sides.H and kept[key].sides.A, key .. " has no split though no tab was opened")
+	end
+	assert(JournalCharDB.counts.H.mounts.total == kept.mounts.sides.H.total, "what the account view learned of Horde isn't kept for its view")
+	-- A new session: the labels are there before any answer.
+	J.Fire("LOGIN")
+	J.OpenSection("mounts", true)
+	assert(subLabel("Pets"):find("^Pets %(%d+%% | %d+%%%)$"), "the kept label: " .. subLabel("Pets"))
+	tick(1)
+	backgroundProgress = false
+	J.FillProgress(false, 0)
+	tick(90)
 end)
 
 step("DragonUI's Pets & Mounts button opens the journal", function ()

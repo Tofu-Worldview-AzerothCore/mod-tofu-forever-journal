@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Armory tab, named Gear until 2026-12-26 (its key, file names, and server prefix still are; batch dec18-journal, T4). Server prefix GEAR (src/JournalTofuGear.cpp).
 --
--- Every dungeon set, raid tier set, PvP set by season, legendary, showpiece weapon, and heirloom, as cards: which pieces this character has collected (has now, or has had since install), where each piece comes from (the shared source lookup, W kind I), the tokens a piece is bought or turned in with, and for a legendary the quest chain that rewards it. A card's pieces can be tried on the model.
+-- Every dungeon set, raid tier set, PvP set by season, legendary, showpiece weapon, and heirloom, as cards: which pieces the characters of the view shown have collected (have now, or have had since install), where each piece comes from (the shared source lookup, W kind I), the tokens a piece is bought or turned in with, and for a legendary the quest chain that rewards it. A card's pieces can be tried on the model.
 --
 -- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "P", "L", "W", "H") and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
 
@@ -41,17 +41,25 @@ local function lockedEra(era)
 	return (era or 0) > 0 and J.Has(J.HELLO_PROGRESSION) and era > (J.state or 18)
 end
 
--- The views decide whose sets are listed (claude/cj/core.md, Decisions). What is collected is still this character's in every view, so the count says so (C1 adds the account's).
+-- The views decide whose sets are listed and whose pieces count (claude/cj/core.md, Decisions): on a faction view its characters' pieces together, on the account view everyone's.
 local KEY = "gear"
 J.RegisterViews(KEY, { E = true, H = true, A = true, C = true })
 
-local function complete(c) return c.slots > 0 and c.have >= c.slots end
+local function countIn(c, view)
+	local n = c.counts and c.counts[view or J.ViewFor(KEY)]
+	if n and n.slots then return n.have, n.slots end
+	return c.have, c.slots
+end
+local function complete(c, view)
+	local have, slots = countIn(c, view)
+	return slots > 0 and have >= slots
+end
 
 -- The Filter button's categories (title bar).
 J.RegisterFilter(KEY, {
-	{ key = "complete", section = "Progress", text = "Complete", test = complete },
-	{ key = "started", section = "Progress", text = "Started", test = function (c) return c.have > 0 and not complete(c) end },
-	{ key = "notStarted", section = "Progress", text = "Not started", test = function (c) return c.have == 0 end },
+	{ key = "complete", section = "Progress", text = "Complete", test = function (c) return complete(c) end },
+	{ key = "started", section = "Progress", text = "Started", test = function (c) return countIn(c) > 0 and not complete(c) end },
+	{ key = "notStarted", section = "Progress", text = "Not started", test = function (c) return countIn(c) == 0 end },
 	{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (c) return lockedEra(c.era) and not complete(c) end },
 })
 
@@ -158,6 +166,7 @@ local function parseCatalog(result)
 				id = tonumber(r[2]) or 0, group = tostring(r[3]), sort = tonumber(r[4]) or 0, faction = ({ "A", "H" })[tonumber(r[5]) or 0],
 				classMask = tonumber(r[6]) or 0, era = tonumber(r[7]) or 0, slots = tonumber(r[8]) or 0, have = tonumber(r[9]) or 0,
 				variants = tonumber(r[10]) or 0, tier = text(r[11]), name = text(r[12]),
+				counts = { E = { slots = tonumber(r[13]), have = tonumber(r[14]) }, H = { slots = tonumber(r[15]), have = tonumber(r[16]) }, A = { slots = tonumber(r[17]), have = tonumber(r[18]) } },
 			}
 			table.insert(out.cards, c)
 			out.byId[c.id] = c
@@ -167,7 +176,7 @@ local function parseCatalog(result)
 end
 
 -- A card is also a core entry (Widgets.lua, Account-wide display): faction "A", "H", or nil, classMask, and era.
--- Calls done(catalog) with every card and what this character has, asked fresh (collected pieces change all the time).
+-- Calls done(catalog) with every card and what this character, each faction, and the account have, asked fresh (collected pieces change all the time).
 function J.LoadGearCatalog(done)
 	J.Request("GEAR", nil, function (result)
 		if result then
@@ -186,14 +195,21 @@ local function outdated() return GetTime() - catalog.at >= FRESH or catalog.at <
 
 -- The sub-tab's label: the view's sets of every group.
 local function report()
-	local done, total = 0, 0
-	for _, c in ipairs(catalog.cards) do
-		if J.InView(c, J.ViewFor(KEY)) then
-			total = total + 1
-			if complete(c) then done = done + 1 end
+	local function count(view)
+		local done, total = 0, 0
+		for _, c in ipairs(catalog.cards) do
+			if J.InView(c, view) then
+				total = total + 1
+				if complete(c, view) then done = done + 1 end
+			end
 		end
+		return done, total
 	end
-	Journal.SetTabProgress(KEY, done, total, "Sets and legendaries this character has every piece of, in every group.")
+	local view = J.ViewFor(KEY)
+	local done, total = count(view)
+	local hd, ht = count("H")
+	local ad, at = count("A")
+	J.ReportProgress(KEY, view, done, total, "Sets and legendaries with every piece collected, in every group. The characters of the view shown collect together.", { H = { done = hd, total = ht }, A = { done = ad, total = at } })
 end
 
 J.ProvideProgress(KEY, function (fresh)
@@ -214,7 +230,7 @@ local function loadCard(id, done)
 					local tokens = {}
 					for id in tostring(r[9] or "-"):gmatch("%d+") do table.insert(tokens, tonumber(id)) end
 					local p = { slot = tonumber(r[3]) or 0, item = tonumber(r[4]) or 0, have = tonumber(r[5]) == 1, era = tonumber(r[6]) or 0,
-						bits = tonumber(r[7]) or 0, classMask = tonumber(r[8]) or 0, tokens = tokens }
+						bits = tonumber(r[7]) or 0, classMask = tonumber(r[8]) or 0, tokens = tokens, who = tonumber(r[10]) }
 					local last = v.slots[#v.slots]
 					if not last or last.slot ~= p.slot then
 						last = { slot = p.slot, pieces = {} }
@@ -235,19 +251,27 @@ local function loadCard(id, done)
 	end)
 end
 
--- The piece a slot shows: one this character has, else one with a source that fits the class, else the first.
+-- Whether the view's characters have a piece.
+local WHO = { C = 1, H = 2, A = 4 }
+local function pieceHave(p)
+	local view = J.ViewFor(KEY)
+	if not p.who then return p.have end
+	return view == "E" and p.who > 0 or view ~= "E" and band(p.who, WHO[view]) ~= 0
+end
+
+-- The piece a slot shows: one the view's characters have, else one with a source that fits the class, else the first.
 local function shownPiece(slot, classMask)
 	local best
 	for _, p in ipairs(slot.pieces) do
 		local fits = p.classMask == 0 or band(p.classMask, classMask) ~= 0
-		if p.have and fits then return p end
+		if pieceHave(p) and fits then return p end
 		if not best and p.bits ~= 0 and fits then best = p end
 	end
 	return best or slot.pieces[1]
 end
 
 local function slotHave(slot)
-	for _, p in ipairs(slot.pieces) do if p.have then return true end end
+	for _, p in ipairs(slot.pieces) do if pieceHave(p) then return true end end
 	return false
 end
 
@@ -514,10 +538,10 @@ local function build(panel)
 	local function buildTiers()
 		tree = {}
 		if not catalog then return end
-		local passes, own = J.FilterTest(KEY), J.ViewFor(KEY) == "C"
+		local passes = J.FilterTest(KEY)
 		for _, g in ipairs(GROUPS) do
 			local byLabel, all = {}, {}
-			local top = { id = g.key, name = g.name, icon = g.icon, done = 0, total = 0, tip = own and "Complete sets" or "Sets this character has complete", children = {} }
+			local top = { id = g.key, name = g.name, icon = g.icon, done = 0, total = 0, tip = "Complete sets", children = {} }
 			for _, c in ipairs(catalog.cards) do
 				if c.group == g.key and inView(c) then
 					local t = byLabel[c.tier]
@@ -575,10 +599,11 @@ local function build(panel)
 				b:Show()
 				local full = complete(c)
 				b.check:SetTexture(full and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\RaidFrame\\ReadyCheck-NotReady")
-				b.check:SetAlpha(full and 1 or (c.have > 0 and 0.8 or 0.35))
+				local have, slots = countIn(c)
+				b.check:SetAlpha(full and 1 or (have > 0 and 0.8 or 0.35))
 				b.name:SetText(c.name)
 				if full then b.name:SetTextColor(0.4, 1, 0.4) else b.name:SetTextColor(1, 0.82, 0) end
-				b.count:SetText(c.have .. "/" .. c.slots)
+				b.count:SetText(have .. "/" .. slots)
 				setShown(b.lock, lockedEra(c.era))
 				local bits = {}
 				if state.search then table.insert(bits, c.tier) end
@@ -805,7 +830,7 @@ local function build(panel)
 			state.details[c.id] = d or { variants = {}, chain = {} }
 			if state.selected ~= c then return end
 			state.detail = state.details[c.id]
-			-- Start on the version this character has the most of.
+			-- Start on the version the view's characters have the most of.
 			local best, bestHave = 1, -1
 			for i, v in ipairs(state.detail.variants) do
 				local have = 0

@@ -274,10 +274,12 @@ end
 -----------------------------------------
 -- one tab
 
--- Tofu: the sub-tab's label. The trophy kinds count for the account, the rest for this character in every view.
-local function reportProgress(kind, have, total)
+-- Tofu: the sub-tab's label. The trophy kinds are the account's: a filled slot counts for both factions, unless the item is one faction's.
+local function reportProgress(kind, have, total, catalog)
 	local info = J.KINDS[kind]
-	Journal.SetTabProgress(kind, have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "curiosities" and ", or used up." or ".") or " by this character."))
+	local hd, ht = J.CollectionCount(kind, catalog, "H")
+	local ad, at = J.CollectionCount(kind, catalog, "A")
+	J.ReportProgress(kind, J.ViewFor(kind), have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "curiosities" and ", or used up" or "") .. ". Both factions share the slots." or " by the characters of the view shown."), { H = { done = hd, total = ht }, A = { done = ad, total = at } })
 end
 
 -- The same without the page: the catalog, then what is owned.
@@ -287,15 +289,18 @@ local function provideProgress(kind)
 		if not J.Has(J.HELLO_COLLECTIONS) then return end
 		J.LoadCatalog(kind, function (catalog)
 			if not catalog then return end
-			local function count() reportProgress(kind, J.CollectionCount(kind, catalog)) end
+			local function count()
+				local have, total = J.CollectionCount(kind, catalog)
+				reportProgress(kind, have, total, catalog)
+			end
 			if not fresh then count() return end
 			if info.trophy then
 				-- Tofu (C15): used-up curiosities come with where the toys are.
 				if kind == "curiosities" then J.RefreshToys(function () J.RefreshTrophies(count) end) else J.RefreshTrophies(count) end
-			elseif info.item then J.RefreshToys(count)
+			elseif info.item then J.RefreshToys(function () J.RefreshOwners(kind, count) end)
 			else
 				if kind == "mounts" then J.Fire("COMPANIONS") end
-				count()
+				J.RefreshOwners(kind, count)
 			end
 		end)
 	end)
@@ -469,7 +474,7 @@ local function buildTab(kind, panel)
 			if bag then PickupContainerItem(bag, slot) end
 			return
 		end
-		if not e.mine then return end
+		if not e.here then return end
 		if info.item then
 			PickupItem(e.id)
 		else
@@ -704,7 +709,7 @@ local function buildTab(kind, panel)
 		local e = state.selected
 		if not e then return end
 		tip:SetHyperlink(info.item and ("item:" .. e.id) or ("spell:" .. e.id))
-		if e.mine then tip:AddLine("Drag to place it on an action bar.", 0.6, 0.8, 1, true) end
+		if e.here then tip:AddLine("Drag to place it on an action bar.", 0.6, 0.8, 1, true) end
 	end, "ANCHOR_RIGHT")
 	local subtitle = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
@@ -818,7 +823,7 @@ local function buildTab(kind, panel)
 				end
 			else
 				tip:SetText("Trophy slot", 1, 0.82, 0)
-				tip:AddLine("Drag your " .. (J.EntryName(kind, e) or "item") .. " here from your bags, bank, character or the guild bank to collect it. "
+				tip:AddLine("Drag your " .. (J.EntryName(kind, e) or "item") .. " here from your bags, bank, character, or the guild bank to collect it. "
 					.. "It leaves your bags and stays here for the whole account; any of your characters that can use it can take it out.", 1, 1, 1, true)
 			end
 		end, "ANCHOR_RIGHT")
@@ -874,7 +879,7 @@ local function buildTab(kind, panel)
 		local e = state.selected
 		goalButton:SetFrameLevel(model:GetFrameLevel() + 1)
 		-- (Not for consumables: their Use button sits where this one does.)
-		local can = e and not info.consumable and not e.mine and band(e.flags, J.ENTRY.UNOBTAINABLE) == 0 and J.Usable(e)
+		local can = e and not info.consumable and not e.here and band(e.flags, J.ENTRY.UNOBTAINABLE) == 0 and J.Usable(e)
 		setShown(goalButton, can)
 		if can then goalButton:SetText(J.GoalIs(kind, e) and "Stop tracking" or "Set as goal") end
 	end
@@ -884,7 +889,7 @@ local function buildTab(kind, panel)
 	local function syncRename()
 		if not rename then return end
 		local e = state.selected
-		local can = e and e.mine and J.CompanionAura(e) ~= nil
+		local can = e and e.here and J.CompanionAura(e) ~= nil
 		rename:SetFrameLevel(model:GetFrameLevel() + 1)
 		resetName:SetFrameLevel(model:GetFrameLevel() + 1)
 		setShown(rename, can)
@@ -927,7 +932,7 @@ local function buildTab(kind, panel)
 		end)
 		J.SetTooltip(auto, function (tip)
 			tip:SetText("Auto-summon", 1, 1, 1)
-			tip:AddLine("Comes out on its own whenever you have no pet: after logging in, zoning, dying or a flight. "
+			tip:AddLine("Comes out on its own whenever you have no pet: after logging in, zoning, dying, or a flight. "
 				.. "Dismiss it and it stays away until you summon a pet again.", 1, 0.82, 0, true)
 		end, "ANCHOR_TOP")
 		raiseAction()
@@ -940,7 +945,7 @@ local function buildTab(kind, panel)
 	local function syncUse()
 		if not use or InCombatLockdown() then return end
 		local e = state.selected
-		if e and (e.mine or info.consumable or info.trophy) and J.ItemInBags(kind, e) and panel:IsVisible() and right:IsVisible() and not J.NoticeShown() then
+		if e and (e.here or info.consumable or info.trophy) and J.ItemInBags(kind, e) and panel:IsVisible() and right:IsVisible() and not J.NoticeShown() then
 			use:SetAttribute("item", "item:" .. e.id)
 			-- A trinket (Orb of Deception) is put on first: using it from the bags equips it.
 			local equip = IsEquippableItem and IsEquippableItem(e.id) and not (IsEquippedItem and IsEquippedItem(e.id))
@@ -1078,7 +1083,7 @@ local function buildTab(kind, panel)
 			if s.placed then
 				J.ShowSourceOnMap(kind, e, s, function (where)
 					if state.selected ~= e then return end
-					mapNote:SetText(where and ("|cff66ff66Flagged on your map:|r " .. where) or "|cff9d9d9dNot on any map the journal knows|r")
+					mapNote:SetText(where and ("|cff66ff66Flagged on your map:|r " .. where) or "|cff9d9d9dNot on any map the Journal knows|r")
 				end)
 			end
 		end)
@@ -1172,6 +1177,25 @@ local function buildTab(kind, panel)
 		end)
 	end
 
+	-- Tofu (C1): the names of the view's characters that have an entry, asked once; nil until they are here, and then the page is drawn again.
+	local held = {}
+	J.On("COLLECTION_OWNED", function (k) if k == kind then held = {} end end)
+	local function holders(e)
+		local view = J.ViewFor(kind)
+		local key = view .. e.id
+		if held[key] == nil then
+			held[key] = false
+			J.Account.Who(info.consumable and "U" or "S", e.id, function (list)
+				local names = {}
+				for i, w in ipairs(list or {}) do if i <= 3 and w.name then table.insert(names, w.name) end end
+				if #names == 0 then return end
+				held[key] = table.concat(names, ", ") .. (#list > 3 and (", and " .. (#list - 3) .. " more") or "")
+				if state.selected == e and panel:IsVisible() then render() end
+			end, view)
+		end
+		return held[key] or nil
+	end
+
 	local function renderDetail()
 		local e = state.selected
 		setShown(right, e ~= nil)
@@ -1220,7 +1244,9 @@ local function buildTab(kind, panel)
 				end
 			end
 		else
-			table.insert(bits, e.mine and ("|cff66ff66" .. (info.have or "Collected") .. "|r")
+			-- Tofu (C1): by whom, when it isn't this character.
+			local who = e.mine and not e.here and holders(e)
+			table.insert(bits, e.mine and ("|cff66ff66" .. (info.have or "Collected") .. "|r" .. (who and (" (" .. who .. ")") or ""))
 				or ("|cff9d9d9d" .. (info.missing or "Not collected") .. "|r"))
 		end
 		if kind == "pets" and J.autoSummon == e.id then table.insert(bits, "|cff66ccffAuto-summoned|r") end
@@ -1356,10 +1382,9 @@ local function buildTab(kind, panel)
 			state.entries = favs
 		end
 		for _, o in ipairs(SORTS) do if o[1] == J.CollectionSort(kind) then sortButton:SetText(o[3]) end end
-		-- The trophy kinds count for the account; the rest is this character's in every view, and says so.
-		local label = (info.trophy or J.ViewFor(kind) == "C") and (info.have or "Collected") or "This character"
+		local label = info.have or "Collected"
 		count:SetText(string.format("%s: |cffffffff%d|r / %d", label, category.done, category.total))
-		reportProgress(kind, have, total)
+		reportProgress(kind, have, total, state.catalog)
 		if not state.selected and JournalCharDB.collectionSelected then
 			state.selected = entryById(JournalCharDB.collectionSelected[kind] or -1)
 		end
@@ -1396,6 +1421,7 @@ local function buildTab(kind, panel)
 		J.Fire("COMPANIONS")
 		if info.item then J.RefreshToys() end
 		if info.trophy then J.RefreshTrophies() end
+		J.RefreshOwners(kind)
 		if kind == "pets" and J.autoSummon == nil then sendAutoSummon("G") end
 		if kind == "pets" and not J.HasCompanionAuras() then J.SyncCompanions() end
 		if state.catalog then render() return end

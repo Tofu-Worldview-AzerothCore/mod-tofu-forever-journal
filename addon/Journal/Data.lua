@@ -771,7 +771,7 @@ function J.ShowOnMap(kind, id)
 		if result and result[1] == "ok" then
 			J.Print(Unescape(result[2] or ""))
 		else
-			J.Print("that place isn't on any map the journal knows.")
+			J.Print("that place isn't on any map the Journal knows.")
 		end
 	end)
 end

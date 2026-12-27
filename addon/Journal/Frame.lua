@@ -656,10 +656,10 @@ J.ShowStatus = showStatus
 function J.ServerStatus()
 	if J.serverReady then return nil end
 	if J.noServer then
-		return "The journal needs the realm's journal module",
+		return "The Journal needs the realm's journal module",
 			"This realm doesn't answer the Journal yet (mod-forever-journal). Ask the realm's admin, or try again with /journal refresh."
 	end
-	return "Opening the journal..."
+	return "Opening the Journal..."
 end
 
 local pages = {}
