@@ -1,8 +1,10 @@
 -- Tofu Worldview fork: the Armory tab, named Gear until 2026-12-26 (its key, file names, and server prefix still are; batch dec18-journal, T4). Server prefix GEAR (src/JournalTofuGear.cpp).
 --
--- Every dungeon set, raid tier set, PvP set by season, legendary, showpiece weapon, and heirloom, as cards: which pieces the characters of the view shown have collected (have now, or have had since install), where each piece comes from (the shared source lookup, W kind I), the tokens a piece is bought or turned in with, and for a legendary the quest chain that rewards it. A card's pieces can be tried on the model.
+-- Every dungeon set, raid tier set, PvP set by season, legendary, weapon of a raid's last boss, famous weapon, and heirloom, as cards: which pieces the characters of the view shown have collected (have now, or have had since install), where each piece comes from (the shared source lookup, W kind I), the tokens a piece is bought or turned in with, and for a legendary the quest chain that rewards it. A card's pieces can be tried on the model, and each says why it is collected: the final boss and famous weapons with words from the server (tools/build_armory_weapons.py), the others with their group's (why in GROUPS).
 --
--- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "P", "L", "W", "H") and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
+-- Organize picks what the sidebar goes by: source (the groups below, and their tiers), rarity, or expansion.
+--
+-- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "P", "L", "B", "F", "H") and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
 
 local J = Journal
 local setShown = J.SetShown
@@ -14,12 +16,45 @@ local CARD_WIDTH = 290
 local PIECE_ROW = 22
 
 local GROUPS = {
-	{ key = "R", name = "Raid Tiers", icon = "Interface\\Icons\\INV_Chest_Plate16" },
-	{ key = "D", name = "Dungeon Sets", icon = "Interface\\Icons\\Achievement_Boss_EdwinVancleef" },
-	{ key = "P", name = "PvP", icon = "Interface\\Icons\\Achievement_BG_winWSG" },
-	{ key = "L", name = "Legendary Weapons", icon = "Interface\\Icons\\INV_Hammer_Unique_Sulfuras" },
-	{ key = "W", name = "Showpiece Weapons", icon = "Interface\\Icons\\INV_Sword_39" },
-	{ key = "H", name = "Heirlooms", icon = "Interface\\Icons\\INV_Axe_09" },
+	{ key = "R", name = "Raid Tiers", icon = "Interface\\Icons\\INV_Chest_Plate16", sets = true, why = "The armor each class earned in the raids of its time, one set for each step on the way to the Lich King." },
+	{ key = "D", name = "Dungeon Sets", icon = "Interface\\Icons\\Achievement_Boss_EdwinVancleef", sets = true, why = "The sets that dungeons drop or that their tokens buy, worn on the way to the raids." },
+	{ key = "P", name = "PvP", icon = "Interface\\Icons\\Achievement_BG_winWSG", sets = true, why = "The armor of the battlegrounds and arenas, one set for each season and rank." },
+	{ key = "L", name = "Legendary Weapons", icon = "Interface\\Icons\\INV_Hammer_Unique_Sulfuras", why = "The orange weapons, the rarest in the game. Each has a story, and most a long quest." },
+	{ key = "B", name = "Final Boss Weapons", icon = "Interface\\Icons\\Achievement_Boss_LichKing", why = "Every epic weapon, shield, and off-hand that the last boss of a raid drops: proof that the raid was finished." },
+	{ key = "F", name = "Famous Weapons", icon = "Interface\\Icons\\INV_Sword_39", why = "A hundred weapons that players remember, for their quest, their maker, their story, or what they do." },
+	{ key = "H", name = "Heirlooms", icon = "Interface\\Icons\\INV_Axe_09", why = "Gear that grows with its bearer from level 1 to 80, and that is handed on to the next character." },
+}
+local GROUP_OF = {}
+for i, g in ipairs(GROUPS) do g.order = i GROUP_OF[g.key] = g end
+
+-- For Organize.
+local RARITIES = {
+	[3] = { quality = 3, order = 1, name = "Rare", icon = "Interface\\Icons\\INV_Misc_Gem_Sapphire_02" },
+	[4] = { quality = 4, order = 2, name = "Epic", icon = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02" },
+	[5] = { quality = 5, order = 3, name = "Legendary", icon = "Interface\\Icons\\INV_Hammer_Unique_Sulfuras" },
+	[7] = { quality = 7, order = 4, name = "Heirloom", icon = "Interface\\Icons\\INV_Axe_09" },
+}
+local ERAS = {
+	["Classic"] = { order = 1, icon = "Interface\\Icons\\INV_Misc_Head_Dragon_01" },
+	["The Burning Crusade"] = { order = 2, icon = "Interface\\Icons\\Achievement_Boss_Illidan" },
+	["Wrath of the Lich King"] = { order = 3, icon = "Interface\\Icons\\Achievement_Boss_LichKing" },
+}
+
+-- What a card holds (KIND_ in src/JournalTofuGear.cpp): the Filter's words, and those of a card.
+local KINDS = {
+	{ bit = 0x001, many = "Armor sets" },
+	{ bit = 0x002, many = "Swords", one = "Sword" },
+	{ bit = 0x004, many = "Axes", one = "Axe" },
+	{ bit = 0x008, many = "Maces", one = "Mace" },
+	{ bit = 0x010, many = "Daggers", one = "Dagger" },
+	{ bit = 0x020, many = "Fist weapons", one = "Fist weapon" },
+	{ bit = 0x040, many = "Polearms", one = "Polearm" },
+	{ bit = 0x080, many = "Staves", one = "Staff" },
+	{ bit = 0x100, many = "Bows, guns, crossbows, and thrown", one = "Ranged weapon" },
+	{ bit = 0x200, many = "Wands", one = "Wand" },
+	{ bit = 0x400, many = "Shields", one = "Shield" },
+	{ bit = 0x800, many = "Off-hands and relics", one = "Off-hand" },
+	{ bit = 0x1000, many = "Other pieces" },
 }
 
 -- InventoryType, in the order the pieces are listed (src/JournalTofuGear.cpp folds robes into chest).
@@ -56,12 +91,24 @@ local function complete(c, view)
 end
 
 -- The Filter button's categories (title bar).
-J.RegisterFilter(KEY, {
+local cats = {
 	{ key = "complete", section = "Progress", text = "Complete", test = function (c) return complete(c) end },
 	{ key = "started", section = "Progress", text = "Started", test = function (c) return countIn(c) > 0 and not complete(c) end },
 	{ key = "notStarted", section = "Progress", text = "Not started", test = function (c) return countIn(c) == 0 end },
 	{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (c) return lockedEra(c.era) and not complete(c) end },
-})
+}
+for _, k in ipairs(KINDS) do
+	-- A server older than the kinds sends none: its cards stay whatever is unticked.
+	table.insert(cats, { key = "kind" .. k.bit, section = "Kind", any = true, text = k.many, test = function (c) return not c.kinds or band(c.kinds, k.bit) ~= 0 end })
+end
+J.RegisterFilter(KEY, cats)
+
+-- What the sidebar goes by: "source", "rarity", or "expansion" (only on a realm that tells a card's stage).
+local function organizedBy()
+	local mode = JournalCharDB.tofuGear and JournalCharDB.tofuGear.organize
+	if mode == "expansion" and not J.Has(J.HELLO_PROGRESSION) then mode = nil end
+	return mode or "source"
+end
 
 local function text(v) return Unescape(tostring(v or "-")) end
 
@@ -165,6 +212,7 @@ local function parseCatalog(result)
 			local c = {
 				id = tonumber(r[2]) or 0, group = tostring(r[3]), sort = tonumber(r[4]) or 0, faction = ({ "A", "H" })[tonumber(r[5]) or 0],
 				classMask = tonumber(r[6]) or 0, era = tonumber(r[7]) or 0, slots = tonumber(r[8]) or 0, have = tonumber(r[9]) or 0,
+				quality = tonumber(r[19]) or ({ L = 5, H = 7 })[tostring(r[3])] or 4, kinds = tonumber(r[20]),
 				variants = tonumber(r[10]) or 0, tier = text(r[11]), name = text(r[12]),
 				counts = { E = { slots = tonumber(r[13]), have = tonumber(r[14]) }, H = { slots = tonumber(r[15]), have = tonumber(r[16]) }, A = { slots = tonumber(r[17]), have = tonumber(r[18]) } },
 			}
@@ -209,7 +257,7 @@ local function report()
 	local done, total = count(view)
 	local hd, ht = count("H")
 	local ad, at = count("A")
-	J.ReportProgress(KEY, view, done, total, "Sets and legendaries with every piece collected, in every group. The characters of the view shown collect together.", { H = { done = hd, total = ht }, A = { done = ad, total = at } })
+	J.ReportProgress(KEY, view, done, total, "Sets, weapons, and heirlooms with every piece collected, in every group. The characters of the view shown collect together.", { H = { done = hd, total = ht }, A = { done = ad, total = at } })
 end
 
 J.ProvideProgress(KEY, function (fresh)
@@ -238,6 +286,8 @@ local function loadCard(id, done)
 					end
 					table.insert(last.pieces, p)
 				end
+			elseif r[1] == "W" then
+				out.why = text(r[2])
 			elseif r[1] == "Q" then
 				local items = {}
 				for id, count in tostring(r[5] or "-"):gmatch("(%d+)%*(%d+)") do table.insert(items, { item = tonumber(id), count = tonumber(count) }) end
@@ -281,8 +331,9 @@ end
 local function build(panel)
 	local db = JournalCharDB.tofuGear or {}
 	JournalCharDB.tofuGear = db
-	db.group = db.group or "R"
+	if not GROUP_OF[db.group or ""] then db.group = "R" end
 	db.tiers = db.tiers or {}
+	db.at = db.at or {} -- the row picked when organized by rarity or by expansion
 	db.classes, db.faction, db.show = nil, nil, nil -- the choices of the page's old Filter button
 
 	local classMask = playerClassMask()
@@ -306,7 +357,7 @@ local function build(panel)
 	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
 	left:SetWidth(J.RAIL_WIDE)
 
-	local searchBox = J.CreateEditBox(left, J.RAIL_WIDE - 16)
+	local searchBox = J.CreateEditBox(left, J.RAIL_WIDE - 114)
 	searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
 	searchBox.hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	searchBox.hint:SetPoint("LEFT", searchBox, "LEFT", 2, 0)
@@ -315,16 +366,51 @@ local function build(panel)
 
 	local rail = J.CreateRail(left, function (id)
 		local group, tier = id:match("^(%a):(.*)$")
-		if not group then return end
+		if organizedBy() ~= "source" then
+			if not id:find(":", 1, true) then return end
+			db.at[organizedBy()] = id
+		elseif group then
+			db.group = group
+			db.tiers[group] = tier
+		else
+			return
+		end
 		if searchBox:GetText() ~= "" then searchBox:SetText("") searchBox:ClearFocus() end
 		state.search = nil
-		db.group = group
-		db.tiers[group] = tier
 		state.selected, state.detail, state.item = nil, nil, nil
 		renderTiers()
 		renderCards()
 		renderDetail()
 	end, { top = 30, width = J.RAIL_WIDE, folders = true })
+
+	local ORGANIZE = {
+		{ "source", "By source", "The groups: sets, legendaries, bosses' weapons, and the rest." },
+		{ "rarity", "By rarity", "Rare, epic, legendary, and heirloom." },
+		{ "expansion", "By expansion", "When each can first be had." },
+	}
+	local organize = J.CreateDropdown(left, 96, function ()
+		local items = {}
+		for _, o in ipairs(ORGANIZE) do
+			if o[1] ~= "expansion" or J.Has(J.HELLO_PROGRESSION) then
+				table.insert(items, { text = o[2], checked = organizedBy() == o[1], tooltipTitle = o[2], tooltipText = o[3],
+					func = function ()
+						CloseDropDownMenus()
+						if organizedBy() == o[1] then return end
+						db.organize = o[1] ~= "source" and o[1] or nil
+						if searchBox:GetText() ~= "" then searchBox:SetText("") searchBox:ClearFocus() end
+						state.search, state.revealed = nil, nil
+						panel.PickRowOf(state.selected)
+						renderAll()
+					end })
+			end
+		end
+		return items
+	end)
+	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -3)
+	organize:SetText("Organize")
+	J.SetTooltip(organize, function (tip)
+		for _, o in ipairs(ORGANIZE) do if o[1] == organizedBy() then tip:SetText("Organize: " .. o[2], 1, 0.82, 0) tip:AddLine(o[3], 1, 1, 1, true) end end
+	end)
 
 	local function highlightRow(b)
 		b.selectedBg = b:CreateTexture(nil, "BACKGROUND")
@@ -409,6 +495,17 @@ local function build(panel)
 	detail:SetPoint("TOPLEFT", model, "BOTTOMLEFT", 0, -6)
 	detail:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 8)
 	local dc = detail.content
+
+	-- With nothing picked: what the group is, and why it is here.
+	local intro = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	intro:SetPoint("TOPLEFT", right, "TOPLEFT", 16, -16)
+	intro:SetPoint("RIGHT", right, "RIGHT", -16, 0)
+	intro:SetJustifyH("LEFT")
+	local introWhy = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	introWhy:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -8)
+	introWhy:SetPoint("RIGHT", right, "RIGHT", -16, 0)
+	introWhy:SetJustifyH("LEFT")
+	introWhy:SetSpacing(3)
 
 	local texts = J.CreatePool(function ()
 		local fs = dc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -520,11 +617,6 @@ local function build(panel)
 		return J.InView(c, J.ViewFor(KEY))
 	end
 
-	-- A search looks through every group.
-	local function cardListed(c)
-		return (state.search ~= nil or c.group == db.group) and inView(c)
-	end
-
 	local function sortCards(list)
 		table.sort(list, function (a, b)
 			if a.sort ~= b.sort then return a.sort < b.sort end
@@ -533,47 +625,99 @@ local function build(panel)
 		end)
 	end
 
-	-- The groups, each with its tiers in order; a tier shows while the filter leaves a set of it.
+	-- The rows that lead to a card, from the top: { id, name, order, icon }. The last one is the row that lists it.
+	local function pathOf(c)
+		local g = GROUP_OF[c.group]
+		if not g then return nil end
+		local mode = organizedBy()
+		if mode == "source" then return { { g.key, g.name, g.order, g.icon }, { g.key .. ":" .. c.tier, c.tier, c.sort } } end
+		local top
+		if mode == "rarity" then
+			local r = RARITIES[c.quality] or RARITIES[4]
+			top = { "q" .. r.quality, r.name, r.order, r.icon }
+		else
+			local name = J.EraName(c.era)
+			top = { "e" .. ERAS[name].order, name, ERAS[name].order, ERAS[name].icon }
+		end
+		local group = top[1] .. "/" .. g.key
+		return { top, { group, g.name, g.order, g.icon }, { group .. ":" .. c.tier, c.tier, c.sort } }
+	end
+
+	local function rowOf(c)
+		local path = pathOf(c)
+		return path and path[#path][1]
+	end
+
+	-- The sidebar row whose cards are listed, and the group of those cards.
+	local function pickedRow()
+		if organizedBy() ~= "source" then return db.at[organizedBy()] end
+		local tier = db.tiers[db.group]
+		return tier and (db.group .. ":" .. tier) or nil
+	end
+	local function pickedGroup()
+		if organizedBy() == "source" then return db.group end
+		return (pickedRow() or ""):match("/(%a):")
+	end
+
+	-- A search looks through every group.
+	local function cardListed(c)
+		return (state.search ~= nil or rowOf(c) == pickedRow()) and inView(c)
+	end
+
+	-- The sidebar: a row shows while the filter leaves a card of it.
 	local tree = {}
 	local function buildTiers()
 		tree = {}
 		if not catalog then return end
 		local passes = J.FilterTest(KEY)
-		for _, g in ipairs(GROUPS) do
-			local byLabel, all = {}, {}
-			local top = { id = g.key, name = g.name, icon = g.icon, done = 0, total = 0, tip = "Complete sets", children = {} }
-			for _, c in ipairs(catalog.cards) do
-				if c.group == g.key and inView(c) then
-					local t = byLabel[c.tier]
-					if not t then
-						t = { id = g.key .. ":" .. c.tier, name = c.tier, label = c.tier, sort = c.sort, total = 0, done = 0, era = c.era, tip = top.tip }
-						byLabel[c.tier] = t
-						table.insert(all, t)
+		local byId, leaves = {}, {}
+		for _, c in ipairs(catalog.cards) do
+			local path = inView(c) and pathOf(c)
+			local list = tree
+			for depth, p in ipairs(path or {}) do
+				local row = byId[p[1]]
+				if not row then
+					local group = GROUP_OF[c.group]
+					row = { id = p[1], name = p[2], sort = p[3], icon = p[4], done = 0, total = 0, era = c.era, children = depth < #path and {} or nil }
+					local why = p[1]:match("^%a$") or p[1]:match("/%a$")
+					row.tip = function (tip)
+						tip:AddLine(group.sets and organizedBy() == "source" and "Complete sets" or "Collected", 1, 1, 1)
+						if why then tip:AddLine(group.why, 0.8, 0.8, 0.8, true) end
 					end
-					t.total, top.total = t.total + 1, top.total + 1
-					if passes(c) then t.shown = true end
-					if complete(c) then t.done, top.done = t.done + 1, top.done + 1 end
-					if c.era < t.era then t.era = c.era end
+					byId[p[1]] = row
+					table.insert(list, row)
 				end
+				row.total = row.total + 1
+				if complete(c) then row.done = row.done + 1 end
+				if c.era < row.era then row.era = c.era end
+				if passes(c) then row.shown = true end
+				list = row.children
 			end
-			for _, t in ipairs(all) do
-				t.locked = lockedEra(t.era)
-				if t.shown then table.insert(top.children, t) end
-			end
-			table.sort(top.children, function (a, b)
+		end
+		local function tidy(list)
+			for i = #list, 1, -1 do if not list[i].shown then table.remove(list, i) end end
+			table.sort(list, function (a, b)
 				if a.sort ~= b.sort then return a.sort < b.sort end
-				return a.label < b.label
+				return a.name < b.name
 			end)
-			local found = false
-			for _, t in ipairs(top.children) do if t.label == db.tiers[g.key] then found = true end end
-			if not found then db.tiers[g.key] = top.children[1] and top.children[1].label or nil end
-			if top.total > 0 then table.insert(tree, top) end
+			for _, row in ipairs(list) do
+				if row.children then tidy(row.children) else row.locked = lockedEra(row.era) table.insert(leaves, row.id) end
+			end
+		end
+		tidy(tree)
+		-- The row picked is gone: the first one, of the same group when that is how they are organized.
+		local mode, picked = organizedBy(), pickedRow()
+		for _, id in ipairs(leaves) do if id == picked then return end end
+		if mode ~= "source" then db.at[mode] = leaves[1] return end
+		db.tiers[db.group] = nil
+		for _, id in ipairs(leaves) do
+			local group, tier = id:match("^(%a):(.*)$")
+			if group == db.group then db.tiers[group] = tier return end
 		end
 	end
 
 	renderTiers = function (reveal)
-		local tier = db.tiers[db.group]
-		rail:Set(tree, not state.search and tier and (db.group .. ":" .. tier) or nil, reveal)
+		rail:Set(tree, not state.search and pickedRow() or nil, reveal)
 	end
 
 	renderCards = function ()
@@ -581,7 +725,7 @@ local function build(panel)
 		if catalog then
 			local passes = J.FilterTest(KEY)
 			for _, c in ipairs(catalog.cards) do
-				if cardListed(c) and passes(c) and (state.search and c.name:lower():find(state.search, 1, true) or (not state.search and c.tier == db.tiers[db.group])) then
+				if cardListed(c) and passes(c) and (not state.search or c.name:lower():find(state.search, 1, true)) then
 					table.insert(state.cards, c)
 				end
 			end
@@ -607,6 +751,7 @@ local function build(panel)
 				setShown(b.lock, lockedEra(c.era))
 				local bits = {}
 				if state.search then table.insert(bits, c.tier) end
+				for _, k in ipairs(KINDS) do if k.one and c.kinds and band(c.kinds, k.bit) ~= 0 then table.insert(bits, k.one) end end
 				if c.variants > 1 then table.insert(bits, c.variants .. " versions") end
 				b.marks:SetEntry(c)
 				b.desc:SetText(table.concat(bits, "  "))
@@ -618,7 +763,7 @@ local function build(panel)
 			empty:SetText("Loading...")
 			empty:Show()
 		elseif #state.cards == 0 then
-			empty:SetText(state.search and "No set matches the search." or "Nothing here matches the filter.")
+			empty:SetText(state.search and "Nothing matches the search." or "Nothing here matches the filter.")
 			empty:Show()
 		else
 			empty:Hide()
@@ -649,7 +794,12 @@ local function build(panel)
 		sourceRows:Reset()
 		questButtons:Reset()
 		local c = state.selected
+		local group = GROUP_OF[(c and c.group) or pickedGroup() or ""]
+		setShown(intro, not c and group ~= nil and not state.search)
+		setShown(introWhy, intro:IsShown())
 		if not c then
+			intro:SetText(group and group.name or "")
+			introWhy:SetText(group and group.why or "")
 			model:Hide()
 			detail:SetContentHeight(1)
 			return
@@ -684,6 +834,13 @@ local function build(panel)
 		end
 		if not d.variants[state.variant] then state.variant = 1 end
 		local v = d.variants[state.variant]
+		local why = J.NonEmpty(d.why) or group and group.why
+		if why then
+			y = y + 2
+			line("Why it's collected", 1, 0.82, 0, "GameFontNormal")
+			line(why, 1, 1, 1)
+			y = y + 2
+		end
 		if model.dressed ~= c or model.variant ~= state.variant then
 			model.variant = state.variant
 			J.ShowPlayer(model, "gear", wearSet)
@@ -710,7 +867,7 @@ local function build(panel)
 		if v then
 			local have = 0
 			for _, slot in ipairs(v.slots) do if slotHave(slot) then have = have + 1 end end
-			line(string.format("Collected %d of %d%s", have, #v.slots, v.itemLevel > 0 and ("   item level " .. v.itemLevel) or ""), 0.85, 0.85, 0.85, "GameFontNormal")
+			line(string.format("Collected %d of %d%s%s", have, #v.slots, v.itemLevel > 0 and ("   item level " .. v.itemLevel) or "", #d.variants == 1 and J.NonEmpty(v.label) and ("   " .. v.label) or ""), 0.85, 0.85, 0.85, "GameFontNormal")
 			for _, slot in ipairs(v.slots) do
 				local p = shownPiece(slot, classMask)
 				local b = pieceRows:Get()
@@ -723,7 +880,7 @@ local function build(panel)
 				b.check:SetAlpha(got and 1 or 0.5)
 				b.icon:SetTexture(J.ItemIcon(p.item))
 				local label = coloredItem(p.item) .. "  |cff808080" .. (SLOT_NAMES[slot.slot] or "") .. "|r"
-				if p.bits == 0 then label = label .. "  |cff9d9d9d(no source on this realm)|r" end
+				if p.bits == 0 and #p.tokens == 0 then label = label .. "  |cff9d9d9d(no source on this realm)|r" end
 				if #slot.pieces > 1 then label = label .. "  |cff808080+" .. (#slot.pieces - 1) .. " other " .. (#slot.pieces == 2 and "version" or "versions") .. "|r" end
 				b.label:SetText(label)
 				setShown(b.lock, lockedEra(p.era))
@@ -776,6 +933,8 @@ local function build(panel)
 			if not list then
 				line("Loading...", 0.6, 0.6, 0.6)
 				loadSources(item, function () if state.selected == c then renderDetail() end end)
+			elseif #list == 0 and piece and #piece.tokens > 0 then
+				line("Made by using these (click for where one comes from):", 0.85, 0.85, 0.85)
 			elseif #list == 0 then
 				line("Nothing on this realm gives it.", 0.6, 0.6, 0.6)
 			else
@@ -796,7 +955,7 @@ local function build(panel)
 			end
 			if piece and #piece.tokens > 0 then
 				y = y + 4
-				line("Bought or turned in with (click for where it drops):", 0.85, 0.85, 0.85)
+				if not (list and #list == 0) then line("Bought or turned in with (click for where it drops):", 0.85, 0.85, 0.85) end
 				for _, token in ipairs(piece.tokens) do
 					local b = pieceRows:Get()
 					b.item = token
@@ -911,7 +1070,17 @@ local function build(panel)
 		state.search = #value >= 2 and value or nil
 		renderTiers()
 		renderCards()
+		if not state.selected then renderDetail() end
 	end)
+
+	-- Puts the sidebar on the row that lists a card.
+	panel.PickRowOf = function (c)
+		local id = c and c.group and rowOf(c)
+		if not id then return end
+		if organizedBy() ~= "source" then db.at[organizedBy()] = id return end
+		db.group = c.group
+		db.tiers[c.group] = c.tier
+	end
 
 	panel.Render = function ()
 		-- Draws what is known, and asks again when that is old: collected pieces change while the tab is closed.
@@ -919,7 +1088,7 @@ local function build(panel)
 		if J.serverReady and catalog and outdated() then refresh() end
 	end
 	panel.Open = function (group, tier)
-		if group then db.group = group end
+		if group then db.group, db.organize = GROUP_OF[group] and group or "R", nil end
 		if tier then db.tiers[db.group] = tier end
 		state.selected, state.detail, state.item, state.search, state.revealed = nil, nil, nil, nil, nil
 		searchBox:SetText("")
@@ -946,10 +1115,11 @@ local function build(panel)
 
 	-- The Back button. adopt finds the picked set again in a new catalog by its id.
 	J.RegisterPlace(KEY, {
-		get = function () return { group = db.group, tier = db.tiers[db.group], card = state.selected and state.selected.id, name = state.selected and state.selected.name or nil } end,
+		get = function () return { organize = db.organize, row = organizedBy() ~= "source" and pickedRow() or nil, group = db.group, tier = db.tiers[db.group], card = state.selected and state.selected.id, name = state.selected and state.selected.name or nil } end,
 		set = function (p)
-			if db.group == p.group and db.tiers[p.group] == p.tier and (state.selected and state.selected.id) == p.card then return end
-			db.group = p.group
+			if db.organize == p.organize and (p.organize and db.at[p.organize] or nil) == p.row and db.group == p.group and db.tiers[p.group] == p.tier and (state.selected and state.selected.id) == p.card then return end
+			db.organize, db.group = p.organize, p.group
+			if p.row then db.at[p.organize] = p.row end
 			db.tiers[p.group] = p.tier
 			state.search = nil
 			if searchBox:GetText() ~= "" then searchBox:SetText("") searchBox:ClearFocus() end
@@ -976,13 +1146,13 @@ local gearPanel = Journal.TofuTab("gear", {
 	end,
 })
 
--- Opens the Armory tab on a group ("D", "R", "P", "L", "W", "H") and, optionally, a tier label.
+-- Opens the Armory tab on a group ("D", "R", "P", "L", "B", "F", "H") and, optionally, a tier label.
 function Journal.OpenGear(group, tier)
 	if not gearPanel then return false end
 	J.RememberPlace("gear")
 	JournalCharDB.tofuGear = JournalCharDB.tofuGear or {}
 	local db = JournalCharDB.tofuGear
-	if group then db.group = group end
+	if group then db.group, db.organize = group, nil end
 	if tier then
 		db.tiers = db.tiers or {}
 		db.tiers[group or db.group or "R"] = tier
