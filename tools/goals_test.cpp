@@ -64,7 +64,7 @@ static void CheckTables(char const* achievements, char const* criteria)
     CHECK(dungeons > 0);
     std::set<uint32> ours;
     for (uint32 id = 60000; id <= 61599; ++id)
-        if (IsPvp(id) || IsFishing(id) || IsSecond(id) || IsClassGoal(id) || Journal::Island::Is(id) || IsMoreBounties(id) || Journal::ZoneQuests::Is(id) || Journal::ProfessionGoals::Is(id))
+        if (IsPvp(id) || IsFishing(id) || IsSecond(id) || IsClassGoal(id) || IsFullRuns(id) || Journal::Island::Is(id) || IsMoreBounties(id) || Journal::ZoneQuests::Is(id) || Journal::ProfessionGoals::Is(id))
             ours.insert(id);
     CHECK(ours.size() == ach.size());
     for (uint32 id : ours)
@@ -124,6 +124,14 @@ static void CheckTables(char const* achievements, char const* criteria)
             CHECK(p.classId == number() && type == 8 && asset == ChallengeOf(p.goal) && id == CriterionOf(p.goal, p.classId, p.team));
         else if (starts("STAGE:"))
             CHECK(p.classId == std::stoul(goal.substr(goal.rfind(':') + 1)) && StageOf(p.goal) == number() && asset == MadeUpAsset(id) && id == CriterionOf(p.goal, p.classId, p.team));
+        else if (starts("FULLRUNS:"))
+        {
+            // FULLRUNS:<ANY|A|H>:<class>; ANY fills from either faction.
+            uint8 const cls = uint8(std::stoul(goal.substr(goal.rfind(':') + 1)));
+            CHECK(IsFullRuns(of) && type == 0 && asset == MadeUpAsset(id) && (goal[9] == 'A' && goal[10] == 'N') == (of == FULL_RUNS_ANY));
+            CHECK((goal[9] != 'H' && FullRunsCriterion(of, cls, TEAM_ALLIANCE) == id) || (goal[9] == 'H' && FullRunsCriterion(of, cls, TEAM_HORDE) == id));
+            CHECK(of != FULL_RUNS_ANY || FullRunsCriterion(of, cls, TEAM_HORDE) == id);
+        }
         else if (goal == "FULLRUN")
             CHECK(id == FULL_RUN_CRITERION && of == FULL_RUN && asset == FULL_RUN_ASSET);
         else if (starts("VENDOR_LIST:"))
@@ -286,10 +294,26 @@ int main(int argc, char** argv)
 
     // The range tests.
     CHECK(IsChallenge(60000) && IsChallenge(60006) && !IsChallenge(60007) && !IsChallenge(60010) && !IsChallenge(60046) && IsChallenge(FULL_RUN) && IsChallenge(60300) && IsChallenge(60321) && !IsChallenge(60322) && !IsChallenge(9300));
-    CHECK(!IsOurs(60005) && !IsOurs(60017) && IsOurs(60018) && IsOurs(60046) && IsOurs(60047) && IsOurs(60056) && !IsOurs(60057) && !IsOurs(60099) && !IsChallenge(60047) && IsOurs(FULL_RUN) && IsOurs(60321) && IsOurs(60322) && IsOurs(60398) && IsOurs(60399) && IsOurs(60480) && IsOurs(60481) && IsOurs(60491) && IsOurs(60492) && IsOurs(60502) && !IsOurs(60503) && IsOurs(60550) && !IsOurs(60551) && !IsChallenge(60399));
+    CHECK(!IsOurs(60005) && !IsOurs(60017) && IsOurs(60018) && IsOurs(60046) && IsOurs(60047) && IsOurs(60056) && !IsOurs(60057) && !IsOurs(60099) && !IsChallenge(60047) && IsOurs(FULL_RUN) && IsOurs(60321) && IsOurs(60322) && IsOurs(60398) && IsOurs(60399) && IsOurs(60480) && IsOurs(60481) && IsOurs(60491) && IsOurs(60492) && IsOurs(60502) && !IsOurs(60503) && IsOurs(60550) && !IsOurs(60551) && !IsOurs(60589) && IsOurs(FULL_RUNS_ANY) && IsOurs(FULL_RUNS_BOTH) && !IsOurs(60594) && IsChallenge(FULL_RUNS_ANY) && IsChallenge(FULL_RUNS_BOTH) && !IsChallenge(60589) && !IsChallenge(60594) && !IsChallenge(60399));
     CHECK(!IsMadeUpAsset(7937) && !IsMadeUpAsset(900044) && IsMadeUpAsset(FULL_RUN_ASSET));
     CHECK(ObjectiveCriterion(SILITHYST_A, TEAM_ALLIANCE) == 60075 && ObjectiveCriterion(SILITHYST_H, TEAM_HORDE) == 60093 && ObjectiveCriterion(SILITHYST_H, TEAM_ALLIANCE) == 0 && ObjectiveCriterion(0, TEAM_HORDE) == 0);
     CHECK(FigureCriterion(2, TEAM_ALLIANCE) == 0 && FigureCriterion(5, TEAM_HORDE) == 0);
+
+    // The full runs on many characters: 10, 10, 10, and 20 criteria, none used twice but ANY's, which both factions fill.
+    std::set<uint32> runs;
+    for (uint32 id = FULL_RUNS_ANY; id <= FULL_RUNS_BOTH; ++id)
+    {
+        std::set<uint32> own;
+        for (TeamId team : { TEAM_ALLIANCE, TEAM_HORDE })
+            for (uint8 cls : CLASSES)
+                if (uint32 const criterion = FullRunsCriterion(id, cls, team))
+                    own.insert(criterion);
+        CHECK(own.size() == (id == FULL_RUNS_BOTH ? 20u : 10u));
+        for (uint32 criterion : own)
+            CHECK(runs.insert(criterion).second);
+    }
+    CHECK(runs.size() == 50 && *runs.begin() == FIRST_FULL_RUNS_CRITERION && *runs.rbegin() == 60249);
+    CHECK(!FullRunsCriterion(FULL_RUNS_ALLIANCE, 1, TEAM_HORDE) && !FullRunsCriterion(FULL_RUNS_ANY, 10, TEAM_HORDE) && !FullRunsCriterion(FULL_RUN, 1, TEAM_HORDE));
 
     // Dungeons: every part belongs to a final boss, and each instance and difficulty has a final boss of its own.
     for (Journal::Dungeons::Part const& p : Journal::Dungeons::PARTS)

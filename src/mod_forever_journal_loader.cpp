@@ -43,6 +43,8 @@ void Addmod_forever_journalScripts()
     AddJournalTofuPvpRank();
     // Tofu: the rules, counters, and grants of the server's own achievements (JournalTofuGoals.h).
     AddJournalTofuGoals();
+    // Tofu: Making the Impossible Possible on many characters of an account (JournalTofuFullRuns.cpp).
+    AddJournalTofuFullRuns();
     // Tofu: GM Island, Gizzlo, Asmongold, and the profession tomes and specializations (JournalTofuIsland.h).
     AddJournalTofuIsland();
     // Tofu: every quest of a zone, over the account (JournalTofuGoalsQuests.h). After AddJournalScripts, whose startup builds the quest index.

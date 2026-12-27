@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Challenges and Progression sub-tab of Accomplishments (key challenges; claude/cj/achievements.md): one board for mod-challenge-modes' challenges and the progression mode. Shared parts: TofuAccomplish.lua. Server prefix CHL (src/JournalTofuChallenges.cpp).
 --
--- Left: a table, a row per class. Its columns are the challenges, Lord of Azeroth (every challenge on one character), and the expansions of progression, so each cell is one achievement: green with a check when done, yellow while in progress, else the level, count, or tier of the furthest character, X for one that died. Under it the classes done with the achievement for all of them, a row per faction in the view, and Making the Impossible Possible.
+-- Left: a table, a row per class. Its columns are the challenges, Lord of Azeroth (every challenge on one character), and the expansions of progression, so each cell is one achievement: green with a check when done, yellow while in progress, else the level, count, or tier of the furthest character, X for one that died. Under it the classes done with the achievement for all of them, a row per faction in the view, and Making the Impossible Possible with, at its right, the achievements for doing that with every class.
 -- Right: this character. While it may still choose (the server says so) each goal it does not hold has a check box; a click on its card ticks it, one on its icon opens its achievement, and Take asks once for all that are ticked (CHLT, one after another). The Shrine of Challenge only points here, so the hovers hold the full rules and every reward.
 -- Everything else lights up under the mouse and opens its achievement.
 -- Also here: the lists under the status buffs Oathbound and Oathkeeper (CHLB).
@@ -27,6 +27,9 @@ local GOAL_OF = { [0] = 0, [2] = 1, [3] = 2, [9] = 3, [6] = 4, [14] = 9 }
 local LORD_GOAL, EXILED_GOAL = 5, 9
 local ALL_CLASSES = 10 -- the place of the achievement for every class
 local IMPOSSIBLE = 60299 -- Making the Impossible Possible
+-- The same on many characters (src/JournalTofuFullRuns.cpp), in the order shown: with every class, with every class of a faction (team), and with every class of both.
+local FULL_RUNS = { { id = 60590, of = 10 }, { id = 60591, of = 10, team = "A" }, { id = 60592, of = 10, team = "H" }, { id = 60593, of = 20 } }
+local FIRST_RUNS, LAST_RUNS = 60590, 60593
 local FIRST_GOAL, LAST_GOAL, FIRST_EXILED = 60100, 60321, 60300
 
 local COLORS = { done = { 0.25, 1, 0.25 }, active = { 1, 0.85, 0.3 }, dead = { 1, 0.4, 0.35 }, none = { 0.6, 0.57, 0.52 } }
@@ -202,7 +205,7 @@ end
 
 local function report()
 	local list = {}
-	for _, e in ipairs(A.entries or {}) do if e.id >= FIRST_GOAL and e.id <= LAST_GOAL then table.insert(list, e) end end
+	for _, e in ipairs(A.entries or {}) do if e.id >= FIRST_GOAL and e.id <= LAST_GOAL or e.id >= FIRST_RUNS and e.id <= LAST_RUNS then table.insert(list, e) end end
 	A.ReportList(KEY, list, J.ViewFor(KEY), "Achievements for challenges and progression: each class has its own, and so has each faction.")
 end
 
@@ -484,6 +487,83 @@ local function setIcon(t, file, lit)
 	t:SetVertexColor(v, v, v)
 end
 
+-----------------------------------------
+-- the full run on many characters: the icons at the right of the strip. In A.FullRuns, because the client allows a function 60 upvalues and build is at that.
+
+local Runs = {}
+A.FullRuns = Runs
+
+-- Who has a full run (60299), into data.runs by guid.
+function Runs.Load(data, done)
+	J.Account.Who("A", IMPOSSIBLE, function (list)
+		data.runs = {}
+		for _, w in ipairs(list or {}) do data.runs[w.guid] = true end
+		done()
+	end)
+end
+
+-- How many of a FULL_RUNS entry's classes (and factions) have a full run. data.runs is who has 60299 (Runs.Load).
+local function runsDone(data, run)
+	local seen, n = {}, 0
+	for _, c in ipairs(data.characters) do
+		if data.runs and data.runs[c.guid] and (not run.team or c.team == run.team) then
+			local key = run.of == 20 and c.team .. c.class or c.class
+			if not seen[key] then seen[key], n = true, n + 1 end
+		end
+	end
+	return n
+end
+
+local function createRunIcon(strip)
+	local b = createSpot(strip)
+	b:SetSize(30, 30)
+	b.frame = b:CreateTexture(nil, "BORDER")
+	b.frame:SetSize(28, 28)
+	b.frame:SetPoint("CENTER", b, "CENTER", 0, 0)
+	b.icon = addIcon(b, 24)
+	b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+	return b
+end
+
+function Runs.Draw(strip, data, view)
+	strip.runs = strip.runs or J.CreatePool(function () return createRunIcon(strip) end)
+	strip.runs:Reset()
+	local shown = {}
+	for _, run in ipairs(FULL_RUNS) do
+		if A.byId[run.id] and (not run.team or view == "E" or view == run.team) then table.insert(shown, run) end
+	end
+	for i, run in ipairs(shown) do
+		local b = strip.runs:Get()
+		b:ClearAllPoints()
+		b:SetPoint("RIGHT", strip, "RIGHT", -6 - (#shown - i) * 34, 0)
+		local won = J.DoneIn(A.byId[run.id], run.team or view)
+		-- The client has neither name nor icon for the other faction's: the name comes from the server, the icon is this character's own faction's.
+		local own = run.team and run.team ~= J.OwnFaction() and (run.team == "A" and 60592 or 60591) or run.id
+		setIcon(b.icon, A.Info(own).icon, won)
+		if won then b.frame:SetTexture(1, 0.82, 0, 1) else b.frame:SetTexture(0.35, 0.3, 0.2, 1) end
+		b.click = opener(run.id)
+		b.tip = function (tip)
+			local done = runsDone(data, run)
+			local c = COLORS[won and "done" or done > 0 and "active" or "none"]
+			tip:AddLine(A.Info(run.id).name, 1, 0.82, 0)
+			tip:AddLine("Earn " .. A.Info(IMPOSSIBLE).name .. " with every class" .. (run.team and " on " .. TEAM_NAME[run.team] .. " characters" or run.of == 20 and " in the Alliance and every class in the Horde, on twenty characters at once" or ", whatever the faction") .. ".", 1, 1, 1, true)
+			tip:AddLine(" ")
+			tip:AddLine(won and "Completed" or (done .. " / " .. run.of .. (run.of == 20 and " characters" or " classes")), c[1], c[2], c[3])
+			tip:AddLine(A.SHARED_NOTE, A.SHARED_COLOR[1], A.SHARED_COLOR[2], A.SHARED_COLOR[3], true)
+			addRewards(tip, "Rewards", achievementRewards(run.id))
+			tip:AddLine(OPENS, 0.4, 1, 0.4)
+		end
+	end
+end
+
+-- Asks for the names of the pets in the letters, so that the first hover has them.
+function Runs.Ask()
+	for _, run in ipairs(FULL_RUNS) do
+		local reward = A.RewardOf(run.id)
+		if reward and reward.extras then A.ExtrasText(reward.extras) end
+	end
+end
+
 local function build(panel)
 	local page = A.CreatePage(panel)
 	local body = page.body
@@ -755,7 +835,7 @@ local function build(panel)
 		end
 	end
 
-	-- Every challenge and the whole of progression on one character: the furthest in the view.
+	-- Every challenge and the whole of progression on one character: the furthest in the view; and the achievements for doing that with every class.
 	local function drawStrip(view)
 		local entry = A.byId and A.byId[IMPOSSIBLE]
 		J.SetShown(strip, entry ~= nil)
@@ -781,6 +861,7 @@ local function build(panel)
 			addRewards(tip, "Rewards", achievementRewards(IMPOSSIBLE))
 			tip:AddLine(OPENS, 0.4, 1, 0.4)
 		end
+		A.FullRuns.Draw(strip, data, view)
 	end
 
 	-- This character: a row per challenge and one for progression.
@@ -991,6 +1072,7 @@ local function build(panel)
 				end
 			end
 		end
+		A.FullRuns.Ask()
 	end
 
 	panel.Load = function ()
@@ -1006,6 +1088,7 @@ local function build(panel)
 			data = d
 			redraw()
 			loadEarned(d, function () if data == d then redraw() end end)
+			A.FullRuns.Load(d, function () if data == d then redraw() end end)
 			A.LoadRewards(function () if data == d then askItems() end end)
 		end)
 	end

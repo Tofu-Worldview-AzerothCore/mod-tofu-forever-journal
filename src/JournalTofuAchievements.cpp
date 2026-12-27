@@ -5,7 +5,7 @@
  *
  *   ACH:<req>                   -> ACHR:<req>:<rows>, ACHD rows, ACHE   every achievement and statistic the server has
  *       row  <id>[-<last id>],<flags>,<faction>,<era>,<gone>   (consecutive ids with the same values share a row)
- *            flags   0x01 statistic (counter), 0x02 Realm First, 0x04 Feat of Strength (category 81), 0x08 challenge or progression (Journal::Goals::IsChallenge: 60000 to 60006 and 60100 to 60321), 0x10 mod-retail-achievements or mod-retail-pets (9200 to 9799), 0x20 the other faction has the very same one (Journal::Criteria::IsSame), 0x40 several characters of the account can work on it together (IsSharedWork); every other one must be completed by one character
+ *            flags   0x01 statistic (counter), 0x02 Realm First, 0x04 Feat of Strength (category 81), 0x08 challenge or progression (Journal::Goals::IsChallenge: 60000 to 60006, 60100 to 60321, and 60590 to 60593), 0x10 mod-retail-achievements or mod-retail-pets (9200 to 9799), 0x20 the other faction has the very same one (Journal::Criteria::IsSame), 0x40 several characters of the account can work on it together (IsSharedWork); every other one must be completed by one character
  *            faction A Alliance only, H Horde only, - both
  *            era     the mod-individual-progression state it can be earned at (Journal::Era::Achievement), 0 without era locks
  *            gone    the progression stage at which it goes away for good (Journal::Criteria::GoneAt), 0 for never
@@ -297,7 +297,7 @@ namespace
     bool IsSharedWork(AchievementEntry const* ach)
     {
         uint32 const id = ach->ID;
-        if (Goals::PlaceOf(id).IsAllClasses() || ZoneQuests::IsShared(id) || ProfessionGoals::IsShared(id) || id == Goals::TEA_AND_TEMPER_A || id == Goals::TEA_AND_TEMPER_H)
+        if (Goals::PlaceOf(id).IsAllClasses() || Goals::IsFullRuns(id) || ZoneQuests::IsShared(id) || ProfessionGoals::IsShared(id) || id == Goals::TEA_AND_TEMPER_A || id == Goals::TEA_AND_TEMPER_H)
             return true;
         if (ach->flags & ACHIEVEMENT_FLAG_COUNTER)
             return false;

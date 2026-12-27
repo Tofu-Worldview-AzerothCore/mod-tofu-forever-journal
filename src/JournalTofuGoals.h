@@ -13,10 +13,11 @@
  *   60365 to 60394   a meta for each category that has a stock one and achievements of this server; the core completes them
  *   60395 to 60398   the level 19 bracket again: Inferno Robe, the Kalu'ak fishing pole, and the two class-locked consumables, one for each faction
  *   60550            Stitched for Outland, the Inferno Robe, of the Alliance (60395 is the Horde's)
+ *   60590 to 60593   Making the Impossible Possible with every class, with every class of each faction, and on twenty characters at once: JournalTofuFullRuns.cpp grants them
  *   60399 to 60480   (and 60492 to 60502) GM Island, Gizzlo, Asmongold, and the profession tomes and specializations: JournalTofuIsland.h has their table
  *   60481 to 60491   more bounties: 25 and 50 different elites, and elite squads (duos and trios)
  *
- * Criteria: 60018 to 60131 for PvP, 60132 to 60150 for fishing, 60300 to 60696 for the class goals, and 60697 to 60920 for 60322 and up, in the order of the achievements up to 60899 (60919 and 60920 are All Fronts'), 61017 to 61027 for 60481 and up, and 61100 to 61103 for every ganker, assassin, elite, and elite squad. A count that the game has no criterion for is a kill criterion (type 0) on a creature that does not exist, MADE_UP_ASSET + the criterion's ID, which only module code advances: Player::UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE, MadeUpAsset(criterion), amount).
+ * Criteria: 60018 to 60131 for PvP, 60132 to 60150 for fishing, 60200 to 60249 for 60590 to 60593, 60300 to 60696 for the class goals, and 60697 to 60920 for 60322 and up, in the order of the achievements up to 60899 (60919 and 60920 are All Fronts'), 61017 to 61027 for 60481 and up, and 61100 to 61103 for every ganker, assassin, elite, and elite squad. A count that the game has no criterion for is a kill criterion (type 0) on a creature that does not exist, MADE_UP_ASSET + the criterion's ID, which only module code advances: Player::UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE, MadeUpAsset(criterion), amount).
  *
  * The rows are made from the same table in the internal repo; the startup check (JournalTofuGoals.cpp) logs every ID below that the server's data lacks or files differently, and tools/goals_test.cpp checks the arithmetic.
  *
@@ -83,6 +84,14 @@ namespace Journal::Goals
     constexpr uint32 MadeUpAsset(uint32 criterion) { return MADE_UP_ASSET + criterion; }
     constexpr bool IsMadeUpAsset(uint32 creature) { return creature > MADE_UP_ASSET && creature <= MADE_UP_ASSET + 65535; }
     constexpr uint32 FULL_RUN_ASSET = MadeUpAsset(FULL_RUN_CRITERION);
+
+    // The full run on many characters of an account (JournalTofuFullRuns.cpp): with every class whatever the faction, with every class of one faction, and with every class of both.
+    constexpr uint32 FULL_RUNS_ANY = 60590;
+    constexpr uint32 FULL_RUNS_ALLIANCE = 60591;
+    constexpr uint32 FULL_RUNS_HORDE = 60592;
+    constexpr uint32 FULL_RUNS_BOTH = 60593;
+    constexpr uint32 FIRST_FULL_RUNS_CRITERION = 60200;
+    constexpr bool IsFullRuns(uint32 achievement) { return achievement >= FULL_RUNS_ANY && achievement <= FULL_RUNS_BOTH; }
 
     // The slot of a class, or CLASS_SLOTS for ALL_CLASSES and anything else.
     constexpr uint8 SlotOf(uint8 classId)
@@ -179,6 +188,14 @@ namespace Journal::Goals
         return 0;
     }
 
+    // The criterion of IsFullRuns that a full run on a class of a team fills; 0 where it fills none. Ten in slot order for each achievement, FULL_RUNS_BOTH's Horde ones after its Alliance ones.
+    constexpr uint32 FullRunsCriterion(uint32 achievement, uint8 classId, TeamId team)
+    {
+        if (!IsFullRuns(achievement) || SlotOf(classId) >= CLASS_SLOTS || (team != TEAM_ALLIANCE && team != TEAM_HORDE) || (achievement == FULL_RUNS_ALLIANCE && team != TEAM_ALLIANCE) || (achievement == FULL_RUNS_HORDE && team != TEAM_HORDE))
+            return 0;
+        return FIRST_FULL_RUNS_CRITERION + (achievement - FULL_RUNS_ANY + (achievement == FULL_RUNS_BOTH && team == TEAM_HORDE ? 1 : 0)) * CLASS_SLOTS + SlotOf(classId);
+    }
+
     constexpr bool IsSecond(uint32 achievement) { return (achievement >= FIRST_SECOND && achievement <= LAST_SECOND) || achievement == 60550; }
     constexpr bool IsMoreBounties(uint32 achievement) { return achievement >= FIRST_MORE_BOUNTY && achievement <= LAST_MORE_BOUNTY; }
     constexpr bool IsPvp(uint32 achievement) { return achievement >= FIRST_PVP && achievement <= LAST_PVP; }
@@ -186,9 +203,9 @@ namespace Journal::Goals
     // Challenges and Progression by class, and Making the Impossible Possible.
     constexpr bool IsClassGoal(uint32 achievement) { return achievement == FULL_RUN || bool(PlaceOf(achievement)); }
     // Everything that says what one character did in a challenge or in Progression mode: never copied to another character.
-    constexpr bool IsChallenge(uint32 achievement) { return (achievement >= FIRST_CHALLENGE && achievement <= LAST_CHALLENGE) || (achievement >= FIRST_CLASS_GOAL && achievement <= LAST_EXILED); }
+    constexpr bool IsChallenge(uint32 achievement) { return (achievement >= FIRST_CHALLENGE && achievement <= LAST_CHALLENGE) || (achievement >= FIRST_CLASS_GOAL && achievement <= LAST_EXILED) || IsFullRuns(achievement); }
     // The achievements this module looks after.
-    constexpr bool IsOurs(uint32 achievement) { return IsPvp(achievement) || IsFishing(achievement) || (achievement >= FIRST_CLASS_GOAL && achievement <= LAST_EXILED) || IsSecond(achievement) || Island::Is(achievement) || IsMoreBounties(achievement); }
+    constexpr bool IsOurs(uint32 achievement) { return IsPvp(achievement) || IsFishing(achievement) || (achievement >= FIRST_CLASS_GOAL && achievement <= LAST_EXILED) || IsFullRuns(achievement) || IsSecond(achievement) || Island::Is(achievement) || IsMoreBounties(achievement); }
 
     // Raises a made-up criterion's progress to a number, never down, for a character that may progress in it. Map threads, or the world thread after the maps have updated.
     void RaiseTo(Player* player, uint32 criterion, uint32 to);
@@ -417,5 +434,7 @@ namespace Journal::Goals
 
 // Registers the rules, counters, and grants; the loader calls it.
 void AddJournalTofuGoals();
+// The full run on many characters (JournalTofuFullRuns.cpp); the loader calls it.
+void AddJournalTofuFullRuns();
 
 #endif
