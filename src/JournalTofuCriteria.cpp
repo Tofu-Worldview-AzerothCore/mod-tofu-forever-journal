@@ -23,6 +23,7 @@
 #include <array>
 #include <map>
 #include <set>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -37,54 +38,249 @@ namespace
     // Names by criterion. The data has a developer's note, a wrong text, or nothing for these (Chris, 2026-12-26).
     std::unordered_map<uint32, char const*> const LABELS =
     {
-        { 5601, "Pick up the enemy flag at its base" }, { 5602, "Capture it within 75 seconds" }, { 5603, "Pick up the enemy flag at its base" }, { 7769, "Capture it within 75 seconds" }, // Quick Cap
-        { 1802, "Capture the flag 3 times without dying" }, { 1824, "Win Warsong Gulch" }, // Ironman
-        { 5605, "Kill the carrier of the Horde flag" }, { 5606, "Kill the carrier of the Alliance flag" }, // Save The Day
-        { 3693, "Capture the flag while your side holds all 4 bases" }, // Storm Glory
-        { 6800, "Kill a mounted player in the Field of Strife" }, // The Sickly Gazelle
-        { 2400, "Damage in Alterac Valley" }, { 2401, "Damage in Arathi Basin" }, { 2402, "Damage in Warsong Gulch" }, { 2403, "Damage in Eye of the Storm" }, { 5076, "Damage in Strand of the Ancients" }, { 12379, "Damage in Isle of Conquest" }, // Damage Control
-        { 3364, "Healing in Alterac Valley" }, { 3365, "Healing in Arathi Basin" }, { 3366, "Healing in Eye of the Storm" }, { 3367, "Healing in Warsong Gulch" }, { 5077, "Healing in Strand of the Ancients" }, { 12378, "Healing in Isle of Conquest" },
-        { 1820, "Honorable kills in Arathi Basin" }, { 1821, "Honorable kills in Alterac Valley" }, { 1822, "Honorable kills in Eye of the Storm" }, { 1823, "Honorable kills in Warsong Gulch" }, { 12579, "Honorable kills in Isle of Conquest" }, // The Grim Reaper
-        { 3368, "Killing blows in Alterac Valley" }, { 3369, "Killing blows in Arathi Basin" }, { 3370, "Killing blows in Eye of the Storm" }, { 3371, "Killing blows in Warsong Gulch" }, { 7623, "Killing blows in Strand of the Ancients" }, { 12578, "Killing blows in Isle of Conquest" }, // Wrecking Ball
-        { 3684, "Killing blow while under Berserking" }, // Bloodthirsty Berserker
-        { 3826, "Honorable kills as a Little Helper" }, { 3827, "Honorable kills as a Little Helper" }, { 3828, "Honorable kills as a Little Helper" }, { 3829, "Honorable kills as a Little Helper" }, // With a Little Helper from My Friends
-        { 5272, "Throw a snowball at Cairne Bloodhoof" }, { 9838, "Throw a snowball at Cairne Bloodhoof" }, { 9839, "Throw a snowball at Cairne Bloodhoof" }, // Scrooge
-        { 10441, "Throw a snowball at King Magni Bronzebeard" }, { 10442, "Throw a snowball at King Magni Bronzebeard" }, { 10443, "Throw a snowball at King Magni Bronzebeard" },
-        { 4112, "Dance" }, // Disturbing the Peace
-        { 977, "Exalted with one faction" }, // Somebody Likes Me
-        { 2341, "Visit a barber shop" }, // Shave and a Haircut
-        { 2358, "Roll 100 on Greed, item level 185 or higher" }, { 2412, "Roll 100 on Need, item level 185 or higher" }, // Greedy, Needy
-        { 3879, "Kill a player under Berserking" }, { 3880, "Kill a player under Speed" }, // Take a Chill Pill, Not So Fast
-        { 8758, "Win within 4 minutes" }, { 8759, "Win within 4 minutes" }, // Storm the Beach
-        { 5258, "Landmines set off" }, // Mine Sweeper
-        { 6261, "Dance with another snowman in Dalaran" }, // A Frosty Shake
-        { 7704, "Kills from a vehicle or cannon in Wintergrasp" }, // Vehicular Gnomeslaughter
-        { 9858, "Kiss a player in an Elegant Dress" }, // Blushing Bride
-        { 9598, "Reach level 40" }, { 9619, "Learn Dual Talent Specialization" }, // Dual Talent Specialization
-        { 9798, "Win a mounted duel" }, // Tilted!
-        { 10619, "Destroy a turret of Flame Leviathan" }, { 10620, "Destroy a turret of Flame Leviathan" }, // Take Out Those Turrets
-        { 10066, "Dark Rune Guardians slain by Flame Breath" }, { 10067, "Dark Rune Guardians slain by Flame Breath" }, // Iron Dwarf, Medium Rare
-        { 10305, "Thorim, unhurt by Lightning Charge" }, { 10309, "Thorim, unhurt by Lightning Charge" }, // Don't Stand in the Lightning
-        { 10720, "All three Elders within 15 seconds" }, { 10721, "All three Elders within 15 seconds" }, // Lumberjacked
-        { 10394, "Freya's adds within 10 seconds" }, { 10395, "Freya's adds within 10 seconds" }, { 10396, "Freya's adds within 10 seconds" }, { 10397, "Freya's adds within 10 seconds" }, // Deforestation
-        { 10187, "Kiss Sara" }, { 10189, "Kiss Sara" }, // Kiss and Make Up
-        { 10450, "Mimiron" }, { 10463, "Mimiron" }, // Firefighter
-        { 11778, "Twin Val'kyr" }, { 12258, "Twin Val'kyr" }, { 11818, "Twin Val'kyr" }, { 11860, "Twin Val'kyr" }, // Salt and Pepper
-        { 13033, "Blood Prince Council" }, { 13034, "Blood Prince Council" }, { 12969, "Blood Prince Council" }, { 13032, "Blood Prince Council" }, // The Orb Whisperer
-        { 11128, "Turkey Triumph: 40 Wild Turkeys in a row" }, // The Turkinator
-        { 11168, "Cranberry Chutney" }, { 11178, "Pumpkin Pie" }, { 11179, "Spice Bread Stuffing" }, { 11180, "Candied Sweet Potatoes" }, { 11181, "Slow-Roasted Turkey" }, // "FOOD FIGHT!"
-        { 11803, "Faction Champions within 60 seconds" }, { 11804, "Faction Champions within 60 seconds" }, { 11799, "Faction Champions within 60 seconds" }, { 11800, "Faction Champions within 60 seconds" }, // Resilience Will Fix It
-        { 11789, "The Black Knight" }, // I've Had Worse
-        { 12280, "Acidmaw and Dreadscale within 10 seconds" }, { 12281, "Acidmaw and Dreadscale within 10 seconds" }, { 12278, "Acidmaw and Dreadscale within 10 seconds" }, { 12279, "Acidmaw and Dreadscale within 10 seconds" }, // Not One, But Two Jormungars
-        { 12018, "Archavon, Emalon, and Koralon within 60 seconds" }, { 12019, "Archavon, Emalon, and Koralon within 60 seconds" }, // Earth, Wind & Fire
-        { 12756, "Escape from the Lich King" }, // We're Not Retreating; We're Advancing in a Different Direction.
-        { 12778, "Deathbringer Saurfang" }, { 13035, "Deathbringer Saurfang" }, { 13036, "Deathbringer Saurfang" }, { 13037, "Deathbringer Saurfang" }, // I've Gone and Made a Mess
-        { 12978, "Valithria Dreamwalker" }, { 12979, "Valithria Dreamwalker" }, { 12971, "Valithria Dreamwalker" }, { 12980, "Valithria Dreamwalker" }, // Portal Jockey
-        { 10742, "Daily quests for the Venomhide Hatchling" }, // Venomhide Ravasaur
+        { 5601, "Pick up: The enemy flag at its base" }, { 5602, "Capture: The flag within 75 seconds" }, { 5603, "Pick up: The enemy flag at its base" }, { 7769, "Capture: The flag within 75 seconds" }, // Quick Cap
+        { 1802, "Capture: The flag 3 times without dying" }, { 1824, "Win: Warsong Gulch" }, // Ironman
+        { 5605, "Kill: The carrier of the Horde flag" }, { 5606, "Kill: The carrier of the Alliance flag" }, // Save The Day
+        { 3693, "Capture: The flag while your side holds all 4 bases" }, // Storm Glory
+        { 6800, "Kill: A mounted player in the Field of Strife" }, // The Sickly Gazelle
+        { 2400, "Deal damage in: Alterac Valley" }, { 2401, "Deal damage in: Arathi Basin" }, { 2402, "Deal damage in: Warsong Gulch" }, { 2403, "Deal damage in: Eye of the Storm" }, { 5076, "Deal damage in: Strand of the Ancients" }, { 12379, "Deal damage in: Isle of Conquest" }, // Damage Control
+        { 3364, "Heal in: Alterac Valley" }, { 3365, "Heal in: Arathi Basin" }, { 3366, "Heal in: Eye of the Storm" }, { 3367, "Heal in: Warsong Gulch" }, { 5077, "Heal in: Strand of the Ancients" }, { 12378, "Heal in: Isle of Conquest" },
+        { 1820, "Earn honorable kills in: Arathi Basin" }, { 1821, "Earn honorable kills in: Alterac Valley" }, { 1822, "Earn honorable kills in: Eye of the Storm" }, { 1823, "Earn honorable kills in: Warsong Gulch" }, { 12579, "Earn honorable kills in: Isle of Conquest" }, // The Grim Reaper
+        { 3368, "Land killing blows in: Alterac Valley" }, { 3369, "Land killing blows in: Arathi Basin" }, { 3370, "Land killing blows in: Eye of the Storm" }, { 3371, "Land killing blows in: Warsong Gulch" }, { 7623, "Land killing blows in: Strand of the Ancients" }, { 12578, "Land killing blows in: Isle of Conquest" }, // Wrecking Ball
+        { 3684, "Land a killing blow: While under Berserking" }, // Bloodthirsty Berserker
+        { 3826, "Earn honorable kills: As a Little Helper" }, { 3827, "Earn honorable kills: As a Little Helper" }, { 3828, "Earn honorable kills: As a Little Helper" }, { 3829, "Earn honorable kills: As a Little Helper" }, // With a Little Helper from My Friends
+        { 5272, "Throw a snowball at: Cairne Bloodhoof" }, { 9838, "Throw a snowball at: Cairne Bloodhoof" }, { 9839, "Throw a snowball at: Cairne Bloodhoof" }, // Scrooge
+        { 10441, "Throw a snowball at: King Magni Bronzebeard" }, { 10442, "Throw a snowball at: King Magni Bronzebeard" }, { 10443, "Throw a snowball at: King Magni Bronzebeard" },
+        { 4112, "Dance: In Dalaran" }, // Disturbing the Peace
+        { 977, "Reach Exalted: One faction" }, // Somebody Likes Me
+        { 2341, "Visit: A barber shop" }, // Shave and a Haircut
+        { 2358, "Roll: 100 on Greed, item level 185 or higher" }, { 2412, "Roll: 100 on Need, item level 185 or higher" }, // Greedy, Needy
+        { 3879, "Kill: A player under Berserking" }, { 3880, "Kill: A player under Speed" }, // Take a Chill Pill, Not So Fast
+        { 8758, "Win: Within 4 minutes" }, { 8759, "Win: Within 4 minutes" }, // Storm the Beach
+        { 5258, "Set off: Landmines" }, // Mine Sweeper
+        { 6261, "Dance with: Another snowman in Dalaran" }, // A Frosty Shake
+        { 7704, "Kill: Players from a vehicle or cannon in Wintergrasp" }, // Vehicular Gnomeslaughter
+        { 9858, "Kiss: A player in an Elegant Dress" }, // Blushing Bride
+        { 9598, "Reach: Level 40" }, { 9619, "Learn: Dual Talent Specialization" }, // Dual Talent Specialization
+        { 9798, "Win: A mounted duel" }, // Tilted!
+        { 10619, "Destroy: A turret of Flame Leviathan" }, { 10620, "Destroy: A turret of Flame Leviathan" }, // Take Out Those Turrets
+        { 10066, "Kill: Dark Rune Guardians with Flame Breath" }, { 10067, "Kill: Dark Rune Guardians with Flame Breath" }, // Iron Dwarf, Medium Rare
+        { 10305, "Defeat: Thorim, unhurt by Lightning Charge" }, { 10309, "Defeat: Thorim, unhurt by Lightning Charge" }, // Don't Stand in the Lightning
+        { 10720, "Kill: All three Elders within 15 seconds" }, { 10721, "Kill: All three Elders within 15 seconds" }, // Lumberjacked
+        { 10394, "Kill: Freya's adds within 10 seconds" }, { 10395, "Kill: Freya's adds within 10 seconds" }, { 10396, "Kill: Freya's adds within 10 seconds" }, { 10397, "Kill: Freya's adds within 10 seconds" }, // Deforestation
+        { 10187, "Kiss: Sara" }, { 10189, "Kiss: Sara" }, // Kiss and Make Up
+        { 10450, "Defeat: Mimiron" }, { 10463, "Defeat: Mimiron" }, // Firefighter
+        { 11778, "Defeat: Twin Val'kyr" }, { 12258, "Defeat: Twin Val'kyr" }, { 11818, "Defeat: Twin Val'kyr" }, { 11860, "Defeat: Twin Val'kyr" }, // Salt and Pepper
+        { 13033, "Defeat: Blood Prince Council" }, { 13034, "Defeat: Blood Prince Council" }, { 12969, "Defeat: Blood Prince Council" }, { 13032, "Defeat: Blood Prince Council" }, // The Orb Whisperer
+        { 11128, "Kill: 40 Wild Turkeys in a row" }, // The Turkinator
+        { 11168, "Throw: Cranberry Chutney" }, { 11178, "Throw: Pumpkin Pie" }, { 11179, "Throw: Spice Bread Stuffing" }, { 11180, "Throw: Candied Sweet Potatoes" }, { 11181, "Throw: Slow-Roasted Turkey" }, // "FOOD FIGHT!"
+        { 11803, "Defeat: Faction Champions within 60 seconds" }, { 11804, "Defeat: Faction Champions within 60 seconds" }, { 11799, "Defeat: Faction Champions within 60 seconds" }, { 11800, "Defeat: Faction Champions within 60 seconds" }, // Resilience Will Fix It
+        { 11789, "Defeat: The Black Knight" }, // I've Had Worse
+        { 12280, "Defeat: Acidmaw and Dreadscale within 10 seconds" }, { 12281, "Defeat: Acidmaw and Dreadscale within 10 seconds" }, { 12278, "Defeat: Acidmaw and Dreadscale within 10 seconds" }, { 12279, "Defeat: Acidmaw and Dreadscale within 10 seconds" }, // Not One, But Two Jormungars
+        { 12018, "Defeat: Archavon, Emalon, and Koralon within 60 seconds" }, { 12019, "Defeat: Archavon, Emalon, and Koralon within 60 seconds" }, // Earth, Wind & Fire
+        { 12756, "Escape from: The Lich King" }, // We're Not Retreating; We're Advancing in a Different Direction.
+        { 12778, "Defeat: Deathbringer Saurfang" }, { 13035, "Defeat: Deathbringer Saurfang" }, { 13036, "Defeat: Deathbringer Saurfang" }, { 13037, "Defeat: Deathbringer Saurfang" }, // I've Gone and Made a Mess
+        { 12978, "Defeat: Valithria Dreamwalker" }, { 12979, "Defeat: Valithria Dreamwalker" }, { 12971, "Defeat: Valithria Dreamwalker" }, { 12980, "Defeat: Valithria Dreamwalker" }, // Portal Jockey
+        { 10742, "Complete: Daily quests for the Venomhide Hatchling" }, // Venomhide Ravasaur
+        { 420, "Defend: 50 towers" }, // Tower Defense
+        { 978, "Reach Exalted: 5 factions" }, // 5 Exalted Reputations
+        { 979, "Reach Exalted: 10 factions" }, // 10 Exalted Reputations
+        { 980, "Reach Exalted: 15 factions" }, // 15 Exalted Reputations
+        { 981, "Reach Exalted: 20 factions" }, // 20 Exalted Reputations
+        { 984, "Reach Exalted: 25 factions" }, // 25 Exalted Reputations
+        { 985, "Reach Exalted: 30 factions" }, // 30 Exalted Reputations
+        { 2428, "Reach Exalted: 35 factions" }, // 35 Exalted Reputations
+        { 2429, "Reach Exalted: 40 factions" }, // 40 Exalted Reputations
+        { 3209, "Turn into: Bat" }, { 3210, "Turn into: Ghost" }, { 3211, "Turn into: Leper Gnome" }, { 3212, "Turn into: Ninja" }, { 3213, "Turn into: Pirate" }, { 3214, "Turn into: Skeleton" }, { 3215, "Turn into: Wisp" }, // The Masquerade
+        { 3353, "Capture: The flag 3 times without dying" }, // Bound for Glory
+        { 3822, "Be: The last man standing" }, // Last Man Standing
+        { 3931, "Kiss: Sraaz" }, { 4227, "Throw rose petals at: Jeremiah Payson" }, { 3929, "Kiss: Jeremiah Payson" }, { 12859, "Throw rose petals at: Sraaz" }, // Flirt With Disaster
+        { 6799, "Use: First Aid on a player below 5% health" }, // Ultimate Triage
+        { 9058, "Log in: During the 4th anniversary event" }, // WoW's 4th Anniversary
+        { 10405, "Destroy: An Assault Bot" }, // Not-So-Friendly Fire (25 player)
+        { 10406, "Destroy: An Assault Bot" }, // Not-So-Friendly Fire (10 player)
+        { 10858, "Kill: Steelforged Defenders" }, // Dwarfageddon (10 player)
+        { 10860, "Kill: Steelforged Defenders" }, // Dwarfageddon (25 player)
+        { 12066, "Use: Bombs on enemy gates" }, // A-bomb-inable
+        { 12067, "Use: Bombs on enemy gates" }, // A-bomb-ination
+        { 12114, "Destroy: Vehicles" }, { 12068, "Kill: Players" }, // Mowed Down
+        { 12116, "Kill: Swarm Scarabs" }, // The Traitor King (10 player)
+        { 12132, "Disarm: Bombs" }, // Cut the Blue Wire... No the Red Wire!
+        { 12183, "Kill: Players" }, // Glaive Grave
+        { 12198, "Kill: Swarm Scarabs" }, // The Traitor King (25 player)
+        { 12562, "Log in: During the 5th anniversary event" }, // WoW's 5th Anniversary
+        { 6626, "Set out a Great Feast in: Alterac Valley" }, { 6627, "Set out a Great Feast in: Arathi Basin" }, { 6628, "Set out a Great Feast in: Warsong Gulch" }, { 6629, "Set out a Great Feast in: Strand of the Ancients" }, { 6630, "Set out a Great Feast in: Eye of the Storm" }, // Dinner Impossible
+        { 7177, "Kill Ley-Guardian Eregos on: Amber Drake" }, { 7178, "Kill Ley-Guardian Eregos on: Emerald Drake" }, { 7179, "Kill Ley-Guardian Eregos on: Ruby Drake" }, // Experienced Drake Rider
+        { 10046, "Defeat Flame Leviathan in: Salvaged Chopper" }, { 10049, "Defeat Flame Leviathan in: Salvaged Chopper" }, { 10047, "Defeat Flame Leviathan in: Salvaged Siege Engine" }, { 10050, "Defeat Flame Leviathan in: Salvaged Siege Engine" }, { 10048, "Defeat Flame Leviathan in: Salvaged Demolisher" }, { 10051, "Defeat Flame Leviathan in: Salvaged Demolisher" }, // Three Car Garage
+        { 10543, "Defeat Mimiron unhurt by: A Proximity Mine" }, { 10546, "Defeat Mimiron unhurt by: A Proximity Mine" }, { 10544, "Defeat Mimiron unhurt by: A Rocket Strike" }, { 10547, "Defeat Mimiron unhurt by: A Rocket Strike" }, { 10545, "Defeat Mimiron unhurt by: A Bomb Bot" }, { 10548, "Defeat Mimiron unhurt by: A Bomb Bot" }, // Set Up Us the Bomb
+        { 3622, "Fish up: The Lurker Below" }, { 6798, "Earn: An honorable kill" }, { 10304, "Defeat: Thorim while buffed with Aura of Celerity" },
         // The client shows these with another achievement's name.
         { 6624, "Our Daily Bread" }, { 6625, "Our Daily Bread" }, { 5666, "Master Angler of Azeroth" }, { 11258, "Now We're Cookin'" }, { 11267, "Now We're Cookin'" },
         { 10031, "The Siege of Ulduar (25 player)" }, { 10032, "The Antechamber of Ulduar (25 player)" }, { 10033, "The Keepers of Ulduar (25 player)" }, { 10034, "The Descent into Madness (25 player)" },
     };
+
+    // What to do for the criteria of one achievement, where the kind of criterion doesn't say it (a spell, an emote, a player). The text or the name of the criterion follows.
+    std::unordered_map<uint32, char const*> const ACTIONS =
+    {
+        { 388, "Kill 50 enemy players in" }, { 1006, "Kill 50 enemy players in" }, // City Defender
+        { 604, "Kill 5 enemy players in" }, // Wrath of the Alliance
+        { 603, "Kill 5 enemy players in" }, // Wrath of the Horde
+        { 2199, "Kill 10 enemy players in" }, // Wintergrasp Ranger
+        { 213, "Kill" }, // Stormtrooper
+        { 206, "Kill" }, { 1252, "Kill" }, // Supreme Defender
+        { 3855, "Kill" }, // Glaive Grave
+        { 3850, "Kill" }, // Mowed Down
+        { 1183, "Drink" }, // Brew of the Year
+        { 283, "Turn into" }, // The Masquerade
+        { 1777, "Cook" }, { 1778, "Cook" }, { 1779, "Cook" }, // The Northrend Gourmet
+        { 1800, "Cook" }, // The Outland Gourmet
+        { 1688, "Cook" }, // The Winter Veil Gourmet
+        { 3558, "Pass" }, // Sharing is Caring
+        { 3576, "Cook" }, { 3577, "Cook" }, // Now We're Cookin'
+        { 1701, "Eat" }, // Be Mine!
+        { 144, "Fish up" }, // The Lurker Above
+        { 1254, "Kill" }, // Friend or Fowl?
+        { 409, "Be" }, // Last Man Standing
+        { 2836, "Defeat the champion of" }, // Lance a Lot
+        { 3802, "Defeat the memory of" }, // Argent Confessor
+        { 3847, "Drive" }, // Four Car Garage
+        { 3856, "Destroy" }, { 4256, "Destroy" }, // Demolition Derby
+        { 3854, "Enter" }, // Back Door Job
+        { 2419, "Let your pet meet another rabbit in" }, { 2497, "Let your pet meet another rabbit in" }, // Spring Fling
+        { 2436, "Lay petals in" }, // Desert Rose
+        { 1801, "Brew" }, // Captain Rumsey's Lager
+        { 288, "Get" }, // Out With It
+        { 277, "Eat" }, // 'Tis the Season
+        { 291, "Turn into a pumpkin" }, // Check Your Head
+        { 2422, "Give bunny ears to" }, // Shake Your Bunny-Maker
+        { 3559, "Shoot" }, // Turkey Lurkey
+        { 1699, "Throw rose petals at" }, // Fistful of Love
+        { 1687, "Throw snowflakes at" }, // Let It Snow
+        { 4436, "Shoot" }, { 4437, "Shoot" }, // BB King
+        { 1685, "Use mistletoe on" }, { 1686, "Use mistletoe on" }, // Bros. Before Ho Ho Ho's
+        { 1279, "Woo" }, { 1280, "Woo" }, // Flirt With Disaster
+        { 141, "Use" }, // Ultimate Triage
+        { 272, "Juggle" }, // Torch Juggler
+        { 3556, "Feast in" }, { 3557, "Feast in" }, // Pilgrim's Paunch
+        { 3580, "Sit at a table in" }, { 3581, "Sit at a table in" }, // Pilgrim's Peril
+        { 1291, "Enjoy" }, // Lonely?
+        { 2927, "Survive" }, { 2928, "Survive" }, // Hot Pocket
+        { 3015, "See the vision of" }, { 3016, "See the vision of" }, // In His House He Waits Dreaming
+        { 1206, "/love" }, // To All The Squirrels I've Loved Before
+        { 2557, "/love" }, // To All The Squirrels Who Shared My Life
+        { 1704, "/pity in" }, // I Pitied The Fool
+        { 1956, "Read" }, // Higher Learning
+        { 1244, "Read" }, // Well Read
+        { 964, "Fall" }, // Going Down?
+        { 1260, "Fall" }, // Drunken Stupor
+        { 3848, "Use" }, // A-bomb-inable
+        { 3849, "Use" }, // A-bomb-ination
+        { 3852, "Disarm" }, // Cut the Blue Wire... No the Red Wire!
+        { 3097, "Kill" }, { 3098, "Kill" }, // Dwarfageddon
+        { 3800, "Kill" }, { 3816, "Kill" }, // The Traitor King
+        { 4535, "Defeat" }, { 4611, "Defeat" }, // Full House
+        { 2995, "Kill" }, { 3138, "Kill" }, // Not-So-Friendly Fire
+        { 557, "Equip a superior" }, // Superior
+        { 556, "Equip an epic" }, // Epic
+        { 150, "Fish in" }, // The Fishing Diplomat
+        { 2398, "Log in" }, // WoW's 4th Anniversary
+        { 4400, "Log in" }, // WoW's 5th Anniversary
+        { 4496, "Reach" }, // It's Over Nine Thousand!
+        { 260, "Brew" }, // Charming
+    };
+
+    // First words of a stock text that are the action.
+    constexpr char const* VERBS[] = { "Pick up", "Allow", "Assault", "Attack", "Become", "Capture", "Catch", "Claim", "Close", "Complete", "Create", "Dance", "Defeat", "Defend", "Deliver", "Destroy", "Disarm", "Eat", "Force", "Gain", "Get", "Hug", "Kill", "Lay", "Loot", "Make", "Obtain", "Plant", "Purchase", "Reach", "Rescue", "Return", "Survive", "Take", "Win" };
+
+    // The length of the action a text starts with, 0 for none.
+    std::size_t VerbOf(std::string const& text)
+    {
+        for (std::string_view const verb : VERBS)
+            if (text.size() > verb.size() + 1 && text.compare(0, verb.size(), verb) == 0 && text[verb.size()] == ' ')
+                return verb.size();
+        return 0;
+    }
+
+    std::string Upper(std::string text)
+    {
+        if (!text.empty() && text[0] >= 'a' && text[0] <= 'z')
+            text[0] -= 32;
+        return text;
+    }
+
+    constexpr uint32 FIRST_OF_OURS = 60010; // criteria from here on are the server's own (tools/tofu-achievements/ranges.tsv), whose texts are written that way
+
+    // "Action: target" already.
+    bool IsWhole(std::string const& text)
+    {
+        std::size_t const at = text.find(": ");
+        return at != std::string::npos && at > 1 && at <= 40;
+    }
+
+    std::string Action(AchievementCriteriaEntry const* c)
+    {
+        if (auto itr = ACTIONS.find(c->referredAchievement); itr != ACTIONS.end())
+            return itr->second;
+        switch (c->requiredType)
+        {
+            case ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE: return "Kill";
+            case ACHIEVEMENT_CRITERIA_TYPE_WIN_BG:
+            case ACHIEVEMENT_CRITERIA_TYPE_WIN_ARENA:
+            case ACHIEVEMENT_CRITERIA_TYPE_WIN_RATED_ARENA:
+            case ACHIEVEMENT_CRITERIA_TYPE_WIN_DUEL: return "Win";
+            case ACHIEVEMENT_CRITERIA_TYPE_REACH_LEVEL:
+            case ACHIEVEMENT_CRITERIA_TYPE_HIGHEST_PERSONAL_RATING:
+            case ACHIEVEMENT_CRITERIA_TYPE_HIGHEST_TEAM_RATING: return "Reach";
+            case ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_ACHIEVEMENT: return "Earn";
+            case ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_QUEST: return "Complete the quest";
+            case ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_QUEST_COUNT:
+            case ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_DAILY_QUEST_DAILY:
+            case ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_DAILY_QUEST: return "Complete";
+            case ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_QUESTS_IN_ZONE: return "Complete the quests of";
+            case ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_BATTLEGROUND:
+            case ACHIEVEMENT_CRITERIA_TYPE_PLAY_ARENA: return "Play";
+            case ACHIEVEMENT_CRITERIA_TYPE_FALL_WITHOUT_DYING: return "Fall";
+            case ACHIEVEMENT_CRITERIA_TYPE_HONORABLE_KILL_AT_AREA: return "Earn honorable kills in";
+            case ACHIEVEMENT_CRITERIA_TYPE_EARN_HONORABLE_KILL:
+            case ACHIEVEMENT_CRITERIA_TYPE_HONORABLE_KILL: return "Earn";
+            case ACHIEVEMENT_CRITERIA_TYPE_HK_CLASS:
+            case ACHIEVEMENT_CRITERIA_TYPE_HK_RACE:
+            case ACHIEVEMENT_CRITERIA_TYPE_SPECIAL_PVP_KILL: return "Kill a player";
+            case ACHIEVEMENT_CRITERIA_TYPE_REACH_SKILL_LEVEL:
+            case ACHIEVEMENT_CRITERIA_TYPE_LEARN_SKILL_LEVEL: return "Raise";
+            case ACHIEVEMENT_CRITERIA_TYPE_LEARN_SPELL:
+            case ACHIEVEMENT_CRITERIA_TYPE_LEARN_SKILLLINE_SPELLS:
+            case ACHIEVEMENT_CRITERIA_TYPE_LEARN_SKILL_LINE: return "Learn";
+            case ACHIEVEMENT_CRITERIA_TYPE_OWN_ITEM: return "Own";
+            case ACHIEVEMENT_CRITERIA_TYPE_LOOT_ITEM: return "Loot";
+            case ACHIEVEMENT_CRITERIA_TYPE_EQUIP_ITEM: return "Equip";
+            case ACHIEVEMENT_CRITERIA_TYPE_USE_ITEM:
+            {
+                ItemTemplate const* proto = sObjectMgr->GetItemTemplate(c->use_item.itemID);
+                return proto && proto->Class == ITEM_CLASS_CONSUMABLE && proto->SubClass == ITEM_SUBCLASS_FOOD ? "Eat or drink" : "Use";
+            }
+            case ACHIEVEMENT_CRITERIA_TYPE_USE_GAMEOBJECT: return "Use";
+            case ACHIEVEMENT_CRITERIA_TYPE_FISH_IN_GAMEOBJECT: return "Fish in";
+            case ACHIEVEMENT_CRITERIA_TYPE_LOOT_TYPE: return "Fish up";
+            case ACHIEVEMENT_CRITERIA_TYPE_EXPLORE_AREA: return "Explore";
+            case ACHIEVEMENT_CRITERIA_TYPE_OWN_RANK: return "Reach the rank";
+            case ACHIEVEMENT_CRITERIA_TYPE_BUY_BANK_SLOT: return "Buy";
+            case ACHIEVEMENT_CRITERIA_TYPE_GAIN_REPUTATION: return "Reach " + Criteria::StandingName(c->gain_reputation.reputationAmount) + " with";
+            case ACHIEVEMENT_CRITERIA_TYPE_GAIN_EXALTED_REPUTATION: return "Reach Exalted";
+            case ACHIEVEMENT_CRITERIA_TYPE_EQUIP_EPIC_ITEM: return "Equip";
+            case ACHIEVEMENT_CRITERIA_TYPE_MONEY_FROM_QUEST_REWARD: return "Earn";
+            case ACHIEVEMENT_CRITERIA_TYPE_ON_LOGIN: return "Hold the title";
+            case ACHIEVEMENT_CRITERIA_TYPE_LOOT_MONEY: return "Loot";
+            case ACHIEVEMENT_CRITERIA_TYPE_EARN_ACHIEVEMENT_POINTS: return "Earn";
+            case ACHIEVEMENT_CRITERIA_TYPE_USE_LFD_TO_GROUP_WITH_PLAYERS: return "Group through the Dungeon Finder";
+            case ACHIEVEMENT_CRITERIA_TYPE_CAST_SPELL:
+            case ACHIEVEMENT_CRITERIA_TYPE_CAST_SPELL2: return "Use";
+            case ACHIEVEMENT_CRITERIA_TYPE_BE_SPELL_TARGET:
+            case ACHIEVEMENT_CRITERIA_TYPE_BE_SPELL_TARGET2: return "Defeat"; // nearly all are bosses that a spell credits
+            case ACHIEVEMENT_CRITERIA_TYPE_KNOWN_FACTIONS: return "Meet";
+            default: return "Complete";
+        }
+    }
 
     // Options without a source here, each among others that have one (Chris, 2026-12-26).
     std::unordered_set<uint32> const NO_SOURCE =
@@ -98,7 +294,7 @@ namespace
     };
 
     // Achievements only a Progression character can earn, and the stage at which even that ends (Chris, 2026-12-26).
-    std::map<uint32, uint8> const GONE_AT = { { 425, 13 }, { 430, 13 }, { 432, 18 }, { 533, 13 }, { 684, 13 }, { 879, 2 }, { 2019, 16 }, { 2079, 8 }, { 2116, 7 }, { 61600, 2 }, { 61601, 2 }, { 61659, 13 } };
+    std::map<uint32, uint8> const GONE_AT = { { 425, 13 }, { 430, 13 }, { 432, 18 }, { 533, 13 }, { 684, 13 }, { 879, 2 }, { 2019, 16 }, { 2079, 8 }, { 2116, 7 }, { 2456, 13 }, { 61600, 2 }, { 61601, 2 }, { 61659, 13 } };
 
     // Pairs that count as one although the five opposing champions have other names on each side: both Trials of the Champion.
     std::map<uint32, uint32> const SAME_BY_HAND = { { 4296, 3778 }, { 4298, 4297 } };
@@ -223,6 +419,16 @@ namespace
 
 namespace Journal::Criteria
 {
+    std::string StandingName(uint32 amount)
+    {
+        // Reputation totals from neutral 0 (ReputationMgr.h): friendly 3000, honored 9000, revered 21000, exalted 42000.
+        if (amount >= 42000) return "Exalted";
+        if (amount >= 21000) return "Revered";
+        if (amount >= 9000) return "Honored";
+        if (amount >= 3000) return "Friendly";
+        return std::to_string(amount) + " reputation";
+    }
+
     void Load()
     {
         LoadTexts();
@@ -233,6 +439,24 @@ namespace Journal::Criteria
     {
         auto itr = LABELS.find(criterion);
         return itr != LABELS.end() ? itr->second : "";
+    }
+
+    std::string Sentence(AchievementCriteriaEntry const* c, std::string const& name, bool isText)
+    {
+        if ((LABELS.count(c->ID) || c->ID >= FIRST_OF_OURS || (c->requiredType == ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE && Goals::IsMadeUpAsset(c->kill_creature.creatureID))) && isText && IsWhole(name))
+            return name;
+        if (c->requiredType == ACHIEVEMENT_CRITERIA_TYPE_REACH_LEVEL)
+            return "Reach: Level " + std::to_string(c->reach_level.level);
+        if (isText && !ACTIONS.count(c->referredAchievement))
+            if (std::size_t const verb = VerbOf(name))
+                return name.substr(0, verb) + ": " + Upper(name.substr(verb + 1));
+        return Action(c) + ": " + Upper(name);
+    }
+
+    std::string KillText(uint32 criterion)
+    {
+        std::string const text = Text(criterion);
+        return VerbOf(text) ? text : "";
     }
 
     std::string Text(uint32 criterion)

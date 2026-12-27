@@ -1,4 +1,4 @@
--- The CRITERIA of an achievement (TofuAchievements.lua) on the smoke test's stand-in for the game: names, "Any one of these", one row per thing, ways without a source, numbers, the Progression line, and the two factions' versions of the very same achievement as one.
+-- The CRITERIA of an achievement (TofuAchievements.lua) on the smoke test's stand-in for the game: "Action: target" and its links, "Any one of these", one row per thing, ways without a source, numbers, the Progression line, and the two factions' versions of the very same achievement as one.
 -- Usage (any Lua 5.3+): lua tools/criteria_test.lua
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
@@ -22,15 +22,15 @@ CHECK({ step = step, tick = tick, find = find, errors = function () return error
 
 -- 4784 and 4785 are the same for both factions, 547 is Alliance only; guid 1 is the player (Alliance), 2 Zhaal (Horde).
 local HOW = {
-	[684] = { 1, 0, { "1,0,U,10184,1,0,Onyxia,Onyxia's Lair,-,1,0", "2,42,I,17068,1,0,Deathbringer,Drop,-,2,0", "3,27,Q,7495,0,0,Victory for the Alliance,-,-,3,0" } },
-	[1436] = { 1, 0, { "11,34,S,49322,0,0,Swift Zhevra,-,-,11,0", "12,36,I,37719,1,0,Swift Zhevra,No source,-,11,0" } },
-	[621] = { 1, 0, { "21,57,I,1,1,0,Good Tabard,Vendor,-,21,0", "22,57,I,2,1,0,Lost Tabard,No source,-,22,2", "23,57,I,3,1,0,Lost but Owned,No source,-,23,2" } },
-	[429] = { 0, 0, { "31,36,I,5,1,0,Left Half,Drop,-,31,0", "32,36,I,6,1,0,Left Half,Drop,-,31,0", "33,36,I,7,3,0,Dust,Drop,-,33,0" } },
-	[432] = { 0, 18, { "41,27,Q,10888,0,0,Trial of the Naaru: Magtheridon,-,-,41,0", "42,74,-,0,0,0,Champion of the Naaru,-,-,42,0" } },
-	[1563] = { 0, 0, { "51,8,A,1781,0,0,Critter Gitter,-,-,51,0", "52,8,A,1782,0,0,Our Daily Bread,-,-,52,1" } },
-	[1723] = { 0, 0, { "61,70,-,0,0,0,Kills from a vehicle or cannon in Wintergrasp,-,-,61,1" } },
-	[4784] = { 1, 0, { "71,41,I,8,1,0,Emblem A,Vendor,-,71,0", "72,41,I,9,1,0,Emblem B,Vendor,-,72,0" } },
-	[4785] = { 1, 0, { "81,41,I,8,1,0,Emblem A,Vendor,-,81,0", "82,41,I,9,1,0,Emblem B,Vendor,-,82,0" } },
+	[684] = { 1, 0, { "1,0,U,10184,1,0,Kill: Onyxia,Onyxia's Lair,-,1,0", "2,42,I,17068,1,0,Loot: Deathbringer,Drop,-,2,0", "3,27,Q,7495,0,0,Complete the quest: Victory for the Alliance,-,-,3,0" } },
+	[1436] = { 1, 0, { "11,34,S,49322,0,0,Learn: Swift Zhevra,-,-,11,0", "12,36,I,37719,1,0,Own: Swift Zhevra,No source,-,11,0" } },
+	[621] = { 1, 0, { "21,57,I,1,1,0,Equip: Good Tabard,Vendor,-,21,0", "22,57,I,2,1,0,Equip: Lost Tabard,No source,-,22,2", "23,57,I,3,1,0,Equip: Lost but Owned,No source,-,23,2" } },
+	[429] = { 0, 0, { "31,36,I,5,1,0,Own: Left Half,Drop,-,31,0", "32,36,I,6,1,0,Own: Left Half,Drop,-,31,0", "33,36,I,7,3,0,Own: Dust,Drop,-,33,0" } },
+	[432] = { 0, 18, { "41,27,Q,10888,0,0,Complete the quest: Trial of the Naaru: Magtheridon,-,-,41,0", "42,74,-,0,0,0,Hold the title: Champion of the Naaru,-,-,42,0" } },
+	[1563] = { 0, 0, { "51,8,A,1781,0,0,Earn: Critter Gitter,-,-,51,1", "52,8,A,1782,0,0,Earn: Our Daily Bread,-,-,52,1" } },
+	[1723] = { 0, 0, { "61,70,-,0,0,0,Kill: Players from a vehicle or cannon in Wintergrasp,-,-,61,1" } },
+	[4784] = { 1, 0, { "71,41,I,8,1,0,Use: Emblem A,Vendor,-,71,0", "72,41,I,9,1,0,Use: Emblem B,Vendor,-,72,0" } },
+	[4785] = { 1, 0, { "81,41,I,8,1,0,Use: Emblem A,Vendor,-,81,0", "82,41,I,9,1,0,Use: Emblem B,Vendor,-,82,0" } },
 }
 local MASKS = { [23] = 9, [31] = 9, [82] = 12, [72] = 0 }
 local HAVE = { [33] = 2 }
@@ -74,23 +74,27 @@ function CHECK(t)
 	fresh()
 	t.step("any one of several", function ()
 		open(684)
-		shows("Any one of these proves it.") shows("Deathbringer") shows("Victory for the Alliance")
+		shows("Any one of these proves it.") shows("Kill: Onyxia") shows("Loot: [Deathbringer]") shows("Complete the quest: Victory for the Alliance")
+		local function row(text) return t.find(function (f) return f.__kind == "Button" and rawget(f, "block") and f.block.kind == "row" and f:IsVisible() and f.block.order == text end) end
+		assert(row("Loot: Deathbringer").block.item == 17068 and row("Loot: Deathbringer").block.click, "an item is the game's link")
+		assert(row("Complete the quest: Victory for the Alliance").block.tip == "Click to open this quest.", "a quest opens its page")
+		assert(not row("Kill: Onyxia").block.click and not row("Kill: Onyxia").block.tip, "a creature is text")
 		open(1436)
 		hides("Any one of these") hides("proves it") -- an item and the spell it teaches are one thing
-		shows("Swift Zhevra")
+		shows("Own: [Swift Zhevra]")
 		open(621)
-		shows("Any one of these is enough.") shows("Good Tabard") hides("Lost Tabard") shows("Lost but Owned")
+		shows("Any one of these is enough.") shows("Equip: [Good Tabard]") hides("Lost Tabard") shows("Equip: [Lost but Owned]")
 	end)
 	t.step("all of several", function ()
 		open(429)
-		shows("1 / 2") shows("Dust") shows("2 / 3")
+		shows("1 / 2") shows("Own: [Dust]") shows("2 / 3")
 		hides("Any one of these")
 		open(1563)
-		shows("Our Daily Bread") shows("Critter Gitter") -- ours wins over the client's text, which has Critter Gitter twice
+		shows("Earn: Our Daily Bread") shows("Earn: Critter Gitter") -- ours wins over the client's text, which has Critter Gitter twice
 		open(1723)
-		shows("Kills from a vehicle or cannon in Wintergrasp") shows("37 / 100")
+		shows("Kill: Players from a vehicle or cannon in Wintergrasp") shows("37 / 100")
 		open(432)
-		shows("Progression: only a Progression character can earn this, and only before stage 18/18.") shows("Feat of Strength: it gives no achievement points.") shows("Trial of the Naaru: Magtheridon")
+		shows("Progression: only a Progression character can earn this, and only before stage 18/18.") shows("Feat of Strength: it gives no achievement points.") shows("Complete the quest: Trial of the Naaru: Magtheridon")
 	end)
 	t.step("marks and notes", function ()
 		local A = J.Accomplish
@@ -129,7 +133,7 @@ function CHECK(t)
 		assert(J.DoneIn(A.byId[4784], "E") == (own == "A") and J.DoneIn(A.byId[4785], "H") and not J.DoneIn(A.byId[4784], "A"), "done when either is")
 		assert(A.byId[4784].first and A.byId[4784].first.guid == 2, "the first of both")
 		open(4784)
-		shows("Emblem B") hides("WHERE")
+		shows("Use: [Emblem B]") hides("WHERE")
 		hides("no longer keeps")
 		fresh({ "684,1,1766016000,0,0,1" })
 		open(684)

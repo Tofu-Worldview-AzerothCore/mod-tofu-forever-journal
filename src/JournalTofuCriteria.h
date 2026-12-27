@@ -23,6 +23,14 @@ namespace Journal::Criteria
     // The criterion's text in Achievement_Criteria.dbc or achievement_criteria_dbc, which the core doesn't load; "" when it has none worth showing.
     std::string Text(uint32 criterion);
 
+    // The same for a kill, only when it says what to do ("Kill Loken in 2 minutes or less"): the creature's name leaves that out.
+    std::string KillText(uint32 criterion);
+
+    std::string StandingName(uint32 amount);
+
+    // The criterion as the player reads it: what to do, a colon, and to what ("Kill: Onyxia"). name: what it names; isText: that is a text (Label, Text, or an achievement's name) and not the name of a creature, item, quest, or place.
+    std::string Sentence(AchievementCriteriaEntry const* c, std::string const& name, bool isText);
+
     // Whether what a criterion names is a placeholder nobody should read ("NPC Equip 23388").
     bool IsPlaceholder(std::string const& name);
 

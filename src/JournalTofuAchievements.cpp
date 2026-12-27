@@ -559,16 +559,6 @@ namespace
         return skill ? DbcString(skill->name) : "";
     }
 
-    std::string StandingName(uint32 amount)
-    {
-        // Reputation totals from neutral 0 (ReputationMgr.h): friendly 3000, honored 9000, revered 21000, exalted 42000.
-        if (amount >= 42000) return "Exalted";
-        if (amount >= 21000) return "Revered";
-        if (amount >= 9000) return "Honored";
-        if (amount >= 3000) return "Friendly";
-        return std::to_string(amount) + " reputation";
-    }
-
     // The spot nearest the player: on the player's map when there is one, else the first.
     Spot const* Nearest(Player* player, std::vector<Spot> const* spots)
     {
@@ -695,7 +685,7 @@ namespace
     {
         std::string const tail = "," + std::to_string(group) + "," + std::to_string(flags);
         std::string head = std::to_string(c->ID) + "," + std::to_string(type) + "," + kind + "," + std::to_string(id) + "," + std::to_string(count) + "," + (pin ? "1" : "0") + ",";
-        for (std::size_t cap : { std::size_t(60), std::size_t(40), std::size_t(24), std::size_t(12) })
+        for (std::size_t cap : { std::size_t(100), std::size_t(60), std::size_t(40), std::size_t(24), std::size_t(12) })
         {
             std::string row = head + Escape(name, cap) + "," + Escape(where, cap + 20) + "," + Escape(conditions, cap) + tail;
             if (row.size() <= budget)
@@ -839,7 +829,7 @@ namespace
                         kind = 'F';
                         id = c->gain_reputation.factionID;
                         name = FactionName(id);
-                        where = StandingName(c->gain_reputation.reputationAmount);
+                        where = Criteria::StandingName(c->gain_reputation.reputationAmount);
                         break;
                     case ACHIEVEMENT_CRITERIA_TYPE_REACH_SKILL_LEVEL:
                         kind = 'K';
@@ -913,17 +903,29 @@ namespace
                     kind = '-';
                 if (ach->flags & ACHIEVEMENT_FLAG_SUMM)
                     count = 0; // they add up to one number, which the bar shows
-                uint32 flags = 0;
+                uint32 flags = HOW_LABEL; // the addon shows the server's text, not the client's
+                bool isText = false;
                 if (std::string const label = Criteria::Label(c->ID); !label.empty())
                 {
                     name = label;
-                    flags |= HOW_LABEL;
+                    isText = true;
+                }
+                else if (std::string const kill = c->requiredType == ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE ? Criteria::KillText(c->ID) : ""; !kill.empty())
+                {
+                    name = kill;
+                    isText = true;
                 }
                 else if (name.empty() || Criteria::IsPlaceholder(name) || c->requiredType == ACHIEVEMENT_CRITERIA_TYPE_DO_EMOTE || (kind == 'S' && c->requiredType != ACHIEVEMENT_CRITERIA_TYPE_LEARN_SPELL))
                     if (std::string const text = Criteria::Text(c->ID); !text.empty())
+                    {
                         name = text;
+                        isText = true;
+                    }
                 if (name.empty())
+                {
                     name = AchievementName(ach->ID);
+                    isText = true;
+                }
                 if (Criteria::HasNoSource(c->ID))
                     flags |= HOW_NO_SOURCE;
                 uint32 group = byName.emplace(name, c->ID).first->second;
@@ -934,7 +936,7 @@ namespace
                             itr->second = group;
                         group = itr->second;
                     }
-                rows.push_back(HowToRow(c, type, kind, id, count, pin, name, where, ConditionsText(c->ID), group, flags, budget));
+                rows.push_back(HowToRow(c, type, kind, id, count, pin, Criteria::Sentence(c, name, isText), where, ConditionsText(c->ID), group, flags, budget));
             }
         }
         Send(player, "ACHWR:" + req + ":" + std::to_string(ach->ID) + ":" + std::to_string(rows.size()) + ":" + std::to_string(ach->count) + ":" + std::to_string(Criteria::GoneAt(ach->ID)));

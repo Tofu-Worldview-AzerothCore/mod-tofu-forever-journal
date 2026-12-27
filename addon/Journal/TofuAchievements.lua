@@ -13,6 +13,7 @@ local TOP = SYNC + SUMMARY + 6
 local MOUNTS, PETS = 777, 778
 local MADE_UP_CREATURE = 16000000 -- creature ids from here on exist only in our own kill-creature criteria, which a module advances
 local TITLE_ICON = "Interface\\Icons\\INV_Scroll_11"
+local LINK = "|cffffd100" -- a criterion that opens a page
 local FACTION_TEXT = { H = "|cffff5555Horde|r", A = "|cff6699ffAlliance|r" }
 
 local function idTip(id)
@@ -540,6 +541,32 @@ local function build(panel)
 		return out
 	end
 
+	-- One criterion as a row: "Action: target", as the server writes it. A quest and an achievement open their page, an item is the game's own item link (tooltip on hover, Shift-click to chat, Ctrl-click to try on), and a creature is text.
+	local function criterionRow(h, text, done, sub)
+		local row = { kind = "row", text = text, done = done, sub = sub, order = text }
+		local kind = h and h.id > 0 and h.kind
+		if kind ~= "I" and kind ~= "Q" and kind ~= "A" then return row end
+		local action, target = text:match("^(.-: )(.+)$")
+		if not action then action, target = "", text end
+		if kind == "I" then
+			local name, _, quality = GetItemInfo(h.id)
+			if not name then J.QueryItem(h.id) end
+			local _, _, _, hex = J.QualityColor(quality or 1)
+			row.text = action .. hex .. "[" .. target .. "]|r"
+			row.item = h.id
+			row.click = function () J.HandleItemClick(h.id, target, quality or 1) end
+		elseif kind == "A" and A.byId[h.id] then
+			row.text = action .. LINK .. target .. "|r"
+			row.tip = "Click to open this achievement."
+			row.click = function () follow(h.id) end
+		elseif kind == "Q" and Journal.OpenQuest then
+			row.text = action .. LINK .. target .. "|r"
+			row.tip = "Click to open this quest."
+			row.click = function () Journal.OpenQuest(h.id) end
+		end
+		return row
+	end
+
 	-- One row per thing the server's criteria ask for.
 	local function serverRows(e, v, blocks)
 		local how = state.howTo[e.id]
@@ -554,11 +581,11 @@ local function build(panel)
 			local h, sub = g.lead, nil
 			if not g.done and how.need == 0 and g.n > 1 then sub = g.count .. " / " .. g.n
 			elseif not g.done and h.count > 1 then sub = J.Number(math.min(g.have, h.count)) .. " / " .. J.Number(h.count) end
-			table.insert(rows, { kind = "row", text = h.name ~= "" and h.name or A.Info(e.id).name, done = g.done, sub = sub, item = h.kind == "I" and h.id or nil })
+			table.insert(rows, criterionRow(h, h.name ~= "" and h.name or A.Info(e.id).name, g.done, sub))
 		end
 		table.sort(rows, function (a, b)
 			if a.done ~= b.done then return a.done end
-			return a.text < b.text
+			return a.order < b.order
 		end)
 		for _, r in ipairs(rows) do table.insert(blocks, r) end
 	end
@@ -570,9 +597,7 @@ local function build(panel)
 			for _, x in ipairs(found) do
 				local done = maskDone(x.mask, v)
 				if done == (pass == 1) then
-					local quest = x.kind == "Q" and Journal.OpenQuest
-					table.insert(blocks, { kind = "row", text = x.name, done = done, sub = x.faction == "H" and "Horde" or x.faction == "A" and "Alliance" or nil,
-						tip = quest and "Click to open this quest." or nil, click = quest and function () Journal.OpenQuest(x.id) end or nil })
+					table.insert(blocks, criterionRow(x, (x.kind == "Q" and "Complete the quest: " or "Learn: ") .. x.name, done, x.faction == "H" and "Horde" or x.faction == "A" and "Alliance" or nil))
 				end
 			end
 		end
@@ -596,7 +621,7 @@ local function build(panel)
 			if not done and (c.required or 0) > 1 then
 				sub = v == "C" and (c.quantityString or (c.quantity .. " / " .. c.required)) or server and (J.Number(server[v]) .. " / " .. J.Number(c.required)) or nil
 			end
-			table.insert(blocks, { kind = "row", text = ownText(e, c), done = done, sub = sub })
+			table.insert(blocks, criterionRow(state.howTo[e.id] and state.howTo[e.id][c.id], ownText(e, c), done, sub))
 		end
 	end
 
