@@ -15,18 +15,19 @@
  * Collected: the character has the item now (equipped, bags, bank, bank bags; not the guild bank), or has had it since install. "Has had" is mod_forever_journal_tofu_gear_seen (characters database), written when a listed item is stored, bought, equipped, or taken from the mail, and by a scan of the character's items at login, at logout, and at every GEAR request. Random and addclass bots are never recorded.
  *
  *   GEAR:<req>              -> GEARR:<req>:<cards>:<complete>, GEARD rows, GEARE
- *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>
+ *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<account slots>,<account have>,<Horde slots>,<Horde have>,<Alliance slots>,<Alliance have>
  *            group D, R, P, L, W, H (mod_forever_journal_tofu_gear_item lists W); sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
- *            era the most open era of its pieces with a source; slots and have: the variant with the most collected slots
+ *            era the most open era of its pieces with a source; slots and have: the variant with the most collected slots, for the viewer, and at the end for the account and each faction, whose characters' pieces count together
  *   GEARC:<req>:<card>      -> GEARCR:<req>:<card>:<rows>, GEARCD rows, GEARCE
  *       row  V,<variant>,<item level>,<quality>,<label>
- *       row  P,<variant>,<slot>,<item>,<have>,<era>,<source bits>,<class mask>,<tokens>       tokens: "id/id" or "-"
+ *       row  P,<variant>,<slot>,<item>,<have>,<era>,<source bits>,<class mask>,<tokens>,<who>       tokens: "id/id" or "-"; who: 1 the viewer, 2 a Horde character, 4 an Alliance character has it, added up
  *       row  Q,<step>,<quest>,<level>,<items>,<title>                                         legendaries: the chain, first step first; items: "id*count/id*count" or "-"
  *
  * Released under the MIT License.
  */
 
 #include "Journal.h"
+#include "JournalAccount.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
 #include "Bag.h"
@@ -739,34 +740,77 @@ namespace
 
     // ---- commands -----------------------------------------------------------------------------------
 
+    using Items = std::unordered_set<uint32>;
+
+    // What the viewer has collected, and what the characters of the account and of each faction have together.
+    struct Owned
+    {
+        Items viewer;
+        Items account;
+        Items horde;
+        Items alliance;
+    };
+
+    // Calls done(viewer, owned) once the database has answered for the other characters.
+    template<typename Fn>
+    void LoadOwned(Player* player, Fn done)
+    {
+        Account::Load(player, { { Account::KIND_GEAR, {} } }, [done](Player* viewer, Account::Snapshot const& snap)
+        {
+            Owned owned;
+            owned.viewer = Collected(viewer);
+            owned.account = owned.viewer;
+            (viewer->GetTeamId(true) == TEAM_HORDE ? owned.horde : owned.alliance) = owned.viewer;
+            for (auto const& [item, who] : snap.done[Account::KIND_GEAR])
+                for (Account::Done const& d : who)
+                {
+                    owned.account.insert(item);
+                    (snap.InView(d.guid, Account::View::HORDE) ? owned.horde : owned.alliance).insert(item);
+                }
+            done(viewer, owned);
+        });
+    }
+
+    // The variant with the most collected slots: how many, and of how many.
+    std::pair<uint32, uint32> Best(Card const& c, Items const& have)
+    {
+        uint32 bestHave = 0;
+        uint32 bestSlots = 0;
+        for (Variant const& v : c.variants)
+        {
+            uint32 got = HaveSlots(v, have);
+            uint32 slots = uint32(v.slots.size());
+            if (bestSlots == 0 || got > bestHave || (got == bestHave && got == slots && slots > bestSlots))
+            {
+                bestHave = got;
+                bestSlots = slots;
+            }
+        }
+        return { bestSlots, bestHave };
+    }
+
     void HandleCatalog(Player* player, std::string const& req)
     {
-        std::unordered_set<uint32> have = Collected(player);
-        std::vector<std::string> rows;
-        uint32 complete = 0;
-        rows.reserve(sCards.size());
-        for (Card const& c : sCards)
+        LoadOwned(player, [req](Player* viewer, Owned const& owned)
         {
-            uint32 bestHave = 0;
-            uint32 bestSlots = 0;
-            for (Variant const& v : c.variants)
+            std::vector<std::string> rows;
+            uint32 complete = 0;
+            rows.reserve(sCards.size());
+            for (Card const& c : sCards)
             {
-                uint32 got = HaveSlots(v, have);
-                uint32 slots = uint32(v.slots.size());
-                if (bestSlots == 0 || got > bestHave || (got == bestHave && got == slots && slots > bestSlots))
-                {
-                    bestHave = got;
-                    bestSlots = slots;
-                }
+                auto const [slots, have] = Best(c, owned.viewer);
+                auto const [accountSlots, accountHave] = Best(c, owned.account);
+                auto const [hordeSlots, hordeHave] = Best(c, owned.horde);
+                auto const [allianceSlots, allianceHave] = Best(c, owned.alliance);
+                if (slots && have == slots)
+                    ++complete;
+                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
+                    slots, have, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48), accountSlots, accountHave, hordeSlots, hordeHave, allianceSlots, allianceHave));
             }
-            if (bestSlots && bestHave == bestSlots)
-                ++complete;
-            rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
-                bestSlots, bestHave, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48)));
-        }
-        Send(player, Acore::StringFormat("GEARR:{}:{}:{}", req, rows.size(), complete));
-        SendRows(player, "GEARD:" + req, rows);
-        Send(player, "GEARE:" + req);
+            Send(viewer, Acore::StringFormat("GEARR:{}:{}:{}", req, rows.size(), complete));
+            SendRows(viewer, "GEARD:" + req, rows);
+            Send(viewer, "GEARE:" + req);
+        });
     }
 
     void HandleCard(Player* player, std::string const& req, std::vector<std::string_view> const& args)
@@ -777,39 +821,41 @@ namespace
             SendError(player, req, "card");
             return;
         }
-        Card const& c = sCards[id - 1];
-        std::unordered_set<uint32> have = Collected(player);
-        std::vector<std::string> rows;
-        for (std::size_t vi = 0; vi < c.variants.size(); ++vi)
+        LoadOwned(player, [req, id](Player* viewer, Owned const& owned)
         {
-            Variant const& v = c.variants[vi];
-            rows.push_back(Acore::StringFormat("V,{},{},{},{}", vi, v.itemLevel, v.quality, Escape(v.label, 40)));
-            for (Piece const& p : v.pieces)
+            Card const& c = sCards[id - 1];
+            std::vector<std::string> rows;
+            for (std::size_t vi = 0; vi < c.variants.size(); ++vi)
             {
-                std::string tokens;
-                auto t = sTokens.find(p.item);
-                if (t != sTokens.end())
-                    for (uint32 token : t->second)
-                        tokens += (tokens.empty() ? "" : "/") + std::to_string(token);
-                rows.push_back(Acore::StringFormat("P,{},{},{},{},{},{},{},{}", vi, p.slot, p.item, have.count(p.item) ? 1 : 0, p.era, p.bits,
-                    p.classMask, tokens.empty() ? "-" : tokens));
+                Variant const& v = c.variants[vi];
+                rows.push_back(Acore::StringFormat("V,{},{},{},{}", vi, v.itemLevel, v.quality, Escape(v.label, 40)));
+                for (Piece const& p : v.pieces)
+                {
+                    std::string tokens;
+                    auto t = sTokens.find(p.item);
+                    if (t != sTokens.end())
+                        for (uint32 token : t->second)
+                            tokens += (tokens.empty() ? "" : "/") + std::to_string(token);
+                    rows.push_back(Acore::StringFormat("P,{},{},{},{},{},{},{},{},{}", vi, p.slot, p.item, owned.viewer.count(p.item) ? 1 : 0, p.era, p.bits,
+                        p.classMask, tokens.empty() ? "-" : tokens, (owned.viewer.count(p.item) ? 1 : 0) | (owned.horde.count(p.item) ? 2 : 0) | (owned.alliance.count(p.item) ? 4 : 0)));
+                }
             }
-        }
-        for (std::size_t si = 0; si < c.chain.size(); ++si)
-        {
-            ChainStep const& step = c.chain[si];
-            Quest const* quest = sObjectMgr->GetQuestTemplate(step.quest);
-            if (!quest)
-                continue;
-            std::string items;
-            for (auto const& [item, count] : step.items)
-                items += (items.empty() ? "" : "/") + Acore::StringFormat("{}*{}", item, count);
-            rows.push_back(Acore::StringFormat("Q,{},{},{},{},{}", si, step.quest, quest->GetQuestLevel() > 0 ? quest->GetQuestLevel() : 0,
-                items.empty() ? "-" : items, Escape(quest->GetTitle(), 60)));
-        }
-        Send(player, Acore::StringFormat("GEARCR:{}:{}:{}", req, id, rows.size()));
-        SendRows(player, "GEARCD:" + req, rows);
-        Send(player, "GEARCE:" + req);
+            for (std::size_t si = 0; si < c.chain.size(); ++si)
+            {
+                ChainStep const& step = c.chain[si];
+                Quest const* quest = sObjectMgr->GetQuestTemplate(step.quest);
+                if (!quest)
+                    continue;
+                std::string items;
+                for (auto const& [item, count] : step.items)
+                    items += (items.empty() ? "" : "/") + Acore::StringFormat("{}*{}", item, count);
+                rows.push_back(Acore::StringFormat("Q,{},{},{},{},{}", si, step.quest, quest->GetQuestLevel() > 0 ? quest->GetQuestLevel() : 0,
+                    items.empty() ? "-" : items, Escape(quest->GetTitle(), 60)));
+            }
+            Send(viewer, Acore::StringFormat("GEARCR:{}:{}:{}", req, id, rows.size()));
+            SendRows(viewer, "GEARCD:" + req, rows);
+            Send(viewer, "GEARCE:" + req);
+        });
     }
 
     void HandleCommand(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
