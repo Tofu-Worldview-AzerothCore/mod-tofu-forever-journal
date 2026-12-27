@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tofu Worldview: files every mount, pet, toy, consumable, tabard, and shirt of the Collections pages under one category.
+"""Tofu Worldview: files every mount, pet, toy, and consumable of the Collections pages under one category.
 
-Writes data/sql/db-world/updates/mod_forever_journal_tofu_collections_2026_12_26_00.sql (or --out): the table mod_forever_journal_tofu_collections_category, one row per entry (kind letter, the catalog's id, category key). The names, icons, and order of the categories are in addon/Journal/CollectionTree.lua, and tools/collection_tree_test.lua checks that every key written here is there. An entry with no row shows under Miscellaneous.
+Writes data/sql/db-world/updates/mod_forever_journal_tofu_collections_2026_12_26_00.sql (or --out): the table mod_forever_journal_tofu_collections_category, one row per entry (kind letter, the catalog's id, category key). The names, icons, and order of the categories are in addon/Journal/CollectionTypes.lua, and tools/collection_tree_test.lua checks that every key written here is there. An entry with no row shows under Miscellaneous.
 
 Inputs, all read-only:
   --spell-dbc     Data/dbc/Spell.dbc of the server (3.3.5a layout, 234 fields)
@@ -12,7 +12,7 @@ Inputs, all read-only:
   --lost-mounts   tools/lost-mounts/items.tsv of the internal repo: the mounts and pets that repo's custom SQL gives an item to
   --report DIR    also writes one text file per kind, category by category, to read through
 
-How an entry is filed: the hand lists (HAND) first, then the first rule that matches. Mounts and pets go by their name, then by their icon's file name, so a few are wrong: add those to HAND and run this again. Toys go by the hand lists, then by whether they are equipment. Consumables go by holiday, item subclass, and what their spell does. Tabards and shirts go by name.
+How an entry is filed: mounts and pets by the hand lists (HAND) first, then the first rule that matches, by their name, then by their icon's file name, so a few are wrong: add those to HAND and run this again. Toys and consumables as tools/item_pages.tsv says. Curiosities, Treasures, and Wardrobe have their categories in their own table (tools/build_item_pages.py).
 """
 
 import argparse
@@ -24,8 +24,7 @@ import struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UPDATES = os.path.join(HERE, "..", "data", "sql", "db-world", "updates")
-LISTS = "mod_forever_journal_tofu_collections_2026_12_18_00.sql"
-SEED = "mod_forever_journal_2026_10_14_00.sql"
+PAGES = os.path.join(HERE, "item_pages.tsv") # the item pages, one line per item: page, category, item, name
 OUT = "mod_forever_journal_tofu_collections_2026_12_26_00.sql"
 RETAIL_PETS = 410000 # mod-retail-collection: mounts below, companions from here
 
@@ -135,27 +134,6 @@ def hand(kind, category, ids):
         assert int(word) not in HAND[kind], (kind, word)
         HAND[kind][int(word)] = category
 
-
-hand("K", "food", "33924 42433")
-hand("K", "holiday", "17402 17403 17404 34411")
-hand("K", "alcohol", "4952 23585")
-hand("K", "boost", "1322 24520 24522 31451 27553 5421")
-hand("K", "potion-other", "24421 38300")
-hand("K", "utility", "18297 32971 35946 4598 31535")
-hand("K", "fun", "37431 37604 37925 38233 38291 38518 38577 43352 43626 44435 44481 44482 44599 44601 45047 46779 46783 49288 49289 33218 34044 40110 31122 38626 5951")
-hand("A", "tabard-event", "43300")
-hand("A", "tabard-faction", "23999 32445")
-hand("A", "tabard-pvp", "15197 15199 49052 49054")
-hand("T", "summon", "1187")
-hand("T", "teleport", "6948 24335 18984 18986 30542 30544 40585 40586 44934 44935 45688 45689 45690 45691 48954 48955 48956 48957 51557 51558 51559 51560 48933 28585 54452 37863 52251 50287 43824")
-hand("T", "form", "1973 32782 33079 35275 20397 20398 20399 20409 20410 20411 20413 20414 21039 31337 44719 49704 43499 23835 10716 23820 18660 44817 17142 52201 54651 54653")
-hand("T", "holiday", "17712 17716 21325 21328 21540 21711 21713 21813 22206 33927 34480 34683 34685 34686 34258 44731 44792 44800 44844 45073 46780 49116 49118 49126 49128 54806 33096 21038 23379 23587 50471 46725 44606 45057")
-hand("T", "firework", "5740 9312 9314 9315 9317 9318 19026 41427 23768 23769 23770 23771 25886 21569 24429 18640 18662 33083 38266 45063 32542 49703 34499 54437 54438")
-hand("T", "banner", "38578 45011 45013 45014 45015 45016 45017 45018 45019 45020 45021 46843 40601 28788 46874 52252 45037")
-hand("T", "food", "32566 42436 42438 42439 43088 44610 44612 44613 44621 44622 44623 44625 44626 44632 44698 744 33219 38301 33223")
-hand("T", "gadget", "4945 13509 23767 54343 4388 4397 4403 5507 7506 7734 10577 10587 10645 10719 10720 10727 13382 23831 23832 23836 22728 31666 30847 35227 36862 36863 37254 37460 44820 40768 40895 41121 45631 45984 46029 44430 54212 37198 13171 52253 29532 12650 40354 30690 13379 3456 50259 30841")
-hand("T", "summon", "4396 10576 16022 15778 5332 12185 38506 21326 14022 14023 13353 20503 20534 27388 32694 32695 32864 40492 40593 47541 21579 46312 13213 13508")
-
 hand("M", "critter", "400804 401290 90625 401594 90629 402204 402205 402209 402520 402521 402522 402523 402930 402931 90654 90655")
 hand("M", "serpent", "402315 90640 403058 403060 403061 403062")
 hand("M", "robot", "401346 90632 402278 402802")
@@ -210,20 +188,12 @@ def read_items(path):
     return items
 
 
-def read_lists():
-    with open(os.path.join(UPDATES, SEED), encoding="utf-8") as f:
-        seed = f.read()
-    seed = seed[seed.index("INTO `mod_forever_journal_toy`"):]
-    seed = seed[:seed.index(";\n")]
-    toys = {int(i): "" for i in re.findall(r"^\s*\((\d+),", seed, re.M)}
-    with open(os.path.join(UPDATES, LISTS), encoding="utf-8") as f:
-        ours = f.read()
-    out = re.search(r"DELETE FROM `mod_forever_journal_toy` WHERE `ItemID` IN \(([\d, ]+)\)", ours)
-    for i in out[1].split(","):
-        toys.pop(int(i), None)
-    first, second = ours.split("INSERT INTO `mod_forever_journal_tofu_collections_consumable`")
-    toys.update({int(i): text for i, text in re.findall(r"^\((\d+), '(Tofu: .*)'\)", first, re.M)})
-    return toys, [int(i) for i in re.findall(r"^\((\d+),", second, re.M)]
+def read_pages():
+    with open(PAGES, encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+    for r in rows:
+        r["item"] = int(r["item"])
+    return rows
 
 
 # ---- filing ----
@@ -260,102 +230,6 @@ def file_creature(name, icon, by_name, by_icon):
     return "other"
 
 
-ELIXIR_GUARDIAN = 2
-STATS = [("strength", "strength"), ("agility", "agility"), ("stamina", "stamina"), ("intellect", "intellect"), ("spirit", "spirit"), ("armor", "protection"), ("protection", "protection")]
-HOLIDAY_NAMES = re.compile(r"brewfest|hallow's end|winter veil|midsummer|noblegarden|lunar festival|pilgrim|dead man|day of the dead|love is in the air|festival dumpling|elder's moonstone|lucky red envelope|rocket recipes|lucky rocket|candy corn|lollipop|candy bar|tricky treat|friendship bracelet|smorc|juggling torch|crudely wrapped|spirit candle|jack-o'-lantern|moonglow|festive|holly|eggnog|gingerbread|egg nog|candy cane|mistletoe|fruitcake|snowball|holiday|cologne|perfume|chocolate|valentine|turkey|pumpkin|pocket full of snow|gently shaken|carefully wrapped|sparkling apple cider|bobbing apple")
-PVP_NAMES = re.compile(r"warsong gulch|arathi basin|alterac|defiler's|highlander's|outrider|sentinel .*care|arathor|stormpike|frostwolf|battle standard|seaforium|halaani|venture bay|wintergrasp|star's (tears|lament)|combat (healing|mana)|major combat|crystal (healing|mana) potion|commendation")
-
-
-def file_consumable(item, spells):
-    name = item["name"].lower()
-    spell = spells.get(int(item["spellid_1"]), {})
-    desc = spell.get("desc", "").lower()
-    effects = spell.get("effects", ())
-    subclass = int(item["subclass"])
-    if int(item["HolidayId"]) or HOLIDAY_NAMES.search(name):
-        return "holiday"
-    if PVP_NAMES.search(name):
-        return "pvp"
-    if subclass == 7:
-        return "bandage"
-    if subclass == 3:
-        return "flask"
-    if subclass == 4 and name.startswith("scroll"):
-        for word, key in STATS:
-            if word in name:
-                return "scroll-" + key
-        return "scroll-other"
-    if subclass == 2 and "elixir" in desc:
-        if "guardian elixir" in desc:
-            return "guardian"
-        if "battle elixir" in desc:
-            return "battle"
-    if subclass == 2:
-        return "elixir-other"
-    if subclass == 1:
-        life, mana = re.search(r"restores? .*(health|life)", desc), re.search(r"restores? .*mana", desc)
-        if "absorb" in desc or re.search(r"protection|resistance|invulnerab|stoneshield|ironshield|shielding", name):
-            return "protection"
-        if life and mana:
-            return "rejuvenation"
-        if life:
-            return "healing"
-        if mana:
-            return "mana"
-        return "potion-other"
-    if 100 in effects or re.search(r"alcohol|\bdrunk|inebriat", desc) or re.search(r"\b(ale|wine|rum|grog|mead|lager|stout|brew|whiskey|bourbon|moonshine|port|pilsner|beer|liqueur|liquor|sake|schnapps|brandy|vodka|kvass|merlot|absinthe)\b", name) and not re.search(r"elixir|basted|flask of (fresh|vrykul)", name):
-        return "alcohol"
-    meal = "while eating" in desc
-    drink = "while drinking" in desc
-    if meal or drink:
-        if "well fed" in desc or re.search(r"spend at least \d+ seconds (eating|drinking)", desc) or "you will" in desc or "also increases" in desc:
-            return "bufffood"
-        if meal and drink or ("health" in desc and "mana" in desc):
-            return "feast"
-        return "food" if meal else "drink"
-    if subclass == 5:
-        if re.search(r"health", desc) and re.search(r"mana", desc):
-            return "feast"
-        if re.search(r"mana", desc):
-            return "drink"
-        if "health" in desc:
-            return "food"
-        return "food"
-    if re.search(r"restores? .*(health|life)|heals", desc) and not re.search(r"statue", name):
-        return "potion-other"
-    if re.search(r"soulstone|mana (gem|jade|citrine|ruby|emerald|agate|sapphire)|stone statue|healthstone", name):
-        return "conjured"
-    if re.search(r"^increases (your |the player's )?(agility|strength|stamina|intellect|spirit|attack power|spell power|haste|hit|defense|dodge|armor|run speed)|^reduces your fall|increases (stamina|agility|strength|intellect|spirit|spell power|attack power|hit rating|defense rating|haste rating|damage)|movement speed|increases the chance|absorbs|effective stealth|stealth detection|resistances", desc):
-        return "boost"
-    if re.search(r"grenade|bomb|bundle", name) or re.search(r"decreases? (target|the armor)|puts the enemy|unable to move|reduces an enemy|physical damage caused by the target", desc):
-        return "utility"
-    if re.search(r"package|supplies|lockbox|scroll case|present|gift|bag of|spice bag|mysterious egg|jar$|spoils", name):
-        return "container"
-    return "other"
-
-
-CITIES = r"stormwind|ironforge|darnassus|gnomeregan|exodar|orgrimmar|undercity|thunder bluff|sen'jin|darkspear|silvermoon"
-FACTIONS = r"aldor|scryer|argent (crusade|dawn)|cenarion|consortium|ebon blade|frostborn|honor hold|horde expedition|keepers of time|kirin tor|kurenai|lower city|mag'har|ogri'la|sha'tar|sha'tari|shattered sun|sporeggar|thrallmar|valiance|violet eye|warsong offensive|wyrmrest|explorers|taunka|hand of vengeance|silver covenant|sunreaver|timbermaw|netherwing|ashtongue|hydraxian|knights? of|lightbringer|defender|argent"
-PVP_TABARDS = r"arathor|defilers|frostwolf|stormpike|silverwing|warsong battle|private|knight's|sergeant|colors|battle tabard|arena|gladiator|contender|competitor|conqueror|merciless|vengeful|wintergrasp|battlemaster|honor|frostwolf"
-
-
-def file_appearance(item, crafted):
-    name = item["name"].lower()
-    if int(item["InventoryType"]) == 19:
-        if re.search(PVP_TABARDS, name):
-            return "tabard-pvp"
-        if re.search(CITIES, name):
-            return "tabard-city"
-        if re.search(FACTIONS, name):
-            return "tabard-faction"
-        return "tabard-event"
-    if int(item["entry"]) in crafted:
-        return "shirt-crafted"
-    if re.search(r"^(recruit|squire|footpad|neophyte|trapper|apprentice|acolyte|brawler|initiate|rugged trapper|primitive|thug)", name):
-        return "shirt-start"
-    return "shirt-city" if "doublet" in name and re.search(CITIES, name) else "shirt-other"
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("spell-dbc", "skill-dbc", "items", "retail", "retail-pets", "lost-mounts"):
@@ -365,11 +239,9 @@ def main():
     args = parser.parse_args()
 
     records, text = dbc(args.spell_dbc)
-    spells = {r[0]: {"name": text(r[136]), "desc": text(r[170]), "effects": r[71:74], "items": r[107:110]} for r in records}
-    crafted = {i for s in spells.values() for e, i in zip(s["effects"], s["items"]) if e == 24 and i}
+    spells = {r[0]: {"name": text(r[136])} for r in records}
     lines, _ = dbc(args.skill_dbc)
     items = read_items(args.items)
-    toys, consumables = read_lists()
 
     entries = [] # (kind, id, name, category, source)
     by_name, seen = {"M": matcher(MOUNT_RULES), "P": matcher(PET_RULES)}, set()
@@ -404,24 +276,9 @@ def main():
             if row["spell"]:
                 creature("P" if row["form"] == "pet" else "M", int(row["spell"]), row["name"], row["icon"])
 
-    for item in sorted(toys):
-        it = items.get(item)
-        category = HAND["T"].get(item)
-        if not category:
-            if it and it["name"].startswith("Figurine - "):
-                category = "summon"
-            elif "equip or proc summon" in toys[item]:
-                category = "summon"
-            else:
-                category = "gear" if it and it["class"] in ("2", "4") else "other"
-        entries.append(("T", item, it["name"] if it else "?", category, ""))
-    for item in consumables:
-        it = items.get(item)
-        if it:
-            entries.append(("K", item, it["name"], HAND["K"].get(item) or file_consumable(it, spells), spells.get(int(it["spellid_1"]), {}).get("desc", "")[:110]))
-    for item, it in items.items():
-        if it["InventoryType"] in ("4", "19") and item not in toys and item not in consumables:
-            entries.append(("A", item, it["name"], HAND["A"].get(item) or file_appearance(it, crafted), ""))
+    for row in read_pages():
+        if row["page"] in ("toys", "consumables"):
+            entries.append(("T" if row["page"] == "toys" else "K", row["item"], row["name"], row["category"], ""))
 
     known = {(e[0], e[1]) for e in entries}
     for kind in HAND:
@@ -433,7 +290,7 @@ def main():
         print(kind, category, n)
     if args.report:
         os.makedirs(args.report, exist_ok=True)
-        for kind in "MPTKA":
+        for kind in "MPTK":
             with open(os.path.join(args.report, kind + ".txt"), "w", encoding="utf-8") as f:
                 for category in sorted({e[3] for e in entries if e[0] == kind}):
                     f.write("== %s\n" % category)
@@ -444,10 +301,10 @@ def main():
     filed = sorted({(e[0], e[1], e[3]) for e in entries if e[3] != "other"})
     with open(args.out, "w", encoding="utf-8", newline="\n") as f:
         f.write("-- mod-forever-journal, Tofu Worldview: the category of every entry of the Collections pages (acore_world).\n")
-        f.write("-- Generated by tools/build_collection_categories.py; do not edit by hand, correct its rules or hand lists and rerun it. Names and icons of the categories: addon/Journal/CollectionTree.lua. An entry with no row shows under Miscellaneous.\n")
+        f.write("-- Generated by tools/build_collection_categories.py; do not edit by hand, correct its rules or hand lists and rerun it. Names and icons of the categories: addon/Journal/CollectionTypes.lua. An entry with no row shows under Miscellaneous.\n")
         f.write("-- Check (SQL, acore_world): SELECT COUNT(*) FROM mod_forever_journal_tofu_collections_category;  -- %d\n\n" % len(filed))
         f.write("DROP TABLE IF EXISTS `mod_forever_journal_tofu_collections_category`;\n")
-        f.write("CREATE TABLE `mod_forever_journal_tofu_collections_category` (\n  `Kind` CHAR(1) NOT NULL COMMENT 'M mount, P pet, T toy, K consumable, A tabard or shirt',\n  `ID` INT UNSIGNED NOT NULL COMMENT 'the spell of a mount or pet, else the item',\n  `Category` VARCHAR(20) NOT NULL,\n  PRIMARY KEY (`Kind`, `ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): categories of the Collections pages';\n\n")
+        f.write("CREATE TABLE `mod_forever_journal_tofu_collections_category` (\n  `Kind` CHAR(1) NOT NULL COMMENT 'M mount, P pet, T toy, K consumable',\n  `ID` INT UNSIGNED NOT NULL COMMENT 'the spell of a mount or pet, else the item',\n  `Category` VARCHAR(20) NOT NULL,\n  PRIMARY KEY (`Kind`, `ID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): categories of the Collections pages';\n\n")
         for start in range(0, len(filed), 1000):
             f.write("INSERT INTO `mod_forever_journal_tofu_collections_category` (`Kind`, `ID`, `Category`) VALUES\n")
             f.write(",\n".join("('%s', %d, '%s')" % row for row in filed[start:start + 1000]) + ";\n")
