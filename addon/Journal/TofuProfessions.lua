@@ -2153,7 +2153,13 @@ local function build(panel)
 	end)
 	rail.pick = function (e)
 		page, picked, query = byLevel() and BAND + e.band or e.page, e, ""
-		if JournalCharDB.compendiumClosed then JournalCharDB.compendiumClosed[byLevel() and "page" .. e.page or "expansion" .. e.expansion] = nil end
+		local closed = JournalCharDB.compendiumClosed
+		if closed and byLevel() then
+			closed["page" .. e.page] = nil
+		elseif closed then
+			closed["expansion" .. e.expansion] = nil
+			closed["expansion" .. e.expansion .. "-band" .. e.band] = nil
+		end
 		JournalCharDB.compendiumPage = page
 		search:SetText("")
 		area:ScrollToTop()
@@ -2186,6 +2192,16 @@ local function build(panel)
 		return f
 	end)
 
+	-- What is folded, by key: cards ("expansion1", "page1") and the level bars in them ("expansion1-band2", the same on every page).
+	local function isOpen(key) return not (key and JournalCharDB.compendiumClosed and JournalCharDB.compendiumClosed[key]) end
+	local function fold(key)
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		local closed = JournalCharDB.compendiumClosed or {}
+		JournalCharDB.compendiumClosed = closed
+		closed[key] = not closed[key] or nil
+		draw()
+	end
+
 	-- A card: an expansion, or by level a material, with its count; a click on its head folds it.
 	local boxes = J.CreatePool(function ()
 		local f = CreateFrame("Frame", nil, content)
@@ -2210,16 +2226,12 @@ local function build(panel)
 		head:SetScript("OnReceiveDrag", drop)
 		head:SetScript("OnClick", function (self)
 			if drop() or not self.key then return end
-			PlaySound("igMainMenuOptionCheckBoxOn")
-			local closed = JournalCharDB.compendiumClosed or {}
-			JournalCharDB.compendiumClosed = closed
-			closed[self.key] = not closed[self.key] or nil
-			draw()
+			fold(self.key)
 		end)
 		return f
 	end)
 
-	-- A range of levels in a card: how much of it is in its slots.
+	-- A range of levels in a card: how much of it is in its slots; a click folds it.
 	local bars = J.CreatePool(function ()
 		local f = CreateFrame("StatusBar", nil, content)
 		f:SetHeight(18)
@@ -2228,8 +2240,19 @@ local function build(panel)
 		local track = f:CreateTexture(nil, "BACKGROUND")
 		track:SetAllPoints(f)
 		track:SetTexture(0.2, 0.165, 0.125, 1)
+		f.caret = f:CreateTexture(nil, "OVERLAY")
+		f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		f.caret:SetPoint("LEFT", f, "LEFT", 5, 0)
 		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.text:SetPoint("LEFT", f, "LEFT", 8, 0)
+		f.text:SetPoint("LEFT", f, "LEFT", 9 + J.CARET_SIZE, 0)
+		f.click = CreateFrame("Button", nil, f)
+		f.click:SetAllPoints(f)
+		local light = f.click:CreateTexture(nil, "HIGHLIGHT")
+		light:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+		light:SetBlendMode("ADD")
+		light:SetAllPoints(f.click)
+		f.click:SetScript("OnReceiveDrag", drop)
+		f.click:SetScript("OnClick", function (self) if not drop() then fold(self.bar) end end)
 		f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		f.count:SetPoint("RIGHT", f, "RIGHT", -8, 0)
 		return f
@@ -2249,7 +2272,7 @@ local function build(panel)
 		f:SetPoint("RIGHT", content, "RIGHT", -2, 0)
 		f:SetFrameLevel(content:GetFrameLevel() + 1)
 		f.head:SetFrameLevel(content:GetFrameLevel() + 3)
-		local open = not (key and JournalCharDB.compendiumClosed and JournalCharDB.compendiumClosed[key])
+		local open = isOpen(key)
 		f.head.key = key
 		setShown(f.head.caret, key)
 		J.SetCaret(f.head.caret, open)
@@ -2262,18 +2285,22 @@ local function build(panel)
 		return bottom + 8
 	end
 
-	local function bar(name, list, y)
+	-- Returns the y under the bar, and whether what is under it shows.
+	local function bar(key, name, list, y)
 		local f = bars:Get()
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", content, "TOPLEFT", INSET, -y)
 		f:SetPoint("RIGHT", content, "RIGHT", -INSET, 0)
 		f:SetFrameLevel(content:GetFrameLevel() + 2)
+		f.click:SetFrameLevel(content:GetFrameLevel() + 3)
+		f.click.bar = key
+		J.SetCaret(f.caret, isOpen(key))
 		local done = filledOf(list)
 		f:SetMinMaxValues(0, #list)
 		f:SetValue(done)
 		f.text:SetText(name)
 		f.count:SetText(done .. " / " .. #list)
-		return y + 22
+		return y + 22, isOpen(key)
 	end
 
 	-- leads: the item belongs to another page and only starts a row here.
@@ -2643,7 +2670,10 @@ local function build(panel)
 							for _, b in ipairs(BANDS) do
 								local inBand = {}
 								for _, e in ipairs(list) do if e.band == b.id then table.insert(inBand, e) end end
-								if #inBand > 0 then top = section(inBand, bar(b.name, inBand, top), width) + 6 end
+								if #inBand > 0 then
+									local under, open = bar("expansion" .. expansion .. "-band" .. b.id, b.name, inBand, top)
+									top = open and section(inBand, under, width) + 6 or under + 2
+								end
 							end
 							return top
 						end)

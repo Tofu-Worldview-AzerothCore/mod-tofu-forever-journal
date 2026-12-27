@@ -76,6 +76,17 @@ function CHECK(t)
 		assert(not slot("Copper Ore") and slot("Fel Iron Ore") and JournalCharDB.compendiumClosed.expansion1, "the card didn't fold")
 		head("expansion1").__scripts.OnClick(head("expansion1"))
 		assert(slot("Copper Ore"), "the card didn't open again")
+		-- So does a bar of levels; a link to an item under it opens it.
+		local function levels(key) return find(function (f) return rawget(f, "bar") == key and f:IsVisible() end) end
+		levels("expansion1-band2").__scripts.OnClick(levels("expansion1-band2"))
+		assert(not slot("Tin Bar") and slot("Copper Bar") and slot("Steel Bar") and textShown("^Levels 11 to 20$"), "the bar didn't fold")
+		slot("Copper Bar").__scripts.OnClick(slot("Copper Bar"), "RightButton")
+		tick(1)
+		local link = assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and (f.text.__text or ""):find("= 2 Bronze Bar", 1, true) and f:IsVisible() end), "no link to Bronze Bar")
+		link.__scripts.OnClick(link)
+		tick(1)
+		assert(slot("Tin Bar"), "a link didn't open the folded bar")
+		slot("Bronze Bar").__scripts.OnClick(slot("Bronze Bar"), "RightButton")
 		local arrow = assert(find(function (f) return rawget(f, "parts") and rawget(f, "point") and f:IsVisible() and f.text:find("Bronze Bar", 1, true) end), "no arrow to Bronze Bar")
 		assert(arrow.text == "Mining: 1 Copper Bar + 1 Tin Bar = 2 Bronze Bar", arrow.text)
 		-- A gold slot puts one in at a click; the count follows.
