@@ -7,7 +7,7 @@
  *   pets    spells of the Companion Pets skill line (778), and any other companion an item teaches
  *   toys    the items in mod_forever_journal_toy (retail's toy box, as far as 3.3.5 has them)
  *   consumables (Tofu, letter K) the items in mod_forever_journal_tofu_collections_consumable: food,
- *           drink, potions, elixirs, flasks, scrolls and bandages
+ *           drink, fireworks, and oddities
  *   appearance (Tofu, letter A) every tabard and shirt item_template has that some source gives
  *           (test, deprecated and placeholder items left out), whatever ShowUnobtainable says
  *   Toys and appearance items are collected by putting them in their trophy slot
@@ -27,7 +27,9 @@
  *   S  mod-boss-coins' coin shop in the launcher (mod_boss_coins_shop), price in coins
  *   B  mod-black-market's broker (mod_black_market_template): up for bid some days
  *   U  mod-guild-levels' guild vendors (mod_guild_levels_reward): guild level, guild reputation
- *   N  notes from mod_forever_journal_collection_note, for what the data can't tell
+ *   N  notes from mod_forever_journal_collection_note and SCRIPTED_WAYS below, for what the data can't tell
+ *   H  (Tofu) the auction house: the seller of mod-ah-bot-plus lists the item. Only for the catalogs and their containers.
+ * Tofu: a container, or an item that makes another, of a catalog's thing joins the lookup as an item of its own (sBoxes), so the addon can say where it comes from (W with kind I). Each entry also has one home, the theme it is listed under by source (JournalTofuHomes.h).
  * The S, B and U tables are read when those modules are installed (the journal doesn't need them).
  * Sources nobody can reach are left out: vendors and creatures with no spawn that nothing
  * summons, quests no one hands out or the realm has disabled. Entries with no source at all
@@ -43,14 +45,15 @@
  * server says which ones are in the character's bags or bank.
  *
  * Messages (see Journal.cpp for the wire format):
- *   C:<req>:<M|P|T|K|A|U|F> -> CR:<req>:<kind>:<entries>, CD rows, CE
- *       <id>,<creature>,<item>,<quality>,<flags>,<class mask>,<source bits>,<era state>,<category>
+ *   C:<req>:<M|P|T|K|A|U|F>[:2] -> CR:<req>:<kind>:<entries>, CD rows, CE
+ *       <id>,<creature>,<item>,<quality>,<flags>,<class mask>,<source bits>,<era state>,<category>[,<theme>-<sub>]
+ *       With the last field (Tofu) come the theme the entry is listed under and, before the entries, a row N,<theme>-<sub>,<group>,<name> for each one used, in the order they are listed; group is the expansion's first stage for a reputation, else 0. An addon that doesn't ask for it gets neither, nor the source bits above 0x1000.
  *       id = the spell for mounts and pets, the item for toys; category (Tofu): a key of
  *       addon/Journal/CollectionTree.lua, "-" for none (mod_forever_journal_tofu_collections_category)
  *   W:<req>:<kind>:<id>   -> WR:<req>:<kind>:<id>:<sources>, WD rows (below), WE
  *   O:<req>               -> OR:<req>:<rows>, OD rows, OE              toys the account has, consumables used
  *       <item>,<state>[,<character>]   (states at HandleOwnedToys: 0 bank, 1 bags, 2 another
- *       character's, 3 used before, 4 a consumable this character used, 5 a used-up curiosity)
+ *       character's, 3 used before, 4 a consumable this character used, 5 a key one of the account's characters has had)
  *   M:<req>:S:<kind>:<id>:<source> -> M:<req>:ok:<where>               a map flag on a source
  *   T:<req>:<kind>:<id>   -> T:<req>:<coins>:<coins in bags>:<bid>:<bids>:<seconds left>
  *       coins: the account's coin wallet (-1 without a coin shop); bid: the entry's Black Market
@@ -75,16 +78,26 @@
  *   B,<i>,<template>,<starting bid copper>,<era>,<placed>,<broker>,<where>,<seller>
  *   U,<i>,<guild level>,<guild reputation rank>,<copper>,<faction 0/1/2>,<era>,<placed>,<vendors>,<name>,<where>
  *   N,<i>,<text>
+ *   H,<i>
  *   +,<i>,<row kind>,<more>      more sources of that kind than were sent
+ * Tofu: more fields at the end of these rows (an addon that doesn't know them passes them over). ppm: the chance in millionths; hard: 1 only on the hard version of the fight, 2 only while on its quest, added up; until: closed from this era state on, 0 never; holiday: its name, "-" for none; faction and rank: the standing it asks for:
+ *   V  ,<faction>,<rank>,<PvP rank>,<arena rating>,<until>,<team 0/1 Alliance/2 Horde>
+ *   D  ,<ppm>,<hard>,<until>,<holiday>      G  the same, then ,<1 a school of fish>
+ *   P  ,<ppm>,<until>,<holiday>             F  ,<ppm>,<holiday>
+ *   I  ,<ppm>,<0 opened, 1 made with it, 2 becomes it when its time runs out>,<holiday>
+ *   Q  ,<0 reward, 1 mailed after it, 2 a Dungeon Finder reward, 3 given at its start>,<ppm>,<faction>,<rank>,<until>,<holiday>,<0/1 daily/2 weekly>
  */
 
 #include "Journal.h"
 #include "JournalTofuCounts.h"
 #include "JournalSources.h"
+#include "JournalAccount.h"
 #include "JournalTofuWorld.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
 #include "JournalTofuGoals.h"
+#include "JournalTofuHomes.h"
+#include "JournalTofuSpawnEras.h"
 #include "AchievementMgr.h"
 #include "Config.h"
 #include "CreatureData.h"
@@ -109,6 +122,7 @@
 #include "World.h"
 #include "WorldSession.h"
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <cctype>
 #include <cmath>
@@ -141,15 +155,15 @@ namespace Journal::Collections
             KIND_SPELL = 4,
             // Tofu: the Consumables tab (mod_forever_journal_tofu_collections_consumable).
             KIND_CONSUMABLE = 5,
-            // Tofu: the Tabards and Shirts tab (C8), built from item_template at startup.
+            // Tofu: the Wardrobe page (C8), built from item_template at startup.
             KIND_APPEARANCE = 6,
-            // Tofu (C15): the Curiosities and Trophy Fish tabs (mod_forever_journal_tofu_collections_curiosity).
+            // Tofu (C15): the Curiosities and Treasures pages (mod_forever_journal_tofu_collections_curiosity).
             KIND_CURIOSITY = 7,
             KIND_FISH = 8,
             KIND_COUNT = 9,
         };
 
-        // The kinds the C command sends (mounts, pets and toys, and Tofu's consumables, tabards and shirts, curiosities, and trophy fish).
+        // The kinds the C command sends (mounts, pets and toys, and Tofu's consumables, wardrobe, curiosities, and treasures).
         constexpr uint8 CATALOG_KINDS = 3;
         bool IsCatalogKind(uint8 kind)
         {
@@ -159,8 +173,8 @@ namespace Journal::Collections
         // Tofu (C8, C15): the kinds collected in trophy slots. An item is of one catalog kind at most.
         constexpr std::array<uint8, 4> TROPHY_KINDS = { KIND_TOY, KIND_APPEARANCE, KIND_CURIOSITY, KIND_FISH };
 
-        // Tofu (C15): the category of the curiosities that are used up (tools/build_curiosities.py, addon/Journal/CollectionTree.lua).
-        constexpr char const* CATEGORY_USED = "cosmetic";
+        // Tofu: the category of the keys, collected once a character of the account has had one; a key keeps out of trophy slots, so that it still opens its door.
+        constexpr char const* CATEGORY_HAD = "key";
 
         constexpr char KIND_LETTERS[KIND_COUNT] = { 'M', 'P', 'T', 'I', 'S', 'K', 'A', 'U', 'F' };
 
@@ -185,7 +199,7 @@ namespace Journal::Collections
             ENTRY_CLASS        = 0x08, // a class's own (the class mask says which)
             ENTRY_UNOBTAINABLE = 0x10, // no source found (only with ShowUnobtainable)
             ENTRY_SCALING      = 0x20, // a ground mount that flies where you can fly (with ENTRY_FLYING)
-            ENTRY_USED         = 0x40, // Tofu (C15): a curiosity that is used up, collected once an account's character has used it; it has no trophy slot
+            ENTRY_HAD          = 0x80, // Tofu: collected once a character of the account has had it (CATEGORY_HAD); no trophy slot (0x40 was a used-up curiosity's until 2026-12-26)
         };
 
         // The <source bits> field: which kinds of source an entry has, for the addon's filters.
@@ -204,6 +218,11 @@ namespace Journal::Collections
             SRC_SHOP        = 0x400, // the coin shop
             SRC_BLACK_MARKET = 0x800,
             SRC_GUILD       = 0x1000, // guild vendors
+            // Tofu: never in Sources::SourceBits, whose readers know the ones above.
+            SRC_REPUTATION  = 0x2000, // a vendor or quest that asks for a standing
+            SRC_PVP         = 0x4000, // paid in honor, arena points, or what PvP gives, or asks for a battleground faction's standing
+            SRC_AUCTION     = 0x8000, // the auction house
+            SRC_SHARED      = 0x1FFF,
         };
 
         // mod-individual-progression states (IndividualProgression.h)
@@ -227,6 +246,55 @@ namespace Journal::Collections
 
         // Sources of one kind sent per entry; the rest are counted in a '+' row.
         constexpr std::size_t MAX_PER_KIND = 8;
+
+        // Tofu: part of the hash, so that clients drop the catalogs they keep when the rows change shape.
+        constexpr uint32 CATALOG_FORMAT = 2;
+
+        // Tofu: vendor lists a script opens, and who opens them: Kreemo's ammunition, Gizzlo's doubloons, and Asmongold's licenses.
+        constexpr std::array<std::pair<uint32, uint32>, 3> SCRIPTED_LISTS = { { { 900043, 900003 }, { 900087, 900080 }, { 900105, 601020 } } };
+
+        // Tofu: creatures only a C++ script brings, and the map: Knight Dameron and Stone Guard Mukar (Wintergrasp), the Infinite Corruptor, The Crone, and Zul'Aman's Gunter and Kyren.
+        constexpr std::array<std::pair<uint32, uint32>, 6> SCRIPTED_CREATURES = { { { 32294, 571 }, { 32296, 571 }, { 32273, 595 }, { 18168, 532 }, { 24408, 568 }, { 24409, 568 } } };
+
+        // Tofu: what an item turns into when its time runs out (the core's item_scripts.cpp, and the Unhatched Jubling Egg): the new item, the old one.
+        constexpr std::array<std::pair<uint32, uint32>, 3> BECOMES = { { { 39883, 39878 }, { 44718, 44717 }, { 19450, 19462 } } };
+
+        // Tofu: copies of retail mounts nobody can get any more; on no page.
+        constexpr uint32 RETIRED_FIRST = 90600;
+        constexpr uint32 RETIRED_LAST = 90678;
+
+        // Tofu: the Dungeon Finder's holiday quests and their holiday. LFGMgr pays them out whatever `disables` says.
+        constexpr std::array<std::pair<uint32, std::string_view>, 4> FINDER_HOLIDAYS = { { { 25482, "Hallow's End" }, { 25483, "Brewfest" }, { 25484, "Midsummer Fire Festival" }, { 25485, "Love is in the Air" } } };
+
+        // Tofu: what only a script does, by item, with where it belongs. The proof of each is in the internal repo's tools/mount-origins/here_notes.tsv.
+        struct ScriptedWay { uint32 item; uint32 theme; uint32 sub; char const* holiday; char const* text; };
+        constexpr std::array<ScriptedWay, 16> SCRIPTED_WAYS =
+        { {
+            { 6948, Homes::NOTE, Homes::OTHER_WAYS, "", "Any innkeeper gives you one when you make the inn your home" },
+            { 20393, Homes::EVENT, 0, "Hallow's End", "Trick or treat with an innkeeper (50%), during Hallow's End" },
+            { 21746, Homes::EVENT, 0, "Lunar Festival", "Mailed after honoring an elder, during the Lunar Festival" },
+            { 27445, Homes::FISHING, 0, "", "One of Mr. Pinchy's wishes (20% each); he is in a Highland Mixed School (0.5%)" },
+            { 33096, Homes::EVENT, 0, "Brewfest", "Wave at a Brewfest Reveler, during Brewfest" },
+            { 33993, Homes::DROP, Homes::DUNGEONS, "", "Free a Forest Frog in Zul'Aman with an Amani Hex Stick (2%)" },
+            { 37925, Homes::NOTE, Homes::OTHER_WAYS, "", "Junior Apothecary Lawrence in Dragonblight gives it" },
+            { 44738, Homes::NOTE, Homes::OTHER_WAYS, "", "Archmage Vargoth in Dalaran gives it, after the achievement Higher Learning" },
+            { 45176, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Gift Box" },
+            { 46735, Homes::EVENT, 0, "Brewfest", "Goldark Snipehunter in Dun Morogh and Glodrak Huntsniper in Durotar give it, during Brewfest" },
+            { 46767, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Threadbare challenge at level 80" },
+            { 49343, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Long Road challenge at level 80" },
+            { 49662, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Wayfarer challenge at level 80" },
+            { 49663, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Exiled challenge at level 80" },
+            { 49693, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Hardcore challenge at level 80" },
+            { 54847, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Self-Made challenge at level 80" },
+        } };
+
+        // Tofu: the containers with a heading of their own: Landro's two boxes, then Meezlo Coinwhistle's.
+        constexpr uint32 LANDRO_GIFT_BOX = 54218;
+        constexpr uint32 LANDRO_PET_BOX = 50301;
+        bool IsSoldBox(uint32 item)
+        {
+            return item == LANDRO_GIFT_BOX || item == LANDRO_PET_BOX || (item >= 900082 && item <= 900091) || item == 900297;
+        }
 
         // Spawns looked at per creature on Outland's map, where the zone decides the era.
         constexpr std::size_t MAX_ZONE_LOOKUPS = 4;
@@ -303,6 +371,22 @@ namespace Journal::Collections
             std::vector<uint32> trainers; // T/U: every trainer or vendor creature, for the nearest map flag
             Spot spot;
             float sort = 0.0f;     // higher first within a kind
+
+            // Tofu: what else the row says and what its theme is read from.
+            float chance = 100.0f; // the exact chance, 0 to 100
+            uint8 only = 0;        // D/G/P: 1 the hard version of the fight, 2 on its quest
+            uint8 until = 0;       // closed from this era state on; 0 never
+            uint32 holiday = 0;    // Homes::HOLIDAYS
+            uint32 faction = 0;    // V/Q: the standing it asks for
+            uint8 rank = 0;
+            uint8 honorRank = 0;   // V
+            uint32 rating = 0;     // V
+            uint8 how = 0;         // I/Q
+            uint8 repeats = 0;     // Q: 1 daily, 2 weekly
+            bool school = false;   // G: a school of fish
+            uint32 map = 0;        // D/G: the instance's, when the spot can't tell
+            uint32 theme = 0;      // V: set while its price is known. N: where it belongs
+            uint32 sub = 0;
         };
 
         struct Entry
@@ -317,7 +401,9 @@ namespace Journal::Collections
             uint32 classMask = 0;
             uint32 sources = 0;
             uint8 reqState = 0;
-            std::string category;  // Tofu: its type in the page's sidebar, empty for Miscellaneous
+            std::string category;  // Tofu: its type, for the page's Filter; empty for Miscellaneous
+            uint32 theme = 0;      // Tofu: where it is listed by source (JournalTofuHomes.h)
+            uint32 sub = 0;
             std::vector<Source> list;
             std::map<char, uint32> more; // kind -> sources left out
         };
@@ -362,6 +448,16 @@ namespace Journal::Collections
         std::unordered_set<uint32> sQuestTaught;                          // spells a quest teaches (not just casts)
         std::unordered_map<uint32, uint32> sBaseOf;                       // difficulty entry -> base creature
 
+        // Tofu: read in Prepare and Build, empty after.
+        struct Mailed { uint32 id = 0; float chance = 0.0f; };            // a quest or an achievement, and the chance of the item in its letter
+        std::unordered_map<uint32, std::vector<Mailed>> sQuestMail, sAchievementMail; // by item
+        std::unordered_map<uint32, std::vector<uint32>> sGivenWith;       // item -> quests that hand it out at their start
+        struct Maker { uint32 item = 0; float chance = 100.0f; };             // an item whose use makes another
+        std::unordered_map<uint32, std::vector<Maker>> sMadeBy;           // by the item made
+        std::unordered_map<uint32, std::unordered_map<uint32, float>> sSpellLoot; // spell -> the items it makes one of, such as a random Darkmoon card, and their chances
+        std::unordered_set<uint32> sBoxes;                                // containers and makers of what the catalogs list, themselves in the lookup
+        std::unordered_map<uint32, std::unordered_set<uint32>> sRefsOf;   // item -> the reference loot tables it stands in
+
         // The creature a difficulty entry (a heroic or 25 player boss) is a version of; only the
         // base creature has spawns.
         uint32 BaseOf(uint32 entry)
@@ -381,6 +477,16 @@ namespace Journal::Collections
             }
             return h;
         }
+
+        // Tofu: whether another module's table is there: the journal runs without those modules.
+        template <class Database>
+        bool HasTable(Database& db, std::string_view table)
+        {
+            return bool(db.Query(Acore::StringFormat("SELECT 1 FROM information_schema.tables "
+                "WHERE table_schema = DATABASE() AND table_name = '{}'", table)));
+        }
+
+        bool IsCatalogItem(uint32 item);
 
         std::string IdList(std::vector<uint32> const& ids, std::size_t from, std::size_t count)
         {
@@ -520,6 +626,15 @@ namespace Journal::Collections
             sData.byItem[item].push_back({ kind, index });
         }
 
+        // Tofu: an item of a catalog, or one that teaches a mount or pet, or a container or maker of one: what gets the sources only the Collections pages show.
+        bool IsCatalogItem(uint32 item)
+        {
+            if (sBoxes.count(item))
+                return true;
+            auto itr = sData.byItem.find(item);
+            return itr != sData.byItem.end() && std::any_of(itr->second.begin(), itr->second.end(), [](Ref const& ref) { return IsCatalogKind(ref.kind); });
+        }
+
         // ---- the catalog ------------------------------------------------------------------------
 
         void ReadTrainers()
@@ -572,7 +687,102 @@ namespace Journal::Collections
                 for (uint32 item : quest->RewardChoiceItemId)
                     if (item)
                         sQuestsByItem[item].push_back(id);
+                if (quest->GetSrcItemId())
+                    sGivenWith[quest->GetSrcItemId()].push_back(id);
             }
+        }
+
+        // Tofu: the chance of one row (item, chance, group) of a small loot table without references. In a group, the rows without a chance share what the others leave.
+        template <class Row>
+        float ShareOf(std::vector<Row> const& rows, Row const& row)
+        {
+            float chance = row.chance;
+            if (row.group && chance <= 0.0f)
+            {
+                float left = 100.0f;
+                uint32 equal = 0;
+                for (Row const& other : rows)
+                    if (other.group == row.group)
+                    {
+                        left -= other.chance;
+                        equal += other.chance <= 0.0f;
+                    }
+                chance = std::max(0.0f, left) / float(equal);
+            }
+            return std::min(100.0f, chance);
+        }
+
+        // Tofu: what comes by mail after a quest or an achievement, and what the letters of the server's own achievements carry besides.
+        void ReadMail()
+        {
+            struct Row { uint32 item; float chance; uint32 group; };
+            std::unordered_map<uint32, std::vector<Row>> letters;
+            if (QueryResult result = WorldDatabase.Query("SELECT CAST(Entry AS UNSIGNED), CAST(Item AS UNSIGNED), ABS(Chance), CAST(GroupId AS UNSIGNED) FROM mail_loot_template WHERE Reference = 0"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    letters[uint32(f[0].Get<uint64>())].push_back({ uint32(f[1].Get<uint64>()), float(f[2].Get<double>()), uint32(f[3].Get<uint64>()) });
+                } while (result->NextRow());
+            auto add = [&](std::unordered_map<uint32, std::vector<Mailed>>& into, uint32 letter, uint32 id)
+            {
+                auto itr = letters.find(letter);
+                if (!letter || itr == letters.end())
+                    return;
+                for (Row const& row : itr->second)
+                    if (float const chance = ShareOf(itr->second, row); chance > 0.0f)
+                        into[row.item].push_back({ id, chance });
+            };
+            for (auto const& [id, quest] : sObjectMgr->GetQuestTemplates())
+                add(sQuestMail, quest->GetRewMailTemplateId(), id);
+            if (QueryResult result = WorldDatabase.Query("SELECT CAST(ID AS UNSIGNED), CAST(MailTemplateID AS UNSIGNED) FROM achievement_reward WHERE MailTemplateID > 0"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    add(sAchievementMail, uint32(f[1].Get<uint64>()), uint32(f[0].Get<uint64>()));
+                } while (result->NextRow());
+            if (HasTable(WorldDatabase, "tofu_achievement_letter_items"))
+                if (QueryResult result = WorldDatabase.Query("SELECT CAST(achievement AS UNSIGNED), CAST(item AS UNSIGNED) FROM tofu_achievement_letter_items"))
+                    do
+                    {
+                        Field* f = result->Fetch();
+                        sAchievementMail[uint32(f[1].Get<uint64>())].push_back({ uint32(f[0].Get<uint64>()), 100.0f });
+                    } while (result->NextRow());
+        }
+
+        // Tofu: the items whose use makes another item.
+        void ReadMakers()
+        {
+            struct Row { uint32 item; float chance; uint32 group; };
+            std::unordered_map<uint32, std::vector<Row>> rows;
+            if (QueryResult result = WorldDatabase.Query("SELECT CAST(Entry AS UNSIGNED), CAST(Item AS UNSIGNED), ABS(Chance), CAST(GroupId AS UNSIGNED) FROM spell_loot_template WHERE Reference = 0"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    rows[uint32(f[0].Get<uint64>())].push_back({ uint32(f[1].Get<uint64>()), float(f[2].Get<double>()), uint32(f[3].Get<uint64>()) });
+                } while (result->NextRow());
+            for (auto const& [spell, list] : rows)
+                for (Row const& row : list)
+                    if (float const chance = ShareOf(list, row); chance > 0.0f)
+                        sSpellLoot[spell][row.item] = chance;
+            auto add = [](uint32 made, uint32 maker, float chance)
+            {
+                std::vector<Maker>& makers = sMadeBy[made];
+                if (made != maker && std::none_of(makers.begin(), makers.end(), [maker](Maker const& m) { return m.item == maker; }))
+                    makers.push_back({ maker, chance });
+            };
+            for (auto const& [itemId, proto] : *sObjectMgr->GetItemTemplateStore())
+                for (auto const& s : proto.Spells)
+                {
+                    SpellInfo const* spell = s.SpellId > 0 && s.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE ? sSpellMgr->GetSpellInfo(uint32(s.SpellId)) : nullptr;
+                    if (!spell)
+                        continue;
+                    for (SpellEffectInfo const& eff : spell->Effects)
+                        if (eff.Effect == SPELL_EFFECT_CREATE_ITEM && eff.ItemType)
+                            add(eff.ItemType, itemId, 100.0f);
+                    if (auto loot = sSpellLoot.find(spell->Id); loot != sSpellLoot.end() && spell->IsLootCrafting())
+                        for (auto const& [made, chance] : loot->second)
+                            add(made, itemId, chance);
+                }
         }
 
         // Tofu: the items and spells the providers add (JournalSources.h). A spell that is a mount
@@ -698,7 +908,7 @@ namespace Journal::Collections
                     classes = (classes && sla->ClassMask) ? (classes | sla->ClassMask) : 0;
                 }
 
-            // Tofu (C15): what is on the Curiosities and Trophy Fish pages (and the few toys that belong with the tabards and shirts), read first: the other lists leave these items out.
+            // Tofu (C15): what is on the Curiosities, Treasures, and Wardrobe pages, read first: the other lists leave these items out.
             if (QueryResult result = WorldDatabase.Query("SELECT ItemID, Page, Category FROM mod_forever_journal_tofu_collections_curiosity ORDER BY ItemID"))
                 do
                 {
@@ -713,8 +923,8 @@ namespace Journal::Collections
                     e.kind = kind;
                     e.id = itemId;
                     e.category = f[2].Get<std::string>();
-                    if (kind == KIND_CURIOSITY && e.category == CATEGORY_USED)
-                        e.flags |= ENTRY_USED;
+                    if (e.category == CATEGORY_HAD)
+                        e.flags |= ENTRY_HAD;
                     for (auto const& s : proto->Spells)
                         if (s.SpellId > 0 && s.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE)
                         {
@@ -727,7 +937,7 @@ namespace Journal::Collections
                     LinkItem(sData.entries[kind][index], kind, index, itemId);
                 } while (result->NextRow());
             else
-                LOG_ERROR("server.loading", "mod-forever-journal: mod_forever_journal_tofu_collections_curiosity is empty or missing; the Curiosities and Trophy Fish pages are empty");
+                LOG_ERROR("server.loading", "mod-forever-journal: mod_forever_journal_tofu_collections_curiosity is empty or missing; the Curiosities and Treasures pages are empty");
             auto listed = [](uint32 itemId) { return Find(KIND_CURIOSITY, itemId) || Find(KIND_FISH, itemId) || Find(KIND_APPEARANCE, itemId); };
 
             // Toys, and (Tofu) the consumables: one item each, read from their table.
@@ -867,7 +1077,10 @@ namespace Journal::Collections
 
         // ---- loot ids that can give catalog items -----------------------------------------------
 
-        void FindLoot(Loot::LootIds& lootIds)
+        using Links = std::unordered_map<uint32, std::vector<uint32>>; // referenced table -> tables using it
+
+        // Tofu: links keeps each table's reference links between calls; with containersOnly nothing but the containers is looked through.
+        void FindLoot(Loot::LootIds& lootIds, std::map<std::string, Links>& linksOf, bool containersOnly)
         {
             std::vector<uint32> items;
             for (auto const& [item, refs] : sData.byItem)
@@ -882,6 +1095,7 @@ namespace Journal::Collections
                 "WHERE Reference = 0 AND Item IN ({})", items, [&](Field* f)
             {
                 refItems[uint32(f[0].Get<uint64>())].insert(uint32(f[1].Get<uint64>()));
+                sRefsOf[uint32(f[1].Get<uint64>())].insert(uint32(f[0].Get<uint64>()));
             });
             std::vector<uint32> frontier = Sorted(std::unordered_set<uint32>([&]
             {
@@ -892,9 +1106,12 @@ namespace Journal::Collections
             }()));
             // The reference links of every table, read once each: an IN list on Reference can't
             // use an index, so asking per chunk of ids would scan the table again every time.
-            auto readLinks = [](char const* table)
+            auto readLinks = [&linksOf](char const* table) -> Links const&
             {
-                std::unordered_map<uint32, std::vector<uint32>> parents; // referenced table -> tables using it
+                auto [itr, fresh] = linksOf.try_emplace(table);
+                Links& parents = itr->second;
+                if (!fresh)
+                    return parents;
                 if (QueryResult result = WorldDatabase.Query("SELECT CAST(Entry AS UNSIGNED), CAST(ABS(Reference) AS UNSIGNED) "
                     "FROM {} WHERE Reference <> 0", table))
                     do
@@ -904,7 +1121,7 @@ namespace Journal::Collections
                     } while (result->NextRow());
                 return parents;
             };
-            std::unordered_map<uint32, std::vector<uint32>> refParents = readLinks("reference_loot_template");
+            Links const& refParents = readLinks("reference_loot_template");
             for (uint32 depth = 0; depth < 6 && !frontier.empty(); ++depth)
             {
                 std::unordered_set<uint32> next;
@@ -930,6 +1147,8 @@ namespace Journal::Collections
                 "item_loot_template", "fishing_loot_template", "pickpocketing_loot_template" };
             for (std::size_t store = 0; store < Loot::STORE_COUNT; ++store)
             {
+                if (containersOnly && store != std::size_t(Loot::Store::Item))
+                    continue;
                 auto& found = sData.lootItems[store];
                 QueryIn(Acore::StringFormat("SELECT CAST(Entry AS UNSIGNED), CAST(Item AS UNSIGNED) FROM {} "
                     "WHERE Reference = 0 AND Item IN ({{}})", TABLES[store]), items, [&](Field* f)
@@ -948,6 +1167,36 @@ namespace Journal::Collections
                 for (auto const& [loot, set] : found)
                     if (have.insert(loot).second)
                         lootIds[store].push_back(loot);
+            }
+        }
+
+        // Tofu: the containers and makers of what the catalogs list, and theirs in turn, join the lookup as items (kind I).
+        void AddBoxes(Loot::LootIds& lootIds, std::map<std::string, Links>& linksOf)
+        {
+            for (int depth = 0; depth < 4; ++depth)
+            {
+                FindLoot(lootIds, linksOf, true);
+                std::unordered_set<uint32> more;
+                auto want = [&more](uint32 item)
+                {
+                    if (!sBoxes.count(item) && sObjectMgr->GetItemTemplate(item))
+                        more.insert(item);
+                };
+                for (auto const& [box, items] : sData.lootItems[std::size_t(Loot::Store::Item)])
+                    if (std::any_of(items.begin(), items.end(), IsCatalogItem))
+                        want(box);
+                for (auto const& [made, makers] : sMadeBy)
+                    if (IsCatalogItem(made))
+                        for (Maker const& maker : makers)
+                            want(maker.item);
+                for (auto const& [now, before] : BECOMES)
+                    if (IsCatalogItem(now))
+                        want(before);
+                if (more.empty())
+                    return;
+                std::vector<uint32> const items = Sorted(more);
+                AddProvided(items, {});
+                sBoxes.insert(items.begin(), items.end());
             }
         }
 
@@ -1009,6 +1258,16 @@ namespace Journal::Collections
                 for (auto const& [spawnId, data] : sObjectMgr->GetAllCreatureData())
                     if (_creatures.count(data.id))
                         sData.creatureSpawns[data.id].push_back({ data.mapid, data.posX, data.posY, data.posZ });
+                // Tofu: a spawn that is one of several creatures.
+                if (QueryResult result = WorldDatabase.Query("SELECT CAST(spawnId AS UNSIGNED), CAST(entry AS UNSIGNED) FROM creature_multispawn"))
+                    do
+                    {
+                        Field* f = result->Fetch();
+                        uint32 const entry = uint32(f[1].Get<uint64>());
+                        if (_creatures.count(entry))
+                            if (CreatureData const* data = sObjectMgr->GetCreatureData(uint32(f[0].Get<uint64>())); data && data->id != entry)
+                                sData.creatureSpawns[entry].push_back({ data->mapid, data->posX, data->posY, data->posZ });
+                    } while (result->NextRow());
                 for (auto const& [spawnId, data] : sObjectMgr->GetAllGOData())
                     if (_objects.count(data.id))
                         sData.objectSpawns[data.id].push_back({ data.mapid, data.posX, data.posY, data.posZ });
@@ -1104,6 +1363,279 @@ namespace Journal::Collections
             return out;
         }
 
+        // Tofu: what the conditions of a vendor row or a drop ask for beyond an era. Rows of several alternatives count only where they all say so.
+        struct Needs
+        {
+            uint8 until = 0;
+            uint32 event = 0;
+            uint32 faction = 0;
+            uint8 rank = 0;
+            uint8 team = 0; // 1 Alliance, 2 Horde
+        };
+        using NeedsMap = std::map<std::tuple<uint32, uint32, uint32>, Needs>; // source type, group, entry
+
+        // conditions.SourceTypeOrReferenceId of the loot stores, in the order of Loot::Store, then of the references.
+        constexpr std::array<uint32, Loot::STORE_COUNT> COND_LOOT = { 1, 4, 5, 3, 8 };
+        constexpr uint32 COND_REFERENCE = 10;
+
+        NeedsMap ReadNeeds()
+        {
+            constexpr uint32 COND_REPUTATION = 5, COND_TEAM = 6, COND_EVENT = 12, TEAM_ID_ALLIANCE = 469;
+            std::map<std::tuple<uint32, uint32, uint32>, std::map<uint32, Needs>> all;
+            if (QueryResult result = WorldDatabase.Query("SELECT CAST(SourceTypeOrReferenceId AS SIGNED), CAST(SourceGroup AS UNSIGNED), CAST(SourceEntry AS SIGNED), CAST(ElseGroup AS UNSIGNED), "
+                "CAST(ConditionTypeOrReference AS SIGNED), CAST(ConditionValue1 AS UNSIGNED), CAST(ConditionValue2 AS UNSIGNED), CAST(NegativeCondition AS UNSIGNED) FROM conditions "
+                "WHERE SourceTypeOrReferenceId IN (1, 3, 4, 5, 8, 10, 23)"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    Needs& n = all[{ uint32(f[0].Get<int64>()), uint32(f[1].Get<uint64>()), uint32(f[2].Get<int64>()) }][uint32(f[3].Get<uint64>())];
+                    int64 const type = f[4].Get<int64>();
+                    uint32 const value = uint32(f[5].Get<uint64>());
+                    uint32 const mask = uint32(f[6].Get<uint64>());
+                    bool const negative = f[7].Get<uint64>() != 0;
+                    if (type == COND_QUESTREWARDED && negative && value > IP_QUEST_BASE && value <= IP_QUEST_BASE + IP_STATE_MAX)
+                    {
+                        if (GetConfig().progressionEnabled && GetConfig().eraLocks)
+                            n.until = uint8(value - IP_QUEST_BASE);
+                    }
+                    else if (negative)
+                        continue;
+                    else if (type == COND_EVENT)
+                        n.event = value;
+                    else if (type == COND_TEAM)
+                        n.team = value == TEAM_ID_ALLIANCE ? 1 : 2;
+                    else if (type == COND_REPUTATION && mask)
+                    {
+                        n.faction = value;
+                        n.rank = decltype(n.rank)(std::countr_zero(mask));
+                    }
+                } while (result->NextRow());
+            NeedsMap out;
+            for (auto const& [key, groups] : all)
+            {
+                Needs n = groups.begin()->second;
+                for (auto const& [group, other] : groups)
+                {
+                    n.until = n.until && other.until ? std::max(n.until, other.until) : uint8(0);
+                    if (n.event != other.event)
+                        n.event = 0;
+                    if (n.team != other.team)
+                        n.team = 0;
+                    if (n.faction != other.faction)
+                        n.faction = 0;
+                }
+                out.emplace(key, n);
+            }
+            return out;
+        }
+
+        // Tofu: the world events things are bound to.
+        class Events
+        {
+        public:
+            // What a creature or object needs to be there: a holiday, or nothing; dead when it only comes with events that never run.
+            struct Bound { uint32 holiday = 0; bool dead = false; };
+
+            void Read()
+            {
+                if (QueryResult result = WorldDatabase.Query("SELECT CAST(eventEntry AS UNSIGNED), description, CAST(world_event = 0 AND (start_time = end_time OR end_time < NOW()) AS UNSIGNED) FROM game_event"))
+                    do
+                    {
+                        Field* f = result->Fetch();
+                        std::string const name = f[1].Get<std::string>();
+                        // The Scourge Invasion is a world state of the core that nothing on this server starts.
+                        _events[uint32(f[0].Get<uint64>())] = { Homes::HolidayOf(name), f[2].Get<uint64>() != 0 || name.rfind("Scourge Invasion", 0) == 0 };
+                    } while (result->NextRow());
+                Bind("SELECT CAST(c.id AS UNSIGNED), CAST(e.eventEntry AS SIGNED) FROM game_event_creature e JOIN creature c ON c.guid = e.guid WHERE e.eventEntry > 0 GROUP BY c.id, e.eventEntry",
+                    "SELECT DISTINCT CAST(c.id AS UNSIGNED) FROM creature c LEFT JOIN game_event_creature e ON e.guid = c.guid AND e.eventEntry > 0 WHERE e.guid IS NULL", _creatures);
+                Bind("SELECT CAST(c.id AS UNSIGNED), CAST(e.eventEntry AS SIGNED) FROM game_event_gameobject e JOIN gameobject c ON c.guid = e.guid WHERE e.eventEntry > 0 GROUP BY c.id, e.eventEntry",
+                    "SELECT DISTINCT CAST(c.id AS UNSIGNED) FROM gameobject c LEFT JOIN game_event_gameobject e ON e.guid = c.guid AND e.eventEntry > 0 WHERE e.guid IS NULL", _objects);
+                // A quest is a holiday's when only its event has someone to give it, or the core counts it as seasonal.
+                std::unordered_set<uint32> always;
+                for (char const* table : { "creature_queststarter", "gameobject_queststarter" })
+                    if (QueryResult result = WorldDatabase.Query("SELECT DISTINCT CAST(quest AS UNSIGNED) FROM {}", table))
+                        do
+                        {
+                            always.insert(uint32(result->Fetch()[0].Get<uint64>()));
+                        } while (result->NextRow());
+                std::unordered_map<uint32, std::vector<uint32>> of;
+                for (char const* query : { "SELECT CAST(quest AS UNSIGNED), CAST(eventEntry AS UNSIGNED) FROM game_event_creature_quest", "SELECT CAST(quest AS UNSIGNED), CAST(eventEntry AS UNSIGNED) FROM game_event_gameobject_quest",
+                    "SELECT CAST(questId AS UNSIGNED), CAST(eventEntry AS UNSIGNED) FROM game_event_seasonal_questrelation" })
+                {
+                    bool const seasonal = std::string_view(query).find("seasonal") != std::string_view::npos;
+                    if (QueryResult result = WorldDatabase.Query(query))
+                        do
+                        {
+                            Field* f = result->Fetch();
+                            uint32 const quest = uint32(f[0].Get<uint64>());
+                            if (seasonal || !always.count(quest))
+                                of[quest].push_back(uint32(f[1].Get<uint64>()));
+                        } while (result->NextRow());
+                }
+                for (auto const& [quest, events] : of)
+                    _quests[quest] = Together(events);
+            }
+
+            Bound Creature(uint32 entry) const { return Lookup(_creatures, entry); }
+            Bound Object(uint32 entry) const { return Lookup(_objects, entry); }
+            Bound Quest(uint32 quest) const { return Lookup(_quests, quest); }
+            Bound Event(uint32 event) const { return event ? Lookup(_events, event) : Bound(); }
+
+        private:
+            using Map = std::unordered_map<uint32, Bound>;
+
+            static Bound Lookup(Map const& map, uint32 id)
+            {
+                auto itr = map.find(id);
+                return itr != map.end() ? itr->second : Bound();
+            }
+
+            Bound Together(std::vector<uint32> const& events) const
+            {
+                Bound out{ 0, true };
+                bool always = false;
+                for (uint32 event : events)
+                    if (Bound const b = Event(event); !b.dead)
+                    {
+                        out.dead = false;
+                        always |= !b.holiday;
+                        if (!out.holiday)
+                            out.holiday = b.holiday;
+                    }
+                if (always)
+                    out.holiday = 0;
+                return out;
+            }
+
+            void Bind(char const* onEvents, char const* alwaysThere, Map& into) const
+            {
+                std::unordered_map<uint32, std::vector<uint32>> bound;
+                if (QueryResult result = WorldDatabase.Query(onEvents))
+                    do
+                    {
+                        Field* f = result->Fetch();
+                        bound[uint32(f[0].Get<uint64>())].push_back(uint32(f[1].Get<int64>()));
+                    } while (result->NextRow());
+                if (QueryResult result = WorldDatabase.Query(alwaysThere))
+                    do
+                    {
+                        bound.erase(uint32(result->Fetch()[0].Get<uint64>()));
+                    } while (result->NextRow());
+                for (auto const& [id, events] : bound)
+                    into[id] = Together(events);
+            }
+
+            Map _events, _creatures, _objects, _quests;
+        };
+
+        // Tofu: the stage a creature is gone from again (mod-individual-progression's npc_ipp_* scripts), 0 for one that stays; and the one it comes with.
+        std::unordered_map<uint32, std::pair<uint8, uint8>> ReadSpawnEras()
+        {
+            std::unordered_map<uint32, std::pair<uint8, uint8>> out;
+            for (auto const& [spawnId, data] : sObjectMgr->GetAllCreatureData())
+            {
+                CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(data.id);
+                auto const [from, end] = Journal::Quests::SpawnEras(data.ScriptId ? data.ScriptId : t ? t->ScriptID : 0);
+                auto [itr, fresh] = out.try_emplace(data.id, from, end);
+                if (fresh)
+                    continue;
+                itr->second.first = std::min(itr->second.first, from);
+                itr->second.second = std::max(itr->second.second, end);
+            }
+            for (auto itr = out.begin(); itr != out.end();)
+                if (itr->second.first == 0 && itr->second.second == 255)
+                    itr = out.erase(itr);
+                else
+                {
+                    if (itr->second.second == 255)
+                        itr->second.second = 0;
+                    ++itr;
+                }
+            return out;
+        }
+
+        // Tofu: what Build reads once for every kind of source.
+        struct Context
+        {
+            NeedsMap needs;
+            Events events;
+            std::unordered_map<uint32, std::pair<uint8, uint8>> spawnEras; // creature -> from, until
+            std::unordered_map<uint32, uint32> instanceMap;                // the dungeon journal's instance -> map
+
+            void Read()
+            {
+                needs = ReadNeeds();
+                events.Read();
+                spawnEras = ReadSpawnEras();
+                for (Index::BossRef const& boss : Index::Bosses())
+                    instanceMap[boss.instance] = boss.map;
+            }
+
+            Needs const* Find(uint32 type, uint32 group, uint32 entry) const
+            {
+                auto itr = needs.find({ type, group, entry });
+                return itr != needs.end() ? &itr->second : nullptr;
+            }
+
+            // The conditions of an item in a loot table; of its references when they all ask for the same.
+            Needs Drop(Loot::Store store, uint32 loot, uint32 item) const
+            {
+                if (Needs const* n = Find(COND_LOOT[std::size_t(store)], loot, item))
+                    return *n;
+                Needs out;
+                auto refs = sRefsOf.find(item);
+                if (refs == sRefsOf.end())
+                    return out;
+                bool first = true;
+                for (uint32 ref : refs->second)
+                {
+                    Needs const* n = Find(COND_REFERENCE, ref, item);
+                    if (!n || (!first && (n->event != out.event || n->until != out.until)))
+                        return Needs();
+                    out = *n;
+                    first = false;
+                }
+                return out;
+            }
+
+            // Applies a creature's own limits; false when it never appears.
+            bool Creature(uint32 entry, Source& src) const
+            {
+                uint32 const base = BaseOf(entry);
+                Events::Bound const bound = events.Creature(base);
+                if (bound.dead)
+                    return false;
+                if (bound.holiday)
+                    src.holiday = bound.holiday;
+                if (auto itr = spawnEras.find(base); itr != spawnEras.end())
+                {
+                    src.reqState = std::max(src.reqState, itr->second.first);
+                    src.until = itr->second.second;
+                }
+                return true;
+            }
+
+            // Applies what conditions ask for; false when that never comes.
+            bool Apply(Needs const& n, Source& src) const
+            {
+                Events::Bound const bound = events.Event(n.event);
+                if (bound.dead)
+                    return false;
+                if (bound.holiday)
+                    src.holiday = bound.holiday;
+                if (n.until)
+                    src.until = src.until ? std::min(src.until, n.until) : n.until;
+                if (n.team)
+                    src.team = n.team;
+                if (n.faction)
+                {
+                    src.faction = n.faction;
+                    src.rank = n.rank;
+                }
+                return true;
+            }
+        };
+
         // ---- sources ----------------------------------------------------------------------------
 
         std::string CreatureName(uint32 entry)
@@ -1126,7 +1658,50 @@ namespace Journal::Collections
                 AddSource(ref, source);
         }
 
-        void BuildVendors(Spots& spots, std::vector<std::pair<uint32, Source>>& pending)
+        // Tofu: where what a vendor sells belongs (JournalTofuHomes.h), by what he asks for it.
+        void SetVendorTheme(ItemTemplate const& proto, ItemExtendedCostEntry const* cost, Source& src)
+        {
+            constexpr uint32 CHAMPIONS_SEAL = 44990;
+            uint32 token = 0;
+            bool seal = false, items = false;
+            for (uint32 i = 0; cost && i < MAX_ITEM_EXTENDED_COST_REQUIREMENTS; ++i)
+                if (uint32 const item = cost->reqitem[i])
+                {
+                    items = true;
+                    seal |= item == CHAMPIONS_SEAL;
+                    if (!token)
+                        token = Homes::PvpToken(item);
+                }
+            Homes::Theme const standing = src.faction ? Homes::ThemeOfFaction(src.faction) : Homes::NONE;
+            if (standing == Homes::PVP)
+                src.theme = Homes::PVP, src.sub = Homes::BATTLEGROUNDS;
+            else if (token)
+                src.theme = Homes::PVP, src.sub = token;
+            else if (src.c || src.rating)
+                src.theme = Homes::PVP, src.sub = Homes::ARENA;
+            else if (src.b || src.honorRank)
+                src.theme = Homes::PVP, src.sub = Homes::HONOR;
+            else if (seal)
+                src.theme = Homes::VENDOR, src.sub = Homes::ARGENT_TOURNAMENT;
+            else if (standing == Homes::DROP)
+                src.theme = Homes::DROP, src.sub = Homes::RAIDS;
+            else if (standing)
+                src.theme = Homes::REPUTATION, src.sub = src.faction;
+            else if (items)
+                src.theme = Homes::VENDOR, src.sub = Homes::SPECIAL_CURRENCY;
+            else
+            {
+                // A city's mounts are for its side's races; the flying ones and Dalaran's are for the faction as a whole.
+                uint32 const races = proto.AllowableRace & (RACEMASK_ALLIANCE | RACEMASK_HORDE);
+                bool const oneSide = races && (!(races & RACEMASK_ALLIANCE) || !(races & RACEMASK_HORDE)) && !proto.HasFlag2(ITEM_FLAG2_FACTION_ALLIANCE) && !proto.HasFlag2(ITEM_FLAG2_FACTION_HORDE);
+                auto itr = sData.byItem.find(proto.ItemId);
+                bool const mount = itr != sData.byItem.end() && std::any_of(itr->second.begin(), itr->second.end(), [](Ref const& ref) { return ref.kind == KIND_MOUNT; });
+                src.theme = Homes::VENDOR;
+                src.sub = mount && oneSide ? Homes::CITY_MOUNTS : Homes::OTHER_VENDORS;
+            }
+        }
+
+        void BuildVendors(Spots& spots, Context const& ctx, std::vector<std::pair<uint32, Source>>& pending)
         {
             std::vector<uint32> items;
             for (auto const& [item, refs] : sData.byItem)
@@ -1141,10 +1716,38 @@ namespace Journal::Collections
                     Field* f = result->Fetch();
                     users[uint32(f[1].Get<uint64>())].push_back(uint32(f[0].Get<uint64>()));
                 } while (result->NextRow());
+            // Tofu: lists behind a dialogue option (gossip_menu_option.OptionType 3, ActionMenuID the list), at whoever's menus lead there.
+            {
+                std::unordered_map<uint32, std::unordered_set<uint32>> menuOf; // menu -> creatures
+                for (auto const& [entry, t] : *sObjectMgr->GetCreatureTemplates())
+                    if (t.GossipMenuId)
+                        menuOf[t.GossipMenuId].insert(entry);
+                std::vector<std::array<uint32, 3>> options;
+                if (QueryResult result = WorldDatabase.Query("SELECT CAST(MenuID AS UNSIGNED), CAST(OptionType AS UNSIGNED), CAST(ActionMenuID AS UNSIGNED) FROM gossip_menu_option WHERE ActionMenuID > 0"))
+                    do
+                    {
+                        Field* f = result->Fetch();
+                        options.push_back({ uint32(f[0].Get<uint64>()), uint32(f[1].Get<uint64>()), uint32(f[2].Get<uint64>()) });
+                    } while (result->NextRow());
+                constexpr uint32 OPTION_VENDOR = 3;
+                for (int depth = 0; depth < 4; ++depth)
+                    for (auto const& [menu, type, to] : options)
+                        if (auto itr = menuOf.find(menu); type != OPTION_VENDOR && menu != to && itr != menuOf.end())
+                        {
+                            std::unordered_set<uint32> const who = itr->second;
+                            menuOf[to].insert(who.begin(), who.end());
+                        }
+                for (auto const& [menu, type, to] : options)
+                    if (auto itr = menuOf.find(menu); type == OPTION_VENDOR && itr != menuOf.end() && !sObjectMgr->GetCreatureTemplate(to))
+                        for (uint32 who : Sorted(itr->second))
+                            users[to].push_back(who);
+                for (auto const& [list, who] : SCRIPTED_LISTS)
+                    users[list].push_back(who);
+            }
 
             auto eras = ReadEraConditions(COND_SOURCE_NPC_VENDOR);
 
-            struct Sale { uint32 vendor; uint32 item; uint32 extendedCost; };
+            struct Sale { uint32 vendor; uint32 list; uint32 item; uint32 extendedCost; };
             std::vector<Sale> sales;
             QueryIn("SELECT CAST(entry AS UNSIGNED), CAST(item AS UNSIGNED), CAST(ExtendedCost AS UNSIGNED) FROM npc_vendor "
                 "WHERE item IN ({})", items, [&](Field* f)
@@ -1161,33 +1764,7 @@ namespace Journal::Collections
                                 vendors.push_back(v);
                 for (uint32 v : vendors)
                     if (sObjectMgr->GetCreatureTemplate(v))
-                        sales.push_back({ v, item, cost });
-            });
-
-            // Vendors only spawned by a world event.
-            std::unordered_set<uint32> vendorSet;
-            for (Sale const& s : sales)
-                vendorSet.insert(s.vendor);
-            std::vector<uint32> vendors = Sorted(vendorSet);
-            std::unordered_map<uint32, std::string> eventNames;
-            if (QueryResult result = WorldDatabase.Query("SELECT CAST(eventEntry AS UNSIGNED), description FROM game_event"))
-                do
-                {
-                    Field* f = result->Fetch();
-                    eventNames[uint32(f[0].Get<uint64>())] = f[1].Get<std::string>();
-                } while (result->NextRow());
-            std::unordered_map<uint32, std::pair<uint32, uint32>> spawnCounts; // vendor -> (spawns, event spawns)
-            std::unordered_map<uint32, uint32> vendorEvent;
-            QueryIn("SELECT CAST(c.id AS UNSIGNED), COUNT(*), CAST(COALESCE(SUM(e.eventEntry > 0), 0) AS UNSIGNED), "
-                "CAST(COALESCE(MAX(GREATEST(e.eventEntry, 0)), 0) AS UNSIGNED) "
-                "FROM creature c LEFT JOIN game_event_creature e ON e.guid = c.guid WHERE c.id IN ({}) GROUP BY c.id",
-                vendors, [&](Field* f)
-            {
-                uint64 all = f[1].Get<uint64>();
-                uint64 onEvent = f[2].Get<uint64>();
-                uint64 eventId = f[3].Get<uint64>();
-                if (all > 0 && onEvent >= all && eventId)
-                    vendorEvent[uint32(f[0].Get<uint64>())] = uint32(eventId);
+                        sales.push_back({ v, list, item, cost });
             });
 
             for (Sale const& s : sales)
@@ -1198,21 +1775,37 @@ namespace Journal::Collections
                 src.id = s.vendor;
                 // Gold only when the core asks for it (VendorItem::IsGoldRequired): an item with an
                 // extended cost is bought with that alone unless it is flagged to take gold too.
-                if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(s.item))
-                    if (!s.extendedCost || proto->HasFlag2(ITEM_FLAG2_DONT_IGNORE_BUY_PRICE))
-                        src.a = uint32(std::max<int32>(0, proto->BuyPrice));
-                if (ItemExtendedCostEntry const* cost = s.extendedCost ? sItemExtendedCostStore.LookupEntry(s.extendedCost) : nullptr)
+                ItemTemplate const* proto = sObjectMgr->GetItemTemplate(s.item);
+                if (!proto || !ctx.Creature(s.vendor, src))
+                    continue;
+                if (!s.extendedCost || proto->HasFlag2(ITEM_FLAG2_DONT_IGNORE_BUY_PRICE))
+                    src.a = uint32(std::max<int32>(0, proto->BuyPrice));
+                ItemExtendedCostEntry const* cost = s.extendedCost ? sItemExtendedCostStore.LookupEntry(s.extendedCost) : nullptr;
+                if (cost)
                 {
+                    src.rating = cost->reqpersonalarenarating;
                     src.b = cost->reqhonorpoints;
                     src.c = cost->reqarenapoints;
                     src.items = Index::ItemList(cost->reqitem, cost->reqitemcount, MAX_ITEM_EXTENDED_COST_REQUIREMENTS);
                 }
                 src.name = CreatureName(s.vendor);
-                if (auto itr = vendorEvent.find(s.vendor); itr != vendorEvent.end())
-                    if (auto name = eventNames.find(itr->second); name != eventNames.end())
-                        src.extra = name->second;
-                if (auto itr = eras.find({ s.vendor, s.item }); itr != eras.end())
-                    src.reqState = itr->second;
+                src.faction = proto->RequiredReputationFaction;
+                src.rank = src.faction ? uint8(proto->RequiredReputationRank) : 0;
+                src.honorRank = proto->RequiredHonorRank > 4 ? uint8(proto->RequiredHonorRank - 4) : 0; // 1 to 14, as the game shows them
+                // The core asks for the conditions of whoever sells; those of a list count when a dialogue option opens it.
+                bool closed = false;
+                for (uint32 group : { s.vendor, s.list })
+                {
+                    if (Needs const* n = ctx.Find(COND_SOURCE_NPC_VENDOR, group, s.item); n && !ctx.Apply(*n, src))
+                        closed = true;
+                    if (auto itr = eras.find({ group, s.item }); itr != eras.end())
+                        src.reqState = std::max(src.reqState, itr->second);
+                }
+                if (closed)
+                    continue;
+                if (src.holiday)
+                    src.extra = Homes::HOLIDAYS[src.holiday - 1].name;
+                SetVendorTheme(*proto, cost, src);
                 src.sort = -float(src.a);
                 pending.emplace_back(s.item, std::move(src));
             }
@@ -1229,13 +1822,13 @@ namespace Journal::Collections
             std::unordered_set<uint32> left = itr->second;
             for (Loot::Drop const& d : Loot::For(store, lootId))
                 if (left.erase(d.item))
-                    fn(d.item, d.chance);
+                    fn(d.item, d.chance, uint8((d.flags & LOOT_HARD_MODE ? 1 : 0) | (d.flags & LOOT_QUEST ? 2 : 0)));
             // Reached only through a world drop table, which the loot leaves out.
             for (uint32 item : left)
-                fn(item, -1.0f);
+                fn(item, -1.0f, uint8(0));
         }
 
-        void BuildDrops(Spots& spots, std::vector<std::pair<uint32, Source>>& pending, std::unordered_set<uint32>& worldDrops)
+        void BuildDrops(Spots& spots, Context const& ctx, std::vector<std::pair<uint32, Source>>& pending, std::unordered_set<uint32>& worldDrops)
         {
             auto chanceOf = [](float chance) { return uint32(std::lround(std::max(0.0f, chance) * 100.0f)); };
 
@@ -1249,7 +1842,7 @@ namespace Journal::Collections
                     byPocket[t.pickpocketLootId].push_back(entry);
             }
             for (auto const& [loot, entries] : byLoot)
-                ForEachDrop(Loot::Store::Creature, loot, [&](uint32 item, float chance)
+                ForEachDrop(Loot::Store::Creature, loot, [&](uint32 item, float chance, uint8 only)
                 {
                     if (chance < 0.0f)
                     {
@@ -1262,7 +1855,11 @@ namespace Journal::Collections
                         Source src;
                         src.kind = 'D';
                         src.id = entry;
+                        if (!ctx.Creature(entry, src) || !ctx.Apply(ctx.Drop(Loot::Store::Creature, loot, item), src))
+                            continue;
                         src.a = chanceOf(chance);
+                        src.chance = chance;
+                        src.only = only;
                         src.name = t->Name;
                         src.c = 0;
                         src.d = (t->rank == CREATURE_ELITE_RARE || t->rank == CREATURE_ELITE_RAREELITE) ? 1 : 0;
@@ -1275,6 +1872,8 @@ namespace Journal::Collections
                             src.reqState = place.reqState;
                             src.variant = place.variant;
                             src.extra = place.label;
+                            if (auto map = ctx.instanceMap.find(place.instance); map != ctx.instanceMap.end())
+                                src.map = map->second;
                         }
                         spots.WantCreature(entry);
                         spots.WantCreature(BaseOf(entry));
@@ -1283,7 +1882,7 @@ namespace Journal::Collections
                     }
                 });
             for (auto const& [loot, entries] : byPocket)
-                ForEachDrop(Loot::Store::Pickpocket, loot, [&](uint32 item, float chance)
+                ForEachDrop(Loot::Store::Pickpocket, loot, [&](uint32 item, float chance, uint8 only)
                 {
                     if (chance < 0.0f)
                         return;
@@ -1292,7 +1891,11 @@ namespace Journal::Collections
                         Source src;
                         src.kind = 'P';
                         src.id = entry;
+                        if (!ctx.Creature(entry, src) || !ctx.Apply(ctx.Drop(Loot::Store::Pickpocket, loot, item), src))
+                            continue;
                         src.a = chanceOf(chance);
+                        src.chance = chance;
+                        src.only = only;
                         src.name = CreatureName(entry);
                         spots.WantCreature(entry);
                         spots.WantCreature(BaseOf(entry));
@@ -1307,7 +1910,7 @@ namespace Journal::Collections
                 if (uint32 loot = t.GetLootId(); loot && sData.lootItems[std::size_t(Loot::Store::GameObject)].count(loot))
                     byObjectLoot[loot].push_back(entry);
             for (auto const& [loot, entries] : byObjectLoot)
-                ForEachDrop(Loot::Store::GameObject, loot, [&](uint32 item, float chance)
+                ForEachDrop(Loot::Store::GameObject, loot, [&](uint32 item, float chance, uint8 only)
                 {
                     if (chance < 0.0f)
                         return;
@@ -1317,7 +1920,15 @@ namespace Journal::Collections
                         Source src;
                         src.kind = 'G';
                         src.id = entry;
+                        Events::Bound const bound = ctx.events.Object(entry);
+                        if (bound.dead || !ctx.Apply(ctx.Drop(Loot::Store::GameObject, loot, item), src))
+                            continue;
+                        if (bound.holiday)
+                            src.holiday = bound.holiday;
                         src.a = chanceOf(chance);
+                        src.chance = chance;
+                        src.only = only;
+                        src.school = t->type == GAMEOBJECT_TYPE_FISHINGHOLE;
                         src.name = t->name;
                         Index::Place place;
                         if (Index::FindBossOfChest(entry, place))
@@ -1328,6 +1939,8 @@ namespace Journal::Collections
                             src.reqState = place.reqState;
                             src.variant = place.variant;
                             src.extra = place.label;
+                            if (auto map = ctx.instanceMap.find(place.instance); map != ctx.instanceMap.end())
+                                src.map = map->second;
                         }
                         spots.WantObject(entry);
                         src.sort = chance;
@@ -1337,19 +1950,23 @@ namespace Journal::Collections
 
             // Containers (the loot id is the container item) and fishing (the loot id is the zone).
             for (auto const& [loot, set] : sData.lootItems[std::size_t(Loot::Store::Item)])
-                ForEachDrop(Loot::Store::Item, loot, [&](uint32 item, float chance)
+                ForEachDrop(Loot::Store::Item, loot, [&](uint32 item, float chance, uint8 only)
                 {
                     if (chance < 0.0f || !sObjectMgr->GetItemTemplate(loot))
                         return;
                     Source src;
                     src.kind = 'I';
                     src.id = loot;
+                    if (!ctx.Apply(ctx.Drop(Loot::Store::Item, loot, item), src))
+                        return;
                     src.a = chanceOf(chance);
+                    src.chance = chance;
+                    src.only = only;
                     src.sort = chance;
                     pending.emplace_back(item, std::move(src));
                 });
             for (auto const& [loot, set] : sData.lootItems[std::size_t(Loot::Store::Fishing)])
-                ForEachDrop(Loot::Store::Fishing, loot, [&](uint32 item, float chance)
+                ForEachDrop(Loot::Store::Fishing, loot, [&](uint32 item, float chance, uint8 only)
                 {
                     if (chance < 0.0f)
                         return;
@@ -1357,7 +1974,11 @@ namespace Journal::Collections
                     Source src;
                     src.kind = 'F';
                     src.id = loot;
+                    if (!ctx.Apply(ctx.Drop(Loot::Store::Fishing, loot, item), src))
+                        return;
                     src.a = chanceOf(chance);
+                    src.chance = chance;
+                    src.only = only;
                     src.name = Index::AreaName(loot);
                     if (area)
                         src.reqState = WorldEra(area->mapid, area->zone ? area->zone : area->ID);
@@ -1366,7 +1987,48 @@ namespace Journal::Collections
                 });
         }
 
-        void BuildQuests(Spots& spots)
+        // Tofu: items another item makes or turns into, and what only a script gives.
+        void BuildMade(std::vector<std::pair<uint32, Source>>& pending)
+        {
+            for (auto const& [made, makers] : sMadeBy)
+                if (IsCatalogItem(made))
+                    for (Maker const& maker : makers)
+                    {
+                        Source src;
+                        src.kind = 'I';
+                        src.id = maker.item;
+                        src.a = uint32(std::lround(maker.chance * 100.0f));
+                        src.chance = maker.chance;
+                        src.how = 1;
+                        src.sort = maker.chance;
+                        pending.emplace_back(made, std::move(src));
+                    }
+            for (auto const& [now, before] : BECOMES)
+                if (IsCatalogItem(now))
+                {
+                    Source src;
+                    src.kind = 'I';
+                    src.id = before;
+                    src.a = 10000;
+                    src.how = 2;
+                    src.sort = 100.0f;
+                    pending.emplace_back(now, std::move(src));
+                }
+            for (ScriptedWay const& way : SCRIPTED_WAYS)
+                if (IsCatalogItem(way.item))
+                {
+                    Source src;
+                    src.kind = 'N';
+                    src.name = way.text;
+                    src.theme = way.theme;
+                    src.sub = way.sub;
+                    if (*way.holiday)
+                        src.holiday = src.sub = Homes::HolidayOf(way.holiday);
+                    pending.emplace_back(way.item, std::move(src));
+                }
+        }
+
+        void BuildQuests(Spots& spots, Context const& ctx)
         {
             std::unordered_set<uint32> questSet;
             for (auto const& [item, quests] : sQuestsByItem)
@@ -1375,19 +2037,34 @@ namespace Journal::Collections
             for (auto const& [spell, quests] : sQuestsBySpell)
                 if (sData.bySpell.count(spell))
                     questSet.insert(quests.begin(), quests.end());
+            for (auto const& [item, letters] : sQuestMail)
+                if (sData.byItem.count(item))
+                    for (Mailed const& letter : letters)
+                        questSet.insert(letter.id);
+            for (auto const& [item, quests] : sGivenWith)
+                if (IsCatalogItem(item))
+                    questSet.insert(quests.begin(), quests.end());
             std::vector<uint32> quests = Sorted(questSet);
 
-            // Who starts each quest: a creature or an object, the first found.
+            // Who starts each quest: a creature or an object, the first found that is ever there.
             std::unordered_map<uint32, std::pair<char, uint32>> giver;
+            auto gives = [&](Field* f, char type)
+            {
+                auto dead = [&ctx](std::pair<char, uint32> const& g) { return g.first == 'C' ? ctx.events.Creature(BaseOf(g.second)).dead : ctx.events.Object(g.second).dead; };
+                std::pair<char, uint32> const next{ type, uint32(f[1].Get<uint64>()) };
+                auto [itr, first] = giver.emplace(uint32(f[0].Get<uint64>()), next);
+                if (!first && dead(itr->second) && !dead(next))
+                    itr->second = next;
+            };
             QueryIn("SELECT CAST(quest AS UNSIGNED), CAST(id AS UNSIGNED) FROM creature_queststarter WHERE quest IN ({})", quests,
-                [&](Field* f) { giver.emplace(uint32(f[0].Get<uint64>()), std::make_pair('C', uint32(f[1].Get<uint64>()))); });
+                [&](Field* f) { gives(f, 'C'); });
             QueryIn("SELECT CAST(quest AS UNSIGNED), CAST(id AS UNSIGNED) FROM gameobject_queststarter WHERE quest IN ({})", quests,
-                [&](Field* f) { giver.emplace(uint32(f[0].Get<uint64>()), std::make_pair('G', uint32(f[1].Get<uint64>()))); });
+                [&](Field* f) { gives(f, 'G'); });
             // Holiday quests (Children's Week's orphans) are handed out only while their event runs.
             QueryIn("SELECT CAST(quest AS UNSIGNED), CAST(id AS UNSIGNED) FROM game_event_creature_quest WHERE quest IN ({})", quests,
-                [&](Field* f) { giver.emplace(uint32(f[0].Get<uint64>()), std::make_pair('C', uint32(f[1].Get<uint64>()))); });
+                [&](Field* f) { gives(f, 'C'); });
             QueryIn("SELECT CAST(quest AS UNSIGNED), CAST(id AS UNSIGNED) FROM game_event_gameobject_quest WHERE quest IN ({})", quests,
-                [&](Field* f) { giver.emplace(uint32(f[0].Get<uint64>()), std::make_pair('G', uint32(f[1].Get<uint64>()))); });
+                [&](Field* f) { gives(f, 'G'); });
             for (auto const& [quest, g] : giver)
             {
                 if (g.first == 'C')
@@ -1399,6 +2076,7 @@ namespace Journal::Collections
             // Quests something else hands out: an item that starts them, a spell, a SmartAI
             // script, the Dungeon Finder's reward quests, or the quest before them in a chain.
             std::unordered_set<uint32> started;
+            std::unordered_set<uint32> finder; // Tofu: the ones the Dungeon Finder pays out by itself
             for (auto const& [itemId, proto] : *sObjectMgr->GetItemTemplateStore())
                 if (proto.StartQuest)
                     started.insert(proto.StartQuest);
@@ -1418,6 +2096,8 @@ namespace Journal::Collections
                     Field* f = result->Fetch();
                     started.insert(uint32(f[0].Get<uint64>()));
                     started.insert(uint32(f[1].Get<uint64>()));
+                    finder.insert(uint32(f[0].Get<uint64>()));
+                    finder.insert(uint32(f[1].Get<uint64>()));
                 } while (result->NextRow());
             for (auto const& [id, quest] : sObjectMgr->GetQuestTemplates())
                 if (quest->GetNextQuestInChain())
@@ -1426,6 +2106,23 @@ namespace Journal::Collections
             spots.Resolve(); // everything wanted so far: vendors, drops, trainers, quest givers
 
             auto eras = ReadEraConditions(COND_SOURCE_QUEST_AVAILABLE);
+
+            // Tofu: a quest of a chain follows one or leads to one.
+            std::unordered_set<uint32> chained;
+            for (auto const& [id, quest] : sObjectMgr->GetQuestTemplates())
+            {
+                if (quest->GetPrevQuestId())
+                {
+                    chained.insert(id);
+                    chained.insert(uint32(std::abs(quest->GetPrevQuestId())));
+                }
+                for (uint32 next : { quest->GetNextQuestId(), quest->GetNextQuestInChain() })
+                    if (next)
+                    {
+                        chained.insert(id);
+                        chained.insert(next);
+                    }
+            }
 
             auto make = [&](uint32 questId) -> std::optional<Source>
             {
@@ -1436,9 +2133,13 @@ namespace Journal::Collections
                 // realm has disabled.
                 if (!giver.count(questId) && !started.count(questId))
                     return std::nullopt;
-                if (DisableMgr::IsDisabledFor(DISABLE_TYPE_QUEST, questId, nullptr))
+                if (!finder.count(questId) && DisableMgr::IsDisabledFor(DISABLE_TYPE_QUEST, questId, nullptr))
                     return std::nullopt;
                 Source src;
+                Events::Bound const bound = ctx.events.Quest(questId);
+                if (bound.dead)
+                    return std::nullopt;
+                src.holiday = bound.holiday;
                 src.kind = 'Q';
                 src.id = questId;
                 src.a = uint32(std::max<int32>(0, q->GetQuestLevel()));
@@ -1450,6 +2151,10 @@ namespace Journal::Collections
                 src.name = q->GetTitle();
                 if (auto itr = giver.find(questId); itr != giver.end())
                 {
+                    if (itr->second.first == 'C' ? !ctx.Creature(itr->second.second, src) : ctx.events.Object(itr->second.second).dead)
+                        return std::nullopt;
+                    if (itr->second.first == 'G' && !src.holiday)
+                        src.holiday = ctx.events.Object(itr->second.second).holiday;
                     src.at = itr->second.second;
                     if (itr->second.first == 'C')
                     {
@@ -1464,9 +2169,37 @@ namespace Journal::Collections
                     }
                 }
                 src.where = PlaceName(src.spot);
-                src.reqState = SpotEra(src.spot);
+                src.reqState = std::max(src.reqState, SpotEra(src.spot));
                 if (auto itr = eras.find({ 0u, questId }); itr != eras.end())
                     src.reqState = std::max(src.reqState, itr->second);
+                src.repeats = q->IsDaily() ? 1 : q->IsWeekly() ? 2 : 0;
+                constexpr int32 FRIENDLY = 3000;
+                if (q->GetRequiredMinRepFaction() && q->GetRequiredMinRepValue() >= FRIENDLY)
+                {
+                    int32 const v = q->GetRequiredMinRepValue();
+                    src.faction = q->GetRequiredMinRepFaction();
+                    src.rank = v >= 42000 ? 7 : v >= 21000 ? 6 : v >= 9000 ? 5 : 4;
+                }
+                if (finder.count(questId))
+                {
+                    src.how = 2;
+                    for (auto const& [quest, holiday] : FINDER_HOLIDAYS)
+                        if (quest == questId)
+                            src.holiday = Homes::HolidayOf(holiday);
+                }
+                Homes::Theme const standing = src.faction ? Homes::ThemeOfFaction(src.faction) : Homes::NONE;
+                if (standing == Homes::PVP)
+                    src.theme = Homes::PVP, src.sub = Homes::BATTLEGROUNDS;
+                else if (standing == Homes::DROP)
+                    src.theme = Homes::DROP, src.sub = Homes::RAIDS;
+                else if (standing)
+                    src.theme = Homes::REPUTATION, src.sub = src.faction;
+                else
+                {
+                    uint32 const classes = q->GetRequiredClasses() & CLASSMASK_ALL;
+                    src.theme = Homes::QUEST;
+                    src.sub = classes && classes != CLASSMASK_ALL ? Homes::CLASS_QUESTS : chained.count(questId) ? Homes::QUEST_CHAINS : Homes::SINGLE_QUESTS;
+                }
                 return src;
             };
 
@@ -1475,6 +2208,23 @@ namespace Journal::Collections
                     for (uint32 questId : qs)
                         if (auto src = make(questId))
                             AddSourceForItem(item, *src);
+            for (auto const& [item, letters] : sQuestMail)
+                if (sData.byItem.count(item))
+                    for (Mailed const& letter : letters)
+                        if (auto src = make(letter.id))
+                        {
+                            src->how = 1;
+                            src->chance = letter.chance;
+                            AddSourceForItem(item, *src);
+                        }
+            for (auto const& [item, qs] : sGivenWith)
+                if (IsCatalogItem(item))
+                    for (uint32 questId : qs)
+                        if (auto src = make(questId))
+                        {
+                            src->how = 3;
+                            AddSourceForItem(item, *src);
+                        }
             for (auto const& [spell, qs] : sQuestsBySpell)
                 if (auto itr = sData.bySpell.find(spell); itr != sData.bySpell.end())
                     for (uint32 questId : qs)
@@ -1581,6 +2331,23 @@ namespace Journal::Collections
                 if (factionId == 980)  // The Burning Crusade
                     return IP_TBC;
                 if (factionId == 1097) // Wrath of the Lich King
+                    return IP_WOTLK;
+                FactionEntry const* faction = sFactionStore.LookupEntry(factionId);
+                factionId = faction ? faction->team : 0;
+            }
+            return 0;
+        }
+
+        // Tofu: the first stage of the expansion whose heading a faction stands under in the reputation list.
+        uint8 ExpansionOf(uint32 factionId)
+        {
+            if (factionId == 1077) // Shattered Sun Offensive, under Shattrath City
+                return IP_TBC;
+            for (uint8 depth = 0; factionId && depth < 4; ++depth)
+            {
+                if (factionId == 980)
+                    return IP_TBC;
+                if (factionId == 1097)
                     return IP_WOTLK;
                 FactionEntry const* faction = sFactionStore.LookupEntry(factionId);
                 factionId = faction ? faction->team : 0;
@@ -1719,6 +2486,17 @@ namespace Journal::Collections
                 src.reqState = AchievementEra(src.id, memo, false);
                 AddSourceForItem(uint32(f[1].Get<uint64>()), src);
             });
+            for (auto const& [item, letters] : sAchievementMail)
+                if (sData.byItem.count(item))
+                    for (Mailed const& letter : letters)
+                        if (sAchievementStore.LookupEntry(letter.id))
+                        {
+                            Source src;
+                            src.kind = 'A';
+                            src.id = letter.id;
+                            src.reqState = AchievementEra(src.id, memo, false);
+                            AddSourceForItem(item, src);
+                        }
         }
 
         void BuildCrafted()
@@ -1746,11 +2524,18 @@ namespace Journal::Collections
                 SpellInfo const* spell = sSpellMgr->GetSpellInfo(sla->Spell);
                 if (!spell)
                     continue;
+                std::unordered_map<uint32, float> outputs;
+                if (auto loot = sSpellLoot.find(sla->Spell); loot != sSpellLoot.end() && spell->IsLootCrafting())
+                    outputs = loot->second;
                 for (SpellEffectInfo const& eff : spell->Effects)
+                    if ((eff.Effect == SPELL_EFFECT_CREATE_ITEM || eff.Effect == SPELL_EFFECT_CREATE_ITEM_2) && eff.ItemType)
+                        outputs[eff.ItemType] = 100.0f;
+                for (auto const& [output, chance] : outputs)
                 {
-                    if (eff.Effect != SPELL_EFFECT_CREATE_ITEM || !eff.ItemType || !sData.byItem.count(eff.ItemType))
+                    if (!sData.byItem.count(output))
                         continue;
                     Source src;
+                    src.chance = chance;
                     src.kind = 'C';
                     src.id = sla->Spell;
                     src.a = sla->SkillLine;
@@ -1767,7 +2552,7 @@ namespace Journal::Collections
                         src.recipe = recipe->second->ItemId;
                         src.reqSpell = recipe->second->RequiredSpell;
                     }
-                    AddSourceForItem(eff.ItemType, src);
+                    AddSourceForItem(output, src);
                 }
             }
         }
@@ -1862,14 +2647,6 @@ namespace Journal::Collections
                 src.reqState = std::max(src.reqState, SpotEra(src.spot));
                 AddSource(ref, src);
             }
-        }
-
-        // Whether another module's table is there: the journal runs without those modules.
-        template <class Database>
-        bool HasTable(Database& db, std::string_view table)
-        {
-            return bool(db.Query(Acore::StringFormat("SELECT 1 FROM information_schema.tables "
-                "WHERE table_schema = DATABASE() AND table_name = '{}'", table)));
         }
 
         // A source for every catalog entry an item teaches, to be finished once the spots are known.
@@ -1988,6 +2765,91 @@ namespace Journal::Collections
                 } while (result->NextRow());
         }
 
+        // Tofu: whether the seller of mod-ah-bot-plus lists an item: its conf (module confs share the config manager) and the filters of its AuctionHouseBot::PopulateItemCandidatesAndProportions.
+        class Seller
+        {
+        public:
+            Seller()
+            {
+                _on = sConfigMgr->GetOption<bool>("AuctionHouseBot.EnableSeller", false, false);
+                if (!_on)
+                    return;
+                _names = sConfigMgr->GetOption<bool>("AuctionHouseBot.DisabledItemTextFilter", true, false);
+                for (char const* key : { "AuctionHouseBot.DisabledInvalidItemIDs", "AuctionHouseBot.DisabledCustomItemIDs" })
+                    Read(sConfigMgr->GetOption<std::string>(key, "", false));
+                static char const* const QUALITIES[7] = { "Poor", "Normal", "Uncommon", "Rare", "Epic", "Legendary", "Artifact" };
+                static std::pair<uint32, char const*> const CLASSES[] = { { ITEM_CLASS_CONSUMABLE, "Consumable" }, { ITEM_CLASS_CONTAINER, "Container" }, { ITEM_CLASS_WEAPON, "Weapon" }, { ITEM_CLASS_GEM, "Gem" }, { ITEM_CLASS_ARMOR, "Armor" },
+                    { ITEM_CLASS_REAGENT, "Reagent" }, { ITEM_CLASS_PROJECTILE, "Projectile" }, { ITEM_CLASS_TRADE_GOODS, "TradeGood" }, { ITEM_CLASS_RECIPE, "Recipe" }, { ITEM_CLASS_QUIVER, "Quiver" }, { ITEM_CLASS_QUEST, "Quest" },
+                    { ITEM_CLASS_KEY, "Key" }, { ITEM_CLASS_MISC, "Misc" }, { ITEM_CLASS_GLYPH, "Glyph" } };
+                for (auto const& [cls, name] : CLASSES)
+                    for (uint32 quality = 0; quality < 7; ++quality)
+                        if (sConfigMgr->GetOption<uint32>(Acore::StringFormat("AuctionHouseBot.ListProportion.Category{}.Quality{}", name, QUALITIES[quality]), 0, false))
+                            _listed.insert(cls * 8 + quality);
+            }
+
+            bool Lists(ItemTemplate const& proto) const
+            {
+                if (!_on || proto.Quality == 0 || proto.Quality > 6 || !_listed.count(proto.Class * 8 + proto.Quality))
+                    return false;
+                if (proto.Bonding == BIND_WHEN_PICKED_UP || proto.Bonding == BIND_QUEST_ITEM || proto.IsConjuredConsumable() || proto.Class == ITEM_CLASS_MONEY || proto.MinMoneyLoot || proto.Duration)
+                    return false;
+                if (!proto.SellPrice && !proto.BuyPrice && !(proto.Class == ITEM_CLASS_CONSUMABLE && proto.SubClass == ITEM_SUBCLASS_ITEM_ENHANCEMENT))
+                    return false;
+                if (std::any_of(_off.begin(), _off.end(), [&](auto const& range) { return proto.ItemId >= range.first && proto.ItemId <= range.second; }))
+                    return false;
+                if (_names)
+                    for (char const* word : { "Test ", "TEST", "Deprecated", "Depricated", " Epic ", "]", "D'Sak", "(", "OLD", "PVP" })
+                        if (proto.Name1.find(word) != std::string::npos)
+                            return false;
+                return true;
+            }
+
+        private:
+            // "1,5-9,12"
+            void Read(std::string const& text)
+            {
+                for (std::size_t at = 0; at < text.size();)
+                {
+                    std::size_t const end = std::min(text.find(',', at), text.size());
+                    uint32 from = 0, to = 0;
+                    bool range = false, digits = false;
+                    for (std::size_t i = at; i < end; ++i)
+                        if (text[i] == '-')
+                            range = true;
+                        else if (text[i] >= '0' && text[i] <= '9')
+                        {
+                            digits = true;
+                            uint32& n = range ? to : from;
+                            n = n * 10 + uint32(text[i] - '0');
+                        }
+                    if (digits)
+                        _off.emplace_back(from, range ? to : from);
+                    at = end + 1;
+                }
+            }
+
+            bool _on = false;
+            bool _names = true;
+            std::vector<std::pair<uint32, uint32>> _off;
+            std::unordered_set<uint32> _listed; // class * 8 + quality
+        };
+
+        void BuildAuctions()
+        {
+            Seller const seller;
+            for (auto const& [item, refs] : sData.byItem)
+            {
+                ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
+                if (!proto || !seller.Lists(*proto))
+                    continue;
+                Source src;
+                src.kind = 'H';
+                for (Ref const& ref : refs)
+                    if (IsCatalogKind(ref.kind) || sBoxes.count(item))
+                        AddSource(ref, src);
+            }
+        }
+
         void BuildNotes()
         {
             if (QueryResult result = WorldDatabase.Query("SELECT Kind, ID, Note FROM mod_forever_journal_collection_note ORDER BY Kind, ID, Sort"))
@@ -2049,7 +2911,128 @@ namespace Journal::Collections
                 case 'S': return SRC_SHOP;
                 case 'B': return SRC_BLACK_MARKET;
                 case 'U': return SRC_GUILD;
+                case 'H': return SRC_AUCTION;
                 default: return 0;
+            }
+        }
+
+        // ---- Tofu: where an entry is listed by source (JournalTofuHomes.h) ----------------------
+
+        Homes::Way WayOf(Source const& s, int depth);
+
+        // The theme of a container or maker, by its own sources.
+        Homes::Way HomeOfItem(uint32 item, int depth)
+        {
+            Entry const* e = depth < 4 ? Find(KIND_ITEM, item) : nullptr;
+            std::vector<Homes::Way> ways;
+            if (e)
+                for (Source const& s : e->list)
+                    ways.push_back(WayOf(s, depth + 1));
+            return Homes::Pick('I', ways);
+        }
+
+        Homes::Way WayOf(Source const& s, int depth)
+        {
+            if (s.holiday)
+                return { Homes::EVENT, s.holiday, s.chance };
+            auto instance = [&s]() -> uint32
+            {
+                MapEntry const* map = sMapStore.LookupEntry(s.map ? s.map : s.spot.placed ? s.spot.map : 0);
+                if (!map || !map->IsDungeon()) // raids are dungeons too
+                    return 0;
+                return map->IsRaid() ? Homes::RAIDS : Homes::DUNGEONS;
+            };
+            switch (s.kind)
+            {
+                case 'V': case 'Q':
+                    return { s.theme, s.sub, 100.0f };
+                case 'D':
+                    if (uint32 const sub = instance())
+                        return { Homes::DROP, sub, s.chance };
+                    return { Homes::DROP, s.d ? Homes::RARES : Homes::CREATURES, s.chance };
+                case 'G':
+                    if (s.school)
+                        return { Homes::FISHING, 0, s.chance };
+                    if (uint32 const sub = instance())
+                        return { Homes::DROP, sub, s.chance };
+                    return { Homes::DROP, Homes::CHESTS, s.chance };
+                case 'P':
+                    return { Homes::DROP, Homes::CHESTS, s.chance };
+                case 'R':
+                    return { Homes::DROP, Homes::WORLD_DROPS, 0.0f };
+                case 'F':
+                    return { Homes::FISHING, 0, s.chance };
+                case 'I':
+                {
+                    if (IsSoldBox(s.id))
+                        return { Homes::CONTAINER, s.id, s.chance };
+                    Homes::Way const from = HomeOfItem(s.id, depth);
+                    // What a holiday or PvP hands out in a bag is still theirs; so is all that another item makes.
+                    if (from.theme == Homes::EVENT || from.theme == Homes::PVP || (s.how && from.theme != Homes::NONE && from.theme != Homes::AUCTION))
+                        return { from.theme, from.sub, from.chance * s.chance / 100.0f };
+                    return { Homes::CONTAINER, Homes::WORLD_CONTAINERS, s.chance };
+                }
+                case 'A':
+                {
+                    AchievementEntry const* achievement = sAchievementStore.LookupEntry(s.id);
+                    uint32 const category = achievement ? uint32(achievement->categoryId) : 0;
+                    if (uint32 const holiday = Homes::HolidayOfCategory(category))
+                        return { Homes::EVENT, holiday, 100.0f };
+                    return { Homes::ACHIEVEMENT, category, 100.0f };
+                }
+                case 'C':
+                    return { Homes::CRAFTED, s.a, 100.0f };
+                case 'T':
+                    return { Homes::QUEST, Homes::CLASS_QUESTS, 100.0f };
+                case 'S':
+                    return { Homes::SHOP, 0, 100.0f };
+                case 'B':
+                    return { Homes::BLACK_MARKET, 0, 100.0f };
+                case 'U':
+                    return { Homes::GUILD, 0, 100.0f };
+                case 'H':
+                    return { Homes::AUCTION, 0, 100.0f };
+                case 'N':
+                    return s.theme ? Homes::Way{ s.theme, s.sub, 100.0f } : Homes::Way{ Homes::NOTE, Homes::OTHER_WAYS, 100.0f };
+                default:
+                    return {};
+            }
+        }
+
+        // The heading of a home, and the expansion's first stage a reputation stands under.
+        std::pair<std::string, uint8> HomeName(uint8 kind, uint32 theme, uint32 sub)
+        {
+            auto pick = [sub](std::initializer_list<char const*> names) { return sub >= 1 && sub <= names.size() ? std::string(*(names.begin() + (sub - 1))) : std::string("Other"); };
+            LocaleConstant const locale = sWorld->GetDefaultDbcLocale();
+            auto text = [locale](auto const& names) { char const* name = names[locale]; return std::string(name && *name ? name : names[LOCALE_enUS]); };
+            switch (theme)
+            {
+                case Homes::VENDOR:
+                    return { pick({ "City Mounts", "Argent Tournament", "Special Currency", "Other Vendors" }), 0 };
+                case Homes::DROP:
+                    return { pick({ "Raids", "Dungeons", "Rares", "Other Creatures", "Chests and Pockets", "World Drops" }), 0 };
+                case Homes::QUEST:
+                    return { pick({ "Single Quests", "Quest Chains", kind == KIND_MOUNT ? "Class Mounts" : "Class Quests" }), 0 };
+                case Homes::PVP:
+                    return { pick({ "Honor", "Arena", "Battlegrounds", "Wintergrasp", "World PvP" }), 0 };
+                case Homes::NOTE:
+                    return { pick({ "Challenge Rewards", "Other Ways" }), 0 };
+                case Homes::EVENT:
+                    return { sub >= 1 && sub <= Homes::HOLIDAY_COUNT ? Homes::HOLIDAYS[sub - 1].name : "Other", 0 };
+                case Homes::CONTAINER:
+                    if (ItemTemplate const* proto = sub != Homes::WORLD_CONTAINERS ? sObjectMgr->GetItemTemplate(sub) : nullptr)
+                        return { proto->Name1, 0 };
+                    return { "World Containers", 0 };
+                case Homes::REPUTATION:
+                    if (FactionEntry const* faction = sFactionStore.LookupEntry(sub))
+                        return { text(faction->name), ExpansionOf(sub) };
+                    return { "Other", 0 };
+                case Homes::CRAFTED:
+                    if (SkillLineEntry const* skill = sSkillLineStore.LookupEntry(sub))
+                        return { text(skill->name), 0 };
+                    return { "Other", 0 };
+                default:
+                    return { "-", 0 }; // an achievement's category is named by the client; the rest has no subcategories
             }
         }
 
@@ -2057,25 +3040,38 @@ namespace Journal::Collections
         // MAX_PER_KIND of each kind and works out its source bits and era.
         void Finish(Entry& e)
         {
-            static std::string const ORDER = "NVUQATCDGPIFSBR";
+            static std::string const ORDER = "NVUQATCDGPIFSBRH";
             std::stable_sort(e.list.begin(), e.list.end(), [](Source const& a, Source const& b)
             {
                 std::size_t ka = ORDER.find(a.kind);
                 std::size_t kb = ORDER.find(b.kind);
                 if (ka != kb)
                     return ka < kb;
+                if ((a.until != 0) != (b.until != 0)) // Tofu: one that closes again comes last
+                    return !a.until;
                 if (a.reqState != b.reqState)
                     return a.reqState < b.reqState;
                 return a.sort > b.sort;
             });
             // The same creature or vendor can come twice (two teaching items): keep the first.
+            std::set<std::pair<char, uint32>> seen;
+            std::erase_if(e.list, [&seen](Source const& s) { return s.kind != 'N' && s.kind != 'R' && !seen.insert({ s.kind, s.id }).second; });
             std::vector<Source> kept;
             std::map<char, uint32> perKind;
-            std::set<std::pair<char, uint32>> seen;
+            // Tofu: of a kind with more drops than are sent, the likeliest are kept, and the first, which opens the entry earliest.
+            std::map<char, std::vector<float>> chances;
+            for (Source const& s : e.list)
+                if (s.kind == 'D' || s.kind == 'G' || s.kind == 'P' || s.kind == 'F' || s.kind == 'I')
+                    chances[s.kind].push_back(s.chance);
+            for (auto& [kind, list] : chances)
+                std::sort(list.begin(), list.end(), std::greater<float>());
             for (Source& s : e.list)
             {
-                if (s.kind != 'N' && s.kind != 'R' && !seen.insert({ s.kind, s.id }).second)
+                if (auto itr = chances.find(s.kind); perKind[s.kind] && itr != chances.end() && itr->second.size() > MAX_PER_KIND && s.chance < itr->second[MAX_PER_KIND - 1])
+                {
+                    ++e.more[s.kind];
                     continue;
+                }
                 if (++perKind[s.kind] > MAX_PER_KIND)
                 {
                     ++e.more[s.kind];
@@ -2087,7 +3083,7 @@ namespace Journal::Collections
 
             // Containers and world drops carry no era of their own: they only open an entry when
             // it has no other source to go by. (Achievements carry theirs: AchievementEra.)
-            auto eraless = [](char kind) { return kind == 'N' || kind == 'I' || kind == 'R' || kind == '+'; };
+            auto eraless = [](char kind) { return kind == 'N' || kind == 'I' || kind == 'R' || kind == 'H' || kind == '+'; };
             bool anyDated = std::any_of(e.list.begin(), e.list.end(), [&](Source const& s) { return !eraless(s.kind); });
             e.sources = 0;
             uint8 era = 255;
@@ -2096,6 +3092,15 @@ namespace Journal::Collections
                 e.sources |= BitOf(s.kind);
                 if (s.kind == 'V' && !s.extra.empty())
                     e.sources |= SRC_EVENT;
+                if (IsCatalogKind(e.kind))
+                {
+                    if (s.holiday)
+                        e.sources |= SRC_EVENT;
+                    if (s.faction)
+                        e.sources |= SRC_REPUTATION;
+                    if ((s.kind == 'V' || s.kind == 'Q') && s.theme == Homes::PVP)
+                        e.sources |= SRC_PVP;
+                }
                 if (s.kind != 'N' && (!anyDated || !eraless(s.kind)))
                     era = std::min(era, s.reqState);
             }
@@ -2125,8 +3130,18 @@ namespace Journal::Collections
                 if (diff)
                     sBaseOf.emplace(diff, entry);
 
+        sGivenWith.clear();
+        sQuestMail.clear();
+        sAchievementMail.clear();
+        sMadeBy.clear();
+        sSpellLoot.clear();
+        sBoxes.clear();
+        sRefsOf.clear();
+
         ReadTrainers();
         ReadQuestRewards();
+        ReadMail();
+        ReadMakers();
         sBuilt = false;
         std::vector<uint32> providedItems;
         std::vector<uint32> providedSpells;
@@ -2134,7 +3149,9 @@ namespace Journal::Collections
             provider(providedItems, providedSpells);
         BuildCatalog(providedItems, providedSpells);
         ReadCategories();
-        FindLoot(lootIds);
+        std::map<std::string, Links> links;
+        AddBoxes(lootIds, links);
+        FindLoot(lootIds, links, false);
     }
 
     void Build()
@@ -2144,12 +3161,15 @@ namespace Journal::Collections
         std::vector<std::pair<uint32, Source>> pending;
         std::unordered_set<uint32> worldDrops;
         std::vector<std::pair<Ref, Source>> trainers;
-        BuildVendors(spots, pending);
-        BuildDrops(spots, pending, worldDrops);
+        Context ctx;
+        ctx.Read();
+        BuildVendors(spots, ctx, pending);
+        BuildDrops(spots, ctx, pending, worldDrops);
+        BuildMade(pending);
         BuildTrainers(spots, trainers);
         BuildBlackMarket(spots, trainers);
         BuildGuildRewards(spots, trainers);
-        BuildQuests(spots); // resolves the spots of everything wanted so far
+        BuildQuests(spots, ctx); // resolves the spots of everything wanted so far
         FinishTrainers(spots, trainers);
 
         for (auto& [item, src] : pending)
@@ -2161,8 +3181,20 @@ namespace Journal::Collections
                     src.spot = spots.Creature(BaseOf(src.id)); // a heroic version stands where its base does
                 // A vendor or creature with no spawn that nothing summons (an unused template)
                 // can't be met: it gives nothing.
-                if (src.kind != 'G' && !src.spot.placed && !Index::IsSummonable(src.id))
-                    continue;
+                if (src.kind != 'G' && !src.spot.placed)
+                {
+                    auto scripted = std::find_if(SCRIPTED_CREATURES.begin(), SCRIPTED_CREATURES.end(), [&src](auto const& c) { return c.first == src.id; });
+                    if (scripted != SCRIPTED_CREATURES.end())
+                    {
+                        MapEntry const* map = sMapStore.LookupEntry(scripted->second);
+                        src.map = scripted->second;
+                        if (src.where.empty())
+                            src.where = map && map->Instanceable() ? Index::MapName(scripted->second) : Index::AreaName(4197); // Wintergrasp
+                        src.reqState = std::max(src.reqState, WorldEra(scripted->second, 0));
+                    }
+                    else if (!Index::IsSummonable(src.id))
+                        continue;
+                }
                 if (src.where.empty())
                     src.where = PlaceName(src.spot);
                 // A journal boss's era is its instance's; otherwise the spot's (and the vendor's own).
@@ -2183,6 +3215,7 @@ namespace Journal::Collections
         BuildCoinShop();
         BuildNotes();
         BuildCompanionWorldDrops();
+        BuildAuctions();
 
         uint32 h = 2166136261u;
         std::array<std::size_t, KIND_COUNT> shown = {};
@@ -2191,9 +3224,31 @@ namespace Journal::Collections
             auto& list = sData.entries[kind];
             for (Entry& e : list)
                 Finish(e);
-            // Tofu (C8, C15): a tabard, shirt, curiosity, or trophy fish nothing gives is left out even with ShowUnobtainable.
+        }
+        // Tofu: a second pass, because a thing's theme can be its container's.
+        for (uint8 kind = 0; kind < KIND_COUNT; ++kind)
+            if (IsCatalogKind(kind))
+                for (Entry& e : sData.entries[kind])
+                {
+                    std::vector<Homes::Way> ways;
+                    for (Source const& s : e.list)
+                        ways.push_back(WayOf(s, 0));
+                    Homes::Way const home = Homes::Pick(KIND_LETTERS[kind], ways);
+                    e.theme = home.theme;
+                    e.sub = home.sub;
+                }
+        for (uint8 kind = 0; kind < KIND_COUNT; ++kind)
+        {
+            auto& list = sData.entries[kind];
+            // Tofu (C8, C15): a piece of the wardrobe, a curiosity, or a treasure nothing gives is left out even with ShowUnobtainable.
             if ((!GetConfig().showUnobtainable && IsCatalogKind(kind)) || kind == KIND_APPEARANCE || kind == KIND_CURIOSITY || kind == KIND_FISH)
                 list.erase(std::remove_if(list.begin(), list.end(), [](Entry const& e) { return e.list.empty(); }), list.end());
+            // Tofu: nor a mount or pet nothing teaches, nor a retired copy: whoever has one still sees it (the addon lists what the client has).
+            if (kind == KIND_MOUNT || kind == KIND_PET)
+                list.erase(std::remove_if(list.begin(), list.end(), [](Entry const& e)
+                {
+                    return e.list.empty() && std::all_of(e.items.begin(), e.items.end(), [](uint32 item) { return item >= RETIRED_FIRST && item <= RETIRED_LAST; });
+                }), list.end());
             std::sort(list.begin(), list.end(), [](Entry const& a, Entry const& b) { return a.id < b.id; });
             sData.byId[kind].clear();
             for (std::size_t i = 0; i < list.size(); ++i)
@@ -2202,6 +3257,7 @@ namespace Journal::Collections
                 sData.byId[kind][e.id] = i;
                 h = Fnv(Fnv(Fnv(Fnv(Fnv(h, e.id), e.creature), e.flags), e.sources), e.reqState);
                 h = Fnv(Fnv(Fnv(h, e.quality), e.classMask), e.items.empty() ? 0 : e.items.front());
+                h = Fnv(Fnv(h, e.theme), e.sub);
                 for (char c : e.category)
                     h = Fnv(h, uint8(c));
                 for (Source const& s : e.list)
@@ -2216,11 +3272,17 @@ namespace Journal::Collections
         sQuestsBySpell.clear();
         sQuestsByItem.clear();
         sQuestTaught.clear();
-        sData.hash = Fnv(h, uint32(GetConfig().showUnobtainable));
+        sGivenWith.clear();
+        sQuestMail.clear();
+        sAchievementMail.clear();
+        sMadeBy.clear();
+        sSpellLoot.clear();
+        sRefsOf.clear();
+        sData.hash = Fnv(Fnv(h, uint32(GetConfig().showUnobtainable)), CATALOG_FORMAT);
 
         sBuilt = true;
 
-        LOG_INFO("server.loading", ">> mod-forever-journal: {} mounts, {} pets, {} toys, {} consumables, {} tabards and shirts, {} curiosities and {} trophy fish, and sources of {} items and {} spells for the Tofu tabs, in {} ms",
+        LOG_INFO("server.loading", ">> mod-forever-journal: {} mounts, {} pets, {} toys, {} consumables, {} of the wardrobe, {} curiosities and {} treasures, and sources of {} items and {} spells for the Tofu tabs, in {} ms",
             shown[KIND_MOUNT], shown[KIND_PET], shown[KIND_TOY], shown[KIND_CONSUMABLE], shown[KIND_APPEARANCE], shown[KIND_CURIOSITY], shown[KIND_FISH], shown[KIND_ITEM], shown[KIND_SPELL], GetMSTimeDiffToNow(start));
     }
 
@@ -2287,32 +3349,50 @@ namespace Journal::Collections
             return out;
         }
 
+        uint32 Ppm(Source const& s) { return uint32(std::lround(std::clamp(s.chance, 0.0f, 100.0f) * 10000.0f)); }
+
+        std::string HolidayText(Source const& s) { return s.holiday ? Escape(Homes::HOLIDAYS[s.holiday - 1].name, 30) : "-"; }
+
+        std::string FactionText(Source const& s)
+        {
+            FactionEntry const* faction = s.faction ? sFactionStore.LookupEntry(s.faction) : nullptr;
+            char const* name = faction ? faction->name[sWorld->GetDefaultDbcLocale()] : nullptr;
+            return faction ? Escape(name && *name ? name : faction->name[LOCALE_enUS], 30) : "-";
+        }
+
         std::string Row(Source const& s, std::size_t i)
         {
             uint32 placed = s.spot.placed ? 1 : 0;
             switch (s.kind)
             {
                 case 'V':
-                    return Acore::StringFormat("V,{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.items.empty() ? "-" : s.items,
-                        s.reqState, placed, Escape(s.name, 40), Escape(s.where, 40), Escape(s.extra, 30));
+                    return Acore::StringFormat("V,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.items.empty() ? "-" : s.items,
+                        s.reqState, placed, Escape(s.name, 40), Escape(s.where, 40), Escape(s.extra, 30),
+                        FactionText(s), uint32(s.rank), uint32(s.honorRank), s.rating, uint32(s.until), uint32(s.team));
                 case 'D':
-                    return Acore::StringFormat("D,{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.reqState, placed, s.d,
-                        Escape(s.name, 40), Escape(s.where, 40), s.variant, Escape(s.extra, 40), BaseOf(s.id));
+                    return Acore::StringFormat("D,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.reqState, placed, s.d,
+                        Escape(s.name, 40), Escape(s.where, 40), s.variant, Escape(s.extra, 40), BaseOf(s.id),
+                        Ppm(s), uint32(s.only), uint32(s.until), HolidayText(s));
                 case 'G':
-                    return Acore::StringFormat("G,{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.reqState, placed,
-                        Escape(s.name, 40), Escape(s.where, 40), s.variant, Escape(s.extra, 40));
+                    return Acore::StringFormat("G,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.reqState, placed,
+                        Escape(s.name, 40), Escape(s.where, 40), s.variant, Escape(s.extra, 40),
+                        Ppm(s), uint32(s.only), uint32(s.until), HolidayText(s), s.school ? 1 : 0);
                 case 'P':
-                    return Acore::StringFormat("P,{},{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, placed, Escape(s.name, 40),
-                        Escape(s.where, 40), BaseOf(s.id));
+                    return Acore::StringFormat("P,{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, placed, Escape(s.name, 40),
+                        Escape(s.where, 40), BaseOf(s.id),
+                        Ppm(s), uint32(s.until), HolidayText(s));
                 case 'F':
-                    return Acore::StringFormat("F,{},{},{},{},{}", i, s.id, s.a, s.reqState, Escape(s.name, 40));
+                    return Acore::StringFormat("F,{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, Escape(s.name, 40),
+                        Ppm(s), HolidayText(s));
                 case 'I':
-                    return Acore::StringFormat("I,{},{},{}", i, s.id, s.a);
+                    return Acore::StringFormat("I,{},{},{},{},{},{}", i, s.id, s.a,
+                        Ppm(s), uint32(s.how), HolidayText(s));
                 case 'R':
                     return Acore::StringFormat("R,{},{}", i, s.a);
                 case 'Q':
-                    return Acore::StringFormat("Q,{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, placed, s.b,
-                        Escape(s.name, 48), Escape(s.extra, 30), Escape(s.where, 30));
+                    return Acore::StringFormat("Q,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, placed, s.b,
+                        Escape(s.name, 48), Escape(s.extra, 30), Escape(s.where, 30),
+                        uint32(s.how), Ppm(s), FactionText(s), uint32(s.rank), uint32(s.until), HolidayText(s), uint32(s.repeats));
                 case 'A':
                     return Acore::StringFormat("A,{},{}", i, s.id);
                 case 'C':
@@ -2329,6 +3409,8 @@ namespace Journal::Collections
                 case 'U':
                     return Acore::StringFormat("U,{},{},{},{},{},{},{},{},{},{}", i, s.a, s.b, s.c, s.team, s.reqState, placed,
                         s.d, Escape(s.name, 40), Escape(s.where, 40));
+                case 'H':
+                    return Acore::StringFormat("H,{}", i);
                 case 'N':
                 default:
                     return Acore::StringFormat("N,{},{}", i, NoteText(s.name));
@@ -2359,13 +3441,41 @@ namespace Journal::Collections
             SendError(player, req, "bad");
             return;
         }
+        bool const homes = args.size() > 3 && args[3] == "2";
         std::vector<std::string> rows;
-        rows.reserve(sData.entries[kind].size());
+        rows.reserve(sData.entries[kind].size() + 64);
+        if (homes)
+        {
+            // The headings: themes by number, their fixed subcategories in order, boxes with Landro's first and the world's last, the rest by name.
+            struct Heading { uint32 theme; uint32 place; std::string name; uint32 sub; uint8 group; };
+            std::set<std::pair<uint32, uint32>> used;
+            for (Entry const& e : sData.entries[kind])
+                if (e.theme)
+                    used.emplace(e.theme, e.sub);
+            std::vector<Heading> headings;
+            for (auto const& [theme, sub] : used)
+            {
+                auto [name, group] = HomeName(kind, theme, sub);
+                uint32 place = 0;
+                if (theme == Homes::VENDOR || theme == Homes::DROP || theme == Homes::QUEST || theme == Homes::PVP || theme == Homes::NOTE)
+                    place = sub;
+                else if (theme == Homes::CONTAINER)
+                    place = sub == LANDRO_GIFT_BOX || sub == LANDRO_PET_BOX ? 0 : sub == Homes::WORLD_CONTAINERS ? 2 : 1;
+                headings.push_back({ theme, place, std::move(name), sub, group });
+            }
+            std::sort(headings.begin(), headings.end(), [](Heading const& a, Heading const& b) { return std::tie(a.theme, a.group, a.place, a.name, a.sub) < std::tie(b.theme, b.group, b.place, b.name, b.sub); });
+            for (Heading const& h : headings)
+                rows.push_back(Acore::StringFormat("N,{}-{},{},{}", h.theme, h.sub, uint32(h.group), h.name == "-" ? "-" : Escape(h.name, 40)));
+        }
         for (Entry const& e : sData.entries[kind])
+        {
             rows.push_back(Acore::StringFormat("{},{},{},{},{},{},{},{},{}", e.id, e.creature, e.items.empty() ? 0 : e.items.front(),
-                e.quality, e.flags, e.classMask, e.sources, e.reqState, e.category.empty() ? "-" : e.category));
+                e.quality, e.flags, e.classMask, homes ? e.sources : e.sources & uint32(SRC_SHARED), e.reqState, e.category.empty() ? "-" : e.category));
+            if (homes)
+                rows.back() += Acore::StringFormat(",{}-{}", e.theme, e.sub);
+        }
         std::string const letter(1, KIND_LETTERS[kind]);
-        Send(player, "CR:" + req + ":" + letter + ":" + std::to_string(rows.size()));
+        Send(player, "CR:" + req + ":" + letter + ":" + std::to_string(sData.entries[kind].size()));
         SendRows(player, "CD:" + req, rows);
         Send(player, "CE:" + req);
     }
@@ -2411,14 +3521,25 @@ namespace Journal::Collections
         return sBuilt && (Find(KIND_TOY, item) || Find(KIND_CONSUMABLE, item) || Find(KIND_CURIOSITY, item) || Find(KIND_FISH, item));
     }
 
-    // Tofu (C8): an item that is collected by putting it in its trophy slot (TROPHY_KINDS, less what is used up). JournalTofuCollectTrophy.cpp asks; false until the catalog is built.
+    // Tofu (C8): an item that is collected by putting it in its trophy slot (TROPHY_KINDS, less the keys). JournalTofuCollectTrophy.cpp asks; false until the catalog is built.
     bool TofuIsTrophyItem(uint32 item)
     {
         if (!sBuilt)
             return false;
         for (uint8 kind : TROPHY_KINDS)
             if (Entry const* e = Find(kind, item))
-                return !(e->flags & ENTRY_USED);
+                return !(e->flags & ENTRY_HAD);
+        return false;
+    }
+
+    // Tofu: a key, collected once a character of the account has had one; it is recorded with the used ones.
+    bool TofuTracksHaving(uint32 item)
+    {
+        if (!sBuilt)
+            return false;
+        for (uint8 kind : HELD_KINDS)
+            if (Entry const* e = Find(kind, item))
+                return (e->flags & ENTRY_HAD) != 0;
         return false;
     }
 
@@ -2442,15 +3563,22 @@ namespace Journal::Collections
     //   2  in the bags or bank of another of the account's characters (named)
     //   3  used before by one of the account's characters, held by none now (a used-up toy)
     //   4  a consumable this character has used
-    //   5  a curiosity that is used up, used by one of the account's characters
-    // Curiosities and trophy fish are sent like toys.
+    //   5  a key one of the account's characters has had
+    // Curiosities and treasures are sent like toys.
     // 0 and 1 are upstream's; an old addon reads 2 and 3 as collected, and lists no consumables.
     void HandleOwnedToys(Player* player, std::string const& req)
     {
         std::map<uint32, std::string> rows;
         for (uint8 kind : HELD_KINDS)
             for (Entry const& e : sData.entries[kind])
-                if (!(e.flags & ENTRY_USED) && player->HasItemCount(e.id, 1, true))
+                if ((e.flags & ENTRY_HAD) && player->HasItemCount(e.id, 1, true))
+                {
+                    // One from before the Journal kept count: from now on it stays collected when it is gone.
+                    if (Account::Tracked(player) && TofuMarkUsed(player->GetGUID().GetCounter(), e.id))
+                        CharacterDatabase.Execute("INSERT IGNORE INTO mod_forever_journal_tofu_collections_used (guid, item, first_used) VALUES ({}, {}, UNIX_TIMESTAMP())", player->GetGUID().GetCounter(), e.id);
+                    rows[e.id] = Acore::StringFormat("{},5", e.id);
+                }
+                else if (!(e.flags & ENTRY_HAD) && player->HasItemCount(e.id, 1, true))
                     rows[e.id] = Acore::StringFormat("{},{}", e.id, player->HasItemCount(e.id, 1, false) ? 1 : 0);
         auto send = [](Player* player, std::string const& req, std::map<uint32, std::string> const& rows)
         {
@@ -2476,8 +3604,7 @@ namespace Journal::Collections
             std::vector<uint32> ids;
             for (uint8 kind : HELD_KINDS)
                 for (Entry const& e : sData.entries[kind])
-                    if (!(e.flags & ENTRY_USED))
-                        ids.push_back(e.id);
+                    ids.push_back(e.id);
             return ids.empty() ? std::string("0") : IdList(ids, 0, ids.size());
         }();
         WorldSession* session = player->GetSession();
@@ -2506,7 +3633,7 @@ namespace Journal::Collections
                     for (uint8 kind : HELD_KINDS)
                         if (Entry const* e = Find(kind, item))
                         {
-                            (e->flags & ENTRY_USED ? usedUp : usedToys).insert(item);
+                            (e->flags & ENTRY_HAD ? usedUp : usedToys).insert(item);
                             return;
                         }
                     if (mine && Find(KIND_CONSUMABLE, item))
@@ -2528,7 +3655,9 @@ namespace Journal::Collections
                 for (uint32 item : UsedThisRun(me))
                     noteUse(item, true);
                 for (auto const& [item, who] : elsewhere)
-                    if (!rows.count(item))
+                    if (TofuTracksHaving(item))
+                        usedUp.insert(item);
+                    else if (!rows.count(item))
                         rows[item] = Acore::StringFormat("{},2,{}", item, Escape(who.second, 24));
                 for (uint32 item : usedToys)
                     if (!rows.count(item))
@@ -2697,7 +3826,7 @@ namespace Journal::Sources
     uint32 SourceBits(Kind kind, uint32 id)
     {
         Entry const* e = uint8(kind) < uint8(KIND_COUNT) ? Find(kind, id) : nullptr;
-        return e ? e->sources : 0;
+        return e ? e->sources & uint32(SRC_SHARED) : 0;
     }
 
     std::vector<std::string> Rows(Kind kind, uint32 id)
@@ -2834,6 +3963,7 @@ public:
     JournalTofuCollectionsPlayerScript() : PlayerScript("JournalTofuCollectionsPlayerScript",
         {
             PLAYERHOOK_ON_SPELL_CAST,
+            PLAYERHOOK_ON_STORE_NEW_ITEM,
             PLAYERHOOK_ON_DELETE_FROM_DB
         }) { }
 
@@ -2857,6 +3987,16 @@ public:
             return;
         CharacterDatabase.Execute("INSERT IGNORE INTO mod_forever_journal_tofu_collections_used (guid, item, first_used) "
             "VALUES ({}, {}, UNIX_TIMESTAMP())", guid, entry);
+    }
+
+    // Tofu: the first key of its kind a character gets.
+    void OnPlayerStoreNewItem(Player* player, Item* item, uint32 /*count*/) override
+    {
+        if (!player || !item || !Journal::Collections::TofuTracksHaving(item->GetEntry()) || !Journal::Account::Tracked(player))
+            return;
+        uint32 const guid = player->GetGUID().GetCounter();
+        if (Journal::Collections::TofuMarkUsed(guid, item->GetEntry()))
+            CharacterDatabase.Execute("INSERT IGNORE INTO mod_forever_journal_tofu_collections_used (guid, item, first_used) VALUES ({}, {}, UNIX_TIMESTAMP())", guid, item->GetEntry());
     }
 
     // Only when the character is really removed: one that is kept to be restored (CharDelete.Method = 1) keeps its record.

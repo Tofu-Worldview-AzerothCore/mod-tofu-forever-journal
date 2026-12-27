@@ -9,7 +9,8 @@
  * provider; they are looked up the same way, in the same pass. An item: everything that gives
  * the item. A spell (a recipe, a class spell): trainers that teach it, quests that teach it, and
  * everything that gives an item that teaches it (recipes). Mount and pet spells are always
- * looked up as mounts and pets.
+ * looked up as mounts and pets. The containers of what the Collections list, and the items that make
+ * it, are looked up as items too.
  *
  * Needs Journal.Collections.Enable = 1; with it off nothing is looked up and Ready() is false.
  *
@@ -58,6 +59,8 @@ namespace Journal::Sources
     // Which kinds of source it has: the collections' SourceBits (vendor 0x1, drop 0x2, quest 0x4,
     // achievement 0x8, crafted 0x10, trainer 0x20, container 0x40, fishing 0x80, world event
     // vendor 0x100, note 0x200, coin shop 0x400, Black Market 0x800, guild vendor 0x1000).
+    // The auction house, and which theme a thing is listed under, are only the Collections pages'
+    // (JournalTofuHomes.h).
     // 0 when it has none or isn't in the lookup.
     uint32 SourceBits(Kind kind, uint32 id);
 
