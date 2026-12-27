@@ -568,7 +568,7 @@ local function build(panel)
 			local name, _, quality = GetItemInfo(h.id)
 			if not name then J.QueryItem(h.id) end
 			local _, _, _, hex = J.QualityColor(quality or 1)
-			row.text = action .. hex .. "[" .. target .. "]|r"
+			row.text = action .. string.format("|T%s:14:14:0:0:64:64:5:59:5:59|t ", J.ItemIcon(h.id)) .. hex .. target .. "|r"
 			row.item = h.id
 			row.click = function () J.HandleItemClick(h.id, target, quality or 1) end
 		elseif kind == "A" and A.byId[h.id] then
@@ -957,6 +957,7 @@ local function build(panel)
 	end)
 	J.On("MASTER_VIEW", function () if panel:IsVisible() then render(true) drawDetail(true) end end)
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY and panel:IsVisible() then render() end end)
+	J.On("ITEM_INFO", function () if panel:IsVisible() then drawDetail(true) end end) -- an item's name color and icon, once the client has them
 	J.On("READY", function () if panel:IsVisible() then load() end end)
 	J.On("SYNCED", function (what, copied)
 		if what ~= "ach" or not panel:IsVisible() then return end

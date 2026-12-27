@@ -61,7 +61,7 @@ function CHECK(t)
 	local function texts()
 		local out = {}
 		t.find(function (f)
-			if f.__kind == "FontString" and f:IsVisible() and f.__text ~= "" then table.insert(out, (f.__text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+			if f.__kind == "FontString" and f:IsVisible() and f.__text ~= "" then table.insert(out, (f.__text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t ", "[icon] "))) end
 		end)
 		return "\n" .. table.concat(out, "\n") .. "\n"
 	end
@@ -74,20 +74,21 @@ function CHECK(t)
 	fresh()
 	t.step("any one of several", function ()
 		open(684)
-		shows("Any one of these proves it.") shows("Kill: Onyxia") shows("Loot: [Deathbringer]") shows("Complete the quest: Victory for the Alliance")
+		shows("Any one of these proves it.") shows("Kill: Onyxia") shows("Loot: [icon] Deathbringer") shows("Complete the quest: Victory for the Alliance")
 		local function row(text) return t.find(function (f) return f.__kind == "Button" and rawget(f, "block") and f.block.kind == "row" and f:IsVisible() and f.block.order == text end) end
-		assert(row("Loot: Deathbringer").block.item == 17068 and row("Loot: Deathbringer").block.click, "an item is the game's link")
+		assert(row("Loot: Deathbringer").block.item == 17068 and row("Loot: Deathbringer").block.click, "an item has its tooltip and its clicks")
+		assert(row("Loot: Deathbringer").block.text:find("|t |cff", 1, true), "the name in its rarity color")
 		assert(row("Complete the quest: Victory for the Alliance").block.tip == "Click to open this quest.", "a quest opens its page")
 		assert(not row("Kill: Onyxia").block.click and not row("Kill: Onyxia").block.tip, "a creature is text")
 		open(1436)
 		hides("Any one of these") hides("proves it") -- an item and the spell it teaches are one thing
-		shows("Own: [Swift Zhevra]")
+		shows("Own: [icon] Swift Zhevra")
 		open(621)
-		shows("Any one of these is enough.") shows("Equip: [Good Tabard]") hides("Lost Tabard") shows("Equip: [Lost but Owned]")
+		shows("Any one of these is enough.") shows("Equip: [icon] Good Tabard") hides("Lost Tabard") shows("Equip: [icon] Lost but Owned")
 	end)
 	t.step("all of several", function ()
 		open(429)
-		shows("1 / 2") shows("Own: [Dust]") shows("2 / 3")
+		shows("1 / 2") shows("Own: [icon] Dust") shows("2 / 3")
 		hides("Any one of these")
 		open(1563)
 		shows("Earn: Our Daily Bread") shows("Earn: Critter Gitter") -- ours wins over the client's text, which has Critter Gitter twice
