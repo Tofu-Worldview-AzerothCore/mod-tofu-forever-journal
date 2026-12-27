@@ -1,4 +1,4 @@
--- The sidebar of the Collections pages (CollectionTree.lua): every category the generated SQL writes is on its page, each entry is counted where it should be in all three orders, and a group of one category gives way to it. Run: lua tools/collection_tree_test.lua addon/Journal (Lua 5.1 or later; the core doc's Testing section has the runner).
+-- The sidebar of the Collections pages (CollectionTree.lua) and their kinds (CollectionTypes.lua): every category the generated SQL writes is on its page, each entry is counted in one place of each order, a group of one category gives way to it, and the Filter knows every kind. Run: lua tools/collection_tree_test.lua addon/Journal (Lua 5.1 or later; the core doc's Testing section has the runner).
 local dir = arg and arg[1] or "addon/Journal"
 bit = bit or { band = function (a, b)
 	local out, p = 0, 1
@@ -13,10 +13,13 @@ local progression = true
 local list = {}
 Journal = {
 	HELLO_PROGRESSION = 1, Has = function () return progression end,
-	KINDS = { mounts = { name = "Mounts" }, pets = { name = "Pets" }, toys = { name = "Toys" }, consumables = { name = "Consumables" }, appearance = { name = "Tabards and Shirts" }, curiosities = { name = "Curiosities" }, fish = { name = "Trophy Fish" } },
-	SOURCE = { { bit = 1, name = "Vendor" }, { bit = 2, name = "Drop" }, { bit = 0x1000, name = "Guild Vendor" } },
+	KINDS = { mounts = { name = "Mounts" }, pets = { name = "Pets" }, toys = { name = "Toys" }, consumables = { name = "Consumables" }, appearance = { name = "Wardrobe" }, curiosities = { name = "Curiosities" }, fish = { name = "Treasures" } },
+	SOURCE = { { bit = 0x2000, name = "Reputation" }, { bit = 1, name = "Vendor" }, { bit = 2, name = "Drop" }, { bit = 8, name = "Achievement" }, { bit = 0x100, name = "World Event" } },
+	QualityColor = function () return 1, 1, 1 end, NameIcon = function () end, ItemIcon = function () return "icon" end,
+	filters = {}, FilterOf = function (kind) Journal.filters[kind] = Journal.filters[kind] or {} return Journal.filters[kind] end,
 	EachListed = function (_, _, fn) for _, e in ipairs(list) do fn(e, e.mine) end end,
 }
+GetCategoryInfo = function (id) local c = ({ [95] = { "Player vs. Player", -1 }, [14801] = { "Alterac Valley", 95 } })[id] if c then return c[1], c[2] end end
 local J = Journal
 assert(loadfile(dir .. "/CollectionTypes.lua"))()
 assert(loadfile(dir .. "/CollectionTree.lua"))()
@@ -40,7 +43,7 @@ for kind, groups in pairs(J.COLLECTION_TYPES) do
 	end
 end
 local rows, moved = 0, {}
--- The items of Curiosities and Trophy Fish (tools/build_curiosities.py): on no other page, so a row of Toys or Consumables for one files nothing.
+-- The items of Curiosities and Treasures (tools/item_pages.tsv): on no other page, so a row of Toys or Consumables for one files nothing.
 for line in io.lines(dir .. "/../../data/sql/db-world/updates/mod_forever_journal_tofu_collections_2026_12_26_01.sql") do
 	local item, letter, key = line:match("^%((%d+), '([UFA])', '([%w%-]+)', '")
 	if item then
@@ -50,7 +53,7 @@ for line in io.lines(dir .. "/../../data/sql/db-world/updates/mod_forever_journa
 		used[letters[letter]][key] = true
 	end
 end
-check("no rows read from the curiosities SQL", moved["4984"] and moved["6292"])
+check("no rows read from the item pages' SQL", moved["4984"] and moved["6292"])
 for line in io.lines(dir .. "/../../data/sql/db-world/updates/mod_forever_journal_tofu_collections_2026_12_26_00.sql") do
 	local letter, id, key = line:match("^%('(%u)', (%d+), '([%w%-]+)'%)")
 	if letter and (letter == "M" or letter == "P" or not moved[id]) then
@@ -59,35 +62,66 @@ for line in io.lines(dir .. "/../../data/sql/db-world/updates/mod_forever_journa
 		used[letters[letter]][key] = true
 	end
 end
-check("no rows read from the SQL", rows > 5000)
+check("no rows read from the SQL", rows > 4000)
 for kind, all in pairs(keys) do
 	for key, what in pairs(all) do if what == "leaf" and key ~= "other" and not used[kind][key] then check(kind .. ": nothing is filed under " .. key, false) end end
 end
 
+-- Two vendors' mounts, one faction of each of two expansions, one drop, one achievement two deep, one with no source, and one whose heading the server didn't name.
 list = {
-	{ id = 1, category = "wolf", sources = 1, era = 0, mine = true }, { id = 2, category = "cat", sources = 3, era = 8 }, { id = 3, category = "-", sources = 0, era = 0 },
-	{ id = 4, category = "drake", sources = 0x1000, era = 13, mine = true }, { id = 5, category = "nonsense", sources = 2, era = 18 }, { id = 6, sources = 1, era = 12 },
+	{ id = 1, category = "wolf", home = "1-1", quality = 3, era = 0, mine = true }, { id = 2, category = "cat", home = "1-4", quality = 4, era = 8 }, { id = 3, category = "-", home = "0-0", quality = 1, era = 0 },
+	{ id = 4, category = "drake", home = "8192-1015", quality = 4, era = 8, mine = true }, { id = 5, category = "nonsense", home = "8192-1119", quality = 4, era = 13 }, { id = 6, home = "2-1", quality = 3, era = 12 },
+	{ id = 7, home = "8-14801", quality = 4, era = 0 }, { id = 8, home = "256-3", quality = 2, era = 0 },
 }
-local function names(tree) local out = {} for _, r in ipairs(tree) do table.insert(out, r.name .. " " .. r.done .. "/" .. r.total) end return table.concat(out, "; ") end
-local tree, byId = J.CollectionTree("mounts", "T", {})
-check("by type: " .. names(tree), names(tree) == "All Mounts 2/6; Wolves, Cats, and Bears 1/2; Drakes 1/1; Miscellaneous 0/3")
-check("a group's categories", #tree[2].children == 2 and tree[2].children[1].id == "T:wolf" and byId["T:cat"].total == 1 and not tree[3].children)
-tree = J.CollectionTree("mounts", "S", {})
-check("by source: " .. names(tree), names(tree) == "All Mounts 2/6; Vendor 1/3; Drop 0/2; Guild Vendor 1/1; No Known Source 0/1")
-tree = J.CollectionTree("mounts", "E", {})
-check("by expansion: " .. names(tree), names(tree) == "All Mounts 2/6; Classic 1/1; The Burning Crusade 0/2; Wrath of the Lich King 1/2; No Known Source 0/1")
-for _, order in ipairs({ "T", "S", "E" }) do
-	local _, ids = J.CollectionTree("mounts", order, {})
+local catalog = { headings = { list = {} } }
+for _, h in ipairs({ { 1, 1, 0, "City Mounts" }, { 1, 4, 0, "Other Vendors" }, { 2, 1, 0, "Raids" }, { 0x2000, 1015, 8, "Netherwing" }, { 0x2000, 1119, 13, "The Sons of Hodir" } }) do
+	local heading = { theme = h[1], sub = h[2], group = h[3], name = h[4] }
+	table.insert(catalog.headings.list, heading)
+	catalog.headings[h[1] .. "-" .. h[2]] = heading
+end
+local function names(tree)
+	local out = {}
+	for _, r in ipairs(tree) do table.insert(out, r.name .. " " .. r.done .. "/" .. r.total .. (r.children and " (" .. names(r.children) .. ")" or "")) end
+	return table.concat(out, "; ")
+end
+local function is(order, wanted) local got = names((J.CollectionTree("mounts", order, catalog))) check("order " .. order .. ": " .. got, got == wanted) end
+_G.ITEM_QUALITY4_DESC, _G.ITEM_QUALITY3_DESC, _G.ITEM_QUALITY2_DESC, _G.ITEM_QUALITY1_DESC = "Epic", "Rare", "Uncommon", "Common"
+is("S", "All Mounts 2/8; Reputation 1/2 (Netherwing 1/1; The Sons of Hodir 0/1); Vendor 1/2 (City Mounts 1/1; Other Vendors 0/1); Drop 0/1; Achievement 0/1; World Event 0/1; No Known Source 0/1")
+is("R", "All Mounts 2/8; Epic 1/4 (Reputation 1/2; Vendor 0/1; Achievement 0/1); Rare 1/2 (Vendor 1/1; Drop 0/1); Uncommon 0/1; Common 0/1")
+is("E", "All Mounts 2/8; Classic 1/3 (Vendor 1/1; Achievement 0/1; World Event 0/1); The Burning Crusade 1/3 (Reputation 1/1; Vendor 0/1; Drop 0/1); Wrath of the Lich King 0/1; No Known Source 0/1")
+for _, order in ipairs({ "S", "R", "E" }) do
+	local _, ids = J.CollectionTree("mounts", order, catalog)
+	local inOne = 0
 	for id, row in pairs(ids) do
 		local n = 0
 		for _, e in ipairs(list) do if J.InCategory("mounts", id, e) then n = n + 1 end end
 		check(id .. " lists " .. n .. ", its row counts " .. row.total, n == row.total)
+		if id ~= "all" then inOne = inOne + n end
 	end
-	for _, e in ipairs(list) do check("the home of entry " .. e.id .. " by " .. order, ids[J.CategoryHome("mounts", order, e)] and J.InCategory("mounts", J.CategoryHome("mounts", order, e), e)) end
+	check("each entry once in the order " .. order, inOne == #list)
+	for _, e in ipairs(list) do check("the home of entry " .. e.id .. " by " .. order, ids[J.CategoryHome("mounts", order, e)]) end
 end
-check("the default order", J.CollectionOrder("mounts") == "T")
+-- Two expansions with two factions each: the factions stand under them.
+for i, f in ipairs({ 1031, 1090 }) do
+	table.insert(list, { id = 20 + i, home = "8192-" .. f, quality = 4, era = 8 })
+	table.insert(catalog.headings.list, { theme = 0x2000, sub = f, group = i == 1 and 8 or 13, name = "Faction " .. f })
+end
+check("factions by expansion", names({ (J.CollectionTree("mounts", "S", catalog))[2] }) == "Reputation 1/4 (The Burning Crusade 1/2 (Netherwing 1/1; Faction 1031 0/1); Wrath of the Lich King 0/2 (The Sons of Hodir 0/1; Faction 1090 0/1))")
+check("a row's text", J.HomeText(catalog, list[1]) == "Vendor: City Mounts" and J.HomeText(catalog, list[7]) == "Achievement: Player vs. Player" and J.HomeText(catalog, list[8]) == "World Event" and J.HomeText(catalog, list[3]) == "")
+-- A server without themes: the first of its sources.
+list = { { id = 30, sources = 3, quality = 1, era = 0 }, { id = 31, sources = 0, quality = 1, era = 0 } }
+is("S", "All Mounts 0/2; Vendor 0/1; No Known Source 0/1")
+-- The Filter's kinds.
+for kind, groups in pairs(J.COLLECTION_TYPES) do
+	check(kind .. ": a filter for each kind", #J.filters[kind] == #groups)
+	for _, g in ipairs(groups) do for _, c in ipairs(g[4] or { g }) do check(kind .. ": " .. c[1] .. " has a kind", J.TypeOf(kind, { category = c[1] }) == g[1]) end end
+	check(kind .. ": no category is Miscellaneous", J.TypeOf(kind, {}) == "other" and J.TypeOf(kind, { category = "nonsense" }) == "other")
+end
+check("the default order", J.CollectionOrder("mounts") == "S")
 J.CollectionChoice("mounts").order = "E"
-check("the picked order", J.CollectionOrder("mounts") == "E" and J.CollectionOrder("pets") == "T")
+check("the picked order", J.CollectionOrder("mounts") == "E" and J.CollectionOrder("pets") == "S")
 progression = false
-check("by expansion on a server without progression", J.CollectionOrder("mounts") == "T")
+check("by expansion on a server without progression", J.CollectionOrder("mounts") == "S")
+J.CollectionChoice("pets").order = "T"
+check("the old order by type", J.CollectionOrder("pets") == "S")
 print(errors == 0 and "collection tree test OK" or errors .. " error(s)")

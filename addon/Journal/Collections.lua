@@ -1,4 +1,4 @@
--- The Mounts, Pets, Toys, Consumables, and Tabards and Shirts tabs. Tofu: at the left a search box, the
+-- The Mounts, Pets, Toys, Consumables, Wardrobe, Curiosities, and Treasures tabs. Tofu: at the left a search box, the
 -- Organize button, and core's sidebar with the page's categories (CollectionTree.lua); in the middle the
 -- category's list with its count and order; at the right the selected one's model, a Summon or Use button,
 -- and where it comes from. Data from CollectionData.lua.
@@ -29,6 +29,7 @@ local SOURCE_ICONS = {
 	S = "Interface\\Icons\\INV_Misc_Coin_16",
 	B = "Interface\\Icons\\INV_Misc_Coin_02",
 	U = "Interface\\GossipFrame\\TabardGossipIcon",
+	H = "Interface\\Icons\\INV_Hammer_23",
 }
 local BOSS_ICON = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 local MORE_NAMES = { V = "vendors", D = "creatures", G = "chests", P = "pockets", F = "fishing spots", I = "containers",
@@ -66,7 +67,7 @@ J.On("LOGIN", function () J.After(3, function () sendAutoSummon("G") end) end)
 local WORN = {}
 for loc in ("HEAD SHOULDER BODY CHEST ROBE WAIST LEGS FEET WRIST HAND CLOAK WEAPON 2HWEAPON WEAPONMAINHAND WEAPONOFFHAND HOLDABLE SHIELD RANGED RANGEDRIGHT TABARD"):gmatch("%S+") do WORN["INVTYPE_" .. loc] = true end
 local ITEM_CREATURES = {}
-for item, creature in ("1187:10656 3456:6867 4388:1211 4396:2678 5332:3619 10576:8615 10719:2675 13382:11199 13508:4277 14022:11637 14023:11636 15778:12257 16022:12473 17712:13636 18297:14362 18606:14465 18607:14466 19045:14752 19046:14751 20410:1554 20411:531 20414:3681 20503:15304 20534:1860 21039:11811 21325:15721 21326:15720 21579:15901 21748:15919 21756:15923 21758:15926 21760:15927 21763:15935 21769:15944 21777:15948 21784:15955 21789:15959 22728:19405 23379:17003 23767:17299 24124:17706 24125:17707 24126:17708 24127:17709 25498:18372 25880:18734 25881:18735 25882:18736 25883:18737 25884:18738 31122:21981 31337:441 31518:22226 31666:19405 32694:23320 32695:23320 32782:23423 32864:23320 34029:24529 34686:25305 35693:26242 35694:26238 35700:26243 35703:26240 37254:1108 37490:27866 37492:27870 37494:27908 37495:27958 37497:27867 37900:27866 37902:27870 37904:27908 37905:27958 37907:27867 37925:27865 38291:27998 38294:28000 40110:29238 40492:29337 40593:29401 40601:29443 42341:34279 42395:30191 42413:30192 42418:30568 43499:29370 44481:32345 44482:32233 44599:32247 44601:32248 44719:32584 44792:14886 44812:32820 44817:16372 44844:32956 45047:33357 45057:33404 46029:34068 46780:34632 48933:35646 49116:36024 49118:36021 49704:17258 52201:39089 52253:39048 54212:40246"):gmatch("(%d+):(%d+)") do ITEM_CREATURES[tonumber(item)] = tonumber(creature) end
+for item, creature in ("1187:10656 3456:6867 4366:2673 4388:1211 4391:2676 4396:2678 5332:3619 9197:7863 10455:8506 10576:8615 10719:2675 13382:11199 13508:4277 14022:11637 14023:11636 15778:12257 16022:12473 16023:12426 17712:13636 18297:14362 18606:14465 18607:14466 18645:14434 19045:14752 19046:14751 20410:1554 20411:531 20414:3681 20503:15304 20534:1860 21039:11811 21325:15721 21326:15720 21579:15901 21748:15919 21756:15923 21758:15926 21760:15927 21763:15935 21769:15944 21777:15948 21784:15955 21789:15959 22261:16111 22728:19405 23379:17003 23767:17299 24124:17706 24125:17707 24126:17708 24127:17709 24128:17710 25498:18372 25880:18734 25881:18735 25882:18736 25883:18737 25884:18738 31122:21981 31337:441 31518:22226 31666:19405 32694:23320 32695:23320 32782:23423 32864:23320 34029:24529 34686:25305 34850:25518 35693:26242 35694:26238 35700:26243 35702:26244 35703:26240 37254:1108 37464:27434 37490:27866 37492:27870 37494:27908 37495:27958 37497:27867 37900:27866 37902:27870 37904:27908 37905:27958 37907:27867 37925:27865 38291:27998 38294:28000 40110:29238 40492:29337 40593:29401 40601:29443 42341:34279 42395:30191 42413:30192 42418:30568 43499:29370 44481:32345 44482:32233 44599:32247 44601:32248 44719:32584 44792:14886 44812:32820 44817:16372 44844:32956 45047:33357 45057:33404 46029:34068 46780:34632 48933:35646 49040:35642 49116:36024 49118:36021 49704:17258 52201:39089 52253:39048 54212:40246 54343:40281"):gmatch("(%d+):(%d+)") do ITEM_CREATURES[tonumber(item)] = tonumber(creature) end
 -- What would hide it, by inventory slot: the chest and tabard over a shirt, the tabard over a chest piece.
 local OVER = { INVTYPE_BODY = { [5] = true, [19] = true }, INVTYPE_CHEST = { [19] = true }, INVTYPE_ROBE = { [19] = true } }
 
@@ -129,12 +130,46 @@ local function className(id)
 	return token and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token] or token
 end
 
--- The title, the line under it and the icon of a source row. live: J.LoadLive's answer, once it
+-- Tofu: "2% (about 1 in 50 kills)", from the exact chance when the server sends it.
+local function chanceOf(s, per)
+	if s.ppm then
+		if s.ppm < 100 then return "under 0.01%" end
+		return J.ChanceText(s.ppm / 100, per)
+	end
+	return s.chance and s.chance > 0 and J.ChanceText(s.chance, per) or nil
+end
+
+-- Tofu: what else a source asks for, or when it is there; each is a part of the row's second line. told: the holiday is in the line already.
+local function addLimits(bits, s, told)
+	if s.standing then table.insert(bits, (RANK_NAMES[s.standingRank] or "in good standing") .. " with " .. s.standing) end
+	if s.pvpRank then table.insert(bits, "PvP rank " .. s.pvpRank) end
+	if s.rating then table.insert(bits, "arena rating " .. J.Number(s.rating)) end
+	if s.team then table.insert(bits, s.team == 1 and "|cff4080ffAlliance|r" or "|cffff4040Horde|r") end
+	if s.hard then table.insert(bits, "|cffff8020only on the hard version of the fight|r") end
+	if s.onQuest then table.insert(bits, "only while you are on its quest") end
+	if s.holiday and not told then table.insert(bits, "|cff66ccffDuring " .. s.holiday .. "|r") end
+	if s.untilState then
+		local gone = J.Has(J.HELLO_PROGRESSION) and (J.state or 18) >= s.untilState
+		table.insert(bits, (gone and "|cffff5555" or "|cffffd200") .. "only before progression stage " .. s.untilState .. "|r")
+	end
+end
+
+local function joined(...)
+	local bits = {}
+	for i = 1, select("#", ...) do
+		local bit = select(i, ...)
+		if bit and bit ~= "" then table.insert(bits, bit) end
+	end
+	return bits
+end
+
+-- The title, the line under it and the icon of a source row. Tofu: a container's has a second line once J.LoadOrigins knows where it comes from. live: J.LoadLive's answer, once it
 -- is in, for the coin shop and Black Market rows.
-local function describe(s, live)
+local describe
+function describe(s, live)
 	local title, detail, icon = "", nil, SOURCE_ICONS[s.kind]
 	local PER = { D = "kills", G = "chests", P = "pockets", F = "catches", I = "" }
-	local chance = s.chance and s.chance > 0 and J.ChanceText(s.chance, PER[s.kind]) or nil
+	local chance = chanceOf(s, s.school and "catches" or PER[s.kind])
 	if s.kind == "V" then
 		title = "Vendor: " .. s.name
 		local bits = {}
@@ -142,28 +177,42 @@ local function describe(s, live)
 		local cost = costText(s)
 		if cost then table.insert(bits, cost) end
 		if s.event ~= "" then table.insert(bits, "|cff66ccffDuring " .. s.event .. "|r") end
+		addLimits(bits, s, true)
 		detail = table.concat(bits, " - ")
 	elseif s.kind == "D" then
 		title = (s.instance and s.instance > 0 and s.boss and s.boss > 0 and "Boss: " or "Drop: ") .. s.name
 			.. (s.rare and " |cffc0c0c0(Rare)|r" or "")
 		if s.instance and s.instance > 0 then icon = BOSS_ICON end
-		detail = (s.where ~= "" and (s.where .. " - ") or "") .. (s.tabs and s.tabs ~= "" and ("|cffffd200" .. s.tabs .. "|r - ") or "")
-			.. (chance or "")
+		local bits = joined(s.where, s.tabs and s.tabs ~= "" and "|cffffd200" .. s.tabs .. "|r", chance)
+		addLimits(bits, s)
+		detail = table.concat(bits, " - ")
 	elseif s.kind == "G" then
-		title = "Chest: " .. s.name
-		detail = (s.where ~= "" and (s.where .. " - ") or "") .. (s.tabs and s.tabs ~= "" and ("|cffffd200" .. s.tabs .. "|r - ") or "")
-			.. (chance or "")
+		title = (s.school and "Fishing: " or "Chest: ") .. s.name
+		if s.school then icon = SOURCE_ICONS.F end
+		local bits = joined(s.where, s.tabs and s.tabs ~= "" and "|cffffd200" .. s.tabs .. "|r", chance)
+		addLimits(bits, s)
+		detail = table.concat(bits, " - ")
 	elseif s.kind == "P" then
 		title = "Pickpocket: " .. s.name
-		detail = (s.where ~= "" and (s.where .. " - ") or "") .. (chance or "")
+		local bits = joined(s.where, chance)
+		addLimits(bits, s)
+		detail = table.concat(bits, " - ")
 	elseif s.kind == "F" then
 		title = "Fishing: " .. s.name
-		detail = chance
+		local bits = joined(chance)
+		addLimits(bits, s)
+		detail = table.concat(bits, " - ")
 	elseif s.kind == "I" then
 		local name = GetItemInfo(s.item)
 		if not name then J.QueryItem(s.item) end
-		title = "Contained in: " .. (name or ("item " .. s.item))
-		detail = chance
+		title = (s.how == 1 and "Made with: " or s.how == 2 and "From: " or "Contained in: ") .. (name or ("item " .. s.item))
+		local bits = joined(s.how == 1 and "use it to get one" or s.how == 2 and "when its time runs out" or chance, s.how == 1 and s.ppm and s.ppm < 1000000 and chance or nil)
+		addLimits(bits, s)
+		detail = table.concat(bits, " - ")
+		if s.from then
+			local from, how = describe(s.from)
+			detail = detail .. "\n|cffc0c0c0To get that:|r " .. from .. (how and how ~= "" and " - " .. how:gsub("\n", " ") or "")
+		end
 		icon = J.ItemIcon(s.item)
 	elseif s.kind == "R" and (s.oneIn or 0) > 0 then
 		title = "World drop (very rare)"
@@ -172,12 +221,20 @@ local function describe(s, live)
 		title = "World drop"
 		detail = "Drops from many creatures around the world"
 	elseif s.kind == "Q" then
-		title = "Quest: " .. s.name
+		title = (s.how == 1 and "By mail after: " or s.how == 3 and "Given at the start of: " or "Quest: ") .. s.name
 		local bits = {}
+		if s.repeats then table.insert(bits, s.repeats == 1 and "daily" or "weekly") end
 		if s.giver ~= "" then table.insert(bits, "from " .. s.giver) end
 		if s.where ~= "" then table.insert(bits, s.where) end
 		if s.level and s.level > 0 then table.insert(bits, "level " .. s.level) end
 		if s.faction == 1 then table.insert(bits, "|cff4080ffAlliance|r") elseif s.faction == 2 then table.insert(bits, "|cffff4040Horde|r") end
+		if s.how == 1 and s.ppm and s.ppm < 1000000 then table.insert(bits, chanceOf(s)) end
+		if s.how == 2 then
+			local boss = s.name:match("^World Event Dungeon %- (.+)$")
+			title = "Dungeon Finder: " .. (boss or s.name)
+			bits = { "once a day" }
+		end
+		addLimits(bits, s)
 		detail = table.concat(bits, ", ")
 	elseif s.kind == "A" then
 		local ok, _, name, points, _, _, _, _, description, _, achIcon = pcall(GetAchievementInfo, s.achievement)
@@ -245,6 +302,9 @@ local function describe(s, live)
 		if s.copper and s.copper > 0 then table.insert(bits, J.Money(s.copper)) end
 		if s.faction == 1 then table.insert(bits, "|cff4080ffAlliance|r") elseif s.faction == 2 then table.insert(bits, "|cffff4040Horde|r") end
 		detail = table.concat(bits, " - ")
+	elseif s.kind == "H" then
+		title = "Auction House"
+		detail = "Someone puts one up for auction now and then"
 	elseif s.kind == "N" then
 		title = s.text
 	elseif s.kind == "+" then
@@ -279,7 +339,7 @@ local function reportProgress(kind, have, total, catalog)
 	local info = J.KINDS[kind]
 	local hd, ht = J.CollectionCount(kind, catalog, "H")
 	local ad, at = J.CollectionCount(kind, catalog, "A")
-	J.ReportProgress(kind, J.ViewFor(kind), have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "curiosities" and ", or used up" or "") .. ". Both factions share the slots." or " by the characters of the view shown."), { H = { done = hd, total = ht }, A = { done = ad, total = at } })
+	J.ReportProgress(kind, J.ViewFor(kind), have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "curiosities" and ", or used up" or kind == "fish" and "; a key once one of you has had it" or "") .. ". Both factions share the slots." or " by the characters of the view shown."), { H = { done = hd, total = ht }, A = { done = ad, total = at } })
 end
 
 -- The same without the page: the catalog, then what is owned.
@@ -295,8 +355,8 @@ local function provideProgress(kind)
 			end
 			if not fresh then count() return end
 			if info.trophy then
-				-- Tofu (C15): used-up curiosities come with where the toys are.
-				if kind == "curiosities" then J.RefreshToys(function () J.RefreshTrophies(count) end) else J.RefreshTrophies(count) end
+				-- Tofu (C15): used-up curiosities and keys come with where the toys are.
+				if info.held and kind ~= "toys" then J.RefreshToys(function () J.RefreshTrophies(count) end) else J.RefreshTrophies(count) end
 			elseif info.item then J.RefreshToys(function () J.RefreshOwners(kind, count) end)
 			else
 				if kind == "mounts" then J.Fire("COMPANIONS") end
@@ -512,7 +572,7 @@ local function buildTab(kind, panel)
 			if J.ItemInBags(kind, e) then PickupItem(e.id) end
 			return
 		end
-		-- Tofu (C8): a toy, tabard or shirt in the bags is picked up from its bag slot, so it can be
+		-- Tofu (C8): an item of a page with trophy slots in the bags is picked up from its bag slot, so it can be
 		-- dropped on its trophy slot (the server is told where it came from).
 		if info.trophy then
 			local bag, slot = J.FindInBags(e.id)
@@ -643,13 +703,10 @@ local function buildTab(kind, panel)
 		return b
 	end
 
+	-- Tofu: under a row's name, what it is listed under by source.
 	local function summary(e)
-		local parts = {}
-		for _, src in ipairs(J.SOURCE) do
-			if band(e.sources, src.bit) ~= 0 then table.insert(parts, src.name) end
-		end
 		if band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 then return "|cff9d9d9dUnobtainable|r" end
-		return table.concat(parts, ", ")
+		return J.HomeText(state.catalog, e)
 	end
 
 	-- Tofu: as many rows as the pane holds, down to its bottom.
@@ -1035,7 +1092,7 @@ local function buildTab(kind, panel)
 	local foldMark
 	if foldable then
 		foldMark = right:CreateTexture(nil, "ARTWORK")
-		foldMark:SetSize(14, 14)
+		foldMark:SetSize(J.CARET_SIZE, J.CARET_SIZE)
 		foldMark:SetPoint("TOPLEFT", stage, "BOTTOMLEFT", 2, -7)
 		sourcesTitle:SetPoint("TOPLEFT", stage, "BOTTOMLEFT", 20, -8)
 	end
@@ -1059,7 +1116,7 @@ local function buildTab(kind, panel)
 		stage:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -8, folded and FOLDED_HEIGHT + 4 or SOURCES_HEIGHT + 8)
 		setShown(sourceScroll, not folded)
 		if foldMark then
-			foldMark:SetTexture(folded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+			J.SetCaret(foldMark, not folded)
 			mapNote:SetText(folded and summary or "")
 		end
 	end
@@ -1183,7 +1240,9 @@ local function buildTab(kind, panel)
 				return
 			end
 			sourcesEmpty:Hide()
-			local function layout(live)
+			local live
+			local function layout(now)
+				live = now or live
 				sourceRows:Reset()
 				local y = 0
 				for i, s in ipairs(list) do
@@ -1198,16 +1257,20 @@ local function buildTab(kind, panel)
 					b.detail:SetText(detail or "")
 					b.icon:SetTexture(icon)
 					setShown(b.icon, icon ~= nil)
-					local h = (detail and detail ~= "") and 34 or 22
-					b:SetHeight(h)
 					b:ClearAllPoints()
 					b:SetPoint("TOPLEFT", sourceScroll.content, "TOPLEFT", 0, -y)
 					b:SetPoint("RIGHT", sourceScroll.content, "RIGHT", 0, 0)
+					-- Tofu: as tall as its text, which can go over several lines.
+					local h = 22
+					if detail and detail ~= "" then h = math.max(34, 20 + (b.detail:GetStringHeight() or 0) + 4) end
+					b:SetHeight(h)
 					y = y + h + 2
 				end
 				sourceScroll:SetContentHeight(y)
 			end
 			layout(nil)
+			-- Tofu: where the containers come from, as the answers arrive.
+			J.LoadOrigins(list, function () if state.selected == e and state.sourcesFor == e then layout(nil) end end)
 			-- The coin shop and Black Market rows fill in what you have and what's up for bid.
 			for _, s in ipairs(list) do
 				if s.kind == "S" or s.kind == "B" then
@@ -1264,8 +1327,8 @@ local function buildTab(kind, panel)
 			end
 			if #names > 0 then table.insert(bits, table.concat(names, ", ") .. " only") end
 		end
-		if info.trophy and J.UsedUpKind(e) then
-			table.insert(bits, e.mine and "|cff66ff66Collected|r (used by one of your characters)" or "|cff9d9d9dNot collected|r (use one to collect it)")
+		if info.trophy and J.HadKind(e) then
+			table.insert(bits, e.mine and "|cff66ff66Collected|r (one of your characters has had it)" or "|cff9d9d9dNot collected|r (get one on any character)")
 		elseif info.trophy then
 			-- Tofu (C8): collected while it sits in its trophy slot; where the account holds one otherwise.
 			local t = J.Trophy(e)
@@ -1273,7 +1336,7 @@ local function buildTab(kind, panel)
 				table.insert(bits, "|cff66ff66Collected|r (in its trophy slot" .. (t.by ~= "" and (", put in by " .. t.by) or "") .. ")")
 			else
 				local held, owner
-				if info.held and not J.UsedUpKind(e) then held, owner = J.ToyState(e)
+				if info.held and not J.HadKind(e) then held, owner = J.ToyState(e)
 				elseif (GetItemCount(e.id) or 0) > 0 then held = 1
 				elseif (GetItemCount(e.id, true) or 0) > 0 then held = 0 end
 				if held == 1 then
@@ -1314,8 +1377,8 @@ local function buildTab(kind, panel)
 
 		if trophySlot then
 			local t = J.Trophy(e)
-			setShown(trophySlot, not J.UsedUpKind(e))
-			setShown(trophyLabel, not J.UsedUpKind(e))
+			setShown(trophySlot, not J.HadKind(e))
+			setShown(trophyLabel, not J.HadKind(e))
 			trophySlot.icon:SetTexture(J.ItemIcon(e.id))
 			trophySlot.icon:SetDesaturated(t == nil)
 			trophySlot.icon:SetAlpha(t and 1 or 0.3)
@@ -1560,7 +1623,7 @@ local function buildTab(kind, panel)
 		J.SetFilterShown(kind, mine and "collected" or "missing", true)
 		if e and not mine and band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 then J.SetFilterShown(kind, "unobtainable", true) end
 		for _, c in ipairs(J.FilterOf(kind)) do
-			if (c.any or c.key == "locked") and not J.FilterShown(kind, c.key) then J.SetFilterShown(kind, c.key, true) end
+			if (c.any or c.key == "locked" or c.section == "Type") and not J.FilterShown(kind, c.key) then J.SetFilterShown(kind, c.key, true) end
 		end
 		-- The redraws those caused may have picked another one.
 		state.selected, state.reveal = e, true
@@ -1621,7 +1684,7 @@ for _, def in ipairs({
 	{ key = "consumables", order = 55, icon = "Interface\\Icons\\INV_Misc_Food_15" },
 	-- Tofu (C8): after Consumables.
 	{ key = "appearance", order = 57, icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01" },
-	-- Tofu (C15): after Tabards and Shirts.
+	-- Tofu (C15): after Wardrobe.
 	{ key = "curiosities", order = 58, icon = "Interface\\Icons\\INV_Misc_Bone_ElfSkull_01" },
 	{ key = "fish", order = 59, icon = "Interface\\Icons\\INV_Misc_Fish_35" },
 }) do

@@ -1,75 +1,112 @@
--- Tofu: the sidebar of the Collections pages (Mounts, Pets, Toys, Consumables, Tabards and Shirts, Curiosities, Trophy Fish): the categories of each page, and the three ways its Organize button sorts them (claude/cj/collections.md, Categories). Which type an entry is comes with the catalog (world table mod_forever_journal_tofu_collections_category, written by tools/build_collection_categories.py); its sources and expansion from what the catalog had already. The list at the left is core's sidebar (J.CreateRail).
+-- Tofu: the sidebar of the Collections pages (Mounts, Pets, Toys, Consumables, Wardrobe, Curiosities, Treasures): the three ways its Organize button sorts a page (claude/cj/collections.md, Categories), and what kind of thing each entry is, for the Filter. Every entry is in one place of each order. Where it stands by source, its main theme, comes with the catalog (JournalTofuHomes.h on the server), and so do the names of the headings; its kind is a key of CollectionTypes.lua. The list at the left is core's sidebar (J.CreateRail).
 --
---   J.COLLECTION_ORDERS                       { { key, name, tip } }: T by type, S by source, E by expansion
+--   J.COLLECTION_ORDERS                       { { key, name, tip } }: S by source, R by rarity, E by expansion
 --   J.CollectionOrder(kind)                   the order the character picked for a page
 --   J.CollectionTree(kind, order, catalog)    the sidebar's tree for the view shown, and its rows by id; only what has entries is in it
 --   J.InCategory(kind, id, entry)             whether a category (a row's id) lists an entry; "all" lists every one
---   J.CategoryHome(kind, order, entry)        the id of the first category that lists an entry
--- A group of one category gives way to it. The bars count the view, whatever the Filter hides.
+--   J.CategoryHome(kind, order, entry)        the id of the category that lists an entry
+--   J.HomeText(catalog, entry)                "PvP: Honor", what an entry's row says under its name
+-- A heading with one category under it gives way to it and keeps its own name. The bars count the view, whatever the Filter hides.
 
 local J = Journal
 local band = bit.band
 local ICONS = "Interface\\Icons\\"
 
 J.COLLECTION_ORDERS = {
-	{ key = "T", name = "By type", tip = "What each one is." },
-	{ key = "S", name = "By source", tip = "Where each one comes from. One with several sources is listed under each of them." },
-	{ key = "E", name = "By expansion", tip = "Which part of the progression opens each one on this server." },
+	{ key = "S", name = "By source", tip = "What each one is about: a holiday, a raid, a profession. Each is in one place; its page lists every way to get it." },
+	{ key = "R", name = "By rarity", tip = "The color of its name, then by source." },
+	{ key = "E", name = "By expansion", tip = "Which part of the progression opens each one on this server, then by source." },
 }
 
-local TYPES = J.COLLECTION_TYPES -- CollectionTypes.lua
-
+-- By source bit (J.SOURCE), and by "<bit>-<subcategory>" where a subcategory has an icon of its own (the subcategories: JournalTofuHomes.h).
 local SOURCE_ICONS = {
 	[0x001] = "INV_Misc_Coin_01", [0x002] = "INV_Misc_Bone_HumanSkull_01", [0x004] = "INV_Misc_Note_01", [0x008] = "Achievement_General", [0x010] = "Trade_BlackSmithing", [0x020] = "INV_Misc_Book_09", [0x040] = "INV_Box_02",
-	[0x080] = "Trade_Fishing", [0x100] = "INV_Holiday_Christmas_Present_01", [0x400] = "INV_Misc_Coin_16", [0x800] = "INV_Misc_Coin_02", [0x1000] = "INV_Shirt_GuildTabard_01", [0x200] = "INV_Misc_Note_02",
+	[0x080] = "Trade_Fishing", [0x100] = "INV_Holiday_Christmas_Present_01", [0x200] = "INV_Misc_Note_02", [0x400] = "INV_Misc_Coin_16", [0x800] = "INV_Misc_Coin_02", [0x1000] = "INV_Shirt_GuildTabard_01",
+	[0x2000] = "Achievement_Reputation_01", [0x4000] = "INV_BannerPVP_01", [0x8000] = "INV_Hammer_23",
 }
+local SUB_ICONS = { ["1-1"] = "Ability_Mount_RidingHorse", ["1-2"] = "Achievement_Reputation_ArgentChampion", ["4-3"] = "INV_Misc_Book_11" }
+local QUALITY_ICONS = { [0] = "INV_Misc_Gem_Stone_01", "INV_Misc_Gem_Pearl_05", "INV_Misc_Gem_Emerald_01", "INV_Misc_Gem_Sapphire_01", "INV_Misc_Gem_Amethyst_01", "INV_Misc_Gem_Topaz_01", "INV_Misc_Gem_Opal_01", "INV_Misc_Gem_Diamond_01" }
 -- By the first progression stage of each expansion (Journal::Era in JournalSources.h).
 local EXPANSIONS = {
-	{ "0", "Classic", ICONS .. "INV_Misc_Map_01" },
-	{ "8", "The Burning Crusade", ICONS .. "Achievement_Zone_Outland_01" },
-	{ "13", "Wrath of the Lich King", ICONS .. "Achievement_Zone_Northrend_01" },
+	{ 0, "Classic", "INV_Misc_Map_01" },
+	{ 8, "The Burning Crusade", "Achievement_Zone_Outland_01" },
+	{ 13, "Wrath of the Lich King", "Achievement_Zone_Northrend_01" },
 }
-local NO_SOURCE = { "none", "No Known Source", ICONS .. "INV_Misc_QuestionMark" }
+local VENDOR, QUEST, ACHIEVEMENT, TRAINER, CONTAINER, REPUTATION = 0x1, 0x4, 0x8, 0x20, 0x40, 0x2000
 
-local known = {} -- [kind] = { [category key] = true }
-for kind, groups in pairs(TYPES) do
-	known[kind] = {}
-	for _, g in ipairs(groups) do
-		if g[4] then for _, c in ipairs(g[4]) do known[kind][c[1]] = true end else known[kind][g[1]] = true end
+-----------------------------------------
+-- where an entry stands
+
+-- The achievement category at the top of the client's tree, and its name.
+local tops = {}
+local function topCategory(id)
+	if not tops[id] then
+		local top, title = id, nil
+		for _ = 1, 5 do
+			local ok, name, parent = pcall(GetCategoryInfo, top)
+			if not ok or not name then break end
+			title = name
+			if not parent or parent <= 0 then break end
+			top = parent
+		end
+		tops[id] = { title and top or 0, title or "Other" }
 	end
+	return tops[id][1], tops[id][2]
 end
 
-local function typeOf(kind, e)
-	return known[kind][e.category or ""] and e.category or "other"
+-- The theme (a source bit, 0 for none) and the subcategory of an entry. A server without themes says only which sources it has: the first of J.SOURCE is taken.
+local function homeOf(e)
+	if not e.homeTheme then
+		local theme, sub = (e.home or ""):match("^(%d+)%-(%d+)$")
+		theme, sub = tonumber(theme), tonumber(sub)
+		if not theme then
+			theme, sub = 0, 0
+			for _, src in ipairs(J.SOURCE) do
+				if band(e.sources or 0, src.bit) ~= 0 then theme = src.bit == TRAINER and QUEST or src.bit break end
+			end
+		end
+		if theme == ACHIEVEMENT and sub > 0 then sub = topCategory(sub) end
+		e.homeTheme, e.homeSub = theme, sub
+	end
+	return e.homeTheme, e.homeSub
 end
 
 local function expansionOf(e)
 	local era = e.era or 0
-	return era >= 13 and "13" or era >= 8 and "8" or "0"
+	return era >= 13 and 13 or era >= 8 and 8 or 0
 end
 
--- Runs fn(key) for each category of an order that lists the entry.
-local function eachKey(kind, order, e, fn)
-	if order == "T" then return fn(typeOf(kind, e)) end
-	if (e.sources or 0) == 0 then return fn("none") end
-	if order == "E" then return fn(expansionOf(e)) end
-	for _, src in ipairs(J.SOURCE) do
-		if band(e.sources, src.bit) ~= 0 then fn(tostring(src.bit)) end
-	end
+-- The id of the one category of an order that lists the entry.
+local function idOf(order, e)
+	local theme, sub = homeOf(e)
+	if order == "R" then return "R:" .. (e.quality or 1) .. "-" .. theme end
+	if theme == 0 then return order .. ":none" end
+	if order == "E" then return "E:" .. expansionOf(e) .. "-" .. theme end
+	return "S:" .. theme .. "-" .. sub
 end
 
 function J.InCategory(kind, id, e)
-	if not id or id == "all" then return true end
-	local order, wanted, found = id:sub(1, 1), id:sub(3), false
-	eachKey(kind, order, e, function (key) if key == wanted then found = true end end)
-	return found
+	return not id or id == "all" or idOf(id:sub(1, 1), e) == id
 end
 
 function J.CategoryHome(kind, order, e)
-	local home
-	eachKey(kind, order, e, function (key) home = home or (order .. ":" .. key) end)
-	return home or "all"
+	return idOf(order, e)
 end
+
+local function sourceOf(bit)
+	for _, src in ipairs(J.SOURCE) do if src.bit == bit then return src end end
+end
+
+function J.HomeText(catalog, e)
+	local theme, sub = homeOf(e)
+	local src = sourceOf(theme)
+	if not src then return "" end
+	local name = theme == ACHIEVEMENT and sub > 0 and select(2, topCategory(sub)) or catalog and catalog.headings[theme .. "-" .. sub] and catalog.headings[theme .. "-" .. sub].name
+	return name and src.name .. ": " .. name or src.name
+end
+
+-----------------------------------------
+-- the orders
 
 -- What the character picked, kept per page: { order, [order] = the category's id }.
 function J.CollectionChoice(kind)
@@ -80,57 +117,132 @@ end
 
 function J.CollectionOrder(kind)
 	local order = J.CollectionChoice(kind).order
-	return (order == "S" or order == "E" and J.Has(J.HELLO_PROGRESSION)) and order or "T"
+	return (order == "R" or order == "E" and J.Has(J.HELLO_PROGRESSION)) and order or "S"
 end
 
-local TIPS = {
-	S = "One with several sources is in each of them, so these add up to more than All.",
-	E = "By the progression stage that opens it here, which can be later or earlier than the item's own expansion.",
-}
+local EXPANSION_TIP = "By the progression stage that opens it here, which can be later or earlier than the item's own expansion."
 
 function J.CollectionTree(kind, order, catalog)
 	local counts, all = {}, { done = 0, total = 0 }
+	local subs = {} -- [theme] = { [subcategory] = true }
 	J.EachListed(kind, catalog, function (e, mine)
-		all.done, all.total = all.done + (mine and 1 or 0), all.total + 1
-		eachKey(kind, order, e, function (key)
-			local c = counts[key] or { done = 0, total = 0 }
-			counts[key] = c
-			c.done, c.total = c.done + (mine and 1 or 0), c.total + 1
-		end)
+		local id = idOf(order, e)
+		local c = counts[id] or { done = 0, total = 0 }
+		counts[id] = c
+		for _, t in ipairs({ all, c }) do t.done, t.total = t.done + (mine and 1 or 0), t.total + 1 end
+		local theme, sub = homeOf(e)
+		subs[theme] = subs[theme] or {}
+		subs[theme][sub] = true
 	end)
 	local byId = {}
-	local function leaf(key, name, icon)
-		local c = counts[key]
-		if not c then return nil end
-		local row = { id = order .. ":" .. key, name = name, icon = icon, done = c.done, total = c.total, tip = TIPS[order] }
-		byId[row.id] = row
-		return row
-	end
 	local tree = { { id = "all", name = "All " .. J.KINDS[kind].name, icon = ICONS .. "INV_Misc_Book_11", done = all.done, total = all.total } }
 	byId.all = tree[1]
-	if order == "T" then
-		for _, g in ipairs(TYPES[kind]) do
-			if g[4] then
-				local row = { id = "T:" .. g[1], name = g[2], icon = ICONS .. g[3], done = 0, total = 0, children = {} }
-				for _, c in ipairs(g[4]) do
-					local child = leaf(c[1], c[2], ICONS .. c[3])
-					if child then
-						row.done, row.total = row.done + child.done, row.total + child.total
-						table.insert(row.children, child)
-					end
-				end
-				if #row.children == 1 then table.insert(tree, row.children[1]) elseif #row.children > 1 then table.insert(tree, row) end
+	local tip = order == "E" and EXPANSION_TIP or nil
+
+	local function leaf(id, name, icon, coords, color)
+		local c = counts[id]
+		if not c then return nil end
+		byId[id] = { id = id, name = name, icon = icon, coords = coords, color = color, done = c.done, total = c.total, tip = tip }
+		return byId[id]
+	end
+	-- Adds a heading over its categories to a list: nothing without any, and with one of them that one alone, under the heading's name (or its own).
+	local function group(into, id, name, icon, children, color, ownName)
+		if #children == 0 then return end
+		if #children == 1 and not children[1].children then
+			local only = children[1]
+			if not ownName then only.name, only.icon, only.coords, only.color = name, icon, nil, color end
+			table.insert(into, only)
+			return
+		end
+		local row = { id = id, name = name, icon = icon, color = color, done = 0, total = 0, tip = tip, children = children }
+		for _, c in ipairs(children) do row.done, row.total = row.done + c.done, row.total + c.total end
+		table.insert(into, row)
+	end
+	local function bySource(prefix)
+		local children = {}
+		for _, src in ipairs(J.SOURCE) do table.insert(children, leaf(prefix .. src.bit, src.name, ICONS .. SOURCE_ICONS[src.bit])) end
+		return children
+	end
+
+	if order == "R" then
+		for quality = 7, 0, -1 do
+			local children = bySource("R:" .. quality .. "-")
+			table.insert(children, leaf("R:" .. quality .. "-0", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
+			local r, g, b = J.QualityColor(quality)
+			group(tree, "R:g" .. quality, _G["ITEM_QUALITY" .. quality .. "_DESC"] or "Quality " .. quality, ICONS .. QUALITY_ICONS[quality], children, { r = r, g = g, b = b })
+		end
+		return tree, byId
+	end
+	if order == "E" then
+		for _, x in ipairs(EXPANSIONS) do group(tree, "E:g" .. x[1], x[2], ICONS .. x[3], bySource("E:" .. x[1] .. "-")) end
+		table.insert(tree, leaf("E:none", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
+		return tree, byId
+	end
+
+	for _, src in ipairs(J.SOURCE) do
+		local theme, icon = src.bit, ICONS .. SOURCE_ICONS[src.bit]
+		local children, groups, left = {}, {}, {}
+		for sub in pairs(subs[theme] or {}) do left[sub] = true end
+		local function add(sub, name, stage)
+			if not left[sub] then return end
+			left[sub] = nil
+			local own, coords = SUB_ICONS[theme .. "-" .. sub], nil
+			if own then own = ICONS .. own elseif theme == CONTAINER and sub > 1 then own = J.ItemIcon(sub) elseif name then own, coords = J.NameIcon(name) end
+			local row = leaf("S:" .. theme .. "-" .. sub, name or "Other", own, coords)
+			if not row then return end
+			if stage then
+				groups[stage] = groups[stage] or {}
+				table.insert(groups[stage], row)
 			else
-				table.insert(tree, leaf(g[1], g[2], ICONS .. g[3]))
+				table.insert(children, row)
 			end
 		end
-	else
-		if order == "S" then
-			for _, src in ipairs(J.SOURCE) do table.insert(tree, leaf(tostring(src.bit), src.name, ICONS .. SOURCE_ICONS[src.bit])) end
+		if theme == ACHIEVEMENT then
+			local list = {}
+			for sub in pairs(left) do table.insert(list, { sub, select(2, topCategory(sub)) }) end
+			table.sort(list, function (a, b) if a[2] ~= b[2] then return a[2] < b[2] end return a[1] < b[1] end)
+			for _, c in ipairs(list) do add(c[1], c[2]) end
 		else
-			for _, x in ipairs(EXPANSIONS) do table.insert(tree, leaf(x[1], x[2], x[3])) end
+			for _, h in ipairs(catalog.headings and catalog.headings.list or {}) do
+				if h.theme == theme then add(h.sub, h.name ~= "" and h.name or nil, theme == REPUTATION and h.group or nil) end
+			end
 		end
-		table.insert(tree, leaf(NO_SOURCE[1], NO_SOURCE[2], NO_SOURCE[3]))
+		-- One the server named no heading for.
+		local rest = {}
+		for sub in pairs(left) do table.insert(rest, sub) end
+		table.sort(rest)
+		for _, sub in ipairs(rest) do add(sub) end
+		-- The factions stand under their expansion, unless there is only one.
+		local expansions = 0
+		for _, x in ipairs(EXPANSIONS) do if groups[x[1]] then expansions = expansions + 1 end end
+		for _, x in ipairs(EXPANSIONS) do
+			if groups[x[1]] and expansions > 1 then
+				group(children, "S:" .. theme .. "-g" .. x[1], x[2], ICONS .. x[3], groups[x[1]], nil, true)
+			else
+				for _, row in ipairs(groups[x[1]] or {}) do table.insert(children, row) end
+			end
+		end
+		group(tree, "S:g" .. theme, src.name, icon, children)
 	end
+	table.insert(tree, leaf("S:none", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
 	return tree, byId
+end
+
+-----------------------------------------
+-- what kind of thing an entry is: a section of the page's Filter, by the groups of CollectionTypes.lua
+
+local groupOf = {} -- [kind] = { [category key] = its group's key }
+for kind, groups in pairs(J.COLLECTION_TYPES) do
+	groupOf[kind] = {}
+	for _, g in ipairs(groups) do
+		if g[4] then for _, c in ipairs(g[4]) do groupOf[kind][c[1]] = g[1] end else groupOf[kind][g[1]] = g[1] end
+	end
+	local cats = J.FilterOf(kind)
+	for _, g in ipairs(groups) do
+		if cats then table.insert(cats, { key = "type-" .. g[1], section = "Type", text = g[2], test = function (e) return J.TypeOf(kind, e) == g[1] end }) end
+	end
+end
+
+function J.TypeOf(kind, e)
+	return groupOf[kind][e.category or ""] or "other"
 end

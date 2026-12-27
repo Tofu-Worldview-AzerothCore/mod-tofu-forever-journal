@@ -2,7 +2,7 @@
 -- and shirts, where each comes from, and which ones this character has. The catalog is kept across
 -- sessions until the server's data stamp changes; sources for the session. Mounts and pets the
 -- character knows come from the client (GetCompanionInfo); where the account's toys are, and the
--- consumables this character has used, from the server. Tofu (C8): toys and tabards and shirts are
+-- consumables this character has used, from the server. Tofu (C8): toys and the wardrobe are
 -- collected while their item sits in its trophy slot (the account's, JournalTofuCollectTrophy.cpp).
 
 local J = Journal
@@ -17,30 +17,33 @@ J.KINDS = {
 	-- Tofu: food, drink, potions, elixirs, flasks, scrolls and bandages, collected once used.
 	consumables = { letter = "K", name = "Consumables", noun = "consumable", item = true, consumable = true,
 		have = "Consumed", missing = "Not consumed" },
-	-- Tofu (C8): every tabard and shirt some source gives, collected in its trophy slot.
-	appearance = { letter = "A", name = "Tabards and Shirts", noun = "tabard or shirt", item = true, trophy = true },
-	-- Tofu (C15): gear worn for an odd effect or its look, and the consumables taken for theirs (used up: collected once used). Then what fishing gives besides supper.
+	-- Tofu (C8): clothes some source gives, collected in its trophy slot.
+	appearance = { letter = "A", name = "Wardrobe", noun = "clothing", item = true, trophy = true },
+	-- Tofu (C15): gear worn for an odd effect or its look, and the consumables taken for theirs (used up: collected once used). Then what is kept for its story: fishing trophies, coins, keys.
 	curiosities = { letter = "U", name = "Curiosities", noun = "curiosity", item = true, trophy = true, held = true },
-	fish = { letter = "F", name = "Trophy Fish", noun = "fishing trophy", item = true, trophy = true, held = true },
+	fish = { letter = "F", name = "Treasures", noun = "treasure", item = true, trophy = true, held = true },
 }
 
 -- Catalog row flags (EntryFlags in JournalCollections.cpp).
-J.ENTRY = { ALLIANCE = 0x01, HORDE = 0x02, FLYING = 0x04, CLASS = 0x08, UNOBTAINABLE = 0x10, SCALING = 0x20, USED = 0x40 }
+J.ENTRY = { ALLIANCE = 0x01, HORDE = 0x02, FLYING = 0x04, CLASS = 0x08, UNOBTAINABLE = 0x10, SCALING = 0x20, HAD = 0x80 }
 
--- Source bits (SourceBits), with the names the Filter menu shows.
+-- Source bits (SourceBits), with their names, in the order the sidebar and the Filter list them.
 J.SOURCE = {
-	{ bit = 0x001, name = "Vendor" },
-	{ bit = 0x002, name = "Drop" },
 	{ bit = 0x004, name = "Quest" },
+	{ bit = 0x2000, name = "Reputation" },
+	{ bit = 0x001, name = "Vendor" },
+	{ bit = 0x4000, name = "PvP" },
+	{ bit = 0x002, name = "Drop" },
+	{ bit = 0x040, name = "Container" },
 	{ bit = 0x008, name = "Achievement" },
 	{ bit = 0x010, name = "Profession" },
-	{ bit = 0x020, name = "Trainer" },
-	{ bit = 0x040, name = "Container" },
-	{ bit = 0x080, name = "Fishing" },
 	{ bit = 0x100, name = "World Event" },
+	{ bit = 0x080, name = "Fishing" },
+	{ bit = 0x020, name = "Trainer" },
 	{ bit = 0x400, name = "Coin Shop" },
 	{ bit = 0x800, name = "Black Market" },
 	{ bit = 0x1000, name = "Guild Vendor" },
+	{ bit = 0x8000, name = "Auction House" },
 	{ bit = 0x200, name = "Other" },
 }
 
@@ -55,22 +58,32 @@ local band = bit.band
 local catalogs = {}
 local inflight = {}
 
+-- Tofu: headings = { list = { { theme, sub, group, name }, ... }, ["<theme>-<sub>"] = the same }, the server's names for where entries are listed (CollectionTree.lua), in its order. Empty from a server without them.
 -- An entry is also a core entry (Widgets.lua, Account-wide display): faction, classMask (0 unless the row is limited to classes), and era.
 local function buildCatalog(rows)
-	local list, byId, byItem, sourceBits = {}, {}, {}, {}
+	local list, byId, byItem, sourceBits, headings = {}, {}, {}, {}, { list = {} }
 	for _, r in ipairs(rows) do
-		local e = { id = r[1], creature = r[2], item = r[3], quality = r[4] or 1, flags = r[5] or 0, classMask = r[6] or 0,
-			sources = r[7] or 0, reqState = r[8] or 0, category = r[9] }
-		local a, h = band(e.flags, J.ENTRY.ALLIANCE) ~= 0, band(e.flags, J.ENTRY.HORDE) ~= 0
-		e.faction = a and not h and "A" or h and not a and "H" or nil
-		if band(e.flags, J.ENTRY.CLASS) == 0 then e.classMask = 0 end
-		e.era = e.reqState
-		for _, src in ipairs(J.SOURCE) do if band(e.sources, src.bit) ~= 0 then sourceBits[src.bit] = true end end
-		table.insert(list, e)
-		byId[e.id] = e
-		if (e.item or 0) > 0 then byItem[e.item] = e end
+		if r[1] == "N" then
+			local theme, sub = tostring(r[2]):match("^(%d+)%-(%d+)$")
+			if theme then
+				local h = { theme = tonumber(theme), sub = tonumber(sub), group = tonumber(r[3]) or 0, name = Unescape(tostring(r[4] or "-")) }
+				table.insert(headings.list, h)
+				if h.name ~= "" then headings[r[2]] = h end
+			end
+		else
+			local e = { id = r[1], creature = r[2], item = r[3], quality = r[4] or 1, flags = r[5] or 0, classMask = r[6] or 0,
+				sources = r[7] or 0, reqState = r[8] or 0, category = r[9], home = r[10] }
+			local a, h = band(e.flags, J.ENTRY.ALLIANCE) ~= 0, band(e.flags, J.ENTRY.HORDE) ~= 0
+			e.faction = a and not h and "A" or h and not a and "H" or nil
+			if band(e.flags, J.ENTRY.CLASS) == 0 then e.classMask = 0 end
+			e.era = e.reqState
+			for _, src in ipairs(J.SOURCE) do if band(e.sources, src.bit) ~= 0 then sourceBits[src.bit] = true end end
+			table.insert(list, e)
+			byId[e.id] = e
+			if (e.item or 0) > 0 then byItem[e.item] = e end
+		end
 	end
-	return { list = list, byId = byId, byItem = byItem, sourceBits = sourceBits }
+	return { list = list, byId = byId, byItem = byItem, sourceBits = sourceBits, headings = headings }
 end
 
 -- Calls done(catalog) with { list = { entry, ... }, byId = { [id] = entry }, byItem = { [item] = entry } }, or nil.
@@ -85,7 +98,7 @@ function J.LoadCatalog(kind, done)
 	end
 	if inflight[kind] then table.insert(inflight[kind], done) return end
 	inflight[kind] = { done }
-	J.Request("C", { J.KINDS[kind].letter }, function (result)
+	J.Request("C", { J.KINDS[kind].letter, "2" }, function (result)
 		local waiting = inflight[kind] or {}
 		inflight[kind] = nil
 		if result then
@@ -154,7 +167,7 @@ end
 -- what this character has
 
 local owned = { mounts = {}, pets = {}, toys = {}, consumables = {} } -- toys: of every held kind
--- Tofu (C15): the used-up curiosities one of the account's characters has used, by item.
+-- Tofu (C15): the used-up curiosities one of the account's characters has used, and the keys one has had, by item.
 local usedUp = {}
 -- Tofu (C8): the account's trophy slots, item -> { by = name, byGuid = guid, at = unix time, mine = put in by this character }.
 local trophies = {}
@@ -226,9 +239,9 @@ function J.OwnedIn(kind, e, view)
 	return band(who, view == "H" and 2 or view == "A" and 4 or 0) ~= 0
 end
 
--- Tofu (C15): an entry collected by using it up; it has no trophy slot.
-function J.UsedUpKind(e)
-	return band(e.flags or 0, J.ENTRY.USED) ~= 0
+-- Tofu: a key: collected once one of the account's characters has had it, and it has no trophy slot.
+function J.HadKind(e)
+	return band(e.flags or 0, J.ENTRY.HAD) ~= 0
 end
 
 function J.Companion(kind, e)
@@ -318,7 +331,7 @@ end
 -- Tofu: an item kind's entry can be used from the bags right now (a toy held here, a consumable
 -- carried).
 function J.ItemInBags(kind, e)
-	if J.KINDS[kind].held and not J.UsedUpKind(e) then return J.ToyInBags(e) end
+	if J.KINDS[kind].held and not J.HadKind(e) then return J.ToyInBags(e) end
 	return (GetItemCount and GetItemCount(e.id) or 0) > 0
 end
 
@@ -420,8 +433,8 @@ function J.TrophyDeposit(kind, e, confirmed)
 		ClearCursor()
 		return
 	end
-	if J.UsedUpKind(e) then
-		UIErrorsFrame:AddMessage("Use it to collect it. It has no trophy slot.", 1, 0.1, 0.1)
+	if J.HadKind(e) then
+		UIErrorsFrame:AddMessage("Having had one is enough. It has no trophy slot.", 1, 0.1, 0.1)
 		ClearCursor()
 		return
 	end
@@ -819,6 +832,22 @@ end
 
 local sources = {}
 
+-- Tofu: what an entry's row says beyond upstream's fields (the header of JournalCollections.cpp); each is nil when it says nothing.
+local function more(s, ppm, only, untilState, holiday)
+	s.ppm = tonumber(ppm)
+	only = tonumber(only) or 0
+	s.hard, s.onQuest = only % 2 == 1 or nil, only >= 2 or nil
+	s.untilState = (tonumber(untilState) or 0) > 0 and tonumber(untilState) or nil
+	s.holiday = holiday and Unescape(tostring(holiday)) or nil
+	if s.holiday == "" then s.holiday = nil end
+end
+local function standing(s, faction, rank)
+	s.standing = faction and Unescape(tostring(faction)) or nil
+	if s.standing == "" then s.standing = nil end
+	s.standingRank = tonumber(rank)
+end
+
+-- The WD rows of a W request as sources; every tab may use it (claude/cj/collections.md, Interfaces).
 local function buildSources(rows)
 	local list = {}
 	for _, r in ipairs(rows) do
@@ -827,28 +856,42 @@ local function buildSources(rows)
 		if kind == "V" then
 			s.npc, s.copper, s.honor, s.arena, s.items, s.reqState, s.placed = r[3], r[4], r[5], r[6], r[7], r[8], r[9] == 1
 			s.name, s.where, s.event = Unescape(tostring(r[10])), Unescape(tostring(r[11] or "-")), Unescape(tostring(r[12] or "-"))
+			standing(s, r[13], r[14])
+			s.pvpRank, s.rating, s.team = r[15] ~= 0 and r[15] or nil, r[16] ~= 0 and r[16] or nil, r[18] ~= 0 and r[18] or nil
+			more(s, nil, nil, r[17])
 		elseif kind == "D" then
 			s.creature, s.chance, s.instance, s.boss, s.reqState, s.placed, s.rare = r[3], r[4], r[5], r[6], r[7], r[8] == 1, r[9] == 1
 			s.name, s.where = Unescape(tostring(r[10])), Unescape(tostring(r[11] or "-"))
 			s.variant, s.tabs = r[12] ~= 255 and r[12] or nil, Unescape(tostring(r[13] or "-"))
 			s.base = r[14]
+			more(s, r[15], r[16], r[17], r[18])
 		elseif kind == "G" then
 			s.object, s.chance, s.instance, s.boss, s.reqState, s.placed = r[3], r[4], r[5], r[6], r[7], r[8] == 1
 			s.name, s.where = Unescape(tostring(r[9])), Unescape(tostring(r[10] or "-"))
 			s.variant, s.tabs = r[11] ~= 255 and r[11] or nil, Unescape(tostring(r[12] or "-"))
+			more(s, r[13], r[14], r[15], r[16])
+			s.school = r[17] == 1 or nil
 		elseif kind == "P" then
 			s.creature, s.chance, s.reqState, s.placed = r[3], r[4], r[5], r[6] == 1
 			s.name, s.where, s.base = Unescape(tostring(r[7])), Unescape(tostring(r[8] or "-")), r[9]
+			more(s, r[10], nil, r[11], r[12])
 		elseif kind == "F" then
 			s.area, s.chance, s.reqState, s.name = r[3], r[4], r[5], Unescape(tostring(r[6]))
+			more(s, r[7], nil, nil, r[8])
 		elseif kind == "I" then
-			s.item, s.chance = r[3], r[4]
+			-- how: 0 opened, 1 used to make it, 2 becomes it when its time runs out.
+			s.item, s.chance, s.how = r[3], r[4], r[6] or 0
+			more(s, r[5], nil, nil, r[7])
 		elseif kind == "R" then
 			-- mod-companion-auras' world drop: 1 in this many kills of any creature (0: a loot table).
 			s.oneIn = tonumber(r[3]) or 0
 		elseif kind == "Q" then
 			s.quest, s.level, s.reqState, s.placed, s.faction = r[3], r[4], r[5], r[6] == 1, r[7]
 			s.name, s.giver, s.where = Unescape(tostring(r[8])), Unescape(tostring(r[9] or "-")), Unescape(tostring(r[10] or "-"))
+			-- how: 0 its reward, 1 mailed after it, 2 the Dungeon Finder's reward, 3 given at its start.
+			s.how, s.repeats = r[11] or 0, r[17] ~= 0 and r[17] or nil
+			more(s, r[12], nil, r[15], r[16])
+			standing(s, r[13], r[14])
 		elseif kind == "A" then
 			s.achievement = r[3]
 		elseif kind == "C" then
@@ -876,14 +919,15 @@ local function buildSources(rows)
 	return list
 end
 
--- Calls done(sources) with the entry's sources, in the server's order.
+J.ParseSources = buildSources
+
 -- One quest with a version per race or faction (Luci's "Welcome!") is one line: the version this
 -- character's faction can take (its giver and map flag), with no faction named when both have one.
 local function mergeQuestVersions(list)
 	local mine = UnitFactionGroup("player") == "Horde" and 2 or 1
 	local out, at = {}, {}
 	for _, s in ipairs(list) do
-		local key = s.kind == "Q" and (tostring(s.name) .. "|" .. tostring(s.level))
+		local key = s.kind == "Q" and (tostring(s.name) .. "|" .. tostring(s.level) .. "|" .. tostring(s.how))
 		local i = key and at[key]
 		if not i then
 			if key then
@@ -908,6 +952,7 @@ local function mergeQuestVersions(list)
 	return out
 end
 
+-- Calls done(sources) with the entry's sources, in the server's order.
 function J.LoadSources(kind, e, done)
 	-- One the catalog left out has nothing for the server to tell.
 	if e.extra then done({}) return end
@@ -927,6 +972,21 @@ function J.LoadItemSources(item, done)
 		if result then sources[key] = mergeQuestVersions(buildSources(result.rows)) elseif err == "none" then sources[key] = {} end
 		done(sources[key])
 	end)
+end
+
+-- Tofu: where the containers of a list of sources come from: sets s.from, the first source of each (and its own, two deep), and calls done() for each that arrives. The server looks up the containers of what the Collections pages list.
+function J.LoadOrigins(list, done, depth)
+	for _, s in ipairs(list) do
+		if s.kind == "I" and not s.from then
+			J.LoadItemSources(s.item, function (origins)
+				local first = origins and origins[1]
+				if not first or s.from == first then return end
+				s.from = first
+				done()
+				if first.kind == "I" and (depth or 0) < 2 and first.item ~= s.item then J.LoadOrigins({ first }, done, (depth or 0) + 1) end
+			end)
+		end
+	end
 end
 
 -- What changes by the minute for an entry sold in the coin shop or at the Black Market: done(live)

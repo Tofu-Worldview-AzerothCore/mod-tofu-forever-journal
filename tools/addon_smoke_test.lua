@@ -215,7 +215,7 @@ function GetNumCompanions(kind) return #companions[kind] end
 function GetCompanionInfo(kind, i) return table.unpack(companions[kind][i]) end
 local called
 function CallCompanion(kind, i) called = kind .. ":" .. i; companions[kind][i][5] = true end
-function DismissCompanion(kind) called = "dismiss:" .. kind end
+function DismissCompanion(kind) called = "dismiss:" .. kind for _, c in ipairs(companions[kind]) do c[5] = false end end
 local picked
 function PickupCompanion(kind, i) picked = kind .. ":" .. i end
 function PickupItem(id) picked = "item:" .. id end
@@ -573,11 +573,30 @@ local function serve(msg)
 			T = { "1973,0,1973,3,0,0,2,0", "13379,0,13379,3,0,0,2,0" },
 			A = { "5976,0,5976,1,0,0,1,0", "45,0,45,1,0,0,1,0" },
 			K = { "159,0,159,1,0,0,1,0", "33447,0,33447,1,0,0,2,13" },
-			U = { "4984,0,4984,3,0,0,2,0,movement", "38233,0,38233,1,64,0,64,13,cosmetic", "46779,0,46779,1,64,0,64,13,cosmetic" },
+			U = { "4984,0,4984,3,0,0,2,0,movement", "38233,0,38233,1,128,0,64,13,cosmetic", "46779,0,46779,1,128,0,64,13,cosmetic" },
 			F = { "6292,0,6292,1,0,0,128,0,held", "43627,0,43627,1,0,0,128,13,coin-gold" },
 		}
 		local got = rows[args[3]] or {} -- a kind without rows here is an empty list
+		if args[4] == "2" then -- with where each is listed by source, and the headings
+			local homes = { M = { [458] = "1-1", [470] = "64-54218", [32244] = "1-4" }, T = { [1973] = "2-1", [13379] = "2-2" }, U = { [4984] = "2-1", [38233] = "256-17", [46779] = "256-9" }, F = { [6292] = "128-0", [43627] = "128-0" } }
+			local names = { M = { "N,1-1,0,City Mounts", "N,1-4,0,Other Vendors", "N,64-54218,0,Landro's Gift Box" }, T = { "N,2-1,0,Raids", "N,2-2,0,Dungeons" }, U = { "N,2-1,0,Raids", "N,256-9,0,Hallow's End", "N,256-17,0,Winter Veil" }, F = { "N,128-0,0,-" } }
+			local out = {}
+			for _, row in ipairs(names[args[3]] or {}) do table.insert(out, row) end
+			for _, row in ipairs(got) do
+				local _, commas = row:gsub(",", "")
+				table.insert(out, row .. (commas == 7 and ",-" or "") .. "," .. (homes[args[3]] and homes[args[3]][tonumber(row:match("^%d+"))] or "0-0"))
+			end
+			got = out
+		end
 		list("C", req, args[3] .. ":" .. #got, got)
+	elseif cmd == "W" and args[3] == "I" and args[4] == "54218" then
+		list("W", req, "I:54218:2", { "V,0,900084,80000000,0,0,-,0,1,Meezlo Coinwhistle,GM Island,-,-,0,0,0,0,0", "H,1" })
+	elseif cmd == "W" and args[3] == "M" and args[4] == "32244" then
+		list("W", req, "M:32244:6", {
+			"V,0,13217,0,50000,0,-,0,1,Thanthaldis Snowgleam,Alterac Mountains,-,Stormpike Guard,7,11,0,2,1",
+			"D,1,1,0,0,0,0,1,0,Somebody,Westfall,255,-,1,42,1,0,-", "Q,2,7,80,0,1,0,World Event Dungeon - Coren Direbrew,-,-,2,1000000,-,0,0,Brewfest,1",
+			"G,3,180662,50,0,0,0,1,Highland Mixed School,Terokkar Forest,255,-,5000,0,0,-,1", "I,4,54218,45,4490,0,-", "H,5",
+		})
 	elseif cmd == "W" then
 		list("W", req, args[3] .. ":" .. args[4] .. ":3", {
 			"V,0,384,1000000,0,0,-,0,1,Katie Hunter,Elwynn Forest,-",
@@ -1313,8 +1332,8 @@ end)
 step("mounts: summon, filters, search", function ()
 	J.OpenSection("mounts")
 	tick(0.5)
-	local summon = buttonShown("Summon")
-	assert(summon, "no Summon button for a collected mount")
+	local summon = buttonShown("Mount")
+	assert(summon, "no Mount button for a collected mount")
 	-- Above the model (a sibling at the pane's level + 1), or the model's drag handler gets the click.
 	assert(summon:GetFrameLevel() > summon:GetParent():GetFrameLevel() + 1, "Summon button not above the model")
 	summon.__scripts.OnClick(summon)
@@ -1587,6 +1606,20 @@ step("pets and toys tabs", function ()
 	assert((counts.W or 0) == before, "sources asked for a pet the catalog lacks")
 	assert(textShown("Nothing on this realm gives it"), "no 'nothing gives it' for a pet the catalog lacks")
 	assert(buttonShown("Summon"), "no Summon button for an owned pet the catalog lacks")
+	-- It's new, so it's in the recent strip; a click there sends the pet that is out away and calls it.
+	local tile = find(function (f) return f.__kind == "Button" and type(rawget(f, "companion")) == "table" and f.companion.id == 27241 and f:IsVisible() end)
+	assert(tile, "a new pet isn't in Recent pets")
+	companions.CRITTER[1][5] = true
+	tile.__scripts.OnClick(tile, "LeftButton")
+	assert(called == "dismiss:CRITTER", "the pet that is out wasn't dismissed first: " .. tostring(called))
+	tick(0.1)
+	assert(called == "CRITTER:2", "the recent pet wasn't called: " .. tostring(called))
+	-- A right-click on a row does the same.
+	called = nil
+	gurky.__scripts.OnClick(gurky, "RightButton")
+	tick(0.1)
+	assert(called == "CRITTER:2", "a right-click didn't summon: " .. tostring(called))
+	companions.CRITTER[2][5] = false
 	table.remove(companions.CRITTER)
 	J.Fire("COMPANIONS")
 	tick(1)
@@ -1663,10 +1696,10 @@ step("pets and toys tabs", function ()
 	tick(0.2)
 	assert(not buttonShown("Use") and not buttonShown("Equip"), "a Use button for a toy in the bank")
 	assert(textShown("in its trophy slot, put in by Altchar"), "a toy in its trophy slot doesn't name who put it in")
-	-- Tofu (C8): Tabards and Shirts, a sub-tab of Collections with the same slots.
+	-- Tofu (C8): Wardrobe, a sub-tab of Collections with the same slots.
 	J.OpenSection("appearance")
 	tick(1)
-	assert(J.view.section == "appearance", "the Tabards and Shirts tab didn't open")
+	assert(J.view.section == "appearance", "the Wardrobe tab didn't open")
 	assert(textShown("Collected: |cffffffff0|r / 2"), "tabards and shirts count wrong")
 	-- Worn on the player's own character, with its icon beside the name.
 	do
@@ -1690,7 +1723,7 @@ step("pets and toys tabs", function ()
 	end
 end)
 
-step("Curiosities and Trophy Fish: a used-up one counts once used and has no slot, the rest by trophy slot", function ()
+step("Curiosities and Treasures: one flagged as had counts once had and has no slot, the rest by trophy slot", function ()
 	J.OpenSection("curiosities", true)
 	tick(4)
 	assert(J.view.section == "curiosities", "the Curiosities tab didn't open")
@@ -1702,15 +1735,15 @@ step("Curiosities and Trophy Fish: a used-up one counts once used and has no slo
 		tick(0.3)
 	end
 	pick(38233)
-	assert(textShown("used by one of your characters") and not textShown("here to collect it"), "a used-up curiosity isn't shown as collected, or has a slot")
+	assert(textShown("one of your characters has had it") and not textShown("here to collect it"), "one that was had isn't shown as collected, or has a slot")
 	pick(46779)
-	assert(textShown("use one to collect it"), "an unused one doesn't say how to collect it")
+	assert(textShown("get one on any character"), "an unused one doesn't say how to collect it")
 	pick(4984)
 	assert(textShown("Hordechar has one") and textShown("here to collect it"), "a worn one doesn't say who holds it, or has no slot")
-	assert(railRow("T:cosmetic").category.total == 2, "Cosmetic Consumables' count")
+	assert(railRow("S:g256").category.total == 2, "World Event's count")
 	J.OpenSection("fish", true)
 	tick(4)
-	assert(textShown("Collected: |cffffffff0|r / 2"), "trophy fish count wrong")
+	assert(textShown("Collected: |cffffffff0|r / 2"), "treasures count wrong")
 	pick(6292)
 	assert(textShown("in your bags: drag it to its trophy slot"), "a fish in the bags doesn't say so")
 	-- A row of sub-tabs too long for the window goes on in a second one, and no tab loses its completion.
@@ -1724,7 +1757,7 @@ step("Curiosities and Trophy Fish: a used-up one counts once used and has no slo
 	local height = J.subBar:GetHeight()
 	perLetter = 9
 	Journal.SetTabProgress("mounts", 1, 9, "")
-	assert(subLabel("Mounts") == "Mounts (11%)" and subLabel("Trophy Fish"):find("^Trophy Fish %(0/2"), "a row too long lost them: " .. subLabel("Mounts") .. ", " .. subLabel("Trophy Fish"))
+	assert(subLabel("Mounts") == "Mounts (11%)" and subLabel("Treasures"):find("^Treasures %(0/2"), "a row too long lost them: " .. subLabel("Mounts") .. ", " .. subLabel("Treasures"))
 	assert(J.subBar:GetHeight() > height, "no second row: " .. J.subBar:GetHeight())
 	methods.GetWidth = width
 end)
@@ -1741,7 +1774,7 @@ step("the Stable tab: a character that is no hunter sees the account's looks", f
 	tick(1)
 end)
 
-step("the Collections sidebar: a category's list and count, a link into another, Back, and by source", function ()
+step("the Collections sidebar: by source, a category's list and count, a link into another, Back, the other orders, the type filter, and what a source says", function ()
 	J.OpenSection("mounts", true)
 	tick(1)
 	local function listed()
@@ -1749,26 +1782,46 @@ step("the Collections sidebar: a category's list and count, a link into another,
 	end
 	local all = listed()
 	assert(railRow("all") and railRow("all").category.total == all, "All doesn't count what the list holds")
-	local horses = railRow("T:horse")
-	horses.__scripts.OnClick(horses)
+	-- A group only opens: Vendor holds two, Container one, which takes the group's name.
+	assert(railRow("S:g1").category.total == 2 and railRow("S:64-54218").category.name == "Container" and not railRow("S:g64"), "by source")
+	railRow("S:g1").__scripts.OnClick(railRow("S:g1"))
+	tick(0.2)
+	local city = railRow("S:1-1")
+	assert(city.category.name == "City Mounts", "a heading's name")
+	city.__scripts.OnClick(city)
 	tick(0.5)
-	assert(listed() == 1 and textShown("^Brown Horse$") and not textShown("^Blue Wind Rider$"), "Horses lists " .. listed())
+	assert(listed() == 1 and textShown("^Brown Horse$") and textShown("^Vendor: City Mounts$") and not textShown("^Blue Wind Rider$"), "City Mounts lists " .. listed())
 	assert(textShown("Collected: |cffffffff0|r / 1"), "the category's count")
 	local tree = JournalCharDB.collectionTree.mounts
 	Journal.ShowCollection("mounts", 32244)
 	tick(0.5)
-	assert(textShown("^Blue Wind Rider$") and tree.T == "T:windrider", "a link didn't open its mount's category: " .. tostring(tree.T))
+	assert(textShown("^Blue Wind Rider$") and tree.S == "S:1-4", "a link didn't open its mount's category: " .. tostring(tree.S))
 	Journal.Back()
 	tick(0.5)
-	assert(textShown("^Brown Horse$") and tree.T == "T:horse", "Back didn't return to Horses: " .. tostring(tree.T))
-	tree.order = "S"
-	J.Fire("COLLECTION_OWNED", "mounts")
+	assert(textShown("^Brown Horse$") and tree.S == "S:1-1", "Back didn't return to City Mounts: " .. tostring(tree.S))
+	for order, id in pairs({ R = "R:g3", E = "E:g0" }) do
+		tree.order = order
+		J.Fire("COLLECTION_OWNED", "mounts")
+		tick(0.2)
+		assert((railRow(id) or railRow(order .. ":3-1")) and not railRow("S:g1") and listed() == all, "in the order " .. order)
+	end
+	tree.order, tree.S = nil, nil
+	J.SetFilterShown("mounts", "type-horse", false)
 	tick(0.2)
-	assert(railRow("S:1") and not railRow("T:horse") and listed() == all, "by source")
-	tree.order, tree.T = nil, nil
-	J.Fire("COLLECTION_OWNED", "mounts")
+	assert(listed() == all - 1 and not textShown("^Brown Horse$"), "the type filter")
+	J.SetFilterShown("mounts", "type-horse", true)
 	tick(0.2)
-	assert(listed() == all, "back to all")
+	-- Every new thing a source says.
+	Journal.ShowCollection("mounts", 32244)
+	tick(1)
+	if not JournalDB.sourcesOpen then find(function (f) return rawget(f, "fold") and f:IsVisible() end).fold.__scripts.OnClick() end
+	tick(4)
+	assert(textShown("Exalted with Stormpike Guard") and textShown("PvP rank 11") and textShown("only before progression stage 2"), "a vendor's terms")
+	assert(textShown("under 0.01%%") and textShown("only on the hard version"), "a slight chance on the hard version")
+	assert(textShown("^Dungeon Finder: Coren Direbrew$") and textShown("once a day, |cff66ccffDuring Brewfest"), "a holiday boss")
+	assert(textShown("^Fishing: Highland Mixed School$") and textShown("^Auction House$"), "a school of fish, and the auction house")
+	assert(textShown("0.45%% %(about 1 in 220%)\n|cffc0c0c0To get that:|r Vendor: Meezlo Coinwhistle %- GM Island"), "where a box comes from")
+	JournalDB.sourcesOpen = nil
 end)
 
 -- Tofu: a quest's line and a chain's header on the Quests page, and the last request that isn't the pane's own.
@@ -3789,7 +3842,7 @@ step("rewards open their own pages: a mount, a pet, a title, an item without a p
 	-- a mount: its page, in its category, though another category, the view, and the filter hide it
 	assert(hover(5656) == "Click to open it in Mounts.", "the mount's hover: " .. tostring(tipLines[#tipLines]))
 	JournalCharDB.collectionTree = JournalCharDB.collectionTree or {}
-	JournalCharDB.collectionTree.mounts = { T = "T:wolf" }
+	JournalCharDB.collectionTree.mounts = { S = "S:64-54218" }
 	J.SetMasterView("H")
 	J.SetFilterShown("mounts", "missing", false)
 	press(5656)

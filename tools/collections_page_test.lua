@@ -1,0 +1,126 @@
+-- The Collections pages (Collections.lua, CollectionData.lua, CollectionTree.lua) on the smoke test's stand-in for the game: the headings and homes of the catalog, the three orders, the type filter, a link and Back, everything a source can say, where a container comes from, a key, and an older server without homes. Run: lua tools/collections_page_test.lua addon/Journal (Lua 5.3 or later); expected: collections page test OK.
+local dir = arg and arg[1] or "addon/Journal"
+arg = { dir }
+local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
+local source = read("tools/addon_smoke_test.lua")
+-- Its own answers in place of the smoke test's.
+local a = assert(source:find('\n\telseif cmd == "C" then', 1, true), "addon_smoke_test.lua no longer answers C")
+local b = assert(source:find('\n\telseif cmd == "QSTI" then', a, true), "addon_smoke_test.lua no longer answers QSTI after C and W")
+source = source:sub(1, a) .. [==[
+	elseif cmd == "C" then
+		local rows = {
+			M = { "458,284,5656,1,1,0,1,0,horse", "470,308,2411,1,1,0,1,0,wolf", "32244,22720,25475,3,6,0,1,8,windrider",
+				"99999,1,1,1,0,0,1,0", -- 99999: a spell the client doesn't have
+				"90615,1,90615,4,20,0,0,0" }, -- nothing gives it (unobtainable): hidden unless asked for
+			P = { "10673,7385,8485,1,0,0,1,0", "10674,7384,8486,1,0,0,3,0" },
+			T = { "1973,0,1973,3,0,0,2,0", "13379,0,13379,3,0,0,2,0" },
+			A = { "5976,0,5976,1,0,0,1,0", "45,0,45,1,0,0,1,0" },
+			K = { "159,0,159,1,0,0,1,0", "33447,0,33447,1,0,0,2,13" },
+			U = { "4984,0,4984,3,0,0,2,0,movement", "38233,0,38233,1,64,0,64,13,cosmetic", "46779,0,46779,1,64,0,64,13,cosmetic" },
+			F = { "6292,0,6292,1,0,0,128,0,held", "43627,0,43627,1,0,0,128,13,coin-gold", "7146,0,7146,1,128,0,2,0,key" },
+		}
+		local got = rows[args[3]] or {} -- a kind without rows here is an empty list
+		if args[4] == "2" and not OLD_SERVER then -- with where each is listed by source, and the headings
+			local homes = { M = { [458] = "1-1", [470] = "64-54218", [32244] = "1-4" }, T = { [1973] = "2-1", [13379] = "2-2" }, U = { [4984] = "2-1", [38233] = "256-17", [46779] = "256-9" }, F = { [6292] = "128-0", [43627] = "128-0", [7146] = "2-2" } }
+			local names = { M = { "N,1-1,0,City Mounts", "N,1-4,0,Other Vendors", "N,64-54218,0,Landro's Gift Box" }, T = { "N,2-1,0,Raids", "N,2-2,0,Dungeons" }, U = { "N,2-1,0,Raids", "N,256-9,0,Hallow's End", "N,256-17,0,Winter Veil" }, F = { "N,2-2,0,Dungeons", "N,128-0,0,-" } }
+			local out = {}
+			for _, row in ipairs(names[args[3]] or {}) do table.insert(out, row) end
+			for _, row in ipairs(got) do
+				local _, commas = row:gsub(",", "")
+				table.insert(out, row .. (commas == 7 and ",-" or "") .. "," .. (homes[args[3]] and homes[args[3]][tonumber(row:match("^%d+"))] or "0-0"))
+			end
+			got = out
+		end
+		list("C", req, args[3] .. ":" .. #got, got)
+	elseif cmd == "W" and args[3] == "I" and args[4] == "54218" then
+		list("W", req, "I:54218:2", { "V,0,900084,80000000,0,0,-,0,1,Meezlo Coinwhistle,GM Island,-,-,0,0,0,0,0", "H,1" })
+	elseif cmd == "W" and args[3] == "M" and args[4] == "32244" then
+		list("W", req, "M:32244:6", {
+			"V,0,13217,0,50000,0,-,0,1,Thanthaldis Snowgleam,Alterac Mountains,-,Stormpike Guard,7,11,0,2,1",
+			"D,1,1,0,0,0,0,1,0,Somebody,Westfall,255,-,1,42,1,0,-", "Q,2,7,80,0,1,0,World Event Dungeon - Coren Direbrew,-,-,2,1000000,-,0,0,Brewfest,1",
+			"G,3,180662,50,0,0,0,1,Highland Mixed School,Terokkar Forest,255,-,5000,0,0,-,1", "I,4,54218,45,4490,0,-", "H,5",
+		})
+	elseif cmd == "W" then
+		list("W", req, args[3] .. ":" .. args[4] .. ":3", {
+			"V,0,384,1000000,0,0,-,0,1,Katie Hunter,Elwynn Forest,-",
+			"D,1,30639,150,6,6,0,1,0,Edwin VanCleef,The Deadmines,0,-,639",
+			"D,8,15954,100,159,3,0,1,0,Noth the Plaguebringer,Naxxramas,101,40 Player",
+			"Q,2,166,22,9,1,1,The Defias Brotherhood,Gryan Stoutmantle,Westfall",
+			"Q,2,9166,22,9,1,2,The Defias Brotherhood,Horde Giver,Orgrimmar", -- the Horde's version: one line
+			"A,3,1234", "C,4,9999,202,250,Engineering,0,0,0", "T,5,2,20,0,0,1,12,Lord Grayson,Stormwind City",
+			"N,6,Ask a GM%2C nicely.", "S,7,222,180,0", "B,8,5,60000000,0,1,Mister Chu,Booty Bay,Landro Longshot",
+			"U,9,20,7,10000000,1,0,1,4,Mirabel Ashford,Stormwind City", "+,10,V,3",
+		})]==] .. source:sub(b)
+local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
+source = source:sub(1, first) .. [==[
+step("the Collections sidebar: by source, a category's list and count, a link into another, Back, the other orders, the type filter, and what a source says", function ()
+	J.OpenSection("mounts", true)
+	tick(1)
+	local function listed()
+		return #findAll(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and rawget(f, "marks") and f:IsVisible() end)
+	end
+	local all = listed()
+	assert(railRow("all") and railRow("all").category.total == all, "All doesn't count what the list holds")
+	-- A group only opens: Vendor holds two, Container one, which takes the group's name.
+	assert(railRow("S:g1").category.total == 2 and railRow("S:64-54218").category.name == "Container" and not railRow("S:g64"), "by source")
+	railRow("S:g1").__scripts.OnClick(railRow("S:g1"))
+	tick(0.2)
+	local city = railRow("S:1-1")
+	assert(city.category.name == "City Mounts", "a heading's name")
+	city.__scripts.OnClick(city)
+	tick(0.5)
+	assert(listed() == 1 and textShown("^Brown Horse$") and textShown("^Vendor: City Mounts$") and not textShown("^Blue Wind Rider$"), "City Mounts lists " .. listed())
+	assert(textShown("Collected: |cffffffff0|r / 1"), "the category's count")
+	local tree = JournalCharDB.collectionTree.mounts
+	Journal.ShowCollection("mounts", 32244)
+	tick(0.5)
+	assert(textShown("^Blue Wind Rider$") and tree.S == "S:1-4", "a link didn't open its mount's category: " .. tostring(tree.S))
+	Journal.Back()
+	tick(0.5)
+	assert(textShown("^Brown Horse$") and tree.S == "S:1-1", "Back didn't return to City Mounts: " .. tostring(tree.S))
+	for order, id in pairs({ R = "R:g3", E = "E:g0" }) do
+		tree.order = order
+		J.Fire("COLLECTION_OWNED", "mounts")
+		tick(0.2)
+		assert((railRow(id) or railRow(order .. ":3-1")) and not railRow("S:g1") and listed() == all, "in the order " .. order)
+	end
+	tree.order, tree.S = nil, nil
+	J.SetFilterShown("mounts", "type-horse", false)
+	tick(0.2)
+	assert(listed() == all - 1 and not textShown("^Brown Horse$"), "the type filter")
+	J.SetFilterShown("mounts", "type-horse", true)
+	tick(0.2)
+	-- Every new thing a source says.
+	Journal.ShowCollection("mounts", 32244)
+	tick(1)
+	if not JournalDB.sourcesOpen then find(function (f) return rawget(f, "fold") and f:IsVisible() end).fold.__scripts.OnClick() end
+	tick(4)
+	assert(textShown("Exalted with Stormpike Guard") and textShown("PvP rank 11") and textShown("only before progression stage 2"), "a vendor's terms")
+	assert(textShown("under 0.01%%") and textShown("only on the hard version"), "a slight chance on the hard version")
+	assert(textShown("^Dungeon Finder: Coren Direbrew$") and textShown("once a day, |cff66ccffDuring Brewfest"), "a holiday boss")
+	assert(textShown("^Fishing: Highland Mixed School$") and textShown("^Auction House$"), "a school of fish, and the auction house")
+	assert(textShown("0.45%% %(about 1 in 220%)\n|cffc0c0c0To get that:|r Vendor: Meezlo Coinwhistle %- GM Island"), "where a box comes from")
+	JournalDB.sourcesOpen = nil
+end)
+
+step("a key: collected by having had it, with no slot", function ()
+	J.OpenSection("fish", true)
+	tick(4)
+	local b = find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f.entry.id == 7146 and f:IsVisible() end)
+	b.__scripts.OnClick(b)
+	tick(0.3)
+	assert(textShown("get one on any character") and not textShown("here to collect it"), "a key's line, or it has a slot")
+	assert(railRow("S:2-2").category.name == "Drop" and railRow("S:128-0").category.total == 2, "Treasures by source")
+end)
+
+step("a server without homes", function ()
+	OLD_SERVER = true
+	J.Fire("CACHE_RESET")
+	J.Cache().collections = nil
+	J.OpenSection("mounts", true)
+	tick(3)
+	assert(railRow("S:1-0") and railRow("S:1-0").category.name == "Vendor", "the sources stand in for the homes")
+end)
+print(errors == 0 and "collections page test OK" or errors .. " error(s)")
+]==]
+assert(load(source, "@collections_page_test"))()
