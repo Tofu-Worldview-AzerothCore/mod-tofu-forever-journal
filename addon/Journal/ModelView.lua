@@ -1,4 +1,4 @@
--- ModelView: a creature preview that starts with the whole model in its frame, and that the player can turn, zoom and move. Left drag turns, right drag moves, the wheel zooms, a middle click goes back to the start. Nothing is remembered: every model shown starts from its fit (Chris, 2026-12-26).
+-- ModelView: a creature preview that starts with the whole model in its frame, and that the player can turn, zoom and move. Left drag turns and tilts, right drag moves, the wheel zooms, a middle click goes back to the start. Nothing is remembered: every model shown starts from its fit (Chris, 2026-12-26).
 --
 -- Several addons ship this same file. The newest copy loaded serves them all. Raise VERSION with any change.
 --
@@ -16,9 +16,10 @@
 -- - The fixed point is in plain yards, while a model's scale and position also shrink with the frame's effective scale and the screen's shape (plainYards); a camera of the file's own shrinks with them.
 -- - GetWidth and GetHeight of a model frame whose size comes from its anchors give the loaded model's size, not the frame's. Its edges are right (frameSize).
 -- - SetModelScale scales from the feet and SetPosition moves in yards, so a model at scale s whose middle is at m yards has it at s * m, and moving it by aim - s * m puts it where the camera looks.
+-- - A model only turns about its vertical axis. The launcher's change to Wow.exe (wow-tofuworld-patches, tofu-patcher.ps1, "tilting models") tilts it towards the viewer by TILT_STEP for every whole turn in its facing; without that change whole turns do nothing.
 -- - GetPosition reads the value from before a reload, so the view is kept here, and it is set again for a moment after a load (both measured by DragonUI).
 
-local VERSION = 4
+local VERSION = 5
 
 local M = _G.ModelViewLib
 if M and M.version >= VERSION then return end
@@ -27,7 +28,7 @@ M.version = VERSION
 M.views = nil
 _G.ModelViewLib = M
 
-M.HINT = "Drag: turn  Right-drag: move  Wheel: zoom  Middle-click: reset"
+M.HINT = "Drag: turn and tilt  Right-drag: move  Wheel: zoom  Middle-click: reset"
 
 local FILL = 0.92 -- how much of the frame a model of known size takes
 local HALF_ANGLE = 0.4 -- half a camera's angle, in radians: most model files have 0.76 to 0.95
@@ -36,6 +37,8 @@ local MIDDLE = 1 -- yards: a person's, for a creature the list at the end doesn'
 local SEEN = 2.8 -- what a square frame shows from top to bottom, in middles, about
 local ZOOM_STEP, ZOOM_MIN, ZOOM_MAX = 1.15, 0.2, 6 -- from the fit
 local TURN_SPEED = 0.012
+local TILT_STEP, TILT_MAX = 0.01, 157 -- radians, and steps: straight up or down
+local TURN = 2 * math.pi
 local SETTLE_SECONDS = 1
 local DEFAULT_FACING = 0.5
 
@@ -96,12 +99,17 @@ local function apply(model)
 	local scale = measure(model) * view.zoom
 	local yard = fit[6] and plainYards(model) or 1
 	pcall(model.SetModelScale, model, scale / yard)
-	pcall(model.SetPosition, model, 0, view.x / yard, (view.y + (fit[2] or fit[1]) - scale * fit[1]) / yard)
-	pcall(model.SetFacing, model, view.facing ~= 0 and view.facing or 0.0001)
+	-- The model turns and tilts about its feet; its middle stays where it is.
+	local steps = math.floor(view.tilt + 0.5)
+	local tilt, middle = steps * TILT_STEP, scale * fit[1]
+	pcall(model.SetPosition, model, -middle * math.sin(tilt) / yard, view.x / yard, (view.y + (fit[2] or fit[1]) - middle * math.cos(tilt)) / yard)
+	-- Within half a turn, so that the whole turns are the tilt's alone.
+	local facing = (view.facing + math.pi) % TURN - math.pi
+	pcall(model.SetFacing, model, steps * TURN + (facing ~= 0 and facing or 0.0001))
 end
 
 local function start(model)
-	model.mvView = { zoom = 1, x = 0, y = 0, facing = model.mvStart or model.mvFacing }
+	model.mvView = { zoom = 1, x = 0, y = 0, tilt = 0, facing = model.mvStart or model.mvFacing }
 end
 
 local function neutral(model)
@@ -195,8 +203,9 @@ function M.Wire(model, facing)
 		end
 	end)
 
-	local turner = dragger(model, "LeftButton", function (view, dx)
+	local turner = dragger(model, "LeftButton", function (view, dx, dy)
 		view.facing = view.facing + dx * TURN_SPEED
+		view.tilt = clamp(view.tilt - dy * TURN_SPEED / TILT_STEP, -TILT_MAX, TILT_MAX)
 	end)
 	local mover = dragger(model, "RightButton", function (view, dx, dy)
 		-- About as far as the mouse went.

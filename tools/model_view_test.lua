@@ -129,6 +129,36 @@ function CHECK(t)
 		assert(m.__facing ~= 0, "a view faces exactly 0, which stands for the copy")
 	end)
 
+	t.step("a left drag turns and tilts, about the middle", function ()
+		local m = CreateModelView(host)
+		J.ShowCreature(m, 308)
+		t.tick(2)
+		local x, y, depth = 0, 0, 0
+		local cursor, place = GetCursorPosition, m.SetPosition
+		function GetCursorPosition() return x, y end
+		function m:SetPosition(d, ...) depth = d return place(self, d, ...) end
+		local function drag(dx, dy)
+			run(m, "OnMouseDown", "LeftButton")
+			t.down.LeftButton = true
+			x, y = x + dx, y + dy
+			t.tick(0.1)
+			t.down.LeftButton = nil
+			run(m, "OnMouseUp", "LeftButton")
+		end
+		local upright, turn = m.__y, 2 * math.pi
+		local function tilt() return math.floor(m.__facing / turn + 0.5) end
+		assert(tilt() == 0 and depth == 0, "a model starts tilted")
+		drag(600, 0)
+		assert(tilt() == 0 and math.abs(m.__facing) <= math.pi, "turning around tilts it: " .. m.__facing)
+		drag(0, -50)
+		assert(tilt() == 60 and depth < 0 and m.__y > upright, "a drag down doesn't bring the top to the viewer: " .. tilt())
+		drag(0, 5000)
+		assert(tilt() == -157 and depth > 0, "tilted past straight up: " .. tilt())
+		run(m, "OnMouseDown", "MiddleButton")
+		assert(tilt() == 0 and math.abs(depth) < 1e-9 and math.abs(m.__y - upright) < 1e-9, "a middle click leaves it tilted")
+		GetCursorPosition = cursor
+	end)
+
 	t.step("the fit", function ()
 		local m = CreateModelView(host)
 		local function near(a, b) return math.abs(a - b) < 0.01 end
