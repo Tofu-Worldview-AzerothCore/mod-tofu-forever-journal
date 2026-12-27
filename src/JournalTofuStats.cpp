@@ -9,6 +9,7 @@
  *   CSTD:<req>:<target>:<behind 0 or 1>:<armor>:<resilience> -> CSTDD rows <key>,<value>[,<value>...]    caps, swings, and effective health against a target
  *   CSTL:<req>              -> CSTLD rows <spell>,<W, R, or S>,<D, H, or U>    the abilities for the slots: W with a melee weapon, R with a ranged one, S a spell; D damage, H healing, U one that can't be worked out
  *   CSTB:<req>:<spell>:<D or H>:<target>:<behind>:<armor>:<resilience> -> CSTBD rows <key>,<value>    one ability against a target
+ *   CSTP:<req>              -> CSTPR, CSTPE    the character has a stat pinned; the addon keeps which
  *
  * <target>: S a creature of the same level, D a dungeon boss (2 levels up), R a raid boss (3 levels up), P a player of the same level with the armor and resilience sent, T the character's target.
  *
@@ -22,6 +23,7 @@
 #include "Item.h"
 #include "Journal.h"
 #include "JournalTofu.h"
+#include "JournalTofuServiceGoals.h"
 #include "JournalTofuStatsMath.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
@@ -1549,6 +1551,7 @@ namespace
             add("critAverage", work.critHit);
             add("critTimes", work.critHit / work.hit);
         }
+        ServiceGoals::Did(player, ServiceGoals::CRUNCHING);
         Answer(player, "CSTB", req, "", rows);
     }
 
@@ -1564,6 +1567,11 @@ namespace
             HandleList(player, req);
         else if (command == "CSTB")
             HandleAbility(player, req, args);
+        else if (command == "CSTP")
+        {
+            ServiceGoals::OnStatPinned(player);
+            Answer(player, "CSTP", req, "", {});
+        }
         else
             SendError(player, req, "unknown");
     }

@@ -64,7 +64,7 @@ static void CheckTables(char const* achievements, char const* criteria)
     CHECK(dungeons > 0);
     std::set<uint32> ours;
     for (uint32 id = 60000; id <= 61599; ++id)
-        if (IsPvp(id) || IsFishing(id) || IsSecond(id) || IsClassGoal(id) || IsFullRuns(id) || Journal::Island::Is(id) || IsMoreBounties(id) || Journal::ZoneQuests::Is(id) || Journal::ProfessionGoals::Is(id))
+        if (IsPvp(id) || IsFishing(id) || IsSecond(id) || IsClassGoal(id) || IsFullRuns(id) || Journal::Island::Is(id) || Journal::ServiceGoals::Is(id) || IsMoreBounties(id) || Journal::ZoneQuests::Is(id) || Journal::ProfessionGoals::Is(id))
             ours.insert(id);
     CHECK(ours.size() == ach.size());
     for (uint32 id : ours)
@@ -188,6 +188,11 @@ static void CheckTables(char const* achievements, char const* criteria)
             uint32 const n = id - Journal::Island::FIRST_LICENSE_PART_CRITERION;
             CHECK(type == 8 && n < Journal::Island::LICENSE_COUNT && asset == Journal::Island::FIRST_LICENSE_BOUGHT + n);
         }
+        else if (goal == "SERVICE")
+        {
+            using namespace Journal::ServiceGoals;
+            CHECK(Journal::ServiceGoals::Is(of) && type == 0 && r[7] == "0" && asset == MadeUpAsset(id) && (id == Journal::ServiceGoals::CriterionOf(of) || (of == CRUNCHING && id == STAT_PINNED_CRITERION)));
+        }
         else if (goal == "ISLAND")
         {
             using namespace Journal::Island;
@@ -222,8 +227,10 @@ static void CheckTables(char const* achievements, char const* criteria)
             CHECK(SecondCriterion(of) == id && IsLevel19(of) == (of != HOUSE_ALWAYS_WINS));
         else if (goal == "FISH")
         {
-            uint32 const step = id - FIRST_FISH_CRITERION;
-            CHECK(step < FISH_STEP_COUNT && of == FIRST_FISHING + step && asset == MadeUpAsset(id) && std::stoul(r[4]) == FISH_STEPS[step]);
+            bool found = false;
+            for (FishStep const& step : FISH_STEPS)
+                found |= step.criterion == id && step.achievement == of && step.fish == std::stoul(r[4]);
+            CHECK(found && asset == MadeUpAsset(id));
         }
         else if (goal == "LEVEL19")
             CHECK(IsLevel19(of));
@@ -294,7 +301,7 @@ int main(int argc, char** argv)
 
     // The range tests.
     CHECK(IsChallenge(60000) && IsChallenge(60006) && !IsChallenge(60007) && !IsChallenge(60010) && !IsChallenge(60046) && IsChallenge(FULL_RUN) && IsChallenge(60300) && IsChallenge(60321) && !IsChallenge(60322) && !IsChallenge(9300));
-    CHECK(!IsOurs(60005) && !IsOurs(60017) && IsOurs(60018) && IsOurs(60046) && IsOurs(60047) && IsOurs(60056) && !IsOurs(60057) && !IsOurs(60099) && !IsChallenge(60047) && IsOurs(FULL_RUN) && IsOurs(60321) && IsOurs(60322) && IsOurs(60398) && IsOurs(60399) && IsOurs(60480) && IsOurs(60481) && IsOurs(60491) && IsOurs(60492) && IsOurs(60502) && !IsOurs(60503) && IsOurs(60550) && !IsOurs(60551) && !IsOurs(60589) && IsOurs(FULL_RUNS_ANY) && IsOurs(FULL_RUNS_BOTH) && !IsOurs(60594) && IsChallenge(FULL_RUNS_ANY) && IsChallenge(FULL_RUNS_BOTH) && !IsChallenge(60589) && !IsChallenge(60594) && !IsChallenge(60399));
+    CHECK(!IsOurs(60005) && !IsOurs(60017) && IsOurs(60018) && IsOurs(60046) && IsOurs(60047) && IsOurs(60056) && !IsOurs(60050) && !IsOurs(60051) && IsOurs(60058) && !IsOurs(60059) && !IsOurs(60099) && !IsChallenge(60047) && IsOurs(FULL_RUN) && IsOurs(60321) && IsOurs(60322) && IsOurs(60398) && IsOurs(60399) && IsOurs(60480) && IsOurs(60481) && IsOurs(60491) && IsOurs(60492) && IsOurs(60502) && IsOurs(60503) && IsOurs(60513) && !IsOurs(60514) && IsChallenge(60513) && !IsChallenge(60512) && IsOurs(60550) && !IsOurs(60551) && !IsOurs(60589) && IsOurs(FULL_RUNS_ANY) && IsOurs(FULL_RUNS_BOTH) && !IsOurs(60594) && IsChallenge(FULL_RUNS_ANY) && IsChallenge(FULL_RUNS_BOTH) && !IsChallenge(60589) && !IsChallenge(60594) && !IsChallenge(60399));
     CHECK(!IsMadeUpAsset(7937) && !IsMadeUpAsset(900044) && IsMadeUpAsset(FULL_RUN_ASSET));
     CHECK(ObjectiveCriterion(SILITHYST_A, TEAM_ALLIANCE) == 60075 && ObjectiveCriterion(SILITHYST_H, TEAM_HORDE) == 60093 && ObjectiveCriterion(SILITHYST_H, TEAM_ALLIANCE) == 0 && ObjectiveCriterion(0, TEAM_HORDE) == 0);
     CHECK(FigureCriterion(2, TEAM_ALLIANCE) == 0 && FigureCriterion(5, TEAM_HORDE) == 0);

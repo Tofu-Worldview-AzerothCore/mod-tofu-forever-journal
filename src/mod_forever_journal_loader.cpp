@@ -15,6 +15,7 @@
 #include "JournalTofuGoalsQuests.h"
 #include "JournalTofuIsland.h"
 #include "JournalTofuPvpRank.h"
+#include "JournalTofuServiceGoals.h"
 #include "JournalTofuWorld.h"
 
 void AddJournalScripts();
@@ -47,6 +48,8 @@ void Addmod_forever_journalScripts()
     AddJournalTofuFullRuns();
     // Tofu: GM Island, Gizzlo, Asmongold, and the profession tomes and specializations (JournalTofuIsland.h).
     AddJournalTofuIsland();
+    // Tofu: characters, Character Services, Character Stats, the Hearthstone, and the first challenge (JournalTofuServiceGoals.h).
+    AddJournalTofuServiceGoals();
     // Tofu: every quest of a zone, over the account (JournalTofuGoalsQuests.h). After AddJournalScripts, whose startup builds the quest index.
     AddJournalTofuGoalsQuests();
     // Tofu: the profession achievements (JournalTofuGoalsProfessions.h). After AddJournalTofuProfessions, whose startup lists the recipes.

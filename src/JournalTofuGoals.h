@@ -1,10 +1,10 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: the server's own achievements, 60018 to 60491: PvP, fishing, Challenges and Progression by class, the level 19 bracket, bounties, the category metas, and GM Island. This header is the ID table and its arithmetic, nothing else, so any file can include it; the rules, counters, and grants are in JournalTofuGoals.cpp.
+ * mod-forever-journal, Tofu Worldview fork: the server's own achievements, 60018 to 60513: PvP, fishing, Challenges and Progression by class, the level 19 bracket, bounties, the category metas, and GM Island. This header is the ID table and its arithmetic, nothing else, so any file can include it; the rules, counters, and grants are in JournalTofuGoals.cpp.
  *
  * IDs:
  *   60000 to 60006   the challenge runs, one achievement each (mod-challenge-modes grants them): Hardcore, Self-Made, Threadbare, The Long Road, Wayfarer, Master of Challenges for all six, and Exiled
  *   60018 to 60046   PvP
- *   60047 to 60056   fishing: 2,500 to 100,000 fish, after the stock 1000 Fish (1561), and Master of Every Tide for all of them and Accomplished Angler (1516)
+ *   60047 to 60058   fishing: 2,500 to 150,000 fish, after the stock 1000 Fish (1561), and Master of Every Tide (60056) for all of them and Accomplished Angler (1516). 60050 and 60051 (15,000 and 25,000) are gone; never use them again
  *   60100 to 60298   Challenges and Progression: 60100 + 100 for the Horde + 11 x goal + slot. Slots 0 to 9 are the classes in the order of CLASSES, slot 10 is the goal finished with every class (ALL_CLASSES). A death knight starts past Classic, so 60171 and 60271 do not exist and the all-classes one of Classic asks for nine
  *   60299            Making the Impossible Possible: all six challenges and Progression on one character, held until the final raid; mod-challenge-modes advances it
  *   60300 to 60321   Exiled, which came later: 60300 + 11 for the Horde + slot
@@ -15,9 +15,10 @@
  *   60550            Stitched for Outland, the Inferno Robe, of the Alliance (60395 is the Horde's)
  *   60590 to 60593   Making the Impossible Possible with every class, with every class of each faction, and on twenty characters at once: JournalTofuFullRuns.cpp grants them
  *   60399 to 60480   (and 60492 to 60502) GM Island, Gizzlo, Asmongold, and the profession tomes and specializations: JournalTofuIsland.h has their table
+ *   60503 to 60513   characters, Character Services, Character Stats, the Hearthstone, and the first challenge: JournalTofuServiceGoals.h has their table
  *   60481 to 60491   more bounties: 25 and 50 different elites, and elite squads (duos and trios)
  *
- * Criteria: 60018 to 60131 for PvP, 60132 to 60150 for fishing, 60200 to 60249 for 60590 to 60593, 60300 to 60696 for the class goals, and 60697 to 60920 for 60322 and up, in the order of the achievements up to 60899 (60919 and 60920 are All Fronts'), 61017 to 61027 for 60481 and up, and 61100 to 61103 for every ganker, assassin, elite, and elite squad. A count that the game has no criterion for is a kill criterion (type 0) on a creature that does not exist, MADE_UP_ASSET + the criterion's ID, which only module code advances: Player::UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE, MadeUpAsset(criterion), amount).
+ * Criteria: 60018 to 60131 for PvP, 60132 to 60154 for fishing, 60200 to 60249 for 60590 to 60593, 60300 to 60696 for the class goals, and 60697 to 60920 for 60322 and up, in the order of the achievements up to 60899 (60919 and 60920 are All Fronts'), 61017 to 61027 for 60481 and up, 61050 to 61061 for 60503 and up, and 61100 to 61103 for every ganker, assassin, elite, and elite squad. A count that the game has no criterion for is a kill criterion (type 0) on a creature that does not exist, MADE_UP_ASSET + the criterion's ID, which only module code advances: Player::UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE, MadeUpAsset(criterion), amount).
  *
  * The rows are made from the same table in the internal repo; the startup check (JournalTofuGoals.cpp) logs every ID below that the server's data lacks or files differently, and tools/goals_test.cpp checks the arithmetic.
  *
@@ -29,6 +30,7 @@
 
 #include "Define.h"
 #include "JournalTofuIsland.h"
+#include "JournalTofuServiceGoals.h"
 #include "SharedDefines.h"
 #include <vector>
 
@@ -63,7 +65,8 @@ namespace Journal::Goals
     constexpr uint32 FIRST_PVP = 60018;
     constexpr uint32 LAST_PVP = 60046;
     constexpr uint32 FIRST_FISHING = 60047;
-    constexpr uint32 LAST_FISHING = 60056;
+    constexpr uint32 LAST_FISHING = 60058;
+    constexpr uint32 MASTER_OF_EVERY_TIDE = 60056;
     constexpr uint32 FIRST_CLASS_GOAL = 60100;
     constexpr uint32 LAST_CLASS_GOAL = 60298;
     constexpr uint32 TEAM_STEP = 100;
@@ -199,13 +202,13 @@ namespace Journal::Goals
     constexpr bool IsSecond(uint32 achievement) { return (achievement >= FIRST_SECOND && achievement <= LAST_SECOND) || achievement == 60550; }
     constexpr bool IsMoreBounties(uint32 achievement) { return achievement >= FIRST_MORE_BOUNTY && achievement <= LAST_MORE_BOUNTY; }
     constexpr bool IsPvp(uint32 achievement) { return achievement >= FIRST_PVP && achievement <= LAST_PVP; }
-    constexpr bool IsFishing(uint32 achievement) { return achievement >= FIRST_FISHING && achievement <= LAST_FISHING; }
+    constexpr bool IsFishing(uint32 achievement) { return achievement >= FIRST_FISHING && achievement <= LAST_FISHING && achievement != 60050 && achievement != 60051; }
     // Challenges and Progression by class, and Making the Impossible Possible.
     constexpr bool IsClassGoal(uint32 achievement) { return achievement == FULL_RUN || bool(PlaceOf(achievement)); }
     // Everything that says what one character did in a challenge or in Progression mode: never copied to another character.
-    constexpr bool IsChallenge(uint32 achievement) { return (achievement >= FIRST_CHALLENGE && achievement <= LAST_CHALLENGE) || (achievement >= FIRST_CLASS_GOAL && achievement <= LAST_EXILED) || IsFullRuns(achievement); }
+    constexpr bool IsChallenge(uint32 achievement) { return (achievement >= FIRST_CHALLENGE && achievement <= LAST_CHALLENGE) || (achievement >= FIRST_CLASS_GOAL && achievement <= LAST_EXILED) || IsFullRuns(achievement) || achievement == ServiceGoals::SO_IT_BEGINS; }
     // The achievements this module looks after.
-    constexpr bool IsOurs(uint32 achievement) { return IsPvp(achievement) || IsFishing(achievement) || (achievement >= FIRST_CLASS_GOAL && achievement <= LAST_EXILED) || IsFullRuns(achievement) || IsSecond(achievement) || Island::Is(achievement) || IsMoreBounties(achievement); }
+    constexpr bool IsOurs(uint32 achievement) { return IsPvp(achievement) || IsFishing(achievement) || (achievement >= FIRST_CLASS_GOAL && achievement <= LAST_EXILED) || IsFullRuns(achievement) || IsSecond(achievement) || Island::Is(achievement) || ServiceGoals::Is(achievement) || IsMoreBounties(achievement); }
 
     // Raises a made-up criterion's progress to a number, never down, for a character that may progress in it. Map threads, or the world thread after the maps have updated.
     void RaiseTo(Player* player, uint32 criterion, uint32 to);
@@ -411,9 +414,12 @@ namespace Journal::Goals
 
     // The criterion of the statistic Fish caught (1518), which counts only fish (JournalTofuFishing.cpp). The fish achievements follow it, so a character's earlier catches count at its next login.
     constexpr uint32 FISH_CAUGHT_CRITERION = 5695;
-    constexpr uint32 FIRST_FISH_CRITERION = 60132;
-    constexpr uint32 FISH_STEPS[] = { 2500, 5000, 10000, 15000, 25000, 35000, 50000, 75000, 100000 };
-    constexpr uint32 FISH_STEP_COUNT = 9;
+    struct FishStep { uint32 achievement; uint32 criterion; uint32 fish; };
+    constexpr FishStep FISH_STEPS[] =
+    {
+        { 60047, 60132, 2500 }, { 60048, 60133, 5000 }, { 60049, 60134, 10000 }, { 60052, 60137, 35000 }, { 60053, 60138, 50000 },
+        { 60054, 60139, 75000 }, { 60055, 60140, 100000 }, { 60057, 60151, 125000 }, { 60058, 60152, 150000 },
+    };
 
     // What an IsEveryBounty achievement asks a character of a team for, as of the last look at the guilds (every 5 minutes): one list for each target or squad, done when the character has killed everything in it. The numbers are TargetKey's (KIND_BOUNTY_TARGET), or for EVERY_SQUAD characters (KIND_GANKER). Empty until the first look after a server start. Any thread.
     std::vector<std::vector<uint32>> EveryTargets(uint32 achievement, TeamId team);

@@ -472,8 +472,8 @@ namespace
             return;
         // A copy: raising a count changes the map the progress is in.
         uint32 const fish = progress->counter;
-        for (uint32 step = 0; step < FISH_STEP_COUNT; ++step)
-            Raise(player, FIRST_FISH_CRITERION + step, fish);
+        for (FishStep const& step : FISH_STEPS)
+            Raise(player, step.criterion, fish);
     }
 
     // Everything recorded, at login.
@@ -874,14 +874,14 @@ namespace
                 }
             }
         }
-        for (uint32 step = 0; step < FISH_STEP_COUNT; ++step)
+        for (FishStep const& step : FISH_STEPS)
         {
-            achievement(FIRST_FISHING + step, ACHIEVEMENT_FACTION_ANY);
-            madeUp(FIRST_FISH_CRITERION + step, FIRST_FISHING + step);
+            achievement(step.achievement, ACHIEVEMENT_FACTION_ANY);
+            madeUp(step.criterion, step.achievement);
         }
         for (KillStep const& step : KILL_STEPS)
             madeUp(step.criterion, step.achievement);
-        achievement(LAST_FISHING, ACHIEVEMENT_FACTION_ANY);
+        achievement(MASTER_OF_EVERY_TIDE, ACHIEVEMENT_FACTION_ANY);
         achievement(FULL_RUN, ACHIEVEMENT_FACTION_ANY);
         madeUp(FULL_RUN_CRITERION, FULL_RUN);
         if (!wrong.empty())

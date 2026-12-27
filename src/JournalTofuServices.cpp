@@ -16,6 +16,7 @@
 
 #include "Journal.h"
 #include "JournalTofu.h"
+#include "JournalTofuServiceGoals.h"
 #include "Player.h"
 #include <string>
 #include <string_view>
@@ -52,6 +53,43 @@ namespace
         Send(player, command + "E:" + req);
     }
 
+#ifdef TOFU_JOURNAL_HAS_SERVICES
+    // What a button is about to change, or has changed; empty for a button with no achievement. The services answer in chat only, so an achievement goes by this being different afterwards.
+    std::string StateFor(Player* player, std::string const& action, std::string const& a, std::string const& b)
+    {
+        if (action == "xppause" && a == "1")
+            return player->HasPlayerFlag(PLAYER_FLAGS_NO_XP_GAIN) ? "paused" : "running";
+        if (action == "xp")
+        {
+            for (TofuCharServices::Row const& row : TofuCharServices::Overview(player))
+                if (row.size() > 1 && row[0] == "xp")
+                    return "rate " + row[1];
+        }
+        else if (action == "swap")
+        {
+            std::string state = "shelf";
+            for (TofuCharServices::Row const& row : TofuCharServices::Roster(player))
+                if (row.size() > 6 && (row[0] == a || row[0] == b))
+                    state += " " + row[0] + "=" + row[6];
+            return state;
+        }
+        else if (action == "setload")
+        {
+            for (TofuCharServices::Row const& row : TofuCharServices::TalentSets(player))
+                if (!row.empty() && row[0] == a)
+                    return "active " + row.back();
+        }
+        return "";
+    }
+
+    void Credit(Player* player, std::string const& action, std::string const& before, std::string const& a, std::string const& b)
+    {
+        if (before.empty() || StateFor(player, action, a, b) == before)
+            return;
+        ServiceGoals::Did(player, action == "xppause" ? ServiceGoals::PAUSED : action == "xp" ? ServiceGoals::RATE_CHANGED : action == "swap" ? ServiceGoals::SWAPPED : ServiceGoals::TALENTS_LOADED);
+    }
+#endif
+
     void HandleServices(Player* player, std::string_view command, std::string const& req, [[maybe_unused]] std::vector<std::string_view> const& args)
     {
 #ifdef TOFU_JOURNAL_HAS_SERVICES
@@ -79,8 +117,12 @@ namespace
             Answer(player, "SVCA", req, TofuCharServices::Realm(player));
         else if (command == "SVCX")
         {
+            std::string const before = StateFor(player, field(2), field(3), field(4));
             if (TofuCharServices::Act(player, field(2), field(3), field(4)))
+            {
+                Credit(player, field(2), before, field(3), field(4));
                 Answer(player, "SVCX", req, {});
+            }
             else
                 SendError(player, req, "unknown");
         }
