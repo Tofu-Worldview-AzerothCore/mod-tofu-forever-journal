@@ -1,4 +1,4 @@
--- The Work in Progress notice of whole top tabs (notice in J.TOP_TABS, showNotice in Frame.lua), on the smoke test's stand-in for the game: which sub-tabs have it, that Okay closes it, when it comes back, that it lies above everything on the page, and that the Use and Open buttons, which draw above the window, wait for it. Runs addon_smoke_test.lua with its own step in place of the others. Run: lua tools/work_notice_test.lua addon/Journal (Lua 5.3 or later); expected: work notice test OK.
+-- The Work in Progress notice of whole top tabs (notice in J.TOP_TABS, showNotice in Frame.lua), on the smoke test's stand-in for the game: which sub-tabs have it, that Okay closes it, when it comes back, that it lies above everything on the page, and that the Open button, which draws above the window, waits for it. Runs addon_smoke_test.lua with its own step in place of the others. Run: lua tools/work_notice_test.lua addon/Journal (Lua 5.3 or later); expected: work notice test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local file = assert(io.open("tools/addon_smoke_test.lua"))
@@ -16,7 +16,7 @@ source = source:sub(1, first) .. [==[
 CHECK({ step = step, tick = tick, find = find, errors = function () return errors end })
 ]==]
 
-local NOTICED = { pve = "Dungeons & Raids", collections = "Collections", professions = "Professions" }
+local NOTICED = { pve = "Dungeons & Raids", professions = "Professions" }
 
 date = os.date
 
@@ -28,7 +28,7 @@ function CHECK(t)
 	local function close() local b = assert(okay(), "no Okay button") b.__scripts.OnClick(b) t.tick(1) end
 	local function under(f, host) while f do if f == host then return true end f = f.__parent end end
 
-	t.step("the notice shows on every sub-tab of the three tabs and on no other tab's page", function ()
+	t.step("the notice shows on every sub-tab of the two tabs and on no other tab's page", function ()
 		local seen = 0
 		for _, top in ipairs(J.TopTabs()) do
 			for _, key in ipairs(top.subs) do
@@ -47,16 +47,16 @@ function CHECK(t)
 				end
 			end
 		end
-		assert(seen >= 9, "only " .. seen .. " sub-tabs have it")
+		assert(seen >= 4, "only " .. seen .. " sub-tabs have it")
 	end)
 	t.step("it stays closed while the sub-tab stays open, and comes back at the next opening", function ()
-		J.OpenSection("mounts", true) t.tick(1) close()
-		J.OpenSection("mounts", true) t.tick(1)
+		J.OpenSection("raids", true) t.tick(1) close()
+		J.OpenSection("raids", true) t.tick(1)
 		assert(not J.NoticeShown(), "back after a click on the shown sub-tab")
-		J.OpenSection("pets", true) t.tick(1)
+		J.OpenSection("lfd", true) t.tick(1)
 		assert(J.NoticeShown(), "not on the next sub-tab") close()
-		J.OpenSection("mounts", true) t.tick(1)
-		assert(J.NoticeShown(), "not back on Mounts") close()
+		J.OpenSection("raids", true) t.tick(1)
+		assert(J.NoticeShown(), "not back on Raids") close()
 		J.frame:Hide() J.frame:Show() t.tick(1)
 		assert(J.NoticeShown(), "not back when the window opens again") close()
 		J.OpenSection("dungeons", true) t.tick(1) close()
