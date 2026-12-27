@@ -281,7 +281,17 @@ local function createPane(host, list)
 	local sub = text(c, "GameFontHighlightSmall")
 	local state = text(c, "GameFontHighlight")
 	pane.title, pane.state = title, state
-	local heads = J.CreatePool(function () local fs = text(c, "GameFontNormal") fs:SetTextColor(1, 0.82, 0) return fs end)
+	local heads = J.CreateDividers(c)
+	-- the quest's own mark, large, in a dark box beside the title
+	local badge = CreateFrame("Frame", nil, c)
+	badge:SetSize(36, 36)
+	badge:SetPoint("TOPLEFT", c, "TOPLEFT", 0, 0)
+	badge:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
+	badge:SetBackdropColor(0.1, 0.08, 0.05, 1)
+	badge:SetBackdropBorderColor(0.7, 0.58, 0.32, 1)
+	badge.icon = badge:CreateTexture(nil, "ARTWORK")
+	badge.icon:SetSize(24, 24)
+	badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
 	local lines = J.CreatePool(function () return text(c, "GameFontHighlight") end)
 	local map, pins
 	local noMap = text(c, "GameFontDisableSmall")
@@ -300,12 +310,15 @@ local function createPane(host, list)
 		b.detail:SetTextColor(0.72, 0.72, 0.72)
 		quietHighlight(b)
 		b:SetScript("OnClick", function (self) if self.click then self.click() end end)
-		b:SetScript("OnEnter", function (self) if self.item then J.ShowItemTooltip(self, self.item) GameTooltip:Show() end end)
+		b:SetScript("OnEnter", function (self)
+			if not self.item then return end
+			J.ShowItemTooltip(self, self.item)
+			if self.choice then GameTooltip:AddLine("One of these rewards, your choice.", 0.8, 0.8, 0.8) end
+			GameTooltip:Show()
+		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		return b
 	end)
-	local rewards = CreateFrame("Frame", nil, c)
-	rewards.rewards = {}
 
 	local way = J.CreateButton(c, "Set waypoint", 110, 22)
 	local explore = J.CreateButton(c, "Open in Exploration", 150, 22)
@@ -446,18 +459,44 @@ local function createPane(host, list)
 		lines:Reset()
 		rows:Reset()
 		local y = 0
-		local function put(fs, gap)
+		local function put(fs, gap, x)
 			fs:ClearAllPoints()
-			fs:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
-			fs:SetWidth(width)
+			fs:SetPoint("TOPLEFT", c, "TOPLEFT", x or 0, -y)
+			fs:SetWidth(width - (x or 0))
 			y = y + (fs:GetStringHeight() or 12) + (gap or 3)
 		end
-		local function head(str) y = y + 6 local fs = heads:Get() fs:SetText(str) put(fs, 4) end
+		local function head(str) y = heads:Put(str, y, width) end
 		local function line(str) local fs = lines:Get() fs:SetText(str) put(fs, 3) end
+		-- a line with an icon: spec = { icon, grey, dim, title, item, choice, lit, click }
+		local function row(spec)
+			local b = rows:Get()
+			b.item, b.choice, b.click = spec.item, spec.choice, spec.click
+			b.icon:SetTexture(spec.icon)
+			b.icon:SetDesaturated(spec.grey and true or false)
+			b.icon:SetAlpha(spec.dim and 0.5 or 1)
+			b.title:SetText(spec.title)
+			b.title:SetWidth(width - 30)
+			b.detail:SetText("")
+			b.band:SetTexture(1, 0.82, 0, spec.lit and 0.14 or 0)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
+			local h = math.max(22, 7 + (b.title:GetStringHeight() or 12))
+			b:SetSize(width, h)
+			y = y + h + 1
+		end
+		-- another quest of its chain or rotation, a click away
+		local function member(m)
+			local icon, grey, dim = L.iconOf(m)
+			row({ icon = icon, grey = grey, dim = dim, title = (m.id == q.id and "|cffffd200" or "|cffe0e0e0") .. m.name .. "|r", lit = m.id == q.id, click = function () list:Pick(m.id) end })
+		end
 
 		title:SetText(q.name)
 		title:SetTextColor(L.nameColor(q))
-		put(title, 3)
+		local mark, markGrey, markDim = L.iconOf(q)
+		badge.icon:SetTexture(mark or "Interface\\GossipFrame\\DailyQuestIcon")
+		badge.icon:SetDesaturated(markGrey or not mark)
+		badge.icon:SetAlpha(markDim and 0.5 or 1)
+		put(title, 3, 44)
 		local bits = {}
 		local level = q.level and q.level > 0 and q.level or q.minLevel
 		if level and level > 0 then table.insert(bits, "Level " .. level .. ((q.minLevel or 0) > 0 and q.minLevel < level and (" (from " .. q.minLevel .. ")") or "")) end
@@ -466,7 +505,8 @@ local function createPane(host, list)
 		if who then table.insert(bits, who) end
 		sub:SetText(table.concat(bits, ", "))
 		sub:SetTextColor(0.8, 0.74, 0.6)
-		put(sub, 4)
+		put(sub, 4, 44)
+		y = math.max(y, 42)
 		local status, color = L.statusOf(q, list.view)
 		state:SetText(status)
 		state:SetTextColor(color[1], color[2], color[3])
@@ -474,7 +514,7 @@ local function createPane(host, list)
 		local why = d.src and (d.src.unobtainable or d.src.why)
 		if why and why ~= status then line("|cffff8060" .. why .. ".|r") end
 		if q.reset and not q.reset.own then
-			head(q.reset.weekly and "This week" or "Today")
+			head(q.reset.weekly and "THIS WEEK" or "TODAY")
 			for _, str in ipairs(L.resetLines(q)) do line(str) end
 		end
 
@@ -491,13 +531,15 @@ local function createPane(host, list)
 			end
 		end
 		self.picked = list_[self.sel]
-		y = drawMap(list_, width, y + 2)
-		head(#list_ > 1 and "Sources" or "Source")
+		head(#list_ > 1 and "SOURCES" or "SOURCE")
+		y = drawMap(list_, width, y)
 		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
 		for i, s in ipairs(list_) do
 			local b = rows:Get()
-			b.item = s.item
+			b.item, b.choice = s.item, nil
 			b.icon:SetTexture(s.icon)
+			b.icon:SetDesaturated(false)
+			b.icon:SetAlpha(1)
 			b.title:SetText(s.title)
 			b.title:SetWidth(width - 30)
 			b.detail:SetText(s.detail or "")
@@ -530,28 +572,31 @@ local function createPane(host, list)
 		if message:IsShown() then put(message, 4) end
 
 		-- what to do
-		head("Objectives")
+		head("OBJECTIVES")
 		if not d.detail then
 			line(d.detailFailed and "The objectives couldn't be loaded." or "|cff9d9d9dLoading...|r")
 		else
 			local objectives = L.objectivesOf(d.detail)
-			for _, str in ipairs(objectives) do line(str) end
+			local box = (q.state == Q.COMPLETE or q.state == Q.DONE) and "|TInterface\\RaidFrame\\ReadyCheck-Ready:13:13:0:0|t " or "|TInterface\\Buttons\\UI-CheckBox-Up:15:15:0:0|t "
+			for _, str in ipairs(objectives) do line((str:gsub("^|cffffd200%-|r ", box))) end
 			if #objectives == 0 then line("|cff9d9d9dNone: turning it in is enough.|r") end
 		end
 
 		-- what it gives
 		local pay = L.payText(q)
 		if pay ~= "" or #q.rewards + #q.choices > 0 then
-			head("Rewards")
+			head("REWARDS")
 			if pay ~= "" then line(pay) end
-			rewards:ClearAllPoints()
-			rewards:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
-			rewards:Show()
-			local h = L.placeRewards(rewards, q, width, 0, false, 0)
-			rewards:SetSize(width, math.max(1, h))
-			y = y + h
-		else
-			rewards:Hide()
+			local function reward(it, choice)
+				local name, _, quality = GetItemInfo(it.id)
+				if not name then J.QueryItem(it.id) end -- ITEM_INFO draws the pane again
+				local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+				row({ icon = J.ItemIcon(it.id), title = (color and color.hex or "|cffffffff") .. (name or "Loading...") .. "|r" .. ((it.n or 1) > 1 and (" x" .. it.n) or ""), item = it.id, choice = choice,
+					click = function () J.HandleItemClick(it.id, GetItemInfo(it.id), select(3, GetItemInfo(it.id))) end })
+			end
+			for _, it in ipairs(q.rewards) do reward(it) end
+			if #q.choices > 1 then line("|cffc8c8c8" .. (#q.rewards > 0 and "And choose one" or "Choose one") .. "|r") end
+			for _, it in ipairs(q.choices) do reward(it, #q.choices > 1) end
 		end
 
 		-- its chain
@@ -560,34 +605,20 @@ local function createPane(host, list)
 			for _, m in ipairs(list.all or {}) do if m.group == q.group then table.insert(members, m) end end
 		end
 		if q.group or q.leadsTo then
-			head(q.group and ("Chain: " .. (q.chainName or q.name)) or "Chain")
+			head("CHAIN")
+			if q.group then line("|cffffd200" .. (q.chainName or q.name) .. "|r") end
 			if (q.steps or 0) > 1 then line("|cffc8c8c8Part " .. ((q.step or 0) + 1) .. " of " .. q.steps .. "|r") end
 			local startHere = false
 			for _, m in ipairs(members) do if q.start and m.id == q.start.id then startHere = true end end
 			if q.start and not startHere then line("|cffc8c8c8" .. L.chainText(q) .. "|r") end
 			if q.leadsTo then line("|cffc8c8c8Leads to " .. q.leadsTo.name .. "|r") end
-			for _, m in ipairs(#members > 1 and members or {}) do
-				local b = rows:Get()
-				local icon, grey = L.iconOf(m)
-				b.item = nil
-				b.icon:SetTexture(icon)
-				b.icon:SetDesaturated(grey)
-				b.title:SetText((m.id == q.id and "|cffffd200" or "|cffe0e0e0") .. m.name .. "|r")
-				b.title:SetWidth(width - 30)
-				b.detail:SetText("")
-				b.band:SetTexture(1, 0.82, 0, m.id == q.id and 0.14 or 0)
-				b.click = function () list:Pick(m.id) end
-				b:ClearAllPoints()
-				b:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
-				b:SetSize(width, 22)
-				y = y + 23
-			end
+			for _, m in ipairs(#members > 1 and members or {}) do member(m) end
 		end
 
 		-- who has it, and what else to know
 		local notes = L.notesOf(q, list.view)
 		if #notes > 0 then
-			head("Progress")
+			head("PROGRESS")
 			for _, str in ipairs(notes) do line(str) end
 		end
 		scroll:SetContentHeight(y + 8)
@@ -624,6 +655,7 @@ local function createPane(host, list)
 			end
 		end)
 	end
+	J.On("ITEM_INFO", function () if pane.quest and host:IsVisible() then pane:Draw() end end)
 	pane:Draw()
 	return pane
 end

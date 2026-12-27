@@ -1200,6 +1200,37 @@ end
 --
 -- A row: green done in the view; gold half done (the account view of a neutral achievement only one faction has); gray not done; gray with a padlock when past the character's stage and not done. Its hover: name, description, who earned it first (per faction on the account view), what is missing, the lock line, and "Click to open it in the Achievements tab." A click calls Journal.OpenAchievement(id).
 
+-- The headings that divide a detail panel, small gold capitals over a thin rule: the achievement panel's (TofuAccomplish.lua) and the quest pane's (TofuQuestLog.lua). J.CreateDividers(parent): d:Reset(), then d:Put(text, y, width) places one y below parent's top and returns the y under it.
+function J.CreateDividers(parent)
+	local d = {}
+	local pool = J.CreatePool(function ()
+		local h = CreateFrame("Frame", nil, parent)
+		h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		h.text:SetPoint("TOPLEFT", h, "TOPLEFT", 0, 0)
+		h.text:SetJustifyH("LEFT")
+		h.text:SetTextColor(1, 0.82, 0)
+		h.rule = h:CreateTexture(nil, "ARTWORK")
+		h.rule:SetTexture(1, 0.82, 0, 0.25)
+		h.rule:SetHeight(1)
+		h.rule:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 0, 0)
+		h.rule:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 0, 0)
+		return h
+	end)
+	function d:Reset() pool:Reset() end
+	function d:Put(text, y, width)
+		local h = pool:Get()
+		y = y + 6
+		h:ClearAllPoints()
+		h:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
+		h.text:SetWidth(width)
+		h.text:SetText(text)
+		local height = (h.text:GetStringHeight() or 10) + 3
+		h:SetSize(width, height)
+		return y + height + 5
+	end
+	return d
+end
+
 -- The one expand and collapse arrow of the Journal (Chris, 2026-12-24 and 2026-12-26): a small button, its arrow right while closed and down while open. Both are the chat window's scroll down button, cropped to its edge, and turned a quarter for closed. texture is square, J.CARET_SIZE across; a texture used for anything else afterwards needs its SetTexCoord set again.
 J.CARET_SIZE = 12
 local CARET_LEFT, CARET_RIGHT, CARET_TOP, CARET_BOTTOM = 3 / 32, 28 / 32, 4 / 32, 27 / 32

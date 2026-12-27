@@ -2126,7 +2126,7 @@ namespace Journal::Quests
             type = finder;
         if (auto h = sData.byId.find(e.heading); h != sData.byId.end() && sData.headings[h->second].group == 'W')
             bits |= BIT_WORLD_EVENT;
-        std::string by = "-";
+        std::string by; // Escape writes an empty one as "-"
         std::size_t count = 0;
         if (look.snapshot)
         {

@@ -287,8 +287,12 @@ local function notesOf(q, view)
 	end
 	if q.half then table.insert(lines, "Done on " .. TEAM[q.half].name .. ". Still to do on " .. TEAM[q.half == "A" and "H" or "A"].name .. ".") end
 	if has(q, 8) then table.insert(lines, "One of a rotation: not on offer today.") end
-	if view and view ~= "C" and q.doneBy and not q.reset then
-		add("Done by", q.doneBy .. ((q.doneCount or 0) > 1 and (" and " .. (q.doneCount - 1) .. " more") or ""))
+	if view and view ~= "C" and not q.reset then
+		if (q.doneCount or 0) > 0 and q.doneBy then
+			add("Done by", q.doneBy .. (q.doneCount > 1 and (" and " .. (q.doneCount - 1) .. " more") or ""))
+		elseif q.doneCount and (q.unobtainable or 0) == 0 then
+			table.insert(lines, "|cff9d9d9dNobody has done it yet.|r")
+		end
 	end
 	if (q.unobtainable or 0) > 0 then table.insert(lines, "Nobody can do it, so it counts in no total.") end
 	return lines
@@ -714,8 +718,8 @@ local function flagText(q)
 	return ""
 end
 
-local function placeRewards(r, q, width, y, lazy, left)
-	left = left or 28
+local function placeRewards(r, q, width, y, lazy)
+	local left = 28
 	for _, b in ipairs(r.rewards) do b:Hide() end
 	local list = {}
 	for _, it in ipairs(q.rewards) do table.insert(list, { id = it.id, n = it.n }) end
@@ -830,8 +834,8 @@ J.QuestLook = {
 	statusOf = statusOf, iconOf = iconOf, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf, objectivesOf = objectivesOf,
 	sideText = sideText, marksOf = marksOf, paintMark = paintMark, sectionOpen = sectionOpen, setSectionOpen = setSectionOpen,
 	doneBefore = doneBefore, memberDone = memberDone, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
-	whoDid = whoDid, resetLines = resetLines,
-	payText = payText, giverText = giverText, chainText = chainText, placeRewards = placeRewards,
+	whoDid = whoDid, resetLines = resetLines, oneOf = oneOf,
+	payText = payText, giverText = giverText, chainText = chainText,
 }
 
 -----------------------------------------

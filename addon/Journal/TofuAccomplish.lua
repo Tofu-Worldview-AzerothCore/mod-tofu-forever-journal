@@ -979,12 +979,7 @@ function A.CreateDetail(body, top)
 		fs:SetJustifyH("LEFT")
 		return fs
 	end)
-	local rules = J.CreatePool(function ()
-		local rule = content:CreateTexture(nil, "ARTWORK")
-		rule:SetTexture(1, 0.82, 0, 0.25)
-		rule:SetHeight(1)
-		return rule
-	end)
+	local dividers = J.CreateDividers(content)
 	local bars = J.CreatePool(function ()
 		local b = CreateFrame("StatusBar", nil, content)
 		b:SetStatusBarTexture("Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
@@ -1050,7 +1045,7 @@ function A.CreateDetail(body, top)
 		footer.tip = tip
 	end
 	function detail:Show(blocks, keepScroll)
-		for _, pool in ipairs({ texts, rules, bars, buttons, rows, toggles }) do pool:Reset() end
+		for _, pool in ipairs({ texts, dividers, bars, buttons, rows, toggles }) do pool:Reset() end
 		icon:Hide()
 		frame:Hide()
 		local y = 0
@@ -1084,18 +1079,7 @@ function A.CreateDetail(body, top)
 				fs:SetText(b.text)
 				y = y + fs:GetStringHeight() + 6
 			elseif b.kind == "title" then
-				y = y + 6
-				local fs = texts:Get()
-				place(fs)
-				fs:SetFontObject(GameFontNormalSmall)
-				fs:SetTextColor(1, 0.82, 0)
-				fs:SetWidth(WIDTH)
-				fs:SetText(b.text)
-				y = y + fs:GetStringHeight() + 2
-				local rule = rules:Get()
-				place(rule)
-				rule:SetWidth(WIDTH)
-				y = y + 6
+				y = dividers:Put(b.text, y, WIDTH)
 			elseif b.kind == "bar" then
 				local f = bars:Get()
 				place(f)
