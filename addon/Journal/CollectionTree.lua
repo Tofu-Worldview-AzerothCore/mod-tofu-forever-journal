@@ -26,11 +26,11 @@ local TYPES = {
 			{ "wolf", "Wolves", "Ability_Mount_BlackDireWolf" }, { "cat", "Big Cats", "Ability_Mount_WhiteTiger" }, { "bear", "Bears", "Ability_Hunter_Pet_Bear" } } },
 		{ "g-pack", "Kodos, Rams, and Raptors", "Ability_Mount_Kodo_03", {
 			{ "kodo", "Kodos and Bulls", "Ability_Mount_Kodo_03" }, { "ram", "Rams and Goats", "Ability_Mount_MountainRam" }, { "raptor", "Raptors and Lizards", "Ability_Mount_Raptor" },
-			{ "boar", "Boars", "Ability_Hunter_Pet_Boar" }, { "camel", "Camels", "INV_Misc_Bag_10" } } },
+			{ "boar", "Boars", "Ability_Hunter_Pet_Boar" }, { "camel", "Camels", "INV_Misc_Bag_10" }, { "critter", "Small Beasts", "INV_Box_PetCarrier_01" } } },
 		{ "g-large", "Elekks and Mammoths", "Ability_Mount_RidingElekk", {
 			{ "elekk", "Elekks", "Ability_Mount_RidingElekk" }, { "mammoth", "Mammoths and Rhinos", "Ability_Mount_Mammoth_Black" }, { "talbuk", "Talbuks", "INV_Misc_Foot_Centaur" }, { "deer", "Deer and Moose", "INV_Misc_Pelt_Wolf_01" } } },
 		{ "g-bird", "Birds and Bats", "Ability_Mount_CockatriceMount", {
-			{ "strider", "Hawkstriders and Cranes", "Ability_Mount_CockatriceMount" }, { "bird", "Birds of Prey", "INV_Misc_SummerFest_BrazierOrange" }, { "bat", "Bats", "Ability_Hunter_Pet_Bat" } } },
+			{ "strider", "Striders and Cranes", "Ability_Mount_CockatriceMount" }, { "bird", "Birds of Prey", "INV_Misc_SummerFest_BrazierOrange" }, { "bat", "Bats", "Ability_Hunter_Pet_Bat" } } },
 		{ "g-gryphon", "Gryphons and Wyverns", "Ability_Mount_Gryphon_01", {
 			{ "gryphon", "Gryphons", "Ability_Mount_Gryphon_01" }, { "windrider", "Wind Riders", "Ability_Mount_Wyvern_01" }, { "hippogryph", "Hippogryphs", "Ability_Mount_WarHippogryph" } } },
 		{ "g-dragon", "Dragons", "Ability_Mount_Drake_Blue", {

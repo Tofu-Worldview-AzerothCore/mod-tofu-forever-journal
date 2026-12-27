@@ -9,6 +9,7 @@ Inputs, all read-only:
   --items         item_template.sql of the core's data/sql/base/db_world
   --retail        data/collection.tsv of mod-retail-collection
   --retail-pets   data/pets.tsv of mod-retail-pets
+  --lost-mounts   tools/lost-mounts/items.tsv of the internal repo: the mounts and pets that repo's custom SQL gives an item to
   --report DIR    also writes one text file per kind, category by category, to read through
 
 How an entry is filed: the hand lists (HAND) first, then the first rule that matches. Mounts and pets go by their name, then by their icon's file name, so a few are wrong: add those to HAND and run this again. Toys go by the hand lists, then by whether they are equipment. Consumables go by holiday, item subclass, and what their spell does. Tabards and shirts go by name.
@@ -154,6 +155,31 @@ hand("T", "banner", "38578 45011 45013 45014 45015 45016 45017 45018 45019 45020
 hand("T", "food", "32566 42436 42438 42439 43088 44610 44612 44613 44621 44622 44623 44625 44626 44632 44698 744 33219 38301 33223")
 hand("T", "gadget", "4945 13509 23767 54343 4388 4397 4403 5507 7506 7734 10577 10587 10645 10719 10720 10727 13382 23831 23832 23836 22728 31666 30847 35227 36862 36863 37254 37460 44820 40768 40895 41121 45631 45984 46029 44430 54212 37198 13171 52253 29532 12650 40354 30690 13379 3456 50259 30841")
 hand("T", "summon", "4396 10576 16022 15778 5332 12185 38506 21326 14022 14023 13353 20503 20534 27388 32694 32695 32864 40492 40593 47541 21579 46312 13213 13508")
+
+hand("M", "critter", "400804 401290 90625 401594 90629 402204 402205 402209 402520 402521 402522 402523 402930 402931 90654 90655")
+hand("M", "serpent", "402315 90640 403058 403060 403061 403062")
+hand("M", "robot", "401346 90632 402278 402802")
+hand("M", "drake", "24576 401223 90626 401240")
+hand("M", "cat", "10788 10792 400864 401576")
+hand("M", "bird", "400543")
+hand("M", "bat", "401211")
+hand("M", "flyer", "402332")
+hand("M", "carpet", "402832")
+hand("P", "undead", "410264 412080")
+hand("P", "critter", "410381 411343 411346 411435 412116 412198 413024 413032 413039 413111 413112 413113 413118 413174 413176 413214 413338 413350 413358 413381 414701 414887 414884")
+hand("P", "mech", "410389 410666 412078 412088 412766 78381")
+hand("P", "insect", "410492 410903 411952 412451 412586 413097 413104 413105 413106 413141 413207 414467 414514 414515 414516 414616 414727 414836 414838 414839 414879 414880 414961 414952 415028 414960")
+hand("P", "plant", "410509 411396 411803 413067 413079 414875 414929")
+hand("P", "human", "410835 412437 412455 412456 412755 412967 413009 414285 414311 414543 412136 412084 413108 413109 413110 414859 414860 415169")
+hand("P", "elemental", "411183 411495 412049 412093 412842 412896 412901 412184 412079")
+hand("P", "bird", "411471 411567 411715 412544 412563 412835 412900 413254 414568 414894 413250")
+hand("P", "dragon", "411533 412621 412081")
+hand("P", "reptile", "411574 412186 412693 414542")
+hand("P", "object", "411664 412158 411931 412899 413600 414517")
+hand("P", "demon", "411691 412124 412126 411936 412623 414801 414802 411688")
+hand("P", "void", "411752 412591 412850 412898 413033 413037 413041 414292 414309 414733 414841 414842 414843 414881")
+hand("P", "cat", "412189 412795 415116 415118 415119 412910")
+hand("P", "bat", "413010 413083 413127 415042")
 
 # ---- reading ----
 
@@ -332,7 +358,7 @@ def file_appearance(item, crafted):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ("spell-dbc", "skill-dbc", "items", "retail", "retail-pets"):
+    for name in ("spell-dbc", "skill-dbc", "items", "retail", "retail-pets", "lost-mounts"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--report")
     parser.add_argument("--out", default=os.path.join(UPDATES, OUT))
@@ -366,6 +392,10 @@ def main():
                 spell = int(item["spellid_%d" % i])
                 if spell in spells and spell not in (483, 55884):
                     creature("M" if item["subclass"] == "5" else "P", spell, spells[spell]["name"])
+    # Before the retail rows: a spell the custom SQL renamed is filed under its new name.
+    with open(args.lost_mounts, encoding="utf-8") as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            creature("M" if row["type"] == "mount" else "P", int(row["spell"]), row["name"])
     with open(args.retail, encoding="utf-8") as f:
         for row in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE):
             creature("P" if int(row["id"]) >= RETAIL_PETS else "M", int(row["id"]), row["name"], row["icon"])
