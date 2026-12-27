@@ -45,6 +45,8 @@ TofuGear.lua
 PetTalentData.lua
 TofuCollectStable.lua
 TofuProfessions.lua
+TofuProfessionOverview.lua
+TofuCompendium.lua
 TofuBounty.lua
 BookTitles.lua
 TofuLibrary.lua

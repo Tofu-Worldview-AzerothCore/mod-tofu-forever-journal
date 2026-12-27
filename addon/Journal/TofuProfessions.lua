@@ -1,18 +1,20 @@
--- Tofu Worldview fork: the Professions tab: every recipe on the server, which of the account's characters know it, and the crafting queue (Chris, 2026-12-26; claude/cj/professions.md). Server prefix PROF (src/JournalTofuProfessions.cpp).
+-- Tofu Worldview fork: the Professions tab: every profession and recipe on the server, which of the account's characters have them, and crafting with any of them (Chris, 2026-12-26; claude/cj/professions.md). Server prefixes PROF (src/JournalTofuProfessions.cpp) and CRF (src/JournalTofuCrafting.cpp).
 --
--- Four subtabs: Primary, Secondary, and Other are one page (buildPage) with the professions of their group in core's sidebar: Primary the nine primary professions with recipes, Secondary Cooking and First Aid, Other Runeforging, Poisons, and the recipes nobody can learn (Unobtainable, never counted, under its own Work in Progress notice). The fourth, the Compendium of trade goods, is at the end of this file.
+-- Primary, Secondary, and Other are one page (build) with the professions of their group in core's sidebar: every one in every view, whether or not this character has it, Herbalism, Skinning, and Fishing with their skill alone. Other has Runeforging, Poisons, and the recipes nobody can learn (Unobtainable, never counted, under its own Work in Progress notice). The other subtabs are files of their own: TofuProfessionOverview.lua (Overview and Leveling Path) and TofuCompendium.lua.
 --
--- The master view says whose recipes count: Account every recipe and every character; Horde or Alliance the neutral recipes and that faction's, known by that faction's characters; Character what this character can learn, in its own professions. Nothing is remembered: the page asks the server again each time it opens, so an unlearned profession or a character that left the account is gone from it.
+-- Each control does one thing. The view says whose recipes count and who can lend one. Organize, over the sidebar, says what a profession opens into: by type (the groups of the game's own tradeskill window), slot, source, expansion, skill, or place. The title bar's Filter is the only thing that hides recipes, by what is known, the materials at hand, the skill-up, and the source. Sort by orders the list. The search looks through every profession of the page.
 --
--- Middle: the recipes of the profession picked, as one list by skill, or under headings by source or by place, with a search box and the title bar's Filter. A recipe past the character's progression era is never left out: it is grayed out with a padlock. Right: the picked recipe: who knows it, what it needs, and where it comes from (the collections' source lookup).
+-- The master view: Account every recipe and every character; Horde or Alliance the neutral recipes and that faction's, known by that faction's characters; Character what this character can learn. Nothing is remembered: the page asks the server again each time it opens, so an unlearned profession or a character that left the account is gone from it.
 --
--- The queue (JournalCharDB.tofuProfessions.queue, one list per profession) adds the reagents the character can craft itself first, as their own entries (the sub-crafts). Crafting: 3.3.5a's DoTradeSkill(index, count) runs only from a click (a hardware event), and the client repeats that one recipe count times on its own; so each click of Craft next runs one queue entry, with that profession's window open. A secure button opens the window (CastSpellByName is protected).
+-- Middle: the profession's highest skill in the view and its specializations as icons, lit when somebody in the view has them, then the recipes. A recipe past the character's progression era is never left out: it is grayed out with a padlock. Right: the picked recipe: who knows it, what it needs, and where it comes from (the collections' source lookup).
+--
+-- Crafting: the server casts for the character (CRF), so no tradeskill window is needed and a recipe of another character will do, except in the character view. One request is one craft; the next is sent when the server says that it is done, so a craft that fails or is broken off stops the rest. The queue (JournalCharDB.tofuProfessions.queue, one list per profession) adds the reagents the character can craft itself first, as their own entries.
 
 local J = Journal
 local setShown = J.SetShown
 local Unescape = J.Unescape
 
-local RECIPE_KNOWN, RECIPE_LOCKED, RECIPE_AUTO, RECIPE_DISCOVERY, RECIPE_NOT_YOURS = 0x1, 0x2, 0x4, 0x8, 0x10
+local RECIPE_KNOWN, RECIPE_LOCKED, RECIPE_AUTO, RECIPE_DISCOVERY, RECIPE_NOT_YOURS, RECIPE_NO_TOOL = 0x1, 0x2, 0x4, 0x8, 0x10, 0x20
 local SRC_VENDOR, SRC_DROP, SRC_QUEST, SRC_ACHIEVEMENT, SRC_TRAINER, SRC_CONTAINER, SRC_FISHING, SRC_EVENT = 0x1, 0x2, 0x4, 0x8, 0x20, 0x40, 0x80, 0x100
 
 local LIST_WIDTH = 362
@@ -22,6 +24,7 @@ local QUEUE_BUTTON = 34
 
 local PRIMARY, SECONDARY, OTHER = 1, 2, 3
 local POISONS, RUNEFORGING = 40, 776
+local NO_RECIPES = { [182] = true, [393] = true, [356] = true } -- Herbalism, Skinning, Fishing
 local GONE = 0 -- the row and the server's skill number of the recipes nobody can learn
 
 local PAGES = {
@@ -67,7 +70,18 @@ local function knownIn(r, view)
 	return false
 end
 
--- The kinds of source of a recipe, for the filter and the list by source.
+-- How many of a recipe the bags have the materials for; the bank doesn't count, because crafting takes from the bags.
+local function makeable(r)
+	if #r.reagents == 0 then return 0 end
+	local n
+	for _, g in ipairs(r.reagents) do
+		local can = math.floor((GetItemCount(g.item) or 0) / math.max(1, g.count))
+		if not n or can < n then n = can end
+	end
+	return n
+end
+
+-- The kinds of source of a recipe, for the filter and the groups by source.
 local SOURCES = {
 	{ key = "trainer", name = "Trainer", color = { 0.35, 0.8, 0.35 }, test = function (r) return has(r.bits, SRC_TRAINER) end },
 	{ key = "vendor", name = "Vendor", color = { 1, 0.82, 0 }, test = function (r) return has(r.bits, SRC_VENDOR) or has(r.bits, SRC_EVENT) end },
@@ -78,11 +92,18 @@ local SOURCES = {
 }
 local OTHER_SOURCE = "No source found"
 
+local skillUp -- which skill-up a recipe gives this character: set further down, where the professions are known
+
 local function filters()
 	local out = {
 		{ key = "known", section = "Recipes", text = "Known", test = function (r, view) return knownIn(r, view or "E") end },
 		{ key = "notKnown", section = "Recipes", text = "Not known", test = function (r, view) return not knownIn(r, view or "E") end },
 	}
+	table.insert(out, { key = "haveMats", section = "Materials in your bags", text = "Have them all", test = function (r) return makeable(r) > 0 end })
+	table.insert(out, { key = "lackMats", section = "Materials in your bags", text = "Missing some", test = function (r) return makeable(r) == 0 end })
+	for _, c in ipairs({ { "orange", "Orange" }, { "yellow", "Yellow" }, { "green", "Green" }, { "gray", "Gray" } }) do
+		table.insert(out, { key = c[1], section = "Skill-up for this character", any = true, text = c[2], test = function (r) return skillUp(r) == c[1] end })
+	end
 	for _, s in ipairs(SOURCES) do table.insert(out, { key = s.key, section = "Source", any = true, text = s.name, test = s.test }) end
 	return out
 end
@@ -123,10 +144,13 @@ local function classColored(name, class)
 	return c and string.format("|cff%02x%02x%02x%s|r", math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255), name) or name
 end
 
+J.ClassColored = classColored -- also for the Overview
+
 -----------------------------------------
 -- data: the professions, and each one's recipes when they are needed, from the server
 
-local P = { skills = nil, gone = 0, lists = {}, bySpell = {}, producers = nil, dirty = true, age = 0, waiters = nil, listWaiters = {} }
+-- chars: the account's characters, this one first. levels[skill]: { char, value, max } of everyone who has it. specs[skill]: { spell, who }.
+local P = { skills = nil, chars = {}, levels = {}, specs = {}, gone = 0, lists = {}, bySpell = {}, producers = nil, dirty = true, age = 0, waiters = nil, listWaiters = {} }
 
 local function parseReagents(text)
 	local out = {}
@@ -139,6 +163,19 @@ end
 local function skillById(id)
 	for _, s in ipairs(P.skills or {}) do if s.id == id then return s end end
 	return nil
+end
+
+local function charInView(c, view)
+	return view == "E" or (view == "C" and c.me) or c.team == view
+end
+
+-- The best of a view in a profession: { char, value, max }, or nil when nobody has it.
+local function highest(id, view)
+	local best
+	for _, l in ipairs(P.levels[id] or {}) do
+		if charInView(l.char, view) and (not best or l.value > best.value) then best = l end
+	end
+	return best
 end
 
 local COUNTS = { "neutral", "neutralAll", "horde", "hordeAll", "alliance", "allianceAll" }
@@ -179,6 +216,15 @@ local function report()
 	end
 end
 
+local function pick(text, from)
+	local out = {}
+	for n in tostring(text or "-"):gmatch("%d+") do
+		local v = from[tonumber(n)]
+		if v then table.insert(out, v) end
+	end
+	return out
+end
+
 -- done(ok) once the professions and their counts are here; they are asked for again after markDirty.
 local function loadSkills(done)
 	if P.skills and not P.dirty then done(true) return end
@@ -188,7 +234,7 @@ local function loadSkills(done)
 	J.Request("PROF", nil, function (result)
 		local ok = result ~= nil
 		if ok then
-			local skills, byId = {}, {}
+			local skills, byId, chars, levels, specs = {}, {}, {}, {}, {}
 			for _, r in ipairs(result.rows) do
 				local id = tonumber(r[2]) or 0
 				if r[1] == "S" then
@@ -198,11 +244,22 @@ local function loadSkills(done)
 					local c = {}
 					for i, key in ipairs(COUNTS) do c[key] = tonumber(r[3 + i]) or 0 end
 					byId[id].views[tostring(r[3])] = c
+				elseif r[1] == "C" then
+					table.insert(chars, { guid = id, name = Unescape(tostring(r[3])), class = tonumber(r[4]) or 0, team = tostring(r[5]), level = tonumber(r[6]) or 0, me = #chars == 0 })
+				elseif r[1] == "L" and chars[tonumber(r[3]) or 0] then
+					levels[id] = levels[id] or {}
+					table.insert(levels[id], { char = chars[tonumber(r[3])], value = tonumber(r[4]) or 0, max = tonumber(r[5]) or 0 })
+				elseif r[1] == "X" then
+					specs[id] = specs[id] or {}
+					table.insert(specs[id], { spell = tonumber(r[3]) or 0, who = pick(r[4], chars) })
 				elseif r[1] == "U" then
 					P.gone = id
 				end
 			end
-			P.skills, P.lists, P.bySpell, P.producers, P.age = skills, {}, {}, nil, GetTime()
+			for _, list in pairs(levels) do table.sort(list, function (a, b) if a.value ~= b.value then return a.value > b.value end return a.char.name < b.char.name end) end
+			table.sort(skills, function (a, b) return a.name < b.name end)
+			P.skills, P.chars, P.levels, P.specs, P.lists, P.bySpell, P.producers, P.age = skills, chars, levels, specs, {}, {}, nil, GetTime()
+			for id in pairs(NO_RECIPES) do P.lists[id] = {} end
 			report()
 		else
 			P.dirty = true
@@ -211,15 +268,6 @@ local function loadSkills(done)
 		P.waiters = nil
 		for _, fn in ipairs(waiters) do fn(ok) end
 	end)
-end
-
-local function pick(text, from)
-	local out = {}
-	for n in tostring(text or "-"):gmatch("%d+") do
-		local v = from[tonumber(n)]
-		if v then table.insert(out, v) end
-	end
-	return out
 end
 
 -- done(list, asked) with a profession's recipes (GONE: the ones nobody can learn), or nil when the server didn't answer. asked is what it was asked for, since a page may have moved on.
@@ -243,14 +291,16 @@ local function loadList(skill, done)
 					learnAt = tonumber(r[5]) or 0, yellow = tonumber(r[6]) or 0, gray = tonumber(r[7]) or 0,
 					flags = tonumber(r[8]) or 0, era = tonumber(r[9]) or 0, bits = tonumber(r[10]) or 0,
 					reagents = parseReagents(r[11]), faction = tostring(r[12] or "-"), who = pick(r[13], chars), places = pick(r[14], places),
+					kind = tostring(r[15] or "x"), expansion = tonumber(r[16]) or 0, station = tonumber(r[17]) or 0, tools = tostring(r[18] or "-"),
 				}
 				P.bySpell[rec.spell] = rec
 			elseif kind == "O" then
 				rec = { skill = skill, spell = 0, item = tonumber(r[2]) or 0, count = 1, learnAt = tonumber(r[3]) or 0, yellow = 0, gray = 0, flags = 0, era = tonumber(r[4]) or 0, bits = tonumber(r[5]) or 0,
-					reagents = {}, faction = "-", who = pick(r[6], chars), places = {}, name = Unescape(tostring(r[7] or "-")), poison = true }
+					reagents = parseReagents(r[9]), faction = "-", who = pick(r[6], chars), places = {}, name = Unescape(tostring(r[7] or "-")), price = tonumber(r[8]) or 0, poison = true, kind = "p", expansion = 0, station = 0, tools = "-" }
+				if J.StageLocked(rec.era) then rec.flags = RECIPE_LOCKED end
 			elseif kind == "M" then
 				rec = { skill = GONE, of = tonumber(r[3]) or 0, spell = tonumber(r[2]) or 0, item = tonumber(r[4]) or 0, count = 1, learnAt = 0, yellow = 0, gray = 0, flags = 0, era = 0, bits = 0,
-					why = tonumber(r[5]) or 1, product = tonumber(r[6]) or 1, reagents = {}, faction = "-", who = pick(r[7], chars), places = {} }
+					why = tonumber(r[5]) or 1, product = tonumber(r[6]) or 1, reagents = {}, faction = "-", who = pick(r[7], chars), places = {}, kind = "x", expansion = 0, station = 0, tools = "-" }
 			end
 			if rec then table.insert(list, rec) end
 		end
@@ -262,11 +312,14 @@ local function loadList(skill, done)
 	end)
 end
 
--- The professions this character crafts with: their recipes are what the queue works from.
+local db
+
+-- The professions the queue works with: this character's own, whose recipes make the sub-crafts, and those of borrowed recipes in it.
 local function craftSkills()
 	local out = {}
 	for _, s in ipairs(P.skills or {}) do
-		if s.value > 0 and s.id ~= RUNEFORGING then table.insert(out, s) end
+		local q = db and db.queue[s.id]
+		if not NO_RECIPES[s.id] and s.id ~= RUNEFORGING and (s.value > 0 or (q and #q > 0)) then table.insert(out, s) end
 	end
 	return out
 end
@@ -319,17 +372,24 @@ local function producers()
 	return out
 end
 
--- Orange, yellow, green, gray, as the tradeskill window colors a recipe for the profession's skill; white for a profession this character doesn't have.
-local function difficultyColor(r)
+-- Orange, yellow, green, or gray, as the tradeskill window colors a recipe for this character's skill; nil in a profession it doesn't have.
+skillUp = function (r)
 	local s = skillById(r.skill)
 	local value = s and s.value or 0
-	if value == 0 then return 0.95, 0.95, 0.95 end
-	if r.gray == 0 and r.yellow == 0 then return 0.5, 0.5, 0.5 end
-	local green = math.floor((r.yellow + r.gray) / 2)
-	if value < r.yellow then return 1, 0.5, 0.25 end
-	if value < green then return 1, 1, 0 end
-	if value < r.gray then return 0.25, 0.75, 0.25 end
-	return 0.5, 0.5, 0.5
+	if value == 0 then return nil end
+	if value < r.yellow then return "orange" end
+	if value < math.floor((r.yellow + r.gray) / 2) then return "yellow" end
+	if value < r.gray then return "green" end
+	return "gray"
+end
+
+local SKILL_UP = { orange = { 1, 0.5, 0.25 }, yellow = { 1, 1, 0 }, green = { 0.25, 0.75, 0.25 }, gray = { 0.5, 0.5, 0.5 } }
+
+-- White for a profession this character doesn't have.
+local function difficultyColor(r)
+	local c = SKILL_UP[skillUp(r) or ""]
+	if c then return c[1], c[2], c[3] end
+	return 0.95, 0.95, 0.95
 end
 
 -----------------------------------------
@@ -409,14 +469,12 @@ J.On("CACHE_RESET", function () sourceCache = {} end)
 -----------------------------------------
 -- the queue
 
-local db
-
 local function initDb()
 	if db then return db end
 	JournalCharDB.tofuProfessions = JournalCharDB.tofuProfessions or {}
 	db = JournalCharDB.tofuProfessions
 	db.queue = db.queue or {}
-	db.show, db.source, db.view, db.selected = nil, nil, nil, nil -- the choices of the page's older versions
+	db.show, db.source, db.view, db.selected, db.listBy = nil, nil, nil, nil, nil -- the choices of the page's older versions
 	return db
 end
 
@@ -512,87 +570,149 @@ local function queueChanged()
 end
 
 -----------------------------------------
--- crafting: one queue entry per click, in the open profession window
+-- crafting, by the server
 
-local pending
+local job -- the crafts under way: { spell, left, view, target, name, skill (of the queue entry) }
 
-local function clearTradeSkillFilters()
-	if SetTradeSkillItemNameFilter then pcall(SetTradeSkillItemNameFilter, "") end
-	if SetTradeSkillItemLevelFilter then pcall(SetTradeSkillItemLevelFilter, 0, 0) end
-	if TradeSkillOnlyShowMakeable then pcall(TradeSkillOnlyShowMakeable, false) end
-	if SetTradeSkillSubClassFilter then pcall(SetTradeSkillSubClassFilter, 0, 1, 1) end
-	if SetTradeSkillInvSlotFilter then pcall(SetTradeSkillInvSlotFilter, 0, 1, 1) end
-	if ExpandTradeSkillSubClass then pcall(ExpandTradeSkillSubClass, 0) end
+local function jobChanged() J.Fire("TOFU_PROFESSIONS_CRAFT") end
+
+-- Whether the view lets this character make a recipe: its own always, another character's anywhere but in the character view.
+local function canMake(r, view)
+	if r.skill == GONE then return false end
+	if r.poison then return knownIn(r, view) and not has(r.flags, RECIPE_LOCKED) end
+	if has(r.flags, RECIPE_KNOWN) then return true end
+	return knownIn(r, view) and r.skill ~= RUNEFORGING and not has(r.flags, RECIPE_LOCKED) and (r.item > 0 or r.kind:sub(1, 2) == "e/")
 end
 
--- The open tradeskill window: which queue it serves (the profession whose queue has its recipes) and where each recipe is (by spell), or nil.
--- clear: show every recipe first (the window's search and filters hide some, and DoTradeSkill takes the index in the list as shown).
-local function scanOpenWindow(clear)
-	if not (TradeSkillFrame and TradeSkillFrame:IsShown()) then return nil end
-	if IsTradeSkillLinked and IsTradeSkillLinked() then return nil end
-	if clear then clearTradeSkillFilters() end
+local function onMade()
+	local q = job.skill and db.queue[job.skill]
+	for i, e in ipairs(q or {}) do
+		if e.spell == job.spell then
+			e.count = e.count - 1
+			if e.count <= 0 then table.remove(q, i) end
+			J.Fire("TOFU_PROFESSIONS_QUEUE")
+			return
+		end
+	end
+end
+
+local function step()
+	local this = job
+	local fields = { tostring(this.spell), this.view }
+	for _, v in ipairs(this.target or {}) do table.insert(fields, tostring(v)) end
+	J.Request("CRF", fields, function (result, err)
+		if job ~= this then return end
+		local ok, text = result and result.meta[1] == "ok", result and Unescape(tostring(result.meta[2] or "-"))
+		if ok then
+			this.left = this.left - 1
+			this.made = (this.made or 0) + 1
+			if text ~= "-" then this.credit = text end
+			onMade()
+			if this.left > 0 and not this.stop then
+				step()
+				jobChanged()
+				return
+			end
+			if this.credit then J.Print("made " .. this.made .. " x " .. this.name .. " with the recipe of " .. this.credit .. ", who gets the credit.") end
+		else
+			J.Print(this.name .. ": " .. (result and text or err == "timeout" and "the server didn't answer." or "it can't be crafted right now."))
+		end
+		job = nil
+		jobChanged()
+	end)
+end
+
+-- n crafts of a recipe, one after the other. target: what to enchant, { "P", bag, slot } or { "E", 0, slot }.
+local function craft(r, n, view, target, skill)
+	if job then return end
+	job = { spell = r.spell, left = math.max(1, n), view = view, target = target, name = recipeName(r), skill = skill }
+	step()
+	jobChanged()
+end
+
+-- Makes or buys poisons.
+local function takePoison(r, n, view)
+	if job then return end
+	local this = { name = recipeName(r), left = 1 }
+	job = this
+	jobChanged()
+	J.Request("CRFP", { tostring(r.item), tostring(math.min(100, math.max(1, n))), view }, function (result)
+		if job ~= this then return end
+		job = nil
+		if not result or result.meta[1] ~= "ok" then J.Print(this.name .. ": " .. (result and Unescape(tostring(result.meta[2] or "-")) or "the server didn't answer.")) end
+		jobChanged()
+	end)
+end
+
+-- The next entry of the queue the bags have the materials for, all of its count. skill: only that profession's.
+local function craftNext(skill)
+	initDb()
+	loadOwn(function ()
+		local any
+		for _, s in ipairs(P.skills or {}) do
+			for _, e in ipairs((not skill or skill == s.id) and db.queue[s.id] or {}) do
+				any = true
+				local r = P.bySpell[e.spell]
+				local n = r and math.min(e.count, #r.reagents > 0 and makeable(r) or e.count) or 0
+				if n > 0 then
+					craft(r, n, has(r.flags, RECIPE_KNOWN) and "C" or "E", nil, s.id)
+					return
+				end
+			end
+		end
+		J.Print(any and "nothing in the queue can be made with what is in your bags. The Journal's queue lists what is missing." or "the queue is empty.")
+	end)
+end
+
+-- Which profession the open tradeskill window is, by a recipe of the queue or of the lists here; nil for another player's.
+local function openWindowSkill()
+	if not (TradeSkillFrame and TradeSkillFrame:IsShown()) or (IsTradeSkillLinked and IsTradeSkillLinked()) then return nil end
 	local at = {}
 	for i = 1, GetNumTradeSkills() do
-		local _, kind, available = GetTradeSkillInfo(i)
-		if kind ~= "header" then
-			local link = GetTradeSkillRecipeLink(i)
-			local spell = link and tonumber(link:match("enchant:(%d+)"))
-			if spell then at[spell] = { index = i, available = available or 0 } end
-		end
+		local link = GetTradeSkillRecipeLink(i)
+		local spell = link and tonumber(link:match("enchant:(%d+)"))
+		if spell then at[spell] = true end
 	end
-	if clear and TradeSkillFrame_Update then pcall(TradeSkillFrame_Update) end
 	for skill, q in pairs(db.queue) do
-		for _, e in ipairs(q) do
-			if at[e.spell] then return skill, at end
-		end
+		for _, e in ipairs(q) do if at[e.spell] then return skill end end
 	end
-	for spell in pairs(at) do
-		local r = P.bySpell[spell]
-		if r then return r.skill, at end
-	end
-	return nil, at
+	for spell in pairs(at) do if P.bySpell[spell] then return P.bySpell[spell].skill end end
+	return nil
 end
 
-local function craftNext()
-	initDb()
-	local skill, at = scanOpenWindow(true)
-	if not at then
-		J.Print("open the profession's window first (Open, in the Journal's queue).")
-		return
-	end
-	local q = skill and db.queue[skill]
-	if not q or #q == 0 then
-		J.Print("the queue for this profession is empty.")
-		return
-	end
-	for _, e in ipairs(q) do
-		local here = at[e.spell]
-		if here and here.available > 0 then
-			local n = math.min(e.count, here.available)
-			pending = { skill = skill, spell = e.spell, name = GetSpellInfo(e.spell) }
-			DoTradeSkill(here.index, n)
-			return
-		end
-	end
-	J.Print("nothing in this profession's queue can be made with what is in your bags. The Journal's queue lists what is missing.")
-end
+-----------------------------------------
+-- what to enchant: the worn items and the ones in the bags that take it, with the vellums, in a menu
 
-local function onCrafted(name)
-	if not pending or name ~= pending.name then return end
-	local q = db.queue[pending.skill]
-	if not q then return end
-	for i, e in ipairs(q) do
-		if e.spell == pending.spell then
-			e.count = e.count - 1
-			if e.count <= 0 then
-				table.remove(q, i)
-				pending = nil
-			end
-			queueChanged()
-			return
-		end
+-- Where an enchant goes (the kind of the recipe) by the client's names of the slots.
+local ENCHANT_SLOTS = {
+	["e/1"] = { INVTYPE_HEAD = true }, ["e/3"] = { INVTYPE_SHOULDER = true }, ["e/5"] = { INVTYPE_CHEST = true, INVTYPE_ROBE = true }, ["e/6"] = { INVTYPE_WAIST = true }, ["e/7"] = { INVTYPE_LEGS = true }, ["e/8"] = { INVTYPE_FEET = true },
+	["e/9"] = { INVTYPE_WRIST = true }, ["e/10"] = { INVTYPE_HAND = true }, ["e/11"] = { INVTYPE_FINGER = true }, ["e/14"] = { INVTYPE_SHIELD = true }, ["e/16"] = { INVTYPE_CLOAK = true },
+	["e/w/1"] = { INVTYPE_WEAPON = true, INVTYPE_2HWEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true }, ["e/w/2"] = { INVTYPE_2HWEAPON = true },
+}
+local VELLUMS = { armor = { [38682] = true, [37602] = true, [43145] = true }, weapon = { [39349] = true, [39350] = true, [43146] = true } }
+
+StaticPopupDialogs["JOURNAL_REPLACE_ENCHANT"] = {
+	text = "%s already has an enchant. Replace it?",
+	button1 = YES, button2 = NO,
+	OnAccept = function (self, data) if data then data() end end,
+	timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1,
+}
+
+local function enchantTargets(r)
+	local out, slots = {}, ENCHANT_SLOTS[r.kind] or {}
+	local vellums = r.skill == 333 and VELLUMS[r.kind:sub(1, 4) == "e/w/" and "weapon" or "armor"] or {}
+	local function add(link, target, where)
+		local id = link and tonumber(link:match("item:(%d+)"))
+		if not id then return end
+		local name, _, quality, _, _, _, _, _, place, icon = GetItemInfo(link)
+		if not vellums[id] and not slots[place or ""] then return end
+		table.insert(out, { name = name or link, link = link, icon = icon, quality = quality or 1, where = where, target = target, enchanted = (tonumber(link:match("item:%d+:(%d+)")) or 0) > 0 })
 	end
-	pending = nil
+	for slot = 1, 19 do add(GetInventoryItemLink("player", slot), { "E", 0, slot }, "worn") end
+	for bag = 0, 4 do
+		for slot = 1, GetContainerNumSlots(bag) or 0 do add(GetContainerItemLink(bag, slot), { "P", bag, slot }, "in your bags") end
+	end
+	return out
 end
 
 -----------------------------------------
@@ -648,8 +768,9 @@ local side
 local function renderSide()
 	if not side or not (TradeSkillFrame and TradeSkillFrame:IsShown()) then return end
 	initDb()
-	local skill = scanOpenWindow()
+	local skill = openWindowSkill()
 	local q = skill and db.queue[skill]
+	side.skill = skill
 	if not q or #q == 0 then side:Hide() return end
 	local lines = {}
 	for i, e in ipairs(q) do
@@ -678,7 +799,7 @@ local function makeSide()
 	side.text:SetJustifyH("LEFT")
 	side.craft = J.CreateButton(side, "Craft next", 120, 22)
 	side.craft:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 8, 8)
-	side.craft:SetScript("OnClick", craftNext)
+	side.craft:SetScript("OnClick", function () craftNext(side.skill) end)
 	J.SetTooltip(side.craft, "Crafts the next queue entry you have the materials for, all of its count. Click again for the next one.")
 	local journal = J.CreateButton(side, "Journal", 70, 22)
 	journal:SetPoint("LEFT", side.craft, "RIGHT", 4, 0)
@@ -693,7 +814,6 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 events:RegisterEvent("TRADE_SKILL_SHOW")
 events:RegisterEvent("TRADE_SKILL_CLOSE")
 events:RegisterEvent("TRADE_SKILL_UPDATE")
@@ -707,8 +827,6 @@ events:SetScript("OnEvent", function (self, event, a1, a2)
 		if opener then opener:Hide() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		placeOpener()
-	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-		if a1 == "player" then onCrafted(a2) end
 	elseif event == "TRADE_SKILL_SHOW" then
 		makeSide()
 		J.Debounce("tofu-prof-side", 0.2, renderSide)
@@ -732,7 +850,103 @@ J.On("TOFU_PROFESSIONS_QUEUE", function () renderSide() end)
 -----------------------------------------
 -- the pages: Primary, Secondary, and Other
 
-local LISTS = { { key = "recipe", name = "Recipe" }, { key = "source", name = "Source" }, { key = "place", name = "Place" } }
+-- What a profession opens into: one group per answer of a recipe, { key, name, rank }; a recipe can be in several.
+local ARMOR = { [0] = "Miscellaneous", "Cloth Armor", "Leather Armor", "Mail Armor", "Plate Armor", [6] = "Shields" }
+local WORN_MISC = { [2] = "Necklaces", [4] = "Shirts", [11] = "Rings", [12] = "Trinkets", [19] = "Tabards", [23] = "Held in Off-Hand" }
+local ITEM_KINDS = {
+	[0] = { [0] = "Consumables", "Potions", "Elixirs", "Flasks", "Scrolls", "Food and Drink", "Item Enhancements", "Bandages", "Consumables" },
+	[1] = "Bags",
+	[2] = { [0] = "Axes", "Axes", "Bows", "Guns", "Maces", "Maces", "Polearms", "Swords", "Swords", [10] = "Staves", [13] = "Fist Weapons", [15] = "Daggers", [16] = "Thrown Weapons", [18] = "Crossbows", [19] = "Wands", [20] = "Fishing Poles" },
+	[3] = { [0] = "Red Gems", "Blue Gems", "Yellow Gems", "Purple Gems", "Green Gems", "Orange Gems", "Meta Gems", "Simple Gems", "Prismatic Gems" },
+	[5] = "Reagents", [6] = "Ammunition",
+	[7] = { [0] = "Trade Goods", "Parts", "Explosives", "Devices", "Jewelcrafting Materials", "Cloth", "Leather", "Metal and Stone", "Meat", "Herbs", "Elemental Materials", "Other Materials", "Enchanting Materials", "Materials", "Armor Enhancements", "Weapon Enhancements" },
+	[11] = "Quivers and Pouches", [12] = "Quest Items", [13] = "Keys",
+	[15] = { [2] = "Companions", [3] = "Holiday", [5] = "Mounts" },
+	[16] = { "Warrior Glyphs", "Paladin Glyphs", "Hunter Glyphs", "Rogue Glyphs", "Priest Glyphs", "Death Knight Glyphs", "Shaman Glyphs", "Mage Glyphs", "Warlock Glyphs", [11] = "Druid Glyphs" },
+}
+local SLOTS = { "Head", "Neck", "Shoulders", "Shirt", "Chest", "Waist", "Legs", "Feet", "Wrists", "Hands", "Finger", "Trinket", "One-Hand", "Shield", "Ranged", "Back", "Two-Hand", "Bag", "Tabard", "Chest", "Main Hand", "Off Hand", "Held in Off-Hand", [25] = "Thrown", [26] = "Ranged" }
+local ENCHANTS = { "Head", "Neck", "Shoulders", "Shirt", "Chest", "Belt", "Legs", "Boots", "Bracers", "Gloves", "Rings", "Trinkets", [14] = "Shields", [16] = "Cloaks" }
+local EXPANSIONS = { [0] = "Classic", "The Burning Crusade", "Wrath of the Lich King" }
+local RANKS = { "Apprentice", "Journeyman", "Expert", "Artisan", "Master", "Grand Master" }
+
+local function typeOf(r)
+	local class, sub, place = r.kind:match("^i/(%d+)/(%d+)/(%d+)$")
+	if class then
+		class, sub, place = tonumber(class), tonumber(sub), tonumber(place)
+		if class == 4 then
+			if place == 16 then return "Cloaks" end
+			return WORN_MISC[place] or ARMOR[sub] or "Miscellaneous"
+		end
+		local kinds = ITEM_KINDS[class]
+		return type(kinds) == "table" and kinds[sub] or type(kinds) == "string" and kinds or "Miscellaneous"
+	end
+	if r.kind == "e/w/1" then return "Enchant Weapons" elseif r.kind == "e/w/2" then return "Enchant Two-Handed Weapons" end
+	local on = tonumber(r.kind:match("^e/(%d+)$"))
+	if on then return "Enchant " .. (ENCHANTS[on] or "Other Items") end
+	return "Miscellaneous"
+end
+
+local function slotOf(r)
+	if r.kind == "e/w/1" then return "One-Hand" elseif r.kind == "e/w/2" then return "Two-Hand" end
+	return SLOTS[tonumber(r.kind:match("^i/%d+/%d+/(%d+)$") or r.kind:match("^e/(%d+)$")) or 0] or "Not Worn"
+end
+
+local ORDERS = {
+	{ key = "type", name = "By type", tip = "What each recipe makes, as in the game's own window.", groups = function (r) local t = typeOf(r) return { { t, t, t == "Miscellaneous" and 2 or 1 } } end },
+	{ key = "slot", name = "By slot", tip = "Where what it makes is worn.", groups = function (r) local t = slotOf(r) return { { t, t, t == "Not Worn" and 2 or 1 } } end },
+	{ key = "source", name = "By source", tip = "Where each recipe comes from. One with several sources is listed under each of them.", groups = function (r)
+		local out = {}
+		for i, src in ipairs(SOURCES) do if src.test(r) then table.insert(out, { src.key, src.name, i }) end end
+		return #out > 0 and out or { { "none", OTHER_SOURCE, 99 } }
+	end },
+	{ key = "expansion", name = "By expansion", tip = "Which part of the game each recipe is from, by its skill and materials.", groups = function (r) return { { tostring(r.expansion), EXPANSIONS[r.expansion] or "Classic", r.expansion } } end },
+	{ key = "skill", name = "By skill", tip = "The rank of the profession each recipe is learned in.", groups = function (r)
+		local rank = math.min(6, math.max(1, math.ceil(r.learnAt / 75)))
+		return { { tostring(rank), RANKS[rank] .. " (" .. ((rank - 1) * 75 + 1) .. "-" .. (rank * 75) .. ")", rank } }
+	end },
+	{ key = "place", name = "By place", tip = "The zone or instance each recipe comes from.", groups = function (r)
+		local out = {}
+		for _, place in ipairs(r.places) do table.insert(out, { place, place, place == "Trainers" and 1 or 2 }) end
+		if #out > 0 then return out end
+		if has(r.flags, RECIPE_AUTO) then return { { "auto", "Learned with the skill", 97 } } end
+		if has(r.flags, RECIPE_DISCOVERY) then return { { "discovery", "Discovered by crafting", 98 } } end
+		return { { "none", "No place known", 99 } }
+	end },
+}
+local SORTS = { { key = "skill", name = "Skill" }, { key = "name", name = "Name" }, { key = "make", name = "Can make" } }
+
+local function orderNow()
+	for _, o in ipairs(ORDERS) do if o.key == db.organize then return o end end
+	return ORDERS[1]
+end
+
+-- The game's crafting stations and tools (SpellFocusObject.dbc and TotemCategory.dbc of 3.3.5a); a tool that is one item goes by its item.
+local STATIONS = { [1] = "Anvil", [3] = "Forge", [4] = "Cooking Fire", [543] = "Black Forge", [623] = "Black Anvil", [663] = "Alchemy Lab", [883] = "Moonwell", [1362] = "Icebellow Anvil", [1423] = "Altar of Shadows", [1552] = "Runeforge", [1613] = "Ghostly Cooking Fire" }
+local TOOLS = { [6] = "Runed Copper Rod", [7] = "Runed Silver Rod", [8] = "Runed Golden Rod", [9] = "Runed Truesilver Rod", [10] = "Runed Arcanite Rod", [12] = "Philosopher's Stone", [14] = "Arclight Spanner", [15] = "Gyromatic Micro-Adjustor", [41] = "Runed Fel Iron Rod", [62] = "Runed Adamantite Rod", [63] = "Runed Eternium Rod", [121] = "Virtuoso Inking Set", [162] = "Blacksmith Hammer", [190] = "Runed Titanium Rod" }
+local TOOL_ITEMS = { [20815] = "Jeweler's Kit", [20824] = "Simple Grinder" }
+
+local function toolText(r)
+	local out = {}
+	for kind, id in r.tools:gmatch("([ci])(%d+)") do
+		id = tonumber(id)
+		table.insert(out, kind == "c" and (TOOLS[id] or "a tool") or TOOL_ITEMS[id] or GetItemInfo(id) or "a tool")
+	end
+	return table.concat(out, " and ")
+end
+
+-- How to get a specialization here: the profession trainers' quests of the original game, or Meezlo Coinwhistle's tomes; the three weapon masters have only a tome.
+local TOME_ONLY = { [17041] = true, [17040] = true, [17039] = true }
+
+local function specTooltip(owner, spec, view)
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:SetHyperlink("spell:" .. spec.spell)
+	local names = {}
+	for _, c in ipairs(spec.who) do if charInView(c, view) then table.insert(names, classColored(c.name, c.class)) end end
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine(#names > 0 and "Learned by " .. table.concat(names, ", ") or "Not learned by anyone in this view", #names > 0 and 0.4 or 1, #names > 0 and 1 or 0.4, 0.4, true)
+	if #names == 0 then GameTooltip:AddLine((TOME_ONLY[spec.spell] and "From" or "From its quest, or from") .. " a tome sold by Meezlo Coinwhistle on GM Island. One specialization doesn't rule out another.", 0.8, 0.8, 0.8, true) end
+	GameTooltip:Show()
+end
 
 local ROW_ICONS = { [RUNEFORGING] = "Interface\\Icons\\Spell_DeathKnight_FrozenRuneWeapon", [POISONS] = "Interface\\Icons\\Ability_Poisons", [GONE] = "Interface\\Icons\\INV_Misc_Note_02" }
 
@@ -740,12 +954,15 @@ local ROW_ICONS = { [RUNEFORGING] = "Interface\\Icons\\Spell_DeathKnight_FrozenR
 local WHY = { "No trainer, item, or quest teaches it.", "The item that teaches it exists, but nothing in the game gives it." }
 local PRODUCT = { nil, "What it makes is a name and a picture so far: it does nothing.", "It is mixed up: it points at something other than its name says." }
 
+-- What the page takes from above, in one table: Lua 5.1 lets a function use 60 outer names at most. enchantMenu is made at the first enchant.
+local kit = { orders = ORDERS, orderNow = orderNow, sorts = SORTS, stations = STATIONS, toolText = toolText, specTooltip = specTooltip, enchantTargets = enchantTargets, takePoison = takePoison, craft = craft, craftNext = craftNext }
+
 local function build(panel, page)
 	initDb()
 	makeOpener()
 	db.picked = db.picked or {}
 	local withQueue = page.group ~= OTHER
-	local state = { skill = db.picked[page.key], queue = false, selected = nil, rows = {}, search = "", shut = {} }
+	local state = { skill = db.picked[page.key], cat = nil, queue = false, selected = nil, rows = {}, search = "", shut = {} }
 
 	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
@@ -754,6 +971,7 @@ local function build(panel, page)
 	local body = CreateFrame("Frame", nil, panel)
 	body:SetAllPoints(panel)
 
+	local needPage
 	local render, renderRail, renderMiddle, renderList, renderDetail, renderQueue
 	local listScroll
 
@@ -766,14 +984,56 @@ local function build(panel, page)
 	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
 	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, withQueue and QUEUE_BUTTON or 0)
 	left:SetWidth(J.RAIL_WIDTH)
+	local searchBox = J.CreateEditBox(left, J.RAIL_WIDTH - 110)
+	searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
+	searchBox.hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	searchBox.hint:SetPoint("LEFT", searchBox, "LEFT", 2, 0)
+	searchBox.hint:SetText("Search")
+	searchBox.hint:SetTextColor(0.6, 0.6, 0.6)
+	J.SetTooltip(searchBox, "Finds a recipe, what it makes, or a reagent in every profession of this page.")
+	searchBox:SetScript("OnTextChanged", function (self)
+		local was = state.search
+		state.search = (self:GetText() or ""):lower()
+		setShown(self.hint, state.search == "" and not self:HasFocus())
+		if was == state.search or not P.skills then return end
+		FauxScrollFrame_SetOffset(listScroll, 0)
+		if state.search ~= "" then needPage() end
+		renderRail()
+		renderMiddle()
+	end)
+	searchBox:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
+	searchBox:SetScript("OnEditFocusLost", function (self) setShown(self.hint, (self:GetText() or "") == "") end)
+
+	local organize = J.CreateDropdown(left, 96, function ()
+		local items = {}
+		for _, o in ipairs(kit.orders) do
+			table.insert(items, { text = o.name, checked = kit.orderNow() == o, tooltipTitle = o.name, tooltipText = o.tip, func = function ()
+				CloseDropDownMenus()
+				db.organize, state.cat = o.key, nil
+				FauxScrollFrame_SetOffset(listScroll, 0)
+				renderRail(true)
+				renderMiddle()
+			end })
+		end
+		return items
+	end)
+	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -3)
+	organize:SetText("Organize")
+	J.SetTooltip(organize, function (tip)
+		tip:SetText("Organize: " .. kit.orderNow().name, 1, 0.82, 0)
+		tip:AddLine(kit.orderNow().tip, 1, 1, 1, true)
+	end)
+
 	local rail = J.CreateRail(left, function (id)
-		local goneAgain = id == GONE and state.skill ~= GONE
-		state.skill, state.selected, state.queue = id, nil, false
-		db.picked[page.key] = id
+		local skill = tonumber(id) or tonumber(tostring(id):match("^(%d+):"))
+		local goneAgain = skill == GONE and state.skill ~= GONE
+		state.skill, state.cat, state.selected, state.queue = skill, tonumber(id) == nil and id or nil, nil, false
+		db.picked[page.key] = skill
+		if state.search ~= "" then searchBox:SetText("") end
 		FauxScrollFrame_SetOffset(listScroll, 0)
 		render()
 		if goneAgain and panel.ShowGoneNotice then panel.ShowGoneNotice() end
-	end)
+	end, { top = 30 })
 
 	local queueButton
 	if withQueue then
@@ -799,6 +1059,14 @@ local function build(panel, page)
 	local totals = middle:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	totals:SetPoint("TOPRIGHT", middle, "TOPRIGHT", -2, -6)
 	totals:SetJustifyH("RIGHT")
+	title:SetPoint("RIGHT", totals, "LEFT", -6, 0)
+	title:SetJustifyH("LEFT")
+	title:SetHeight(18)
+	-- The highest skill of the view.
+	local best = middle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	best:SetPoint("TOPLEFT", middle, "TOPLEFT", 2, -24)
+	best:SetPoint("RIGHT", middle, "RIGHT", -2, 0)
+	best:SetJustifyH("LEFT")
 
 	-- Neutral, Horde, and Alliance recipes apart, for a profession that has one side's.
 	local bars = {}
@@ -818,34 +1086,46 @@ local function build(panel, page)
 
 	local tools = CreateFrame("Frame", nil, middle)
 	tools:SetHeight(24)
-	local searchBox = J.CreateEditBox(tools, 196)
-	searchBox:SetPoint("LEFT", tools, "LEFT", 6, 0)
-	searchBox.hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	searchBox.hint:SetPoint("LEFT", searchBox, "LEFT", 2, 0)
-	searchBox.hint:SetText("Search recipe or reagent")
-	searchBox.hint:SetTextColor(0.6, 0.6, 0.6)
-	searchBox:SetScript("OnTextChanged", function (self)
-		state.search = (self:GetText() or ""):lower()
-		setShown(self.hint, state.search == "" and not self:HasFocus())
-		FauxScrollFrame_SetOffset(listScroll, 0)
-		renderList()
-	end)
-	searchBox:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-	searchBox:SetScript("OnEditFocusLost", function (self) setShown(self.hint, (self:GetText() or "") == "") end)
+	-- One icon per specialization of the profession, lit when somebody in the view has it.
+	local specIcons = {}
+	for i = 1, 5 do
+		local b = CreateFrame("Button", nil, tools)
+		b:SetSize(22, 22)
+		b:SetPoint("LEFT", tools, "LEFT", 2 + (i - 1) * 27, 0)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetAllPoints(b)
+		b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		b.ring = b:CreateTexture(nil, "OVERLAY")
+		b.ring:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+		b.ring:SetBlendMode("ADD")
+		b.ring:SetPoint("CENTER", b, "CENTER", 0, 0)
+		b.ring:SetSize(38, 38)
+		b.ring:SetVertexColor(0.3, 1, 0.3)
+		b:SetScript("OnEnter", function (self) if self.spec then kit.specTooltip(self, self.spec, view()) end end)
+		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		b:SetScript("OnClick", function (self)
+			local link = self.spec and IsModifiedClick("CHATLINK") and GetSpellLink and GetSpellLink(self.spec.spell)
+			if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+		end)
+		specIcons[i] = b
+	end
 
-	local function listBy() return db.listBy or "recipe" end
-	local listButton = J.CreateDropdown(tools, 146, function ()
+	local function sortNow()
+		for _, l in ipairs(kit.sorts) do if l.key == db.sort then return l end end
+		return kit.sorts[1]
+	end
+	local sortButton = J.CreateDropdown(tools, 146, function ()
 		local items = {}
-		for _, l in ipairs(LISTS) do
-			table.insert(items, { text = l.name, checked = listBy() == l.key, func = function ()
-				db.listBy = l.key
+		for _, l in ipairs(kit.sorts) do
+			table.insert(items, { text = l.name, checked = sortNow() == l, func = function ()
+				db.sort = l.key
 				FauxScrollFrame_SetOffset(listScroll, 0)
 				renderMiddle()
 			end })
 		end
 		return items
 	end)
-	listButton:SetPoint("RIGHT", tools, "RIGHT", 0, 0)
+	sortButton:SetPoint("RIGHT", tools, "RIGHT", 0, 0)
 
 	local legend = CreateFrame("Frame", nil, middle)
 	legend:SetSize(LIST_WIDTH, 16)
@@ -943,7 +1223,7 @@ local function build(panel, page)
 
 	local area = J.CreateScrollArea(right)
 	area:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -8)
-	area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 44)
+	area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 66)
 	local content = area.content
 
 	local lines = J.CreatePool(function ()
@@ -1017,14 +1297,18 @@ local function build(panel, page)
 	local countBox = J.CreateEditBox(right, 40, true)
 	countBox:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 12, 12)
 	countBox:SetText("1")
-	local addButton = J.CreateButton(right, "Add to queue", 110, 22)
-	addButton:SetPoint("LEFT", countBox, "RIGHT", 6, 0)
+	local makeButton = J.CreateButton(right, "Craft", 74, 22)
+	makeButton:SetPoint("LEFT", countBox, "RIGHT", 6, 0)
+	local allButton = J.CreateButton(right, "Craft all", 74, 22)
+	allButton:SetPoint("LEFT", makeButton, "RIGHT", 2, 0)
+	local addButton = J.CreateButton(right, "Add to queue", 104, 22)
+	addButton:SetPoint("LEFT", allButton, "RIGHT", 2, 0)
 	J.SetTooltip(addButton, "Adds this many crafts to the profession's queue. Reagents you can craft yourself and don't have are added first, as their own entries.")
 
 	local craftButton = J.CreateButton(right, "Craft next", 100, 22)
 	craftButton:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 10, 12)
-	craftButton:SetScript("OnClick", function () craftNext() end)
-	J.SetTooltip(craftButton, "With the profession's window open: crafts the next queue entry you have the materials for, all of its count. Click again for the next one.")
+	craftButton:SetScript("OnClick", function () kit.craftNext() end)
+	J.SetTooltip(craftButton, "Crafts the next queue entry you have the materials for, all of its count. Click again for the next one.")
 	local clearButton = J.CreateButton(right, "Clear", 70, 22)
 	clearButton:SetPoint("LEFT", craftButton, "RIGHT", 4, 0)
 	clearButton:SetScript("OnClick", function ()
@@ -1037,10 +1321,15 @@ local function build(panel, page)
 	end)
 	local openHost = CreateFrame("Frame", nil, right)
 	openHost:SetSize(150, 22)
-	openHost:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, 12)
+	openHost:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, 38)
 	openHost:SetScript("OnHide", function () if not InCombatLockdown() and opener then opener:Hide() end end)
 	local openNote = right:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	openNote:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -12, 16)
+	openNote:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -12, 42)
+	-- What stands in the way of crafting, or what is being made.
+	local craftNote = right:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	craftNote:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 12, 42)
+	craftNote:SetWidth(210)
+	craftNote:SetJustifyH("LEFT")
 
 	local function setOpenFor(skill)
 		if InCombatLockdown() then
@@ -1099,80 +1388,126 @@ local function build(panel, page)
 		return c and string.format("|cff%02x%02x%02x%s|r", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), faction == "H" and "Horde" or "Alliance") or ""
 	end
 
-	-- The professions of the page in this view, then the recipes nobody can learn.
+	-- Every profession of the page, in every view.
 	local function shownSkills()
 		local out = {}
-		for _, s in ipairs(P.skills or {}) do
-			if s.group == page.group and s.views[view()] then table.insert(out, s) end
-		end
+		for _, s in ipairs(P.skills or {}) do if s.group == page.group then table.insert(out, s) end end
 		return out
 	end
 
-	renderRail = function ()
-		local tree = {}
+	-- The groups of the profession picked, as rows under it: { id, name, done, total }.
+	local function groupRows(skill)
+		local v, byId, out = view(), {}, {}
+		for _, r in ipairs(P.lists[skill] or {}) do
+			if inView(r, v) then
+				local known = knownIn(r, v)
+				for _, g in ipairs(kit.orderNow().groups(r)) do
+					local id = skill .. ":" .. g[1]
+					local row = byId[id]
+					if not row then
+						row = { id = id, name = g[2], rank = g[3], done = 0, total = 0 }
+						byId[id] = row
+						table.insert(out, row)
+					end
+					row.total = row.total + 1
+					if known then row.done = row.done + 1 end
+				end
+			end
+		end
+		table.sort(out, function (a, b)
+			if a.rank ~= b.rank then return a.rank < b.rank end
+			return a.name < b.name
+		end)
+		return out
+	end
+
+	renderRail = function (reveal)
+		local tree, v = {}, view()
 		for _, s in ipairs(shownSkills()) do
-			local done, total = countOf(s, view())
-			local c = s.views[view()]
-			table.insert(tree, { id = s.id, name = s.name, icon = ROW_ICONS[s.id] or J.NameIcon(s.name), done = done, total = total, tip = function (tip)
-				if c.hordeAll + c.allianceAll > 0 then
+			local done, total = countOf(s, v)
+			local c, top = s.views[v], highest(s.id, v)
+			local note = s.id ~= POISONS and s.id ~= RUNEFORGING and tostring(top and top.value or 0) or nil
+			local children = s.id == state.skill and s.id ~= POISONS and groupRows(s.id) or nil
+			table.insert(tree, { id = s.id, name = s.name, icon = ROW_ICONS[s.id] or J.NameIcon(s.name), note = note, done = done, total = total, children = children and #children > 1 and children or nil, tip = function (tip)
+				if c and c.hordeAll + c.allianceAll > 0 then
 					tip:AddLine("Neutral: " .. c.neutral .. " / " .. c.neutralAll, 1, 1, 1)
 					if c.hordeAll > 0 then tip:AddLine("Horde: " .. c.horde .. " / " .. c.hordeAll, unpack(VIEW_COLORS.H)) end
 					if c.allianceAll > 0 then tip:AddLine("Alliance: " .. c.alliance .. " / " .. c.allianceAll, unpack(VIEW_COLORS.A)) end
 				end
-				if s.value > 0 and s.max > 1 then tip:AddLine("This character's skill: " .. s.value .. " / " .. s.max, 0.8, 0.8, 0.8) end
+				if top then
+					tip:AddLine("Highest skill: " .. top.value .. " / " .. top.max .. (v ~= "C" and " (" .. top.char.name .. ")" or ""), 0.8, 0.8, 0.8)
+				elseif s.id ~= POISONS then
+					tip:AddLine(v == "C" and "Not trained on this character" or "Not trained by anyone in this view", 0.8, 0.8, 0.8)
+				end
 			end })
 		end
 		if page.group == OTHER and P.gone > 0 then
 			table.insert(tree, { id = GONE, name = "Unobtainable", icon = ROW_ICONS[GONE], tip = P.gone .. " recipes that nobody can learn yet. Not counted in any total." })
 		end
-		rail:Set(tree, state.skill)
+		rail:Set(tree, state.search == "" and (state.cat or state.skill) or nil, reveal)
 		if queueButton then
 			local n = queueSize()
 			queueButton:SetText(n == 0 and "Crafting queue: empty" or ("Crafting queue: " .. n .. (n == 1 and " entry" or " entries")))
 		end
 	end
 
-	-- The rows of the list: the recipes that pass, in one list or under headings that fold.
-	local function buildRows(list)
+	-- Whether a search looks through the whole page; the recipes nobody can learn are searched alone.
+	local function searching() return state.search ~= "" and state.skill ~= GONE end
+
+	-- The recipes in the order of Sort by.
+	local function sorted(list)
+		local by, name, make = sortNow().key, {}, {}
+		if by == "skill" then return list end
+		for i, r in ipairs(list) do name[r], make[r] = recipeName(r) .. string.format("%05d", i), by == "make" and canMake(r, view()) and makeable(r) or 0 end
+		local out = {}
+		for i, r in ipairs(list) do out[i] = r end
+		table.sort(out, function (a, b)
+			if make[a] ~= make[b] then return make[a] > make[b] end
+			return name[a] < name[b]
+		end)
+		return out
+	end
+
+	local function inCategory(r)
+		if not state.cat then return true end
+		for _, g in ipairs(kit.orderNow().groups(r)) do if r.skill .. ":" .. g[1] == state.cat then return true end end
+		return false
+	end
+
+	-- The rows of the list: the recipes that pass, under their profession in a search and for the ones nobody can learn.
+	local function buildRows()
 		local v, shown, rows = view(), J.FilterTest(page.key), {}
-		local by = state.skill == GONE and "profession" or listBy()
-		local groups, order = {}, {}
-		local function add(key, rank, r, color)
-			local g = groups[key]
-			if not g then
-				g = { key = key, rank = rank, color = color, done = 0, list = {} }
-				groups[key] = g
-				table.insert(order, g)
-			end
-			table.insert(g.list, r)
-			if knownIn(r, v) then g.done = g.done + 1 end
-		end
-		for _, r in ipairs(list) do
-			if passes(r) and (by == "profession" or (inView(r, v) and shown(r, v))) then
-				if by == "recipe" then
-					table.insert(rows, r)
-				elseif by == "profession" then
-					local s = skillById(r.of)
-					add(s and s.name or "Other", 1, r)
-				elseif by == "source" then
-					local any = false
-					for i, src in ipairs(SOURCES) do if src.test(r) then any = true add(src.name, i, r, src.color) end end
-					if not any then add(OTHER_SOURCE, 99, r) end
-				else
-					for _, place in ipairs(r.places) do add(place, place == "Trainers" and 1 or 2, r) end
-					if #r.places == 0 then
-						if has(r.flags, RECIPE_AUTO) then add("Learned with the skill", 97, r) elseif has(r.flags, RECIPE_DISCOVERY) then add("Discovered by crafting", 98, r) else add("No place known", 99, r) end
-					end
+		local function add(head, list)
+			local out, done = {}, 0
+			for _, r in ipairs(list) do
+				if passes(r) and (r.skill == GONE or (inView(r, v) and shown(r, v) and (searching() or inCategory(r)))) then
+					table.insert(out, r)
+					if knownIn(r, v) then done = done + 1 end
 				end
 			end
+			out = sorted(out)
+			if not head then rows = out return end
+			if #out == 0 then return end
+			table.insert(rows, { head = head, name = head, done = done, total = #out, plain = state.skill == GONE })
+			if not state.shut[head] then for _, r in ipairs(out) do table.insert(rows, r) end end
 		end
-		table.sort(order, function (a, b)
-			if a.rank ~= b.rank then return a.rank < b.rank end
-			return a.key < b.key
-		end)
-		for _, g in ipairs(order) do
-			table.insert(rows, { head = by .. ":" .. g.key, name = g.key, done = g.done, total = #g.list, plain = by == "profession", color = g.color })
-			if not state.shut[by .. ":" .. g.key] then for _, r in ipairs(g.list) do table.insert(rows, r) end end
+		if state.skill == GONE then
+			local byName, names = {}, {}
+			for _, r in ipairs(P.lists[GONE] or {}) do
+				local s = skillById(r.of)
+				local name = s and s.name or "Other"
+				if not byName[name] then
+					byName[name] = {}
+					table.insert(names, name)
+				end
+				table.insert(byName[name], r)
+			end
+			table.sort(names)
+			for _, name in ipairs(names) do add(name, byName[name]) end
+		elseif searching() then
+			for _, s in ipairs(shownSkills()) do add(s.name, P.lists[s.id] or {}) end
+		else
+			add(nil, state.skill and P.lists[state.skill] or {})
 		end
 		return rows
 	end
@@ -1195,7 +1530,8 @@ local function build(panel, page)
 		b.caret:Hide()
 		b.icon:Show()
 		b.icon:SetTexture(recipeIcon(r))
-		b.name:SetText(recipeName(r))
+		local n = canMake(r, v) and makeable(r) or 0
+		b.name:SetText(recipeName(r) .. (n > 0 and " |cff66ff66[" .. n .. "]|r" or ""))
 		b.side:SetText(v == "E" and sideText(r.faction) or "")
 		b.level:SetText(r.learnAt > 0 and tostring(r.learnAt) or "")
 		setShown(b.selectedBg, state.selected == r and not state.queue)
@@ -1226,7 +1562,7 @@ local function build(panel, page)
 	renderList = function ()
 		if not P.skills then return end
 		local list = state.skill and P.lists[state.skill]
-		state.rows = buildRows(list or {})
+		state.rows = buildRows()
 		local offset = FauxScrollFrame_GetOffset(listScroll)
 		local count = J.FitRows(listRows, listPane, LIST_ROW, makeListRow, renderList)
 		offset = math.max(0, math.min(offset, #state.rows - count))
@@ -1237,8 +1573,8 @@ local function build(panel, page)
 			if not r then b.recipe, b.head = nil, nil elseif r.head then drawHead(b, r) else drawRecipe(b, r, v) end
 		end
 		FauxScrollFrame_Update(listScroll, #state.rows, count, LIST_ROW)
-		if not state.skill then
-			empty:SetText("This character has none of these. Pick another view at the top left to see your other characters.")
+		if NO_RECIPES[state.skill] and not searching() then
+			empty:SetText((skillById(state.skill) or {}).name .. " has no recipes. Its skill is above, and everyone who has it is at the right.")
 		elseif not list then
 			empty:SetText(state.failed and "The recipes couldn't be loaded. Try again in a moment." or "Loading...")
 		else
@@ -1254,12 +1590,15 @@ local function build(panel, page)
 		local s, v = skillById(state.skill or -1), view()
 		local c = s and s.views[v]
 		local shown = {}
+		local top = s and highest(s.id, v)
+		best:SetText("")
 		if state.skill == GONE then
 			title:SetText("Unobtainable")
 			totals:SetText(P.gone .. " recipes, not counted")
 		elseif c then
 			local done, total = countOf(s, v)
 			title:SetText(s.name)
+			if state.cat then for _, g in ipairs(groupRows(s.id)) do if g.id == state.cat then title:SetText(g.name) done, total = g.done, g.total end end end
 			totals:SetText(done .. " of " .. total .. (s.id == POISONS and " usable" or " known"))
 			if c.hordeAll + c.allianceAll > 0 then
 				table.insert(shown, { "Neutral", c.neutral, c.neutralAll, { 1, 1, 1 }, { 0.18, 0.66, 0.29 } })
@@ -1267,8 +1606,30 @@ local function build(panel, page)
 				if c.allianceAll > 0 then table.insert(shown, { "Alliance", c.alliance, c.allianceAll, VIEW_COLORS.A, { 0.25, 0.5, 0.84 } }) end
 			end
 		else
-			title:SetText("")
+			title:SetText(s and s.name or "")
+			totals:SetText(s and not NO_RECIPES[s.id] and "Not trained" or "")
+		end
+		if searching() then
+			title:SetText("Search")
 			totals:SetText("")
+			shown = {}
+		elseif s and s.id ~= POISONS then
+			best:SetText(top and ("Highest skill " .. top.value .. " / " .. top.max .. (v ~= "C" and "   " .. classColored(top.char.name, top.char.class) or "")) or v == "C" and "Not trained on this character" or "Not trained by anyone in this view")
+		end
+		local specs = s and not searching() and P.specs[s.id] or {}
+		for i, b in ipairs(specIcons) do
+			local spec = specs[i]
+			b.spec = spec
+			setShown(b, spec ~= nil)
+			if spec then
+				local _, _, icon = GetSpellInfo(spec.spell)
+				local lit = false
+				for _, ch in ipairs(spec.who) do lit = lit or charInView(ch, v) end
+				b.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+				b.icon:SetDesaturated(not lit)
+				b.icon:SetAlpha(lit and 1 or 0.45)
+				setShown(b.ring, lit)
+			end
 		end
 		for i, bar in ipairs(bars) do
 			local d = shown[i]
@@ -1276,7 +1637,7 @@ local function build(panel, page)
 			if d then
 				local width = (LIST_WIDTH - 4 - 10 * (#shown - 1)) / #shown
 				bar:ClearAllPoints()
-				bar:SetPoint("TOPLEFT", middle, "TOPLEFT", 2 + (i - 1) * (width + 10), -44)
+				bar:SetPoint("TOPLEFT", middle, "TOPLEFT", 2 + (i - 1) * (width + 10), -58)
 				bar:SetWidth(width)
 				bar:SetMinMaxValues(0, math.max(1, d[3]))
 				bar:SetValue(d[2])
@@ -1287,11 +1648,11 @@ local function build(panel, page)
 			end
 		end
 		tools:ClearAllPoints()
-		tools:SetPoint("TOPLEFT", middle, "TOPLEFT", 0, #shown > 0 and -56 or -26)
+		tools:SetPoint("TOPLEFT", middle, "TOPLEFT", 0, #shown > 0 and -70 or -40)
 		tools:SetPoint("RIGHT", middle, "RIGHT", 0, 0)
-		for _, l in ipairs(LISTS) do if l.key == listBy() then listButton:SetText("List by: " .. l.name) end end
-		setShown(listButton, state.skill ~= GONE)
-		setShown(legend, state.skill ~= GONE and v ~= "C")
+		sortButton:SetText("Sort by: " .. sortNow().name)
+		setShown(sortButton, state.skill ~= GONE and not NO_RECIPES[state.skill])
+		setShown(legend, state.skill ~= GONE and not NO_RECIPES[state.skill] and v ~= "C")
 		renderList()
 	end
 
@@ -1309,29 +1670,105 @@ local function build(panel, page)
 		f:SetScript("OnClick", function () J.HandleItemClick(g.item) end)
 	end
 
+	-- The buttons under a recipe: what they make of it, and why they are gray.
+	local function showCrafting(r)
+		local v = view()
+		local enchant = r and not r.poison and r.item == 0 and r.kind:sub(1, 2) == "e/"
+		local shown = r and r.skill ~= GONE and (r.poison or r.item > 0 or enchant) and not state.queue
+		setShown(countBox, shown and not enchant or false)
+		setShown(makeButton, shown or false)
+		setShown(allButton, shown and not enchant and #r.reagents > 0 or false)
+		setShown(addButton, shown and r.item > 0 and not r.poison or false)
+		craftNote:SetText("")
+		if job and not state.queue then craftNote:SetText("Making " .. job.name .. (job.left > 1 and ", " .. job.left .. " left" or "")) end
+		if not shown then return end
+		makeButton:ClearAllPoints()
+		if enchant then makeButton:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 10, 12) else makeButton:SetPoint("LEFT", countBox, "RIGHT", 6, 0) end
+		local can, n, buys = canMake(r, v), makeable(r), r.poison and #r.reagents == 0
+		if job then
+			makeButton:SetText("Stop")
+			J.SetEnabled(makeButton, job.spell ~= nil)
+			J.SetEnabled(allButton, false)
+			makeButton:SetScript("OnClick", function () if job then job.stop = true craftNote:SetText("Stopping after this one") end end)
+			return
+		end
+		makeButton:SetText(enchant and "Enchant" or buys and "Buy" or "Craft")
+		if not can then
+			local others = knownIn(r, "E")
+			craftNote:SetText(has(r.flags, RECIPE_LOCKED) and "" or v == "C" and others and "Another character's: switch to Account" or not others and "Nobody knows it yet" or r.skill == RUNEFORGING and "Death Knights only" or "Nobody in this view knows it")
+		elseif not buys and n == 0 and #r.reagents > 0 then
+			craftNote:SetText("Materials missing")
+		end
+		J.SetEnabled(makeButton, can and (buys or n > 0 or #r.reagents == 0))
+		J.SetEnabled(allButton, can and n > 0)
+		J.SetEnabled(addButton, can)
+		local function run(count)
+			if r.poison then kit.takePoison(r, count, v) else kit.craft(r, count, v) end
+		end
+		makeButton:SetScript("OnClick", function (self)
+			if not enchant then run(math.max(1, tonumber(countBox:GetText()) or 1)) return end
+			local items = { { text = "Enchant which item?", isTitle = true, notCheckable = true } }
+			for i, t in ipairs(kit.enchantTargets(r)) do
+				if i > 28 then break end
+				local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[t.quality] and ITEM_QUALITY_COLORS[t.quality].hex or "|cffffffff"
+				table.insert(items, { text = color .. t.name .. "|r  " .. t.where, icon = t.icon, notCheckable = true, func = function ()
+					local function go() kit.craft(r, 1, v, t.target) end
+					if t.enchanted then
+						local popup = StaticPopup_Show("JOURNAL_REPLACE_ENCHANT", t.name)
+						if popup then popup.data = go end
+					else
+						go()
+					end
+				end })
+			end
+			if #items == 1 then table.insert(items, { text = "Nothing you wear or carry takes it", disabled = true, notCheckable = true }) end
+			table.insert(items, { text = CANCEL or "Cancel", notCheckable = true, func = function () end })
+			kit.enchantMenu = kit.enchantMenu or CreateFrame("Frame", "JournalTofuEnchantMenu", UIParent, "UIDropDownMenuTemplate")
+			EasyMenu(items, kit.enchantMenu, self, 0, 0, "MENU")
+		end)
+		allButton:SetScript("OnClick", function () run(makeable(r)) end)
+	end
+	J.SetTooltip(makeButton, "The Journal crafts it for you, at the right crafting station and with the materials in your bags. Another character's recipe works in every view but Character; the kit.craft then counts for the one who learned it first, and gives no skill points.")
+	J.SetTooltip(allButton, "Crafts as many as the materials in your bags allow.")
+
+	-- A profession with no recipe picked: everyone in the view who has it.
+	local function renderPeople(s)
+		if not s then return end
+		local v = view()
+		addLine(s.name, { font = GameFontNormalLarge, gap = 6 })
+		local any = false
+		for _, l in ipairs(P.levels[s.id] or {}) do
+			if charInView(l.char, v) then
+				any = true
+				addLine(classColored(l.char.name, l.char.class) .. "  |cffffffff" .. l.value .. " / " .. l.max .. "|r" .. (l.char.me and v ~= "C" and "  |cffc0c0c0this character|r" or ""), { indent = 6 })
+			end
+		end
+		if not any and s.id ~= POISONS and s.id ~= RUNEFORGING then addLine(v == "C" and "This character has not trained it." or "Nobody in this view has trained it.", { indent = 6, font = GameFontDisableSmall }) end
+		y = y - 8
+	end
+
 	renderDetail = function ()
 		lines:Reset()
 		y = 0
 		local r = state.selected
-		local crafts = r and r.skill ~= GONE and not r.poison and r.item > 0
-		setShown(countBox, not state.queue and crafts and true or false)
-		setShown(addButton, not state.queue and crafts and true or false)
+		showCrafting(r)
 		setShown(craftButton, state.queue)
 		setShown(clearButton, state.queue)
 		if state.queue then
 			renderQueue()
 			return
 		end
-		local s = skillById(state.skill or -1)
+		local s = skillById(r and r.skill ~= GONE and r.skill or state.skill or -1)
 		setOpenFor(s and s.value > 0 and OPEN_SPELL[s.id] and s.id or nil)
 		if not r then
-			addLine("Pick a recipe to see who knows it, what it needs, and where it comes from.", { font = GameFontDisable })
+			renderPeople(s)
+			if not s or not NO_RECIPES[s.id] then addLine("Pick a recipe to see who knows it, what it needs, and where it comes from.", { font = GameFontDisable }) end
 			area:SetContentHeight(-y)
 			return
 		end
 		local v = view()
 		local gone = r.skill == GONE
-		local known, mine, locked = knownIn(r, v), knownIn(r, "C"), has(r.flags, RECIPE_LOCKED)
+		local known, locked = knownIn(r, v), has(r.flags, RECIPE_LOCKED)
 		local cr, cg, cb = difficultyColor(r)
 		local head = addLine(recipeName(r), { font = GameFontNormalLarge, icon = recipeIcon(r), gap = 6 })
 		if not locked then head.text:SetTextColor(cr, cg, cb) end
@@ -1372,7 +1809,8 @@ local function build(panel, page)
 			y = y - 6
 		end
 		if r.poison then
-			addLine("Bought ready-made: rogues learn no poison recipes anymore.", { gap = 8, font = GameFontDisableSmall })
+			if #r.reagents == 0 and not has(r.flags, RECIPE_LOCKED) then addLine("Price: " .. J.Money(r.price) .. " each", { gap = 8 }) end
+			addLine(#r.reagents > 0 and "Before Wrath of the Lich King, rogues make their poisons from materials." or "Since Wrath of the Lich King, poisons are bought ready-made.", { gap = 8, font = GameFontDisableSmall })
 		elseif r.item > 0 then
 			local name = GetItemInfo(r.item)
 			if not name then J.QueryItem(r.item) end
@@ -1381,7 +1819,12 @@ local function build(panel, page)
 			f:SetScript("OnLeave", function () GameTooltip:Hide() end)
 			f:SetScript("OnClick", function () J.HandleItemClick(r.item) end)
 		else
-			addLine("Makes no item: cast on an item or a target (not queued).", { gap = 8 })
+			addLine(r.kind:sub(1, 2) == "e/" and "Enchants an item you pick, or a vellum." or "Makes no item.", { gap = 8 })
+		end
+		if r.station > 0 or r.tools ~= "-" then
+			if r.station > 0 then addLine("Crafted at: |cffffffff" .. (kit.stations[r.station] or "a crafting station") .. "|r", { font = GameFontNormalSmall }) end
+			if r.tools ~= "-" then addLine("Tool: " .. (has(r.flags, RECIPE_NO_TOOL) and "|cffff6666" or "|cff66ff66") .. kit.toolText(r) .. "|r", { font = GameFontNormalSmall }) end
+			y = y - 6
 		end
 		if #r.reagents > 0 then
 			addLine("Reagents", { font = GameFontNormal })
@@ -1399,7 +1842,6 @@ local function build(panel, page)
 		local sourceLine = addLine("Loading...", { indent = 6, font = GameFontDisableSmall })
 		area:SetContentHeight(-y)
 
-		J.SetEnabled(addButton, mine and r.item > 0)
 		addButton:SetScript("OnClick", function ()
 			local n = math.max(1, tonumber(countBox:GetText()) or 1)
 			loadOwn(function ()
@@ -1437,7 +1879,7 @@ local function build(panel, page)
 	renderQueue = function ()
 		setOpenFor(nil)
 		addLine("Crafting queue", { font = GameFontNormalLarge, gap = 4 })
-		addLine("Open the profession's window, then click Craft next: each click crafts the next entry you have the materials for, all of its count. Sub-crafts come first in their own profession's queue.", { gap = 8, font = GameFontDisableSmall })
+		addLine("Each click of Craft next crafts the next entry you have the materials for, all of its count, at its crafting station. Sub-crafts come first in their own profession's queue.", { gap = 8, font = GameFontDisableSmall })
 		if not ownLoaded() then
 			addLine("Loading...", { font = GameFontDisable })
 			area:SetContentHeight(-y)
@@ -1471,7 +1913,7 @@ local function build(panel, page)
 						f:SetScript("OnClick", function ()
 							local of = skillById(r.skill)
 							if of and of.group ~= page.group then return end
-							state.queue, state.skill, state.selected = false, r.skill, r
+							state.queue, state.skill, state.cat, state.selected = false, r.skill, nil, r
 							db.picked[page.key] = r.skill
 							render()
 						end)
@@ -1497,12 +1939,10 @@ local function build(panel, page)
 				f:SetScript("OnLeave", function () GameTooltip:Hide() end)
 				f:SetScript("OnClick", function () J.HandleItemClick(m.item) end)
 			end
-			y = y - 8
-			addLine("Open a profession's window:", { font = GameFontNormal })
-			addLine("use the Open button on that profession's recipe page, or the profession in your spellbook.", { font = GameFontDisableSmall })
 		end
 		area:SetContentHeight(-y)
-		J.SetEnabled(craftButton, any)
+		J.SetEnabled(craftButton, any and not job)
+		if job then craftNote:SetText("Making " .. job.name .. (job.left > 1 and ", " .. job.left .. " left" or "")) end
 	end
 
 	-- The recipes of the profession picked, asked for when they are not here.
@@ -1520,9 +1960,17 @@ local function build(panel, page)
 					if r.spell == was.spell and r.item == was.item and r.learnAt == was.learnAt then state.selected = r end
 				end
 			end
-			renderList()
+			renderRail(true)
+			renderMiddle()
 			renderDetail()
 		end)
+	end
+
+	-- Every recipe of the page, for a search.
+	needPage = function ()
+		for _, s in ipairs(shownSkills()) do
+			if not P.lists[s.id] then loadList(s.id, function () if panel:IsVisible() and state.search ~= "" then renderList() end end) end
+		end
 	end
 
 	-- The profession picked before, else the first one this character has, else the first.
@@ -1533,9 +1981,9 @@ local function build(panel, page)
 		for _, s in ipairs(list) do
 			if s.id == state.skill then return end
 			first = first or s.id
-			if s.value > 0 then own = own or s.id end
+			if s.value > 0 and not NO_RECIPES[s.id] then own = own or s.id end
 		end
-		state.skill, state.selected = own or first or (page.group == OTHER and P.gone > 0 and GONE) or nil, nil
+		state.skill, state.cat, state.selected = own or first or (page.group == OTHER and P.gone > 0 and GONE) or nil, nil
 		if state.skill == GONE then panel.ShowGoneNotice() end
 	end
 
@@ -1548,6 +1996,7 @@ local function build(panel, page)
 		renderMiddle()
 		renderDetail()
 		needList()
+		if state.search ~= "" then needPage() end
 		if panel.HideGoneNotice and state.skill ~= GONE then panel.HideGoneNotice() end
 	end
 
@@ -1580,6 +2029,7 @@ local function build(panel, page)
 		state.queue = false
 		render()
 	end
+	J.On("TOFU_PROFESSIONS_CRAFT", function () if panel:IsVisible() and P.skills then if state.queue then renderDetail() else showCrafting(state.selected) end end end)
 
 	J.On("READY", function () if panel:IsVisible() then render() end end)
 	J.On("MASTER_VIEW", function ()
@@ -1595,7 +2045,7 @@ local function build(panel, page)
 	end)
 	J.On("TOFU_PROFESSIONS_QUEUE", function () if panel:IsVisible() and P.skills then renderRail() renderDetail() end end)
 	J.On("TOFU_PROFESSIONS_DIRTY", function () if panel:IsVisible() then render() end end)
-	J.On("BAGS", function () if panel:IsVisible() and P.skills and not P.dirty then renderDetail() end end)
+	J.On("BAGS", function () if panel:IsVisible() and P.skills and not P.dirty then renderList() renderDetail() end end)
 	panel:HookScript("OnHide", function () if not InCombatLockdown() and opener then opener:Hide() end end)
 end
 
@@ -1603,8 +2053,8 @@ end
 do
 	local rank = J.TAB_GROUP.professions.rank
 	J.TOFU_TABS.professions.name = "Primary"
-	for i, tab in ipairs({ { "profsecondary", "Secondary" }, { "profother", "Other" }, { "profcatalog", "Compendium", { "CMP" } } }) do
-		J.TOFU_TABS[tab[1]] = { name = tab[2], order = 70 + i, prefixes = tab[3] or {}, file = "TofuProfessions.lua" }
+	for i, tab in ipairs({ { "profsecondary", "Secondary" }, { "profother", "Other" }, { "profoverview", "Overview", { "CRF" }, "TofuProfessionOverview.lua" }, { "profpath", "Leveling Path", nil, "TofuProfessionOverview.lua" }, { "profcatalog", "Compendium", { "CMP" }, "TofuCompendium.lua" } }) do
+		J.TOFU_TABS[tab[1]] = { name = tab[2], order = 70 + i, prefixes = tab[3] or {}, file = tab[4] or "TofuProfessions.lua" }
 		J.TAB_GROUP[tab[1]] = { top = "professions", rank = rank + i }
 	end
 end
@@ -1617,1120 +2067,3 @@ for _, page in ipairs(PAGES) do
 		onShow = function (p) if p.Opened then p.Opened() end end,
 	})
 end
-
------------------------------------------
--- The Compendium: a file of its own, TofuCompendium.lua, as soon as Journal.toc is free for its line (claude/cj/professions.md, Known problems). A function of its own, so that its names stay apart from the recipes'.
-
-(function ()
-
--- Tofu Worldview fork: Professions' Compendium (key profcatalog; Chris, 2026-12-26; claude/cj/professions.md): one of every trade good, each the real item in a slot of its own, on a map of how materials turn into each other. Server prefix CMP (src/JournalTofuCompendium.cpp, whose header has every message); the slots are the account's.
---
--- Left: a search box, Organize, and core's sidebar, by material or by level. Right: a card per expansion (by level: per material) that folds, with a bar for each range of levels, and under it that range's map, read left to right: a slot, an arrow, and what it is made into. The small icons over an arrow are what else goes in; an arrow with nothing before it starts with something of lower levels. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page. The levels are those of the gear made from an item (SetLevels in the rules).
---
--- A slot: in color when filled; gold when it is empty and this character has one (a click puts it in, from the bags or the bank); gray when it is missing. A click on any other slot, and a right click on every slot, opens its card: who put it in, Take out, what it is made from and into, and where to get it. An item dropped anywhere on the page goes into its own slot. Put in all does it for everything the character has, after a question that names the items.
-
-
-local KEY = "profcatalog"
-local ALL = 0 -- the sidebar's first row: what this character could put in, from every page
-
--- The pages and headings by the server's numbers (src/JournalTofuCompendiumRules.h).
-local PAGES = {
-	{ id = 1, name = "Ore and Bars", icon = "Interface\\Icons\\INV_Ingot_02" },
-	{ id = 2, name = "Stone", icon = "Interface\\Icons\\INV_Stone_06" },
-	{ id = 3, name = "Herbs and Inks", icon = "Interface\\Icons\\INV_Misc_Flower_02" },
-	{ id = 4, name = "Cloth", icon = "Interface\\Icons\\INV_Fabric_Linen_01" },
-	{ id = 5, name = "Leather", icon = "Interface\\Icons\\INV_Misc_LeatherScrap_03" },
-	{ id = 6, name = "Raw Gems", icon = "Interface\\Icons\\INV_Misc_Gem_01" },
-	{ id = 7, name = "Fish", icon = "Interface\\Icons\\INV_Misc_Fish_02" },
-	{ id = 8, name = "Meat", icon = "Interface\\Icons\\INV_Misc_Food_14" },
-	{ id = 9, name = "Elementals", icon = "Interface\\Icons\\Spell_Fire_Fire" },
-	{ id = 10, name = "Enchanting", icon = "Interface\\Icons\\Trade_Engraving" },
-	{ id = 11, name = "Parts", icon = "Interface\\Icons\\INV_Gizmo_02" },
-}
--- By level: a page's id is BAND and the band's number, as the server's CMPA wants it. icon: the item whose icon it has.
-local BAND = 100
-local BANDS = {
-	{ id = 1, name = "Levels 1 to 10", icon = 2840 },
-	{ id = 2, name = "Levels 11 to 20", icon = 2841 },
-	{ id = 3, name = "Levels 21 to 30", icon = 3575 },
-	{ id = 4, name = "Levels 31 to 40", icon = 3859 },
-	{ id = 5, name = "Levels 41 to 50", icon = 3860 },
-	{ id = 6, name = "Levels 51 to 60", icon = 12359 },
-	{ id = 7, name = "Levels 58 to 70", icon = 23445 },
-	{ id = 8, name = "Levels 68 to 80", icon = 36916 },
-	{ id = 0, name = "Any Level", icon = 814 },
-}
-local EXPANSIONS = { "Classic", "The Burning Crusade", "Wrath of the Lich King" }
-local SKILLS = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting", [755] = "Jewelcrafting", [773] = "Inscription", [776] = "Runeforging" }
--- What a corpse is worked with, by skill line, and what that is called.
-local CORPSE = { [393] = "Skinned from", [182] = "Picked from the corpses of", [186] = "Mined from the corpses of", [202] = "Salvaged from the remains of" }
-
-local SLOT_W, SLOT_H, ICON = 134, 44, 30
-local INSET = 10 -- from a card's side to its slots
-local ARROW_W = 44
-local COLUMNS = 4 -- the longest line of a row; what follows goes on in the next line
-local CARD_W = 300
-local GOLD, GREEN = { 1, 0.82, 0 }, { 0.3, 1, 0.3 }
-local LOCK = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK"
-
------------------------------------------
--- data
-
--- What is in the Compendium, the same for everyone; kept in JournalDB.tofuCompendium until the server's stamp changes.
-local D
--- The account's slots, and what this character has for the empty ones.
-local S = { filled = {}, held = {}, holders = {}, count = 0, challenges = "", at = nil, holdersAt = nil }
-
-local function parse(rows)
-	local d = { list = {}, byId = {}, children = {}, madeBy = {}, into = {}, gives = {}, givenBy = {} }
-	local function add(t, key, value)
-		t[key] = t[key] or {}
-		table.insert(t[key], value)
-	end
-	for _, row in ipairs(rows) do
-		local f = {}
-		for part in row:gmatch("[^,]+") do table.insert(f, part) end
-		if f[1] == "I" then
-			local e = { id = tonumber(f[2]), page = tonumber(f[3]), expansion = tonumber(f[4]), group = tonumber(f[5]), quality = tonumber(f[6]), era = tonumber(f[7]), uses = tonumber(f[8]), parent = tonumber(f[9]), set = tonumber(f[10]), low = tonumber(f[11]) or 0, high = tonumber(f[12]) or 0, band = tonumber(f[13]) or 0, name = Unescape(f[14] or f[11] or "-") }
-			table.insert(d.list, e)
-			d.byId[e.id] = e
-		elseif f[1] == "W" then
-			local w = { via = f[2], skill = tonumber(f[3]), out = tonumber(f[4]), count = tonumber(f[5]), parts = {} }
-			for id, count in f[6]:gmatch("(%d+)%*(%d+)") do table.insert(w.parts, { id = tonumber(id), count = tonumber(count) }) end
-			add(d.madeBy, w.out, w)
-			for _, p in ipairs(w.parts) do add(d.into, p.id, w) end
-		elseif f[1] == "L" then
-			local l = { via = f[2], from = tonumber(f[3]), out = {} }
-			for id in f[4]:gmatch("%d+") do
-				table.insert(l.out, tonumber(id))
-				add(d.givenBy, tonumber(id), l)
-			end
-			d.gives[l.from] = l
-		end
-	end
-	-- A row goes on within a range of levels; what is for later levels starts a row of its own there, with an arrow from the item it is made from.
-	for _, e in ipairs(d.list) do
-		local parent = e.parent > 0 and d.byId[e.parent]
-		if parent and parent.band == e.band then
-			add(d.children, parent.id, e)
-			e.behind = true
-		elseif parent then
-			e.from = parent
-		end
-	end
-	return d
-end
-
--- Whether an item is on a page of the sidebar: a material's, a range of levels, or all.
-local function on(e, page)
-	if page == ALL then return true end
-	if page >= BAND then return e.band == page - BAND end
-	return e.page == page
-end
-
-local function levelText(e)
-	if e.low == 0 then return nil end
-	return e.low == e.high and ("level " .. e.low) or ("levels " .. e.low .. " to " .. e.high)
-end
-
-local function count(page)
-	local done, total = 0, 0
-	for _, e in ipairs(D and D.list or {}) do
-		if on(e, page) then
-			total = total + 1
-			if S.filled[e.id] then done = done + 1 end
-		end
-	end
-	return done, total
-end
-
-local function report()
-	if not D then return end
-	local done, total = count(ALL)
-	Journal.SetTabProgress(KEY, done, total, "Trade goods in their slots. The slots are the account's: a trade good counts while one is in its slot, whoever put it in.")
-end
-
-local waiters
--- Asks for the account's slots, and for the items when the server's list is another one than the one kept; done(ok). Answers of the last seconds do, unless forced.
-local function refresh(done, force)
-	done = done or function () end
-	if waiters then
-		table.insert(waiters, done)
-		return
-	end
-	if D and S.at and not force and GetTime() - S.at < 3 then done(true) return end
-	waiters = { done }
-	local function finish(ok)
-		local list = waiters
-		waiters = nil
-		if ok then
-			S.at = GetTime()
-			report()
-			J.Fire("TOFU_COMPENDIUM")
-		end
-		for _, fn in ipairs(list) do fn(ok) end
-	end
-	J.Request("CMPL", nil, function (result)
-		if not result then finish(false) return end
-		S.filled, S.held = {}, {}
-		local me = UnitName("player")
-		for _, r in ipairs(result.rows) do
-			local id = tonumber(r[2])
-			if r[1] == "F" then
-				local by = Unescape(tostring(r[4] or "-"))
-				S.filled[id] = { by = by, mine = by == me, at = tonumber(r[5]) or 0 }
-			elseif r[1] == "H" then
-				S.held[id] = { count = tonumber(r[3]) or 1, bank = r[4] == "K" }
-			end
-		end
-		S.challenges = tonumber(result.meta[2]) == 1 and Unescape(tostring(result.meta[3] or "-")) or ""
-		local stamp = tostring(result.meta[4] or "")
-		local kept = JournalDB.tofuCompendium
-		if D and D.stamp == stamp then finish(true) return end
-		if kept and kept.stamp == stamp and kept.rows and #kept.rows > 0 then
-			D = parse(kept.rows)
-			D.stamp = stamp
-			finish(true)
-			return
-		end
-		J.Request("CMPI", nil, function (items)
-			if not items or #items.rows == 0 then finish(false) return end
-			local rows = {}
-			for _, r in ipairs(items.rows) do table.insert(rows, r[1]) end
-			D = parse(rows)
-			D.stamp = stamp
-			JournalDB.tofuCompendium = { stamp = stamp, rows = rows }
-			finish(true)
-		end, true)
-	end)
-end
-
--- Which other character has what is missing, at most once a minute.
-local function refreshHolders()
-	if S.holdersAt and GetTime() - S.holdersAt < 60 then return end
-	S.holdersAt = GetTime()
-	J.Request("CMPH", nil, function (result)
-		if not result then S.holdersAt = nil return end
-		S.holders = {}
-		for _, r in ipairs(result.rows) do S.holders[tonumber(r[2])] = Unescape(tostring(r[3] or "-")) end
-	end)
-end
-
------------------------------------------
--- putting in and taking out
-
-local function complain(text) UIErrorsFrame:AddMessage(text, 1, 0.1, 0.1) end
-
--- Sends a command that answers ok or an error message.
-local function act(command, fields, done)
-	J.Request(command, fields, function (result, err)
-		local ok = result and result.meta[2] == "ok"
-		local message = result and Unescape(tostring(result.meta[3] or "-")) or ""
-		if ok then
-			PlaySound("igBackPackCoinSelect")
-		else
-			complain(message ~= "" and message or ("That didn't work" .. (err and (" (" .. err .. ")") or "") .. "."))
-		end
-		if done then done(ok, message) end
-		refresh(nil, true)
-	end)
-end
-
--- Runs fn, after a question on a challenge character, who can't take items out again.
-local function asked(fn)
-	if S.challenges == "" then fn() return end
-	StaticPopup_Show("JOURNAL_COMPENDIUM_CHALLENGE", S.challenges, nil, fn)
-end
-
-local function putIn(id) asked(function () act("CMPP", { tostring(id) }) end) end
-
-StaticPopupDialogs["JOURNAL_COMPENDIUM_CHALLENGE"] = {
-	text = "You're on a challenge (%s). This character can't take items out of the Compendium until it finishes the challenge. Put it in anyway?",
-	button1 = YES or "Yes",
-	button2 = NO or "No",
-	OnAccept = function (_, fn) if fn then fn() end end,
-	timeout = 0,
-	whileDead = 1,
-	hideOnEscape = 1,
-}
-
-StaticPopupDialogs["JOURNAL_COMPENDIUM_ALL"] = {
-	text = "%s",
-	button1 = YES or "Yes",
-	button2 = NO or "No",
-	OnAccept = function (_, data)
-		if not data then return end
-		act("CMPA", { tostring(data.page), data.spares and "1" or "0" }, function (ok, message)
-			if ok then J.Print("put " .. message .. (message == "1" and " item" or " items") .. " in the Compendium.") end
-		end)
-	end,
-	timeout = 0,
-	whileDead = 1,
-	hideOnEscape = 1,
-}
-
-local function onlySpares() return JournalCharDB.compendiumSpares ~= false end
-
--- What Put in all would take, of a page or of all.
-local function candidates(page)
-	local out = {}
-	for _, e in ipairs(D and D.list or {}) do
-		local held = S.held[e.id]
-		if held and on(e, page) and (held.count > 1 or not onlySpares()) then table.insert(out, e) end
-	end
-	return out
-end
-
-local function putAll(page)
-	refresh(function (ok)
-		local list = ok and candidates(page) or {}
-		if #list == 0 then complain("You have nothing to put in.") return end
-		local names = {}
-		for i = 1, math.min(#list, 15) do table.insert(names, list[i].name) end
-		local text = "Put one of each in the Compendium?\n\n" .. table.concat(names, ", ") .. (#list > 15 and (", and " .. (#list - 15) .. " more") or "") .. "."
-		if S.challenges ~= "" then text = text .. "\n\n|cffff4040You're on a challenge (" .. S.challenges .. "): this character can't take them out until it finishes.|r" end
-		StaticPopup_Show("JOURNAL_COMPENDIUM_ALL", text, nil, { page = page, spares = onlySpares() })
-	end, true)
-end
-
--- The guild bank slot the cursor's item was picked up from, or nil when it came from elsewhere.
-local guildFrom
-if hooksecurefunc then
-	hooksecurefunc("PickupContainerItem", function () guildFrom = nil end)
-	hooksecurefunc("PickupInventoryItem", function () guildFrom = nil end)
-	if PickupGuildBankItem then hooksecurefunc("PickupGuildBankItem", function (tab, slot) guildFrom = { tab = tab, slot = slot } end) end
-end
-
--- An empty slot of an ordinary bag.
-local function emptySlot()
-	for bag = 0, NUM_BAG_SLOTS do
-		local free, kind = GetContainerNumFreeSlots(bag)
-		if (free or 0) > 0 and (kind or 0) == 0 then
-			for slot = 1, GetContainerNumSlots(bag) do
-				if not GetContainerItemLink(bag, slot) then return bag, slot end
-			end
-		end
-	end
-	return nil
-end
-
--- One item out of a guild bank slot into the bags (the guild's permissions and limits apply), then into its slot here.
-local function fromGuildBank(id, from)
-	if not (GuildBankFrame and GuildBankFrame:IsShown()) then complain("Open the guild bank first.") return end
-	local bag, slot = emptySlot()
-	if not bag then complain("You need a free bag slot for a moment.") return end
-	local before = GetItemCount(id) or 0
-	-- The bank slot is locked for a moment after the item left the cursor.
-	J.After(0.4, function ()
-		local _, stack = GetGuildBankItemInfo(from.tab, from.slot)
-		if (stack or 0) > 1 then SplitGuildBankItem(from.tab, from.slot, 1) else PickupGuildBankItem(from.tab, from.slot) end
-		PickupContainerItem(bag, slot)
-		local tries = 0
-		local function look()
-			tries = tries + 1
-			if (GetItemCount(id) or 0) > before then
-				act("CMPP", { tostring(id) })
-			elseif tries < 10 then
-				J.After(0.5, look)
-			else
-				ClearCursor()
-				complain("It didn't come out of the guild bank (permissions, today's limit, or full bags).")
-			end
-		end
-		J.After(0.5, look)
-	end)
-end
-
--- Puts the cursor's item in its slot, wherever on the page it was dropped; false when there is none.
-local function drop()
-	local id = J.CursorItem()
-	if not id then return false end
-	local from = guildFrom
-	ClearCursor()
-	if not D or not D.byId[id] then complain("That item has no slot in the Compendium.") return true end
-	if S.filled[id] then complain("Its slot already holds one.") return true end
-	if from then asked(function () fromGuildBank(id, from) end) else putIn(id) end
-	return true
-end
-
------------------------------------------
--- texts
-
-local function itemName(id)
-	local e = D.byId[id]
-	return e and e.name or GetItemInfo(id) or ("item " .. id)
-end
-
-local function wayText(w)
-	local parts = {}
-	for _, p in ipairs(w.parts) do table.insert(parts, p.count .. " " .. itemName(p.id)) end
-	return (w.via == "U" and "Combine" or w.via == "T" and "Transmute" or SKILLS[w.skill] or "Craft") .. ": " .. table.concat(parts, " + ") .. " = " .. w.count .. " " .. itemName(w.out)
-end
-
--- The way from an item to the one behind it, the one with the fewest other parts first.
-local function wayBetween(from, to)
-	local best
-	for _, w in ipairs(D.madeBy[to] or {}) do
-		for _, p in ipairs(w.parts) do
-			if p.id == from and (not best or #w.parts < #best.parts) then best = w end
-		end
-	end
-	return best
-end
-
-local function slotTooltip(owner, e)
-	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-	GameTooltip:SetHyperlink("item:" .. e.id)
-	local filled, held = S.filled[e.id], S.held[e.id]
-	GameTooltip:AddLine(" ")
-	if filled then
-		local when = J.FormatDate(filled.at)
-		GameTooltip:AddLine("Put in by " .. filled.by .. (when and (" on " .. when) or "") .. ".", GREEN[1], GREEN[2], GREEN[3], true)
-		GameTooltip:AddLine("Click for more, or to take it out.", 0.7, 0.7, 0.7, true)
-	elseif held then
-		GameTooltip:AddLine("Missing. You have " .. held.count .. (held.bank and ", in your bank" or "") .. ": click to put one in.", GOLD[1], GOLD[2], GOLD[3], true)
-		GameTooltip:AddLine("Right-click for more.", 0.7, 0.7, 0.7, true)
-	else
-		GameTooltip:AddLine("Missing." .. (S.holders[e.id] and (" " .. S.holders[e.id] .. " has one.") or ""), GOLD[1], GOLD[2], GOLD[3], true)
-		GameTooltip:AddLine("Click to see where to get it.", 0.7, 0.7, 0.7, true)
-	end
-	if levelText(e) then GameTooltip:AddLine("Used at " .. levelText(e) .. ".", 1, 1, 1, true) end
-	J.AddLockLine(GameTooltip, e.era)
-	GameTooltip:Show()
-end
-
--- Every item tooltip of a trade good says whether the Compendium still needs it.
-local function itemTooltip(tip)
-	if not D or not tip.GetItem or (tip.GetOwner and tip:GetOwner() and tip:GetOwner().compendium) then return end
-	local _, link = tip:GetItem()
-	local id = link and tonumber(link:match("item:(%d+)"))
-	if not id or not D.byId[id] then return end
-	if S.filled[id] then
-		tip:AddLine("Compendium: in its slot", GREEN[1], GREEN[2], GREEN[3])
-	else
-		tip:AddLine("Compendium: missing", GOLD[1], GOLD[2], GOLD[3])
-	end
-	local levels = levelText(D.byId[id])
-	if levels then tip:AddLine("Used at " .. levels, 0.7, 0.7, 0.7) end
-end
-for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
-	if tip and tip.HookScript then tip:HookScript("OnTooltipSetItem", itemTooltip) end
-end
-
------------------------------------------
--- the page
-
-J.RegisterViews(KEY, { E = true })
-J.ProvideProgress(KEY, function (fresh) if fresh or not D then refresh() else report() end end)
--- For the tooltips, once the login's own requests are through.
-J.On("READY", function () J.After(15, function () refresh() end) end)
-
-local function build(panel)
-	local page, picked, query = 1, nil, ""
-	local draw, drawCard
-
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 0)
-
-	local left = CreateFrame("Frame", nil, body)
-	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-	left:SetWidth(J.RAIL_WIDTH)
-	local search = J.CreateEditBox(left, J.RAIL_WIDTH - 112)
-	search:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -5)
-	J.SetTooltip(search, "Search every page by name")
-	local area
-	local rail = J.CreateRail(left, function (id)
-		page, picked, query = id, nil, ""
-		JournalCharDB.compendiumPage = id
-		search:SetText("")
-		search:ClearFocus()
-		area:ScrollToTop()
-		draw()
-	end, { top = 30 })
-	local function byLevel() return JournalCharDB.compendiumByLevel == true end
-	local organize = J.CreateDropdown(left, 96, function ()
-		local items = {}
-		for _, o in ipairs({ { "By material", "A page for each kind of material." }, { "By level", "Everything that is used at the same levels, of every material." } }) do
-			local levels = o[1] == "By level"
-			table.insert(items, { text = o[1], checked = byLevel() == levels, tooltipTitle = o[1], tooltipText = o[2],
-				func = function ()
-					CloseDropDownMenus()
-					if byLevel() == levels then return end
-					JournalCharDB.compendiumByLevel = levels
-					-- On to the page of the item picked, or the first.
-					page = page == ALL and ALL or levels and BAND + (picked and picked.band or 1) or picked and picked.page or 1
-					JournalCharDB.compendiumPage = page
-					area:ScrollToTop()
-					draw()
-				end })
-		end
-		return items
-	end)
-	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -3)
-	organize:SetText("Organize")
-	J.SetTooltip(organize, function (tip)
-		tip:SetText("Organize: " .. (byLevel() and "By level" or "By material"), 1, 0.82, 0)
-		tip:AddLine("An item's levels are those of the gear made from it.", 1, 1, 1, true)
-	end)
-
-	local title = body:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	title:SetPoint("TOPLEFT", left, "TOPRIGHT", 12, -8)
-	local all = J.CreateButton(body, "Put in all", 150, 22)
-	all:SetPoint("TOPRIGHT", body, "TOPRIGHT", -8, -5)
-	all:SetScript("OnClick", function () putAll(page) end)
-	J.SetTooltip(all, function (tip)
-		tip:SetText(page == ALL and "Put in all, every page" or "Put in all, this page", 1, 0.82, 0)
-		tip:AddLine("One of everything this page still misses and you have, from your bags and your bank, wherever you are. You see the list first.", 1, 1, 1, true)
-	end, "ANCHOR_LEFT")
-	local spares = J.CreateCheck(body, "Only spares")
-	spares:SetPoint("RIGHT", all, "LEFT", -76, 0)
-	spares:SetScript("OnClick", function (self)
-		JournalCharDB.compendiumSpares = self:GetChecked() and true or false
-		draw()
-	end)
-	J.SetTooltip(spares, "Put in all takes only what you have two of or more, bags and bank together.", "ANCHOR_LEFT")
-
-	area = J.CreateScrollArea(body)
-	area:SetPoint("TOPLEFT", left, "TOPRIGHT", 10, -34)
-	area:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -28, 6)
-	local content = area.content
-	area:EnableMouse(true)
-	area:SetScript("OnReceiveDrag", drop)
-	area:SetScript("OnMouseUp", function () drop() end)
-
-	-- One slot, with the item's name at its right.
-	local slots = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, content)
-		b:SetSize(SLOT_W - 4, SLOT_H - 4)
-		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-		b.compendium = true
-		b.back = b:CreateTexture(nil, "BACKGROUND")
-		b.back:SetTexture(0, 0, 0, 0.5)
-		b.back:SetSize(ICON + 2, ICON + 2)
-		b.back:SetPoint("LEFT", b, "LEFT", 1, 0)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(ICON, ICON)
-		b.icon:SetPoint("LEFT", b, "LEFT", 2, 0)
-		b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		b.glow = b:CreateTexture(nil, "OVERLAY")
-		b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-		b.glow:SetBlendMode("ADD")
-		b.glow:SetSize(ICON * 1.9, ICON * 1.9)
-		b.glow:SetPoint("CENTER", b.icon, "CENTER", 0, 0)
-		b.lock = b:CreateTexture(nil, "OVERLAY")
-		b.lock:SetTexture(LOCK)
-		b.lock:SetSize(14, 14)
-		b.lock:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 3, -3)
-		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.name:SetPoint("LEFT", b.icon, "RIGHT", 5, 0)
-		b.name:SetSize(SLOT_W - ICON - 14, SLOT_H - 6)
-		b.name:SetJustifyH("LEFT")
-		b.name:SetJustifyV("MIDDLE")
-		local light = b:CreateTexture(nil, "HIGHLIGHT")
-		light:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		light:SetBlendMode("ADD")
-		light:SetAllPoints(b)
-		b:SetScript("OnEnter", function (self) if self.entry then slotTooltip(self, self.entry) end end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnReceiveDrag", drop)
-		b:SetScript("OnClick", function (self, button)
-			local e = self.entry
-			if not e or drop() then return end
-			if IsModifiedClick() and J.HandleItemClick(e.id, e.name, e.quality) then return end
-			if self.leads then -- an item of another page, at the start of a row
-				rail.pick(e)
-			elseif button ~= "RightButton" and S.held[e.id] and not S.filled[e.id] then
-				putIn(e.id)
-			else
-				picked = picked ~= e and e or nil
-				drawCard()
-			end
-		end)
-		return b
-	end)
-	rail.pick = function (e)
-		page, picked, query = byLevel() and BAND + e.band or e.page, e, ""
-		local closed = JournalCharDB.compendiumClosed
-		if closed and byLevel() then
-			closed["page" .. e.page] = nil
-		elseif closed then
-			closed["expansion" .. e.expansion] = nil
-			closed["expansion" .. e.expansion .. "-band" .. e.band] = nil
-		end
-		JournalCharDB.compendiumPage = page
-		search:SetText("")
-		area:ScrollToTop()
-		draw()
-	end
-
-	-- A line with a point, and over it what else goes in.
-	local arrows = J.CreatePool(function ()
-		local f = CreateFrame("Frame", nil, content)
-		f:SetSize(ARROW_W, SLOT_H - 4)
-		f:EnableMouse(true)
-		f.line = f:CreateTexture(nil, "ARTWORK")
-		f.line:SetTexture(1, 0.82, 0, 0.6)
-		f.line:SetHeight(2)
-		f.line:SetPoint("LEFT", f, "LEFT", 2, 0)
-		f.line:SetPoint("RIGHT", f, "RIGHT", -14, 0)
-		f.point = f:CreateTexture(nil, "ARTWORK")
-		f.point:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		f.point:SetPoint("RIGHT", f, "RIGHT", -3, 0)
-		J.SetCaret(f.point, false)
-		f.parts = {}
-		for i = 1, 3 do
-			local t = f:CreateTexture(nil, "OVERLAY")
-			t:SetSize(12, 12)
-			t:SetPoint("BOTTOMLEFT", f.line, "TOPLEFT", (i - 1) * 13, 2)
-			t:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-			f.parts[i] = t
-		end
-		J.SetTooltip(f, function (tip) tip:SetText(f.text or "", 1, 1, 1, 1, true) end)
-		return f
-	end)
-
-	-- What is folded, by key: cards ("expansion1", "page1") and the level bars in them ("expansion1-band2", the same on every page).
-	local function isOpen(key) return not (key and JournalCharDB.compendiumClosed and JournalCharDB.compendiumClosed[key]) end
-	local function fold(key)
-		PlaySound("igMainMenuOptionCheckBoxOn")
-		local closed = JournalCharDB.compendiumClosed or {}
-		JournalCharDB.compendiumClosed = closed
-		closed[key] = not closed[key] or nil
-		draw()
-	end
-
-	-- A card: an expansion, or by level a material, with its count; a click on its head folds it.
-	local boxes = J.CreatePool(function ()
-		local f = CreateFrame("Frame", nil, content)
-		f:SetBackdrop({ bgFile = "Interface\\ChatFrame\\ChatFrameBackground", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-		f:SetBackdropColor(0.06, 0.05, 0.04, 0.6)
-		f:SetBackdropBorderColor(0.6, 0.5, 0.2, 0.9)
-		local head = CreateFrame("Button", nil, f)
-		f.head = head
-		head:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)
-		head:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
-		head:SetHeight(22)
-		head.caret = head:CreateTexture(nil, "ARTWORK")
-		head.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		head.caret:SetPoint("LEFT", head, "LEFT", 5, 0)
-		head.text = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		head.count = head:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		head.count:SetPoint("RIGHT", head, "RIGHT", -8, 0)
-		local light = head:CreateTexture(nil, "HIGHLIGHT")
-		light:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		light:SetBlendMode("ADD")
-		light:SetAllPoints(head)
-		head:SetScript("OnReceiveDrag", drop)
-		head:SetScript("OnClick", function (self)
-			if drop() or not self.key then return end
-			fold(self.key)
-		end)
-		return f
-	end)
-
-	-- A range of levels in a card: how much of it is in its slots; a click folds it.
-	local bars = J.CreatePool(function ()
-		local f = CreateFrame("StatusBar", nil, content)
-		f:SetHeight(18)
-		f:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-		f:SetStatusBarColor(0.1, 0.5, 0.1, 0.9)
-		local track = f:CreateTexture(nil, "BACKGROUND")
-		track:SetAllPoints(f)
-		track:SetTexture(0.2, 0.165, 0.125, 1)
-		f.caret = f:CreateTexture(nil, "OVERLAY")
-		f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		f.caret:SetPoint("LEFT", f, "LEFT", 5, 0)
-		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.text:SetPoint("LEFT", f, "LEFT", 9 + J.CARET_SIZE, 0)
-		f.click = CreateFrame("Button", nil, f)
-		f.click:SetAllPoints(f)
-		local light = f.click:CreateTexture(nil, "HIGHLIGHT")
-		light:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		light:SetBlendMode("ADD")
-		light:SetAllPoints(f.click)
-		f.click:SetScript("OnReceiveDrag", drop)
-		f.click:SetScript("OnClick", function (self) if not drop() then fold(self.bar) end end)
-		f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.count:SetPoint("RIGHT", f, "RIGHT", -8, 0)
-		return f
-	end)
-
-	local function filledOf(list)
-		local n = 0
-		for _, e in ipairs(list) do if S.filled[e.id] then n = n + 1 end end
-		return n
-	end
-
-	-- Draws a card at y with what fill(y) draws in it (it returns the y under that); key: what it is remembered by when folded, nil for one that doesn't fold. Returns the y for the next one.
-	local function box(key, name, list, y, fill)
-		local f = boxes:Get()
-		f:ClearAllPoints()
-		f:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-		f:SetPoint("RIGHT", content, "RIGHT", -2, 0)
-		f:SetFrameLevel(content:GetFrameLevel() + 1)
-		f.head:SetFrameLevel(content:GetFrameLevel() + 3)
-		local open = isOpen(key)
-		f.head.key = key
-		setShown(f.head.caret, key)
-		J.SetCaret(f.head.caret, open)
-		f.head.text:ClearAllPoints()
-		f.head.text:SetPoint("LEFT", f.head, "LEFT", key and 9 + J.CARET_SIZE or 6, 0)
-		f.head.text:SetText(name)
-		f.head.count:SetText(key and (filledOf(list) .. " / " .. #list) or tostring(#list))
-		local bottom = open and fill(y + 32) + 4 or y + 30
-		f:SetHeight(bottom - y)
-		return bottom + 8
-	end
-
-	-- Returns the y under the bar, and whether what is under it shows.
-	local function bar(key, name, list, y)
-		local f = bars:Get()
-		f:ClearAllPoints()
-		f:SetPoint("TOPLEFT", content, "TOPLEFT", INSET, -y)
-		f:SetPoint("RIGHT", content, "RIGHT", -INSET, 0)
-		f:SetFrameLevel(content:GetFrameLevel() + 2)
-		f.click:SetFrameLevel(content:GetFrameLevel() + 3)
-		f.click.bar = key
-		J.SetCaret(f.caret, isOpen(key))
-		local done = filledOf(list)
-		f:SetMinMaxValues(0, #list)
-		f:SetValue(done)
-		f.text:SetText(name)
-		f.count:SetText(done .. " / " .. #list)
-		return y + 22, isOpen(key)
-	end
-
-	-- leads: the item belongs to another page and only starts a row here.
-	local function slot(e, x, y, leads)
-		local b = slots:Get()
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", content, "TOPLEFT", INSET + x, -y)
-		b:SetFrameLevel(content:GetFrameLevel() + 3)
-		b.entry, b.leads = e, leads
-		local filled, held = S.filled[e.id], S.held[e.id]
-		b.icon:SetTexture(J.ItemIcon(e.id))
-		b.icon:SetDesaturated(not filled)
-		b.icon:SetAlpha(filled and 1 or held and 0.8 or 0.4)
-		setShown(b.glow, held and not filled and not leads)
-		b.glow:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
-		setShown(b.lock, not filled and J.StageLocked(e.era))
-		b.name:SetText(e.low > 0 and (e.name .. "\n|cff9a9a9a" .. (e.low == e.high and ("Level " .. e.low) or (e.low .. " to " .. e.high)) .. "|r") or e.name)
-		if filled then
-			b.name:SetTextColor(J.QualityColor(e.quality))
-		elseif held and not leads then
-			b.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-		else
-			b.name:SetTextColor(0.55, 0.55, 0.55)
-		end
-	end
-
-	local function arrow(x, y, text, parts)
-		local f = arrows:Get()
-		f:ClearAllPoints()
-		f:SetPoint("TOPLEFT", content, "TOPLEFT", INSET + x, -y)
-		f:SetFrameLevel(content:GetFrameLevel() + 3)
-		f.text = text
-		for i, t in ipairs(f.parts) do
-			setShown(t, parts and parts[i])
-			if parts and parts[i] then t:SetTexture(J.ItemIcon(parts[i])) end
-		end
-	end
-
-	-- starts: nothing stands before the arrow, so it shows what it comes from too.
-	local function arrowBetween(from, to, x, y, starts)
-		local w = wayBetween(from.id, to.id)
-		local others = starts and { from.id } or {}
-		for _, p in ipairs(w and w.parts or {}) do if p.id ~= from.id then table.insert(others, p.id) end end
-		arrow(x, y, w and wayText(w) or "", others)
-	end
-
-	-- An item with everything behind it; returns the y under them.
-	local function chain(e, column, x, y)
-		slot(e, x, y)
-		local kids = D.children[e.id]
-		if not kids then return y + SLOT_H end
-		if column < COLUMNS then
-			for _, kid in ipairs(kids) do
-				arrowBetween(e, kid, x + SLOT_W, y)
-				y = chain(kid, column + 1, x + SLOT_W + ARROW_W, y)
-			end
-			return y
-		end
-		y = y + SLOT_H
-		for _, kid in ipairs(kids) do
-			arrowBetween(e, kid, 0, y)
-			y = chain(kid, 2, ARROW_W, y)
-		end
-		return y
-	end
-
-	-- Items in lines of n from x on.
-	local function grid(list, x, y, n)
-		for i, e in ipairs(list) do slot(e, x + ((i - 1) % n) * SLOT_W, y + math.floor((i - 1) / n) * SLOT_H) end
-		return y + math.ceil(#list / n) * SLOT_H
-	end
-
-	-- What starts rows here: the ones with something behind them as rows, the others together.
-	local function rows(list, column, x, y, n)
-		local loose = {}
-		for _, e in ipairs(list) do
-			if e.from and column == 1 then
-				arrowBetween(e.from, e, x, y, true)
-				y = chain(e, 2, x + ARROW_W, y)
-			elseif D.children[e.id] then y = chain(e, column, x, y) else table.insert(loose, e) end
-		end
-		return grid(loose, x, y, n)
-	end
-
-	-- What milling or prospecting gives: the herbs, or the ore, and behind them their pigments or gems.
-	local function yields(set, list, y)
-		local from, out = {}, {}
-		for _, e in ipairs(list) do table.insert(D.gives[e.id] and D.gives[e.id].via == "M" and from or out, e) end
-		if #from == 0 then
-			local ore = D.byId[set]
-			if not ore or not D.gives[set] then return rows(out, 1, 0, y, 5) end
-			slot(ore, 0, y, true)
-			arrow(SLOT_W, y, "Prospecting: 5 " .. ore.name)
-			return rows(out, 2, SLOT_W + ARROW_W, y, 4 - 1)
-		end
-		local under = grid(from, 0, y, 2)
-		if #out == 0 then return under end
-		arrow(2 * SLOT_W, y, "Milling: 5 of any of these herbs")
-		return math.max(under, rows(out, 3, 2 * SLOT_W + ARROW_W, y, 1))
-	end
-
-	local function section(list, y, wide)
-		local sets, order, rest = {}, {}, {}
-		for _, e in ipairs(list) do
-			if e.behind then -- its row draws it
-			elseif e.set > 0 then
-				if not sets[e.set] then
-					sets[e.set] = {}
-					table.insert(order, e.set)
-				end
-				table.insert(sets[e.set], e)
-			else
-				table.insert(rest, e)
-			end
-		end
-		for _, set in ipairs(order) do y = yields(set, sets[set], y) + 8 end
-		return rows(rest, 1, 0, y, wide)
-	end
-
-	-- card: over the right of the map
-	local card = CreateFrame("Frame", nil, body)
-	card:SetPoint("TOPRIGHT", body, "TOPRIGHT", -4, -32)
-	card:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -4, 4)
-	card:SetWidth(CARD_W)
-	card:SetFrameLevel(area:GetFrameLevel() + 12)
-	card:EnableMouse(true)
-	card:EnableMouseWheel(true)
-	card:SetBackdrop({ bgFile = "Interface\\ChatFrame\\ChatFrameBackground", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-	card:SetBackdropColor(0.05, 0.05, 0.07, 0.97)
-	card:SetBackdropBorderColor(0.6, 0.5, 0.2, 1)
-	card:Hide()
-	local close = CreateFrame("Button", nil, card, "UIPanelCloseButton")
-	close:SetPoint("TOPRIGHT", card, "TOPRIGHT", 0, 0)
-	close:SetScript("OnClick", function () picked = nil drawCard() end)
-	local cardIcon = CreateFrame("Button", nil, card)
-	cardIcon:SetSize(36, 36)
-	cardIcon:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -12)
-	cardIcon.compendium = true
-	cardIcon.icon = cardIcon:CreateTexture(nil, "ARTWORK")
-	cardIcon.icon:SetAllPoints(cardIcon)
-	cardIcon:SetScript("OnEnter", function (self) if picked then slotTooltip(self, picked) end end)
-	cardIcon:SetScript("OnLeave", function () GameTooltip:Hide() end)
-	cardIcon:SetScript("OnClick", function () if picked then J.HandleItemClick(picked.id, picked.name, picked.quality) end end)
-	local cardName = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	cardName:SetPoint("TOPLEFT", cardIcon, "TOPRIGHT", 8, -2)
-	cardName:SetWidth(CARD_W - 90)
-	cardName:SetJustifyH("LEFT")
-	local cardState = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	cardState:SetPoint("TOPLEFT", cardIcon, "BOTTOMLEFT", 0, -8)
-	cardState:SetWidth(CARD_W - 24)
-	cardState:SetHeight(28)
-	cardState:SetJustifyH("LEFT")
-	cardState:SetJustifyV("TOP")
-	local move = J.CreateButton(card, "Put in", 120, 22)
-	move:SetPoint("TOPLEFT", cardState, "BOTTOMLEFT", 0, -4)
-	move:SetScript("OnClick", function ()
-		if not picked then return end
-		if S.filled[picked.id] then act("CMPW", { tostring(picked.id) }) else putIn(picked.id) end
-	end)
-	local cardArea = J.CreateScrollArea(card)
-	cardArea:SetPoint("TOPLEFT", move, "BOTTOMLEFT", 0, -8)
-	cardArea:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -30, 10)
-	local lines = J.CreatePool(function ()
-		local f = CreateFrame("Button", nil, cardArea.content)
-		f.icon = f:CreateTexture(nil, "ARTWORK")
-		f.icon:SetSize(16, 16)
-		f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -1)
-		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.text:SetJustifyH("LEFT")
-		return f
-	end)
-	local cardY = 0
-	local LINE_W = CARD_W - 46
-	local function line(text, opts)
-		opts = opts or {}
-		local f = lines:Get()
-		f:ClearAllPoints()
-		cardY = cardY + (opts.gap or 0)
-		f:SetPoint("TOPLEFT", cardArea.content, "TOPLEFT", 0, -cardY)
-		local x = opts.icon and 22 or opts.title and 0 or 4
-		f.icon:SetTexture(opts.icon)
-		setShown(f.icon, opts.icon ~= nil)
-		f.text:ClearAllPoints()
-		f.text:SetPoint("TOPLEFT", f, "TOPLEFT", x, -2)
-		f.text:SetFontObject(opts.title and GameFontNormal or GameFontHighlightSmall)
-		f.text:SetWidth(LINE_W - x)
-		f.text:SetText(text)
-		local h = math.max(opts.icon and 19 or 0, (f.text:GetStringHeight() or 12) + 4)
-		f:SetSize(LINE_W, h)
-		f:EnableMouse(opts.click ~= nil)
-		f:SetScript("OnClick", opts.click)
-		if opts.tip then
-			J.SetTooltip(f, opts.tip, "ANCHOR_LEFT")
-		else
-			f:SetScript("OnEnter", nil)
-			f:SetScript("OnLeave", nil)
-		end
-		cardY = cardY + h
-	end
-
-	-- A link to another item: its page, with its card open.
-	local function link(id, text)
-		local e = D.byId[id]
-		line(text or itemName(id), { icon = J.ItemIcon(id), tip = "Click to open " .. itemName(id) .. ".", click = e and function ()
-			J.RememberPlace(KEY)
-			rail.pick(e)
-		end })
-	end
-
-	local cardFor, cardShows = 0, nil
-	local otherSources = {} -- item -> the CMPS rows, for the session
-	drawCard = function ()
-		local e = picked
-		setShown(card, e)
-		cardFor = cardFor + 1
-		if not e then cardShows = nil return end
-		local token = cardFor
-		local filled, held = S.filled[e.id], S.held[e.id]
-		cardIcon.icon:SetTexture(J.ItemIcon(e.id))
-		cardIcon.icon:SetDesaturated(not filled)
-		cardName:SetText(e.name)
-		cardName:SetTextColor(J.QualityColor(e.quality))
-		local state
-		if filled then
-			local when = J.FormatDate(filled.at)
-			state = "|cff40ff40In its slot.|r Put in by " .. filled.by .. (when and (" on " .. when) or "") .. "."
-			if S.challenges ~= "" then state = state .. " This character can't take it out on a challenge." end
-		elseif held then
-			state = "|cffffd200Missing.|r You have " .. held.count .. (held.bank and ", in your bank." or ".")
-		else
-			state = "|cffffd200Missing.|r" .. (S.holders[e.id] and (" " .. S.holders[e.id] .. " has one.") or "")
-		end
-		if levelText(e) then state = state .. " Used at " .. levelText(e) .. "." end
-		if J.StageLocked(e.era) then state = state .. " |cffff4040" .. J.EraName(e.era) .. "|r" end
-		cardState:SetText(state)
-		move:SetText(filled and "Take out" or "Put in")
-		J.SetEnabled(move, (filled and S.challenges == "") or (not filled and held ~= nil))
-
-		local function base()
-			lines:Reset()
-			cardY = 0
-			local made, by, into, gives = D.madeBy[e.id], D.givenBy[e.id], D.into[e.id], D.gives[e.id]
-			if made or by then
-				line("Made from", { title = true })
-				for _, w in ipairs(made or {}) do link(w.parts[1].id, wayText(w)) end
-				for _, l in ipairs(by or {}) do link(l.from, (l.via == "M" and "Milling: " or "Prospecting: ") .. itemName(l.from)) end
-			end
-			if into or gives or e.uses > 0 then
-				line("Turns into", { title = true, gap = cardY > 0 and 8 or 0 })
-				for _, w in ipairs(into or {}) do link(w.out, wayText(w)) end
-				for _, id in ipairs(gives and gives.out or {}) do link(id, (gives.via == "M" and "Milling: " or "Prospecting: ") .. itemName(id)) end
-				if e.uses > 0 then line((into or gives) and ("And used by " .. e.uses .. (e.uses == 1 and " recipe" or " recipes") .. " for finished goods.") or ("Used by " .. e.uses .. (e.uses == 1 and " recipe" or " recipes") .. " for finished goods.")) end
-			end
-			line("Where to get it", { title = true, gap = cardY > 0 and 8 or 0 })
-		end
-		base()
-		line("Loading...")
-		cardArea:SetContentHeight(cardY)
-		if cardShows ~= e.id then cardArea:ScrollToTop() end
-		cardShows = e.id
-
-		local sources, extra
-		local function show()
-			if token ~= cardFor or not sources or not extra then return end
-			base()
-			local any = false
-			for _, r in ipairs(extra) do
-				any = true
-				if r[1] == "K" then
-					local kinds = tonumber(r[3]) or 0
-					line((CORPSE[tonumber(r[2])] or CORPSE[393]) .. " " .. kinds .. (kinds == 1 and " kind" or " kinds") .. " of creature, level " .. (r[4] == r[5] and r[4] or (r[4] .. " to " .. r[5])) .. ", such as " .. Unescape(tostring(r[6] or "-")) .. ".", { icon = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01" })
-				elseif r[1] == "D" then
-					local quality = tonumber(r[2]) or 2
-					line("Disenchant " .. (_G["ITEM_QUALITY" .. quality .. "_DESC"] or "") .. " armor and weapons, item level " .. (r[3] == r[4] and r[3] or (r[3] .. " to " .. r[4])) .. ".", { icon = "Interface\\Icons\\INV_Enchant_Disenchant" })
-				end
-			end
-			for _, src in ipairs(sources) do
-				if src.kind ~= "C" then -- the recipes are under Made from
-					any = true
-					local name, detail, icon = J.DescribeSource(src)
-					local text = (name or "?") .. (detail and detail ~= "" and ("\n|cffb0b0b0" .. detail .. "|r") or "")
-					if src.kind == "+" or src.kind == "N" or src.kind == "R" then
-						line(text, { icon = icon })
-					else
-						line(text, { icon = icon, tip = "Click to flag it on your map.", click = function ()
-							J.Request("M", { "S", "I", tostring(e.id), tostring(src.index) }, function (result, err)
-								local where = result and result[2] and Unescape(result[2])
-								if where and where ~= "" then J.Print("flagged on your map: " .. where) elseif err then J.Print("no map flag for that one.") end
-							end)
-						end })
-					end
-				end
-			end
-			if not any then line((D.madeBy[e.id] or D.givenBy[e.id]) and "Only as above." or "No source found.") end
-			cardArea:SetContentHeight(cardY)
-		end
-		J.LoadItemSources(e.id, function (list) sources = list or {} show() end)
-		if otherSources[e.id] then
-			extra = otherSources[e.id]
-			show()
-		else
-			J.Request("CMPS", { tostring(e.id) }, function (result)
-				if result then otherSources[e.id] = result.rows end
-				extra = result and result.rows or {}
-				show()
-			end)
-		end
-	end
-
-	local function railTree()
-		local ready = 0
-		for id in pairs(S.held) do if D.byId[id] then ready = ready + 1 end end
-		local done, total = count(ALL)
-		local tree = { { id = ALL, name = "Ready to Put In", icon = "Interface\\Icons\\INV_Crate_04", done = done, total = total, note = ready > 0 and tostring(ready) or nil, tip = "Every empty slot you have an item for. The bar is the whole Compendium." } }
-		for _, p in ipairs(byLevel() and BANDS or PAGES) do
-			local id = byLevel() and BAND + p.id or p.id
-			local d, t = count(id)
-			if t > 0 then table.insert(tree, { id = id, name = p.name, icon = type(p.icon) == "number" and J.ItemIcon(p.icon) or p.icon, done = d, total = t }) end
-		end
-		return tree
-	end
-
-	draw = function ()
-		if not D then return end
-		slots:Reset() arrows:Reset() boxes:Reset() bars:Reset()
-		local searching = #query >= 2
-		rail:Set(railTree(), not searching and page or nil)
-		spares:SetChecked(onlySpares())
-		local ready = #candidates(page)
-		all:SetText(ready > 0 and ("Put in all (" .. ready .. ")") or "Put in all")
-		J.SetEnabled(all, ready > 0)
-		setShown(all, not searching)
-		setShown(spares, not searching)
-		local wide = area:GetWidth() or 0
-		local width = wide < 2 * SLOT_W and 5 or math.floor((wide - 2 * INSET) / SLOT_W) -- before the first layout: what the window has room for
-		local y = 0
-		if searching or page == ALL then
-			local found = 0
-			for _, p in ipairs(PAGES) do
-				local list = {}
-				for _, e in ipairs(D.list) do
-					if e.page == p.id and ((searching and e.name:lower():find(query, 1, true)) or (not searching and S.held[e.id])) then table.insert(list, e) end
-				end
-				if #list > 0 then
-					found = found + #list
-					y = box(nil, p.name, list, y, function (top) return grid(list, 0, top, width) end)
-				end
-			end
-			title:SetText(searching and ("Found: " .. found) or "Ready to Put In")
-			status:SetText(found == 0 and (searching and "Nothing by that name." or "You have nothing the Compendium still needs.") or "")
-		else
-			local done, total = count(page)
-			for _, p in ipairs(page >= BAND and BANDS or PAGES) do if p.id == page % BAND then title:SetText(p.name .. "  |cffffffff" .. done .. " / " .. total .. "|r") end end
-			status:SetText("")
-			if page >= BAND then
-				for _, p in ipairs(PAGES) do
-					local list = {}
-					for _, e in ipairs(D.list) do if e.page == p.id and on(e, page) then table.insert(list, e) end end
-					if #list > 0 then y = box("page" .. p.id, p.name, list, y, function (top) return section(list, top, width) end) end
-				end
-			else
-				for expansion, name in ipairs(EXPANSIONS) do
-					local list = {}
-					for _, e in ipairs(D.list) do if e.page == page and e.expansion == expansion then table.insert(list, e) end end
-					if #list > 0 then
-						y = box("expansion" .. expansion, name, list, y, function (top)
-							for _, b in ipairs(BANDS) do
-								local inBand = {}
-								for _, e in ipairs(list) do if e.band == b.id then table.insert(inBand, e) end end
-								if #inBand > 0 then
-									local under, open = bar("expansion" .. expansion .. "-band" .. b.id, b.name, inBand, top)
-									top = open and section(inBand, under, width) + 6 or under + 2
-								end
-							end
-							return top
-						end)
-					end
-				end
-			end
-		end
-		area:SetContentHeight(y + 6)
-		drawCard()
-	end
-
-	search:SetScript("OnTextChanged", function (self)
-		local text = (self:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-		if text == query then return end
-		query, picked = text, nil
-		J.Debounce("compendium-search", 0.2, function () if panel:IsVisible() then draw() end end)
-	end)
-
-	J.RegisterPlace(KEY, {
-		get = function () return { page = page, item = picked and picked.id or nil, name = picked and picked.name or nil } end,
-		set = function (pick)
-			page = pick.page or page
-			if page ~= ALL then JournalCharDB.compendiumByLevel = page >= BAND end
-			picked = pick.item and D and D.byId[pick.item] or nil
-			if D and panel:IsVisible() then draw() end
-		end,
-	})
-
-	panel.Opened = function ()
-		page = JournalCharDB.compendiumPage or page
-		setShown(body, D)
-		status:SetText(D and "" or "Loading the Compendium...")
-		if D then draw() end
-		refresh(function (ok)
-			if not panel:IsVisible() then return end
-			if not D then status:SetText(ok and "" or "The Compendium couldn't be loaded. Try again in a moment.") end
-			if ok then refreshHolders() end
-		end)
-	end
-
-	J.On("TOFU_COMPENDIUM", function ()
-		if not panel:IsVisible() then return end
-		setShown(body, true)
-		draw()
-	end)
-	-- What the character has changed: ask again, but not for every item of a loot.
-	J.On("BAGS", function ()
-		if panel:IsVisible() and D then J.Debounce("compendium-bags", 1.5, function () if panel:IsVisible() then refresh(nil, true) end end) end
-	end)
-	J.On("READY", function () if panel:IsVisible() then panel.Opened() end end)
-end
-
-Journal.TofuTab(KEY, {
-	enabled = true,
-	icon = "Interface\\Icons\\INV_Crate_04",
-	build = build,
-	onShow = function (panel) if panel.Opened then panel.Opened() end end,
-})
-
-end)()
