@@ -18,6 +18,8 @@
  *   X:<req>:<text>:<view>:<order>    -> XR:<req>:<quests>, XD rows: C,<quest>,<heading> before its Q/R rows, XE
  *   I:<req>:<quest>:<view>:<order>   -> IR:<req>:<0/1>, ID rows as X's for that one quest, IE
  *
+ * Tofu: a fifth field R after the order of Z and X lists only the daily and weekly quests QSTR lists.
+ *
  * Tofu: view is a letter of Journal::Account::View, whose quests are listed and whose progress
  * counts: C (the default) what this character can do, A and H what that faction can, E every quest;
  * done when a character of the view turned it in. In C a quest's versions and alternatives count
@@ -45,6 +47,10 @@
  *       D,<text>                 anything else that starts it
  *       Y,<permanent 0/1>,<text> why the player can't take it now
  *       U,<code>,<text>          why nobody can do it
+ *   QSTR:<req>:<view>:<order>  -> QSTRR:<req>:<rows>:<seconds to the weekly reset>:<seconds to the daily reset>:<the player's guid>, QSTRD rows, QSTRE   the daily and weekly quests a view lists, and who did them since the last reset
+ *       C,<guid>,<name>,<class>,<race>,<team A/H>   a character of the view, the player first
+ *       L,<heading>,<quest>/<state>,...   the daily and weekly quests under a heading; state: the player's own QuestState, whatever the view
+ *       D,<guid>,<quest>,...              what a character did since the reset; both lists go on in more rows of the same start
  *   QSTM:<req>:<quest>:<index> -> QSTMR:<req>:<ok, far, or none>:<where>, QSTME   a map flag on giver <index>; far: it stands on another map, which a flag can't show
  *
  * A quest that's part of a chain has an S row after its Q/R rows: where the chain starts (see
@@ -85,6 +91,7 @@
 #include "DatabaseEnv.h"
 #include "DisableMgr.h"
 #include "GameObject.h"
+#include "GameTime.h"
 #include "ItemTemplate.h"
 #include "Log.h"
 #include "MapMgr.h"
@@ -101,6 +108,7 @@
 #include "StringFormat.h"
 #include "Timer.h"
 #include "World.h"
+#include "WorldSession.h"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -1231,6 +1239,7 @@ namespace Journal::Quests
             Account::View view = Account::View::CHARACTER;
             Account::Snapshot const* snapshot = nullptr;
             bool byZone = false;
+            bool resets = false; // only the daily and weekly quests (CycleOf)
             mutable std::unordered_set<uint32> named; // the subzones this answer has named already
 
             bool Own() const { return view == Account::View::CHARACTER; }
@@ -2100,13 +2109,21 @@ namespace Journal::Quests
     {
     void AppendBreadcrumbRows(Look const& look, Quest const* q, std::vector<std::string>& rows);
 
+    // Tofu: what a quest of the Dungeon Finder is, as the V row's type: 1001 a random dungeon's first run of the day, 1002 its later runs, 1003 a holiday boss; 0 for any other quest.
+    uint32 FinderType(Quest const* q, Entry const& e)
+    {
+        if (!q->IsDFQuest() || e.heading != DUNGEON_FINDER)
+            return 0;
+        return e.shownTitle.find("another run") != std::string::npos ? 1002 : e.shownTitle.find("first of the day") != std::string::npos ? 1001 : 1003;
+    }
+
     // Tofu: the V row (the file's header).
     std::string LimitsRow(Look const& look, Quest const* q, Entry const& e, uint32 bits, uint32 area)
     {
         uint32 questId = q->GetQuestId();
         uint32 type = q->GetType();
-        if (q->IsDFQuest() && e.heading == DUNGEON_FINDER)
-            type = e.shownTitle.find("another run") != std::string::npos ? 1002 : e.shownTitle.find("first of the day") != std::string::npos ? 1001 : 1003;
+        if (uint32 finder = FinderType(q, e))
+            type = finder;
         if (auto h = sData.byId.find(e.heading); h != sData.byId.end() && sData.headings[h->second].group == 'W')
             bits |= BIT_WORLD_EVENT;
         std::string by = "-";
@@ -2272,6 +2289,7 @@ namespace Journal::Quests
         if (args.size() > at && !args[at].empty())
             look.view = Account::ViewFromLetter(args[at].front(), Account::View::CHARACTER);
         look.byZone = args.size() > at + 1 && !args[at + 1].empty() && args[at + 1].front() == 'Z';
+        look.resets = args.size() > at + 2 && args[at + 2] == "R";
         if (look.Own())
         {
             answer(look);
@@ -2396,10 +2414,39 @@ namespace Journal::Quests
         Send(player, "GE:" + req);
     }
 
+    // Tofu: the reset that makes a quest free again.
+    enum class Cycle : uint8
+    {
+        NONE,
+        DAILY,
+        WEEKLY
+    };
+
+    // In the core's order (Player::RewardQuest). None for what nobody can do, and for the Dungeon Finder's later runs, which have no limit; monthly quests are left out on purpose.
+    Cycle CycleOf(Quest const* q, Entry const& e)
+    {
+        if (e.unobtainable || FinderType(q, e) == 1002)
+            return Cycle::NONE;
+        if (q->IsDaily() || q->IsDFQuest())
+            return Cycle::DAILY;
+        return q->IsWeekly() ? Cycle::WEEKLY : Cycle::NONE;
+    }
+
+    // Whether the player did a quest since its last reset, from memory. IsDailyQuestDone also knows the dailies past the client's 25 (core patch 0003) but not the Dungeon Finder's; the core has no such function for weekly quests, and SatisfyQuestWeek fails only for one done this week.
+    bool DoneSinceReset(Player* player, Quest const* q, Entry const& e)
+    {
+        switch (CycleOf(q, e))
+        {
+            case Cycle::DAILY: return q->IsDFQuest() ? player->m_DFQuests.count(q->GetQuestId()) > 0 : player->IsDailyQuestDone(q->GetQuestId());
+            case Cycle::WEEKLY: return !player->SatisfyQuestWeek(q, false);
+            default: return false;
+        }
+    }
+
     // Whether a view has a row for a quest: the character's own shows one version of it.
     bool ShowsRow(Look const& look, Quest const* q, Entry const& e)
     {
-        return q && Lists(look, q, e) && (!look.Own() || ShownVersion(look.player, q->GetQuestId()) == q->GetQuestId());
+        return q && (!look.resets || CycleOf(q, e) != Cycle::NONE) && Lists(look, q, e) && (!look.Own() || ShownVersion(look.player, q->GetQuestId()) == q->GetQuestId());
     }
 
     void SendCategory(Look const& look, std::string const& req, uint32 id)
@@ -2658,9 +2705,151 @@ namespace Journal::Quests
         return out;
     }
 
-    // QSTI and QSTM (the file's header).
+    using DoneByGuid = std::unordered_map<uint32, std::unordered_set<uint32>>;
+
+    // Adds a list as rows that all start with prefix, each under 200 bytes.
+    void AppendList(std::vector<std::string>& rows, std::string const& prefix, std::vector<std::string> const& items)
+    {
+        std::string row;
+        for (std::string const& item : items)
+        {
+            if (!row.empty() && row.size() + 1 + item.size() >= 200)
+            {
+                rows.push_back(row);
+                row.clear();
+            }
+            row += (row.empty() ? prefix + "," : std::string(",")) + item;
+        }
+        if (!row.empty())
+            rows.push_back(row);
+    }
+
+    // The player's own state of a daily or weekly quest, for the QSTR answer.
+    QuestState OwnState(Player* player, Quest const* q, Entry const& e)
+    {
+        if (!Mine(player, q))
+            return QSTATE_LOCKED;
+        QuestState state = StateOf(player, q, e);
+        // The Dungeon Finder hands its quests out itself, so the core's CanTakeQuest says nothing about one done on an earlier day.
+        if (state == QSTATE_DONE && q->IsDFQuest() && !DoneSinceReset(player, q, e))
+            return e.maxLevel && player->GetLevel() > e.maxLevel ? QSTATE_MISSED : QSTATE_AVAILABLE;
+        return state;
+    }
+
+    // The QSTR answer. done holds what the view's other characters did; the player's own is added here.
+    void SendResets(Look const& look, std::string const& req, std::vector<Account::Character> const& characters, DoneByGuid done)
+    {
+        Player* player = look.player;
+        uint32 const me = player->GetGUID().GetCounter();
+        std::unordered_set<uint32>& mine = done[me];
+        std::unordered_set<uint32> listed;
+        std::vector<std::string> rows;
+        for (Account::Character const& c : characters)
+            rows.push_back(Acore::StringFormat("C,{},{},{},{},{}", c.guid, Escape(c.name, 24), uint32(c.cls), uint32(c.race), c.team == TEAM_HORDE ? 'H' : 'A'));
+        for (Heading const& h : look.Headings())
+        {
+            std::vector<std::string> items;
+            for (uint32 questId : h.quests)
+            {
+                Quest const* q = sObjectMgr->GetQuestTemplate(questId);
+                Entry const& e = sData.entries[questId];
+                if (!ShowsRow(look, q, e))
+                    continue;
+                listed.insert(questId);
+                items.push_back(Acore::StringFormat("{}/{}", questId, uint32(OwnState(player, q, e))));
+                bool did = DoneSinceReset(player, q, e);
+                // The character's own view lists one version of a quest: done when any of them is.
+                if (look.Own() && e.twin)
+                    for (uint32 version : sData.twins[e.twin])
+                        if (Quest const* other = sObjectMgr->GetQuestTemplate(version))
+                            did = did || DoneSinceReset(player, other, sData.entries[version]);
+                if (did)
+                    mine.insert(questId);
+            }
+            AppendList(rows, Acore::StringFormat("L,{}", h.id), items);
+        }
+        for (Account::Character const& c : characters)
+        {
+            std::vector<std::string> items;
+            for (uint32 questId : done[c.guid])
+                if (listed.count(questId))
+                    items.push_back(std::to_string(questId));
+            AppendList(rows, Acore::StringFormat("D,{}", c.guid), items);
+        }
+        int64 const now = GameTime::GetGameTime().count();
+        auto left = [now](Seconds at) { return std::max<int64>(0, int64(at.count()) - now); };
+        Send(player, Acore::StringFormat("QSTRR:{}:{}:{}:{}:{}", req, rows.size(), left(sWorld->GetNextWeeklyQuestsResetTime()), left(sWorld->GetNextDailyQuestsResetTime()), me));
+        SendRows(player, "QSTRD:" + req, rows);
+        Send(player, "QSTRE:" + req);
+    }
+
+    // QSTR (the file's header). The two tables are emptied at each reset. Another character that is online (an altbot, say) lags until its next save.
+    void HandleResets(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        Look look;
+        look.player = player;
+        look.resets = true;
+        if (args.size() > 2 && !args[2].empty())
+            look.view = Account::ViewFromLetter(args[2].front(), Account::View::CHARACTER);
+        look.byZone = args.size() > 3 && !args[3].empty() && args[3].front() == 'Z';
+        if (look.Own())
+        {
+            Account::Character c;
+            c.guid = player->GetGUID().GetCounter();
+            c.name = player->GetName();
+            c.race = player->getRace(true);
+            c.cls = player->getClass();
+            c.team = uint8(player->GetTeamId(true));
+            SendResets(look, req, { c }, {});
+            return;
+        }
+        Account::Load(player, {}, [req, look](Player* viewer, Account::Snapshot const& snapshot) mutable
+        {
+            if (!viewer)
+                return;
+            look.player = viewer;
+            uint32 const me = viewer->GetGUID().GetCounter();
+            std::vector<Account::Character> characters;
+            std::string guids;
+            for (Account::Character const& c : snapshot.characters)
+                if (snapshot.InView(c.guid, look.view))
+                {
+                    characters.push_back(c);
+                    if (c.guid != me)
+                        guids += (guids.empty() ? "" : ",") + std::to_string(c.guid);
+                }
+            if (guids.empty())
+            {
+                SendResets(look, req, characters, {});
+                return;
+            }
+            WorldSession* session = viewer->GetSession();
+            ObjectGuid const asked = viewer->GetGUID();
+            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(`guid` AS UNSIGNED), CAST(`quest` AS UNSIGNED) FROM `character_queststatus_daily` WHERE `guid` IN ({}) UNION ALL SELECT CAST(`guid` AS UNSIGNED), CAST(`quest` AS UNSIGNED) FROM `character_queststatus_weekly` WHERE `guid` IN ({})", guids, guids))
+                .WithCallback([session, asked, req, look, characters](QueryResult result) mutable
+                {
+                    Player* current = session->GetPlayer();
+                    if (!current || current->GetGUID() != asked)
+                        return;
+                    look.player = current;
+                    DoneByGuid done;
+                    if (result)
+                        do
+                            done[uint32((*result)[0].Get<uint64>())].insert(uint32((*result)[1].Get<uint64>()));
+                        while (result->NextRow());
+                    SendResets(look, req, characters, std::move(done));
+                }));
+        });
+    }
+
+    // QSTI, QSTM, and QSTR (the file's header).
     void HandleSource(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
+        if (command == "QSTR" && GetConfig().enabled)
+        {
+            HandleResets(player, req, args);
+            return;
+        }
         uint32 questId = 0;
         if (args.size() < 3 || !ParseUInt(args[2], questId))
         {

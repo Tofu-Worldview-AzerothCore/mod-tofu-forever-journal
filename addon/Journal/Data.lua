@@ -640,10 +640,10 @@ end
 
 -- Tofu: every request below takes the view whose quests are listed and counted ("C", "E", "A", "H";
 -- nil is "C") and the order of the headings ("S" by source, "Z" by zone; nil is "S"). Answers are kept
--- per view and order.
-local function look(view, order)
+-- per view and order. resets: only the daily and weekly quests.
+local function look(view, order, resets)
 	view, order = view or "C", order or "S"
-	return view, order, view .. order
+	return { view, order, resets and "R" or nil }, view .. order .. (resets and "R" or "")
 end
 
 -- The Quests tab's headings: { list = { { group, id, total, countable, done, era, low, high, name, territory } }, here = id }.
@@ -651,9 +651,9 @@ end
 local headings, headingsAt = {}, {}
 function J.LoadQuestHeadings(done, force, view, order)
 	if not J.Has(J.HELLO_QUESTS) then done(nil) return end
-	local v, o, key = look(view, order)
+	local fields, key = look(view, order)
 	if not force and headings[key] and GetTime() - headingsAt[key] < 5 then done(headings[key]) return end
-	fetch("G" .. key, "G", { v, o }, function (result)
+	fetch("G" .. key, "G", fields, function (result)
 		local out = { list = {}, byId = {}, here = tonumber(result.meta[2]) or 0 }
 		for _, r in ipairs(result.rows) do
 			if r[1] == "G" then
@@ -673,12 +673,13 @@ end
 
 -- Every quest under a heading (list.total: how many there are, when the server sent fewer).
 local headingQuests, headingQuestsAt = {}, {}
-function J.LoadHeadingQuests(id, done, force, view, order)
+function J.LoadHeadingQuests(id, done, force, view, order, resets)
 	if not J.Has(J.HELLO_QUESTS) then done(nil) return end
-	local v, o, key = look(view, order)
+	local fields, key = look(view, order, resets)
 	key = id .. key
+	table.insert(fields, 1, tostring(id))
 	if not force and headingQuests[key] and GetTime() - headingQuestsAt[key] < 5 then done(headingQuests[key]) return end
-	fetch("Z" .. key, "Z", { tostring(id), v, o }, function (result)
+	fetch("Z" .. key, "Z", fields, function (result)
 		local list = parseQuests(result.rows)
 		-- A very long heading is cut short: how many it has.
 		list.total = tonumber(result.meta[3]) or #list
@@ -690,11 +691,12 @@ function J.LoadHeadingQuests(id, done, force, view, order)
 end
 
 -- Quests by name, each with the heading it's under.
-function J.SearchQuests(text, done, view, order)
+function J.SearchQuests(text, done, view, order, resets)
 	text = (text or ""):gsub("[:;|]", " "):match("^%s*(.-)%s*$")
 	if #text < 3 or not J.Has(J.HELLO_QUESTS) then done(nil) return end
-	local v, o, key = look(view, order)
-	fetch("X" .. key .. text:lower(), "X", { text, v, o }, function (result)
+	local fields, key = look(view, order, resets)
+	table.insert(fields, 1, text)
+	fetch("X" .. key .. text:lower(), "X", fields, function (result)
 		return parseQuests(result.rows)
 	end, done)
 end
@@ -702,15 +704,56 @@ end
 -- One quest, with the heading it's under (q.heading), or nil when the Quests tab doesn't list it.
 function J.FindQuest(id, done, view, order)
 	if not J.Has(J.HELLO_QUEST_LINKS) then done(nil) return end
-	local v, o, key = look(view, order)
-	fetch("I" .. id .. key, "I", { tostring(id), v, o }, function (result)
+	local fields, key = look(view, order)
+	table.insert(fields, 1, tostring(id))
+	fetch("I" .. id .. key, "I", fields, function (result)
 		return parseQuests(result.rows)
 	end, function (list)
 		done(list and list[1] and list[1].heading and list[1] or nil)
 	end)
 end
 
+-- Tofu: the daily and weekly quests a view lists, and who of its characters did them since the last reset (QSTR, src/JournalQuests.cpp):
+-- { characters = { { guid, name, class, race, team ("A" or "H") } }, me = guid, headings = { [id] = { quest, ... } }, state = { [quest] = this character's own state }, done = { [quest] = { [guid] = true } }, dailyAt, weeklyAt = GetTime() of the next resets }.
+-- nil with the server's error when it has no answer; "bad" or "unknown" is a server older than this.
+local resets, resetsAt = {}, {}
+function J.LoadQuestResets(done, force, view, order)
+	if not J.Has(J.HELLO_QUESTS) then done(nil) return end
+	local fields, key = look(view, order)
+	if not force and resets[key] and GetTime() - resetsAt[key] < 5 then done(resets[key]) return end
+	fetch("QSTR" .. key, "QSTR", fields, function (result)
+		local out = { characters = {}, me = tonumber(result.meta[4]) or 0, headings = {}, state = {}, done = {} }
+		out.weeklyAt = GetTime() + (tonumber(result.meta[2]) or 0)
+		out.dailyAt = GetTime() + (tonumber(result.meta[3]) or 0)
+		for _, r in ipairs(result.rows) do
+			if r[1] == "C" then
+				table.insert(out.characters, { guid = r[2], name = Unescape(tostring(r[3])), class = tonumber(r[4]) or 0, race = tonumber(r[5]) or 0, team = r[6] == "H" and "H" or "A" })
+			elseif r[1] == "L" then
+				local quests = out.headings[r[2]] or {}
+				out.headings[r[2]] = quests
+				for i = 3, #r do
+					local id, state = tostring(r[i]):match("^(%d+)/(%d+)$")
+					if id then
+						table.insert(quests, tonumber(id))
+						out.state[tonumber(id)] = tonumber(state)
+					end
+				end
+			elseif r[1] == "D" then
+				for i = 3, #r do
+					out.done[r[i]] = out.done[r[i]] or {}
+					out.done[r[i]][r[2]] = true
+				end
+			end
+		end
+		return out
+	end, function (out, err)
+		if out then resets[key], resetsAt[key] = out, GetTime() end
+		done(out, err)
+	end)
+end
+
 J.On("QUESTS_CHANGED", function ()
+	for k in pairs(resetsAt) do resetsAt[k] = 0 end
 	for k in pairs(questsAt) do questsAt[k] = 0 end
 	for k in pairs(headingQuestsAt) do headingQuestsAt[k] = 0 end
 	for k in pairs(headingsAt) do headingsAt[k] = 0 end

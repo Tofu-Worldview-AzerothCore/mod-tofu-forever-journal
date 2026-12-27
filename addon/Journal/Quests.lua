@@ -53,8 +53,9 @@ function J.SetAllQuestGroups(open)
 	JournalCharDB.questGroupsOpen = open or nil
 end
 
--- Tofu: a quest or breadcrumb that counts as done in its group.
+-- Tofu: a quest or breadcrumb that counts as done in its group. Since the last reset: once any character of the view did it.
 local function memberDone(m)
+	if m.reset then return #m.reset.did > 0 end
 	return m.state == Q.DONE and not m.half or doneBefore(m)
 end
 J.QUEST_STATES = STATE
@@ -141,6 +142,12 @@ end
 
 -- A quest's icon, and whether it is drawn gray.
 local function iconOf(q)
+	-- Today and this week: the ! when this character can take it now, its check only in its own view (elsewhere each character's is beside its name), and nothing otherwise; the hover and the pane say why.
+	if q.reset then
+		if q.state == Q.AVAILABLE then return DAILY.available, false end
+		if q.state == Q.DONE and q.reset.own then return STATE[Q.DONE].icon, false end
+		return nil, false
+	end
 	if q.half and q.state == Q.DONE then return "Interface\\RaidFrame\\ReadyCheck-Waiting", false end
 	if (q.unobtainable or 0) > 0 and q.state == Q.LOCKED then return "Interface\\RaidFrame\\ReadyCheck-NotReady", true end
 	local st = STATE[q.state] or STATE[Q.LOCKED]
@@ -160,6 +167,7 @@ end
 local function statusOf(q, view)
 	local st = STATE[q.state] or STATE[Q.LOCKED]
 	local text, color = st.text, st.color
+	if q.reset and q.state == Q.DONE then return (q.reset.weekly and "Done this week" or "Done today") .. (q.reset.own and "" or " by this character"), { 0.3, 1, 0.3 } end
 	if q.half and q.state == Q.DONE then return "To do on " .. TEAM[q.half == "A" and "H" or "A"].name, { 1, 0.82, 0 } end
 	if q.state == Q.DONE then return text, color end
 	if (q.unobtainable or 0) > 0 and q.state == Q.LOCKED then return "Unobtainable", { 0.65, 0.6, 0.6 } end
@@ -230,7 +238,7 @@ local function notesOf(q, view)
 	end
 	if q.half then table.insert(lines, "Done on " .. TEAM[q.half].name .. ". Still to do on " .. TEAM[q.half == "A" and "H" or "A"].name .. ".") end
 	if has(q, 8) then table.insert(lines, "One of a rotation: not on offer today.") end
-	if view and view ~= "C" and q.doneBy then
+	if view and view ~= "C" and q.doneBy and not q.reset then
 		add("Done by", q.doneBy .. ((q.doneCount or 0) > 1 and (" and " .. (q.doneCount - 1) .. " more") or ""))
 	end
 	if (q.unobtainable or 0) > 0 then table.insert(lines, "Nobody can do it, so it counts in no total.") end
@@ -528,6 +536,7 @@ end
 -- A breadcrumb that's in the list itself goes into its chain's group, first. all: every quest of
 -- the heading, filtered or not, for the groups' done counts.
 local function groupKey(q)
+	if q.reset then return nil end -- a line each, so that everyone who did it is seen
 	if q.group then return q.group end
 	if q.breadcrumbs and #q.breadcrumbs > 0 then return q.id end
 	return nil
@@ -677,6 +686,7 @@ end
 -- The short word at the right of a line of the Quests page (TofuQuestLog.lua): which faction still has it to do, else its kind.
 local SHORT = { ["World event"] = "Event", ["Dungeon Finder"] = "Finder" }
 local function sideText(q)
+	if q.reset then return "|cffb8a77c" .. (q.reset.weekly and "Weekly" or "Daily") .. "|r" end
 	if q.half and q.state == Q.DONE then
 		local other = q.half == "A" and "H" or "A"
 		local c = TEAM[other].color
@@ -697,11 +707,78 @@ local function marksOf(q)
 	return out
 end
 
+-----------------------------------------
+-- Tofu: Today and this week (the Quests page's other record, QuestTab.lua)
+
+local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12:0:0|t"
+local CROSS = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:12:12:0:0|t"
+local CHECK_WIDTH, MAX_NAMES = 14, 3
+
+local function coloredName(c)
+	local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[J.CLASS_FILE[c.class] or ""]
+	return color and string.format("|cff%02x%02x%02x%s|r", math.floor(color.r * 255), math.floor(color.g * 255), math.floor(color.b * 255), c.name) or c.name
+end
+
+-- Whether a character's faction, race, and class can do a quest.
+local function canEver(q, c)
+	if q.team and q.team ~= c.team then return false end
+	if (q.races or 0) ~= 0 and bit.band(q.races, 2 ^ (c.race - 1)) == 0 then return false end
+	return (q.classes or 0) == 0 or bit.band(q.classes, 2 ^ (c.class - 1)) ~= 0
+end
+
+-- The quests of a list that the record (J.LoadQuestResets) has, as copies: their state is this character's own since the last reset, and q.reset = { own = the character's own view, weekly, did = the characters that did it, notDone = those that can and didn't, never = those that can't }.
+function J.QuestsSinceReset(quests, record, view)
+	local out = {}
+	for _, q in ipairs(quests or {}) do
+		local state = record.state[q.id]
+		if state then
+			local copy = {}
+			for k, v in pairs(q) do copy[k] = v end
+			local by = record.done[q.id] or {}
+			-- Done before says nothing about this reset: the server's Done means only that it can't be taken now.
+			copy.state = by[record.me] and Q.DONE or state == Q.DONE and Q.LOCKED or state
+			copy.half = nil
+			if doneBefore(q) then copy.flags = q.flags - 128 end
+			local reset = { own = view == "C", weekly = bit.band(q.flags or 0, 3) == 2, did = {}, notDone = {}, never = {} }
+			for _, c in ipairs(record.characters) do
+				table.insert(by[c.guid] and reset.did or canEver(q, c) and reset.notDone or reset.never, c)
+			end
+			copy.reset = reset
+			table.insert(out, copy)
+		end
+	end
+	return out
+end
+
+-- Who did it, for a row: a check and a name for each of the first three that fit, then "+n". measure: a hidden font string of the row's font.
+local function whoDid(q, width, measure)
+	local did, best = q.reset.did, ""
+	for shown = 1, math.min(#did, MAX_NAMES) do
+		local names, more = {}, #did - shown
+		for i = 1, shown do table.insert(names, did[i].name) end
+		measure:SetText(table.concat(names, "  ") .. (more > 0 and ("  +" .. more) or ""))
+		if shown > 1 and (measure:GetStringWidth() or 0) + shown * CHECK_WIDTH > width then break end
+		for i = 1, shown do names[i] = CHECK .. coloredName(did[i]) end
+		best = table.concat(names, "  ") .. (more > 0 and ("  |cffc8c8c8+" .. more .. "|r") or "")
+	end
+	return best
+end
+
+-- Every character of the view, a line each, for the pane.
+local function resetLines(q)
+	local lines = {}
+	for _, c in ipairs(q.reset.did) do table.insert(lines, CHECK .. " " .. coloredName(c)) end
+	for _, c in ipairs(q.reset.notDone) do table.insert(lines, CROSS .. " " .. coloredName(c) .. " |cff9d9d9dnot done|r") end
+	for _, c in ipairs(q.reset.never) do table.insert(lines, CROSS .. " " .. coloredName(c) .. " |cff9d9d9dnot done, can't do it|r") end
+	return lines
+end
+
 -- What the Quests page's own list and pane share with this one.
 J.QuestLook = {
 	statusOf = statusOf, iconOf = iconOf, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf, objectivesOf = objectivesOf,
 	sideText = sideText, markText = function (q) return table.concat(marksOf(q)) end, markWidth = function (q) return #marksOf(q) * 14 end,
 	doneBefore = doneBefore, memberDone = memberDone, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
+	whoDid = whoDid, resetLines = resetLines,
 	payText = payText, giverText = giverText, chainText = chainText, placeRewards = placeRewards,
 }
 

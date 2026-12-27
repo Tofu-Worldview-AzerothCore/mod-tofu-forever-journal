@@ -11,6 +11,7 @@ local Unescape = J.Unescape
 local setShown = J.SetShown
 
 local ROW, GAP = 24, 2
+local TALL = 38 -- a row with the names of who did it since the reset under the quest's
 local MAP_WIDTH, MAP_HEIGHT = 1002, 668
 local ICONS = "Interface\\Icons\\"
 local TALK = "Interface\\GossipFrame\\GossipGossipIcon"
@@ -107,16 +108,25 @@ local function makeRow(c, list)
 	r.band:SetAllPoints(r)
 	r.icon = r:CreateTexture(nil, "ARTWORK")
 	r.icon:SetSize(16, 16)
-	r.icon:SetPoint("LEFT", r, "LEFT", 4, 0)
 	r.level = text(r, "GameFontHighlightSmall", "RIGHT")
-	r.level:SetPoint("LEFT", r, "LEFT", 22, 0)
 	r.level:SetWidth(20)
 	r.name = text(r, "GameFontNormal")
-	r.name:SetPoint("LEFT", r, "LEFT", 47, 0)
 	r.name:SetHeight(14)
 	r.source = r:CreateTexture(nil, "ARTWORK")
 	r.source:SetSize(15, 15)
-	r.source:SetPoint("RIGHT", r, "RIGHT", -5, 0)
+	r.who = text(r, "GameFontHighlightSmall")
+	r.who:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 47, 5)
+	r.who:SetHeight(12)
+	-- How far the quest's own line stands above the row's middle.
+	function r:SetLift(lift)
+		if self.lift == lift then return end
+		self.lift = lift
+		self.icon:SetPoint("LEFT", self, "LEFT", 4, lift)
+		self.level:SetPoint("LEFT", self, "LEFT", 22, lift)
+		self.name:SetPoint("LEFT", self, "LEFT", 47, lift)
+		self.source:SetPoint("RIGHT", self, "RIGHT", -5, lift)
+	end
+	r:SetLift(0)
 	r.check = r:CreateTexture(nil, "ARTWORK")
 	r.check:SetSize(13, 13)
 	r.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
@@ -153,6 +163,10 @@ local function makeRow(c, list)
 			if who then GameTooltip:AddLine(who .. " only", 1, 1, 1) end
 			local from = L.giverText(q)
 			if from ~= "" then GameTooltip:AddLine(from, 0.75, 0.75, 0.75, true) end
+			if q.reset and not q.reset.own then
+				GameTooltip:AddLine(" ")
+				for _, str in ipairs(L.resetLines(q)) do GameTooltip:AddLine(str, 1, 1, 1) end
+			end
 		end
 		GameTooltip:Show()
 	end)
@@ -424,6 +438,10 @@ local function createPane(host, list)
 		put(state, 3)
 		local why = d.src and (d.src.unobtainable or d.src.why)
 		if why and why ~= status then line("|cffff8060" .. why .. ".|r") end
+		if q.reset and not q.reset.own then
+			head(q.reset.weekly and "This week" or "Today")
+			for _, str in ipairs(L.resetLines(q)) do line(str) end
+		end
 
 		-- where it comes from
 		local list_ = sourceList()
@@ -595,6 +613,8 @@ function J.CreateQuestLog(listHost, paneHost)
 	local groups = J.CreatePool(function () return makeGroup(c, list) end)
 	local hubs = J.CreatePool(function () return makeHub(c) end)
 	list.rows = rows
+	local measure = text(c, "GameFontHighlightSmall")
+	measure:Hide()
 
 	local function paint(r)
 		local id = r.quest.id
@@ -655,6 +675,12 @@ function J.CreateQuestLog(listHost, paneHost)
 			self.rowY[q.id] = self.rowY[q.id] or y
 			paint(r)
 			local side, right = "", 24
+			local who = q.reset and not q.reset.own and L.whoDid(q, width - 53, measure) or ""
+			local lift = who ~= "" and 7 or 0
+			r:SetHeight(who ~= "" and TALL or ROW)
+			r:SetLift(lift)
+			r.who:SetText(who)
+			r.who:SetWidth(width - 53)
 			if crumb then
 				local st = J.QUEST_STATES[q.state] or J.QUEST_STATES[Q.LOCKED]
 				r.icon:SetTexture(st.icon)
@@ -675,7 +701,9 @@ function J.CreateQuestLog(listHost, paneHost)
 				r.level:SetText(level > 0 and level or "")
 				r.level:SetTextColor(color.r, color.g, color.b)
 				r.name:SetText(q.name)
-				if L.memberDone(q) then r.name:SetTextColor(0.55, 0.55, 0.55) else r.name:SetTextColor(L.nameColor(q)) end
+				local gray = L.memberDone(q)
+				if q.reset then gray = q.state == Q.DONE end -- another character's doing leaves it to do here
+				if gray then r.name:SetTextColor(0.55, 0.55, 0.55) else r.name:SetTextColor(L.nameColor(q)) end
 				r.source:SetTexture(kindIcon(q))
 				side = L.sideText(q)
 				local again = L.doneBefore(q) and q.state ~= Q.DONE
@@ -689,13 +717,13 @@ function J.CreateQuestLog(listHost, paneHost)
 			end
 			r.side:SetText(side)
 			r.side:ClearAllPoints()
-			r.side:SetPoint("RIGHT", r, "RIGHT", -right, 0)
+			r.side:SetPoint("RIGHT", r, "RIGHT", -right, lift)
 			if side ~= "" then right = right + (r.side:GetStringWidth() or 0) + 5 end
 			r.marks:ClearAllPoints()
-			r.marks:SetPoint("RIGHT", r, "RIGHT", -right, 0)
+			r.marks:SetPoint("RIGHT", r, "RIGHT", -right, lift)
 			if (r.marks:GetText() or "") ~= "" then right = right + L.markWidth(q) + 4 end
 			r.name:SetWidth(math.max(40, width - 47 - right))
-			y = y + ROW + GAP
+			y = y + (who ~= "" and TALL or ROW) + GAP
 		end
 
 		local function hub(name, note)
