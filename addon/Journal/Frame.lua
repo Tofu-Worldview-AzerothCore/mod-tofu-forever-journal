@@ -96,7 +96,7 @@ J.content = content
 -----------------------------------------
 -- Tofu (Shell): the master view's button, at the left of the title bar: whose progress every page shows (Account, Horde, Alliance, or Character), one choice per character (J.MasterView in Widgets.lua). A sub-tab lists the views it can show with J.RegisterViews; the others are grayed in the menu, and the page shows its nearest view (J.ViewFor). On a sub-tab with none registered the button is grayed (Chris, 2026-12-21).
 
-local VIEW_COLOR = { E = "ffd200", H = "ff5a4a", A = "6aa8ff", C = "ffffff" }
+local VIEW_COLOR = { E = "ffd200", H = J.FACTION_COLOR.H, A = J.FACTION_COLOR.A, C = "ffffff" }
 local VIEW_TEXT = { E = "all your characters", H = "your Horde characters", A = "your Alliance characters", C = "this character only" }
 
 local viewButton = J.CreateDropdown(titleLeft, 150, function ()
@@ -401,10 +401,7 @@ local function crumb(i)
 	b.arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
 	b.arrow:SetSize(10, 12)
 	b.arrow:SetPoint("LEFT", b.text, "RIGHT", 6, 0)
-	local hl = b:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-	hl:SetBlendMode("ADD")
-	hl:SetAllPoints(b)
+	J.CreateHighlight(b)
 	b:SetScript("OnClick", function (self) if self.go then self.go() end end)
 	crumbs[i] = b
 	return b
@@ -455,7 +452,7 @@ end
 -----------------------------------------
 -- search: instances, bosses and loot by name, answered by the server
 
-local search = J.CreateEditBox(nav, 190)
+local search = J.CreateSearch(nav, 190, { hint = "Search bosses, dungeons, loot", inset = 17, delay = 0.35 })
 search:SetPoint("RIGHT", nav, "RIGHT", -8, 0)
 search:SetTextInsets(16, 4, 0, 0)
 do
@@ -464,10 +461,6 @@ do
 	glass:SetSize(14, 14)
 	glass:SetPoint("LEFT", search, "LEFT", 0, 0)
 	glass:SetVertexColor(0.7, 0.7, 0.7)
-	search.hint = search:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	search.hint:SetPoint("LEFT", search, "LEFT", 17, 0)
-	search.hint:SetText("Search bosses, dungeons, loot")
-	search.hint:SetTextColor(0.6, 0.6, 0.6)
 	if dragon then
 		local edge = CreateFrame("Frame", nil, search)
 		edge:SetPoint("TOPLEFT", search, "TOPLEFT", -6, 3)
@@ -518,10 +511,7 @@ for i = 1, MAX_RESULTS do
 	b.sub:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -1)
 	b.sub:SetPoint("RIGHT", b, "RIGHT", -4, 0)
 	b.sub:SetJustifyH("LEFT")
-	local hl = b:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-	hl:SetBlendMode("ADD")
-	hl:SetAllPoints(b)
+	J.CreateHighlight(b)
 	b:SetScript("OnClick", function (self)
 		results:Hide()
 		search:ClearFocus()
@@ -600,29 +590,12 @@ local function showResults(list, text)
 	end)
 end
 
-local lastText = ""
-search:SetScript("OnTextChanged", function (self)
-	local text = self:GetText() or ""
-	setShown(self.hint, text == "" and not self:HasFocus())
-	if text == lastText then return end
-	lastText = text
+search.onText = function (text)
 	if text == "" then results:Hide() return end
-	J.Debounce("search", 0.35, function ()
-		if search:GetText() ~= text then return end
-		if #text < 3 then showResults({}, text) return end
-		J.Search(text, function (list) if search:GetText() == text then showResults(list, text) end end)
-	end)
-end)
-search:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-search:SetScript("OnEditFocusLost", function (self)
-	setShown(self.hint, (self:GetText() or "") == "")
-	J.After(0.2, function () if not search:HasFocus() then results:Hide() end end)
-end)
-search:SetScript("OnEscapePressed", function (self)
-	self:SetText("")
-	self:ClearFocus()
-	results:Hide()
-end)
+	if #text < 3 then showResults({}, text) return end
+	J.Search(text, function (list) if search:GetText() == text then showResults(list, text) end end)
+end
+search.onLeave = function () J.After(0.2, function () if not search:HasFocus() then results:Hide() end end) end
 
 J.On("SEARCH", function (text)
 	search:SetText(text or "")
@@ -721,9 +694,8 @@ local sections = {}
 local tops, topByKey = {}, {}
 local tabCount = 0
 local loggedUnmapped = {}
--- The factions in the order every split count shows them, and their colors for tooltip lines.
+-- The factions in the order every split count shows them.
 local SIDES = { "H", "A" }
-local SIDE_RGB = { H = { 1, 0.35, 0.29 }, A = { 0.42, 0.66, 1 } }
 
 local function groupOf(key)
 	local g = J.TAB_GROUP and J.TAB_GROUP[key]
@@ -934,12 +906,12 @@ local function addSection(spec)
 		local p = s.progress
 		if not (p and p.total and p.total > 0 and p.tip) then return end
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-		GameTooltip:AddLine(s.name .. ": " .. J.Number(p.done) .. " / " .. J.Number(p.total))
+		GameTooltip:AddLine(s.name .. ": " .. J.Count(p.done, p.total))
 		GameTooltip:AddLine(p.tip, 1, 1, 1, true)
 		if p.sides and p.sides.H and p.sides.A then
 			for _, f in ipairs(SIDES) do
 				local c = p.sides[f]
-				GameTooltip:AddLine(J.FACTION_NAME[f] .. ": " .. J.Number(c.done) .. " / " .. J.Number(c.total) .. " (" .. math.floor(100 * c.done / c.total) .. "%)", unpack(SIDE_RGB[f]))
+				GameTooltip:AddLine(J.FACTION_NAME[f] .. ": " .. J.Count(c.done, c.total) .. " (" .. J.Percent(c.done, c.total) .. ")", unpack(J.FACTION_RGB[f]))
 			end
 		end
 		GameTooltip:Show()
@@ -974,20 +946,14 @@ local function setTabText(tab, text)
 	end
 end
 
--- A sub-tab's label. Shown: "Name (done/total, pct%)", others: "Name (pct%)". Counts that differ by faction (p.sides) are in the faction's color, on the account view Horde's then Alliance's, "(done/total | done/total)" and "(pct% | pct%)"; every other count is white. The name turns green once complete, and so does the tab (paintTab).
+-- A sub-tab's label. Shown: "Name (done/total, pct%)", others: "Name (pct%)". Counts that differ by faction (p.sides) are in the faction's color, on the account view Horde's then Alliance's, "(done/total, pct% | done/total, pct%)" and "(pct% | pct%)"; every other count is white. The name turns green once complete, and so does the tab (paintTab).
 function labelSub(s, selected)
 	local p = s.progress
 	local text = s.name
 	if p and p.total and p.total > 0 then
-		local both = p.sides and p.sides.H and p.sides.A
 		local parts = {}
 		local function part(color, c)
-			local count = math.floor(100 * c.done / c.total) .. "%"
-			if selected then
-				local raw = J.Number(c.done) .. "/" .. J.Number(c.total)
-				count = both and raw or (raw .. ", " .. count) -- a row with both would not fit
-			end
-			table.insert(parts, "|cff" .. color .. count .. "|r")
+			table.insert(parts, "|cff" .. color .. (selected and J.CountPercent or J.Percent)(c.done, c.total) .. "|r")
 		end
 		if p.sides then
 			for _, f in ipairs(SIDES) do if p.sides[f] then part(J.FACTION_COLOR[f], p.sides[f]) end end
