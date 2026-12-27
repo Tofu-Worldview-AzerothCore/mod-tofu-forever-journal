@@ -29,6 +29,7 @@ Loot.lua
 Quests.lua
 InstanceMapData.lua
 TofuInstanceMap.lua
+TofuQuestMap.lua
 TofuQuestLog.lua
 QuestTab.lua
 DirectoryTab.lua

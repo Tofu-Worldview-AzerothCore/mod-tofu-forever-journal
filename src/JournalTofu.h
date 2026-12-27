@@ -18,6 +18,7 @@
  *   CMP       JournalTofuCompendium.cpp     the Compendium of trade goods
  *   BTY       JournalTofuBounty.cpp         rares, world bosses, and critters
  *   QST       JournalQuests.cpp             where a quest comes from
+ *   QAR       JournalTofuQuestPlaces.cpp    where a quest is done, and who takes it back
  *   EXP       JournalTofuExplore.cpp        the Exploration map
  *   LIB       JournalTofuLibrary.cpp        the Library
  *   PVP       JournalTofuPvp.cpp            PvP

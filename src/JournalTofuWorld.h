@@ -46,6 +46,8 @@ namespace Journal::Lore
 void AddJournalTofuExplore();
 // Quests' sources for the page's right side, command QST (JournalQuests.cpp).
 void AddJournalTofuQuests();
+// Where a quest is done, for the page's map, command QAR (JournalTofuQuestPlaces.cpp).
+void AddJournalTofuQuestPlaces();
 void AddJournalTofuLibrary();
 
 #endif
