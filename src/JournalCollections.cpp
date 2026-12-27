@@ -2834,7 +2834,7 @@ public:
     JournalTofuCollectionsPlayerScript() : PlayerScript("JournalTofuCollectionsPlayerScript",
         {
             PLAYERHOOK_ON_SPELL_CAST,
-            PLAYERHOOK_ON_DELETE
+            PLAYERHOOK_ON_DELETE_FROM_DB
         }) { }
 
     // A spell cast from an item (eating, drinking, a toy's use, a trinket put on and used): the
@@ -2859,10 +2859,11 @@ public:
             "VALUES ({}, {}, UNIX_TIMESTAMP())", guid, entry);
     }
 
-    void OnPlayerDelete(ObjectGuid guid, uint32 /*accountId*/) override
+    // Only when the character is really removed: one that is kept to be restored (CharDelete.Method = 1) keeps its record.
+    void OnPlayerDeleteFromDB(CharacterDatabaseTransaction trans, uint32 guid) override
     {
-        CharacterDatabase.Execute("DELETE FROM mod_forever_journal_tofu_collections_used WHERE guid = {}", guid.GetCounter());
-        Journal::Collections::TofuForgetCharacter(guid.GetCounter());
+        trans->Append("DELETE FROM mod_forever_journal_tofu_collections_used WHERE guid = {}", guid);
+        Journal::Collections::TofuForgetCharacter(guid);
     }
 };
 
