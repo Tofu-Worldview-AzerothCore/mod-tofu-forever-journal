@@ -28,6 +28,9 @@ namespace Journal::Compendium
 
     enum Expansion : std::uint8_t { VANILLA = 1, OUTLAND = 2, NORTHREND = 3 };
 
+    // The stages of a character's leveling, tens in Classic and one for each of the others; ANY_LEVEL for what nothing tells. The addon has the same numbers (BANDS).
+    enum Band : std::uint8_t { ANY_LEVEL = 0, LEVELS_1 = 1, LEVELS_11 = 2, LEVELS_21 = 3, LEVELS_31 = 4, LEVELS_41 = 5, LEVELS_51 = 6, LEVELS_58 = 7, LEVELS_68 = 8 };
+
     // How one material becomes another.
     enum Via : char { CRAFT = 'S', TRANSMUTE = 'T', COMBINE = 'U', MILL = 'M', PROSPECT = 'P' };
 
@@ -46,6 +49,9 @@ namespace Journal::Compendium
         Expansion expansion = VANILLA;
         std::uint32_t parent = 0;   // the item of the same page it stands behind, 0 for the start of a row
         std::uint32_t set = 0;      // milled together: the lowest pigment those herbs give, on the herbs and the pigments; prospected: the ore, on the gems
+        std::uint32_t low = 0;      // the levels it is used at, 0 when nothing tells
+        std::uint32_t high = 0;
+        Band band = ANY_LEVEL;
     };
 
     struct Way
@@ -282,6 +288,130 @@ namespace Journal::Compendium
         for (auto const& [id, ore] : oreOf)
             if (Material& gem = *byId[id]; !gem.parent && gem.page == GEMS && gem.expansion == ore->expansion)
                 gem.set = ore->id;
+    }
+
+    // What a recipe or combine makes, as far as the levels ask.
+    struct Product
+    {
+        bool gear = false;              // a weapon or armor
+        std::uint32_t level = 0;        // the level it needs, 0 for none
+    };
+
+    // Which levels each material is for (Chris, 2026-12-26), after Arrange. The middle half of the levels that the weapons and armor made from it need; what is made from fewer than MIN_PRODUCTS of them also counts what it is turned into (an ore its bar's). Without that many, everything else made from it counts too, and last the item's own level. The median picks the band.
+    // Things that stand in one row stay in one band where the levels say little: a combine (lesser and greater essences), an item with nothing but its own level, and what is milled (herbs, their pigments, and the inks: the herbs' middle).
+    // ways: every one, those of finished goods too. products: whatever a way makes.
+    inline void SetLevels(std::vector<Material>& materials, std::vector<Way> const& ways, std::map<std::uint32_t, Product> const& products)
+    {
+        constexpr std::size_t MIN_PRODUCTS = 3;
+        std::map<std::uint32_t, Material*> byId;
+        for (Material& m : materials)
+            byId[m.id] = &m;
+        std::map<std::uint32_t, std::vector<std::uint32_t>> makes;      // material -> finished goods
+        std::map<std::uint32_t, std::set<std::uint32_t>> becomes;       // material -> materials
+        std::set<std::pair<std::uint32_t, std::uint32_t>> combined;     // from, to
+        for (Way const& w : ways)
+            for (auto const& [in, count] : w.in)
+                if (!byId.count(in) || in == w.out)
+                    continue;
+                else if (!byId.count(w.out))
+                    makes[in].push_back(w.out);
+                else if (w.via != TRANSMUTE)
+                {
+                    becomes[in].insert(w.out);
+                    if (w.via == COMBINE)
+                        combined.emplace(in, w.out);
+                }
+
+        // The levels of what is made from an item, gear or the rest; path: the items on the way here, so that nothing runs in a circle.
+        auto levels = [&](auto const& self, std::uint32_t id, bool gear, std::vector<std::uint32_t>& path) -> std::vector<std::uint32_t>
+        {
+            std::vector<std::uint32_t> out;
+            for (std::uint32_t made : makes[id])
+                if (auto const itr = products.find(made); itr != products.end() && itr->second.gear == gear && itr->second.level)
+                    out.push_back(itr->second.level);
+            if (out.size() >= MIN_PRODUCTS || std::find(path.begin(), path.end(), id) != path.end())
+                return out;
+            path.push_back(id);
+            for (std::uint32_t next : becomes[id])
+            {
+                std::vector<std::uint32_t> const more = self(self, next, gear, path);
+                out.insert(out.end(), more.begin(), more.end());
+            }
+            path.pop_back();
+            return out;
+        };
+
+        std::map<std::uint32_t, std::uint32_t> middle;      // the median, 0 when nothing tells
+        std::set<std::uint32_t> guessed;                    // by the item's own level, or by nothing
+        auto bandOf = [](Expansion expansion, std::uint32_t level)
+        {
+            if (!level)
+                return ANY_LEVEL;
+            return expansion == NORTHREND ? LEVELS_68 : expansion == OUTLAND ? LEVELS_58 : Band(std::min<std::uint32_t>(LEVELS_51, (level + 9) / 10));
+        };
+        for (Material& m : materials)
+        {
+            std::vector<std::uint32_t> path;
+            std::vector<std::uint32_t> all = levels(levels, m.id, true, path);
+            if (all.size() < MIN_PRODUCTS)
+            {
+                std::vector<std::uint32_t> const rest = levels(levels, m.id, false, path);
+                all.insert(all.end(), rest.begin(), rest.end());
+            }
+            if (all.empty())
+            {
+                guessed.insert(m.id);
+                if (m.itemLevel > 1)    // 1 is no level, only the lowest there is
+                    all.push_back(m.itemLevel);
+            }
+            if (all.empty())
+                continue;
+            std::sort(all.begin(), all.end());
+            std::uint32_t const least = m.expansion == NORTHREND ? 68 : m.expansion == OUTLAND ? 58 : 1;
+            std::uint32_t const most = m.expansion == NORTHREND ? 80 : m.expansion == OUTLAND ? 70 : 60;
+            m.low = std::clamp(all[all.size() / 4], least, most);
+            m.high = std::clamp(all[all.size() * 3 / 4], least, most);
+            middle[m.id] = std::clamp(all[all.size() / 2], least, most);
+            m.band = bandOf(m.expansion, middle[m.id]);
+        }
+
+        // Milled together: one band for the herbs and what they give.
+        std::map<std::uint32_t, std::vector<std::uint32_t>> herbs;
+        for (Material const& m : materials)
+            if (m.page == HERBS && m.set && m.set != m.id && middle.count(m.id) && !Has(m.name, " Pigment"))
+                herbs[m.set].push_back(middle[m.id]);
+        for (Material& m : materials)
+            if (auto const itr = m.page == HERBS && m.set ? herbs.find(m.set) : herbs.end(); itr != herbs.end())
+            {
+                std::sort(itr->second.begin(), itr->second.end());
+                m.band = bandOf(m.expansion, itr->second[itr->second.size() / 2]);
+            }
+
+        // Then down the rows, from the start of each.
+        std::map<std::uint32_t, std::vector<Material*>> behind;
+        std::vector<Material*> open;
+        for (Material& m : materials)
+            if (m.parent)
+                behind[m.parent].push_back(&m);
+            else
+                open.push_back(&m);
+        while (!open.empty())
+        {
+            Material const* const from = open.back();
+            open.pop_back();
+            for (Material* m : behind[from->id])
+            {
+                bool const milled = m->page == HERBS && (from->set || Has(from->name, " Ink"));
+                if (guessed.count(m->id))
+                {
+                    m->low = from->low;
+                    m->high = from->high;
+                }
+                if (milled || guessed.count(m->id) || combined.count({ from->id, m->id }))
+                    m->band = from->band;
+                open.push_back(m);
+            }
+        }
     }
 }
 

@@ -4,7 +4,7 @@
  * Everything is worked out at startup from the server's own data: the items something gives (the collections' source lookup, and here skinning, disenchanting, prospecting, and milling, which that lookup doesn't read), the recipes somebody can learn (JournalTofuProfessions.h), the items that combine on use, and the prospecting and milling loot.
  *
  *   CMPI:<req>              -> CMPIR:<req>:<rows>:<stamp>, CMPID rows, CMPIE    what is in it; the addon keeps it until the stamp changes
- *       I,<item>,<page>,<expansion>,<group>,<quality>,<era>,<uses>,<parent>,<set>,<name>   in the order of the pages; page, expansion, group, parent, and set as in the rules; uses: the recipes for finished goods that take it; era: mod-individual-progression's state it opens at
+ *       I,<item>,<page>,<expansion>,<group>,<quality>,<era>,<uses>,<parent>,<set>,<low>,<high>,<band>,<name>   in the order of the pages; page, expansion, group, parent, set, the levels it is used at (0 when unknown), and their band as in the rules; uses: the recipes for finished goods that take it; era: mod-individual-progression's state it opens at
  *       W,<via>,<skill>,<item made>,<how many>,<item>*<count>[/...]   a recipe (S), transmute (T), or combine (U) between materials
  *       L,<via>,<item>,<item>[/...]   what milling (M) or prospecting (P) the first can give
  *   CMPL:<req>              -> CMPLR:<req>:<rows>:<challenge active 0/1>:<challenges>:<stamp>, CMPLD rows, CMPLE    the account's slots, and what this character could put in
@@ -12,7 +12,7 @@
  *       H,<item>,<count>,<B/K>    an empty slot's item this character has: how many with the bank, and whether one is in the bags (B) or only in the bank (K)
  *   CMPH:<req>              -> CMPHR:<req>:<rows>, CMPHD rows, CMPHE    H,<item>,<name>: another character of the account that has the item of an empty slot
  *   CMPP:<req>:<item>       -> CMPPR:<req>:0:<ok|err>:<message>, CMPPE    put one in, from the bags or the bank, wherever the character stands
- *   CMPA:<req>:<page>:<spares 0/1>  -> CMPAR:<req>:0:<ok|err>:<how many, or why not>, CMPAE    put in one of each, of a page (0: every page); spares: only of what the character has two of or more. Only items of its last CMPL answer, so nothing goes in that the player was not shown.
+ *   CMPA:<req>:<page>:<spares 0/1>  -> CMPAR:<req>:0:<ok|err>:<how many, or why not>, CMPAE    put in one of each, of a page (0: every page; 100 and a band: every item of those levels); spares: only of what the character has two of or more. Only items of its last CMPL answer, so nothing goes in that the player was not shown.
  *   CMPW:<req>:<item>       -> CMPWR:<req>:0:<ok|err>:<message>, CMPWE    take it out
  *   CMPS:<req>:<item>       -> CMPSR:<req>:<rows>, CMPSD rows, CMPSE    sources the W command doesn't know
  *       K,<skill>,<kinds of creature>,<lowest level>,<highest level>,<a few names>   skinned, or picked, mined, or salvaged from a corpse, by skill line
@@ -65,7 +65,9 @@ namespace
     };
 
     std::vector<uint32> sItems;                     // every item with a slot, in the order of the pages
-    std::unordered_map<uint32, Page> sPages;
+    struct Where { Page page; Band band; };
+    std::unordered_map<uint32, Where> sPages;
+    constexpr uint32 BAND_PAGE = 100;               // CMPA's page for a band: this and the band
     std::vector<std::string> sRows;                 // the CMPI answer
     std::string sStamp = "0";
     std::unordered_map<uint32, std::map<uint32, Skinned>> sSkinned;     // item -> skill line -> creatures
@@ -281,7 +283,7 @@ namespace
             // The lookup counts a recipe nobody can learn as a source; allWays has the others.
             if (m.page != NO_PAGE && (given.count(id) || (Sources::SourceBits(Sources::KIND_ITEM, id) & ~SRC_CRAFTED)))
             {
-                sPages.emplace(id, m.page);
+                sPages.emplace(id, Where{ m.page, ANY_LEVEL });     // the band once it is known
                 materials.push_back(std::move(m));
             }
         }
@@ -300,14 +302,20 @@ namespace
                     ++uses[in];
         }
         Arrange(materials, ways, yields);
+        std::map<uint32, Product> products;
+        for (Way const& w : allWays)
+            if (ItemTemplate const* made = sObjectMgr->GetItemTemplate(w.out))
+                products[w.out] = { made->Class == ITEM_CLASS_WEAPON || made->Class == ITEM_CLASS_ARMOR, made->RequiredLevel };
+        SetLevels(materials, allWays, products);
 
         std::string const comma = ",";
         for (Material const& m : materials)
         {
             sItems.push_back(m.id);
+            sPages[m.id].band = m.band;
             uint8 const era = m.expansion == NORTHREND ? Era::WOTLK : m.expansion == OUTLAND ? Era::TBC : Era::CLASSIC;
             sRows.push_back("I," + std::to_string(m.id) + comma + std::to_string(uint32(m.page)) + comma + std::to_string(uint32(m.expansion)) + comma + std::to_string(uint32(m.group)) + comma + std::to_string(m.quality) + comma
-                + std::to_string(uint32(Era::On() ? std::max(era, Era::Of(Sources::KIND_ITEM, m.id)) : 0)) + comma + std::to_string(uses[m.id]) + comma + std::to_string(m.parent) + comma + std::to_string(m.set) + comma + Escape(m.name, 60));
+                + std::to_string(uint32(Era::On() ? std::max(era, Era::Of(Sources::KIND_ITEM, m.id)) : 0)) + comma + std::to_string(uses[m.id]) + comma + std::to_string(m.parent) + comma + std::to_string(m.set) + comma + std::to_string(m.low) + comma + std::to_string(m.high) + comma + std::to_string(uint32(m.band)) + comma + Escape(m.name, 60));
         }
         for (Way const& w : ways)
         {
@@ -406,7 +414,7 @@ namespace
     {
         std::vector<uint32> items;
         for (uint32 item : sShown[player->GetGUID().GetCounter()])
-            if (auto const itr = sPages.find(item); itr != sPages.end() && (!page || itr->second == page) && (!spares || player->GetItemCount(item, true) > 1))
+            if (auto const itr = sPages.find(item); itr != sPages.end() && (!page || (page >= BAND_PAGE ? itr->second.band == page - BAND_PAGE : itr->second.page == page)) && (!spares || player->GetItemCount(item, true) > 1))
                 items.push_back(item);
         std::size_t const done = items.empty() ? 0 : Slots::PutIn(player, sStore, items).size();
         Slots::Reply(player, command, req, done != 0, done ? std::to_string(done) : "Nothing to put in.");

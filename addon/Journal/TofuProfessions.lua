@@ -1625,7 +1625,7 @@ end
 
 -- Tofu Worldview fork: Professions' Compendium (key profcatalog; Chris, 2026-12-26; claude/cj/professions.md): one of every trade good, each the real item in a slot of its own, on a map of how materials turn into each other. Server prefix CMP (src/JournalTofuCompendium.cpp, whose header has every message); the slots are the account's.
 --
--- Left: a search box and core's sidebar with a page per kind of material. Right: the page's map, by expansion, read left to right: a slot, an arrow, and what it is made into. The small icons over an arrow are what else goes in. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page.
+-- Left: a search box, Organize, and core's sidebar, by material or by level. Right: a card per expansion (by level: per material) that folds, with a bar for each range of levels, and under it that range's map, read left to right: a slot, an arrow, and what it is made into. The small icons over an arrow are what else goes in; an arrow with nothing before it starts with something of lower levels. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page. The levels are those of the gear made from an item (SetLevels in the rules).
 --
 -- A slot: in color when filled; gold when it is empty and this character has one (a click puts it in, from the bags or the bank); gray when it is missing. A click on any other slot, and a right click on every slot, opens its card: who put it in, Take out, what it is made from and into, and where to get it. An item dropped anywhere on the page goes into its own slot. Put in all does it for everything the character has, after a question that names the items.
 
@@ -1647,13 +1647,26 @@ local PAGES = {
 	{ id = 10, name = "Enchanting", icon = "Interface\\Icons\\Trade_Engraving" },
 	{ id = 11, name = "Parts", icon = "Interface\\Icons\\INV_Gizmo_02" },
 }
-local GROUPS = { "Dusts", "Essences", "Shards and Crystals", "Rods", "Hides", "Scales", "Creature Parts", "Thread and Silk", "Dyes", "Vials", "Parchment and Vellum", "Pearls", "Clams", "Spices and Extras", "Orbs and Rare Reagents", "Blasting Powder", "Settings", "Flux and Powders" }
+-- By level: a page's id is BAND and the band's number, as the server's CMPA wants it. icon: the item whose icon it has.
+local BAND = 100
+local BANDS = {
+	{ id = 1, name = "Levels 1 to 10", icon = 2840 },
+	{ id = 2, name = "Levels 11 to 20", icon = 2841 },
+	{ id = 3, name = "Levels 21 to 30", icon = 3575 },
+	{ id = 4, name = "Levels 31 to 40", icon = 3859 },
+	{ id = 5, name = "Levels 41 to 50", icon = 3860 },
+	{ id = 6, name = "Levels 51 to 60", icon = 12359 },
+	{ id = 7, name = "Levels 58 to 70", icon = 23445 },
+	{ id = 8, name = "Levels 68 to 80", icon = 36916 },
+	{ id = 0, name = "Any Level", icon = 814 },
+}
 local EXPANSIONS = { "Classic", "The Burning Crusade", "Wrath of the Lich King" }
 local SKILLS = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting", [755] = "Jewelcrafting", [773] = "Inscription", [776] = "Runeforging" }
 -- What a corpse is worked with, by skill line, and what that is called.
 local CORPSE = { [393] = "Skinned from", [182] = "Picked from the corpses of", [186] = "Mined from the corpses of", [202] = "Salvaged from the remains of" }
 
-local SLOT_W, SLOT_H, ICON = 138, 38, 30
+local SLOT_W, SLOT_H, ICON = 134, 44, 30
+local INSET = 10 -- from a card's side to its slots
 local ARROW_W = 44
 local COLUMNS = 4 -- the longest line of a row; what follows goes on in the next line
 local CARD_W = 300
@@ -1678,10 +1691,9 @@ local function parse(rows)
 		local f = {}
 		for part in row:gmatch("[^,]+") do table.insert(f, part) end
 		if f[1] == "I" then
-			local e = { id = tonumber(f[2]), page = tonumber(f[3]), expansion = tonumber(f[4]), group = tonumber(f[5]), quality = tonumber(f[6]), era = tonumber(f[7]), uses = tonumber(f[8]), parent = tonumber(f[9]), set = tonumber(f[10]), name = Unescape(f[11] or "-") }
+			local e = { id = tonumber(f[2]), page = tonumber(f[3]), expansion = tonumber(f[4]), group = tonumber(f[5]), quality = tonumber(f[6]), era = tonumber(f[7]), uses = tonumber(f[8]), parent = tonumber(f[9]), set = tonumber(f[10]), low = tonumber(f[11]) or 0, high = tonumber(f[12]) or 0, band = tonumber(f[13]) or 0, name = Unescape(f[14] or f[11] or "-") }
 			table.insert(d.list, e)
 			d.byId[e.id] = e
-			if e.parent > 0 then add(d.children, e.parent, e) end
 		elseif f[1] == "W" then
 			local w = { via = f[2], skill = tonumber(f[3]), out = tonumber(f[4]), count = tonumber(f[5]), parts = {} }
 			for id, count in f[6]:gmatch("(%d+)%*(%d+)") do table.insert(w.parts, { id = tonumber(id), count = tonumber(count) }) end
@@ -1696,13 +1708,35 @@ local function parse(rows)
 			d.gives[l.from] = l
 		end
 	end
+	-- A row goes on within a range of levels; what is for later levels starts a row of its own there, with an arrow from the item it is made from.
+	for _, e in ipairs(d.list) do
+		local parent = e.parent > 0 and d.byId[e.parent]
+		if parent and parent.band == e.band then
+			add(d.children, parent.id, e)
+			e.behind = true
+		elseif parent then
+			e.from = parent
+		end
+	end
 	return d
+end
+
+-- Whether an item is on a page of the sidebar: a material's, a range of levels, or all.
+local function on(e, page)
+	if page == ALL then return true end
+	if page >= BAND then return e.band == page - BAND end
+	return e.page == page
+end
+
+local function levelText(e)
+	if e.low == 0 then return nil end
+	return e.low == e.high and ("level " .. e.low) or ("levels " .. e.low .. " to " .. e.high)
 end
 
 local function count(page)
 	local done, total = 0, 0
 	for _, e in ipairs(D and D.list or {}) do
-		if page == ALL or e.page == page then
+		if on(e, page) then
 			total = total + 1
 			if S.filled[e.id] then done = done + 1 end
 		end
@@ -1842,7 +1876,7 @@ local function candidates(page)
 	local out = {}
 	for _, e in ipairs(D and D.list or {}) do
 		local held = S.held[e.id]
-		if held and (page == ALL or e.page == page) and (held.count > 1 or not onlySpares()) then table.insert(out, e) end
+		if held and on(e, page) and (held.count > 1 or not onlySpares()) then table.insert(out, e) end
 	end
 	return out
 end
@@ -1960,6 +1994,7 @@ local function slotTooltip(owner, e)
 		GameTooltip:AddLine("Missing." .. (S.holders[e.id] and (" " .. S.holders[e.id] .. " has one.") or ""), GOLD[1], GOLD[2], GOLD[3], true)
 		GameTooltip:AddLine("Click to see where to get it.", 0.7, 0.7, 0.7, true)
 	end
+	if levelText(e) then GameTooltip:AddLine("Used at " .. levelText(e) .. ".", 1, 1, 1, true) end
 	J.AddLockLine(GameTooltip, e.era)
 	GameTooltip:Show()
 end
@@ -1975,6 +2010,8 @@ local function itemTooltip(tip)
 	else
 		tip:AddLine("Compendium: missing", GOLD[1], GOLD[2], GOLD[3])
 	end
+	local levels = levelText(D.byId[id])
+	if levels then tip:AddLine("Used at " .. levels, 0.7, 0.7, 0.7) end
 end
 for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
 	if tip and tip.HookScript then tip:HookScript("OnTooltipSetItem", itemTooltip) end
@@ -2001,7 +2038,7 @@ local function build(panel)
 	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
 	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
 	left:SetWidth(J.RAIL_WIDTH)
-	local search = J.CreateEditBox(left, J.RAIL_WIDTH - 16)
+	local search = J.CreateEditBox(left, J.RAIL_WIDTH - 112)
 	search:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -5)
 	J.SetTooltip(search, "Search every page by name")
 	local area
@@ -2013,6 +2050,31 @@ local function build(panel)
 		area:ScrollToTop()
 		draw()
 	end, { top = 30 })
+	local function byLevel() return JournalCharDB.compendiumByLevel == true end
+	local organize = J.CreateDropdown(left, 96, function ()
+		local items = {}
+		for _, o in ipairs({ { "By material", "A page for each kind of material." }, { "By level", "Everything that is used at the same levels, of every material." } }) do
+			local levels = o[1] == "By level"
+			table.insert(items, { text = o[1], checked = byLevel() == levels, tooltipTitle = o[1], tooltipText = o[2],
+				func = function ()
+					CloseDropDownMenus()
+					if byLevel() == levels then return end
+					JournalCharDB.compendiumByLevel = levels
+					-- On to the page of the item picked, or the first.
+					page = page == ALL and ALL or levels and BAND + (picked and picked.band or 1) or picked and picked.page or 1
+					JournalCharDB.compendiumPage = page
+					area:ScrollToTop()
+					draw()
+				end })
+		end
+		return items
+	end)
+	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -3)
+	organize:SetText("Organize")
+	J.SetTooltip(organize, function (tip)
+		tip:SetText("Organize: " .. (byLevel() and "By level" or "By material"), 1, 0.82, 0)
+		tip:AddLine("An item's levels are those of the gear made from it.", 1, 1, 1, true)
+	end)
 
 	local title = body:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOPLEFT", left, "TOPRIGHT", 12, -8)
@@ -2090,7 +2152,8 @@ local function build(panel)
 		return b
 	end)
 	rail.pick = function (e)
-		page, picked, query = e.page, e, ""
+		page, picked, query = byLevel() and BAND + e.band or e.page, e, ""
+		if JournalCharDB.compendiumClosed then JournalCharDB.compendiumClosed[byLevel() and "page" .. e.page or "expansion" .. e.expansion] = nil end
 		JournalCharDB.compendiumPage = page
 		search:SetText("")
 		area:ScrollToTop()
@@ -2123,35 +2186,102 @@ local function build(panel)
 		return f
 	end)
 
-	local headings = J.CreatePool(function ()
+	-- A card: an expansion, or by level a material, with its count; a click on its head folds it.
+	local boxes = J.CreatePool(function ()
 		local f = CreateFrame("Frame", nil, content)
-		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		f.text:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 2, 4)
-		f.line = f:CreateTexture(nil, "ARTWORK")
-		f.line:SetTexture(1, 0.82, 0, 0.35)
-		f.line:SetHeight(1)
-		f.line:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
-		f.line:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+		f:SetBackdrop({ bgFile = "Interface\\ChatFrame\\ChatFrameBackground", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+		f:SetBackdropColor(0.06, 0.05, 0.04, 0.6)
+		f:SetBackdropBorderColor(0.6, 0.5, 0.2, 0.9)
+		local head = CreateFrame("Button", nil, f)
+		f.head = head
+		head:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)
+		head:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -4)
+		head:SetHeight(22)
+		head.caret = head:CreateTexture(nil, "ARTWORK")
+		head.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		head.caret:SetPoint("LEFT", head, "LEFT", 5, 0)
+		head.text = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		head.count = head:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		head.count:SetPoint("RIGHT", head, "RIGHT", -8, 0)
+		local light = head:CreateTexture(nil, "HIGHLIGHT")
+		light:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+		light:SetBlendMode("ADD")
+		light:SetAllPoints(head)
+		head:SetScript("OnReceiveDrag", drop)
+		head:SetScript("OnClick", function (self)
+			if drop() or not self.key then return end
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			local closed = JournalCharDB.compendiumClosed or {}
+			JournalCharDB.compendiumClosed = closed
+			closed[self.key] = not closed[self.key] or nil
+			draw()
+		end)
 		return f
 	end)
 
-	local function heading(text, y, big)
-		local f = headings:Get()
+	-- A range of levels in a card: how much of it is in its slots.
+	local bars = J.CreatePool(function ()
+		local f = CreateFrame("StatusBar", nil, content)
+		f:SetHeight(18)
+		f:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+		f:SetStatusBarColor(0.1, 0.5, 0.1, 0.9)
+		local track = f:CreateTexture(nil, "BACKGROUND")
+		track:SetAllPoints(f)
+		track:SetTexture(0.2, 0.165, 0.125, 1)
+		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		f.text:SetPoint("LEFT", f, "LEFT", 8, 0)
+		f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		f.count:SetPoint("RIGHT", f, "RIGHT", -8, 0)
+		return f
+	end)
+
+	local function filledOf(list)
+		local n = 0
+		for _, e in ipairs(list) do if S.filled[e.id] then n = n + 1 end end
+		return n
+	end
+
+	-- Draws a card at y with what fill(y) draws in it (it returns the y under that); key: what it is remembered by when folded, nil for one that doesn't fold. Returns the y for the next one.
+	local function box(key, name, list, y, fill)
+		local f = boxes:Get()
 		f:ClearAllPoints()
-		f:SetPoint("TOPLEFT", content, "TOPLEFT", big and 0 or 6, -y)
-		f:SetPoint("RIGHT", content, "RIGHT", -4, 0)
-		f:SetHeight(big and 26 or 22)
-		f.text:SetFontObject(big and GameFontNormal or GameFontHighlightSmall)
-		f.text:SetText(text)
-		setShown(f.line, big)
-		return y + (big and 30 or 24)
+		f:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+		f:SetPoint("RIGHT", content, "RIGHT", -2, 0)
+		f:SetFrameLevel(content:GetFrameLevel() + 1)
+		f.head:SetFrameLevel(content:GetFrameLevel() + 3)
+		local open = not (key and JournalCharDB.compendiumClosed and JournalCharDB.compendiumClosed[key])
+		f.head.key = key
+		setShown(f.head.caret, key)
+		J.SetCaret(f.head.caret, open)
+		f.head.text:ClearAllPoints()
+		f.head.text:SetPoint("LEFT", f.head, "LEFT", key and 9 + J.CARET_SIZE or 6, 0)
+		f.head.text:SetText(name)
+		f.head.count:SetText(key and (filledOf(list) .. " / " .. #list) or tostring(#list))
+		local bottom = open and fill(y + 32) + 4 or y + 30
+		f:SetHeight(bottom - y)
+		return bottom + 8
+	end
+
+	local function bar(name, list, y)
+		local f = bars:Get()
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", content, "TOPLEFT", INSET, -y)
+		f:SetPoint("RIGHT", content, "RIGHT", -INSET, 0)
+		f:SetFrameLevel(content:GetFrameLevel() + 2)
+		local done = filledOf(list)
+		f:SetMinMaxValues(0, #list)
+		f:SetValue(done)
+		f.text:SetText(name)
+		f.count:SetText(done .. " / " .. #list)
+		return y + 22
 	end
 
 	-- leads: the item belongs to another page and only starts a row here.
 	local function slot(e, x, y, leads)
 		local b = slots:Get()
 		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+		b:SetPoint("TOPLEFT", content, "TOPLEFT", INSET + x, -y)
+		b:SetFrameLevel(content:GetFrameLevel() + 3)
 		b.entry, b.leads = e, leads
 		local filled, held = S.filled[e.id], S.held[e.id]
 		b.icon:SetTexture(J.ItemIcon(e.id))
@@ -2160,7 +2290,7 @@ local function build(panel)
 		setShown(b.glow, held and not filled and not leads)
 		b.glow:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
 		setShown(b.lock, not filled and J.StageLocked(e.era))
-		b.name:SetText(e.name)
+		b.name:SetText(e.low > 0 and (e.name .. "\n|cff9a9a9a" .. (e.low == e.high and ("Level " .. e.low) or (e.low .. " to " .. e.high)) .. "|r") or e.name)
 		if filled then
 			b.name:SetTextColor(J.QualityColor(e.quality))
 		elseif held and not leads then
@@ -2173,7 +2303,8 @@ local function build(panel)
 	local function arrow(x, y, text, parts)
 		local f = arrows:Get()
 		f:ClearAllPoints()
-		f:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+		f:SetPoint("TOPLEFT", content, "TOPLEFT", INSET + x, -y)
+		f:SetFrameLevel(content:GetFrameLevel() + 3)
 		f.text = text
 		for i, t in ipairs(f.parts) do
 			setShown(t, parts and parts[i])
@@ -2181,9 +2312,10 @@ local function build(panel)
 		end
 	end
 
-	local function arrowBetween(from, to, x, y)
+	-- starts: nothing stands before the arrow, so it shows what it comes from too.
+	local function arrowBetween(from, to, x, y, starts)
 		local w = wayBetween(from.id, to.id)
-		local others = {}
+		local others = starts and { from.id } or {}
 		for _, p in ipairs(w and w.parts or {}) do if p.id ~= from.id then table.insert(others, p.id) end end
 		arrow(x, y, w and wayText(w) or "", others)
 	end
@@ -2218,7 +2350,10 @@ local function build(panel)
 	local function rows(list, column, x, y, n)
 		local loose = {}
 		for _, e in ipairs(list) do
-			if D.children[e.id] then y = chain(e, column, x, y) else table.insert(loose, e) end
+			if e.from and column == 1 then
+				arrowBetween(e.from, e, x, y, true)
+				y = chain(e, 2, x + ARROW_W, y)
+			elseif D.children[e.id] then y = chain(e, column, x, y) else table.insert(loose, e) end
 		end
 		return grid(loose, x, y, n)
 	end
@@ -2229,12 +2364,13 @@ local function build(panel)
 		for _, e in ipairs(list) do table.insert(D.gives[e.id] and D.gives[e.id].via == "M" and from or out, e) end
 		if #from == 0 then
 			local ore = D.byId[set]
-			if not ore then return rows(out, 1, 0, y, 5) end
+			if not ore or not D.gives[set] then return rows(out, 1, 0, y, 5) end
 			slot(ore, 0, y, true)
 			arrow(SLOT_W, y, "Prospecting: 5 " .. ore.name)
 			return rows(out, 2, SLOT_W + ARROW_W, y, 4 - 1)
 		end
 		local under = grid(from, 0, y, 2)
+		if #out == 0 then return under end
 		arrow(2 * SLOT_W, y, "Milling: 5 of any of these herbs")
 		return math.max(under, rows(out, 3, 2 * SLOT_W + ARROW_W, y, 1))
 	end
@@ -2242,7 +2378,8 @@ local function build(panel)
 	local function section(list, y, wide)
 		local sets, order, rest = {}, {}, {}
 		for _, e in ipairs(list) do
-			if e.set > 0 then
+			if e.behind then -- its row draws it
+			elseif e.set > 0 then
 				if not sets[e.set] then
 					sets[e.set] = {}
 					table.insert(order, e.set)
@@ -2369,6 +2506,7 @@ local function build(panel)
 		else
 			state = "|cffffd200Missing.|r" .. (S.holders[e.id] and (" " .. S.holders[e.id] .. " has one.") or "")
 		end
+		if levelText(e) then state = state .. " Used at " .. levelText(e) .. "." end
 		if J.StageLocked(e.era) then state = state .. " |cffff4040" .. J.EraName(e.era) .. "|r" end
 		cardState:SetText(state)
 		move:SetText(filled and "Take out" or "Put in")
@@ -2450,16 +2588,17 @@ local function build(panel)
 		for id in pairs(S.held) do if D.byId[id] then ready = ready + 1 end end
 		local done, total = count(ALL)
 		local tree = { { id = ALL, name = "Ready to Put In", icon = "Interface\\Icons\\INV_Crate_04", done = done, total = total, note = ready > 0 and tostring(ready) or nil, tip = "Every empty slot you have an item for. The bar is the whole Compendium." } }
-		for _, p in ipairs(PAGES) do
-			local d, t = count(p.id)
-			if t > 0 then table.insert(tree, { id = p.id, name = p.name, icon = p.icon, done = d, total = t }) end
+		for _, p in ipairs(byLevel() and BANDS or PAGES) do
+			local id = byLevel() and BAND + p.id or p.id
+			local d, t = count(id)
+			if t > 0 then table.insert(tree, { id = id, name = p.name, icon = type(p.icon) == "number" and J.ItemIcon(p.icon) or p.icon, done = d, total = t }) end
 		end
 		return tree
 	end
 
 	draw = function ()
 		if not D then return end
-		slots:Reset() arrows:Reset() headings:Reset()
+		slots:Reset() arrows:Reset() boxes:Reset() bars:Reset()
 		local searching = #query >= 2
 		rail:Set(railTree(), not searching and page or nil)
 		spares:SetChecked(onlySpares())
@@ -2469,7 +2608,7 @@ local function build(panel)
 		setShown(all, not searching)
 		setShown(spares, not searching)
 		local wide = area:GetWidth() or 0
-		local width = wide < 2 * SLOT_W and 5 or math.floor(wide / SLOT_W) -- before the first layout: what the window has room for
+		local width = wide < 2 * SLOT_W and 5 or math.floor((wide - 2 * INSET) / SLOT_W) -- before the first layout: what the window has room for
 		local y = 0
 		if searching or page == ALL then
 			local found = 0
@@ -2480,33 +2619,36 @@ local function build(panel)
 				end
 				if #list > 0 then
 					found = found + #list
-					y = grid(list, 0, heading(p.name, y, true), width) + 4
+					y = box(nil, p.name, list, y, function (top) return grid(list, 0, top, width) end)
 				end
 			end
 			title:SetText(searching and ("Found: " .. found) or "Ready to Put In")
 			status:SetText(found == 0 and (searching and "Nothing by that name." or "You have nothing the Compendium still needs.") or "")
 		else
 			local done, total = count(page)
-			for _, p in ipairs(PAGES) do if p.id == page then title:SetText(p.name .. "  |cffffffff" .. done .. " / " .. total .. "|r") end end
+			for _, p in ipairs(page >= BAND and BANDS or PAGES) do if p.id == page % BAND then title:SetText(p.name .. "  |cffffffff" .. done .. " / " .. total .. "|r") end end
 			status:SetText("")
-			local groups, order = {}, {}
-			for _, e in ipairs(D.list) do -- in the server's order: by expansion, then heading
-				if e.page == page then
-					local key = e.expansion * 100 + e.group
-					if not groups[key] then
-						groups[key] = {}
-						table.insert(order, key)
-					end
-					if e.parent == 0 then table.insert(groups[key], e) end
+			if page >= BAND then
+				for _, p in ipairs(PAGES) do
+					local list = {}
+					for _, e in ipairs(D.list) do if e.page == p.id and on(e, page) then table.insert(list, e) end end
+					if #list > 0 then y = box("page" .. p.id, p.name, list, y, function (top) return section(list, top, width) end) end
 				end
-			end
-			local last
-			for _, key in ipairs(order) do
-				local expansion, group = math.floor(key / 100), key % 100
-				if expansion ~= last then y = heading(EXPANSIONS[expansion] or "", y + (last and 6 or 0), true) end
-				last = expansion
-				if group > 0 then y = heading(GROUPS[group] or "", y, false) end
-				y = section(groups[key], y, width) + 6
+			else
+				for expansion, name in ipairs(EXPANSIONS) do
+					local list = {}
+					for _, e in ipairs(D.list) do if e.page == page and e.expansion == expansion then table.insert(list, e) end end
+					if #list > 0 then
+						y = box("expansion" .. expansion, name, list, y, function (top)
+							for _, b in ipairs(BANDS) do
+								local inBand = {}
+								for _, e in ipairs(list) do if e.band == b.id then table.insert(inBand, e) end end
+								if #inBand > 0 then top = section(inBand, bar(b.name, inBand, top), width) + 6 end
+							end
+							return top
+						end)
+					end
+				end
 			end
 		end
 		area:SetContentHeight(y + 6)
@@ -2524,6 +2666,7 @@ local function build(panel)
 		get = function () return { page = page, item = picked and picked.id or nil, name = picked and picked.name or nil } end,
 		set = function (pick)
 			page = pick.page or page
+			if page ~= ALL then JournalCharDB.compendiumByLevel = page >= BAND end
 			picked = pick.item and D and D.byId[pick.item] or nil
 			if D and panel:IsVisible() then draw() end
 		end,

@@ -1,5 +1,5 @@
 // The Compendium's rules (src/JournalTofuCompendiumRules.h) on data exported from the world database: prints every page as the addon lays it out, and checks a few rows. Build and run: g++ -std=gnu++20 -Isrc -o /tmp/crt tools/compendium_rules_test.cpp && /tmp/crt <folder> [print|rows]
-// <folder> holds three tab-separated files: items.tsv (id, name, class, subclass, item level, quality, gem properties; only items something gives), ways.tsv (via, skill, item made, how many, <item>*<count> joined by /), and loots.tsv (M or P, item milled or prospected, results joined by /). Expected last line: compendium rules test OK.
+// <folder> holds three tab-separated files: items.tsv (id, name, class, subclass, item level, quality, gem properties, required level; only items something gives), ways.tsv (via, skill, item made, how many, <item>*<count> joined by /), and loots.tsv (M or P, item milled or prospected, results joined by /). Expected last line: compendium rules test OK.
 #include "JournalTofuCompendiumRules.h"
 #include <cstdio>
 #include <fstream>
@@ -25,11 +25,13 @@ int main(int argc, char** argv)
     std::string const folder = argv[1];
     std::vector<Material> all;
     std::set<std::uint32_t> in;
+    std::map<std::uint32_t, Product> products;
     std::string line;
     for (std::ifstream f(folder + "/items.tsv"); std::getline(f, line);)
     {
         auto const v = Split(line, '\t');
         Material m{ std::uint32_t(std::stoul(v[0])), v[1], std::uint32_t(std::stoul(v[2])), std::uint32_t(std::stoul(v[3])), std::uint32_t(std::stoul(v[4])), std::uint32_t(std::stoul(v[5])), std::uint32_t(std::stoul(v[6])) };
+        products[m.id] = { m.itemClass == 2 || m.itemClass == 4, std::uint32_t(std::stoul(v[7])) };
         std::tie(m.page, m.group) = PageOf(m);
         if (m.page == NO_PAGE)
             continue;
@@ -37,7 +39,7 @@ int main(int argc, char** argv)
         in.insert(m.id);
         all.push_back(m);
     }
-    std::vector<Way> ways;
+    std::vector<Way> ways, allWays;
     for (std::ifstream f(folder + "/ways.tsv"); std::getline(f, line);)
     {
         auto const v = Split(line, '\t');
@@ -53,6 +55,8 @@ int main(int argc, char** argv)
                 w.in.emplace_back(std::stoul(r), std::stoul(r.substr(r.find('*') + 1)));
                 whole = whole && in.count(w.in.back().first);
             }
+        if (!w.in.empty())
+            allWays.push_back(w);
         if (whole && !w.in.empty())
             ways.push_back(w);
     }
@@ -66,6 +70,7 @@ int main(int argc, char** argv)
         loots.push_back(l);
     }
     Arrange(all, ways, loots);
+    SetLevels(all, allWays, products);
 
     std::map<std::uint32_t, Material const*> byId;
     std::map<int, int> count;
@@ -78,7 +83,7 @@ int main(int argc, char** argv)
     if (argc > 2 && std::string(argv[2]) == "rows")
     {
         for (Material const& m : all)
-            printf("I,%u,%d,%d,%d,%u,0,1,%u,%u,%s\n", m.id, m.page, m.expansion, m.group, m.quality, m.parent, m.set, m.name.c_str());
+            printf("I,%u,%d,%d,%d,%u,0,1,%u,%u,%u,%u,%d,%s\n", m.id, m.page, m.expansion, m.group, m.quality, m.parent, m.set, m.low, m.high, m.band, m.name.c_str());
         for (Way const& w : ways)
         {
             printf("W,%c,%u,%u,%u,", w.via, w.skill, w.out, w.count);
@@ -103,7 +108,7 @@ int main(int argc, char** argv)
             std::string row;
             for (Material const* up = &m; up; up = up->parent ? byId[up->parent] : nullptr)
                 row = (up->parent ? " > " : "") + up->name + row;
-            printf("%d.%d.%d set %u\t%s\n", m.page, m.expansion, m.group, m.set, row.c_str());
+            printf("%d.%d.%d set %u band %d (%u-%u)\t%s\n", m.page, m.expansion, m.group, m.set, m.band, m.low, m.high, row.c_str());
         }
     int errors = 0;
     auto check = [&](std::uint32_t id, std::uint32_t parent)
@@ -126,6 +131,30 @@ int main(int argc, char** argv)
     check(35624, 37701);    // Eternal Earth behind Crystallized Earth
     check(22461, 25843);    // Runed Fel Iron Rod behind the plain one
     check(36919, 36918);    // Cardinal Ruby behind Scarlet Ruby
+    auto level = [&](std::uint32_t id, Band band)
+    {
+        if (!byId.count(id) || byId[id]->band != band)
+        {
+            printf("wrong: %u is in band %d, not %d\n", id, byId.count(id) ? byId[id]->band : -1, band);
+            ++errors;
+        }
+    };
+    level(2770, LEVELS_1);      // Copper Ore, by its bar's gear
+    level(2841, LEVELS_11);     // Bronze Bar
+    level(3575, LEVELS_21);     // Iron Bar
+    level(3859, LEVELS_31);     // Steel Bar: its row breaks
+    level(10620, LEVELS_51);    // Thorium Ore, though its item level is 40
+    level(2592, LEVELS_11);     // Wool Cloth
+    level(10998, LEVELS_11);    // Lesser and Greater Astral Essence, side by side
+    level(11082, LEVELS_11);
+    level(23424, LEVELS_58);
+    level(36912, LEVELS_68);
+    for (Material const& m : all)
+        if (m.page == HERBS && m.set && byId.count(m.set) && m.band != byId[m.set]->band)
+        {
+            printf("wrong: %s is not in its pigment's band\n", m.name.c_str());
+            ++errors;
+        }
     for (Material const& m : all)
         if (m.parent == m.id)
             ++errors;
