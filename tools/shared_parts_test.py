@@ -35,7 +35,7 @@ RULES = [
     (r"math\.floor\(100 \*|\* 100\) \.\. \"%\"", PARTS, "J.Percent, J.CountPercent, or J.Rate"),
     (r'\.\. " / " \.\. (?!J\.Money|A\.AmountText|\(GetMax|num\()', PARTS, "J.Count"),
     (r'"(\|c\w{8})?(Opens at p|P)rogression stage " \.\.', PARTS, "J.StageLine or J.StageTag"),
-    (r"progression has not reached", PARTS, "J.LockLine"),
+    (r"Locked: ", PARTS, "J.LockLine"),
     (r"> \(J\.state or", PARTS, "J.StageLocked"),
     (r'"(6aa8ff|ff5a4a)"|0\.42, 0\.66, 1\b|\b1, 0\.35, 0\.29', PARTS, "J.FACTION_COLOR, J.FACTION_RGB, or J.FactionText"),
     (r'\|cff\w{6}(Horde|Alliance)\|r', PARTS, "J.FactionText"),
