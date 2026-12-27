@@ -127,7 +127,6 @@ function J.CreateGearScoreCorner(parent, model, y, unit)
 end
 
 if PaperDollFrame and CharacterModelFrame then
-	-- Where GearScoreLite has its own.
 	local corner = J.CreateGearScoreCorner(PaperDollFrame, CharacterModelFrame, 26, function () return "player" end)
 	corner:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 	corner:RegisterEvent("UNIT_INVENTORY_CHANGED")
@@ -169,12 +168,3 @@ end
 for _, tooltip in ipairs({ GameTooltip, ShoppingTooltip1 or false, ShoppingTooltip2 or false, ItemRefTooltip or false }) do
 	if tooltip then tooltip:HookScript("OnTooltipSetItem", itemTooltip) end
 end
-
--- While GearScoreLite is still installed it stands down, so nothing shows twice; its settings stay as they are.
-J.On("LOGIN", function ()
-	if not PersonalGearScore or not GearScore_GetScore then return end
-	PersonalGearScore:Hide()
-	if GearScore2 then GearScore2:Hide() end
-	GearScore_GetScore = function () return 0, 0 end
-	GearScore_HookItem = function () end
-end)
