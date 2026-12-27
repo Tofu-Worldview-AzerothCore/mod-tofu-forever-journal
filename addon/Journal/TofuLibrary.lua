@@ -4,6 +4,8 @@
 --
 -- A book counts once for the account; the ones only one faction's quests give are in that faction's views and the account's alone.
 --
+-- Letters: a rack with a slot for each letter that a person wrote about their own life and no quest has a part in (LETTERS in src/JournalTofuLibrary.cpp). A slot keeps the item for the whole account, by the rules of the trophy slots; the kept letters are a count of their own, and the letters stand on their places' shelves too.
+--
 -- Shared with Exploration: J.LoadShelves, J.LoadBooksRead, and J.CountBooks, so both show the same numbers.
 
 local J = Journal
@@ -14,6 +16,7 @@ local KEY = "library"
 local ART = "Interface\\AddOns\\Journal\\Art\\Library\\"
 local INSTANCE = 200000 -- the server's place IDs from here on are instance maps
 local CARRIED = "carried"
+local LETTERS = "letters"
 
 local GROUPS = {
 	{ key = "E", name = "Eastern Kingdoms" },
@@ -74,6 +77,37 @@ function J.LoadBooksRead(view, done, force)
 	end)
 end
 J.On("BOOK_FOUND", function () for k in pairs(readsAt) do readsAt[k] = 0 end end)
+
+-- The letters: { list = { { item, book, kept, carried, by, at } }, byBook, challenges = what keeps this character from taking one out, "" for nothing }. False on a server without them.
+local letters
+local function loadLetters(done)
+	J.Request("LIBL", nil, function (result)
+		if not result or #result.rows == 0 then letters = letters or false done() return end
+		local out = { list = {}, byBook = {}, challenges = Unescape(tostring(result.meta[3] or "-")) }
+		for _, r in ipairs(result.rows) do
+			local l = { item = tonumber(r[1]) or 0, book = tonumber(r[2]) or 0, kept = tonumber(r[3]) == 1, carried = tonumber(r[4]) == 1, by = J.NonEmpty(Unescape(tostring(r[5] or "-"))), at = tonumber(r[6]) or 0 }
+			table.insert(out.list, l)
+			out.byBook[l.book] = l
+		end
+		letters = out
+		done()
+	end)
+end
+local function countLetters()
+	local kept = 0
+	for _, l in ipairs(letters and letters.list or {}) do if l.kept then kept = kept + 1 end end
+	return kept, letters and #letters.list or 0
+end
+
+StaticPopupDialogs["JOURNAL_LETTER_CHALLENGE"] = {
+	text = "You're on a challenge (%s). This character can't take letters out until it finishes the challenge. Put it in anyway?",
+	button1 = YES or "Yes",
+	button2 = NO or "No",
+	OnAccept = function (_, fn) if fn then fn() end end,
+	timeout = 0,
+	whileDead = 1,
+	hideOnEscape = 1,
+}
 
 -- Whether a view can have a book: the account both factions' books, a faction and a character their own.
 local function inView(b, view)
@@ -174,7 +208,7 @@ local function build(panel)
 	local body = CreateFrame("Frame", nil, panel)
 	body:SetAllPoints(panel)
 
-	local render, renderShelves, openBook
+	local render, renderShelves, openBook, freshLetters
 	local searched = "" -- the search last drawn
 
 	-- left: the search and the places
@@ -289,6 +323,150 @@ local function build(panel)
 		return s
 	end
 
+	-- A letter's slot: a click puts it in or takes it out.
+	local function letterName(l)
+		local b = shelves and shelves.byId[l.book]
+		return b and b.title or GetItemInfo(l.item) or ("item " .. l.item)
+	end
+	local everRead = {} -- the account's reads: a letter is read before it is put away
+	local function moveLetter(l)
+		if not l.kept and not l.carried then return end
+		if not l.kept and not everRead[l.book] then UIErrorsFrame:AddMessage("Read it first: right-click it in your bags.", 1, 0.1, 0.1) return end
+		local function send()
+			J.Request(l.kept and "LIBT" or "LIBP", { tostring(l.item) }, function (result, err)
+				if result and result.meta[2] == "ok" then
+					PlaySound("igBackPackCoinSelect")
+				else
+					local why = result and J.NonEmpty(Unescape(tostring(result.meta[3] or "-")))
+					UIErrorsFrame:AddMessage(why or ("That didn't work" .. (err and (" (" .. err .. ")") or "") .. "."), 1, 0.1, 0.1)
+				end
+				freshLetters()
+			end)
+		end
+		if not l.kept and letters.challenges ~= "" then StaticPopup_Show("JOURNAL_LETTER_CHALLENGE", letters.challenges, nil, send) else send() end
+	end
+	local function makeSlot(parent)
+		local b = CreateFrame("Button", nil, parent)
+		b:SetSize(36, 36)
+		local under = b:CreateTexture(nil, "BACKGROUND")
+		under:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
+		under:SetSize(60, 60)
+		under:SetPoint("CENTER", b, "CENTER", 0, 0)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+		b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+		local shine = b:CreateTexture(nil, "HIGHLIGHT")
+		shine:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+		shine:SetBlendMode("ADD")
+		shine:SetAllPoints(b)
+		b:SetScript("OnClick", function (self) if self.letter then moveLetter(self.letter) end end)
+		J.SetTooltip(b, function (tip, self)
+			local l = self.letter
+			if not l then return end
+			tip:SetText(letterName(l), 1, 0.82, 0)
+			if l.kept then
+				tip:AddLine("Kept" .. (l.by and (" by " .. l.by) or "") .. (l.at > 0 and date(" on %Y-%m-%d", l.at) or ""), 0.4, 1, 0.4)
+				if letters.challenges ~= "" then
+					tip:AddLine("You can't take it out while on a challenge (" .. letters.challenges .. ").", 1, 0.33, 0.33, true)
+				else
+					tip:AddLine("Click to take it out.", 0.6, 0.6, 0.6)
+				end
+			elseif l.carried then
+				tip:AddLine("You have it.", 1, 1, 1)
+				tip:AddLine(everRead[l.book] and "Click to put it in its slot." or "Read it first: right-click it in your bags.", 0.6, 0.6, 0.6)
+			else
+				local b = shelves and shelves.byId[l.book]
+				local where = b and placeText(b)
+				tip:AddLine("An item you find" .. (where and (": " .. where) or "."), 1, 1, 1, true)
+			end
+		end)
+		function b:SetLetter(l)
+			self.letter = l
+			self.icon:SetTexture(J.ItemIcon(l.item))
+			self.icon:SetDesaturated(not l.kept)
+			self.icon:SetAlpha(l.kept and 1 or l.carried and 0.75 or 0.3)
+		end
+		return b
+	end
+
+	-- The rack of letters, over the shelves.
+	local rack = CreateFrame("Frame", nil, case)
+	rack:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, 0)
+	rack:SetPoint("BOTTOMRIGHT", case, "BOTTOMRIGHT", 0, 0)
+	rack:SetFrameLevel(case:GetFrameLevel() + 8)
+	rack:EnableMouse(true)
+	rack:Hide()
+	local rackWall = rack:CreateTexture(nil, "BACKGROUND")
+	rackWall:SetTexture(ART .. "wood")
+	rackWall:SetAllPoints(rack)
+	local rackArea = J.CreateScrollArea(rack)
+	rackArea:SetPoint("TOPLEFT", rack, "TOPLEFT", 10, -8)
+	rackArea:SetPoint("BOTTOMRIGHT", rack, "BOTTOMRIGHT", -28, 8)
+	local rackIntro = rackArea.content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	rackIntro:SetPoint("TOPLEFT", rackArea.content, "TOPLEFT", 8, -4)
+	rackIntro:SetJustifyH("LEFT")
+	local rackRows = J.CreatePool(function ()
+		local r = CreateFrame("Button", nil, rackArea.content)
+		r:SetHeight(48)
+		r.slot = makeSlot(r)
+		r.slot:SetPoint("LEFT", r, "LEFT", 8, 0)
+		r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		r.name:SetPoint("TOPLEFT", r.slot, "TOPRIGHT", 10, -3)
+		r.name:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+		r.name:SetHeight(14)
+		r.name:SetJustifyH("LEFT")
+		r.line = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		r.line:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
+		r.line:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+		r.line:SetHeight(12)
+		r.line:SetJustifyH("LEFT")
+		local hl = r:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+		hl:SetBlendMode("ADD")
+		hl:SetPoint("TOPLEFT", r.slot, "TOPRIGHT", 4, 0)
+		hl:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, 4)
+		r:SetScript("OnClick", function (self) if self.book and state.read and state.read[self.book.id] then openBook(self.book) end end)
+		J.SetTooltip(r, function (tip, self)
+			local b = self.book
+			if not b then return end
+			local read = state.read and state.read[b.id]
+			tip:SetText(b.title, 1, 0.82, 0)
+			tip:AddLine(read and "Click to read it." or "Not read yet", read and 0.6 or 1, read and 0.6 or 0.45, read and 0.6 or 0.4)
+		end)
+		return r
+	end)
+	local function renderRack()
+		rackRows:Reset()
+		local passes = J.FilterTest(KEY)
+		local wide = math.max(300, (rackArea:GetWidth() or 0))
+		rackIntro:SetWidth(wide - 16)
+		rackIntro:SetText("Letters and diaries that people wrote about their own lives, and that no quest asks for. Each has a slot here that keeps it for every character of the account.")
+		local y0 = (rackIntro:GetStringHeight() or 24) + 14
+		local n = 0
+		for _, l in ipairs(letters and letters.list or {}) do
+			local b = shelves.byId[l.book]
+			if not b or passes(b, state.view) then
+				local r = rackRows:Get()
+				r.book = b
+				r:SetWidth(wide / 2 - 6)
+				r:ClearAllPoints()
+				r:SetPoint("TOPLEFT", rackArea.content, "TOPLEFT", (n % 2) * (wide / 2), -y0 - math.floor(n / 2) * 54)
+				r.slot:SetLetter(l)
+				r.name:SetText(letterName(l))
+				if l.kept then r.name:SetTextColor(0.4, 1, 0.4) else r.name:SetTextColor(1, 0.82, 0) end
+				r.line:SetText(l.kept and ("Kept" .. (l.by and (" by " .. l.by) or "")) or l.carried and (everRead[l.book] and "You have it: click the slot to keep it" or "You have it: read it first") or "Not found yet")
+				if l.kept or l.carried then r.line:SetTextColor(1, 1, 1) else r.line:SetTextColor(0.6, 0.6, 0.6) end
+				n = n + 1
+			end
+		end
+		rackArea:SetContentHeight(y0 + math.ceil(n / 2) * 54 + 8)
+		local kept, total = countLetters()
+		heading:SetText("Letters")
+		count:SetText(kept .. " of " .. total .. " kept")
+		empty:SetText("Nothing here matches the filter.")
+		setShown(empty, n == 0)
+	end
+
 	-- The open book.
 	local reader = CreateFrame("Frame", nil, right)
 	reader:SetAllPoints(case)
@@ -302,13 +480,15 @@ local function build(panel)
 	back:SetScript("OnClick", function () state.book = nil render() end)
 	local title = reader:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOPLEFT", back, "BOTTOMLEFT", 10, -12)
-	title:SetPoint("RIGHT", reader, "RIGHT", -40, 0)
+	title:SetPoint("RIGHT", reader, "RIGHT", -70, 0)
 	title:SetJustifyH("LEFT")
 	local where = reader:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	where:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-	where:SetPoint("RIGHT", reader, "RIGHT", -40, 0)
+	where:SetPoint("RIGHT", reader, "RIGHT", -70, 0)
 	where:SetJustifyH("LEFT")
 	where:SetTextColor(0.75, 0.7, 0.6)
+	local slot = makeSlot(reader)
+	slot:SetPoint("TOPRIGHT", reader, "TOPRIGHT", -22, -36)
 	local area = J.CreateScrollArea(reader)
 	area:SetPoint("TOPLEFT", reader, "TOPLEFT", 20, -84)
 	area:SetPoint("BOTTOMRIGHT", reader, "BOTTOMRIGHT", -30, 12)
@@ -350,6 +530,9 @@ local function build(panel)
 		local mine = serial
 		title:SetText(b.title)
 		where:SetText(placeText(b) or "")
+		local letter = letters and letters.byBook[b.id]
+		if letter then slot:SetLetter(letter) end
+		setShown(slot, letter ~= nil and letter ~= false)
 		setText("Loading...")
 		J.LoadBook(b.id, function (book)
 			if mine ~= serial or state.book ~= b then return end
@@ -474,6 +657,10 @@ local function build(panel)
 		local view, read = state.view, state.read
 		local done, total = J.CountBooks(view, read)
 		local tree = { { id = "all", name = "Every shelf", icon = "Interface\\Icons\\INV_Misc_Book_09", done = done, total = total, tip = "Books read. One in several places counts once." } }
+		if letters then
+			local kept, all = countLetters()
+			table.insert(tree, { id = LETTERS, name = "Letters", icon = "Interface\\Icons\\INV_Letter_18", done = kept, total = all, tip = "Letters kept in their slots." })
+		end
 		for _, g in ipairs(GROUPS) do
 			local row = { id = g.key, name = g.name, icon = g.icon or J.NameIcon(g.name), done = 0, total = 0, tip = "Books read", children = {} }
 			for id, p in pairs(shelves.places) do
@@ -506,7 +693,10 @@ local function build(panel)
 		rail:Set(buildTree(), not searching and state.shelf or nil, reveal)
 		setShown(reader, state.book ~= nil)
 		setShown(case, state.book == nil)
+		local onRack = state.shelf == LETTERS and not searching
+		setShown(rack, onRack)
 		if state.book then renderBook() return end
+		if onRack then lines = {} renderShelves() renderRack() return end
 		if fresh then
 			FauxScrollFrame_SetOffset(scroll, 0)
 			local bar = _G[scrollName .. "ScrollBar"]
@@ -543,6 +733,27 @@ local function build(panel)
 
 	local wait = J.CreateWait(function () if panel:IsVisible() then problem("Opening the Library...") end end)
 
+	-- What is in the slots and in the bags, asked fresh; then the page again.
+	freshLetters = function ()
+		loadLetters(function ()
+			J.LoadBooksRead("E", function (read)
+				if read then everRead = read end
+				if not (shelves and state.read) or not panel:IsVisible() then return end
+				if not letters then
+					if state.shelf == LETTERS then state.shelf, db.shelf = "all", "all" render(true) end
+				elseif state.book then
+					local l = letters.byBook[state.book.id]
+					if l then slot:SetLetter(l) slot:Show() end
+					rail:Set(buildTree(), #(searchBox:GetText() or "") < 2 and state.shelf or nil)
+				elseif state.shelf == LETTERS then
+					render()
+				else
+					rail:Set(buildTree(), #(searchBox:GetText() or "") < 2 and state.shelf or nil)
+				end
+			end)
+		end)
+	end
+
 	local function load()
 		wait.Stop()
 		local wrong = J.ServerStatus()
@@ -578,13 +789,14 @@ local function build(panel)
 					state.shelf, state.book = target.place, nil
 				end
 				db.shelf = state.shelf
-				if state.shelf ~= "all" and state.shelf ~= CARRIED and not all.places[state.shelf] then
+				if state.shelf ~= "all" and state.shelf ~= CARRIED and state.shelf ~= LETTERS and not all.places[state.shelf] then
 					local known = false
 					for _, g in ipairs(GROUPS) do if g.key == state.shelf then known = true end end
 					if not known then state.shelf = "all" end
 				end
 				if state.book and not read[state.book.id] then state.book = nil end
 				render(first or target ~= nil, first or target ~= nil)
+				freshLetters()
 			end)
 		end)
 	end
@@ -604,6 +816,7 @@ local function build(panel)
 
 	local function shown() return panel:IsVisible() end
 	J.On("BOOK_FOUND", function () if shown() then J.Debounce("tofu-library", 1.0, function () if shown() then load() end end) end end)
+	J.On("BAGS", function () if shown() and letters and (state.shelf == LETTERS or state.book and letters.byBook[state.book.id]) then J.Debounce("tofu-library-letters", 0.6, function () if shown() then freshLetters() end end) end end)
 	J.On("LIBRARY_TARGET", function () if shown() then load() end end)
 	J.On("READY", function () if shown() then load() end end)
 	J.On("MASTER_VIEW", function () if shown() then load() end end)

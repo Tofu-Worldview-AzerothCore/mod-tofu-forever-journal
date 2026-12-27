@@ -7,12 +7,19 @@
  *
  * Built at startup, while the map files may be read for zones; what is left out, and why, is in journal_library_audit.tsv in the server's logs folder.
  *
+ * Letters: what a person wrote about their own life, and no quest gives, asks for, or opens (LETTERS, checked by hand), has a slot that holds the item for the whole account, by the rules of the trophy slots (JournalTofuSlots.h; table mod_forever_journal_tofu_library_letter). The filled slots are a count of their own; the books read stay the Library's progress (Chris, 2026-12-26).
+ *
  *   LIB:<req>                -> LIBR:<req>:<rows>, LIBD rows, LIBE        the shelves: the same for everyone, so the addon asks once
  *       Z,<place>,<group>,<name>      a place books are in: a zone, or 200000 + the map of an instance; group as Quests::GroupOfZone
  *       B,<book>,<O object, I item>,<item, 0 for an object>,<pages>,<team 0 both, 1 Alliance, 2 Horde>,<era>,<title>,<p and its places, by dots, or ->
  *   LIBS:<req>:<view>        -> LIBSR:<req>:<rows>, LIBSD rows, LIBSE     the books a view has read (view: C, A, H, or E)
  *       <book>,<when>,<who read it first>
  *   LIBM:<req>:<book>        -> LIBMR:<req>:<ok or none>:<where>, LIBME   flags the nearest copy of an object on the map (an item: the source command M:<req>:S:I)
+ *   LIBL:<req>               -> LIBLR:<req>:<rows>:<challenge 0/1>:<challenges>, LIBLD rows, LIBLE        the letters
+ *       <item>,<book>,<filled 0/1>,<the character carries or banks one 0/1>,<who put it in>,<unix time>
+ *       challenges: what stops this character taking letters out, joined by ", "
+ *   LIBP:<req>:<item>        -> LIBPR:<req>:0:<ok or err>:<message>, LIBPE        puts one in its slot, from the bags or the bank
+ *   LIBT:<req>:<item>        -> LIBTR:<req>:0:<ok or err>:<message>, LIBTE        takes it out
  *
  * Released under the MIT License.
  */
@@ -21,6 +28,7 @@
 #include "JournalAccount.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "JournalTofuSlots.h"
 #include "JournalTofuWorld.h"
 #include "DBCStores.h"
 #include "GameObject.h"
@@ -34,8 +42,10 @@
 #include "StringFormat.h"
 #include "Timer.h"
 #include "World.h"
+#include "WorldSession.h"
 #include <algorithm>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <unordered_map>
 #include <unordered_set>
@@ -48,6 +58,29 @@ namespace
     constexpr uint32 MAX_PAGES = 100;             // more is a loop in page_text
     constexpr std::size_t MAX_PLACES = 8;         // a book's places sent
     constexpr std::size_t MAX_COPIES = 40;        // an object's spawns kept for the map flag
+
+    // The letters, in the order their page lists them. A new one is checked by hand first: no quest hands it out, asks for it, or opens it, directly or through a condition, a container, or the object that gives it.
+    constexpr uint32 LETTERS[] = {
+        4100,  // Crumpled Note
+        4101,  // Ripped Note
+        4102,  // Torn Note
+        6304,  // Damp Diary Page (Day 4)
+        6305,  // Damp Diary Page (Day 87)
+        6306,  // Damp Diary Page (Day 512)
+        3711,  // Belamoore's Research Journal
+        5839,  // Journal Page (Athrikus Narassin's)
+        34838, // Mariner's Log
+        39204, // Barely Readable Diary
+        44468, // Water Soaked Letter
+        36877, // Folded Letter: in the gift that Smash the Pumpkin rewards (Chris, 2026-12-26: in)
+    };
+
+    bool IsLetter(uint32 item)
+    {
+        return std::find(std::begin(LETTERS), std::end(LETTERS), item) != std::end(LETTERS);
+    }
+
+    Slots::Store sLetters{ "mod_forever_journal_tofu_library_letter", IsLetter, "letter slot" };
 
     struct Copy
     {
@@ -355,6 +388,38 @@ namespace
         Send(player, "LIBME:" + req);
     }
 
+    void HandleLetters(Player* player, std::string const& req)
+    {
+        std::map<uint32, Slots::Kept> const filled = Slots::Filled(sLetters, player->GetSession()->GetAccountId());
+        std::map<uint32, Slots::Place> const carried = Slots::Missing(player, sLetters);
+        std::vector<std::string> rows;
+        for (uint32 item : LETTERS)
+        {
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
+            if (!proto || !sBookOf.count(proto->PageText))
+                continue;
+            auto const kept = filled.find(item);
+            bool const in = kept != filled.end();
+            rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", item, proto->PageText, in ? 1 : 0, carried.count(item) ? 1 : 0, in ? Escape(kept->second.name, 24) : std::string("-"), in ? kept->second.at : 0));
+        }
+        std::string const challenges = Slots::BlockingChallenges(player);
+        Send(player, "LIBLR:" + req + ":" + std::to_string(rows.size()) + ":" + (challenges.empty() ? "0" : "1") + ":" + Escape(challenges, 120));
+        SendRows(player, "LIBLD:" + req, rows);
+        Send(player, "LIBLE:" + req);
+    }
+
+    void HandlePutIn(Player* player, std::string_view command, std::string const& req, uint32 item)
+    {
+        if (!IsLetter(item))
+            Slots::Reply(player, command, req, false, "That item has no slot in the Library.");
+        else if (Slots::Filled(sLetters, player->GetSession()->GetAccountId()).count(item))
+            Slots::Reply(player, command, req, false, "Its slot already holds one.");
+        else if (Slots::PutIn(player, sLetters, { item }).empty())
+            Slots::Reply(player, command, req, false, "You don't have one that can be put in right now.");
+        else
+            Slots::Reply(player, command, req, true, "");
+    }
+
     void HandleCommand(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         if (!GetConfig().enabled || !Lore::Ready())
@@ -368,6 +433,18 @@ namespace
             HandleRead(player, req, args);
         else if (command == "LIBM")
             HandleMap(player, req, args);
+        else if (command == "LIBL")
+            HandleLetters(player, req);
+        else if (command == "LIBP" || command == "LIBT")
+        {
+            uint32 item = 0;
+            if (args.size() < 3 || !ParseUInt(args[2], item))
+                SendError(player, req, "bad");
+            else if (command == "LIBP")
+                HandlePutIn(player, command, req, item);
+            else
+                Slots::TakeOut(player, sLetters, command, req, item);
+        }
         else
             SendError(player, req, "unknown");
     }
@@ -380,6 +457,7 @@ namespace
         // After the module's own startup (registered first), which builds the index, the source lookup, and the quests.
         void OnStartup() override
         {
+            LOG_INFO("server.loading", ">> mod-forever-journal: {} letters in their slots in the Library", Slots::Purge(sLetters));
             if (GetConfig().enabled && Lore::Ready())
                 Build();
         }
