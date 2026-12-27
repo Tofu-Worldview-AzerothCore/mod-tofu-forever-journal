@@ -70,7 +70,7 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 	city.__scripts.OnClick(city)
 	tick(0.5)
 	assert(listed() == 1 and textShown("^Brown Horse$") and textShown("^Vendor: City Mounts$") and not textShown("^Blue Wind Rider$"), "City Mounts lists " .. listed())
-	assert(textShown("Collected: |cffffffff0|r / 1"), "the category's count")
+	assert(textShown("Collected: |cffffffff0 / 1|r"), "the category's count")
 	local tree = JournalCharDB.collectionTree.mounts
 	Journal.ShowCollection("mounts", 32244)
 	tick(0.5)

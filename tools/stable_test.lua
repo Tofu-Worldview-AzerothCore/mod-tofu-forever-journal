@@ -206,6 +206,21 @@ function CHECK(t)
 		assert(textShown("^Cat %(2/2%)$") and textShown("^Wolf %(0/1%)$"), "the character view")
 		J.SetMasterView("E")
 		tick(1)
+		-- the newest five pets, a click on one, and Sort by
+		local tiles = {}
+		find(function (f) if f.__kind == "Button" and type(rawget(f, "recent")) == "table" and f:IsVisible() then table.insert(tiles, f) end end)
+		assert(textShown("^Recent pets$") and #tiles > 1 and tiles[1].recent.number > tiles[2].recent.number, "Recent pets: " .. #tiles)
+		local look = tiles[1].recent.look
+		tiles[1].__scripts.OnClick(tiles[1], "LeftButton")
+		tick(1)
+		assert(find(function (f) return type(rawget(f, "row")) == "table" and f.row.look and f.row.look.id == look and f:IsVisible() end), "a click on a new pet doesn't show its look")
+		Journal.Back() -- where it was before the click
+		tick(1.5)
+		J.SetCollectionSort("stable", "newest")
+		tick(1)
+		assert(not textShown("^Cat %(") and buttonShown("Newest"), "newest first still has a heading for each family")
+		J.SetCollectionSort("stable", nil)
+		tick(1)
 		-- Organize: each order's rows, what a row lists, and the search, which looks through all of them.
 		local function railRow(name) return find(function (f) return f.__kind == "Button" and f:IsVisible() and not rawget(f, "side") and find(function (x) return x.__kind == "FontString" and x.__parent == f and x.__text == name and x:IsVisible() end) end) end
 		local function organize(name)

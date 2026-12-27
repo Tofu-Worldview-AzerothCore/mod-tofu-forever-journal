@@ -231,7 +231,6 @@ J.RegisterFilter(KEY, {
 -- categories: a sidebar row's id and what it lists
 
 -- "f<family>", "g<talent tree>", "c<continent>", "p<place>", "x<stage>" and "x<stage>:<family>", "none" for looks nothing in the world has; anything else lists all.
-local function expansionOf(e) return e.era >= 13 and "13" or e.era >= 8 and "8" or "0" end
 local function categoryTest(id)
 	local kind, rest = id:sub(1, 1), id:sub(2)
 	if id == "none" then return function (e) return next(e.places) == nil end end
@@ -241,7 +240,7 @@ local function categoryTest(id)
 	if kind == "x" then
 		local stage, f = rest:match("^(%d+):?(%d*)$")
 		f = tonumber(f)
-		return function (e) return next(e.places) ~= nil and expansionOf(e) == stage and (not f or e.family == f) end
+		return function (e) return next(e.places) ~= nil and J.ExpansionStage(e.era) == tonumber(stage) and (not f or e.family == f) end
 	end
 	return function () return true end
 end
@@ -288,13 +287,10 @@ local function build(panel)
 	-- picks: the category picked in each order of Looks. query: what the search box holds, lower case, or nil.
 	local state = { group = "all", picks = {}, query = nil, pet = nil, look = nil, where = nil, rows = {}, busy = false, note = nil }
 
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(520)
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
+	local shell = J.CreatePageBody(panel)
+	local body = shell.body
 
-	local renderAll, renderRail, renderList, renderDetail, refresh, choose
+	local renderAll, renderRail, renderList, renderDetail, refresh, choose, reveal, list
 
 	-- My Stable is this character's own on Character; on the other views it shows every hunter of the view, and nothing can be moved, because no hunter is meant.
 	local function own() return J.ViewFor(KEY) == "C" end
@@ -334,10 +330,7 @@ local function build(panel)
 
 	-- left: the two views, search, Organize, and the categories
 
-	local left = CreateFrame("Frame", nil, body)
-	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-	left:SetWidth(J.RAIL_WIDTH)
+	local left = J.CreateSide(body, J.RAIL_WIDTH)
 	local tabMine, tabLooks, clearSearch
 
 	local function show(view)
@@ -356,54 +349,34 @@ local function build(panel)
 	tabLooks:SetPoint("LEFT", tabMine, "RIGHT", 4, 0)
 	tabLooks:SetScript("OnClick", function () show("looks") end)
 
-	local search = J.CreateEditBox(left, J.RAIL_WIDTH - 110)
+	local search = J.CreateSearch(left, J.RAIL_WIDTH - 110, { delay = 0.2 })
 	search:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -30)
-	search.hint = search:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	search.hint:SetPoint("LEFT", search, "LEFT", 2, 0)
-	search.hint:SetTextColor(0.6, 0.6, 0.6)
-	search:SetScript("OnTextChanged", function (self)
-		local typed = self:GetText() or ""
-		setShown(self.hint, typed == "" and not self:HasFocus())
-		local query = J.NonEmpty(typed:lower():match("^%s*(.-)%s*$"))
-		if query == state.query then return end
-		state.query = query
-		J.Debounce("stable-search", 0.2, function ()
-			if not panel:IsVisible() then return end
-			renderRail()
-			renderList(true)
-		end)
-	end)
-	search:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-	search:SetScript("OnEditFocusLost", function (self) setShown(self.hint, (self:GetText() or "") == "") end)
+	search.onText = function (typed)
+		state.query = J.NonEmpty(typed:lower():match("^%s*(.-)%s*$"))
+		if not panel:IsVisible() then return end
+		renderRail()
+		renderList(true)
+	end
 	clearSearch = function ()
 		state.query = nil
-		search:SetText("")
-		search:ClearFocus()
+		search:Clear()
 	end
 
-	local organize = J.CreateDropdown(left, 92, function ()
-		local items = {}
-		for _, o in ipairs(ORDERS) do
-			if offered(o) then
-				table.insert(items, { text = o.name, checked = order() == o, tooltipTitle = o.name, tooltipText = o.tip,
-					func = function ()
-						CloseDropDownMenus()
-						if order() == o then return end
-						db[orderKey()] = o.key
-						clearSearch()
-						renderRail(true)
-						renderList(true)
-					end })
-			end
-		end
-		return items
-	end)
+	local organize = J.CreateOrganize(left, 92, {
+		orders = function ()
+			local out = {}
+			for _, o in ipairs(ORDERS) do if offered(o) then table.insert(out, o) end end
+			return out
+		end,
+		current = function () return order().key end,
+		pick = function (key)
+			db[orderKey()] = key
+			clearSearch()
+			renderRail(true)
+			renderList(true)
+		end,
+	})
 	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -29)
-	organize:SetText("Organize")
-	J.SetTooltip(organize, function (tip)
-		tip:SetText("Organize: " .. order().name, 1, 0.82, 0)
-		tip:AddLine(order().tip, 1, 1, 1, true)
-	end)
 
 	-- A category ends a search, which looks through all of them.
 	local rail = J.CreateRail(left, function (id)
@@ -415,25 +388,49 @@ local function build(panel)
 
 	-- middle: the pets, or the looks
 
-	local middle = J.CreateInset(body)
-	middle:SetPoint("TOPLEFT", left, "TOPRIGHT", 6, 0)
-	middle:SetPoint("BOTTOMLEFT", left, "BOTTOMRIGHT", 6, 0)
-	middle:SetWidth(LIST_WIDTH)
-	local scrollName = J.UniqueName("TofuStableScroll")
-	local scroll = CreateFrame("ScrollFrame", scrollName, middle, "FauxScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", middle, "TOPLEFT", 4, -4)
-	scroll:SetPoint("BOTTOMRIGHT", middle, "BOTTOMRIGHT", -26, 4)
-	J.SkinScrollBar(scroll, scrollName)
-	local empty = middle:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	empty:SetPoint("TOP", middle, "TOP", 0, -60)
-	empty:SetWidth(250)
+	local column = CreateFrame("Frame", nil, body)
+	column:SetPoint("TOPLEFT", left, "TOPRIGHT", 6, 0)
+	column:SetPoint("BOTTOMLEFT", left, "BOTTOMRIGHT", 6, 0)
+	column:SetWidth(LIST_WIDTH)
 
-	local rows = {}
-	local function makeRow(i)
-		local b = CreateFrame("Button", nil, middle)
-		b:SetHeight(ROW)
-		b:SetPoint("TOPLEFT", middle, "TOPLEFT", 6, -6 - (i - 1) * ROW)
-		b:SetPoint("RIGHT", scroll, "RIGHT", 0, 0)
+	-- A pet's number grows with every pet tamed, so the highest is the newest; the game keeps no date.
+	local function newestPets(n)
+		local list = {}
+		for _, p in ipairs(petsShown()) do if not own() or not p.other then table.insert(list, p) end end
+		return J.Newest(list, n, function (p) return p.number end)
+	end
+	-- The newest pet of the view with each look.
+	local function lookAges()
+		local out = {}
+		for _, p in ipairs(petsShown()) do if not own() or not p.other then out[p.look] = math.max(out[p.look] or 0, p.number) end end
+		return out
+	end
+	local head = J.CreateListHead(column, {
+		key = KEY, name = "Family", title = "Recent pets", none = "The next pet you tame shows here.",
+		tip = "By when the pet was tamed.",
+		newest = newestPets,
+		icon = function (p) return family(p.family).icon end,
+		click = function (p)
+			local look = looks and looks.byId[p.look]
+			J.RememberPlace(KEY)
+			clearSearch()
+			if db.view == "mine" then state.group = "all" choose({ pet = p }) elseif look then state.picks[order().key] = "all" choose({ look = look }) end
+			renderRail()
+			renderList(true)
+			reveal()
+		end,
+		tooltip = function (tip, p)
+			tip:SetText(p.name, 1, 1, 1)
+			tip:AddLine(family(p.family).name .. ", level " .. p.level .. (p.owner and ", " .. p.owner.name .. "'s" or ""), 1, 0.82, 0)
+			tip:AddLine("Click to show it.", 0.6, 0.8, 1)
+		end,
+	})
+
+	local middle = J.CreateInset(column)
+	middle:SetPoint("TOPLEFT", column, "TOPLEFT", 0, -head.height)
+	middle:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
+
+	local function makeRow(b)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(18, 18)
 		b.icon:SetPoint("LEFT", b, "LEFT", 2, 0)
@@ -447,15 +444,8 @@ local function build(panel)
 		b.label:SetPoint("RIGHT", b.side, "LEFT", -4, 0)
 		b.label:SetHeight(14)
 		b.label:SetJustifyH("LEFT")
-		b.selectedBg = b:CreateTexture(nil, "BACKGROUND")
-		b.selectedBg:SetAllPoints(b)
-		b.selectedBg:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-		b.selectedBg:SetBlendMode("ADD")
-		b.selectedBg:SetVertexColor(1, 0.82, 0, 0.5)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		b.selectedBg = J.CreateSelected(b)
+		J.CreateHighlight(b)
 		b:SetScript("OnClick", function (self) if self.row and not self.row.head then choose(self.row) end end)
 		b:SetScript("OnEnter", function (self)
 			local s = self.row and self.row.look and SCARCE[self.row.look.scarce]
@@ -466,13 +456,12 @@ local function build(panel)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		return b
 	end
 
 	-- right: the picked one
 
 	local right = J.CreateInset(body)
-	right:SetPoint("TOPLEFT", middle, "TOPRIGHT", 6, 0)
+	right:SetPoint("TOPLEFT", column, "TOPRIGHT", 6, 0)
 	right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
 	local title = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOPLEFT", right, "TOPLEFT", 12, -10)
@@ -683,6 +672,17 @@ local function build(panel)
 		rail:Set(tree, not state.query and picked() or nil, reveal)
 	end
 
+	-- Newest and Oldest list without headings, by the pet, or for a look by its newest pet; looks without one come last.
+	local function byAge(rows)
+		local sort, ages = J.CollectionSort(KEY), nil
+		if not sort then return rows end
+		local flat, place = {}, {}
+		for i, r in ipairs(rows) do if not r.head then table.insert(flat, r) place[r] = i end end
+		if db.view == "looks" then ages = lookAges() end
+		local function age(r) return r.pet and r.pet.number or ages[r.look.id] end
+		return J.SortByDate(flat, sort, function (r) return age(r) ~= nil end, age, function (a, b) return place[a] < place[b] end)
+	end
+
 	local function buildRows()
 		local out = {}
 		if db.view == "mine" then
@@ -732,11 +732,10 @@ local function build(panel)
 	end
 
 	local function drawList()
-		local offset = FauxScrollFrame_GetOffset(scroll)
-		local count = J.FitRows(rows, middle, ROW, makeRow, function () renderList() end)
+		local count, offset = list.Begin()
 		local view = J.ViewFor(KEY)
 		for i = 1, count do
-			local b = rows[i]
+			local b = list.rows[i]
 			local r = state.rows[offset + i]
 			b.row = r
 			setShown(b, r ~= nil)
@@ -772,7 +771,6 @@ local function build(panel)
 				setShown(b.selectedBg, r.pet ~= nil and r.pet == state.pet or r.look ~= nil and r.look == state.look)
 			end
 		end
-		FauxScrollFrame_Update(scroll, #state.rows, count, ROW)
 		local message
 		if db.view == "mine" then
 			if not mine then message = "Loading..."
@@ -781,26 +779,31 @@ local function build(panel)
 			elseif #state.rows == 0 then message = state.query and "No pet matches the search." or "No pets here." end
 		elseif not looks then message = "Loading..."
 		elseif #state.rows == 0 then message = #looks.list > 0 and (state.query and "Nothing matches the search, the filter, and the view." or "Nothing here matches the filter or the view.") or "The server sent no looks." end
-		empty:SetText(message or "")
-		setShown(empty, message ~= nil)
+		list.Update(#state.rows, message)
+		if db.view == "mine" then
+			head.Set("Pets", #petsShown())
+		else
+			local done, total = countLooks(view, not state.query and categoryTest(picked()) or nil)
+			head.Set("Collected", done, total)
+		end
+	end
+	list = J.CreateList(middle, ROW, makeRow, drawList)
+	-- Scrolls to what is picked.
+	reveal = function ()
+		for i, r in ipairs(state.rows) do if r.pet and r.pet == state.pet or r.look and r.look == state.look then list.Reveal(i, #state.rows) return end end
 	end
 
 	renderList = function (top)
-		if top then
-			FauxScrollFrame_SetOffset(scroll, 0)
-			local bar = _G[scrollName .. "ScrollBar"]
-			if bar then bar:SetValue(0) end
-		end
+		if top then list.Top() end
 		-- The view changed, or the pet did: one that isn't shown here is not picked.
 		if state.pet then
 			local here = false
 			for _, p in ipairs(petsShown()) do here = here or p == state.pet end
 			if not here then state.pet = nil end
 		end
-		state.rows = buildRows()
+		state.rows = byAge(buildRows())
 		drawList()
 	end
-	scroll:SetScript("OnVerticalScroll", function (self, offset) FauxScrollFrame_OnVerticalScroll(self, offset, ROW, drawList) end)
 
 	local function drawPet(p)
 		local f = family(p.family)
@@ -962,16 +965,10 @@ local function build(panel)
 	end
 
 	renderAll = function ()
-		if not J.serverReady then
-			body:Hide()
-			status:SetText("Waiting for the server...")
-			status:Show()
-			return
-		end
-		status:Hide()
-		body:Show()
+		if not shell.Ready() then return end
+		shell.Show()
 		tabMine:SetText((db.view == "mine" and "|cffffffff" or "|cffb0b0b0") .. "My Stable|r")
-		search.hint:SetText(db.view == "mine" and "Search pets" or "Search looks")
+		search:SetHint(db.view == "mine" and "Search pets" or "Search looks")
 		tabLooks:SetText((db.view == "looks" and "|cffffffff" or "|cffb0b0b0") .. "Looks|r")
 		if looks then report() end
 		renderRail(true)
@@ -1021,6 +1018,7 @@ local function build(panel)
 	end)
 	panel:HookScript("OnHide", function () StaticPopup_Hide("JOURNAL_STABLE_NOT_HUNTER") end)
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY and panel:IsVisible() then renderList(true) end end)
+	J.On("COLLECTION_SORT", function (key) if key == KEY and panel:IsVisible() then renderList(true) end end)
 	J.On("CACHE_RESET", function ()
 		mine, looks = nil, nil
 		state.pet, state.look, state.where = nil, nil, nil

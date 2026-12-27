@@ -64,16 +64,9 @@ local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest"
 	[10] = "Hands", [11] = "Finger", [12] = "Trinket", [13] = "One-Hand", [14] = "Shield", [15] = "Ranged", [16] = "Back", [17] = "Two-Hand",
 	[21] = "Main Hand", [22] = "Off Hand", [23] = "Held In Off-hand", [25] = "Thrown", [26] = "Ranged", [28] = "Relic" }
 
-local CLASS_BITS = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, DEATHKNIGHT = 6, SHAMAN = 7, MAGE = 8, WARLOCK = 9, DRUID = 11 }
-
 local function playerClassMask()
-	local _, token = UnitClass("player")
-	local id = CLASS_BITS[token or ""]
-	return id and 2 ^ (id - 1) or 0
-end
-
-local function lockedEra(era)
-	return (era or 0) > 0 and J.Has(J.HELLO_PROGRESSION) and era > (J.state or 18)
+	local id = J.PlayerClass()
+	return id ~= 0 and 2 ^ (id - 1) or 0
 end
 
 -- The views decide whose sets are listed and whose pieces count (claude/cj/core.md, Decisions): on a faction view its characters' pieces together, on the account view everyone's.
@@ -85,6 +78,14 @@ local function countIn(c, view)
 	if n and n.slots then return n.have, n.slots end
 	return c.have, c.slots
 end
+-- The newest piece the view's characters have of a card, { item, at }, or nil: what they had before the Journal kept count has no date.
+local function newestOf(c, view)
+	view = view or J.ViewFor(KEY)
+	if view ~= "E" then return c.newest[view] end
+	local h, a = c.newest.H, c.newest.A
+	if h and a then return h.at >= a.at and h or a end
+	return h or a
+end
 local function complete(c, view)
 	local have, slots = countIn(c, view)
 	return slots > 0 and have >= slots
@@ -95,7 +96,7 @@ local cats = {
 	{ key = "complete", section = "Progress", text = "Complete", test = function (c) return complete(c) end },
 	{ key = "started", section = "Progress", text = "Started", test = function (c) return countIn(c) > 0 and not complete(c) end },
 	{ key = "notStarted", section = "Progress", text = "Not started", test = function (c) return countIn(c) == 0 end },
-	{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (c) return lockedEra(c.era) and not complete(c) end },
+	{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (c) return J.StageLocked(c.era) and not complete(c) end },
 }
 for _, k in ipairs(KINDS) do
 	-- A server older than the kinds sends none: its cards stay whatever is unticked.
@@ -127,69 +128,12 @@ end
 -----------------------------------------
 -- where an item comes from: the W command, kind I (JournalSources.h)
 
--- The same fields as CollectionData.lua's buildSources, which is local to that file; keep the two in step.
-local function parseSources(rows)
-	local list = {}
-	for _, r in ipairs(rows) do
-		local kind = r[1]
-		local s = { kind = kind, index = r[2] }
-		if kind == "V" then
-			s.npc, s.copper, s.honor, s.arena, s.items, s.reqState, s.placed = r[3], r[4], r[5], r[6], r[7], r[8], r[9] == 1
-			s.name, s.where, s.event = Unescape(tostring(r[10])), Unescape(tostring(r[11] or "-")), Unescape(tostring(r[12] or "-"))
-		elseif kind == "D" then
-			s.creature, s.chance, s.instance, s.boss, s.reqState, s.placed, s.rare = r[3], r[4], r[5], r[6], r[7], r[8] == 1, r[9] == 1
-			s.name, s.where = Unescape(tostring(r[10])), Unescape(tostring(r[11] or "-"))
-			s.variant, s.tabs = r[12] ~= 255 and r[12] or nil, Unescape(tostring(r[13] or "-"))
-			s.base = r[14]
-		elseif kind == "G" then
-			s.object, s.chance, s.instance, s.boss, s.reqState, s.placed = r[3], r[4], r[5], r[6], r[7], r[8] == 1
-			s.name, s.where = Unescape(tostring(r[9])), Unescape(tostring(r[10] or "-"))
-			s.variant, s.tabs = r[11] ~= 255 and r[11] or nil, Unescape(tostring(r[12] or "-"))
-		elseif kind == "P" then
-			s.creature, s.chance, s.reqState, s.placed = r[3], r[4], r[5], r[6] == 1
-			s.name, s.where, s.base = Unescape(tostring(r[7])), Unescape(tostring(r[8] or "-")), r[9]
-		elseif kind == "F" then
-			s.area, s.chance, s.reqState, s.name = r[3], r[4], r[5], Unescape(tostring(r[6]))
-		elseif kind == "I" then
-			s.item, s.chance = r[3], r[4]
-		elseif kind == "R" then
-			s.oneIn = tonumber(r[3]) or 0
-		elseif kind == "Q" then
-			s.quest, s.level, s.reqState, s.placed, s.faction = r[3], r[4], r[5], r[6] == 1, r[7]
-			s.name, s.giver, s.where = Unescape(tostring(r[8])), Unescape(tostring(r[9] or "-")), Unescape(tostring(r[10] or "-"))
-		elseif kind == "A" then
-			s.achievement = r[3]
-		elseif kind == "C" then
-			s.spell, s.skill, s.rank, s.name = r[3], r[4], r[5], Unescape(tostring(r[6]))
-			s.recipe, s.reqSpell, s.reqState = r[7] ~= 0 and r[7] or nil, r[8] ~= 0 and r[8] or nil, r[9]
-		elseif kind == "T" then
-			s.class, s.level, s.copper, s.reqState, s.placed, s.trainers = r[3], r[4], r[5], r[6], r[7] == 1, r[8]
-			s.name, s.where = Unescape(tostring(r[9])), Unescape(tostring(r[10] or "-"))
-		elseif kind == "S" then
-			s.offer, s.coins, s.reqState = r[3], r[4], r[5]
-		elseif kind == "B" then
-			s.template, s.copper, s.reqState, s.placed = r[3], r[4], r[5], r[6] == 1
-			s.name, s.where, s.seller = Unescape(tostring(r[7])), Unescape(tostring(r[8] or "-")), Unescape(tostring(r[9] or "-"))
-		elseif kind == "U" then
-			s.guildLevel, s.rank, s.copper, s.faction, s.reqState, s.placed, s.vendors = r[3], r[4], r[5], r[6], r[7], r[8] == 1, r[9]
-			s.name, s.where = Unescape(tostring(r[10])), Unescape(tostring(r[11] or "-"))
-		elseif kind == "N" then
-			s.text = Unescape(tostring(r[3]))
-		elseif kind == "+" then
-			s.of, s.more = r[3], r[4]
-		end
-		s.reqState = s.reqState or 0
-		table.insert(list, s)
-	end
-	return list
-end
-
 local sources = {}
 
 local function loadSources(item, done)
 	if sources[item] then done(sources[item]) return end
 	J.Request("W", { "I", tostring(item) }, function (result)
-		if result then sources[item] = parseSources(result.rows) end
+		if result then sources[item] = J.ParseSources(result.rows) end
 		done(sources[item])
 	end)
 end
@@ -216,8 +160,13 @@ local function parseCatalog(result)
 				variants = tonumber(r[10]) or 0, tier = text(r[11]), name = text(r[12]),
 				counts = { E = { slots = tonumber(r[13]), have = tonumber(r[14]) }, H = { slots = tonumber(r[15]), have = tonumber(r[16]) }, A = { slots = tonumber(r[17]), have = tonumber(r[18]) } },
 			}
+			c.newest = {}
 			table.insert(out.cards, c)
 			out.byId[c.id] = c
+		elseif r[1] == "N" then
+			-- The newest piece the viewer, the Horde, or the Alliance has of a card, and when it was first had.
+			local c, view = out.byId[tonumber(r[3]) or 0], tostring(r[2])
+			if c then c.newest[view] = { item = tonumber(r[4]) or 0, at = tonumber(r[5]) or 0 } end
 		end
 	end
 	return out
@@ -255,9 +204,7 @@ local function report()
 	end
 	local view = J.ViewFor(KEY)
 	local done, total = count(view)
-	local hd, ht = count("H")
-	local ad, at = count("A")
-	J.ReportProgress(KEY, view, done, total, "Sets, weapons, and heirlooms with every piece collected, in every group. The characters of the view shown collect together.", { H = { done = hd, total = ht }, A = { done = ad, total = at } })
+	J.ReportProgress(KEY, view, done, total, "Sets, weapons, and heirlooms with every piece collected, in every group. The characters of the view shown collect together.")
 end
 
 J.ProvideProgress(KEY, function (fresh)
@@ -339,35 +286,26 @@ local function build(panel)
 	local classMask = playerClassMask()
 	local state = { loading = false, cards = {}, selected = nil, detail = nil, variant = 1, item = nil, details = {}, search = nil }
 
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(520)
-
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
-	body:Hide()
+	local shell = J.CreatePageBody(panel, { loading = "Loading the gear lists..." })
+	local body = shell.body
 
 	local renderAll, renderTiers, renderCards, renderDetail, selectCard, refresh
 
 	-----------------------------------------
 	-- left: the search, and the groups with their tiers (seasons for PvP, expansions for legendaries)
 
-	local left = CreateFrame("Frame", nil, body)
-	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-	left:SetWidth(J.RAIL_WIDE)
+	local left = J.CreateSide(body, J.RAIL_WIDE)
 
-	local searchBox = J.CreateEditBox(left, J.RAIL_WIDE - 114)
+	local searchBox = J.CreateSearch(left, J.RAIL_WIDE - 114, { hint = "Search set name", least = 2, delay = 0 })
 	searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
-	searchBox.hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	searchBox.hint:SetPoint("LEFT", searchBox, "LEFT", 2, 0)
-	searchBox.hint:SetText("Search set name")
-	searchBox.hint:SetTextColor(0.6, 0.6, 0.6)
 
 	local rail = J.CreateRail(left, function (id)
 		local group, tier = id:match("^(%a):(.*)$")
-		if organizedBy() ~= "source" then
-			if not id:find(":", 1, true) then return end
+		if id ~= "all" and not id:find(":", 1, true) then return end
+		db.all = id == "all" or nil
+		if db.all then
+			-- every card
+		elseif organizedBy() ~= "source" then
 			db.at[organizedBy()] = id
 		elseif group then
 			db.group = group
@@ -375,7 +313,7 @@ local function build(panel)
 		else
 			return
 		end
-		if searchBox:GetText() ~= "" then searchBox:SetText("") searchBox:ClearFocus() end
+		searchBox:Clear()
 		state.search = nil
 		state.selected, state.detail, state.item = nil, nil, nil
 		renderTiers()
@@ -384,78 +322,73 @@ local function build(panel)
 	end, { top = 30, width = J.RAIL_WIDE, folders = true })
 
 	local ORGANIZE = {
-		{ "source", "By source", "The groups: sets, legendaries, bosses' weapons, and the rest." },
-		{ "rarity", "By rarity", "Rare, epic, legendary, and heirloom." },
-		{ "expansion", "By expansion", "When each can first be had." },
+		{ key = "source", name = "By source", tip = "The groups: sets, legendaries, bosses' weapons, and the rest." },
+		{ key = "rarity", name = "By rarity", tip = "Rare, epic, legendary, and heirloom." },
+		{ key = "expansion", name = "By expansion", tip = "When each can first be had." },
 	}
-	local organize = J.CreateDropdown(left, 96, function ()
-		local items = {}
-		for _, o in ipairs(ORGANIZE) do
-			if o[1] ~= "expansion" or J.Has(J.HELLO_PROGRESSION) then
-				table.insert(items, { text = o[2], checked = organizedBy() == o[1], tooltipTitle = o[2], tooltipText = o[3],
-					func = function ()
-						CloseDropDownMenus()
-						if organizedBy() == o[1] then return end
-						db.organize = o[1] ~= "source" and o[1] or nil
-						if searchBox:GetText() ~= "" then searchBox:SetText("") searchBox:ClearFocus() end
-						state.search, state.revealed = nil, nil
-						panel.PickRowOf(state.selected)
-						renderAll()
-					end })
-			end
-		end
-		return items
-	end)
+	local organize = J.CreateOrganize(left, 96, {
+		orders = function ()
+			local out = {}
+			for _, o in ipairs(ORGANIZE) do if o.key ~= "expansion" or J.Has(J.HELLO_PROGRESSION) then table.insert(out, o) end end
+			return out
+		end,
+		current = organizedBy,
+		pick = function (key)
+			db.organize = key ~= "source" and key or nil
+			searchBox:Clear()
+			state.search, state.revealed = nil, nil
+			panel.PickRowOf(state.selected)
+			renderAll()
+		end,
+	})
 	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -3)
-	organize:SetText("Organize")
-	J.SetTooltip(organize, function (tip)
-		for _, o in ipairs(ORGANIZE) do if o[1] == organizedBy() then tip:SetText("Organize: " .. o[2], 1, 0.82, 0) tip:AddLine(o[3], 1, 1, 1, true) end end
-	end)
 
 	local function highlightRow(b)
-		b.selectedBg = b:CreateTexture(nil, "BACKGROUND")
-		b.selectedBg:SetAllPoints(b)
-		b.selectedBg:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-		b.selectedBg:SetBlendMode("ADD")
-		b.selectedBg:SetVertexColor(1, 0.82, 0, 0.5)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
-	end
-
-	local function lockIcon(parent)
-		local lock = parent:CreateTexture(nil, "OVERLAY")
-		lock:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-LOCK")
-		lock:SetTexCoord(0, 0.71875, 0, 0.875)
-		lock:SetSize(10, 12)
-		return lock
+		b.selectedBg = J.CreateSelected(b)
+		J.CreateHighlight(b)
 	end
 
 	-----------------------------------------
 	-- middle: the cards
 
-	local middle = J.CreateInset(body)
-	middle:SetPoint("TOPLEFT", left, "TOPRIGHT", 6, 0)
-	middle:SetPoint("BOTTOMLEFT", left, "BOTTOMRIGHT", 6, 0)
-	middle:SetWidth(CARD_WIDTH)
+	local column = CreateFrame("Frame", nil, body)
+	column:SetPoint("TOPLEFT", left, "TOPRIGHT", 6, 0)
+	column:SetPoint("BOTTOMLEFT", left, "BOTTOMRIGHT", 6, 0)
+	column:SetWidth(CARD_WIDTH)
 
-	local cardScrollName = J.UniqueName("TofuGearCardScroll")
-	local cardScroll = CreateFrame("ScrollFrame", cardScrollName, middle, "FauxScrollFrameTemplate")
-	cardScroll:SetPoint("TOPLEFT", middle, "TOPLEFT", 4, -4)
-	cardScroll:SetPoint("BOTTOMRIGHT", middle, "BOTTOMRIGHT", -26, 4)
-	J.SkinScrollBar(cardScroll, cardScrollName)
+	-- In the view. The counts are over these, whatever the filter hides.
+	local function inView(c)
+		return J.InView(c, J.ViewFor(KEY))
+	end
+	local function newestAt(c)
+		local n = newestOf(c)
+		return n and n.at or 0
+	end
+	local head = J.CreateListHead(column, {
+		key = KEY, title = "Recent pieces", tip = "By the newest piece a card has. The Journal starts counting the first time it sees a character: what it had before then is the oldest.",
+		newest = function (n)
+			local list = {}
+			for _, c in ipairs(catalog and catalog.cards or {}) do if inView(c) then table.insert(list, c) end end
+			return J.Newest(list, n, newestAt)
+		end,
+		icon = function (c) return J.ItemIcon(newestOf(c).item) end,
+		click = function (c)
+			J.RememberPlace(KEY)
+			panel.ShowCard(c)
+		end,
+		tooltip = function (tip, c)
+			local n = newestOf(c)
+			tip:SetHyperlink("item:" .. n.item)
+			tip:AddLine("Collected on " .. J.FormatDate(n.at) .. ", for " .. c.name .. ".", 1, 1, 1)
+			tip:AddLine("Click to show it.", 0.6, 0.8, 1)
+		end,
+	})
 
-	local empty = middle:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	empty:SetPoint("TOP", middle, "TOP", 0, -60)
-	empty:SetWidth(250)
+	local middle = J.CreateInset(column)
+	middle:SetPoint("TOPLEFT", column, "TOPLEFT", 0, -head.height)
+	middle:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
 
-	local cardRows = {}
-	local function makeCardRow(i)
-		local b = CreateFrame("Button", nil, middle)
-		b:SetHeight(CARD_ROW)
-		b:SetPoint("TOPLEFT", middle, "TOPLEFT", 6, -6 - (i - 1) * CARD_ROW)
-		b:SetPoint("RIGHT", cardScroll, "RIGHT", 0, 0)
+	local function makeCardRow(b)
 		b.check = b:CreateTexture(nil, "ARTWORK")
 		b.check:SetSize(14, 14)
 		b.check:SetPoint("LEFT", b, "LEFT", 2, 0)
@@ -465,7 +398,7 @@ local function build(panel)
 		b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 22, -3)
 		b.name:SetPoint("RIGHT", b.count, "LEFT", -4, 0)
 		b.name:SetJustifyH("LEFT")
-		b.lock = lockIcon(b)
+		b.lock = J.CreateLock(b, 12)
 		b.lock:SetPoint("RIGHT", b.count, "LEFT", -2, 0)
 		b.desc = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.desc:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
@@ -476,14 +409,13 @@ local function build(panel)
 		b.desc:SetTextColor(0.7, 0.7, 0.7)
 		highlightRow(b)
 		b:SetScript("OnClick", function (self) if self.card then selectCard(self.card) end end)
-		return b
 	end
 
 	-----------------------------------------
 	-- right: the selected card
 
 	local right = J.CreateInset(body)
-	right:SetPoint("TOPLEFT", middle, "TOPRIGHT", 6, 0)
+	right:SetPoint("TOPLEFT", column, "TOPRIGHT", 6, 0)
 	right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
 
 	local model = J.CreateModelView(right)
@@ -534,7 +466,7 @@ local function build(panel)
 		b.label:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
 		b.label:SetPoint("RIGHT", b, "RIGHT", -16, 0)
 		b.label:SetJustifyH("LEFT")
-		b.lock = lockIcon(b)
+		b.lock = J.CreateLock(b, 12)
 		b.lock:SetPoint("RIGHT", b, "RIGHT", -2, 0)
 		highlightRow(b)
 		b:SetScript("OnClick", function (self)
@@ -561,11 +493,7 @@ local function build(panel)
 		b.detail:SetPoint("RIGHT", b, "RIGHT", 0, 0)
 		b.detail:SetJustifyH("LEFT")
 		b.detail:SetTextColor(0.75, 0.75, 0.75)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
-		hl:SetVertexColor(1, 1, 1, 0.4)
+		J.CreateHighlight(b, 0.4)
 		b:SetScript("OnClick", function (self)
 			local s, item = self.source, self.sourceItem
 			if not s then return end
@@ -612,13 +540,9 @@ local function build(panel)
 	-----------------------------------------
 	-- filtering
 
-	-- In the view. The counts are over these, whatever the filter hides.
-	local function inView(c)
-		return J.InView(c, J.ViewFor(KEY))
-	end
-
 	local function sortCards(list)
-		table.sort(list, function (a, b)
+		J.SortByDate(list, J.CollectionSort(KEY), function (c) return J.CollectionSort(KEY) == nil or countIn(c) > 0 end, newestAt, function (a, b)
+			if a.group ~= b.group then return GROUP_OF[a.group].order < GROUP_OF[b.group].order end
 			if a.sort ~= b.sort then return a.sort < b.sort end
 			if a.name ~= b.name then return a.name < b.name end
 			return a.id < b.id
@@ -650,18 +574,20 @@ local function build(panel)
 
 	-- The sidebar row whose cards are listed, and the group of those cards.
 	local function pickedRow()
+		if db.all then return "all" end
 		if organizedBy() ~= "source" then return db.at[organizedBy()] end
 		local tier = db.tiers[db.group]
 		return tier and (db.group .. ":" .. tier) or nil
 	end
 	local function pickedGroup()
+		if db.all then return nil end
 		if organizedBy() == "source" then return db.group end
 		return (pickedRow() or ""):match("/(%a):")
 	end
 
 	-- A search looks through every group.
 	local function cardListed(c)
-		return (state.search ~= nil or rowOf(c) == pickedRow()) and inView(c)
+		return (state.search ~= nil or db.all or rowOf(c) == pickedRow()) and inView(c)
 	end
 
 	-- The sidebar: a row shows while the filter leaves a card of it.
@@ -701,10 +627,14 @@ local function build(panel)
 				return a.name < b.name
 			end)
 			for _, row in ipairs(list) do
-				if row.children then tidy(row.children) else row.locked = lockedEra(row.era) table.insert(leaves, row.id) end
+				if row.children then tidy(row.children) else row.locked = J.StageLocked(row.era) table.insert(leaves, row.id) end
 			end
 		end
 		tidy(tree)
+		local everything = { id = "all", name = "Everything", icon = "Interface\\Icons\\INV_Misc_Bag_08", done = 0, total = 0, tip = function (tip) tip:AddLine("Every card of every group.", 1, 1, 1) end }
+		for _, row in ipairs(tree) do everything.done, everything.total = everything.done + row.done, everything.total + row.total end
+		if #tree > 0 then table.insert(tree, 1, everything) end
+		if db.all then return end
 		-- The row picked is gone: the first one, of the same group when that is how they are organized.
 		local mode, picked = organizedBy(), pickedRow()
 		for _, id in ipairs(leaves) do if id == picked then return end end
@@ -720,21 +650,27 @@ local function build(panel)
 		rail:Set(tree, not state.search and pickedRow() or nil, reveal)
 	end
 
+	local list
 	renderCards = function ()
 		state.cards = {}
+		local done, total = 0, 0
 		if catalog then
 			local passes = J.FilterTest(KEY)
 			for _, c in ipairs(catalog.cards) do
+				if cardListed(c) then
+					total = total + 1
+					if complete(c) then done = done + 1 end
+				end
 				if cardListed(c) and passes(c) and (not state.search or c.name:lower():find(state.search, 1, true)) then
 					table.insert(state.cards, c)
 				end
 			end
 		end
 		sortCards(state.cards)
-		local offset = FauxScrollFrame_GetOffset(cardScroll)
-		local count = J.FitRows(cardRows, middle, CARD_ROW, makeCardRow, renderCards)
+		head.Set("Complete", done, total)
+		local count, offset = list.Begin()
 		for i = 1, count do
-			local b = cardRows[i]
+			local b = list.rows[i]
 			local c = state.cards[offset + i]
 			b.card = c
 			if not c then
@@ -748,9 +684,9 @@ local function build(panel)
 				b.name:SetText(c.name)
 				if full then b.name:SetTextColor(0.4, 1, 0.4) else b.name:SetTextColor(1, 0.82, 0) end
 				b.count:SetText(have .. "/" .. slots)
-				setShown(b.lock, lockedEra(c.era))
+				setShown(b.lock, J.StageLocked(c.era))
 				local bits = {}
-				if state.search then table.insert(bits, c.tier) end
+				if state.search or db.all then table.insert(bits, c.tier) end
 				for _, k in ipairs(KINDS) do if k.one and c.kinds and band(c.kinds, k.bit) ~= 0 then table.insert(bits, k.one) end end
 				if c.variants > 1 then table.insert(bits, c.variants .. " versions") end
 				b.marks:SetEntry(c)
@@ -758,20 +694,9 @@ local function build(panel)
 				setShown(b.selectedBg, state.selected == c)
 			end
 		end
-		FauxScrollFrame_Update(cardScroll, #state.cards, count, CARD_ROW)
-		if not catalog then
-			empty:SetText("Loading...")
-			empty:Show()
-		elseif #state.cards == 0 then
-			empty:SetText(state.search and "Nothing matches the search." or "Nothing here matches the filter.")
-			empty:Show()
-		else
-			empty:Hide()
-		end
+		list.Update(#state.cards, not catalog and "Loading..." or #state.cards == 0 and (state.search and "Nothing matches the search." or "Nothing here matches the filter.") or nil)
 	end
-	cardScroll:SetScript("OnVerticalScroll", function (self, offset)
-		FauxScrollFrame_OnVerticalScroll(self, offset, CARD_ROW, renderCards)
-	end)
+	list = J.CreateList(middle, CARD_ROW, makeCardRow, renderCards)
 
 	-----------------------------------------
 	-- detail
@@ -824,7 +749,7 @@ local function build(panel)
 		local info = { c.tier }
 		for _, r in ipairs(J.Restrictions(c)) do if r.text ~= info[#info] then table.insert(info, r.text) end end
 		line(table.concat(info, "   "), 0.75, 0.75, 0.75)
-		if lockedEra(c.era) then line("Locked: your progression has not reached this yet.", 1, 0.4, 0.3) end
+		if J.StageLocked(c.era) then line("Locked: your progression has not reached this yet.", 1, 0.4, 0.3) end
 
 		local d = state.detail
 		if not d then
@@ -883,7 +808,7 @@ local function build(panel)
 				if p.bits == 0 and #p.tokens == 0 then label = label .. "  |cff9d9d9d(no source on this realm)|r" end
 				if #slot.pieces > 1 then label = label .. "  |cff808080+" .. (#slot.pieces - 1) .. " other " .. (#slot.pieces == 2 and "version" or "versions") .. "|r" end
 				b.label:SetText(label)
-				setShown(b.lock, lockedEra(p.era))
+				setShown(b.lock, J.StageLocked(p.era))
 				setShown(b.selectedBg, state.item == p.item)
 				y = y + PIECE_ROW
 			end
@@ -1001,13 +926,6 @@ local function build(panel)
 		end)
 	end
 
-	local function say(str)
-		body:Hide()
-		status:SetText(str)
-		status:Show()
-	end
-	local wait = J.CreateWait(function () if panel:IsVisible() then say("Loading the gear lists...") end end)
-
 	-- After a new catalog: the picked set is found again in it, and its pieces are asked for again while the old ones stay on screen. Returns a picked set whose pieces were never loaded.
 	local function adopt()
 		if state.catalog == catalog then return nil end
@@ -1026,20 +944,14 @@ local function build(panel)
 	end
 
 	renderAll = function ()
-		if not J.serverReady then
-			wait.Stop()
-			say("Waiting for the server...")
-			return
-		end
+		if not shell.Ready() then return end
 		if not catalog then
-			wait.Start()
+			shell.Wait()
 			refresh()
 			return
 		end
-		wait.Stop()
 		local again = adopt()
-		status:Hide()
-		body:Show()
+		shell.Show()
 		buildTiers()
 		report()
 		renderTiers(not state.revealed)
@@ -1055,31 +967,38 @@ local function build(panel)
 		J.LoadGearCatalog(function (result)
 			state.loading = false
 			if not result then
-				wait.Stop()
-				if not catalog then say("The server did not answer. Open the tab again to retry.") end
+				if not catalog then shell.Say("The server did not answer. Open the tab again to retry.") end
 				return
 			end
 			if panel:IsVisible() then renderAll() end
 		end)
 	end
 
-	searchBox:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-	searchBox:SetScript("OnEditFocusLost", function (self) setShown(self.hint, self:GetText() == "") end)
-	searchBox:SetScript("OnTextChanged", function (self)
-		local value = (self:GetText() or ""):lower()
-		state.search = #value >= 2 and value or nil
+	searchBox.onText = function (text)
+		state.search = text ~= "" and text:lower() or nil
 		renderTiers()
 		renderCards()
 		if not state.selected then renderDetail() end
-	end)
+	end
 
 	-- Puts the sidebar on the row that lists a card.
 	panel.PickRowOf = function (c)
 		local id = c and c.group and rowOf(c)
 		if not id then return end
+		db.all = nil
 		if organizedBy() ~= "source" then db.at[organizedBy()] = id return end
 		db.group = c.group
 		db.tiers[c.group] = c.tier
+	end
+
+	-- Shows a card, whatever was searched, filtered, or picked.
+	panel.ShowCard = function (c)
+		searchBox:Clear()
+		state.search, state.revealed = nil, nil
+		if not J.FilterTest(KEY)(c) then J.ShowAll(KEY) end
+		panel.PickRowOf(c)
+		renderAll()
+		selectCard(c)
 	end
 
 	panel.Render = function ()
@@ -1088,10 +1007,11 @@ local function build(panel)
 		if J.serverReady and catalog and outdated() then refresh() end
 	end
 	panel.Open = function (group, tier)
-		if group then db.group, db.organize = GROUP_OF[group] and group or "R", nil end
+		if group then db.group, db.organize, db.all = GROUP_OF[group] and group or "R", nil, nil end
 		if tier then db.tiers[db.group] = tier end
 		state.selected, state.detail, state.item, state.search, state.revealed = nil, nil, nil, nil, nil
-		searchBox:SetText("")
+		db.all = nil
+		searchBox:Clear()
 		if panel:IsVisible() then renderAll() end
 	end
 
@@ -1101,11 +1021,12 @@ local function build(panel)
 		if not panel:IsVisible() or not catalog then return end
 		local c = state.selected
 		if c and not (cardListed(c) and J.FilterTest(KEY)(c)) then state.selected, state.detail, state.item = nil, nil, nil end
-		FauxScrollFrame_SetOffset(cardScroll, 0)
+		list.Top()
 		renderAll()
 	end
 	J.On("MASTER_VIEW", relist)
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY then relist() end end)
+	J.On("COLLECTION_SORT", function (key) if key == KEY then relist() end end)
 	J.On("ITEM_INFO", function () if panel:IsVisible() and catalog then renderCards() renderDetail() end end)
 	J.On("CACHE_RESET", function ()
 		catalog = nil
@@ -1115,14 +1036,14 @@ local function build(panel)
 
 	-- The Back button. adopt finds the picked set again in a new catalog by its id.
 	J.RegisterPlace(KEY, {
-		get = function () return { organize = db.organize, row = organizedBy() ~= "source" and pickedRow() or nil, group = db.group, tier = db.tiers[db.group], card = state.selected and state.selected.id, name = state.selected and state.selected.name or nil } end,
+		get = function () return { organize = db.organize, all = db.all, row = organizedBy() ~= "source" and pickedRow() or nil, group = db.group, tier = db.tiers[db.group], card = state.selected and state.selected.id, name = state.selected and state.selected.name or nil } end,
 		set = function (p)
-			if db.organize == p.organize and (p.organize and db.at[p.organize] or nil) == p.row and db.group == p.group and db.tiers[p.group] == p.tier and (state.selected and state.selected.id) == p.card then return end
-			db.organize, db.group = p.organize, p.group
+			if db.organize == p.organize and db.all == p.all and (p.organize and db.at[p.organize] or nil) == p.row and db.group == p.group and db.tiers[p.group] == p.tier and (state.selected and state.selected.id) == p.card then return end
+			db.organize, db.group, db.all = p.organize, p.group, p.all
 			if p.row then db.at[p.organize] = p.row end
 			db.tiers[p.group] = p.tier
 			state.search = nil
-			if searchBox:GetText() ~= "" then searchBox:SetText("") searchBox:ClearFocus() end
+			searchBox:Clear()
 			state.selected, state.detail, state.item = p.card and { id = p.card } or nil, nil, nil
 			if not catalog then return end
 			local c = p.card and catalog.byId[p.card]
@@ -1152,7 +1073,7 @@ function Journal.OpenGear(group, tier)
 	J.RememberPlace("gear")
 	JournalCharDB.tofuGear = JournalCharDB.tofuGear or {}
 	local db = JournalCharDB.tofuGear
-	if group then db.group, db.organize = group, nil end
+	if group then db.group, db.organize, db.all = group, nil, nil end
 	if tier then
 		db.tiers = db.tiers or {}
 		db.tiers[group or db.group or "R"] = tier

@@ -21,6 +21,7 @@ Journal = {
 }
 GetCategoryInfo = function (id) local c = ({ [95] = { "Player vs. Player", -1 }, [14801] = { "Alterac Valley", 95 } })[id] if c then return c[1], c[2] end end
 local J = Journal
+assert(loadfile(dir .. "/Parts.lua"))()
 assert(loadfile(dir .. "/CollectionTypes.lua"))()
 assert(loadfile(dir .. "/CollectionTree.lua"))()
 

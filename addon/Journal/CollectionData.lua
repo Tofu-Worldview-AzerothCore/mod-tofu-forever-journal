@@ -18,7 +18,7 @@ J.KINDS = {
 	consumables = { letter = "K", name = "Consumables", noun = "consumable", item = true, consumable = true,
 		have = "Consumed", missing = "Not consumed" },
 	-- Tofu (C8): clothes some source gives, collected in its trophy slot.
-	appearance = { letter = "A", name = "Wardrobe", noun = "clothing", item = true, trophy = true },
+	appearance = { letter = "A", name = "Wardrobe", recent = "Recent clothing", noun = "clothing", item = true, trophy = true },
 	-- Tofu (C15): gear worn for an odd effect or its look, and the consumables taken for theirs (used up: collected once used). Then what is kept for its story: fishing trophies, coins, keys.
 	curiosities = { letter = "U", name = "Curiosities", noun = "curiosity", item = true, trophy = true, held = true },
 	fish = { letter = "F", name = "Treasures", noun = "treasure", item = true, trophy = true, held = true },
@@ -299,21 +299,13 @@ function J.SummonCompanion(kind, e)
 	summoner:Show()
 end
 
--- Tofu: the newest of a kind this character has, newest first, count at most. What it had before the journal kept count (0) is left out.
-function J.RecentCompanions(kind, catalog, count)
+-- Tofu: the newest of a kind this character has, newest first, count at most. What it had before the Journal kept count (0) is left out.
+function J.RecentEntries(kind, catalog, count)
 	local list = {}
 	for _, from in ipairs({ catalog.list, catalog.extras or {} }) do
-		for _, e in pairs(from) do
-			if J.Owned(kind, e) and (J.AcquiredAt(kind, e) or 0) > 0 then table.insert(list, e) end
-		end
+		for _, e in pairs(from) do if J.Owned(kind, e) then table.insert(list, e) end end
 	end
-	table.sort(list, function (a, b)
-		local x, y = J.AcquiredAt(kind, a), J.AcquiredAt(kind, b)
-		if x ~= y then return x > y end
-		return a.id > b.id
-	end)
-	for i = #list, count + 1, -1 do list[i] = nil end
-	return list
+	return J.Newest(list, count, function (e) return J.AcquiredAt(kind, e) end)
 end
 
 -- A toy in the bags (or worn) can be used; one only in the bank, on another character or used up
@@ -662,33 +654,20 @@ end
 
 J.On("LOGIN", function () JournalCharDB.collectionFilters = nil end) -- the choices of the pages' old Filter button
 
-local _, playerClass = UnitClass("player")
-local CLASS_BITS = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, DEATHKNIGHT = 6, SHAMAN = 7, MAGE = 8,
-	WARLOCK = 9, DRUID = 11 }
-local CLASS_TOKENS = {}
-for token, id in pairs(CLASS_BITS) do CLASS_TOKENS[id] = token end
-J.CLASS_TOKENS = CLASS_TOKENS
-
-local function playerFaction()
-	local faction = UnitFactionGroup and UnitFactionGroup("player")
-	return faction
-end
-
 -- Whether this character could use it: its faction and class.
 function J.Usable(e)
-	local faction = playerFaction()
+	local faction = UnitFactionGroup("player")
 	if band(e.flags, J.ENTRY.ALLIANCE) ~= 0 and faction == "Horde" then return false end
 	if band(e.flags, J.ENTRY.HORDE) ~= 0 and faction == "Alliance" then return false end
 	if band(e.flags, J.ENTRY.CLASS) ~= 0 and e.classMask ~= 0 then
-		local _, token = UnitClass("player")
-		local id = CLASS_BITS[token or playerClass or ""]
-		if not id or band(e.classMask, 2 ^ (id - 1)) == 0 then return false end
+		local id = J.PlayerClass()
+		if id == 0 or band(e.classMask, 2 ^ (id - 1)) == 0 then return false end
 	end
 	return true
 end
 
 function J.EntryLocked(e)
-	return J.Has(J.HELLO_PROGRESSION) and (e.reqState or 0) > (J.state or 18)
+	return J.StageLocked(e.reqState)
 end
 
 -- Mounts and pets the character has that the catalog leaves out (nothing on the realm gives
@@ -778,26 +757,12 @@ function J.FilteredEntries(kind, catalog, text, category)
 	-- Newest / Oldest: the collected ones by when they were first had, the rest by name after them.
 	-- One owned but not dated yet (the first seconds after login) counts as newest; the ones from
 	-- before the journal kept count (0) are the oldest, by name among themselves.
-	local at = (sort == "newest" or sort == "oldest") and stamps(kind).at
-	-- Tofu (C8): a trophy kind sorts by when each was put in its slot.
-	if at and J.KINDS[kind].trophy then
-		at = {}
-		for id, t in pairs(trophies) do at[id] = t.at end
-	end
-	local newest = sort == "newest"
-	table.sort(out, function (a, b)
-		if a.mine ~= b.mine then return a.mine end
-		if at and a.mine then
-			-- Tofu (C1): one that only another character has was never dated here: with the oldest.
-			local ta, tb = at[a.id] or a.here and math.huge or 0, at[b.id] or b.here and math.huge or 0
-			if ta ~= tb then
-				if newest then return ta > tb end
-				return ta < tb
-			end
-		end
+	local function byName(a, b)
 		if a.sortName ~= b.sortName then return a.sortName < b.sortName end
 		return a.id < b.id
-	end)
+	end
+	-- Tofu (C1): one that only another character has was never dated here: with the oldest.
+	J.SortByDate(out, sort, function (e) return e.mine end, function (e) return J.AcquiredAt(kind, e) or e.here and math.huge or 0 end, byName)
 	return out, have, total
 end
 

@@ -20,6 +20,8 @@
  *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<account slots>,<account have>,<Horde slots>,<Horde have>,<Alliance slots>,<Alliance have>,<quality>,<kinds>
  *            group D, R, P, L, B, F, H; quality the best of its pieces; kinds: what it is, KIND_ bits below; sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
  *            era the most open era of its pieces with a source; slots and have: the variant with the most collected slots, for the viewer, and at the end for the account and each faction, whose characters' pieces count together
+ *       row  N,<view>,<card>,<item>,<date>        after the cards: the piece of a card that was first had last, in view C (the viewer), H, or A (the characters of a faction), and when (Unix time). Only for a card with a dated piece.
+ *            What a character had before the Journal first saw it was recorded in one go, so it has no date: that is its earliest first_seen, when several pieces share it.
  *   GEARC:<req>:<card>      -> GEARCR:<req>:<card>:<rows>, GEARCD rows, GEARCE
  *       row  V,<variant>,<item level>,<quality>,<label>
  *       row  P,<variant>,<slot>,<item>,<have>,<era>,<source bits>,<class mask>,<tokens>,<who>       tokens: "id/id" or "-"; who: 1 the viewer, 2 a Horde character, 4 an Alliance character has it, added up
@@ -31,6 +33,7 @@
 
 #include "Journal.h"
 #include "JournalAccount.h"
+#include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
 #include "Bag.h"
@@ -53,11 +56,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-
-#if __has_include("RandomPlayerbotMgr.h")
-#include "RandomPlayerbotMgr.h"
-#define TOFU_GEAR_HAS_PLAYERBOTS 1
-#endif
 
 namespace
 {
@@ -181,16 +179,10 @@ namespace
         return mask == CLASSMASK_ALL ? 0 : mask;
     }
 
+    // Items of the database that nobody is meant to see.
     bool Unlisted(std::string const& name)
     {
-        std::string lower = Lower(name);
-        for (char const* mark : { "unused", "[ph]", "(ph)", "zzold", "(dnd)", "[dnd]", "test", "deprecated", "monster -", "qa " })
-            if (lower.find(mark) != std::string::npos)
-                return true;
-        for (char const* start : { "zz", "old " })
-            if (lower.rfind(start, 0) == 0)
-                return true;
-        return name.empty() || name[0] == '[';
+        return Shared::IsMarked(name, { "unused", "[ph]", "(ph)", "zzold", "(dnd)", "[dnd]", "test", "deprecated", "monster -", "qa " }, { "zz", "old ", "[" });
     }
 
     // ---- filled at startup by the provider (never changed after, so map threads may read them) ------
@@ -275,17 +267,6 @@ namespace
 
     std::mutex sSeenLock;
     std::unordered_map<uint32, std::unordered_set<uint32>> sSeen; // character guid -> items
-
-    bool Tracked(Player* player)
-    {
-        if (!player)
-            return false;
-#ifdef TOFU_GEAR_HAS_PLAYERBOTS
-        if (sRandomPlayerbotMgr.IsRandomBot(player) || sRandomPlayerbotMgr.IsAddclassBot(player))
-            return false;
-#endif
-        return true;
-    }
 
     // ---- startup ------------------------------------------------------------------------------------
 
@@ -741,7 +722,7 @@ namespace
 
     void Record(Player* player, uint32 entry)
     {
-        if (!sTracked.count(entry) || !Tracked(player))
+        if (!sTracked.count(entry) || !Account::Tracked(player))
             return;
         uint32 guid = player->GetGUID().GetCounter();
         {
@@ -812,6 +793,7 @@ namespace
     // ---- commands -----------------------------------------------------------------------------------
 
     using Items = std::unordered_set<uint32>;
+    using Dates = std::unordered_map<uint32, uint32>; // item -> when it was first had last by one of the characters
 
     // What the viewer has collected, and what the characters of the account and of each faction have together.
     struct Owned
@@ -820,6 +802,9 @@ namespace
         Items account;
         Items horde;
         Items alliance;
+        Dates viewerDates;
+        Dates hordeDates;
+        Dates allianceDates;
     };
 
     // Calls done(viewer, owned) once the database has answered for the other characters.
@@ -832,11 +817,28 @@ namespace
             owned.viewer = Collected(viewer);
             owned.account = owned.viewer;
             (viewer->GetTeamId(true) == TEAM_HORDE ? owned.horde : owned.alliance) = owned.viewer;
+            std::unordered_map<uint32, std::pair<uint32, uint32>> first; // character -> its earliest date, and how many pieces have it
             for (auto const& [item, who] : snap.done[Account::KIND_GEAR])
                 for (Account::Done const& d : who)
                 {
+                    auto& [date, pieces] = first[d.guid];
+                    if (!pieces || d.date < date)
+                        date = d.date, pieces = 0;
+                    pieces += d.date == date ? 1 : 0;
+                }
+            auto keep = [](Dates& dates, uint32 piece, uint32 at) { dates[piece] = std::max(dates[piece], at); };
+            for (auto const& [item, who] : snap.done[Account::KIND_GEAR])
+                for (Account::Done const& d : who)
+                {
+                    bool const horde = snap.InView(d.guid, Account::View::HORDE);
                     owned.account.insert(item);
-                    (snap.InView(d.guid, Account::View::HORDE) ? owned.horde : owned.alliance).insert(item);
+                    (horde ? owned.horde : owned.alliance).insert(item);
+                    auto const& [date, pieces] = first[d.guid];
+                    if (!d.date || (d.date == date && pieces > 1))
+                        continue;
+                    keep(horde ? owned.hordeDates : owned.allianceDates, item, d.date);
+                    if (d.guid == snap.viewer)
+                        keep(owned.viewerDates, item, d.date);
                 }
             done(viewer, owned);
         });
@@ -878,6 +880,25 @@ namespace
                 rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
                     slots, have, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48), accountSlots, accountHave, hordeSlots, hordeHave, allianceSlots, allianceHave, c.quality, c.kinds));
             }
+            auto newest = [&rows](char view, Dates const& dates)
+            {
+                if (dates.empty())
+                    return;
+                for (Card const& c : sCards)
+                {
+                    uint32 item = 0;
+                    uint32 at = 0;
+                    for (Variant const& v : c.variants)
+                        for (Piece const& p : v.pieces)
+                            if (auto itr = dates.find(p.item); itr != dates.end() && itr->second > at)
+                                item = p.item, at = itr->second;
+                    if (item)
+                        rows.push_back(Acore::StringFormat("N,{},{},{},{}", view, c.id, item, at));
+                }
+            };
+            newest('C', owned.viewerDates);
+            newest('H', owned.hordeDates);
+            newest('A', owned.allianceDates);
             Send(viewer, Acore::StringFormat("GEARR:{}:{}:{}", req, rows.size(), complete));
             SendRows(viewer, "GEARD:" + req, rows);
             Send(viewer, "GEARE:" + req);
@@ -965,7 +986,7 @@ namespace
 
         void OnPlayerLogin(Player* player) override
         {
-            if (sTracked.empty() || !Tracked(player))
+            if (sTracked.empty() || !Account::Tracked(player))
                 return;
             LoadSeen(player);
             ForEachItem(player, [&](uint32 entry) { Record(player, entry); });
@@ -973,7 +994,7 @@ namespace
 
         void OnPlayerLogout(Player* player) override
         {
-            if (!sTracked.empty() && Tracked(player))
+            if (!sTracked.empty() && Account::Tracked(player))
                 ForEachItem(player, [&](uint32 entry) { Record(player, entry); });
             std::lock_guard<std::mutex> lock(sSeenLock);
             sSeen.erase(player->GetGUID().GetCounter());

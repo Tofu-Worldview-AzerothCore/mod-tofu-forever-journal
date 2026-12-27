@@ -11,7 +11,7 @@ end
 put('\telseif cmd == "GEAR" then', '\telseif cmd == "GEAR" or cmd == "GEARC" then\n\t\tARMORY(cmd, req, args, list)\n\telseif cmd == "GEAR" then')
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. [==[
-CHECK({ step = step, tick = tick, find = find, textShown = textShown, buttonShown = buttonShown, clickRail = clickRail, fire = fire, menu = function () return lastMenu end, tip = function () return tipLines end, errors = function () return errors end })
+CHECK({ step = step, tick = tick, find = find, findAll = findAll, textShown = textShown, buttonShown = buttonShown, clickRail = clickRail, fire = fire, menu = function () return lastMenu end, tip = function () return tipLines end, errors = function () return errors end })
 ]==]
 
 date = date or os.date
@@ -29,6 +29,8 @@ local CARDS = {
 }
 local OLD = {}
 for i, row in ipairs(CARDS) do OLD[i] = row:match("^(.*),%d+,%d+$") end
+-- N,view,card,item,date: the newest piece of a card the viewer (C), the Horde, or the Alliance has
+for _, row in ipairs({ "N,C,1,16866,1766000000", "N,H,3,18816,1766100000", "N,A,1,16866,1766000000" }) do table.insert(CARDS, row) end
 
 function ARMORY(cmd, req, args, list)
 	if cmd == "GEAR" then list(cmd, req, #CARDS .. ":1", OLDSERVER and OLD or CARDS) return end
@@ -69,6 +71,26 @@ function CHECK(t)
 		open("Perdition's Blade")
 		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("Collected 1 of 1   item level 66   Level 60"), "the reason or the version")
 		assert(not textShown("proof that the raid was finished"), "the group's words over the card's")
+	end)
+	t.step("the newest pieces, Sort by, and every group in one list", function ()
+		J.SetMasterView("E")
+		J.OpenSection("mounts", true) J.OpenSection("gear", true) tick(2)
+		local function tiles() return t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "recent")) == "table" and f:IsVisible() end) end
+		assert(textShown("^Recent pieces$"), "no Recent pieces")
+		local all = tiles()
+		assert(#all == 2 and all[1].recent.name == "Perdition's Blade" and all[2].recent.name == "Battlegear of Might", "the newest of both factions: " .. #all)
+		J.SetMasterView("A") tick(1)
+		assert(#tiles() == 1 and tiles()[1].recent.name == "Battlegear of Might", "the Alliance's newest")
+		J.SetMasterView("E") tick(1)
+		pick("all")
+		local function first() return find(function (f) return f.__kind == "Button" and rawget(f, "card") and f:IsVisible() end).card.name end
+		J.SetCollectionSort("gear", "newest") tick(1)
+		assert(first() == "Perdition's Blade", "newest first: " .. first())
+		J.SetCollectionSort("gear", "oldest") tick(1)
+		assert(first() ~= "Perdition's Blade", "oldest first: " .. first())
+		J.SetCollectionSort("gear", nil) tick(1)
+		tiles()[1].__scripts.OnClick(tiles()[1], "LeftButton") tick(1)
+		assert(textShown("^Dropped by Ragnaros the Firelord%.$"), "a click on a new piece doesn't show its card")
 	end)
 	t.step("a weapon made from others", function ()
 		Journal.OpenGear("F", "Quests") tick(1)

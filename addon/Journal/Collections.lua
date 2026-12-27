@@ -93,10 +93,6 @@ local function wear(item, loc)
 	end
 end
 
-local function lockText(state)
-	return "|cffff5555Progression stage " .. state .. "|r"
-end
-
 -- "12 [icon] 2 [icon]" for an extended cost's "id*count/id*count".
 local function itemCosts(text)
 	if not text or text == "-" or text == "" then return nil end
@@ -125,11 +121,6 @@ local function costText(s)
 	return #parts > 0 and table.concat(parts, "  ") or nil
 end
 
-local function className(id)
-	local token = J.CLASS_TOKENS[id or 0]
-	return token and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token] or token
-end
-
 -- Tofu: "2% (about 1 in 50 kills)", from the exact chance when the server sends it.
 local function chanceOf(s, per)
 	if s.ppm then
@@ -144,7 +135,7 @@ local function addLimits(bits, s, told)
 	if s.standing then table.insert(bits, (RANK_NAMES[s.standingRank] or "in good standing") .. " with " .. s.standing) end
 	if s.pvpRank then table.insert(bits, "PvP rank " .. s.pvpRank) end
 	if s.rating then table.insert(bits, "arena rating " .. J.Number(s.rating)) end
-	if s.team then table.insert(bits, s.team == 1 and "|cff4080ffAlliance|r" or "|cffff4040Horde|r") end
+	if s.team then table.insert(bits, s.team == 1 and J.FactionText("A", "Alliance") or J.FactionText("H", "Horde")) end
 	if s.hard then table.insert(bits, "|cffff8020only on the hard version of the fight|r") end
 	if s.onQuest then table.insert(bits, "only while you are on its quest") end
 	if s.holiday and not told then table.insert(bits, "|cff66ccffDuring " .. s.holiday .. "|r") end
@@ -227,7 +218,7 @@ function describe(s, live)
 		if s.giver ~= "" then table.insert(bits, "from " .. s.giver) end
 		if s.where ~= "" then table.insert(bits, s.where) end
 		if s.level and s.level > 0 then table.insert(bits, "level " .. s.level) end
-		if s.faction == 1 then table.insert(bits, "|cff4080ffAlliance|r") elseif s.faction == 2 then table.insert(bits, "|cffff4040Horde|r") end
+		if s.faction == 1 then table.insert(bits, J.FactionText("A", "Alliance")) elseif s.faction == 2 then table.insert(bits, J.FactionText("H", "Horde")) end
 		if s.how == 1 and s.ppm and s.ppm < 1000000 then table.insert(bits, chanceOf(s)) end
 		if s.how == 2 then
 			local boss = s.name:match("^World Event Dungeon %- (.+)$")
@@ -260,7 +251,7 @@ function describe(s, live)
 		detail = table.concat(bits, " - ")
 		icon = spellIcon or "Interface\\Icons\\Trade_Engineering"
 	elseif s.kind == "T" then
-		local cls = className(s.class)
+		local cls = J.ClassName(s.class)
 		title = "Trainer: " .. (cls and (cls .. " trainers") or s.name)
 		local bits = {}
 		if s.level and s.level > 0 then table.insert(bits, "level " .. s.level) end
@@ -300,7 +291,7 @@ function describe(s, live)
 		if s.where ~= "" then table.insert(bits, s.where) end
 		table.insert(bits, "guild level " .. s.guildLevel .. ", " .. (RANK_NAMES[s.rank] or ("rank " .. s.rank)) .. " with your guild")
 		if s.copper and s.copper > 0 then table.insert(bits, J.Money(s.copper)) end
-		if s.faction == 1 then table.insert(bits, "|cff4080ffAlliance|r") elseif s.faction == 2 then table.insert(bits, "|cffff4040Horde|r") end
+		if s.faction == 1 then table.insert(bits, J.FactionText("A", "Alliance")) elseif s.faction == 2 then table.insert(bits, J.FactionText("H", "Horde")) end
 		detail = table.concat(bits, " - ")
 	elseif s.kind == "H" then
 		title = "Auction House"
@@ -311,9 +302,9 @@ function describe(s, live)
 		title = "|cff9d9d9d...and " .. s.more .. " more " .. (MORE_NAMES[s.of] or "sources") .. "|r"
 		icon = nil
 	end
-	if (s.reqState or 0) > 0 and J.Has(J.HELLO_PROGRESSION) and s.reqState > (J.state or 18) then
+	if J.StageLocked(s.reqState) then
 		-- The shop opens an offer once any character of the account gets there.
-		detail = (detail and detail ~= "" and (detail .. " - ") or "") .. lockText(s.reqState)
+		detail = (detail and detail ~= "" and (detail .. " - ") or "") .. J.StageTag(s.reqState)
 			.. (s.kind == "S" and "|cffff5555 on any of your characters|r" or "")
 	end
 	return title, detail, icon
@@ -335,11 +326,9 @@ end
 -- one tab
 
 -- Tofu: the sub-tab's label. The trophy kinds are the account's: a filled slot counts for both factions, unless the item is one faction's.
-local function reportProgress(kind, have, total, catalog)
+local function reportProgress(kind, have, total)
 	local info = J.KINDS[kind]
-	local hd, ht = J.CollectionCount(kind, catalog, "H")
-	local ad, at = J.CollectionCount(kind, catalog, "A")
-	J.ReportProgress(kind, J.ViewFor(kind), have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "curiosities" and ", or used up" or kind == "fish" and "; a key once one of you has had it" or "") .. ". Both factions share the slots." or " by the characters of the view shown."), { H = { done = hd, total = ht }, A = { done = ad, total = at } })
+	J.ReportProgress(kind, J.ViewFor(kind), have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "curiosities" and ", or used up" or kind == "fish" and "; a key once one of you has had it" or "") .. ". Both factions share the slots." or " by the characters of the view shown."))
 end
 
 -- The same without the page: the catalog, then what is owned.
@@ -351,7 +340,7 @@ local function provideProgress(kind)
 			if not catalog then return end
 			local function count()
 				local have, total = J.CollectionCount(kind, catalog)
-				reportProgress(kind, have, total, catalog)
+				reportProgress(kind, have, total)
 			end
 			if not fresh then count() return end
 			if info.trophy then
@@ -385,58 +374,28 @@ local function buildTab(kind, panel)
 		return id ~= nil and CO.IsFavorite(favKind, id)
 	end
 
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(520)
-	local statusSub = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	statusSub:SetPoint("TOP", status, "BOTTOM", 0, -10)
-	statusSub:SetWidth(520)
-
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
+	local shell = J.CreatePageBody(panel)
+	local body = shell.body
 
 	-- left: search, Organize, categories (the Filter button is in the title bar)
 
-	local side = CreateFrame("Frame", nil, body)
-	side:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	side:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-	side:SetWidth(RAIL_WIDTH)
+	local side = J.CreateSide(body, RAIL_WIDTH)
 
 	local render, pickCategory
 	local choice = J.CollectionChoice(kind)
 
-	local search = J.CreateEditBox(side, RAIL_WIDTH - 110)
+	local search = J.CreateSearch(side, RAIL_WIDTH - 110, { hint = "Search " .. info.name:lower() })
 	search:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -4)
-	search.hint = search:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	search.hint:SetPoint("LEFT", search, "LEFT", 2, 0)
-	search.hint:SetText("Search " .. info.name:lower())
-	search.hint:SetTextColor(0.6, 0.6, 0.6)
 
-	local organize = J.CreateDropdown(side, 96, function ()
-		local items = {}
-		for _, o in ipairs(J.COLLECTION_ORDERS) do
-			if o.key ~= "E" or J.Has(J.HELLO_PROGRESSION) then
-				table.insert(items, { text = o.name, checked = J.CollectionOrder(kind) == o.key, tooltipTitle = o.name, tooltipText = o.tip,
-					func = function ()
-						CloseDropDownMenus()
-						if J.CollectionOrder(kind) == o.key then return end
-						choice.order = o.key
-						pickCategory(choice[o.key] or "all")
-					end })
-			end
-		end
-		return items
-	end)
+	local organize = J.CreateOrganize(side, 96, {
+		orders = J.CollectionOrders,
+		current = function () return J.CollectionOrder(kind) end,
+		pick = function (key)
+			choice.order = key
+			pickCategory(choice[key] or "all")
+		end,
+	})
 	organize:SetPoint("TOPRIGHT", side, "TOPRIGHT", 0, -3)
-	organize:SetText("Organize")
-	J.SetTooltip(organize, function (tip)
-		for _, o in ipairs(J.COLLECTION_ORDERS) do
-			if o.key == J.CollectionOrder(kind) then
-				tip:SetText("Organize: " .. o.name, 1, 0.82, 0)
-				tip:AddLine(o.tip, 1, 1, 1, true)
-			end
-		end
-	end)
 
 	local rail = J.CreateRail(side, function (id) pickCategory(id) end, { top = 30, width = RAIL_WIDTH, folders = true })
 
@@ -447,31 +406,25 @@ local function buildTab(kind, panel)
 	left:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 6, 0)
 	left:SetWidth(LIST_WIDTH)
 
-	local SORTS = { { nil, "Name", "Name" }, { "newest", "Newest first", "Newest" }, { "oldest", "Oldest first", "Oldest" } }
-	local sortButton = J.CreateDropdown(left, 90, function ()
-		local items = { { text = "Sort by", isTitle = true, notCheckable = true } }
-		for _, o in ipairs(SORTS) do
-			table.insert(items, { text = o[2], checked = J.CollectionSort(kind) == o[1],
-				tooltipTitle = o[1] and o[2] or nil,
-				tooltipText = o[1] and ("By when you first had it. The journal starts counting the first time it sees "
-					.. "your collection: what you had before then is the oldest, in name order.") or nil,
-				func = function () J.SetCollectionSort(kind, o[1]) end })
-		end
-		return items
-	end)
-	sortButton:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -3)
-	J.SetTooltip(sortButton, "Sort by", "ANCHOR_BOTTOMRIGHT")
-
-	local count = left:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	count:SetPoint("TOPLEFT", left, "TOPLEFT", 6, -9)
-	count:SetPoint("RIGHT", sortButton, "LEFT", -6, 0)
-	count:SetJustifyH("LEFT")
+	-- Every page has the newest five over its list (core's J.CreateListHead); a click summons a mount or a pet, and shows anything else.
+	local randomRow = favKind and CO.SummonRandomFavorite
+	local head = J.CreateListHead(left, {
+		key = kind, title = info.recent or "Recent " .. info.name:lower(), gap = randomRow and 22 or 0,
+		none = info.consumable and "The next one you use shows here." or nil,
+		tip = info.trophy and "By when it went into its slot." or "By when you first had it. The Journal starts counting the first time it sees your collection: what you had before then is the oldest, in name order.",
+		newest = function (n) return J.RecentEntries(kind, state.catalog, n) end,
+		icon = function (e) return J.EntryIcon(kind, e) end,
+		click = function (e) if info.companion then J.SummonCompanion(kind, e) else Journal.ShowCollection(kind, e.id) end end,
+		tooltip = function (tip, e)
+			tip:SetHyperlink((info.item and "item:" or "spell:") .. e.id)
+			tip:AddLine((info.have or "Collected") .. " on " .. J.FormatDate(J.AcquiredAt(kind, e)) .. ".", 1, 1, 1)
+			tip:AddLine(info.companion and "Click to summon it." or "Click to show it.", 0.6, 0.8, 1)
+		end,
+	})
 
 	-- DragonUI's Random Favorite, from its window's top band: the same picker, and dragged it is
 	-- the same macro.
-	local listTop = 30
-	if favKind and CO.SummonRandomFavorite then
-		listTop = 52
+	if randomRow then
 		local random = CreateFrame("Button", nil, left)
 		random:SetSize(20, 20)
 		random:SetPoint("TOPRIGHT", left, "TOPRIGHT", -6, -29)
@@ -504,64 +457,9 @@ local function buildTab(kind, panel)
 		end, "ANCHOR_LEFT")
 	end
 
-	-- Tofu: the newest five, like the Recently earned card; a click summons one.
-	local recent
-	if info.companion then
-		recent = J.CreateInset(left)
-		recent:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -listTop)
-		recent:SetPoint("RIGHT", left, "RIGHT", 0, 0)
-		recent:SetHeight(58)
-		listTop = listTop + 62
-		local caption = recent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		caption:SetPoint("TOPLEFT", recent, "TOPLEFT", 8, -7)
-		caption:SetText(kind == "mounts" and "Recent mounts" or "Recent pets")
-		recent.none = recent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-		recent.none:SetPoint("CENTER", recent, "CENTER", 0, -8)
-		recent.none:SetText("The next one you collect shows here.")
-		recent.tiles = {}
-		for i = 1, 5 do
-			local b = CreateFrame("Button", nil, recent)
-			b:SetSize(28, 28)
-			b:SetPoint("TOPLEFT", recent, "TOPLEFT", 10 + (i - 1) * 47, -23)
-			b.icon = b:CreateTexture(nil, "ARTWORK")
-			b.icon:SetAllPoints(b)
-			b:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
-			b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-			b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-			b:SetScript("OnClick", function (self) J.SummonCompanion(kind, self.companion) end)
-			J.SetTooltip(b, function (tip, self)
-				if not self.companion then return end
-				tip:SetHyperlink("spell:" .. self.companion.id)
-				tip:AddLine("Collected on " .. date("%m/%d/%y", J.AcquiredAt(kind, self.companion) or 0) .. ".", 1, 1, 1)
-				tip:AddLine("Click to summon it.", 0.6, 0.8, 1)
-			end, "ANCHOR_RIGHT")
-			recent.tiles[i] = b
-		end
-	end
-	local function renderRecent()
-		if not recent then return end
-		local list = J.RecentCompanions(kind, state.catalog, #recent.tiles)
-		for i, b in ipairs(recent.tiles) do
-			b.companion = list[i]
-			setShown(b, list[i] ~= nil)
-			if list[i] then b.icon:SetTexture(J.EntryIcon(kind, list[i])) end
-		end
-		setShown(recent.none, #list == 0)
-	end
-
 	local listInset = J.CreateInset(left)
-	listInset:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -listTop)
+	listInset:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -head.height)
 	listInset:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", 0, 0)
-
-	local scrollName = J.UniqueName("CollectionScroll")
-	local scroll = CreateFrame("ScrollFrame", scrollName, listInset, "FauxScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", 4, -4)
-	scroll:SetPoint("BOTTOMRIGHT", listInset, "BOTTOMRIGHT", -26, 4)
-	J.SkinScrollBar(scroll, scrollName)
-
-	local empty = listInset:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	empty:SetPoint("CENTER", listInset, "CENTER")
-	empty:SetWidth(LIST_WIDTH - 30)
 
 	-- Dragged onto an action bar like the stock companion buttons: one you own, by the index
 	-- the client lists it at right now; a toy as its item.
@@ -588,8 +486,6 @@ local function buildTab(kind, panel)
 		end
 	end
 
-	local rows = {}
-
 	-- One the catalog leaves out but the character has sits in its extras (CollectionData.lua).
 	local function entryById(id)
 		local c = state.catalog
@@ -603,11 +499,7 @@ local function buildTab(kind, panel)
 		render()
 	end
 
-	local function makeRow(i)
-		local b = CreateFrame("Button", nil, listInset)
-		b:SetHeight(rowHeight)
-		b:SetPoint("TOPLEFT", listInset, "TOPLEFT", 6, -6 - (i - 1) * rowHeight)
-		b:SetPoint("RIGHT", scroll, "RIGHT", 0, 0)
+	local function makeRow(b)
 		if CO then
 			-- DragonUI's row: plate, gold selected plate over the icon, its hover, a favourite star on
 			-- the icon's corner.
@@ -649,20 +541,11 @@ local function buildTab(kind, panel)
 		b.sub:SetPoint("RIGHT", b.marks, "LEFT", -2, 0)
 		b.sub:SetJustifyH("LEFT")
 		b.sub:SetHeight(12)
-		b.lock = b:CreateTexture(nil, "OVERLAY")
-		b.lock:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-LOCK")
-		b.lock:SetSize(16, 16)
+		b.lock = J.CreateLock(b, 16)
 		b.lock:SetPoint("RIGHT", b, "RIGHT", CO and -14 or -2, 0)
 		if not CO then
-			b.selectedBg = b:CreateTexture(nil, "BACKGROUND")
-			b.selectedBg:SetAllPoints(b)
-			b.selectedBg:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-			b.selectedBg:SetBlendMode("ADD")
-			b.selectedBg:SetVertexColor(1, 0.82, 0, 0.5)
-			local hl = b:CreateTexture(nil, "HIGHLIGHT")
-			hl:SetAllPoints(b)
-			hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-			hl:SetBlendMode("ADD")
+			b.selectedBg = J.CreateSelected(b)
+			J.CreateHighlight(b)
 		end
 		if info.companion then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
 		b:SetScript("OnClick", function (self, button)
@@ -700,7 +583,6 @@ local function buildTab(kind, panel)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		return b
 	end
 
 	-- Tofu: under a row's name, what it is listed under by source.
@@ -709,14 +591,11 @@ local function buildTab(kind, panel)
 		return J.HomeText(state.catalog, e)
 	end
 
-	-- Tofu: as many rows as the pane holds, down to its bottom.
-	local rowCount = 0
-	local renderList
-	renderList = function ()
-		rowCount = J.FitRows(rows, listInset, rowHeight, makeRow, renderList)
-		local offset = FauxScrollFrame_GetOffset(scroll)
+	local list
+	local function renderList()
+		local rowCount, offset = list.Begin()
 		for i = 1, rowCount do
-			local b = rows[i]
+			local b = list.rows[i]
 			local e = state.entries[offset + i]
 			b.entry = e
 			if e then
@@ -732,7 +611,7 @@ local function buildTab(kind, panel)
 					b.name:SetTextColor(0.6, 0.6, 0.6)
 				end
 				local locked = J.EntryLocked(e)
-				b.sub:SetText(locked and lockText(e.reqState) or summary(e))
+				b.sub:SetText(locked and J.StageTag(e.reqState) or summary(e))
 				setShown(b.lock, locked)
 				setShown(b.selectedBg, state.selected == e)
 				if b.star then setShown(b.star, isFavorite(e)) end
@@ -742,12 +621,9 @@ local function buildTab(kind, panel)
 				b:Hide()
 			end
 		end
-		FauxScrollFrame_Update(scroll, #state.entries, rowCount, rowHeight)
+		list.Update(#state.entries, #state.entries == 0 and state.none or nil)
 	end
-
-	scroll:SetScript("OnVerticalScroll", function (self, offset)
-		FauxScrollFrame_OnVerticalScroll(self, offset, rowHeight, renderList)
-	end)
+	list = J.CreateList(listInset, rowHeight, makeRow, renderList)
 
 	-- right: the selected one
 
@@ -924,7 +800,7 @@ local function buildTab(kind, panel)
 				tip:SetHyperlink("item:" .. e.id)
 				tip:AddLine(" ")
 				tip:AddLine("In its trophy slot: collected for the whole account.", 0.4, 1, 0.4, true)
-				tip:AddLine("Put in by " .. (t.by ~= "" and t.by or "a character") .. (t.at > 0 and (" on " .. date("%m/%d/%y", t.at)) or "") .. ".", 1, 1, 1, true)
+				tip:AddLine("Put in by " .. (t.by ~= "" and t.by or "a character") .. (t.at > 0 and (" on " .. J.FormatDate(t.at)) or "") .. ".", 1, 1, 1, true)
 				tip:AddLine("Click to take it out into your bags (it stops counting as collected).", 0.6, 0.8, 1, true)
 			else
 				tip:SetText("Trophy slot", 1, 0.82, 0)
@@ -1124,11 +1000,7 @@ local function buildTab(kind, panel)
 		fold:SetPoint("TOPLEFT", stage, "BOTTOMLEFT", 0, -3)
 		fold:SetPoint("TOPRIGHT", stage, "BOTTOMRIGHT", 0, -3)
 		fold:SetHeight(22)
-		local hl = fold:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(fold)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
-		hl:SetVertexColor(1, 1, 1, 0.4)
+		J.CreateHighlight(fold, 0.4)
 		fold:SetScript("OnClick", function ()
 			JournalDB.sourcesOpen = not JournalDB.sourcesOpen or nil
 			layoutSources()
@@ -1155,11 +1027,7 @@ local function buildTab(kind, panel)
 		b.detail:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -2)
 		b.detail:SetPoint("RIGHT", b, "RIGHT", -4, 0)
 		b.detail:SetJustifyH("LEFT")
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
-		hl:SetVertexColor(1, 1, 1, 0.4)
+		J.CreateHighlight(b, 0.4)
 		b:SetScript("OnClick", function (self)
 			local s, e = self.source, state.selected
 			if not s or not e then return end
@@ -1314,12 +1182,12 @@ local function buildTab(kind, panel)
 			local flying, scaling = band(e.flags, J.ENTRY.FLYING) ~= 0, band(e.flags, J.ENTRY.SCALING) ~= 0
 			table.insert(bits, scaling and "Ground and flying mount" or flying and "Flying mount" or "Mount")
 		end
-		if band(e.flags, J.ENTRY.ALLIANCE) ~= 0 then table.insert(bits, "|cff4080ffAlliance only|r") end
-		if band(e.flags, J.ENTRY.HORDE) ~= 0 then table.insert(bits, "|cffff4040Horde only|r") end
+		if band(e.flags, J.ENTRY.ALLIANCE) ~= 0 then table.insert(bits, J.FactionText("A", "Alliance only")) end
+		if band(e.flags, J.ENTRY.HORDE) ~= 0 then table.insert(bits, J.FactionText("H", "Horde only")) end
 		if band(e.flags, J.ENTRY.CLASS) ~= 0 and e.classMask ~= 0 then
 			local names = {}
 			for id = 1, 11 do
-				if band(e.classMask, 2 ^ (id - 1)) ~= 0 and className(id) then table.insert(names, className(id)) end
+				if band(e.classMask, 2 ^ (id - 1)) ~= 0 and J.ClassName(id) then table.insert(names, J.ClassName(id)) end
 			end
 			if #names > 0 then table.insert(bits, table.concat(names, ", ") .. " only") end
 		end
@@ -1352,7 +1220,7 @@ local function buildTab(kind, panel)
 				or ("|cff9d9d9d" .. (info.missing or "Not collected") .. "|r"))
 		end
 		if kind == "pets" and J.autoSummon == e.id then table.insert(bits, "|cff66ccffAuto-summoned|r") end
-		if J.EntryLocked(e) then table.insert(bits, lockText(e.reqState)) end
+		if J.EntryLocked(e) then table.insert(bits, J.StageTag(e.reqState)) end
 		subtitle:SetText(table.concat(bits, " - "))
 		if auraLine then
 			local spell, rare = J.CompanionAura(e)
@@ -1446,23 +1314,9 @@ local function buildTab(kind, panel)
 			problem, sub = "This realm doesn't list " .. info.name:lower() .. " yet",
 				"The realm's journal module has its collections turned off (Journal.Collections.Enable)."
 		end
-		if problem then
-			body:Hide()
-			status:SetText(problem)
-			statusSub:SetText(sub or "")
-			status:Show()
-			statusSub:Show()
-			return
-		end
-		status:Hide()
-		statusSub:Hide()
-		if not state.catalog then
-			body:Hide()
-			status:SetText("Loading " .. info.name:lower() .. "...")
-			status:Show()
-			return
-		end
-		body:Show()
+		if problem then shell.Say(problem, sub) return end
+		if not state.catalog then shell.Say("Loading " .. info.name:lower() .. "...") return end
+		shell.Show()
 		-- Tofu: a search looks through every category, and one with nothing in the view gives way to all of them.
 		local order, searching = J.CollectionOrder(kind), (search:GetText() or "") ~= ""
 		local tree, byId = J.CollectionTree(kind, order, state.catalog)
@@ -1479,10 +1333,8 @@ local function buildTab(kind, panel)
 			for _, e in ipairs(rest) do table.insert(favs, e) end
 			state.entries = favs
 		end
-		for _, o in ipairs(SORTS) do if o[1] == J.CollectionSort(kind) then sortButton:SetText(o[3]) end end
-		local label = info.have or "Collected"
-		count:SetText(string.format("%s: |cffffffff%d|r / %d", label, category.done, category.total))
-		reportProgress(kind, have, total, state.catalog)
+		head.Set(info.have or "Collected", category.done, category.total)
+		reportProgress(kind, have, total)
 		if not state.selected and JournalCharDB.collectionSelected then
 			state.selected = entryById(JournalCharDB.collectionSelected[kind] or -1)
 		end
@@ -1492,26 +1344,11 @@ local function buildTab(kind, panel)
 		if not listed then state.selected = state.entries[1] end
 		local revealAt = state.reveal and listed
 		state.reveal = nil
-		if #state.entries == 0 then
-			empty:SetText(total == 0 and ("No " .. info.name:lower() .. " on this realm") or "Nothing matches the filters")
-			empty:Show()
-		else
-			empty:Hide()
-		end
-		renderRecent()
+		state.none = total == 0 and ("No " .. info.name:lower() .. " on this realm") or "Nothing matches the filters"
 		renderList()
 		-- Opened on one entry: scroll the list to it when it's out of view. Through the scroll bar,
 		-- after renderList has set its range, so the bar and the rows agree.
-		if revealAt then
-			local offset = FauxScrollFrame_GetOffset(scroll)
-			if revealAt <= offset or revealAt > offset + rowCount then
-				offset = math.max(0, math.min(revealAt - 1, #state.entries - rowCount))
-				FauxScrollFrame_SetOffset(scroll, offset)
-				local bar = _G[scrollName .. "ScrollBar"]
-				if bar then bar:SetValue(offset * rowHeight) end
-				renderList()
-			end
-		end
+		if revealAt then list.Reveal(revealAt, #state.entries) end
 		renderDetail()
 	end
 
@@ -1527,10 +1364,7 @@ local function buildTab(kind, panel)
 		render()
 		J.LoadCatalog(kind, function (catalog)
 			if not catalog then
-				status:SetText("The " .. info.name:lower() .. " couldn't be loaded")
-				statusSub:SetText("Try again in a moment with /journal refresh.")
-				status:Show()
-				statusSub:Show()
+				shell.Say("The " .. info.name:lower() .. " couldn't be loaded", "Try again in a moment with /journal refresh.")
 				return
 			end
 			state.catalog = catalog
@@ -1538,19 +1372,11 @@ local function buildTab(kind, panel)
 		end)
 	end
 
-	local lastText = ""
-
 	-- Tofu: lists a category; a pick also ends the search.
 	pickCategory = function (id)
 		choice[J.CollectionOrder(kind)] = id
-		if (search:GetText() or "") ~= "" then
-			lastText = ""
-			search:SetText("")
-			search:ClearFocus()
-		end
-		FauxScrollFrame_SetOffset(scroll, 0)
-		local bar = _G[scrollName .. "ScrollBar"]
-		if bar then bar:SetValue(0) end
+		search:Clear()
+		list.Top()
 		render()
 	end
 
@@ -1562,25 +1388,15 @@ local function buildTab(kind, panel)
 		state.revealCategory = true
 	end
 
-	search:SetScript("OnTextChanged", function (self)
-		local text = self:GetText() or ""
-		setShown(self.hint, text == "" and not self:HasFocus())
-		if text == lastText then return end
-		lastText = text
-		J.Debounce("collection-search-" .. kind, 0.2, function ()
-			FauxScrollFrame_SetOffset(scroll, 0)
-			local bar = _G[scrollName .. "ScrollBar"]
-			if bar then bar:SetValue(0) end
-			render()
-		end)
-	end)
-	search:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-	search:SetScript("OnEditFocusLost", function (self) setShown(self.hint, (self:GetText() or "") == "") end)
+	search.onText = function ()
+		list.Top()
+		render()
+	end
 
 	local function shown() return panel:IsVisible() end
 	local function relist()
 		if not shown() then return end
-		FauxScrollFrame_SetOffset(scroll, 0)
+		list.Top()
 		render()
 	end
 	J.On("COLLECTION_SORT", function (k) if k == kind then relist() end end)
@@ -1608,9 +1424,7 @@ local function buildTab(kind, panel)
 		state.selected = entryById(id)
 		state.reveal = true
 		showCategoryOf(state.selected)
-		-- Cleared without the search's debounce, which would scroll the list back to the top.
-		lastText = ""
-		if (search:GetText() or "") ~= "" then search:SetText("") end
+		search:Clear()
 		-- A view or a filter that would hide it gives way. Owned read from the client's list now: the toast can beat the COMPANIONS refresh.
 		local e, view = state.selected, J.ViewFor(kind)
 		local mine

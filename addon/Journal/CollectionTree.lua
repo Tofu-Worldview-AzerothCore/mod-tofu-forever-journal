@@ -71,17 +71,12 @@ local function homeOf(e)
 	return e.homeTheme, e.homeSub
 end
 
-local function expansionOf(e)
-	local era = e.era or 0
-	return era >= 13 and 13 or era >= 8 and 8 or 0
-end
-
 -- The id of the one category of an order that lists the entry.
 local function idOf(order, e)
 	local theme, sub = homeOf(e)
 	if order == "R" then return "R:" .. (e.quality or 1) .. "-" .. theme end
 	if theme == 0 then return order .. ":none" end
-	if order == "E" then return "E:" .. expansionOf(e) .. "-" .. theme end
+	if order == "E" then return "E:" .. J.ExpansionStage(e.era) .. "-" .. theme end
 	return "S:" .. theme .. "-" .. sub
 end
 
@@ -113,6 +108,13 @@ function J.CollectionChoice(kind)
 	JournalCharDB.collectionTree = JournalCharDB.collectionTree or {}
 	JournalCharDB.collectionTree[kind] = JournalCharDB.collectionTree[kind] or {}
 	return JournalCharDB.collectionTree[kind]
+end
+
+-- The orders a page offers: by expansion only on a server that sends progression.
+function J.CollectionOrders()
+	local out = {}
+	for _, o in ipairs(J.COLLECTION_ORDERS) do if o.key ~= "E" or J.Has(J.HELLO_PROGRESSION) then table.insert(out, o) end end
+	return out
 end
 
 function J.CollectionOrder(kind)
