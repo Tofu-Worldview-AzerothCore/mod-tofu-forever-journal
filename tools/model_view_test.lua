@@ -21,9 +21,21 @@ function CHECK(t)
 	function t.methods:GetModel() return rawget(self, "__creature") == 999999 and "" or getModel(self) end
 	local units, worn = 0, 0
 	function t.methods:SetUnit(unit) assert(unit == "player") units = units + 1 self.__scaleAtLoad = self.__scale end
+	-- As the client: a model frame's GetWidth is the loaded model's, its edges are the frame's.
+	local realWidth, realHeight = t.methods.GetWidth, t.methods.GetHeight
+	function t.methods:GetLeft() return 100 end
+	function t.methods:GetBottom() return 50 end
+	function t.methods:GetRight() return 100 + (realWidth(self) or 0) end
+	function t.methods:GetTop() return 50 + (realHeight(self) or 0) end
+	function t.methods:GetWidth() return self.__kind == "DressUpModel" and 12850 or realWidth(self) end
+	function t.methods:GetFacing() return self.__facing or 0 end
+	function UIParent:GetWidth() return 1024 end
+	function UIParent:GetHeight() return 768 end
 	local host = CreateFrame("Frame", nil, UIParent)
 	local function run(b, script, ...) b.__scripts[script](b, ...) end
-	-- A square frame shows a creature of unknown size at scale 1.
+	-- With no list, a square frame shows a creature at scale 1.
+	local file = ModelViewLib.LoadFits
+	file({}, {})
 	local create = J.CreateModelView
 	local function CreateModelView(...)
 		local m = create(...)
@@ -98,10 +110,29 @@ function CHECK(t)
 		assert(m.__creature == 308 and not m.playerKey and units == 3, "the character comes back over a creature")
 	end)
 
+	t.step("the camera's copy: neutral for it, whenever it comes, and the view back after", function ()
+		local m = CreateModelView(host)
+		J.ShowCreature(m, 308)
+		run(m, "OnMouseWheel", 1)
+		local scale, y, facing = m.__scale, m.__y, m.__facing
+		run(m, "OnUpdateModel")
+		assert(m.__scale == scale, "an ordinary draw resets the view")
+		t.tick(3)
+		m.__facing = 0
+		run(m, "OnUpdateModel")
+		assert(m.__scale == 1 and m.__y == 0, "the camera is copied with the view on")
+		m.__facing = facing
+		t.tick(0.1)
+		assert(m.__scale == scale and m.__y == y and m.__facing == facing, "the view didn't come back")
+		m.mvView.facing = 0
+		ModelViewLib.Zoom(m, 1)
+		assert(m.__facing ~= 0, "a view faces exactly 0, which stands for the copy")
+	end)
+
 	t.step("the fit", function ()
 		local m = CreateModelView(host)
 		local function near(a, b) return math.abs(a - b) < 0.01 end
-		local rows = { { 2, 1.5, 0.5, 1, "11 12" }, { 4, nil, nil, nil, "13" } }
+		local rows = { { 2, 1.5, 0.5, 1, "11 12" }, { 4, nil, nil, nil, "13" }, { 2, 1.5, 0.5, 1, "14", true } }
 		ModelViewLib.LoadFits(rows, {})
 		local function show(entry, w, h)
 			m:SetWidth(w) m:SetHeight(h)
@@ -121,6 +152,12 @@ function CHECK(t)
 		assert(near(s, tall) and near(y, 4 - s * 4), "unknown, wide: " .. s .. ", " .. y)
 		assert(show(13, 150, 300) < 1, "unknown, narrow")
 		assert(near(show(99, 300, 300), 1), "one not listed")
+		-- The fixed camera: 0.9 of a yard on a 4:3 screen at that effective scale.
+		function m:GetEffectiveScale() return 0.9 end
+		s, y = show(14, 300, 300)
+		assert(near(s, 0.92 / 0.9) and near(y, (1.5 - 0.92 * 2) / 0.9), "fixed camera: " .. s .. ", " .. y)
+		m.GetEffectiveScale = nil
+		show(99, 300, 300)
 		for _ = 1, 60 do run(m, "OnMouseWheel", 1) end
 		assert(near(m.__scale, 6), "no end to zooming in: " .. m.__scale)
 		for _ = 1, 60 do run(m, "OnMouseWheel", -1) end
@@ -132,7 +169,7 @@ function CHECK(t)
 		assert(middle(2442) > 0 and middle(12435) > middle(4075), "the list doesn't load: " .. middle(12435) .. ", " .. middle(4075))
 		function UnitRace() return "Tauren", "Tauren" end
 		function UnitSex() return 3 end
-		assert(middle("gear") == 1.05, "the character's own height: " .. middle("gear"))
+		assert(middle("gear") == 1.11 and m.mvFit[3], "the character's own height: " .. middle("gear"))
 	end)
 
 	t.step("the options", function ()

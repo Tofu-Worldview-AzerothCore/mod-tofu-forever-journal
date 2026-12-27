@@ -7,7 +7,7 @@
 
 How the 3.3.5a client frames a creature (read in Wow.exe 12340, 2026-12-26): it looks through the model file's own full-body camera (camera type 1), or, for a model without one, from a fixed point 5.56 yards in front of it and 2.42 up, at the middle of its bounding box. The display's and the creature's scale play no part. The camera's angle is a diagonal one: what a frame of width / height = a shows from top to bottom shrinks with 1 / sqrt(1 + a * a).
 
-For every creature: the height of its middle in yards, and, when --cameras knows the model, the height the camera looks at (measured over the model's feet) and how tall and how wide it stands at the start angle as a share of what a square frame shows. Without --cameras the middle is taken as 0.47 of the box's top, which is where the cameras of 20 retail models look on average (0.32 to 0.60).
+For every creature: the height of its middle in yards, and, when --cameras knows the model, the height the camera looks at (measured over the model's feet) and how tall and how wide it stands at the start angle as a share of what a square frame shows, its near end somewhat larger than its middle, and whether the client looks from its fixed point. Without --cameras the middle is taken as 0.47 of the box's top, which is where the cameras of 20 retail models look on average (0.32 to 0.60).
 """
 import argparse
 import csv
@@ -20,6 +20,7 @@ FACING = 0.5  # VIEW_FACING in Widgets.lua
 AIM = 0.47
 DEFAULT_MIDDLE = 1.0  # what ModelView.lua uses for a creature not listed
 MARK = "-- Generated from here on by tools/build_model_fit.py; don't edit by hand.\n"
+FILL = 0.92  # as in ModelView.lua
 STEP = 1.08  # numbers this close together share a row
 RACES = {1: "Human", 2: "Orc", 3: "Dwarf", 4: "NightElf", 5: "Scourge", 6: "Tauren", 7: "Gnome", 8: "Troll", 10: "BloodElf", 11: "Draenei"}
 
@@ -70,8 +71,8 @@ def cameras(path):
 
 
 def fit(box, cam):
-    """(middle, aim, height, width) of a model with that box; the last three are None when its camera isn't known."""
-    unknown = (max(box[5], 0.02) * AIM, None, None, None)
+    """(middle, aim, height, width, fixed camera) of a model with that box; aim, height, and width are None when its camera isn't known."""
+    unknown = (max(box[5], 0.02) * AIM, None, None, None, False)
     if not cam:
         return unknown
     if cam["fov"] > 0:
@@ -86,7 +87,9 @@ def fit(box, cam):
     turned = (box[3] - box[0]) * math.sin(FACING) + (box[4] - box[1]) * math.cos(FACING)
     if aim < 0.01 or box[5] + box[2] < 0.02:
         return unknown
-    return (box[5] + box[2]) / 2, aim, (box[5] - box[2]) / seen, turned / seen
+    # What is nearer to the camera than the feet looks larger; halved, because the near end of a creature is rarely its tallest and widest part.
+    near = FILL * max(box[3], 0) * math.cos(FACING) / math.hypot(x, z - aim) / 2
+    return (box[5] + box[2]) / 2, aim, (box[5] - box[2]) / seen + near, turned / seen + near, cam["fov"] <= 0
 
 
 def rounded(v):
@@ -120,7 +123,8 @@ def main():
             continue
         cam = cams.get(key(text(m[2])))
         known += cam is not None
-        g = tuple(rounded(v) for v in fit(box, cam))
+        *numbers, fixed = fit(box, cam)
+        g = tuple(rounded(v) for v in numbers) + (fixed,)
         # About as tall as a person, or nothing to see (triggers).
         if g[1] is None and (abs(math.log(g[0] / DEFAULT_MIDDLE)) < 0.15 or g[0] < 0.02):
             continue
@@ -132,14 +136,15 @@ def main():
         for sex in ("Male", "Female"):
             r = bodies.get((name + sex).lower())
             if r:
-                players.append("\t%s = %.2f," % (name + sex, real(r[22]) * AIM))
+                *numbers, _ = fit([real(v) for v in r[17:23]], cams.get(key(race_text(r[2]))))
+                players.append("\t%s = { %s }," % (name + sex, ", ".join("%.3g" % v for v in numbers if v is not None)))
     code = open(a.out, encoding="utf-8").read()
     if MARK not in code:
         raise SystemExit("%s has no line %r" % (a.out, MARK.strip()))
-    data = ["-- A row: the height of the model's middle in yards; the height the client's camera looks at, and how tall and how wide the model stands as a share of what a square frame shows (nil where its camera isn't known); the creatures. One not listed has its middle at %g." % DEFAULT_MIDDLE, "M.LoadFits({"]
+    data = ["-- A row: the height of the model's middle in yards; the height the client's camera looks at, and how tall and how wide the model stands as a share of what a square frame shows (nil where its camera isn't known); the creatures; true when the client looks from its fixed point. One not listed has its middle at %g." % DEFAULT_MIDDLE, "M.LoadFits({"]
     for g in sorted(groups, key=lambda g: tuple(-1 if v is None else v for v in g)):
-        data.append('\t{ %s, "%s" },' % (", ".join("nil" if v is None else "%g" % v for v in g), " ".join(map(str, sorted(groups[g])))))
-    data += ["}, {", "\t-- The player's own character, by race and sex: the middle only."] + players + ["})"]
+        data.append('\t{ %s, "%s"%s },' % (", ".join("nil" if v is None else "%g" % v for v in g[:4]), " ".join(map(str, sorted(groups[g]))), ", true" if g[4] else ""))
+    data += ["}, {", "\t-- The player's own character, by race and sex: the first four numbers."] + players + ["})"]
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         f.write(code[:code.index(MARK)] + MARK + "\n".join(data) + "\n")
     print("%d creatures, %d without a size, %d with a known camera, %d rows, %d listed, %d player bodies, %d KB" % (len(creatures), none, known, len(groups), sum(map(len, groups.values())), len(players), os.path.getsize(a.out) // 1024))
