@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Stable sub-tab of Collections (C16; claude/cj/collections/stable.md). Server prefix STB (src/JournalTofuCollectStable.cpp). Families and talent trees: PetTalentData.lua.
 --
--- Two views. My Stable: every pet of this hunter, the five of the stock stable and any number in the Journal stable, each with its model and talents; at a stable master they can be stored, taken out, and swapped. Looks: every look a tameable beast can have, collected while a hunter of the account has a pet with it. Organize sorts the sidebar of both; a silver eagle marks a look only rares have, a gold one a look no beast below elite has.
+-- Two views. My Stable: every pet with its model and talents. On Account, Horde, and Alliance it lists every hunter of the account with the pets each has, to look at. On Character it is this hunter's own stable, the five pets of the stock stable and any number in the Journal stable, and the pets its other hunters stored; at a stable master they can be stored, taken out, and swapped, which is how a pet passes from one hunter to another. Looks: every look a tameable beast can have, collected while a hunter of the account has a pet with it. Organize sorts the sidebar of both; a silver eagle marks a look only rares have, a gold one a look no beast below elite has.
 --
 -- Nothing here decides anything: the server checks every move again, and after each one the page asks for the list anew.
 
@@ -20,6 +20,25 @@ local HOMES = {
 	{ key = "out", name = "With Me", icon = "Interface\\Icons\\Ability_Hunter_BeastCall", homes = { A = true, D = true } },
 	{ key = "slots", name = "Stable Slots", icon = "Interface\\Icons\\Ability_Hunter_BeastTaming", homes = { S = true } },
 	{ key = "stored", name = "Journal Stable", icon = "Interface\\Icons\\INV_Misc_Book_09", homes = { J = true } },
+	-- What the account's other hunters stored; only their Journal stable is within reach of this one.
+	{ key = "others", name = "Other Hunters", head = "Stored by Your Other Hunters", icon = "Interface\\Icons\\INV_Misc_GroupLooking", homes = {}, others = true },
+}
+local function inHome(h, p) if p.other then return h.others or false end return h.homes[p.home] or false end
+
+-- Where a pet of any hunter is, in one or two words.
+local function whereIs(p)
+	if p.home == "A" then return "Summoned" elseif p.home == "D" then return "Dismissed" elseif p.home == "S" then return "Slot " .. p.slot end
+	return "Journal Stable"
+end
+
+StaticPopupDialogs["JOURNAL_STABLE_NOT_HUNTER"] = {
+	text = "You can't use the stable because this character isn't a hunter. You can still look around.",
+	button1 = "View Account",
+	button2 = OKAY or "Okay",
+	OnAccept = function () J.SetMasterView("E", KEY) end,
+	timeout = 0,
+	whileDead = 1,
+	hideOnEscape = 1,
 }
 
 -- The three talent trees (J.PET_TALENTS), in the order of the client's own list.
@@ -78,7 +97,7 @@ local function family(id) return J.PET_FAMILIES[id] or { name = "Unknown", icon 
 -----------------------------------------
 -- the server's lists
 
-local mine  -- { hunter, atMaster, slots, exotic, why, pets, byNumber }
+local mine  -- { hunter, atMaster, slots, exotic, why, pets: this hunter's, others: the other hunters' (other = true, owner), hunters: { guid, name, team, level, me, may: a challenge doesn't stop a swap, pets }, byNumber: of all }
 local looks -- { list, byId, places = { { key, continent, name } }, scarce: whether the server says who has a look }
 
 local HOME_ORDER = { A = 1, D = 2, S = 3, J = 4 }
@@ -86,23 +105,37 @@ local HOME_ORDER = { A = 1, D = 2, S = 3, J = 4 }
 local function loadMine(done)
 	J.Request("STB", nil, function (result)
 		if result then
-			local m = { hunter = num(result.meta[2]) == 1, atMaster = num(result.meta[3]) == 1, slots = num(result.meta[4]), exotic = num(result.meta[5]) == 1, why = J.NonEmpty(text(result.meta[6])), pets = {}, byNumber = {} }
+			local m = { hunter = num(result.meta[2]) == 1, atMaster = num(result.meta[3]) == 1, slots = num(result.meta[4]), exotic = num(result.meta[5]) == 1, why = J.NonEmpty(text(result.meta[6])), pets = {}, others = {}, hunters = {}, byNumber = {} }
+			local ownerOf = {}
 			for _, r in ipairs(result.rows) do
-				if r[1] == "P" then
-					local p = { number = num(r[2]), home = tostring(r[3]), slot = num(r[4]), creature = num(r[5]), look = num(r[6]), family = num(r[7]), level = num(r[8]), exotic = num(r[9]) == 1, stored = num(r[10]), name = text(r[11]), spells = {} }
-					table.insert(m.pets, p)
+				if r[1] == "P" or r[1] == "Q" then
+					-- A Q row has the owner before the same fields.
+					local at = r[1] == "Q" and 1 or 0
+					local p = { number = num(r[2 + at]), home = tostring(r[3 + at]), slot = num(r[4 + at]), creature = num(r[5 + at]), look = num(r[6 + at]), family = num(r[7 + at]), level = num(r[8 + at]), exotic = num(r[9 + at]) == 1, stored = num(r[10 + at]), name = text(r[11 + at]), spells = {}, other = at == 1 }
+					if p.other then ownerOf[p] = num(r[2]) end
+					table.insert(p.other and m.others or m.pets, p)
 					m.byNumber[p.number] = p
+				elseif r[1] == "H" then
+					table.insert(m.hunters, { guid = num(r[2]), team = tostring(r[3]), level = num(r[4]), me = num(r[5]) == 1, may = num(r[6]) == 1, name = text(r[7]), pets = {} })
 				elseif r[1] == "T" and m.byNumber[num(r[2])] then
 					for spell in tostring(r[3]):gmatch("%d+") do m.byNumber[num(r[2])].spells[tonumber(spell)] = true end
 				end
 			end
-			table.sort(m.pets, function (a, b)
+			-- A server from before the H rows sends this hunter's pets alone.
+			if m.hunter and #m.hunters == 0 then m.hunters[1] = { guid = 0, team = UnitFactionGroup("player") == "Alliance" and "A" or "H", level = UnitLevel("player"), me = true, may = true, name = UnitName("player"), pets = {} } end
+			local function sorted(a, b)
 				if a.home ~= b.home then return (HOME_ORDER[a.home] or 9) < (HOME_ORDER[b.home] or 9) end
 				if a.slot ~= b.slot then return a.slot < b.slot end
 				if a.family ~= b.family then return family(a.family).name < family(b.family).name end
 				if a.name ~= b.name then return a.name < b.name end
 				return a.number < b.number
-			end)
+			end
+			table.sort(m.pets, sorted)
+			table.sort(m.others, sorted)
+			for _, h in ipairs(m.hunters) do
+				if h.me then h.pets = m.pets else for _, p in ipairs(m.others) do if ownerOf[p] == h.guid then table.insert(h.pets, p) end end end
+				for _, p in ipairs(h.pets) do p.owner = h end
+			end
 			mine = m
 		end
 		done(result and mine or nil)
@@ -264,6 +297,28 @@ local function build(panel)
 	body:SetAllPoints(panel)
 
 	local renderAll, renderRail, renderList, renderDetail, refresh, choose
+
+	-- My Stable is this character's own on Character; on the other views it shows every hunter of the view, and nothing can be moved, because no hunter is meant.
+	local function own() return J.ViewFor(KEY) == "C" end
+	local function huntersShown()
+		local out, view = {}, J.ViewFor(KEY)
+		for _, h in ipairs(mine and mine.hunters or {}) do if view == "E" or h.team == view then table.insert(out, h) end end
+		return out
+	end
+	local function petsShown()
+		local out = {}
+		if own() then
+			for _, p in ipairs(mine and mine.hunter and mine.pets or {}) do table.insert(out, p) end
+			if mine and mine.hunter then for _, h in ipairs(mine.hunters) do if not h.me then for _, p in ipairs(h.pets) do if p.home == "J" then table.insert(out, p) end end end end end
+		else
+			for _, h in ipairs(huntersShown()) do for _, p in ipairs(h.pets) do table.insert(out, p) end end
+		end
+		return out
+	end
+	-- Said at every visit on Character, and at every change to it.
+	local function warn()
+		if own() and not hunter then StaticPopup_Show("JOURNAL_STABLE_NOT_HUNTER") else StaticPopup_Hide("JOURNAL_STABLE_NOT_HUNTER") end
+	end
 
 	-- The order of the view shown. Where a look can be tamed and what opens it come from the server, so an older one has fewer orders.
 	local function offered(o)
@@ -543,7 +598,8 @@ local function build(panel)
 	-- drawing
 
 	local function groupOf(id)
-		for _, h in ipairs(HOMES) do if h.key == id then return function (p) return h.homes[p.home] end end end
+		for _, h in ipairs(HOMES) do if h.key == id then return function (p) return inHome(h, p) end end end
+		if id:match("^h%d+$") then return function (p) return p.owner and "h" .. p.owner.guid == id end end
 		return categoryTest(id)
 	end
 
@@ -555,12 +611,15 @@ local function build(panel)
 	renderRail = function (reveal)
 		local tree = {}
 		if db.view == "mine" then
-			local pets = mine and mine.pets or {}
+			local pets = petsShown()
 			local function count(test) local n = 0 for _, p in ipairs(pets) do if test(p) then n = n + 1 end end return n end
 			table.insert(tree, { id = "all", name = "All Pets", icon = "Interface\\Icons\\Ability_Hunter_BeastSoothe", note = tostring(#pets) })
-			for _, h in ipairs(HOMES) do
+			if not own() then
+				for _, h in ipairs(huntersShown()) do table.insert(tree, { id = "h" .. h.guid, name = h.name, icon = "Interface\\Icons\\INV_Weapon_Bow_07", note = tostring(#h.pets), tip = "Level " .. h.level .. (h.team == "A" and " Alliance" or " Horde") .. " hunter" }) end
+			end
+			for _, h in ipairs(own() and HOMES or {}) do
 				local n = count(groupOf(h.key))
-				table.insert(tree, { id = h.key, name = h.name, icon = h.icon, note = h.key == "slots" and (n .. "/" .. (mine and mine.slots or 0)) or tostring(n) })
+				if not h.others or n > 0 then table.insert(tree, { id = h.key, name = h.name, icon = h.icon, note = h.key == "slots" and (n .. "/" .. (mine and mine.slots or 0)) or tostring(n) }) end
 			end
 			local seen, families = {}, {}
 			for _, p in ipairs(pets) do if not seen[p.family] then seen[p.family] = true table.insert(families, p.family) end end
@@ -633,15 +692,26 @@ local function build(panel)
 			if state.query then
 				test = function (p)
 					local look = looks and looks.byId[p.look]
-					return matches(state.query, p.name, family(p.family).name, look and look.name)
+					return matches(state.query, p.name, family(p.family).name, look and look.name, (p.other or not own()) and p.owner and p.owner.name or nil)
 				end
 			end
-			for _, p in ipairs(mine and mine.pets or {}) do
+			if not own() then
+				for _, h in ipairs(huntersShown()) do
+					local all = not state.query and state.group == "all"
+					local first = #out + 1
+					for _, p in ipairs(h.pets) do if test(p) then table.insert(out, { pet = p }) end end
+					if #out >= first or all or state.group == "h" .. h.guid and not state.query then
+						table.insert(out, first, { head = h.name .. ", level " .. h.level .. (#h.pets == 0 and " |cff808080(no pets)|r" or "") })
+					end
+				end
+				return out
+			end
+			for _, p in ipairs(petsShown()) do
 				if test(p) then
 					for _, h in ipairs(HOMES) do
-						if h.homes[p.home] and last ~= h then
+						if inHome(h, p) and last ~= h then
 							last = h
-							table.insert(out, { head = h.key == "slots" and ("Stable Slots (" .. #slotted() .. "/" .. mine.slots .. ")") or h.name })
+							table.insert(out, { head = h.key == "slots" and ("Stable Slots (" .. #slotted() .. "/" .. mine.slots .. ")") or h.head or h.name })
 						end
 					end
 					table.insert(out, { pet = p })
@@ -685,12 +755,12 @@ local function build(panel)
 					b.label:SetTextColor(1, 0.82, 0)
 				elseif r.pet then
 					local p = r.pet
-					local cannot = p.exotic and not mine.exotic
+					local cannot = own() and p.exotic and not mine.exotic
 					b.icon:SetTexture(family(p.family).icon)
 					b.icon:SetDesaturated(cannot)
 					b.label:SetText(p.name)
 					b.label:SetTextColor(cannot and 0.6 or 1, cannot and 0.6 or 1, cannot and 0.6 or 1)
-					b.side:SetText(family(p.family).name .. " " .. p.level)
+					b.side:SetText(not own() and whereIs(p) or p.other and p.owner and p.owner.name or family(p.family).name .. " " .. p.level)
 				else
 					local e = r.look
 					local got = collected(e, view)
@@ -700,7 +770,7 @@ local function build(panel)
 					b.label:SetText(e.name)
 					if got then b.label:SetTextColor(0.4, 1, 0.4) else b.label:SetTextColor(0.8, 0.8, 0.8) end
 				end
-				J.SetLocked(b, r.look and J.StageLocked(r.look.era) and not collected(r.look, view) or r.pet and r.pet.exotic and not mine.exotic or false, { size = 12, point = { "CENTER", b.icon, "BOTTOMRIGHT", -2, 4 } })
+				J.SetLocked(b, r.look and J.StageLocked(r.look.era) and not collected(r.look, view) or own() and r.pet and r.pet.exotic and not mine.exotic or false, { size = 12, point = { "CENTER", b.icon, "BOTTOMRIGHT", -2, 4 } })
 				setShown(b.selectedBg, r.pet ~= nil and r.pet == state.pet or r.look ~= nil and r.look == state.look)
 			end
 		end
@@ -708,7 +778,8 @@ local function build(panel)
 		local message
 		if db.view == "mine" then
 			if not mine then message = "Loading..."
-			elseif not mine.hunter then message = "Only hunters have a stable. The looks your account's hunters have collected are under Looks."
+			elseif own() and not mine.hunter then message = "This character isn't a hunter. Switch the view to Account to see the pets of your hunters."
+			elseif not own() and #huntersShown() == 0 then message = "There are no hunters here."
 			elseif #state.rows == 0 then message = state.query and "No pet matches the search." or "No pets here." end
 		elseif not looks then message = "Loading..."
 		elseif #state.rows == 0 then message = #looks.list > 0 and (state.query and "Nothing matches the search, the filter, and the view." or "Nothing here matches the filter or the view.") or "The server sent no looks." end
@@ -722,6 +793,12 @@ local function build(panel)
 			local bar = _G[scrollName .. "ScrollBar"]
 			if bar then bar:SetValue(0) end
 		end
+		-- The view changed, or the pet did: one that isn't shown here is not picked.
+		if state.pet then
+			local here = false
+			for _, p in ipairs(petsShown()) do here = here or p == state.pet end
+			if not here then state.pet = nil end
+		end
 		state.rows = buildRows()
 		drawList()
 	end
@@ -732,6 +809,7 @@ local function build(panel)
 		local list, points, tree = talentsOf(p)
 		title:SetText(p.name)
 		local parts = { f.name, "level " .. p.level }
+		if p.owner and (p.other or not own()) then table.insert(parts, 1, p.owner.name .. "'s") end
 		if tree then table.insert(parts, tree) end
 		local look = looks and looks.byId[p.look]
 		if look then table.insert(parts, look.name) end
@@ -743,11 +821,21 @@ local function build(panel)
 		local why = mine.why
 		if state.busy then why = "Moving..." end
 		local out, slots = outside(), slotted()
-		setShown(store, not stored)
-		setShown(take, stored)
-		setShown(toSlot, stored)
-		setShown(swap, stored)
-		local able = why == nil
+		local moving = own() and mine.hunter
+		setShown(store, moving and not stored)
+		setShown(take, moving and stored)
+		setShown(toSlot, moving and stored)
+		setShown(swap, moving and stored)
+		-- What keeps another hunter's pet from this one; the server checks the same.
+		local barred
+		if not moving then
+			why = hunter and "To move pets, switch the view to Character." or "To move pets, switch the view to Character on a hunter."
+		elseif p.other and not p.owner.may then
+			barred = "Challenge characters can only swap pets with other challenge characters."
+		elseif p.other and p.level > UnitLevel("player") then
+			barred = "You have to be at least level " .. p.level .. " to take this pet from " .. p.owner.name .. "."
+		end
+		local able = why == nil and not barred
 		local noBeast = p.exotic and not mine.exotic
 		J.SetEnabled(store, able)
 		J.SetEnabled(take, able and not noBeast)
@@ -756,8 +844,10 @@ local function build(panel)
 		J.SetEnabled(swap, able and (out ~= nil or #slots > 0))
 		local said = state.note
 		if why then note:SetText(why) note:SetTextColor(1, 0.82, 0)
+		elseif barred then note:SetText(barred) note:SetTextColor(1, 0.4, 0.3)
 		elseif said then note:SetText(said.text) note:SetTextColor(said.ok and 0.4 or 1, said.ok and 1 or 0.4, 0.3)
 		elseif stored and noBeast then note:SetText("Exotic: it needs the Beast Mastery talent to come with you. It can wait in a stable slot.") note:SetTextColor(0.8, 0.8, 0.8)
+		elseif p.other then note:SetText("Stored by " .. p.owner.name .. ". Take it out and it's yours.") note:SetTextColor(0.8, 0.8, 0.8)
 		else note:SetText("") end
 
 		spent:SetText(tree and (tree .. " Talents: " .. points .. (points == 1 and " point" or " points") .. " spent") or "No talents")
@@ -922,9 +1012,16 @@ local function build(panel)
 		renderAll()
 		if J.serverReady then refresh(true) end
 	end
+	panel.Warn = warn
 
 	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
-	J.On("MASTER_VIEW", function () if panel:IsVisible() then renderAll() end end)
+	J.On("MASTER_VIEW", function ()
+		if not panel:IsVisible() then return end
+		state.note = nil
+		renderAll()
+		warn()
+	end)
+	panel:HookScript("OnHide", function () StaticPopup_Hide("JOURNAL_STABLE_NOT_HUNTER") end)
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY and panel:IsVisible() then renderList(true) end end)
 	J.On("CACHE_RESET", function ()
 		mine, looks = nil, nil
@@ -966,7 +1063,10 @@ Journal.TofuTab(KEY, {
 	enabled = true,
 	icon = "Interface\\Icons\\Ability_Hunter_BeastTaming",
 	build = build,
-	onShow = function (p) if p.Render then p.Render() end end,
+	onShow = function (p)
+		if p.Render then p.Render() end
+		if p.Warn then p.Warn() end
+	end,
 })
 
 -- The stock stable window keeps working for its own slots, and has a button that opens this page.

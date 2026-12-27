@@ -1,4 +1,4 @@
--- The Stable sub-tab (TofuCollectStable.lua) on the smoke test's stand-in for the game, as a hunter: the five stock pets and the stored ones, every move's message and what the page does with its answer, talents by family, why a move is refused, the looks in each view, every order of Organize, the search, the filter, the eagles, an older server without them, and Back. Its own fake server keeps the pets, so a move changes the next list. Run: lua tools/stable_test.lua addon/Journal (Lua 5.3 or later); expected: stable test OK.
+-- The Stable sub-tab (TofuCollectStable.lua) on the smoke test's stand-in for the game, as a hunter: every hunter of the account on the views that show them and what each lets you do, the message for a character that is no hunter, a pet taken from another hunter and what bars it, the five stock pets and the stored ones, every move's message and what the page does with its answer, talents by family, why a move is refused, the looks in each view, every order of Organize, the search, the filter, the eagles, an older server without them, and Back. Its own fake server keeps the pets, so a move changes the next list. Run: lua tools/stable_test.lua addon/Journal (Lua 5.3 or later); expected: stable test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -9,11 +9,14 @@ local b = assert(source:find('\n\telseif cmd == "BTY" then', a, true), "addon_sm
 source = source:sub(1, a) .. [==[
 	elseif cmd:sub(1, 3) == "STB" then
 		STABLE(cmd, req, args, list, reply)]==] .. source:sub(b)
+local plain = source
 source = source:gsub('function UnitClass%(%) return "Warrior", "WARRIOR" end', 'function UnitClass() return "Hunter", "HUNTER" end', 1)
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
-source = source:sub(1, first) .. [==[
-CHECK({ step = step, tick = tick, find = find, textShown = textShown, buttonShown = buttonShown, menu = function () return lastMenu end, errors = function () return errors end })
+local tail = [==[
+function UnitLevel() return 80 end
+CHECK({ popup = function () return popup end, popups = function () return StaticPopupDialogs end, step = step, tick = tick, find = find, textShown = textShown, buttonShown = buttonShown, menu = function () return lastMenu end, errors = function () return errors end })
 ]==]
+source = source:sub(1, first) .. tail
 
 date = date or os.date
 
@@ -27,9 +30,26 @@ local pets = {
 }
 local server = { slots = 2, exotic = 0, why = "-", sent = {}, fail = nil }
 
+-- The other hunters: a Horde one that may swap, one a challenge keeps apart, and one without pets. number = { owner, home, slot, creature, look, family, level, exotic, stored, name }
+local hunters = { "H,1,A,80,1,1,Tester", "H,2,H,74,0,1,Zhaal", "H,3,A,60,0,0,Grimm", "H,4,H,12,0,1,Newbie" }
+local theirs = {
+	[21] = { 2, "A", 0, 308, 1000001, 1, 74, 0, 0, "Rex" },
+	[22] = { 2, "S", 3, 308, 1000001, 1, 74, 0, 0, "Fang" },
+	[23] = { 2, "J", 0, 308, 1000001, 1, 74, 0, 1766700000, "Howler" },
+	[24] = { 2, "J", 0, 308, 2000001, 2, 81, 0, 1766700000, "Giant" },
+	[31] = { 3, "J", 0, 308, 2000001, 2, 60, 0, 1766700000, "Oathcat" },
+}
+
 function STABLE(cmd, req, args, list, reply)
-	if cmd == "STB" then
+	if cmd == "STB" and server.nohunter then
+		list("STB", req, "2:0:0:0:0:-", { "Q,2,21,A,0,308,1000001,1,74,0,0,Rex", "H,2,H,74,0,1,Zhaal" })
+	elseif cmd == "STB" then
 		local rows = {}
+		if not server.old then
+			for n, p in pairs(theirs) do table.insert(rows, "Q," .. p[1] .. "," .. n .. "," .. table.concat(p, ",", 2)) end
+			table.insert(rows, "T,23,61682")
+			for _, h in ipairs(hunters) do table.insert(rows, h) end
+		end
 		for n, p in pairs(pets) do
 			table.insert(rows, table.concat({ "P", n, p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9] }, ","))
 			if p[10] ~= "" then table.insert(rows, "T," .. n .. "," .. p[10]) end
@@ -52,6 +72,11 @@ function STABLE(cmd, req, args, list, reply)
 			reply(cmd .. "R:" .. req .. ":0:err:" .. server.fail)
 		else
 			if cmd == "STBS" then pets[x][1], pets[x][2] = "J", 0
+			elseif theirs[x] then
+				-- Another hunter's pet becomes this one's.
+				local p = theirs[x]
+				pets[x], theirs[x] = { cmd == "STBX" and pets[y][1] or y == 0 and "A" or "S", cmd == "STBX" and pets[y][2] or y == 0 and 0 or 2, p[4], p[5], p[6], p[7], p[8], 0, p[10], "61682" }, nil
+				if cmd == "STBX" then pets[y][1], pets[y][2] = "J", 0 end
 			elseif cmd == "STBT" then pets[x][1], pets[x][2] = y == 0 and "A" or "S", y == 0 and 0 or 2
 			else pets[x][1], pets[x][2], pets[y][1], pets[y][2] = pets[y][1], pets[y][2], "J", 0 end
 			reply(cmd .. "R:" .. req .. ":0:ok:-")
@@ -74,6 +99,29 @@ function CHECK(t)
 		J.OpenSection("stable", true)
 		tick(3)
 		if J.NoticeShown() then buttonShown("Okay").__scripts.OnClick() end
+		-- Account: every hunter with its pets, and nothing to move them with.
+		assert(textShown("^Tester, level 80$") and textShown("^Zhaal, level 74$") and textShown("^Grimm, level 60$") and textShown("^Newbie, level 12"), "the hunters of the account")
+		assert(row("Biscuit").side.__text == "Summoned" and row("Mochi").side.__text == "Slot 1" and row("Noodle").side.__text == "Journal Stable" and row("Rex").side.__text == "Summoned" and row("Fang").side.__text == "Slot 3", "where each hunter's pets are")
+		press(row("Fang"))
+		assert(textShown("^Zhaal's") and textShown("switch the view to Character") and not buttonShown("Swap With Mine") and not buttonShown("Put in Journal Stable") and not buttonShown("Swap With..."), "a pet can be moved on Account")
+		press(row("Noodle"))
+		assert(not buttonShown("Swap With Mine") and not buttonShown("Take Out"), "this hunter's own pet can be moved on Account")
+		J.SetMasterView("H")
+		tick(1)
+		assert(textShown("^Zhaal, level 74$") and not row("Biscuit") and not textShown("^Tester, level"), "the Horde's hunters")
+		J.SetMasterView("A")
+		tick(1)
+		assert(row("Biscuit") and row("Oathcat") and not row("Rex"), "the Alliance's hunters")
+		assert(not t.popup(), "the message on a view that is no character's")
+		J.SetMasterView("C")
+		tick(1)
+		assert(not t.popup(), "a hunter is told it is none")
+		assert(textShown("^Stored by Your Other Hunters$") and row("Howler").side.__text == "Zhaal" and not row("Rex") and not row("Fang"), "what this hunter can reach of the others' pets")
+		press(row("Giant"))
+		assert(textShown("at least level 81") and not buttonShown("Swap With Mine"):IsEnabled() and not buttonShown("Swap With..."):IsEnabled() and not buttonShown("To a Stable Slot"):IsEnabled(), "a pet above the hunter's level")
+		press(row("Oathcat"))
+		assert(textShown("^Challenge characters can only swap") and not buttonShown("Swap With Mine"):IsEnabled(), "a pet across the challenge line")
+		press(row("Biscuit"))
 		assert(textShown("^With Me$") and textShown("^Stable Slots %(2/2%)$") and textShown("^Journal Stable$"), "the three groups")
 		assert(row("Biscuit") and row("Mochi") and row("Noodle") and row("Rexy"), "the pets")
 		-- The pet with the hunter: its talents, and the one move it has.
@@ -119,6 +167,11 @@ function CHECK(t)
 		-- An exotic pet without Beast Mastery.
 		press(row("Rexy"))
 		assert(not buttonShown("Swap With Mine"):IsEnabled() and buttonShown("Swap With..."):IsEnabled() and textShown("Beast Mastery"), "an exotic pet")
+		-- Another hunter's pet: it comes, and is this one's from then on.
+		press(row("Howler"))
+		assert(textShown("^Stored by Zhaal") and buttonShown("Swap With Mine"):IsEnabled(), "another hunter's pet can't be taken")
+		press(buttonShown("Swap With Mine"))
+		assert(last() == "STBX:23:11" and pets[23][1] == "A" and pets[11][1] == "J" and row("Howler").side.__text == "Wolf 74" and buttonShown("Put in Journal Stable"), "a pet from another hunter: " .. tostring(last()))
 		-- The server refuses, and its words show; the list is asked for again.
 		press(row("Mochi"))
 		server.fail = "Your last move isn't done yet."
@@ -136,6 +189,8 @@ function CHECK(t)
 		assert(textShown("^Visit a stable master") and not buttonShown("Swap With Mine"):IsEnabled() and not buttonShown("Swap With..."):IsEnabled(), "away from a stable master")
 
 		-- Looks.
+		J.SetMasterView("E")
+		tick(1)
 		press(find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^|c%x+Looks|r$") and f:IsVisible() end))
 		assert(textShown("^Cat %(2/2%)$") and textShown("^Wolf %(1/1%)$") and textShown("^Devilsaur %(0/1%)$"), "the looks of the account")
 		press(row("Tiger: white"))
@@ -216,7 +271,10 @@ function CHECK(t)
 		assert(railRow("Winterspring") and not row("Devilsaur: white"), "Back to the category")
 		Journal.Back()
 		tick(1.5)
-		assert(J.view.section == "stable" and textShown("^Journal Stable$"), "Back to My Stable")
+		assert(J.view.section == "stable" and textShown("^Tester, level 80$"), "Back to My Stable")
+		J.SetMasterView("C")
+		tick(1)
+		assert(textShown("^Journal Stable$"), "My Stable of this character")
 		-- My Stable has two orders of its own, and keeps its three homes in both.
 		organize("By group")
 		assert(#t.menu() == 2 and railRow("With Me") and railRow("Ferocity"), "My Stable by group")
@@ -228,9 +286,47 @@ function CHECK(t)
 		J.OpenSection("mounts", true) tick(1) J.OpenSection("stable", true) tick(3)
 		press(buttonShown("Organize"))
 		assert(#t.menu() == 2 and row("Tiger: black") and not row("Tiger: black").eagle:IsShown(), "an older server")
-		if t.errors() == 0 then print("stable test OK") end
+		press(find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^|c%x+My Stable|r$") and f:IsVisible() end))
+		assert(row("Biscuit") and row("Rexy") and not textShown("Other Hunters"), "an older server's stable")
+		J.SetMasterView("E")
+		tick(1)
+		assert(row("Biscuit") and textShown(", level 80$"), "an older server's hunters")
+		HUNTER_OK = t.errors() == 0
 	end)
 end
 
-local run = assert(load(source, "smoke"))
-run()
+-- The same page for a character that is no hunter.
+function CHECKOTHER(t)
+	local J = Journal
+	t.step("Stable, not a hunter", function ()
+		server.nohunter = true
+		JournalCharDB.tofuStable = { view = "mine" }
+		J.OpenSection("stable", true)
+		t.tick(3)
+		assert(t.textShown("^Zhaal, level 74$") and t.textShown("^Rex$") and t.textShown("Character on a hunter") and not t.popup(), "the hunters of the account")
+		J.SetMasterView("C")
+		t.tick(1)
+		assert(t.popup() and t.popup().which == "JOURNAL_STABLE_NOT_HUNTER" and t.textShown("^This character isn't a hunter") and not t.textShown("^Rex$"), "no message at the change to Character")
+		J.OpenSection("mounts", true)
+		t.tick(1)
+		assert(not t.popup(), "the message stays on another page")
+		J.OpenSection("stable", true)
+		t.tick(2)
+		assert(t.popup(), "no message at the next visit")
+		t.popups()["JOURNAL_STABLE_NOT_HUNTER"].OnAccept()
+		t.tick(1)
+		assert(J.MasterView() == "E" and t.textShown("^Rex$"), "View Account")
+		if t.errors() == 0 and HUNTER_OK then print("stable test OK") end
+	end)
+end
+
+-- The second run gets the globals as they were before the first.
+local before = {}
+for k, v in pairs(_G) do before[k] = v end
+assert(load(source, "smoke"))()
+local ok = HUNTER_OK
+for k in pairs(_G) do if before[k] == nil then _G[k] = nil end end
+for k, v in pairs(before) do _G[k] = v end
+HUNTER_OK = ok
+local first2 = plain:find('\nstep("raids tab', 1, true)
+assert(load(plain:sub(1, first2) .. tail:gsub("CHECK%(", "CHECKOTHER(", 1), "smoke"))()

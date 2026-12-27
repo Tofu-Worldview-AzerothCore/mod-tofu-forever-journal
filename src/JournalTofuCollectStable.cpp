@@ -14,12 +14,16 @@
  *   6. When character_pet has a column this file does not copy (a core update), moves are off until it does.
  * tools/stable_moves_test.py runs the statements of MoveTransaction on a real database and kills the server at each of them.
  *
+ * BETWEEN HUNTERS. A pet in the Journal stable can be taken out by any hunter of the account: the move writes the taker as its owner in the new row (storer and taker in MoveTransaction). Not a pet above the taker's level, because the core would lower it for good, and not across the line between challenge characters and free ones (ChallengeModes::canDealWith, the rule of trade and mail). Pets with another hunter or in its stable slots are only shown.
+ *
  * LOOKS. A look is a model with its textures (mod_forever_journal_tofu_stable_look, tools/build_stable_data.py). It is collected while a hunter of the account has a pet with it, stored ones included. Listed: the looks of tameable beasts that stand somewhere players can go, and any other look the account has.
  *
  * Messages (Tofu list answers, src/JournalTofu.h):
  *   STB                         -> STBR:<req>:<rows>:<hunter 0/1>:<at a stable master 0/1>:<stable slots bought>:<exotic pets 0/1>:<why pets can't be moved, or ->
  *       P,<number>,<home>,<slot>,<creature to show>,<look>,<family>,<level>,<exotic 0/1>,<stored, unix time>,<name>     home: A with the hunter, D dismissed, S stable slot, J the Journal stable
+ *       Q,<owner guid>,<the fields of P>  a pet of another hunter of the account; an addon from before these rows ignores them
  *       T,<number>,<spell>/<spell>...     the pet's talents, by the spell of every rank it has
+ *       H,<guid>,<team A or H>,<level>,<this character 0/1>,<may swap pets with this character 0/1>,<name>     every hunter of the account, in the order of the character list
  *   STBL                        -> STBLR:<req>:<rows>
  *       L,<look>,<family>,<era>,<exotic 0/1>,<listed 0/1>,<creature to show>,<name>,<who has it: 0 an ordinary beast, 1 only rares, 2 only elites, 3 only rares and elites>
  *       O,<look>,<owner guid>,<team A or H>,<owner name>,<pet name>
@@ -28,7 +32,7 @@
  *       C,<index>,<creature>,<level from>,<level to>,<rank>,<era>,<name>,<place>,<inside an instance 0/1>
  *   STBM:<look>:<index>         -> STBMR:<req>:0:<ok or none>:<where>: puts the map flag on that creature's nearest spawn in that place
  *   STBS:<pet>                  -> put a pet in the Journal stable
- *   STBT:<pet>:<slot>           -> take one out: slot 0 to go with the hunter, 5 for the first free stable slot
+ *   STBT:<pet>:<slot>           -> take one out, whichever hunter of the account stored it: slot 0 to go with the hunter, 5 for the first free stable slot
  *   STBX:<stored pet>:<pet>     -> swap a stored pet with one of the other five
  *       each answers <cmd>R:<req>:0:<ok or err>:<message>
  */
@@ -70,6 +74,11 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+#if __has_include("ChallengeModes.h")
+#include "ChallengeModes.h"
+#define TOFU_STABLE_HAS_CHALLENGES 1
+#endif
 
 #if __has_include("PlayerbotMgr.h")
 #include "PlayerbotMgr.h"
@@ -371,6 +380,18 @@ namespace
         return "";
     }
 
+    // Whether a challenge lets this character have a pet that another one stored: challenge characters among themselves, free ones among themselves.
+    bool MaySwapWith(Player* player, uint32 storer)
+    {
+#ifdef TOFU_STABLE_HAS_CHALLENGES
+        return sChallengeModes->canDealWith(player, ObjectGuid::Create<HighGuid::Player>(storer));
+#else
+        (void)player;
+        (void)storer;
+        return true;
+#endif
+    }
+
     // ---- the freeze ----------------------------------------------------------------------------------
 
     std::mutex sFrozenLock;
@@ -407,8 +428,8 @@ namespace
     constexpr uint32 CHARACTER_PET_COLUMNS = 17;    // the 14 above, id, owner, and slot
     constexpr uint32 PET_SPELL_COLUMNS = 3;
 
-    // in: a pet that leaves character_pet for the Journal stable (0 for none). out: one that leaves the Journal stable for character_pet as number, in slot (0 for none). The statements are read by tools/stable_moves_test.py: keep each on one line.
-    CharacterDatabaseTransaction MoveTransaction(uint32 owner, uint32 in, uint32 out, uint32 number, uint32 slot)
+    // in: a pet that leaves character_pet for the Journal stable (0 for none). out: one that leaves the Journal stable, where storer put it, for character_pet as owner's, with number, in slot (0 for none). The statements are read by tools/stable_moves_test.py: keep each on one line.
+    CharacterDatabaseTransaction MoveTransaction(uint32 owner, uint32 in, uint32 out, uint32 storer, uint32 number, uint32 slot)
     {
         CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
         if (in)
@@ -428,10 +449,10 @@ namespace
             // Slots 0 and above 4 are one place to the core: it deletes the others there when it saves one.
             std::string const taken = slot > MAX_PET_STABLES ? std::string("(x.`slot` = 0 OR x.`slot` > 4)") : Acore::StringFormat("x.`slot` = {}", slot);
             // [out]
-            trans->Append(Acore::StringFormat("INSERT INTO `character_pet` (`id`, `owner`, `slot`, " STABLE_COLUMNS ") SELECT {}, `owner`, {}, " STABLE_COLUMNS " FROM `mod_forever_journal_tofu_stable_pet` WHERE `id` = {} AND `owner` = {} AND NOT EXISTS (SELECT 1 FROM `character_pet` x WHERE x.`owner` = {} AND x.`PetType` = 1 AND {})", number, slot, out, owner, owner, taken));
+            trans->Append(Acore::StringFormat("INSERT INTO `character_pet` (`id`, `owner`, `slot`, " STABLE_COLUMNS ") SELECT {}, {}, {}, " STABLE_COLUMNS " FROM `mod_forever_journal_tofu_stable_pet` WHERE `id` = {} AND `owner` = {} AND NOT EXISTS (SELECT 1 FROM `character_pet` x WHERE x.`owner` = {} AND x.`PetType` = 1 AND {})", number, owner, slot, out, storer, owner, taken));
             trans->Append(Acore::StringFormat("DELETE p FROM `pet_spell` p JOIN `character_pet` c ON c.`id` = p.`guid` WHERE p.`guid` = {} AND c.`owner` = {}", number, owner));
             trans->Append(Acore::StringFormat("INSERT INTO `pet_spell` (`guid`, `spell`, `active`) SELECT c.`id`, k.`spell`, k.`active` FROM `mod_forever_journal_tofu_stable_spell` k JOIN `character_pet` c ON c.`id` = {} AND c.`owner` = {} WHERE k.`pet` = {}", number, owner, out));
-            trans->Append(Acore::StringFormat("DELETE s FROM `mod_forever_journal_tofu_stable_pet` s JOIN `character_pet` c ON c.`id` = {} AND c.`owner` = s.`owner` WHERE s.`id` = {} AND s.`owner` = {}", number, out, owner));
+            trans->Append(Acore::StringFormat("DELETE s FROM `mod_forever_journal_tofu_stable_pet` s JOIN `character_pet` c ON c.`id` = {} AND c.`owner` = {} AND c.`entry` = s.`entry` WHERE s.`id` = {} AND s.`owner` = {}", number, owner, out, storer));
             trans->Append(Acore::StringFormat("DELETE k FROM `mod_forever_journal_tofu_stable_spell` k LEFT JOIN `mod_forever_journal_tofu_stable_pet` s ON s.`id` = k.`pet` WHERE k.`pet` = {} AND s.`id` IS NULL", out));
             // [/out]
         }
@@ -445,10 +466,12 @@ namespace
         std::string req;
         uint32 in = 0;          // pet number that goes into the Journal stable
         uint32 out = 0;         // pet number that comes out
+        uint32 storer = 0;      // the hunter that stored it: this one, or another of the account
         uint32 number = 0;      // the number it comes out as
         uint32 slot = 0;        // character_pet.slot it comes out to: 1 to 4, or 100
         std::string inName;
         std::string outName;
+        std::string storerName;
     };
 
     void Reply(Player* player, std::string const& command, std::string const& req, bool ok, std::string const& message)
@@ -578,7 +601,7 @@ namespace
         if (move.in)
             LOG_INFO("module", "mod-forever-journal: Journal stable: {} (guid {}) put in {} (pet {})", player->GetName(), guid, move.inName, move.in);
         if (move.out)
-            LOG_INFO("module", "mod-forever-journal: Journal stable: {} (guid {}) took out {} (pet {}, now {})", player->GetName(), guid, move.outName, move.out, move.number);
+            LOG_INFO("module", "mod-forever-journal: Journal stable: {} (guid {}) took out {} (pet {}, now {}), stored by {} (guid {})", player->GetName(), guid, move.outName, move.out, move.number, move.storerName, move.storer);
         std::string message;
         if (move.out && move.slot == PET_SAVE_NOT_IN_SLOT && !Summon(player, move.number))
             message = move.outName + " is yours again. Use Call Pet to bring it out.";
@@ -599,7 +622,7 @@ namespace
             player->RemovePet(pet, PET_SAVE_NOT_IN_SLOT);
             wasOut = true;
         }
-        session->AddTransactionCallback(CharacterDatabase.AsyncCommitTransaction(MoveTransaction(guid, move.in, move.out, move.number, move.slot))).AfterComplete([session, current, move, wasOut](bool)
+        session->AddTransactionCallback(CharacterDatabase.AsyncCommitTransaction(MoveTransaction(guid, move.in, move.out, move.storer, move.number, move.slot))).AfterComplete([session, current, move, wasOut](bool)
         {
             // Whatever became of it, what the database says now is what the hunter has.
             if (!current())
@@ -703,9 +726,9 @@ namespace
             return;
         }
 
-        // The stored pet, and whether its number is still free in character_pet.
+        // The stored pet, by whichever hunter of the account, and whether its number is still free in character_pet.
         Current const current = CurrentOf(player);
-        player->GetSession()->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(s.`entry` AS UNSIGNED), s.`name`, CAST((SELECT COUNT(*) FROM `character_pet` c WHERE c.`id` = s.`id`) AS UNSIGNED) FROM `mod_forever_journal_tofu_stable_pet` s WHERE s.`id` = {} AND s.`owner` = {}", move.out, guid)).WithCallback([current, move, guid](QueryResult result) mutable
+        player->GetSession()->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(s.`entry` AS UNSIGNED), s.`name`, CAST((SELECT COUNT(*) FROM `character_pet` c WHERE c.`id` = s.`id`) AS UNSIGNED), CAST(s.`owner` AS UNSIGNED), o.`name`, CAST(s.`level` AS UNSIGNED) FROM `mod_forever_journal_tofu_stable_pet` s JOIN `characters` o ON o.`guid` = s.`owner` WHERE s.`id` = {} AND o.`account` = {} AND o.`deleteInfos_Name` IS NULL", move.out, player->GetSession()->GetAccountId())).WithCallback([current, move, guid](QueryResult result) mutable
         {
             Player* player = current();
             if (!player)
@@ -721,7 +744,14 @@ namespace
                 Field* f = result->Fetch();
                 CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(uint32(f[0].Get<uint64>()));
                 move.outName = f[1].Get<std::string>();
-                if (!creature)
+                move.storer = uint32(f[3].Get<uint64>());
+                move.storerName = f[4].Get<std::string>();
+                uint32 const level = uint32(f[5].Get<uint64>());
+                if (move.storer != guid && level > player->GetLevel())
+                    why = Acore::StringFormat("{} is level {}. You have to be at least that level to take another hunter's pet.", move.outName, level);
+                else if (move.storer != guid && !MaySwapWith(player, move.storer))
+                    why = "Challenge characters can only swap pets with other challenge characters.";
+                else if (!creature)
                     why = "That creature no longer exists on this server. The pet stays in the Journal stable.";
                 else if (move.slot == PET_SAVE_NOT_IN_SLOT && !creature->IsTameable(player->CanTameExoticPets()))
                     why = creature->IsTameable(true) ? "You need the Beast Mastery talent for exotic pets." : "That pet can't be called on this server. It stays in the Journal stable.";
@@ -739,7 +769,8 @@ namespace
 
     // ---- My Stable -----------------------------------------------------------------------------------
 
-    std::string PetRow(char home, uint32 slot, uint32 number, uint32 entry, uint32 display, uint32 level, uint32 stored, std::string const& name)
+    // A pet as the P and Q rows have it.
+    std::string PetFields(char home, uint32 slot, uint32 number, uint32 entry, uint32 display, uint32 level, uint32 stored, std::string const& name)
     {
         CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(entry);
         uint32 const family = creature ? creature->family : 0;
@@ -748,44 +779,48 @@ namespace
         uint32 const lookId = LookOf(family, display);
         auto look = sLooks.find(lookId);
         uint32 const show = look != sLooks.end() && look->second.alone ? look->second.creature : entry;
-        return Acore::StringFormat("P,{},{},{},{},{},{},{},{},{},{}", number, home, slot, show, lookId, family, level, exotic ? 1 : 0, stored, Escape(name, 40));
+        return Acore::StringFormat("{},{},{},{},{},{},{},{},{},{}", number, home, slot, show, lookId, family, level, exotic ? 1 : 0, stored, Escape(name, 40));
     }
+
+    // A hunter of the account and its pets.
+    struct Hunter
+    {
+        uint32 guid = 0;
+        std::string name;
+        char team = 'H';
+        uint32 level = 0;
+        bool stores = false;    // has a pet in the Journal stable
+    };
 
     void HandleList(Player* player, std::string const& req)
     {
-        uint32 const guid = player->GetGUID().GetCounter();
-        bool const hunter = player->getClass() == CLASS_HUNTER;
-        auto header = [req](Player* player, std::size_t rows, bool hunter)
-        {
-            std::string const why = hunter ? WhyNot(player) : "";
-            PetStable const* stable = player->GetPetStable();
-            Send(player, Acore::StringFormat("STBR:{}:{}:{}:{}:{}:{}:{}", req, rows, hunter ? 1 : 0, hunter && AtStableMaster(player) ? 1 : 0, stable ? stable->MaxStabledPets : 0, player->CanTameExoticPets() ? 1 : 0, Escape(why, 120)));
-        };
-        if (!hunter)
-        {
-            header(player, 0, false);
-            Send(player, "STBE:" + req);
-            return;
-        }
-
-        // Kind 0: a stored pet. Kind 1: a spell of a stored pet or of one of the five.
-        std::string const sql = Acore::StringFormat("SELECT 0 AS `kind`, CAST(`id` AS UNSIGNED) AS `pet`, CAST(`entry` AS UNSIGNED) AS `a`, CAST(`modelid` AS UNSIGNED), CAST(`level` AS UNSIGNED), CAST(`stored` AS UNSIGNED), `name` FROM `mod_forever_journal_tofu_stable_pet` WHERE `owner` = {} "
-            "UNION ALL SELECT 1, CAST(k.`pet` AS UNSIGNED), CAST(k.`spell` AS UNSIGNED), 0, 0, 0, '' FROM `mod_forever_journal_tofu_stable_spell` k JOIN `mod_forever_journal_tofu_stable_pet` s ON s.`id` = k.`pet` WHERE s.`owner` = {} "
-            "UNION ALL SELECT 1, CAST(p.`guid` AS UNSIGNED), CAST(p.`spell` AS UNSIGNED), 0, 0, 0, '' FROM `pet_spell` p JOIN `character_pet` c ON c.`id` = p.`guid` WHERE c.`owner` = {} AND c.`PetType` = 1 ORDER BY `kind`, `pet`, `a`", guid, guid, guid);
+        uint32 const account = player->GetSession()->GetAccountId();
+        // Numbers are cast to one type, or the union makes them decimals. Kind 0: a hunter of the account. Kind 1: one of its five pets. Kind 2: a pet it stored. Kind 3: a spell of any of those. The two names are in columns of their own, because their collations differ.
+        std::string const hunters = Acore::StringFormat("(SELECT `guid` FROM `characters` WHERE `account` = {} AND `class` = {} AND `deleteInfos_Name` IS NULL)", account, uint32(CLASS_HUNTER));
+        std::string const sql = "SELECT CAST(0 AS UNSIGNED) AS `kind`, CAST(COALESCE(`order`, `guid`) AS SIGNED) AS `rank`, CAST(`guid` AS UNSIGNED) AS `id`, CAST(`race` AS UNSIGNED) AS `a`, CAST(`level` AS UNSIGNED) AS `b`, CAST(0 AS UNSIGNED) AS `c`, CAST(0 AS UNSIGNED) AS `d`, CAST(0 AS UNSIGNED) AS `e`, `name` AS `hunter`, '' AS `pet` FROM `characters` WHERE `guid` IN " + hunters +
+            " UNION ALL SELECT CAST(1 AS UNSIGNED), 0, CAST(`id` AS UNSIGNED), CAST(`entry` AS UNSIGNED), CAST(`modelid` AS UNSIGNED), CAST(`level` AS UNSIGNED), CAST(`slot` AS UNSIGNED), CAST(`owner` AS UNSIGNED), '', `name` FROM `character_pet` WHERE `PetType` = 1 AND `owner` IN " + hunters +
+            " UNION ALL SELECT CAST(2 AS UNSIGNED), 0, CAST(`id` AS UNSIGNED), CAST(`entry` AS UNSIGNED), CAST(`modelid` AS UNSIGNED), CAST(`level` AS UNSIGNED), CAST(`stored` AS UNSIGNED), CAST(`owner` AS UNSIGNED), '', `name` FROM `mod_forever_journal_tofu_stable_pet` WHERE `owner` IN " + hunters +
+            " UNION ALL SELECT CAST(3 AS UNSIGNED), 0, CAST(k.`pet` AS UNSIGNED), CAST(k.`spell` AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), '', '' FROM `mod_forever_journal_tofu_stable_spell` k JOIN `mod_forever_journal_tofu_stable_pet` s ON s.`id` = k.`pet` WHERE s.`owner` IN " + hunters +
+            " UNION ALL SELECT CAST(3 AS UNSIGNED), 0, CAST(p.`guid` AS UNSIGNED), CAST(p.`spell` AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), '', '' FROM `pet_spell` p JOIN `character_pet` c ON c.`id` = p.`guid` WHERE c.`PetType` = 1 AND c.`owner` IN " + hunters +
+            " ORDER BY `kind`, `rank`, `id`, `a`";
         Current const current = CurrentOf(player);
-        player->GetSession()->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(sql).WithCallback([current, header, req](QueryResult result)
+        player->GetSession()->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(sql).WithCallback([current, req](QueryResult result)
         {
             Player* player = current();
             if (!player)
                 return;
+            uint32 const me = player->GetGUID().GetCounter();
+            bool const hunter = player->getClass() == CLASS_HUNTER;
+            std::vector<Hunter> hunters;
             std::vector<std::string> rows;
             std::map<uint32, std::vector<uint32>> talents;
-            if (PetStable const* stable = player->GetPetStable())
+            // This hunter's five come from memory, which is ahead of the database.
+            if (PetStable const* stable = hunter ? player->GetPetStable() : nullptr)
             {
                 auto add = [&rows](char home, uint32 slot, PetStable::PetInfo const& pet)
                 {
                     if (pet.Type == HUNTER_PET)
-                        rows.push_back(PetRow(home, slot, pet.PetNumber, pet.CreatureId, pet.DisplayId, pet.Level, 0, pet.Name));
+                        rows.push_back("P," + PetFields(home, slot, pet.PetNumber, pet.CreatureId, pet.DisplayId, pet.Level, 0, pet.Name));
                 };
                 if (stable->CurrentPet)
                 {
@@ -804,12 +839,37 @@ namespace
                 do
                 {
                     Field* f = result->Fetch();
-                    uint32 const number = uint32(f[1].Get<uint64>());
-                    uint32 const a = uint32(f[2].Get<uint64>());
-                    if (!f[0].Get<uint64>())
-                        rows.push_back(PetRow('J', 0, number, a, uint32(f[3].Get<uint64>()), uint32(f[4].Get<uint64>()), uint32(f[5].Get<uint64>()), f[6].Get<std::string>()));
-                    else if (sTalentSpells.count(a))
-                        talents[number].push_back(a);
+                    uint64 const kind = f[0].Get<uint64>();
+                    uint32 const id = uint32(f[2].Get<uint64>());
+                    uint32 const a = uint32(f[3].Get<uint64>());
+                    uint32 const b = uint32(f[4].Get<uint64>());
+                    uint32 const c = uint32(f[5].Get<uint64>());
+                    uint32 const d = uint32(f[6].Get<uint64>());
+                    uint32 const owner = uint32(f[7].Get<uint64>());
+                    if (kind == 0)
+                    {
+                        Hunter one;
+                        one.guid = id;
+                        one.name = f[8].Get<std::string>();
+                        one.team = Player::TeamIdForRace(uint8(a)) == TEAM_ALLIANCE ? 'A' : 'H';
+                        one.level = id == me ? player->GetLevel() : b;
+                        hunters.push_back(one);
+                    }
+                    else if (kind == 1 && owner != me)
+                    {
+                        bool const slotted = d >= PET_SAVE_FIRST_STABLE_SLOT && d <= PET_SAVE_LAST_STABLE_SLOT;
+                        rows.push_back(Acore::StringFormat("Q,{},{}", owner, PetFields(d == PET_SAVE_AS_CURRENT ? 'A' : slotted ? 'S' : 'D', slotted ? d : 0, id, a, b, c, 0, f[9].Get<std::string>())));
+                    }
+                    else if (kind == 2)
+                    {
+                        std::string const fields = PetFields('J', 0, id, a, b, c, d, f[9].Get<std::string>());
+                        rows.push_back(owner == me ? "P," + fields : Acore::StringFormat("Q,{},{}", owner, fields));
+                        for (Hunter& one : hunters)
+                            if (one.guid == owner)
+                                one.stores = true;
+                    }
+                    else if (kind == 3 && sTalentSpells.count(a))
+                        talents[id].push_back(a);
                 } while (result->NextRow());
             // The pet that is out: what it knows now.
             if (Pet* pet = player->GetPet(); pet && pet->getPetType() == HUNTER_PET && !pet->isBeingLoaded())
@@ -828,7 +888,13 @@ namespace
                 if (!line.empty())
                     rows.push_back(Acore::StringFormat("T,{},{}", number, line));
             }
-            header(player, rows.size(), true);
+            // The challenge rule reads the other character from the database, so it is asked only where it matters.
+            for (Hunter const& one : hunters)
+                rows.push_back(Acore::StringFormat("H,{},{},{},{},{},{}", one.guid, one.team, one.level, one.guid == me ? 1 : 0, one.guid == me || !hunter || !one.stores || MaySwapWith(player, one.guid) ? 1 : 0, Escape(one.name, 24)));
+
+            std::string const why = hunter ? WhyNot(player) : "";
+            PetStable const* stable = player->GetPetStable();
+            Send(player, Acore::StringFormat("STBR:{}:{}:{}:{}:{}:{}:{}", req, rows.size(), hunter ? 1 : 0, hunter && AtStableMaster(player) ? 1 : 0, stable ? stable->MaxStabledPets : 0, player->CanTameExoticPets() ? 1 : 0, Escape(why, 120)));
             SendRows(player, "STBD:" + req, rows);
             Send(player, "STBE:" + req);
         }));

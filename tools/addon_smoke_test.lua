@@ -359,6 +359,7 @@ function GetSpellInfo(id) return spellNames[id], nil, "Interface\\Icons\\S" end
 StaticPopupDialogs = {}
 local popup
 function StaticPopup_Show(which, a1, a2, data) popup = { which = which, data = data } end
+function StaticPopup_Hide(which) if popup and popup.which == which then popup = nil end end
 ACCEPT, CANCEL = "Accept", "Cancel"
 UIErrorsFrame = { messages = {} }
 function UIErrorsFrame:AddMessage(text) table.insert(self.messages, text) end
@@ -1735,7 +1736,7 @@ step("the Stable tab: a character that is no hunter sees the account's looks", f
 	local function view(name) find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^|c%x+" .. name .. "|r$") and f:IsVisible() end).__scripts.OnClick() end
 	view("My Stable")
 	tick(1)
-	assert(textShown("Only hunters have a stable"), "My Stable without a hunter")
+	assert(textShown("^There are no hunters here"), "My Stable without a hunter")
 	view("Looks")
 	tick(1)
 end)
