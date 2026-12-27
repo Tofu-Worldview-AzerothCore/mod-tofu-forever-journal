@@ -27,6 +27,8 @@ Overview.lua
 Abilities.lua
 Loot.lua
 Quests.lua
+InstanceMapData.lua
+TofuInstanceMap.lua
 TofuQuestLog.lua
 QuestTab.lua
 DirectoryTab.lua

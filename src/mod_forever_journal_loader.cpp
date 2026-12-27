@@ -61,6 +61,8 @@ void Addmod_forever_journalScripts()
     AddJournalTofuCollections();
     // Tofu: bosses defeated and who has what (JournalTofuCounts.h). After AddJournalScripts, whose startup builds the index.
     AddJournalTofuCounts();
+    // Tofu: where the player is, for the instance maps.
+    AddJournalTofuInstanceMap();
     // Tofu: Fish caught counts only fish.
     AddJournalTofuFishing();
 }

@@ -351,6 +351,7 @@ local function bossOverview(ctx)
 		local summary = abilities == 1 and "1 ability" or (abilities .. " abilities")
 		button("Abilities (" .. abilities .. ")", function () J.Show({ tab = "abilities" }) end)
 		button("Loot", function () J.Show({ tab = "loot" }) end, 170)
+		if J.OnInstanceMap(inst, boss) then button("Show on the map", function () J.Show({ tab = "map" }) end, 296) end
 		y = y + 30
 		if abilities == 0 and J.Has(J.HELLO_LEARNING) then
 			text("No abilities known yet: the Journal learns them as this boss is fought.", GameFontHighlightSmall, GREY)

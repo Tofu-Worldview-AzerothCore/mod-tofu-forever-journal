@@ -1,8 +1,8 @@
 -- An instance's page: on the left its art, name and levels over the boss list (split into the
 -- Dungeon Finder's wings, rares last, a check on bosses killed this lockout, and a yellow one per
 -- faction on those defeated at least once); on the right the
--- tabs (Overview, Abilities, Loot, Quests) and the difficulty menu. The tabs' contents live in
--- Overview.lua, Abilities.lua, Loot.lua and Quests.lua.
+-- tabs (Overview, Abilities, Loot, Quests, Map) and the difficulty menu. The tabs' contents live in
+-- Overview.lua, Abilities.lua, Loot.lua, Quests.lua and TofuInstanceMap.lua.
 
 local J = Journal
 local setShown = J.SetShown
@@ -148,7 +148,8 @@ local function makeBossRow()
 	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 	b:SetScript("OnClick", function (self)
 		local tab = J.view.tab
-		if tab == "quests" or tab == "overview" or not J.view.boss then tab = "overview" end
+		-- Tofu: on the map a boss is shown there.
+		if tab ~= "map" and (tab == "quests" or tab == "overview" or not J.view.boss) then tab = "overview" end
 		J.Show({ boss = self.boss.key, tab = tab })
 	end)
 	return b
@@ -165,8 +166,8 @@ right:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
 right:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
 
 local tabs = {}
-local TAB_ORDER = { "overview", "abilities", "loot", "quests" }
-local TAB_TEXT = { overview = "Overview", abilities = "Abilities", loot = "Loot", quests = "Quests" }
+local TAB_ORDER = { "overview", "abilities", "loot", "quests", "map" }
+local TAB_TEXT = { overview = "Overview", abilities = "Abilities", loot = "Loot", quests = "Quests", map = "Map" }
 for i, key in ipairs(TAB_ORDER) do
 	local tab = J.CreateTab(right, TAB_TEXT[key], function () J.Show({ tab = key }) end)
 	if i == 1 then
@@ -353,6 +354,8 @@ function page:Refresh()
 
 	-- Tabs: Abilities only with a boss picked.
 	if not v.boss and v.tab == "abilities" then v.tab = "overview" end
+	if v.tab == "map" and not J.HasInstanceMap(inst) then v.tab = "overview" end
+	setShown(tabs.map, J.HasInstanceMap(inst))
 	for key, tab in pairs(tabs) do
 		tab:SetSelected(key == v.tab)
 		if key == "abilities" then

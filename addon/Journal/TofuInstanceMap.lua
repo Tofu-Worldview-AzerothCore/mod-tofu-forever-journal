@@ -1,0 +1,521 @@
+-- Tofu Worldview fork: the Map tab of an instance's page: the instance's map with its bosses, rares, and ways in, and the player's own place while inside.
+--
+-- Two kinds of maps. Wrath's instances use the client's own (Interface\WorldMap). 3.3.5a has none of the Classic and Burning Crusade ones, so those are pictures of ours in Art\Instances, drawn by tools/build_instance_maps.py: models of the instance's levels, seen from above at an angle. The same tool writes InstanceMapData.lua, by map ID:
+--   pages = how many pictures there are, Art\Instances\<map>_<page>; or folder and floors: the client's map folder and its floors, one a page (0: the map without floors)
+--   bosses, rares = { [encounter bit or creature] = { page, x, y } }, on a page of 1002 x 668
+--   ways = { { page, x, y } }: where players come in
+--   ends = { { page, x, y, the page it goes on at, pair } }: a way from one page to another, once at each end. Ways inside one page are the dashed lines of the picture
+--   levels: for the player's place. x on the page = ox + ux * X + uy * Y, y on it = oy + vx * X + vy * Y - vz * Z, with X, Y, Z in the world. floor: the level's height in cells of 8 yards from gx, gy, w a row, west to east and south to north; "." no floor, else low + step * the place in ABC; "~" and two letters a run of ".".
+-- The player's place comes from the client on its own maps, and from the server (DMP, src/JournalTofuInstanceMap.cpp) on ours, because GetPlayerMapPosition knows only places with a map.
+
+local J = Journal
+local setShown = J.SetShown
+
+local WIDTH, HEIGHT, TILE, CELL = 1002, 668, 256, 8
+local ART = "Interface\\AddOns\\Journal\\Art\\Instances\\"
+local PIN, SPREAD = 22, 20
+local ROW = 26          -- the page menu over the map
+local MAX_ZOOM = 3
+local ASK = 2           -- seconds between two looks at where the player is
+-- the pins on pins.tga, 8 in a row
+local BOSS, DEAD, RARE, WAY, END, ARROW, RING = 0, 1, 2, 3, 4, 5, 6
+local PAIRS = { "A", "B", "C", "D", "F", "G", "H", "J", "K", "L", "M", "N", "P", "Q", "R", "S", "T", "U", "V", "W" }
+local ABC = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+local VALUE = {}
+for i = 1, #ABC do VALUE[ABC:byte(i)] = i - 1 end
+
+function J.HasInstanceMap(inst)
+	return inst and J.INSTANCE_MAPS[inst.map] ~= nil or false
+end
+
+local function pagesOf(map)
+	return map.floors and #map.floors or map.pages
+end
+
+-- Where a boss is: { page, x, y }, or nil when nobody knows.
+local function placeOf(map, boss)
+	if boss.rare then return map.rares[boss.display] end
+	return map.bosses[boss.key]
+end
+
+function J.OnInstanceMap(inst, boss)
+	local map = inst and J.INSTANCE_MAPS[inst.map]
+	return map and placeOf(map, boss) ~= nil or false
+end
+
+-----------------------------------------
+-- the player's level on a drawn map
+
+local function unpackFloor(level)
+	local out, i, text = {}, 1, level.floor
+	while i <= #text do
+		local c = text:byte(i)
+		if c == 126 then
+			for _ = 1, VALUE[text:byte(i + 1)] * 62 + VALUE[text:byte(i + 2)] do table.insert(out, false) end
+			i = i + 3
+		else
+			table.insert(out, VALUE[c] and level.low + level.step * VALUE[c] or false)
+			i = i + 1
+		end
+	end
+	level.cells = out
+end
+
+-- The page and place of x, y, z in the world, and which way is forward there (facing: 0 north, a quarter turn west). nil where no level has a floor near.
+function J.PlaceOnInstanceMap(map, x, y, z, facing)
+	local best, gap
+	for _, level in ipairs(map.levels or {}) do
+		if not level.cells then unpackFloor(level) end
+		local gx, gy = math.floor(x / CELL) - level.gx, math.floor(y / CELL) - level.gy
+		for dy = -1, 1 do
+			for dx = -1, 1 do
+				local cx = gx + dx
+				local floor = cx >= 0 and cx < level.w and gy + dy >= 0 and level.cells[(gy + dy) * level.w + cx + 1]
+				if floor then
+					local far = math.abs(floor - z) + (math.abs(dx) + math.abs(dy)) * 3
+					if not gap or far < gap then best, gap = level, far end
+				end
+			end
+		end
+	end
+	if not best or gap > 30 then return nil end
+	local north, west = math.cos(facing or 0), math.sin(facing or 0)
+	local right, down = best.ux * north + best.uy * west, best.vx * north + best.vy * west
+	return best.page, best.ox + best.ux * x + best.uy * y, best.oy + best.vx * x + best.vy * y - best.vz * z, math.atan2(-right, -down)
+end
+
+-----------------------------------------
+-- the pane
+
+local pane = CreateFrame("Frame")
+local state = { page = 1, zoom = 1, left = 0, top = 0, wide = 640 }
+
+local bar = CreateFrame("Frame", nil, pane)
+bar:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, 0)
+bar:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, 0)
+bar:SetHeight(ROW)
+
+local view = CreateFrame("ScrollFrame", nil, pane)
+view:SetPoint("TOP", pane, "TOP", 0, -ROW)
+view:EnableMouse(true)
+view:EnableMouseWheel(true)
+local sheet = CreateFrame("Frame", nil, view)
+view:SetScrollChild(sheet)
+sheet:SetSize(10, 10)
+local top = CreateFrame("Frame", nil, sheet) -- the pins, over the picture
+top:SetAllPoints(sheet)
+local edge = CreateFrame("Frame", nil, pane)
+edge:SetPoint("TOPLEFT", view, "TOPLEFT", -3, 3)
+edge:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 3, -3)
+edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 })
+edge:SetBackdropBorderColor(0.62, 0.5, 0.3, 1)
+edge:EnableMouse(false)
+edge:SetFrameLevel(view:GetFrameLevel() + 12)
+
+local pictures = J.CreatePool(function () return sheet:CreateTexture(nil, "BACKGROUND") end)
+
+local function pinCoords(t, i)
+	t:SetTexCoord(i / 8, (i + 1) / 8, 0, 1)
+end
+
+local turnTo
+
+local pins = J.CreatePool(function ()
+	local b = CreateFrame("Button", nil, top)
+	b:SetSize(PIN, PIN)
+	b.back = b:CreateTexture(nil, "ARTWORK")
+	b.back:SetTexture(ART .. "pins")
+	b.back:SetAllPoints(b)
+	b.ring = b:CreateTexture(nil, "BORDER")
+	b.ring:SetTexture(ART .. "pins")
+	pinCoords(b.ring, RING)
+	b.ring:SetPoint("TOPLEFT", b, "TOPLEFT", -7, 7)
+	b.ring:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 7, -7)
+	b.icon = b:CreateTexture(nil, "OVERLAY")
+	b.icon:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+	b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -4)
+	b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 4)
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetTexture(ART .. "pins")
+	pinCoords(hl, RING)
+	hl:SetBlendMode("ADD")
+	hl:SetAllPoints(b)
+	b:SetScript("OnEnter", function (self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		self.tip()
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+	b:SetScript("OnClick", function (self) if self.click then GameTooltip:Hide() self.click() end end)
+	b:EnableMouseWheel(true)
+	b:SetScript("OnMouseWheel", function (_, delta) view:GetScript("OnMouseWheel")(view, delta) end)
+	return b
+end)
+
+local arrow = CreateFrame("Frame", nil, top)
+arrow:SetSize(26, 26)
+arrow:EnableMouse(true)
+arrow.t = arrow:CreateTexture(nil, "OVERLAY")
+arrow.t:SetTexture(ART .. "arrow")
+arrow.t:SetAllPoints(arrow)
+J.SetTooltip(arrow, "You are here.")
+arrow:Hide()
+
+-- Turns the arrow, a quarter turn is to the left.
+local function pointArrow(turn)
+	local c, s = math.cos(turn) / 2, math.sin(turn) / 2
+	local function corner(x, y) return 0.5 + x * c - y * s, 0.5 + x * s + y * c end
+	local ulx, uly = corner(-1, -1)
+	local llx, lly = corner(-1, 1)
+	local urx, ury = corner(1, -1)
+	local lrx, lry = corner(1, 1)
+	arrow.t:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
+end
+
+-----------------------------------------
+-- the page menu
+
+local function pageName(map, i)
+	local ctx = J.ctx
+	if map.floors then
+		return _G["DUNGEON_FLOOR_" .. map.folder:upper() .. map.floors[i]] or ("Floor " .. i)
+	end
+	-- a page that holds the bosses of one wing alone has the wing's name
+	if ctx and ctx.inst and #ctx.inst.wings > 0 then
+		local wing, shared, pagesOfWing = nil, false, {}
+		for _, boss in ipairs(ctx.bosses or {}) do
+			local place = not boss.rare and placeOf(map, boss)
+			if place then
+				if place[1] == i then
+					if wing and wing ~= boss.wing then shared = true end
+					wing = boss.wing
+				end
+				pagesOfWing[boss.wing] = pagesOfWing[boss.wing] or {}
+				pagesOfWing[boss.wing][place[1]] = true
+			end
+		end
+		local w = wing and not shared and ctx.inst.wings[wing + 1]
+		if w then
+			local nth, count = 0, 0
+			for p = 1, map.pages do
+				if pagesOfWing[wing][p] then
+					count = count + 1
+					if p <= i then nth = nth + 1 end
+				end
+			end
+			return count > 1 and (w.name .. ", part " .. nth) or w.name
+		end
+	end
+	return "Part " .. i
+end
+
+local menu = J.CreateDropdown(bar, 260, function ()
+	local items = {}
+	for i = 1, pagesOf(state.map) do
+		table.insert(items, { text = pageName(state.map, i), checked = state.page == i, func = function () turnTo(i) end })
+	end
+	return items
+end)
+menu:SetPoint("LEFT", bar, "LEFT", 32, 1)
+local before = J.CreateButton(bar, "<", 28, 22)
+before:SetPoint("RIGHT", menu, "LEFT", -3, 0)
+before:SetScript("OnClick", function () turnTo(state.page - 1) end)
+local after = J.CreateButton(bar, ">", 28, 22)
+after:SetPoint("LEFT", menu, "RIGHT", 3, 0)
+after:SetScript("OnClick", function () turnTo(state.page + 1) end)
+local hint = bar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+hint:SetPoint("RIGHT", bar, "RIGHT", -4, 1)
+hint:SetText("Mouse wheel zooms, drag to move")
+
+-----------------------------------------
+-- drawing
+
+local function scale()
+	return state.wide / WIDTH * state.zoom
+end
+
+local function scrollTo(left, up)
+	local w, h = state.wide * state.zoom, state.wide * state.zoom * HEIGHT / WIDTH
+	state.left = math.max(0, math.min(w - view:GetWidth(), left))
+	state.top = math.max(0, math.min(h - view:GetHeight(), up))
+	view:SetHorizontalScroll(state.left)
+	view:SetVerticalScroll(state.top)
+end
+
+local function drawPicture()
+	local map, s = state.map, scale()
+	pictures:Reset()
+	sheet:SetSize(WIDTH * s, HEIGHT * s)
+	if map.folder then
+		local floor = map.floors[state.page]
+		local path = "Interface\\WorldMap\\" .. map.folder .. "\\" .. map.folder .. (floor > 0 and floor .. "_" or "")
+		for i = 0, 11 do
+			local x, y = i % 4 * TILE, math.floor(i / 4) * TILE
+			local w, h = math.min(TILE, WIDTH - x), math.min(TILE, HEIGHT - y)
+			local t = pictures:Get()
+			t:SetTexture(path .. (i + 1))
+			t:SetTexCoord(0, w / TILE, 0, h / TILE)
+			t:ClearAllPoints()
+			t:SetPoint("TOPLEFT", sheet, "TOPLEFT", x * s, -y * s)
+			t:SetSize(w * s, h * s)
+		end
+	else
+		local t = pictures:Get()
+		t:SetTexture(ART .. state.id .. "_" .. state.page)
+		t:SetTexCoord(0, 1, 0, 1)
+		t:ClearAllPoints()
+		t:SetPoint("TOPLEFT", sheet, "TOPLEFT", 0, 0)
+		t:SetSize(WIDTH * s, HEIGHT * s)
+	end
+end
+
+-- Puts a pin at a place of the page, beside those already there.
+local function pinAt(taken, x, y, picked, look, text)
+	local b, s = pins:Get(), scale()
+	x, y = x * s, y * s
+	local free
+	repeat
+		free = true
+		for _, p in ipairs(taken) do
+			if math.abs(p[1] - x) < SPREAD - 1 and math.abs(p[2] - y) < SPREAD - 1 then
+				x, free = p[1] + SPREAD, false
+			end
+		end
+	until free
+	table.insert(taken, { x, y })
+	b:ClearAllPoints()
+	b:SetPoint("CENTER", sheet, "TOPLEFT", x, -y)
+	b:SetFrameLevel(top:GetFrameLevel() + (picked and 6 or 3))
+	pinCoords(b.back, look)
+	setShown(b.icon, look == RARE)
+	setShown(b.ring, picked)
+	b.text:SetText(text or "")
+	b.click = nil
+	return b
+end
+
+local function bossTip(ctx, boss, killed)
+	GameTooltip:SetText(boss.name)
+	if boss.rare then GameTooltip:AddLine("Rare: it isn't there every run.", 0.75, 0.75, 1) end
+	local key = ctx.inst.raid and "raids" or "dungeons"
+	local done = J.BossDefeated(ctx.inst, boss, J.ViewFor(key))
+	if killed then
+		GameTooltip:AddLine("Killed in the current lockout.", 1, 1, 1)
+	elseif done ~= nil then
+		GameTooltip:AddLine(done and "Defeated before" or "Not defeated yet", done and 0.25 or 0.6, done and 1 or 0.6, done and 0.25 or 0.6)
+	end
+end
+
+local function drawPins()
+	local ctx, map, taken = J.ctx, state.map, {}
+	pins:Reset()
+	local st = ctx.status and ctx.status.inst == ctx.inst.id and ctx.status.value or nil
+	for _, p in ipairs(map.ways) do
+		if p[1] == state.page then
+			pinAt(taken, p[2], p[3], false, WAY, "E").tip = function () GameTooltip:SetText("Entrance") end
+		end
+	end
+	for _, p in ipairs(map.ends or {}) do
+		if p[1] == state.page then
+			local b = pinAt(taken, p[2], p[3], false, END, PAIRS[(p[5] - 1) % #PAIRS + 1])
+			b.tip = function ()
+				GameTooltip:SetText("Goes on at " .. pageName(map, p[4]))
+				GameTooltip:AddLine("Click to go there.", 1, 1, 1)
+			end
+			b.click = function () turnTo(p[4]) end
+		end
+	end
+	-- numbered as in the list beside the map, which leaves out bosses of other difficulties
+	local number = 0
+	for _, boss in ipairs(ctx.bosses or {}) do
+		if J.BossOnVariant(boss, ctx.variant) then
+			if not boss.rare then number = number + 1 end
+			local p = placeOf(map, boss)
+			if p and p[1] == state.page then
+				local killed = J.Killed(st, ctx.variant, boss)
+				local b = pinAt(taken, p[2], p[3], J.view.boss == boss.key, killed and DEAD or boss.rare and RARE or BOSS, not boss.rare and number or nil)
+				b.tip = function () bossTip(ctx, boss, killed) end
+				b.click = function () J.Show({ boss = boss.key, tab = "map" }) end
+			end
+		end
+	end
+end
+
+local function drawArrow()
+	local p = state.player
+	local shown = p and p.id == state.id and p.page == state.page
+	setShown(arrow, shown)
+	if shown then
+		local s = scale()
+		arrow:ClearAllPoints()
+		arrow:SetPoint("CENTER", sheet, "TOPLEFT", p.x * s, -p.y * s)
+		arrow:SetFrameLevel(top:GetFrameLevel() + 9)
+		pointArrow(p.turn)
+	end
+end
+
+local function draw()
+	local map = state.map
+	if not map or not J.ctx or not J.ctx.inst then return end
+	local wide = math.min(pane:GetWidth() - 6, (pane:GetHeight() - ROW - 6) * WIDTH / HEIGHT)
+	if wide < 50 then return end
+	state.wide = wide
+	view:SetSize(wide, wide * HEIGHT / WIDTH)
+	local count = pagesOf(map)
+	setShown(menu, count > 1)
+	setShown(before, count > 1)
+	setShown(after, count > 1)
+	if count > 1 then
+		menu:SetText(pageName(map, state.page))
+		J.SetEnabled(before, state.page > 1)
+		J.SetEnabled(after, state.page < count)
+	end
+	drawPicture()
+	drawPins()
+	drawArrow()
+	if view.UpdateScrollChildRect then view:UpdateScrollChildRect() end
+	scrollTo(state.left, state.top)
+end
+
+turnTo = function (page)
+	if not state.map or page < 1 or page > pagesOf(state.map) then return end
+	if state.page ~= page then state.zoom, state.left, state.top = 1, 0, 0 end
+	state.page = page
+	draw()
+end
+
+-----------------------------------------
+-- zoom and drag
+
+local function mouse()
+	local x, y = GetCursorPosition()
+	local s = view:GetEffectiveScale()
+	return x / s - (view:GetLeft() or 0), (view:GetTop() or 0) - y / s
+end
+
+view:SetScript("OnMouseWheel", function (_, delta)
+	if not state.map then return end
+	local x, y = mouse()
+	local was = state.zoom
+	state.zoom = math.max(1, math.min(MAX_ZOOM, was * (delta > 0 and 1.25 or 0.8)))
+	if state.zoom < 1.05 then state.zoom = 1 end
+	if state.zoom == was then return end
+	-- the spot under the pointer stays under it
+	local f = state.zoom / was
+	state.left, state.top = (state.left + x) * f - x, (state.top + y) * f - y
+	draw()
+end)
+view:SetScript("OnMouseDown", function (self)
+	local x, y = mouse()
+	self.drag = { x + state.left, y + state.top }
+end)
+view:SetScript("OnMouseUp", function (self) self.drag = nil end)
+view:SetScript("OnHide", function (self) self.drag = nil end)
+
+-----------------------------------------
+-- where the player is
+
+local function setPlayer(page, x, y, turn)
+	local id = state.id
+	if not page then
+		state.player = nil
+	else
+		state.player = { id = id, page = page, x = x, y = y, turn = turn or 0 }
+		-- the first look at an instance the player is in opens the page they are on
+		if state.follow then
+			state.follow = nil
+			if not J.view.boss and page ~= state.page then turnTo(page) return end
+		end
+	end
+	drawArrow()
+end
+
+local function lookOnClientMap(map)
+	-- never while the world map is open: it would jump under the player
+	if WorldMapFrame and WorldMapFrame:IsShown() then return end
+	SetMapToCurrentZone()
+	if (GetMapInfo() or ""):upper() ~= map.folder:upper() then setPlayer(nil) return end
+	local floor = GetCurrentMapDungeonLevel and GetCurrentMapDungeonLevel() or 0
+	if DungeonUsesTerrainMap and DungeonUsesTerrainMap() then floor = floor - 1 end
+	local x, y = GetPlayerMapPosition("player")
+	if (x or 0) == 0 and (y or 0) == 0 then setPlayer(nil) return end
+	for i, f in ipairs(map.floors) do
+		if f == floor then setPlayer(i, x * WIDTH, y * HEIGHT, GetPlayerFacing and GetPlayerFacing() or 0) return end
+	end
+	setPlayer(nil)
+end
+
+local function lookOnServer(map)
+	if state.asking or state.noServer then return end
+	state.asking = true
+	local id = state.id
+	J.Request("DMP", nil, function (result, err)
+		state.asking = nil
+		if not result then
+			-- a server without the command never answers: no arrow then
+			if err ~= "busy" then state.noServer = true end
+			return
+		end
+		if state.id ~= id or not pane:IsVisible() then return end
+		local m = result.meta
+		if tonumber(m[1]) ~= id then setPlayer(nil) return end
+		setPlayer(J.PlaceOnInstanceMap(map, tonumber(m[2]) or 0, tonumber(m[3]) or 0, tonumber(m[4]) or 0, tonumber(m[5]) or 0))
+	end)
+end
+
+local waited = 0
+pane:SetScript("OnUpdate", function (_, elapsed)
+	if view.drag then
+		local x, y = mouse()
+		scrollTo(view.drag[1] - x, view.drag[2] - y)
+	end
+	waited = waited + elapsed
+	if waited < ASK or not state.map then return end
+	waited = 0
+	if not IsInInstance() then
+		if state.player then setPlayer(nil) end
+		return
+	end
+	if state.map.folder then lookOnClientMap(state.map) else lookOnServer(state.map) end
+end)
+
+-----------------------------------------
+
+function pane:Refresh(ctx)
+	local map = ctx.inst and J.INSTANCE_MAPS[ctx.inst.map]
+	if not map then return end
+	local key = ctx.inst.id
+	if state.key ~= key then
+		state.key, state.id, state.map = key, ctx.inst.map, map
+		state.page, state.zoom, state.left, state.top = 1, 1, 0, 0
+		state.boss, state.player, state.follow = nil, nil, true
+		waited = ASK
+		-- page 1 has the way in. A map two instances share (Blackrock Spire) opens on the first page with a boss of this one
+		local first, mine, all = nil, 0, 0
+		for _, boss in ipairs(ctx.bosses or {}) do
+			local p = not boss.rare and placeOf(map, boss)
+			if p then mine = mine + 1 end
+			if p and (not first or p[1] < first) then first = p[1] end
+		end
+		for _ in pairs(map.bosses) do all = all + 1 end
+		if mine == all then first = 1 end
+		state.page = first or 1
+	end
+	-- a boss just picked turns to its page
+	local picked = ctx.boss and ctx.boss.key
+	if picked ~= state.boss then
+		state.boss = picked
+		local p = ctx.boss and placeOf(map, ctx.boss)
+		if p and p[1] ~= state.page then
+			state.page, state.zoom, state.left, state.top = p[1], 1, 0, 0
+		end
+	end
+	draw()
+end
+
+pane:SetScript("OnSizeChanged", function () if pane:IsVisible() then draw() end end)
+J.On("STATUS", function () if pane:IsShown() and J.ctx and J.ctx.inst then pane:Refresh(J.ctx) end end)
+
+J.RegisterPane("map", pane)

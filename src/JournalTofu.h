@@ -27,6 +27,7 @@
  *   CST       JournalTofuStats.cpp          the Character Stats tab
  *   ACCT      JournalAccount.cpp            account-wide progress (not a tab)
  *   SYNC      JournalTofuSync.cpp           Sync, from the account to the character (not a tab)
+ *   DMP       JournalTofuInstanceMap.cpp    where the player is, for the instance maps (not a tab)
  *   none      JournalTofuGoals.cpp          the server's own achievements, 60018 to 60321 (no commands)
  *   none      JournalTofuServiceGoals.cpp   the service achievements, 60503 to 60513 (no commands)
  *   none      JournalTofuGoalsProfessions.cpp   the profession achievements, 60600 to 60749 (no commands)
@@ -98,6 +99,8 @@ void AddJournalTofuAccount();
 void AddJournalTofuSync();
 // Not a tab: records toy and consumable use for the Toys and Consumables tabs (JournalCollections.cpp, T2).
 void AddJournalTofuCollections();
+// Not a tab: where the player is, for the instance maps (JournalTofuInstanceMap.cpp).
+void AddJournalTofuInstanceMap();
 // Not a tab: Fish caught counts only fish (JournalTofuFishing.cpp).
 void AddJournalTofuFishing();
 

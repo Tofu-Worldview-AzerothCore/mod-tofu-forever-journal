@@ -145,6 +145,7 @@ function CreateFrame(kind, name, parent, template)
 	return f
 end
 
+math.atan2 = math.atan2 or math.atan -- the client's Lua 5.1 has it
 function InCombatLockdown() return false end
 function UnitAffectingCombat() return nil end
 local played
@@ -475,6 +476,9 @@ local function serve(msg)
 		list("PNTN", req, #patchNews .. ":" .. patchGeneration, patchNews)
 	elseif cmd == "PNTS" then
 		list("PNTS", req, "0:0", {})
+	elseif cmd == "DMP" then
+		-- the Deadmines, in front of Rhahk'Zor, facing north
+		list("DMP", req, "36:-192.4:-448.9:54.4:0.00", {})
 	elseif cmd == "D" then
 		list("D", req, "3", {
 			"I,6,36,0,0,15,25,19,6,Deadmines,Westfall",
@@ -1092,6 +1096,82 @@ step("entrance on the map, requirement pointers", function ()
 	assert(asked["E:6"], "entrance flag not asked")
 	local boss = buttonShown("Show boss")
 	assert(boss, "the requirement's boss can't be opened")
+end)
+
+step("the Map tab: pins, a picked boss, another page, the player's place, and the client's own maps", function ()
+	local maps = J.INSTANCE_MAPS
+	local count = 0
+	for map, m in pairs(maps) do
+		count = count + 1
+		local pages = m.floors and #m.floors or m.pages
+		for _, list in ipairs({ m.bosses, m.rares, m.ways, m.ends or {} }) do
+			for id, p in pairs(list) do assert(p[1] >= 1 and p[1] <= pages and p[2] > -10 and p[2] < 1012 and p[3] > -10 and p[3] < 678, "a pin off its page: " .. map .. ", " .. id) end
+		end
+		if m.pages then assert(next(m.ways) and #m.levels > 0, "no way in or no level on map " .. map) end
+	end
+	assert(count == 74, "instances with a map: " .. count)
+	-- the numbered pins on the shown page, by their text
+	local function pinShown(text)
+		return find(function (f) return f.__kind == "Button" and rawget(f, "tip") and rawget(f, "ring") and f:IsVisible() and (f.text.__text or "") == text end)
+	end
+	local function picture()
+		return find(function (f) return f.__kind == "Texture" and f:IsVisible() and type(f.__texture) == "string" and f.__texture:find("Art\\Instances\\%d") end)
+	end
+	J.Show({ boss = false, tab = "map" })
+	tick(1)
+	assert(picture() and picture().__texture:find("36_1$"), "the Deadmines' picture isn't shown")
+	local vancleef = pinShown("2")
+	assert(pinShown("1") and vancleef and pinShown("E"), "pins of the bosses or the entrance missing")
+	vancleef.__scripts.OnEnter(vancleef)
+	local hover = table.concat(tipLines, " ")
+	assert(hover:find("Killed in the current lockout"), "the pin's hover: " .. hover)
+	vancleef.__scripts.OnClick(vancleef)
+	tick(1)
+	assert(J.view.boss == 6 and J.view.tab == "map", "a click on a pin didn't pick the boss")
+	assert(pinShown("2").ring:IsShown() and not pinShown("1").ring:IsShown(), "the picked boss has no ring")
+	-- the list keeps the map open
+	local smite = find(function (f) return f.__kind == "Button" and rawget(f, "badge") and f:IsVisible() and f.boss.key == 3 end)
+	smite.__scripts.OnClick(smite)
+	tick(1)
+	assert(J.view.tab == "map" and pinShown("1").ring:IsShown(), "the list left the map")
+	-- the way to another page and back, in the Scarlet Monastery: a wing a page
+	J.OpenInstance(18)
+	tick(1)
+	J.Show({ boss = false, tab = "map" })
+	tick(1)
+	local first = picture().__texture
+	local nextPage = find(function (f) return f.__kind == "Button" and f:IsVisible() and (f.__text == ">" or (rawget(f, "__fs") and f.__fs.__text == ">")) end)
+	nextPage.__scripts.OnClick(nextPage)
+	assert(picture().__texture ~= first, "the next page isn't shown")
+	J.Show({ boss = 2 })
+	tick(1)
+	assert(picture().__texture:find("189_" .. maps[189].bosses[2][1] .. "$"), "a picked boss didn't turn to its page")
+	-- a place in the world goes to where the tool put the boss that stands there: Rhahk'Zor's room
+	local page, x, y = J.PlaceOnInstanceMap(maps[36], -192.4, -448.9, 54.4, 0)
+	local pin = maps[36].bosses[0]
+	assert(page == pin[1] and math.abs(x - pin[2]) < 12 and math.abs(y - pin[3]) < 12, "the player's place: " .. tostring(x) .. ", " .. tostring(y) .. " for " .. pin[2] .. ", " .. pin[3])
+	assert(J.PlaceOnInstanceMap(maps[36], 9000, 9000, 0, 0) == nil, "a place on no level")
+	-- the arrow, from the server's answer, only inside
+	local function arrowShown() return find(function (f) return f.__kind == "Texture" and f:IsVisible() and f.__texture == "Interface\\AddOns\\Journal\\Art\\Instances\\arrow" end) end
+	J.OpenInstance(6)
+	J.Show({ boss = false, tab = "map" })
+	tick(3)
+	assert(not arrowShown(), "an arrow outside of the instance")
+	inInstance = true
+	tick(3)
+	assert(arrowShown(), "no arrow inside the instance")
+	inInstance = false
+	tick(3)
+	assert(not arrowShown(), "the arrow stays after leaving")
+	-- Naxxramas: the client's map, whose fourth boss list entry is in the Military Quarter
+	J.OpenInstance(159)
+	tick(1)
+	J.Show({ boss = 8, tab = "map" })
+	tick(1)
+	assert(find(function (f) return f.__kind == "Texture" and f:IsVisible() and f.__texture == "Interface\\WorldMap\\Naxxramas\\Naxxramas3_12" end), "the client's floor isn't shown")
+	J.OpenInstance(6)
+	J.Show({ tab = "overview" })
+	tick(1)
 end)
 
 step("boss: overview, abilities", function ()
