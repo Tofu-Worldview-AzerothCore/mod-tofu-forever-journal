@@ -770,7 +770,7 @@ local function serve(msg)
 		-- Tofu (C8): Piccolo of the Flaming Fire is in its trophy slot; the Orb too once put in.
 		local rows = { "13379,22,Altchar,1700000000,0" }
 		if trophyOrb then table.insert(rows, "1973,11,Tester,1700000100,1") end
-		list("TRPL", req, #rows .. ":0:", rows)
+		list("TRPL", req, tostring(#rows), rows)
 	elseif cmd == "TRPD" then
 		trophyOrb = args[3] == "1973" and args[4] == "P" and args[5] == "0" and args[6] == "1"
 		list("TRPD", req, "0:" .. (trophyOrb and "ok:" or "err:wrong place"), {})

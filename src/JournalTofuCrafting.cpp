@@ -1,7 +1,7 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: crafting from the Professions tab, poisons, and the tab's Overview (Chris, 2026-12-26; claude/cj/professions/crafting.md). Addon side: addon/Journal/TofuProfessions.lua and TofuProfessionOverview.lua.
  *
- * Crafting: the server casts the recipe for the character with Player::CastSpell, not triggered, so the core checks the crafting station, the tools, the reagents in the bags, and the room for what is made as for any cast. Only the test that the character has the spell is missing there (it is in the packet handler), and that is the point: a recipe any character of the account knows will do, but in the character view. Refused: a recipe past the character's progression stage, runes, research, and any borrowed recipe on a character with a challenge, because Self-Made goes by the crafter's name on the item.
+ * Crafting: the server casts the recipe for the character with Player::CastSpell, not triggered, so the core checks the crafting station, the tools, the reagents in the bags, and the room for what is made as for any cast. Only the test that the character has the spell is missing there (it is in the packet handler), and that is the point: a recipe any character of the account knows will do, but in the character view. Refused: a recipe past the character's progression stage, runes, and research. A character on a challenge may borrow too; what it makes carries its own name, so Self-Made lets it be worn.
  *
  * Credit: a borrowed craft counts for the character that learned the recipe first, not for the one that cast it. While a borrowed cast runs, the caster's own progress on the profession achievements and on criteria for casting that spell is refused; the owner then gets the core's crafting hook and those criteria instead, on the world thread between two map updates, or at its next login from the credit table when it is offline. Nothing it could discover is taught to the caster. A socket enchant runs no crafting hook in the core, so it counts for nobody's crafting.
  *
@@ -39,7 +39,6 @@
 #include "JournalTofuGoals.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuProfessions.h"
-#include "JournalTofuSlots.h"
 #include "Bag.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
@@ -394,8 +393,6 @@ namespace
             refused = "Only recipes that make an item or an enchant can be borrowed.";
         else if (Era::Locked(player, recipe->era))
             refused = "Your progression has not reached that recipe yet.";
-        else if (std::string const names = Slots::BlockingChallenges(player); !names.empty())
-            refused = "You can't borrow recipes while on a challenge (" + names + ").";
         if (!refused.empty())
         {
             Answer(player, req, false, refused);
@@ -533,9 +530,6 @@ namespace
             bool const other = std::any_of(snap.characters.begin(), snap.characters.end(), [&](Account::Character const& ch) { return ch.cls == CLASS_ROGUE && ch.level >= proto->RequiredLevel && snap.InView(ch.guid, view); });
             if (!own && !other)
                 return answer(false, "It takes a rogue of level " + std::to_string(proto->RequiredLevel) + " in this view.");
-            if (!own)
-                if (std::string const names = Slots::BlockingChallenges(viewer); !names.empty())
-                    return answer(false, "You can't use another character's poisons while on a challenge (" + names + ").");
             uint8 const stage = Era::State(viewer);
             if (Era::Locked(viewer, Crafting::PoisonEra(item)))
                 return answer(false, "Your progression has not reached that poison yet.");

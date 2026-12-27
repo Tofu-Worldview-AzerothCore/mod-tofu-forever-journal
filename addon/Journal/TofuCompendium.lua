@@ -57,7 +57,7 @@ local LOCK = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK"
 -- What is in the Compendium, the same for everyone; kept in JournalDB.tofuCompendium until the server's stamp changes.
 local D
 -- The account's slots, and what this character has for the empty ones.
-local S = { filled = {}, held = {}, holders = {}, count = 0, challenges = "", at = nil, holdersAt = nil }
+local S = { filled = {}, held = {}, holders = {}, count = 0, at = nil, holdersAt = nil }
 
 local function parse(rows)
 	local d = { list = {}, byId = {}, children = {}, madeBy = {}, into = {}, gives = {}, givenBy = {} }
@@ -161,8 +161,7 @@ local function refresh(done, force)
 				S.held[id] = { count = tonumber(r[3]) or 1, bank = r[4] == "K" }
 			end
 		end
-		S.challenges = tonumber(result.meta[2]) == 1 and Unescape(tostring(result.meta[3] or "-")) or ""
-		local stamp = tostring(result.meta[4] or "")
+		local stamp = tostring(result.meta[2] or "")
 		local kept = JournalDB.tofuCompendium
 		if D and D.stamp == stamp then finish(true) return end
 		if kept and kept.stamp == stamp and kept.rows and #kept.rows > 0 then
@@ -214,23 +213,7 @@ local function act(command, fields, done)
 	end)
 end
 
--- Runs fn, after a question on a challenge character, who can't take items out again.
-local function asked(fn)
-	if S.challenges == "" then fn() return end
-	StaticPopup_Show("JOURNAL_COMPENDIUM_CHALLENGE", S.challenges, nil, fn)
-end
-
-local function putIn(id) asked(function () act("CMPP", { tostring(id) }) end) end
-
-StaticPopupDialogs["JOURNAL_COMPENDIUM_CHALLENGE"] = {
-	text = "You're on a challenge (%s). This character can't take items out of the Compendium until it finishes the challenge. Put it in anyway?",
-	button1 = YES or "Yes",
-	button2 = NO or "No",
-	OnAccept = function (_, fn) if fn then fn() end end,
-	timeout = 0,
-	whileDead = 1,
-	hideOnEscape = 1,
-}
+local function putIn(id) act("CMPP", { tostring(id) }) end
 
 StaticPopupDialogs["JOURNAL_COMPENDIUM_ALL"] = {
 	text = "%s",
@@ -266,7 +249,6 @@ local function putAll(page)
 		local names = {}
 		for i = 1, math.min(#list, 15) do table.insert(names, list[i].name) end
 		local text = "Put one of each in the Compendium?\n\n" .. table.concat(names, ", ") .. (#list > 15 and (", and " .. (#list - 15) .. " more") or "") .. "."
-		if S.challenges ~= "" then text = text .. "\n\n|cffff4040You're on a challenge (" .. S.challenges .. "): this character can't take them out until it finishes.|r" end
 		StaticPopup_Show("JOURNAL_COMPENDIUM_ALL", text, nil, { page = page, spares = onlySpares() })
 	end, true)
 end
@@ -327,7 +309,7 @@ local function drop()
 	ClearCursor()
 	if not D or not D.byId[id] then complain("That item has no slot in the Compendium.") return true end
 	if S.filled[id] then complain("Its slot already holds one.") return true end
-	if from then asked(function () fromGuildBank(id, from) end) else putIn(id) end
+	if from then fromGuildBank(id, from) else putIn(id) end
 	return true
 end
 
@@ -905,7 +887,6 @@ local function build(panel)
 		if filled then
 			local when = J.FormatDate(filled.at)
 			state = "|cff40ff40In its slot.|r Put in by " .. filled.by .. (when and (" on " .. when) or "") .. "."
-			if S.challenges ~= "" then state = state .. " This character can't take it out on a challenge." end
 		elseif held then
 			state = "|cffffd200Missing.|r You have " .. held.count .. (held.bank and ", in your bank." or ".")
 		else
@@ -915,7 +896,7 @@ local function build(panel)
 		if J.StageLocked(e.era) then state = state .. " |cffff4040" .. J.EraName(e.era) .. "|r" end
 		cardState:SetText(state)
 		move:SetText(filled and "Take out" or "Put in")
-		J.SetEnabled(move, (filled and S.challenges == "") or (not filled and held ~= nil))
+		J.SetEnabled(move, filled ~= nil or held ~= nil)
 
 		local function base()
 			lines:Reset()

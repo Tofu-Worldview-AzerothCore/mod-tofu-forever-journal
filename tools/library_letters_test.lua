@@ -1,4 +1,4 @@
--- The Library's slots for letters (TofuLibrary.lua) on the smoke test's stand-in for the game: the rack and its count, putting in and taking out, a letter not read yet, a challenge's question, and the slot on an open letter (addon_smoke_test.lua itself is a server without them). Runs addon_smoke_test.lua with its own server answers (field order as src/JournalTofuLibrary.cpp sends them) and steps. Run: lua tools/library_letters_test.lua addon/Journal (Lua 5.3 or later); expected: library letters test OK.
+-- The Library's slots for letters (TofuLibrary.lua) on the smoke test's stand-in for the game: the rack and its count, putting in and taking out, a letter not read yet, and the slot on an open letter (addon_smoke_test.lua itself is a server without them). Runs addon_smoke_test.lua with its own server answers (field order as src/JournalTofuLibrary.cpp sends them) and steps. Run: lua tools/library_letters_test.lua addon/Journal (Lua 5.3 or later); expected: library letters test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -22,7 +22,7 @@ function LETTERS(cmd, req, args, list, reply)
 	if cmd == "LIBL" then
 		local rows = {}
 		for _, l in ipairs({ { 777, 2002 }, { 778, 4004 } }) do table.insert(rows, l[1] .. "," .. l[2] .. "," .. (kept[l[1]] and 1 or 0) .. "," .. (carried[l[1]] and 1 or 0) .. "," .. (kept[l[1]] or "-") .. "," .. (kept[l[1]] and 1700000000 or 0)) end
-		list(cmd, req, #rows .. ":" .. (CHALLENGE and "1:Hardcore" or "0:-"), rows)
+		list(cmd, req, tostring(#rows), rows)
 		return
 	end
 	local id = tonumber(args[3])
@@ -55,22 +55,12 @@ function CHECK(t)
 		click(777)
 		assert(asked.LIBT == 2 and textShown("^0 of 2 kept$"), "taking out")
 	end)
-	t.step("a challenge asks first", function ()
-		CHALLENGE = true
-		t.fire("BAG_UPDATE", 0) tick(2)
-		local old, shown = StaticPopup_Show, nil
-		StaticPopup_Show = function (which, text, _, fn) shown = { which, text, fn } end
-		local before = asked.LIBP
-		click(777)
-		assert(shown and shown[1] == "JOURNAL_LETTER_CHALLENGE" and shown[2] == "Hardcore" and asked.LIBP == before, "no question")
-		StaticPopupDialogs.JOURNAL_LETTER_CHALLENGE.OnAccept(nil, shown[3]) tick(1)
-		assert(asked.LIBP == before + 1 and textShown("^1 of 2 kept$"), "Yes didn't put it in")
-		StaticPopup_Show, CHALLENGE = old, nil
-	end)
 	t.step("an open letter has its slot, another book none", function ()
 		local name = assert(find(function (f) return f.__kind == "Button" and rawget(f, "slot") and rawget(f, "book") and f.book.id == 2002 and f:IsVisible() end), "no row for the letter")
 		name.__scripts.OnClick(name) tick(1)
 		assert(t.buttonShown("Back to the shelf") and slot(777), "no slot on the open letter")
+		click(777)
+		assert(kept[777] and t.buttonShown("Back to the shelf"), "its slot doesn't take it in")
 		click(777)
 		assert(carried[777] and t.buttonShown("Back to the shelf"), "its slot doesn't take it out")
 		local back = t.buttonShown("Back to the shelf") back.__scripts.OnClick(back) tick(1)

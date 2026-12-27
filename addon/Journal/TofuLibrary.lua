@@ -78,12 +78,12 @@ function J.LoadBooksRead(view, done, force)
 end
 J.On("BOOK_FOUND", function () for k in pairs(readsAt) do readsAt[k] = 0 end end)
 
--- The letters: { list = { { item, book, kept, carried, by, at } }, byBook, challenges = what keeps this character from taking one out, "" for nothing }. False on a server without them.
+-- The letters: { list = { { item, book, kept, carried, by, at } }, byBook }. False on a server without them.
 local letters
 local function loadLetters(done)
 	J.Request("LIBL", nil, function (result)
 		if not result or #result.rows == 0 then letters = letters or false done() return end
-		local out = { list = {}, byBook = {}, challenges = Unescape(tostring(result.meta[3] or "-")) }
+		local out = { list = {}, byBook = {} }
 		for _, r in ipairs(result.rows) do
 			local l = { item = tonumber(r[1]) or 0, book = tonumber(r[2]) or 0, kept = tonumber(r[3]) == 1, carried = tonumber(r[4]) == 1, by = J.NonEmpty(Unescape(tostring(r[5] or "-"))), at = tonumber(r[6]) or 0 }
 			table.insert(out.list, l)
@@ -98,16 +98,6 @@ local function countLetters()
 	for _, l in ipairs(letters and letters.list or {}) do if l.kept then kept = kept + 1 end end
 	return kept, letters and #letters.list or 0
 end
-
-StaticPopupDialogs["JOURNAL_LETTER_CHALLENGE"] = {
-	text = "You're on a challenge (%s). This character can't take letters out until it finishes the challenge. Put it in anyway?",
-	button1 = YES or "Yes",
-	button2 = NO or "No",
-	OnAccept = function (_, fn) if fn then fn() end end,
-	timeout = 0,
-	whileDead = 1,
-	hideOnEscape = 1,
-}
 
 -- Whether a view can have a book: the account both factions' books, a faction and a character their own.
 local function inView(b, view)
@@ -332,18 +322,15 @@ local function build(panel)
 	local function moveLetter(l)
 		if not l.kept and not l.carried then return end
 		if not l.kept and not everRead[l.book] then UIErrorsFrame:AddMessage("Read it first: right-click it in your bags.", 1, 0.1, 0.1) return end
-		local function send()
-			J.Request(l.kept and "LIBT" or "LIBP", { tostring(l.item) }, function (result, err)
-				if result and result.meta[2] == "ok" then
-					PlaySound("igBackPackCoinSelect")
-				else
-					local why = result and J.NonEmpty(Unescape(tostring(result.meta[3] or "-")))
-					UIErrorsFrame:AddMessage(why or ("That didn't work" .. (err and (" (" .. err .. ")") or "") .. "."), 1, 0.1, 0.1)
-				end
-				freshLetters()
-			end)
-		end
-		if not l.kept and letters.challenges ~= "" then StaticPopup_Show("JOURNAL_LETTER_CHALLENGE", letters.challenges, nil, send) else send() end
+		J.Request(l.kept and "LIBT" or "LIBP", { tostring(l.item) }, function (result, err)
+			if result and result.meta[2] == "ok" then
+				PlaySound("igBackPackCoinSelect")
+			else
+				local why = result and J.NonEmpty(Unescape(tostring(result.meta[3] or "-")))
+				UIErrorsFrame:AddMessage(why or ("That didn't work" .. (err and (" (" .. err .. ")") or "") .. "."), 1, 0.1, 0.1)
+			end
+			freshLetters()
+		end)
 	end
 	local function makeSlot(parent)
 		local b = CreateFrame("Button", nil, parent)
@@ -366,11 +353,7 @@ local function build(panel)
 			tip:SetText(letterName(l), 1, 0.82, 0)
 			if l.kept then
 				tip:AddLine("Kept" .. (l.by and (" by " .. l.by) or "") .. (l.at > 0 and date(" on %Y-%m-%d", l.at) or ""), 0.4, 1, 0.4)
-				if letters.challenges ~= "" then
-					tip:AddLine("You can't take it out while on a challenge (" .. letters.challenges .. ").", 1, 0.33, 0.33, true)
-				else
-					tip:AddLine("Click to take it out.", 0.6, 0.6, 0.6)
-				end
+				tip:AddLine("Click to take it out.", 0.6, 0.6, 0.6)
 			elseif l.carried then
 				tip:AddLine("You have it.", 1, 1, 1)
 				tip:AddLine(everRead[l.book] and "Click to put it in its slot." or "Read it first: right-click it in your bags.", 0.6, 0.6, 0.6)

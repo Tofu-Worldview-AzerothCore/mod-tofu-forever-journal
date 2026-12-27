@@ -11,17 +11,15 @@
  *
  * The item moves are shared with the Compendium's slots (JournalTofuSlots.h, JournalTofuCompendium.cpp), which have a table of their own.
  *
- * Not allowed: bots of any kind (random, addclass, altbots, self-bots), and taking an item out on a
- * character with an active challenge other than Progression (mod-challenge-modes); putting items in
- * is allowed for them. Items come from the bags, the bank, or worn slots; items in a trade window,
+ * Not allowed: bots of any kind (random, addclass, altbots, self-bots). Challenges don't matter: what is
+ * in the slots is the account's. Items come from the bags, the bank, or worn slots; items in a trade window,
  * being looted, or that are bags with something in them are refused, and worn armor follows the
  * core's combat rule (CanUnequipItem). The guild bank is handled by the addon: it withdraws the
  * item into the bags with the stock guild bank call first.
  *
  * Messages (Tofu list answers, src/JournalTofu.h):
- *   TRPL                               -> TRPLR:<req>:<rows>:<challenge active 0/1>:<challenges>, TRPLD rows, TRPLE
+ *   TRPL                               -> TRPLR:<req>:<rows>, TRPLD rows, TRPLE
  *       <item>,<depositor guid>,<depositor name>,<unix time put in>,<put in by this character 0/1>
- *       challenges: the active challenges' names, escaped, joined by ", " (empty when none)
  *   TRPD:<item>:<where>:<bag>:<slot>   -> TRPDR:<req>:0:<result>:<message>, TRPDE    put an item in
  *       where: P the backpack and bags (client bag 0 to 4), K the bank's own slots (client bag -1,
  *       sent as 0), N the bank bags (client bag 5 to 11), E worn (bag 0, slot the client's inventory
@@ -55,11 +53,6 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-
-#if __has_include("ChallengeModes.h")
-#include "ChallengeModes.h"
-#define TOFU_TROPHY_HAS_CHALLENGES 1
-#endif
 
 #if __has_include("PlayerbotMgr.h")
 #include "PlayerbotMgr.h"
@@ -169,8 +162,7 @@ namespace
             for (auto const& [item, t] : AccountSlots(sTrophies, account))
                 rows.push_back(Acore::StringFormat("{},{},{},{},{}", item, t.depositor, Escape(t.name, 24), t.at, t.depositor == me ? 1 : 0));
         }
-        std::string const challenges = BlockingChallenges(player);
-        Send(player, "TRPLR:" + req + ":" + std::to_string(rows.size()) + ":" + (challenges.empty() ? "0" : "1") + ":" + Escape(challenges, 120));
+        Send(player, "TRPLR:" + req + ":" + std::to_string(rows.size()));
         if (!rows.empty())
             SendRows(player, "TRPLD:" + req, rows);
         Send(player, "TRPLE:" + req);
@@ -316,28 +308,6 @@ namespace
 
 namespace Journal::Slots
 {
-    // The challenges that stop this character taking items out: every active one but Progression.
-    std::string BlockingChallenges(Player* player)
-    {
-        std::string names;
-#ifdef TOFU_TROPHY_HAS_CHALLENGES
-        for (uint8 i = 0; i < CHALLENGE_MODE_COUNT; ++i)
-        {
-            ChallengeModeSettings const setting = ChallengeModeSettings(i);
-            if (setting == HARDCORE_DEAD || setting == SETTING_PROGRESSION)
-                continue;
-            if (!sChallengeModes->challengeEnabledForPlayer(setting, player))
-                continue;
-            if (!names.empty())
-                names += ", ";
-            names += sChallengeModes->getDisplayName(setting);
-        }
-#else
-        (void)player;
-#endif
-        return names;
-    }
-
     void Reply(Player* player, std::string_view command, std::string const& req, bool ok, std::string const& message)
     {
         std::string const cmd(command);
@@ -408,12 +378,6 @@ namespace Journal::Slots
         if (IsBot(player))
         {
             Reply(player, command, req, false, "Bots can't use these slots.");
-            return;
-        }
-        std::string const challenges = BlockingChallenges(player);
-        if (!challenges.empty())
-        {
-            Reply(player, command, req, false, "You're on a challenge (" + challenges + "): you can take items out once you finish it.");
             return;
         }
         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(entry);

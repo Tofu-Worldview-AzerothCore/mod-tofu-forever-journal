@@ -7,7 +7,7 @@
  *       I,<item>,<page>,<expansion>,<group>,<quality>,<era>,<uses>,<parent>,<set>,<low>,<high>,<band>,<name>   in the order of the pages; page, expansion, group, parent, set, the levels it is used at (0 when unknown), and their band as in the rules; uses: the recipes for finished goods that take it; era: mod-individual-progression's state it opens at
  *       W,<via>,<skill>,<item made>,<how many>,<item>*<count>[/...]   a recipe (S), transmute (T), or combine (U) between materials
  *       L,<via>,<item>,<item>[/...]   what milling (M) or prospecting (P) the first can give
- *   CMPL:<req>              -> CMPLR:<req>:<rows>:<challenge active 0/1>:<challenges>:<stamp>, CMPLD rows, CMPLE    the account's slots, and what this character could put in
+ *   CMPL:<req>              -> CMPLR:<req>:<rows>:<stamp>, CMPLD rows, CMPLE    the account's slots, and what this character could put in
  *       F,<item>,<guid>,<name>,<unix time>   a filled slot, and who filled it
  *       H,<item>,<count>,<B/K>    an empty slot's item this character has: how many with the bank, and whether one is in the bags (B) or only in the bank (K)
  *   CMPH:<req>              -> CMPHR:<req>:<rows>, CMPHD rows, CMPHE    H,<item>,<name>: another character of the account that has the item of an empty slot
@@ -364,8 +364,7 @@ namespace
             shown.insert(item);
             rows.push_back("H," + std::to_string(item) + "," + std::to_string(player->GetItemCount(item, true)) + "," + (Player::IsBankPos(place.bag, place.slot) ? "K" : "B"));
         }
-        std::string const challenges = Slots::BlockingChallenges(player);
-        Send(player, "CMPLR:" + req + ":" + std::to_string(rows.size()) + ":" + (challenges.empty() ? "0" : "1") + ":" + Escape(challenges, 120) + ":" + sStamp);
+        Send(player, "CMPLR:" + req + ":" + std::to_string(rows.size()) + ":" + sStamp);
         if (!rows.empty())
             SendRows(player, "CMPLD:" + req, rows);
         Send(player, "CMPLE:" + req);

@@ -46,9 +46,6 @@ namespace Journal::Slots
     // The account's filled slots, by item.
     std::map<uint32, Kept> Filled(Store& store, uint32 account);
 
-    // The active challenges that stop this character taking items out (every one but Progression), joined by ", "; empty for none.
-    std::string BlockingChallenges(Player* player);
-
     // Every item of the store that the character carries or has in its bank and whose slot is empty, with one place each: the smallest stack, the bags before the bank. In a trade, being looted, or a bag with something in it does not count.
     std::map<uint32, Place> Missing(Player* player, Store& store);
 

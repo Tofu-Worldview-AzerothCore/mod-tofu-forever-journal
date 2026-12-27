@@ -925,11 +925,7 @@ local function buildTab(kind, panel)
 				tip:AddLine(" ")
 				tip:AddLine("In its trophy slot: collected for the whole account.", 0.4, 1, 0.4, true)
 				tip:AddLine("Put in by " .. (t.by ~= "" and t.by or "a character") .. (t.at > 0 and (" on " .. date("%m/%d/%y", t.at)) or "") .. ".", 1, 1, 1, true)
-				if J.trophyChallenges ~= "" then
-					tip:AddLine("You're on a challenge (" .. J.trophyChallenges .. "): this character can take it out once it finishes.", 1, 0.3, 0.3, true)
-				else
-					tip:AddLine("Click to take it out into your bags (it stops counting as collected).", 0.6, 0.8, 1, true)
-				end
+				tip:AddLine("Click to take it out into your bags (it stops counting as collected).", 0.6, 0.8, 1, true)
 			else
 				tip:SetText("Trophy slot", 1, 0.82, 0)
 				tip:AddLine("Drag your " .. (J.EntryName(kind, e) or "item") .. " here from your bags, bank, character, or the guild bank to collect it. "

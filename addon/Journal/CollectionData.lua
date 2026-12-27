@@ -343,9 +343,6 @@ function J.Trophy(e)
 	return trophies[e.id]
 end
 
--- The active challenges that stop this character taking items out ("" when none), from the last list.
-J.trophyChallenges = ""
-
 local trophiesAt = nil
 -- Asks the server for the account's slots, at most every few seconds unless forced.
 function J.RefreshTrophies(done, force)
@@ -355,7 +352,7 @@ function J.RefreshTrophies(done, force)
 	J.Request("TRPL", nil, function (result)
 		if result then
 			local list = {}
-			-- "<item>,<depositor guid>,<name>,<time>,<mine>"; meta: rows, challenge active, challenges
+			-- "<item>,<depositor guid>,<name>,<time>,<mine>"
 			for _, r in ipairs(result.rows) do
 				local item = tonumber(r[1])
 				if item then
@@ -363,7 +360,6 @@ function J.RefreshTrophies(done, force)
 				end
 			end
 			trophies = list
-			J.trophyChallenges = tonumber(result.meta[2]) == 1 and Unescape(result.meta[3] or "") or ""
 			for kind, info in pairs(J.KINDS) do if info.trophy then J.Fire("COLLECTION_OWNED", kind) end end
 		end
 		if done then done() end
@@ -424,8 +420,8 @@ local function sendDeposit(item, from, done)
 	end)
 end
 
--- Puts the item on the cursor in the entry's slot. A challenge character is asked first.
-function J.TrophyDeposit(kind, e, confirmed)
+-- Puts the item on the cursor in the entry's slot, from the place it was picked up.
+function J.TrophyDeposit(kind, e)
 	local item = J.CursorItem()
 	if not item then return end
 	if item ~= e.id then
@@ -449,17 +445,7 @@ function J.TrophyDeposit(kind, e, confirmed)
 		ClearCursor()
 		return
 	end
-	if J.trophyChallenges ~= "" and not confirmed then
-		ClearCursor()
-		StaticPopup_Show("JOURNAL_TROPHY_CHALLENGE", J.trophyChallenges, nil, { kind = kind, e = e, from = from })
-		return
-	end
 	ClearCursor()
-	J.TrophyDepositFrom(e, from)
-end
-
--- After the challenge question, or straight from the drop: from the place the item was picked up.
-function J.TrophyDepositFrom(e, from)
 	if not from.guild then
 		sendDeposit(e.id, from)
 		return
@@ -501,18 +487,6 @@ function J.TrophyWithdraw(kind, e)
 		J.Fire("BAGS")
 	end)
 end
-
-StaticPopupDialogs["JOURNAL_TROPHY_CHALLENGE"] = {
-	text = "You're on a challenge (%s). Items you put in can't be taken out by this character until it finishes the challenge. Put it in anyway?",
-	button1 = YES or "Yes",
-	button2 = NO or "No",
-	OnAccept = function (self, data)
-		if data then J.TrophyDepositFrom(data.e, data.from) end
-	end,
-	timeout = 0,
-	whileDead = 1,
-	hideOnEscape = 1,
-}
 
 -- Asks the server which toys the account holds or has used, and which consumables this character
 -- has used, at most every few seconds.

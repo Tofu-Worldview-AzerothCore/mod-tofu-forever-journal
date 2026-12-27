@@ -33,7 +33,7 @@ function COMPENDIUM(cmd, req, args, list)
 		local rows = {}
 		for id, by in pairs(filled) do table.insert(rows, "F," .. id .. ",5," .. by .. ",1700000000") end
 		for id, h in pairs(held) do if not filled[id] then table.insert(rows, "H," .. id .. "," .. h[1] .. "," .. h[2]) end end
-		list(cmd, req, #rows .. ":0:-:77", rows)
+		list(cmd, req, #rows .. ":77", rows)
 	elseif cmd == "CMPH" then
 		list(cmd, req, "1", { "H,3857,Selwyn" })
 	elseif cmd == "CMPS" then

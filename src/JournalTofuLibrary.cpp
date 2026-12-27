@@ -15,9 +15,8 @@
  *   LIBS:<req>:<view>        -> LIBSR:<req>:<rows>, LIBSD rows, LIBSE     the books a view has read (view: C, A, H, or E)
  *       <book>,<when>,<who read it first>
  *   LIBM:<req>:<book>        -> LIBMR:<req>:<ok or none>:<where>, LIBME   flags the nearest copy of an object on the map (an item: the source command M:<req>:S:I)
- *   LIBL:<req>               -> LIBLR:<req>:<rows>:<challenge 0/1>:<challenges>, LIBLD rows, LIBLE        the letters
+ *   LIBL:<req>               -> LIBLR:<req>:<rows>, LIBLD rows, LIBLE        the letters
  *       <item>,<book>,<filled 0/1>,<the character carries or banks one 0/1>,<who put it in>,<unix time>
- *       challenges: what stops this character taking letters out, joined by ", "
  *   LIBP:<req>:<item>        -> LIBPR:<req>:0:<ok or err>:<message>, LIBPE        puts one in its slot, from the bags or the bank
  *   LIBT:<req>:<item>        -> LIBTR:<req>:0:<ok or err>:<message>, LIBTE        takes it out
  *
@@ -402,8 +401,7 @@ namespace
             bool const in = kept != filled.end();
             rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", item, proto->PageText, in ? 1 : 0, carried.count(item) ? 1 : 0, in ? Escape(kept->second.name, 24) : std::string("-"), in ? kept->second.at : 0));
         }
-        std::string const challenges = Slots::BlockingChallenges(player);
-        Send(player, "LIBLR:" + req + ":" + std::to_string(rows.size()) + ":" + (challenges.empty() ? "0" : "1") + ":" + Escape(challenges, 120));
+        Send(player, "LIBLR:" + req + ":" + std::to_string(rows.size()));
         SendRows(player, "LIBLD:" + req, rows);
         Send(player, "LIBLE:" + req);
     }
