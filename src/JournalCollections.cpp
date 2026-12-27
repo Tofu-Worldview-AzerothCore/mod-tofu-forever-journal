@@ -79,6 +79,7 @@
  */
 
 #include "Journal.h"
+#include "JournalTofuCounts.h"
 #include "JournalSources.h"
 #include "JournalTofuWorld.h"
 #include "JournalTofuGoalsProfessions.h"
@@ -2226,6 +2227,17 @@ namespace Journal::Collections
     uint32 Hash(uint32 seed)
     {
         return Fnv(seed, sData.hash);
+    }
+
+    // Tofu (JournalTofuCounts.h).
+    std::vector<uint32> CatalogIds(char letter)
+    {
+        std::vector<uint32> ids;
+        for (uint8 kind = 0; kind < KIND_COUNT; ++kind)
+            if (KIND_LETTERS[kind] == letter && IsCatalogKind(kind))
+                for (Entry const& e : sData.entries[kind])
+                    ids.push_back(e.id);
+        return ids;
     }
 
     uint8 ZoneEra(uint32 map, uint32 zone)

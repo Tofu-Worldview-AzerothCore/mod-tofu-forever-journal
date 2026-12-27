@@ -9,6 +9,7 @@
  */
 
 #include "JournalTofu.h"
+#include "JournalTofuCounts.h"
 #include "JournalTofuGoals.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
@@ -53,6 +54,8 @@ void Addmod_forever_journalScripts()
     AddJournalTofuPatches();
     AddJournalTofuStats();
     AddJournalTofuCollections();
+    // Tofu: bosses defeated and who has what (JournalTofuCounts.h). After AddJournalScripts, whose startup builds the index.
+    AddJournalTofuCounts();
     // Tofu: Fish caught counts only fish.
     AddJournalTofuFishing();
 }

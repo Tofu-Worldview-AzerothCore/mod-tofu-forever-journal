@@ -9,7 +9,7 @@
  *                                 W,<guid>,<date> (earliest first, dates of 0 last), then ACCTWE.
  *                                 <kind> is a letter: A achievement, Q quest, T title, S spell,
  *                                 K kill, L love, G gear seen, U used, H held, N lore, B book, P ganker, O world PvP objective,
- *                                 M arena games, W arena wins, R arena rank, D duel honor, V PvP figure, Y achievement copied by Sync, I bounty target by kind, X twink item used, Z bigger victim, J twink item bought, F gold lost to Asmongold, C gold paid back on loans.
+ *                                 M arena games, W arena wins, R arena rank, D duel honor, V PvP figure, Y achievement copied by Sync, I bounty target by kind, X twink item used, Z bigger victim, J twink item bought, F gold lost to Asmongold, C gold paid back on loans, E dungeon or raid boss defeated.
  *
  * Released under the MIT License.
  */
@@ -46,7 +46,13 @@ namespace Journal::Account
         constexpr uint8 STATE_MAX = 18;
         constexpr uint32 KNOWN_TITLE_WORDS = 6;          // characters.knownTitles: KNOWN_TITLES_SIZE * 2 uint32 words
 
-        constexpr std::array<char, KIND_COUNT> LETTERS = { 'A', 'Q', 'T', 'S', 'K', 'L', 'G', 'U', 'H', 'N', 'B', 'P', 'O', 'M', 'W', 'R', 'D', 'V', 'Y', 'I', 'X', 'Z', 'J', 'F', 'C' };
+        constexpr std::array<char, KIND_COUNT> LETTERS = { 'A', 'Q', 'T', 'S', 'K', 'L', 'G', 'U', 'H', 'N', 'B', 'P', 'O', 'M', 'W', 'R', 'D', 'V', 'Y', 'I', 'X', 'Z', 'J', 'F', 'C', 'E' };
+
+        // SetBossProofs. Their rows come with these in place of a kind.
+        std::unordered_map<uint32, uint32> sBossByCriterion;
+        std::unordered_map<uint32, std::vector<uint32>> sBossByAchievement;
+        constexpr uint32 PROOF_CRITERION = 1000;
+        constexpr uint32 PROOF_ACHIEVEMENT = 1001;
 
         std::string IdList(std::vector<uint32> const& ids)
         {
@@ -58,6 +64,15 @@ namespace Journal::Account
                 out += std::to_string(id);
             }
             return out;
+        }
+
+        template<typename Proofs>
+        std::string KeyList(Proofs const& proofs)
+        {
+            std::vector<uint32> ids;
+            for (auto const& proof : proofs)
+                ids.push_back(proof.first);
+            return IdList(ids);
         }
 
         // The ids of a request, as a set (empty = every entry).
@@ -136,6 +151,13 @@ namespace Journal::Account
             add(KIND_OBJECTIVE, "`mod_forever_journal_tofu_pvp_objectives` x JOIN `characters` c ON c.`guid` = x.`guid`", "x.`objective`", "x.`first_time`", "");
             for (uint32 kind = KIND_RECORD_FIRST; kind < KIND_COUNT; ++kind)
                 add(Kind(kind), "`mod_forever_journal_tofu_account_record` x JOIN `characters` c ON c.`guid` = x.`guid`", "x.`id`", "x.`first`", Acore::StringFormat(" AND x.`kind` = {}", kind));
+            if (wanted[KIND_BOSS].first)
+            {
+                if (!sBossByCriterion.empty())
+                    parts.push_back(Acore::StringFormat("SELECT CAST({} AS UNSIGNED), CAST(c.`guid` AS UNSIGNED), CAST(x.`criteria` AS UNSIGNED), CAST(0 AS UNSIGNED) FROM `character_achievement_progress` x JOIN `characters` c ON c.`guid` = x.`guid` WHERE {} AND x.`counter` > 0 AND x.`criteria` IN ({})", PROOF_CRITERION, owned, KeyList(sBossByCriterion)));
+                if (!sBossByAchievement.empty())
+                    parts.push_back(Acore::StringFormat("SELECT CAST({} AS UNSIGNED), CAST(c.`guid` AS UNSIGNED), CAST(x.`achievement` AS UNSIGNED), CAST(0 AS UNSIGNED) FROM `character_achievement` x JOIN `characters` c ON c.`guid` = x.`guid` LEFT JOIN `mod_forever_journal_tofu_account_record` y ON y.`guid` = x.`guid` AND y.`kind` = {} AND y.`id` = x.`achievement` WHERE {} AND y.`guid` IS NULL AND x.`achievement` IN ({})", PROOF_ACHIEVEMENT, uint32(KIND_SYNCED_ACHIEVEMENT), owned, KeyList(sBossByAchievement)));
+            }
             std::string query;
             for (std::string const& part : parts)
             {
@@ -349,6 +371,12 @@ namespace Journal::Account
         return nullptr;
     }
 
+    void SetBossProofs(std::unordered_map<uint32, uint32> criteria, std::unordered_map<uint32, std::vector<uint32>> achievements)
+    {
+        sBossByCriterion = std::move(criteria);
+        sBossByAchievement = std::move(achievements);
+    }
+
     bool Tracked(Player* player)
     {
         if (!player)
@@ -481,9 +509,24 @@ namespace Journal::Account
                 do
                 {
                     Field* f = result->Fetch();
-                    Kind kind = Kind(f[0].Get<uint64>());
+                    uint32 const from = uint32(f[0].Get<uint64>());
                     uint32 guid = uint32(f[1].Get<uint64>());
-                    if (kind >= KIND_COUNT || (guid == me && FromViewerMemory(kind)) || !snap->Find(guid))
+                    if (from == PROOF_CRITERION || from == PROOF_ACHIEVEMENT)
+                    {
+                        uint32 const id = uint32(f[2].Get<uint64>());
+                        std::vector<uint32> bosses;
+                        if (auto one = sBossByCriterion.find(id); from == PROOF_CRITERION && one != sBossByCriterion.end())
+                            bosses.push_back(one->second);
+                        else if (auto many = sBossByAchievement.find(id); from == PROOF_ACHIEVEMENT && many != sBossByAchievement.end())
+                            bosses = many->second;
+                        if (snap->Find(guid))
+                            for (uint32 boss : bosses)
+                                if (Wants(*wanted, KIND_BOSS, boss))
+                                    AddDone(*snap, KIND_BOSS, boss, guid, 0);
+                        continue;
+                    }
+                    Kind kind = Kind(from);
+                    if (from >= KIND_COUNT || (guid == me && FromViewerMemory(kind)) || !snap->Find(guid))
                         continue;
                     AddDone(*snap, kind, uint32(f[2].Get<uint64>()), guid, uint32(f[3].Get<uint64>()));
                 } while (result->NextRow());

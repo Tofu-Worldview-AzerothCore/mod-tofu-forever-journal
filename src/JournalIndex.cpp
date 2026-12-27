@@ -23,6 +23,7 @@
  */
 
 #include "Journal.h"
+#include "JournalTofuCounts.h"
 #include "Creature.h"
 #include "CreatureData.h"
 #include "DBCStores.h"
@@ -1826,6 +1827,22 @@ namespace Journal::Index
     {
         auto itr = sData.questMaps.find(questId);
         return itr != sData.questMaps.end() ? itr->second : 0;
+    }
+
+    // Tofu (JournalTofuCounts.h).
+    std::vector<BossRef> Bosses()
+    {
+        std::vector<BossRef> out;
+        for (Instance const& inst : sData.instances)
+            for (Boss const& b : inst.bosses)
+            {
+                if (b.rare || b.key >= 32)
+                    continue;
+                CreatureTemplate const* main = b.creatures.empty() ? nullptr : sObjectMgr->GetCreatureTemplate(b.creatures.front());
+                bool const rare = main && (main->rank == CREATURE_ELITE_RARE || main->rank == CREATURE_ELITE_RAREELITE);
+                out.push_back({ inst.id, inst.map, b.key, rare, b.creatures });
+            }
+        return out;
     }
 
     uint32 Stamp()

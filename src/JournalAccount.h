@@ -65,6 +65,7 @@ namespace Journal::Account
         KIND_TWINK_BOUGHT = 22,  // Rage Potion or Thistle Tea bought at level 19 or lower, by item (JournalTofuGoals.cpp); date: the first purchase
         KIND_GOLD_LOST = 23,     // gold lost to Asmongold, id 0, count in silver (JournalTofuIsland.cpp); date: the first loss
         KIND_LOAN_REPAID = 24,   // gold paid back to Blackwater Lending, the fee included, id 0, count in copper (JournalTofuIsland.cpp); date: the first payment
+        KIND_BOSS = 25,          // dungeon or raid boss defeated on any difficulty, by Journal::Counts::BossId (JournalTofuCounts.cpp), earlier kills by what proves them (SetBossProofs); date: the first recorded one, 0 when only a proof is left
         KIND_COUNT
     };
 
@@ -162,6 +163,9 @@ namespace Journal::Account
     // session get no callback.
     void Load(Player* viewer, Request request, Callback callback);
 
+    // What proves that a character defeated a boss before KIND_BOSS was recorded: progress on a kill criterion, and an achievement it earned itself (one can prove several), each -> boss ids. Once, at startup.
+    void SetBossProofs(std::unordered_map<uint32, uint32> criteria, std::unordered_map<uint32, std::vector<uint32>> achievements);
+
     // Whether a character's progress is recorded: everyone but random and addclass bots.
     bool Tracked(Player* player);
 
@@ -181,7 +185,7 @@ namespace Journal::Account
     char ViewLetter(View view);
     View ViewFromLetter(char letter, View fallback);
 
-    // The wire letter of a kind (A Q T S K L G U H N B P O M W R D V Y I X Z J F C), and back; KIND_COUNT for an unknown letter.
+    // The wire letter of a kind (A Q T S K L G U H N B P O M W R D V Y I X Z J F C E), and back; KIND_COUNT for an unknown letter.
     char KindLetter(Kind kind);
     Kind KindFromLetter(char letter);
 }

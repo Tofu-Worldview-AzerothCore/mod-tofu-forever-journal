@@ -1,0 +1,249 @@
+/*
+ * mod-forever-journal, Tofu Worldview fork: bosses defeated, and who of the account has what of the Collections. Addon: Data.lua (J.LoadBossKills) and CollectionData.lua.
+ *
+ * A boss counts once it was defeated on any difficulty. Everyone in the instance when the core credits the encounter gets it (Account::KIND_BOSS), so a boss that surrenders or an event counts as the core counts it. Kills from before this record come from what else the character database keeps (Account::SetBossProofs): boss kill statistics, unfinished achievements, and earned achievements that a kill of the boss is needed for.
+ *
+ *   DNG:<req>         -> DNGR:<req>:<rows>, DNGD rows, DNGE
+ *       <instance>,<bosses>,<viewer>,<Horde>,<Alliance>   bit masks by boss key; bosses: the ones that count (an encounter that is a rare by rank does not)
+ *   OWN:<req>:<kind>  -> OWNR:<req>:<kind>:<rows>, OWND rows, OWNE
+ *       <id>,<who>    kind M mounts, P pets, K consumables; who: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; only what someone has
+ *
+ * Released under the MIT License.
+ */
+
+#include "JournalTofuCounts.h"
+#include "Journal.h"
+#include "JournalAccount.h"
+#include "JournalTofu.h"
+#include "JournalTofuDungeons.h"
+#include "JournalTofuGoals.h"
+#include "AchievementMgr.h"
+#include "DBCStores.h"
+#include "GlobalScript.h"
+#include "Log.h"
+#include "Map.h"
+#include "ObjectMgr.h"
+#include "Player.h"
+#include "ScriptMgr.h"
+#include "StringFormat.h"
+#include "UnitScript.h"
+#include "WorldScript.h"
+#include <algorithm>
+#include <iterator>
+#include <map>
+#include <set>
+#include <unordered_map>
+
+namespace
+{
+    using namespace Journal;
+
+    constexpr uint32 WHO_VIEWER = 1;
+    constexpr uint32 WHO_HORDE = 2;
+    constexpr uint32 WHO_ALLIANCE = 4;
+
+    // Built at startup and only read after, from map threads too.
+    std::vector<Index::BossRef> sBosses;
+    std::unordered_map<uint32, uint32> sEither; // creature of an encounter that any one of several ends -> boss id
+
+    // Everyone in the instance, on the map's own thread.
+    void Defeated(Map* map, uint32 boss)
+    {
+        map->DoForAllPlayers([boss](Player* player) { Account::Record(player, Account::KIND_BOSS, boss); });
+    }
+
+    // Which kill criteria and achievements prove that a boss was defeated.
+    void ReadProofs()
+    {
+        std::unordered_map<uint32, uint32> scripted; // criterion -> boss
+        auto bossOfEntry = [](uint32 map, uint32 creature) -> uint32
+        {
+            for (uint8 d = 0; d < MAX_DIFFICULTY; ++d)
+                if (DungeonEncounterList const* list = sObjectMgr->GetDungeonEncounterList(map, Difficulty(d)))
+                    for (DungeonEncounter const* e : *list)
+                        if (e->creditType == ENCOUNTER_CREDIT_KILL_CREATURE && e->creditEntry == creature)
+                            return Counts::BossId(map, e->dbcEntry->encounterIndex);
+            return 0;
+        };
+        for (Dungeons::Encounter const& e : Dungeons::SCRIPTED)
+            if (uint32 boss = bossOfEntry(e.map, e.creature))
+                scripted[e.criterion] = boss;
+        for (Dungeons::Encounter const& e : Dungeons::EITHER)
+            for (Index::BossRef const& b : sBosses)
+                if (b.map == e.map && std::find(b.creatures.begin(), b.creatures.end(), e.creature) != b.creatures.end())
+                {
+                    scripted[e.criterion] = Counts::BossId(b.map, b.key);
+                    sEither[e.creature] = Counts::BossId(b.map, b.key);
+                }
+
+        std::unordered_map<uint32, uint32> maps; // instance -> map
+        for (Index::BossRef const& b : sBosses)
+            maps[b.instance] = b.map;
+
+        std::unordered_map<uint32, uint32> criteria;
+        std::unordered_map<uint32, std::vector<uint32>> achievements;
+        std::map<uint32, std::set<uint32>> killed; // achievement -> its bosses
+        std::set<uint32> other;                    // achievements that ask for more than kills and quests
+        for (AchievementCriteriaEntry const* c : sAchievementCriteriaStore)
+        {
+            if (!c)
+                continue;
+            uint32 boss = 0;
+            if (c->requiredType == ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE)
+            {
+                Index::Place place;
+                if (auto itr = scripted.find(c->ID); itr != scripted.end())
+                    boss = itr->second;
+                else if (!Goals::IsMadeUpAsset(c->kill_creature.creatureID) && Index::FindBossOf(c->kill_creature.creatureID, place) && place.boss < 32)
+                    if (auto map = maps.find(place.instance); map != maps.end())
+                        boss = Counts::BossId(map->second, place.boss);
+            }
+            if (boss)
+            {
+                criteria[c->ID] = boss;
+                killed[c->referredAchievement].insert(boss);
+            }
+            else if (c->requiredType != ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_QUEST)
+                other.insert(c->referredAchievement);
+        }
+        // The core deletes the progress of an achievement once it is earned, so an earned one speaks for its criteria: for all of them when it asks for all, and for its one boss when the rest are quests that end with the same kill.
+        for (auto const& [id, bosses] : killed)
+        {
+            AchievementEntry const* ach = sAchievementStore.LookupEntry(id);
+            if (!ach || (ach->flags & (ACHIEVEMENT_FLAG_SUMM | ACHIEVEMENT_FLAG_COUNTER)))
+                continue;
+            AchievementCriteriaEntryList const* all = sAchievementMgr->GetAchievementCriteriaByAchievement(id);
+            bool const needsAll = !ach->count || (all && ach->count >= all->size());
+            if (needsAll || (bosses.size() == 1 && !other.count(id)))
+                achievements[id].assign(bosses.begin(), bosses.end());
+        }
+        LOG_INFO("module", "mod-forever-journal: {} bosses counted, {} kill criteria and {} achievements prove an earlier kill", sBosses.size(), criteria.size(), achievements.size());
+        Account::SetBossProofs(std::move(criteria), std::move(achievements));
+    }
+
+    uint32 WhoHas(Account::Snapshot const& snap, Account::Kind kind, uint32 id)
+    {
+        uint32 who = 0;
+        if (std::vector<Account::Done> const* list = snap.Who(kind, id))
+            for (Account::Done const& d : *list)
+            {
+                if (d.guid == snap.viewer)
+                    who |= WHO_VIEWER;
+                who |= snap.InView(d.guid, Account::View::HORDE) ? WHO_HORDE : WHO_ALLIANCE;
+            }
+        return who;
+    }
+
+    void HandleBosses(Player* player, std::string const& req)
+    {
+        Account::Load(player, { { Account::KIND_BOSS, {} } }, [req](Player* viewer, Account::Snapshot const& snap)
+        {
+            struct Masks { uint32 bosses = 0, viewer = 0, horde = 0, alliance = 0; };
+            std::map<uint32, Masks> byInstance;
+            for (Index::BossRef const& b : sBosses)
+            {
+                uint32 const bit = 1u << b.key;
+                Masks& m = byInstance[b.instance];
+                if (!b.rare)
+                    m.bosses |= bit;
+                uint32 const who = WhoHas(snap, Account::KIND_BOSS, Counts::BossId(b.map, b.key));
+                m.viewer |= who & WHO_VIEWER ? bit : 0;
+                m.horde |= who & WHO_HORDE ? bit : 0;
+                m.alliance |= who & WHO_ALLIANCE ? bit : 0;
+            }
+            std::vector<std::string> rows;
+            for (auto const& [instance, m] : byInstance)
+                rows.push_back(Acore::StringFormat("{},{},{},{},{}", instance, m.bosses, m.viewer, m.horde, m.alliance));
+            Send(viewer, "DNGR:" + req + ":" + std::to_string(rows.size()));
+            SendRows(viewer, "DNGD:" + req, rows);
+            Send(viewer, "DNGE:" + req);
+        });
+    }
+
+    void HandleOwners(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        char const letter = args.size() > 2 && args[2].size() == 1 ? args[2][0] : '-';
+        if (letter != 'M' && letter != 'P' && letter != 'K')
+        {
+            SendError(player, req, "bad");
+            return;
+        }
+        auto answer = [req, letter](Player* viewer, std::vector<std::string> const& rows)
+        {
+            Send(viewer, "OWNR:" + req + ":" + letter + ":" + std::to_string(rows.size()));
+            SendRows(viewer, "OWND:" + req, rows);
+            Send(viewer, "OWNE:" + req);
+        };
+        std::vector<uint32> ids = Collections::CatalogIds(letter);
+        if (ids.empty())
+        {
+            answer(player, {});
+            return;
+        }
+        Account::Kind const kind = letter == 'K' ? Account::KIND_USED : Account::KIND_SPELL;
+        Account::Load(player, { { kind, ids } }, [answer, kind, ids](Player* viewer, Account::Snapshot const& snap)
+        {
+            std::vector<std::string> rows;
+            for (uint32 id : ids)
+                if (uint32 const who = WhoHas(snap, kind, id))
+                    rows.push_back(Acore::StringFormat("{},{}", id, who));
+            answer(viewer, rows);
+        });
+    }
+
+    class JournalTofuCountsEncounter : public GlobalScript
+    {
+    public:
+        JournalTofuCountsEncounter() : GlobalScript("JournalTofuCountsEncounter", { GLOBALHOOK_ON_AFTER_UPDATE_ENCOUNTER_STATE }) { }
+
+        void OnAfterUpdateEncounterState(Map* map, EncounterCreditType type, uint32 creditEntry, Unit* /*source*/, Difficulty /*difficulty_fixed*/, DungeonEncounterList const* encounters, uint32 /*dungeonCompleted*/, bool /*updated*/) override
+        {
+            if (!map || !encounters)
+                return;
+            for (DungeonEncounter const* e : *encounters)
+                if (e->creditType == type && e->creditEntry == creditEntry)
+                    Defeated(map, Counts::BossId(map->GetId(), e->dbcEntry->encounterIndex));
+        }
+    };
+
+    // The Edge of Madness of Zul'Gurub: one of four bosses comes, and the core credits only one of them.
+    class JournalTofuCountsDeath : public UnitScript
+    {
+    public:
+        JournalTofuCountsDeath() : UnitScript("JournalTofuCountsDeath", true, { UNITHOOK_ON_UNIT_DEATH }) { }
+
+        void OnUnitDeath(Unit* unit, Unit* /*killer*/) override
+        {
+            uint32 const entry = unit->GetEntry();
+            if (entry < Dungeons::EITHER[0].creature || entry > std::rbegin(Dungeons::EITHER)->creature || !unit->IsCreature())
+                return;
+            auto itr = sEither.find(entry);
+            if (itr != sEither.end() && itr->second / 100 == unit->GetMapId())
+                Defeated(unit->GetMap(), itr->second);
+        }
+    };
+
+    class JournalTofuCountsWorld : public WorldScript
+    {
+    public:
+        JournalTofuCountsWorld() : WorldScript("JournalTofuCountsWorld", { WORLDHOOK_ON_STARTUP }) { }
+
+        // After the index: the loader registers this one after AddJournalScripts.
+        void OnStartup() override
+        {
+            if (!GetConfig().enabled)
+                return;
+            sBosses = Index::Bosses();
+            ReadProofs();
+        }
+    };
+}
+
+void AddJournalTofuCounts()
+{
+    Journal::RegisterCommand("DNG", [](Player* player, std::string_view /*command*/, std::string const& req, std::vector<std::string_view> const& /*args*/) { HandleBosses(player, req); }, 2.0f);
+    Journal::RegisterCommand("OWN", [](Player* player, std::string_view /*command*/, std::string const& req, std::vector<std::string_view> const& args) { HandleOwners(player, req, args); }, 2.0f);
+    new JournalTofuCountsEncounter();
+    new JournalTofuCountsDeath();
+    new JournalTofuCountsWorld();
+}

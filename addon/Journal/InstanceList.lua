@@ -18,7 +18,7 @@ local raidRank = {}
 for i, map in ipairs(RAID_ORDER) do raidRank[map] = raidRank[map] or i end
 
 local COLUMNS = 4
-local TILE_HEIGHT = 104
+local TILE_HEIGHT = 116
 local GAP = 8
 
 local page = CreateFrame("Frame", nil, J.pageArea)
@@ -63,7 +63,7 @@ local function makeTile()
 	t.shade = t:CreateTexture(nil, "BORDER")
 	t.shade:SetPoint("BOTTOMLEFT", t.bg, "BOTTOMLEFT")
 	t.shade:SetPoint("BOTTOMRIGHT", t.bg, "BOTTOMRIGHT")
-	t.shade:SetHeight(46)
+	t.shade:SetHeight(58)
 	if J.dragon then
 		t.shade:SetTexture(0, 0, 0, 0.7)
 	else
@@ -75,7 +75,7 @@ local function makeTile()
 	t.icon:SetSize(40, 40)
 	t.icon:SetPoint("TOPLEFT", t, "TOPLEFT", 10, -10)
 	t.name = t:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	t.name:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 10, 24)
+	t.name:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 10, 37)
 	t.name:SetPoint("RIGHT", t, "RIGHT", -8, 0)
 	t.name:SetJustifyH("LEFT")
 	t.name:SetShadowOffset(1, -1)
@@ -83,6 +83,11 @@ local function makeTile()
 	t.sub:SetPoint("TOPLEFT", t.name, "BOTTOMLEFT", 0, -3)
 	t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
 	t.sub:SetJustifyH("LEFT")
+	-- Tofu: its bosses defeated, by faction on the account view.
+	t.bosses = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	t.bosses:SetPoint("TOPLEFT", t.sub, "BOTTOMLEFT", 0, -3)
+	t.bosses:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+	t.bosses:SetJustifyH("LEFT")
 	t.lock = t:CreateTexture(nil, "OVERLAY")
 	t.lock:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-LOCK")
 	t.lock:SetSize(24, 24)
@@ -91,7 +96,13 @@ local function makeTile()
 	t.border:SetAllPoints(t)
 	t.border:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 })
 	-- The tooltip border in its own colour without DragonUI; tan, gold on hover, with it.
-	if J.dragon then t.border:SetBackdropBorderColor(0.6, 0.5, 0.3, 1) end
+	function t:PaintBorder(hover)
+		if hover and J.dragon then self.border:SetBackdropBorderColor(1, 0.82, 0, 1)
+		elseif self.complete then self.border:SetBackdropBorderColor(0.25, 1, 0.25, 1) -- Tofu: every boss defeated
+		elseif J.dragon then self.border:SetBackdropBorderColor(0.6, 0.5, 0.3, 1)
+		else self.border:SetBackdropBorderColor(1, 1, 1, 1) end
+	end
+	t:PaintBorder()
 	t.border:EnableMouse(false)
 	local hl = t:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetPoint("TOPLEFT", t, "TOPLEFT", 3, -3)
@@ -100,7 +111,7 @@ local function makeTile()
 	hl:SetBlendMode("ADD")
 	hl:SetVertexColor(1, 0.82, 0, 0.6)
 	t:SetScript("OnEnter", function (self)
-		if J.dragon then self.border:SetBackdropBorderColor(1, 0.82, 0, 1) end
+		self:PaintBorder(true)
 		local inst = self.inst
 		if not inst then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -116,11 +127,16 @@ local function makeTile()
 			for _, w in ipairs(inst.wings) do table.insert(names, w.name) end
 			GameTooltip:AddLine("Wings: " .. table.concat(names, ", "), 0.8, 0.8, 0.8, true)
 		end
+		local view = J.ViewFor(inst.raid and "raids" or "dungeons")
+		for _, f in ipairs(view == "E" and { "H", "A" } or { view }) do
+			local text = J.BossCountText(inst, f)
+			if text then GameTooltip:AddDoubleLine((J.FACTION_NAME[f] or "This character") .. ": bosses defeated", text, 1, 0.82, 0, 1, 1, 1) end
+		end
 		if inst.zone ~= "" then GameTooltip:AddLine("Entrance: " .. inst.zone, 0.8, 0.8, 0.8) end
 		GameTooltip:Show()
 	end)
 	t:SetScript("OnLeave", function (self)
-		if J.dragon then self.border:SetBackdropBorderColor(0.6, 0.5, 0.3, 1) end
+		self:PaintBorder()
 		GameTooltip:Hide()
 	end)
 	t:SetScript("OnClick", function (self)
@@ -153,8 +169,33 @@ local function setTileArt(t, inst)
 	end
 end
 
+-- Tofu: the count and the green border.
+local function paintBosses(t)
+	local inst = t.inst
+	local text, complete = J.BossCountText(inst, J.ViewFor(inst.raid and "raids" or "dungeons"))
+	t.bosses:SetText(text or "")
+	t.complete = text ~= nil and complete
+	t:PaintBorder()
+	if not t.dim then
+		if t.complete then t.name:SetTextColor(0.25, 1, 0.25) else t.name:SetTextColor(1, 0.82, 0) end
+	end
+end
+
+local shownTiles = {}
+local function repaint()
+	if not page:IsShown() then return end
+	for _, t in ipairs(shownTiles) do paintBosses(t) end
+end
+J.On("BOSS_KILLS", repaint)
+J.On("MASTER_VIEW", repaint)
+for _, key in ipairs({ "dungeons", "raids" }) do
+	-- Both labels come with one answer (Data.lua, BOSS_KILLS), so the second asking within 5 seconds costs nothing.
+	J.ProvideProgress(key, function (fresh) if J.Has(J.HELLO_JOURNAL) then J.LoadBossKills(function () end, fresh) end end)
+end
+
 function page:Refresh()
 	local v = J.view
+	if J.serverReady then J.LoadBossKills(function () end, true) end
 	local tier = v.tier or 0
 	tierMenu:SetText(J.EXPANSIONS[tier])
 
@@ -166,6 +207,7 @@ function page:Refresh()
 
 	J.LoadInstances(function (byId, list)
 		tiles:Reset()
+		shownTiles = {}
 		if not list then return end
 		local shown = {}
 		for _, inst in ipairs(list) do
@@ -194,6 +236,7 @@ function page:Refresh()
 		for i, inst in ipairs(shown) do
 			local t = tiles:Get()
 			t.inst = inst
+			table.insert(shownTiles, t)
 			local col, row = (i - 1) % COLUMNS, math.floor((i - 1) / COLUMNS)
 			t:ClearAllPoints()
 			t:SetWidth(tileWidth)
@@ -203,6 +246,7 @@ function page:Refresh()
 			local levels = J.LevelText(inst, tier)
 			local locked = J.InstanceLocked(inst, tier)
 			setShown(t.lock, locked)
+			t.dim = locked
 			if locked then
 				t.name:SetTextColor(0.6, 0.6, 0.6)
 				local need = 99
@@ -214,6 +258,7 @@ function page:Refresh()
 				t.sub:SetText(levels)
 				t.bg:SetDesaturated(false)
 			end
+			paintBosses(t)
 		end
 		local rows = math.ceil(#shown / COLUMNS)
 		scroll:SetContentHeight(rows * (TILE_HEIGHT + GAP))

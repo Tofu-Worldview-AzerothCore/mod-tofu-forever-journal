@@ -1,5 +1,6 @@
 -- An instance's page: on the left its art, name and levels over the boss list (split into the
--- Dungeon Finder's wings, rares last, a check on bosses killed this lockout); on the right the
+-- Dungeon Finder's wings, rares last, a check on bosses killed this lockout, and a yellow one per
+-- faction on those defeated at least once); on the right the
 -- tabs (Overview, Abilities, Loot, Quests) and the difficulty menu. The tabs' contents live in
 -- Overview.lua, Abilities.lua, Loot.lua and Quests.lua.
 
@@ -110,7 +111,17 @@ local function makeBossRow()
 	b.check:SetPoint("RIGHT", b, "RIGHT", -6, 0)
 	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	b.text:SetPoint("LEFT", b.badge, "RIGHT", 6, 0)
-	b.text:SetPoint("RIGHT", b.check, "LEFT", -4, 0)
+	-- Tofu: defeated at least once: Horde's and Alliance's check on the account view, the view's own on the others.
+	b.before = {}
+	for i = 1, 2 do
+		local t = b:CreateTexture(nil, "OVERLAY")
+		t:SetTexture("Interface\\AchievementFrame\\UI-Achievement-Criteria-Check")
+		t:SetTexCoord(0, 0.65625, 0, 1)
+		t:SetSize(14, 11)
+		t:SetPoint("RIGHT", b.check, "LEFT", -2 - (2 - i) * 15, 0)
+		b.before[i] = t
+	end
+	b.text:SetPoint("RIGHT", b.before[1], "LEFT", -4, 0)
 	b.text:SetJustifyH("LEFT")
 	b.selected = b:CreateTexture(nil, "BORDER")
 	b.selected:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
@@ -122,6 +133,19 @@ local function makeBossRow()
 	hl:SetBlendMode("ADD")
 	hl:SetVertexColor(1, 1, 1, 0.35)
 	hl:SetAllPoints(b)
+	b:SetScript("OnEnter", function (self)
+		local inst, view = J.Instance(J.view.instance), J.ViewFor(J.view.raids and "raids" or "dungeons")
+		if not inst or not self.boss or J.BossDefeated(inst, self.boss, "E") == nil then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(self.boss.name)
+		for _, f in ipairs(view == "E" and { "H", "A" } or { view }) do
+			local done = J.BossDefeated(inst, self.boss, f)
+			GameTooltip:AddDoubleLine(J.FACTION_NAME[f] or "This character", done and "Defeated" or "Not defeated yet", 1, 0.82, 0, done and 0.25 or 0.6, done and 1 or 0.6, done and 0.25 or 0.6)
+		end
+		if self.check:IsShown() then GameTooltip:AddLine("Killed in the current lockout.", 1, 1, 1) end
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 	b:SetScript("OnClick", function (self)
 		local tab = J.view.tab
 		if tab == "quests" or tab == "overview" or not J.view.boss then tab = "overview" end
@@ -223,6 +247,17 @@ local function setHeaderArt(inst)
 	end
 end
 
+-- Tofu: which of a boss row's yellow checks show, and their colors.
+local CHECK_RGB = { H = { 1, 0.35, 0.29 }, A = { 0.42, 0.66, 1 } }
+local function paintBefore(b, inst)
+	local view = J.ViewFor(inst.raid and "raids" or "dungeons")
+	for i, f in ipairs(view == "E" and { "H", "A" } or { false, view }) do
+		local rgb = CHECK_RGB[f]
+		b.before[i]:SetVertexColor(rgb and rgb[1] or 1, rgb and rgb[2] or 1, rgb and rgb[3] or 1)
+		setShown(b.before[i], f and J.BossDefeated(inst, b.boss, f) or false)
+	end
+end
+
 local function layoutBosses(inst, bosses, variant, st)
 	wingRows:Reset()
 	bossRows:Reset()
@@ -268,6 +303,7 @@ local function layoutBosses(inst, bosses, variant, st)
 				total = total + 1
 			end
 			b.text:SetText(boss.name)
+			paintBefore(b, inst)
 			local killed = J.Killed(st, variant, boss)
 			if killed then killedCount = killedCount + 1 end
 			setShown(b.check, killed)
@@ -307,7 +343,10 @@ function page:Refresh()
 	local levels = J.LevelText(inst, v.tier)
 	local parts = { levels }
 	if players then table.insert(parts, players) end
+	local count = J.BossCountText(inst, J.ViewFor(inst.raid and "raids" or "dungeons"))
+	if count then table.insert(parts, count) end
 	header.sub:SetText(table.concat(parts, "  -  "))
+	J.LoadBossKills(function () end, true)
 	local locked = J.IsLocked(variant)
 	setShown(header.lock, locked)
 	header.art:SetDesaturated(locked)
@@ -344,6 +383,8 @@ function page:Refresh()
 	end)
 end
 
+J.On("BOSS_KILLS", function () if page:IsShown() then page:Refresh() end end)
+J.On("MASTER_VIEW", function () if page:IsShown() then page:Refresh() end end)
 J.On("STATUS_STALE", function () if page:IsShown() then page:Refresh() end end)
 J.On("ITEM_INFO", function () if page:IsShown() then refreshPane() end end)
 
