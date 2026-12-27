@@ -1,7 +1,7 @@
 -- Tofu Worldview fork: the Challenges and Progression sub-tab of Accomplishments (key challenges; claude/cj/achievements.md): one board for mod-challenge-modes' challenges and the progression mode. Shared parts: TofuAccomplish.lua. Server prefix CHL (src/JournalTofuChallenges.cpp).
 --
 -- Left: a table, a row per class. Its columns are the challenges, Lord of Azeroth (every challenge on one character), and the expansions of progression, so each cell is one achievement: green with a check when done, yellow while in progress, else the level, count, or tier of the furthest character, X for one that died. Under it the classes done with the achievement for all of them, a row per faction in the view, and Making the Impossible Possible with, at its right, the achievements for doing that with every class.
--- Right: this character. While it may still choose (the server says so) each goal it does not hold has a check box; a click on its card ticks it, one on its icon opens its achievement, and Take asks once for all that are ticked (CHLT, one after another). The Shrine of Challenge only points here, so the hovers hold the full rules and every reward.
+-- Right: this character. While it may still choose (the server says so) each goal it does not hold has a check box; a click on its card ticks it, one on its icon opens its achievement, and Take asks once for all that are ticked (CHLT, one after another). The challenges stand together; Progression, which is none, stands under a violet divider in a card of its own. The hovers hold the short rules, the question of Take the full ones.
 -- Everything else lights up under the mouse and opens its achievement.
 -- Also here: the lists under the status buffs Oathbound and Oathkeeper (CHLB).
 -- A challenge done on a paladin counts for the paladin's set only. Names, rules, rewards, and tier names are the server's, and the table takes as many challenges as it sends.
@@ -30,6 +30,7 @@ local IMPOSSIBLE = 60299 -- Making the Impossible Possible
 -- The same on many characters (src/JournalTofuFullRuns.cpp), in the order shown: with every class, with every class of a faction (team), and with every class of both.
 local FULL_RUNS = { { id = 60590, of = 10 }, { id = 60591, of = 10, team = "A" }, { id = 60592, of = 10, team = "H" }, { id = 60593, of = 20 } }
 local FIRST_RUNS, LAST_RUNS = 60590, 60593
+local SO_IT_BEGINS = 60513 -- the first challenge taken
 local FIRST_GOAL, LAST_GOAL, FIRST_EXILED = 60100, 60321, 60300
 
 local COLORS = { done = { 0.25, 1, 0.25 }, active = { 1, 0.85, 0.3 }, dead = { 1, 0.4, 0.35 }, none = { 0.6, 0.57, 0.52 } }
@@ -47,18 +48,22 @@ local function loadChallenges(done)
 	J.Request("CHL", nil, function (result)
 		if not result then done(nil) return end
 		local meta = result.meta
-		local out = { on = tonumber(meta[2]) == 1, master = tonumber(meta[3]) or 0, masterGold = tonumber(meta[4]) or 0, sender = J.Unescape(tostring(meta[5] or "-")), canTake = tonumber(meta[6]) == 1,
+		local out = { on = tonumber(meta[2]) == 1, master = tonumber(meta[3]) or 0, masterGold = tonumber(meta[4]) or 0, canTake = tonumber(meta[6]) == 1,
 			list = {}, byIndex = {}, tiers = {}, characters = {} }
 		for _, r in ipairs(result.rows) do
 			local kind, index = r[1], tonumber(r[2]) or -1
 			local c = out.byIndex[index]
 			if kind == "C" then
 				c = { index = index, endLevel = tonumber(r[3]) or 0, talents = tonumber(r[4]) or 0, gold = tonumber(r[5]) or 0, achievement = tonumber(r[6]) or 0,
-					name = J.Unescape(tostring(r[8] or "-")), title = J.Unescape(tostring(r[9] or "-")), rules = "", items = {}, codes = {} }
+					name = J.Unescape(tostring(r[8] or "-")), title = J.Unescape(tostring(r[9] or "-")), rules = "", short = {}, items = {}, codes = {} }
 				out.byIndex[index] = c
 				if index ~= PROGRESSION then table.insert(out.list, c) end
 			elseif kind == "R" and c then
 				c.rules = c.rules .. J.Unescape(tostring(r[3] or "-"))
+			elseif kind == "B" and c then
+				local n = tonumber(r[3]) or 1
+				c.short[n] = c.short[n] or { kind = r[4], text = "" }
+				c.short[n].text = c.short[n].text .. J.Unescape(tostring(r[5] or "-"))
 			elseif kind == "I" and c then
 				table.insert(c.items, { item = tonumber(r[3]) or 0, count = tonumber(r[4]) or 1 })
 			elseif kind == "K" and c then
@@ -205,7 +210,7 @@ end
 
 local function report()
 	local list = {}
-	for _, e in ipairs(A.entries or {}) do if e.id >= FIRST_GOAL and e.id <= LAST_GOAL or e.id >= FIRST_RUNS and e.id <= LAST_RUNS then table.insert(list, e) end end
+	for _, e in ipairs(A.entries or {}) do if e.id >= FIRST_GOAL and e.id <= LAST_GOAL or e.id == SO_IT_BEGINS or e.id >= FIRST_RUNS and e.id <= LAST_RUNS then table.insert(list, e) end end
 	A.ReportList(KEY, list, J.ViewFor(KEY), "Achievements for challenges and progression: each class has its own, and so has each faction.")
 end
 
@@ -287,17 +292,11 @@ end
 
 local function atLevel(c) return "Rewards" .. (c.endLevel > 0 and (" at level " .. c.endLevel) or "") end
 
-local function addLetter(tip, data, c)
-	if (#c.items > 0 or #c.codes > 0) and data.sender ~= "" then tip:AddLine("Items and codes come in a letter from " .. data.sender .. ".", 0.7, 0.7, 0.7, true) end
-end
-
 -- What a column asks for and pays a class.
 local function addColumn(tip, data, col, class, team)
 	local id = achievementOf(col, class, team)
 	if col.c then
-		tip:AddLine(col.c.rules, 1, 1, 1, true)
-		addRewards(tip, atLevel(col.c), achievementRewards(id ~= col.c.achievement and id or nil, challengeRewards(col.c)))
-		addLetter(tip, data, col.c)
+		A.ChallengeCards.Body(tip, data, col.c, class, team)
 	elseif col.lord then
 		tip:AddLine("Finish all " .. #data.list .. " challenges on one character.", 1, 1, 1, true)
 		local lines = achievementRewards(id ~= data.master and id or nil)
@@ -305,7 +304,7 @@ local function addColumn(tip, data, col, class, team)
 		addRewards(tip, "Rewards", data.master > 0 and achievementRewards(data.master, lines) or lines)
 	else
 		tip:AddLine("Finish " .. col.name .. " in Progression, tier " .. col.last .. ".", 1, 1, 1, true)
-		tip:AddLine(data.byIndex[PROGRESSION].rules, 1, 1, 1, true)
+		A.ChallengeCards.Rules(tip, data.byIndex[PROGRESSION])
 		addRewards(tip, "Rewards", achievementRewards(id))
 	end
 	return id
@@ -564,6 +563,311 @@ function Runs.Ask()
 	end
 end
 
+-----------------------------------------
+-- a goal in short, and this character's choices: the page's right side. In A.ChallengeCards, because the client allows a function 60 upvalues and build is near that.
+
+local Cards = {}
+A.ChallengeCards = Cards
+
+local WAYFARER, POCKET_PORTAL = 6, 900000
+local RULE_COLORS = { W = { 1, 1, 1 }, R = { 1, 0.38, 0.33 }, G = { 0.62, 0.62, 0.62 } }
+local VIOLET = { 0.64, 0.42, 0.95 }
+local PATH_LINE = "Not a challenge: a different path through the whole game."
+-- Words of the short rules in the color of the item quality they name.
+local WORDS = { { "uncommon%-quality", "1eff00" }, { "rare%-quality", "0070dd" }, { "Heirlooms", "e6cc80" }, { "Pocket Portal", "e6cc80" } }
+
+local function bullet(tip, text, c) tip:AddLine("\226\128\162 " .. text, c[1], c[2], c[3], true) end
+
+-- The Pocket Portal's own tooltip beside Wayfarer's, as gear comparison does: the client can't hover inside a tooltip.
+local portal
+local function showPortal(tip)
+	if not GetItemInfo(POCKET_PORTAL) then J.QueryItem(POCKET_PORTAL) return end
+	if not portal then
+		portal = CreateFrame("GameTooltip", "JournalPocketPortalTooltip", UIParent, "GameTooltipTemplate")
+		tip:HookScript("OnHide", function () portal:Hide() end)
+		tip:HookScript("OnTooltipCleared", function () portal:Hide() end)
+	end
+	portal:SetOwner(tip, "ANCHOR_NONE")
+	portal:ClearAllPoints()
+	portal:SetPoint("TOPLEFT", tip, "TOPRIGHT", 0, 0)
+	portal:SetHyperlink("item:" .. POCKET_PORTAL)
+	portal:Show()
+	-- Its place is known once both are laid out.
+	J.After(0, function ()
+		if not portal:IsShown() or (portal:GetRight() or 0) <= (UIParent:GetRight() or 0) then return end
+		portal:ClearAllPoints()
+		portal:SetPoint("TOPRIGHT", tip, "TOPLEFT", 0, 0)
+	end)
+end
+
+-- The short rules, or the full text of a server without them.
+function Cards.Rules(tip, c)
+	tip:AddLine(" ")
+	tip:AddLine("Rules & Restrictions", 1, 0.82, 0)
+	if #c.short == 0 then tip:AddLine(c.rules, 1, 1, 1, true) end
+	for _, rule in ipairs(c.short) do
+		local text = rule.text
+		for _, w in ipairs(WORDS) do text = text:gsub(w[1], "|cff" .. w[2] .. "%0|r") end
+		if c.index == WAYFARER then text = text:gsub("|cffe6cc80Pocket Portal", "|T" .. J.ItemIcon(POCKET_PORTAL) .. ":14|t %0") end
+		bullet(tip, text, RULE_COLORS[rule.kind] or RULE_COLORS.W)
+	end
+	if c.index == WAYFARER then showPortal(tip) end
+end
+
+-- What an achievement gives besides points: its title into titles, its items into items. Returns its points.
+local function paid(id, titles, items)
+	if not id then return 0 end
+	local reward = A.RewardOf(id)
+	if reward then
+		if reward.title then table.insert(titles, reward.title) end
+		if reward.item then table.insert(items, reward.itemName) end
+		for _, x in ipairs(reward.extras or {}) do table.insert(items, A.ExtrasText({ x })) end
+	end
+	return A.Info(id).points
+end
+
+local function shortTitle(title) return 'title "' .. (title:gsub("%%s[,%s]*", "")) .. '"' end
+
+-- What a class of a faction gets for a goal, as a few lines: a challenge's own rewards and its class's achievement, or progression's by expansion.
+function Cards.Rewards(data, c, class, team)
+	local out = {}
+	local points, buff = 0, "Oathkeeper"
+	if c.index == PROGRESSION then
+		buff = "Witness of the Ages"
+		for _, col in ipairs(columnsOf(data)) do
+			if col.last and applies(col, class) then
+				local titles, items = {}, {}
+				points = points + paid(achievementOf(col, class, team), titles, items)
+				for _, title in ipairs(titles) do table.insert(items, shortTitle(title)) end
+				if #items > 0 then table.insert(out, col.name .. ": " .. table.concat(items, ", ")) end
+			end
+		end
+		if c.gold > 0 then table.insert(out, J.Money(c.gold)) end
+	else
+		local titles, items, first = { c.title ~= "" and c.title or nil }, {}, {}
+		local id
+		for _, col in ipairs(columnsOf(data)) do if col.c == c then id = achievementOf(col, class, team) end end
+		if c.achievement > 0 then points = A.Info(c.achievement).points end
+		for _, it in ipairs(c.items) do table.insert(items, A.ExtrasText({ it })) end
+		for _, code in ipairs(c.codes) do table.insert(items, "Redemption code: " .. code) end
+		if id and id ~= c.achievement then points = points + paid(id, titles, items) end
+		if c.talents > 0 then table.insert(first, "+" .. c.talents .. " talent point" .. (c.talents == 1 and "" or "s")) end
+		for _, title in ipairs(titles) do table.insert(first, shortTitle(title)) end
+		if c.gold > 0 then table.insert(first, J.Money(c.gold)) end
+		if #first > 0 then table.insert(out, table.concat(first, ", ")) end
+		if #items > 0 then table.insert(out, table.concat(items, ", ")) end
+	end
+	table.insert(out, buff .. " buff" .. (points > 0 and (", " .. points .. " achievement points") or ""))
+	return out
+end
+
+-- The rules and rewards of a goal, under its name.
+function Cards.Body(tip, data, c, class, team)
+	Cards.Rules(tip, c)
+	tip:AddLine(" ")
+	tip:AddLine("Rewards", 1, 0.82, 0)
+	for _, line in ipairs(Cards.Rewards(data, c, class, team)) do bullet(tip, line, RULE_COLORS.W) end
+end
+
+-- A card: its box to tick it, its icon that opens its achievement, and its lines.
+local function createCard(right, ctx, iconSize)
+	local b = createSpot(right)
+	b.back = b:CreateTexture(nil, "BACKGROUND")
+	b.back:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -1)
+	b.back:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+	b.box = J.CreateCheck(b, "")
+	b.box:SetPoint("LEFT", b, "LEFT", 2, 0)
+	function b:SetTicked(on)
+		ctx.ticked[self.pick.index] = on or nil
+		self.box:SetChecked(on)
+		shade(self.back, CARD_SHADES[on and "ticked" or self.state])
+		ctx.changed()
+	end
+	b.box:SetScript("OnClick", function (self) b:SetTicked(self:GetChecked() and true or false) end)
+	-- The box has the card's hover, so its rules show there too.
+	J.SetTooltip(b.box, function (tip) b.tip(tip) end)
+	b.open = createSpot(b)
+	b.open:SetSize(iconSize + 6, iconSize + 6)
+	b.open:SetPoint("LEFT", b, "LEFT", 27, 0)
+	b.icon = addIcon(b.open, iconSize)
+	b.icon:SetPoint("CENTER", b.open, "CENTER", 0, 0)
+	b.status = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.text:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
+	b.text:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+	b.text:SetHeight(12)
+	b.text:SetJustifyH("LEFT")
+	b.rewards = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	b.rewards:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -2)
+	b.rewards:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+	b.rewards:SetHeight(12)
+	b.rewards:SetJustifyH("LEFT")
+	return b
+end
+
+-- Progression's card: a violet frame, a larger icon, and a bar of a segment for each tier, in a group for each expansion.
+local function createPathCard(right, ctx)
+	local b = createCard(right, ctx, 46)
+	b.status:SetPoint("TOPRIGHT", b, "TOPRIGHT", -9, -9)
+	b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 84, -8)
+	for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+		local t = b:CreateTexture(nil, "BORDER")
+		t:SetTexture(VIOLET[1], VIOLET[2], VIOLET[3], 0.9)
+		t:SetPoint(side[1], b, side[1], 0, 0)
+		t:SetPoint(side[2], b, side[2], 0, 0)
+		if side[1]:sub(1, 3) == side[2]:sub(1, 3) then t:SetHeight(2) else t:SetWidth(2) end
+	end
+	b.segments = J.CreatePool(function () return b:CreateTexture(nil, "ARTWORK") end)
+	b.labels = J.CreatePool(function () return b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") end)
+	-- tier: -1 for a character that is not on it.
+	function b:SetTier(last, tier, width)
+		self.segments:Reset()
+		self.labels:Reset()
+		local gap, groupGap = 2, 8
+		local each = math.max(2, (width - 84 - 10 - groupGap * (#EXPANSIONS - 1) - gap * (last - #EXPANSIONS)) / last)
+		local x, from = 84, 0
+		for _, e in ipairs(EXPANSIONS) do
+			local start = x
+			for t = from + 1, e.last do
+				local s = self.segments:Get()
+				s:ClearAllPoints()
+				s:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", x, 19)
+				s:SetSize(each, 9)
+				s.done = t <= tier
+				if s.done then s:SetTexture(VIOLET[1], VIOLET[2], VIOLET[3], 1) else s:SetTexture(0.25, 0.22, 0.3, 0.9) end
+				x = x + each + gap
+			end
+			local label = self.labels:Get()
+			label:ClearAllPoints()
+			label:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", start, 6)
+			label:SetText(e.name)
+			x, from = x - gap + groupGap, e.last
+		end
+	end
+	return b
+end
+
+local TITLE, DIVIDER, PATH_HEIGHT = 24, 44, 92
+
+-- Cards.Create(right, ctx) once, then Draw(data, me). ctx: ticked (the goals ticked, by index), and changed() when that changes.
+function Cards.Create(right, ctx)
+	local self = {}
+	local title = right:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	title:SetPoint("TOPLEFT", right, "TOPLEFT", 14, -HEAD - 6)
+	title:SetText("Challenges")
+	local titleNote = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	titleNote:SetPoint("LEFT", title, "RIGHT", 8, 0)
+	titleNote:SetText("Optional rules for this character. Take any mix.")
+	local pool = J.CreatePool(function ()
+		local b = createCard(right, ctx, 34)
+		local line = b:CreateTexture(nil, "BORDER")
+		line:SetTexture(0.45, 0.36, 0.2, 0.5)
+		line:SetHeight(1)
+		line:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+		line:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, 0)
+		b.status:SetPoint("TOPRIGHT", b, "TOPRIGHT", -6, -4)
+		b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 72, -3)
+		return b
+	end)
+	local divider = CreateFrame("Frame", nil, right)
+	divider:SetHeight(DIVIDER)
+	divider.name = divider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	divider.name:SetPoint("TOP", divider, "TOP", 0, -10)
+	divider.name:SetTextColor(VIOLET[1], VIOLET[2], VIOLET[3])
+	divider.lines = {}
+	for _, side in ipairs({ "LEFT", "RIGHT" }) do
+		local line = divider:CreateTexture(nil, "ARTWORK")
+		line:SetTexture(VIOLET[1], VIOLET[2], VIOLET[3], 0.8)
+		line:SetHeight(2)
+		line:SetPoint(side == "LEFT" and "RIGHT" or "LEFT", divider.name, side, side == "LEFT" and -8 or 8, 0)
+		table.insert(divider.lines, line)
+	end
+	divider.note = divider:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	divider.note:SetPoint("TOP", divider.name, "BOTTOM", 0, -4)
+	divider.note:SetText(PATH_LINE)
+	local path = createPathCard(right, ctx)
+
+	local function fill(b, data, me, c)
+		local run = c.index == PROGRESSION
+		-- The column it stands for: its own, or for progression the expansion the character is in.
+		local col
+		for _, k in ipairs(columnsOf(data)) do
+			if k.c == c or run and k.last and applies(k, me.class) and (not col or col.last <= me.tier) then col = k end
+		end
+		local s = col and standingOf(data, me, col)
+		local state = s and s.state or "none"
+		local open = data.canTake and state == "none"
+		if not open then ctx.ticked[c.index] = nil end
+		b.pick, b.state = c, state
+		J.SetShown(b.box, open)
+		b:SetTicked(ctx.ticked[c.index] and true or false)
+		setIcon(b.icon, run and ICONS .. "Achievement_Boss_LichKing" or challengeIcon(c), open or state ~= "none")
+		local color = COLORS[state]
+		b.status:SetText(s and (stateText(s)) or open and "" or "Not taken")
+		b.status:SetTextColor(color[1], color[2], color[3])
+		b.name:SetText(c.name)
+		b.text:SetText(firstSentence(c.rules))
+		b.rewards:SetText(run and "" or shortRewards(c))
+		local id = col and achievementOf(col, me.class, me.team)
+		b.open.click = opener(id)
+		b.click = open and function () b:SetTicked(not ctx.ticked[c.index]) end or b.open.click
+		local function describe(tip)
+			tip:AddLine(c.name, 1, 0.82, 0)
+			Cards.Body(tip, data, c, me.class, me.team)
+			tip:AddLine(" ")
+			tip:AddLine("This challenge is " .. (state == "done" and "completed" or s and "enabled" or "not enabled") .. " for " .. UnitName("player") .. ".", 0.62, 0.62, 0.62, true)
+		end
+		b.tip = function (tip)
+			describe(tip)
+			if open then tip:AddLine("Click to choose it." .. (id and " Click its icon to open its achievement." or ""), 0.4, 1, 0.4, true) elseif id then tip:AddLine(OPENS, 0.4, 1, 0.4) end
+		end
+		b.open.tip = function (tip)
+			describe(tip)
+			if id then tip:AddLine(OPENS, 0.4, 1, 0.4) end
+		end
+	end
+
+	function self:Draw(data, me)
+		local run = data.byIndex[PROGRESSION]
+		local height, width = right:GetHeight() or 0, (right:GetWidth() or 0) - 16
+		if height < 200 then height = 520 end
+		if width < 200 then width = 420 end
+		local rowHeight = math.max(42, math.min(60, math.floor((height - HEAD - FOOT - TITLE - (run and DIVIDER + PATH_HEIGHT + 4 or 0) - 4) / math.max(1, #data.list))))
+		J.SetShown(title, #data.list > 0)
+		J.SetShown(titleNote, #data.list > 0)
+		local y = HEAD + (#data.list > 0 and TITLE or 0)
+		pool:Reset()
+		for _, c in ipairs(data.list) do
+			local b = pool:Get()
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -y)
+			b:SetPoint("RIGHT", right, "RIGHT", -8, 0)
+			b:SetHeight(rowHeight)
+			fill(b, data, me, c)
+			y = y + rowHeight
+		end
+		J.SetShown(divider, run ~= nil)
+		J.SetShown(path, run ~= nil)
+		if not run then return end
+		divider:ClearAllPoints()
+		divider:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -y)
+		divider:SetPoint("RIGHT", right, "RIGHT", -8, 0)
+		divider.name:SetText(run.name)
+		for _, line in ipairs(divider.lines) do line:SetWidth(math.max(10, (width - (divider.name:GetStringWidth() or 0)) / 2 - 8)) end
+		path:ClearAllPoints()
+		path:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -y - DIVIDER)
+		path:SetPoint("RIGHT", right, "RIGHT", -8, 0)
+		path:SetHeight(PATH_HEIGHT)
+		fill(path, data, me, run)
+		local now = me.tier >= 0 and tierAt(data, me.tier)
+		path.name:SetText(me.tier >= 0 and ("Tier " .. me.tier .. " of " .. data.lastTier) or run.name)
+		if now then path.text:SetText(me.tier < data.lastTier and ("Next: " .. now.next .. ".") or now.name .. ".") end
+		path:SetTier(data.lastTier, me.tier, width)
+	end
+	return self
+end
+
 local function build(panel)
 	local page = A.CreatePage(panel)
 	local body = page.body
@@ -722,14 +1026,12 @@ local function build(panel)
 			b.tip = function (tip)
 				tip:AddLine(col.name, 1, 0.82, 0)
 				if col.c then
-					tip:AddLine(col.c.rules, 1, 1, 1, true)
-					addRewards(tip, atLevel(col.c), challengeRewards(col.c))
-					addLetter(tip, data, col.c)
+					A.ChallengeCards.Body(tip, data, col.c, data.characters[1] and data.characters[1].class or 0, team)
 				elseif col.lord then
 					tip:AddLine("Finish all " .. #data.list .. " challenges on one character.", 1, 1, 1, true)
 					addRewards(tip, "Rewards, with a mount for the class", data.master > 0 and achievementRewards(data.master) or {})
 				else
-					tip:AddLine(data.byIndex[PROGRESSION].rules, 1, 1, 1, true)
+					A.ChallengeCards.Rules(tip, data.byIndex[PROGRESSION])
 					addTiers(tip, data, col, -1)
 				end
 				if meta then
@@ -864,49 +1166,7 @@ local function build(panel)
 		A.FullRuns.Draw(strip, data, view)
 	end
 
-	-- This character: a row per challenge and one for progression.
-	local picks = J.CreatePool(function ()
-		local b = createSpot(right)
-		local line = b:CreateTexture(nil, "BACKGROUND")
-		line:SetTexture(0.45, 0.36, 0.2, 0.5)
-		line:SetHeight(1)
-		line:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
-		line:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, 0)
-		b.back = b:CreateTexture(nil, "BACKGROUND")
-		b.back:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -1)
-		b.back:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
-		b.box = J.CreateCheck(b, "")
-		b.box:SetPoint("LEFT", b, "LEFT", 2, 0)
-		function b:SetTicked(on)
-			ticked[self.pick.index] = on or nil
-			self.box:SetChecked(on)
-			shade(self.back, CARD_SHADES[on and "ticked" or self.state])
-			panel.UpdateTake()
-		end
-		b.box:SetScript("OnClick", function (self) b:SetTicked(self:GetChecked() and true or false) end)
-		-- The box has the row's hover, so its rules show there too.
-		J.SetTooltip(b.box, function (tip) b.tip(tip) end)
-		b.open = createSpot(b)
-		b.open:SetSize(40, 40)
-		b.open:SetPoint("LEFT", b, "LEFT", 27, 0)
-		b.icon = addIcon(b.open, 34)
-		b.icon:SetPoint("CENTER", b.open, "CENTER", 0, 0)
-		b.status = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.status:SetPoint("TOPRIGHT", b, "TOPRIGHT", -6, -6)
-		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 72, -5)
-		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.text:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
-		b.text:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-		b.text:SetHeight(12)
-		b.text:SetJustifyH("LEFT")
-		b.rewards = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		b.rewards:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -2)
-		b.rewards:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-		b.rewards:SetHeight(12)
-		b.rewards:SetJustifyH("LEFT")
-		return b
-	end)
+	local cards = A.ChallengeCards.Create(right, { ticked = ticked, changed = function () panel.UpdateTake() end })
 
 	-- What the character gets for a goal: a challenge's own rewards, or progression's by expansion.
 	local function rewardsFor(c, me)
@@ -918,82 +1178,6 @@ local function build(panel)
 			if #lines > 0 then table.insert(out, col.name .. ": " .. table.concat(lines, ", ")) end
 		end
 		return out
-	end
-
-	local function drawPicks(me)
-		local all = {}
-		for _, c in ipairs(data.list) do table.insert(all, c) end
-		if data.byIndex[PROGRESSION] then table.insert(all, data.byIndex[PROGRESSION]) end
-		local cols = columnsOf(data)
-		local height = right:GetHeight() or 0
-		if height < 200 then height = 520 end
-		local rowHeight = math.max(46, math.min(68, math.floor((height - HEAD - FOOT - 8) / math.max(1, #all))))
-		picks:Reset()
-		for i, c in ipairs(all) do
-			local b = picks:Get()
-			local run = c.index == PROGRESSION
-			-- The column it stands for: its own, or for progression the expansion the character is in.
-			local col
-			for _, k in ipairs(cols) do
-				if k.c == c or run and k.last and applies(k, me.class) and (not col or col.last <= me.tier) then col = k end
-			end
-			local s = col and standingOf(data, me, col)
-			local state = s and s.state or "none"
-			local open = data.canTake and state == "none"
-			if not open then ticked[c.index] = nil end
-			b.pick, b.state = c, state
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -HEAD - 4 - (i - 1) * rowHeight)
-			b:SetPoint("RIGHT", right, "RIGHT", -8, 0)
-			b:SetHeight(rowHeight)
-			J.SetShown(b.box, open)
-			b:SetTicked(ticked[c.index] and true or false)
-			setIcon(b.icon, run and ICONS .. "Achievement_Boss_LichKing" or challengeIcon(c), open or state ~= "none")
-			b.name:SetText(c.name)
-			local color = COLORS[state]
-			b.status:SetText(s and (stateText(s)) or open and "" or "Not taken")
-			b.status:SetTextColor(color[1], color[2], color[3])
-			local now = run and s and tierAt(data, me.tier)
-			b.text:SetText(now and (me.tier < data.lastTier and ("Next: " .. now.next .. ".") or now.name .. ".") or firstSentence(c.rules))
-			b.rewards:SetText(run and "Rewards at the end of each expansion" or shortRewards(c))
-			local id = col and achievementOf(col, me.class, me.team)
-			b.open.click = opener(id)
-			b.click = open and function () b:SetTicked(not ticked[c.index]) end or b.open.click
-			local function describe(tip)
-				tip:AddLine(c.name, 1, 0.82, 0)
-				tip:AddLine(c.rules, 1, 1, 1, true)
-				addRewards(tip, run and "Rewards at the end of each expansion" or atLevel(c), rewardsFor(c, me))
-				addLetter(tip, data, c)
-				if not run and id and id ~= c.achievement then addRewards(tip, "With " .. A.Info(id).name, achievementRewards(id)) end
-				if not run then
-					tip:AddLine(" ")
-					tip:AddLine("Counts toward", 1, 0.82, 0)
-					local lord = achievementAt(LORD_GOAL, ALL_CLASSES, me.team)
-					tip:AddLine("Lord of Azeroth: all " .. #data.list .. " challenges on one character", 1, 1, 1, true)
-					local meta = achievementAt(GOAL_OF[c.index], ALL_CLASSES, me.team)
-					if meta then tip:AddLine(A.Info(meta).name .. ": " .. c.name .. " with every class", 1, 1, 1, true) end
-					if lord then tip:AddLine(A.Info(lord).name .. ": Lord of Azeroth with every class", 1, 1, 1, true) end
-				end
-				if A.byId and A.byId[IMPOSSIBLE] then tip:AddLine((run and "Counts toward " or "") .. A.Info(IMPOSSIBLE).name .. ": every challenge and all of Progression on one character", 1, 1, 1, true) end
-				tip:AddLine(" ")
-				if s then
-					tip:AddLine(UnitName("player") .. ": " .. (stateText(s)), color[1], color[2], color[3])
-				elseif open then
-					tip:AddLine("Tick it and press Take to start it, for good.", 1, 0.85, 0.3, true)
-				else
-					tip:AddLine(UnitName("player") .. " did not take it, and can't anymore.", 0.7, 0.7, 0.7, true)
-				end
-			end
-			b.tip = function (tip)
-				describe(tip)
-				if open then tip:AddLine("Click to tick or untick it.", 0.4, 1, 0.4) end
-				if id then tip:AddLine(open and "Click the icon to open its achievement." or OPENS, 0.4, 1, 0.4) end
-			end
-			b.open.tip = function (tip)
-				describe(tip)
-				if id then tip:AddLine(OPENS, 0.4, 1, 0.4) end
-			end
-		end
 	end
 
 	local function tickedList()
@@ -1051,7 +1235,7 @@ local function build(panel)
 			who:SetTextColor(look.color.r, look.color.g, look.color.b)
 		end
 		who:SetText(me.name .. " |cffffffff(level " .. me.level .. ")|r")
-		drawPicks(me)
+		cards:Draw(data, me)
 		note:SetText(data.canTake and (me.class == DEATH_KNIGHT and "Choose by level 55. What you take is for good." or "Choose before level 2. What you take is for good.") or "Challenges available only to level 1 or, if Death Knight, level 55.")
 		-- The Take button's room is the note's while the button is hidden.
 		note:ClearAllPoints()

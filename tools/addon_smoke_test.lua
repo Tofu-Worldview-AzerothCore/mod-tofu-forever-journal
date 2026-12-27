@@ -877,8 +877,8 @@ local function serve(msg)
 	elseif cmd == "STAT" then
 		list("STAT", req, "3", { "60,N,1200,300,1500", "328,G,20000,10000,30000", "1125,M,0,501,501" })
 	elseif cmd == "CHL" then
-		list("CHL", req, "15:1:60005:0:Rhonin:" .. (takenChallenge and "0" or "1"), {
-			"C,0,80,7,0,60000,-1,Hardcore,%25s the Unfallen", "R,0,If you die%2C this character is ", "R,0,dead for good.", "I,0,54218,5", "K,0,Lil Phylactery",
+		list("CHL", req, "18:1:60005:0:Rhonin:" .. (takenChallenge and "0" or "1"), {
+			"C,0,80,7,0,60000,-1,Hardcore,%25s the Unfallen", "R,0,If you die%2C this character is ", "R,0,dead for good.", "B,0,1,W,Challenge is completed at ", "B,0,1,W,level 80.", "B,0,2,R,Death is permanent.", "I,0,54218,5", "K,0,Lil Phylactery",
 			"C,2,80,5,0,60001,-1,Self-Made,-", "C,14,80,1,0,60006,-1,Exiled,%25s the Unwelcome", "R,14,You are banished from GM Island. No portal will take you there.", "C,10,0,0,50000000,0,-1,Progression,-", "R,10,The world opens up raid tier by raid tier.",
 			"T,0,Classic start,Molten Core", "T,1,Molten Core cleared,Onyxia", "T,2,Onyxia cleared,Blackwing Lair",
 			"S,1,Tester,0,1,34," .. (takenChallenge and 1 + 2 ^ 14 or 1) .. ",0,0,0,-1", "S,2,Zhaal,1,2,80,1024,1,0,0,1", "S,3,Brannoc,0,2,20,4,0,0,0,-1",
@@ -3250,14 +3250,16 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	assert(not J.filterButton:IsEnabled() and J.ViewsOf("challenges").E and not J.ViewsOf("challenges").C, "the board's Filter and views")
 	assert(mark(1, "Hardcore") == "34" and mark(1, "Classic") == "-" and mark(2, "Hardcore") == "check" and mark(2, "Self-Made") == "20" and mark(2, "Classic") == "T1" and mark(2, "Outland") == "-" and mark(2, "Lord of Azeroth") == "1/3" and mark(6, "Classic") == "", "the marks")
 	local tip = hover(cellOf(2, "Hardcore"))
-	assert(tip:find("dead for good.", 1, true) and tip:find("Rewards at level 80\n+7 talent points\nTitle: Tester the Unfallen", 1, true) and tip:find("Redemption code: Lil Phylactery", 1, true) and tip:find("Zhaal|r = Completed " .. J.FormatDate(1766016000), 1, true), "a cell's hover: " .. tip)
+	assert(tip:find("Rules & Restrictions\n\226\128\162 Challenge is completed at level 80.\n\226\128\162 Death is permanent.\n \nRewards\n\226\128\162 +7 talent points, title \"the Unfallen\"\n", 1, true) and tip:find("Redemption code: Lil Phylactery", 1, true) and tip:find("Zhaal|r = Completed " .. J.FormatDate(1766016000), 1, true), "a cell's hover: " .. tip)
 	assert(hover(cellOf(2, "Classic")):find("1. Molten Core cleared", 1, true) and hover(cellOf(6, "Classic")):find("nothing to earn", 1, true), "an expansion's hover")
 	-- the choices: a box on each goal this character doesn't hold, one question for all ticked, and a refusal is said
 	assert(pick("Hardcore").status:GetText() == "Level 34" and not pick("Hardcore").box:IsVisible() and pick("Self-Made").box:IsVisible() and pick("Exiled").box:IsVisible() and pick("Progression").box:IsVisible(), "the boxes")
 	assert(pick("Hardcore").text:GetText() == "If you die, this character is dead for good." and pick("Hardcore").rewards:GetText():find("^%+7 talents, the Unfallen, .*Lil Phylactery$"), "a row's lines: " .. tostring(pick("Hardcore").rewards:GetText()))
 	tip = hover(pick("Exiled"))
-	assert(tip:find("No portal will take you there.", 1, true) and tip:find("+1 talent point\nTitle: Tester the Unwelcome", 1, true) and tip:find("Click to tick or untick it.\nClick the icon", 1, true), "a choice's hover: " .. tip)
+	assert(tip:find("No portal will take you there.", 1, true) and tip:find("+1 talent point, title \"the Unwelcome\"\n\226\128\162 Oathkeeper buff", 1, true) and tip:find("This challenge is not enabled for Tester.\nClick to choose it.", 1, true) and not tip:find("Counts toward", 1, true), "a choice's hover: " .. tip)
 	assert(pick("Hardcore").back:IsShown() and not pick("Exiled").back:IsShown() and pick("Exiled").rewards:GetText():find("^%+1 talent,"), "a taken challenge is shaded, one not taken isn't")
+	assert(textShown("^Optional rules for this character. Take any mix.$") and textShown("^Not a challenge: a different path through the whole game.$") and #pick("Progression").segments.items == 18 and pick("Progression").segments.used == 18 and pick("Progression").name:GetText() == "Progression", "Progression's own card")
+	assert(hover(pick("Progression")):find("Witness of the Ages buff", 1, true), "Progression's rewards")
 	local function tickBox(name)
 		local box = pick(name).box
 		box:SetChecked(true)
