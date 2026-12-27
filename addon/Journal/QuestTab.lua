@@ -496,6 +496,7 @@ local function build(panel)
 		status:Show()
 		statusSub:Show()
 	end
+	local wait = J.CreateWait(function () if panel:IsVisible() then showProblem("Loading quests...") end end)
 
 	load = function (force)
 		organize:SetText(ORDERS[db.order].name)
@@ -505,11 +506,13 @@ local function build(panel)
 			problem, sub = "This realm doesn't list its quests yet",
 				"The realm's journal module has its Quests tab turned off (Journal.Quests.Enable), or is older than this addon."
 		end
+		wait.Stop()
 		if problem then showProblem(problem, sub) return end
-		if not state.headings then showProblem("Loading quests...") end
+		if not state.headings then body:Hide() wait.Start() end
 		J.LoadQuestHeadings(function (out)
 			-- Tofu: another view or order was picked meanwhile; its own answer is on the way.
 			if view ~= viewNow() or order ~= db.order then return end
+			wait.Stop()
 			if not out then
 				if not state.headings then showProblem("The quests couldn't be loaded", "Try again in a moment with /journal refresh.") end
 				return

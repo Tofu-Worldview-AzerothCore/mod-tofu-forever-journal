@@ -18,9 +18,11 @@ local CREST_ICON = { H = "Interface\\Icons\\Achievement_PVP_H_H", A = "Interface
 -- The picture behind each faction's rank: the loading screen of its officers' hall.
 local HALL = { H = "Interface\\Glues\\LoadingScreens\\LoadScreenHallofLegends", A = "Interface\\Glues\\LoadingScreens\\LoadScreenChampionsHall" }
 
+P.NEEDS.pvp = function () return { "rank:" .. P.RankView(), unpack(P.BoxNames(P.RankView())) } end
+
 local function build(panel)
 	local pg = P.Page(panel)
-	local rk, ach, loading = nil, nil, false
+	local rk, ach = nil, nil   -- the rank and the view's achievement boxes, set at each draw
 
 	-- A rank's title for a faction: the ranked faction's from the R rows, the other's from their last field.
 	local function rankName(r, team)
@@ -45,8 +47,8 @@ local function build(panel)
 	local render
 
 	local function reload()
-		rk = nil
-		render()
+		P.Stale("rank")
+		panel.Render()
 	end
 
 	-- The Sync row.
@@ -323,41 +325,19 @@ local function build(panel)
 		pg:Box(start)
 	end
 
-	render = function ()
-		if not panel:IsVisible() then return end
-		if not J.serverReady then
-			pg:Status(J.noServer and "The Journal's server part isn't answering." or "Loading...")
-			return
-		end
-		local view = P.RankView()
-		if not rk or rk.view ~= view then
-			pg:Status("Loading your honor rank...")
-			if loading then return end
-			loading = true
-			P.LoadRank(view, function (k)
-				if not k then loading = false pg:Status("Your honor rank couldn't be loaded. Try again in a moment.") return end
-				P.LoadAchievements(view, function (a)
-					loading = false
-					rk, ach = k, a
-					P.RefreshSyncBar()
-					render()
-				end)
-			end)
-			return
-		end
-		pg:Begin()
-		local ok, err = pcall(draw)
-		if not ok then pg:Line("This page couldn't be drawn: " .. tostring(err), GameFontHighlightSmall, 0, 1, 0.3, 0.3) end
-		pg:Finish()
-	end
-
+	local page = P.Loader(panel, pg, {
+		key = "pvp", loading = "Loading your honor rank...", failed = "Your honor rank couldn't be loaded. Try again in a moment.",
+		draw = function ()
+			rk, ach = P.Held("rank:" .. P.RankView()), P.HeldAchievements(P.RankView())
+			draw()
+		end,
+	})
+	render = page.Render
 	panel.Render = function ()
-		rk, ach = nil, nil
 		J.LoadCollectionLinks()
-		render()
+		page.Refresh()
 	end
-	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
-	J.On("PVP_VIEW", function () if panel:IsVisible() then render() end end)
+	J.On("READY", function () if panel:IsVisible() then J.LoadCollectionLinks() end end)
 	-- the rewards' icons came in
 	J.On("ITEM_INFO", function () if panel:IsVisible() and rk then render() end end)
 end

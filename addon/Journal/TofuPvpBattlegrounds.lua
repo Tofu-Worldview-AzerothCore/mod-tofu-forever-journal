@@ -146,17 +146,18 @@ local ALL_PLAYED, ALL_WON, ALL_KILLS = 839, 840, 382
 local BAND_HEIGHT, FIGURE_HEIGHT, VALUE_WIDTH = 44, 18, 70
 local NONE = "|cff9d9d9d-|r"
 
+P.NEEDS.pvpbg = function () return { "pvp", unpack(P.BoxNames(P.BoxView("pvpbg"))) }, { "marks:H", "marks:A", "figures" } end
+
 local function build(panel)
 	local pg = P.Page(panel)
-	local data, boxes, marks, loading = nil, nil, nil, false
-	local figures, figuresLoading, figuresFailed = nil, false, false
+	local data, boxes, marks, figures = nil, nil, nil, nil   -- what the page draws from, set at each draw; figures is nil until they are in
+	local page
 	local rightAligned = {}           -- the pooled texts a draw set to the right, set back before the next one
 	local render
 	local answered                    -- the last index whose list arrived
 	local inFlight = false            -- a list asked for and not yet in
 	local pending                     -- a Join waiting for its battleground's list: { index, group, asked }
 	local asked
-	local reloading = false           -- the PVP answer asked for again
 
 	local function request(index)
 		if not RequestBattlegroundInstanceInfo then return end
@@ -384,14 +385,9 @@ local function build(panel)
 
 	-- Asks for the PVP answer again: the state of the battle and the Call to Arms changed. What is on screen stays until it comes.
 	local function reloadData()
-		if reloading or loading or not J.serverReady then return end
-		reloading = true
-		P.LoadPvp(function (d)
-			reloading = false
-			if not d then return end
-			data = d
-			if panel:IsVisible() then render() end
-		end)
+		if not J.serverReady then return end
+		P.Stale("pvp")
+		panel.Render()
 	end
 
 	local function joinWintergrasp(group)
@@ -506,7 +502,7 @@ local function build(panel)
 		local top = pg.y
 		local _, _, open = pg:FoldHeader("bg-results", "Results by Battleground", "battlegrounds", render, "Every battleground's win rate and statistics.", 260 + pg.FOLD_WIDTH)
 		if not figures then
-			pg:Line(figuresFailed and "The results couldn't be loaded. Open this page again in a moment." or "Loading the results...", GameFontHighlightSmall, 0, 0.8, 0.8, 0.8)
+			pg:Line(page.missed.figures and "The results couldn't be loaded. Open this page again in a moment." or "Loading the results...", GameFontHighlightSmall, 0, 0.8, 0.8, 0.8)
 			pg:Box(start)
 			return
 		end
@@ -575,18 +571,6 @@ local function build(panel)
 		pg:Box(start)
 	end
 
-	-- Asks for the figures (PVPG); the queue cards don't wait for them. The ones on screen stay until the new ones come.
-	local function loadFigures()
-		if figuresLoading then return end
-		figuresLoading = true
-		P.LoadFigures(function (f)
-			figuresLoading = false
-			figures = f or figures
-			figuresFailed = not figures
-			if panel:IsVisible() then render() end
-		end)
-	end
-
 	local function draw()
 		local w = pg.width
 		local list = clientList()
@@ -653,52 +637,19 @@ local function build(panel)
 		}, "You can play these battlegrounds now, but bots don't work as a team there yet. Their tactics are still being built.")
 	end
 
-	render = function ()
-		if not panel:IsVisible() then return end
-		if not J.serverReady then
-			pg:Status(J.noServer and "The journal's server part isn't answering." or "Loading...")
-			return
-		end
-		local boxView = P.BoxView("pvpbg")
-		if not figures and not figuresFailed then loadFigures() end
-		if not data or not boxes or not marks or boxes.view ~= boxView then
-			pg:Status("Loading the battlegrounds...")
-			if loading then return end
-			loading = true
-			local function show(b)
-				loading = false
-				boxes = b or P.Achievements(boxView)
-				P.RefreshSyncBar()
-				render()
-			end
-			-- another view needs only its achievements
-			if data and marks then P.LoadAchievements(boxView, show) return end
-			P.LoadPvp(function (d)
-				if not d then loading = false pg:Status("The battlegrounds couldn't be loaded. Try again in a moment.") return end
-				-- both factions' marks at once, so a change of view asks for none; without an answer they read 0
-				P.LoadMarks("H", function (h)
-					P.LoadMarks("A", function (a)
-						data, marks = d, { H = h or {}, A = a or {} }
-						P.LoadAchievements(boxView, show)
-					end)
-				end)
-			end)
-			return
-		end
-		for _, fs in ipairs(rightAligned) do fs:SetJustifyH("LEFT") end
-		rightAligned = {}
-		pg:Begin()
-		local ok, err = pcall(draw)
-		if not ok then pg:Line("This page couldn't be drawn: " .. tostring(err), GameFontHighlightSmall, 0, 1, 0.3, 0.3) end
-		pg:Finish()
-	end
+	page = P.Loader(panel, pg, {
+		key = "pvpbg", loading = "Loading the battlegrounds...", failed = "The battlegrounds couldn't be loaded. Try again in a moment.",
+		draw = function ()
+			data, boxes, figures = P.Held("pvp"), P.HeldAchievements(P.BoxView("pvpbg")), P.Held("figures")
+			marks = { H = P.Held("marks:H"), A = P.Held("marks:A") }
+			for _, fs in ipairs(rightAligned) do fs:SetJustifyH("LEFT") end
+			rightAligned = {}
+			draw()
+		end,
+	})
+	render = page.Render
+	panel.Render = page.Refresh
 
-	panel.Render = function ()
-		data, boxes, marks = nil, nil, nil
-		figures, figuresFailed = nil, false
-		refreshRewards()
-		render()
-	end
 	-- The Sync row, as on every PvP page.
 	local sync = P.TabSyncSpec("bg", "battleground achievement", "", function () panel.Render() end)
 	J.CreateSyncBar(panel, {
@@ -741,7 +692,8 @@ local function build(panel)
 		-- after a game the rewards, first wins, and results change: ask for them again
 		if event == "PLAYER_ENTERING_WORLD" and panel:IsVisible() then
 			refreshRewards()
-			if J.serverReady then loadFigures() end
+			P.Stale()
+			panel.Render()
 		end
 		if panel:IsVisible() and data then J.Debounce("pvpbg", 0.3, render) end
 	end)
@@ -762,11 +714,13 @@ local function build(panel)
 		local queueOpen = wg and not wg.war and P.Left(data, wg.seconds) <= QUEUE_OPENS or false
 		if sinceDraw >= 60 or queueOpen ~= panel.queueOpen then
 			sinceDraw, panel.queueOpen = 0, queueOpen
-			if not loading then render() end
+			render()
 		end
 	end)
-	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
-	J.On("PVP_VIEW", function () if panel:IsVisible() then boxes = nil render() end end)
+	panel.Opened = function ()
+		refreshRewards()
+		panel.Render()
+	end
 end
 
 Journal.TofuTab("pvpbg", {
@@ -775,7 +729,7 @@ Journal.TofuTab("pvpbg", {
 	build = build,
 	onShow = function (p)
 		P.OnShow("pvpbg")
-		if p.Render then p.Render() end
+		if p.Opened then p.Opened() end
 	end,
 	onHide = function () P.OnHide("pvpbg") end,
 })

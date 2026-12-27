@@ -170,10 +170,19 @@ end
 -- Calls done(catalog) with every card and what this character has, asked fresh (collected pieces change all the time).
 function J.LoadGearCatalog(done)
 	J.Request("GEAR", nil, function (result)
-		if result then catalog = parseCatalog(result) end
+		if result then
+			catalog = parseCatalog(result)
+			catalog.at = GetTime()
+		end
 		done(result and catalog or nil)
 	end)
 end
+
+-- The catalog is asked for again when it is older than FRESH seconds or from before the bags changed.
+local FRESH = 30
+local bagsAt = 0
+J.On("BAGS", function () bagsAt = GetTime() end)
+local function outdated() return GetTime() - catalog.at >= FRESH or catalog.at <= bagsAt end
 
 -- The sub-tab's label: the view's sets of every group.
 local function report()
@@ -261,6 +270,7 @@ local function build(panel)
 
 	local body = CreateFrame("Frame", nil, panel)
 	body:SetAllPoints(panel)
+	body:Hide()
 
 	local renderAll, renderTiers, renderCards, renderDetail, selectCard, refresh
 
@@ -452,7 +462,7 @@ local function build(panel)
 			end
 			if s.placed then
 				flagSource(item, s, function (where)
-					J.Print(where and ("Flagged on your map: " .. where) or "That spot is not on a map the journal knows.")
+					J.Print(where and ("Flagged on your map: " .. where) or "That spot is not on a map the Journal knows.")
 				end)
 			end
 		end)
@@ -807,20 +817,43 @@ local function build(panel)
 		end)
 	end
 
+	local function say(str)
+		body:Hide()
+		status:SetText(str)
+		status:Show()
+	end
+	local wait = J.CreateWait(function () if panel:IsVisible() then say("Loading the gear lists...") end end)
+
+	-- After a new catalog: the picked set is found again in it, and its pieces are asked for again while the old ones stay on screen. Returns a picked set whose pieces were never loaded.
+	local function adopt()
+		if state.catalog == catalog then return nil end
+		state.catalog, state.details = catalog, {}
+		local c = state.selected and catalog.byId[state.selected.id]
+		state.selected = c
+		if not c then state.detail, state.item = nil, nil return nil end
+		if not state.detail then return c end
+		loadCard(c.id, function (d)
+			if not d or state.catalog ~= catalog then return end
+			state.details[c.id] = d
+			if state.selected ~= c then return end
+			state.detail = d
+			renderDetail()
+		end)
+	end
+
 	renderAll = function ()
 		if not J.serverReady then
-			body:Hide()
-			status:SetText("Waiting for the server...")
-			status:Show()
+			wait.Stop()
+			say("Waiting for the server...")
 			return
 		end
 		if not catalog then
-			body:Hide()
-			status:SetText("Loading the gear lists...")
-			status:Show()
+			wait.Start()
 			refresh()
 			return
 		end
+		wait.Stop()
+		local again = adopt()
 		status:Hide()
 		body:Show()
 		buildTiers()
@@ -829,6 +862,7 @@ local function build(panel)
 		state.revealed = true
 		renderCards()
 		renderDetail()
+		if again then selectCard(again) end
 	end
 
 	refresh = function ()
@@ -837,24 +871,11 @@ local function build(panel)
 		J.LoadGearCatalog(function (result)
 			state.loading = false
 			if not result then
-				status:SetText("The server did not answer. Open the tab again to retry.")
-				status:Show()
-				body:Hide()
+				wait.Stop()
+				if not catalog then say("The server did not answer. Open the tab again to retry.") end
 				return
 			end
-			state.details = {}
-			if state.selected then
-				state.selected = catalog.byId[state.selected.id]
-				state.detail = nil
-				if state.selected then
-					local c = state.selected
-					state.selected = nil
-					renderAll()
-					selectCard(c)
-					return
-				end
-			end
-			renderAll()
+			if panel:IsVisible() then renderAll() end
 		end)
 	end
 
@@ -868,9 +889,9 @@ local function build(panel)
 	end)
 
 	panel.Render = function ()
-		-- Collected pieces change while the tab is closed: ask again each time it opens.
-		if catalog and not state.loading then catalog = nil end
+		-- Draws what is known, and asks again when that is old: collected pieces change while the tab is closed.
 		renderAll()
+		if J.serverReady and catalog and outdated() then refresh() end
 	end
 	panel.Open = function (group, tier)
 		if group then db.group = group end
@@ -898,7 +919,7 @@ local function build(panel)
 		state.details = {}
 	end)
 
-	-- The Back button. The sets are asked for at each opening, and refresh finds the picked one again by its id.
+	-- The Back button. adopt finds the picked set again in a new catalog by its id.
 	J.RegisterPlace(KEY, {
 		get = function () return { group = db.group, tier = db.tiers[db.group], card = state.selected and state.selected.id, name = state.selected and state.selected.name or nil } end,
 		set = function (p)

@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the PvP top tab's Cities sub-tab (key pvpbosses; Chris, 2026-12-24; Faction Bosses before). Shared code: TofuPvp.lua. Server: PVPL (the bosses, by P.LoadBosses), PVPA (achievement boxes LEADERS and CITIES), PVPY bosses (Sync), and BTYM (the map flag, J.FlagSpot in TofuBounty.lua). Docs: claude/cj/pvp.md, Cities.
+-- Tofu Worldview fork: the PvP top tab's Cities sub-tab (key pvpbosses; Chris, 2026-12-24; Faction Bosses before). Shared code: TofuPvp.lua. Server: PVPL (the bosses), PVPA (achievement boxes LEADERS and CITIES), PVPY bosses (Sync), and BTYM (the map flag, J.FlagSpot in TofuBounty.lua). Docs: claude/cj/pvp.md, Cities.
 --
 -- Views (the master view): Account, Horde, and Alliance. A card per enemy faction, the Horde's targets first on the account view: its five city leaders side by side, each led by its race's symbol and its name, then its model and the Info and Map buttons, then the achievements for killing them. Whether, when, and by whom it was killed and its city are in the card's hover. Info opens a row of icons under that leader, one at a time: its auto attack with the damage of a swing, then the spells it casts in combat, each with the spell's own tooltip. Last, City Raids and Defense: the achievements for fighting in the cities. A boss counts once a character of the faction killed it; killed ones are green.
 -- Kills are never synced; the Sync row copies the achievements.
@@ -35,16 +35,28 @@ local TARGETS = {
 	A = { title = "Horde Leaders", icon = "leadersH" },
 }
 
+-- The factions shown.
+local function factionsShown()
+	local v = P.BoxView(KEY)
+	return v == "E" and { "H", "A" } or { v }
+end
+
+P.NEEDS[KEY] = function ()
+	local names = P.BoxNames(P.BoxView(KEY))
+	for _, f in ipairs(factionsShown()) do table.insert(names, "bosses:" .. f) end
+	return names
+end
+
 local function build(panel)
 	P.bossesPanel = panel -- for tools/addon_smoke_test.lua
 	local pg = P.Page(panel)
-	local bosses, ach, loading = {}, nil, false   -- bosses[faction]: what it hunts (P.LoadBosses)
+	local bosses, ach = {}, nil   -- what the page draws from, set at each draw; bosses[faction]: what it hunts
 	local render
 	-- a leader's Info stays open until it is clicked again, each on its own (pg:IsOpened)
 	local function infoKey(b) return "boss-" .. b.entry end
 
 	local function view() return P.BoxView(KEY) end
-	local function factions() return view() == "E" and { "H", "A" } or { view() } end
+	local factions = factionsShown
 
 	-----------------------------------------
 	-- The models lie on the panel, not in the scroll area, where the 3.3.5a client draws a model in the wrong place (Overview.lua). Each is pinned to its card and hidden while its card is not wholly in sight.
@@ -251,64 +263,17 @@ local function build(panel)
 	-----------------------------------------
 	-- loading and drawing
 
-	local function status(text)
-		clearModels()
-		pg:Status(text)
-	end
-
-	render = function ()
-		if not panel:IsVisible() then return end
-		if not J.serverReady then
-			status(J.noServer and "The journal's server part isn't answering." or "Loading...")
-			return
-		end
-		local function failed()
-			loading = false
-			status("Cities couldn't be loaded. Try again in a moment.")
-		end
-		-- another view needs only what it has not shown yet
-		for _, f in ipairs(factions()) do
-			if not bosses[f] then
-				status("Loading Cities...")
-				if loading then return end
-				loading = true
-				P.LoadBosses(f, function (list)
-					if not list then failed() return end
-					loading = false
-					bosses[f] = list
-					render()
-				end)
-				return
-			end
-		end
-		if not ach or ach.view ~= view() then
-			status("Loading Cities...")
-			if loading then return end
-			loading = true
-			P.LoadAchievements(view(), function (a)
-				if not a then failed() return end
-				loading = false
-				ach = a
-				P.RefreshSyncBar()
-				render()
-			end)
-			return
-		end
-		clearModels()
-		pg:Begin()
-		local ok, err = pcall(function () for _, f in ipairs(factions()) do targets(f) end raids() end)
-		if not ok then pg:Line("This page couldn't be drawn: " .. tostring(err), GameFontHighlightSmall, 0, 1, 0.3, 0.3) end
-		pg:Finish()
-		placeModels()
-	end
-
-	panel.Render = function ()
-		bosses, ach = {}, nil
-		render()
-	end
-
-	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
-	J.On("PVP_VIEW", function () if panel:IsVisible() then render() end end)
+	local page = P.Loader(panel, pg, {
+		key = KEY, loading = "Loading Cities...", failed = "Cities couldn't be loaded. Try again in a moment.",
+		clear = clearModels, placed = placeModels,
+		draw = function ()
+			bosses, ach = { H = P.Held("bosses:H"), A = P.Held("bosses:A") }, P.HeldAchievements(view())
+			for _, f in ipairs(factions()) do targets(f) end
+			raids()
+		end,
+	})
+	render = page.Render
+	panel.Render = page.Refresh
 end
 
 Journal.TofuTab(KEY, {

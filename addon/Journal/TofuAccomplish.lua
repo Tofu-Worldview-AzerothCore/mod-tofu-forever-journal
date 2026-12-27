@@ -436,12 +436,22 @@ function A.CreatePage(panel)
 	page.status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	page.status:SetPoint("CENTER", panel, "CENTER", 0, 20)
 	page.status:SetWidth(520)
-	function page.Say(text)
+	local loading
+	local function say(text)
 		page.body:Hide()
 		page.status:SetText(text)
 		page.status:Show()
 	end
+	local wait = J.CreateWait(function () if panel:IsVisible() then say(loading) end end)
+	page.body:Hide()
+	-- A "Loading ..." shows only when the answer takes a moment.
+	function page.Say(text)
+		if text:find("^Loading") then loading = text wait.Start() return end
+		wait.Stop()
+		say(text)
+	end
 	function page.Show()
+		wait.Stop()
 		page.status:Hide()
 		page.body:Show()
 	end

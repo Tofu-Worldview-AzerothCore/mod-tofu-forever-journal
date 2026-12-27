@@ -541,16 +541,20 @@ local function build(panel)
 		status:Show()
 	end
 
+	local wait = J.CreateWait(function () if panel:IsVisible() then problem("Opening the Library...") end end)
+
 	local function load()
+		wait.Stop()
 		local wrong = J.ServerStatus()
 		if not wrong and not J.Has(J.HELLO_LIBRARY) then wrong = "This realm has no Library yet." end
 		if wrong then problem(wrong) return end
-		if not (shelves and state.read) then problem("Opening the Library...") end
+		if not (shelves and state.read) then body:Hide() wait.Start() end
 		local view = J.ViewFor(KEY)
 		J.LoadShelves(function (all)
-			if not all or #all.list == 0 then problem("The Library couldn't be loaded. Open the tab again to retry.") return end
+			if not all or #all.list == 0 then wait.Stop() problem("The Library couldn't be loaded. Open the tab again to retry.") return end
 			J.LoadBooksRead(view, function (read)
 				if view ~= J.ViewFor(KEY) then return end
+				wait.Stop()
 				if not read then if not state.read then problem("The Library couldn't be loaded. Open the tab again to retry.") end return end
 				status:Hide()
 				body:Show()

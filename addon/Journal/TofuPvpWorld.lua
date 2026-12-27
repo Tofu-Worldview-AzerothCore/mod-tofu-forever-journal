@@ -54,15 +54,27 @@ local NEWEST_FIRST = { "GH", "HP", "ZM", "TF", "NA", "EP", "SI", "GURU" }
 local BAR_HEIGHT = 18
 local DONE, HALF, OPEN = "40ff40", "ffd200", "b8b0a0"
 
+-- The factions shown.
+local function factionsShown()
+	local v = P.BoxView("pvpworld")
+	return v == "E" and { "H", "A" } or { v }
+end
+
+P.NEEDS.pvpworld = function ()
+	local marks = {}
+	for _, f in ipairs(factionsShown()) do table.insert(marks, "marks:" .. f) end
+	return { "pvp", unpack(P.BoxNames(P.BoxView("pvpworld"))) }, marks
+end
+
 local function build(panel)
 	local pg = P.Page(panel)
-	local data, ach, marks, loading = nil, nil, nil, false
+	local data, ach, marks = nil, nil, nil   -- what the page draws from, set at each draw
 	local render
 	local rightAligned = {}   -- the pooled texts a draw set to the right, set back before the next one
 
 	-- E, H, or A
 	local function view() return P.BoxView("pvpworld") end
-	local function factions() return view() == "E" and { "H", "A" } or { view() } end
+	local factions = factionsShown
 
 	-----------------------------------------
 	-- the pieces of a card
@@ -391,62 +403,16 @@ local function build(panel)
 	})
 	pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT)
 
-	render = function ()
-		if not panel:IsVisible() then return end
-		if not J.serverReady then
-			pg:Status(J.noServer and "The journal's server part isn't answering." or "Loading...")
-			return
-		end
-		local v = view()
-		if not data or not ach or not marks or ach.view ~= v then
-			pg:Status("Loading the world objectives...")
-			if loading then return end
-			loading = true
-			local function failed()
-				loading = false
-				pg:Status("The world objectives couldn't be loaded. Try again in a moment.")
-			end
-			local need, got = v == "E" and { "H", "A" } or { v }, {}
-			-- the tokens of each faction shown; without an answer they read 0
-			local function loadMarks(i)
-				local f = need[i]
-				if f then
-					P.LoadMarks(f, function (m)
-						got[f] = m or {}
-						loadMarks(i + 1)
-					end)
-					return
-				end
-				P.LoadAchievements(v, function (a)
-					if not a then failed() return end
-					loading = false
-					marks = got
-					ach = a
-					P.RefreshSyncBar()
-					render()
-				end)
-			end
-			-- another view needs only its tokens and achievements
-			if data then loadMarks(1) return end
-			P.LoadPvp(function (d)
-				if not d then failed() return end
-				data = d
-				loadMarks(1)
-			end)
-			return
-		end
-		pg:Begin()
-		local ok, err = pcall(draw)
-		if not ok then pg:Line("This page couldn't be drawn: " .. tostring(err), GameFontHighlightSmall, 0, 1, 0.3, 0.3) end
-		pg:Finish()
-	end
-
-	panel.Render = function ()
-		data, ach, marks = nil, nil, nil
-		render()
-	end
-	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
-	J.On("PVP_VIEW", function () if panel:IsVisible() then render() end end)
+	local page = P.Loader(panel, pg, {
+		key = "pvpworld", loading = "Loading the world objectives...", failed = "The world objectives couldn't be loaded. Try again in a moment.",
+		draw = function ()
+			data, ach = P.Held("pvp"), P.HeldAchievements(view())
+			marks = { H = P.Held("marks:H"), A = P.Held("marks:A") }
+			draw()
+		end,
+	})
+	render = page.Render
+	panel.Render = page.Refresh
 end
 
 Journal.TofuTab("pvpworld", {

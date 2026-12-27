@@ -74,14 +74,81 @@ function P.RankView()
 end
 
 -----------------------------------------
--- data
+-- What the server answered, kept between openings, so that a page already seen draws at once (Chris, 2026-12-26). An answer is asked for again when a page wants it and it is older than FRESH seconds, or when something happened that changes it (P.Stale); until the new one is in, the old one stands.
+--
+-- An answer's name is a kind of P.ASK, with what it is asked for after a colon: "pvp", "figures", "rank:E", "marks:H", "boxes:A", "bounty:H", "bosses:A", "arena".
 
--- The seconds left now of a time in an answer of P.LoadPvp, counted from when it came in.
+local FRESH = 30
+P.ASK = {}                    -- [kind] = fn(what, got): asks the server and calls got(answer), or got(nil) when it refused
+local kept, asked = {}, {}    -- [name] = { value, at, stale }; [name] = those waiting for one on its way, with stale
+
+-- Whether two answers say the same; at is only when they came.
+local function same(a, b)
+	if a == b then return true end
+	if type(a) ~= "table" or type(b) ~= "table" then return false end
+	for k, v in pairs(a) do if k ~= "at" and not same(v, b[k]) then return false end end
+	for k in pairs(b) do if k ~= "at" and a[k] == nil then return false end end
+	return true
+end
+
+-- The answer kept, however old, or nil.
+function P.Held(name) return kept[name] and kept[name].value end
+
+-- done(answer, new), at once while the one kept is fresh: new says that it differs from the one kept before. done(nil) when the server refused; what was kept stays.
+function P.Get(name, done)
+	local k, now = kept[name], GetTime()
+	if k and not k.stale and now - k.at < FRESH then done(k.value, false) return end
+	if asked[name] then table.insert(asked[name], done) return end
+	local mine = { done }
+	asked[name] = mine
+	if k then k.stale = nil end
+	local kind, what = name:match("^(%a+):?(%a*)$")
+	P.ASK[kind](what, function (value)
+		asked[name] = nil
+		local old, new = kept[name], false
+		if value then
+			new = not (old and same(old.value, value))
+			if not new then
+				old.value.at = value.at
+				value = old.value
+			end
+			kept[name] = { value = value, at = GetTime(), stale = mine.stale }
+		elseif old then
+			old.stale = true
+		end
+		for _, fn in ipairs(mine) do fn(value, new) end
+	end)
+end
+
+-- Something changed these kinds of answers, all of them without a kind: the next page that wants one asks again. One on its way may have been read before the change, so it doesn't count as fresh either.
+function P.Stale(...)
+	local kinds = {}
+	for _, kind in ipairs({ ... }) do kinds[kind] = true end
+	for _, list in ipairs({ kept, asked }) do
+		for name, x in pairs(list) do
+			if not next(kinds) or kinds[name:match("^%a+")] then x.stale = true end
+		end
+	end
+end
+
+do
+	local CHANGES = {
+		PLAYER_ENTERING_WORLD = {}, -- a battleground or an arena game may have ended, and time has passed
+		CHAT_MSG_COMBAT_HONOR_GAIN = { "pvp", "figures", "rank", "bounty", "bosses", "boxes" }, PLAYER_PVP_KILLS_CHANGED = { "pvp", "figures", "rank", "bounty", "bosses", "boxes" },
+		PLAYER_DEAD = { "figures", "bounty" }, DUEL_FINISHED = { "figures" }, CURRENCY_DISPLAY_UPDATE = { "pvp", "marks" }, ARENA_TEAM_UPDATE = { "pvp", "arena" },
+	}
+	local f = CreateFrame("Frame")
+	for event in pairs(CHANGES) do f:RegisterEvent(event) end
+	f:SetScript("OnEvent", function (_, event) if CHANGES[event] then P.Stale(unpack(CHANGES[event])) end end)
+	J.On("CACHE_RESET", function () P.Stale() end)
+end
+
+-- The seconds left now of a time in the answer "pvp", counted from when it came in.
 function P.Left(data, seconds)
 	return math.max(0, seconds - (GetTime() - (data.at or GetTime())))
 end
 
-function P.LoadPvp(done)
+P.ASK.pvp = function (_, done)
 	J.Request("PVP", nil, function (result)
 		if not result then done(nil) return end
 		local out = { at = GetTime(), team = tostring(result.meta[2] or "A"), teams = {}, bySlot = {}, battlegrounds = {}, zones = {}, currencies = {}, callToArms = {}, maxGroup = {}, arena = { locked = false, era = 0 } }
@@ -129,8 +196,7 @@ end
 -- Honor Rank for a view (PVPK, view E, A, or H): the rank (a faction's; on E the higher of the two), both factions' ranks and kills, the view's sums, the 14 ranks with the ranked faction's titles and rank achievements, Buffian's unlocks and item ranks, and the view's characters.
 P.rankCache = { items = {}, ranks = {} }
 
-function P.LoadRank(view, done)
-	view = view or P.Own()
+P.ASK.rank = function (view, done)
 	J.Request("PVPK", { view }, function (result)
 		if not result then done(nil) return end
 		local team = tostring(result.meta[2] or "A")
@@ -177,6 +243,7 @@ function P.SyncRank(grant, auto, done)
 	local autoField = auto == nil and "-" or (auto and "1" or "0")
 	J.Request("PVPS", { grant and "1" or "0", autoField }, function (result)
 		if not result then done(nil) return end
+		if grant then P.Stale("rank", "boxes") end
 		done(n(result.meta[1]), n(result.meta[2]), n(result.meta[3]) == 1, n(result.meta[4]), n(result.meta[5]), n(result.meta[6]) == 1)
 	end)
 end
@@ -189,7 +256,7 @@ function P.OwnArenaBlows(size) return "J" .. (200 + size) end
 function P.OwnArenaKills(size) return "J" .. (300 + size) end
 
 -- The tab's figures (PVPG): stats[<statistic id, or a key of P.OWN>] = { C, H, A } and duelHonor = { C, H, A }, for this character and for each faction's characters added up. done(figures) or done(nil).
-function P.LoadFigures(done)
+P.ASK.figures = function (_, done)
 	J.Request("PVPG", nil, function (result)
 		if not result then done(nil) return end
 		local out = { stats = {}, duelHonor = { C = 0, H = 0, A = 0 }, honor = 0, honorCap = 0 }
@@ -270,13 +337,10 @@ function P.SyncTab(tab, done)
 	end)
 end
 
--- Achievement boxes for a faction (PVPA): boxes[key] = { { id, done, date, by, stage, copied }, ... } (copied: no character earned it itself, so no Sync gives it), cached per faction until a Sync or P.Forget().
+-- Achievement boxes for a faction (PVPA): boxes[key] = { { id, done, date, by, stage, copied }, ... } (copied: no character earned it itself, so no Sync gives it).
 -- The same answer carries the world PvP objectives: boxes.objectives[zone] = { { id, done, date, by, name }, ... }, and boxes.objectivesTracked (false when the server is built without core patch 0010).
-P.boxes = {}
 local copied = {} -- by faction, the IDs of its boxes' copied achievements
-function P.LoadBoxes(team, done)
-	team = team or P.View()
-	if P.boxes[team] then done(P.boxes[team]) return end
+P.ASK.boxes = function (team, done)
 	J.Request("PVPA", { team }, function (result)
 		if not result then done(nil) return end
 		copied[team] = {}
@@ -293,7 +357,6 @@ function P.LoadBoxes(team, done)
 				table.insert(out.objectives[zone], { id = n(r[3]), done = n(r[4]) == 1, date = n(r[5]), by = J.Unescape(tostring(r[6] or "-")), name = J.Unescape(tostring(r[7] or "-")) })
 			end
 		end
-		P.boxes[team] = out
 		done(out)
 	end)
 end
@@ -305,7 +368,7 @@ function P.BoxView(key)
 	return P.Own()
 end
 
--- Both factions' boxes made into core entries (J.AchievementEntriesFromFactions): ach.entries(boxKey), counted once per faction on the account view; a and h are P.LoadBoxes answers, nil for a faction not loaded.
+-- Both factions' boxes made into core entries (J.AchievementEntriesFromFactions): ach.entries(boxKey), counted once per faction on the account view; a and h are the answers "boxes:A" and "boxes:H", nil for a faction not loaded.
 function P.Achievements(view, a, h)
 	local ach, cache = { view = view, A = a, H = h }, {}
 	function ach.entries(key)
@@ -321,21 +384,41 @@ function P.Achievements(view, a, h)
 	return ach
 end
 
--- The achievement boxes for a box view (P.BoxView): one faction's PVPA, or both on the account view. done(ach) or done(nil).
-function P.LoadAchievements(view, done)
-	local need = view == "E" and { "A", "H" } or { view }
-	local got, i = {}, 0
-	local function nextOne()
-		i = i + 1
-		local f = need[i]
-		if not f then done(P.Achievements(view, got.A, got.H)) return end
-		P.LoadBoxes(f, function (b)
-			if not b then done(nil) return end
-			got[f] = b
-			nextOne()
+-- The names of a box view's answers (P.BoxView): one faction's boxes, or both on the account view.
+function P.BoxNames(view) return view == "E" and { "boxes:H", "boxes:A" } or { "boxes:" .. view } end
+
+-- The achievement boxes kept for a box view, or nil while one is missing.
+local built = {}
+function P.HeldAchievements(view)
+	for _, name in ipairs(P.BoxNames(view)) do if not P.Held(name) then return nil end end
+	local a, h = view ~= "H" and P.Held("boxes:A") or nil, view ~= "A" and P.Held("boxes:H") or nil
+	local ach = built[view]
+	if not ach or ach.A ~= a or ach.H ~= h then
+		ach = P.Achievements(view, a, h)
+		built[view] = ach
+	end
+	return ach
+end
+
+-- Asks for several answers at once; done(ok, new) when all are in: ok false when one was refused, new true when one changed.
+function P.GetAll(names, done)
+	local left, ok, new = #names, true, false
+	if left == 0 then done(true, false) return end
+	for _, name in ipairs(names) do
+		P.Get(name, function (value, changed)
+			left = left - 1
+			if value == nil then ok = false end
+			new = new or changed
+			if left == 0 then done(ok, new) end
 		end)
 	end
-	nextOne()
+end
+
+-- For a caller that wants one thing: done(answer) or done(nil).
+function P.LoadFigures(done) P.Get("figures", done) end
+function P.LoadRank(view, done) P.Get("rank:" .. (view or P.Own()), done) end
+function P.LoadAchievements(view, done)
+	P.GetAll(P.BoxNames(view), function (ok) done(ok and P.HeldAchievements(view) or nil) end)
 end
 
 -- How many achievements of these boxes the player's own faction has and this character lacks (the client's own completed flag).
@@ -353,8 +436,8 @@ function P.MissingHere(lists)
 end
 
 -- Marks and tokens for a faction (PVPM): marks[item] = { own, total }.
-function P.LoadMarks(team, done)
-	J.Request("PVPM", { team or P.View() }, function (result)
+P.ASK.marks = function (team, done)
+	J.Request("PVPM", { team }, function (result)
 		if not result then done(nil) return end
 		local out = {}
 		for _, r in ipairs(result.rows) do
@@ -365,19 +448,19 @@ function P.LoadMarks(team, done)
 end
 
 -- Bounties for a faction (PVPB): its enemy map gankers (tier M), assassins (A), and elites (E), with the faction's kills. rank is the guild rank's name, team the group a target always hunts with; nil for one that hunts alone, and rank too from an older server.
-function P.LoadBounty(team, done)
-	J.Request("PVPB", { team or P.View() }, function (result)
+P.ASK.bounty = function (team, done)
+	J.Request("PVPB", { team }, function (result)
 		if not result then done(nil) return end
 		local function text(v)
 			v = v ~= nil and J.Unescape(tostring(v)) or "-"
 			return v ~= "-" and v ~= "" and v or nil
 		end
-		local out = { on = n(result.meta[2]) == 1, team = tostring(result.meta[3] or P.View()), guilds = {}, targets = {} }
+		local out = { on = n(result.meta[2]) == 1, team = team, guilds = {}, targets = {} }
 		for _, r in ipairs(result.rows) do
 			if r[1] == "N" then
 				out.guilds[tostring(r[2])] = J.Unescape(tostring(r[3] or "-"))
 			elseif r[1] == "H" then
-				table.insert(out.targets, {
+				table.insert(out.targets, { faction = team == "H" and "A" or "H",
 					tier = tostring(r[2] or "M"), guid = n(r[3]), level = n(r[4]), class = n(r[5]), race = n(r[6]), gender = n(r[7]), online = n(r[8]) == 1, hunting = n(r[9]) == 1,
 					kills = n(r[10]), deaths = n(r[11]), first = n(r[12]), itemLevel = n(r[13]), zone = J.Unescape(tostring(r[14] or "-")), firstBy = J.Unescape(tostring(r[15] or "-")), name = J.Unescape(tostring(r[16] or "-")), rank = text(r[17]), team = text(r[18]),
 				})
@@ -388,7 +471,7 @@ function P.LoadBounty(team, done)
 end
 
 -- Cities for a faction (PVPL): the enemy city leaders it hunts, in the order the page shows them. first and firstBy: its first kill (first 0 without a known date); most and mostBy: the most kills one of its characters has, 0 when only an achievement proves the kill. melee: { level, health, min, max, speed in ms }, nil from an older server; spells: what it casts in combat.
-function P.LoadBosses(team, done)
+P.ASK.bosses = function (team, done)
 	J.Request("PVPL", { team }, function (result)
 		if not result then done(nil) return end
 		local function text(v) return v ~= nil and J.Unescape(tostring(v)) or "-" end
@@ -408,8 +491,78 @@ function P.LoadBosses(team, done)
 	end)
 end
 
-function P.Forget()
-	P.boxes = {}
+-- An achievement was earned or copied.
+function P.Forget() P.Stale("boxes", "rank", "bosses") end
+
+-----------------------------------------
+-- what a page draws from
+
+-- What each page draws from, by its key: fn() gives the names of the answers it can't draw without, then of those it draws without until they come. A page's file sets its own.
+P.NEEDS = {}
+
+-- Loads a page made with P.Page (pg). spec: key (P.NEEDS), draw(), loading and failed (texts), clear() before and placed() after each draw (optional). page.missed[name]: the server refused that answer the last time. page.Render() draws what is kept, or waits for it; page.Refresh() does that and asks for whatever is missing or no longer fresh, and draws again when something changed.
+function P.Loader(panel, pg, spec)
+	local page, round, refused = { missed = {} }, 0, false
+	local function status(text)
+		if spec.clear then spec.clear() end
+		pg:Status(text)
+	end
+	local wait = J.CreateWait(function () if panel:IsVisible() then status(spec.loading) end end)
+
+	local function ready()
+		for _, name in ipairs((P.NEEDS[spec.key]())) do if not P.Held(name) then return false end end
+		return true
+	end
+
+	function page.Render()
+		if not panel:IsVisible() then return end
+		if not J.serverReady then
+			wait.Stop()
+			status(J.noServer and "The Journal's server part isn't answering." or "Loading...")
+		elseif ready() then
+			wait.Stop()
+			if spec.clear then spec.clear() end
+			pg:Begin()
+			local ok, err = pcall(spec.draw)
+			if not ok then pg:Line("This page couldn't be drawn: " .. tostring(err), GameFontHighlightSmall, 0, 1, 0.3, 0.3) end
+			pg:Finish()
+			if spec.placed then spec.placed() end
+		elseif refused then
+			wait.Stop()
+			status(spec.failed)
+		else
+			wait.Start()
+		end
+	end
+
+	function page.Refresh()
+		if not panel:IsVisible() then return end
+		round, refused = round + 1, false
+		wait.Stop()
+		local mine = round
+		page.Render()
+		if not J.serverReady then return end
+		local drawn = ready()
+		local needs, beside = P.NEEDS[spec.key]()
+		P.GetAll(needs, function (ok, new)
+			if mine ~= round then return end
+			refused = not ok
+			if new or not drawn then page.Render() end
+			P.RefreshSyncBar()
+		end)
+		for _, name in ipairs(beside or {}) do
+			P.Get(name, function (value, new)
+				local missed = value == nil
+				new = new or missed ~= (page.missed[name] or false)
+				page.missed[name] = missed
+				if new and mine == round and ready() then page.Render() end
+			end)
+		end
+	end
+
+	J.On("READY", page.Refresh)
+	J.On("PVP_VIEW", page.Refresh)
+	return page
 end
 
 -----------------------------------------
@@ -508,13 +661,39 @@ function P.LoadAutoSync(tab, on)
 	end)
 end
 
--- A sub-tab's onShow: its Sync, and the boxes and counts asked for again, so achievements earned since (here or on another character) show.
+-- Loads what the tab's other pages draw from while one is open, so that they draw at once when they are opened: one answer at a time, only what was never loaded, and with a pause after each, because of the request budget (16, and 2 for each of these; 4 more a second).
+local AHEAD_START, AHEAD_GAP = 1.5, 0.6
+local ahead = false
+local function loadAhead()
+	ahead = false
+	if not currentKey or not J.serverReady then return end
+	for _, t in ipairs(TABS) do
+		if P.NEEDS[t.key] then
+			for _, names in ipairs({ P.NEEDS[t.key]() }) do
+				for _, name in ipairs(names) do
+					if not P.Held(name) and not asked[name] then
+						ahead = true
+						P.Get(name, function (value) if value then J.After(AHEAD_GAP, loadAhead) else ahead = false end end)
+						return
+					end
+				end
+			end
+		end
+	end
+end
+local function startAhead()
+	if ahead then return end
+	ahead = true
+	J.After(AHEAD_START, loadAhead)
+end
+
+-- A sub-tab's onShow: its Sync, the counts, and what the other sub-tabs draw from.
 function P.OnShow(key)
 	currentKey = key
 	J.RefreshTitleSync()
 	P.LoadAutoSync()
-	P.Forget()
 	P.MaybeRefreshCompletion()
+	startAhead()
 end
 
 function P.OnHide(key)
@@ -544,6 +723,7 @@ J.On("MASTER_VIEW", function ()
 	lastView = view
 	P.ApplyCompletion()
 	J.Fire("PVP_VIEW", P.View())
+	if currentKey then startAhead() end
 end)
 
 -----------------------------------------
@@ -1351,7 +1531,7 @@ end
 -----------------------------------------
 -- queues and statistics
 
--- Wintergrasp's card, for the Battlegrounds page (Chris, 2026-12-23: it is no world objective). Draws at x from pg.y down, w wide, and moves pg.y: its marks, who holds it, the battle timer, the Vault of Archavon, the workshops captured and towers destroyed (the Journal's own counts), and its achievements (box WG). data: P.LoadPvp's answer; marks: { H = , A = }, P.LoadMarks's answers; ach: P.LoadAchievements's; redraw: draws the page again when the box opens or closes; figures, view: P.LoadFigures's answer (nil while it loads) and the view they are shown for. head(x, w): draws the title in place of the plain one, moves down past it (the page's Join buttons), and returns whether the card is open; a closed one ends there. Returns whether every achievement is earned, and whether the card is open. The page then makes the card frame (pg:Card) and puts pg:Screens with P.WINTERGRASP_SCREEN behind it.
+-- Wintergrasp's card, for the Battlegrounds page (Chris, 2026-12-23: it is no world objective). Draws at x from pg.y down, w wide, and moves pg.y: its marks, who holds it, the battle timer, the Vault of Archavon, the workshops captured and towers destroyed (the Journal's own counts), and its achievements (box WG). data: the answer "pvp"; marks: { H = , A = }, the answers "marks"; ach: P.LoadAchievements's; redraw: draws the page again when the box opens or closes; figures, view: P.LoadFigures's answer (nil while it loads) and the view they are shown for. head(x, w): draws the title in place of the plain one, moves down past it (the page's Join buttons), and returns whether the card is open; a closed one ends there. Returns whether every achievement is earned, and whether the card is open. The page then makes the card frame (pg:Card) and puts pg:Screens with P.WINTERGRASP_SCREEN behind it.
 P.WINTERGRASP_SCREEN = "Interface\\Glues\\LoadingScreens\\LoadScreenWintergrasp"
 
 -- What pg:AchBox would count of entries in view, for a card whose box is closed away: done, total.
@@ -1464,7 +1644,7 @@ function P.AchievementInfo(id)
 end
 
 
--- A battleground mark's text (Chris, 2026-12-24): its icon alone, how many this character has in white, and in parentheses the faction totals, Horde | Alliance on the account view, one faction's on the others (the character's own on Character). c a currency of P.LoadPvp's; marks { H = , A = }, P.LoadMarks's answers; view E, H, A, or C.
+-- A battleground mark's text (Chris, 2026-12-24): its icon alone, how many this character has in white, and in parentheses the faction totals, Horde | Alliance on the account view, one faction's on the others (the character's own on Character). c a currency of the answer "pvp"; marks { H = , A = }, the answers "marks"; view E, H, A, or C.
 function P.MarkCounts(c, marks, view)
 	local icon = GetItemIcon and GetItemIcon(c.item)
 	local parts = {}

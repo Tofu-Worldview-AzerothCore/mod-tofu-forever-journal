@@ -1824,6 +1824,24 @@ function J.ShowCreature(model, entry, locked)
 	end
 end
 
+-- For a page that asks the server before it can draw: wait.Start() calls show(), which says so, only after J.WAIT_DELAY seconds, so that a quick answer never flashes a "Loading..."; wait.Stop() when the page has something to show. Until then what was on screen stays.
+J.WAIT_DELAY = 0.4
+function J.CreateWait(show)
+	local wait, turn, waiting = {}, 0, false
+	function wait.Start()
+		if waiting then return end
+		waiting, turn = true, turn + 1
+		local mine = turn
+		J.After(J.WAIT_DELAY, function () 
+			if not waiting or mine ~= turn then return end
+			waiting = false -- shown, or the page was closed: the next Start counts anew
+			show()
+		end)
+	end
+	function wait.Stop() waiting = false end
+	return wait
+end
+
 -- Puts a tooltip on a frame: text is a string or fn(tooltip).
 function J.SetTooltip(frame, text, anchor)
 	frame:SetScript("OnEnter", function (self)

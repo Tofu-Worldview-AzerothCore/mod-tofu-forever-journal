@@ -2584,6 +2584,7 @@ step("PvP Battlegrounds: the Call to Arms card, the next one, and joining Winter
 	local function open()
 		J.OpenSection("dungeons", true)
 		tick(0.5)
+		J.Pvp.Stale() -- the fake server's answers change between two openings
 		J.OpenSection("pvpbg", true)
 		tick(2)
 		assert(not textShown("couldn't be drawn"), tostring((find(function (f) return f.__kind == "FontString" and f.__text:find("couldn't be drawn") end) or {}).__text))
@@ -2757,7 +2758,7 @@ step("PvP World: honor points and where to spend them, Combat above Duels, and t
 	for _, value in ipairs({ "3,460", "7,900", "23", "615", "3,010", "61", "450", "79" }) do assert(find(function (f) return f:IsVisible() and tostring(f.__text or ""):find("|cffffffff" .. value .. "|r", 1, true) end), "the account's " .. value) end
 	assert(not textShown("Faction Leaders") and not textShown("Honorable Kills"), "old labels on World")
 	-- the vendors: asked for when the list opens, one zone once, a locked one says so, and Map flags the one pressed
-	press(button("Where to Spend"))
+	press(button("Honor Vendors"))
 	assert(textShown("^Raider Bork$") and textShown("^War Mount Quartermaster$") and textShown("^Perrin Gravecamp$") and #findAll(function (f) return f.__kind == "FontString" and f:IsVisible() and f.__text == "Orgrimmar" end) == 1, "the honor vendors")
 	local maps = findAll(function (f) return f.__kind == "Button" and f.__text == "Map" and f:IsVisible() end)
 	assert(#maps == 3, #maps .. " Map buttons")
@@ -2766,7 +2767,7 @@ step("PvP World: honor points and where to spend them, Combat above Duels, and t
 	for i = before + 1, #sent do asked = asked or sent[i]:find("^PVPV:%d+:H:12784$") end
 	assert(asked, "Map didn't ask for the vendor")
 	press(button("Hide Vendors"))
-	assert(not textShown("^Raider Bork$") and button("Where to Spend"), "the list didn't close")
+	assert(not textShown("^Raider Bork$") and button("Honor Vendors"), "the list didn't close")
 	J.SetMasterView("C")
 	tick(1)
 	drawn("World on Character")
@@ -2774,7 +2775,7 @@ step("PvP World: honor points and where to spend them, Combat above Duels, and t
 	tick(2)
 	drawn("Arena")
 	assert(button("Nearest Arena Organizer"), "the organizer's button is gone")
-	press(button("Where to Spend"))
+	press(button("Arena Vendors"))
 	assert(textShown("^Nargle Lashcord$"), "the arena point vendors")
 	press(button("Hide Vendors"))
 	J.SetMasterView("H")

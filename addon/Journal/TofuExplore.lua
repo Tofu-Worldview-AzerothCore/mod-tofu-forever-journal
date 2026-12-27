@@ -1192,18 +1192,21 @@ local function build(panel)
 		status:SetText(str)
 		status:Show()
 	end
+	local wait = J.CreateWait(function () if panel:IsVisible() then problem("Unrolling the map...") end end)
 
 	-- What of the other tabs has come is drawn at once: the map first, then its numbers.
 	local function redraw() if panel:IsVisible() then J.Debounce("tofu-explore-draw", 0.05, function () if panel:IsVisible() then render() end end) end end
 
 	load = function ()
 		local wrong = J.ServerStatus()
+		wait.Stop()
 		if wrong then problem(wrong) return end
-		if not state.data.world then problem("Unrolling the map...") end
+		if not state.data.world then body:Hide() wait.Start() end
 		local view = J.ViewFor(KEY)
 		local function now() return view == J.ViewFor(KEY) end
 		loadWorld(view, function (world, err)
 			if not now() then return end
+			wait.Stop()
 			if not world then
 				if not state.data.world then problem("The map couldn't be loaded. Open the tab again to retry.") end
 				return

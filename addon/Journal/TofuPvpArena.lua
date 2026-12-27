@@ -75,8 +75,8 @@ local function rgb(v)
 	return math.floor(v / 65536) % 256 / 255, math.floor(v / 256) % 256 / 255, v % 256 / 255
 end
 
--- The account's arena record (PVPT, its rows in JournalTofuPvpArena.cpp): arenas = { { map, name }, ... }, characters = { { guid, team, class, me, name }, ... }, teams, and by guid peaks[guid][size], bestRank[guid][size], and results[guid][map][size]. done(record) or done(nil).
-local function loadRecord(done)
+-- The account's arena record (PVPT, its rows in JournalTofuPvpArena.cpp): arenas = { { map, name }, ... }, characters = { { guid, team, class, me, name }, ... }, teams, and by guid peaks[guid][size], bestRank[guid][size], and results[guid][map][size].
+P.ASK.arena = function (_, done)
 	J.Request("PVPT", nil, function (result)
 		if not result then done(nil) return end
 		local out = { arenas = {}, characters = {}, byGuid = {}, teams = {}, byTeam = {}, peaks = {}, bestRank = {}, results = {} }
@@ -114,10 +114,11 @@ local function loadRecord(done)
 	end)
 end
 
+P.NEEDS.pvparena = function () return { "pvp", "arena", unpack(P.BoxNames(P.BoxView("pvparena"))) }, { "figures" } end
+
 local function build(panel)
 	local pg = P.Page(panel)
-	local data, record, ach, loading = nil, nil, nil, false
-	local figures, showing = nil, 0    -- the statistics (P.LoadFigures), nil until they are in; which loading they belong to
+	local data, record, ach, figures = nil, nil, nil, nil   -- what the page draws from, set at each draw; figures is nil until they are in
 	local render
 	local queueText, queueLine    -- the queued bracket's text on the page, and what it says now
 
@@ -591,67 +592,22 @@ local function build(panel)
 	})
 	pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT)
 
-	render = function ()
-		if not panel:IsVisible() then return end
-		if not J.serverReady then
-			pg:Status(J.noServer and "The journal's server part isn't answering." or "Loading...")
-			return
-		end
-		local boxView = P.BoxView("pvparena")
-		if not data or not record or not ach or ach.view ~= boxView then
-			pg:Status("Loading your arena record...")
-			if loading then return end
-			loading = true
-			local function failed()
-				loading = false
-				pg:Status("Your arena record couldn't be loaded. Try again in a moment.")
-			end
-			local function boxes()
-				P.LoadAchievements(boxView, function (a)
-					if not a then failed() return end
-					loading = false
-					ach = a
-					P.RefreshSyncBar()
-					render()
-				end)
-			end
-			-- another view needs only its achievements
-			if data and record then boxes() return end
-			-- the statistics come beside the rest and the page doesn't wait for them
-			showing = showing + 1
-			local mine = showing
-			P.LoadFigures(function (f)
-				if mine ~= showing then return end
-				figures = f
-				if data and record and ach then render() end
-			end)
-			P.LoadPvp(function (d)
-				if not d then failed() return end
-				loadRecord(function (r)
-					if not r then failed() return end
-					data, record = d, r
-					boxes()
-				end)
-			end)
-			return
-		end
-		pg:Begin()
-		local ok, err = pcall(draw)
-		if not ok then pg:Line("This page couldn't be drawn: " .. tostring(err), GameFontHighlightSmall, 0, 1, 0.3, 0.3) end
-		pg:Finish()
-	end
-
-	panel.Render = function ()
-		data, record, ach, figures = nil, nil, nil, nil
-		render()
-	end
+	local page = P.Loader(panel, pg, {
+		key = "pvparena", loading = "Loading your arena record...", failed = "Your arena record couldn't be loaded. Try again in a moment.",
+		draw = function ()
+			data, record, ach, figures = P.Held("pvp"), P.Held("arena"), P.HeldAchievements(P.BoxView("pvparena")), P.Held("figures")
+			draw()
+		end,
+	})
+	render = page.Render
+	panel.Render = page.Refresh
 
 	-- The queue and the party change while the page is open; a game played changes everything on it.
 	local events = CreateFrame("Frame")
 	for _, ev in ipairs({ "UPDATE_BATTLEFIELD_STATUS", "PARTY_MEMBERS_CHANGED", "PARTY_LEADER_CHANGED", "RAID_ROSTER_UPDATE", "ARENA_TEAM_UPDATE", "PLAYER_ENTERING_WORLD" }) do events:RegisterEvent(ev) end
 	events:SetScript("OnEvent", function (_, event)
 		if not panel:IsVisible() or not data then return end
-		if event == "PLAYER_ENTERING_WORLD" then panel.Render() else J.Debounce("pvparena", 0.3, render) end
+		if event == "PLAYER_ENTERING_WORLD" then P.Stale() panel.Render() else J.Debounce("pvparena", 0.3, render) end
 	end)
 	-- the time waited, each second
 	local elapsed = 0
@@ -666,8 +622,6 @@ local function build(panel)
 			queueText:SetText(text)
 		end
 	end)
-	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
-	J.On("PVP_VIEW", function () if panel:IsVisible() then render() end end)
 end
 
 Journal.TofuTab("pvparena", {

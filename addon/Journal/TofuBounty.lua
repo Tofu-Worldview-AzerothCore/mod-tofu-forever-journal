@@ -129,6 +129,20 @@ function J.LoadBounty(view, done, force)
 end
 J.On("CACHE_RESET", function () overviews = {} end)
 
+-- Whether a view's counts are to be asked for again: older than FRESH seconds, or from before the last kill of the player's group or an emote (a critter loved).
+local FRESH = 30
+local changedAt = 0
+local function outdated(view)
+	local known = overviews[view]
+	return not known or GetTime() - known.at >= FRESH or known.at <= changedAt
+end
+do
+	local f = CreateFrame("Frame")
+	f:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
+	f:RegisterEvent("CHAT_MSG_TEXT_EMOTE")
+	f:SetScript("OnEvent", function (_, event, _, what) if event == "CHAT_MSG_TEXT_EMOTE" or what == "PARTY_KILL" then changedAt = GetTime() end end)
+end
+
 local function loadGroup(id, section, view, done)
 	J.Request("BTYG", { tostring(id), view }, function (result)
 		if not result then done(nil) return end
@@ -233,6 +247,14 @@ local function build(panel, SECTION)
 
 	local body = CreateFrame("Frame", nil, panel)
 	body:SetAllPoints(panel)
+	body:Hide()
+
+	local function say(str)
+		body:Hide()
+		status:SetText(str)
+		status:Show()
+	end
+	local wait = J.CreateWait(function () if panel:IsVisible() then say("Loading the lists...") end end)
 
 	-----------------------------------------
 	-- left: the search, and the places
@@ -245,7 +267,8 @@ local function build(panel, SECTION)
 		renderList()
 		renderDetail()
 		loadWhere(e.entry, e.group, function (where)
-			if state.selected ~= e then return end
+			local s = state.selected -- the same creature is another table once its list came again
+			if not s or s.entry ~= e.entry or s.group ~= e.group then return end
 			state.where = where or { how = "", spots = {} }
 			renderDetail()
 		end)
@@ -607,18 +630,16 @@ local function build(panel, SECTION)
 
 	renderAll = function ()
 		if not J.serverReady then
-			body:Hide()
-			status:SetText("Waiting for the server...")
-			status:Show()
+			wait.Stop()
+			say("Waiting for the server...")
 			return
 		end
 		if not state.overview then
-			body:Hide()
-			status:SetText("Loading the lists...")
-			status:Show()
+			wait.Start()
 			refresh()
 			return
 		end
+		wait.Stop()
 		status:Hide()
 		body:Show()
 		report(state.overview)
@@ -642,6 +663,7 @@ local function build(panel, SECTION)
 		end
 	end
 
+	-- Asks for the counts of the view. The page as it is stays until the new counts are in, and with them the list of the place that is open; what was picked stays picked.
 	refresh = function ()
 		if state.loading then return end
 		state.loading = true
@@ -650,19 +672,31 @@ local function build(panel, SECTION)
 			state.loading = false
 			if view ~= J.ViewFor(KEY) then refresh() return end -- another view was picked meanwhile
 			if not overview then
-				status:SetText("The server did not answer. Open the tab again to retry.")
-				status:Show()
-				body:Hide()
+				wait.Stop()
+				if not state.overview then say("The server did not answer. Open the tab again to retry.") end
 				return
 			end
-			state.overview = overview
-			state.cache = {}
-			local g = overview.byId[state.selectedGroup]
-			if state.selectedGroup and (not g or g.section ~= SECTION) then state.selectedGroup = nil end
-			state.selected = nil
-			state.where = nil
-			renderAll()
-		end)
+			local id = state.selectedGroup
+			local g = overview.byId[id]
+			if id and (not g or g.section ~= SECTION) then id, state.selectedGroup = nil, nil end
+			local function show(entries)
+				if view ~= J.ViewFor(KEY) then return end
+				local now, elsewhere = state.selectedGroup, state.searchResults ~= nil or state.selectedGroup ~= id
+				-- what was picked meanwhile, in the search or in another place, stays with that place's list
+				local list = elsewhere and now and state.cache[now] or nil
+				state.overview, state.cache = overview, {}
+				if now then state.cache[now] = list end
+				if entries then state.cache[id] = entries end
+				if not elsewhere then
+					local picked = state.selected and state.selected.entry
+					state.selected = nil
+					for _, e in ipairs(entries or {}) do if e.entry == picked then state.selected = e end end
+					if not state.selected then state.where = nil end
+				end
+				if panel:IsVisible() then renderAll() end
+			end
+			if state.overview and id then loadGroup(id, SECTION, view, show) else show() end
+		end, outdated(view))
 	end
 
 	searchBox:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
@@ -689,17 +723,18 @@ local function build(panel, SECTION)
 		end)
 	end)
 
+	-- Draws what is known, and asks again when that is old: kills and loves change while the tab is closed.
 	panel.Render = function ()
-		-- Kills and loves change while the tab is closed: ask again each time it opens.
-		if state.overview and not state.loading then
-			state.overview = nil
-			state.cache = {}
+		local view = J.ViewFor(KEY)
+		if not state.overview or state.overview.view ~= view then
+			state.overview, state.cache, state.selected, state.where = overviews[view], {}, nil, nil
 		end
 		if state.searchResults then
 			state.searchResults = nil
 			searchBox:SetText("")
 		end
 		renderAll()
+		if J.serverReady and state.overview and outdated(view) then refresh() end
 	end
 
 	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
@@ -715,7 +750,7 @@ local function build(panel, SECTION)
 		state.cache = {}
 	end)
 
-	-- The Back button. Opening the page asks for its lists again and drops what was picked, so the entry waits in state.back.
+	-- The Back button. A place's list may still have to be asked for, so the entry waits in state.back.
 	J.RegisterPlace(KEY, {
 		get = function () return { group = state.selectedGroup, entry = state.selected and state.selected.entry, name = state.selected and state.selected.name or nil } end,
 		set = function (p)

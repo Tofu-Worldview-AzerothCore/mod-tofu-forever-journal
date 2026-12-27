@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the PvP top tab's Bounties sub-tab (key pvpbounty; Chris, 2026-12-23; once named World Bounties, and before that the Bounty List). Shared code: TofuPvp.lua. Server: PVPB, by P.LoadBounty; PVPA (achievement boxes BOUNTIES, GANKERS, ASSASSINS, ELITES) and PVPY bounty (Sync).
+-- Tofu Worldview fork: the PvP top tab's Bounties sub-tab (key pvpbounty; Chris, 2026-12-23; once named World Bounties, and before that the Bounty List). Shared code: TofuPvp.lua. Server: PVPB; PVPA (achievement boxes BOUNTIES, GANKERS, ASSASSINS, ELITES) and PVPY bounty (Sync).
 --
 -- From the top: the Sync row; a card with every bounty achievement (Chris, 2026-12-25); then the bots that hunt players, a card per guild: Gankers (map gankers), Assassins, and Elites, each with its killed count and a table of its members, sorted by any column, that the arrow opens and closes. An elite that plays in a duo or trio has the squad's name in Team. A faction view lists that faction's enemies, the account view both factions' (every target is the enemy of one faction only, so its numbers never mix two). A target is done once killed. Killed rows have a green background; a hunting target's zone is orange.
 -- Under the Sync row: Hide Killed. The rest is in the Filter button of the title bar (J.RegisterFilter). Hide Killed is the menu's Killed entry turned around, so the two always agree.
@@ -52,11 +52,22 @@ local function before(a, b)
 	return a.name < b.name
 end
 
+-- The factions whose enemies the view lists: both on the account view.
+local function hunters()
+	local v = P.BoxView(KEY)
+	return v == "E" and { "H", "A" } or { v }
+end
+
+P.NEEDS[KEY] = function ()
+	local names = P.BoxNames(P.BoxView(KEY))
+	for _, f in ipairs(hunters()) do table.insert(names, "bounty:" .. f) end
+	return names
+end
+
 local function build(panel)
 	local pg = P.Page(panel)
 	pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT - TOP_HEIGHT)
-	local lists, loading = {}, false   -- lists[faction]: that faction's enemies (P.LoadBounty)
-	local ach
+	local lists, ach = {}, nil   -- what the page draws from, set at each draw; lists[faction]: that faction's enemies
 	local render
 
 	local hide = J.CreateCheck(panel, "Hide Killed")
@@ -175,12 +186,6 @@ local function build(panel)
 		pg:Box(start)
 	end
 
-	-- The factions whose enemies the view lists: both on the account view.
-	local function hunters()
-		local view = J.ViewFor(KEY)
-		return view == "E" and { "H", "A" } or { view }
-	end
-
 	-- Every bounty achievement: each guild's, then the one for all of them.
 	local function allEntries()
 		local out = {}
@@ -237,54 +242,16 @@ local function build(panel)
 		run = sync.run,
 	})
 
-	render = function ()
-		if not panel:IsVisible() then return end
-		hide:SetChecked(not J.FilterShown(KEY, "killed"))
-		if not J.serverReady then
-			pg:Status(J.noServer and "The journal's server part isn't answering." or "Loading...")
-			return
-		end
-		for _, f in ipairs(hunters()) do
-			if not lists[f] then
-				pg:Status("Loading Bounties...")
-				if loading then return end
-				loading = true
-				P.LoadBounty(f, function (list)
-					loading = false
-					if not list then pg:Status("Bounties couldn't be loaded. Try again in a moment.") return end
-					for _, t in ipairs(list.targets) do t.faction = f == "H" and "A" or "H" end
-					lists[f] = list
-					render()
-				end)
-				return
-			end
-		end
-		local boxView = P.BoxView(KEY)
-		if not ach or ach.view ~= boxView then
-			pg:Status("Loading Bounties...")
-			if loading then return end
-			loading = true
-			P.LoadAchievements(boxView, function (a)
-				loading = false
-				if not a then pg:Status("Bounties couldn't be loaded. Try again in a moment.") return end
-				ach = a
-				P.RefreshSyncBar()
-				render()
-			end)
-			return
-		end
-		pg:Begin()
-		local ok, err = pcall(draw)
-		if not ok then pg:Line("This page couldn't be drawn: " .. tostring(err), GameFontHighlightSmall, 0, 1, 0.3, 0.3) end
-		pg:Finish()
-	end
-
-	panel.Render = function ()
-		lists, ach = {}, nil
-		render()
-	end
-	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
-	J.On("PVP_VIEW", function () if panel:IsVisible() then render() end end)
+	local page = P.Loader(panel, pg, {
+		key = KEY, loading = "Loading Bounties...", failed = "Bounties couldn't be loaded. Try again in a moment.",
+		draw = function ()
+			hide:SetChecked(not J.FilterShown(KEY, "killed"))
+			lists, ach = { H = P.Held("bounty:H"), A = P.Held("bounty:A") }, P.HeldAchievements(P.BoxView(KEY))
+			draw()
+		end,
+	})
+	render = page.Render
+	panel.Render = page.Refresh
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY then render() end end)
 end
 

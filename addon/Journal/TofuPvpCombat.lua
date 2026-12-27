@@ -15,9 +15,11 @@ local DUELS_WON, DUELS_LOST, DEATHS = 319, 320, 1501
 
 local TILE_GAP = 10
 
+P.NEEDS.pvpcombat = function () return { "figures", unpack(P.BoxNames(P.BoxView("pvpcombat"))) } end
+
 local function build(panel)
 	local pg = P.Page(panel)
-	local figures, ach, loading = nil, nil, false
+	local figures, ach = nil, nil   -- P.LoadFigures's answer and the view's achievement boxes, set at each draw
 	local render
 
 	local function view() return J.ViewFor("pvpcombat") end
@@ -189,58 +191,25 @@ local function build(panel)
 	})
 	pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT)
 
-	render = function ()
-		if not panel:IsVisible() then return end
-		if not J.serverReady then
-			pg:Status(J.noServer and "The journal's server part isn't answering." or "Loading...")
-			return
-		end
-		local boxView = P.BoxView("pvpcombat")
-		if not figures or not ach or ach.view ~= boxView then
-			pg:Status("Loading World...")
-			if loading then return end
-			loading = true
-			local function failed()
-				loading = false
-				pg:Status("This page couldn't be loaded. Try again in a moment.")
-			end
-			local function boxes()
-				P.LoadAchievements(boxView, function (a)
-					if not a then failed() return end
-					loading = false
-					ach = a
-					P.RefreshSyncBar()
-					render()
-				end)
-			end
-			-- another view needs only its achievements
-			if figures then boxes() return end
-			P.LoadFigures(function (f)
-				if not f then failed() return end
-				figures = f
-				boxes()
-			end)
-			return
-		end
-		pg:Begin()
-		local ok, err = pcall(draw)
-		if not ok then pg:Line("This page couldn't be drawn: " .. tostring(err), GameFontHighlightSmall, 0, 1, 0.3, 0.3) end
-		pg:Finish()
-	end
-
-	panel.Render = function ()
-		figures, ach = nil, nil
-		render()
-	end
+	local page = P.Loader(panel, pg, {
+		key = "pvpcombat", loading = "Loading World...", failed = "This page couldn't be loaded. Try again in a moment.",
+		draw = function ()
+			figures, ach = P.Held("figures"), P.HeldAchievements(P.BoxView("pvpcombat"))
+			draw()
+		end,
+	})
+	render = page.Render
+	panel.Render = page.Refresh
 
 	-- A duel ends while the page may be open; the honor and the statistics follow within the second.
 	local events = CreateFrame("Frame")
 	events:RegisterEvent("DUEL_FINISHED")
 	events:SetScript("OnEvent", function ()
-		if panel:IsVisible() and figures then J.Debounce("pvpcombat", 2, function () if panel:IsVisible() then panel.Render() end end) end
+		J.Debounce("pvpcombat", 2, function ()
+			P.Stale("figures")
+			panel.Render()
+		end)
 	end)
-	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
-	J.On("PVP_VIEW", function () if panel:IsVisible() then render() end end)
 end
 
 Journal.TofuTab("pvpcombat", {

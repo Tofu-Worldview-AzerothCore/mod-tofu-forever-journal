@@ -88,6 +88,8 @@ end
 -----------------------------------------
 -- the tab
 
+local FRESH = 30
+
 local function build(panel)
 	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
@@ -95,6 +97,7 @@ local function build(panel)
 
 	local body = CreateFrame("Frame", nil, panel)
 	body:SetAllPoints(panel)
+	body:Hide()
 
 	local left = J.CreateInset(body)
 	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
@@ -141,6 +144,8 @@ local function build(panel)
 		status:Show()
 	end
 
+	local wait = J.CreateWait(function () if panel:IsVisible() then say("Loading...") end end)
+
 	local function drawPage()
 		local p = state.patches[state.selected]
 		page:SetContentHeight(writePage({ p }, math.max(200, (page:GetWidth() or 500) - 8)) + 12)
@@ -181,43 +186,43 @@ local function build(panel)
 		list:SetContentHeight(#state.patches * ROW_HEIGHT + 4)
 	end
 
+	local function draw()
+		wait.Stop()
+		if #state.patches == 0 then
+			say("There are no patch notes yet.")
+			return
+		end
+		status:Hide()
+		body:Show()
+		drawList()
+		drawPage()
+	end
+
+	-- Draws the list known and asks for it again when it is older than FRESH seconds; a new patch, or notes read again on the server, start it over.
 	render = function ()
 		if not J.serverReady then
-			say(J.noServer and "The journal's server part isn't answering." or "Loading...")
+			wait.Stop()
+			say(J.noServer and "The Journal's server part isn't answering." or "Loading...")
 			return
 		end
-		if state.patches then
-			if #state.patches == 0 then
-				say("There are no patch notes yet.")
-				return
-			end
-			status:Hide()
-			body:Show()
-			drawList()
-			drawPage()
-			return
-		end
-		say("Loading...")
-		if state.loading then return end
+		if state.patches then draw() else wait.Start() end
+		if state.loading or state.patches and GetTime() - state.at < FRESH then return end
 		state.loading = true
 		J.Request("PNTL", nil, function (result)
 			state.loading = false
 			if not result then
-				say("The patch notes couldn't be loaded. Try again in a moment.")
+				wait.Stop()
+				if not state.patches then say("The patch notes couldn't be loaded. Try again in a moment.") end
 				return
 			end
-			state.patches = readRows(result.rows)
-			state.generation = tonumber(result.meta[2])
-			state.selected = 1
-			render()
+			local patches, generation = readRows(result.rows), tonumber(result.meta[2])
+			state.at = GetTime()
+			if state.patches and state.generation == generation and #state.patches == #patches then return end
+			state.patches, state.generation, state.selected = patches, generation, 1
+			if panel:IsVisible() then draw() end
 		end, true)
 	end
-
-	-- A new patch can arrive while the tab is closed: ask again each time it opens.
-	panel.Render = function ()
-		state.patches = nil
-		render()
-	end
+	panel.Render = render
 	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
 end
 
