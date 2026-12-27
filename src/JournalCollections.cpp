@@ -268,7 +268,7 @@ namespace Journal::Collections
 
         // Tofu: what only a script does, by item, with where it belongs. The proof of each is in the internal repo's tools/mount-origins/here_notes.tsv.
         struct ScriptedWay { uint32 item; uint32 theme; uint32 sub; char const* holiday; char const* text; };
-        constexpr std::array<ScriptedWay, 16> SCRIPTED_WAYS =
+        constexpr std::array<ScriptedWay, 17> SCRIPTED_WAYS =
         { {
             { 6948, Homes::NOTE, Homes::OTHER_WAYS, "", "Any innkeeper gives you one when you make the inn your home" },
             { 20393, Homes::EVENT, 0, "Hallow's End", "Trick or treat with an innkeeper (50%), during Hallow's End" },
@@ -278,6 +278,7 @@ namespace Journal::Collections
             { 33993, Homes::DROP, Homes::DUNGEONS, "", "Free a Forest Frog in Zul'Aman with an Amani Hex Stick (2%)" },
             { 37925, Homes::NOTE, Homes::OTHER_WAYS, "", "Junior Apothecary Lawrence in Dragonblight gives it" },
             { 44738, Homes::NOTE, Homes::OTHER_WAYS, "", "Archmage Vargoth in Dalaran gives it, after the achievement Higher Learning" },
+            { 44817, Homes::NOTE, Homes::OTHER_WAYS, "", "Mailed by Minigob Manabonk, who picks random players in Dalaran" },
             { 45176, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Gift Box" },
             { 46735, Homes::EVENT, 0, "Brewfest", "Goldark Snipehunter in Dun Morogh and Glodrak Huntsniper in Durotar give it, during Brewfest" },
             { 46767, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Threadbare challenge at level 80" },
@@ -287,6 +288,9 @@ namespace Journal::Collections
             { 49693, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Hardcore challenge at level 80" },
             { 54847, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Self-Made challenge at level 80" },
         } };
+
+        // Tofu: crafts that are no source, because nobody can learn the recipe (MISSING in JournalTofuProfessions.cpp): what they make is unobtainable.
+        constexpr std::array<uint32, 1> UNTAUGHT_CRAFTS = { 32810 }; // Primal Stone Statue
 
         // Tofu: the containers with a heading of their own: Landro's two boxes, then Meezlo Coinwhistle's.
         constexpr uint32 LANDRO_GIFT_BOX = 54218;
@@ -2516,7 +2520,7 @@ namespace Journal::Collections
             for (uint32 i = 0; i < sSkillLineAbilityStore.GetNumRows(); ++i)
             {
                 SkillLineAbilityEntry const* sla = sSkillLineAbilityStore.LookupEntry(i);
-                if (!sla)
+                if (!sla || std::find(UNTAUGHT_CRAFTS.begin(), UNTAUGHT_CRAFTS.end(), sla->Spell) != UNTAUGHT_CRAFTS.end())
                     continue;
                 SkillLineEntry const* skill = sSkillLineStore.LookupEntry(sla->SkillLine);
                 if (!skill || (skill->categoryId != SKILL_CATEGORY_PROFESSION && skill->categoryId != SKILL_CATEGORY_SECONDARY))

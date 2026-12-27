@@ -12,6 +12,7 @@ toys	summon	52253	Sylvanas's Music Box
 toys	summon	13508	Eye of Arachnida
 toys	summon	3456	Dog Whistle
 toys	summon	15778	Mechanical Yeti
+toys	summon	28455	Archmage Vargoth's Staff
 toys	form	33079	Murloc Costume
 toys	form	35275	Orb of the Sin'dorei
 toys	form	43499	Iron Boot Flask
@@ -23,6 +24,7 @@ toys	form	54653	Darkspear Pride
 toys	form	18660	World Enlarger
 toys	form	23820	Critter Enlarger
 toys	form	31337	Orb of the Blackwhelp
+toys	form	15875	Rotten Apple
 toys	gadget	5507	Ornate Spyglass
 toys	gadget	22728	Steam Tonk Controller
 toys	gadget	23831	Goblin Tonk Controller
@@ -136,6 +138,7 @@ curiosities	disguise	5387	Enchanted Moonstalker Cloak
 curiosities	disguise	37254	Super Simian Sphere
 curiosities	disguise	45854	Rituals of the New Moon
 curiosities	disguise	50362	Deathbringer's Will
+curiosities	disguise	50363	Deathbringer's Will
 curiosities	disguise	19979	Hook of the Master Angler
 curiosities	disguise	33047	Belbi's Eyesight Enhancing Romance Goggles
 curiosities	disguise	34008	Blix's Eyesight Enhancing Romance Goggles
@@ -380,6 +383,7 @@ curiosities	figurine	42341	Figurine - Ruby Hare
 curiosities	figurine	42395	Figurine - Twilight Serpent
 curiosities	figurine	42413	Figurine - Sapphire Owl
 curiosities	figurine	42418	Figurine - Emerald Boar
+curiosities	figurine	44063	Figurine - Monarch Crab
 wardrobe	shirt-crafted	2576	White Linen Shirt
 wardrobe	shirt-crafted	2577	Blue Linen Shirt
 wardrobe	shirt-crafted	2579	Green Linen Shirt
@@ -1100,6 +1104,7 @@ treasures	joke	27979	Stone of Stupendous Springing Strides
 treasures	joke	27982	Charm of Potent and Powerful Passions
 treasures	joke	27992	Infallible Tikbalang Ward
 treasures	joke	34249	Hula Girl Doll
+treasures	joke	5373	Lucky Charm
 treasures	keepsake	52019	Precious's Ribbon
 treasures	keepsake	23500	Saltheril's Haven Party Invitation
 treasures	keepsake	23847	Nolkai's Band
@@ -1346,6 +1351,7 @@ consumables	fish	42999	Blackened Dragonfin
 consumables	fish	43000	Dragonfin Filet
 consumables	fish	44049	Freshly-Speared Emperor Salmon
 consumables	fish	44071	Slow-Roasted Eel
+consumables	fish	43572	Magic Eater
 consumables	bread	13724	Enriched Manna Biscuit
 consumables	bread	19301	Alterac Manna Biscuit
 consumables	bread	38428	Rock-Salted Pretzel
@@ -1697,6 +1703,10 @@ consumables	fun	44481	Grindgear Toy Gorilla
 consumables	fun	44482	Trusty Copper Racer
 consumables	fun	44599	Zippy Copper Racer
 consumables	fun	44601	Heavy Copper Racer
+consumables	fun	12820	Winterfall Firewater
+consumables	fun	18258	Gordok Ogre Suit
+consumables	fun	44817	The Mischief Maker
+consumables	fun	25679	Comfortable Insoles
 consumables	firework	38577	Party G.R.E.N.A.D.E.
 consumables	firework	5740	Red Fireworks Rocket
 consumables	firework	9312	Blue Firework
@@ -1764,6 +1774,13 @@ consumables	strange	37464	Winterfin Horn of Distress
 consumables	strange	33865	Amani Hex Stick
 consumables	strange	44064	Nepeta Leaf
 consumables	strange	44065	Oracle Secret Solution
+consumables	strange	5218	Cleansed Timberling Heart
+consumables	strange	25498	Rough Stone Statue
+consumables	strange	25880	Coarse Stone Statue
+consumables	strange	25881	Heavy Stone Statue
+consumables	strange	25882	Solid Stone Statue
+consumables	strange	25883	Dense Stone Statue
+consumables	strange	25884	Primal Stone Statue
 consumables	holiday	17196	Holiday Spirits
 consumables	holiday	17197	Gingerbread Cookie
 consumables	holiday	17198	Egg Nog
