@@ -10,22 +10,29 @@
  * Era locks: a recipe's era is the later of its sources' era (Era::Of, kind spell) and the era of the skill it needs (Era::Skill). A locked recipe is sent like any other with the locked flag, so the tab always lists it (grayed out) and shows it as usual once the character's stage reaches it.
  *
  *   PROF:<req>                 -> PROFR:<req>:<rows>:<progression state>, PROFD rows, PROFE
- *       S,<skill>,<group>,<value>,<max>,<name>   each profession of the tab; group 1 Primary, 2 Secondary, 3 Other; value and max 0 for one the character doesn't have
- *       V,<skill>,<view>,<neutral known>,<neutral>,<Horde known>,<Horde>,<Alliance known>,<Alliance>   what a view (C, E, A, H) counts; no C row for a profession the character doesn't have
+ *       S,<skill>,<group>,<value>,<max>,<name>   each profession of the tab, the ones without recipes too (GATHERING); group 1 Primary, 2 Secondary, 3 Other; value and max 0 for one the character doesn't have
+ *       C,<guid>,<name>,<class>,<team A/H>,<level>   every character of the account, the asking one first; the rows after count these from 1
+ *       L,<skill>,<character>,<value>,<max>      a character's skill in a profession
+ *       X,<skill>,<spell>,<characters>           a specialization, and who has it, joined by '/', or - for nobody
+ *       V,<skill>,<view>,<neutral known>,<neutral>,<Horde known>,<Horde>,<Alliance known>,<Alliance>   what a view (C, E, A, H) counts; no C row for a profession the character doesn't have, and none at all for one without recipes
  *       U,<count>                                the recipes nobody can learn
  *   PROFL:<req>:<skill>        -> PROFLR:<req>:<rows>:<skill>, PROFLD rows, PROFLE
  *       C,<guid>,<name>,<class>,<team A/H>,<value>,<max>   a character of the account that knows one of the rows after it; known by counts these from 1
  *       P,<name>                                 a place where a source of the rows after it is (a zone, an instance, or Trainers); places counts these from 1
- *       R,<spell>,<item>,<count>,<learn at>,<yellow>,<gray>,<flags>,<era>,<source bits>,<reagents>,<faction A/H/->,<known by>,<places>
+ *       R,<spell>,<item>,<count>,<learn at>,<yellow>,<gray>,<flags>,<era>,<source bits>,<reagents>,<faction A/H/->,<known by>,<places>,<kind>,<expansion>,<station>,<tools>
  *           item       the item it makes (0: it makes none, an enchant or a research spell); count, how many one craft makes
  *           learn at   the skill it can be learned at; orange below yellow, green from (yellow + gray) / 2, gray from gray
- *           flags      1 the character knows it, 2 locked by the character's era, 4 learned on its own with the skill, 8 found by discovery (skill_discovery_template), 16 not for the character's faction, race, or class
+ *           flags      1 the character knows it, 2 locked by the character's era, 4 learned on its own with the skill, 8 found by discovery (skill_discovery_template), 16 not for the character's faction, race, or class, 32 a tool it needs is not in the character's bags
  *           era        mod-individual-progression's state it opens at (0 when era locks are off)
  *           source bits  Journal::Sources::SourceBits (vendor 0x1, drop 0x2, quest 0x4, ..., trainer 0x20; JournalSources.h)
  *           reagents   <item>*<count> joined by '/', or - for none
  *           known by   the C rows' numbers joined by '/', or - for nobody
  *           places     the P rows' numbers joined by '/', or - for none
- *       O,<item>,<rogue level>,<era>,<source bits>,<known by>,<name>   skill 40, Poisons: known by a rogue of that level
+ *           kind       what it makes (KindOf): i/<item class>/<subclass>/<inventory type>, e/w/1 or 2 for an enchant on a weapon or a two-handed one, e/<inventory type> on another item, or x for the rest
+ *           expansion  0 Classic, 1 The Burning Crusade, 2 Wrath of the Lich King
+ *           station    the crafting station (SpellFocusObject.dbc), 0 for none
+ *           tools      c<TotemCategory.dbc id> and i<item> joined by '/', or - for none
+ *       O,<item>,<rogue level>,<era>,<source bits>,<known by>,<name>,<price>,<materials>   skill 40, Poisons: known by a rogue of that level; materials as reagents when the asking character makes it at its stage, or - when it buys it for price copper (JournalTofuCrafting.cpp)
  *       M,<spell>,<skill>,<item>,<why 1 no teacher, 2 its recipe item has no source>,<makes 1 a finished thing, 2 a thing that does nothing, 3 something else than its name>,<known by>   skill 0: the ones nobody can learn
  *
  * Released under the MIT License.
@@ -37,6 +44,7 @@
 #include "JournalAccount.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "JournalTofuCrafting.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "ItemTemplate.h"
@@ -69,6 +77,7 @@ namespace
         RECIPE_AUTO      = 0x4,
         RECIPE_DISCOVERY = 0x8,
         RECIPE_NOT_YOURS = 0x10,
+        RECIPE_NO_TOOL   = 0x20,
     };
 
     constexpr uint32 RACES_ALLIANCE = 1101;
@@ -190,16 +199,48 @@ namespace
         }
     }
 
-    // A rogue's poison: a consumable for rogues alone that puts a temporary enchant on a weapon.
-    bool IsPoison(ItemTemplate const& item)
+    // What a recipe makes, for the groups of the tab (the client's own tradeskill window groups by item class and subclass too).
+    std::string KindOf(SpellInfo const* info, uint32 item)
     {
-        if (item.Class != ITEM_CLASS_CONSUMABLE || item.AllowableClass != CLASS_MASK_ROGUE)
-            return false;
-        return std::any_of(std::begin(item.Spells), std::end(item.Spells), [](_Spell const& s)
-        {
-            SpellInfo const* info = s.SpellId > 0 ? sSpellMgr->GetSpellInfo(uint32(s.SpellId)) : nullptr;
-            return info && info->HasEffect(SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY);
-        });
+        if (ItemTemplate const* proto = item ? sObjectMgr->GetItemTemplate(item) : nullptr)
+            return "i/" + std::to_string(proto->Class) + "/" + std::to_string(proto->SubClass) + "/" + std::to_string(uint32(proto->InventoryType));
+        if (!info->HasEffect(SPELL_EFFECT_ENCHANT_ITEM) && !info->HasEffect(SPELL_EFFECT_ENCHANT_ITEM_PRISMATIC))
+            return "x";
+        // Axes, maces, polearms, swords, and staves with two hands.
+        constexpr uint32 TWO_HANDED = (1u << ITEM_SUBCLASS_WEAPON_AXE2) | (1u << ITEM_SUBCLASS_WEAPON_MACE2) | (1u << ITEM_SUBCLASS_WEAPON_POLEARM) | (1u << ITEM_SUBCLASS_WEAPON_SWORD2) | (1u << ITEM_SUBCLASS_WEAPON_STAFF);
+        if (info->EquippedItemClass == ITEM_CLASS_WEAPON)
+            return (uint32(info->EquippedItemSubClassMask) & ~(TWO_HANDED | (1u << ITEM_SUBCLASS_WEAPON_FISHING_POLE))) ? "e/w/1" : "e/w/2";
+        if (info->EquippedItemInventoryTypeMask > 0)
+            for (uint32 type = 1; type < 31; ++type)
+                if (uint32(info->EquippedItemInventoryTypeMask) & (1u << type))
+                    return "e/" + std::to_string(type);
+        return (uint32(info->EquippedItemSubClassMask) & (1u << ITEM_SUBCLASS_ARMOR_SHIELD)) ? "e/" + std::to_string(uint32(INVTYPE_SHIELD)) : "x";
+    }
+
+    // The expansion a recipe is from. Up to skill 300 it is Classic's ground, whenever it was added; from there the newest material tells, by its item ID, since trainers and drops of two expansions overlap in skill. Inscription's materials all have Wrath's IDs, so there the skill alone does.
+    uint8 ExpansionOf(uint32 skill, SpellInfo const* info, uint32 learnAt)
+    {
+        constexpr uint32 FIRST_TBC_ITEM = 21840, FIRST_WOTLK_ITEM = 33400, SUNMOTE = 34664;
+        if (learnAt <= 300)
+            return 0;
+        uint8 const bySkill = learnAt > 375 ? 2 : 1;
+        uint8 byItem = 0;
+        if (skill != INSCRIPTION)
+            for (int32 reagent : info->Reagent)
+                if (reagent > 0)
+                    byItem = std::max<uint8>(byItem, uint32(reagent) >= FIRST_WOTLK_ITEM && uint32(reagent) != SUNMOTE ? 2 : uint32(reagent) >= FIRST_TBC_ITEM ? 1 : 0);
+        return std::max(bySkill, byItem);
+    }
+
+    bool HasTools(Player* player, SpellInfo const* info)
+    {
+        for (uint32 item : info->Totem)
+            if (item && !player->HasItemCount(item))
+                return false;
+        for (uint32 category : info->TotemCategory)
+            if (category && !player->HasItemTotemCategory(category))
+                return false;
+        return true;
     }
 
     // What the data says about learning a spell: the lowest skill, and the races that can.
@@ -318,6 +359,14 @@ namespace
                     r.count = uint32(std::max(1, eff.BasePoints + 1));
                     break;
                 }
+            r.kind = KindOf(info, r.item);
+            r.station = info->RequiresSpellFocus;
+            for (uint32 category : info->TotemCategory)
+                if (category)
+                    r.tools += (r.tools.empty() ? "c" : "/c") + std::to_string(category);
+            for (uint32 item : info->Totem)
+                if (item)
+                    r.tools += (r.tools.empty() ? "i" : "/i") + std::to_string(item);
             for (uint8 i = 0; i < MAX_SPELL_REAGENTS; ++i)
                 if (info->Reagent[i] > 0 && info->ReagentCount[i])
                 {
@@ -384,6 +433,7 @@ namespace
                     }
                 }
                 r.era = std::max(Era::Of(Sources::KIND_SPELL, spell), Era::Skill(r.learnAt));
+                r.expansion = ExpansionOf(skill, sSpellMgr->GetSpellInfo(spell), r.learnAt);
                 gone += r.missing != Missing::NOT;
                 total += r.missing == Missing::NOT;
                 sPlaces[spell] = PlacesOf(spell);
@@ -397,7 +447,7 @@ namespace
 
         for (auto const& [id, item] : *sObjectMgr->GetItemTemplateStore())
             if (IsPoison(item))
-                sPoisons.push_back({ id, item.RequiredLevel, Era::Of(Sources::KIND_ITEM, id) });
+                sPoisons.push_back({ id, item.RequiredLevel, Crafting::PoisonEra(id) });
         std::sort(sPoisons.begin(), sPoisons.end(), [](Poison const& a, Poison const& b) { return a.level != b.level ? a.level < b.level : a.item < b.item; });
 
         LOG_INFO("module", "mod-forever-journal: Professions: {} recipes that can be learned, {} that nobody can, and {} poisons", total, gone, sPoisons.size());
@@ -423,6 +473,8 @@ namespace
 
     std::string SkillName(uint32 skill)
     {
+        if (skill == POISONS)   // its row is gone from Wrath's SkillLine.dbc
+            return "Poisons";
         SkillLineEntry const* entry = sSkillLineStore.LookupEntry(skill);
         return entry ? std::string(DbcString(entry->name)) : ("Skill " + std::to_string(skill));
     }
@@ -437,18 +489,44 @@ namespace
         return level;
     }
 
+    // The characters of a snapshot that know a spell, by their place in it from 1, joined by '/'.
+    std::string PlacesIn(Account::Snapshot const& snap, uint32 spell)
+    {
+        std::string out;
+        for (std::size_t i = 0; i < snap.characters.size(); ++i)
+            if (std::vector<Account::Done> const* who = snap.Who(Account::KIND_SPELL, spell))
+                if (std::any_of(who->begin(), who->end(), [&](Account::Done const& d) { return d.guid == snap.characters[i].guid; }))
+                    out += (out.empty() ? "" : "/") + std::to_string(i + 1);
+        return out.empty() ? "-" : out;
+    }
+
     void HandleList(Player* player, std::string const& req)
     {
-        Account::Load(player, { { Account::KIND_SPELL, sSpells } }, [req](Player* viewer, Account::Snapshot const& snap)
+        std::vector<uint32> spells = sSpells;
+        for (Specialization const& s : SPECIALIZATIONS)
+            spells.push_back(s.spell);
+        Account::Load(player, { { Account::KIND_SPELL, std::move(spells) } }, [req](Player* viewer, Account::Snapshot const& snap)
         {
             if (!viewer)
                 return;
             std::vector<std::string> rows;
+            std::string guids, skills;
+            for (Account::Character const& ch : snap.characters)
+            {
+                rows.push_back("C," + std::to_string(ch.guid) + "," + Escape(ch.name, 24) + "," + std::to_string(uint32(ch.cls)) + "," + (ch.team == TEAM_HORDE ? "H" : "A") + "," + std::to_string(uint32(ch.level)));
+                guids += (guids.empty() ? "" : ",") + std::to_string(ch.guid);
+            }
+            auto skillRow = [&](Profession const& p, bool trained)
+            {
+                rows.push_back("S," + std::to_string(p.skill) + "," + std::to_string(uint32(p.group)) + "," + std::to_string(trained ? viewer->GetSkillValue(p.skill) : 0) + "," + std::to_string(trained ? viewer->GetMaxSkillValue(p.skill) : 0) + "," + Escape(SkillName(p.skill), 40));
+                skills += (skills.empty() ? "" : ",") + std::to_string(p.skill);
+            };
+            for (Profession const& p : GATHERING)
+                skillRow(p, viewer->HasSkill(p.skill));
             for (Profession const& p : PROFESSIONS)
             {
                 bool const mine = HasProfession(viewer, p.skill);
-                bool const trained = mine && p.skill != POISONS;
-                rows.push_back("S," + std::to_string(p.skill) + "," + std::to_string(uint32(p.group)) + "," + std::to_string(trained ? viewer->GetSkillValue(p.skill) : 0) + "," + std::to_string(trained ? viewer->GetMaxSkillValue(p.skill) : 0) + "," + Escape(SkillName(p.skill), 40));
+                skillRow(p, mine && p.skill != POISONS);
                 for (ViewOf const& v : VIEWS)
                 {
                     if (v.view == Account::View::CHARACTER && !mine)
@@ -479,13 +557,47 @@ namespace
                     rows.push_back(std::move(row));
                 }
             }
+            for (Specialization const& s : SPECIALIZATIONS)
+                rows.push_back("X," + std::to_string(s.skill) + "," + std::to_string(s.spell) + "," + PlacesIn(snap, s.spell));
             std::size_t gone = 0;
             for (auto const& [skill, list] : sRecipes)
                 gone += std::count_if(list.begin(), list.end(), [](Recipe const& r) { return r.missing != Missing::NOT; });
             rows.push_back("U," + std::to_string(gone));
-            Send(viewer, "PROFR:" + req + ":" + std::to_string(rows.size()) + ":" + std::to_string(uint32(Era::State(viewer))));
-            SendRows(viewer, "PROFD:" + req, rows);
-            Send(viewer, "PROFE:" + req);
+
+            // Everyone's skill values; the viewer's from memory, because the database has those of its last save.
+            WorldSession* session = viewer->GetSession();
+            ObjectGuid const asked = viewer->GetGUID();
+            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(`guid` AS UNSIGNED), CAST(`skill` AS UNSIGNED), CAST(`value` AS UNSIGNED), CAST(`max` AS UNSIGNED) FROM `character_skills` WHERE `guid` IN ({}) AND `skill` IN ({})", guids, skills))
+                .WithCallback([session, asked, req, rows = std::move(rows), characters = snap.characters](QueryResult result) mutable
+                {
+                    Player* current = session->GetPlayer();
+                    if (!current || current->GetGUID() != asked)
+                        return;
+                    std::unordered_map<uint32, std::size_t> at;
+                    for (std::size_t i = 0; i < characters.size(); ++i)
+                        at[characters[i].guid] = i + 1;
+                    auto add = [&rows](uint32 skill, std::size_t character, uint32 value, uint32 max) { rows.push_back("L," + std::to_string(skill) + "," + std::to_string(character) + "," + std::to_string(value) + "," + std::to_string(max)); };
+                    uint32 const me = asked.GetCounter();
+                    auto addMine = [&](Profession const& p)
+                    {
+                        if (p.skill != POISONS && current->HasSkill(p.skill))
+                            add(p.skill, at[me], current->GetPureSkillValue(p.skill), current->GetPureMaxSkillValue(p.skill));
+                    };
+                    for (Profession const& p : GATHERING)
+                        addMine(p);
+                    for (Profession const& p : PROFESSIONS)
+                        addMine(p);
+                    if (result)
+                        do
+                        {
+                            uint32 const guid = uint32((*result)[0].Get<uint64>());
+                            if (guid != me && at.count(guid))
+                                add(uint32((*result)[1].Get<uint64>()), at[guid], uint32((*result)[2].Get<uint64>()), uint32((*result)[3].Get<uint64>()));
+                        } while (result->NextRow());
+                    Send(current, "PROFR:" + req + ":" + std::to_string(rows.size()) + ":" + std::to_string(uint32(Era::State(current))));
+                    SendRows(current, "PROFD:" + req, rows);
+                    Send(current, "PROFE:" + req);
+                }));
         });
     }
 
@@ -573,7 +685,8 @@ namespace
                 for (Poison const& p : sPoisons)
                 {
                     ItemTemplate const* item = sObjectMgr->GetItemTemplate(p.item);
-                    rows.push_back("O," + std::to_string(p.item) + "," + std::to_string(p.level) + "," + std::to_string(uint32(Era::On() ? p.era : 0)) + "," + std::to_string(sources ? Sources::SourceBits(Sources::KIND_ITEM, p.item) : 0) + "," + knowers.Rogues(p.level) + "," + Escape(item ? item->Name1 : "", 40));
+                    std::string const materials = Crafting::PoisonMaterials(p.item, Era::State(viewer));
+                    rows.push_back("O," + std::to_string(p.item) + "," + std::to_string(p.level) + "," + std::to_string(uint32(Era::On() ? p.era : 0)) + "," + std::to_string(sources ? Sources::SourceBits(Sources::KIND_ITEM, p.item) : 0) + "," + knowers.Rogues(p.level) + "," + Escape(item ? item->Name1 : "", 40) + "," + std::to_string(Crafting::PoisonPrice(p.item)) + "," + (materials.empty() ? "-" : materials));
                 }
             else
                 for (uint32 spell : spells)
@@ -596,8 +709,10 @@ namespace
                         flags |= RECIPE_DISCOVERY;
                     if (!ForPlayer(viewer, r))
                         flags |= RECIPE_NOT_YOURS;
+                    if (!r.tools.empty() && !HasTools(viewer, sSpellMgr->GetSpellInfo(spell)))
+                        flags |= RECIPE_NO_TOOL;
                     uint32 const bits = sources ? Sources::SourceBits(Sources::KIND_SPELL, spell) : 0;
-                    rows.push_back("R," + std::to_string(r.spell) + "," + std::to_string(r.item) + "," + std::to_string(r.count) + "," + std::to_string(r.learnAt) + "," + std::to_string(r.yellow) + "," + std::to_string(r.gray) + "," + std::to_string(flags) + "," + std::to_string(uint32(Era::On() ? r.era : 0)) + "," + std::to_string(bits) + "," + (r.reagents.empty() ? std::string("-") : r.reagents) + "," + (r.team == BOTH_TEAMS ? "-" : r.team == TEAM_HORDE ? "H" : "A") + "," + knowers.Of(spell) + "," + placesOf(spell));
+                    rows.push_back("R," + std::to_string(r.spell) + "," + std::to_string(r.item) + "," + std::to_string(r.count) + "," + std::to_string(r.learnAt) + "," + std::to_string(r.yellow) + "," + std::to_string(r.gray) + "," + std::to_string(flags) + "," + std::to_string(uint32(Era::On() ? r.era : 0)) + "," + std::to_string(bits) + "," + (r.reagents.empty() ? std::string("-") : r.reagents) + "," + (r.team == BOTH_TEAMS ? "-" : r.team == TEAM_HORDE ? "H" : "A") + "," + knowers.Of(spell) + "," + placesOf(spell) + "," + r.kind + "," + std::to_string(uint32(r.expansion)) + "," + std::to_string(r.station) + "," + (r.tools.empty() ? std::string("-") : r.tools));
                 }
             for (std::string& name : places)
                 name = "P," + name;
@@ -701,6 +816,18 @@ namespace Journal::Recipes
         auto const itr = sBySpell.find(spell);
         return itr == sBySpell.end() ? nullptr : &sRecipes.at(itr->second.first)[itr->second.second];
     }
+
+    bool IsPoison(ItemTemplate const& item)
+    {
+        if (item.Class != ITEM_CLASS_CONSUMABLE || item.AllowableClass != CLASS_MASK_ROGUE)
+            return false;
+        return std::any_of(std::begin(item.Spells), std::end(item.Spells), [](_Spell const& s)
+        {
+            SpellInfo const* info = s.SpellId > 0 ? sSpellMgr->GetSpellInfo(uint32(s.SpellId)) : nullptr;
+            return info && info->HasEffect(SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY);
+        });
+    }
+
 }
 
 void AddJournalTofuProfessions()
@@ -720,5 +847,6 @@ void AddJournalTofuProfessions()
     });
     Journal::RegisterCommand("PROF", HandleProfessions, 3.0f);
     new JournalTofuProfessionsWorld();
+    AddJournalTofuCrafting();
     AddJournalTofuCompendium();     // after this one: its startup reads the recipes
 }

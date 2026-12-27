@@ -14,6 +14,8 @@
  *   GEAR      JournalTofuGear.cpp           tier sets and legendaries
  *   STB       JournalTofuCollectStable.cpp  the Stable: stored hunter pets and pet looks
  *   PROF      JournalTofuProfessions.cpp    professions and recipes
+ *   CRF       JournalTofuCrafting.cpp       crafting with the account's recipes, poisons, and the Overview of Professions
+ *   CMP       JournalTofuCompendium.cpp     the Compendium of trade goods
  *   BTY       JournalTofuBounty.cpp         rares, world bosses, and critters
  *   QST       JournalQuests.cpp             where a quest comes from
  *   EXP       JournalTofuExplore.cpp        the Exploration map

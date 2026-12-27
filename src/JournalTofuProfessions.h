@@ -14,6 +14,7 @@
 #include <vector>
 
 class Player;
+struct ItemTemplate;
 
 namespace Journal::Recipes
 {
@@ -51,6 +52,20 @@ namespace Journal::Recipes
         { ALCHEMY, PRIMARY }, { BLACKSMITHING, PRIMARY }, { ENCHANTING, PRIMARY }, { ENGINEERING, PRIMARY }, { INSCRIPTION, PRIMARY }, { JEWELCRAFTING, PRIMARY }, { LEATHERWORKING, PRIMARY }, { MINING, PRIMARY }, { TAILORING, PRIMARY },
         { COOKING, SECONDARY }, { FIRST_AID, SECONDARY },
         { RUNEFORGING, OTHER }, { POISONS, OTHER },
+    };
+
+    // The professions of the tab with a skill and no recipes.
+    constexpr Profession GATHERING[] = { { HERBALISM, PRIMARY }, { SKINNING, PRIMARY }, { FISHING, SECONDARY } };
+
+    // Every specialization, in the order the tab shows them. One character may have all of them.
+    struct Specialization { uint32 skill; uint32 spell; };
+    constexpr Specialization SPECIALIZATIONS[] =
+    {
+        { ALCHEMY, 28672 }, { ALCHEMY, 28677 }, { ALCHEMY, 28675 },     // Transmutation, Elixir, and Potion Master
+        { BLACKSMITHING, 9788 }, { BLACKSMITHING, 9787 }, { BLACKSMITHING, 17041 }, { BLACKSMITHING, 17040 }, { BLACKSMITHING, 17039 },   // Armorsmith, Weaponsmith, Master Axesmith, Hammersmith, and Swordsmith
+        { ENGINEERING, 20219 }, { ENGINEERING, 20222 },                 // Gnomish and Goblin Engineer
+        { LEATHERWORKING, 10656 }, { LEATHERWORKING, 10658 }, { LEATHERWORKING, 10660 },   // Dragonscale, Elemental, and Tribal
+        { TAILORING, 26798 }, { TAILORING, 26801 }, { TAILORING, 26797 },   // Mooncloth, Shadoweave, and Spellfire
     };
 
     constexpr int8 BOTH_TEAMS = -1;
@@ -94,6 +109,10 @@ namespace Journal::Recipes
         Product product = Product::FINISHED;
         std::vector<Way> ways;
         std::string reagents;       // <item>*<count> joined by '/', or empty
+        std::string kind;           // what it makes, for the tab's groups: KindOf in JournalTofuProfessions.cpp
+        uint8 expansion = 0;        // 0 Classic, 1 The Burning Crusade, 2 Wrath of the Lich King, by its skill and materials
+        uint32 station = 0;         // SpellFocusObject.dbc, 0 for none
+        std::string tools;          // c<TotemCategory.dbc id> and i<item> joined by '/', or empty
 
         // Whether a character of this race and class could learn it.
         bool For(uint32 raceMask, uint32 classMask) const;
@@ -108,6 +127,8 @@ namespace Journal::Recipes
     std::vector<uint32> Countable(uint32 skill, Part part = Part::ALL);
     // The recipe of a spell, or nullptr.
     Recipe const* Find(uint32 spell);
+    // A rogue's poison: a consumable for rogues alone that puts a temporary enchant on a weapon.
+    bool IsPoison(ItemTemplate const& item);
 }
 
 // The Compendium, the tab's fourth subtab (JournalTofuCompendium.cpp); AddJournalTofuProfessions calls it.
