@@ -3031,6 +3031,14 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	assert(textShown("^Your character is out of sync with the Journal%. Sync%?$") and buttonShown("Sync now"), "Sync row")
 	-- the points card and Recently earned follow the view, over distinct achievements
 	assert(textShown("4 / 8|r\n|c%x+1 / 8|r$") and textShown("^achievements earned$") and textShown("^Recently earned$") and textShown("^Zhaal %d%d/%d%d/%d%d$"), "summary row")
+	do
+		local seen, line = {}, GameTooltip.AddLine
+		GameTooltip.AddLine = function (_, text) seen[#seen + 1] = tostring(text) end
+		find(function (f) if f.__kind == "Frame" and f.__parent == find(function (p) return rawget(p, "SetHalves") end) and f:IsVisible() and f.__scripts.OnEnter then f.__scripts.OnEnter(f) end end)
+		GameTooltip.AddLine = line
+		local all = table.concat(seen, "\n")
+		assert(#seen == 18 and all:find("Horde|r\n4 of 8 achievements earned\n%d+ achievement points") and all:find("Alliance|r\n1 of 8 achievements earned"), "the factions' hovers: " .. all)
+	end
 	-- Sync now copies, says so once, and leaves the row without its notice
 	local syncButton = find(function (f) return f.__kind == "Button" and f:IsVisible() and f.GetText and f:GetText() == "Sync now" end)
 	syncButton.__scripts.OnClick(syncButton)

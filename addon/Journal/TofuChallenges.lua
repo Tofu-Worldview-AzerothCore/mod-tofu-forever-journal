@@ -48,7 +48,7 @@ local function loadChallenges(done)
 	J.Request("CHL", nil, function (result)
 		if not result then done(nil) return end
 		local meta = result.meta
-		local out = { on = tonumber(meta[2]) == 1, master = tonumber(meta[3]) or 0, masterGold = tonumber(meta[4]) or 0, canTake = tonumber(meta[6]) == 1,
+		local out = { on = tonumber(meta[2]) == 1, master = tonumber(meta[3]) or 0, masterGold = tonumber(meta[4]) or 0, canTake = (tonumber(meta[6]) or 0) >= 1, undecided = tonumber(meta[6]) == 2,
 			list = {}, byIndex = {}, tiers = {}, characters = {} }
 		for _, r in ipairs(result.rows) do
 			local kind, index = r[1], tonumber(r[2]) or -1
@@ -345,8 +345,8 @@ local function takeAll(list, done)
 	nextOne(1)
 end
 
--- The question before that, over the whole page: every ticked challenge with its full rules and rewards, in a list that scrolls. ask:Open(list, rewardsOf, accept).
-local function createQuestion(host)
+-- A box over the whole page that keeps clicks from it: cover.box.
+local function createCover(host, width, height)
 	local cover = CreateFrame("Frame", nil, host)
 	cover:SetAllPoints(host)
 	cover:SetFrameLevel(host:GetFrameLevel() + 30)
@@ -357,9 +357,17 @@ local function createQuestion(host)
 	dim:SetAllPoints(cover)
 	dim:SetTexture(0, 0, 0, 0.65)
 	local box = CreateFrame("Frame", nil, cover)
-	box:SetSize(520, 430)
+	box:SetSize(width, height)
 	box:SetPoint("CENTER", cover, "CENTER", 0, 0)
 	box:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 } })
+	cover.box = box
+	return cover
+end
+
+-- The question before that, over the whole page: every ticked challenge with its full rules and rewards, in a list that scrolls. ask:Open(list, rewardsOf, accept, final); final: it is a new character's one answer.
+local function createQuestion(host)
+	local cover = createCover(host, 520, 430)
+	local box = cover.box
 	local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOP", box, "TOP", 0, -22)
 	local area = J.CreateScrollArea(box)
@@ -382,7 +390,7 @@ local function createQuestion(host)
 		cover.accepted()
 	end)
 	cover.text, cover.accept, cover.cancel = text, accept, cancel
-	function cover:Open(list, rewardsOf, onAccept)
+	function cover:Open(list, rewardsOf, onAccept, final)
 		local parts = {}
 		for _, c in ipairs(list) do
 			local rewards = rewardsOf(c)
@@ -390,7 +398,7 @@ local function createQuestion(host)
 		end
 		title:SetText(#list == 1 and "Take this challenge?" or ("Take these " .. #list .. " challenges?"))
 		text:SetText(table.concat(parts, "\n\n"))
-		warning:SetText(UnitName("player") .. (#list == 1 and " takes it" or " takes them") .. " for good. This cannot be undone.")
+		warning:SetText(UnitName("player") .. (#list == 1 and " takes it" or " takes them") .. " for good. This cannot be undone." .. (final and " What you leave out can't be taken later." or ""))
 		self.accepted = onAccept
 		self:Show()
 		area:SetContentHeight((text:GetStringHeight() or 0) + 8)
@@ -868,6 +876,117 @@ function Cards.Create(right, ctx)
 	return self
 end
 
+-----------------------------------------
+-- a new character's first question (mod-challenge-modes, ChallengeModes.FirstLoginChoice.Enable): whether it takes challenges at all. Until it has answered the server keeps it from groups, trade, mail, auctions, and the guild bank, and this page comes back whenever it is closed, except in combat. "No" is for good; "Yes" leads to the board, where what is taken with one press of Take is the answer. In A.ChallengeChoice for build's upvalues.
+
+local Choice = { open = false, picking = false } -- open: this character has not answered; picking: it said yes and is at the board
+A.ChallengeChoice = Choice
+
+local function mayStillChoose() return UnitLevel("player") <= (select(2, UnitClass("player")) == "DEATHKNIGHT" and 55 or 1) end
+
+-- Answers for good with these goals, or none for never. done(answered).
+function Choice.Answer(list, done)
+	local indexes = {}
+	for _, c in ipairs(list) do table.insert(indexes, c.index) end
+	J.Request("CHLA", { #indexes > 0 and table.concat(indexes, ".") or "none" }, function (result)
+		local ok = result and tostring(result.meta[1] or "") == "ok"
+		local reason = result and J.Unescape(tostring(result.meta[2] or "-")) or ""
+		if ok then Choice.open, Choice.picking = false, false end
+		if not ok or reason ~= "" then UIErrorsFrame:AddMessage(reason ~= "" and reason or "That couldn't be saved. Try again in a moment.", 1, 0.1, 0.1) end
+		done(ok or false)
+	end)
+end
+
+-- The question over the page. Choice.Create(host, answered) once; answered() after a "No".
+function Choice.Create(host, answered)
+	local cover = createCover(host, 470, 300)
+	local box = cover.box
+	local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	title:SetPoint("TOP", box, "TOP", 0, -24)
+	local text = box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	text:SetPoint("TOP", title, "BOTTOM", 0, -14)
+	text:SetWidth(410)
+	text:SetJustifyH("LEFT")
+	local first, second = J.CreateButton(box, "", 200, 26), J.CreateButton(box, "", 200, 26)
+	first:SetPoint("BOTTOMRIGHT", box, "BOTTOM", -6, 24)
+	second:SetPoint("BOTTOMLEFT", box, "BOTTOM", 6, 24)
+	cover.yes, cover.no = first, second
+	local sure = false
+	function cover:Refresh()
+		J.SetShown(self, Choice.open and not Choice.picking)
+		if not Choice.open or Choice.picking then sure = false return end
+		local name = UnitName("player")
+		if sure then
+			title:SetText("No challenges, ever?")
+			text:SetText(name .. " will never be able to take a challenge or Progression. This cannot be undone. Your other characters are not affected.")
+			first:SetText("Yes, never")
+			second:SetText("Back")
+		else
+			title:SetText("Does " .. name .. " take challenges?")
+			text:SetText("Challenges are optional rules for one character, with rewards at the end. Progression opens the game raid tier by raid tier, starting in Classic. Both can only be taken now, at the very start.\n\nUntil you answer, " .. name .. " can't group, trade, take items or gold from mail, bid at auction, or use the guild bank. That way nothing reaches a challenge character before its run begins.")
+			first:SetText("Yes, I want challenges")
+			second:SetText("No, I never want any")
+		end
+	end
+	first:SetScript("OnClick", function ()
+		if not sure then
+			Choice.picking = true
+			cover:Refresh()
+			answered()
+			return
+		end
+		J.SetEnabled(first, false)
+		Choice.Answer({}, function ()
+			J.SetEnabled(first, true)
+			sure = false
+			cover:Refresh()
+			answered()
+		end)
+	end)
+	second:SetScript("OnClick", function ()
+		sure = not sure
+		cover:Refresh()
+	end)
+	-- From the board, after a "Yes": the "never" question.
+	function cover:AskNever()
+		sure, Choice.picking = true, false
+		self:Refresh()
+	end
+	cover:Refresh()
+	Choice.cover = cover
+	return cover
+end
+
+-- Brings the page back while the question is open.
+local keeper = CreateFrame("Frame")
+keeper:Hide()
+keeper.wait = 0
+keeper:SetScript("OnUpdate", function (self, elapsed)
+	self.wait = self.wait - elapsed
+	if self.wait > 0 then return end
+	self.wait = 1
+	if not Choice.open or not mayStillChoose() then
+		Choice.Set(false)
+		if Choice.cover then Choice.cover:Refresh() end
+		return
+	end
+	if InCombatLockdown() or not UIParent:IsVisible() or (J.frame:IsShown() and J.view.section == KEY) then return end
+	J.OpenSection(KEY)
+end)
+
+function Choice.Set(open)
+	Choice.open = open
+	if not open then Choice.picking = false end
+	J.SetShown(keeper, open)
+end
+
+J.On("READY", function ()
+	if not mayStillChoose() then return end
+	J.After(1, function ()
+		J.Request("CHLQ", nil, function (result) if result then Choice.Set(tonumber(result.meta[2]) == 1) end end)
+	end)
+end)
+
 local function build(panel)
 	local page = A.CreatePage(panel)
 	local body = page.body
@@ -898,6 +1017,10 @@ local function build(panel)
 	local take = J.CreateButton(right, "Take", 100, 24)
 	take:SetPoint("RIGHT", right, "BOTTOMRIGHT", -14, FOOT / 2)
 	local question = createQuestion(panel)
+	local choice = A.ChallengeChoice.Create(panel, function () panel.Load() end)
+	local never = J.CreateButton(right, "Take none", 100, 24)
+	never:SetPoint("RIGHT", take, "LEFT", -6, 0)
+	never:SetScript("OnClick", function () choice:AskNever() end)
 
 	-- A column's place in a row.
 	local function place(i)
@@ -1199,13 +1322,18 @@ local function build(panel)
 		question:Open(list, function (c) return rewardsFor(c, me) end, function ()
 			sending = true
 			panel.UpdateTake()
-			takeAll(list, function (taken)
+			local function after(taken)
 				sending = false
 				for index in pairs(taken) do ticked[index] = nil end
 				panel.UpdateTake()
 				panel.Load()
+			end
+			if not data.undecided then takeAll(list, after) return end
+			A.ChallengeChoice.Answer(list, function (ok)
+				if ok then for index in pairs(ticked) do ticked[index] = nil end end
+				after({})
 			end)
-		end)
+		end, data.undecided)
 	end)
 
 	render = function ()
@@ -1236,11 +1364,12 @@ local function build(panel)
 		end
 		who:SetText(me.name .. " |cffffffff(level " .. me.level .. ")|r")
 		cards:Draw(data, me)
-		note:SetText(data.canTake and (me.class == DEATH_KNIGHT and "Choose by level 55. What you take is for good." or "Choose before level 2. What you take is for good.") or "Challenges available only to level 1 or, if Death Knight, level 55.")
+		note:SetText(data.undecided and "This is your one choice: what you leave out can't be taken later." or data.canTake and (me.class == DEATH_KNIGHT and "Choose by level 55. What you take is for good." or "Choose before level 2. What you take is for good.") or "Challenges available only to level 1 or, if Death Knight, level 55.")
 		-- The Take button's room is the note's while the button is hidden.
 		note:ClearAllPoints()
 		note:SetPoint("LEFT", right, "BOTTOMLEFT", 14, FOOT / 2)
-		note:SetPoint("RIGHT", right, "BOTTOMRIGHT", data.canTake and -124 or -14, FOOT / 2)
+		note:SetPoint("RIGHT", right, "BOTTOMRIGHT", data.undecided and -230 or data.canTake and -124 or -14, FOOT / 2)
+		J.SetShown(never, data.undecided)
 		J.SetShown(take, data.canTake)
 		panel.UpdateTake()
 	end
@@ -1270,6 +1399,8 @@ local function build(panel)
 				return
 			end
 			data = d
+			A.ChallengeChoice.Set(d.undecided)
+			choice:Refresh()
 			redraw()
 			loadEarned(d, function () if data == d then redraw() end end)
 			A.FullRuns.Load(d, function () if data == d then redraw() end end)
