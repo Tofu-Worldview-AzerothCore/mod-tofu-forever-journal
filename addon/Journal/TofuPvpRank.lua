@@ -326,7 +326,7 @@ local function build(panel)
 	render = function ()
 		if not panel:IsVisible() then return end
 		if not J.serverReady then
-			pg:Status(J.noServer and "The journal's server part isn't answering." or "Loading...")
+			pg:Status(J.noServer and "The Journal's server part isn't answering." or "Loading...")
 			return
 		end
 		local view = P.RankView()

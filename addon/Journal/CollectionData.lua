@@ -339,7 +339,7 @@ function J.TrophyDeposit(kind, e, confirmed)
 	end
 	local from = cursorFrom
 	if not from then
-		UIErrorsFrame:AddMessage("Drag it from your bags, bank, character or guild bank.", 1, 0.1, 0.1)
+		UIErrorsFrame:AddMessage("Drag it from your bags, bank, character, or guild bank.", 1, 0.1, 0.1)
 		ClearCursor()
 		return
 	end

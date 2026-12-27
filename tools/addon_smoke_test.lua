@@ -2969,7 +2969,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	assert(A.byId[60001].doneHere and A.byId[60001].by.A.name == "Brannoc" and J.DoneIn(A.byId[60001], "C"), "the viewer's own, not first of its faction")
 	assert(textShown("^Accomplishments %("), "top tab's title")
 	-- the Sync row, by the server's count
-	assert(textShown("^Your character is out of sync with the journal%. Sync%?$") and buttonShown("Sync now"), "Sync row")
+	assert(textShown("^Your character is out of sync with the Journal%. Sync%?$") and buttonShown("Sync now"), "Sync row")
 	-- the points card and Recently earned follow the view, over distinct achievements
 	assert(textShown("^4 / 12$") and textShown("^achievements earned$") and textShown("^Recently earned$") and textShown("^Zhaal %d%d/%d%d/%d%d$"), "summary row")
 	-- Sync now copies, says so once, and leaves the row without its notice
@@ -2977,7 +2977,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	syncButton.__scripts.OnClick(syncButton)
 	tick(2)
 	assert(chatShown("Sync copied 7 achievements from your account to this character%. 3 achievements wait for a later progression stage%."), "Sync's summary line")
-	assert(AlertFrame.events.ACHIEVEMENT_EARNED and syncMissing == 0 and not textShown("out of sync with the journal"), "after Sync now")
+	assert(AlertFrame.events.ACHIEVEMENT_EARNED and syncMissing == 0 and not textShown("out of sync with the Journal"), "after Sync now")
 	J.Sync.SetAuto("ach", false)
 	tick(1)
 	assert(not syncAuto, "Auto-sync off")

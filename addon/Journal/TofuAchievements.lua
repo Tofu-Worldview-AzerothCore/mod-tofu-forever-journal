@@ -135,7 +135,7 @@ local function build(panel)
 		end)
 	end
 	sync = J.CreateSyncBar(body, {
-		notice = function () if syncState and syncState.missing > 0 and not J.Sync.Running("ach") then return "Your character is out of sync with the journal. Sync?" end end,
+		notice = function () if syncState and syncState.missing > 0 and not J.Sync.Running("ach") then return "Your character is out of sync with the Journal. Sync?" end end,
 		tip = function ()
 			local text = "Copies the achievements your account has to this character, with their titles and reward mail: every one it could earn itself, up to its progression stage. PvP achievements come only from characters of its own faction. Realm Firsts, honor ranks, and challenge and progression achievements are never copied."
 			if syncState then
