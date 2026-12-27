@@ -1288,7 +1288,16 @@ function A.Marks(e)
 	return table.concat(marks, "  ")
 end
 
+-- Achievements whose stage limit is on one part only; the rest can be done at any later stage.
+local GONE_PART = {
+	[9391] = "Lord Kazzak must be killed",
+	[60388] = "Lord Kazzak, for Memories of Fel, Frost and Fire, must be killed",
+}
+
 function A.GoneNote(e)
+	if (e.gone or 0) > 0 and GONE_PART[e.id] then
+		return "Progression: only a Progression character can earn this. " .. GONE_PART[e.id] .. " before stage " .. e.gone .. "/18; the rest can be done later."
+	end
 	return (e.gone or 0) > 0 and "Progression: only a Progression character can earn this, and only before stage " .. e.gone .. "/18." or nil
 end
 

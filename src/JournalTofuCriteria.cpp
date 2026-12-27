@@ -38,6 +38,7 @@ namespace
     // Names by criterion. The data has a developer's note, a wrong text, or nothing for these (Chris, 2026-12-26).
     std::unordered_map<uint32, char const*> const LABELS =
     {
+        { 20136, "Kill: Lord Kazzak, before stage 8" }, // Memories of Fel, Frost and Fire
         { 5601, "Pick up: The enemy flag at its base" }, { 5602, "Capture: The flag within 75 seconds" }, { 5603, "Pick up: The enemy flag at its base" }, { 7769, "Capture: The flag within 75 seconds" }, // Quick Cap
         { 1802, "Capture: The flag 3 times without dying" }, { 1824, "Win: Warsong Gulch" }, // Ironman
         { 5605, "Kill: The carrier of the Horde flag" }, { 5606, "Kill: The carrier of the Alliance flag" }, // Save The Day
@@ -294,7 +295,7 @@ namespace
     };
 
     // Achievements only a Progression character can earn, and the stage at which even that ends (Chris, 2026-12-26).
-    std::map<uint32, uint8> const GONE_AT = { { 425, 13 }, { 430, 13 }, { 432, 18 }, { 533, 13 }, { 684, 13 }, { 879, 2 }, { 2019, 16 }, { 2079, 8 }, { 2116, 7 }, { 2456, 13 }, { 61600, 2 }, { 61601, 2 }, { 61659, 13 }, { 61855, 13 }, { 61856, 13 } };
+    std::map<uint32, uint8> const GONE_AT = { { 425, 13 }, { 430, 13 }, { 432, 18 }, { 533, 13 }, { 684, 13 }, { 879, 2 }, { 2019, 16 }, { 2079, 8 }, { 2116, 7 }, { 2456, 13 }, { 9391, 8 }, { 60388, 8 }, { 61600, 2 }, { 61601, 2 }, { 61659, 13 }, { 61855, 13 }, { 61856, 13 } };
 
     // Pairs that count as one although the five opposing champions have other names on each side: both Trials of the Champion.
     std::map<uint32, uint32> const SAME_BY_HAND = { { 4296, 3778 }, { 4298, 4297 } };
