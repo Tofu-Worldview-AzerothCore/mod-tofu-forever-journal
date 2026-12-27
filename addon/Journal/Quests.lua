@@ -89,15 +89,31 @@ local function idsOf(mask, all)
 	return out
 end
 
-local function namesOf(ids, nameOf)
+local function namesOf(ids, nameOf, word)
+	word = word or "or"
 	local names = {}
 	for _, id in ipairs(ids) do table.insert(names, nameOf(id) or "?") end
-	if #names < 3 then return table.concat(names, " or ") end
-	return table.concat(names, ", ", 1, #names - 1) .. ", or " .. names[#names]
+	if #names < 3 then return table.concat(names, " " .. word .. " ") end
+	return table.concat(names, ", ", 1, #names - 1) .. ", " .. word .. " " .. names[#names]
 end
 
-local function raceNames(q) return namesOf(idsOf(q.races, RACES), function (id) return J.RACE_NAME[id] end) end
-local function classNames(q) return namesOf(idsOf(q.classes, CLASSES), function (id) return J.ClassName(id) end) end
+local function raceName(id) return J.RACE_NAME[id] end
+local function className(id) return J.ClassName(id) end
+local function raceNames(q) return namesOf(idsOf(q.races, RACES), raceName) end
+local function classNames(q) return namesOf(idsOf(q.classes, CLASSES), className) end
+
+-- Who a quest is limited to in the fewest names: the races or classes that can do it, or, when more than three can, those that can't. Returns the ids and whether they are the ones left out. No quest of the game needs more than three of either (counted 2026-12-27).
+local MOST = 3
+local function shortest(mask, all)
+	local can = idsOf(mask, all)
+	if #can <= MOST then return can, false end
+	local cannot = {}
+	for _, id in ipairs(all) do if bit.band(mask, 2 ^ (id - 1)) == 0 then table.insert(cannot, id) end end
+	return cannot, #cannot > 0
+end
+local TEAM_RACES = { A = { 1, 3, 4, 7, 11 }, H = { 2, 5, 6, 8, 10 } }
+local function raceLimit(q) return shortest(q.races, TEAM_RACES[q.team or ""] or RACES) end
+local function classLimit(q) return shortest(q.classes, CLASSES) end
 
 local function an(word)
 	return (word:match("^[AEIOU]") and "an " or "a ") .. word
@@ -112,13 +128,17 @@ end
 -- What a quest this character can't do needs: "Needs an Orc or Troll", "Needs an Alliance character".
 local function needText(q, view)
 	local own = J.OwnFaction and J.OwnFaction()
-	local who = raceNames(q)
+	local races, notRaces = raceLimit(q)
+	local class = playerClassId()
+	local classes, notClasses = classLimit(q)
+	if notRaces and (not q.team or q.team == own) and not (J.PlayerRaceId and bit.band(q.races, 2 ^ (J.PlayerRaceId() - 1)) ~= 0) then return "Can't be done by " .. an(namesOf(races, raceName)) end
+	if notClasses and class ~= 0 and bit.band(q.classes, 2 ^ (class - 1)) == 0 and (not q.team or q.team == own) then return "Can't be done by " .. an(namesOf(classes, className)) end
+	local who = notRaces and "" or raceNames(q)
 	if who == "" then
 		local team = q.team or ((view == "A" or view == "H") and view) or nil
 		if team and team ~= own then who = TEAM[team].name end
 	end
-	local class = playerClassId()
-	if (q.classes or 0) ~= 0 and (class == 0 or bit.band(q.classes, 2 ^ (class - 1)) == 0) then
+	if not notClasses and (q.classes or 0) ~= 0 and (class == 0 or bit.band(q.classes, 2 ^ (class - 1)) == 0) then
 		who = (who ~= "" and (who .. " ") or "") .. classNames(q)
 	elseif who == "Alliance" or who == "Horde" then
 		who = who .. " character"
@@ -212,12 +232,22 @@ local function tagsOf(q)
 	return tags
 end
 
--- Who alone can do a quest: "Orc or Troll, Warrior", or nil.
+-- Who can do a quest: "Orc or Troll, Warrior only", "Horde only, every class but Druid", "Every class but Death Knight", or nil for everyone.
 local function whoOf(q)
-	local who = {}
-	if raceNames(q) ~= "" then table.insert(who, raceNames(q)) elseif q.team then table.insert(who, TEAM[q.team].name) end
-	if classNames(q) ~= "" then table.insert(who, classNames(q)) end
-	return #who > 0 and table.concat(who, ", ") or nil
+	local only, but = {}, {}
+	local races, notRaces = raceLimit(q)
+	local classes, notClasses = classLimit(q)
+	if notRaces then table.insert(but, "every " .. (q.team and (TEAM[q.team].name .. " ") or "") .. "race but " .. namesOf(races, raceName, "and"))
+	elseif #races > 0 then table.insert(only, namesOf(races, raceName))
+	elseif q.team then table.insert(only, TEAM[q.team].name) end
+	if notClasses then table.insert(but, "every class but " .. namesOf(classes, className, "and"))
+	elseif #classes > 0 then table.insert(only, namesOf(classes, className)) end
+	local out = {}
+	if #only > 0 then table.insert(out, table.concat(only, ", ") .. " only") end
+	for _, text in ipairs(but) do table.insert(out, text) end
+	if #out == 0 then return nil end
+	local text = table.concat(out, ", ")
+	return text:sub(1, 1):upper() .. text:sub(2)
 end
 
 -- When a quest leaves, whether it is missed, and who has done it, a line each.
@@ -252,7 +282,7 @@ local function cardLines(q, view)
 	local tags = tagsOf(q)
 	if #tags > 0 then add("Type", table.concat(tags, ", ")) end
 	local who = whoOf(q)
-	if who then add("For", who .. " only") end
+	if who then add("For", who) end
 	if (q.steps or 0) > 1 then add("Chain", "part " .. ((q.step or 0) + 1) .. " of " .. q.steps) end
 	for _, line in ipairs(notesOf(q, view)) do table.insert(lines, line) end
 	return lines
@@ -367,10 +397,10 @@ local function markOf(r, n)
 	if m then return m end
 	m = CreateFrame("Button", nil, r)
 	m:SetSize(16, 16)
-	m.icon = m:CreateTexture(nil, "OVERLAY")
+	m.icon = m:CreateTexture(nil, "ARTWORK")
 	m.icon:SetAllPoints(m)
-	m.text = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	m.text:SetPoint("CENTER", m, "CENTER", 0, 0)
+	m.slash = m:CreateTexture(nil, "OVERLAY")
+	m.slash:SetAllPoints(m)
 	m:SetScript("OnEnter", function (self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(self.tip or "", 1, 1, 1)
@@ -384,6 +414,29 @@ local function markOf(r, n)
 	end)
 	r.marks[n] = m
 	return m
+end
+
+-- The icons of who a quest is limited to: the faction's crest, then its races and classes as raceLimit and classLimit have them. Each { path, l, r, t, b, no = left out, drawn with a red slash }.
+local SLASH = "Interface\\AddOns\\Journal\\Art\\QuestExcept"
+local function marksOf(q)
+	local out = {}
+	if q.team then table.insert(out, { TEAM[q.team].crest, 0, 0.62, 0, 0.62 }) end
+	local races, notRaces = raceLimit(q)
+	for _, id in ipairs(races) do table.insert(out, { J.RaceIconPath(id), 0.07, 0.93, 0.07, 0.93, no = notRaces }) end
+	local classes, notClasses = classLimit(q)
+	for _, id in ipairs(classes) do
+		local c = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[J.CLASS_FILE[id]] or { 0, 1, 0, 1 }
+		table.insert(out, { "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes", c[1], c[2], c[3], c[4], no = notClasses })
+	end
+	return out
+end
+local function paintMark(icon, slash, mark)
+	icon:SetTexture(mark[1])
+	icon:SetTexCoord(mark[2], mark[3], mark[4], mark[5])
+	icon:SetVertexColor(mark.no and 0.6 or 1, mark.no and 0.6 or 1, mark.no and 0.6 or 1)
+	icon:Show()
+	slash:SetTexture(SLASH)
+	J.SetShown(slash, mark.no and true or false)
 end
 
 local function tagOf(r, n)
@@ -402,10 +455,7 @@ end
 
 -- Fills a row's icons and tags, and places them after its name, which gets what is left of width.
 local function placeMarks(r, q, width)
-	local marks, tags = {}, tagsOf(q)
-	if q.team then table.insert(marks, { crest = TEAM[q.team].crest, tip = TEAM[q.team].name .. " only" }) end
-	for _, id in ipairs(idsOf(q.races, RACES)) do table.insert(marks, { text = J.RaceIcon(id, 0, 16), tip = raceNames(q) .. " only" }) end
-	for _, id in ipairs(idsOf(q.classes, CLASSES)) do table.insert(marks, { text = J.ClassIcon(id, 16), tip = classNames(q) .. " only" }) end
+	local marks, tags, who = marksOf(q), tagsOf(q), whoOf(q)
 	local taken = #marks * 18
 	for n, text in ipairs(tags) do
 		local t = tagOf(r, n)
@@ -421,15 +471,8 @@ local function placeMarks(r, q, width)
 	local x = 28 + nameWidth + 4
 	for n, mark in ipairs(marks) do
 		local m = markOf(r, n)
-		m.tip = mark.tip
-		m.text:SetText(mark.text or "")
-		if mark.crest then
-			m.icon:SetTexture(mark.crest)
-			m.icon:SetTexCoord(0, 0.62, 0, 0.62)
-			m.icon:Show()
-		else
-			m.icon:Hide()
-		end
+		m.tip = who
+		paintMark(m.icon, m.slash, mark)
 		m:ClearAllPoints()
 		m:SetPoint("TOPLEFT", r, "TOPLEFT", x, -5)
 		m:Show()
@@ -697,16 +740,6 @@ local function sideText(q)
 	return tag and tag ~= "Unobtainable" and ("|cffb8a77c" .. (SHORT[tag] or tag) .. "|r") or ""
 end
 
--- The faction, race, and class icons of a quest as one text (no more than three), and its width.
-local CREST = { A = "|TInterface\\TargetingFrame\\UI-PVP-Alliance:14:14:0:0:64:64:0:40:0:40|t", H = "|TInterface\\TargetingFrame\\UI-PVP-Horde:14:14:0:0:64:64:0:40:0:40|t" }
-local function marksOf(q)
-	local out = {}
-	if q.team then table.insert(out, CREST[q.team]) end
-	for _, id in ipairs(idsOf(q.races, RACES)) do if #out < 3 then table.insert(out, (J.RaceIcon(id, 0, 14))) end end
-	for _, id in ipairs(idsOf(q.classes, CLASSES)) do if #out < 3 then table.insert(out, (J.ClassIcon(id, 14))) end end
-	return out
-end
-
 -----------------------------------------
 -- Tofu: Today and this week (the Quests page's other record, QuestTab.lua)
 
@@ -776,7 +809,7 @@ end
 -- What the Quests page's own list and pane share with this one.
 J.QuestLook = {
 	statusOf = statusOf, iconOf = iconOf, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf, objectivesOf = objectivesOf,
-	sideText = sideText, markText = function (q) return table.concat(marksOf(q)) end, markWidth = function (q) return #marksOf(q) * 14 end,
+	sideText = sideText, marksOf = marksOf, paintMark = paintMark, sectionOpen = sectionOpen, setSectionOpen = setSectionOpen,
 	doneBefore = doneBefore, memberDone = memberDone, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
 	whoDid = whoDid, resetLines = resetLines,
 	payText = payText, giverText = giverText, chainText = chainText, placeRewards = placeRewards,

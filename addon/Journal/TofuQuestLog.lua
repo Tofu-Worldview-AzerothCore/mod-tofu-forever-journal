@@ -19,6 +19,7 @@ local SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 local OBJECT = ICONS .. "INV_Misc_Note_01"
 local ELSE = ICONS .. "INV_Misc_Map_01"
 local MAX_PIPS = 14
+local MARK = 14
 
 -- Why nobody can do a quest, as the list's headings: enum Unobtainable of JournalQuests.cpp.
 local UNOBTAINABLE = {
@@ -131,7 +132,29 @@ local function makeRow(c, list)
 	r.check:SetSize(13, 13)
 	r.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
 	r.side = text(r, "GameFontHighlightSmall", "RIGHT")
-	r.marks = text(r, "GameFontHighlightSmall", "RIGHT")
+	r.marks = {} -- { icon, slash } from the left
+	-- Who the quest is limited to, right before the given distance from the row's right edge; returns the distance left of them. q nil: none.
+	function r:SetMarks(q, right, lift)
+		local marks = q and L.marksOf(q) or {}
+		for i = 1, math.max(#marks, #self.marks) do
+			local m = self.marks[i]
+			if marks[i] then
+				if not m then
+					m = { icon = self:CreateTexture(nil, "ARTWORK"), slash = self:CreateTexture(nil, "OVERLAY") }
+					m.icon:SetSize(MARK, MARK)
+					m.slash:SetAllPoints(m.icon)
+					self.marks[i] = m
+				end
+				m.icon:ClearAllPoints()
+				m.icon:SetPoint("RIGHT", self, "RIGHT", -right - (#marks - i) * (MARK + 1), lift)
+				L.paintMark(m.icon, m.slash, marks[i])
+			elseif m then
+				m.icon:Hide()
+				m.slash:Hide()
+			end
+		end
+		return #marks > 0 and right + #marks * (MARK + 1) + 4 or right
+	end
 	quietHighlight(r)
 	r:SetScript("OnClick", function (self)
 		local q = self.quest
@@ -160,7 +183,7 @@ local function makeRow(c, list)
 			local tags = L.tagsOf(q)
 			if #tags > 0 then GameTooltip:AddLine(table.concat(tags, ", "), 0.94, 0.86, 0.66) end
 			local who = L.whoOf(q)
-			if who then GameTooltip:AddLine(who .. " only", 1, 1, 1) end
+			if who then GameTooltip:AddLine(who, 1, 1, 1, true) end
 			local from = L.giverText(q)
 			if from ~= "" then GameTooltip:AddLine(from, 0.75, 0.75, 0.75, true) end
 			if q.reset and not q.reset.own then
@@ -428,7 +451,7 @@ local function createPane(host, list)
 		if level and level > 0 then table.insert(bits, "Level " .. level .. ((q.minLevel or 0) > 0 and q.minLevel < level and (" (from " .. q.minLevel .. ")") or "")) end
 		for _, tag in ipairs(L.tagsOf(q)) do table.insert(bits, tag) end
 		local who = L.whoOf(q)
-		if who then table.insert(bits, who .. " only") end
+		if who then table.insert(bits, who) end
 		sub:SetText(table.concat(bits, ", "))
 		sub:SetTextColor(0.8, 0.74, 0.6)
 		put(sub, 4)
@@ -689,7 +712,6 @@ function J.CreateQuestLog(listHost, paneHost)
 				r.name:SetText(q.name)
 				r.name:SetTextColor(0.75, 0.75, 0.75)
 				r.source:SetTexture(kindIcon(q))
-				r.marks:SetText("")
 				r.check:Hide()
 				side = "|cff9d9d9dBreadcrumb|r"
 			else
@@ -713,15 +735,12 @@ function J.CreateQuestLog(listHost, paneHost)
 					r.check:SetPoint("RIGHT", r, "RIGHT", -right, 0)
 					right = right + 16
 				end
-				r.marks:SetText(L.markText(q))
 			end
 			r.side:SetText(side)
 			r.side:ClearAllPoints()
 			r.side:SetPoint("RIGHT", r, "RIGHT", -right, lift)
 			if side ~= "" then right = right + (r.side:GetStringWidth() or 0) + 5 end
-			r.marks:ClearAllPoints()
-			r.marks:SetPoint("RIGHT", r, "RIGHT", -right, lift)
-			if (r.marks:GetText() or "") ~= "" then right = right + L.markWidth(q) + 4 end
+			right = r:SetMarks(not crumb and q or nil, right, lift)
 			r.name:SetWidth(math.max(40, width - 47 - right))
 			y = y + (who ~= "" and TALL or ROW) + GAP
 		end

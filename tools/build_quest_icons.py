@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the Quests tab's icons for a quest that leaves for good: a violet ! (to pick up) and ? (to turn in), each with a small hourglass. Output: addon/Journal/Art/QuestTimedAvailable.tga and QuestTimedTurnIn.tga, 32 x 32, uncompressed 32-bit TGA, which the 3.3.5a client loads.
+"""Draws the Quests tab's icons for a quest that leaves for good: a violet ! (to pick up) and ? (to turn in), each with a small hourglass; and the red slash over a race or class that can't do a quest. Output: addon/Journal/Art/QuestTimedAvailable.tga, QuestTimedTurnIn.tga, and QuestExcept.tga, 32 x 32, uncompressed 32-bit TGA, which the 3.3.5a client loads.
 
 Usage: python3 tools/build_quest_icons.py   (needs pycairo)
 """
@@ -67,11 +67,22 @@ def hourglass(c):
     c.fill()
 
 
-def write(name, draw):
+def slash(c):
+    c.set_line_cap(cairo.LINE_CAP_ROUND)
+    for color, width in (((0.12, 0, 0), 8), ((1.0, 0.16, 0.12), 4.5)):
+        c.set_source_rgb(*color)
+        c.set_line_width(width)
+        c.move_to(4.5, 27.5)
+        c.line_to(27.5, 4.5)
+        c.stroke()
+
+
+def write(name, draw, timed=True):
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, SIZE, SIZE)
     c = cairo.Context(surface)
     draw(c)
-    hourglass(c)
+    if timed:
+        hourglass(c)
     surface.flush()
     data, stride = surface.get_data(), surface.get_stride()
     out = bytearray(struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, SIZE, SIZE, 32, 8))
@@ -87,3 +98,4 @@ def write(name, draw):
 
 write("QuestTimedAvailable.tga", exclamation)
 write("QuestTimedTurnIn.tga", question)
+write("QuestExcept.tga", slash, timed=False)

@@ -587,6 +587,8 @@ local function raceIconPath(race, gender)
 	return "Interface\\Icons\\Achievement_Character_" .. J.RACE_ICON[race] .. (gender == 1 and "_Female" or "_Male")
 end
 
+J.RaceIconPath, J.PlayerRaceId = raceIconPath, playerRaceId
+
 function J.RaceIcon(race, gender, size)
 	if not J.RACE_ICON[race] then return "" end
 	size = size or 16
