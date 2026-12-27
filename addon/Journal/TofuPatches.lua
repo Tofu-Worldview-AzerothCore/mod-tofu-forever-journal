@@ -16,31 +16,18 @@ local function noteText(note)
 	return "|c" .. color .. tag .. ":|r " .. rest
 end
 
--- Splits a raw row on ',' into at most n values (the last keeps any further commas).
-local function split(row, n)
-	local out, start = {}, 1
-	while #out < n - 1 do
-		local at = row:find(",", start, true)
-		if not at then break end
-		table.insert(out, row:sub(start, at - 1))
-		start = at + 1
-	end
-	table.insert(out, row:sub(start))
-	return unpack(out)
-end
-
 -- P and B rows as a list of { number, version, date, title, notes }, in the order sent; loose = the B rows whose patch was not sent.
 local function readRows(rows)
 	local list, byNumber, loose = {}, {}, {}
 	for _, r in ipairs(rows) do
-		local kind, number, a, b, c = split(r[1], 5)
+		local kind, number, a, b, c = J.SplitRow(r[1], 5)
 		number = tonumber(number)
 		if kind == "P" and number then
 			local p = { number = number, version = J.Unescape(a or "-"), date = J.Unescape(b or "-"), title = J.Unescape(c or "-"), notes = {} }
 			byNumber[number] = p
 			table.insert(list, p)
 		elseif kind == "B" and number then
-			local _, _, text = split(r[1], 3)
+			local _, _, text = J.SplitRow(r[1], 3)
 			table.insert(byNumber[number] and byNumber[number].notes or loose, J.Unescape(text or "-"))
 		end
 	end
@@ -91,13 +78,8 @@ end
 local FRESH = 30
 
 local function build(panel)
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(560)
-
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
-	body:Hide()
+	local shell = J.CreatePageBody(panel)
+	local body = shell.body
 
 	local left = J.CreateInset(body)
 	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
@@ -125,10 +107,7 @@ local function build(panel)
 		b.title:SetWordWrap(false)
 		b.version = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 		b.version:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -2)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		J.CreateHighlight(b)
 		b.sel = b:CreateTexture(nil, "BACKGROUND")
 		b.sel:SetAllPoints(b)
 		b.sel:SetTexture(1, 0.82, 0, 0.18)
@@ -137,14 +116,6 @@ local function build(panel)
 
 	local state = { patches = nil, generation = nil, selected = 1, loading = false }
 	local render
-
-	local function say(text)
-		body:Hide()
-		status:SetText(text)
-		status:Show()
-	end
-
-	local wait = J.CreateWait(function () if panel:IsVisible() then say("Loading...") end end)
 
 	local function drawPage()
 		local p = state.patches[state.selected]
@@ -187,32 +158,25 @@ local function build(panel)
 	end
 
 	local function draw()
-		wait.Stop()
 		if #state.patches == 0 then
-			say("There are no patch notes yet.")
+			shell.Say("There are no patch notes yet.")
 			return
 		end
-		status:Hide()
-		body:Show()
+		shell.Show()
 		drawList()
 		drawPage()
 	end
 
 	-- Draws the list known and asks for it again when it is older than FRESH seconds; a new patch, or notes read again on the server, start it over.
 	render = function ()
-		if not J.serverReady then
-			wait.Stop()
-			say(J.noServer and "The Journal's server part isn't answering." or "Loading...")
-			return
-		end
-		if state.patches then draw() else wait.Start() end
+		if not shell.Ready() then return end
+		if state.patches then draw() else shell.Wait() end
 		if state.loading or state.patches and GetTime() - state.at < FRESH then return end
 		state.loading = true
 		J.Request("PNTL", nil, function (result)
 			state.loading = false
 			if not result then
-				wait.Stop()
-				if not state.patches then say("The patch notes couldn't be loaded. Try again in a moment.") end
+				if not state.patches then shell.Say("The patch notes couldn't be loaded. Try again in a moment.") end
 				return
 			end
 			local patches, generation = readRows(result.rows), tonumber(result.meta[2])

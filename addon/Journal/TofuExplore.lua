@@ -43,10 +43,6 @@ local function iconCoords(i)
 	return x, x + 0.25, y, y + 0.25
 end
 
-local function lockedEra(era)
-	return (era or 0) > 0 and J.Has(J.HELLO_PROGRESSION) and era > (J.state or 18)
-end
-
 -- What is at x, y (map pixels) by a table of WorldMapData.lua: an ID of its ids, or nil. A row is pairs of a value and how many squares have it, each a character from # on without the backslash.
 function J.WorldCell(look, x, y)
 	local row = look.rows[math.floor((y - look.y) / look.h) + 1]
@@ -440,12 +436,12 @@ local function zoneCardRows(data, zone)
 		local v = n[r.key]
 		if v then
 			local full = v[1] >= v[2]
-			table.insert(rows, { r.text, v[1] .. " / " .. v[2], full and 0.4 or 1, 1, full and 0.4 or 1 })
+			table.insert(rows, { r.text, J.Count(v[1], v[2]), full and 0.4 or 1, 1, full and 0.4 or 1 })
 		end
 	end
 	if info.together > info.best then table.insert(rows, "Your characters have found " .. info.together .. " places between them. One of them has to find them all.") end
 	if info.state ~= UNEXPLORED and info.who and data.view ~= "C" then table.insert(rows, (info.state == EXPLORED and "Explored by " or "Furthest: ") .. info.who) end
-	if lockedEra(info.era) then table.insert(rows, "|cffff5555Opens at progression stage " .. info.era .. "|r") end
+	if J.StageLocked(info.era) then table.insert(rows, J.StageTag(info.era)) end
 	return rows
 end
 
@@ -463,11 +459,8 @@ local function build(panel)
 	-- page: "world", a continent's key, or a zone's ID. pick: the place or lore entry open on a zone's page: { area } or { entry }.
 	local state = { page = db.page or "world", data = {}, zone = nil, entries = nil, pick = nil }
 
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(520)
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
+	local shell = J.CreatePageBody(panel, { loading = "Unrolling the map..." })
+	local body = shell.body
 
 	local render, load, open
 
@@ -618,20 +611,11 @@ local function build(panel)
 		b.text:SetPoint("TOP", b, "TOP", 0, -8)
 		b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		b.count:SetPoint("TOP", b.text, "BOTTOM", 0, -3)
-		b.bar = CreateFrame("StatusBar", nil, b)
-		b.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-		b.bar:SetStatusBarColor(0.1, 0.6, 0.1)
+		b.bar = J.CreateBar(b, 4)
 		b.bar:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 8, 5)
 		b.bar:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -8, 5)
-		b.bar:SetHeight(4)
-		local track = b.bar:CreateTexture(nil, "BACKGROUND")
-		track:SetAllPoints(b.bar)
-		track:SetTexture(0.2, 0.165, 0.125, 1)
 		if r.tab then
-			local hl = b:CreateTexture(nil, "HIGHLIGHT")
-			hl:SetAllPoints(b)
-			hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-			hl:SetBlendMode("ADD")
+			J.CreateHighlight(b)
 			b:SetScript("OnClick", function () J.OpenSection(r.key == "books" and "library" or r.key) end)
 			J.SetTooltip(b, "Open " .. r.tab, "ANCHOR_TOP")
 		end
@@ -639,11 +623,10 @@ local function build(panel)
 	end
 
 	local function setCount(b, v)
-		b.count:SetText(v and (J.Number(v[1]) .. " / " .. J.Number(v[2])) or "...")
+		b.count:SetText(v and (J.Count(v[1], v[2])) or "...")
 		local full = v and v[1] >= v[2]
 		if full then b.count:SetTextColor(0.4, 1, 0.4) else b.count:SetTextColor(1, 1, 1) end
-		b.bar:SetMinMaxValues(0, v and v[2] or 1)
-		b.bar:SetValue(v and v[1] or 0)
+		b.bar:SetCount(v and v[1], v and v[2])
 	end
 
 	local function renderWide(w, h)
@@ -733,24 +716,11 @@ local function build(panel)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(12, 12)
 		b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -3)
-		b.bar = CreateFrame("StatusBar", nil, b)
-		b.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-		b.bar:SetStatusBarColor(0.1, 0.6, 0.1)
-		b.bar:SetHeight(3)
+		b.bar = J.CreateBar(b, 3)
 		b.bar:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 2, 2)
 		b.bar:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
-		local track = b.bar:CreateTexture(nil, "BACKGROUND")
-		track:SetAllPoints(b.bar)
-		track:SetTexture(0.2, 0.165, 0.125, 1)
-		b.chosen = b:CreateTexture(nil, "BACKGROUND")
-		b.chosen:SetAllPoints(b)
-		b.chosen:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-		b.chosen:SetBlendMode("ADD")
-		b.chosen:SetVertexColor(1, 0.82, 0, 0.5)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		b.chosen = J.CreateSelected(b)
+		J.CreateHighlight(b)
 		b:SetScript("OnClick", function (self) if self.click then self.click() end end)
 		b:SetScript("OnEnter", function (self)
 			if self.area and map.lightPlace then map.lightPlace(self.area) end
@@ -977,7 +947,7 @@ local function build(panel)
 			return
 		end
 		if entry.state == LORE.UNKNOWN then
-			if lockedEra(entry.era) then setText("|cffff5555This part of the world's story opens at progression stage " .. entry.era .. ".|r")
+			if J.StageLocked(entry.era) then setText("|cffff5555This part of the world's story opens at progression stage " .. entry.era .. ".|r")
 			else setText("|cff9d9d9dNot found yet.|r\n\n" .. (entry.hint or "Keep exploring") .. " to read about it.") end
 			return
 		end
@@ -1063,10 +1033,9 @@ local function build(panel)
 				b = row(22)
 				b:EnableMouse(true)
 				b.name:SetText(r.text)
-				b.right:SetText(v[1] .. " / " .. v[2])
+				b.right:SetText(J.Count(v[1], v[2]))
 				if v[1] >= v[2] then b.right:SetTextColor(0.4, 1, 0.4) else b.right:SetTextColor(1, 1, 1) end
-				b.bar:SetMinMaxValues(0, v[2])
-				b.bar:SetValue(v[1])
+				b.bar:SetCount(v[1], v[2])
 				b.bar:Show()
 				if r.tab then
 					b.tip = function (tip) tip:SetText("Open " .. r.tab .. " on " .. J.WORLD_ZONES[zone].name, 1, 1, 1, 1, true) end
@@ -1087,7 +1056,7 @@ local function build(panel)
 		if state.zone then
 			local found = 0
 			for _, p in ipairs(state.zone.places) do if p.found then found = found + 1 end end
-			head("Places", found .. " / " .. #state.zone.places)
+			head("Places", J.Count(found, #state.zone.places))
 			for _, p in ipairs(state.zone.places) do
 				b = row(17)
 				b:EnableMouse(true)
@@ -1113,7 +1082,7 @@ local function build(panel)
 					if e.state ~= LORE.UNKNOWN then known = known + 1 end
 				end
 			end
-			if total > 0 then head(J.LORE_KINDS[k], known .. " / " .. total) end
+			if total > 0 then head(J.LORE_KINDS[k], J.Count(known, total)) end
 			for _, e in ipairs(state.entries or {}) do
 				if e.kind == k then
 					b = row(17)
@@ -1147,10 +1116,10 @@ local function build(panel)
 					row.done, row.total = row.done + info.best, row.total + info.places
 					if showsState(info.state) or id == state.page then
 						local color = STATE[info.state].name
-						table.insert(row.children, { id = id, name = z.name, icon = J.NameIcon(z.name), done = info.best, total = info.places, locked = lockedEra(info.era), color = { r = color[1], g = color[2], b = color[3] }, tip = function (tip)
+						table.insert(row.children, { id = id, name = z.name, icon = J.NameIcon(z.name), done = info.best, total = info.places, locked = J.StageLocked(info.era), color = { r = color[1], g = color[2], b = color[3] }, tip = function (tip)
 							tip:AddLine(STATE[info.state].text, color[1], color[2], color[3])
 							tip:AddLine(kindOf(id), 0.8, 0.8, 0.8)
-							if lockedEra(info.era) then tip:AddLine("Opens at progression stage " .. info.era, 1, 0.33, 0.33) end
+							if J.StageLocked(info.era) then tip:AddLine(J.StageLine(info.era), 1, 0.33, 0.33) end
 						end })
 					end
 				end
@@ -1185,32 +1154,22 @@ local function build(panel)
 	-----------------------------------------
 	-- loading
 
-	local function problem(str)
-		body:Hide()
-		status:SetText(str)
-		status:Show()
-	end
-	local wait = J.CreateWait(function () if panel:IsVisible() then problem("Unrolling the map...") end end)
-
 	-- What of the other tabs has come is drawn at once: the map first, then its numbers.
 	local function redraw() if panel:IsVisible() then J.Debounce("tofu-explore-draw", 0.05, function () if panel:IsVisible() then render() end end) end end
 
 	load = function ()
 		local wrong = J.ServerStatus()
-		wait.Stop()
-		if wrong then problem(wrong) return end
-		if not state.data.world then body:Hide() wait.Start() end
+		if wrong then shell.Say(wrong) return end
+		if not state.data.world then shell.Wait() end
 		local view = J.ViewFor(KEY)
 		local function now() return view == J.ViewFor(KEY) end
 		loadWorld(view, function (world, err)
 			if not now() then return end
-			wait.Stop()
 			if not world then
-				if not state.data.world then problem("The map couldn't be loaded. Open the tab again to retry.") end
+				if not state.data.world then shell.Say("The map couldn't be loaded. Open the tab again to retry.") end
 				return
 			end
-			status:Hide()
-			body:Show()
+			shell.Show()
 			local first = state.data.world == nil
 			if state.data.view ~= view then state.data, state.zone, state.entries = { view = view }, nil, nil end
 			local data = state.data

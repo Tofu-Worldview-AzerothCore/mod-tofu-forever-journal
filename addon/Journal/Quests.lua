@@ -25,7 +25,7 @@ local STATE = {
 	[Q.LOW_LEVEL] = { icon = "Interface\\GossipFrame\\AvailableQuestIcon", text = "Level too low", color = { 1, 0.35, 0.35 }, grey = true },
 	[Q.PREREQ] = { icon = "Interface\\GossipFrame\\AvailableQuestIcon", text = "Needs an earlier quest", color = { 0.8, 0.6, 0.4 }, grey = true },
 	[Q.LOCKED] = { icon = "Interface\\GossipFrame\\AvailableQuestIcon", text = "Not available to you now", color = { 0.7, 0.7, 0.7 }, grey = true },
-	[Q.ERA] = { icon = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK", text = "Later progression stage", color = { 1, 0.33, 0.33 } },
+	[Q.ERA] = { icon = J.LOCK_TEXTURE, text = "Later progression stage", color = { 1, 0.33, 0.33 } },
 	-- Tofu: gone for good for this character: a breadcrumb gone past, a stage passed, a level range outgrown.
 	[Q.MISSED] = { icon = "Interface\\RaidFrame\\ReadyCheck-NotReady", text = "Missed", color = { 1, 0.3, 0.25 } },
 }
@@ -117,9 +117,8 @@ local function namesOf(ids, nameOf, word)
 end
 
 local function raceName(id) return J.RACE_NAME[id] end
-local function className(id) return J.ClassName(id) end
 local function raceNames(q) return namesOf(idsOf(q.races, RACES), raceName) end
-local function classNames(q) return namesOf(idsOf(q.classes, CLASSES), className) end
+local function classNames(q) return namesOf(idsOf(q.classes, CLASSES), J.ClassName) end
 
 -- Who a quest is limited to in the fewest names: the races or classes that can do it, or, when more than three can, those that can't. Returns the ids and whether they are the ones left out. No quest of the game needs more than three of either (counted 2026-12-27).
 local MOST = 3
@@ -138,20 +137,14 @@ local function an(word)
 	return (word:match("^[AEIOU]") and "an " or "a ") .. word
 end
 
-local function playerClassId()
-	local _, token = UnitClass("player")
-	for id, file in pairs(J.CLASS_FILE) do if file == token then return id end end
-	return 0
-end
-
 -- What a quest this character can't do needs: "Needs an Orc or Troll", "Needs an Alliance character".
 local function needText(q, view)
 	local own = J.OwnFaction and J.OwnFaction()
 	local races, notRaces = raceLimit(q)
-	local class = playerClassId()
+	local class = J.PlayerClass()
 	local classes, notClasses = classLimit(q)
 	if notRaces and (not q.team or q.team == own) and not (J.PlayerRaceId and bit.band(q.races, 2 ^ (J.PlayerRaceId() - 1)) ~= 0) then return "Can't be done by " .. an(namesOf(races, raceName)) end
-	if notClasses and class ~= 0 and bit.band(q.classes, 2 ^ (class - 1)) == 0 and (not q.team or q.team == own) then return "Can't be done by " .. an(namesOf(classes, className)) end
+	if notClasses and class ~= 0 and bit.band(q.classes, 2 ^ (class - 1)) == 0 and (not q.team or q.team == own) then return "Can't be done by " .. an(namesOf(classes, J.ClassName)) end
 	local who = notRaces and "" or raceNames(q)
 	if who == "" then
 		local team = q.team or ((view == "A" or view == "H") and view) or nil
@@ -218,7 +211,7 @@ local function statusOf(q, view)
 	if has(q, 2) then return "Missed here", color end
 	if has(q, 8) and q.state == Q.LOCKED then return "Not offered today", color end
 	if q.state == Q.LOW_LEVEL then text = "Needs level " .. (q.minLevel or "?") end
-	if q.state == Q.ERA and q.era and q.era > 0 then text = "Progression stage " .. q.era end
+	if q.state == Q.ERA and q.era and q.era > 0 then text = J.StageName(q.era) end
 	if q.state == Q.AVAILABLE then
 		local soon = leaving(q)
 		if soon then return soon, VIOLET end
@@ -263,8 +256,8 @@ local function whoOf(q)
 	if notRaces then table.insert(but, "every " .. (q.team and (TEAM[q.team].name .. " ") or "") .. "race but " .. namesOf(races, raceName, "and"))
 	elseif #races > 0 then table.insert(only, namesOf(races, raceName))
 	elseif q.team then table.insert(only, TEAM[q.team].name) end
-	if notClasses then table.insert(but, "every class but " .. namesOf(classes, className, "and"))
-	elseif #classes > 0 then table.insert(only, namesOf(classes, className)) end
+	if notClasses then table.insert(but, "every class but " .. namesOf(classes, J.ClassName, "and"))
+	elseif #classes > 0 then table.insert(only, namesOf(classes, J.ClassName)) end
 	local out = {}
 	if #only > 0 then table.insert(out, table.concat(only, ", ") .. " only") end
 	for _, text in ipairs(but) do table.insert(out, text) end
@@ -395,11 +388,7 @@ local function makeRow(c, list)
 		local q = self:GetParent().quest
 		if q then J.ShowOnMap("Q", q.id) end
 	end)
-	local hl = r:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-	hl:SetBlendMode("ADD")
-	hl:SetVertexColor(1, 1, 1, 0.15)
-	hl:SetAllPoints(r)
+	J.CreateHighlight(r, 0.15)
 	r.band = r:CreateTexture(nil, "BACKGROUND")
 	r.band:SetAllPoints(r)
 	r.band:SetTexture(1, 1, 1, 0.04)
@@ -537,11 +526,7 @@ local function makeCrumbRow(c)
 	b.band = b:CreateTexture(nil, "BACKGROUND")
 	b.band:SetAllPoints(b)
 	b.band:SetTexture(1, 1, 1, 0.03)
-	local hl = b:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-	hl:SetBlendMode("ADD")
-	hl:SetVertexColor(1, 1, 1, 0.15)
-	hl:SetAllPoints(b)
+	J.CreateHighlight(b, 0.15)
 	b:SetScript("OnClick", function (self)
 		if self.crumb and self.pin then J.ShowOnMap("Q", self.crumb.id) end
 	end)
@@ -588,11 +573,7 @@ local function makeGroupRow(c, list)
 	g.band = g:CreateTexture(nil, "BACKGROUND")
 	g.band:SetAllPoints(g)
 	g.band:SetTexture(1, 0.82, 0, 0.08)
-	local hl = g:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-	hl:SetBlendMode("ADD")
-	hl:SetVertexColor(1, 1, 1, 0.15)
-	hl:SetAllPoints(g)
+	J.CreateHighlight(g, 0.15)
 	g:SetScript("OnClick", function (self)
 		if not self.key then return end
 		setGroupOpen(self.key, not self.open)

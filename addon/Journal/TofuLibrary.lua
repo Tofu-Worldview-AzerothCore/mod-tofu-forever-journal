@@ -126,13 +126,10 @@ end
 J.RegisterViews(KEY, { E = true, A = true, H = true, C = true })
 
 local readNow = {} -- the page's read books, for the filter's tests
-local function lockedEra(era)
-	return (era or 0) > 0 and J.Has(J.HELLO_PROGRESSION) and era > (J.state or 18)
-end
 J.RegisterFilter(KEY, {
 	{ key = "read", section = "Progress", text = "Read", test = function (b) return readNow[b.id] ~= nil end },
 	{ key = "unread", section = "Progress", text = "Not read", test = function (b) return readNow[b.id] == nil end },
-	{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (b) return lockedEra(b.era) and not readNow[b.id] end },
+	{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (b) return J.StageLocked(b.era) and not readNow[b.id] end },
 	{ key = "object", section = "Kind", text = "Books, plaques, and gravestones", test = function (b) return b.kind == "O" end },
 	{ key = "item", section = "Kind", text = "Letters and books you carry", test = function (b) return b.kind == "I" end },
 })
@@ -140,9 +137,7 @@ J.RegisterFilter(KEY, {
 local function report(view, read)
 	local done, total = J.CountBooks(view, read)
 	if total == 0 then return end
-	J.ReportProgress(KEY, view, done, total, "Books read, in the view shown. One reader counts for the whole account.", function (faction, got)
-		J.LoadBooksRead(faction, function (r) if r then got(J.CountBooks(faction, r)) else got(nil) end end)
-	end)
+	J.ReportProgress(KEY, view, done, total, "Books read, in the view shown. One reader counts for the whole account.")
 end
 
 J.ProvideProgress(KEY, function ()
@@ -192,30 +187,18 @@ local function build(panel)
 	JournalCharDB.tofuLibrary = db
 	local state = { read = nil, view = nil, shelf = db.shelf or "all", book = nil }
 
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(520)
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
+	local shell = J.CreatePageBody(panel, { loading = "Opening the Library..." })
+	local body = shell.body
 
 	local render, renderShelves, openBook, freshLetters
-	local searched = "" -- the search last drawn
 
 	-- left: the search and the places
-	local left = CreateFrame("Frame", nil, body)
-	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-	left:SetWidth(J.RAIL_WIDE)
-	local searchBox = J.CreateEditBox(left, J.RAIL_WIDE - 16)
+	local left = J.CreateSide(body, J.RAIL_WIDE)
+	local searchBox = J.CreateSearch(left, J.RAIL_WIDE - 16, { hint = "Search titles", least = 2 })
 	searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
-	searchBox.hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	searchBox.hint:SetPoint("LEFT", searchBox, "LEFT", 2, 0)
-	searchBox.hint:SetText("Search titles")
-	searchBox.hint:SetTextColor(0.6, 0.6, 0.6)
 	local rail = J.CreateRail(left, function (id)
 		state.shelf, db.shelf, state.book = id, id, nil
-		searched = ""
-		if searchBox:GetText() ~= "" then searchBox:SetText("") searchBox:ClearFocus() end
+		searchBox:Clear()
 		render(true)
 	end, { top = 30, width = J.RAIL_WIDE })
 
@@ -239,11 +222,7 @@ local function build(panel)
 	local count = case:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	count:SetPoint("RIGHT", top, "RIGHT", -14, 0)
 
-	local scrollName = J.UniqueName("TofuLibraryScroll")
-	local scroll = CreateFrame("ScrollFrame", scrollName, case, "FauxScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, 0)
-	scroll:SetPoint("BOTTOMRIGHT", case, "BOTTOMRIGHT", -22, 0)
-	J.SkinScrollBar(scroll, scrollName)
+	local listing
 
 	local empty = case:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	empty:SetPoint("TOP", case, "TOP", 0, -90)
@@ -271,7 +250,7 @@ local function build(panel)
 			if read then
 				GameTooltip:AddLine(book.pages .. (book.pages == 1 and " page" or " pages"), 1, 1, 1)
 				if where then GameTooltip:AddLine(where, 0.8, 0.8, 0.8, true) end
-				local day = read.time > 0 and date("%Y-%m-%d", read.time) or nil
+				local day = J.FormatDate(read.time)
 				GameTooltip:AddLine("Read" .. (read.by and (" by " .. read.by) or "") .. (day and (" on " .. day) or ""), 0.4, 1, 0.4)
 				GameTooltip:AddLine("Click to read it again.", 0.6, 0.6, 0.6)
 			else
@@ -283,7 +262,7 @@ local function build(panel)
 					GameTooltip:AddLine("Stands in " .. (where or "a place the Journal doesn't know") .. ".", 1, 1, 1, true)
 					GameTooltip:AddLine("Click to flag the nearest one on your map.", 0.6, 0.6, 0.6)
 				end
-				if lockedEra(book.era) then GameTooltip:AddLine("Opens at progression stage " .. book.era, 1, 0.33, 0.33) end
+				if J.StageLocked(book.era) then GameTooltip:AddLine(J.StageLine(book.era), 1, 0.33, 0.33) end
 			end
 			GameTooltip:Show()
 		end)
@@ -291,12 +270,7 @@ local function build(panel)
 		return b
 	end
 
-	local rows = {}
-	local function makeRow(i)
-		local s = CreateFrame("Frame", nil, case)
-		s:SetHeight(ROW)
-		s:SetPoint("TOPLEFT", case, "TOPLEFT", 0, -28 - (i - 1) * ROW)
-		s:SetPoint("RIGHT", scroll, "RIGHT", 0, 0)
+	local function makeRow(s)
 		local back = s:CreateTexture(nil, "BACKGROUND")
 		back:SetTexture(ART .. "wood")
 		back:SetAllPoints(s)
@@ -310,7 +284,6 @@ local function build(panel)
 		s.count = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		s.count:SetPoint("RIGHT", s.board, "RIGHT", -14, 1)
 		s.spines = J.CreatePool(function () return makeSpine(s) end)
-		return s
 	end
 
 	-- A letter's slot: a click puts it in or takes it out.
@@ -352,7 +325,7 @@ local function build(panel)
 			if not l then return end
 			tip:SetText(letterName(l), 1, 0.82, 0)
 			if l.kept then
-				tip:AddLine("Kept" .. (l.by and (" by " .. l.by) or "") .. (l.at > 0 and date(" on %Y-%m-%d", l.at) or ""), 0.4, 1, 0.4)
+				tip:AddLine("Kept" .. (l.by and (" by " .. l.by) or "") .. (l.at > 0 and (" on " .. J.FormatDate(l.at)) or ""), 0.4, 1, 0.4)
 				tip:AddLine("Click to take it out.", 0.6, 0.6, 0.6)
 			elseif l.carried then
 				tip:AddLine("You have it.", 1, 1, 1)
@@ -575,7 +548,7 @@ local function build(panel)
 	local lines = {}
 	local function fill()
 		lines = {}
-		local wide = math.max(300, (scroll:GetWidth() or 0)) - 28
+		local wide = math.max(300, (listing.scroll:GetWidth() or 0)) - 28
 		for _, unit in ipairs(shelvesOf(state.shelf)) do
 			if #unit.books > 0 then
 				local done = 0
@@ -598,14 +571,13 @@ local function build(panel)
 	end
 
 	renderShelves = function ()
-		local offset = FauxScrollFrame_GetOffset(scroll)
-		local fits = J.FitRows(rows, scroll, ROW, makeRow, function () if shelves and state.read then fill() renderShelves() end end, 0)
+		local fits, offset = listing.Begin()
 		for i = 1, fits do
-			local s, line = rows[i], lines[offset + i]
+			local s, line = listing.rows[i], lines[offset + i]
 			s.spines:Reset()
 			s:Show()
 			s.name:SetText(line and line.name or "")
-			s.count:SetText(line and line.total and (line.done .. " / " .. line.total) or "")
+			s.count:SetText(line and line.total and (J.Count(line.done, line.total)) or "")
 			if line and line.total and line.done == line.total then s.count:SetTextColor(0.4, 1, 0.4) else s.count:SetTextColor(1, 0.95, 0.85) end
 			local x = 14
 			for _, b in ipairs(line and line.books or {}) do
@@ -630,11 +602,9 @@ local function build(panel)
 				x = x + look.wide + 2
 			end
 		end
-		FauxScrollFrame_Update(scroll, #lines, fits, ROW)
+		listing.Update(#lines)
 	end
-	scroll:SetScript("OnVerticalScroll", function (self, offset)
-		FauxScrollFrame_OnVerticalScroll(self, offset, ROW, renderShelves)
-	end)
+	listing = J.CreateList(case, ROW, makeRow, renderShelves, { frame = "Frame", inner = true, x = 0, y = 28, pad = 0, box = { 0, -28, -22, 0 }, resized = function () if shelves and state.read then fill() renderShelves() end end })
 
 	local function buildTree()
 		local view, read = state.view, state.read
@@ -672,7 +642,7 @@ local function build(panel)
 	render = function (fresh, reveal)
 		readNow = state.read
 		report(state.view, state.read)
-		local searching = #(searchBox:GetText() or "") >= 2
+		local searching = searchBox:Text() ~= ""
 		rail:Set(buildTree(), not searching and state.shelf or nil, reveal)
 		setShown(reader, state.book ~= nil)
 		setShown(case, state.book == nil)
@@ -680,11 +650,7 @@ local function build(panel)
 		setShown(rack, onRack)
 		if state.book then renderBook() return end
 		if onRack then lines = {} renderShelves() renderRack() return end
-		if fresh then
-			FauxScrollFrame_SetOffset(scroll, 0)
-			local bar = _G[scrollName .. "ScrollBar"]
-			if bar then bar:SetValue(0) end
-		end
+		if fresh then listing.Top() end
 		fill()
 		local done, total = 0, 0
 		local seen = {}
@@ -708,14 +674,6 @@ local function build(panel)
 	-----------------------------------------
 	-- loading
 
-	local function problem(str)
-		body:Hide()
-		status:SetText(str)
-		status:Show()
-	end
-
-	local wait = J.CreateWait(function () if panel:IsVisible() then problem("Opening the Library...") end end)
-
 	-- What is in the slots and in the bags, asked fresh; then the page again.
 	freshLetters = function ()
 		loadLetters(function ()
@@ -727,38 +685,34 @@ local function build(panel)
 				elseif state.book then
 					local l = letters.byBook[state.book.id]
 					if l then slot:SetLetter(l) slot:Show() end
-					rail:Set(buildTree(), #(searchBox:GetText() or "") < 2 and state.shelf or nil)
+					rail:Set(buildTree(), searchBox:Text() == "" and state.shelf or nil)
 				elseif state.shelf == LETTERS then
 					render()
 				else
-					rail:Set(buildTree(), #(searchBox:GetText() or "") < 2 and state.shelf or nil)
+					rail:Set(buildTree(), searchBox:Text() == "" and state.shelf or nil)
 				end
 			end)
 		end)
 	end
 
 	local function load()
-		wait.Stop()
 		local wrong = J.ServerStatus()
 		if not wrong and not J.Has(J.HELLO_LIBRARY) then wrong = "This realm has no Library yet." end
-		if wrong then problem(wrong) return end
-		if not (shelves and state.read) then body:Hide() wait.Start() end
+		if wrong then shell.Say(wrong) return end
+		if not (shelves and state.read) then shell.Wait() end
 		local view = J.ViewFor(KEY)
 		J.LoadShelves(function (all)
-			if not all or #all.list == 0 then wait.Stop() problem("The Library couldn't be loaded. Open the tab again to retry.") return end
+			if not all or #all.list == 0 then shell.Say("The Library couldn't be loaded. Open the tab again to retry.") return end
 			J.LoadBooksRead(view, function (read)
 				if view ~= J.ViewFor(KEY) then return end
-				wait.Stop()
-				if not read then if not state.read then problem("The Library couldn't be loaded. Open the tab again to retry.") end return end
-				status:Hide()
-				body:Show()
+				if not read then if not state.read then shell.Say("The Library couldn't be loaded. Open the tab again to retry.") end return end
+				shell.Show()
 				local first = not state.read
 				state.read, state.view = read, view
 				local target = J.libraryTarget
 				J.libraryTarget = nil
 				if target then
-					searched = ""
-					searchBox:SetText("")
+					searchBox:Clear()
 				end
 				if target and target.book then
 					local b = all.byId[target.book]
@@ -784,18 +738,11 @@ local function build(panel)
 		end)
 	end
 
-	searchBox:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-	searchBox:SetScript("OnEditFocusLost", function (self) setShown(self.hint, (self:GetText() or "") == "") end)
-	searchBox:SetScript("OnEscapePressed", function (self) self:SetText("") self:ClearFocus() end)
-	searchBox:SetScript("OnTextChanged", function (self)
-		setShown(self.hint, (self:GetText() or "") == "" and not self:HasFocus())
-		J.Debounce("tofu-library-search", 0.3, function ()
-			if not (shelves and state.read) or not panel:IsVisible() or searchBox:GetText() == searched then return end
-			searched = searchBox:GetText()
-			state.book = nil
-			render(true)
-		end)
-	end)
+	searchBox.onText = function ()
+		if not (shelves and state.read) or not panel:IsVisible() then return end
+		state.book = nil
+		render(true)
+	end
 
 	local function shown() return panel:IsVisible() end
 	J.On("BOOK_FOUND", function () if shown() then J.Debounce("tofu-library", 1.0, function () if shown() then load() end end) end end)
@@ -816,7 +763,7 @@ local function build(panel)
 	})
 
 	panel.Load = load
-	panel.Rows = rows -- for tools/addon_smoke_test.lua
+	panel.Rows = listing.rows -- for tools/addon_smoke_test.lua
 end
 
 -- Opens the Library on a place's shelf.

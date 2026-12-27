@@ -34,6 +34,7 @@ JournalCharDB, JournalDB = {}, {}
 Journal = { Fire = function () end, On = function () end, After = function () end, Has = function () return true end, Dragon = function () return nil end, SetShown = function (f, on) if on then f:Show() else f:Hide() end end }
 local J = Journal
 assert(loadfile(dir .. "/Widgets.lua"))()
+assert(loadfile(dir .. "/Parts.lua"))()
 
 local errors = 0
 local function check(what, ok)

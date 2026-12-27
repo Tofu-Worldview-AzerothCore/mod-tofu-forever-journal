@@ -343,11 +343,10 @@ end
 
 function A.CountText(list, view, between)
 	local sides = A.Sides(list, view)
-	local function text(d, t) return J.Number(d) .. " / " .. J.Number(t) end
-	if not sides then return text(A.Count(list, view)) end
+	if not sides then return J.Count(A.Count(list, view)) end
 	local parts = {}
 	for _, f in ipairs({ "H", "A" }) do
-		if sides[f].total > 0 then table.insert(parts, "|cff" .. J.FACTION_COLOR[f] .. text(sides[f].done, sides[f].total) .. "|r") end
+		if sides[f].total > 0 then table.insert(parts, J.FactionText(f, J.Count(sides[f].done, sides[f].total))) end
 	end
 	return table.concat(parts, between or " | ")
 end
@@ -358,34 +357,25 @@ function A.CreateCountBar(parent)
 	host:SetHeight(8)
 	local bars = {}
 	for i = 1, 2 do
-		local bar = CreateFrame("StatusBar", nil, host)
-		bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+		local bar = J.CreateBar(host, 4)
 		bar:SetPoint("LEFT", host, "LEFT", 0, 0)
 		bar:SetPoint("RIGHT", host, "RIGHT", 0, 0)
-		local track = bar:CreateTexture(nil, "BACKGROUND")
-		track:SetAllPoints(bar)
-		track:SetTexture(0, 0, 0, 0.6)
 		bars[i] = bar
 	end
 	bars[1]:SetPoint("TOP", host, "TOP", 0, 0)
 	bars[2]:SetPoint("BOTTOM", host, "BOTTOM", 0, 0)
-	bars[2]:SetHeight(4)
-	bars[2]:SetStatusBarColor(0.42, 0.66, 1)
+	bars[2]:SetTint(unpack(J.FACTION_RGB.A))
 	function host:Set(list, view)
 		local sides = A.Sides(list, view)
-		local function fill(bar, done, total)
-			bar:SetMinMaxValues(0, math.max(1, total))
-			bar:SetValue(done)
-		end
 		J.SetShown(bars[2], sides ~= nil)
 		bars[1]:SetHeight(sides and 4 or 8)
 		if sides then
-			bars[1]:SetStatusBarColor(1, 0.35, 0.29)
-			fill(bars[1], sides.H.done, sides.H.total)
-			fill(bars[2], sides.A.done, sides.A.total)
+			bars[1]:SetTint(unpack(J.FACTION_RGB.H))
+			bars[1]:SetCount(sides.H.done, sides.H.total)
+			bars[2]:SetCount(sides.A.done, sides.A.total)
 		else
-			bars[1]:SetStatusBarColor(0.1, 0.6, 0.1)
-			fill(bars[1], A.Count(list, view))
+			bars[1]:SetTint()
+			bars[1]:SetCount(A.Count(list, view))
 		end
 	end
 	return host
@@ -435,7 +425,7 @@ function A.DateIn(entry, view)
 	local first = (view == "A" or view == "H") and entry.by and entry.by[view] or view == "E" and entry.first or nil
 	local text = first and J.FormatDate(first.date)
 	if not text then return nil, 0 end
-	return text, tonumber(date("%y%m%d", first.date)) or 0
+	return text, tonumber(date("%y%m%d", first.date)) or 0 -- own: a number to sort by, never shown
 end
 
 -----------------------------------------
@@ -446,55 +436,6 @@ A.VIEWS = { E = true, H = true, A = true, C = true }
 -- Registered at load, so the title bar's menu knows them before a sub-tab is first built. Challenges and Progression registers its own three (TofuChallenges.lua), Statistics none: it shows a column per view.
 for _, key in ipairs({ "achievements", "titles" }) do J.RegisterViews(key, A.VIEWS) end
 
-function A.CreateSearch(bar, onChange)
-	local box = J.CreateEditBox(bar, 140)
-	box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	box.hint:SetPoint("LEFT", box, "LEFT", 2, 0)
-	box.hint:SetText("Search")
-	box.hint:SetTextColor(0.6, 0.6, 0.6)
-	local id = J.UniqueName("TofuAccomplishSearch")
-	box:SetScript("OnTextChanged", function (self)
-		setShown(self.hint, self:GetText() == "" and not self:HasFocus())
-		J.Debounce(id, 0.25, onChange)
-	end)
-	box:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-	box:SetScript("OnEditFocusLost", function (self) setShown(self.hint, self:GetText() == "") end)
-	return box
-end
-
--- The body of a sub-tab with its waiting text: page.Ready() is true once the server answers.
-function A.CreatePage(panel)
-	local page = { body = CreateFrame("Frame", nil, panel) }
-	page.body:SetAllPoints(panel)
-	page.status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	page.status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	page.status:SetWidth(520)
-	local loading
-	local function say(text)
-		page.body:Hide()
-		page.status:SetText(text)
-		page.status:Show()
-	end
-	local wait = J.CreateWait(function () if panel:IsVisible() then say(loading) end end)
-	page.body:Hide()
-	-- A "Loading ..." shows only when the answer takes a moment.
-	function page.Say(text)
-		if text:find("^Loading") then loading = text wait.Start() return end
-		wait.Stop()
-		say(text)
-	end
-	function page.Show()
-		wait.Stop()
-		page.status:Hide()
-		page.body:Show()
-	end
-	function page.Ready()
-		if J.serverReady then return true end
-		page.Say(J.noServer and "The Journal's server part isn't answering." or "Loading...")
-		return false
-	end
-	return page
-end
 
 -----------------------------------------
 -- the category list at the left
@@ -579,6 +520,22 @@ function A.CreateStage(body, rail, right)
 	pane:SetPoint("TOPLEFT", rail, "TOPRIGHT", 4, 0)
 	pane:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -(right or 0), 0)
 	return pane
+end
+
+-- A stage's title row and the frame for the list under it: header (with header.name and header.count) and that frame.
+function A.CreateHeader(stage)
+	local header = CreateFrame("Frame", nil, stage)
+	header:SetPoint("TOPLEFT", stage, "TOPLEFT", 8, -6)
+	header:SetPoint("TOPRIGHT", stage, "TOPRIGHT", -8, -6)
+	header:SetHeight(22)
+	header.name = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	header.name:SetPoint("LEFT", header, "LEFT", 2, 0)
+	header.count = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	header.count:SetPoint("LEFT", header.name, "RIGHT", 8, 0)
+	local host = CreateFrame("Frame", nil, stage)
+	host:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -26)
+	host:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 0)
+	return header, host
 end
 
 -----------------------------------------
@@ -670,6 +627,23 @@ local function texture(frame, layer, file, l, r, t, b)
 	return tex
 end
 
+-- A card's or a cell's mouse: the border in color under it, its spec's tip, and its spec's click.
+local function hoverable(p, color)
+	p:SetScript("OnEnter", function (self)
+		self:SetBackdropBorderColor(color[1], color[2], color[3])
+		local spec = self.spec
+		if not spec or not spec.tip then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		spec.tip(GameTooltip)
+		GameTooltip:Show()
+	end)
+	p:SetScript("OnLeave", function (self)
+		GameTooltip:Hide()
+		self:Color()
+	end)
+	p:SetScript("OnClick", function (self) if self.spec and self.spec.click then self.spec.click() end end)
+end
+
 -- The parts of a plate: parchment, title bar, icon in its frame, shield.
 local function dress(p, iconSize, shieldSize)
 	p:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, edgeSize = 16, tileSize = 16 })
@@ -707,21 +681,7 @@ local function dress(p, iconSize, shieldSize)
 	p.date = p.shieldFrame:CreateFontString(nil, "OVERLAY")
 	p.date:SetFontObject(AchievementDateFont)
 
-	p:SetScript("OnEnter", function (self)
-		self:SetBackdropBorderColor(GOLD[1], GOLD[2], GOLD[3])
-		local spec = self.spec
-		if not spec or not spec.tip then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		spec.tip(GameTooltip)
-		GameTooltip:Show()
-	end)
-	p:SetScript("OnLeave", function (self)
-		GameTooltip:Hide()
-		self:Color()
-	end)
-	p:SetScript("OnClick", function (self)
-		if self.spec and self.spec.click then self.spec.click() end
-	end)
+	hoverable(p, GOLD)
 
 	function p:Color()
 		local spec = self.spec or {}
@@ -840,12 +800,8 @@ function A.CreateCell(parent)
 	p.line = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	p.line:SetHeight(12)
 	p.line:SetJustifyH("LEFT")
-	p.progress = CreateFrame("StatusBar", nil, p)
-	p.progress:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-	p.progress:SetHeight(6)
-	local track = p.progress:CreateTexture(nil, "BACKGROUND")
-	track:SetAllPoints(p.progress)
-	track:SetTexture(0, 0, 0, 0.6)
+	p.progress = J.CreateBar(p, 6)
+	p.progress:SetTint(0.9, 0.7, 0)
 	p.pips = J.CreatePool(function ()
 		local dot = p:CreateTexture(nil, "OVERLAY")
 		dot:SetSize(12, 5)
@@ -854,19 +810,7 @@ function A.CreateCell(parent)
 	p.plus = texture(p, "OVERLAY", "UI-Achievement-PlusMinus")
 	p.plus:SetSize(12, 12)
 
-	p:SetScript("OnEnter", function (self)
-		self:SetBackdropBorderColor(1, 1, 1)
-		local spec = self.spec
-		if not spec or not spec.tip then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		spec.tip(GameTooltip)
-		GameTooltip:Show()
-	end)
-	p:SetScript("OnLeave", function (self)
-		GameTooltip:Hide()
-		self:Color()
-	end)
-	p:SetScript("OnClick", function (self) if self.spec and self.spec.click then self.spec.click() end end)
+	hoverable(p, { 1, 1, 1 })
 
 	function p:Color()
 		local spec = self.spec or {}
@@ -913,9 +857,7 @@ function A.CreateCell(parent)
 			self.progress:ClearAllPoints()
 			self.progress:SetPoint("TOPLEFT", self, "TOPLEFT", 52, y - 14)
 			self.progress:SetPoint("RIGHT", self.shieldFrame, "LEFT", -8, 0)
-			self.progress:SetMinMaxValues(0, math.max(1, amount.need))
-			self.progress:SetValue(math.min(amount.have, amount.need))
-			self.progress:SetStatusBarColor(0.9, 0.7, 0)
+			self.progress:SetCount(math.min(amount.have, amount.need), amount.need)
 		end
 		self.pips:Reset()
 		for i, done in ipairs(spec.pips or {}) do
@@ -981,12 +923,7 @@ function A.CreateDetail(body, top)
 	end)
 	local dividers = J.CreateDividers(content)
 	local bars = J.CreatePool(function ()
-		local b = CreateFrame("StatusBar", nil, content)
-		b:SetStatusBarTexture("Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
-		b:SetHeight(14)
-		local bg = b:CreateTexture(nil, "BACKGROUND")
-		bg:SetAllPoints(b)
-		bg:SetTexture(0, 0, 0, 0.6)
+		local b = J.CreateBar(content, 14, false, "Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
 		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
 		return b
@@ -1006,10 +943,7 @@ function A.CreateDetail(body, top)
 		b.sub = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 		b.sub:SetJustifyH("LEFT")
 		b.sub:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -1)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		J.CreateHighlight(b)
 		b:SetScript("OnEnter", function (self)
 			local r = self.block
 			if r.item then
@@ -1091,9 +1025,7 @@ function A.CreateDetail(body, top)
 					arrow:SetPoint("LEFT", f, "RIGHT", 3, 0)
 					J.SetCaret(arrow.arrow, b.toggle.open)
 				end
-				f:SetMinMaxValues(0, math.max(1, b.need))
-				f:SetValue(b.have)
-				if b.have >= b.need then f:SetStatusBarColor(1, 0.7, 0) else f:SetStatusBarColor(0, 0.6, 0) end
+				f:SetCount(b.have, b.need)
 				f.text:SetText(b.text)
 				y = y + 20
 			elseif b.kind == "button" then
@@ -1169,13 +1101,7 @@ A.NOTE = {
 
 -- The summary page's status bars, two to a row. item.bars: { { text, done, total, right, click, tip } }, one or two.
 local function createStatusBar(parent)
-	local bar = CreateFrame("StatusBar", nil, parent)
-	bar:SetStatusBarTexture("Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
-	bar:SetStatusBarColor(0, 0.6, 0)
-	bar:SetHeight(19)
-	local bg = bar:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints(bar)
-	bg:SetTexture(0, 0, 0, 0.5)
+	local bar = J.CreateBar(parent, 19, false, "Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
 	local top = CreateFrame("Button", nil, bar)
 	top:SetAllPoints(bar)
 	local left = texture(top, "BORDER", "UI-Achievement-Header", 0.423828125, 0.486, 0.56640625, 0.75)
@@ -1199,10 +1125,9 @@ local function createStatusBar(parent)
 	end)
 	function bar:Fill(data)
 		self.data = data
-		self:SetMinMaxValues(0, math.max(1, data.total))
-		self:SetValue(data.done)
+		self:SetCount(data.done, data.total)
 		self.text:SetText(data.text)
-		self.right:SetText(data.right or (data.done .. " / " .. data.total))
+		self.right:SetText(data.right or J.Count(data.done, data.total))
 	end
 	return bar
 end

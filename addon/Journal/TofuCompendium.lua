@@ -49,7 +49,6 @@ local ARROW_W = 44
 local COLUMNS = 4 -- the longest line of a row; what follows goes on in the next line
 local CARD_W = 300
 local GOLD, GREEN = { 1, 0.82, 0 }, { 0.3, 1, 0.3 }
-local LOCK = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK"
 
 -----------------------------------------
 -- data
@@ -389,52 +388,39 @@ local function build(panel)
 	local page, picked, query = 1, nil, ""
 	local draw, drawCard
 
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 0)
+	local shell = J.CreatePageBody(panel, { loading = "Loading the Compendium..." })
+	local body = shell.body
+	local none = body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	none:SetPoint("CENTER", body, "CENTER", 0, 0)
 
-	local left = CreateFrame("Frame", nil, body)
-	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-	left:SetWidth(J.RAIL_WIDTH)
-	local search = J.CreateEditBox(left, J.RAIL_WIDTH - 112)
+	local left = J.CreateSide(body, J.RAIL_WIDTH)
+	local search = J.CreateSearch(left, J.RAIL_WIDTH - 112, { delay = 0.2 })
 	search:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -5)
 	J.SetTooltip(search, "Search every page by name")
 	local area
 	local rail = J.CreateRail(left, function (id)
 		page, picked, query = id, nil, ""
 		JournalCharDB.compendiumPage = id
-		search:SetText("")
-		search:ClearFocus()
+		search:Clear()
 		area:ScrollToTop()
 		draw()
 	end, { top = 30 })
 	local function byLevel() return JournalCharDB.compendiumByLevel == true end
-	local organize = J.CreateDropdown(left, 96, function ()
-		local items = {}
-		for _, o in ipairs({ { "By material", "A page for each kind of material." }, { "By level", "Everything that is used at the same levels, of every material." } }) do
-			local levels = o[1] == "By level"
-			table.insert(items, { text = o[1], checked = byLevel() == levels, tooltipTitle = o[1], tooltipText = o[2],
-				func = function ()
-					CloseDropDownMenus()
-					if byLevel() == levels then return end
-					JournalCharDB.compendiumByLevel = levels
-					-- On to the page of the item picked, or the first.
-					page = page == ALL and ALL or levels and BAND + (picked and picked.band or 1) or picked and picked.page or 1
-					JournalCharDB.compendiumPage = page
-					area:ScrollToTop()
-					draw()
-				end })
-		end
-		return items
-	end)
+	local ORGANIZE = { { key = "material", name = "By material", tip = "A page for each kind of material." }, { key = "level", name = "By level", tip = "Everything that is used at the same levels, of every material. An item's levels are those of the gear made from it." } }
+	local organize = J.CreateOrganize(left, 96, {
+		orders = function () return ORGANIZE end,
+		current = function () return byLevel() and "level" or "material" end,
+		pick = function (key)
+			local levels = key == "level"
+			JournalCharDB.compendiumByLevel = levels
+			-- On to the page of the item picked, or the first.
+			page = page == ALL and ALL or levels and BAND + (picked and picked.band or 1) or picked and picked.page or 1
+			JournalCharDB.compendiumPage = page
+			area:ScrollToTop()
+			draw()
+		end,
+	})
 	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -3)
-	organize:SetText("Organize")
-	J.SetTooltip(organize, function (tip)
-		tip:SetText("Organize: " .. (byLevel() and "By level" or "By material"), 1, 0.82, 0)
-		tip:AddLine("An item's levels are those of the gear made from it.", 1, 1, 1, true)
-	end)
 
 	local title = body:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOPLEFT", left, "TOPRIGHT", 12, -8)
@@ -480,19 +466,14 @@ local function build(panel)
 		b.glow:SetBlendMode("ADD")
 		b.glow:SetSize(ICON * 1.9, ICON * 1.9)
 		b.glow:SetPoint("CENTER", b.icon, "CENTER", 0, 0)
-		b.lock = b:CreateTexture(nil, "OVERLAY")
-		b.lock:SetTexture(LOCK)
-		b.lock:SetSize(14, 14)
+		b.lock = J.CreateLock(b, 14)
 		b.lock:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 3, -3)
 		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.name:SetPoint("LEFT", b.icon, "RIGHT", 5, 0)
 		b.name:SetSize(SLOT_W - ICON - 14, SLOT_H - 6)
 		b.name:SetJustifyH("LEFT")
 		b.name:SetJustifyV("MIDDLE")
-		local light = b:CreateTexture(nil, "HIGHLIGHT")
-		light:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		light:SetBlendMode("ADD")
-		light:SetAllPoints(b)
+		J.CreateHighlight(b)
 		b:SetScript("OnEnter", function (self) if self.entry then slotTooltip(self, self.entry) end end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		b:SetScript("OnReceiveDrag", drop)
@@ -579,10 +560,7 @@ local function build(panel)
 		head.text = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		head.count = head:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		head.count:SetPoint("RIGHT", head, "RIGHT", -8, 0)
-		local light = head:CreateTexture(nil, "HIGHLIGHT")
-		light:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		light:SetBlendMode("ADD")
-		light:SetAllPoints(head)
+		J.CreateHighlight(head)
 		head:SetScript("OnReceiveDrag", drop)
 		head:SetScript("OnClick", function (self)
 			if drop() or not self.key then return end
@@ -593,13 +571,7 @@ local function build(panel)
 
 	-- A range of levels in a card: how much of it is in its slots; a click folds it.
 	local bars = J.CreatePool(function ()
-		local f = CreateFrame("StatusBar", nil, content)
-		f:SetHeight(18)
-		f:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-		f:SetStatusBarColor(0.1, 0.5, 0.1, 0.9)
-		local track = f:CreateTexture(nil, "BACKGROUND")
-		track:SetAllPoints(f)
-		track:SetTexture(0.2, 0.165, 0.125, 1)
+		local f = J.CreateBar(content, 18)
 		f.caret = f:CreateTexture(nil, "OVERLAY")
 		f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
 		f.caret:SetPoint("LEFT", f, "LEFT", 5, 0)
@@ -607,10 +579,7 @@ local function build(panel)
 		f.text:SetPoint("LEFT", f, "LEFT", 9 + J.CARET_SIZE, 0)
 		f.click = CreateFrame("Button", nil, f)
 		f.click:SetAllPoints(f)
-		local light = f.click:CreateTexture(nil, "HIGHLIGHT")
-		light:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		light:SetBlendMode("ADD")
-		light:SetAllPoints(f.click)
+		J.CreateHighlight(f.click)
 		f.click:SetScript("OnReceiveDrag", drop)
 		f.click:SetScript("OnClick", function (self) if not drop() then fold(self.bar) end end)
 		f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -639,7 +608,7 @@ local function build(panel)
 		f.head.text:ClearAllPoints()
 		f.head.text:SetPoint("LEFT", f.head, "LEFT", key and 9 + J.CARET_SIZE or 6, 0)
 		f.head.text:SetText(name)
-		f.head.count:SetText(key and (filledOf(list) .. " / " .. #list) or tostring(#list))
+		f.head.count:SetText(key and J.Count(filledOf(list), #list) or tostring(#list))
 		local bottom = open and fill(y + 32) + 4 or y + 30
 		f:SetHeight(bottom - y)
 		return bottom + 8
@@ -656,10 +625,9 @@ local function build(panel)
 		f.click.bar = key
 		J.SetCaret(f.caret, isOpen(key))
 		local done = filledOf(list)
-		f:SetMinMaxValues(0, #list)
-		f:SetValue(done)
+		f:SetCount(done, #list)
 		f.text:SetText(name)
-		f.count:SetText(done .. " / " .. #list)
+		f.count:SetText(J.Count(done, #list))
 		return y + 22, isOpen(key)
 	end
 
@@ -1009,11 +977,11 @@ local function build(panel)
 				end
 			end
 			title:SetText(searching and ("Found: " .. found) or "Ready to Put In")
-			status:SetText(found == 0 and (searching and "Nothing by that name." or "You have nothing the Compendium still needs.") or "")
+			none:SetText(found == 0 and (searching and "Nothing by that name." or "You have nothing the Compendium still needs.") or "")
 		else
 			local done, total = count(page)
-			for _, p in ipairs(page >= BAND and BANDS or PAGES) do if p.id == page % BAND then title:SetText(p.name .. "  |cffffffff" .. done .. " / " .. total .. "|r") end end
-			status:SetText("")
+			for _, p in ipairs(page >= BAND and BANDS or PAGES) do if p.id == page % BAND then title:SetText(p.name .. "  |cffffffff" .. J.Count(done, total) .. "|r") end end
+			none:SetText("")
 			if page >= BAND then
 				for _, p in ipairs(PAGES) do
 					local list = {}
@@ -1044,12 +1012,10 @@ local function build(panel)
 		drawCard()
 	end
 
-	search:SetScript("OnTextChanged", function (self)
-		local text = (self:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-		if text == query then return end
-		query, picked = text, nil
-		J.Debounce("compendium-search", 0.2, function () if panel:IsVisible() then draw() end end)
-	end)
+	search.onText = function (text)
+		query, picked = text:lower():gsub("^%s+", ""):gsub("%s+$", ""), nil
+		if panel:IsVisible() then draw() end
+	end
 
 	J.RegisterPlace(KEY, {
 		get = function () return { page = page, item = picked and picked.id or nil, name = picked and picked.name or nil } end,
@@ -1063,19 +1029,17 @@ local function build(panel)
 
 	panel.Opened = function ()
 		page = JournalCharDB.compendiumPage or page
-		setShown(body, D)
-		status:SetText(D and "" or "Loading the Compendium...")
-		if D then draw() end
+		if D then shell.Show() draw() elseif not shell.Ready() then return else shell.Wait() end
 		refresh(function (ok)
 			if not panel:IsVisible() then return end
-			if not D then status:SetText(ok and "" or "The Compendium couldn't be loaded. Try again in a moment.") end
+			if not D and not ok then shell.Say("The Compendium couldn't be loaded. Try again in a moment.") end
 			if ok then refreshHolders() end
 		end)
 	end
 
 	J.On("TOFU_COMPENDIUM", function ()
 		if not panel:IsVisible() then return end
-		setShown(body, true)
+		shell.Show()
 		draw()
 	end)
 	-- What the character has changed: ask again, but not for every item of a loot.

@@ -182,7 +182,7 @@ end
 local function build(panel)
 	local db = JournalCharDB.tofuStatistics or {}
 	JournalCharDB.tofuStatistics = db
-	local page = A.CreatePage(panel)
+	local page = J.CreatePageBody(panel)
 	local body = page.body
 	local COLUMNS = {} -- a column per view, so the master view has nothing to pick here
 	for _, v in ipairs({ "C", "H", "A", "E" }) do table.insert(COLUMNS, { v, J.VIEW_NAMES[v] }) end
@@ -195,12 +195,13 @@ local function build(panel)
 	bar:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
 	bar:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
 	bar:SetHeight(A.TOP)
-	local search = A.CreateSearch(bar, function () if panel:IsVisible() then render() end end)
+	local search = J.CreateSearch(bar, 140, { hint = "Search" })
+	search.onText = function () if panel:IsVisible() then render() end end
 	search:SetPoint("TOPLEFT", bar, "TOPLEFT", 12, -5)
 
 	local rail = A.CreateRail(body, function (id)
 		db.category = id
-		if search:GetText() ~= "" then search:SetText("") search:ClearFocus() end
+		search:Clear()
 		render()
 	end)
 	local stage = A.CreateStage(body, rail)

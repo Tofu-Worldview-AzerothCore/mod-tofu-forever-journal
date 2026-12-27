@@ -26,8 +26,7 @@ local function nextStep(list)
 	local fallback
 	for _, s in ipairs(list) do
 		if not SKIP[s.kind] then
-			local locked = J.Has(J.HELLO_PROGRESSION) and (s.reqState or 0) > (J.state or 18)
-			if not locked then return s end
+			if not J.StageLocked(s.reqState) then return s end
 			fallback = fallback or s
 		end
 	end
@@ -131,7 +130,7 @@ local function progressText(s, live, g)
 	if s.kind == "S" and live and live.coins then
 		-- The shop spends the wallet only; coins in the bags are counted apart.
 		local color = live.coins >= s.coins and "|cff66ff66" or "|cffffd200"
-		return color .. "Coins: " .. J.Number(live.coins) .. " / " .. J.Number(s.coins) .. "|r"
+		return color .. "Coins: " .. J.Count(live.coins, s.coins) .. "|r"
 			.. ((live.bags or 0) > 0 and (" (+" .. J.Number(live.bags) .. " in your bags)") or "")
 	elseif s.kind == "B" and live then
 		if live.bid then

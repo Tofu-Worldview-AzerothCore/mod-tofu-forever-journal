@@ -86,11 +86,7 @@ local function hubOf(q)
 end
 
 local function quietHighlight(b)
-	local hl = b:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-	hl:SetBlendMode("ADD")
-	hl:SetVertexColor(1, 1, 1, 0.2)
-	hl:SetAllPoints(b)
+	J.CreateHighlight(b, 0.2)
 end
 
 local function text(parent, font, justify)

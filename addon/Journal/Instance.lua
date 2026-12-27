@@ -51,9 +51,7 @@ header.sub = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 header.sub:SetPoint("TOPLEFT", header.name, "BOTTOMLEFT", 0, -4)
 header.sub:SetPoint("RIGHT", header, "RIGHT", -8, 0)
 header.sub:SetJustifyH("LEFT")
-header.lock = header:CreateTexture(nil, "OVERLAY")
-header.lock:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-LOCK")
-header.lock:SetSize(26, 26)
+header.lock = J.CreateLock(header, 26)
 header.lock:SetPoint("TOPRIGHT", header, "TOPRIGHT", -6, -6)
 header:SetScript("OnClick", function () J.Show({ boss = false, tab = "overview" }) end)
 do
@@ -128,11 +126,7 @@ local function makeBossRow()
 	b.selected:SetBlendMode("ADD")
 	b.selected:SetVertexColor(1, 0.82, 0, 0.8)
 	b.selected:SetAllPoints(b)
-	local hl = b:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-	hl:SetBlendMode("ADD")
-	hl:SetVertexColor(1, 1, 1, 0.35)
-	hl:SetAllPoints(b)
+	J.CreateHighlight(b, 0.35)
 	b:SetScript("OnEnter", function (self)
 		local inst, view = J.Instance(J.view.instance), J.ViewFor(J.view.raids and "raids" or "dungeons")
 		if not inst or not self.boss or J.BossDefeated(inst, self.boss, "E") == nil then return end
@@ -249,11 +243,10 @@ local function setHeaderArt(inst)
 end
 
 -- Tofu: which of a boss row's yellow checks show, and their colors.
-local CHECK_RGB = { H = { 1, 0.35, 0.29 }, A = { 0.42, 0.66, 1 } }
 local function paintBefore(b, inst)
 	local view = J.ViewFor(inst.raid and "raids" or "dungeons")
 	for i, f in ipairs(view == "E" and J.BossTwoSided(inst, b.boss) and { "H", "A" } or { false, view }) do
-		local rgb = CHECK_RGB[f]
+		local rgb = J.FACTION_RGB[f]
 		b.before[i]:SetVertexColor(rgb and rgb[1] or 1, rgb and rgb[2] or 1, rgb and rgb[3] or 1)
 		setShown(b.before[i], f and J.BossDefeated(inst, b.boss, f) or false)
 	end

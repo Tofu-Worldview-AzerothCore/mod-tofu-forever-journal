@@ -8,7 +8,6 @@ local A = J.Accomplish
 local KEY = "titles"
 local ICONS = "Interface\\Icons\\"
 local TOP = A.SUMMARY + 6
-local FACTION_TEXT = { H = "|cffff5555Horde|r", A = "|cff6699ffAlliance|r" }
 
 -- The categories in the sidebar's order. A leaf's id is the server's group (GroupOf in src/JournalTofuAchievements.cpp).
 local GROUPS = {
@@ -150,7 +149,7 @@ end
 local function build(panel)
 	local db = JournalCharDB.tofuTitles or {}
 	JournalCharDB.tofuTitles = db
-	local page = A.CreatePage(panel)
+	local page = J.CreatePageBody(panel)
 	local body = page.body
 	local render, load
 	local function view() return J.ViewFor(KEY) end
@@ -202,34 +201,22 @@ local function build(panel)
 	-- the sidebar and the list
 
 	local search
-	local searched = "" -- the search the list shows
 	local marked -- the title a link opened, with a blue border until another category or search
 	local function choose(id)
-		db.group, searched, marked = id, "", nil
-		if search:GetText() ~= "" then search:SetText("") search:ClearFocus() end
+		db.group, marked = id, nil
+		search:Clear()
 		render()
 	end
 	local rail = A.CreateRail(body, choose, { top = TOP })
 	local stage = A.CreateStage(body, rail)
-	local header = CreateFrame("Frame", nil, stage)
-	header:SetPoint("TOPLEFT", stage, "TOPLEFT", 8, -6)
-	header:SetPoint("TOPRIGHT", stage, "TOPRIGHT", -8, -6)
-	header:SetHeight(22)
-	local headerName = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	headerName:SetPoint("LEFT", header, "LEFT", 2, 0)
-	local headerCount = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	headerCount:SetPoint("LEFT", headerName, "RIGHT", 8, 0)
-	search = A.CreateSearch(header, function ()
-		local text = search:GetText() or ""
-		-- one cleared by a pick or a link has been drawn already, and drawing again would scroll to the top
-		if text == searched then return end
-		searched, marked = text, nil
+	local header, listHost = A.CreateHeader(stage)
+	local headerName, headerCount = header.name, header.count
+	search = J.CreateSearch(header, 140, {})
+	search.onText = function ()
+		marked = nil
 		if panel:IsVisible() then render() end
-	end)
+	end
 	search:SetPoint("RIGHT", header, "RIGHT", 0, 0)
-	local listHost = CreateFrame("Frame", nil, stage)
-	listHost:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -26)
-	listHost:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 0)
 	local list = A.CreateList(listHost, { title = { make = createCard, fill = function (f, i) f:Fill(i.spec) end }, note = A.NOTE, bars = A.BARS })
 
 	local function sourceText(t)
@@ -280,10 +267,10 @@ local function build(panel)
 			state, line = "locked", J.LockLine(t.era)
 		elseif t.kind == "H" and t.faction == J.OwnFaction() and data.kills > 0 then
 			local have = math.min(data.kills, t.need)
-			state, line, amount = "started", J.Number(have) .. " / " .. J.Number(t.need), { have = have, need = t.need }
+			state, line, amount = "started", J.Count(have, t.need), { have = have, need = t.need }
 		end
 		return { kind = "title", height = 62, gap = 4, id = t.id, spec = {
-			name = t.text, description = sourceText(t), icon = iconOf(t), state = state, line = line, amount = amount, tag = v == "E" and t.faction and FACTION_TEXT[t.faction] or nil,
+			name = t.text, description = sourceText(t), icon = iconOf(t), state = state, line = line, amount = amount, tag = v == "E" and t.faction and J.FactionText(t.faction) or nil,
 			worn = current, selected = marked == t.id, status = not t.doneHere and t.first and "On another character" or "",
 			equip = t.doneHere and function () wear(t.bit) end or nil, source = opener(t), tip = function (tip) tooltip(t, tip) end,
 		} }

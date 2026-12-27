@@ -65,6 +65,7 @@ Journal = {
 }
 local J = Journal
 assert(loadfile(dir .. "/Widgets.lua"))()
+assert(loadfile(dir .. "/Parts.lua"))()
 assert(loadfile(dir .. "/TofuAccount.lua"))()
 J.Number = J.Number or function (n)
 	local out = tostring(n):reverse():gsub("(%d%d%d)", "%1,"):reverse()

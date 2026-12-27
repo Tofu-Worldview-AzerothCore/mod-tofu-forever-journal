@@ -56,13 +56,10 @@ local function left(key)
 	return math.max(0, (state.readyAt[key] or 0) - GetTime())
 end
 
-local function className(class)
-	local file = J.Pvp and J.Pvp.CLASS_FILE[num(class)]
-	return file and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[file] or ""
-end
+local function className(class) return J.ClassName(num(class)) or "" end
 
 local function colored(name, class)
-	return J.Pvp and J.Pvp.ClassColored(name, num(class)) or name
+	return J.ClassColored(name, num(class))
 end
 
 -----------------------------------------
@@ -1487,7 +1484,7 @@ local function build(p)
 		if not p:IsVisible() then return end
 		if not J.serverReady or state.failed or state.available ~= true then
 			body:Hide()
-			if not J.serverReady then status:SetText(J.noServer and "The Journal's server part isn't answering." or "Loading...")
+			if not J.serverReady then status:SetText(J.LoadingText())
 			elseif state.failed then status:SetText("Character services couldn't be loaded. Try again in a moment.")
 			elseif state.available == false then status:SetText("Character services are closed right now.")
 			else status:SetText("Loading...") end

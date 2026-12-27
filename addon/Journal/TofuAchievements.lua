@@ -14,7 +14,6 @@ local MOUNTS, PETS = 777, 778
 local MADE_UP_CREATURE = 16000000 -- creature ids from here on exist only in our own kill-creature criteria, which a module advances
 local TITLE_ICON = "Interface\\Icons\\INV_Scroll_11"
 local LINK = "|cffffd100" -- a criterion that opens a page
-local FACTION_TEXT = { H = "|cffff5555Horde|r", A = "|cff6699ffAlliance|r" }
 
 local function idTip(id)
 	if id >= 60000 then return "Achievement ID: Tofu Worldview" end
@@ -121,7 +120,7 @@ local function build(panel)
 	local state = { howTo = {}, criteria = {}, eligible = {}, openSeries = {}, selected = nil, open = false }
 	local function view() return J.ViewFor(KEY) end
 
-	local page = A.CreatePage(panel)
+	local page = J.CreatePageBody(panel)
 	local body = page.body
 	local render, open, choose, drawDetail
 
@@ -243,17 +242,8 @@ local function build(panel)
 	local rail = A.CreateRail(body, function (id) choose(id) end, { top = TOP })
 	local detail = A.CreateDetail(body, TOP)
 	local stage = A.CreateStage(body, rail, A.DETAIL_WIDTH + 4)
-	local header = CreateFrame("Frame", nil, stage)
-	header:SetPoint("TOPLEFT", stage, "TOPLEFT", 8, -6)
-	header:SetPoint("TOPRIGHT", stage, "TOPRIGHT", -8, -6)
-	header:SetHeight(22)
-	local headerName = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	headerName:SetPoint("LEFT", header, "LEFT", 2, 0)
-	local headerCount = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	headerCount:SetPoint("LEFT", headerName, "RIGHT", 8, 0)
-	local listHost = CreateFrame("Frame", nil, stage)
-	listHost:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -26)
-	listHost:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 0)
+	local header, listHost = A.CreateHeader(stage)
+	local headerName, headerCount = header.name, header.count
 	local list = A.CreateList(listHost, { cell = A.CELL, note = A.NOTE, bars = A.BARS })
 
 	-----------------------------------------
@@ -350,13 +340,13 @@ local function build(panel)
 		end
 		return {
 			name = inf.name, description = inf.description, icon = inf.icon, points = inf.points, state = st, line = line, amount = amount,
-			tag = v == "E" and e.faction and FACTION_TEXT[e.faction] or nil, marks = A.Marks(e), selected = state.selected == e.id,
+			tag = v == "E" and e.faction and J.FactionText(e.faction) or nil, marks = A.Marks(e), selected = state.selected == e.id,
 			click = function () if IsModifiedClick("CHATLINK") then link(e.id) else select_(e.id) end end,
 			tip = function (tip)
 				tip:AddLine(inf.name)
 				tip:AddLine(inf.description, 1, 1, 1, true)
 				if split then
-					for _, side in ipairs({ "H", "A" }) do tip:AddLine(FACTION_TEXT[side] .. "  " .. sideText(e, side), 1, 1, 1, true) end
+					for _, side in ipairs({ "H", "A" }) do tip:AddLine(J.FactionText(side) .. "  " .. sideText(e, side), 1, 1, 1, true) end
 					if J.StageLocked(e.era) then tip:AddLine(J.LockLine(e.era), J.LOCK_LINE_COLOR[1], J.LOCK_LINE_COLOR[2], J.LOCK_LINE_COLOR[3], true) end
 				else
 					J.AddAccountLines(tip, e)
@@ -395,7 +385,7 @@ local function build(panel)
 					tip:AddLine(inf.name)
 					tip:AddLine(inf.description, 1, 1, 1, true)
 				end
-				tip:AddLine(FACTION_TEXT[x.faction] .. "  " .. (firstIn(x, v) or progressText(x, v) or "Not started"), 1, 1, 1, true)
+				tip:AddLine(J.FactionText(x.faction) .. "  " .. (firstIn(x, v) or progressText(x, v) or "Not started"), 1, 1, 1, true)
 			end
 			if J.StageLocked(lead.era) then tip:AddLine(J.LockLine(lead.era), J.LOCK_LINE_COLOR[1], J.LOCK_LINE_COLOR[2], J.LOCK_LINE_COLOR[3], true) end
 			A.AddNotes(tip, lead)
@@ -477,7 +467,7 @@ local function build(panel)
 					for _, step in ipairs(run.steps) do any = any or shown[step.id] end
 					if any and #run.steps >= 2 then
 						local item = seriesItem(run.key, run.steps, run.faction or v) -- a faction's run by that faction alone, its shared steps too
-						if run.faction then item.spec.tag = FACTION_TEXT[run.faction] end
+						if run.faction then item.spec.tag = J.FactionText(run.faction) end
 						table.insert(items, item)
 						if state.openSeries[run.key] then
 							for _, step in ipairs(run.steps) do if shown[step.id] then table.insert(items, cardItem(step, run.faction or v, 18)) end end
@@ -517,7 +507,7 @@ local function build(panel)
 		if v == "E" and (e.faction or e.scope == "faction") then
 			for _, side in ipairs({ "H", "A" }) do
 				local x = A.VersionFor(e, side)
-				if x then table.insert(blocks, line(x, side, FACTION_TEXT[side])) end
+				if x then table.insert(blocks, line(x, side, J.FactionText(side))) end
 			end
 		elseif select(2, J.CountIn(e, v)) == 0 then
 			table.insert(blocks, { kind = "text", text = "Not in this view.", color = { 0.6, 0.6, 0.6 } })
@@ -595,8 +585,8 @@ local function build(panel)
 		local rows = {}
 		for _, g in ipairs(groups) do
 			local h, sub = g.lead, nil
-			if not g.done and how.need == 0 and g.n > 1 then sub = g.count .. " / " .. g.n
-			elseif not g.done and h.count > 1 then sub = J.Number(math.min(g.have, h.count)) .. " / " .. J.Number(h.count) end
+			if not g.done and how.need == 0 and g.n > 1 then sub = J.Count(g.count, g.n)
+			elseif not g.done and h.count > 1 then sub = J.Count(math.min(g.have, h.count), h.count) end
 			table.insert(rows, criterionRow(h, h.name ~= "" and h.name or A.Info(e.id).name, g.done, sub))
 		end
 		table.sort(rows, function (a, b)
@@ -635,7 +625,7 @@ local function build(panel)
 			local done = v == "C" and c.completed or server and maskDone(server.mask, v) or false
 			local sub
 			if not done and (c.required or 0) > 1 then
-				sub = v == "C" and (c.quantityString or (c.quantity .. " / " .. c.required)) or server and (J.Number(server[v]) .. " / " .. J.Number(c.required)) or nil
+				sub = v == "C" and (c.quantityString or J.Count(c.quantity, c.required)) or server and J.Count(server[v], c.required) or nil
 			end
 			table.insert(blocks, criterionRow(state.howTo[e.id] and state.howTo[e.id][c.id], ownText(e, c), done, sub))
 		end
@@ -647,7 +637,7 @@ local function build(panel)
 		local have, need, kind, of = A.AmountIn(e, v)
 		local own = A.Criteria(e.id)
 		local list_ = listKind(how)
-		table.insert(blocks, { kind = "title", text = "CRITERIA" .. (side and (" (" .. FACTION_TEXT[side] .. ")") or "") })
+		table.insert(blocks, { kind = "title", text = "CRITERIA" .. (side and (" (" .. J.FactionText(side) .. ")") or "") })
 		if not have then
 			if #own > 0 and not (how and how.need == 1 and #how.ordered > 1) then ownRows(e, v, blocks)
 			elseif not how then table.insert(blocks, { kind = "text", text = "Loading...", color = { 0.6, 0.6, 0.6 } })

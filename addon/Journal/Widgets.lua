@@ -260,22 +260,8 @@ end
 
 -- The "Work in Progress" notice (Chris, 2026-12-25): covers host, a page's view or one card, dims it, and takes its clicks until Okay closes it. Whoever makes one shows it again each time its sub-tab opens. small: the box for a card. Returns the frame; notice:SetNote(text) changes its text, notice.onClose() runs after Okay.
 function J.CreateWorkNotice(host, text, small)
-	local cover = CreateFrame("Frame", nil, host)
-	cover:SetAllPoints(host)
-	cover:SetFrameLevel(host:GetFrameLevel() + 30)
-	cover:EnableMouse(true)
-	if not small then
-		cover:EnableMouseWheel(true)
-		cover:SetScript("OnMouseWheel", function () end)
-	end
-	local dim = cover:CreateTexture(nil, "BACKGROUND")
-	dim:SetAllPoints(cover)
-	dim:SetTexture(0, 0, 0, 0.65)
-	local box = CreateFrame("Frame", nil, cover)
-	box:SetSize(small and 420 or 380, small and 118 or 150)
-	box:SetPoint("CENTER", cover, "CENTER", 0, small and 0 or 20)
-	local edge = small and 16 or 32
-	box:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = small and "Interface\\Tooltips\\UI-Tooltip-Border" or "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = edge, insets = small and { left = 4, right = 4, top = 4, bottom = 4 } or { left = 11, right = 12, top = 12, bottom = 11 } })
+	local cover = J.CreateCover(host, small and 420 or 380, small and 118 or 150, small and 0 or 20, small)
+	local box = cover.box
 	local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOP", box, "TOP", 0, small and -12 or -24)
 	title:SetText("Work in Progress")
@@ -438,11 +424,7 @@ function J.SetLocked(host, locked, opts)
 	opts = opts or {}
 	local lock = host.tofuLock
 	if locked and not lock then
-		lock = host:CreateTexture(nil, "OVERLAY")
-		lock:SetTexture(J.LOCK_TEXTURE)
-		lock:SetTexCoord(J.LOCK_COORDS[1], J.LOCK_COORDS[2], J.LOCK_COORDS[3], J.LOCK_COORDS[4])
-		local size = opts.size or 14
-		lock:SetSize(size * 0.82, size)
+		lock = J.CreateLock(host, opts.size)
 		local p = opts.point or { "TOPRIGHT", host, "TOPRIGHT", -2, -2 }
 		lock:SetPoint(p[1], p[2], p[3], p[4], p[5])
 		host.tofuLock = lock
@@ -540,23 +522,25 @@ function J.FilterLocked(list, scope, isLocked)
 end
 
 -- Account-wide display.
+-- A class's id by its file name, and back (J.CLASS_FILE).
 local CLASS_IDS = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, DEATHKNIGHT = 6, SHAMAN = 7, MAGE = 8, WARLOCK = 9, DRUID = 11 }
 local CLASS_TOKENS = {}
 for token, id in pairs(CLASS_IDS) do CLASS_TOKENS[id] = token end
 
-local function playerClassId()
+-- This character's class id and faction ("A" or "H").
+function J.PlayerClass()
 	local _, token = UnitClass("player")
 	return CLASS_IDS[token or ""] or 0
 end
 
-local function playerFaction()
+function J.PlayerFaction()
 	local f = UnitFactionGroup("player")
 	if f == "Horde" then return "H" end
 	if f == "Alliance" then return "A" end
 	return nil
 end
 
-J.CLASS_FILE = CLASS_TOKENS
+J.CLASS_FILE, J.CLASS_ID = CLASS_TOKENS, CLASS_IDS
 -- Race icon file names (Interface\\Icons\\Achievement_Character_<name>_<Male|Female>); those of female dwarves, gnomes, and undead are from recall, the others are in the client's SpellIcon.dbc.
 J.RACE_ICON = { [1] = "Human", [2] = "Orc", [3] = "Dwarf", [4] = "Nightelf", [5] = "Undead", [6] = "Tauren", [7] = "Gnome", [8] = "Troll", [10] = "Bloodelf", [11] = "Draenei" }
 J.RACE_NAME = { [1] = "Human", [2] = "Orc", [3] = "Dwarf", [4] = "Night Elf", [5] = "Undead", [6] = "Tauren", [7] = "Gnome", [8] = "Troll", [10] = "Blood Elf", [11] = "Draenei" }
@@ -569,6 +553,13 @@ J.FACTION_CREST = { H = "Interface\\TargetingFrame\\UI-PVP-Horde", A = "Interfac
 J.FACTION_CREST_COORDS = { 0, 0.62, 0, 0.62 }
 J.FACTION_COLOR = { A = "6aa8ff", H = "ff5a4a" }
 J.FACTION_NAME = { A = "Alliance", H = "Horde" }
+-- A name in its class's color.
+function J.ClassColored(name, class)
+	local file = CLASS_TOKENS[class]
+	local c = file and RAID_CLASS_COLORS and RAID_CLASS_COLORS[file]
+	return c and string.format("|cff%02x%02x%02x%s|r", math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255), name) or name
+end
+J.FACTION_RGB = { A = { 0.42, 0.66, 1 }, H = { 1, 0.35, 0.29 } } -- the same colors as numbers
 
 local function playerRaceId()
 	local _, token = UnitRace("player")
@@ -636,13 +627,13 @@ end
 
 function J.OtherFaction(entry)
 	local f = J.EntryFaction(entry)
-	local mine = playerFaction()
+	local mine = J.PlayerFaction()
 	return f ~= nil and mine ~= nil and f ~= mine
 end
 
 function J.OtherClass(entry)
 	local mask = tonumber(entry and entry.classMask) or 0
-	local id = playerClassId()
+	local id = J.PlayerClass()
 	return mask ~= 0 and id ~= 0 and bit.band(mask, 2 ^ (id - 1)) == 0
 end
 
@@ -690,8 +681,7 @@ end
 
 function J.RestrictionColor(entry)
 	local f = J.EntryFaction(entry)
-	if f == "H" then return 1, 0.35, 0.29 end
-	if f == "A" then return 0.42, 0.66, 1 end
+	if f and J.FACTION_RGB[f] then return unpack(J.FACTION_RGB[f]) end
 	local only
 	for _, r in ipairs(J.Restrictions(entry)) do
 		if r.kind ~= "class" or only then return nil end
@@ -805,7 +795,7 @@ end
 function J.CountIn(entry, view)
 	if not entry then return 0, 0 end
 	if view == "C" or entry.scope == "character" then
-		local side = playerFaction()
+		local side = J.PlayerFaction()
 		if J.OtherFaction(entry) or J.OtherRace(entry) or J.OtherClass(entry) or ((view == "A" or view == "H") and side ~= view) then return 0, 0 end
 		return entry.doneHere and 1 or 0, 1
 	end
@@ -837,7 +827,7 @@ local VIEWS = { E = true, H = true, A = true, C = true }
 local registeredViews = {}
 
 function J.OwnFaction()
-	return playerFaction() or "A"
+	return J.PlayerFaction() or "A"
 end
 
 function J.MasterView()
@@ -1247,8 +1237,7 @@ J.ACH_BOX_HEADER = 20
 J.ACH_BOX_ROW = 16
 
 local ACH_GREEN, ACH_GOLD, ACH_GRAY = "40ff40", "ffd200", "8a8a8a"
-local FACTION_NAME = { A = "Alliance", H = "Horde" }
-local FACTION_COLOR = { A = "6aa8ff", H = "ff5a4a" }
+local FACTION_NAME, FACTION_COLOR = J.FACTION_NAME, J.FACTION_COLOR
 
 local function achInfo(id)
 	if not GetAchievementInfo or not id or id == 0 then return nil end
@@ -1289,7 +1278,7 @@ local function seriesLines(tip, row, view)
 	local steps, p, needs = row.steps, J.Series.Progress(row, view), J.Series.Needs(row.steps)
 	local line = "Step " .. p.done .. " of " .. p.total .. " earned"
 	if p.have then
-		line = line .. " · " .. J.Number(p.have) .. " / " .. J.Number(p.need)
+		line = line .. " · " .. J.Count(p.have, p.need)
 		local who = p.who and p.who > 0 and J.Account and J.Account.Name(p.who)
 		if who then line = line .. " (" .. who .. ")" end
 	end
@@ -1362,31 +1351,17 @@ function J.CreateAchievementBox(parent, opts)
 	header:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
 	header:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0)
 	header:SetHeight(J.ACH_BOX_HEADER)
-	local light = header:CreateTexture(nil, "HIGHLIGHT")
-	light:SetAllPoints(header)
-	light:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-	light:SetBlendMode("ADD")
+	J.CreateHighlight(header)
 	local caret = header:CreateTexture(nil, "OVERLAY")
 	caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
 	caret:SetPoint("LEFT", header, "LEFT", 0, 0)
 	local text = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	text:SetPoint("LEFT", caret, "RIGHT", 4, 0)
 	text:SetJustifyH("LEFT")
-	local bar = CreateFrame("StatusBar", nil, header)
-	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-	-- from the count to the right edge, with a border and a dark track, so an empty bar still shows (Chris, 2026-12-21)
-	bar:SetHeight(12)
+	local bar = J.CreateBar(header, 12, true)
+	-- from the count to the right edge, so an empty bar still shows (Chris, 2026-12-21)
 	bar:SetPoint("LEFT", text, "RIGHT", 8, 0)
 	bar:SetPoint("RIGHT", header, "RIGHT", -2, 0)
-	bar:SetMinMaxValues(0, 1)
-	bar.edge = bar:CreateTexture(nil, "BACKGROUND")
-	bar.edge:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
-	bar.edge:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 1, -1)
-	bar.edge:SetTexture(0.5, 0.45, 0.35, 1)
-	bar.bg = bar:CreateTexture(nil, "BORDER")
-	bar.bg:SetAllPoints(bar)
-	bar.bg:SetTexture(0.06, 0.05, 0.04, 1)
-	bar:EnableMouse(false)
 	box.header, box.caret, box.text, box.bar = header, caret, text, bar
 
 	local rows = J.CreatePool(function ()
@@ -1396,15 +1371,9 @@ function J.CreateAchievementBox(parent, opts)
 		b.text:SetPoint("LEFT", b, "LEFT", 0, 0)
 		b.text:SetPoint("RIGHT", b, "RIGHT", 0, 0)
 		b.text:SetJustifyH("LEFT")
-		b.lock = b:CreateTexture(nil, "OVERLAY")
-		b.lock:SetTexture(J.LOCK_TEXTURE)
-		b.lock:SetTexCoord(J.LOCK_COORDS[1], J.LOCK_COORDS[2], J.LOCK_COORDS[3], J.LOCK_COORDS[4])
-		b.lock:SetSize(10, 12)
+		b.lock = J.CreateLock(b, 12)
 		b.lock:SetPoint("RIGHT", b, "LEFT", -1, 0)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		J.CreateHighlight(b)
 		b:SetScript("OnClick", function (self) if self.entry and Journal.OpenAchievement then Journal.OpenAchievement(self.entry.id) end end)
 		b:SetScript("OnEnter", function (self)
 			if not self.entry then return end
@@ -1454,7 +1423,7 @@ function J.CreateAchievementBox(parent, opts)
 				local progress = ""
 				if s.steps and s.state ~= "done" then
 					local p = J.Series.Progress(s, view)
-					progress = "  |cffd8c8a0" .. J.Number(p.have or p.done) .. " / " .. J.Number(p.need or p.total) .. "|r"
+					progress = "  |cffd8c8a0" .. J.Count(p.have or p.done, p.need or p.total) .. "|r"
 				end
 				b.text:SetText("|cff" .. color .. name .. "|r" .. progress)
 				if s.state == "locked" then b.lock:Show() else b.lock:Hide() end
@@ -1494,10 +1463,8 @@ function J.CreateAchievementBox(parent, opts)
 		end
 		if series and self:IsOpen() then J.Series.WantAmounts() end
 		local full = totalCount > 0 and doneCount >= totalCount
-		text:SetText((full and "|cff" .. ACH_GREEN or "|cffd8c8a0") .. label .. " " .. doneCount .. " / " .. totalCount .. "|r")
-		bar:SetMinMaxValues(0, math.max(1, totalCount))
-		bar:SetValue(doneCount)
-		if full then bar:SetStatusBarColor(0.25, 1, 0.25) else bar:SetStatusBarColor(0.9, 0.7, 0.1) end
+		text:SetText((full and "|cff" .. ACH_GREEN or "|cffd8c8a0") .. label .. " " .. J.Count(doneCount, totalCount) .. "|r")
+		bar:SetCount(doneCount, totalCount)
 		self:Layout()
 	end
 
@@ -1684,7 +1651,7 @@ local function modelLock(model)
 		layer:SetAllPoints(model)
 		layer:EnableMouse(false)
 		layer.icon = layer:CreateTexture(nil, "OVERLAY")
-		layer.icon:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-LOCK")
+		layer.icon:SetTexture(J.LOCK_TEXTURE)
 		layer.icon:SetTexCoord(0, 0.71875, 0, 0.875)
 		layer.icon:SetSize(23, 28)
 		layer.icon:SetPoint("TOPRIGHT", layer, "TOPRIGHT", -10, -10)
@@ -2039,15 +2006,9 @@ function J.CreateRail(parent, onSelect, opts)
 	local rows = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, area.content)
 		b:SetHeight(RAIL_ROW)
-		b.progress = CreateFrame("StatusBar", nil, b)
-		b.progress:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-		b.progress:SetStatusBarColor(0.1, 0.6, 0.1)
-		b.progress:SetHeight(3)
+		b.progress = J.CreateBar(b, 3)
 		b.progress:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 12, 5)
 		b.progress:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -12, 5)
-		local track = b.progress:CreateTexture(nil, "BACKGROUND")
-		track:SetAllPoints(b.progress)
-		track:SetTexture(0.2, 0.165, 0.125, 1) -- light enough to show an empty bar on the dark plate
 		b.bg = railArt(b, "BACKGROUND", "UI-Achievement-Category-Background")
 		b.caret = b:CreateTexture(nil, "OVERLAY")
 		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
@@ -2068,7 +2029,7 @@ function J.CreateRail(parent, onSelect, opts)
 			local c = self.category
 			if not c then return end
 			tip:AddLine(c.name)
-			if (c.total or 0) > 0 then tip:AddLine(c.countText and c.countText() or J.Number(c.done or 0) .. " / " .. J.Number(c.total), 1, 1, 1) end
+			if (c.total or 0) > 0 then tip:AddLine(c.countText and c.countText() or J.Count(c.done or 0, c.total), 1, 1, 1) end
 			if type(c.tip) == "function" then c.tip(tip) elseif c.tip then tip:AddLine(c.tip, 1, 1, 1, true) end
 		end)
 		return b
@@ -2125,8 +2086,7 @@ function J.CreateRail(parent, onSelect, opts)
 				b.label:SetPoint("LEFT", b, "LEFT", 33 + gutter, lift)
 				if c.note and c.note ~= "" then b.label:SetPoint("RIGHT", b.note, "LEFT", -4, 0) else b.label:SetPoint("RIGHT", b, "RIGHT", -12, lift) end
 				b.label:SetText(c.name)
-				b.progress:SetMinMaxValues(0, math.max(1, c.total or 0))
-				b.progress:SetValue(c.done or 0)
+				b.progress:SetCount(c.done, c.total)
 				J.SetShown(b.progress, counted)
 				local icon = c.icon or opts.icons and opts.icons[c.id]
 				if icon or not parentRow then

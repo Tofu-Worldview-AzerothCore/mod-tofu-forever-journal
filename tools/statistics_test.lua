@@ -22,6 +22,8 @@ local answers = {
 	STATJ = { { "O182173", 1, 0, 12, 12, "The Overlook%2C East" }, { "K0", 5, 0, 5, 5 }, { "R2", 12, 0, 12, 12 }, { "C1", 3, 2, 4, 5 } },
 }
 Journal = {
+	CreatePageBody = function () return { body = stub(), Ready = function () return true end, Show = function () end, Wait = function () end, Say = function () end } end,
+	CreateSearch = function () Journal.search = stub() return Journal.search end,
 	VIEW_NAMES = { E = "Account", H = "Horde", A = "Alliance", C = "Character" },
 	On = function () end, SetTooltip = function () end,
 	Unescape = function (s) return (s:gsub("%%(%x%x)", function (h) return string.char(tonumber(h, 16)) end)) end,
@@ -47,8 +49,6 @@ Journal = {
 }
 Journal.Accomplish = {
 	TOP = 30, HEADER = {}, NOTE = {}, entries = {},
-	CreatePage = function () return { body = stub(), Ready = function () return true end, Show = function () end, Say = function () end } end,
-	CreateSearch = function () Journal.search = stub() return Journal.search end,
 	CreateRail = function (_, fn) pick = fn return { Set = function (_, top) railTop = top end } end,
 	CreateStage = function () return stub() end,
 	CreateList = function () return { Set = function (_, list) items = list end } end,

@@ -26,16 +26,12 @@ local function has(flags, b) return bit.band(flags or 0, b) ~= 0 end
 local function killed(state) return has(state, STATE_KILLED) or has(state, STATE_KILLED_ACH) end
 local function loved(state) return has(state, STATE_LOVED) or has(state, STATE_LOVED_ACH) end
 
-local function lockedEra(era)
-	return (era or 0) > 0 and J.Has(J.HELLO_PROGRESSION) and era > (J.state or 18)
-end
-
 -- The Filter button's categories (title bar), per page.
 for letter, s in pairs(SECTIONS) do
 	local cats = {
 		{ key = "killed", section = "Progress", text = "Killed", test = function (e) return killed(e.state) end },
 		{ key = "notKilled", section = "Progress", text = "Not killed", test = function (e) return not killed(e.state) end },
-		{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (e) return lockedEra(e.era) and not killed(e.state) end },
+		{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (e) return J.StageLocked(e.era) and not killed(e.state) end },
 	}
 	if letter == "C" then
 		table.insert(cats, 3, { key = "loved", section = "Love", text = "Loved", test = function (e) return loved(e.state) end })
@@ -46,12 +42,6 @@ for letter, s in pairs(SECTIONS) do
 end
 
 local function text(v) return Unescape(tostring(v or "-")) end
-
-local function dateText(t)
-	t = tonumber(t) or 0
-	if t <= 0 then return nil end
-	return date("%Y-%m-%d", t)
-end
 
 local function levelText(e)
 	if e.minLevel == e.maxLevel then return tostring(e.minLevel) end
@@ -231,20 +221,8 @@ local function build(panel, SECTION)
 		selectedGroup = db.group, selected = nil, where = nil, searchResults = nil,
 	}
 
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(520)
-
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
-	body:Hide()
-
-	local function say(str)
-		body:Hide()
-		status:SetText(str)
-		status:Show()
-	end
-	local wait = J.CreateWait(function () if panel:IsVisible() then say("Loading the lists...") end end)
+	local shell = J.CreatePageBody(panel, { loading = "Loading the lists..." })
+	local body = shell.body
 
 	-----------------------------------------
 	-- left: the search, and the places
@@ -273,22 +251,15 @@ local function build(panel, SECTION)
 		for _, e in ipairs(list) do if e.entry == back.entry then pickEntry(e) return end end
 	end
 
-	local left = CreateFrame("Frame", nil, body)
-	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-	left:SetWidth(J.RAIL_WIDE)
+	local left = J.CreateSide(body, J.RAIL_WIDE)
 
-	local searchBox = J.CreateEditBox(left, J.RAIL_WIDE - 16)
+	local searchBox = J.CreateSearch(left, J.RAIL_WIDE - 16, { hint = "Search name or ID", least = 2, delay = 0.4 })
 	searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
-	searchBox.hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	searchBox.hint:SetPoint("LEFT", searchBox, "LEFT", 2, 0)
-	searchBox.hint:SetText("Search name or ID")
-	searchBox.hint:SetTextColor(0.6, 0.6, 0.6)
 
 	local rail = J.CreateRail(left, function (id)
 		local g = state.overview and state.overview.byId[id]
 		if not g then return end
-		if searchBox:GetText() ~= "" then searchBox:SetText("") searchBox:ClearFocus() end
+		searchBox:Clear()
 		state.searchResults = nil
 		selectGroup(g.id)
 	end, { top = 30, width = J.RAIL_WIDE, folders = true })
@@ -301,22 +272,8 @@ local function build(panel, SECTION)
 	middle:SetPoint("BOTTOMLEFT", left, "BOTTOMRIGHT", 6, 0)
 	middle:SetWidth(LIST_WIDTH)
 
-	local listScrollName = J.UniqueName("TofuBountyListScroll")
-	local listScroll = CreateFrame("ScrollFrame", listScrollName, middle, "FauxScrollFrameTemplate")
-	listScroll:SetPoint("TOPLEFT", middle, "TOPLEFT", 4, -4)
-	listScroll:SetPoint("BOTTOMRIGHT", middle, "BOTTOMRIGHT", -26, 4)
-	J.SkinScrollBar(listScroll, listScrollName)
-
-	local empty = middle:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	empty:SetPoint("TOP", middle, "TOP", 0, -60)
-	empty:SetWidth(280)
-
-	local entryRows = {}
-	local function makeEntryRow(i)
-		local b = CreateFrame("Button", nil, middle)
-		b:SetHeight(ENTRY_ROW)
-		b:SetPoint("TOPLEFT", middle, "TOPLEFT", 6, -6 - (i - 1) * ENTRY_ROW)
-		b:SetPoint("RIGHT", listScroll, "RIGHT", 0, 0)
+	local listing
+	local function makeEntryRow(b)
 		b.killIcon = b:CreateTexture(nil, "ARTWORK")
 		b.killIcon:SetSize(14, 14)
 		b.killIcon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -3)
@@ -330,27 +287,16 @@ local function build(panel, SECTION)
 		b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 22, -3)
 		b.name:SetPoint("RIGHT", b.level, "LEFT", -4, 0)
 		b.name:SetJustifyH("LEFT")
-		b.lock = b:CreateTexture(nil, "OVERLAY")
-		b.lock:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-LOCK")
-		b.lock:SetTexCoord(0, 0.71875, 0, 0.875)
-		b.lock:SetSize(10, 12)
+		b.lock = J.CreateLock(b, 12)
 		b.lock:SetPoint("RIGHT", b.level, "LEFT", -2, 0)
 		b.desc = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.desc:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
 		b.desc:SetPoint("RIGHT", b, "RIGHT", -4, 0)
 		b.desc:SetJustifyH("LEFT")
 		b.desc:SetTextColor(0.7, 0.7, 0.7)
-		b.selectedBg = b:CreateTexture(nil, "BACKGROUND")
-		b.selectedBg:SetAllPoints(b)
-		b.selectedBg:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-		b.selectedBg:SetBlendMode("ADD")
-		b.selectedBg:SetVertexColor(1, 0.82, 0, 0.5)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		b.selectedBg = J.CreateSelected(b)
+		J.CreateHighlight(b)
 		b:SetScript("OnClick", function (self) if self.entry then pickEntry(self.entry) end end)
-		return b
 	end
 
 	-----------------------------------------
@@ -399,15 +345,15 @@ local function build(panel, SECTION)
 				local head = byHeader[g.parent]
 				if not head then
 					head = { id = SECTION .. ":" .. g.parent, name = g.parent, icon = PLACE_ICONS[g.parent] or J.NameIcon(g.parent), done = 0, total = 0, killed = 0, children = {} }
-					head.tip = function (tip) tip:AddLine(loves and ("Loved. Killed: " .. J.Number(head.killed) .. " / " .. J.Number(head.total)) or "Killed", 1, 1, 1) end
+					head.tip = function (tip) tip:AddLine(loves and ("Loved. Killed: " .. J.Count(head.killed, head.total)) or "Killed", 1, 1, 1) end
 					byHeader[g.parent] = head
 					table.insert(tree, head)
 				end
 				local done = loves and g.loved or g.killed
 				head.done, head.total, head.killed = head.done + done, head.total + g.total, head.killed + g.killed
-				table.insert(head.children, { id = g.id, name = g.label, icon = J.NameIcon(g.label), done = done, total = g.total, locked = lockedEra(g.era), tip = function (tip)
-					tip:AddLine(loves and ("Loved. Killed: " .. g.killed .. " / " .. g.total) or "Killed", 1, 1, 1)
-					if lockedEra(g.era) then tip:AddLine("Opens at progression stage " .. g.era, 1, 0.33, 0.33) end
+				table.insert(head.children, { id = g.id, name = g.label, icon = J.NameIcon(g.label), done = done, total = g.total, locked = J.StageLocked(g.era), tip = function (tip)
+					tip:AddLine(loves and ("Loved. Killed: " .. J.Count(g.killed, g.total)) or "Killed", 1, 1, 1)
+					if J.StageLocked(g.era) then tip:AddLine(J.StageLine(g.era), 1, 0.33, 0.33) end
 				end })
 			end
 		end
@@ -438,10 +384,9 @@ local function build(panel, SECTION)
 	renderList = function ()
 		local list = sourceEntries()
 		state.entries = J.FilterEntries(list or {}, KEY)
-		local offset = FauxScrollFrame_GetOffset(listScroll)
-		local count = J.FitRows(entryRows, middle, ENTRY_ROW, makeEntryRow, renderList)
+		local count, offset = listing.Begin()
 		for i = 1, count do
-			local b = entryRows[i]
+			local b = listing.rows[i]
 			local e = state.entries[offset + i]
 			b.entry = e
 			if not e then
@@ -458,7 +403,7 @@ local function build(panel, SECTION)
 				elseif e.rank == RANK_BOSS then b.name:SetTextColor(1, 0.4, 0.3)
 				else b.name:SetTextColor(0.9, 0.9, 0.9) end
 				b.level:SetText("Lv " .. levelText(e))
-				setShown(b.lock, lockedEra(e.era))
+				setShown(b.lock, J.StageLocked(e.era))
 				local where = e.areas ~= "" and e.areas or ""
 				if e.summoned then
 					where = where ~= "" and where or "Summoned"
@@ -472,20 +417,9 @@ local function build(panel, SECTION)
 				setShown(b.selectedBg, state.selected == e)
 			end
 		end
-		FauxScrollFrame_Update(listScroll, #state.entries, count, ENTRY_ROW)
-		if not list then
-			empty:SetText(state.selectedGroup and "Loading..." or "Pick a zone or dungeon on the left.")
-			empty:Show()
-		elseif #state.entries == 0 then
-			empty:SetText(#list > 0 and "Nothing here matches the filter." or "Nothing here.")
-			empty:Show()
-		else
-			empty:Hide()
-		end
+		listing.Update(#state.entries, not list and (state.selectedGroup and "Loading..." or "Pick a zone or dungeon on the left.") or #state.entries == 0 and (#list > 0 and "Nothing here matches the filter." or "Nothing here.") or nil)
 	end
-	listScroll:SetScript("OnVerticalScroll", function (self, offset)
-		FauxScrollFrame_OnVerticalScroll(self, offset, ENTRY_ROW, renderList)
-	end)
+	listing = J.CreateList(middle, ENTRY_ROW, makeEntryRow, renderList)
 
 	renderDetail = function ()
 		texts:Reset()
@@ -499,7 +433,7 @@ local function build(panel, SECTION)
 			return
 		end
 		model:Show()
-		J.ShowCreature(model, e.entry, lockedEra(e.era))
+		J.ShowCreature(model, e.entry, J.StageLocked(e.era))
 
 		local width = math.max(200, dc:GetWidth() - 4)
 		local y = 0
@@ -520,12 +454,12 @@ local function build(panel, SECTION)
 		local rank = rankText(e.rank)
 		if rank then table.insert(info, 2, rank) end
 		line(table.concat(info, "   "), 0.75, 0.75, 0.75)
-		if lockedEra(e.era) then line("Locked: your progression has not reached this yet.", 1, 0.4, 0.3) end
+		if J.StageLocked(e.era) then line("Locked: your progression has not reached this yet.", 1, 0.4, 0.3) end
 		y = y + 4
 
 		-- Who of the view did it first; the server sends no name for the character's own view.
 		local function byWhom(who, at)
-			local day = dateText(at)
+			local day = J.FormatDate(at)
 			return (who and (" by " .. who) or "") .. (day and (" on " .. day) or "")
 		end
 		if killed(e.state) then
@@ -534,7 +468,7 @@ local function build(panel, SECTION)
 			line("|cffff6666Not killed yet|r")
 		end
 		if e.kills > 0 then
-			local last = dateText(e.lastKill)
+			local last = J.FormatDate(e.lastKill)
 			line("This character: " .. e.kills .. (e.kills == 1 and " kill" or " kills") .. (last and (", last on " .. last) or ""), 0.75, 0.75, 0.75)
 		end
 		if SECTION == "C" then
@@ -615,19 +549,13 @@ local function build(panel, SECTION)
 	end
 
 	renderAll = function ()
-		if not J.serverReady then
-			wait.Stop()
-			say("Waiting for the server...")
-			return
-		end
+		if not shell.Ready() then return end
 		if not state.overview then
-			wait.Start()
+			shell.Wait()
 			refresh()
 			return
 		end
-		wait.Stop()
-		status:Hide()
-		body:Show()
+		shell.Show()
 		report(state.overview)
 		-- the zone asked for (Exploration's rows), else what was open
 		local zone, asked = wanted[SECTION], false
@@ -637,7 +565,7 @@ local function build(panel, SECTION)
 		end
 		if asked then
 			state.searchResults, state.selected, state.where = nil, nil, nil
-			searchBox:SetText("")
+			searchBox:Clear()
 		end
 		if not state.selectedGroup then state.selectedGroup = firstGroup() end
 		renderGroups(asked or not state.revealed)
@@ -658,8 +586,7 @@ local function build(panel, SECTION)
 			state.loading = false
 			if view ~= J.ViewFor(KEY) then refresh() return end -- another view was picked meanwhile
 			if not overview then
-				wait.Stop()
-				if not state.overview then say("The server did not answer. Open the tab again to retry.") end
+				if not state.overview then shell.Say("The server did not answer. Open the tab again to retry.") end
 				return
 			end
 			local id = state.selectedGroup
@@ -685,29 +612,23 @@ local function build(panel, SECTION)
 		end, outdated(view))
 	end
 
-	searchBox:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-	searchBox:SetScript("OnEditFocusLost", function (self) setShown(self.hint, self:GetText() == "") end)
-	searchBox:SetScript("OnTextChanged", function (self)
-		local value = self:GetText() or ""
-		J.Debounce("tofu-search-" .. KEY, 0.4, function ()
-			if value ~= (searchBox:GetText() or "") then return end
-			if #value < 2 then
-				state.searchResults = nil
-				renderGroups()
-				renderList()
-				return
-			end
-			search(value, SECTION, J.ViewFor(KEY), function (results)
-				if (searchBox:GetText() or "") ~= value then return end
-				state.searchResults = results or {}
-				state.selected = nil
-				state.where = nil
-				renderGroups()
-				renderList()
-				renderDetail()
-			end)
+	searchBox.onText = function (value)
+		if value == "" then
+			state.searchResults = nil
+			renderGroups()
+			renderList()
+			return
+		end
+		search(value, SECTION, J.ViewFor(KEY), function (results)
+			if searchBox:Text() ~= value then return end
+			state.searchResults = results or {}
+			state.selected = nil
+			state.where = nil
+			renderGroups()
+			renderList()
+			renderDetail()
 		end)
-	end)
+	end
 
 	-- Draws what is known, and asks again when that is old: kills and loves change while the tab is closed.
 	panel.Render = function ()
@@ -717,7 +638,7 @@ local function build(panel, SECTION)
 		end
 		if state.searchResults then
 			state.searchResults = nil
-			searchBox:SetText("")
+			searchBox:Clear()
 		end
 		renderAll()
 		if J.serverReady and state.overview and outdated(view) then refresh() end
@@ -728,7 +649,7 @@ local function build(panel, SECTION)
 	J.On("BOUNTY_TARGET", function (section) if section == SECTION and panel:IsVisible() then panel.Render() end end)
 	J.On("FILTER_CHANGED", function (scope)
 		if scope ~= KEY or not panel:IsVisible() then return end
-		FauxScrollFrame_SetOffset(listScroll, 0)
+		listing.Top()
 		renderList()
 	end)
 	J.On("CACHE_RESET", function ()

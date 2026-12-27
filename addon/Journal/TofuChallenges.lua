@@ -37,7 +37,6 @@ local COLORS = { done = { 0.25, 1, 0.25 }, active = { 1, 0.85, 0.3 }, dead = { 1
 -- The shade behind a cell or a card by state, as everywhere in the Journal: green done, yellow in progress; blue is a card ticked but not taken yet.
 local CELL_SHADES = { done = { 0.1, 0.5, 0.16, 0.8 }, active = { 1, 0.82, 0, 0.2 } }
 local CARD_SHADES = { done = { 0.25, 0.8, 0.25, 0.2 }, active = { 1, 0.82, 0, 0.16 }, ticked = { 0.4, 0.6, 1, 0.25 } }
-local TEAM_COLOR = { H = "|cffff5555", A = "|cff6699ff" }
 
 local function has(mask, index) return bit.band(mask or 0, 2 ^ index) ~= 0 end
 
@@ -224,7 +223,7 @@ end)
 local OPENS = "Click to open its achievement."
 
 local function whoText(s)
-	return (TEAM_COLOR[s.who.team] or "") .. s.who.name .. "|r"
+	return J.FactionText(s.who.team, s.who.name)
 end
 
 local function stateText(s)
@@ -345,28 +344,9 @@ local function takeAll(list, done)
 	nextOne(1)
 end
 
--- A box over the whole page that keeps clicks from it: cover.box.
-local function createCover(host, width, height)
-	local cover = CreateFrame("Frame", nil, host)
-	cover:SetAllPoints(host)
-	cover:SetFrameLevel(host:GetFrameLevel() + 30)
-	cover:EnableMouse(true)
-	cover:EnableMouseWheel(true)
-	cover:SetScript("OnMouseWheel", function () end)
-	local dim = cover:CreateTexture(nil, "BACKGROUND")
-	dim:SetAllPoints(cover)
-	dim:SetTexture(0, 0, 0, 0.65)
-	local box = CreateFrame("Frame", nil, cover)
-	box:SetSize(width, height)
-	box:SetPoint("CENTER", cover, "CENTER", 0, 0)
-	box:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 } })
-	cover.box = box
-	return cover
-end
-
 -- The question before that, over the whole page: every ticked challenge with its full rules and rewards, in a list that scrolls. ask:Open(list, rewardsOf, accept, final); final: it is a new character's one answer.
 local function createQuestion(host)
-	local cover = createCover(host, 520, 430)
+	local cover = J.CreateCover(host, 520, 430)
 	local box = cover.box
 	local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOP", box, "TOP", 0, -22)
@@ -555,7 +535,7 @@ function Runs.Draw(strip, data, view)
 			tip:AddLine(A.Info(run.id).name, 1, 0.82, 0)
 			tip:AddLine("Earn " .. A.Info(IMPOSSIBLE).name .. " with every class" .. (run.team and " on " .. TEAM_NAME[run.team] .. " characters" or run.of == 20 and " in the Alliance and every class in the Horde, on twenty characters at once" or ", whatever the faction") .. ".", 1, 1, 1, true)
 			tip:AddLine(" ")
-			tip:AddLine(won and "Completed" or (done .. " / " .. run.of .. (run.of == 20 and " characters" or " classes")), c[1], c[2], c[3])
+			tip:AddLine(won and "Completed" or (J.Count(done, run.of) .. (run.of == 20 and " characters" or " classes")), c[1], c[2], c[3])
 			tip:AddLine(A.SHARED_NOTE, A.SHARED_COLOR[1], A.SHARED_COLOR[2], A.SHARED_COLOR[3], true)
 			addRewards(tip, "Rewards", achievementRewards(run.id))
 			tip:AddLine(OPENS, 0.4, 1, 0.4)
@@ -899,7 +879,7 @@ end
 
 -- The question over the page. Choice.Create(host, answered) once; answered() after a "No".
 function Choice.Create(host, answered)
-	local cover = createCover(host, 470, 300)
+	local cover = J.CreateCover(host, 470, 300)
 	local box = cover.box
 	local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOP", box, "TOP", 0, -24)
@@ -988,7 +968,7 @@ J.On("READY", function ()
 end)
 
 local function build(panel)
-	local page = A.CreatePage(panel)
+	local page = J.CreatePageBody(panel)
 	local body = page.body
 	local data, render
 	local ticked, sending = {}, false -- the challenges ticked, by index; true while they are being taken
@@ -1047,7 +1027,7 @@ local function build(panel)
 		tip:AddLine((col.lord and "Earn Lord of Azeroth" or "Finish " .. col.name) .. " with every class" .. (applies(col, DEATH_KNIGHT) and "" or " but death knights, who start past it") .. ", on " .. TEAM_NAME[team] .. " characters of your account.", 1, 1, 1, true)
 		local c = COLORS[won and "done" or done > 0 and "active" or "none"]
 		tip:AddLine(" ")
-		tip:AddLine(won and "Completed" or (done .. " / " .. of .. " classes"), c[1], c[2], c[3])
+		tip:AddLine(won and "Completed" or (J.Count(done, of) .. " classes"), c[1], c[2], c[3])
 		if done == of and not won then tip:AddLine("It comes when one of them logs in next.", 1, 1, 1, true) end
 		addRewards(tip, "Rewards", achievementRewards(id))
 	end
@@ -1227,7 +1207,7 @@ local function build(panel)
 			f:ClearAllPoints()
 			f:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -top - (n - 1) * TOTAL_HEIGHT)
 			f:SetPoint("RIGHT", left, "RIGHT", -8, 0)
-			f.name:SetText((TEAM_COLOR[team] or "") .. TEAM_NAME[team] .. "|r\n|cffffffffclasses done|r")
+			f.name:SetText(J.FactionText(team, TEAM_NAME[team]) .. "\n|cffffffffclasses done|r")
 			f.metas:Reset()
 			for i, col in ipairs(cols) do
 				local x, w = place(i)
@@ -1274,7 +1254,7 @@ local function build(panel)
 			end
 		end
 		strip.name:SetText(A.Info(IMPOSSIBLE).name)
-		strip.text:SetText(won and "Completed" or best and ("Furthest: " .. best.name .. ", " .. countFinished(data, best) .. " / " .. #data.list .. " challenges, tier " .. math.max(0, best.tier) .. " / " .. data.lastTier) or "No character has a part of it yet.")
+		strip.text:SetText(won and "Completed" or best and ("Furthest: " .. best.name .. ", " .. J.Count(countFinished(data, best), #data.list) .. " challenges, tier " .. J.Count(math.max(0, best.tier), data.lastTier)) or "No character has a part of it yet.")
 		setIcon(strip.icon, A.Info(IMPOSSIBLE).icon, won)
 		if won then strip.back:SetTexture(0.1, 0.5, 0.16, 0.6) else strip.back:SetTexture(1, 1, 1, 0.05) end
 		strip.click = opener(IMPOSSIBLE)

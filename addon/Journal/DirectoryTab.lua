@@ -143,32 +143,17 @@ local function build(panel)
 	local _, playerClass = UnitClass("player")
 	local className = (UnitClass("player"))
 	local state = { selected = nil, places = {}, picked = nil, ranks = {} }
-	local lastText = "" -- the search text last acted on
 
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(520)
-	local statusSub = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	statusSub:SetPoint("TOP", status, "BOTTOM", 0, -10)
-	statusSub:SetWidth(520)
-
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
+	local shell = J.CreatePageBody(panel)
+	local body = shell.body
 
 	-----------------------------------------
 	-- left: search and what to look for
 
-	local left = CreateFrame("Frame", nil, body)
-	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-	left:SetWidth(J.RAIL_WIDE)
+	local left = J.CreateSide(body, J.RAIL_WIDE)
 
-	local search = J.CreateEditBox(left, J.RAIL_WIDE - 16)
+	local search = J.CreateSearch(left, J.RAIL_WIDE - 16, { hint = "Search name, title, or zone", delay = 0.4 })
 	search:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
-	search.hint = search:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	search.hint:SetPoint("LEFT", search, "LEFT", 2, 0)
-	search.hint:SetText("Search name, title or zone")
-	search.hint:SetTextColor(0.6, 0.6, 0.6)
 
 	-----------------------------------------
 	-- right: the places
@@ -189,15 +174,6 @@ local function build(panel)
 	local refresh = J.CreateButton(right, "Refresh", 80, 22)
 	refresh:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -8)
 
-	local resultScrollName = J.UniqueName("DirectoryResultScroll")
-	local resultScroll = CreateFrame("ScrollFrame", resultScrollName, right, "FauxScrollFrameTemplate")
-	resultScroll:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -44)
-	resultScroll:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -30, 8)
-	J.SkinScrollBar(resultScroll, resultScrollName)
-
-	local empty = right:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	empty:SetPoint("TOP", right, "TOP", 0, -90)
-	empty:SetWidth(380)
 
 	local renderList, renderRight, renderResults
 
@@ -207,12 +183,7 @@ local function build(panel)
 	local function selectEntry(e)
 		state.selected = e
 		db.selected = e and e.key or nil
-		if search:GetText() ~= "" then
-			-- SetText fires OnTextChanged at once: it mustn't ask the server a second time.
-			lastText = ""
-			search:SetText("")
-			search:ClearFocus()
-		end
+		search:Clear()
 		renderList()
 		renderRight()
 	end
@@ -247,12 +218,8 @@ local function build(panel)
 	-----------------------------------------
 	-- the places on the right
 
-	local results = {}
-	local function makeResult(i)
-		local b = CreateFrame("Button", nil, right)
-		b:SetHeight(RESULT_HEIGHT)
-		b:SetPoint("TOPLEFT", right, "TOPLEFT", 10, -44 - (i - 1) * RESULT_HEIGHT)
-		b:SetPoint("RIGHT", resultScroll, "RIGHT", 0, 0)
+	local listing, message -- message: what is said when there is nothing to list
+	local function makeResult(b)
 		b.distance = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.distance:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -3)
 		b.distance:SetJustifyH("RIGHT")
@@ -268,15 +235,8 @@ local function build(panel)
 		b.where:SetPoint("RIGHT", b.rank, "LEFT", -8, 0)
 		b.where:SetJustifyH("LEFT")
 		b.where:SetTextColor(0.75, 0.75, 0.75)
-		b.selectedBg = b:CreateTexture(nil, "BACKGROUND")
-		b.selectedBg:SetAllPoints(b)
-		b.selectedBg:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-		b.selectedBg:SetBlendMode("ADD")
-		b.selectedBg:SetVertexColor(1, 0.82, 0, 0.5)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		b.selectedBg = J.CreateSelected(b)
+		J.CreateHighlight(b)
 		b:SetScript("OnClick", function (self)
 			local p = self.place
 			if not p then return end
@@ -308,14 +268,12 @@ local function build(panel)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		return b
 	end
 
 	renderResults = function ()
-		local offset = FauxScrollFrame_GetOffset(resultScroll)
-		local count = J.FitRows(results, right, RESULT_HEIGHT, makeResult, renderResults, 52)
+		local count, offset = listing.Begin()
 		for i = 1, count do
-			local b = results[i]
+			local b = listing.rows[i]
 			local p = state.places[offset + i]
 			b.place = p
 			if not p then
@@ -330,20 +288,15 @@ local function build(panel)
 				setShown(b.selectedBg, state.picked ~= nil and state.picked.place == p.place)
 			end
 		end
-		FauxScrollFrame_Update(resultScroll, #state.places, count, RESULT_HEIGHT)
+		listing.Update(#state.places, #state.places == 0 and message or nil)
 	end
-
-	resultScroll:SetScript("OnVerticalScroll", function (self, offset)
-		FauxScrollFrame_OnVerticalScroll(self, offset, RESULT_HEIGHT, renderResults)
-	end)
+	listing = J.CreateList(right, RESULT_HEIGHT, makeResult, renderResults, { x = 10, y = 44, pad = 52, box = { 8, -44, -30, 8 } })
 
 	local serial = 0
 	local function show(places, found, none, label)
 		if not places then
-			state.places = {}
+			state.places, message = {}, "The directory couldn't be loaded. Try again in a moment."
 			renderResults()
-			empty:SetText("The directory couldn't be loaded. Try again in a moment.")
-			empty:Show()
 			return
 		end
 		state.places = places
@@ -351,14 +304,11 @@ local function build(panel)
 		for _, p in ipairs(places) do
 			if state.picked and p.place == state.picked.place then still = p end
 		end
-		state.picked = still
+		state.picked, message = still, none
 		renderResults()
 		if #places == 0 then
 			subtitle:SetText("")
-			empty:SetText(none)
-			empty:Show()
 		else
-			empty:Hide()
 			local text = label .. " - nearest first"
 			if found > #places then text = text .. " - |cffff8020showing " .. #places .. " of " .. found .. "|r" end
 			subtitle:SetText(text)
@@ -375,8 +325,8 @@ local function build(panel)
 				show(places, found, none, label)
 			end
 		end
-		empty:SetText("Loading...")
-		empty:Show()
+		message = "Loading..."
+		if #state.places == 0 then renderResults() end
 		if text then
 			title:SetText("Search: " .. text)
 			subtitle:SetText("")
@@ -388,9 +338,8 @@ local function build(panel)
 		if not e then
 			title:SetText("")
 			subtitle:SetText("")
-			state.places = {}
+			state.places, message = {}, "Pick what you're looking for on the left, or search."
 			renderResults()
-			empty:SetText("Pick what you're looking for on the left, or search.")
 			return
 		end
 		title:SetText(e.name)
@@ -407,19 +356,9 @@ local function build(panel)
 	-----------------------------------------
 	-- loading
 
-	local function showProblem(problem, sub)
-		body:Hide()
-		status:SetText(problem)
-		statusSub:SetText(sub or "")
-		status:Show()
-		statusSub:Show()
-	end
-
 	-- Puts a text in the search box and searches it (.find <words>).
 	local function searchFor(text)
-		lastText = text
-		search:SetText(text)
-		setShown(search.hint, false)
+		search:Fill(text)
 		renderList()
 		renderRight()
 	end
@@ -431,10 +370,8 @@ local function build(panel)
 			problem, sub = "This realm has no directory yet",
 				"The realm's journal module has its Directory turned off (Journal.Directory.Enable), or is older than this addon."
 		end
-		if problem then showProblem(problem, sub) return end
-		status:Hide()
-		statusSub:Hide()
-		body:Show()
+		if problem then shell.Say(problem, sub) return end
+		shell.Show()
 		if not state.selected then
 			state.selected = byKey[db.selected or ""] or byKey["c" .. CLASS_TRAINER]
 		end
@@ -452,25 +389,11 @@ local function build(panel)
 		end
 	end
 
-	search:SetScript("OnTextChanged", function (self)
-		local text = self:GetText() or ""
-		setShown(self.hint, text == "" and not self:HasFocus())
-		if text == lastText then return end
-		lastText = text
-		J.Debounce("directory-search", 0.4, function ()
-			if search:GetText() ~= text then return end
-			if text == "" or searchText(text) then
-				renderList()
-				renderRight()
-			end
-		end)
-	end)
-	search:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-	search:SetScript("OnEditFocusLost", function (self) setShown(self.hint, (self:GetText() or "") == "") end)
-	search:SetScript("OnEscapePressed", function (self)
-		self:SetText("")
-		self:ClearFocus()
-	end)
+	search.onText = function (text)
+		if text ~= "" and not searchText(text) then return end
+		renderList()
+		renderRight()
+	end
 
 	local function shown() return panel:IsVisible() end
 	J.On("SECTION_SERVER", function () if shown() then load() end end)

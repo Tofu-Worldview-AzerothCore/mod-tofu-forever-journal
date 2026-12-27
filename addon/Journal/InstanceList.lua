@@ -88,9 +88,7 @@ local function makeTile()
 	t.bosses:SetPoint("TOPLEFT", t.sub, "BOTTOMLEFT", 0, -3)
 	t.bosses:SetPoint("RIGHT", t, "RIGHT", -8, 0)
 	t.bosses:SetJustifyH("LEFT")
-	t.lock = t:CreateTexture(nil, "OVERLAY")
-	t.lock:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-LOCK")
-	t.lock:SetSize(24, 24)
+	t.lock = J.CreateLock(t, 24)
 	t.lock:SetPoint("TOPRIGHT", t, "TOPRIGHT", -8, -8)
 	t.border = CreateFrame("Frame", nil, t)
 	t.border:SetAllPoints(t)
@@ -119,7 +117,7 @@ local function makeTile()
 		GameTooltip:AddLine((inst.raid and "Raid" or "Dungeon") .. ", " .. J.LevelText(inst, J.view.tier):lower(), 1, 1, 1)
 		for _, v in ipairs(J.VariantsFor(inst, J.view.tier)) do
 			local locked = J.IsLocked(v)
-			GameTooltip:AddDoubleLine(v.label, locked and ("Progression stage " .. v.reqState) or (v.players .. " players"),
+			GameTooltip:AddDoubleLine(v.label, locked and (J.StageName(v.reqState)) or (v.players .. " players"),
 				1, 0.82, 0, locked and 1 or 0.8, locked and 0.3 or 0.8, locked and 0.3 or 0.8)
 		end
 		if #inst.wings > 0 then
@@ -249,7 +247,7 @@ function page:Refresh()
 				t.name:SetTextColor(0.6, 0.6, 0.6)
 				local need = 99
 				for _, var in ipairs(J.VariantsFor(inst, tier)) do need = math.min(need, var.reqState or 0) end
-				t.sub:SetText("|cffff5555Progression stage " .. need .. "|r")
+				t.sub:SetText(J.StageTag(need))
 				t.bg:SetDesaturated(true)
 			else
 				t.name:SetTextColor(1, 0.82, 0)

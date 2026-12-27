@@ -9,19 +9,6 @@ local J = Journal
 local RAIL_WIDTH = 236
 local CODE, LINK = "|cff69ccf0", "|cffffd200"
 
--- Splits a raw row on ',' into at most n values (the last keeps any further commas).
-local function split(row, n)
-	local out, start = {}, 1
-	while #out < n - 1 do
-		local at = row:find(",", start, true)
-		if not at then break end
-		table.insert(out, row:sub(start, at - 1))
-		start = at + 1
-	end
-	table.insert(out, row:sub(start))
-	return unpack(out)
-end
-
 -- The tree: SRVT, with the generation of the one already held. Returns that one when it is still current, else { available, generation, nodes = { [id] = { id, parent, name, icon, children } }, order = { ids depth first }, top = { category ids } }.
 local function loadTree(old, done)
 	J.Request("SRVT", old and { tostring(old.generation) } or nil, function (result)
@@ -31,7 +18,7 @@ local function loadTree(old, done)
 		if old and old.generation == generation and #result.rows == 0 then done(old) return end
 		local tree = { available = tonumber(meta[2]) == 1, generation = generation, nodes = {}, order = {}, top = {} }
 		for _, r in ipairs(result.rows) do
-			local kind, id, parent, name, icon = split(r[1], 5)
+			local kind, id, parent, name, icon = J.SplitRow(r[1], 5)
 			id = tonumber(id)
 			if kind == "N" and id then
 				icon = J.Unescape(icon or "-")
@@ -53,7 +40,7 @@ local function loadPage(id, done)
 		if not result then done(nil) return end
 		local pieces = {}
 		for _, r in ipairs(result.rows) do
-			local n, piece = split(r[1], 2)
+			local n, piece = J.SplitRow(r[1], 2)
 			n = tonumber(n)
 			if n then pieces[n] = piece or "" end
 		end
@@ -254,12 +241,8 @@ local function createWriter(content)
 end
 
 local function build(panel)
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(560)
-
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
+	local shell = J.CreatePageBody(panel)
+	local body = shell.body
 
 	-- texts: page texts by id. hits: the ids a search found, or nil without one.
 	local state = { tree = nil, loading = false, texts = {}, selected = nil, hits = nil }
@@ -268,12 +251,8 @@ local function build(panel)
 	-----------------------------------------
 	-- left: search and the categories
 
-	local searchBox = J.CreateEditBox(body, RAIL_WIDTH - 20)
+	local searchBox = J.CreateSearch(body, RAIL_WIDTH - 20, { hint = "Search the Wiki", least = 2, delay = 0.4 })
 	searchBox:SetPoint("TOPLEFT", body, "TOPLEFT", 12, -4)
-	searchBox.hint = searchBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	searchBox.hint:SetPoint("LEFT", searchBox, "LEFT", 2, 0)
-	searchBox.hint:SetText("Search the Wiki")
-	searchBox.hint:SetTextColor(0.6, 0.6, 0.6)
 
 	local rail = J.CreateRail(body, function (id) select(id) end, { top = 30, width = RAIL_WIDTH })
 
@@ -332,10 +311,7 @@ local function build(panel)
 		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		b.text:SetPoint("LEFT", b, "LEFT", 6, 0)
 		b.text:SetJustifyH("LEFT")
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(b)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		J.CreateHighlight(b)
 		return b
 	end)
 
@@ -410,18 +386,11 @@ local function build(panel)
 		renderPage()
 	end
 
-	local function say(text)
-		body:Hide()
-		status:SetText(text)
-		status:Show()
-	end
-
 	local function render()
 		local tree = state.tree
-		if not tree.available then say("The Wiki isn't on this server yet.") return end
-		if #tree.order == 0 then say("The Wiki has no pages right now.") return end
-		status:Hide()
-		body:Show()
+		if not tree.available then shell.Say("The Wiki isn't on this server yet.") return end
+		if #tree.order == 0 then shell.Say("The Wiki has no pages right now.") return end
+		shell.Show()
 		if not tree.nodes[state.selected] then state.selected = tree.top[1] end
 		renderRail()
 		renderPage()
@@ -429,24 +398,21 @@ local function build(panel)
 
 	-- Asks for the tree (one small answer while it hasn't changed) and draws.
 	refresh = function ()
-		if not J.serverReady then
-			say(J.noServer and "The Journal's server part isn't answering." or "Loading...")
-			return
-		end
+		if not shell.Ready() then return end
 		if state.loading then return end
 		state.loading = true
-		if not state.tree then say("Loading the Wiki...") end
+		if not state.tree then shell.Say("Loading the Wiki...") end
 		loadTree(state.tree, function (tree)
 			state.loading = false
 			if not tree then
-				if not state.tree then say("The Wiki couldn't be loaded. Try again in a moment.") end
+				if not state.tree then shell.Say("The Wiki couldn't be loaded. Try again in a moment.") end
 				return
 			end
 			if tree ~= state.tree then
 				-- New files: the ids may mean other pages now. The shown page is found again by its place in the tree.
 				local path = state.tree and state.selected and pathOf(state.tree, state.selected)
 				state.tree, state.texts, state.hits, state.selected = tree, {}, nil, nil
-				searchBox:SetText("")
+				searchBox:Clear()
 				for _, id in ipairs(tree.order) do
 					if path and pathOf(tree, id) == path then state.selected = id break end
 				end
@@ -455,27 +421,21 @@ local function build(panel)
 		end)
 	end
 
-	searchBox:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
-	searchBox:SetScript("OnEditFocusLost", function (self) J.SetShown(self.hint, self:GetText() == "") end)
-	searchBox:SetScript("OnTextChanged", function (self)
-		J.SetShown(self.hint, self:GetText() == "" and not self:HasFocus())
-		J.Debounce("tofu-server-search", 0.4, function ()
-			local value = searchBox:GetText() or ""
-			if #value < 2 then
-				if state.hits then
-					state.hits = nil
-					renderRail()
-				end
-				return
-			end
-			search(value, function (hits, generation)
-				if (searchBox:GetText() or "") ~= value or not state.tree then return end
-				if hits and generation ~= state.tree.generation then refresh() return end
-				state.hits = hits or {}
+	searchBox.onText = function (value)
+		if value == "" then
+			if state.hits then
+				state.hits = nil
 				renderRail()
-			end)
+			end
+			return
+		end
+		search(value, function (hits, generation)
+			if searchBox:Text() ~= value or not state.tree then return end
+			if hits and generation ~= state.tree.generation then refresh() return end
+			state.hits = hits or {}
+			renderRail()
 		end)
-	end)
+	end
 
 	-- The Back button. A page is kept by its place in the tree, because a reload of the files gives the ids to other pages.
 	J.RegisterPlace("server", {

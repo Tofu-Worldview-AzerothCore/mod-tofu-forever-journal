@@ -102,11 +102,8 @@ local function duration(seconds)
 end
 
 local function build(panel)
-	local status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	status:SetPoint("CENTER", panel, "CENTER", 0, 20)
-	status:SetWidth(560)
-	local body = CreateFrame("Frame", nil, panel)
-	body:SetAllPoints(panel)
+	local shell = J.CreatePageBody(panel)
+	local body = shell.body
 
 	local picked, render -- picked: a character's guid
 	local function view() return J.ViewFor(KEY) end
@@ -156,10 +153,7 @@ local function build(panel)
 		f.chosen:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
 		f.chosen:SetBlendMode("ADD")
 		f.chosen:SetVertexColor(1, 0.82, 0, 0.4)
-		local hl = f:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(f)
-		hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-		hl:SetBlendMode("ADD")
+		J.CreateHighlight(f)
 		f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -4)
 		f.bonus = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -242,13 +236,13 @@ local function build(panel)
 		addLine(J.ClassColored(c.name, c.class) .. "  |cffffffff" .. "level " .. c.level .. "|r", { font = GameFontNormalLarge })
 		y = y + 4
 		addLine("Primary professions: " .. #c.primary .. " of " .. D.slots, { font = GameFontNormal })
-		for _, p in ipairs(c.primary) do addLine(NAMES[p.id] or "?", { icon = J.NameIcon(NAMES[p.id] or ""), value = p.value .. " / " .. p.max }) end
+		for _, p in ipairs(c.primary) do addLine(NAMES[p.id] or "?", { icon = J.NameIcon(NAMES[p.id] or ""), value = J.Count(p.value, p.max) }) end
 		if #c.primary < D.slots then addLine("|cff999999Room for " .. (D.slots - #c.primary) .. " more|r") end
 		y = y + 8
 		addLine("Secondary professions", { font = GameFontNormal })
 		for _, id in ipairs({ 185, 129, 356 }) do
 			local p = c.skills[id]
-			addLine(p and NAMES[id] or "|cff999999" .. NAMES[id] .. "|r", { icon = J.NameIcon(NAMES[id]), value = p and p.value .. " / " .. p.max or "|cff999999not trained|r" })
+			addLine(p and NAMES[id] or "|cff999999" .. NAMES[id] .. "|r", { icon = J.NameIcon(NAMES[id]), value = p and J.Count(p.value, p.max) or "|cff999999not trained|r" })
 		end
 		y = y + 8
 		local have, of = bonusCount(c)
@@ -260,13 +254,13 @@ local function build(panel)
 				if p and p.value < b.needs then
 					value = "|cff999999from skill " .. b.needs .. "|r"
 				elseif def.rank then
-					value = "|cff66ff66rank " .. b.have .. " / " .. b.of .. "|r"
+					value = "|cff66ff66rank " .. J.Count(b.have, b.of) .. "|r"
 				elseif b.have >= b.of then
-					value = "|cff66ff66" .. (b.of > 1 and b.have .. " / " .. b.of or "in use") .. "|r"
+					value = "|cff66ff66" .. (b.of > 1 and J.Count(b.have, b.of) or "in use") .. "|r"
 				else
 					local names = {}
 					for _, slot in ipairs(b.without) do table.insert(names, SLOTS[slot] or "?") end
-					value = "|cffff9933" .. (b.of > 1 and b.have .. " / " .. b.of or "missing") .. (#names > 0 and ": " .. table.concat(names, ", ") or "") .. "|r"
+					value = "|cffff9933" .. (b.of > 1 and J.Count(b.have, b.of) or "missing") .. (#names > 0 and ": " .. table.concat(names, ", ") or "") .. "|r"
 				end
 				addLine(NAMES[def.skill] .. ": " .. def.name, { icon = J.NameIcon(NAMES[def.skill]), value = value, tip = def.tip })
 			end
@@ -292,8 +286,7 @@ local function build(panel)
 
 	render = function ()
 		if not D then return end
-		status:Hide()
-		body:Show()
+		shell.Show()
 		rows:Reset()
 		local all, chosen = shown(), nil
 		for _, c in ipairs(all) do if c.guid == picked then chosen = c end end
@@ -306,7 +299,7 @@ local function build(panel)
 			f:SetPoint("RIGHT", list.content, "RIGHT", 0, 0)
 			f.name:SetText(J.ClassColored(c.name, c.class) .. " |cffffffff" .. c.level .. "|r")
 			local have, of = bonusCount(c)
-			f.bonus:SetText(of > 0 and (have == of and "|cff66ff66" or "|cffff9933") .. "bonuses " .. have .. " / " .. of .. "|r" or "")
+			f.bonus:SetText(of > 0 and (have == of and "|cff66ff66" or "|cffff9933") .. "bonuses " .. J.Count(have, of) .. "|r" or "")
 			setShown(f.chosen, c == chosen)
 			for n, b in ipairs(f.skills) do
 				local p = c.primary[n]
@@ -314,7 +307,7 @@ local function build(panel)
 				if p then
 					b.icon:SetTexture(J.NameIcon(NAMES[p.id] or "") or "Interface\\Icons\\INV_Misc_QuestionMark")
 					b.text:SetText(p.value)
-					J.SetTooltip(b, (NAMES[p.id] or "?") .. " " .. p.value .. " / " .. p.max)
+					J.SetTooltip(b, (NAMES[p.id] or "?") .. " " .. J.Count(p.value, p.max))
 				end
 			end
 			for n, b in ipairs(f.dailies) do
@@ -331,24 +324,17 @@ local function build(panel)
 	end
 
 	local function load()
-		if not J.serverReady then
-			body:Hide()
-			status:SetText(J.noServer and "The Journal's server part isn't answering." or "Loading...")
-			status:Show()
-			return
-		end
+		if not shell.Ready() then return end
 		if D then
 			render()
 			if GetTime() - D.at < 5 then return end
 		else
-			body:Hide()
-			status:SetText("Loading...")
-			status:Show()
+			shell.Say("Loading...")
 		end
 		J.Request("CRFO", nil, function (result)
 			if result then D = parse(result) end
 			if not panel:IsVisible() then return end
-			if D then render() else status:SetText("The overview couldn't be loaded. Try again in a moment.") end
+			if D then render() else shell.Say("The overview couldn't be loaded. Try again in a moment.") end
 		end)
 	end
 

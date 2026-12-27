@@ -1,0 +1,434 @@
+-- Tofu Worldview fork: the small pieces every page of the Journal is built from. Each thing two pages show alike is made here, once; a page passes only what is its own. tools/shared_parts_test.py fails when a page makes one of these itself.
+--
+-- Texts:
+--   J.Percent(done, total)            "12%", rounded down, so only a finished one says 100%
+--   J.Count(done, total)              "19 / 1,575"
+--   J.CountPercent(done, total)       "19/1,575, 1%", what every open tab's label says
+--   J.DateText = J.FormatDate         "12/27/26" (Widgets.lua)
+--   J.Rate(part, all, none)           "60% (12 / 20)", a share with its count, or none ("-")
+--   J.SplitRow(row, n)                a raw server row as at most n values
+--   J.StageName(stage)                "Progression stage 9"
+--   J.StageLine(stage)                "Opens at progression stage 9", the short lock text; J.LockLine is the long one
+--   J.StageTag(stage)                 the same in red, for a line of details
+--   J.FactionText(faction, text)      text (its name without one) in the faction's color
+--   J.LoadingText()                   what a page says until the server part answers
+--   J.ExpansionStage(stage)           0, 8, or 13: the first stage of the expansion a stage is in
+--
+-- Controls:
+--   J.CreateHighlight(host, a, r, g, b)   the glow of a row under the mouse
+--   J.CreateSelected(host)            the gold bar behind the picked row
+--   J.CreateLock(host, height)        the padlock; the page places, shows, and hides it
+--   J.CreateBar(host, height, edged, texture)  a progress bar on a dark track; edged: with the border of the achievement bars, gold until full; texture: another art than the flat one. bar:SetCount(done, total) fills it, brighter once full; bar:SetTint(r, g, b) gives it a color of its own
+--   J.CreateSearch(host, width, opts) a search box with its hint. opts: hint, inset (left of the text), least (letters a search needs), delay (seconds, 0: at once). The page sets box.onText = function (text) ... end, called with "" below least letters. box:SetHint(text); box:Text() what is searched for; box:Fill(text) and box:Clear() change it without a call
+--   J.CreateCover(host, width, height, y, small)   darkens host under a box: see there
+--   J.CreateSide(host, width)         the frame at the left of a page
+--   J.CreateList(host, rowHeight, makeRow, draw, opts)   a list that scrolls by rows, as many as fit: see there
+--   J.CreatePageBody(panel, opts)     a page and what it says while it has nothing to show: see there
+--   J.CreateOrganize(host, width, opts)   the Organize button: see there
+--   J.CreateListHead(host, opts)      what stands above a collection's list: its count, Sort by, and the newest five: see there
+
+local J = Journal
+
+-----------------------------------------
+-- texts
+
+function J.Percent(done, total)
+	return (total or 0) > 0 and math.floor(100 * done / total) .. "%" or "0%"
+end
+
+function J.Count(done, total)
+	return J.Number(done) .. " / " .. J.Number(total)
+end
+
+function J.CountPercent(done, total)
+	return J.Number(done) .. "/" .. J.Number(total) .. ", " .. J.Percent(done, total)
+end
+
+function J.StageName(stage)
+	return "Progression stage " .. (stage or 0)
+end
+function J.StageLine(stage)
+	return "Opens at progression stage " .. (stage or 0)
+end
+
+function J.StageTag(stage)
+	return "|cffff5555" .. J.StageLine(stage) .. "|r"
+end
+
+function J.FactionText(faction, text)
+	text = text or J.FACTION_NAME[faction] or ""
+	local color = J.FACTION_COLOR[faction]
+	return color and ("|cff" .. color .. text .. "|r") or text
+end
+
+function J.LoadingText()
+	return J.noServer and "The Journal's server part isn't answering." or "Loading..."
+end
+
+-- Splits a raw row on ',' into at most n values (the last keeps any further commas).
+function J.SplitRow(row, n)
+	local out, start = {}, 1
+	while #out < n - 1 do
+		local at = row:find(",", start, true)
+		if not at then break end
+		table.insert(out, row:sub(start, at - 1))
+		start = at + 1
+	end
+	table.insert(out, row:sub(start))
+	return unpack(out)
+end
+-- "60% (12 / 20)", or none ("-") without any.
+function J.Rate(part, all, none)
+	if (all or 0) <= 0 then return none or "-" end
+	return J.Percent(part, all) .. " (" .. J.Count(part, all) .. ")"
+end
+function J.ExpansionStage(stage)
+	stage = tonumber(stage) or 0
+	return stage >= 13 and 13 or stage >= 8 and 8 or 0
+end
+
+-----------------------------------------
+-- controls
+
+function J.CreateHighlight(host, a, r, g, b)
+	local glow = host:CreateTexture(nil, "HIGHLIGHT")
+	glow:SetAllPoints(host)
+	glow:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+	glow:SetBlendMode("ADD")
+	if a then glow:SetVertexColor(r or 1, g or 1, b or 1, a) end
+	return glow
+end
+
+function J.CreateSelected(host)
+	local bar = host:CreateTexture(nil, "BACKGROUND")
+	bar:SetAllPoints(host)
+	bar:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
+	bar:SetBlendMode("ADD")
+	bar:SetVertexColor(1, 0.82, 0, 0.5)
+	return bar
+end
+
+function J.CreateLock(host, height)
+	local lock = host:CreateTexture(nil, "OVERLAY")
+	lock:SetTexture(J.LOCK_TEXTURE)
+	lock:SetTexCoord(unpack(J.LOCK_COORDS))
+	lock:SetSize((height or 14) * 0.82, height or 14)
+	return lock
+end
+
+local BAR, FULL, EDGED, EDGED_FULL = { 0.1, 0.6, 0.1 }, { 0.25, 0.85, 0.25 }, { 0.9, 0.7, 0.1 }, { 0.25, 1, 0.25 }
+
+function J.CreateBar(host, height, edged, texture)
+	local bar = CreateFrame("StatusBar", nil, host)
+	bar:SetStatusBarTexture(texture or "Interface\\TargetingFrame\\UI-StatusBar")
+	bar:SetHeight(height)
+	bar:SetMinMaxValues(0, 1)
+	bar:EnableMouse(false)
+	if edged then
+		bar.edge = bar:CreateTexture(nil, "BACKGROUND")
+		bar.edge:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
+		bar.edge:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 1, -1)
+		bar.edge:SetTexture(0.5, 0.45, 0.35, 1)
+	end
+	bar.track = bar:CreateTexture(nil, edged and "BORDER" or "BACKGROUND")
+	bar.track:SetAllPoints(bar)
+	if edged then bar.track:SetTexture(0.06, 0.05, 0.04, 1) else bar.track:SetTexture(0.2, 0.165, 0.125, 1) end -- light enough to show an empty bar on the dark plates
+	local tint
+	function bar:SetTint(r, g, b) tint = r and { r, g, b } or nil end
+	function bar:SetCount(done, total)
+		done, total = done or 0, total or 0
+		self:SetMinMaxValues(0, math.max(1, total))
+		self:SetValue(done)
+		local full = total > 0 and done >= total
+		local c = tint or edged and (full and EDGED_FULL or EDGED) or full and FULL or BAR
+		self:SetStatusBarColor(c[1], c[2], c[3])
+	end
+	return bar
+end
+
+-- Darkens host and keeps clicks from it, for a box over it: cover, and cover.box (width by height, in the middle, y above it). small: the thin border, and the mouse wheel still scrolls what is under it.
+function J.CreateCover(host, width, height, y, small)
+	local cover = CreateFrame("Frame", nil, host)
+	cover:SetAllPoints(host)
+	cover:SetFrameLevel(host:GetFrameLevel() + 30)
+	cover:EnableMouse(true)
+	if not small then
+		cover:EnableMouseWheel(true)
+		cover:SetScript("OnMouseWheel", function () end)
+	end
+	local dim = cover:CreateTexture(nil, "BACKGROUND")
+	dim:SetAllPoints(cover)
+	dim:SetTexture(0, 0, 0, 0.65)
+	local box = CreateFrame("Frame", nil, cover)
+	box:SetSize(width, height)
+	box:SetPoint("CENTER", cover, "CENTER", 0, y or 0)
+	box:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = small and "Interface\\Tooltips\\UI-Tooltip-Border" or "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = small and 16 or 32, insets = small and { left = 4, right = 4, top = 4, bottom = 4 } or { left = 11, right = 12, top = 12, bottom = 11 } })
+	cover.box = box
+	return cover
+end
+
+function J.CreateSearch(host, width, opts)
+	local box = J.CreateEditBox(host, width)
+	local id = J.UniqueName("Search")
+	local last = ""
+	box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	box.hint:SetPoint("LEFT", box, "LEFT", opts.inset or 2, 0)
+	box.hint:SetText(opts.hint or "Search")
+	box.hint:SetTextColor(0.6, 0.6, 0.6)
+	local function showHint() J.SetShown(box.hint, (box:GetText() or "") == "" and not box:HasFocus()) end
+	function box:SetHint(text) self.hint:SetText(text) end
+	function box:Text()
+		local text = self:GetText() or ""
+		return #text >= (opts.least or 1) and text or ""
+	end
+	-- Emptied, or filled, by the page itself, which draws what follows.
+	function box:Fill(text)
+		last = text
+		if (self:GetText() or "") ~= text then self:SetText(text) end
+		showHint()
+	end
+	function box:Clear()
+		self:Fill("")
+		self:ClearFocus()
+	end
+	box:SetScript("OnTextChanged", function (self)
+		showHint()
+		local text = self:Text()
+		if text == last then return end
+		last = text
+		local function tell() if last == text and box.onText then box.onText(text) end end
+		if opts.delay == 0 then tell() else J.Debounce(id, opts.delay or 0.3, tell) end
+	end)
+	box:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
+	box:SetScript("OnEditFocusLost", function () showHint() if box.onLeave then box.onLeave() end end)
+	box:SetScript("OnEscapePressed", function (self)
+		self:SetText("")
+		self:ClearFocus()
+	end)
+	return box
+end
+
+function J.CreateSide(host, width, foot)
+	local side = CreateFrame("Frame", nil, host)
+	side:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+	side:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, foot or 0)
+	side:SetWidth(width)
+	return side
+end
+
+-- A list in host (an inset) with rows of one height, as many as fit. makeRow(row) fills in a new row, already placed; draw() draws entries list.offset + 1 on, beginning with list.Begin() (how many rows, and that offset) and ending with list.Update(total, message), message for when there is nothing to list. list.Top() goes to the top; list.Reveal(i, total) scrolls to entry i when it is out of view. opts, for a list that isn't alone in its pane: x, y (where the rows start), pad (the height they can't use), box (the scroll area's left, top, right, and bottom), frame ("Button"), inner (true: only the scroll area's height counts, not the pane's), resized (instead of draw when the height changes).
+function J.CreateList(host, rowHeight, makeRow, draw, opts)
+	opts = opts or {}
+	local list = { rows = {}, count = 0, offset = 0 }
+	local x, y, area = opts.x or 6, opts.y or 6, opts.box or { 4, -4, -26, 4 }
+	local name = J.UniqueName("List")
+	local scroll = CreateFrame("ScrollFrame", name, host, "FauxScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", host, "TOPLEFT", area[1], area[2])
+	scroll:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", area[3], area[4])
+	J.SkinScrollBar(scroll, name)
+	list.scroll = scroll
+	list.empty = host:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	list.empty:SetPoint("TOP", host, "TOP", 0, -54 - y)
+	list.empty:SetWidth(math.max(120, (host:GetWidth() or 0) - 40))
+	list.empty:Hide()
+	local function make(i)
+		local row = CreateFrame(opts.frame or "Button", nil, host)
+		row:SetHeight(rowHeight)
+		row:SetPoint("TOPLEFT", host, "TOPLEFT", x, -y - (i - 1) * rowHeight)
+		row:SetPoint("RIGHT", scroll, "RIGHT", 0, 0)
+		makeRow(row)
+		return row
+	end
+	-- Begins a draw: as many rows as the pane holds, and where the list stands.
+	function list.Begin()
+		list.count = J.FitRows(list.rows, opts.inner and scroll or host, rowHeight, make, opts.resized or draw, opts.pad)
+		list.offset = FauxScrollFrame_GetOffset(scroll)
+		return list.count, list.offset
+	end
+	function list.Update(total, message)
+		FauxScrollFrame_Update(scroll, total, list.count, rowHeight)
+		list.empty:SetText(message or "")
+		J.SetShown(list.empty, message ~= nil)
+	end
+	local function go(offset)
+		FauxScrollFrame_SetOffset(scroll, offset)
+		local bar = _G[name .. "ScrollBar"]
+		if bar then bar:SetValue(offset * rowHeight) end
+	end
+	function list.Top() go(0) end
+	function list.Reveal(i, total)
+		local offset = FauxScrollFrame_GetOffset(scroll)
+		if i > offset and i <= offset + list.count then return end
+		go(math.max(0, math.min(i - 1, total - list.count)))
+		draw()
+	end
+	scroll:SetScript("OnVerticalScroll", function (self, offset) FauxScrollFrame_OnVerticalScroll(self, offset, rowHeight, draw) end)
+	return list
+end
+
+-- page.body holds the page. page.Say(text, sub) shows a message instead of it, and page.Show() the page again. page.Wait() says opts.loading ("Loading..."), but only once an answer takes a moment (J.WAIT_DELAY); until then what was there stays. A text for Say that begins with "Loading" waits the same way. page.Ready() is true once the server part answers, else the page says so.
+function J.CreatePageBody(panel, opts)
+	opts = opts or {}
+	local page = { body = CreateFrame("Frame", nil, panel) }
+	page.body:SetAllPoints(panel)
+	page.body:Hide()
+	page.status = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	page.status:SetPoint("CENTER", panel, "CENTER", 0, 20)
+	page.status:SetWidth(520)
+	page.sub = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	page.sub:SetPoint("TOP", page.status, "BOTTOM", 0, -10)
+	page.sub:SetWidth(520)
+	local function say(text, sub)
+		page.body:Hide()
+		page.status:SetText(text)
+		page.sub:SetText(sub or "")
+		page.status:Show()
+		J.SetShown(page.sub, sub ~= nil)
+	end
+	local loading = opts.loading or "Loading..."
+	local wait = J.CreateWait(function () if panel:IsVisible() then say(loading) end end)
+	function page.Wait(text)
+		loading = text or opts.loading or "Loading..."
+		wait.Start()
+	end
+	function page.Say(text, sub)
+		if text:find("^Loading") then page.Wait(text) return end
+		wait.Stop()
+		say(text, sub)
+	end
+	function page.Show()
+		wait.Stop()
+		page.status:Hide()
+		page.sub:Hide()
+		page.body:Show()
+	end
+	function page.Ready()
+		if J.serverReady then return true end
+		page.Say(J.LoadingText())
+		return false
+	end
+	return page
+end
+
+-- opts: orders() -> { { key, name, tip }, ... } as offered now, current() -> key, pick(key).
+function J.CreateOrganize(host, width, opts)
+	local button = J.CreateDropdown(host, width or 96, function ()
+		local items = {}
+		for _, o in ipairs(opts.orders()) do
+			table.insert(items, { text = o.name, checked = opts.current() == o.key, tooltipTitle = o.name, tooltipText = o.tip, func = function ()
+				CloseDropDownMenus()
+				if opts.current() ~= o.key then opts.pick(o.key) end
+			end })
+		end
+		return items
+	end)
+	button:SetText("Organize")
+	J.SetTooltip(button, function (tip)
+		for _, o in ipairs(opts.orders()) do
+			if o.key == opts.current() then
+				tip:SetText("Organize: " .. o.name, 1, 0.82, 0)
+				tip:AddLine(o.tip, 1, 1, 1, true)
+			end
+		end
+	end)
+	return button
+end
+
+-----------------------------------------
+-- above the list of a collection
+
+-- Every sub-tab of Collections has the same head over its list (Chris, 2026-12-27): "Collected: 19 / 1,575", Sort by, and a card with the five newest.
+--   opts.key         the sub-tab's key: J.CollectionSort(key) keeps the order, and COLLECTION_SORT (key) fires when it changes
+--   opts.title       "Recent mounts"; opts.none what the card says when it is empty
+--   opts.name        what the first order is called ("Name"); opts.tip more about Newest and Oldest
+--   opts.newest(n)   the newest n, newest first
+--   opts.icon(e), opts.tooltip(tip, e), opts.click(e)
+--   opts.gap         room between the count and the card, for what a page puts there
+-- head.Set(label, done, total) draws it; total nil: a plain number. head.height: how far down the list starts.
+local RECENT, TILE = 5, 28
+
+function J.CreateListHead(host, opts)
+	local head = {}
+	local SORTS = { { nil, opts.name or "Name", opts.name or "Name" }, { "newest", "Newest first", "Newest" }, { "oldest", "Oldest first", "Oldest" } }
+	local sort = J.CreateDropdown(host, 90, function ()
+		local items = { { text = "Sort by", isTitle = true, notCheckable = true } }
+		for _, o in ipairs(SORTS) do
+			table.insert(items, { text = o[2], checked = J.CollectionSort(opts.key) == o[1], tooltipTitle = o[1] and o[2] or nil, tooltipText = o[1] and opts.tip or nil, func = function () J.SetCollectionSort(opts.key, o[1]) end })
+		end
+		return items
+	end)
+	sort:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, -3)
+	J.SetTooltip(sort, "Sort by", "ANCHOR_BOTTOMRIGHT")
+	head.sort = sort
+	head.count = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	head.count:SetPoint("TOPLEFT", host, "TOPLEFT", 6, -9)
+	head.count:SetPoint("RIGHT", sort, "LEFT", -6, 0)
+	head.count:SetJustifyH("LEFT")
+
+	local top = 30 + (opts.gap or 0)
+	local card = J.CreateInset(host)
+	card:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -top)
+	card:SetPoint("RIGHT", host, "RIGHT", 0, 0)
+	card:SetHeight(58)
+	head.height = top + 62
+	local caption = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	caption:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -7)
+	head.caption = caption
+	local none = card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	none:SetPoint("CENTER", card, "CENTER", 0, -8)
+	head.tiles = {}
+	for i = 1, RECENT do
+		local b = CreateFrame("Button", nil, card)
+		b:SetSize(TILE, TILE)
+		b:SetPoint("TOPLEFT", card, "TOPLEFT", 10 + (i - 1) * 47, -23)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetAllPoints(b)
+		b:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
+		b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		b:SetScript("OnClick", function (self) if self.recent then opts.click(self.recent) end end)
+		J.SetTooltip(b, function (tip, self) if self.recent then opts.tooltip(tip, self.recent) end end, "ANCHOR_RIGHT")
+		head.tiles[i] = b
+	end
+	function head.Set(label, done, total)
+		for _, o in ipairs(SORTS) do if o[1] == J.CollectionSort(opts.key) then sort:SetText(o[3]) end end
+		head.count:SetText(label .. ": |cffffffff" .. (total and J.Count(done, total) or J.Number(done)) .. "|r")
+		caption:SetText(type(opts.title) == "function" and opts.title() or opts.title)
+		none:SetText(opts.none or "The next one you collect shows here.")
+		local list = opts.newest(RECENT)
+		for i, b in ipairs(head.tiles) do
+			b.recent = list[i]
+			J.SetShown(b, list[i] ~= nil)
+			if list[i] then b.icon:SetTexture(opts.icon(list[i])) end
+		end
+		J.SetShown(none, #list == 0)
+	end
+	return head
+end
+
+-- Orders a list by when each was had, for a sort of J.CollectionSort (nil: only what is had first): at(e) is its time, nil or 0 when it isn't known. What isn't had comes last, what was there before the Journal kept count is the oldest; same(a, b) settles the rest.
+function J.SortByDate(list, sort, had, at, same)
+	table.sort(list, function (a, b)
+		local ha, hb = had(a) and true or false, had(b) and true or false
+		if ha ~= hb then return ha end
+		if ha and sort then
+			local x, y = at(a) or 0, at(b) or 0
+			if x ~= y then if sort == "newest" then return x > y end return x < y end
+		end
+		return same(a, b)
+	end)
+	return list
+end
+
+-- The newest n of a list by at(e); those without a time are left out.
+function J.Newest(list, n, at)
+	local out = {}
+	for _, e in ipairs(list) do if (at(e) or 0) > 0 then table.insert(out, e) end end
+	table.sort(out, function (a, b)
+		local x, y = at(a), at(b)
+		if x ~= y then return x > y end
+		return (a.id or 0) > (b.id or 0)
+	end)
+	for i = #out, n + 1, -1 do out[i] = nil end
+	return out
+end
