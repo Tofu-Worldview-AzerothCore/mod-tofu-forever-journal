@@ -178,6 +178,20 @@ local function readCompanions()
 	end
 end
 
+-- Tofu: the client has one text for both, "You have added the pet %s to your collection.", with the name of the creature. A mount's says mount.
+if ChatFrame_AddMessageEventFilter and ERR_LEARN_COMPANION_S and ERR_LEARN_COMPANION_S:find("%%s") then
+	local before, after = ERR_LEARN_COMPANION_S:match("^(.-)%%s(.*)$")
+	ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", function (_, _, text, ...)
+		if type(text) ~= "string" or #text <= #before + #after or text:sub(1, #before) ~= before or (after ~= "" and text:sub(-#after) ~= after) then return false end
+		local name = text:sub(#before + 1, #text - #after)
+		for i = 1, GetNumCompanions("MOUNT") do
+			local _, creature = GetCompanionInfo("MOUNT", i)
+			if creature == name then return false, (before:gsub("%f[%a]pet%f[%A]", "mount")) .. name .. after, ... end
+		end
+		return false
+	end)
+end
+
 function J.Owned(kind, e)
 	if J.KINDS[kind] and J.KINDS[kind].trophy then return trophies[e.id] ~= nil or usedUp[e.id] == true end
 	return owned[kind][e.id] ~= nil
