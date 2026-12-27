@@ -5,6 +5,7 @@
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
 #include <cstdio>
+#include <array>
 #include <fstream>
 #include <map>
 #include <set>
@@ -76,7 +77,7 @@ static void CheckTables(char const* achievements, char const* criteria)
         }
 
     std::map<uint32, uint32> next;   // the next criterion of an all-classes achievement
-    std::size_t seen = 0, credits = 0;
+    std::size_t seen = 0, credits = 0, finals = 0;
     for (Row const& r : Read(criteria))
     {
         uint32 const id = uint32(std::stoul(r[0])), of = uint32(std::stoul(r[1])), type = uint32(std::stoul(r[2])), asset = uint32(std::stoul(r[3]));
@@ -90,7 +91,16 @@ static void CheckTables(char const* achievements, char const* criteria)
         if (Journal::Dungeons::Is(of))
         {
             // A made-up creature needs its line in JournalTofuDungeons.h, or nothing ever counts it.
-            CHECK(IsMadeUpAsset(asset) == starts("CREDIT:") && (type == 8 || (type == 0 && r[7] == "0" && r[4] == "1")));
+            bool const final = starts("DEATHLESS:") || starts("TIMED:");
+            CHECK(IsMadeUpAsset(asset) == (final || starts("CREDIT:")) && (type == 8 || (type == 0 && r[7] == "0" && r[4] == "1")));
+            if (final)
+            {
+                ++finals;
+                bool known = false;
+                for (Journal::Dungeons::Final const& f : Journal::Dungeons::FINALS)
+                    known |= f.creature == number() && (starts("DEATHLESS:") ? f.deathless == id : f.timed == id && f.seconds == uint32(std::stoul(goal.substr(goal.rfind(':') + 1))));
+                CHECK(known);
+            }
             if (!starts("CREDIT:"))
                 continue;
             bool found = false;
@@ -232,6 +242,12 @@ static void CheckTables(char const* achievements, char const* criteria)
     for (Journal::Dungeons::Encounter const& e : Journal::Dungeons::EITHER)
         credited.insert(e.criterion);
     CHECK(credits == credited.size());
+    std::set<uint32> timed;
+    for (Journal::Dungeons::Final const& f : Journal::Dungeons::FINALS)
+        for (uint32 criterion : { f.deathless, f.timed })
+            if (criterion >= 60010) // 20134 and 20183 are retail's (tools/tofu-achievements/retail_kills.tsv)
+                timed.insert(criterion);
+    CHECK(finals == timed.size());
     std::printf("%zu achievements and %zu criteria checked\n", ach.size(), seen);
 }
 
@@ -274,6 +290,15 @@ int main(int argc, char** argv)
     CHECK(!IsMadeUpAsset(7937) && !IsMadeUpAsset(900044) && IsMadeUpAsset(FULL_RUN_ASSET));
     CHECK(ObjectiveCriterion(SILITHYST_A, TEAM_ALLIANCE) == 60075 && ObjectiveCriterion(SILITHYST_H, TEAM_HORDE) == 60093 && ObjectiveCriterion(SILITHYST_H, TEAM_ALLIANCE) == 0 && ObjectiveCriterion(0, TEAM_HORDE) == 0);
     CHECK(FigureCriterion(2, TEAM_ALLIANCE) == 0 && FigureCriterion(5, TEAM_HORDE) == 0);
+
+    // Dungeons: every part belongs to a final boss, and each instance and difficulty has a final boss of its own.
+    for (Journal::Dungeons::Part const& p : Journal::Dungeons::PARTS)
+        CHECK(p.creature != p.final && Journal::Dungeons::FinalOf(p.creature) == p.final && Journal::Dungeons::FinalOf(p.final) == p.final);
+    std::set<std::array<int64, 3>> finals;
+    for (Journal::Dungeons::Final const& f : Journal::Dungeons::FINALS)
+        CHECK(finals.insert({ f.creature, f.map, f.mode }).second && f.deathless && bool(f.timed) == bool(f.seconds) && Journal::Dungeons::HasFinal(f.map));
+    CHECK(Journal::Dungeons::FinalOf(17537) == 17536 && !Journal::Dungeons::FinalOf(1) && !Journal::Dungeons::HasFinal(0));
+    CHECK(Journal::Dungeons::Is(9390) && Journal::Dungeons::Is(9423) && !Journal::Dungeons::Is(9391));
 
     if (argc > 2)
         CheckTables(argv[1], argv[2]);
