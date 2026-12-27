@@ -152,14 +152,13 @@ namespace
         return fight.quiet < BOSS_IS_QUIET && fight.idle < NOBODY_FIGHTS;
     }
 
-    void Finish(Map* map, Creature* boss, uint32 final)
+    void Finish(Map* map, uint8 level, uint32 final)
     {
         Fight const* fight = FightOf(map, final);
         uint32 players = 0;
         uint8 highest = 0;
         ForPlayers(map, [&](Player* player) { ++players; highest = std::max(highest, player->GetLevel()); });
         Visit const visit = VisitOf(map->GetInstanceId());
-        uint8 const level = boss->GetLevel();
         bool const deathless = !visit.died && std::max(visit.highest, highest) <= level && players >= 2 && (map->IsRaid() || players <= 10);
         for (Dungeons::Final const& f : Dungeons::FINALS)
         {
@@ -228,9 +227,18 @@ namespace
             CharacterDatabase.Execute("DELETE FROM `mod_forever_journal_tofu_dungeon_visit` WHERE `instance` = {}", instance);
         }
 
-        void OnAfterUpdateEncounterState(Map* map, EncounterCreditType type, uint32 creditEntry, Unit* /*source*/, Difficulty /*difficulty_fixed*/, DungeonEncounterList const* /*encounters*/, uint32 /*dungeonCompleted*/, bool /*updated*/) override
+        void OnAfterUpdateEncounterState(Map* map, EncounterCreditType type, uint32 creditEntry, Unit* source, Difficulty /*difficulty_fixed*/, DungeonEncounterList const* /*encounters*/, uint32 /*dungeonCompleted*/, bool /*updated*/) override
         {
-            if (!map || type != ENCOUNTER_CREDIT_KILL_CREATURE)
+            if (!map)
+                return;
+            if (type == ENCOUNTER_CREDIT_CAST_SPELL)
+            {
+                for (Dungeons::Beaten const& b : Dungeons::BEATEN)
+                    if (b.spell == creditEntry && (b.level || source))
+                        Finish(map, b.level ? b.level : source->GetLevel(), b.final);
+                return;
+            }
+            if (type != ENCOUNTER_CREDIT_KILL_CREATURE)
                 return;
             for (Dungeons::Encounter const& e : Dungeons::SCRIPTED)
                 if (e.creature == creditEntry && e.map == map->GetId())
@@ -295,7 +303,7 @@ namespace
             }
             else if (entry != final)
                 return;
-            Finish(map, creature, final);
+            Finish(map, creature->GetLevel(), final);
         }
     };
 

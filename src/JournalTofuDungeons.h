@@ -1,7 +1,7 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: the dungeon and raid achievements (claude/cj/achievements/dungeons.md).
  *
- * IDs: 61610 to 61999. Every boss (Clean Sweep) 61610 to 61659, every rare creature (Rare Sighting) 61670 to 61686, a meta for each expansion 61690 to 61692, every boss of an Outland dungeon on heroic 61693 to 61708, and the final bosses killed with no deaths (Deathless) or in time (Quick Work) 61709 to 61877; the rest is free. Their rows and names come from the internal repo (tools/tofu-achievements/achievements/dungeons.tsv). The core completes the first four sets: one stock kill criterion a boss or rare creature, counted for good over any number of visits. 9390 (Molten Core) and 9423 (The Escape From Durnholde), of mod-retail-achievements, are timed kills too (tools/tofu-achievements/retail_kills.tsv).
+ * IDs: 61610 to 61999. Every boss (Clean Sweep) 61610 to 61659, every rare creature (Rare Sighting) 61670 to 61686, a meta for each expansion 61690 to 61692, every boss of an Outland dungeon on heroic 61693 to 61708, and the final bosses killed with no deaths (Deathless) or in time (Quick Work) 61709 to 61909; the rest is free. Their rows and names come from the internal repo (tools/tofu-achievements/achievements/dungeons.tsv). The core completes the first four sets: one stock kill criterion a boss or rare creature, counted for good over any number of visits. 9390 (Molten Core) and 9423 (The Escape From Durnholde), of mod-retail-achievements, are timed kills too (tools/tofu-achievements/retail_kills.tsv).
  *
  * Deathless and Quick Work: FINALS below, a row for each final boss and difficulty. Both ask that nobody on the map was of a higher level than the boss as fought, bots included and game masters left out.
  *   Deathless: nobody died and nobody too high came in since the instance began. A dungeon takes 2 to 10 players, a raid 2 or more. mod_forever_journal_tofu_dungeon_visit (acore_characters) keeps an instance's deaths and highest level over a restart.
@@ -174,6 +174,38 @@ namespace Journal::Dungeons
         { 40142, 724, 2, 64699, 0, 0 }, // Heroic The Ruby Sanctum 10, the twilight side
         { 39863, 724, 3, 64700, 0, 0 }, // Heroic The Ruby Sanctum 25
         { 40142, 724, 3, 64700, 0, 0 }, // Heroic The Ruby Sanctum 25, the twilight side
+        { 23954, 574, 0, 64701, 0, 0 }, // Utgarde Keep
+        { 23954, 574, 1, 64702, 0, 0 }, // Heroic Utgarde Keep
+        { 26723, 576, 0, 64703, 0, 0 }, // The Nexus
+        { 26723, 576, 1, 64704, 0, 0 }, // Heroic The Nexus
+        { 29120, 601, 0, 64705, 0, 0 }, // Azjol-Nerub
+        { 29120, 601, 1, 64706, 0, 0 }, // Heroic Azjol-Nerub
+        { 29311, 619, 0, 64707, 0, 0 }, // Ahn'kahet: The Old Kingdom
+        { 29311, 619, 1, 64708, 0, 0 }, // Heroic Ahn'kahet: The Old Kingdom
+        { 26632, 600, 0, 64709, 0, 0 }, // Drak'Tharon Keep
+        { 26632, 600, 1, 64710, 0, 0 }, // Heroic Drak'Tharon Keep
+        { 31134, 608, 0, 64711, 0, 0 }, // The Violet Hold
+        { 31134, 608, 1, 64712, 0, 0 }, // Heroic The Violet Hold
+        { 29306, 604, 0, 64713, 0, 0 }, // Gundrak
+        { 29306, 604, 1, 64714, 0, 0 }, // Heroic Gundrak
+        { 27978, 599, 0, 64715, 0, 0 }, // Halls of Stone
+        { 27978, 599, 1, 64716, 0, 0 }, // Heroic Halls of Stone
+        { 28923, 602, 0, 64717, 0, 0 }, // Halls of Lightning
+        { 28923, 602, 1, 64718, 0, 0 }, // Heroic Halls of Lightning
+        { 27656, 578, 0, 64719, 0, 0 }, // The Oculus
+        { 27656, 578, 1, 64720, 0, 0 }, // Heroic The Oculus
+        { 26861, 575, 0, 64721, 0, 0 }, // Utgarde Pinnacle
+        { 26861, 575, 1, 64722, 0, 0 }, // Heroic Utgarde Pinnacle
+        { 26533, 595, 0, 64723, 0, 0 }, // The Culling of Stratholme
+        { 26533, 595, 1, 64724, 0, 0 }, // Heroic The Culling of Stratholme
+        { 35451, 650, 0, 64725, 0, 0 }, // Trial of the Champion
+        { 35451, 650, 1, 64726, 0, 0 }, // Heroic Trial of the Champion
+        { 36502, 632, 0, 64727, 0, 0 }, // The Forge of Souls
+        { 36502, 632, 1, 64728, 0, 0 }, // Heroic The Forge of Souls
+        { 36658, 658, 0, 64729, 0, 0 }, // Pit of Saron
+        { 36658, 658, 1, 64730, 0, 0 }, // Heroic Pit of Saron
+        { 36954, 668, 0, 64731, 0, 0 }, // Halls of Reflection
+        { 36954, 668, 1, 64732, 0, 0 }, // Heroic Halls of Reflection
     };
 
     // Fought before or beside the final boss: they start its clock and keep it running.
@@ -195,6 +227,20 @@ namespace Journal::Dungeons
         { 20060, 19622 }, { 20062, 19622 }, { 20063, 19622 }, { 20064, 19622 }, // Kael'thas: his advisors
         { 21268, 19622 }, { 21269, 19622 }, { 21270, 19622 }, { 21271, 19622 }, { 21272, 19622 }, { 21273, 19622 }, { 21274, 19622 }, // and his weapons
         { 22997, 22917 }, // Illidan: the Flames of Azzinoth
+    };
+
+    // Final bosses that do not die: a spell of the instance's script says that they are beaten.
+    struct Beaten
+    {
+        uint32 spell = 0;   // instance_encounters.creditEntry
+        uint32 final = 0;
+        uint8 level = 0;    // 0: that of the creature that casts it
+    };
+
+    constexpr Beaten BEATEN[] =
+    {
+        { 58630, 26533, 0 },  // The Culling of Stratholme: Mal'Ganis gives up
+        { 72830, 36954, 83 }, // Halls of Reflection: Jaina or Sylvanas casts it once the group has escaped the Lich King
     };
 
     constexpr uint32 NAZAN = 17536;

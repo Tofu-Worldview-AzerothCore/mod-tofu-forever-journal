@@ -297,6 +297,8 @@ int main(int argc, char** argv)
     std::set<std::array<int64, 3>> finals;
     for (Journal::Dungeons::Final const& f : Journal::Dungeons::FINALS)
         CHECK(finals.insert({ f.creature, f.map, f.mode }).second && f.deathless && bool(f.timed) == bool(f.seconds) && Journal::Dungeons::HasFinal(f.map));
+    for (Journal::Dungeons::Beaten const& b : Journal::Dungeons::BEATEN)
+        CHECK(b.spell && Journal::Dungeons::FinalOf(b.final) == b.final);
     CHECK(Journal::Dungeons::FinalOf(17537) == 17536 && !Journal::Dungeons::FinalOf(1) && !Journal::Dungeons::HasFinal(0));
     CHECK(Journal::Dungeons::Is(9390) && Journal::Dungeons::Is(9423) && !Journal::Dungeons::Is(9391));
 
