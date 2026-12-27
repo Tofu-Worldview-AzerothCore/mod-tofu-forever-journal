@@ -1,4 +1,4 @@
--- Tofu: what kinds of thing each Collections page has (claude/cj/collections.md, Categories): the categories that tools/build_collection_categories.py and tools/build_curiosities.py file every entry under. CollectionTree.lua reads them; tools/collection_tree_test.lua checks them against the SQL.
+-- Tofu: what kinds of thing each Collections page has (claude/cj/collections.md, Categories): the categories that tools/build_collection_categories.py (mounts and pets) and tools/item_pages.tsv (every other page) file every entry under. CollectionTree.lua reads them; tools/collection_tree_test.lua checks them against the SQL.
 
 local J = Journal
 
@@ -54,31 +54,21 @@ J.COLLECTION_TYPES = {
 		OTHER,
 	},
 	toys = {
-		{ "form", "Transformations", "INV_Misc_Orb_02" },
+		{ "shop", "Toy Shop", "INV_Misc_Toy_10" },
 		{ "summon", "Summons", "INV_Misc_Head_Dragon_Bronze" },
-		{ "teleport", "Teleports", "INV_Misc_Rune_01" },
-		{ "firework", "Fireworks and Throwables", "INV_Misc_MissileSmall_Red" },
+		{ "form", "Transformations", "INV_Misc_Orb_02" },
 		{ "gadget", "Gadgets", "INV_Gizmo_01" },
-		{ "banner", "Banners and Outfits", "INV_BannerPVP_01" },
-		{ "food", "Food and Party", "INV_Misc_Food_15" },
+		{ "game", "Games and Banners", "INV_BannerPVP_01" },
 		{ "holiday", "Holiday", "INV_Holiday_Christmas_Present_01" },
 		OTHER,
 	},
 	consumables = {
-		{ "g-meal", "Food and Drink", "INV_Misc_Food_15", {
-			{ "food", "Food", "INV_Misc_Food_15" }, { "bufffood", "Buff Food", "INV_Misc_Food_65" }, { "feast", "Health and Mana", "INV_Misc_Food_63" }, { "drink", "Drinks", "INV_Drink_07" }, { "alcohol", "Alcohol", "INV_Drink_05" } } },
-		{ "g-potion", "Potions", "INV_Potion_54", {
-			{ "healing", "Healing Potions", "INV_Potion_54" }, { "mana", "Mana Potions", "INV_Potion_76" }, { "rejuvenation", "Rejuvenation", "INV_Potion_47" }, { "protection", "Protection", "INV_Potion_24" }, { "potion-other", "Other Potions", "INV_Potion_95" } } },
-		{ "g-elixir", "Elixirs and Flasks", "INV_Potion_32", {
-			{ "battle", "Battle Elixirs", "INV_Potion_32" }, { "guardian", "Guardian Elixirs", "INV_Potion_43" }, { "elixir-other", "Other Elixirs", "INV_Potion_10" }, { "flask", "Flasks", "INV_Potion_41" } } },
-		{ "g-scroll", "Scrolls", "INV_Scroll_07", {
-			{ "scroll-agility", "Agility", "INV_Scroll_02" }, { "scroll-intellect", "Intellect", "INV_Scroll_01" }, { "scroll-protection", "Protection", "INV_Scroll_07" }, { "scroll-spirit", "Spirit", "INV_Scroll_01" },
-			{ "scroll-stamina", "Stamina", "INV_Scroll_07" }, { "scroll-strength", "Strength", "INV_Scroll_02" }, { "scroll-other", "Other Scrolls", "INV_Scroll_03" } } },
-		{ "bandage", "Bandages", "INV_Misc_Bandage_12" },
-		{ "pvp", "PvP Supplies", "INV_BannerPVP_02" },
+		{ "g-cuisine", "Cuisines of Azeroth", "INV_Misc_Food_15", {
+			{ "meat", "Meat", "INV_Misc_Food_14" }, { "fish", "Fish", "INV_Misc_Fish_02" }, { "bread", "Bread and Baking", "INV_Misc_Food_11" }, { "cheese", "Cheese", "INV_Misc_Food_06" }, { "fruit", "Fruit and Vegetables", "INV_Misc_Food_19" }, { "mushroom", "Mushrooms", "INV_Mushroom_11" },
+			{ "sweet", "Sweets and Snacks", "INV_Misc_Food_30" }, { "stew", "Stews and Feasts", "INV_Misc_Food_63" }, { "water", "Water, Tea, and Juice", "INV_Drink_07" }, { "alcohol", "Beer, Wine, and Spirits", "INV_Drink_05" }, { "conjured", "Conjured", "INV_Misc_Food_73CinnamonRoll" } } },
+		{ "g-odd", "Oddities", "INV_Potion_10", {
+			{ "fun", "Fun and Cosmetic", "INV_Misc_Toy_10" }, { "firework", "Fireworks and Throwables", "INV_Misc_MissileSmall_Red" }, { "strange", "Strange Effects", "INV_Potion_10" } } },
 		{ "holiday", "Holiday", "INV_Holiday_Christmas_Present_01" },
-		{ "g-tool", "Tools and Oddities", "INV_Misc_Bag_10", {
-			{ "boost", "Temporary Boosts", "Spell_Nature_Strength" }, { "conjured", "Soulstones and Mana Gems", "INV_Misc_Gem_Emerald_01" }, { "utility", "Tricks and Bombs", "INV_Misc_Bomb_08" }, { "fun", "Just for Fun", "INV_Misc_Toy_10" }, { "container", "Packages", "INV_Crate_02" } } },
 		OTHER,
 	},
 	appearance = {
@@ -86,30 +76,41 @@ J.COLLECTION_TYPES = {
 			{ "tabard-city", "Cities", "INV_Shirt_GuildTabard_01" }, { "tabard-faction", "Factions", "INV_Misc_TabardPVP_01" }, { "tabard-pvp", "PvP", "INV_BannerPVP_01" }, { "tabard-event", "Special", "INV_Holiday_Christmas_Present_01" } } },
 		{ "g-shirt", "Shirts", "INV_Shirt_White_01", {
 			{ "shirt-crafted", "Tailored", "INV_Shirt_Blue_01" }, { "shirt-start", "Starting Outfits", "INV_Shirt_05" }, { "shirt-city", "City Doublets", "INV_Shirt_Red_01" }, { "shirt-other", "Other Shirts", "INV_Shirt_White_01" } } },
+		{ "dress", "Dress Clothes", "INV_Chest_Cloth_17" },
+		{ "hat", "Hats and Masks", "INV_Mask_01" },
+		{ "holiday", "Holiday Outfits", "INV_Holiday_Christmas_Present_01" },
+		{ "held", "Flowers and Held Items", "INV_RoseBouquet01" },
 		OTHER,
 	},
 	curiosities = {
-		{ "g-move", "Movement and Travel", "INV_Boots_02", {
-			{ "movement", "Speed and Movement", "INV_Boots_02" }, { "teleport", "Teleports", "INV_Misc_Rune_01" } } },
-		{ "g-summon", "Summons and Disguises", "INV_Misc_Head_Dragon_Bronze", {
-			{ "summon", "Summons", "INV_Misc_Head_Dragon_Bronze" }, { "disguise", "Disguises", "INV_Misc_Orb_02" } } },
-		{ "g-power", "Spells in a Bottle", "INV_Wand_01", {
-			{ "control", "Control", "Spell_Nature_Polymorph" }, { "mana", "Mana and Health", "INV_Potion_76" }, { "ward", "Wards and Shields", "INV_Shield_06" }, { "blast", "Blasts", "Spell_Fire_FlameBolt" }, { "gadget", "Gadgets", "INV_Gizmo_01" } } },
+		{ "teleport", "Hearthstones and Teleports", "INV_Misc_Rune_01" },
+		{ "disguise", "Disguises", "INV_Misc_Orb_02" },
+		{ "movement", "Movement", "INV_Boots_02" },
+		{ "summon", "Summons", "INV_Misc_Head_Dragon_Bronze" },
+		{ "control", "Control", "Spell_Nature_Polymorph" },
+		{ "g-bottle", "Spells in a Bottle", "INV_Wand_01", {
+			{ "mana", "Mana and Health", "INV_Potion_76" }, { "ward", "Wards and Shields", "INV_Shield_06" }, { "blast", "Blasts", "Spell_Fire_FlameBolt" }, { "gadget", "Gadgets", "INV_Gizmo_01" }, { "odd", "Odd Effects", "INV_Potion_10" } } },
+		{ "gamble", "Gambles", "INV_Misc_Dice_01" },
 		{ "proc", "Proc Weapons", "INV_Sword_27" },
 		{ "figurine", "Figurines", "INV_Misc_Gem_Emerald_01" },
-		{ "g-look", "Outfits", "INV_Chest_Cloth_17", {
-			{ "holiday", "Holiday Outfits", "INV_Holiday_Christmas_Present_01" }, { "mask", "Hallow's End Masks", "INV_Mask_01" }, { "clothes", "Dress Clothes and Hats", "INV_Chest_Cloth_17" }, { "fun", "Just for Fun", "INV_Misc_Toy_10" } } },
-		{ "cosmetic", "Cosmetic Consumables", "INV_Potion_10" },
 		OTHER,
 	},
 	fish = {
 		{ "g-fish", "Trophy Fish", "INV_Misc_Fish_35", {
-			{ "held", "Held Fish", "INV_Misc_Fish_35" }, { "big", "Groupers and Lobsters", "INV_Misc_Fish_14" } } },
-		{ "contest", "Contest Fish and Prizes", "INV_Misc_Note_01" },
-		{ "gear", "Poles, Hats, and Boots", "INV_Fishingpole_02" },
+			{ "held", "Held Fish", "INV_Misc_Fish_35" }, { "big", "Groupers and Lobsters", "INV_Misc_Fish_14" }, { "contest", "Contest and Odd Fish", "INV_Misc_Fish_02" } } },
+		{ "gear", "Fishing Gear", "INV_Fishingpole_02" },
 		{ "treasure", "Fishing Treasures", "INV_Box_02" },
-		{ "g-coin", "Dalaran Fountain Coins", "INV_Misc_Coin_01", {
+		{ "g-coin", "Fountain Coins", "INV_Misc_Coin_01", {
 			{ "coin-gold", "Gold Coins", "INV_Misc_Coin_01" }, { "coin-silver", "Silver Coins", "INV_Misc_Coin_03" }, { "coin-copper", "Copper Coins", "INV_Misc_Coin_05" } } },
+		{ "g-deck", "Darkmoon Decks", "INV_Misc_Ticket_Tarot_Stack_01", {
+			{ "deck-beasts", "Beasts Deck", "INV_Misc_Ticket_Tarot_Beasts_01" }, { "deck-warlords", "Warlords Deck", "INV_Misc_Ticket_Tarot_Warlord_01" }, { "deck-portals", "Portals Deck", "INV_Misc_Ticket_Tarot_Portal_01" }, { "deck-elementals", "Elementals Deck", "INV_Misc_Ticket_Tarot_Elemental_01" },
+			{ "deck-blessings", "Blessings Deck", "INV_Misc_Ticket_Tarot_Blessings" }, { "deck-storms", "Storms Deck", "INV_Misc_Ticket_Tarot_Storms" }, { "deck-furies", "Furies Deck", "INV_Misc_Ticket_Tarot_Furies" }, { "deck-lunacy", "Lunacy Deck", "INV_Misc_Ticket_Tarot_Lunacy" },
+			{ "deck-rogues", "Rogues Deck", "INV_Misc_Ticket_Tarot_Stack_01" }, { "deck-swords", "Swords Deck", "INV_Sword_27" }, { "deck-mages", "Mages Deck", "INV_Misc_Ticket_Tarot_BlueDragon_01" }, { "deck-demons", "Demons Deck", "INV_Misc_Ticket_Tarot_Madness" },
+			{ "deck-nobles", "Nobles Deck", "INV_Inscription_TarotGreatness" }, { "deck-prisms", "Prisms Deck", "INV_Inscription_TarotPrism" }, { "deck-chaos", "Chaos Deck", "INV_Inscription_TarotChaos" }, { "deck-undeath", "Undeath Deck", "INV_Inscription_TarotUndeath" } } },
+		{ "key", "Keys", "INV_Misc_Key_03" },
+		{ "joke", "Joke Items", "INV_Misc_Dice_02" },
+		{ "keepsake", "Gifts and Keepsakes", "INV_ValentinesCard01" },
+		{ "story", "Gear with a Story", "INV_Helmet_41" },
 		OTHER,
 	},
 }

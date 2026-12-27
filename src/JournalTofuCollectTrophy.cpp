@@ -1,12 +1,13 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: trophy slots (Collections silo, C8).
  *
- * Each toy and each tabard or shirt (JournalCollections.cpp, kinds T and A) has one slot per
+ * Each item of Toys, Curiosities, Wardrobe, and Treasures (JournalCollections.cpp, TROPHY_KINDS) has one slot per
  * account. Putting the item in the slot takes it out of the character, the way the core hands an
  * item to the mail: its item_instance row stays as it is (enchantments, charges, the creator) and
  * gets owner_guid 0, so deleting the character that put it in doesn't delete it. Any of the
  * account's characters can take it back out if the item's class, race and faction allow it, with
- * room in its bags. A toy, tabard or shirt is collected while it is in its slot.
+ * room in its bags. The item is collected while it is in its slot. A timed item keeps its remaining time there:
+ * the core counts it down only in a character's inventory (Player::UpdateItemDuration).
  *
  * The item moves are shared with the Compendium's slots (JournalTofuSlots.h, JournalTofuCompendium.cpp), which have a table of their own.
  *
