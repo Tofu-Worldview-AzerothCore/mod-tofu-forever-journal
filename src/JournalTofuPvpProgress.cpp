@@ -35,7 +35,7 @@
  * and mailed item rewards come with it), except those past the player's own progression stage: an achievement's stage is the later of Era::Achievement's and its box's (BoxStage),
  * because arena and some battleground and Wintergrasp criteria name no map. Auto-sync (one switch per sub-tab and character, on by default; Chris, 2026-12-21): at login, the same
  * Sync for each achievement sub-tab whose switch is on, in one account read, silent apart from the player's own achievement pop-ups and the reward mail, skipped in GM mode and for
- * bots (Journal::IsBot, altbots included); Rank's Auto-sync is JournalTofuPvp.cpp's. Reputations, marks, and honor never sync.
+ * random and addclass bots (altbots sync by their own switches); Rank's Auto-sync is JournalTofuPvp.cpp's. Reputations, marks, and honor never sync.
  *
  * Released under the MIT License.
  */

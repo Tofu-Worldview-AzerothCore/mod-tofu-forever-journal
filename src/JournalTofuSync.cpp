@@ -6,7 +6,7 @@
  *   SYNCY:<req>:<what>:<now|auto>  Sync now, or the same at login (does nothing with Auto-sync off, and leaves out the achievements of each PvP sub-tab whose own Auto-sync is off). SYNCYR:<req>:<copied>:<held back>:<in GM mode 0/1>, SYNCYE
  *   SYNCU:<req>:<what>:<0|1>       turns Auto-sync off or on. SYNCUR:<req>:<Auto-sync 0/1>, SYNCUE
  *
- * The addon asks for the login run itself (addon/Journal/TofuSync.lua), because only it can mute the pop-ups while the copies arrive.
+ * The addon asks for the login run itself (addon/Journal/TofuSync.lua), because only it can mute the pop-ups while the copies arrive. An altbot has no addon, so the server starts its login run, by the same switch (Chris, 2026-12-26).
  *
  * Released under the MIT License.
  */
@@ -48,6 +48,7 @@ namespace
     // Auto-sync, one switch per kind and character, on by default (Chris, 2026-12-21): player setting AUTO_SETTING, at the kind's index, holds 1 when the character turned it off.
     std::string const AUTO_SETTING = "mod-forever-journal-sync";
     constexpr uint32 AUTO_ACHIEVEMENTS = 1;
+    constexpr Milliseconds ALTBOT_LOGIN_DELAY = 12s; // the addon's own wait after login
 
     constexpr uint32 CATEGORY_PVP = 95;
 
@@ -173,6 +174,8 @@ namespace
 
     void Answer(Player* player, std::string const& command, std::string const& req, std::string const& fields)
     {
+        if (IsBot(player))
+            return; // an altbot's login run: no addon asked
         Send(player, command + "R:" + req + ":" + fields);
         Send(player, command + "E:" + req);
     }
@@ -245,7 +248,13 @@ namespace
     class JournalTofuSyncPlayer : public PlayerScript
     {
     public:
-        JournalTofuSyncPlayer() : PlayerScript("JournalTofuSyncPlayer", { PLAYERHOOK_ON_ACHI_COMPLETE, PLAYERHOOK_ON_BEFORE_ACHI_COMPLETE }) { }
+        JournalTofuSyncPlayer() : PlayerScript("JournalTofuSyncPlayer", { PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_ACHI_COMPLETE, PLAYERHOOK_ON_BEFORE_ACHI_COMPLETE }) { }
+
+        void OnPlayerLogin(Player* player) override
+        {
+            if (GetConfig().enabled && IsBot(player) && Account::Tracked(player))
+                player->m_Events.AddEventAtOffset([player] { HandleRun(player, "0", true); }, ALTBOT_LOGIN_DELAY);
+        }
 
         bool OnPlayerBeforeAchievementComplete(Player* /*player*/, AchievementEntry const* ach) override
         {

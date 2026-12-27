@@ -827,10 +827,10 @@ namespace
                 PLAYERHOOK_ON_VICTIM_REWARD_AFTER,
             }) { }
 
-        // Auto-sync: the account rank's titles at login and after each honorable kill; each achievement sub-tab's at login.
+        // Auto-sync: the account rank's titles at login and after each honorable kill; each achievement sub-tab's at login. Altbots too, each by its own switches (Chris, 2026-12-26).
         void OnPlayerLogin(Player* player) override
         {
-            if (Journal::GetConfig().enabled && player && !Journal::IsBot(player))
+            if (Journal::GetConfig().enabled && Journal::Account::Tracked(player))
             {
                 AutoSyncNow(player, false);
                 Journal::PvpProgress::AutoSyncAtLogin(player);
@@ -839,7 +839,7 @@ namespace
 
         void OnPlayerVictimRewardAfter(Player* player, Player* /*victim*/, uint32& /*killerTitle*/, int32& /*victimRank*/, float& /*honor*/) override
         {
-            if (Journal::GetConfig().enabled && player && !Journal::IsBot(player))
+            if (Journal::GetConfig().enabled && Journal::Account::Tracked(player))
                 AutoSyncNow(player, true);
         }
 
