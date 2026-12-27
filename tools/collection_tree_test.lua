@@ -18,6 +18,7 @@ Journal = {
 	EachListed = function (_, _, fn) for _, e in ipairs(list) do fn(e, e.mine) end end,
 }
 local J = Journal
+assert(loadfile(dir .. "/CollectionTypes.lua"))()
 assert(loadfile(dir .. "/CollectionTree.lua"))()
 
 local errors = 0
