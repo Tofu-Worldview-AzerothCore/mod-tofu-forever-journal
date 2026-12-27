@@ -203,6 +203,36 @@ local function build(panel)
 		tip:AddLine("Unique achievements: one earned on two characters counts once. Viewing Account, each faction has its own count and points. Feats of Strength are in the count and give no points. Other is in neither.", 1, 1, 1, true)
 	end)
 
+	-- On the account view each faction's line of the card, count, points, and bar alike, has a hover of its own.
+	local halves = {}
+	for i, side in ipairs({ "H", "A" }) do
+		local half = { counts = "", points = "" }
+		halves[side] = half
+		-- { what it lies over, the height of a line, where the first starts }
+		for _, place in ipairs({ { shieldMiddle, 13, -20 }, { earnedText, 14, 0 }, { earnedBar, 4, 0 } }) do
+			local f = CreateFrame("Frame", nil, points)
+			f:SetFrameLevel(points:GetFrameLevel() + 4)
+			f:EnableMouse(true)
+			f:SetHeight(place[2])
+			f:SetPoint("TOPLEFT", place[1], "TOPLEFT", 0, place[3] - (i - 1) * place[2])
+			f:SetPoint("TOPRIGHT", place[1], "TOPRIGHT", 0, place[3] - (i - 1) * place[2])
+			J.SetTooltip(f, function (tip)
+				tip:AddLine("|cff" .. J.FACTION_COLOR[side] .. J.VIEW_NAMES[side] .. "|r")
+				tip:AddLine(half.counts, 1, 1, 1)
+				tip:AddLine(half.points, 1, 1, 1)
+			end)
+			table.insert(half, f)
+		end
+	end
+	function points:SetHalves(list, sumOf)
+		for side, half in pairs(halves) do
+			local done, total = A.Count(list, side)
+			half.counts = J.Number(done) .. " of " .. J.Number(total) .. " achievements earned"
+			half.points = sumOf(side) .. " achievement points"
+			for _, f in ipairs(half) do J.SetShown(f, self.split) end
+		end
+	end
+
 	local recent = A.CreateRecent(body)
 	recent:SetPoint("TOPLEFT", points, "TOPRIGHT", 6, 0)
 	recent:SetPoint("RIGHT", body, "RIGHT", 0, 0)
@@ -793,6 +823,8 @@ local function build(panel)
 		earnedText:SetPoint("TOPLEFT", shieldRight, "TOPRIGHT", 6, split and -7 or -14)
 		earnedText:SetText(A.CountText(counted, v, "\n"))
 		earnedBar:Set(counted, v)
+		points.split = split
+		points:SetHalves(counted, sumOf)
 
 		local dated = {}
 		for _, e in ipairs(A.entries) do
