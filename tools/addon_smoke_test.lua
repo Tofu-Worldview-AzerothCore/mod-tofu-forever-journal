@@ -646,12 +646,6 @@ local function serve(msg)
 			reply("QARR:" .. req .. ":" .. args[3] .. ":0")
 			reply("QARE:" .. req)
 		end
-	elseif cmd == "QARM" then
-		reply("QARMR:" .. req .. ":ok:Westfall (20%2C 20)%2C 300 yards away")
-		reply("QARME:" .. req)
-	elseif cmd == "QSTM" then
-		reply("QSTMR:" .. req .. (args[4] == "1" and ":far:The Barrens (52%2C 30)" or ":ok:Westfall (56%2C 47)%2C 120 yards away"))
-		reply("QSTME:" .. req)
 	elseif cmd == "T" then
 		-- 34 coins in the wallet, 5 in the bags; up for bid at 6,500g after 2 bids, 5h left.
 		reply("T:" .. req .. ":34:5:65000000:2:18000")
@@ -1983,42 +1977,32 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 	tick(0.5)
 	assert(textShown("Needs an earlier quest") and textShown("Finish The Defias Brotherhood first"), "the pane doesn't say why")
 	assert(wasSent("^QD:%d+:167$") and wasSent("^QSTI:%d+:167$"), "the quest's detail or sources not asked")
-	-- the pane: both givers, the one on a map picked, a flag, and one on another continent
+	-- the pane: both givers, what to do, and the turn-in; no flag and nothing to pick
 	assert(textShown("^SOURCES$") and textShown("^Gryan Stoutmantle$") and textShown("^Sentinel Hill, The tower$") and textShown("^Wanted Poster$"), "sources missing")
-	local way = buttonShown("Set waypoint")
-	way.__scripts.OnClick(way)
-	tick(0.5)
-	assert(wasSent("^QSTM:%d+:167:0$") and textShown("Flag set:|r Westfall"), "waypoint not set")
-	local other = find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "click") and f.title:GetText() == "Wanted Poster" and f:IsVisible() end)
-	other.__scripts.OnClick(other)
-	way.__scripts.OnClick(way)
-	tick(0.5)
-	assert(wasSent("^QSTM:%d+:167:1$") and textShown("only flag places on the continent") and not textShown("Flag set"), "a flag claimed on another continent")
-	-- where it is done: areas filled with strips, a spot, a button per zone, the objectives and the turn-in as rows
-	local function paneRow(what) return find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "click") and f:IsVisible() and (f.title:GetText() or ""):find(what, 1, true) end) end
+	assert(not buttonShown("Set waypoint") and not buttonShown("Open in Exploration"), "the old buttons are still there")
+	local function paneRow(what, detail) return find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "detail") and f:IsVisible() and (f.title:GetText() or ""):find(what, 1, true) and (not detail or f.detail:GetText() == detail) end) end
 	assert(textShown("^TURN IN$") and paneRow("Slay Edwin VanCleef") and paneRow("Head of VanCleef") and textShown("^Inside The Deadmines$"), "what to do isn't listed")
-	local function zoneButton(name) return find(function (f) return f.__kind == "Button" and rawget(f, "zone") and f.GetText and (f:GetText() or ""):find(name, 1, true) and f:IsVisible() end) end
-	assert(zoneButton("Westfall") and zoneButton("Elwynn Forest"), "no button for each zone")
-	paneRow("Slay Edwin VanCleef").__scripts.OnClick(paneRow("Slay Edwin VanCleef"))
-	assert(textShown("^Westfall$") or zoneButton("Westfall"), "the picked objective's zone isn't shown")
-	way.__scripts.OnClick(way)
-	tick(0.5)
-	assert(wasSent("^QARM:%d+:167:K639$") and textShown("Flag set:|r Westfall %(20, 20%)"), "no waypoint on an objective")
+	assert(not rawget(paneRow("Slay Edwin VanCleef"), "click"), "an objective can be clicked")
 	paneRow("Slay Edwin VanCleef").__scripts.OnEnter(paneRow("Slay Edwin VanCleef"))
 	paneRow("Slay Edwin VanCleef").__scripts.OnLeave(paneRow("Slay Edwin VanCleef"))
-	zoneButton("Elwynn Forest").__scripts.OnClick(zoneButton("Elwynn Forest"))
-	assert(zoneButton("Westfall"), "the zone buttons go when one is clicked")
-	local ends = find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "click") and f.title:GetText() == "Gryan Stoutmantle" and f.detail:GetText() == "Sentinel Hill, Westfall" and f:IsVisible() end)
-	ends.__scripts.OnClick(ends)
-	way.__scripts.OnClick(way)
+	-- the map has the work's areas alone
+	local pane = find(function (f) return rawget(f, "row") and f.GetText and f:GetText() == "Source" and f:IsVisible() end)
+	assert(pane and pane.row.name == "Gryan Stoutmantle", "Source doesn't open the first one on this continent")
+	-- each button, and a source by its line, opens Exploration on the spot, and Back returns
+	local function opens(button, name, page)
+		button.__scripts.OnClick(button)
+		tick(0.5)
+		assert(J.view.section == "explore" and JournalCharDB.tofuExplore.page == page and textShown("^" .. name .. "$"), name .. " isn't marked on Exploration")
+		Journal.Back()
+		tick(0.5)
+		assert(J.view.section == "quests" and buttonShown("Turn in"), "Back doesn't return to the quest")
+	end
+	opens(buttonShown("Source"), "Gryan Stoutmantle", 40)
+	opens(buttonShown("Turn in"), "Gryan Stoutmantle", 40)
+	opens(paneRow("Wanted Poster"), "Wanted Poster", 17)
+	assert(not wasSent("^QSTM") and not wasSent("^QARM"), "a flag was asked for")
+	J.OpenSection("explore")
 	tick(0.5)
-	assert(wasSent("^QARM:%d+:167:E0$"), "no waypoint on the turn-in")
-	other.__scripts.OnClick(find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "click") and f.title:GetText() == "Wanted Poster" and f:IsVisible() end))
-	-- Exploration opens on the spot, and Back returns
-	local there = buttonShown("Open in Exploration")
-	there.__scripts.OnClick(there)
-	tick(0.5)
-	assert(J.view.section == "explore" and JournalCharDB.tofuExplore.page == 17 and textShown("^Wanted Poster$"), "the source isn't marked on Exploration")
 	clickRail("world")
 	SlashCmdList.JOURNALQUESTS()
 	tick(0.5)

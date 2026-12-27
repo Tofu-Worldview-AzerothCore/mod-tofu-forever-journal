@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the right side of World's Quests page (key quests; the page itself is QuestTab.lua): a compact list of a heading's quests, and beside it a pane for the quest picked, with a map of where it comes from. The states, icons, colors, tags, and chains are Quests.lua's (J.QuestLook), which draws the instance page's list.
+-- Tofu Worldview fork: the right side of World's Quests page (key quests; the page itself is QuestTab.lua): a compact list of a heading's quests, and beside it a pane for the quest picked, with a map of where it is done. Its source and turn-in open on Exploration. The states, icons, colors, tags, and chains are Quests.lua's (J.QuestLook), which draws the instance page's list.
 --
 -- The sections (Chains, a subzone, a rotation of Weekly Progress) fold as the chains do; the arrow alone decides, and a quest asked for (list.reveal) opens what it stands in once.
 --
@@ -308,6 +308,11 @@ local function createPane(host, list)
 		b:SetScript("OnClick", function (self) if self.click then self.click() end end)
 		b:SetScript("OnEnter", function (self)
 			if self.what and questMap then questMap:Light(self.what) end
+			if self.tip then
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+				GameTooltip:Show()
+			end
 			if not self.item then return end
 			J.ShowItemTooltip(self, self.item)
 			if self.choice then GameTooltip:AddLine("One of these rewards, your choice.", 0.8, 0.8, 0.8) end
@@ -320,18 +325,27 @@ local function createPane(host, list)
 		return b
 	end)
 
-	local way = J.CreateButton(c, "Set waypoint", 110, 22)
-	local explore = J.CreateButton(c, "Open in Exploration", 150, 22)
-	local message = text(c, "GameFontHighlightSmall")
-	pane.message = message
+	-- Under the map: the quest's source and its turn-in, each opened on Exploration with a ring on it.
+	local function goButton(label)
+		local b = J.CreateButton(c, label, 110, 22)
+		if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+		b:SetScript("OnClick", function (self) if self.row then pane:OpenSpot(self.row) end end)
+		J.SetTooltip(b, function (tip, self)
+			tip:SetText(self.row and (self.row.name or self.row.title) or label, 1, 0.82, 0)
+			tip:AddLine(self.why or "Opens Exploration with a circle on it. Back returns here.", 1, 1, 1, true)
+		end)
+		return b
+	end
+	local toSource, toEnd = goButton("Source"), goButton("Turn in")
+	pane.toSource, pane.toEnd = toSource, toEnd
 
-	-- What of the sources can be picked: { icon, title, detail, item, zone, area, x, y, here, placed, giver = index, drop = index }
+	-- The sources: { icon, title, detail, item, zone, area, x, y, here, placed, drop = index }
 	local function sourceList()
 		local q, d, out = pane.quest, pane.data, {}
 		local src = d.src
 		if not src then
 			if d.failed and q.giver ~= "" then
-				table.insert(out, { icon = kindIcon(q), title = q.giver, detail = q.where, item = q.giverKind == "I" and q.giverEntry or nil, placed = q.giverKind ~= "I", old = true })
+				table.insert(out, { icon = kindIcon(q), title = q.giver, detail = q.where, item = q.giverKind == "I" and q.giverEntry or nil, placed = q.giverKind ~= "I" })
 			end
 			return out
 		end
@@ -341,7 +355,7 @@ local function createPane(host, list)
 				local name, detail, icon = J.DescribeSource(s)
 				local spot = src.spots[s.index] or {}
 				table.insert(out, { icon = (s.kind == "D" or s.kind == "P") and SKULL or icon or ELSE, title = name, detail = detail, zone = spot.zone, x = spot.x, y = spot.y, here = spot.here,
-					placed = s.placed or spot.zone ~= nil, drop = s.index, far = spot.zone ~= nil and not spot.here, name = s.name })
+					placed = s.placed or spot.zone ~= nil, drop = s.index, name = s.name })
 			end
 			if d.drops and #d.drops == 0 and not src.unobtainable then table.insert(out, { icon = ELSE, title = "No source known", detail = "Nothing in the game's data says what gives it." }) end
 		end
@@ -349,89 +363,85 @@ local function createPane(host, list)
 			local where = g.place ~= "" and g.place or nil
 			if g.where ~= "" and g.where ~= where then where = where and (where .. ", " .. g.where) or g.where end
 			table.insert(out, { icon = g.kind == "G" and OBJECT or TALK, title = g.name, detail = where or "It has no fixed place: it appears during play.", zone = g.zone ~= 0 and g.zone or nil, area = g.area, x = g.x, y = g.y,
-				here = g.here, placed = g.where ~= "", giver = g.index, name = g.name })
+				here = g.here, placed = g.where ~= "", name = g.name })
 		end
 		if src.note then table.insert(out, { icon = ELSE, title = (q.type or 0) >= 1001 and L.giverText(q) or src.note }) end
 		return out
 	end
 
-	local function say(str) message:SetText(str) pane:Draw() end
+	-- Whether Exploration has a map with this source or turn-in on it.
+	local function onMap(s) return s.zone and s.x and s.y and J.WORLD_ZONES and J.WORLD_ZONES[s.zone] and J.OpenExploreSpot and true or false end
+	function pane:OpenSpot(s)
+		if onMap(s) then J.OpenExploreSpot(s.zone, { area = s.area, x = s.x, y = s.y, name = s.name or s.title }) end
+	end
 
-	way:SetScript("OnClick", function ()
-		local q, s = pane.quest, pane.picked
-		if not (q and s) then return end
-		local function answer(ok, where)
-			if pane.quest ~= q then return end
-			if ok == "ok" then say("|cff40ff40Flag set:|r " .. where)
-			elseif ok == "far" then say(where .. ". The game can only flag places on the continent, or in the dungeon, you are in.")
-			else say("That place can't be flagged.") end
+	-- What a button opens: the first on the player's continent, else the first on a map.
+	local function bestOf(list_)
+		local best
+		for _, s in ipairs(list_) do
+			if onMap(s) and (not best or s.here and not best.here) then best = s end
 		end
-		if s.old then J.ShowOnMap("Q", q.id) return end
-		if s.what then J.FlagQuestStep(q.id, s, answer) return end
-		if s.giver then
-			J.Request("QSTM", { tostring(q.id), tostring(s.giver) }, function (result)
-				answer(result and tostring(result.meta[1]), result and Unescape(tostring(result.meta[2] or "-")))
-			end)
-		elseif s.drop then
-			if s.far then answer("far", s.detail or s.title) return end
-			J.Request("M", { "S", "I", tostring(pane.data.src.item), tostring(s.drop) }, function (result)
-				answer(result and result[1], result and Unescape(tostring(result[2] or "-")))
-			end)
-		end
-	end)
-	J.SetTooltip(way, "Puts the red flag on your world map and minimap at what is picked: where the quest starts, the nearest area of an objective, or who takes it back. The game shows one flag at a time: the next one replaces it.")
+		return best
+	end
 
-	explore:SetScript("OnClick", function ()
-		local s = pane.picked
-		if s and s.zone then J.OpenExploreSpot(s.zone, { area = s.area, x = s.x, y = s.y, name = s.name or s.title }) end
-	end)
-	J.SetTooltip(explore, "Opens the zone on the Exploration page with what is picked marked. Back returns here.")
-
-	-- The zone picked, with where the quest starts, where it is done, and who takes it back.
-	local function drawMap(starts, steps, areas, width, y)
+	-- The zone picked, with the areas of what is to do; for a quest without any, who takes it back, else what starts it.
+	local function drawMap(list_, steps, ends, width, y)
 		noMap:Hide()
 		if not J.CreateMapCanvas or not J.WORLD_ZONES then return y end
 		if not questMap then
 			questMap = J.CreateQuestMap(c)
 			pane.questMap = questMap
 		end
-		if pane.auto then pane.zone = nil end
-		local spec = { starts = starts, steps = steps, areas = areas, picked = pane.picked, onPick = function (row) pane:PickRow(row) end, onZone = function (zone) pane.zone, pane.auto = zone, nil pane:Draw() end }
-		local zones = questMap.ZonesOf(spec)
-		local has = false
-		for _, z in ipairs(zones) do if z == pane.zone then has = true end end
-		if not has then
-			-- the zone of the next step, else where most of the work is, else the zone of what is picked, else the first
-			local count, best = {}, nil
-			for _, a in ipairs(areas) do
-				count[a.zone] = (count[a.zone] or 0) + 1
-				if J.WORLD_ZONES[a.zone] and (not best or count[a.zone] > count[best]) then best = a.zone end
-			end
-			local step = pane.picked and pane.picked.group and pane.picked.zone
-			pane.zone = (step and J.WORLD_ZONES[step] and step) or best or (pane.picked and J.WORLD_ZONES[pane.picked.zone or 0] and pane.picked.zone) or zones[1]
+		local function note(str)
+			noMap:SetText(str)
+			noMap:ClearAllPoints()
+			noMap:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
+			noMap:SetWidth(width)
+			noMap:Show()
+			y = y + noMap:GetStringHeight() + 8
 		end
-		spec.zone = pane.zone
+		local d = pane.data
+		local areas, count, best = {}, {}, nil
+		for _, a in ipairs(d.places and d.places.areas or {}) do
+			if J.WORLD_ZONES[a.zone] then
+				table.insert(areas, a)
+				count[a.zone] = (count[a.zone] or 0) + 1
+				if not best or count[a.zone] > count[best] then best = a.zone end
+			end
+		end
+		local settled = d.places or d.placesFailed
+		local pins, what = {}, nil
+		if #areas == 0 and settled then
+			for i, group in ipairs({ ends, list_ }) do
+				if #pins == 0 then
+					for _, s in ipairs(group) do if onMap(s) then table.insert(pins, s) what = i == 1 and "who takes it back" or "where it starts" end end
+				end
+			end
+		end
+		local spec = { steps = steps, areas = areas, pins = pins, onPin = function (row) pane:OpenSpot(row) end, onZone = function (zone) pane.zone = zone pane:Draw() end }
+		local has = false
+		for _, z in ipairs(questMap.ZonesOf(spec)) do if z == pane.zone then has = true end end
+		if has then
+			spec.zone = pane.zone -- the player's choice
+		else
+			-- the zone of what is left to do, else where most of the work is
+			local step = J.QuestNextStep(pane.quest, steps)
+			local first = bestOf(pins)
+			spec.zone = step and J.WORLD_ZONES[step.zone] and step.zone or best or first and first.zone
+		end
 		if not spec.zone then
 			questMap:Hide()
-			if (#starts > 0 or #steps > 0) and pane.data.src then
-				noMap:SetText("No map of a zone to show: this one isn't at a place in the open world.")
-				noMap:ClearAllPoints()
-				noMap:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
-				noMap:SetWidth(width)
-				noMap:Show()
-				return y + noMap:GetStringHeight() + 8
-			end
+			if settled and d.src then note("No map of a zone to show: this one isn't at a place in the open world.") end
 			return y
 		end
-		return questMap:Draw(spec, width, y)
-	end
-
-	-- A row of the pane, or its pin or area on the map: what the buttons are for, and its zone on the map.
-	function pane:PickRow(row)
-		self.sel, self.auto = row.key, nil
-		if row.zone and J.WORLD_ZONES and J.WORLD_ZONES[row.zone] then self.zone = row.zone end
-		message:SetText("")
-		self:Draw()
+		y = questMap:Draw(spec, width, y)
+		if what then
+			local inside, work
+			for _, s in ipairs(steps) do if s.group == "do" then work = true inside = inside or s.inside end end
+			if inside then note("The work is inside " .. inside .. ". The map shows " .. what .. ".")
+			elseif work then note("The game has no area for this one's work. The map shows " .. what .. ".") end
+		end
+		return y
 	end
 
 	function pane:Draw()
@@ -453,10 +463,10 @@ local function createPane(host, list)
 		end
 		local function head(str) y = heads:Put(str, y, width) end
 		local function line(str) local fs = lines:Get() fs:SetText(str) put(fs, 3) end
-		-- a line with an icon: spec = { icon, grey, dim, title, detail, item, choice, what, lit, click }; what: the step of the map it lights up
+		-- a line with an icon: spec = { icon, grey, dim, title, detail, item, choice, what, lit, click, tip }; what: the step of the map it lights up
 		local function row(spec)
 			local b = rows:Get()
-			b.item, b.choice, b.what, b.click = spec.item, spec.choice, spec.what, spec.click
+			b.item, b.choice, b.what, b.click, b.tip = spec.item, spec.choice, spec.what, spec.click, spec.tip
 			b.icon:SetTexture(spec.icon)
 			b.icon:SetDesaturated(spec.grey and true or false)
 			b.icon:SetAlpha(spec.dim and 0.5 or 1)
@@ -510,71 +520,51 @@ local function createPane(host, list)
 			for _, m in ipairs(list.all or {}) do if m.reset and m.reset.set == q.reset.set then member(m) end end
 		end
 
-		-- where it starts, what to do, and who takes it back: one of these rows is picked
-		local list_ = sourceList()
+		-- where to do it, with a way to who starts it and who takes it back
+		local list_, ends = sourceList(), {}
 		self.sources = list_
 		local steps = J.QuestSteps(q, d.detail, d.places)
-		local all = {}
-		for i, s in ipairs(list_) do s.key = "S" .. i table.insert(all, s) end
-		for _, s in ipairs(steps) do s.key = s.what table.insert(all, s) end
-		self.rows, self.picked = all, nil
-		if self.auto then
-			self.picked = J.QuestNextStep(q, steps)
-			if not self.picked then
-				-- of the sources the first that has a place on a map, else the first with a place, else the first
-				local best = 0
-				for _, s in ipairs(list_) do
-					local rank = s.zone and s.x and 3 or s.placed and 2 or 1
-					if rank > best then best, self.picked = rank, s end
+		for _, s in ipairs(steps) do if s.group == "end" then table.insert(ends, s) end end
+		head("WHERE")
+		y = drawMap(list_, steps, ends, width, y)
+
+		local function go(b, group, x, known, missing)
+			b.row, b.why = bestOf(group), nil
+			if not b.row then
+				b.why = known and missing or "Loading..."
+				for _, s in ipairs(group) do
+					if s.detail and not s.item then b.why = s.placed and s.detail .. ". Exploration has no map of it." or s.detail break end
 				end
 			end
-			self.sel = self.picked and self.picked.key
+			J.SetEnabled(b, b.row ~= nil)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", c, "TOPLEFT", x, -y)
+			b:Show()
 		end
-		for _, s in ipairs(all) do if s.key == self.sel then self.picked = s end end
-		self.picked = self.picked or all[1]
-		head("WHERE")
-		y = drawMap(list_, steps, d.places and d.places.areas or {}, width, y)
+		go(toSource, list_, 0, d.src, "What starts it isn't at a place on a zone's map.")
+		go(toEnd, ends, 116, d.places or d.placesFailed, "Who takes it back isn't at a place on a zone's map.")
+		y = y + 28
 
-		if #all > 0 then
-			way:ClearAllPoints()
-			way:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
-			explore:ClearAllPoints()
-			explore:SetPoint("LEFT", way, "RIGHT", 6, 0)
-			local p = self.picked
-			J.SetEnabled(way, p and p.placed and (p.giver ~= nil or p.drop ~= nil or p.what ~= nil or p.old) and true or false)
-			J.SetEnabled(explore, p and p.zone and J.WORLD_ZONES and J.WORLD_ZONES[p.zone] and true or false)
-			way:Show()
-			explore:Show()
-			y = y + 26
-		else
-			way:Hide()
-			explore:Hide()
+		-- a source or a turn-in: a click opens it on Exploration
+		local function spot(s)
+			local there = onMap(s)
+			row({ icon = s.icon, title = s.title, detail = s.detail, item = s.item, tip = there and "Click to see it on Exploration." or nil, click = there and function () self:OpenSpot(s) end or nil })
 		end
-		setShown(message, message:GetText() ~= nil and message:GetText() ~= "")
-		if message:IsShown() then put(message, 4) end
-
-		local function pickable(s)
-			row({ icon = s.icon, title = s.title, detail = s.detail, item = s.item, what = s.group == "do" and s.placed and s.what or nil, lit = s == self.picked and #all > 1, click = function () self:PickRow(s) end })
-		end
-		head(#list_ > 1 and "SOURCES" or "SOURCE")
-		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
-		for _, s in ipairs(list_) do pickable(s) end
-
 		head("OBJECTIVES")
 		if not d.detail then
 			line(d.detailFailed and "The objectives couldn't be loaded." or "|cff9d9d9dLoading...|r")
 		else
 			if d.detail.objectives ~= "" then line(d.detail.objectives) end
 			local any = false
-			for _, s in ipairs(steps) do if s.group == "do" then any = true pickable(s) end end
+			for _, s in ipairs(steps) do if s.group == "do" then any = true row({ icon = s.icon, title = s.title, detail = s.detail, item = s.item, what = s.placed and s.what or nil }) end end
 			if not any and d.detail.objectives == "" then line("|cff9d9d9dNone: turning it in is enough.|r") end
 		end
-		local ends = false
-		for _, s in ipairs(steps) do
-			if s.group == "end" then
-				if not ends then head("TURN IN") ends = true end
-				pickable(s)
-			end
+		head(#list_ > 1 and "SOURCES" or "SOURCE")
+		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
+		for _, s in ipairs(list_) do spot(s) end
+		if #ends > 0 then
+			head("TURN IN")
+			for _, s in ipairs(ends) do spot(s) end
 		end
 
 		-- what it gives
@@ -629,8 +619,7 @@ local function createPane(host, list)
 		local again = self.quest and self.quest.id == q.id
 		self.quest = q
 		if not again then
-			self.data, self.sel, self.auto, self.zone = {}, nil, true, nil
-			message:SetText("")
+			self.data, self.zone = {}, nil
 			scroll:ScrollToTop()
 		end
 		local d = self.data

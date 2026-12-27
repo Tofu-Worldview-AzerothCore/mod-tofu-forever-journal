@@ -1,4 +1,4 @@
--- The quest areas on the Quests page's map (addon/Journal/TofuQuestMap.lua) with a small stand-in for the game: the strips cover each area and nothing else, an area of two objectives is drawn once, small ones are dots, and the next step follows the quest's state. Run: lua tools/quest_map_test.lua addon/Journal; expected: quest map test OK. With a second argument it writes the strips there, one a line: x, y, width, height.
+-- The quest areas on the Quests page's map (addon/Journal/TofuQuestMap.lua) with a small stand-in for the game: the strips cover each area and nothing else, an area of two objectives is drawn once, small ones are dots, the next step follows the quest's state, and only a quest without areas gets a pin. Run: lua tools/quest_map_test.lua addon/Journal; expected: quest map test OK. With a second argument it writes the strips there, one a line: x, y, width, height.
 local dir = arg and arg[1] or "addon/Journal"
 local function region()
 	local r = { shown = true }
@@ -54,11 +54,10 @@ local q = { id = 12, state = 1 }
 local steps = J.QuestSteps(q, detail, places)
 assert(#steps == 3 and steps[1].done and not steps[2].done and steps[2].title:find("3/15", 1, true) and steps[3].what == "E0", "the steps")
 assert(J.QuestNextStep(q, steps) == steps[2], "in the log: what is left to do")
-q.state = 2 assert(J.QuestNextStep(q, steps) == steps[3], "complete: the turn-in")
-q.state = 0 assert(J.QuestNextStep(q, steps) == nil, "not taken: where it starts")
+q.state = 0 assert(J.QuestNextStep(q, steps) == nil, "not taken: nothing in particular")
 
 local map = J.CreateQuestMap(region())
-local spec = { zone = 40, starts = {}, steps = steps, areas = places.areas, onPick = function () end, onZone = function () end }
+local spec = { zone = 40, steps = steps, areas = places.areas, pins = {}, onPin = function () end, onZone = function () end }
 local W = 600
 local bottom = map:Draw(spec, W, 0)
 local H = math.floor(W * 668 / 1002)
@@ -72,6 +71,14 @@ assert(map.dots.used == 0, "a dot in a zone without a spot")
 spec.zone = 12 map:Draw(spec, W, 0)
 assert(map.dots.used == 1 and map.strips.used == 0, "a spot is a dot")
 spec.zone = 40 map:Draw(spec, W, 0)
+assert(map.pins.used == 0, "who takes it back is on the map of the work")
+map:Light("K95")
+map:Light(nil)
+-- a quest with no areas: a pin on who takes it back
+local bare = { zone = 40, steps = steps, areas = {}, pins = { steps[3] }, onPin = function () end, onZone = function () end }
+map:Draw(bare, W, 0)
+assert(map.pins.used == 1 and map.strips.used == 0 and map.zones.used == 0, "no pin for a quest without areas")
+map:Draw(spec, W, 0)
 local out = arg and arg[2] and io.open(arg[2], "w")
 if out then for i = 1, map.strips.used do local s = map.strips.items[i] out:write(s.x, " ", s.y, " ", s.w, " ", s.h, "\n") end out:close() end
 print("quest map test OK")

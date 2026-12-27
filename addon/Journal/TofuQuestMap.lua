@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the map in the pane of World's Quests page: where a quest is done, from where to where. The page is TofuQuestLog.lua; the server's part is src/JournalTofuQuestPlaces.cpp (command QAR).
+-- Tofu Worldview fork: the map in the pane of World's Quests page: where a quest is done. Who starts it and who takes it back are shown on Exploration. The page is TofuQuestLog.lua; the server's part is src/JournalTofuQuestPlaces.cpp (command QAR).
 --
 -- The areas are the client's own quest data, which it draws only for quests in the log. 3.3.5a has no way to draw a polygon, so an area is filled with thin horizontal strips.
 
@@ -90,7 +90,7 @@ function J.QuestSteps(q, detail, found)
 			end
 		end
 		local inside = found and found.inside[what]
-		if inside then s.detail = "Inside " .. inside end
+		if inside then s.inside, s.detail = inside, "Inside " .. inside end
 		table.insert(out, s)
 	end
 	for i, k in ipairs(detail and detail.kills or {}) do
@@ -112,19 +112,9 @@ function J.QuestSteps(q, detail, found)
 	return out
 end
 
--- The row a player wants first: the turn-in once the quest is complete, what is left to do while it is in the log, else nil (where it starts).
+-- What is left to do of a quest in the log, the first with a place; else nil.
 function J.QuestNextStep(q, steps)
-	for _, s in ipairs(steps) do
-		if q.state == Q.COMPLETE and s.group == "end" then return s end
-		if q.state == Q.ACTIVE and s.group == "do" and s.placed and not s.done then return s end
-	end
-end
-
--- Asks for the red flag on a step: done(ok, where), ok one of "ok", "far", and "none".
-function J.FlagQuestStep(id, step, done)
-	J.Request("QARM", { tostring(id), step.what }, function (result)
-		done(result and tostring(result.meta[1]) or "none", result and Unescape(tostring(result.meta[2] or "-")) or "")
-	end)
+	for _, s in ipairs(steps) do if q.state == Q.ACTIVE and s.group == "do" and s.placed and not s.done then return s end end
 end
 
 -----------------------------------------
@@ -141,7 +131,7 @@ local function inside(corners, x, y)
 	return odd
 end
 
--- J.CreateQuestMap(parent): qm:Draw(spec, width) draws and returns the height; qm:Light(what) shows one step's areas alone, nil all; qm:Hide(). spec = { zone, starts = rows of the pane that start it, steps = J.QuestSteps', areas, picked = a row, onPick = fn(row), onZone = fn(zone) }. The zones with something in them get a button each when there are several.
+-- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). spec = { zone, steps = J.QuestSteps', areas, pins = rows of the pane to show in place of areas, for a quest without any, onPin = fn(row), onZone = fn(zone) }. The zones with something in them get a button each when there are several.
 function J.CreateQuestMap(parent)
 	local qm = {}
 	local map = J.CreateMapCanvas(parent)
@@ -159,10 +149,11 @@ function J.CreateQuestMap(parent)
 			GameTooltip:SetText(self.row.name or self.row.title, 1, 0.82, 0)
 			GameTooltip:AddLine(self.row.group == "end" and "Takes it back" or "Starts it", 1, 1, 1)
 			if self.row.detail then GameTooltip:AddLine(self.row.detail, 0.75, 0.75, 0.75, true) end
+			GameTooltip:AddLine("Click to see it on Exploration.", 0.5, 0.8, 0.5)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function (self) qm.spec.onPick(self.row) end)
+		b:SetScript("OnClick", function (self) qm.spec.onPin(self.row) end)
 		return b
 	end)
 	qm.pins = pins
@@ -181,7 +172,7 @@ function J.CreateQuestMap(parent)
 		strips:Reset()
 		dots:Reset()
 		local spec, w, h = qm.spec, map.width, map.height
-		local lit = qm.lit or (spec.picked and spec.picked.group == "do" and spec.picked.what) or nil
+		local lit = qm.lit
 		local seen, shown = {}, {}
 		for _, a in ipairs(spec.areas) do if a.zone == spec.zone then table.insert(shown, a) end end
 		-- the lit ones last, so that they lie on top; the same area of two objectives once
@@ -239,7 +230,7 @@ function J.CreateQuestMap(parent)
 		paint()
 	end
 
-	-- The mouse over an area names what is done there; a click picks it.
+	-- The mouse over an area names what is done there.
 	local function areaAt(x, y)
 		x, y = x / MAP_WIDTH, y / MAP_HEIGHT
 		for _, a in ipairs(qm.spec.areas) do
@@ -261,19 +252,12 @@ function J.CreateQuestMap(parent)
 		if a.spawn then GameTooltip:AddLine("One of its places", 0.75, 0.75, 0.75) end
 		GameTooltip:Show()
 	end
-	map.click = function (x, y)
-		local a = areaAt(x, y)
-		local row = a and rowOf(a.what)
-		if row then qm.spec.onPick(row) end
-	end
-
-	-- The zones with a source, an area, or a turn-in, in that order.
+	-- The zones with an area, or with a pin where there is none.
 	function qm.ZonesOf(spec)
 		local list, has = {}, {}
 		local function add(zone) if zone and not has[zone] and J.WORLD_ZONES[zone] then has[zone] = true table.insert(list, zone) end end
-		for _, s in ipairs(spec.starts) do if s.x then add(s.zone) end end
 		for _, a in ipairs(spec.areas) do add(a.zone) end
-		for _, s in ipairs(spec.steps) do if s.group == "end" and s.x then add(s.zone) end end
+		for _, s in ipairs(spec.pins) do add(s.zone) end
 		return list
 	end
 
@@ -315,21 +299,19 @@ function J.CreateQuestMap(parent)
 		pins:Reset()
 		local taken = {}
 		local function pin(row, icon)
-			if row.zone ~= spec.zone or not row.x or not row.y then return end
-			local b, picked = pins:Get(), row == spec.picked
+			if row.zone ~= spec.zone then return end
+			local b = pins:Get()
 			b.row = row
-			local size = picked and 24 or 16
-			b:SetSize(size, size)
+			b:SetSize(22, 22)
 			b.icon:SetTexture(icon)
-			b:SetFrameLevel(map.top:GetFrameLevel() + (picked and 3 or 2))
+			b:SetFrameLevel(map.top:GetFrameLevel() + 2)
 			b:ClearAllPoints()
-			-- who starts it and takes it back in one spot: side by side
+			-- two in one spot: side by side
 			local key = math.floor(row.x * 60) .. ":" .. math.floor(row.y * 60)
 			b:SetPoint("CENTER", map, "TOPLEFT", row.x * width + (taken[key] or 0), -row.y * h)
 			taken[key] = (taken[key] or 0) + 12
 		end
-		for _, s in ipairs(spec.starts) do pin(s, s.drop and s.icon or START) end
-		for _, s in ipairs(spec.steps) do if s.group == "end" then pin(s, FINISH) end end
+		for _, s in ipairs(spec.pins) do pin(s, s.group == "end" and FINISH or s.drop and s.icon or START) end
 		return y + h + 8
 	end
 
