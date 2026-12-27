@@ -454,7 +454,7 @@ local function build(panel, SECTION)
 		local rank = rankText(e.rank)
 		if rank then table.insert(info, 2, rank) end
 		line(table.concat(info, "   "), 0.75, 0.75, 0.75)
-		if J.StageLocked(e.era) then line("Locked: your progression has not reached this yet.", 1, 0.4, 0.3) end
+		if J.StageLocked(e.era) then line(J.LockLine(e.era), unpack(J.LOCK_LINE_COLOR)) end
 		y = y + 4
 
 		-- Who of the view did it first; the server sends no name for the character's own view.

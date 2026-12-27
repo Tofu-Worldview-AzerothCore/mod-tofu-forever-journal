@@ -749,7 +749,7 @@ local function build(panel)
 		local info = { c.tier }
 		for _, r in ipairs(J.Restrictions(c)) do if r.text ~= info[#info] then table.insert(info, r.text) end end
 		line(table.concat(info, "   "), 0.75, 0.75, 0.75)
-		if J.StageLocked(c.era) then line("Locked: your progression has not reached this yet.", 1, 0.4, 0.3) end
+		if J.StageLocked(c.era) then line(J.LockLine(c.era), unpack(J.LOCK_LINE_COLOR)) end
 
 		local d = state.detail
 		if not d then

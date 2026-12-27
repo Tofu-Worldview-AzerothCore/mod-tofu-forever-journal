@@ -112,12 +112,6 @@ for _, page in ipairs(PAGES) do
 	J.RegisterViews(page.key, { E = true, H = true, A = true, C = true })
 end
 
-local function eraName(era)
-	if era >= 13 then return "Wrath of the Lich King" end
-	if era >= 8 then return "The Burning Crusade" end
-	return "Classic"
-end
-
 local function recipeName(r)
 	if r.name then return GetItemInfo(r.item) or r.name end
 	local name = GetSpellInfo(r.spell)
@@ -1660,7 +1654,7 @@ local function build(panel, page)
 			if known then
 				stateText = r.poison and "|cff66ff66Usable|r" or "|cff66ff66Known|r"
 			elseif locked then
-				stateText = "|cffff5555Locked: " .. eraName(r.era) .. ". Your progression has not reached this yet.|r"
+				stateText = "|cffff5555" .. J.LockLine(r.era) .. "|r"
 			else
 				stateText = r.poison and "|cffffd200Not usable yet|r" or "|cffffd200Not known|r"
 			end
