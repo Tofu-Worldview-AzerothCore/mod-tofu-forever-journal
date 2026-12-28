@@ -255,17 +255,6 @@ local function challengeRewards(c)
 	return out
 end
 
--- The same in one short line, for a row.
-local function shortRewards(c)
-	local out = {}
-	if c.talents > 0 then table.insert(out, "+" .. c.talents .. (c.talents == 1 and " talent" or " talents")) end
-	if c.title ~= "" then table.insert(out, (c.title:gsub("%%s[,%s]*", ""))) end
-	if c.gold > 0 then table.insert(out, J.Money(c.gold)) end
-	for _, it in ipairs(c.items) do table.insert(out, A.ExtrasText({ it })) end
-	for _, code in ipairs(c.codes) do table.insert(out, code) end
-	return table.concat(out, ", ")
-end
-
 -- What an achievement pays, as lines added to out.
 local function achievementRewards(id, out)
 	out = out or {}
@@ -560,7 +549,17 @@ A.ChallengeCards = Cards
 local WAYFARER, POCKET_PORTAL = 6, 900000
 local RULE_COLORS = { W = { 1, 1, 1 }, R = { 1, 0.38, 0.33 }, G = { 0.62, 0.62, 0.62 } }
 local VIOLET = { 0.64, 0.42, 0.95 }
-local PATH_LINE = "Not a challenge: a different path through the whole game."
+local GOLD = { 1, 0.82, 0 }
+-- What each goal is, in one catchy line for its card, by index. A new one without a line shows its rules' first sentence.
+local PHRASES = {
+	[0] = "One life. No second chances.",
+	[2] = "If you didn't craft it, you can't wear it.",
+	[3] = "Nothing finer than green.",
+	[9] = "Every level, earned at x1 XP.",
+	[6] = "Live by the quest, not by the kill.",
+	[14] = "GM Island is closed to you.",
+	[PROGRESSION] = "Relive Azeroth, one raid tier at a time.",
+}
 -- Words of the short rules in the color of the item quality they name.
 local WORDS = { { "uncommon%-quality", "1eff00" }, { "rare%-quality", "0070dd" }, { "Heirlooms", "e6cc80" }, { "Pocket Portal", "e6cc80" } }
 
@@ -689,11 +688,6 @@ local function createCard(right, ctx, iconSize)
 	b.text:SetPoint("RIGHT", b, "RIGHT", -6, 0)
 	b.text:SetHeight(12)
 	b.text:SetJustifyH("LEFT")
-	b.rewards = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	b.rewards:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -2)
-	b.rewards:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-	b.rewards:SetHeight(12)
-	b.rewards:SetJustifyH("LEFT")
 	return b
 end
 
@@ -739,17 +733,34 @@ local function createPathCard(right, ctx)
 	return b
 end
 
-local TITLE, DIVIDER, PATH_HEIGHT = 24, 44, 92
+-- A heading in the middle of a line. SetTitle(text, width of the whole) lays it out.
+local function createDivider(right, height, c)
+	local d = CreateFrame("Frame", nil, right)
+	d:SetHeight(height)
+	d.name = d:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	d.name:SetPoint("CENTER", d, "CENTER", 0, 0)
+	d.name:SetTextColor(c[1], c[2], c[3])
+	d.lines = {}
+	for _, side in ipairs({ "LEFT", "RIGHT" }) do
+		local line = d:CreateTexture(nil, "ARTWORK")
+		line:SetTexture(c[1], c[2], c[3], 0.8)
+		line:SetHeight(2)
+		line:SetPoint(side == "LEFT" and "RIGHT" or "LEFT", d.name, side, side == "LEFT" and -8 or 8, 0)
+		table.insert(d.lines, line)
+	end
+	function d:SetTitle(text, width)
+		self.name:SetText(text)
+		for _, line in ipairs(self.lines) do line:SetWidth(math.max(10, (width - (self.name:GetStringWidth() or 0)) / 2 - 8)) end
+	end
+	return d
+end
+
+local DIVIDER, PATH_HEIGHT = 30, 80
 
 -- Cards.Create(right, ctx) once, then Draw(data, me). ctx: ticked (the goals ticked, by index), and changed() when that changes.
 function Cards.Create(right, ctx)
 	local self = {}
-	local title = right:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("TOPLEFT", right, "TOPLEFT", 14, -HEAD - 6)
-	title:SetText("Challenges")
-	local titleNote = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	titleNote:SetPoint("LEFT", title, "RIGHT", 8, 0)
-	titleNote:SetText("Optional rules for this character. Take any mix.")
+	local heading, divider = createDivider(right, DIVIDER, GOLD), createDivider(right, DIVIDER, VIOLET)
 	local pool = J.CreatePool(function ()
 		local b = createCard(right, ctx, 34)
 		local line = b:CreateTexture(nil, "BORDER")
@@ -757,26 +768,10 @@ function Cards.Create(right, ctx)
 		line:SetHeight(1)
 		line:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
 		line:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, 0)
-		b.status:SetPoint("TOPRIGHT", b, "TOPRIGHT", -6, -4)
-		b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 72, -3)
+		b.status:SetPoint("TOPRIGHT", b, "RIGHT", -6, 15)
+		b.name:SetPoint("TOPLEFT", b, "LEFT", 72, 16)
 		return b
 	end)
-	local divider = CreateFrame("Frame", nil, right)
-	divider:SetHeight(DIVIDER)
-	divider.name = divider:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	divider.name:SetPoint("TOP", divider, "TOP", 0, -10)
-	divider.name:SetTextColor(VIOLET[1], VIOLET[2], VIOLET[3])
-	divider.lines = {}
-	for _, side in ipairs({ "LEFT", "RIGHT" }) do
-		local line = divider:CreateTexture(nil, "ARTWORK")
-		line:SetTexture(VIOLET[1], VIOLET[2], VIOLET[3], 0.8)
-		line:SetHeight(2)
-		line:SetPoint(side == "LEFT" and "RIGHT" or "LEFT", divider.name, side, side == "LEFT" and -8 or 8, 0)
-		table.insert(divider.lines, line)
-	end
-	divider.note = divider:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	divider.note:SetPoint("TOP", divider.name, "BOTTOM", 0, -4)
-	divider.note:SetText(PATH_LINE)
 	local path = createPathCard(right, ctx)
 
 	local function fill(b, data, me, c)
@@ -798,8 +793,7 @@ function Cards.Create(right, ctx)
 		b.status:SetText(s and (stateText(s)) or open and "" or "Not taken")
 		b.status:SetTextColor(color[1], color[2], color[3])
 		b.name:SetText(c.name)
-		b.text:SetText(firstSentence(c.rules))
-		b.rewards:SetText(run and "" or shortRewards(c))
+		b.text:SetText(PHRASES[c.index] or firstSentence(c.rules))
 		local id = col and achievementOf(col, me.class, me.team)
 		b.open.click = opener(id)
 		b.click = open and function () b:SetTicked(not ctx.ticked[c.index]) end or b.open.click
@@ -824,10 +818,13 @@ function Cards.Create(right, ctx)
 		local height, width = right:GetHeight() or 0, (right:GetWidth() or 0) - 16
 		if height < 200 then height = 520 end
 		if width < 200 then width = 420 end
-		local rowHeight = math.max(42, math.min(60, math.floor((height - HEAD - FOOT - TITLE - (run and DIVIDER + PATH_HEIGHT + 4 or 0) - 4) / math.max(1, #data.list))))
-		J.SetShown(title, #data.list > 0)
-		J.SetShown(titleNote, #data.list > 0)
-		local y = HEAD + (#data.list > 0 and TITLE or 0)
+		local rowHeight = math.max(42, math.min(60, math.floor((height - HEAD - FOOT - DIVIDER - (run and DIVIDER + PATH_HEIGHT + 4 or 0) - 4) / math.max(1, #data.list))))
+		J.SetShown(heading, #data.list > 0)
+		heading:ClearAllPoints()
+		heading:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -HEAD)
+		heading:SetPoint("RIGHT", right, "RIGHT", -8, 0)
+		heading:SetTitle("Challenges", width)
+		local y = HEAD + (#data.list > 0 and DIVIDER or 0)
 		pool:Reset()
 		for _, c in ipairs(data.list) do
 			local b = pool:Get()
@@ -844,8 +841,7 @@ function Cards.Create(right, ctx)
 		divider:ClearAllPoints()
 		divider:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -y)
 		divider:SetPoint("RIGHT", right, "RIGHT", -8, 0)
-		divider.name:SetText(run.name)
-		for _, line in ipairs(divider.lines) do line:SetWidth(math.max(10, (width - (divider.name:GetStringWidth() or 0)) / 2 - 8)) end
+		divider:SetTitle(run.name, width)
 		path:ClearAllPoints()
 		path:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -y - DIVIDER)
 		path:SetPoint("RIGHT", right, "RIGHT", -8, 0)
