@@ -25,13 +25,6 @@ local SOURCE_ICONS = {
 	[0x2000] = "Achievement_Reputation_01", [0x4000] = "INV_BannerPVP_01", [0x8000] = "INV_Hammer_23",
 }
 local SUB_ICONS = { ["1-1"] = "Ability_Mount_RidingHorse", ["1-2"] = "Achievement_Reputation_ArgentChampion", ["4-3"] = "INV_Misc_Book_11" }
-local QUALITY_ICONS = { [0] = "INV_Misc_Gem_Stone_01", "INV_Misc_Gem_Pearl_05", "INV_Misc_Gem_Emerald_01", "INV_Misc_Gem_Sapphire_01", "INV_Misc_Gem_Amethyst_01", "INV_Misc_Gem_Topaz_01", "INV_Misc_Gem_Opal_01", "INV_Misc_Gem_Diamond_01" }
--- By the first progression stage of each expansion (Journal::Era in JournalSources.h).
-local EXPANSIONS = {
-	{ 0, "Classic", "INV_Misc_Map_01" },
-	{ 8, "The Burning Crusade", "Achievement_Zone_Outland_01" },
-	{ 13, "Wrath of the Lich King", "Achievement_Zone_Northrend_01" },
-}
 local VENDOR, QUEST, ACHIEVEMENT, TRAINER, CONTAINER, REPUTATION = 0x1, 0x4, 0x8, 0x20, 0x40, 0x2000
 
 -----------------------------------------
@@ -171,12 +164,12 @@ function J.CollectionTree(kind, order, catalog)
 			local children = bySource("R:" .. quality .. "-")
 			table.insert(children, leaf("R:" .. quality .. "-0", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
 			local r, g, b = J.QualityColor(quality)
-			group(tree, "R:g" .. quality, _G["ITEM_QUALITY" .. quality .. "_DESC"] or "Quality " .. quality, ICONS .. QUALITY_ICONS[quality], children, { r = r, g = g, b = b })
+			group(tree, "R:g" .. quality, J.RARITIES[quality].name, J.RARITIES[quality].icon, children, { r = r, g = g, b = b })
 		end
 		return tree, byId
 	end
 	if order == "E" then
-		for _, x in ipairs(EXPANSIONS) do group(tree, "E:g" .. x[1], x[2], ICONS .. x[3], bySource("E:" .. x[1] .. "-")) end
+		for _, x in ipairs(J.EXPANSIONS) do group(tree, "E:g" .. x.stage, x.name, x.icon, bySource("E:" .. x.stage .. "-")) end
 		table.insert(tree, leaf("E:none", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
 		return tree, byId
 	end
@@ -216,12 +209,12 @@ function J.CollectionTree(kind, order, catalog)
 		for _, sub in ipairs(rest) do add(sub) end
 		-- The factions stand under their expansion, unless there is only one.
 		local expansions = 0
-		for _, x in ipairs(EXPANSIONS) do if groups[x[1]] then expansions = expansions + 1 end end
-		for _, x in ipairs(EXPANSIONS) do
-			if groups[x[1]] and expansions > 1 then
-				group(children, "S:" .. theme .. "-g" .. x[1], x[2], ICONS .. x[3], groups[x[1]], nil, true)
+		for _, x in ipairs(J.EXPANSIONS) do if groups[x.stage] then expansions = expansions + 1 end end
+		for _, x in ipairs(J.EXPANSIONS) do
+			if groups[x.stage] and expansions > 1 then
+				group(children, "S:" .. theme .. "-g" .. x.stage, x.name, x.icon, groups[x.stage], nil, true)
 			else
-				for _, row in ipairs(groups[x[1]] or {}) do table.insert(children, row) end
+				for _, row in ipairs(groups[x.stage] or {}) do table.insert(children, row) end
 			end
 		end
 		group(tree, "S:g" .. theme, src.name, icon, children)
@@ -239,10 +232,9 @@ for kind, groups in pairs(J.COLLECTION_TYPES) do
 	for _, g in ipairs(groups) do
 		if g[4] then for _, c in ipairs(g[4]) do groupOf[kind][c[1]] = g[1] end else groupOf[kind][g[1]] = g[1] end
 	end
-	local cats = J.FilterOf(kind)
-	for _, g in ipairs(groups) do
-		if cats then table.insert(cats, { key = "type-" .. g[1], section = "Type", text = g[2], test = function (e) return J.TypeOf(kind, e) == g[1] end }) end
-	end
+	local types = {}
+	for _, g in ipairs(groups) do table.insert(types, { "type-" .. g[1], g[2], function (e) return J.TypeOf(kind, e) == g[1] end }) end
+	J.AddFilter(kind, J.Filters.Choices("Type", types))
 end
 
 function J.TypeOf(kind, e)

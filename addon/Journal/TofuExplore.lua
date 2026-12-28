@@ -105,7 +105,7 @@ end
 J.RegisterViews(KEY, { E = true, A = true, H = true, C = true })
 local function stateFilter(state, key, text) return { key = key, section = "Zones and places", text = text, test = function (e) return e.state == state end } end
 local function pinFilter(kind) return { key = PINS[kind].key, section = "On a zone's map", text = PINS[kind].text .. "s", test = function (e) return e.pin == kind end } end
-J.RegisterFilter(KEY, {
+J.UseFilter(KEY, {
 	stateFilter(EXPLORED, "explored", "Explored"),
 	stateFilter(STARTED, "started", "In progress"),
 	stateFilter(UNEXPLORED, "unexplored", "Unexplored"),

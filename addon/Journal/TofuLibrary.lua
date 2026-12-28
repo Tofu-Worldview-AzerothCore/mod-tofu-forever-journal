@@ -126,12 +126,11 @@ end
 J.RegisterViews(KEY, { E = true, A = true, H = true, C = true })
 
 local readNow = {} -- the page's read books, for the filter's tests
-J.RegisterFilter(KEY, {
-	{ key = "read", section = "Progress", text = "Read", test = function (b) return readNow[b.id] ~= nil end },
-	{ key = "unread", section = "Progress", text = "Not read", test = function (b) return readNow[b.id] == nil end },
-	{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (b) return J.StageLocked(b.era) and not readNow[b.id] end },
-	{ key = "object", section = "Kind", text = "Books, plaques, and gravestones", test = function (b) return b.kind == "O" end },
-	{ key = "item", section = "Kind", text = "Letters and books you carry", test = function (b) return b.kind == "I" end },
+local function isRead(b) return readNow[b.id] ~= nil end
+J.UseFilter(KEY, {
+	J.Filters.Progress(isRead, { "read", "Read" }, { "unread", "Not read" }),
+	J.Filters.Locked(isRead),
+	J.Filters.Choices("Kind", { { "object", "Books, plaques, and gravestones", function (b) return b.kind == "O" end }, { "item", "Letters and books you carry", function (b) return b.kind == "I" end } }),
 })
 
 local function report(view, read)

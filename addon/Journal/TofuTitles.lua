@@ -86,7 +86,7 @@ local function report()
 	return A.ReportList(KEY, counted, view, "Obtainable titles held.")
 end
 
-J.RegisterFilter(KEY, J.FilterCategories())
+J.UseFilter(KEY, { J.Filters.ByWhom(), J.Filters.Locked(J.DoneIn) })
 
 J.ProvideProgress(KEY, function (fresh)
 	if data and not fresh then report() return end

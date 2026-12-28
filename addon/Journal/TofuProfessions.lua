@@ -93,22 +93,22 @@ local OTHER_SOURCE = "No source found"
 local skillUp -- which skill-up a recipe gives this character: set further down, where the professions are known
 
 local function filters()
-	local out = {
-		{ key = "known", section = "Recipes", text = "Known", test = function (r, view) return knownIn(r, view or "E") end },
-		{ key = "notKnown", section = "Recipes", text = "Not known", test = function (r, view) return not knownIn(r, view or "E") end },
-	}
-	table.insert(out, { key = "haveMats", section = "Materials in your bags", text = "Have them all", test = function (r) return makeable(r) > 0 end })
-	table.insert(out, { key = "lackMats", section = "Materials in your bags", text = "Missing some", test = function (r) return makeable(r) == 0 end })
+	local colors, sources = {}, {}
 	for _, c in ipairs({ { "orange", "Orange" }, { "yellow", "Yellow" }, { "green", "Green" }, { "gray", "Gray" } }) do
-		table.insert(out, { key = c[1], section = "Skill-up for this character", any = true, text = c[2], test = function (r) return skillUp(r) == c[1] end })
+		table.insert(colors, { c[1], c[2], function (r) return skillUp(r) == c[1] end })
 	end
-	for _, s in ipairs(SOURCES) do table.insert(out, { key = s.key, section = "Source", any = true, text = s.name, test = s.test }) end
-	return out
+	for _, s in ipairs(SOURCES) do table.insert(sources, { s.key, s.name, s.test }) end
+	return {
+		J.Filters.Progress(function (r, view) return knownIn(r, view or "E") end, { "known", "Known" }, { "notKnown", "Not known" }),
+		J.Filters.Choices("Materials in your bags", { { "haveMats", "Have them all", function (r) return makeable(r) > 0 end }, { "lackMats", "Missing some", function (r) return makeable(r) == 0 end } }),
+		J.Filters.Choices("Skill-up for this character", colors, true),
+		J.Filters.Choices("Source", sources, true),
+	}
 end
 
 -- The Filter button's categories (title bar). A recipe past the character's stage is never hidden for that, so there is no locked category (Chris).
 for _, page in ipairs(PAGES) do
-	J.RegisterFilter(page.key, filters())
+	J.UseFilter(page.key, filters())
 	J.RegisterViews(page.key, { E = true, H = true, A = true, C = true })
 end
 

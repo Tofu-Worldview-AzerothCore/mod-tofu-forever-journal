@@ -94,12 +94,10 @@ local function started(e, view)
 	return not J.DoneIn(e, view) and ((J.CountIn(e, view)) > 0 or (not J.StageLocked(e.era) and (A.AmountIn(e, view) or 0) > 0))
 end
 
--- The Filter in the title bar (core's, Widgets.lua). Which faction's achievements are listed is the master view's choice, not a filter.
-J.RegisterFilter(KEY, {
-	{ key = "earned", text = "Earned", test = function (e, view) return J.DoneIn(e, view) end },
-	{ key = "progress", text = "In progress", test = function (e, view) return started(e, view) end },
-	{ key = "notStarted", text = "Not started", test = function (e, view) return not J.DoneIn(e, view) and not J.StageLocked(e.era) and not started(e, view) end },
-	{ key = "locked", text = "Locked by a later stage", test = function (e, view) return J.StageLocked(e.era) and not J.DoneIn(e, view) and not started(e, view) end },
+-- The Filter in the title bar (core's, CoreFilter.lua). Which faction's achievements are listed is the master view's choice, not a filter.
+J.UseFilter(KEY, {
+	J.Filters.Progress(J.DoneIn, { "earned", "Earned" }, { "notStarted", "Not started" }, { "progress", "In progress", started, locked = true }),
+	J.Filters.Locked(function (e, view) return J.DoneIn(e, view) or started(e, view) end),
 })
 
 -- The sub-tab's label, and with it the window title: each achievement once, one both factions can earn once for each on the account view.

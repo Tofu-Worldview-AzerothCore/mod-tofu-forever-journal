@@ -21,13 +21,10 @@ local GROUPS = {
 }
 
 -- The Filter button's categories (title bar). Whose enemies are listed is the view's, so none is about faction.
-J.RegisterFilter(KEY, {
-	{ key = "killed", section = "Progress", text = "Killed", test = function (t) return t.kills > 0 end },
-	{ key = "notKilled", section = "Progress", text = "Not killed yet", test = function (t) return t.kills == 0 end },
-	{ key = "online", section = "Status", text = "Online", test = function (t) return t.online end },
-	{ key = "offline", section = "Status", text = "Offline", test = function (t) return not t.online end },
-	{ key = "solo", section = "Team", text = "Solo", test = function (t) return not t.team end },
-	{ key = "team", section = "Team", text = "In a team", test = function (t) return t.team ~= nil end },
+J.UseFilter(KEY, {
+	J.Filters.Progress(function (t) return t.kills > 0 end, { "killed", "Killed" }, { "notKilled", "Not killed" }),
+	J.Filters.Choices("Status", { { "online", "Online", function (t) return t.online end }, { "offline", "Offline", function (t) return not t.online end } }),
+	J.Filters.Choices("Team", { { "solo", "Solo", function (t) return not t.team end }, { "team", "In a team", function (t) return t.team ~= nil end } }),
 })
 
 -- The table's columns: heading (or an icon with a hover), share of the width (together 1), and side. The race and class icons sit against the name.

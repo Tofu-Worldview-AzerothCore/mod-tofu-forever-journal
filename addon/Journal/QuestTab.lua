@@ -114,25 +114,32 @@ local function kindOf(q)
 end
 local GROUP_TYPES = { [1] = true, [62] = true, [81] = true, [85] = true, [88] = true, [89] = true, [1001] = true, [1002] = true, [1003] = true }
 local function byStage() return J.Has(J.HELLO_PROGRESSION) end
-local function category(section, of, key, text, when, tip)
-	return { key = key, section = section, text = text, when = when, tip = tip, test = function (q) return of(q) == key end }
+-- A section whose options are what of(quest) can say: { key, text, when, tip }.
+local function choices(section, of, list)
+	local out = {}
+	for i, c in ipairs(list) do out[i] = { c[1], c[2], function (q) return of(q) == c[1] end, c[3], c[4] } end
+	return J.Filters.Choices(section, out)
 end
-J.RegisterFilter("quests", {
-	category("Progress", progressOf, "now", "Can do now"),
-	category("Progress", progressOf, "log", "In my quest log"),
-	category("Progress", progressOf, "later", "Not ready yet"),
-	category("Progress", progressOf, "done", "Done", nil, "Unticked, zones and other headings you've finished leave the sidebar too."),
-	category("Progress", progressOf, "half", "Done on one faction only", function () return viewNow() == "E" end, "On the Account view a quest both factions can do counts once for each."),
-	category("Progress", progressOf, "again", "Done before, repeatable"),
-	category("Progress", progressOf, "missed", "Missed"),
-	category("Progress", progressOf, "unobtainable", "Unobtainable", nil, "Quests nobody can do: turned off, broken, or never given out. They stand under Miscellaneous and count in no total."),
-	category("Progression", stageOf, "locked", "Locked by a later stage", byStage),
-	category("Progression", stageOf, "leaves", "Leaves at a later stage", byStage),
-	category("Progression", stageOf, "passed", "Gone since an earlier stage", byStage),
-	category("Type", kindOf, "once", "One-time"),
-	category("Type", kindOf, "daily", "Daily and weekly"),
-	category("Type", kindOf, "repeatable", "Other repeatable"),
-	{ key = "group", section = "Type", text = "Group, dungeon, and raid", test = function (q) return GROUP_TYPES[q.type or 0] or band(q.flags or 0, 56) ~= 0 end },
+J.UseFilter("quests", {
+	choices("Progress", progressOf, {
+		{ "now", "Can do now" },
+		{ "log", "In my quest log" },
+		{ "later", "Not ready yet" },
+		{ "done", "Done", nil, "Unticked, zones and other headings you've finished leave the sidebar too." },
+		{ "half", "Done on one faction only", function () return viewNow() == "E" end, "On the Account view a quest both factions can do counts once for each." },
+		{ "again", "Done before, repeatable" },
+		{ "missed", "Missed" },
+	}),
+	choices("Availability", stageOf, {
+		{ "locked", "Locked by a later stage", byStage },
+		{ "leaves", "Leaves at a later stage", byStage },
+		{ "passed", "Gone since an earlier stage", byStage },
+	}),
+	choices("Availability", progressOf, {
+		{ "unobtainable", "Unobtainable", nil, "Quests nobody can do: turned off, broken, or never given out. They stand under Miscellaneous and count in no total." },
+	}),
+	choices("Type", kindOf, { { "once", "One-time" }, { "daily", "Daily and weekly" }, { "repeatable", "Other repeatable" } }),
+	J.Filters.Choices("Type", { { "group", "Group, dungeon, and raid", function (q) return GROUP_TYPES[q.type or 0] or band(q.flags or 0, 56) ~= 0 end } }),
 })
 
 local function headingColor(h)

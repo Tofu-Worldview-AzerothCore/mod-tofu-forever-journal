@@ -382,7 +382,7 @@ local function buildRail(p)
 	local path = DressUpTexturePath and DressUpTexturePath() or "Interface\\DressUpFrame\\DressUpBackground-Orc"
 	for i = 1, 4 do pieces[i]:SetTexture(path .. i) end
 
-	local model = J.CreateModelView(who, { backdrop = false })
+	local model = J.CreateModelView(who, "scene")
 	model:SetPoint("TOPLEFT", who, "TOPLEFT", 6, -6)
 	model:SetPoint("BOTTOMRIGHT", who, "BOTTOMRIGHT", -6, 62)
 	rail.model = model

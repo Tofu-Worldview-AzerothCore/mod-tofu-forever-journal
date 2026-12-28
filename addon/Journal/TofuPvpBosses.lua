@@ -58,7 +58,7 @@ local function build(panel)
 	local shown = {}   -- the models of this draw: { model, x, top, w, boss }
 	local models = J.CreatePool(function ()
 		-- the wheel scrolls the page, not the model
-		return J.CreateModelView(panel, { wheel = false, raise = 20 })
+		return J.CreateModelView(panel, "card")
 	end)
 
 	local function placeModels()

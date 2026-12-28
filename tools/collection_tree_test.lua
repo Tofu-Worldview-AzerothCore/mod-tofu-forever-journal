@@ -16,12 +16,11 @@ Journal = {
 	KINDS = { mounts = { name = "Mounts" }, pets = { name = "Pets" }, toys = { name = "Toys" }, consumables = { name = "Consumables" }, appearance = { name = "Wardrobe" }, curiosities = { name = "Curiosities" }, fish = { name = "Treasures" } },
 	SOURCE = { { bit = 0x2000, name = "Reputation" }, { bit = 1, name = "Vendor" }, { bit = 2, name = "Drop" }, { bit = 8, name = "Achievement" }, { bit = 0x100, name = "World Event" } },
 	QualityColor = function () return 1, 1, 1 end, NameIcon = function () end, ItemIcon = function () return "icon" end,
-	filters = {}, FilterOf = function (kind) Journal.filters[kind] = Journal.filters[kind] or {} return Journal.filters[kind] end,
 	EachListed = function (_, _, fn) for _, e in ipairs(list) do fn(e, e.mine) end end,
 }
 GetCategoryInfo = function (id) local c = ({ [95] = { "Player vs. Player", -1 }, [14801] = { "Alterac Valley", 95 } })[id] if c then return c[1], c[2] end end
 local J = Journal
-assert(loadfile(dir .. "/Parts.lua"))()
+for _, name in ipairs({ "Parts", "CoreFilter", "CoreFacets" }) do assert(loadfile(dir .. "/" .. name .. ".lua"))() end
 assert(loadfile(dir .. "/CollectionTypes.lua"))()
 assert(loadfile(dir .. "/CollectionTree.lua"))()
 
@@ -114,7 +113,7 @@ list = { { id = 30, sources = 3, quality = 1, era = 0 }, { id = 31, sources = 0,
 is("S", "All Mounts 0/2; Vendor 0/1; No Known Source 0/1")
 -- The Filter's kinds.
 for kind, groups in pairs(J.COLLECTION_TYPES) do
-	check(kind .. ": a filter for each kind", #J.filters[kind] == #groups)
+	check(kind .. ": a filter for each kind", #J.FilterOf(kind) == #groups)
 	for _, g in ipairs(groups) do for _, c in ipairs(g[4] or { g }) do check(kind .. ": " .. c[1] .. " has a kind", J.TypeOf(kind, { category = c[1] }) == g[1]) end end
 	check(kind .. ": no category is Miscellaneous", J.TypeOf(kind, {}) == "other" and J.TypeOf(kind, { category = "nonsense" }) == "other")
 end

@@ -1,0 +1,105 @@
+-- The Journal's core: the one detail panel, what a page shows at its right about the entry picked: the model viewer on top, and under it a scroll area that is written from the top down.
+--
+--   J.CreateDetailPanel(parent, opts)  opts: model (the model's height; nil: no model), kind (of the model viewer, J.MODEL_KINDS; "panel"), left (the frame it stands beside; fills parent from there)
+--     d.model, d.area, d.content       the viewer, the scroll area, and the frame to make things on
+--     d.Pool(make)                     a pool of what the page adds (buttons, rows); emptied at every d.Begin()
+--     d.Begin()                        starts a draw: empties it, and shows the model
+--     d.Line(text, r, g, b, font, indent)   a line of text; returns it
+--     d.Heading(text), d.Note(text)    a gold heading; a gray remark
+--     d.Gap(height)
+--     d.Put(frame, x, height)          places a frame at x and goes on height below
+--     d.y, d.width                     where the next line starts, and the room there is
+--     d.End()                          ends the draw
+--     d.Empty(title, text)             nothing is picked: a title and what the category is about, or nothing; hides the model
+
+local J = Journal
+
+function J.CreateDetailPanel(parent, opts)
+	opts = opts or {}
+	local d = { y = 0, width = 0 }
+	local right = J.CreateInset(parent)
+	right:SetPoint("TOPLEFT", opts.left or parent, opts.left and "TOPRIGHT" or "TOPLEFT", opts.left and 6 or 0, 0)
+	right:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+	d.frame = right
+
+	local area = J.CreateScrollArea(right)
+	if opts.model then
+		d.model = J.CreateModelView(right, opts.kind)
+		d.model:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -8)
+		d.model:SetPoint("TOPRIGHT", right, "TOPRIGHT", -8, -8)
+		d.model:SetHeight(opts.model)
+		area:SetPoint("TOPLEFT", d.model, "BOTTOMLEFT", 0, -6)
+	else
+		area:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -8)
+	end
+	area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 8)
+	d.area, d.content = area, area.content
+
+	local title = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", right, "TOPLEFT", 16, -16)
+	title:SetPoint("RIGHT", right, "RIGHT", -16, 0)
+	title:SetJustifyH("LEFT")
+	local about = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	about:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+	about:SetPoint("RIGHT", right, "RIGHT", -16, 0)
+	about:SetJustifyH("LEFT")
+	about:SetSpacing(3)
+
+	local pools = {}
+	function d.Pool(make)
+		local pool = J.CreatePool(make)
+		table.insert(pools, pool)
+		return pool
+	end
+	local texts = d.Pool(function ()
+		local fs = d.content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		fs:SetJustifyH("LEFT")
+		return fs
+	end)
+
+	local function clear()
+		for _, pool in ipairs(pools) do pool:Reset() end
+		d.y, d.width = 0, math.max(200, d.content:GetWidth() - 4)
+	end
+	function d.Begin()
+		clear()
+		title:Hide()
+		about:Hide()
+		if d.model then d.model:Show() end
+	end
+	function d.Line(text, r, g, b, font, indent)
+		indent = indent or 0
+		local fs = texts:Get()
+		fs:SetFontObject(_G[font or "GameFontHighlightSmall"])
+		fs:SetWidth(d.width - indent)
+		fs:ClearAllPoints()
+		fs:SetPoint("TOPLEFT", d.content, "TOPLEFT", indent, -d.y)
+		fs:SetText(text)
+		fs:SetTextColor(r or 1, g or 1, b or 1)
+		d.y = d.y + fs:GetStringHeight() + 4
+		return fs
+	end
+	function d.Heading(text) return d.Line(text, 1, 0.82, 0, "GameFontNormal") end
+	function d.Note(text) return d.Line(text, 0.6, 0.6, 0.6) end
+	function d.Gap(height) d.y = d.y + height end
+	function d.Put(frame, x, height)
+		frame:ClearAllPoints()
+		frame:SetPoint("TOPLEFT", d.content, "TOPLEFT", x or 0, -d.y)
+		d.y = d.y + (height or 0)
+		return frame
+	end
+	function d.End() area:SetContentHeight(d.y + 10) end
+	function d.Empty(heading, text)
+		clear()
+		title:SetText(heading or "")
+		about:SetText(text or "")
+		J.SetShown(title, heading ~= nil)
+		J.SetShown(about, heading ~= nil)
+		if d.model then
+			J.ShowCreature(d.model, nil)
+			d.model:Hide()
+		end
+		area:SetContentHeight(1)
+	end
+	return d
+end

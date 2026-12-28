@@ -788,7 +788,7 @@ local function buildTab(kind, panel)
 	local STRIP = info.trophy and 54 or 36
 
 	-- DragonUI's backdrop already runs behind the whole pane. An item without a model shows its icon on it.
-	local model = J.CreateModelView(right, { backdrop = not CO, keepBackdrop = true })
+	local model = J.CreateModelView(right, J.Derive(J.MODEL_KINDS.item, { backdrop = not CO }))
 	local function placeModel(top, bottom)
 		model:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -top)
 		model:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, bottom)

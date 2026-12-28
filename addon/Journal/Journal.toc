@@ -16,6 +16,9 @@ CoreSidebar.lua
 CoreModelViewer.lua
 CoreAchievementBox.lua
 Parts.lua
+CoreFacets.lua
+CoreOrganize.lua
+CoreDetail.lua
 CategoryPage.lua
 TofuTabs.lua
 TofuAccount.lua

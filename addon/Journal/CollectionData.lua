@@ -59,7 +59,7 @@ local catalogs = {}
 local inflight = {}
 
 -- Tofu: headings = { list = { { theme, sub, group, name }, ... }, ["<theme>-<sub>"] = the same }, the server's names for where entries are listed (CollectionTree.lua), in its order. Empty from a server without them.
--- An entry is also a core entry (Widgets.lua, Account-wide display): faction, classMask (0 unless the row is limited to classes), and era.
+-- An entry is also a core entry (CoreEntries.lua, Account-wide display): faction, classMask (0 unless the row is limited to classes), and era.
 local function buildCatalog(rows)
 	local list, byId, byItem, sourceBits, headings = {}, {}, {}, {}, { list = {} }
 	for _, r in ipairs(rows) do
@@ -621,24 +621,21 @@ local function flagged(e, flag) return band(e.flags, flag) ~= 0 end
 for kind, info in pairs(J.KINDS) do
 	J.RegisterViews(kind, { E = true, H = true, A = true, C = true })
 	local function mine(e) return J.OwnedIn(kind, e, J.ViewFor(kind)) and true or false end
-	local cats = {
-		{ key = "collected", section = "Progress", text = info.have or "Collected", test = mine },
-		{ key = "missing", section = "Progress", text = info.missing or "Not collected", test = function (e) return not mine(e) end },
-		{ key = "locked", section = "Availability", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (e) return J.EntryLocked(e) and not mine(e) end },
-		-- Whatever is collected always shows.
-		{ key = "unobtainable", section = "Availability", text = "Unobtainable", default = false, tip = "The ones nothing on this realm gives yet.", test = function (e) return flagged(e, J.ENTRY.UNOBTAINABLE) and not mine(e) end },
-	}
-	if kind == "mounts" then
-		-- A mount that runs on the ground and flies where you can fly is both.
-		table.insert(cats, { key = "flying", section = "Mount type", any = true, text = "Flying", test = function (e) return flagged(e, J.ENTRY.FLYING) or flagged(e, J.ENTRY.SCALING) end })
-		table.insert(cats, { key = "ground", section = "Mount type", any = true, text = "Ground", test = function (e) return not flagged(e, J.ENTRY.FLYING) or flagged(e, J.ENTRY.SCALING) end })
-	end
+	local sources = {}
 	for _, src in ipairs(J.SOURCE) do
-		table.insert(cats, { key = "source" .. src.bit, section = "Source", any = true, text = src.name,
-			when = function () return catalogs[kind] ~= nil and catalogs[kind].sourceBits[src.bit] == true end,
-			test = function (e) return band(e.sources, src.bit) ~= 0 end })
+		table.insert(sources, { "source" .. src.bit, src.name, function (e) return band(e.sources, src.bit) ~= 0 end, function () return catalogs[kind] ~= nil and catalogs[kind].sourceBits[src.bit] == true end })
 	end
-	J.RegisterFilter(kind, cats)
+	J.UseFilter(kind, {
+		J.Filters.Progress(mine, { "collected", info.have or "Collected" }, { "missing", info.missing or "Not collected" }),
+		J.Filters.Locked(mine, { test = function (e) return J.EntryLocked(e) and not mine(e) end }),
+		J.Filters.Unobtainable(mine, function (e) return flagged(e, J.ENTRY.UNOBTAINABLE) end),
+		-- A mount that runs on the ground and flies where you can fly is both.
+		J.Filters.Choices("Mount type", kind == "mounts" and {
+			{ "flying", "Flying", function (e) return flagged(e, J.ENTRY.FLYING) or flagged(e, J.ENTRY.SCALING) end },
+			{ "ground", "Ground", function (e) return not flagged(e, J.ENTRY.FLYING) or flagged(e, J.ENTRY.SCALING) end },
+		} or {}, true),
+		J.Filters.Choices("Source", sources, true),
+	})
 end
 
 -- The order: nil (by name), "newest" or "oldest" (by when first had). Kept per character.
