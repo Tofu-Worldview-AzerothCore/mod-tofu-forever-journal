@@ -18,11 +18,11 @@
  * Poisons: rogues made them until Wrath took the skill out, and the client's spell data no longer has the recipes. So the server takes the materials and gives the poison itself, by the recipes of the original game before stage 8 and The Burning Crusade's from there (MATERIALS, from the spell data of those two versions). From stage 13 on, and for everyone outside Progression, a poison costs its vendor price instead. A character of any class can do it once a rogue of the view has the poison's level.
  *
  *   CRF:<req>:<spell>:<view>[<credit>][:<where>:<bag>:<slot>]   -> CRFR:<req>:<ok or err>:<text>:<extra>, CRFE, sent when the cast has ended
- *       credit: s, i, or f as above; s without one. Character view has the asking character alone.
+ *       credit: s, i, or f as above, or =<name> for one character the player picked; s without one, and when the picked one isn't in the view or doesn't know the recipe. Character view has the asking character alone.
  *       where P: the item to enchant is in the backpack (bag 0) or a bag (1 to 4), slot from 1; E: it is worn, slot as the client counts, 1 to 19. A vellum is enchanted the same way.
  *       text: for ok the character that gets the credit, or - for the caster itself; for err why not. extra: how many more its specialization made, 1 for a perfect gem
  *   CRFW:<req>:<spell>:<view>[<credit>]   -> CRFWR:<req>:<ok or err>:<name or why not>:<1 for the asking character>:<why>:<skill>:<max skill>:<specialization spell or 0>, CRFWE   who a craft would count for now
- *       why: i its specialization, o orange or yellow, g green, f it learned the recipe first
+ *       why: p the player's pick, i its specialization, o orange or yellow, g green, f it learned the recipe first
  *   CRFP:<req>:<item>:<count>:<view>                   -> CRFPR:<req>:<ok or err>:<text>, CRFPE   makes or buys poisons
  *   CRFO:<req>                                         -> CRFOR:<req>:<rows>:<primary professions a character can have>:<seconds to the daily reset>, CRFOD rows, CRFOE
  *       C,<guid>,<name>,<class>,<team A/H>,<level>       a character of the account, the asking one first; the rows after count these from 1
@@ -415,6 +415,11 @@ namespace
     constexpr char MOST_SKILL = 's';
     constexpr char MOST_ITEMS = 'i';
     constexpr char FIRST = 'f';
+    constexpr char PICKED = '=';
+
+    // The view and credit field of CRF and CRFW: a view, and a credit letter or =<name>.
+    bool IsHow(std::string_view how) { return how.size() == 1 || how.size() == 2 || (how.size() > 2 && how.size() <= 2 + 4 * MAX_PLAYER_NAME && how[1] == PICKED); }
+    std::string_view PickedName(std::string_view how) { return how.size() > 2 && how[1] == PICKED ? how.substr(2) : std::string_view(); }
 
     // Whether a should have the craft rather than b.
     bool Before(char credit, Recipes::Recipe const& r, Crafter const& a, Crafter const& b)
@@ -439,6 +444,7 @@ namespace
             return done(player, {}, "The server doesn't know that recipe.");
         Account::View const view = Account::ViewFromLetter(how.empty() ? 'C' : how[0], Account::View::CHARACTER);
         char const credit = how.size() > 1 && (how[1] == MOST_ITEMS || how[1] == FIRST) ? how[1] : MOST_SKILL;
+        std::string const picked(PickedName(how));
         uint32 skill = 0;
         SkillLineAbilityMapBounds const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spell);
         for (auto itr = bounds.first; itr != bounds.second; ++itr)
@@ -525,7 +531,12 @@ namespace
                         } while (result->NextRow());
                     Crafter const* best = nullptr;
                     for (auto const& [guid, c] : who)
-                        if (!best || Before(credit, *recipe, c, *best))
+                        if (!picked.empty() && c.name == picked)
+                        {
+                            best = &c;
+                            break;
+                        }
+                        else if (!best || Before(credit, *recipe, c, *best))
                             best = &c;
                     done(current, *best, "");
                 }));
@@ -536,7 +547,7 @@ namespace
     {
         uint32 spell = 0;
         Target target;
-        if (args.size() < 4 || !ParseUInt(args[2], spell) || args[3].empty() || args[3].size() > 2 || (args.size() > 4 && (args.size() < 7 || args[4].size() != 1 || !ParseUInt(args[5], target.bag) || !ParseUInt(args[6], target.slot))))
+        if (args.size() < 4 || !ParseUInt(args[2], spell) || !IsHow(args[3]) || (args.size() > 4 && (args.size() < 7 || args[4].size() != 1 || !ParseUInt(args[5], target.bag) || !ParseUInt(args[6], target.slot))))
         {
             SendError(player, req, "bad");
             return;
@@ -554,13 +565,13 @@ namespace
     void HandleWho(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         uint32 spell = 0;
-        if (args.size() < 4 || !ParseUInt(args[2], spell) || args[3].empty() || args[3].size() > 2)
+        if (args.size() < 4 || !ParseUInt(args[2], spell) || !IsHow(args[3]))
         {
             SendError(player, req, "bad");
             return;
         }
         bool const items = args[3].size() > 1 && args[3][1] == MOST_ITEMS, first = args[3].size() > 1 && args[3][1] == FIRST;
-        Choose(player, spell, args[3], [req, spell, items, first](Player* current, Crafter const& c, std::string const& refused)
+        Choose(player, spell, args[3], [req, spell, items, first, picked = std::string(PickedName(args[3]))](Player* current, Crafter const& c, std::string const& refused)
         {
             if (!refused.empty())
                 Send(current, "CRFWR:" + req + ":err:" + Escape(refused, 160) + ":0:-:0:0:0");
@@ -569,7 +580,7 @@ namespace
                 Recipes::Recipe const* recipe = Recipes::Find(spell);
                 int const colour = recipe ? Colour(c, *recipe) : 0;
                 bool const special = c.extra || c.perfect;
-                char const why = items && special ? 'i' : first || !colour ? 'f' : colour == 2 ? 'o' : 'g';
+                char const why = !picked.empty() && c.name == picked ? 'p' : items && special ? 'i' : first || !colour ? 'f' : colour == 2 ? 'o' : 'g';
                 uint32 const needs = c.extra ? sExtras.at(spell).needs : c.perfect ? sPerfects.at(spell).needs : 0;
                 Send(current, "CRFWR:" + req + ":ok:" + Escape(c.name, 24) + ":" + (c.guid == current->GetGUID().GetCounter() ? "1" : "0") + ":" + why + ":" + std::to_string(c.value) + ":" + std::to_string(c.max) + ":" + std::to_string(needs));
             }
