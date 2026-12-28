@@ -843,7 +843,7 @@ local function serve(msg)
 	elseif overhaul and overhaul[cmd] then
 		list(cmd, req, (cmd == "ACHW" or cmd == "ACHC") and (args[3] .. ":1") or tostring(#overhaul[cmd]), overhaul[cmd])
 	elseif cmd == "ACH" then
-		list("ACH", req, "10", { "60000-60005,12,-,0", "6-7,0,-,0", "610,0,A,0", "611,0,H,0", "700,4,-,0", "701,6,-,0", "900,0,-,9", "1020,0,-,0", "60,1,-,0", "328,1,-,0", "1125,1,-,0", "908,0,A,0", "909,0,H,0", "166,0,-,0", "1786,0,-,0" })
+		list("ACH", req, "10", { "60000-60005,140,-,0", "6-7,128,-,0", "610,0,A,0", "611,0,H,0", "700,132,-,0", "701,134,-,0", "900,128,-,9", "1020,128,-,0", "60,1,-,0", "328,1,-,0", "1125,1,-,0", "908,0,A,0", "909,0,H,0", "166,128,-,0", "1786,128,-,0" })
 	elseif cmd == "ACHG" then -- the category tree; the test's own: folding is by CategoryPage.lua's rule
 		list("ACHG", req, "9", { "C,92,0,1,Achievement_General,General,-", "C,95,0,1,Achievement_BG_winWSG,Player vs. Player,-", "C,81,0,0,Achievement_Level_80,Feats of Strength,-", "C,15246,81,0,Ability_Mount_Drake_Twilight,Rare Mounts,-", "C,15249,81,0,INV_Crown_02,Realm Firsts,Everyone%2C not one.", "C,15253,15249,0,Trade_BlackSmithing,Professions,-", "P,15246,700,700", "P,15246,60000,60003", "P,15253,701,701", "P,15253,60004,60005" })
 	elseif cmd == "ACHT" then
@@ -883,8 +883,8 @@ local function serve(msg)
 		list("ACHW", req, args[3] .. ":2", { "71,0,U,639,1,1,Edwin,Westfall (30%2C 70),-", "72,8,A,6,0,0,Level 10,-,-" })
 	elseif cmd == "TTL" then
 		list("TTL", req, "5:120", {
-			"1,1,1,H,6,50,A,Private %25s,Level 10,0,1,0,PH,0,0,1766016000,0,1766016000", "15,15,0,H,0,50,H,Scout %25s,-,0,0,2,PH,0,0,0,1766102400,0", "125,90,0,A,6,0,-,Loremaster %25s,Level 10,9,0,2,Q,0,0,0,1766188800,0",
-			"42,28,0,X,0,0,-,Gladiator %25s,-,0,0,0,X,0,0,0,0,0", "87,62,0,A,701,0,-,%25s the Dreamwalker,Realm First! Miner,0,0,0,F2,1024,0,0,0,0",
+			"1,1,1,H,6,50,A,Private %25s,Level 10,0,1,0,PH,0,0,1766016000,0,1766016000", "15,15,0,H,0,50,H,Scout %25s,-,0,0,2,PH,0,0,0,1766102400,0", "125,90,0,A,6,0,-,Loremaster %25s,Level 10,9,0,2,Q,0,0,0,1766188800,0,1",
+			"42,28,0,X,0,0,-,Gladiator %25s,-,0,0,0,X,0,0,0,0,0", "87,62,0,A,701,0,-,%25s the Dreamwalker,Realm First! Miner,0,0,0,F2,1024,0,0,0,0,1",
 		})
 	elseif cmd == "STAT" then
 		list("STAT", req, "3", { "60,N,1200,300,1500", "328,G,20000,10000,30000", "1125,M,0,501,501" })
@@ -3155,14 +3155,14 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	-- the Sync row, by the server's count
 	assert(textShown("^Your character is out of sync with the Journal%. Sync%?$") and buttonShown("Sync now"), "Sync row")
 	-- the points card and Recently earned follow the view, over distinct achievements
-	assert(textShown("4 / 8|r\n|c%x+1 / 8|r$") and textShown("^achievements earned$") and textShown("^Recently earned$") and textShown("^Zhaal %d%d/%d%d/%d%d$"), "summary row")
+	assert(textShown("4 / 8|r\n|c%x+1 / 8|r$") and textShown("^achievements earned$") and textShown("%d+ / [%d,]+ points|r\n|c%x+%d+ / [%d,]+ points|r$") and textShown("^Recently earned$") and textShown("^Zhaal %d%d/%d%d/%d%d$"), "summary row")
 	do
 		local seen, line = {}, GameTooltip.AddLine
 		GameTooltip.AddLine = function (_, text) seen[#seen + 1] = tostring(text) end
 		find(function (f) if f.__kind == "Frame" and f.__parent == find(function (p) return rawget(p, "SetHalves") end) and f:IsVisible() and f.__scripts.OnEnter then f.__scripts.OnEnter(f) end end)
 		GameTooltip.AddLine = line
 		local all = table.concat(seen, "\n")
-		assert(#seen == 18 and all:find("Horde|r\n4 of 8 achievements earned\n%d+ achievement points") and all:find("Alliance|r\n1 of 8 achievements earned"), "the factions' hovers: " .. all)
+		assert(#seen == 24 and all:find("Horde|r\n4 of 8 achievements earned\n%d+ of [%d,]+ achievement points") and all:find("Alliance|r\n1 of 8 achievements earned"), "the factions' hovers: " .. all)
 	end
 	-- Sync now copies, says so once, and leaves the row without its notice
 	local syncButton = find(function (f) return f.__kind == "Button" and f:IsVisible() and f.GetText and f:GetText() == "Sync now" end)
@@ -3471,7 +3471,7 @@ step("Accomplishments: REWARDS, the category tree, and Challenges and Progressio
 	GetAchievementCriteriaInfo = function (id, i) return ({ "Scrolls", "Potions", "Runes" })[i], 0, false, 0, 1, "", 0, 0, "", 60022 + i end
 	local A = J.Accomplish
 	overhaul = {
-		ACH = { "6,0,-,0", "2143,0,-,0", "60007,0,-,0", "60035,0,A,0", "60036,0,H,0", "60023,0,-,0", "399,0,-,0", "60019,0,A,0", "60100,8,A,0", "60166,8,A,0", "60266,8,H,0", "60176,8,A,0", "60276,8,H,0", "60299,8,-,0" },
+		ACH = { "6,128,-,0", "2143,128,-,0", "60007,128,-,0", "60035,0,A,0", "60036,0,H,0", "60023,128,-,0", "399,128,-,0", "60019,0,A,0", "60100,8,A,0", "60166,8,A,0", "60266,8,H,0", "60176,8,A,0", "60276,8,H,0", "60299,136,-,0" },
 		ACHG = { "C,92,0,1,Achievement_General,General,-", "C,15216,92,1,Ability_Mount_RidingHorse,Mount Collection,-", "C,15219,92,1,INV_Misc_Toy_10,Toys,-", "C,95,0,1,Achievement_BG_winWSG,Player vs. Player,-", "C,14804,95,1,Achievement_BG_winWSG,Warsong Gulch,-", "C,15225,95,1,INV_Crown_02,City Raids and Defense,-", "C,15227,95,1,Achievement_Level_80,Level 19 Bracket,-", "C,15200,0,1,Achievement_Boss_Kiljaedan,Challenges and Progression,-", "C,15201,15200,1,INV_Misc_Bone_HumanSkull_01,Hardcore,-", "C,15207,15200,1,Achievement_Boss_LichKing,Progression,-", "P,15216,2143,2143", "P,15216,60007,60007", "P,15225,60035,60036", "P,15227,399,399", "P,15227,60023,60023" },
 		ACHT = { "60035,60036", "60166,60266", "60176,60276" }, ACHN = {}, ACHP = { "60023,N,2,3,1,1,1,0,0,1,1,1,0,1" }, ACHA = { "60266,0,0,2,1766016000,0", "60276,0,0,2,1766016000,0" },
 		ACHW = { "60023,0,U,16060023,1,1,Some Creature,No fixed spawn: summoned or scripted,-", "60024,0,U,16060024,1,0,-,No fixed spawn: summoned or scripted,-", "60025,0,U,639,1,1,Edwin,Westfall,-" }, ACHC = { "60023,1,0,0,0,0" },

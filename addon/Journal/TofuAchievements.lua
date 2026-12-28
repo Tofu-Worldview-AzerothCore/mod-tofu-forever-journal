@@ -197,14 +197,19 @@ local function build(panel)
 	earnedText:SetPoint("RIGHT", points, "RIGHT", -10, 0)
 	earnedText:SetJustifyH("LEFT")
 	local earnedSub = points:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	earnedSub:SetPoint("TOPLEFT", earnedText, "BOTTOMLEFT", 0, -2)
+	earnedSub:SetPoint("TOPLEFT", earnedText, "BOTTOMLEFT", 0, -1)
 	earnedSub:SetText("achievements earned")
 	local earnedBar = A.CreateCountBar(points)
-	earnedBar:SetPoint("TOPLEFT", earnedSub, "BOTTOMLEFT", 0, -6)
+	earnedBar:SetPoint("TOPLEFT", earnedSub, "BOTTOMLEFT", 0, -4)
 	earnedBar:SetPoint("RIGHT", points, "RIGHT", -12, 0)
+	-- The points earned of those there are. The whole has five digits, too wide for the shield.
+	local possibleText = points:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	possibleText:SetPoint("TOPLEFT", earnedBar, "BOTTOMLEFT", 0, -4)
+	possibleText:SetPoint("RIGHT", points, "RIGHT", -6, 0)
+	possibleText:SetJustifyH("LEFT")
 	J.SetTooltip(points, function (tip)
 		tip:AddLine("Achievement points")
-		tip:AddLine("Unique achievements: one earned on two characters counts once. Viewing Account, each faction has its own count and points: what only one faction can earn and PvP by its own characters, all else whoever earned it. Feats of Strength are in the count and give no points. Other is in neither.", 1, 1, 1, true)
+		tip:AddLine("Unique achievements: one earned on two characters counts once. Viewing Account, each faction has its own count and points: what only one faction can earn and PvP by its own characters, all else whoever earned it. Feats of Strength are in the count and give no points. Other is in neither. The points possible are those of every achievement in the count, the ones a later stage unlocks too.", 1, 1, 1, true)
 	end)
 
 	-- On the account view each faction's line of the card, count, points, and bar alike, has a hover of its own.
@@ -213,7 +218,7 @@ local function build(panel)
 		local half = { counts = "", points = "" }
 		halves[side] = half
 		-- { what it lies over, the height of a line, where the first starts }
-		for _, place in ipairs({ { shieldMiddle, 13, -20 }, { earnedText, 14, 0 }, { earnedBar, 4, 0 } }) do
+		for _, place in ipairs({ { shieldMiddle, 13, -20 }, { earnedText, 12, 0 }, { earnedBar, 4, 0 }, { possibleText, 12, 0 } }) do
 			local f = CreateFrame("Frame", nil, points)
 			f:SetFrameLevel(points:GetFrameLevel() + 4)
 			f:EnableMouse(true)
@@ -236,7 +241,8 @@ local function build(panel)
 				done, total = done + d, total + t
 			end
 			half.counts = J.Number(done) .. " of " .. J.Number(total) .. " achievements earned"
-			half.points = sumOf(side) .. " achievement points"
+			local sum, possible = sumOf(side)
+			half.points = J.Number(sum) .. " of " .. J.Number(possible) .. " achievement points"
 			for _, f in ipairs(half) do J.SetShown(f, self.split) end
 		end
 	end
@@ -830,19 +836,31 @@ local function build(panel)
 	local function drawSummary(v)
 		report()
 		local counted = A.Counted()
+		-- The points earned and the points there are.
+		local countOf = v == "E" and A.CountForSide or J.CountIn
 		local function sumOf(side)
-			local sum = 0
+			local sum, possible = 0, 0
 			for _, e in ipairs(counted) do
-				local done = v == "E" and A.CountForSide(e, side) or v ~= "E" and J.CountIn(e, side) or 0
-				sum = sum + done * A.Info(e.id).points
+				local done, total = countOf(e, side)
+				local worth = A.Info(e.id).points
+				sum, possible = sum + done * worth, possible + total * worth
 			end
-			return J.Number(sum)
+			return sum, possible
 		end
 		-- The account view: the Horde's over the Alliance's, never added up.
 		local split = v == "E"
 		pointsText:SetFontObject(split and GameFontHighlightSmall or GameFontHighlightLarge)
-		pointsText:SetText(split and ("|cff" .. J.FACTION_COLOR.H .. sumOf("H") .. "|r\n|cff" .. J.FACTION_COLOR.A .. sumOf("A") .. "|r") or sumOf(v))
+		local earned, possible = {}, {}
+		for _, side in ipairs(split and { "H", "A" } or { v }) do
+			local sum, whole = sumOf(side)
+			local n, of = J.Number(sum), J.Count(sum, whole) .. " points"
+			table.insert(earned, split and J.FactionText(side, n) or n)
+			table.insert(possible, split and J.FactionText(side, of) or of)
+		end
+		pointsText:SetText(table.concat(earned, "\n"))
+		possibleText:SetText(table.concat(possible, "\n"))
 		earnedText:SetPoint("TOPLEFT", shieldRight, "TOPRIGHT", 6, split and -7 or -14)
+		earnedText:SetFontObject(split and GameFontNormalSmall or GameFontNormal)
 		earnedText:SetText(A.CountText(counted, v, "\n"))
 		earnedBar:Set(counted, v)
 		points.split = split
