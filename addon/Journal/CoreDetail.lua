@@ -8,6 +8,7 @@
 --     d.Heading(text), d.Note(text)    a gold heading; a gray remark
 --     d.Gap(height)
 --     d.Put(frame, x, height)          places a frame at x and goes on height below
+--     d.NoModel()                      this draw has no model: the text takes its room
 --     d.y, d.width                     where the next line starts, and the room there is
 --     d.End()                          ends the draw
 --     d.Empty(title, text)             nothing is picked: a title and what the category is about, or nothing; hides the model
@@ -28,10 +29,11 @@ function J.CreateDetailPanel(parent, opts)
 		d.model:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -8)
 		d.model:SetPoint("TOPRIGHT", right, "TOPRIGHT", -8, -8)
 		d.model:SetHeight(opts.model)
-		area:SetPoint("TOPLEFT", d.model, "BOTTOMLEFT", 0, -6)
-	else
-		area:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -8)
 	end
+	local function placeArea(model)
+		if model then area:SetPoint("TOPLEFT", d.model, "BOTTOMLEFT", 0, -6) else area:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -8) end
+	end
+	placeArea(d.model)
 	area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 8)
 	d.area, d.content = area, area.content
 
@@ -65,7 +67,15 @@ function J.CreateDetailPanel(parent, opts)
 		clear()
 		title:Hide()
 		about:Hide()
-		if d.model then d.model:Show() end
+		if d.model then
+			placeArea(true)
+			d.model:Show()
+		end
+	end
+	function d.NoModel()
+		if not d.model then return end
+		d.model:Hide()
+		placeArea(false)
 	end
 	function d.Line(text, r, g, b, font, indent)
 		indent = indent or 0

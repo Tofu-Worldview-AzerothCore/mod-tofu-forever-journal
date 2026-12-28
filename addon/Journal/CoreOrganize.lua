@@ -89,7 +89,7 @@ function J.CreateOrganizer(spec)
 				local id = node.id
 				local row = byId[id]
 				if not row then
-					row = { id = id, name = node.name, order = node.order or 0, icon = node.icon, coords = node.coords, color = node.color, done = 0, total = 0, era = item.era or 0, children = depth < #path and {} or nil }
+					row = { id = id, name = node.name, order = node.order or 0, icon = node.icon, coords = node.coords, color = node.color, note = node.note, done = 0, total = 0, era = item.era or 0, children = depth < #path and {} or nil }
 					local r = row
 					row.tip = function (tip)
 						if type(node.tip) == "function" then node.tip(tip, r) elseif node.tip then tip:AddLine(node.tip, 0.8, 0.8, 0.8, true) end

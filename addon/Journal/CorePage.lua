@@ -29,7 +29,7 @@ local J = Journal
 local ENTRY_ROW = 36
 local READY, NOT_READY = "Interface\\RaidFrame\\ReadyCheck-Ready", "Interface\\RaidFrame\\ReadyCheck-NotReady"
 
--- The one look of a list's row: a check mark, the name, a figure at the right with the padlock beside it, and under them a line of details with the restriction marks. b:Fill({ done, bright (the check mark's, 0 to 1, when a thing half done is to stand out), name, color = { r, g, b }, figure, locked, desc, marks = entry }).
+-- The one look of a list's row: a check mark, the name, a figure at the right with the padlock beside it, and under them a line of details with the restriction marks. b:Fill({ done, bright (the check mark's, 0 to 1, when a thing half done is to stand out), icon (a picture in place of the check mark, for what is not done or missing), name, color = { r, g, b }, figure, locked, desc, marks = entry }).
 function J.CreateEntryRow(b)
 	b.check = b:CreateTexture(nil, "ARTWORK")
 	b.check:SetSize(14, 14)
@@ -51,8 +51,10 @@ function J.CreateEntryRow(b)
 	b.desc:SetJustifyH("LEFT")
 	b.desc:SetTextColor(0.7, 0.7, 0.7)
 	function b:Fill(o)
-		self.check:SetTexture(o.done and READY or NOT_READY)
-		self.check:SetAlpha(o.bright or o.done and 1 or 0.35)
+		self.check:SetTexture(o.icon or o.done and READY or NOT_READY)
+		self.check:SetAlpha(o.icon and 1 or o.bright or o.done and 1 or 0.35)
+		self.check:SetSize(o.icon and 28 or 14, o.icon and 28 or 14)
+		self.name:SetPoint("TOPLEFT", self, "TOPLEFT", o.icon and 36 or 22, -3)
 		self.name:SetText(o.name)
 		local c = o.color or { 1, 0.82, 0 }
 		self.name:SetTextColor(c[1], c[2], c[3])

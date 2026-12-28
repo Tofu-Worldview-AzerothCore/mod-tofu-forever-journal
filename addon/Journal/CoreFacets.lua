@@ -1,7 +1,7 @@
 -- The Journal's core: facets, the properties entries can be sorted by. A facet is defined once, here, and both master systems read it: Filter (a section of its choices, J.Filters.Choices) and Organize (a way to sort the sidebar, J.OrderBy). A page picks the facets it uses and changes only what differs.
 --
 --   J.FACETS[key]               { key, name ("By expansion"), tip, when(), of(self, entry) -> node or nil }
---   a node                      { id, name, order, icon, coords, color, tip }: one value of the facet, as the sidebar and the Filter show it
+--   a node                      { id, name, order, icon, coords, color, note, tip }: one value of the facet, as the sidebar and the Filter show it
 --
 -- A facet only one page has (a pet's group, a weapon's kind) is a table of the same shape in that page's file. One that a second page wants moves here.
 

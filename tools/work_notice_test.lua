@@ -49,7 +49,7 @@ function CHECK(t)
 				end
 			end
 		end
-		assert(seen == 4, seen .. " sub-tabs have it")
+		assert(seen == 5, seen .. " sub-tabs have it")
 	end)
 	t.step("it stays closed while the sub-tab stays open, and comes back at the next opening", function ()
 		J.OpenSection("raids", true) t.tick(1) close()
