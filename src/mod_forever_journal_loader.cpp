@@ -74,10 +74,11 @@ void Addmod_forever_journalScripts()
     AddJournalTofuInstanceMap();
     // Tofu: the numbers of a fight and what the group makes of them.
     AddJournalTofuInstance();
-    // Tofu: what vendors sell, for every page that lists goods, Badges and Emblems, and Reputations. After AddJournalScripts, whose startup builds the index and the quests.
+    // Tofu: what vendors sell, for every page that lists goods, Badges and Emblems, Reputations, and World Events. After AddJournalScripts, whose startup builds the index and the quests.
     AddJournalTofuVendorGoods();
     AddJournalTofuEmblems();
     AddJournalTofuReputations();
+    AddJournalTofuWorldEvents();
     // Tofu: Fish caught counts only fish.
     AddJournalTofuFishing();
 }
