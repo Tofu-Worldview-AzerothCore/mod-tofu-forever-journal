@@ -35,7 +35,7 @@ local LAST = { ["Started by an item"] = 1, ["Elsewhere"] = 2 }
 -- asking the server
 
 local sources, sourcesAt = {}, {}
--- { givers = { { index, kind, entry, map, zone, area, x, y (0 to 1, nil off the map), here, name, place, where } }, item, spots = { [source index] = { zone, x, y, here } }, note, why, permanent, unobtainable }, or nil.
+-- { givers = { { index, kind, entry, map, zone, area, x, y (0 to 1, nil off the map), here, name, place, where, era, ends (the progression stages it is there for) } }, item, spots = { [source index] = { zone, x, y, here } }, note, why, permanent, unobtainable }, or nil.
 local function loadSource(id, done)
 	if sources[id] and GetTime() - sourcesAt[id] < 20 then done(sources[id]) return end
 	J.Fetch("QSTI" .. id, "QSTI", { tostring(id) }, function (result)
@@ -44,7 +44,7 @@ local function loadSource(id, done)
 		for _, r in ipairs(result.rows) do
 			if r[1] == "G" then
 				table.insert(out.givers, { index = r[2], kind = r[3], entry = r[4], map = r[5], zone = r[6], area = r[7], x = at(r[8]), y = at(r[9]), here = r[10] == 1,
-					name = Unescape(tostring(r[11] or "-")), place = Unescape(tostring(r[12] or "-")), where = Unescape(tostring(r[13] or "-")) })
+					name = Unescape(tostring(r[11] or "-")), place = Unescape(tostring(r[12] or "-")), where = Unescape(tostring(r[13] or "-")), era = tonumber(r[14]) or 0, ends = tonumber(r[15]) or 0 })
 			elseif r[1] == "I" then
 				out.item = r[2]
 			elseif r[1] == "P" then
@@ -339,6 +339,43 @@ local function createPane(host, list)
 		end)
 		return b
 	end
+	-- A quest that progression swaps for another one: a button for each version, in the order of the stages.
+	local versions = J.CreatePool(function ()
+		local b = J.CreateButton(c, "", 110, 22)
+		b:SetScript("OnClick", function (self)
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			if self.version.id ~= pane.quest.id then list:PickVersion(self.version.id) end
+		end)
+		J.SetTooltip(b, function (tip, self)
+			local v = self.version
+			tip:SetText(L.stagesText(v.era, v.endStage), 0.76, 0.6, 1)
+			tip:AddLine((v.state == Q.DONE and "Done. " or "") .. "This quest is another one in other progression stages. Each version is kept and counts on its own.", 1, 1, 1, true)
+		end)
+		return b
+	end)
+	pane.versions = versions
+	local function drawVersions(q, width, y)
+		versions:Reset()
+		if not q.versions or #q.versions < 2 or not J.Has(J.HELLO_PROGRESSION) then return y end
+		local same = {}
+		for _, v in ipairs(q.versions) do
+			local key = v.era .. "-" .. v.endStage
+			same[key] = (same[key] or 0) + 1
+		end
+		local across = #q.versions > 3 and 2 or #q.versions
+		local w = math.floor((width - (across - 1) * 4) / across)
+		for i, v in ipairs(q.versions) do
+			local b = versions:Get()
+			b.version = v
+			local name = L.stagesText(v.era, v.endStage) .. (same[v.era .. "-" .. v.endStage] > 1 and v.level > 0 and ", level " .. v.level or "")
+			b:SetText((v.state == Q.DONE and "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12:0:0|t " or "") .. (v.id == q.id and "|cffffd200" or "|cffc299ff") .. name .. "|r")
+			b:SetWidth(w)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", c, "TOPLEFT", (i - 1) % across * (w + 4), -y - math.floor((i - 1) / across) * 24)
+		end
+		return y + math.ceil(#q.versions / across) * 24 + 4
+	end
+
 	local toSource, toEnd = goButton("Source"), goButton("Turn in")
 	pane.toSource, pane.toEnd = toSource, toEnd
 
@@ -365,7 +402,9 @@ local function createPane(host, list)
 		for _, g in ipairs(src.givers) do
 			local where = g.place ~= "" and g.place or nil
 			if g.where ~= "" and g.where ~= where then where = where and (where .. ", " .. g.where) or g.where end
-			table.insert(out, { icon = g.kind == "G" and OBJECT or TALK, title = g.name, detail = where or "It has no fixed place: it appears during play.", zone = g.zone ~= 0 and g.zone or nil, area = g.area, x = g.x, y = g.y,
+			-- one of several who give it, each in some stages only
+			local stages = #src.givers > 1 and (g.era > 0 or g.ends > 0) and J.Has(J.HELLO_PROGRESSION) and L.stagesText(g.era, g.ends) or nil
+			table.insert(out, { icon = g.kind == "G" and OBJECT or TALK, title = g.name, detail = (where or "It has no fixed place: it appears during play.") .. (stages and "\n|cffc299ff" .. stages .. "|r" or ""), zone = g.zone ~= 0 and g.zone or nil, area = g.area, x = g.x, y = g.y,
 				here = g.here, placed = g.where ~= "", name = g.name })
 		end
 		if src.note then table.insert(out, { icon = ELSE, title = (q.type or 0) >= 1001 and L.giverText(q) or src.note }) end
@@ -507,6 +546,8 @@ local function createPane(host, list)
 		for _, tag in ipairs(L.tagsOf(q)) do table.insert(bits, tag) end
 		local who = L.whoOf(q)
 		if who then table.insert(bits, who) end
+		local stages = L.stagesOf(q)
+		if stages then table.insert(bits, "|cffc299ff" .. stages .. "|r") end
 		sub:SetText(table.concat(bits, ", "))
 		sub:SetTextColor(0.8, 0.74, 0.6)
 		put(sub, 4, 44)
@@ -517,6 +558,7 @@ local function createPane(host, list)
 		put(state, 3)
 		local why = d.src and (d.src.unobtainable or d.src.why)
 		if why and why ~= status and not (q.reset and q.reset.cover) then line("|cffff8060" .. why .. ".|r") end
+		y = drawVersions(q, width, y)
 
 		-- where to do it, with a way to who starts it and who takes it back
 		local list_, ends = sourceList(), {}
@@ -706,6 +748,11 @@ function J.CreateQuestLog(listHost, paneHost)
 		end
 		for i = 1, rows.used do paint(rows.items[i]) end
 		self.pane:Show(find(id))
+	end
+
+	-- Another version of a quest: here when this heading lists it, else under its own.
+	function list:PickVersion(id)
+		if find(id) then self:Pick(id) elseif Journal.OpenQuest then Journal.OpenQuest(id) end
 	end
 
 	function list:Render(quests, all)

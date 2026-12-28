@@ -300,6 +300,39 @@ function CHECK(t)
 		J.SetAllQuestGroups(false)
 		J.SetAllQuestSections(true)
 	end)
+	t.step("the versions of other progression stages, and the order of the pane", function ()
+		local L, flags = J.QuestLook, J.flags
+		J.flags = bit.bor(flags, J.HELLO_PROGRESSION)
+		local versions = { { id = 550, era = 0, endStage = 18, state = 3, level = 30 }, { id = 14351, era = 18, endStage = 0, state = 4, level = 30 } }
+		local function q(id, era, ends, state) return { id = id, name = "Battle of Hillsbrad", state = state, level = 30, minLevel = 19, flags = 0, era = era, endStage = ends, versions = versions, giver = "G", where = "Tarren Mill", giverKind = "C", rewards = {}, choices = {}, money = 500, doneBy = "Zo", doneCount = 1 } end
+		local early, late = q(550, 0, 18, J.QUEST.DONE), q(14351, 18, 0, J.QUEST.ERA)
+		assert(L.stagesOf(early) == "Stages 0-17" and L.stagesOf(late) == "Stage 18" and L.stagesText(6, 13) == "Stages 6-12" and L.stagesText(8, 0) == "Stages 8-18", "the stages in words")
+		assert(L.sideText(early):find("Stages 0-17", 1, true) and L.stagesOf({ era = 3, endStage = 0 }) == nil, "the tag of a line")
+		versions[1].state, versions[2].state = J.QUEST.DONE, J.QUEST.ERA
+		local host, paneHost = CreateFrame("Frame"), CreateFrame("Frame")
+		host:SetWidth(356) host:SetHeight(400) paneHost:SetWidth(300) paneHost:SetHeight(400)
+		local create, order = J.CreateDividers, ""
+		J.CreateDividers = function (parent)
+			local d = create(parent)
+			local put, reset = d.Put, d.Reset
+			function d:Reset() order = "" reset(self) end
+			function d:Put(text, ...) order = order .. (order ~= "" and " " or "") .. text return put(self, text, ...) end
+			return d
+		end
+		local list = J.CreateQuestLog(host, paneHost)
+		list.heading, list.view = "test", "E"
+		list:Render({ early, late })
+		assert(list.rows.used == 2, "each version is a line of its own")
+		list:Pick(550)
+		local pool = list.pane.versions
+		assert(pool.used == 2 and pool.items[1]:GetText():find("ReadyCheck") and pool.items[1]:GetText():find("ffd200Stages 0-17", 1, true) and pool.items[2]:GetText():find("c299ffStage 18", 1, true), "the versions' buttons")
+		pool.items[2].__scripts.OnClick(pool.items[2])
+		assert(list.pane.quest == late and pool.items[2]:GetText():find("ffd200Stage 18", 1, true), "a button doesn't show its version")
+		list:Pick(550)
+		assert(order == "WHERE SOURCE OBJECTIVES REWARDS PROGRESS", "the pane's order: " .. order)
+		J.CreateDividers, J.flags = create, flags
+	end)
+
 	t.step("who a quest is limited to", function ()
 		local L = J.QuestLook
 		local function check(team, races, classes, marks, no, who)

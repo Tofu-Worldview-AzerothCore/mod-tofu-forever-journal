@@ -139,7 +139,7 @@ J.UseFilter("quests", {
 		{ "unobtainable", "Unobtainable", nil, "Quests nobody can do: turned off, broken, or never given out. They stand under Miscellaneous and count in no total." },
 	}),
 	choices("Type", kindOf, { { "once", "One-time" }, { "daily", "Daily and weekly" }, { "repeatable", "Other repeatable" } }),
-	J.Filters.Choices("Type", { { "group", "Group, dungeon, and raid", function (q) return GROUP_TYPES[q.type or 0] or band(q.flags or 0, 56) ~= 0 end } }),
+	J.Filters.Choices("Type", { { "group", "Group, dungeon, and raid", function (q) return GROUP_TYPES[q.type or 0] or band(q.flags or 0, 56) ~= 0 end }, { "stages", "Only in some stages", function (q) return (q.endStage or 0) > 0 end, byStage, "Quests that go away at a later progression stage, some of them for another version. Each version counts on its own." } }),
 })
 
 local function headingColor(h)

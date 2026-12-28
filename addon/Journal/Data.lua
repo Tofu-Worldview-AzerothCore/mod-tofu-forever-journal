@@ -615,6 +615,11 @@ local function parseQuests(rows)
 			if bit.band(q.bits, 16) ~= 0 and alliance ~= horde then q.half = alliance and "A" or "H" end
 			q.doneBy, q.doneCount = J.NonEmpty(Unescape(tostring(r[10] or "-"))), tonumber(r[11]) or 0
 			q.area, q.unobtainable = tonumber(r[12]) or 0, tonumber(r[13]) or 0
+		elseif r[1] == "O" and byId[r[2]] then
+			-- the versions of a quest that progression swaps, this one among them, the earliest first
+			local q = byId[r[2]]
+			q.versions = q.versions or {}
+			table.insert(q.versions, { id = r[3], era = tonumber(r[4]) or 0, endStage = tonumber(r[5]) or 0, state = tonumber(r[6]) or 0, level = tonumber(r[7]) or 0 })
 		elseif r[1] == "H" then
 			areaNames[r[2]] = Unescape(tostring(r[3] or "-"))
 		elseif r[1] == "T" and byId[r[2]] then

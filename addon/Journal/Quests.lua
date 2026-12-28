@@ -144,6 +144,20 @@ local TEAM_RACES = { A = { 1, 3, 4, 7, 11 }, H = { 2, 5, 6, 8, 10 } }
 local function raceLimit(q) return shortest(q.races, TEAM_RACES[q.team or ""] or RACES) end
 local function classLimit(q) return shortest(q.classes, CLASSES) end
 
+-- The progression stages something is there for: "Stages 6-12", "Stage 18". ends: the stage it goes away at, 0 or nil for never.
+local LAST_STAGE = 18
+local function stagesText(from, ends)
+	from = from or 0
+	local last = (ends or 0) > 0 and math.max(from, ends - 1) or LAST_STAGE
+	return from == last and "Stage " .. from or "Stages " .. from .. "-" .. last
+end
+
+-- The same for a quest that is only there in some stages, or that has another version in others; else nil.
+local function stagesOf(q)
+	if not J.Has(J.HELLO_PROGRESSION) or ((q.endStage or 0) == 0 and not q.versions) then return nil end
+	return stagesText(q.era, q.endStage)
+end
+
 local function an(word)
 	return (word:match("^[AEIOU]") and "an " or "a ") .. word
 end
@@ -783,6 +797,8 @@ local function sideText(q)
 		local c = TEAM[other].color
 		return string.format("|cff%02x%02x%02x%s|r", c[1] * 255, c[2] * 255, c[3] * 255, TEAM[other].name)
 	end
+	local stages = stagesOf(q)
+	if stages then return "|cffc299ff" .. stages .. "|r" end
 	if leaving(q) then return "|cffc299ffLeaves soon|r" end
 	local tag = tagsOf(q)[1]
 	return tag and tag ~= "Unobtainable" and ("|cffb8a77c" .. (SHORT[tag] or tag) .. "|r") or ""
@@ -884,6 +900,7 @@ J.QuestLook = {
 	sideText = sideText, marksOf = marksOf, paintMark = paintMark, sectionOpen = sectionOpen, setSectionOpen = setSectionOpen,
 	doneBefore = doneBefore, memberDone = memberDone, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
 	whoDid = whoDid, resetLines = resetLines, oneOf = oneOf,
+	stagesText = stagesText, stagesOf = stagesOf,
 	payText = payText, giverText = giverText, chainText = chainText,
 }
 

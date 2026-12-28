@@ -37,11 +37,15 @@
  * once for each; 32 an Alliance character did it, 64 a Horde one did. area: the subzone its giver stands in, 0 for none, named by one
  * H,<area>,<name> row per answer; unobtainable: 0, or why nobody can do it (enum Unobtainable).
  *
+ * Tofu: a quest that progression swaps for another one of the same name (FindStageVersions) has an O row for each version, itself among them, the earliest first:
+ *   O,<quest>,<version>,<era state>,<end stage, 0 for never>,<state>,<level>
+ * Each version is a quest of its own: it has its own row and counts by itself in every view.
+ *
  * Tofu: what nobody can do has a heading of its own, UNOBTAINABLE, under group X in both orders, and counts for nothing: listed quests found broken by the rules in FindUnobtainable, and quests the realm disables or gives to nobody, when their title was meant to be read and no other listed quest has it.
  *
  * Tofu: where a quest comes from, for the page's right side (registered command QST, cost 1):
  *   QSTI:<req>:<quest>         -> QSTIR:<req>:<quest>:<rows>, QSTID rows, QSTIE
- *       G,<index>,<kind C/G>,<entry>,<map>,<zone>,<area>,<x x10>,<y x10>,<here 0/1>,<name>,<subzone>,<place>   someone who gives it; x and y -1 off the zone's map; here: on the player's map
+ *       G,<index>,<kind C/G>,<entry>,<map>,<zone>,<area>,<x x10>,<y x10>,<here 0/1>,<name>,<subzone>,<place>,<era state>,<end stage>   someone who gives it, and the stages it is there for (end 0 for never); x and y -1 off the zone's map; here: on the player's map
  *       I,<item>                 an item starts it (its sources: the W command, kind I)
  *       P,<source index>,<map>,<zone>,<x x10>,<y x10>,<here 0/1>   where a source of that item stands
  *       D,<text>                 anything else that starts it
@@ -53,7 +57,6 @@
  *       D,<guid>,<quest>,...              what a character did since the reset; both lists go on in more rows of the same start
  *       S,<set>,<quest>,...               quests of which a character can do one a day or a week: a rotation's (set: its pool), or an exclusive group's (EXCLUSIVE_BASE + group); goes on in more rows
  *       N,<quest>,<name>                  the name of a quest of a set that a character of the view did
- *   QSTM:<req>:<quest>:<index> -> QSTMR:<req>:<ok, far, or none>:<where>, QSTME   a map flag on giver <index>; far: it stands on another map, which a flag can't show
  *
  * A quest that's part of a chain has an S row after its Q/R rows: where the chain starts (see
  * Index::HandleQuests).
@@ -438,6 +441,7 @@ namespace Journal::Quests
         {
             std::unordered_map<uint32, Entry> entries;
             std::unordered_map<uint32, std::vector<uint32>> twins; // group -> the versions of a quest
+            std::unordered_map<uint32, std::vector<uint32>> stageVersions; // Tofu: quest -> its versions of other stages and itself, the earliest first
             std::vector<Heading> headings;
             std::unordered_map<uint32, std::size_t> byId;
             std::vector<Heading> zones;                    // Tofu: the headings by zone
@@ -708,6 +712,13 @@ namespace Journal::Quests
                 return true;
             uint32 pa = ParentOf(qa), pb = ParentOf(qb);
             return depth < 60 && pa && pb && pa != pb && EitherOr(pa, pb, depth + 1);
+        }
+
+        // Tofu: whether one of two quests is gone before the other comes.
+        bool OtherStages(uint32 a, uint32 b)
+        {
+            auto ea = sData.entries.find(a), eb = sData.entries.find(b);
+            return ea != sData.entries.end() && eb != sData.entries.end() && (ea->second.eraEnd <= eb->second.era || eb->second.eraEnd <= ea->second.era);
         }
 
         constexpr uint32 RACES_ALLIANCE = 1101;
@@ -1388,6 +1399,49 @@ namespace Journal::Quests
             }
         }
 
+        // Tofu: the quests that progression swaps for another one: listed quests of one name that the same character could do, one gone before the other comes. They are worked out from the givers' stages, so a new pair needs no list.
+        void FindStageVersions(std::vector<Quest const*> const& quests)
+        {
+            std::map<std::string, std::vector<uint32>> byName;
+            for (Quest const* q : quests)
+                if (auto itr = sData.entries.find(q->GetQuestId()); itr != sData.entries.end() && !itr->second.unobtainable)
+                    byName[q->GetTitle()].push_back(q->GetQuestId());
+            auto same = [](uint32 a, uint32 b)
+            {
+                Entry const& x = sData.entries[a];
+                Entry const& y = sData.entries[b];
+                return OtherStages(a, b) && (x.team < 0 || y.team < 0 || x.team == y.team) && (!x.races || !y.races || (x.races & y.races)) && (!x.classes || !y.classes || (x.classes & y.classes));
+            };
+            auto order = [](uint32 id)
+            {
+                Quest const* q = sObjectMgr->GetQuestTemplate(id);
+                Entry const& e = sData.entries[id];
+                return std::make_tuple(e.era, e.eraEnd, q->GetQuestLevel() > 0 ? int32(q->GetQuestLevel()) : int32(q->GetMinLevel()), id);
+            };
+            for (auto const& [name, ids] : byName)
+            {
+                std::unordered_set<uint32> taken;
+                for (uint32 first : ids)
+                {
+                    if (!taken.insert(first).second)
+                        continue;
+                    std::vector<uint32> group{ first };
+                    for (std::size_t at = 0; at < group.size(); ++at)
+                        for (uint32 id : ids)
+                            if (!taken.count(id) && same(group[at], id))
+                            {
+                                taken.insert(id);
+                                group.push_back(id);
+                            }
+                    if (group.size() < 2)
+                        continue;
+                    std::sort(group.begin(), group.end(), [&order](uint32 a, uint32 b) { return order(a) < order(b); });
+                    for (uint32 id : group)
+                        sData.stageVersions[id] = group;
+                }
+            }
+        }
+
         // Tofu: marks what nobody can do, by rules, so that a quest that gets fixed leaves the list at the next start.
         void FindUnobtainable(std::vector<Quest const*> const& quests, std::unordered_map<uint32, DungeonFinderQuest> const& dungeonFinder,
             std::unordered_set<uint32> const& handedOut, std::unordered_map<uint32, std::vector<uint32>> const& creatureGivers,
@@ -1967,7 +2021,7 @@ namespace Journal::Quests
                 {
                     auto group = std::find_if(versions.begin(), versions.end(), [questId](std::vector<uint32> const& v)
                     {
-                        return std::all_of(v.begin(), v.end(), [questId](uint32 other) { return EitherOr(questId, other); });
+                        return std::all_of(v.begin(), v.end(), [questId](uint32 other) { return EitherOr(questId, other) && !OtherStages(questId, other); });
                     });
                     if (group != versions.end())
                         group->push_back(questId);
@@ -1984,6 +2038,8 @@ namespace Journal::Quests
                 }
             }
         }
+
+        FindStageVersions(quests);
 
         std::unordered_map<uint32, uint8> chainSteps; // first quest -> quests in its longest line
         for (auto const& [questId, c] : chain)
@@ -2248,6 +2304,15 @@ namespace Journal::Quests
                 rows.push_back(Acore::StringFormat("H,{},{}", area, Escape(Index::AreaName(area), 40)));
         }
         rows.push_back(LimitsRow(look, q, e, bits, area));
+        if (auto itr = sData.stageVersions.find(questId); itr != sData.stageVersions.end())
+            for (uint32 id : itr->second)
+            {
+                Quest const* other = sObjectMgr->GetQuestTemplate(id);
+                Entry const& v = sData.entries[id];
+                uint32 ignored = 0;
+                if (other)
+                    rows.push_back(Acore::StringFormat("O,{},{},{},{},{},{}", questId, id, uint32(v.era), v.eraEnd < 255 ? uint32(v.eraEnd) : 0, uint32(StateIn(look, other, v, ignored)), other->GetQuestLevel() > 0 ? other->GetQuestLevel() : int32(other->GetMinLevel())));
+            }
 
         // Where its chain starts for the player: the first quest, who gives it and where.
         if (steps > 1)
@@ -2908,7 +2973,7 @@ namespace Journal::Quests
         });
     }
 
-    // QSTI, QSTM, and QSTR (the file's header).
+    // QSTI and QSTR (the file's header).
     void HandleSource(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         if (command == "QSTR" && GetConfig().enabled)
@@ -2932,22 +2997,6 @@ namespace Journal::Quests
         Entry const& e = itr->second;
         std::vector<GiverOption> const givers = GiversOf(player, e);
 
-        if (command == "QSTM")
-        {
-            uint32 index = 0;
-            std::string answer = "none:-";
-            if (args.size() > 3 && ParseUInt(args[3], index) && index < givers.size() && givers[index].spot.placed)
-            {
-                Spot const& spot = givers[index].spot;
-                bool const here = player->GetMapId() == spot.map;
-                if (here)
-                    Index::SendPoi(player, spot.map, spot.x, spot.y, givers[index].name);
-                answer = std::string(here ? "ok:" : "far:") + Escape(Index::WhereText(player, spot.map, spot.x, spot.y, spot.zone), 120);
-            }
-            Send(player, "QSTMR:" + req + ":" + answer);
-            Send(player, "QSTME:" + req);
-            return;
-        }
         if (command != "QSTI")
         {
             SendError(player, req, "unknown");
@@ -2960,9 +3009,9 @@ namespace Journal::Quests
             GiverOption const& g = givers[i];
             uint32 const zone = ZoneOf(g.spot.zone);
             auto [x, y] = g.spot.placed ? OnZoneMap(zone, g.spot.x, g.spot.y) : std::pair<int32, int32>(-1, -1);
-            rows.push_back(Acore::StringFormat("G,{},{},{},{},{},{},{},{},{},{},{},{}", i, g.kind, g.entry, g.spot.map, zone, g.spot.area, x, y,
+            rows.push_back(Acore::StringFormat("G,{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, g.kind, g.entry, g.spot.map, zone, g.spot.area, x, y,
                 g.spot.placed && g.spot.map == player->GetMapId() ? 1 : 0, Escape(g.name, 40),
-                Escape(g.spot.area && g.spot.area != zone ? Index::AreaName(g.spot.area) : std::string(), 40), Escape(WhereOf(g.spot, nullptr), 40)));
+                Escape(g.spot.area && g.spot.area != zone ? Index::AreaName(g.spot.area) : std::string(), 40), Escape(WhereOf(g.spot, nullptr), 40), uint32(g.spot.eraMin), g.spot.eraEnd < 255 ? uint32(g.spot.eraEnd) : 0));
         }
         if (e.giverKind == 'I')
         {
