@@ -10,9 +10,8 @@ toys	summon	40768	MOLL-E
 toys	summon	49040	Jeeves
 toys	summon	52253	Sylvanas's Music Box
 toys	summon	13508	Eye of Arachnida
-toys	summon	3456	Dog Whistle
-toys	summon	15778	Mechanical Yeti
 toys	summon	28455	Archmage Vargoth's Staff
+toys	summon	40110	Haunted Memento
 toys	form	33079	Murloc Costume
 toys	form	35275	Orb of the Sin'dorei
 toys	form	43499	Iron Boot Flask
@@ -25,6 +24,10 @@ toys	form	18660	World Enlarger
 toys	form	23820	Critter Enlarger
 toys	form	31337	Orb of the Blackwhelp
 toys	form	15875	Rotten Apple
+toys	form	1973	Orb of Deception
+toys	form	32782	Time-Lost Figurine
+toys	form	37254	Super Simian Sphere
+toys	form	45854	Rituals of the New Moon
 toys	gadget	5507	Ornate Spyglass
 toys	gadget	22728	Steam Tonk Controller
 toys	gadget	23831	Goblin Tonk Controller
@@ -36,9 +39,6 @@ toys	gadget	35227	Goblin Weather Machine - Prototype 01-B
 toys	gadget	37460	Rope Pet Leash
 toys	gadget	44820	Red Ribbon Pet Leash
 toys	gadget	45984	Unusual Compass
-toys	gadget	7148	Goblin Jumper Cables
-toys	gadget	18587	Goblin Jumper Cables XL
-toys	gadget	40772	Gnomish Army Knife
 toys	gadget	41367	Dark Jade Focusing Lens
 toys	gadget	42420	Shadow Crystal Focusing Lens
 toys	gadget	42421	Shadow Jade Focusing Lens
@@ -47,10 +47,12 @@ toys	gadget	50471	The Heartbreaker
 toys	gadget	28111	Everlasting Underspore Frond
 toys	gadget	44435	Windle's Lighter
 toys	gadget	37198	Prototype Neural Needler
-toys	gadget	1191	Bag of Marbles
-toys	gadget	4388	Discombobulator Ray
-toys	gadget	4403	Portable Bronze Mortar
-toys	gadget	29532	Drums of Panic
+toys	gadget	33047	Belbi's Eyesight Enhancing Romance Goggles
+toys	gadget	34008	Blix's Eyesight Enhancing Romance Goggles
+toys	gadget	46735	Synthebrew Goggles
+toys	gadget	43555	Deputy Pa'trolla Badge
+toys	gadget	40895	Gnomish X-Ray Specs
+toys	gadget	45631	High-powered Flashlight
 toys	game	32542	Imp in a Ball
 toys	game	32566	Picnic Basket
 toys	game	33219	Goblin Gumbo Kettle
@@ -76,7 +78,13 @@ toys	game	45020	Exodar Banner
 toys	game	45021	Darnassus Banner
 toys	game	46843	Argent Crusader's Banner
 toys	game	1262	Keg of Thunderbrew Lager
-toys	game	15723	Tea with Sugar
+toys	game	13379	Piccolo of the Flaming Fire
+toys	game	45176	Foam Sword
+toys	game	45061	Foam Sword
+toys	game	45177	Foam Sword
+toys	game	45178	Foam Sword
+toys	game	45179	Foam Sword
+toys	game	39769	Arcanite Ripper
 toys	holiday	17712	Winter Veil Disguise Kit
 toys	holiday	17716	Snowmaster 9000
 toys	holiday	21328	Wand of Holiday Cheer
@@ -97,7 +105,6 @@ toys	holiday	20410	Hallowed Wand - Bat
 toys	holiday	20411	Hallowed Wand - Skeleton
 toys	holiday	20413	Hallowed Wand - Random
 toys	holiday	20414	Hallowed Wand - Wisp
-toys	holiday	21325	Mechanical Greench
 toys	holiday	21813	Bag of Heart Candies
 toys	holiday	44792	Blossoming Branch
 curiosities	teleport	28585	Ruby Slippers
@@ -130,25 +137,17 @@ curiosities	teleport	54452	Ethereal Portal
 curiosities	teleport	50287	Boots of the Bay
 curiosities	teleport	32757	Blessed Medallion of Karabor
 curiosities	teleport	900000	Pocket Portal
-curiosities	disguise	1973	Orb of Deception
-curiosities	disguise	32782	Time-Lost Figurine
 curiosities	disguise	17142	Shard of the Defiler
 curiosities	disguise	5387	Enchanted Moonstalker Cloak
-curiosities	disguise	37254	Super Simian Sphere
-curiosities	disguise	45854	Rituals of the New Moon
 curiosities	disguise	50362	Deathbringer's Will
 curiosities	disguise	50363	Deathbringer's Will
 curiosities	disguise	19979	Hook of the Master Angler
-curiosities	disguise	33047	Belbi's Eyesight Enhancing Romance Goggles
-curiosities	disguise	34008	Blix's Eyesight Enhancing Romance Goggles
-curiosities	disguise	46735	Synthebrew Goggles
 curiosities	disguise	31104	Evoker's Helmet of Second Sight
 curiosities	disguise	31105	Overlord's Helmet of Second Sight
 curiosities	disguise	31106	Stalker's Helmet of Second Sight
 curiosities	disguise	31107	Shamanistic Helmet of Second Sight
 curiosities	disguise	31109	Stealther's Helmet of Second Sight
 curiosities	disguise	31110	Druidic Helmet of Second Sight
-curiosities	disguise	43555	Deputy Pa'trolla Badge
 curiosities	movement	4984	Skull of Impending Doom
 curiosities	movement	10588	Goblin Rocket Helmet
 curiosities	movement	9394	Horned Viking Helmet
@@ -203,11 +202,16 @@ curiosities	summon	50966	Abracadaver
 curiosities	summon	51887	Abracadaver
 curiosities	summon	10725	Gnomish Battle Chicken
 curiosities	summon	10587	Goblin Bomb Dispenser
+curiosities	summon	3456	Dog Whistle
+curiosities	summon	15778	Mechanical Yeti
+curiosities	summon	21325	Mechanical Greench
 curiosities	control	1404	Tidal Charm
-curiosities	control	13379	Piccolo of the Flaming Fire
 curiosities	control	50741	Vile Fumigator's Mask
 curiosities	control	13382	Cannonball Runner
 curiosities	control	9492	Electromagnetic Gigaflux Reactivator
+curiosities	control	1191	Bag of Marbles
+curiosities	control	4388	Discombobulator Ray
+curiosities	control	29532	Drums of Panic
 curiosities	gamble	7734	Six Demon Bag
 curiosities	gamble	10645	Gnomish Death Ray
 curiosities	gamble	7506	Gnomish Universal Remote
@@ -250,6 +254,7 @@ curiosities	mana	1933	Staff of Conjuring
 curiosities	mana	4696	Lapidis Tankard of Tidesippe
 curiosities	mana	34140	Dark Iron Tankard
 curiosities	mana	15873	Ragged John's Neverending Cup
+curiosities	mana	15723	Tea with Sugar
 curiosities	ward	7375	Green Whelp Armor
 curiosities	ward	21625	Scarab Brooch
 curiosities	ward	22198	Jagged Obsidian Shield
@@ -296,22 +301,18 @@ curiosities	blast	10698	Enchanted Azsharite Felbane Staff
 curiosities	blast	22783	Sunwell Blade
 curiosities	blast	22784	Sunwell Orb
 curiosities	blast	10455	Chained Essence of Eranikus
+curiosities	blast	4403	Portable Bronze Mortar
 curiosities	gadget	4397	Gnomish Cloaking Device
 curiosities	gadget	10577	Goblin Mortar
 curiosities	gadget	23762	Ultra-Spectropic Detection Goggles
 curiosities	gadget	23763	Hyper-Vision Goggles
 curiosities	gadget	23836	Goblin Rocket Launcher
-curiosities	gadget	40895	Gnomish X-Ray Specs
 curiosities	gadget	41121	Gnomish Lightning Generator
-curiosities	gadget	45631	High-powered Flashlight
+curiosities	gadget	7148	Goblin Jumper Cables
+curiosities	gadget	18587	Goblin Jumper Cables XL
+curiosities	gadget	40772	Gnomish Army Knife
 curiosities	odd	13544	Spectral Essence
 curiosities	odd	32235	Cursed Vision of Sargeras
-curiosities	odd	45176	Foam Sword
-curiosities	odd	45061	Foam Sword
-curiosities	odd	45177	Foam Sword
-curiosities	odd	45178	Foam Sword
-curiosities	odd	45179	Foam Sword
-curiosities	odd	40110	Haunted Memento
 curiosities	proc	810	Hammer of the Northern Wind
 curiosities	proc	3854	Frost Tiger Blade
 curiosities	proc	4090	Mug O' Hurt
@@ -345,7 +346,6 @@ curiosities	proc	50034	Zod's Repeating Longbow
 curiosities	proc	2942	Iron Knuckles
 curiosities	proc	9465	Digmaster 5000
 curiosities	proc	12709	Finkle's Skinner
-curiosities	proc	39769	Arcanite Ripper
 curiosities	proc	19901	Zulian Slicer
 curiosities	figurine	21748	Figurine - Jade Owl
 curiosities	figurine	21756	Figurine - Golden Hare
