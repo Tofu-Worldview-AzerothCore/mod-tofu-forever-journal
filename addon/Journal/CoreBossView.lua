@@ -1,4 +1,4 @@
--- The Journal's core: what a fight is, for every page that has a boss: its own defenses, its melee hit and abilities with their numbers, and the creatures that come with it. The instance page (Overview.lua) uses it; World Bosses can. The numbers come from the server (INSN and INSC, src/JournalTofuInstance.cpp), always for the players the mode is made for, and the page says what to multiply them with (INSG).
+-- The Journal's core: what a fight is, for every page that has a boss: its own defenses, its melee hit and abilities with their numbers, and the creatures that come with it. The instance page (Instance.lua, Overview.lua) and World Bosses (TofuBounty.lua) use it. The numbers come from the server (INSN and INSC, src/JournalTofuInstance.cpp), always for the players the mode is made for, and the page says what to multiply them with (INSG).
 --
 -- J.CreateBossView(parent) fills parent with a detail panel (CoreDetail.lua). view.Show(spec) draws it:
 --   key       what it is about: another one starts at the top
@@ -11,7 +11,10 @@
 --   scale     { players, madeFor, health, damage, mana }, or nil: the numbers as they are
 --   pick(creature), picked       a click on a creature's name, for its model, and the one that is shown
 -- J.CreatePhaseBar(parent, pick) is the strip for a fight's phases, or, for a boss without any, its health with a mark where it does something. bar.Set(times, units, picked) draws it and says whether there is anything to show; pick(phase or nil) runs at a click.
--- J.CreateBossModel(parent, kind) is the viewer for it, one of J.MODEL_KINDS.
+-- J.CreateBossStage(parent, o) fills parent with the middle of such a page: the model or a map, a button that swaps them, and the strip under them. o = { pick(phase or nil), swap(), small = a frame of the page's own in the corner beside the model (without one the corner is empty) }. stage.host is the frame a page's map lies on.
+--   stage.Show({ name, creature (nil: no model), locked, map = there is a map, model = the model is wanted large })   returns whether the page's map shows
+--   stage.Phases(times, units, picked)                              draws the strip, or takes it away without anything to show
+-- J.CreateBossTabs(parent, names, open): the tabs over the right side; names = { [button's key] = text }. tabs.Set(list, selected) shows some: list = { { button's key, what it opens } }; open(what) runs at a click.
 -- J.FightHits(unit, factor) and J.FightAmount(from, to, factor) write a hit as the view does, for a hover.
 
 local J = Journal
@@ -114,8 +117,6 @@ local function armorStops(armor)
 	local part = 0.1 * armor / (8.5 * level + 40)
 	return math.min(75, math.floor(100 * part / (1 + part) + 0.5)) -- own: a share of damage, no completion
 end
-
-function J.CreateBossModel(parent, kind) return J.CreateModelView(parent, kind) end
 
 function J.CreateBossView(parent)
 	local view = {}
@@ -482,4 +483,85 @@ function J.CreatePhaseBar(parent, pick)
 		return true
 	end
 	return bar
+end
+
+-----------------------------------------
+-- the stage and the tabs
+
+local SMALL_WIDTH, SMALL_HEIGHT = 132, 150
+
+function J.CreateBossStage(parent, o)
+	local stage = {}
+	local host = CreateFrame("Frame", nil, parent)
+	host:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+	host:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+	stage.host = host
+	local strip = J.CreatePhaseBar(parent, o.pick)
+	strip:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0)
+	strip:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+	strip:Hide()
+
+	local big = J.CreateModelView(host, "panel")
+	big:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -28)
+	big:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
+	big:Hide()
+	local small = J.CreateModelView(host, "card")
+	small:SetSize(SMALL_WIDTH, SMALL_HEIGHT)
+	small:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -4, 4)
+	small:Hide()
+	-- Over the small model, or beside the name of the one on the stage.
+	local swap = J.CreateButton(host, "", 120, 20)
+	swap:SetFrameLevel(host:GetFrameLevel() + 40)
+	swap:SetScript("OnClick", function () o.swap() end)
+	local name = host:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	name:SetPoint("TOPLEFT", host, "TOPLEFT", 4, -7)
+	name:SetPoint("RIGHT", host, "RIGHT", -130, 0)
+	name:SetHeight(14)
+	name:SetJustifyH("LEFT")
+
+	function stage.Show(s)
+		local model = s.creature ~= nil
+		local large = model and (not s.map or s.model) or false
+		J.SetShown(big, large)
+		J.SetShown(small, model and not large)
+		if o.small then J.SetShown(o.small, large and s.map) end
+		name:SetText(large and s.name or "")
+		J.SetShown(swap, model and s.map)
+		swap:ClearAllPoints()
+		if large then
+			swap:SetText("Show the map")
+			swap:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, -3)
+		else
+			swap:SetText("Show the model")
+			swap:SetPoint("BOTTOM", small, "TOP", 0, 2)
+		end
+		if model then J.ShowCreature(large and big or small, s.creature, s.locked) end
+		return s.map and not large or false
+	end
+
+	function stage.Phases(times, units, picked)
+		local any = units and times and strip.Set(times, units, picked) or false
+		J.SetShown(strip, any)
+		host:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, any and J.PHASE_BAR_HEIGHT or 0)
+	end
+	return stage
+end
+
+function J.CreateBossTabs(parent, names, open)
+	local tabs, buttons = {}, {}
+	for key, text in pairs(names) do buttons[key] = J.CreateTab(parent, text, function (self) open(self.opens) end) end
+	function tabs.Set(list, selected)
+		for _, b in pairs(buttons) do b:Hide() end
+		local last
+		for _, t in ipairs(list) do
+			local b = buttons[t[1]]
+			b.opens = t[2]
+			b:ClearAllPoints()
+			if last then b:SetPoint("LEFT", last, "RIGHT", J.dragon and 4 or -14, 0) else b:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -2) end
+			b:SetSelected(t[2] == selected)
+			b:Show()
+			last = b
+		end
+	end
+	return tabs
 end

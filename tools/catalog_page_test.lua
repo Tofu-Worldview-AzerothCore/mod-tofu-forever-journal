@@ -9,7 +9,7 @@ local function put(old, new)
 	assert(a, "addon_smoke_test.lua no longer has: " .. old)
 	source = source:sub(1, a - 1) .. new .. source:sub(b + 1)
 end
-put('\telseif cmd == "BTY" then', '\telseif cmd == "BTY" or cmd == "BTYG" or cmd == "BTYF" or cmd == "BTYW" then\n\t\tCREATURES(cmd, req, args, list)\n\telseif cmd == "BTY" then')
+put('\telseif cmd == "BTY" then', '\telseif cmd == "BTY" or cmd == "BTYG" or cmd == "BTYF" or cmd == "BTYW" or cmd == "BTYB" then\n\t\tCREATURES(cmd, req, args, list)\n\telseif cmd == "BTY" then')
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. [==[
 CHECK({ step = step, tick = tick, find = find, findAll = findAll, textShown = textShown, menu = function () return lastMenu end, tip = function () return tipLines end, errors = function () return errors end })
@@ -28,13 +28,14 @@ local ROWS = {
 	["5"] = { "5,18679,2,60,63,8,0,0,0,0,1,1,0,Vorakem Doomspeaker,-,-,0,-,0" },
 	["6"] = { "6,12433,1,20,20,0,1,1,1766200000,0,1,1,0,Krethis,-,Altchar,1766100000,-,0" },
 	["2"] = { "2,721,0,1,1,0,5,1,0,1766000000,1,1,0,Rabbit,-,Altchar,1766100000,Altchar,1766000000", "2,883,0,5,5,0,0,0,0,0,1,1,0,Deer,-,-,0,-,0" },
-	["3"] = { "3,6109,3,60,60,0,1,1,1766200000,0,1,1,0,Azuregos,-,Altchar,1766100000,-,0" },
+	W = { "3,6109,3,60,60,0,1,1,1766200000,0,1,1,0,Azuregos,-,Altchar,1766100000,-,0" },
 }
 local asked = {}
 function CREATURES(cmd, req, args, list)
 	asked[cmd] = (asked[cmd] or 0) + 1
 	if cmd == "BTY" then list("BTY", req, "5:3:1:0:0:2:1:1:1:1", GROUPS)
 	elseif cmd == "BTYG" then list("BTYG", req, args[3], ROWS[args[3]] or {})
+	elseif cmd == "BTYB" then list("BTYB", req, nil, ROWS.W)
 	elseif cmd == "BTYF" then list("BTYF", req, "1", args[3]:find("lup") and ROWS["4"] or {})
 	else list("BTYW", req, args[3] .. ":1:-", { "0,0,500,500,Westfall,-" }) end
 end

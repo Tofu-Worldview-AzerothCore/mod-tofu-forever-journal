@@ -976,7 +976,11 @@ local function serve(msg)
 		list("BTY", req, "3:2:1:0:0:2:1:1:4:1", { "G,1,R,O,40,0,2,1,0,Westfall,Eastern Kingdoms", "G,2,C,O,12,0,2,1,1,Elwynn Forest,Eastern Kingdoms", "G,3,W,O,16,0,4,1,0,Azshara,Kalimdor" })
 	elseif cmd == "BTYG" then
 		list("BTYG", req, args[3], args[3] == "1" and { "1,519,4,15,15,0,1,3,1766200000,0,1,1,0,Slark,-,Altchar,1766100000,-,0", "1,1424,4,15,15,9,0,0,0,0,1,1,0,Master Digger,-,-,0,-,0" }
-			or args[3] == "3" and { "3,6109,3,60,60,0,1,0,0,0,1,1,0,Azuregos,-,Hordechar,1766100000,-,0", "3,6110,3,60,60,0,1,0,0,0,1,1,0,Twice Slain,-,Hordechar,1766100000,-,0" } or { "2,721,0,1,1,0,5,1,1766200000,1766200000,9,9,0,Rabbit,-", "2,883,0,1,1,0,0,0,0,0,9,9,0,Deer,-" })
+			or { "2,721,0,1,1,0,5,1,1766200000,1766200000,9,9,0,Rabbit,-", "2,883,0,1,1,0,0,0,0,0,9,9,0,Deer,-" })
+	elseif cmd:match("^INS[CWAL]$") then -- a world boss's fight and loot; their own test is tools/world_bosses_test.lua
+		list(cmd, req, "0", {})
+	elseif cmd == "BTYB" then
+		list("BTYB", req, nil, { "3,6109,3,60,60,0,1,0,0,0,1,1,0,Azuregos,-,Hordechar,1766100000,-,0", "3,6110,3,60,60,0,1,0,0,0,1,1,0,Twice Slain,-,Hordechar,1766100000,-,0" })
 	elseif cmd == "PROF" then
 		list("PROF", req, "40:13", { "C,1,Tester,8,A,80", "C,2,Zhaal,7,H,80", "C,3,Selwyn,4,A,20", "S,182,1,0,0,Herbalism", "S,393,1,0,0,Skinning", "S,356,2,0,0,Fishing",
 			"S,171,1,120,150,Alchemy", "V,171,C,1,3,0,0,0,0", "V,171,E,2,3,1,1,0,1", "V,171,A,1,3,0,0,0,1", "V,171,H,1,3,1,1,0,0", "S,197,1,0,0,Tailoring", "V,197,E,0,0,0,0,0,0", "S,333,1,0,0,Enchanting", "V,333,E,1,1,0,0,0,0", "S,185,2,0,0,Cooking", "V,185,E,0,1,0,0,0,0", "V,185,A,0,1,0,0,0,0", "V,185,H,0,1,0,0,0,0",
@@ -4071,12 +4075,11 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.ResetFilters("critters")
 	J.OpenSection("bosses", true)
 	tick(0.5)
-	assert(railRow("W:Kalimdor").category.done == 1 and railRow("W:Kalimdor").category.total == 4, "World Bosses' sidebar")
+	assert(railRow("W:Kalimdor").category.done == 2 and railRow("W:Kalimdor").category.total == 2 and railRow(6109) and railRow(6110), "World Bosses' sidebar")
 	J.SetFilterShown("bosses", "killed", false)
 	assert(not textShown("^Azuregos$") and not textShown("^Twice Slain$"), "a boss killed by either faction is Killed")
 	J.ResetFilters("bosses")
-	local azuregos = find(function (f) return type(rawget(f, "entry")) == "table" and f.entry.name == "Azuregos" and f:IsVisible() end)
-	azuregos.__scripts.OnClick(azuregos)
+	railRow(6109).__scripts.OnClick(railRow(6109))
 	tick(0.5)
 	assert(textShown("Killed|r by Hordechar") and not textShown("Still to kill"), "a killed boss's page")
 	-- Professions: a recipe from several sources shows while one is ticked; a locked one the view doesn't know can be hidden.

@@ -4,7 +4,7 @@
  * Three lists, each a checklist for the character:
  *
  *   Rares            every rare and rare elite (creature_template.rank 4 and 2) players can reach: a spawn on an open map or in an instance the journal lists, or a summon by something they can reach (SmartAI, a summon group, an item, a boss or script the journal knows of)
- *   World bosses     every boss-rank creature (creature_template.rank 3) with a reachable open-world spawn whose faction is hostile to every player (so the faction leaders and friendly city NPCs are not in it)
+ *   World bosses     every boss-rank creature (creature_template.rank 3) with a reachable open-world spawn and loot, whose faction is hostile to every player (so the faction leaders, friendly city NPCs, and the bosses of quests and scenes are not in it)
  *   Critters         every critter (creature_template.type 8) players can reach, by spawn or by a SmartAI or summon group summon (companion pets have neither, so they stay out); one row per creature entry
  *
  * The faction bosses (JournalTofuPvpBosses.h) are recorded and placed here too, but listed only by PvP's Cities (Chris, 2026-12-24): they are in no group, total, or search answer of this tab.
@@ -26,8 +26,10 @@
  *            kills, last kill, first love: the player's own character's; who was first ("-", 0 when unknown) is not sent for the view C
  *            summoned 1 when it has no spawn of its own in this group (it is summoned there)
  *            areas    the subzones it spawns in here, most spawns first, or how it is summoned
+ *   BTYB:<req>[:<view>]              -> BTYBR:<req>:<rows>, BTYBD rows as BTYG's, BTYBE      every world boss
  *   BTYW:<req>:<entry>:<group>       -> BTYWR:<req>:<entry>:<rows>:<how it is summoned>, BTYWD rows, BTYWE    its spots in the group (0: all), at most 60
  *       row  <index>,<map>,<x x10>,<y x10>,<zone>,<area>    (x, y: zone map coordinates, -1 when unknown)
+ *            for a world boss also ,<seconds it takes to come back>,<seconds until it is back, 0 when it is up, - when nobody knows>
  *   BTYM:<req>:<entry>:<group>:<index> -> BTYMR:<req>:<ok|none>:<where>, BTYME              flags that spot on the map (group 0 for a faction boss)
  *
  * Released under the MIT License.
@@ -47,6 +49,8 @@
 #include "GameTime.h"
 #include "Group.h"
 #include "Log.h"
+#include "LootMgr.h"
+#include "Map.h"
 #include "MapMgr.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
@@ -97,6 +101,8 @@ namespace
         uint32 area = 0;
         float x = 0.0f;
         float y = 0.0f;
+        uint32 spawn = 0;       // a creature's spawn, and the seconds it takes to come back
+        uint32 delay = 0;
     };
 
     // Who summons a creature that has no spawn of its own.
@@ -382,7 +388,7 @@ namespace
                 continue;
             if (t.rank == CREATURE_ELITE_RARE || t.rank == CREATURE_ELITE_RAREELITE)
                 sCandidates[entry].section = SECTION_RARE;
-            else if (t.rank == CREATURE_ELITE_WORLDBOSS && HostileToAllPlayers(t.faction))
+            else if (t.rank == CREATURE_ELITE_WORLDBOSS && HostileToAllPlayers(t.faction) && t.lootid && LootTemplates_Creature.HaveLootFor(t.lootid))
                 sCandidates[entry].section = SECTION_WORLD_BOSS;
             else if (t.type == CREATURE_TYPE_CRITTER && !(t.unit_flags & UNIT_FLAG_NOT_SELECTABLE) && !(t.flags_extra & CREATURE_FLAG_EXTRA_TRIGGER))
                 sCandidates[entry].section = SECTION_CRITTER;
@@ -439,6 +445,8 @@ namespace
                 Spot spot;
                 if (!ReachableSpot(data, savedZones, spot))
                     continue;
+                spot.spawn = uint32(spawnId);
+                spot.delay = data.spawntimesecs;
                 if (c != sCandidates.end())
                     c->second.spots.push_back(spot);
                 if (summoner)
@@ -1132,6 +1140,32 @@ namespace
         });
     }
 
+    void HandleWorldBosses(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        WithView(player, args, 2, [req](Player* viewer, View const& v)
+        {
+            std::vector<std::string> rows;
+            for (uint32 i = 0; i < sEntries.size(); ++i)
+                if (sEntries[i].section == SECTION_WORLD_BOSS && Weight(v, viewer, sEntries[i]) && !sEntries[i].placements.empty())
+                    rows.push_back(EntryRow(v, i, sEntries[i].placements.front()));
+            Send(viewer, Acore::StringFormat("BTYBR:{}:{}", req, rows.size()));
+            SendRows(viewer, "BTYBD:" + req, rows);
+            Send(viewer, "BTYBE:" + req);
+        });
+    }
+
+    // How long a world boss takes to come back, and how long it still takes now. The map keeps the time of a death also while nobody is near.
+    std::string Return(Spot const& s)
+    {
+        std::string left = "-";
+        if (Map const* map = sMapMgr->FindBaseNonInstanceMap(s.map))
+        {
+            time_t const back = map->GetCreatureRespawnTime(s.spawn), now = GameTime::GetGameTime().count();
+            left = std::to_string(back > now ? uint32(back - now) : 0);
+        }
+        return Acore::StringFormat(",{},{}", s.delay, left);
+    }
+
     // The spots of an entry in a group (0: all of them), in the order BTYW lists them.
     std::vector<Spot const*> SpotsIn(Entry const& e, uint32 group)
     {
@@ -1214,7 +1248,8 @@ namespace
             if (zone.empty() && !Shared::IsOpenMapOrEnclave(s->map) && Index::FindInstanceOnMap(s->map, place))
                 zone = place.name;
             std::string area = s->area && s->area != s->zone ? Index::AreaName(s->area) : "";
-            rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", index++, s->map, x, y, Escape(zone, 36), Escape(area, 36)));
+            rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", index++, s->map, x, y, Escape(zone, 36), Escape(area, 36))
+                + (e->section == SECTION_WORLD_BOSS && s->spawn ? Return(*s) : ""));
         }
         Send(player, Acore::StringFormat("BTYWR:{}:{}:{}:{}", req, e->entry, rows.size(), Escape(e->how, 80)));
         SendRows(player, "BTYWD:" + req, rows);
@@ -1253,6 +1288,8 @@ namespace
             HandleGroup(player, req, args);
         else if (command == "BTYF")
             HandleSearch(player, req, args);
+        else if (command == "BTYB")
+            HandleWorldBosses(player, req, args);
         else if (command == "BTYW")
             HandleWhere(player, req, args);
         else if (command == "BTYM")

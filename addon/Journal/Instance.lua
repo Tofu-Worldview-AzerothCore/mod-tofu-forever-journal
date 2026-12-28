@@ -184,23 +184,7 @@ local TABS_ABOUT = { { "about", "overview" }, { "loot", "loot" }, { "quests", "q
 local TABS_BOSS = { { "fight", "overview" }, { "loot", "loot" }, { "quests", "quests" } }
 local TABS_RARE = { { "where", "overview" }, { "loot", "loot" }, { "quests", "quests" } }
 local TABS_TRASH = { { "loot", "loot" } }
-local tabs = {}
-for key, text in pairs({ about = "About", fight = "Fight", where = "Where", loot = "Loot", quests = "Quests" }) do
-	tabs[key] = J.CreateTab(right, text, function (self) J.Show({ tab = self.opens }) end)
-end
-local function showTabs(list)
-	for _, tab in pairs(tabs) do tab:Hide() end
-	local last
-	for _, t in ipairs(list) do
-		local tab = tabs[t[1]]
-		tab.opens = t[2]
-		tab:ClearAllPoints()
-		if last then tab:SetPoint("LEFT", last, "RIGHT", dragon and 4 or -14, 0) else tab:SetPoint("TOPLEFT", right, "TOPLEFT", 2, -2) end
-		tab:SetSelected(J.view.tab == t[2])
-		tab:Show()
-		last = tab
-	end
-end
+local tabs = J.CreateBossTabs(right, { about = "About", fight = "Fight", where = "Where", loot = "Loot", quests = "Quests" }, function (tab) J.Show({ tab = tab }) end)
 
 local paneArea = J.CreateInset(right)
 paneArea:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -30)
@@ -214,45 +198,22 @@ local stageArea = CreateFrame("Frame", nil, page)
 stageArea:SetPoint("TOPLEFT", page, "TOPLEFT", LEFT_WIDTH + 8, 0)
 stageArea:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -RIGHT_WIDTH - 8, 0)
 
--- What the stage shows, over the strip with the fight's phases when there is one.
-local stage = CreateFrame("Frame", nil, stageArea)
-stage:SetPoint("TOPLEFT", stageArea, "TOPLEFT", 0, 0)
-stage:SetPoint("BOTTOMRIGHT", stageArea, "BOTTOMRIGHT", 0, 0)
-local phaseBar = J.CreatePhaseBar(stageArea, function (phase)
-	J.ctx.phase = phase
-	J.ctx.unit = phase and phase.creature or nil
-	if phase and J.view.tab ~= "overview" then J.Show({ tab = "overview" }) else page:Refresh() end
-end)
-phaseBar:SetPoint("BOTTOMLEFT", stageArea, "BOTTOMLEFT", 0, 0)
-phaseBar:SetPoint("BOTTOMRIGHT", stageArea, "BOTTOMRIGHT", 0, 0)
-phaseBar:Hide()
-
-local SMALL_WIDTH, SMALL_HEIGHT = 132, 150
-local big = J.CreateBossModel(stage, "panel")
-big:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -28)
-big:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 0)
-big:Hide()
-local small = J.CreateBossModel(stage, "card")
-small:SetSize(SMALL_WIDTH, SMALL_HEIGHT)
-small:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -4, 4)
-small:Hide()
-local stageName = stage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-stageName:SetPoint("TOPLEFT", stage, "TOPLEFT", 4, -7)
-stageName:SetHeight(14)
-stageName:SetJustifyH("LEFT")
--- Over the small model, or beside the name of the one on the stage.
-local swap = J.CreateButton(stage, "", 120, 20)
-swap:SetFrameLevel(stage:GetFrameLevel() + 40)
-swap:SetScript("OnClick", function ()
-	JournalCharDB.instanceStage = JournalCharDB.instanceStage ~= "model" and "model" or nil
-	page:Refresh()
-end)
-stageName:SetPoint("RIGHT", stage, "RIGHT", -130, 0)
+local stage = J.CreateBossStage(stageArea, {
+	pick = function (phase)
+		J.ctx.phase = phase
+		J.ctx.unit = phase and phase.creature or nil
+		if phase and J.view.tab ~= "overview" then J.Show({ tab = "overview" }) else page:Refresh() end
+	end,
+	swap = function ()
+		JournalCharDB.instanceStage = JournalCharDB.instanceStage ~= "model" and "model" or nil
+		page:Refresh()
+	end,
+})
 
 local panes, mapPane = {}, nil
 -- whole = true: the pane has a frame of its own and lies on the area's.
 function J.RegisterPane(key, pane, whole)
-	local host, pad = key == "map" and stage or paneArea, (whole or key == "map") and 0 or 6
+	local host, pad = key == "map" and stage.host or paneArea, (whole or key == "map") and 0 or 6
 	pane:SetParent(host)
 	pane:ClearAllPoints()
 	pane:SetPoint("TOPLEFT", host, "TOPLEFT", pad, -pad)
@@ -387,9 +348,7 @@ local function refreshPhases()
 	local units, times
 	local function draw()
 		if ctx.boss ~= boss or ctx.variant ~= variant then return end
-		local any = boss and units and times and phaseBar.Set(times, units, ctx.phase) or false
-		setShown(phaseBar, any)
-		stage:SetPoint("BOTTOMRIGHT", stageArea, "BOTTOMRIGHT", 0, any and J.PHASE_BAR_HEIGHT or 0)
+		stage.Phases(times, units, ctx.phase)
 	end
 	if not boss then return draw() end
 	J.LoadFightTimes("INSF", { inst.id, boss.key, variant.id }, function (value) times = value draw() end)
@@ -400,27 +359,12 @@ local function refreshStage()
 	refreshPhases()
 	local boss, inst = ctx.boss, ctx.inst
 	local model = boss and (boss.display or 0) > 0
-	local hasMap = J.HasInstanceMap(inst)
-	local onStage = model and (not hasMap or JournalCharDB.instanceStage == "model")
 	-- the creature of the fight that is looked at
-	local unit = model and (ctx.unit or boss.display) or nil
+	local onMap = stage.Show({ name = boss and boss.name, creature = model and (ctx.unit or boss.display) or nil, locked = ctx.locked, map = J.HasInstanceMap(inst), model = JournalCharDB.instanceStage == "model" })
 	if mapPane then
-		setShown(mapPane, hasMap and not onStage)
-		if hasMap and not onStage then mapPane:Refresh(ctx) end
+		setShown(mapPane, onMap)
+		if onMap then mapPane:Refresh(ctx) end
 	end
-	setShown(big, onStage and true or false)
-	setShown(small, model and hasMap and not onStage or false)
-	stageName:SetText(onStage and boss.name or "")
-	setShown(swap, model and hasMap or false)
-	swap:ClearAllPoints()
-	if onStage then
-		swap:SetText("Show the map")
-		swap:SetPoint("TOPRIGHT", stage, "TOPRIGHT", 0, -3)
-	else
-		swap:SetText("Show the model")
-		swap:SetPoint("BOTTOM", small, "TOP", 0, 2)
-	end
-	if model then J.ShowCreature(onStage and big or small, unit, ctx.locked) end
 end
 
 -- A click on a creature's name in the Fight tab shows its model.
@@ -483,7 +427,7 @@ function page:Refresh()
 		end
 		if v.boss and not ctx.boss then v.boss = nil end
 		if ctx.boss ~= before then ctx.unit, ctx.phase = nil, nil end
-		showTabs(ctx.trash and TABS_TRASH or not ctx.boss and TABS_ABOUT or ctx.boss.rare and TABS_RARE or TABS_BOSS)
+		tabs.Set(ctx.trash and TABS_TRASH or not ctx.boss and TABS_ABOUT or ctx.boss.rare and TABS_RARE or TABS_BOSS, v.tab)
 		local function rows() ctx.killed, ctx.total = layoutBosses(inst, bosses, variant, ctx.status and ctx.status.inst == inst.id and ctx.status.value or nil) end
 		rows()
 		refreshPane()

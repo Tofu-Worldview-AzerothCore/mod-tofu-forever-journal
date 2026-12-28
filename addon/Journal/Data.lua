@@ -454,38 +454,46 @@ J.On("MASTER_VIEW", function () if kills then J.LoadInstances(function (_, list)
 -----------------------------------------
 -- abilities (this session)
 
-local abilities = {}
-function J.LoadAbilities(inst, boss, variant, done)
-	local key = inst.id .. ":" .. boss.key .. ":" .. variant.id
-	if abilities[key] then done(abilities[key]) return end
-	fetch("A" .. key, "A", { tostring(inst.id), tostring(boss.key), tostring(variant.id) }, function (result)
-		-- units.rewards: lines on what the boss gives besides its loot.
-		local units, byEntry = { rewards = {} }, {}
-		for _, r in ipairs(result.rows) do
-			if r[1] == "U" then
-				local u = { entry = r[2], level = r[3], rank = r[4], health = r[5], add = r[6] == 1,
-					name = Unescape(tostring(r[7])), spells = {} }
-				byEntry[u.entry] = u
-				table.insert(units, u)
-			elseif r[1] == "S" and byEntry[r[2]] then
-				-- r[6]: the server's description, for a spell whose tooltip has none
-				table.insert(byEntry[r[2]].spells, { spell = r[3], tags = r[4], castMs = r[5],
-					text = J.NonEmpty(r[6] and Unescape(tostring(r[6]))) })
-			elseif r[1] == "N" and byEntry[r[2]] then
-				for _, s in ipairs(byEntry[r[2]].spells) do
-					if s.spell == r[3] then s.note = J.NonEmpty(Unescape(tostring(r[4] or "-"))) end
-				end
-			elseif r[1] == "E" and byEntry[r[2]] then
-				byEntry[r[2]].enrage = { spell = r[3], seconds = r[4] }
-			elseif r[1] == "R" and J.NonEmpty(Unescape(tostring(r[2] or "-"))) then
-				table.insert(units.rewards, Unescape(tostring(r[2])))
+local function parseUnits(result)
+	-- units.rewards: lines on what the boss gives besides its loot.
+	local units, byEntry = { rewards = {} }, {}
+	for _, r in ipairs(result.rows) do
+		if r[1] == "U" then
+			local u = { entry = r[2], level = r[3], rank = r[4], health = r[5], add = r[6] == 1,
+				name = Unescape(tostring(r[7])), spells = {} }
+			byEntry[u.entry] = u
+			table.insert(units, u)
+		elseif r[1] == "S" and byEntry[r[2]] then
+			-- r[6]: the server's description, for a spell whose tooltip has none
+			table.insert(byEntry[r[2]].spells, { spell = r[3], tags = r[4], castMs = r[5],
+				text = J.NonEmpty(r[6] and Unescape(tostring(r[6]))) })
+		elseif r[1] == "N" and byEntry[r[2]] then
+			for _, s in ipairs(byEntry[r[2]].spells) do
+				if s.spell == r[3] then s.note = J.NonEmpty(Unescape(tostring(r[4] or "-"))) end
 			end
+		elseif r[1] == "E" and byEntry[r[2]] then
+			byEntry[r[2]].enrage = { spell = r[3], seconds = r[4] }
+		elseif r[1] == "R" and J.NonEmpty(Unescape(tostring(r[2] or "-"))) then
+			table.insert(units.rewards, Unescape(tostring(r[2])))
 		end
-		return units
-	end, function (units)
+	end
+	return units
+end
+
+local abilities = {}
+local function loadUnits(key, cmd, fields, done)
+	if abilities[key] then done(abilities[key]) return end
+	fetch(cmd .. key, cmd, fields, parseUnits, function (units)
 		if units then abilities[key] = units end
 		done(units)
 	end)
+end
+function J.LoadAbilities(inst, boss, variant, done)
+	loadUnits(inst.id .. ":" .. boss.key .. ":" .. variant.id, "A", { tostring(inst.id), tostring(boss.key), tostring(variant.id) }, done)
+end
+-- Tofu: a world boss's.
+function J.LoadBossAbilities(creature, done)
+	loadUnits("W" .. creature, "INSA", { tostring(creature) }, done)
 end
 
 -----------------------------------------
@@ -609,8 +617,7 @@ local function buildLoot(rows)
 end
 
 local loot = {}
-function J.LoadLoot(inst, bossKey, variant, done)
-	local key = inst.id .. ":" .. bossKey .. ":" .. variant.id
+local function loadLoot(key, cmd, fields, done)
 	if loot[key] then done(loot[key]) return end
 	local cache = J.Cache()
 	if cache.loot[key] then
@@ -618,7 +625,7 @@ function J.LoadLoot(inst, bossKey, variant, done)
 		done(loot[key])
 		return
 	end
-	fetch("L" .. key, "L", { tostring(inst.id), tostring(bossKey), tostring(variant.id) }, function (result)
+	fetch(cmd .. key, cmd, fields, function (result)
 		return result.rows
 	end, function (rows)
 		if not rows then done(nil) return end
@@ -626,6 +633,13 @@ function J.LoadLoot(inst, bossKey, variant, done)
 		loot[key] = buildLoot(rows)
 		done(loot[key])
 	end)
+end
+function J.LoadLoot(inst, bossKey, variant, done)
+	loadLoot(inst.id .. ":" .. bossKey .. ":" .. variant.id, "L", { tostring(inst.id), tostring(bossKey), tostring(variant.id) }, done)
+end
+-- Tofu: a world boss's.
+function J.LoadBossLoot(creature, done)
+	loadLoot("W" .. creature, "INSL", { tostring(creature) }, done)
 end
 
 -- Tofu: what only the other creatures of an instance drop, as loot; boss is the creature likeliest to drop it, kinds how many kinds do. Second value: { [creature] = { name, count } }.
