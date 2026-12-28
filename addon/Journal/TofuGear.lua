@@ -1,10 +1,10 @@
 -- Tofu Worldview fork: the Armory tab, named Gear until 2026-12-26 (its key, file names, and server prefix still are; batch dec18-journal, T4). Server prefix GEAR (src/JournalTofuGear.cpp).
 --
--- Every dungeon set, raid tier set, PvP set by season, legendary weapon, weapon of a raid's last boss, famous weapon, and heirloom, as cards, each with a slot for every piece it has. A slot holds the real item for the whole account, by the rules of the trophy slots, and a card is complete when each slot of one version is full (Chris, 2026-12-27). "Had before" is only said.
+-- Every dungeon set, raid tier set, crafted set, PvP set by season, legendary weapon, weapon of a raid's last boss, famous weapon, and heirloom, as cards, each with a slot for every piece it has. A slot holds the real item for the whole account, by the rules of the trophy slots, and a card is complete when each slot of one version is full (Chris, 2026-12-27). "Had before" is only said.
 --
 -- Two views on core's catalog page (CorePage.lua), chosen by what the sidebar's row lists. A tier of sets is one armor stand: a row of classes beside the list's head, and under it the character in what is in the slots of the class's set, between them. Weapons and heirlooms are shelves, as the item pages have them (J.CreateShelves in TofuCabinet.lua), with a panel; so are a search and Pinned, where a set opens its stand. The character wears nothing but the pieces (Chris, 2026-12-28).
 --
--- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "P", "L", "B", "F", "H") and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
+-- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "C", "P", "L", "B", "F", "H") and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
 
 local J = Journal
 local setShown = J.SetShown
@@ -18,6 +18,7 @@ local PICKER = 84 -- the room beside the list's head
 local GROUPS = {
 	{ key = "R", name = "Raid Tiers", icon = "Interface\\Icons\\INV_Chest_Plate16", sets = true, why = "The armor each class earned in the raids of its time, one set for each step on the way to the Lich King." },
 	{ key = "D", name = "Dungeon Sets", icon = "Interface\\Icons\\Achievement_Boss_EdwinVancleef", sets = true, why = "The sets that dungeons drop or that their tokens buy, worn on the way to the raids." },
+	{ key = "C", name = "Crafted Sets", icon = "Interface\\Icons\\Trade_BlackSmithing", sets = true, why = "The sets that tailors, leatherworkers, and blacksmiths make, for anyone who can wear the armor." },
 	{ key = "P", name = "PvP", icon = "Interface\\Icons\\Achievement_BG_winWSG", sets = true, why = "The armor of the battlegrounds and arenas, one set for each season and rank." },
 	{ key = "L", name = "Legendary Weapons", icon = "Interface\\Icons\\INV_Hammer_Unique_Sulfuras", why = "The orange weapons, the rarest in the game. Each has a story, and most a long quest." },
 	{ key = "B", name = "Final Boss Weapons", icon = "Interface\\Icons\\Achievement_Boss_LichKing", why = "Every epic weapon, shield, and off-hand that the last boss of a raid drops: proof that the raid was finished." },
@@ -753,18 +754,20 @@ local function buildPicker(stand, page)
 			b.count:SetText((done and "|cff66ff66" or have > 0 and "|cffffffff" or "|cff9d9d9d") .. have .. "/" .. slots .. "|r")
 			setShown(b.selectedBg, class == id)
 		end
-		-- Several sets of one class: its talents' ones, and the other faction's.
+		-- Several sets of one class: its talents' ones, and the other faction's. Sets for no class have the whole picker, as there is no row of classes over them.
 		local own = setsOf(page.entries, id)
 		if #own < 2 then return end
 		local across = math.min(#own, math.max(1, math.floor(width / 130)))
-		if #own / across > 2 then across = math.ceil(#own / 2) end
+		local top = #list > 0 and 44 or 0
+		local rows = math.floor((PICKER - top) / 20)
+		if #own / across > rows then across = math.ceil(#own / rows) end
 		local wide = math.min(180, width / across)
 		for i, c in ipairs(own) do
 			local b = sets:Get()
 			b.entry = c
 			b:SetWidth(wide - 4)
 			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", host, "TOPLEFT", (i - 1) % across * wide, -44 - math.floor((i - 1) / across) * 20)
+			b:SetPoint("TOPLEFT", host, "TOPLEFT", (i - 1) % across * wide, -top - math.floor((i - 1) / across) * 20)
 			b:SetText((c == page.picked and "|cffffffff" or complete(c) and "|cff66ff66" or "|cffb0b0b0") .. c.name .. "|r")
 			local words = b:GetFontString()
 			if words then
@@ -982,7 +985,7 @@ local gearPanel = Journal.TofuTab(KEY, {
 	onShow = function (panel) if panel.Page then panel.Page.Open() end end,
 })
 
--- Opens the Armory tab on a group ("D", "R", "P", "L", "B", "F", "H") and, optionally, a tier label.
+-- Opens the Armory tab on a group ("D", "R", "C", "P", "L", "B", "F", "H") and, optionally, a tier label.
 function Journal.OpenGear(group, tier)
 	if not gearPanel then return false end
 	J.RememberPlace(KEY)

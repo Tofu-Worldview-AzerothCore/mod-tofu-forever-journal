@@ -1,4 +1,4 @@
--- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), one stand for a tier with its row of classes, the shelves of weapons, the reason each card is collected, Pinned, Organize, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
+-- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), one stand for a tier with its row of classes, crafted sets without one, the shelves of weapons, the reason each card is collected, Pinned, Organize, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -30,6 +30,9 @@ local CARDS = {
 	"C,9,R,1,0,64,0,3,0,1,Tier 1,The Earthfury,3,0,3,0,3,0,4,1,16842",
 	"C,10,R,1,0,1,0,3,0,1,Tier 1,Might of the Other,3,0,3,0,3,0,4,1,16866",
 }
+-- A tier of crafted sets, which are for no class.
+local CRAFTED = { "Arcanoweave Vestments", "Battlecast Garb", "Imbued Netherweave", "Netherweave Vestments", "Primal Mooncloth", "Shadow's Embrace", "Soulcloth Embrace", "Spellstrike Infusion", "The Unyielding", "Whitemend Wisdom", "Wrath of Spellfire" }
+for _, name in ipairs(CRAFTED) do table.insert(CARDS, "C," .. #CARDS + 1 .. ",C,20,0,0,0,3,0,1,Burning Crusade: Cloth," .. name .. ",3,0,3,0,3,0,4,1,16866") end
 local OLD = {}
 for i, row in ipairs(CARDS) do OLD[i] = row:match("^(.*),%d+,%d+,%d+$") end
 -- N,E,card,item,date: the piece of a card put in last
@@ -130,6 +133,21 @@ function CHECK(t)
 		GetCursorInfo = cursor
 		assert(asked.GEARP == "16867:P:1:4", "the place it was dropped from: " .. tostring(asked.GEARP))
 		assert(button("Source") and button("Pin"), "no Source or Pin")
+	end)
+	t.step("crafted sets, for no class", function ()
+		assert(Journal.OpenGear("C", "Burning Crusade: Cloth")) tick(1)
+		assert(row("C:Burning Crusade: Cloth") and stand(CRAFTED[1]) and textShown("The sets that tailors"), "the group, its first set, or its words")
+		assert(not find(function (f) return f.__kind == "Button" and rawget(f, "class") and rawget(f, "count") and f:IsVisible() end), "a row of classes over sets for no class")
+		for _, name in ipairs(CRAFTED) do assert(card(name), "no button for " .. name) end
+		-- all of them beside the list's head: at most four rows of 20
+		for _, name in ipairs(CRAFTED) do
+			local _, _, _, _, y = card(name):GetPoint(1)
+			assert(not y or y <= 0 and y >= -60, name .. " stands under the picker: " .. tostring(y))
+		end
+		open("Primal Mooncloth")
+		assert(stand("Primal Mooncloth"), "another crafted set")
+		Journal.OpenGear("R", "Tier 1") tick(1)
+		assert(class(1) and stand("Battlegear of Might"), "the row of classes is back on a tier")
 	end)
 	t.step("the newest pieces, a search, and Pinned", function ()
 		J.SetMasterView("E")

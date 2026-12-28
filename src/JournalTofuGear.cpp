@@ -1,10 +1,11 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: the Gear tab, server side (batch dec18-journal, T4). Addon side: addon/Journal/TofuGear.lua.
  *
- * Seven groups of cards, each card a set (or a weapon, or an heirloom) with its pieces, where each piece comes from, and which ones the character has collected:
+ * Eight groups of cards, each card a set (or a weapon, or an heirloom) with its pieces, where each piece comes from, and which ones the character has collected:
  *
- *   D  Dungeon sets 1 and 2                    from mod_forever_journal_tofu_gear_set (world database; tools/build_gear_sets.py)
- *   R  Raid tiers 1 to 10 (and 2.5)            the same table; a set with split = 1 has one variant per item level (10 player, 25 player, heroic)
+ *   D  Dungeon sets 1 to 3                     from mod_forever_journal_tofu_gear_set (world database; tools/build_gear_sets.py)
+ *   R  Raid tiers 1 to 10 (and 2.5), Zul'Gurub, and Ruins of Ahn'Qiraj   the same table; a set with split = 1 has one variant per item level (10 player, 25 player, heroic)
+ *   C  Crafted sets, by expansion and armor type   the same table; no class of their own
  *   P  PvP: vanilla ranks, Burning Crusade honor, arena seasons 1 to 8 and their honor sets; one card per set and season, the season read from each piece's name (SEASONS below)
  *   L  Legendary weapons: every quality 5 weapon that can be kept and has a source on this realm, one card per name (Atiesh's class versions are one card), with the quest chain that rewards it. Their parts, and legendary mounts and other items, are not gear (Chris, 2026-12-27)
  *   B  Final Boss Weapons: every epic for the main hand, the off hand, or the ranged slot from the last boss of a raid; F  Famous Weapons: picked by hand. Both from mod_forever_journal_tofu_gear_card and _gear_weapon (world database; tools/build_armory_weapons.py), each card with the reason it is collected
@@ -19,7 +20,7 @@
  *
  *   GEAR:<req>              -> GEARR:<req>:<cards>:<complete>, GEARD rows, GEARE
  *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<slots>,<have>,<slots>,<have>,<slots>,<have>,<quality>,<kinds>,<item>,<end>
- *            group D, R, P, L, B, F, H; quality the best of its pieces; kinds: what it is, KIND_ bits below; sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
+ *            group D, R, C, P, L, B, F, H; quality the best of its pieces; kinds: what it is, KIND_ bits below; sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
  *            era the most open era of its pieces with a source; slots and have: of the variant with the most filled slots, the same for every view (sent for each, as older addons read them); item: its first piece, for an icon; end: the progression stage from which it can not be completed any more, and of a piece from which nothing gives it, 0 for never
  *       row  S,<card>,<variant>,<item.item...>   the items in the slots of that variant, only when there are some
  *       row  N,E,<card>,<item>,<date>            the piece of a card that was put in last, and when (Unix time)
@@ -70,6 +71,7 @@ namespace
 
     constexpr char GROUP_DUNGEON = 'D';
     constexpr char GROUP_RAID = 'R';
+    constexpr char GROUP_CRAFTED = 'C';
     constexpr char GROUP_PVP = 'P';
     constexpr char GROUP_LEGENDARY = 'L';
     constexpr char GROUP_FINAL_BOSS = 'B';
@@ -656,7 +658,7 @@ namespace
             card.name = c.name;
             card.chain = c.chain;
             card.reason = c.reason;
-            bool const isSet = c.group == GROUP_DUNGEON || c.group == GROUP_RAID || c.group == GROUP_PVP;
+            bool const isSet = c.group == GROUP_DUNGEON || c.group == GROUP_RAID || c.group == GROUP_CRAFTED || c.group == GROUP_PVP;
             if (isSet)
                 card.kinds = KIND_SET;
             uint32 classes = 0;
