@@ -5,13 +5,11 @@
 -- Counted: every entry once for the account, whichever faction did it (Chris, 2026-12-26).
 
 local J = Journal
-local setShown = J.SetShown
 local Unescape = J.Unescape
 
 local STATE_KILLED, STATE_KILLED_ACH, STATE_LOVED, STATE_LOVED_ACH = 0x1, 0x2, 0x4, 0x8
 local RANK_ELITE, RANK_RARE_ELITE, RANK_BOSS, RANK_RARE = 1, 2, 3, 4
 
-local ENTRY_ROW = 36
 local LIST_WIDTH = 330
 
 -- The three pages by the server's section letter.
@@ -26,18 +24,12 @@ local function has(flags, b) return bit.band(flags or 0, b) ~= 0 end
 local function killed(state) return has(state, STATE_KILLED) or has(state, STATE_KILLED_ACH) end
 local function loved(state) return has(state, STATE_LOVED) or has(state, STATE_LOVED_ACH) end
 
--- The Filter button's categories (title bar), per page.
+-- The Filter's options, per page.
 for letter, s in pairs(SECTIONS) do
-	local cats = {
-		{ key = "killed", section = "Progress", text = "Killed", test = function (e) return killed(e.state) end },
-		{ key = "notKilled", section = "Progress", text = "Not killed", test = function (e) return not killed(e.state) end },
-		{ key = "locked", section = "Progression", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (e) return J.StageLocked(e.era) and not killed(e.state) end },
-	}
-	if letter == "C" then
-		table.insert(cats, 3, { key = "loved", section = "Love", text = "Loved", test = function (e) return loved(e.state) end })
-		table.insert(cats, 4, { key = "notLoved", section = "Love", text = "Not loved", test = function (e) return not loved(e.state) end })
-	end
-	J.RegisterFilter(s.key, cats)
+	local function isKilled(e) return killed(e.state) end
+	local function isLoved(e) return loved(e.state) end
+	local love = letter == "C" and J.Filters.Choices("Love", { { "loved", "Loved", isLoved }, { "notLoved", "Not loved", function (e) return not isLoved(e) end } }) or {}
+	J.UseFilter(s.key, { J.Filters.Progress(isKilled, { "killed", "Killed" }, { "notKilled", "Not killed" }), love, J.Filters.Locked(isKilled) })
 	J.RegisterViews(s.key, { E = true, A = true, H = true, C = true })
 end
 
@@ -61,7 +53,7 @@ end
 
 local function parseEntry(r, section, view)
 	return {
-		section = section, view = view,
+		id = tostring(r[1]) .. "@" .. tostring(r[2]), section = section, view = view,
 		group = tonumber(r[1]) or 0, entry = tonumber(r[2]) or 0, rank = tonumber(r[3]) or 0,
 		minLevel = tonumber(r[4]) or 0, maxLevel = tonumber(r[5]) or 0, era = tonumber(r[6]) or 0,
 		state = tonumber(r[7]) or 0, kills = tonumber(r[8]) or 0, lastKill = tonumber(r[9]) or 0,
@@ -207,468 +199,187 @@ function J.OpenBounty(section, zone)
 	if wasShown then J.Fire("BOUNTY_TARGET", section) end
 end
 
-local function build(panel, SECTION)
-	local PAGE = SECTIONS[SECTION]
-	local KEY = PAGE.key
-	-- What was open here, per page. The old shared page's choices go.
+local ORDER = { ["Eastern Kingdoms"] = 1, ["Kalimdor"] = 2, ["Outland"] = 3, ["Northrend"] = 4, ["Dungeons and raids"] = 6, ["Summoned"] = 7 }
+local GREEN, RED = "|cff66ff66", "|cffff6666"
+
+-- What was open is kept in JournalCharDB.tofuCreatures, by page; before 2026-12-27 as a group, and before 2026-12-26 for the three together.
+local function saved(key)
 	JournalCharDB.tofuBounty = nil
 	JournalCharDB.tofuCreatures = JournalCharDB.tofuCreatures or {}
-	local db = JournalCharDB.tofuCreatures[KEY] or {}
-	JournalCharDB.tofuCreatures[KEY] = db
+	local db = JournalCharDB.tofuCreatures[key] or {}
+	JournalCharDB.tofuCreatures[key] = db
+	db.at = db.at or {}
+	if db.group then db.at.place, db.group = db.group, nil end
+	return db
+end
 
-	local state = {
-		overview = nil, loading = false, entries = {}, cache = {},
-		selectedGroup = db.group, selected = nil, where = nil, searchResults = nil,
-	}
+-- Who of the view did it first, and when; the server sends no name for the character's own view.
+local function byWhom(who, at)
+	local day = J.FormatDate(at)
+	return (who and (" by " .. who) or "") .. (day and (" on " .. day) or "")
+end
 
-	local shell = J.CreatePageBody(panel, { loading = "Loading the lists..." })
-	local body = shell.body
-
-	-----------------------------------------
-	-- left: the search, and the places
-
-	local renderAll, renderGroups, renderList, renderDetail, selectGroup, refresh
-
-	local function pickEntry(e)
-		state.selected = e
-		state.where = nil
-		renderList()
-		renderDetail()
-		loadWhere(e.entry, e.group, function (where)
-			local s = state.selected -- the same creature is another table once its list came again
-			if not s or s.entry ~= e.entry or s.group ~= e.group then return end
-			state.where = where or { how = "", spots = {} }
-			renderDetail()
-		end)
-	end
-
-	-- The entry the Back button asked for, once its place's list is here.
-	local function pickBack()
-		local back = state.back
-		local list = back and back.group == state.selectedGroup and state.cache[back.group]
-		if not list then return end
-		state.back = nil
-		for _, e in ipairs(list) do if e.entry == back.entry then pickEntry(e) return end end
-	end
-
-	local left = J.CreateSide(body, J.RAIL_WIDE)
-
-	local searchBox = J.CreateSearch(left, J.RAIL_WIDE - 16, { hint = "Search name or ID", least = 2, delay = 0.4 })
-	searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
-
-	local rail = J.CreateRail(left, function (id)
-		local g = state.overview and state.overview.byId[id]
-		if not g then return end
-		searchBox:Clear()
-		state.searchResults = nil
-		selectGroup(g.id)
-	end, { top = 30, width = J.RAIL_WIDE, folders = true })
-
-	-----------------------------------------
-	-- middle: the creatures
-
-	local middle = J.CreateInset(body)
-	middle:SetPoint("TOPLEFT", left, "TOPRIGHT", 6, 0)
-	middle:SetPoint("BOTTOMLEFT", left, "BOTTOMRIGHT", 6, 0)
-	middle:SetWidth(LIST_WIDTH)
-
-	local listing
-	local function makeEntryRow(b)
-		b.killIcon = b:CreateTexture(nil, "ARTWORK")
-		b.killIcon:SetSize(14, 14)
-		b.killIcon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -3)
-		b.loveIcon = b:CreateTexture(nil, "ARTWORK")
-		b.loveIcon:SetSize(14, 14)
-		b.loveIcon:SetPoint("TOPLEFT", b.killIcon, "BOTTOMLEFT", 0, -2)
-		b.loveIcon:SetTexture("Interface\\Icons\\INV_ValentinesCandy")
-		b.level = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.level:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -4)
-		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 22, -3)
-		b.name:SetPoint("RIGHT", b.level, "LEFT", -4, 0)
-		b.name:SetJustifyH("LEFT")
-		b.lock = J.CreateLock(b, 12)
-		b.lock:SetPoint("RIGHT", b.level, "LEFT", -2, 0)
-		b.desc = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.desc:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
-		b.desc:SetPoint("RIGHT", b, "RIGHT", -4, 0)
-		b.desc:SetJustifyH("LEFT")
-		b.desc:SetTextColor(0.7, 0.7, 0.7)
-		b.selectedBg = J.CreateSelected(b)
-		J.CreateHighlight(b)
-		b:SetScript("OnClick", function (self) if self.entry then pickEntry(self.entry) end end)
-	end
-
-	-----------------------------------------
-	-- right: the selected creature
-
-	local right = J.CreateInset(body)
-	right:SetPoint("TOPLEFT", middle, "TOPRIGHT", 6, 0)
-	right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
-
-	local model = J.CreateModelView(right)
-	model:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -8)
-	model:SetPoint("TOPRIGHT", right, "TOPRIGHT", -8, -8)
-	model:SetHeight(170)
-
-	local detail = J.CreateScrollArea(right)
-	detail:SetPoint("TOPLEFT", model, "BOTTOMLEFT", 0, -6)
-	detail:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 8)
-	local dc = detail.content
-
-	local texts = J.CreatePool(function ()
-		local fs = dc:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		fs:SetJustifyH("LEFT")
-		return fs
-	end)
-	local mapButtons = J.CreatePool(function ()
-		local b = J.CreateButton(dc, "Map", 44, 18)
-		b:SetScript("OnClick", function (self)
-			local e = self.entry
-			if not e then return end
-			J.FlagSpot(e.entry, e.name, e.group, self.index)
-		end)
+local function buildDetail(d)
+	d.mapButtons = d.Pool(function ()
+		local b = J.CreateButton(d.content, "Map", 44, 18)
+		b:SetScript("OnClick", function (self) J.FlagSpot(self.entry.entry, self.entry.name, self.entry.group, self.index) end)
 		return b
 	end)
-	local openInstance = J.CreateButton(dc, "Open dungeon page", 140, 20)
-
-	-----------------------------------------
-	-- rendering
-
-	local ORDER = { ["Eastern Kingdoms"] = 1, ["Kalimdor"] = 2, ["Outland"] = 3, ["Northrend"] = 4, ["Dungeons and raids"] = 6, ["Summoned"] = 7 }
-
-	-- The places under their headers: continents (in game order), then dungeons and raids, then summoned. Critters count the loved ones.
-	local function buildTree()
-		local tree, byHeader, loves = {}, {}, SECTION == "C"
-		for _, g in ipairs(state.overview.groups) do
-			if g.section == SECTION then
-				local head = byHeader[g.parent]
-				if not head then
-					head = { id = SECTION .. ":" .. g.parent, name = g.parent, icon = PLACE_ICONS[g.parent] or J.NameIcon(g.parent), done = 0, total = 0, killed = 0, children = {} }
-					head.tip = function (tip) tip:AddLine(loves and ("Loved. Killed: " .. J.Count(head.killed, head.total)) or "Killed", 1, 1, 1) end
-					byHeader[g.parent] = head
-					table.insert(tree, head)
-				end
-				local done = loves and g.loved or g.killed
-				head.done, head.total, head.killed = head.done + done, head.total + g.total, head.killed + g.killed
-				table.insert(head.children, { id = g.id, name = g.label, icon = J.NameIcon(g.label), done = done, total = g.total, locked = J.StageLocked(g.era), tip = function (tip)
-					tip:AddLine(loves and ("Loved. Killed: " .. J.Count(g.killed, g.total)) or "Killed", 1, 1, 1)
-					if J.StageLocked(g.era) then tip:AddLine(J.StageLine(g.era), 1, 0.33, 0.33) end
-				end })
-			end
-		end
-		table.sort(tree, function (a, b)
-			local oa, ob = ORDER[a.name] or 5, ORDER[b.name] or 5
-			if oa ~= ob then return oa < ob end
-			return a.name < b.name
-		end)
-		for _, head in ipairs(tree) do table.sort(head.children, function (a, b) return a.name < b.name end) end
-		return tree
-	end
-
-	renderGroups = function (reveal)
-		if state.overview then rail:Set(buildTree(), not state.searchResults and state.selectedGroup or nil, reveal) end
-	end
-
-	-- The first group of the sidebar, for a player who has picked none yet.
-	local function firstGroup()
-		local head = buildTree()[1]
-		return head and head.children[1] and head.children[1].id
-	end
-
-	local function sourceEntries()
-		if state.searchResults then return state.searchResults end
-		return state.selectedGroup and state.cache[state.selectedGroup] or nil
-	end
-
-	renderList = function ()
-		local list = sourceEntries()
-		state.entries = J.FilterEntries(list or {}, KEY)
-		local count, offset = listing.Begin()
-		for i = 1, count do
-			local b = listing.rows[i]
-			local e = state.entries[offset + i]
-			b.entry = e
-			if not e then
-				b:Hide()
-			else
-				b:Show()
-				b.killIcon:SetTexture(killed(e.state) and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\RaidFrame\\ReadyCheck-NotReady")
-				setShown(b.loveIcon, SECTION == "C")
-				b.loveIcon:SetDesaturated(not loved(e.state))
-				b.loveIcon:SetAlpha(loved(e.state) and 1 or 0.35)
-				b.name:SetText(e.name)
-				if e.rank == RANK_RARE_ELITE then b.name:SetTextColor(1, 0.82, 0)
-				elseif e.rank == RANK_RARE then b.name:SetTextColor(0.8, 0.8, 0.95)
-				elseif e.rank == RANK_BOSS then b.name:SetTextColor(1, 0.4, 0.3)
-				else b.name:SetTextColor(0.9, 0.9, 0.9) end
-				b.level:SetText("Lv " .. levelText(e))
-				setShown(b.lock, J.StageLocked(e.era))
-				local where = e.areas ~= "" and e.areas or ""
-				if e.summoned then
-					where = where ~= "" and where or "Summoned"
-				elseif e.spawnsHere > 0 then
-					where = (where ~= "" and (where .. "  ") or "") .. "|cff808080" .. e.spawnsHere .. (e.spawnsHere == 1 and " spawn" or " spawns") .. "|r"
-				end
-				if state.searchResults and state.overview and state.overview.byId[e.group] then
-					where = state.overview.byId[e.group].label .. (where ~= "" and (": " .. where) or "")
-				end
-				b.desc:SetText(where)
-				setShown(b.selectedBg, state.selected == e)
-			end
-		end
-		listing.Update(#state.entries, not list and (state.selectedGroup and "Loading..." or "Pick a zone or dungeon on the left.") or #state.entries == 0 and (#list > 0 and "Nothing here matches the filter." or "Nothing here.") or nil)
-	end
-	listing = J.CreateList(middle, ENTRY_ROW, makeEntryRow, renderList)
-
-	renderDetail = function ()
-		texts:Reset()
-		mapButtons:Reset()
-		openInstance:Hide()
-		local e = state.selected
-		if not e then
-			J.ShowCreature(model, nil)
-			model:Hide()
-			detail:SetContentHeight(1)
-			return
-		end
-		model:Show()
-		J.ShowCreature(model, e.entry, J.StageLocked(e.era))
-
-		local width = math.max(200, dc:GetWidth() - 4)
-		local y = 0
-		local function line(value, r, g, b, font)
-			local fs = texts:Get()
-			fs:SetFontObject(_G[font or "GameFontHighlightSmall"])
-			fs:SetWidth(width)
-			fs:ClearAllPoints()
-			fs:SetPoint("TOPLEFT", dc, "TOPLEFT", 0, -y)
-			fs:SetText(value)
-			fs:SetTextColor(r or 1, g or 1, b or 1)
-			y = y + fs:GetStringHeight() + 4
-			return fs
-		end
-
-		line(e.name, 1, 0.82, 0, "GameFontNormalLarge")
-		local info = { "Level " .. levelText(e), "ID " .. e.entry }
-		local rank = rankText(e.rank)
-		if rank then table.insert(info, 2, rank) end
-		line(table.concat(info, "   "), 0.75, 0.75, 0.75)
-		if J.StageLocked(e.era) then line(J.LockLine(e.era), unpack(J.LOCK_LINE_COLOR)) end
-		y = y + 4
-
-		-- Who of the view did it first; the server sends no name for the character's own view.
-		local function byWhom(who, at)
-			local day = J.FormatDate(at)
-			return (who and (" by " .. who) or "") .. (day and (" on " .. day) or "")
-		end
-		if killed(e.state) then
-			line("|cff66ff66Killed|r" .. (byWhom(e.killedBy, e.killedAt) ~= "" and byWhom(e.killedBy, e.killedAt) or has(e.state, STATE_KILLED) and "" or " (an achievement shows it)"))
-		else
-			line("|cffff6666Not killed yet|r")
-		end
-		if e.kills > 0 then
-			local last = J.FormatDate(e.lastKill)
-			line("This character: " .. e.kills .. (e.kills == 1 and " kill" or " kills") .. (last and (", last on " .. last) or ""), 0.75, 0.75, 0.75)
-		end
-		if SECTION == "C" then
-			if loved(e.state) then
-				local who = e.lovedBy and byWhom(e.lovedBy, e.lovedAt) or byWhom(nil, e.firstLove)
-				line("|cffff99ccLoved|r" .. (who ~= "" and who or has(e.state, STATE_LOVED) and "" or " (a squirrel achievement shows it)"))
-			else
-				line("Not loved yet: target it and type /love")
-			end
-		end
-		y = y + 6
-
-		local g = state.overview and state.overview.byId[e.group]
-		if g and (g.instance or 0) > 0 then
-			openInstance:ClearAllPoints()
-			openInstance:SetPoint("TOPLEFT", dc, "TOPLEFT", 0, -y)
-			openInstance:SetScript("OnClick", function () J.OpenInstance(g.instance) end)
-			openInstance:Show()
-			y = y + 26
-		end
-
-		line("Where", 1, 0.82, 0, "GameFontNormal")
-		local where = state.where
-		if not where then
-			line("Loading...", 0.6, 0.6, 0.6)
-		else
-			if where.how ~= "" then line(where.how, 0.85, 0.85, 1) end
-			if #where.spots == 0 and where.how == "" then line("No fixed spawn.", 0.6, 0.6, 0.6) end
-			for _, s in ipairs(where.spots) do
-				local place = s.zone ~= "" and s.zone or ("Map " .. s.map)
-				if s.area ~= "" then place = place .. ", " .. s.area end
-				if s.x >= 0 and s.y >= 0 then place = place .. string.format("  |cffffffff%.1f, %.1f|r", s.x / 10, s.y / 10) end
-				local b = mapButtons:Get()
-				b.entry = e
-				b.index = s.index
-				b:ClearAllPoints()
-				b:SetPoint("TOPLEFT", dc, "TOPLEFT", 0, -y)
-				local fs = texts:Get()
-				fs:SetFontObject(GameFontHighlightSmall)
-				fs:SetWidth(width - 52)
-				fs:ClearAllPoints()
-				fs:SetPoint("TOPLEFT", dc, "TOPLEFT", 50, -y - 3)
-				fs:SetText(place)
-				fs:SetTextColor(0.9, 0.9, 0.9)
-				y = y + math.max(20, fs:GetStringHeight() + 6)
-			end
-			if #where.spots >= 60 then
-				line("Only the first 60 spawns are listed.", 0.6, 0.6, 0.6)
-			end
-			if not e.summoned and e.spawns > e.spawnsHere and not state.searchResults then
-				line(string.format("It also lives elsewhere (%d spawns in all): search its name to see every zone.", e.spawns), 0.6, 0.6, 0.6)
-			end
-		end
-		detail:SetContentHeight(y + 10)
-	end
-
-	-----------------------------------------
-	-- loading
-
-	selectGroup = function (id)
-		state.selectedGroup = id
-		db.group = id
-		state.selected = nil
-		state.where = nil
-		renderGroups()
-		renderDetail()
-		if state.cache[id] then
-			renderList()
-			return
-		end
-		renderList()
-		local view = state.overview.view
-		loadGroup(id, SECTION, view, function (entries)
-			if not state.overview or state.overview.view ~= view then return end
-			state.cache[id] = entries or {}
-			if state.selectedGroup == id then renderList() pickBack() end
-		end)
-	end
-
-	renderAll = function ()
-		if not shell.Ready() then return end
-		if not state.overview then
-			shell.Wait()
-			refresh()
-			return
-		end
-		shell.Show()
-		report(state.overview)
-		-- the zone asked for (Exploration's rows), else what was open
-		local zone, asked = wanted[SECTION], false
-		wanted[SECTION] = nil
-		for _, g in ipairs(zone and state.overview.groups or {}) do
-			if g.section == SECTION and g.zone == zone then state.selectedGroup, db.group, asked = g.id, g.id, true end
-		end
-		if asked then
-			state.searchResults, state.selected, state.where = nil, nil, nil
-			searchBox:Clear()
-		end
-		if not state.selectedGroup then state.selectedGroup = firstGroup() end
-		renderGroups(asked or not state.revealed)
-		state.revealed = true
-		renderList()
-		renderDetail()
-		if state.selectedGroup and not state.cache[state.selectedGroup] and not state.searchResults then
-			selectGroup(state.selectedGroup)
-		end
-	end
-
-	-- Asks for the counts of the view. The page as it is stays until the new counts are in, and with them the list of the place that is open; what was picked stays picked.
-	refresh = function ()
-		if state.loading then return end
-		state.loading = true
-		local view = J.ViewFor(KEY)
-		J.LoadBounty(view, function (overview)
-			state.loading = false
-			if view ~= J.ViewFor(KEY) then refresh() return end -- another view was picked meanwhile
-			if not overview then
-				if not state.overview then shell.Say("The server did not answer. Open the tab again to retry.") end
-				return
-			end
-			local id = state.selectedGroup
-			local g = overview.byId[id]
-			if id and (not g or g.section ~= SECTION) then id, state.selectedGroup = nil, nil end
-			local function show(entries)
-				if view ~= J.ViewFor(KEY) then return end
-				local now, elsewhere = state.selectedGroup, state.searchResults ~= nil or state.selectedGroup ~= id
-				-- what was picked meanwhile, in the search or in another place, stays with that place's list
-				local list = elsewhere and now and state.cache[now] or nil
-				state.overview, state.cache = overview, {}
-				if now then state.cache[now] = list end
-				if entries then state.cache[id] = entries end
-				if not elsewhere then
-					local picked = state.selected and state.selected.entry
-					state.selected = nil
-					for _, e in ipairs(entries or {}) do if e.entry == picked then state.selected = e end end
-					if not state.selected then state.where = nil end
-				end
-				if panel:IsVisible() then renderAll() end
-			end
-			if state.overview and id then loadGroup(id, SECTION, view, show) else show() end
-		end, outdated(view))
-	end
-
-	searchBox.onText = function (value)
-		if value == "" then
-			state.searchResults = nil
-			renderGroups()
-			renderList()
-			return
-		end
-		search(value, SECTION, J.ViewFor(KEY), function (results)
-			if searchBox:Text() ~= value then return end
-			state.searchResults = results or {}
-			state.selected = nil
-			state.where = nil
-			renderGroups()
-			renderList()
-			renderDetail()
-		end)
-	end
-
-	-- Draws what is known, and asks again when that is old: kills and loves change while the tab is closed.
-	panel.Render = function ()
-		local view = J.ViewFor(KEY)
-		if not state.overview or state.overview.view ~= view then
-			state.overview, state.cache, state.selected, state.where = overviews[view], {}, nil, nil
-		end
-		if state.searchResults then
-			state.searchResults = nil
-			searchBox:Clear()
-		end
-		renderAll()
-		if J.serverReady and state.overview and outdated(view) then refresh() end
-	end
-
-	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
-	J.On("MASTER_VIEW", function () if panel:IsVisible() then panel.Render() end end)
-	J.On("BOUNTY_TARGET", function (section) if section == SECTION and panel:IsVisible() then panel.Render() end end)
-	J.On("FILTER_CHANGED", function (scope)
-		if scope ~= KEY or not panel:IsVisible() then return end
-		listing.Top()
-		renderList()
+	d.dungeonButtons = d.Pool(function ()
+		local b = J.CreateButton(d.content, "Open dungeon page", 140, 20)
+		b:SetScript("OnClick", function (self) J.OpenInstance(self.instance) end)
+		return b
 	end)
-	J.On("CACHE_RESET", function ()
-		state.overview = nil
-		state.cache = {}
-	end)
+end
 
-	-- The Back button. A place's list may still have to be asked for, so the entry waits in state.back.
-	J.RegisterPlace(KEY, {
-		get = function () return { group = state.selectedGroup, entry = state.selected and state.selected.entry, name = state.selected and state.selected.name or nil } end,
-		set = function (p)
-			state.back = p.entry and { group = p.group, entry = p.entry } or nil
-			if not state.overview then state.selectedGroup, db.group = p.group, p.group return end
-			if state.selectedGroup ~= p.group and p.group then selectGroup(p.group) end
-			pickBack()
+-- where: what BTYW answered, nil until it is here.
+local function drawDetail(d, e, where, page)
+	J.ShowCreature(d.model, e.entry, J.StageLocked(e.era))
+	d.Line(e.name, 1, 0.82, 0, "GameFontNormalLarge")
+	local info = { "Level " .. levelText(e), "ID " .. e.entry }
+	local rank = rankText(e.rank)
+	if rank then table.insert(info, 2, rank) end
+	d.Line(table.concat(info, "   "), 0.75, 0.75, 0.75)
+	if J.StageLocked(e.era) then d.Line(J.LockLine(e.era), unpack(J.LOCK_LINE_COLOR)) end
+	d.Gap(4)
+
+	if killed(e.state) then
+		local who = byWhom(e.killedBy, e.killedAt)
+		d.Line(GREEN .. "Killed|r" .. (who ~= "" and who or has(e.state, STATE_KILLED) and "" or " (an achievement shows it)"))
+	else
+		d.Line(RED .. "Not killed yet|r")
+	end
+	if e.kills > 0 then
+		local last = J.FormatDate(e.lastKill)
+		d.Line("This character: " .. e.kills .. (e.kills == 1 and " kill" or " kills") .. (last and (", last on " .. last) or ""), 0.75, 0.75, 0.75)
+	end
+	if e.section == "C" then
+		if loved(e.state) then
+			local who = e.lovedBy and byWhom(e.lovedBy, e.lovedAt) or byWhom(nil, e.firstLove)
+			d.Line("|cffff99ccLoved|r" .. (who ~= "" and who or has(e.state, STATE_LOVED) and "" or " (a squirrel achievement shows it)"))
+		else
+			d.Line("Not loved yet: target it and type /love")
+		end
+	end
+	d.Gap(6)
+
+	local g = page.data and page.data.byId[e.group]
+	if g and (g.instance or 0) > 0 then
+		local b = d.dungeonButtons:Get()
+		b.instance = g.instance
+		d.Put(b, 0, 26)
+	end
+
+	d.Heading("Where")
+	if not where then d.Note("Loading...") return end
+	if where.how ~= "" then d.Line(where.how, 0.85, 0.85, 1) end
+	if #where.spots == 0 and where.how == "" then d.Note("No fixed spawn.") end
+	for _, s in ipairs(where.spots) do
+		local place = s.zone ~= "" and s.zone or ("Map " .. s.map)
+		if s.area ~= "" then place = place .. ", " .. s.area end
+		if s.x >= 0 and s.y >= 0 then place = place .. string.format("  |cffffffff%.1f, %.1f|r", s.x / 10, s.y / 10) end
+		local b, top = d.mapButtons:Get(), d.y
+		b.entry, b.index = e, s.index
+		d.Put(b, 0, 3)
+		d.Line(place, 0.9, 0.9, 0.9, nil, 50)
+		d.y = math.max(top + 20, d.y - 1)
+	end
+	if #where.spots >= 60 then d.Note("Only the first 60 spawns are listed.") end
+	if not e.summoned and e.spawns > e.spawnsHere and page.search:Text() == "" then
+		d.Note(string.format("It also lives elsewhere (%d spawns in all): search its name to see every zone.", e.spawns))
+	end
+end
+
+local RANK_COLORS = { [RANK_RARE_ELITE] = { 1, 0.82, 0 }, [RANK_RARE] = { 0.8, 0.8, 0.95 }, [RANK_BOSS] = { 1, 0.4, 0.3 } }
+local PLAIN = { 0.9, 0.9, 0.9 }
+
+local function drawRow(b, e, page)
+	local where = e.areas
+	if e.summoned then
+		where = where ~= "" and where or "Summoned"
+	elseif e.spawnsHere > 0 then
+		where = (where ~= "" and (where .. "  ") or "") .. "|cff808080" .. e.spawnsHere .. (e.spawnsHere == 1 and " spawn" or " spawns") .. "|r"
+	end
+	local g = page.search:Text() ~= "" and page.data and page.data.byId[e.group]
+	if g then where = g.label .. (where ~= "" and (": " .. where) or "") end
+	b:Fill({ done = killed(e.state), name = e.name, color = RANK_COLORS[e.rank] or PLAIN, figure = "Lv " .. levelText(e), locked = J.StageLocked(e.era), desc = where })
+	if b.love then
+		b.love:SetDesaturated(not loved(e.state))
+		b.love:SetAlpha(loved(e.state) and 1 or 0.35)
+	end
+end
+
+local function build(panel, SECTION)
+	local KEY, loves = SECTIONS[SECTION].key, SECTION == "C"
+	local function doneIn(g) return loves and g.loved or g.killed end
+	local function itemsOf(overview)
+		local out = {}
+		for _, g in ipairs(overview.groups) do if g.section == SECTION then table.insert(out, g) end end
+		return out
+	end
+	local function countLine(tip, dead, total) tip:AddLine(loves and ("Loved. Killed: " .. J.Count(dead, total)) or "Killed", 1, 1, 1) end
+
+	-- A zone, dungeon, or way to summon, and what it is in: a continent, dungeons and raids, or summoned. Critters count the loved ones.
+	local function placeNode(g)
+		return { id = g.id, name = g.label, icon = J.NameIcon(g.label), tip = function (tip) countLine(tip, g.killed, g.total) end }
+	end
+	local function parentNode(g)
+		return { id = SECTION .. ":" .. g.parent, name = g.parent, order = ORDER[g.parent] or 5, icon = PLACE_ICONS[g.parent] or J.NameIcon(g.parent), tip = function (tip)
+			local dead, total = 0, 0
+			for _, x in ipairs(panel.Page.data and itemsOf(panel.Page.data) or {}) do if x.parent == g.parent then dead, total = dead + x.killed, total + x.total end end
+			countLine(tip, dead, total)
+		end }
+	end
+
+	J.CreateCatalogPage(panel, {
+		key = KEY, saved = function () return saved(KEY) end, loading = "Loading the lists...",
+		data = {
+			perView = true,
+			peek = function (view) return overviews[view] end,
+			load = function (view, done) J.LoadBounty(view, done, outdated(view)) end,
+			outdated = outdated,
+			items = itemsOf,
+			loadRow = function (id, view, done) loadGroup(id, SECTION, view, done) end,
+			groupOf = function (e, overview) return overview and overview.byId[e.group] end,
+			report = report,
+		},
+		target = function (overview)
+			local zone = wanted[SECTION]
+			wanted[SECTION] = nil
+			for _, g in ipairs(zone and itemsOf(overview) or {}) do if g.zone == zone then return g end end
 		end,
+		organize = {
+			orders = {
+				{ key = "place", name = "By place", tip = "Where they live: continents and their zones, dungeons and raids, and what is summoned.", path = function (g) return { parentNode(g), placeNode(g) } end },
+				J.OrderBy(J.FACETS.expansion, function (g) return { placeNode(g) } end, { tip = "Which part of the progression opens each place on this server." }),
+			},
+			count = function (g) return doneIn(g), g.total end,
+			-- The server counts a place without its creatures, so a place leaves only when the Filter surely leaves nothing of it.
+			filter = function ()
+				local function on(key) return J.FilterShown(KEY, key) end
+				return function (g)
+					local open = on("notKilled") and (on("locked") or not J.StageLocked(g.era)) and g.total - g.killed or 0
+					if (on("killed") and g.killed or 0) + open <= 0 then return false end
+					return not loves or (on("loved") and g.loved or 0) + (on("notLoved") and g.total - g.loved or 0) > 0
+				end
+			end,
+		},
+		search = { hint = "Search name or ID", least = 2, delay = 0.4, ask = function (value, view, done) search(value, SECTION, view, done) end },
+		list = {
+			width = LIST_WIDTH, draw = drawRow,
+			make = loves and function (b)
+				b.love = b:CreateTexture(nil, "ARTWORK")
+				b.love:SetSize(14, 14)
+				b.love:SetPoint("TOPLEFT", b.check, "BOTTOMLEFT", 0, -2)
+				b.love:SetTexture("Interface\\Icons\\INV_ValentinesCandy")
+			end or nil,
+		},
+		detail = {
+			model = 170, build = buildDetail, draw = drawDetail, steady = true,
+			load = function (e, done) loadWhere(e.entry, e.group, function (where) done(where or { how = "", spots = {} }) end) end,
+		},
 	})
-
-	renderAll()
+	J.On("BOUNTY_TARGET", function (section) if section == SECTION and panel:IsVisible() then panel.Page.Open() end end)
 end
 
 for letter, s in pairs(SECTIONS) do
@@ -676,8 +387,6 @@ for letter, s in pairs(SECTIONS) do
 		enabled = true,
 		icon = s.icon,
 		build = function (panel) build(panel, letter) end,
-		onShow = function (p)
-			if p.Render then p.Render() end
-		end,
+		onShow = function (panel) if panel.Page then panel.Page.Open() end end,
 	})
 end

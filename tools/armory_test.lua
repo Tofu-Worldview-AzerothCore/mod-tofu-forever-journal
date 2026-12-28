@@ -46,7 +46,7 @@ end
 
 function CHECK(t)
 	local J, tick, find, textShown = Journal, t.tick, t.find, t.textShown
-	local function card(name) return find(function (f) return f.__kind == "Button" and rawget(f, "card") and f.card.name == name and f:IsVisible() end) end
+	local function card(name) return find(function (f) return f.__kind == "Button" and rawget(f, "entry") and type(f.entry) == "table" and f.entry.name == name and f:IsVisible() end) end
 	local function row(id) return find(function (f) return f.__kind == "Button" and rawget(f, "category") and f.category.id == id and f:IsVisible() end) end
 	local function pick(id) local b = assert(row(id), "no sidebar row " .. id) b.__scripts.OnClick(b) tick(1) end
 	local function open(name) local b = assert(card(name), "no card " .. name) b.__scripts.OnClick(b) tick(1) end
@@ -83,7 +83,7 @@ function CHECK(t)
 		assert(#tiles() == 1 and tiles()[1].recent.name == "Battlegear of Might", "the Alliance's newest")
 		J.SetMasterView("E") tick(1)
 		pick("all")
-		local function first() return find(function (f) return f.__kind == "Button" and rawget(f, "card") and f:IsVisible() end).card.name end
+		local function first() return find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f:IsVisible() end).entry.name end
 		J.SetCollectionSort("gear", "newest") tick(1)
 		assert(first() == "Perdition's Blade", "newest first: " .. first())
 		J.SetCollectionSort("gear", "oldest") tick(1)
