@@ -1,4 +1,4 @@
--- The quest areas on the Quests page's map (addon/Journal/TofuQuestMap.lua) with a small stand-in for the game: the strips cover each area and nothing else, an area of two objectives is drawn once, small ones are spots, the next step follows the quest's state, and only a quest without areas gets a pin. Run: lua tools/quest_map_test.lua addon/Journal; expected: quest map test OK. With a second argument it writes the strips there, one a line: x, y, width, height.
+-- The quest areas on the Quests page's map (addon/Journal/TofuQuestMap.lua) with a small stand-in for the game: the strips cover each area and nothing else, an area of two objectives is drawn once, small ones are spots, the outline is on the areas' edges, zooming keeps the place under the mouse and never leaves the map, the next step follows the quest's state, and only a quest without areas gets a pin. Run: lua tools/quest_map_test.lua addon/Journal; expected: quest map test OK. With a second argument it writes the strips and lines there, one a line: x, y, width, height, and for a line its color and texture coordinates.
 local dir = arg and arg[1] or "addon/Journal"
 local function region()
 	local r = { shown = true }
@@ -11,6 +11,9 @@ local function region()
 		if key == "Hide" then return function (self) self.shown = false end end
 		if key == "SetSize" then return function (self, w, h) self.w, self.h = w, h end end
 		if key == "SetPoint" then return function (self, _, _, _, x, y) self.x, self.y = x, -(y or 0) end end
+		if key == "SetTexCoord" then return function (self, ...) self.tc = { ... } end end
+		if key == "SetVertexColor" then return function (self, ...) self.color = { ... } end end
+		if key == "SetScript" or key == "HookScript" then return function (self, event, fn) self[event] = fn end end
 		if type(key) == "string" and key:match("^%u") then return function () end end
 	end })
 end
@@ -28,7 +31,18 @@ local J = Journal
 function J.Unescape(s) return s == "-" and "" or s end
 function J.SetShown(o, on) if on then o:Show() else o:Hide() end end
 function J.CreateButton() return region() end
-function J.CreateMapCanvas() local m = region() m.top = region() return m end
+function J.SetEnabled() end
+function J.SetTooltip() end
+JournalCharDB = {}
+local begun, mouse = nil, nil
+function J.CreateMapCanvas()
+	local m = region()
+	m.top = region()
+	m.pieces = { used = 1, items = { region() } }
+	function m:Begin(b) begun = b end
+	function m:Mouse() return mouse[1], mouse[2] end
+	return m
+end
 function J.CreatePool(make)
 	local pool = { items = {}, used = 0 }
 	function pool:Get() self.used = self.used + 1 self.items[self.used] = self.items[self.used] or make() self.items[self.used]:Show() return self.items[self.used] end
@@ -69,11 +83,53 @@ local function size(c) local a = 0 for i = 1, #c do local p, n = c[i], c[i % #c 
 local want = size(places.areas[1].corners) + size(places.areas[2].corners)
 assert(math.abs(covered - want) / want < 0.06, "strips cover " .. covered .. " of " .. want)
 assert(map.marks.used == 0, "a dot in a zone without a spot")
+local edges = #places.areas[1].corners + #places.areas[2].corners
+assert(map.lines.used == edges and map.under.used == edges, "a line for each edge")
+-- each line's middle is the middle of an edge
+for i = 1, map.lines.used do
+	local t, near = map.lines.items[i], false
+	for _, a in ipairs(places.areas) do
+		for n = 1, #a.corners do
+			local p, q = a.corners[n], a.corners[n % #a.corners + 1]
+			if math.abs((p[1] + q[1]) / 2 * W - t.x - t.w / 2) < 0.6 and math.abs((p[2] + q[2]) / 2 * H - t.y - t.h / 2) < 0.6 then near = true end
+		end
+	end
+	assert(near, "a line off the edges")
+end
+-- zoom: the place under the mouse stays, the map's edge is never passed, everything stays in the frame
+mouse = { 0.32 * 1002, 0.205 * 668 }
+local v = map.view
+local before = (mouse[1] - v.x) * v.zoom
+for _ = 1, 4 do map.map.OnMouseWheel(map.map, 1) end
+assert(v.zoom > 2.8 and math.abs((mouse[1] - v.x) * v.zoom - before) < 0.5, "the place under the mouse moved")
+assert(begun.x == v.x and math.abs(begun.w - 1002 / v.zoom) < 0.01, "the painted map isn't zoomed")
+for _, pool in ipairs({ map.strips, map.lines }) do
+	assert(pool.used > 0, "nothing to see zoomed in")
+	for i = 1, pool.used do local t = pool.items[i] assert(t.x > -4 and t.y > -4 and t.x + t.w < W + 4 and t.y + t.h < H + 4, "drawn outside the frame") end
+end
+for _ = 1, 9 do map.map.OnMouseWheel(map.map, 1) end
+assert(v.zoom == 4, "zoomed past the end")
+map:Draw(spec, W, 0) assert(v.zoom == 4, "a redraw of the same quest loses the zoom")
+local scrolled
+spec.onScroll = function (d) scrolled = d end
+for _ = 1, 9 do map.map.OnMouseWheel(map.map, -1) end
+assert(v.zoom == 1 and v.x == 0 and v.y == 0 and scrolled == -1, "zoomed out: the whole map, then the page scrolls")
+assert(map.lines.used == edges and map.under.used == edges, "outlines of another zoom are left")
+local out = arg and arg[2] and io.open(arg[2], "w")
+if out then
+	for i = 1, map.strips.used do local t = map.strips.items[i] out:write(table.concat({ t.x, t.y, t.w, t.h }, " "), "\n") end
+	for _, pool in ipairs({ map.under, map.lines }) do for i = 1, pool.used do local t = pool.items[i] out:write(table.concat({ t.x, t.y, t.w, t.h, t.color[1], t.color[2], t.color[3], table.concat(t.tc, " ") }, " "), "\n") end end
+	out:close()
+end
 spec.zone = 12 map:Draw(spec, W, 0)
 assert(map.marks.used == 1 and map.strips.used == 0, "a spot is a mark")
 local mark = map.marks.items[1]
 assert(mark.ring.shown and mark.w == 32 and mark.x == 300, "a lone spot has a red circle around it")
 spec.zone = 40 map:Draw(spec, W, 0)
+map.controls.gray.OnClick()
+assert(JournalCharDB.questTab.grayMap and map.map.pieces.items[1].color[1] == 0.6, "not gray")
+map.controls.gray.OnClick()
+assert(not JournalCharDB.questTab.grayMap and map.map.pieces.items[1].color[1] == 1, "gray stays")
 assert(map.pins.used == 0, "who takes it back is on the map of the work")
 map:Light("K95")
 map:Light(nil)
@@ -109,6 +165,4 @@ for i = 1, 20 do table.insert(line, { 348 + i * 20, 200 + (i % 2) * 14 }) end
 marks, filled = spawns("K504", line)
 assert(marks.used > 20 and filled == 0, "a thin line of spawns is filled in")
 assert(J.QuestWorkIsClicked("K-12") and J.QuestWorkIsClicked("O") and J.QuestWorkIsClicked("I7", { I7 = true }) and not J.QuestWorkIsClicked("I8", {}) and not J.QuestWorkIsClicked("K12"), "what is clicked")
-local out = arg and arg[2] and io.open(arg[2], "w")
-if out then for i = 1, map.strips.used do local s = map.strips.items[i] out:write(s.x, " ", s.y, " ", s.w, " ", s.h, "\n") end out:close() end
 print("quest map test OK")

@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the map in the pane of World's Quests page: where a quest is done. Who starts it and who takes it back are shown on Exploration. The page is TofuQuestLog.lua; the server's part is src/JournalTofuQuestPlaces.cpp (command QAR).
 --
--- The areas are the client's own quest data, which it draws only for quests in the log. 3.3.5a has no way to draw a polygon, so an area is filled with thin horizontal strips.
+-- The areas are the client's own quest data, which it draws only for quests in the log. 3.3.5a has no way to draw a polygon, so an area is filled with thin horizontal strips, and its outline is a picture of a line turned with texture coordinates.
 
 local J = Journal
 local Q = J.QUEST
@@ -11,6 +11,9 @@ local ICONS = "Interface\\Icons\\"
 -- A spot of the work: a skull for what is killed, the purple diamond for what is clicked or reached; the red circle around it is Exploration's (icons.tga, 4 by 4, the 11th).
 local SKULL, DIAMOND = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_3"
 local RING = "Interface\\AddOns\\Journal\\Art\\World\\icons"
+local LINE = "Interface\\AddOns\\Journal\\Art\\QuestLine" -- a white line with a clear edge, by tools/build_quest_icons.py
+local RED, DARK = { 1, 0.2, 0.12 }, { 0.08, 0.02, 0 }
+local MAX_ZOOM = 4
 local BIG, RING_SIZE, TINY = 17, 32, 9
 local FEW = 3 -- of more spots of one target none gets a circle
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
@@ -210,7 +213,43 @@ local function regionAround(group)
 	return hull
 end
 
--- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). spec = { zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any, onPin = fn(row), onZone = fn(zone) }. The zones with something in them get a button each when there are several.
+-- The part of a line from x1, y1 to x2, y2 inside 0, 0, w, h, or nil.
+local function clip(x1, y1, x2, y2, w, h)
+	local dx, dy, from, to = x2 - x1, y2 - y1, 0, 1
+	for _, e in ipairs({ { -dx, x1 }, { dx, w - x1 }, { -dy, y1 }, { dy, h - y1 } }) do
+		if e[1] == 0 then
+			if e[2] < 0 then return nil end
+		elseif e[1] < 0 then
+			from = math.max(from, e[2] / e[1])
+		else
+			to = math.min(to, e[2] / e[1])
+		end
+	end
+	if from >= to then return nil end
+	return x1 + from * dx, y1 + from * dy, x1 + to * dx, y1 + to * dy
+end
+
+-- Lays the picture of a line on a texture, from x1, y1 to x2, y2 (pixels from the frame's top left), thick pixels wide. The texture is the upright box around the line; its corners get the places of the picture that fall there, and past the picture's edge the client repeats its rim, which is clear above and below the line.
+local function drawLine(t, frame, x1, y1, x2, y2, thick)
+	local dx, dy = x2 - x1, y2 - y1
+	local long = math.sqrt(dx * dx + dy * dy)
+	local c, s = 1, 0
+	if long > 0 then c, s = dx / long, dy / long end
+	-- a little longer than the edge, so that the corners close; the picture's line is 26 of its 32 pixels thick
+	long, thick = long + thick * 0.5, thick * 32 / 26
+	local bw, bh = (math.abs(c) * long + math.abs(s) * thick) / 2, (math.abs(s) * long + math.abs(c) * thick) / 2
+	local function at(x, y) return (x * c + y * s) / long + 0.5, (y * c - x * s) / thick + 0.5 end
+	local ulx, uly = at(-bw, -bh)
+	local llx, lly = at(-bw, bh)
+	local urx, ury = at(bw, -bh)
+	local lrx, lry = at(bw, bh)
+	t:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
+	t:ClearAllPoints()
+	t:SetPoint("TOPLEFT", frame, "TOPLEFT", (x1 + x2) / 2 - bw, -((y1 + y2) / 2 - bh))
+	t:SetSize(bw * 2, bh * 2)
+end
+
+-- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). The mouse wheel zooms, a drag moves the map, a right click shows the whole zone again; a button turns the map gray (kept in JournalCharDB.questTab.grayMap). spec = { quest, zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any, onPin = fn(row), onZone = fn(zone), onScroll = fn(delta), the wheel when there is nothing to zoom out of }. The zones with something in them get a button each when there are several.
 function J.CreateQuestMap(parent)
 	local qm = {}
 	local map = J.CreateMapCanvas(parent)
@@ -228,7 +267,14 @@ function J.CreateQuestMap(parent)
 		m.icon:SetPoint("CENTER", m, "CENTER", 0, 0)
 		return m
 	end)
-	qm.strips, qm.marks = strips, marks
+	local function pen(layer) return J.CreatePool(function () local t = map.top:CreateTexture(nil, layer) t:SetTexture(LINE) return t end) end
+	local under, lines = pen("BORDER"), pen("ARTWORK") -- the outline's dark rim, and the outline
+	qm.strips, qm.marks, qm.under, qm.lines = strips, marks, under, lines
+	local view = { x = 0, y = 0, zoom = 1 } -- the top left corner shown, in map pixels
+	qm.view = view
+	-- a place of the zone's map (0 to 1) in pixels of the frame
+	local function px(u) return (u * MAP_WIDTH - view.x) * view.zoom * map.width / MAP_WIDTH end
+	local function py(v) return (v * MAP_HEIGHT - view.y) * view.zoom * map.width / MAP_WIDTH end
 	local pins = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, map.top)
 		b.icon = b:CreateTexture(nil, "OVERLAY")
@@ -257,14 +303,14 @@ function J.CreateQuestMap(parent)
 		for _, s in ipairs(qm.spec.steps) do if s.what == what then return s end end
 	end
 
-	-- What the map shows of the spec's zone: regions { what, corners } and spots { what, x, y, big, click, one }. The game's own areas are regions; one too small to see is a spot. Of the server's spawns, those close together are one spot, many near each other are a region around them, and the rest are a spot each. Up to FEW spots of a target are large, in a red circle; more are small ones without it.
+	-- What the map shows of the spec's zone: regions { what, corners } and spots { what, x, y, big, click, one }. The game's own areas are regions; one too small to see is a spot. Of the server's spawns, those close together are one spot, many near each other are a region around them, and the rest are a spot each. Up to FEW spots of a target are large, in a red circle; more are small ones without it. w and h are the whole zone's size without zoom, so that zooming in changes no group; an area of the game's own turns from a spot into its shape once it is large enough.
 	local function layout(spec, w, h)
 		local out, byWhat, order = { regions = {}, spots = {} }, {}, {}
 		for _, a in ipairs(spec.areas) do
 			if a.zone == spec.zone then
 				local x1, x2, y1, y2 = 1, 0, 1, 0
 				for _, c in ipairs(a.corners) do x1, x2, y1, y2 = math.min(x1, c[1]), math.max(x2, c[1]), math.min(y1, c[2]), math.max(y2, c[2]) end
-				if #a.corners < 3 or (x2 - x1) * w < SMALL or (y2 - y1) * h < SMALL then
+				if #a.corners < 3 or (x2 - x1) * w * view.zoom < SMALL or (y2 - y1) * h * view.zoom < SMALL then
 					if not byWhat[a.what] then
 						byWhat[a.what] = {}
 						table.insert(order, a.what)
@@ -294,6 +340,8 @@ function J.CreateQuestMap(parent)
 	local function paint()
 		strips:Reset()
 		marks:Reset()
+		under:Reset()
+		lines:Reset()
 		local w, h, shapes, lit = map.width, map.height, qm.shapes, qm.lit
 		local seen = {}
 		-- the lit ones first: an area or spot of two objectives is drawn once
@@ -310,38 +358,62 @@ function J.CreateQuestMap(parent)
 				end
 			end
 		end
-		-- strips of one pixel, or thicker where a quest has so many areas that there would be over about 600
-		local tall = 0
+		-- the regions in view, in pixels
+		local shown, tall = {}, 0
 		for _, a in ipairs(shapes.regions) do
-			a.low, a.high = 1, 0
-			for _, c in ipairs(a.corners) do a.low, a.high = math.min(a.low, c[2]), math.max(a.high, c[2]) end
-			tall = tall + math.max(0, a.high - a.low) * h
+			local key, at = {}, {}
+			local x1, x2, y1, y2 = math.huge, -math.huge, math.huge, -math.huge
+			for i, c in ipairs(a.corners) do
+				local x, y = px(c[1]), py(c[2])
+				key[i], at[i] = c[1] .. "," .. c[2], { x, y }
+				x1, x2, y1, y2 = math.min(x1, x), math.max(x2, x), math.min(y1, y), math.max(y2, y)
+			end
+			if x2 > 0 and x1 < w and y2 > 0 and y1 < h then
+				y1, y2 = math.max(0, y1), math.min(h, y2)
+				tall = tall + y2 - y1
+				table.insert(shown, { what = a.what, key = table.concat(key, ";"), at = at, y1 = y1, y2 = y2 })
+			end
 		end
+		-- strips of one pixel, or thicker where there would be over about 600
 		local step = math.max(1, math.ceil(tall / 600))
-		each(shapes.regions, function (a)
-			local key = {}
-			for _, c in ipairs(a.corners) do table.insert(key, c[1] .. "," .. c[2]) end
-			return table.concat(key, ";")
-		end, function (a, on)
-			for top = math.floor(a.low * h), math.ceil(a.high * h) - 1, step do
-				local y = math.max(a.low + 0.0001, math.min(a.high - 0.0001, (top + step / 2) / h))
-				local cross, j = {}, #a.corners
-				for n = 1, #a.corners do
-					local p, q = a.corners[n], a.corners[j]
+		each(shown, function (a) return a.key end, function (a, on)
+			local at = a.at
+			for top = math.floor(a.y1), math.ceil(a.y2) - 1, step do
+				local y = math.max(a.y1 + 0.01, math.min(a.y2 - 0.01, top + step / 2))
+				local cross, j = {}, #at
+				for n = 1, #at do
+					local p, q = at[n], at[j]
 					if (p[2] > y) ~= (q[2] > y) then table.insert(cross, (q[1] - p[1]) * (y - p[2]) / (q[2] - p[2]) + p[1]) end
 					j = n
 				end
 				table.sort(cross)
 				for n = 1, #cross - 1, 2 do
-					local t = strips:Get()
-					t:SetTexture(1, 0.8, 0.15, on and 0.5 or 0.18)
-					t:ClearAllPoints()
-					t:SetPoint("TOPLEFT", map, "TOPLEFT", cross[n] * w, -top)
-					t:SetSize(math.max(1, (cross[n + 1] - cross[n]) * w), math.min(step, h - top))
+					local left, right = math.max(0, cross[n]), math.min(w, cross[n + 1])
+					if right > left then
+						local t = strips:Get()
+						t:SetTexture(1, 0.8, 0.15, on and 0.55 or 0.15)
+						t:ClearAllPoints()
+						t:SetPoint("TOPLEFT", map, "TOPLEFT", left, -top)
+						t:SetSize(math.max(1, right - left), math.min(step, h - top))
+					end
 				end
+			end
+			local j = #at
+			for n = 1, #at do
+				local x1, y1, x2, y2 = clip(at[j][1], at[j][2], at[n][1], at[n][2], w, h)
+				if x1 then
+					for _, k in ipairs({ { under, DARK, 4.5 }, { lines, RED, 2.5 } }) do
+						local t = k[1]:Get()
+						t:SetVertexColor(k[2][1], k[2][2], k[2][3], on and 1 or 0.3)
+						drawLine(t, map, x1, y1, x2, y2, k[3])
+					end
+				end
+				j = n
 			end
 		end)
 		each(shapes.spots, function (s) return math.floor(s.x / 4) .. ":" .. math.floor(s.y / 4) end, function (s, on)
+			local x, y = px(s.x / w), py(s.y / h)
+			if x < 0 or x > w or y < 0 or y > h then return end
 			local m = marks:Get()
 			m:SetSize(s.big and RING_SIZE or TINY, s.big and RING_SIZE or TINY)
 			m.icon:SetTexture(s.click and DIAMOND or SKULL)
@@ -349,7 +421,7 @@ function J.CreateQuestMap(parent)
 			J.SetShown(m.ring, s.big)
 			m:SetAlpha(on and 1 or 0.4)
 			m:ClearAllPoints()
-			m:SetPoint("CENTER", map, "TOPLEFT", s.x, -s.y)
+			m:SetPoint("CENTER", map, "TOPLEFT", x, -y)
 		end)
 	end
 
@@ -362,10 +434,9 @@ function J.CreateQuestMap(parent)
 	-- The mouse over an area names what is done there.
 	local function areaAt(x, y)
 		x, y = x / MAP_WIDTH, y / MAP_HEIGHT
-		local px, py = x * map.width, y * map.height
 		for _, s in ipairs(qm.shapes.spots) do
 			local reach = s.big and RING_SIZE / 2 or 6
-			if math.abs(s.x - px) < reach and math.abs(s.y - py) < reach then return s end
+			if math.abs(px(s.x / map.width) - px(x)) < reach and math.abs(py(s.y / map.height) - py(y)) < reach then return s end
 		end
 		for _, a in ipairs(qm.shapes.regions) do if inside(a.corners, x, y) then return a end end
 	end
@@ -381,6 +452,103 @@ function J.CreateQuestMap(parent)
 		if a.x and not a.one then GameTooltip:AddLine("One of its places", 0.75, 0.75, 0.75) end
 		GameTooltip:Show()
 	end
+	-- the zoom, a drag, and the gray
+	local controls
+	local function isGray() return JournalCharDB and JournalCharDB.questTab and JournalCharDB.questTab.grayMap and true or false end
+	local function drawPins()
+		pins:Reset()
+		local taken = {}
+		for _, s in ipairs(qm.spec.pins) do
+			local x, y = px(s.x), py(s.y)
+			if s.zone == qm.spec.zone and x >= 0 and x <= map.width and y >= 0 and y <= map.height then
+				local b = pins:Get()
+				b.row = s
+				b:SetSize(22, 22)
+				b.icon:SetTexture(s.group == "end" and FINISH or s.drop and s.icon or START)
+				b:SetFrameLevel(map.top:GetFrameLevel() + 2)
+				b:ClearAllPoints()
+				-- two in one spot: side by side
+				local key = math.floor(x / 10) .. ":" .. math.floor(y / 10)
+				b:SetPoint("CENTER", map, "TOPLEFT", x + (taken[key] or 0), -y)
+				taken[key] = (taken[key] or 0) + 12
+			end
+		end
+	end
+	local function drawView()
+		local look = J.WORLD_ZONES[qm.spec.zone]
+		view.x = math.max(0, math.min(MAP_WIDTH - MAP_WIDTH / view.zoom, view.x))
+		view.y = math.max(0, math.min(MAP_HEIGHT - MAP_HEIGHT / view.zoom, view.y))
+		map:Begin({ folder = look.map, tile = look.tile, x = view.x, y = view.y, w = MAP_WIDTH / view.zoom, overlays = look.overlays })
+		local gray = isGray()
+		for i = 1, map.pieces.used do
+			local t = map.pieces.items[i]
+			t:SetDesaturated(gray)
+			if gray then t:SetVertexColor(0.6, 0.6, 0.6) else t:SetVertexColor(1, 1, 1) end
+		end
+		qm.shapes = layout(qm.spec, map.width, map.height)
+		paint()
+		drawPins()
+		J.SetEnabled(controls.more, view.zoom < MAX_ZOOM)
+		J.SetEnabled(controls.less, view.zoom > 1)
+	end
+	-- Zooms so that the place x, y (map pixels) stays where it is.
+	function qm:Zoom(zoom, x, y)
+		zoom = math.max(1, math.min(MAX_ZOOM, zoom))
+		if zoom < 1.05 then zoom = 1 end
+		if zoom == view.zoom or not self.spec then return end
+		local keep = view.zoom / zoom
+		view.x, view.y, view.zoom = x - (x - view.x) * keep, y - (y - view.y) * keep, zoom
+		drawView()
+	end
+	local function middle() return view.x + MAP_WIDTH / view.zoom / 2, view.y + MAP_HEIGHT / view.zoom / 2 end
+	map:EnableMouseWheel(true)
+	map:SetScript("OnMouseWheel", function (self, delta)
+		if delta < 0 and view.zoom == 1 then
+			if qm.spec and qm.spec.onScroll then qm.spec.onScroll(delta) end
+			return
+		end
+		local x, y = self:Mouse()
+		if x then qm:Zoom(view.zoom * (delta > 0 and 1.3 or 1 / 1.3), x, y) end
+	end)
+	map:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	map:HookScript("OnClick", function (_, button) if button == "RightButton" then qm:Zoom(1, 0, 0) end end)
+	map:HookScript("OnMouseDown", function (self, button)
+		if button == "LeftButton" and view.zoom > 1 then
+			local x, y = self:Mouse()
+			qm.drag = x and { x, y }
+		end
+	end)
+	map:HookScript("OnMouseUp", function () qm.drag = nil end)
+	map:HookScript("OnHide", function () qm.drag = nil end)
+	map:HookScript("OnUpdate", function (self)
+		if not qm.drag then return end
+		if not IsMouseButtonDown("LeftButton") then qm.drag = nil return end
+		local x, y = self:Mouse()
+		if x and (math.abs(x - qm.drag[1]) > 0.5 or math.abs(y - qm.drag[2]) > 0.5) then
+			view.x, view.y = view.x + qm.drag[1] - x, view.y + qm.drag[2] - y
+			drawView()
+		end
+	end)
+
+	local function control(label, width, right, tip, click)
+		local b = J.CreateButton(map.top, label, width, 18)
+		b:SetPoint("TOPRIGHT", map, "TOPRIGHT", -right, -6)
+		b:SetFrameLevel(map.top:GetFrameLevel() + 5) -- over the pins
+		b:SetScript("OnClick", function () PlaySound("igMainMenuOptionCheckBoxOn") click() end)
+		J.SetTooltip(b, tip)
+		return b
+	end
+	controls = {
+		more = control("+", 20, 6, "Zooms in. So does the mouse wheel; drag the map to move it.", function () qm:Zoom(view.zoom * 1.5, middle()) end),
+		less = control("-", 20, 27, "Zooms out. A right click on the map shows the whole zone.", function () qm:Zoom(view.zoom / 1.5, middle()) end),
+		gray = control("Gray", 44, 48, "Turns the map gray, so that the areas stand out. Click again for its colors.", function ()
+			JournalCharDB.questTab = JournalCharDB.questTab or {}
+			JournalCharDB.questTab.grayMap = not isGray() or nil
+			drawView()
+		end),
+	}
+	qm.controls = controls
+
 	-- The zones with an area, or with a pin where there is none.
 	function qm.ZonesOf(spec)
 		local list, has = {}, {}
@@ -420,28 +588,9 @@ function J.CreateQuestMap(parent)
 		map:ClearAllPoints()
 		map:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
 		map:Show()
-		if map.zone ~= spec.zone or map.width ~= width then
-			map.zone, map.width, map.height = spec.zone, width, h
-			map:Begin({ folder = look.map, tile = look.tile, x = 0, y = 0, w = MAP_WIDTH, overlays = look.overlays })
-		end
-		self.shapes = layout(spec, width, h)
-		paint()
-		pins:Reset()
-		local taken = {}
-		local function pin(row, icon)
-			if row.zone ~= spec.zone then return end
-			local b = pins:Get()
-			b.row = row
-			b:SetSize(22, 22)
-			b.icon:SetTexture(icon)
-			b:SetFrameLevel(map.top:GetFrameLevel() + 2)
-			b:ClearAllPoints()
-			-- two in one spot: side by side
-			local key = math.floor(row.x * 60) .. ":" .. math.floor(row.y * 60)
-			b:SetPoint("CENTER", map, "TOPLEFT", row.x * width + (taken[key] or 0), -row.y * h)
-			taken[key] = (taken[key] or 0) + 12
-		end
-		for _, s in ipairs(spec.pins) do pin(s, s.group == "end" and FINISH or s.drop and s.icon or START) end
+		if map.zone ~= spec.zone or qm.quest ~= spec.quest then view.x, view.y, view.zoom = 0, 0, 1 end
+		map.zone, qm.quest, map.width, map.height = spec.zone, spec.quest, width, h
+		drawView()
 		return y + h + 8
 	end
 

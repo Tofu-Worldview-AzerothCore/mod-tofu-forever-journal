@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the Quests tab's icons for a quest that leaves for good: a violet ! (to pick up) and ? (to turn in), each with a small hourglass; and the red slash over a race or class that can't do a quest. Output: addon/Journal/Art/QuestTimedAvailable.tga, QuestTimedTurnIn.tga, and QuestExcept.tga, 32 x 32, uncompressed 32-bit TGA, which the 3.3.5a client loads.
+"""Draws the Quests tab's icons for a quest that leaves for good: a violet ! (to pick up) and ? (to turn in), each with a small hourglass; and the red slash over a race or class that can't do a quest; and the white line that the outlines on the quest map are made of. Output: addon/Journal/Art/QuestTimedAvailable.tga, QuestTimedTurnIn.tga, QuestExcept.tga, and QuestLine.tga, 32 x 32, uncompressed 32-bit TGA, which the 3.3.5a client loads.
 
 Usage: python3 tools/build_quest_icons.py   (needs pycairo)
 """
@@ -96,6 +96,16 @@ def write(name, draw, timed=True):
     (OUT / name).write_bytes(out)
 
 
+def line(name):
+    """A white band from side to side that fades to clear over 6 pixels at its top and bottom, so that a thin line made of it has soft edges. TofuQuestMap.lua's drawLine takes 26 of the 32 pixels as its thickness."""
+    out = bytearray(struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, SIZE, SIZE, 32, 8))
+    fade = [min(255, round(255 * min(i, SIZE - 1 - i) / 6)) for i in range(SIZE)]
+    for y in range(SIZE):
+        out += bytes((255, 255, 255, fade[y])) * SIZE
+    (OUT / name).write_bytes(out)
+
+
 write("QuestTimedAvailable.tga", exclamation)
 write("QuestTimedTurnIn.tga", question)
 write("QuestExcept.tga", slash, timed=False)
+line("QuestLine.tga")
