@@ -41,9 +41,10 @@ local STOCK = {
 	pets = companions("CRITTER", 2, "Companions"),
 }
 local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "character", trygear = "character" }
--- Pages whose stock window only the player can open, and how.
-local NO_STOCK = {}
-for _, key in ipairs({ "professions", "profsecondary", "profother" }) do NO_STOCK[key] = "The game lets only a special button open a profession: the Open button on this page." end
+
+-- A page whose stock window only the player's own click can open (a profession's: CastSpellByName is protected). what() returns the window's name and the spell that opens it, or nil and why there is none now. The page fires STOCK_CHANGED when the answer changes.
+local bySpell = {}
+function J.StockBySpell(section, what) bySpell[section] = what end
 
 -- Whether the server lets players turn redirects off.
 local function toggleShown()
@@ -205,11 +206,62 @@ local function keyText(key)
 	return k
 end
 
+local placeSpell -- set below
 local stockKey -- the window of the Stock button, nil on a page without one
 if stockButton.SetMotionScriptsWhileDisabled then stockButton:SetMotionScriptsWhileDisabled(true) end
 
+-- For J.StockBySpell: a secure button without a look of its own over the Stock button, which shows its presses and its hover. It is placed by numbers and follows the window, because a frame that a secure one is anchored to can't be moved or hidden in combat. Out of combat only.
+local caster = CreateFrame("Button", "JournalTofuStockSpell", UIParent, "SecureActionButtonTemplate")
+caster:RegisterForClicks("LeftButtonUp")
+caster:SetFrameStrata("FULLSCREEN_DIALOG")
+caster:SetAttribute("type", "spell")
+caster:Hide()
+
+local function follow()
+	local x, y = stockButton:GetLeft(), stockButton:GetBottom()
+	if not x or not y then return end
+	local scale = stockButton:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	x, y = x * scale, y * scale
+	if x == caster.x and y == caster.y then return end
+	caster.x, caster.y = x, y
+	caster:ClearAllPoints()
+	caster:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+	caster:SetSize(stockButton:GetWidth() * scale, stockButton:GetHeight() * scale)
+end
+
+-- Whether the page's window opens by a spell now; the button is over Stock then, and away otherwise.
+placeSpell = function ()
+	local what = J.frame:IsShown() and bySpell[J.view.section or ""]
+	local name, spell
+	if what then name, spell = what() end
+	if InCombatLockdown() then return false end
+	if not name then
+		caster:Hide()
+		return false
+	end
+	caster:SetAttribute("spell", spell)
+	caster.opens = spell
+	follow()
+	caster:Show()
+	return true
+end
+
+caster:SetScript("OnUpdate", function () if not InCombatLockdown() then follow() end end)
+caster:SetScript("OnMouseDown", function () stockButton:SetButtonState("PUSHED") end)
+caster:SetScript("OnMouseUp", function () stockButton:SetButtonState("NORMAL") end)
+caster:SetScript("OnEnter", function ()
+	stockButton:LockHighlight()
+	stockButton:GetScript("OnEnter")(stockButton)
+end)
+caster:SetScript("OnLeave", function ()
+	stockButton:UnlockHighlight()
+	GameTooltip:Hide()
+end)
+caster:SetScript("PostClick", function () if not InCombatLockdown() then J.frame:Hide() end end)
+
 local function updateBar()
 	if not J.frame:IsShown() then
+		if not InCombatLockdown() then caster:Hide() end
 		shownKey, stockKey = nil, nil
 		bar:Hide()
 		return
@@ -218,7 +270,8 @@ local function updateBar()
 	local key = windowKeyOf(section)
 	shownKey = WINDOWS[key or ""] and key or nil
 	stockKey = STOCK_OF[section or ""] or shownKey
-	J.SetEnabled(stockButton, stockKey ~= nil)
+	local spell = placeSpell()
+	J.SetEnabled(stockButton, stockKey ~= nil or spell)
 	if shownKey then
 		local k = keyText(key)
 		openWith.label:SetText(k and ("Open with " .. k) or "Open from the menu bar")
@@ -242,7 +295,11 @@ stockButton:SetScript("OnEnter", function (self)
 		local why = window.blocked and window.blocked()
 		if why then GameTooltip:AddLine(why, 1, 0.33, 0.33, true) end
 	else
-		GameTooltip:AddLine(NO_STOCK[J.view.section or ""] or "The game has no window of its own for this page.", 1, 1, 1, true)
+		local what = bySpell[J.view.section or ""]
+		local name, why
+		if what then name, why = what() end
+		GameTooltip:AddLine(name and "Opens the game's own " .. name .. " window." or why or "The game has no window of its own for this page.", 1, 1, 1, true)
+		if name and InCombatLockdown() then GameTooltip:AddLine("The game doesn't let an addon open it in combat. Your spellbook does.", 1, 0.33, 0.33, true) end
 	end
 	GameTooltip:Show()
 end)
@@ -268,6 +325,16 @@ end)
 openWith:SetScript("OnLeave", function () GameTooltip:Hide() end)
 
 J.On("VIEW", updateBar)
+J.On("STOCK_CHANGED", updateBar)
+-- The game locks secure buttons in combat, just after the first of these.
+local combat = CreateFrame("Frame")
+combat:RegisterEvent("PLAYER_REGEN_DISABLED")
+combat:RegisterEvent("PLAYER_REGEN_ENABLED")
+combat:SetScript("OnEvent", function (_, event)
+	if event == "PLAYER_REGEN_ENABLED" then updateBar() return end
+	caster:Hide()
+	if stockKey == nil then J.SetEnabled(stockButton, false) end
+end)
 -- The server's answer says whether the check box shows and whether saved switch-offs count.
 J.On("READY", function ()
 	applyBindings()

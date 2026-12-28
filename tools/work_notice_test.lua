@@ -66,14 +66,14 @@ function CHECK(t)
 		assert(J.view.section == "dungeons" and J.view.page == "instance", "the dungeon's page did not open")
 		assert(not J.NoticeShown(), "back on a dungeon's page")
 	end)
-	t.step("the Open button of Professions shows at once, and not on Leveling Path", function ()
+	t.step("the Stock button of Professions opens the profession shown, and none on Leveling Path", function ()
 		local spellInfo = GetSpellInfo
 		GetSpellInfo = function (id) if id == 2259 then return "Alchemy", "", "Interface\\Icons\\X" end return spellInfo(id) end
 		J.OpenSection("professions", true) t.tick(2)
-		local open = assert(JournalTofuProfessionsOpen, "no Open button")
-		assert(not J.NoticeShown() and open:IsShown() and open.__text == "Open Alchemy", "no Open button on Primary")
+		local open = assert(JournalTofuStockSpell, "no button over Stock")
+		assert(not J.NoticeShown() and open:IsShown() and open.opens == "Alchemy", "Stock on Primary: " .. tostring(open.opens))
 		J.OpenSection("profpath", true) t.tick(2)
-		assert(J.NoticeShown() and not open:IsShown(), "the Open button shows over the notice")
+		assert(J.NoticeShown() and not open:IsShown(), "Stock opens a profession on Leveling Path")
 		J.OpenSection("professions", true) t.tick(2)
 		assert(not J.NoticeShown() and open:IsShown(), "the notice of Leveling Path stayed on Primary")
 		GetSpellInfo = spellInfo

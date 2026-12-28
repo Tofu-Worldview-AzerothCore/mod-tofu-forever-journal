@@ -180,6 +180,13 @@ local WHOLE = {
 }
 function G.Opens(skill, key) return not WHOLE[G.Order(key).key][skill] end
 
+-- The orders the Organize button offers for a profession: by slot only where something is worn.
+function G.OrdersFor(skill)
+	local out = {}
+	for _, o in ipairs(G.ORDERS) do if o.key ~= "slot" or not WHOLE.slot[skill] then table.insert(out, o) end end
+	return out
+end
+
 -- The icon, its coords, and the color of a group: core's for a rarity, an expansion, and a class; nil for the profession's own icon.
 function G.Look(name)
 	for quality, r in pairs(J.RARITIES) do
@@ -223,6 +230,12 @@ function G.Rarities()
 	local out = {}
 	for quality = 5, 1, -1 do table.insert(out, { "quality" .. quality, J.RARITIES[quality].name, function (r) return r.quality == quality end }) end
 	table.insert(out, { "qualityNone", "Enchants", function (r) return r.quality == nil end })
+	return out
+end
+
+function G.Expansions()
+	local out = {}
+	for i, x in ipairs(J.EXPANSIONS) do table.insert(out, { "expansion" .. i, x.name, function (r) return (r.expansion or 0) == i - 1 end }) end
 	return out
 end
 

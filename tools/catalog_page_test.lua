@@ -150,7 +150,7 @@ function CHECK(t)
 		fighting = false
 		b = stock("rares")
 		assert(not b:IsEnabled() and hover(b):find("no window of its own"), "a page without one isn't gray: " .. hover(b))
-		assert(hover(stock("professions")):find("the Open button on this page"), "Professions says nothing about its Open button")
+		assert(hover(stock("professions")):find("Pick a profession first"), "Professions doesn't say what Stock opens: " .. hover(stock("professions")))
 		assert(stock("achievements"):IsEnabled() and hover(stock("titles")):find("Achievements"), "the pages that had it")
 		InCombatLockdown, GetNumCompanions = combat, count
 	end)

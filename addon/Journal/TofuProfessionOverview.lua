@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: two subtabs of Professions (Chris, 2026-12-26; claude/cj/professions/overview.md). Server prefix CRF, command CRFO (src/JournalTofuCrafting.cpp).
 --
--- Overview (profoverview): left, the characters of the view, each with its primary professions, and a mark for each profession daily: a green check when that character did it since the last reset, a blue ! when it has the profession and didn't. Right, the character picked: its professions with their skill, whether every bonus only its professions give is in use, and today's profession dailies. The character view lists this character alone. Another character's gear is that of its last save.
+-- Overview (profoverview): left, the characters of the view in a table whose column heads sort it (CoreColumns.lua): name, level, bonuses, and a mark for each profession daily, with the primary professions under the name: a green check when that character did it since the last reset, a blue ! when it has the profession and didn't. Right, the character picked: its professions with their skill, whether every bonus only its professions give is in use, and today's profession dailies. The character view lists this character alone. Another character's gear is that of its last save.
 --
 -- Leveling Path (profpath): not built; the page says what it is for.
 
@@ -122,7 +122,28 @@ local function build(panel)
 	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
 	left:SetWidth(LIST_WIDTH)
 	local list = J.CreateScrollArea(left)
-	list:SetPoint("TOPLEFT", left, "TOPLEFT", 6, -6)
+	list:SetPoint("TOPLEFT", left, "TOPLEFT", 6, -6 - J.COLUMN_HEAD)
+
+	-- The rows' own places, from the right end of the row; the heads are 28 px wider for the scroll bar.
+	local BONUS_AT = 14 + #DAILIES * 27
+	local columns = {
+		{ key = "name", name = "Character", left = 12, width = 104, value = function (c) return c.name end },
+		{ key = "level", name = "Level", first = "down", left = 128, width = 48, value = function (c) return c.level end },
+		{ key = "bonus", name = "Bonuses", title = "Profession bonuses in full use", first = "down", right = 28 + BONUS_AT, width = 62, value = function (c)
+			local have, of = bonusCount(c)
+			return of > 0 and have / of or nil
+		end },
+	}
+	for i, daily in ipairs(DAILIES) do
+		table.insert(columns, { key = "daily" .. daily.skill, name = NAMES[daily.skill] .. " daily", tip = "The first click puts the ones still to do on top.", icon = J.NameIcon(NAMES[daily.skill]), right = 28 + 8 + (#DAILIES - i) * 27 - 2, width = 24, value = function (c)
+			local state = dailyState(c, daily)
+			return state == "todo" and 1 or state == "done" and 2 or nil
+		end })
+	end
+	local order = J.CreateOrder(columns)
+	local heads = J.CreateColumnHeads(left, order, function () render() end)
+	heads:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -5)
+	heads:SetPoint("RIGHT", left, "RIGHT", 0, 0)
 	list:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -28, 6)
 
 	local function icon(parent, size)
@@ -157,8 +178,10 @@ local function build(panel)
 		f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -4)
 		f.bonus = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.bonus:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
-		f.name:SetPoint("RIGHT", f.bonus, "LEFT", -6, 0)
+		f.bonus:SetPoint("TOPRIGHT", f, "TOPRIGHT", -BONUS_AT, -6)
+		f.level = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		f.level:SetPoint("TOPLEFT", f, "TOPLEFT", 122, -4)
+		f.name:SetPoint("RIGHT", f.level, "LEFT", -4, 0)
 		f.name:SetHeight(14)
 		f.name:SetJustifyH("LEFT")
 		f.skills, f.dailies = {}, {}
@@ -170,7 +193,7 @@ local function build(panel)
 		end
 		for i in ipairs(DAILIES) do
 			f.dailies[i] = icon(f, 20)
-			f.dailies[i]:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8 - (#DAILIES - i) * 27, -24)
+			f.dailies[i]:SetPoint("RIGHT", f, "RIGHT", -8 - (#DAILIES - i) * 27, 0)
 		end
 		f:SetScript("OnClick", function (self)
 			picked = self.guid
@@ -291,7 +314,9 @@ local function build(panel)
 		if not D then return end
 		shell.Show()
 		rows:Reset()
-		local all, chosen = shown(), nil
+		local all, chosen, at = shown(), nil, {}
+		for i, c in ipairs(all) do at[c] = i end
+		order.Sort(all, function (a, b) return at[a] < at[b] end)
 		for _, c in ipairs(all) do if c.guid == picked then chosen = c end end
 		chosen = chosen or all[1]
 		for i, c in ipairs(all) do
@@ -300,9 +325,10 @@ local function build(panel)
 			f:ClearAllPoints()
 			f:SetPoint("TOPLEFT", list.content, "TOPLEFT", 0, -(i - 1) * (ROW + 2))
 			f:SetPoint("RIGHT", list.content, "RIGHT", 0, 0)
-			f.name:SetText(J.ClassColored(c.name, c.class) .. " |cffffffff" .. c.level .. "|r")
+			f.name:SetText(J.ClassColored(c.name, c.class))
+			f.level:SetText(c.level)
 			local have, of = bonusCount(c)
-			f.bonus:SetText(of > 0 and (have == of and "|cff66ff66" or "|cffff9933") .. "bonuses " .. J.Count(have, of) .. "|r" or "")
+			f.bonus:SetText(of > 0 and (have == of and "|cff66ff66" or "|cffff9933") .. J.Count(have, of) .. "|r" or "")
 			setShown(f.chosen, c == chosen)
 			for n, b in ipairs(f.skills) do
 				local p = c.primary[n]

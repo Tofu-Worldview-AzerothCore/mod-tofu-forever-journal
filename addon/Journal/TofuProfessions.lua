@@ -2,11 +2,11 @@
 --
 -- Primary, Secondary, and Other are one page (build) with the professions of their group in core's sidebar: every one in every view, whether or not this character has it, Herbalism, Skinning, and Fishing with their skill alone. Other has Runeforging, Poisons, and the recipes nobody can learn (Unobtainable, never counted, under its own Work in Progress notice). The other subtabs are files of their own: TofuProfessionOverview.lua (Overview and Leveling Path) and TofuCompendium.lua.
 --
--- Each control does one thing. The view says whose recipes count and who can lend one. Organize, over the sidebar, says what a profession opens into: by type (the groups of the game's own tradeskill window), slot, source, expansion, skill, or place. The title bar's Filter is the only thing that hides recipes, by what is known, the materials at hand, the skill-up, and the source. Sort by orders the list. The search looks through every profession of the page.
+-- Each control does one thing. The view says whose recipes count and who can lend one. Organize, over the sidebar, says what a profession opens into (TofuProfessionGroups.lua). The title bar's Filter is the only thing that hides recipes; Has materials over the list is one of its choices at hand. The list's column heads sort it (CoreColumns.lua). The title bar's Stock opens the profession's own window. The search looks through every profession of the page.
 --
 -- The master view: Account every recipe and every character; Horde or Alliance the neutral recipes and that faction's, known by that faction's characters; Character what this character can learn. Nothing is remembered: the page asks the server again each time it opens, so an unlearned profession or a character that left the account is gone from it.
 --
--- Middle: the profession's highest skill in the view and its specializations as icons, lit when somebody in the view has them, then the recipes. A recipe past the character's progression era is never left out: it is grayed out with a padlock. Right: the picked recipe: who knows it, what it needs, and where it comes from (the collections' source lookup).
+-- Middle: the profession's highest skill in the view and its specializations as icons, lit when somebody in the view has them, then the recipes. A recipe past the character's progression era is never left out: it is grayed out with a padlock. Right: the crafting controls all together at the bottom, who crafts, how many, and the queue, and over them the picked recipe: who knows it, what it needs, and where it comes from (the collections' source lookup).
 --
 -- Crafting: the server casts for the character (CRF), so no tradeskill window is needed and a recipe of another character will do, except in the character view. One request is one craft; the next is sent when the server says that it is done, so a craft that fails or is broken off stops the rest. The queue (JournalCharDB.tofuProfessions.queue, one list per profession) adds the reagents the character can craft itself first, as their own entries.
 
@@ -17,10 +17,9 @@ local Unescape = J.Unescape
 local RECIPE_KNOWN, RECIPE_LOCKED, RECIPE_AUTO, RECIPE_DISCOVERY, RECIPE_NOT_YOURS, RECIPE_NO_TOOL = 0x1, 0x2, 0x4, 0x8, 0x10, 0x20
 local SRC_VENDOR, SRC_DROP, SRC_QUEST, SRC_ACHIEVEMENT, SRC_TRAINER, SRC_CONTAINER, SRC_FISHING, SRC_EVENT = 0x1, 0x2, 0x4, 0x8, 0x20, 0x40, 0x80, 0x100
 
-local LIST_WIDTH = 362
+local LIST_WIDTH = 392
 local LIST_ROW = 20
 local SUB_DEPTH = 6
-local QUEUE_BUTTON = 34
 
 local PRIMARY, SECONDARY, OTHER = 1, 2, 3
 local POISONS, RUNEFORGING = 40, 776
@@ -104,6 +103,8 @@ local function filters(gone)
 		J.Filters.Choices("Materials in your bags", { { "haveMats", "Have them all", function (r) return makeable(r) > 0 end }, { "lackMats", "Missing some", function (r) return makeable(r) == 0 end } }),
 		J.Filters.Choices("Skill-up for this character", colors, true),
 		J.Filters.Choices("Source", sources, true),
+		J.Filters.Locked(function (r, view) return knownIn(r, view or "E") end, { test = function (r, view) return has(r.flags, RECIPE_LOCKED) and not knownIn(r, view or "E") end }),
+		J.Filters.Choices("Expansion", J.ProfessionGroups.Expansions(), true),
 		J.Filters.Choices("Rarity", J.ProfessionGroups.Rarities(), true),
 		J.Filters.Choices("Armor slot", J.ProfessionGroups.Slots(), true),
 	}
@@ -525,9 +526,20 @@ local function creditNow()
 	return CREDITS[1]
 end
 
+-- A character picked by name goes before the rule, for its profession and until the Journal closes (Chris, 2026-12-28). For a recipe it doesn't know the server goes by most skill-ups.
+local pickedCrafter = {}
+J.frame:HookScript("OnHide", function () pickedCrafter = {} end)
+local function crafterPick(skill, set)
+	if set ~= nil then pickedCrafter[skill] = set or nil end
+	return pickedCrafter[skill]
+end
+
+-- What the CRF commands take for the view and who crafts.
+local function howTo(view, pick) return view .. (pick and "=" .. pick or creditNow().key) end
+
 -- done(result) with who a craft would count for: { name, me, why, value, max, spec }, or nil.
 local function askCrafter(r, view, done)
-	J.Request("CRFW", { tostring(r.spell), view .. creditNow().key }, function (result)
+	J.Request("CRFW", { tostring(r.spell), howTo(view, pickedCrafter[r.skill]) }, function (result)
 		local m = result and result.meta
 		if not m or m[1] ~= "ok" then done(nil) return end
 		done({ name = Unescape(tostring(m[2] or "-")), me = tonumber(m[3]) == 1, why = tostring(m[4]), value = tonumber(m[5]) or 0, max = tonumber(m[6]) or 0, spec = tonumber(m[7]) or 0 })
@@ -558,7 +570,7 @@ end
 
 local function step()
 	local this = job
-	local fields = { tostring(this.spell), this.view .. creditNow().key }
+	local fields = { tostring(this.spell), howTo(this.view, this.pick) }
 	for _, v in ipairs(this.target or {}) do table.insert(fields, tostring(v)) end
 	J.Request("CRF", fields, function (result, err)
 		if job ~= this then return end
@@ -569,6 +581,7 @@ local function step()
 			local by = text ~= "-" and text or UnitName("player")
 			if not this.by[by] then table.insert(this.by, by) end
 			this.by[by] = (this.by[by] or 0) + 1
+			this.last = by
 			this.extra = this.extra + (tonumber(result.meta[3]) or 0)
 			onMade()
 			if this.left > 0 and not this.stop then
@@ -593,7 +606,7 @@ end
 -- n crafts of a recipe, one after the other. target: what to enchant, { "P", bag, slot } or { "E", 0, slot }.
 local function craft(r, n, view, target, skill)
 	if job then return end
-	job = { spell = r.spell, left = math.max(1, n), view = view, target = target, name = recipeName(r), skill = skill, by = {}, extra = 0 }
+	job = { spell = r.spell, left = math.max(1, n), view = view, target = target, name = recipeName(r), skill = skill, by = {}, extra = 0, pick = pickedCrafter[r.skill] }
 	step()
 	jobChanged()
 end
@@ -684,51 +697,6 @@ local function enchantTargets(r)
 end
 
 -----------------------------------------
--- the secure Open button (CastSpellByName is protected): one, on UIParent, laid over a placeholder; hidden in combat
-
-local opener, openerHost, openerSpell
-
-local function placeOpener()
-	if not opener or InCombatLockdown() then return end
-	if openerHost and openerHost:IsVisible() and openerSpell and not J.NoticeShown() then
-		opener:SetAttribute("type", "spell")
-		opener:SetAttribute("spell", openerSpell)
-		opener:SetText("Open " .. openerSpell)
-		opener:ClearAllPoints()
-		opener:SetAllPoints(openerHost)
-		opener:SetFrameStrata("FULLSCREEN_DIALOG")
-		opener:Show()
-	else
-		opener:Hide()
-	end
-end
-
--- It draws above the window, so it waits for the Work in Progress notice to close.
-J.On("NOTICE_CLOSED", placeOpener)
-
-local function makeOpener()
-	if opener then return end
-	opener = CreateFrame("Button", "JournalTofuProfessionsOpen", UIParent, "SecureActionButtonTemplate")
-	opener:RegisterForClicks("LeftButtonUp")
-	-- The stock red panel button's look (UIPanelButtonTemplate is not combined with the secure template).
-	opener:SetNormalTexture("Interface\\Buttons\\UI-Panel-Button-Up")
-	opener:SetPushedTexture("Interface\\Buttons\\UI-Panel-Button-Down")
-	opener:SetHighlightTexture("Interface\\Buttons\\UI-Panel-Button-Highlight")
-	for _, t in ipairs({ opener:GetNormalTexture(), opener:GetPushedTexture(), opener:GetHighlightTexture() }) do t:SetTexCoord(0, 0.625, 0, 0.6875) end
-	opener:SetNormalFontObject(GameFontNormalSmall)
-	opener:SetHighlightFontObject(GameFontHighlightSmall)
-	opener:Hide()
-end
-
--- Shows the Open button over host for a profession (nil hides it).
-local function setOpener(host, skill)
-	openerHost = host
-	local id = skill and OPEN_SPELL[skill]
-	openerSpell = id and GetSpellInfo(id) or nil
-	placeOpener()
-end
-
------------------------------------------
 -- the queue panel beside the stock tradeskill window
 
 local side
@@ -780,8 +748,6 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
-events:RegisterEvent("PLAYER_REGEN_DISABLED")
-events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("TRADE_SKILL_SHOW")
 events:RegisterEvent("TRADE_SKILL_CLOSE")
 events:RegisterEvent("TRADE_SKILL_UPDATE")
@@ -790,11 +756,6 @@ events:RegisterEvent("CHAT_MSG_SYSTEM")
 events:SetScript("OnEvent", function (self, event, a1, a2)
 	if event == "PLAYER_LOGIN" then
 		initDb()
-		makeOpener()
-	elseif event == "PLAYER_REGEN_DISABLED" then
-		if opener then opener:Hide() end
-	elseif event == "PLAYER_REGEN_ENABLED" then
-		placeOpener()
 	elseif event == "TRADE_SKILL_SHOW" then
 		makeSide()
 		J.Debounce("tofu-prof-side", 0.2, renderSide)
@@ -832,7 +793,6 @@ local function treeOf(list)
 	end
 	return t
 end
-local SORTS = { { key = "skill", name = "Skill" }, { key = "name", name = "Name" }, { key = "make", name = "Can make" } }
 
 -- The game's crafting stations and tools (SpellFocusObject.dbc and TotemCategory.dbc of 3.3.5a); a tool that is one item goes by its item.
 local STATIONS = { [1] = "Anvil", [3] = "Forge", [4] = "Cooking Fire", [543] = "Black Forge", [623] = "Black Anvil", [663] = "Alchemy Lab", [883] = "Moonwell", [1362] = "Icebellow Anvil", [1423] = "Altar of Shadows", [1552] = "Runeforge", [1613] = "Ghostly Cooking Fire" }
@@ -869,11 +829,13 @@ local WHY = { "No trainer, item, or quest teaches it.", "The item that teaches i
 local PRODUCT = { nil, "What it makes is a name and a picture so far: it does nothing.", "It is mixed up: it points at something other than its name says." }
 
 -- What the page takes from above, in one table: Lua 5.1 lets a function use 60 outer names at most. enchantMenu is made at the first enchant.
-local kit = { groups = Groups, treeOf = treeOf, ownTooltip = ownTooltip, credits = CREDITS, creditNow = creditNow, askCrafter = askCrafter, sorts = SORTS, stations = STATIONS, toolText = toolText, specTooltip = specTooltip, enchantTargets = enchantTargets, takePoison = takePoison, craft = craft, craftNext = craftNext }
+local kit = { groups = Groups, treeOf = treeOf, ownTooltip = ownTooltip, credits = CREDITS, creditNow = creditNow, askCrafter = askCrafter, crafterPick = crafterPick, stations = STATIONS, toolText = toolText, specTooltip = specTooltip, enchantTargets = enchantTargets, takePoison = takePoison, craft = craft, craftNext = craftNext }
+
+-- The room the queue's line takes under the crafting buttons.
+function kit.queueRow(withQueue) return withQueue and 32 or 0 end
 
 local function build(panel, page)
 	initDb()
-	makeOpener()
 	db.picked = db.picked or {}
 	local withQueue = page.group ~= OTHER
 	local state = { skill = db.picked[page.key], cat = nil, queue = false, selected = nil, rows = {}, search = "", shut = {} }
@@ -890,7 +852,7 @@ local function build(panel, page)
 	-----------------------------------------
 	-- left: the professions, and the queue under them
 
-	local left = J.CreateSide(body, J.RAIL_WIDTH, withQueue and QUEUE_BUTTON)
+	local left = J.CreateSide(body, J.RAIL_WIDTH)
 	local searchBox = J.CreateSearch(left, J.RAIL_WIDTH - 110, { hint = "Search", delay = 0 })
 	searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
 	J.SetTooltip(searchBox, "Finds a recipe, what it makes, or a reagent in every profession of this page.")
@@ -904,7 +866,7 @@ local function build(panel, page)
 	end
 
 	local organize = J.CreateOrganize(left, 96, {
-		orders = function () return kit.groups.ORDERS end,
+		orders = function () return kit.groups.OrdersFor(state.skill) end,
 		current = function () return kit.groups.Order(db.organize).key end,
 		pick = function (key)
 			db.organize, state.cat = key, nil
@@ -926,17 +888,6 @@ local function build(panel, page)
 		render()
 		if goneAgain and panel.ShowGoneNotice then panel.ShowGoneNotice() end
 	end, { top = 30 })
-
-	local queueButton
-	if withQueue then
-		queueButton = J.CreateButton(body, "Crafting queue", J.RAIL_WIDTH - 4, 26)
-		queueButton:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 2, 3)
-		queueButton:SetScript("OnClick", function ()
-			state.queue = not state.queue
-			renderDetail()
-		end)
-		J.SetTooltip(queueButton, "What this character is set to craft, and the materials still missing. Click again to go back to the recipe.")
-	end
 
 	-----------------------------------------
 	-- middle: the profession's count, search, and list
@@ -978,7 +929,6 @@ local function build(panel, page)
 	for i = 1, 5 do
 		local b = CreateFrame("Button", nil, tools)
 		b:SetSize(22, 22)
-		b:SetPoint("LEFT", tools, "LEFT", 2 + (i - 1) * 27, 0)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetAllPoints(b)
 		b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
@@ -997,22 +947,29 @@ local function build(panel, page)
 		specIcons[i] = b
 	end
 
-	local function sortNow()
-		for _, l in ipairs(kit.sorts) do if l.key == db.sort then return l end end
-		return kit.sorts[1]
-	end
-	local sortButton = J.CreateDropdown(tools, 146, function ()
-		local items = {}
-		for _, l in ipairs(kit.sorts) do
-			table.insert(items, { text = l.name, checked = sortNow() == l, func = function ()
-				db.sort = l.key
-				listing.Top()
-				renderMiddle()
-			end })
-		end
-		return items
+	-- One of the Filter's choices at hand (Chris, 2026-12-28).
+	local hasMats = J.CreateCheck(tools, "Has materials")
+	hasMats:SetPoint("LEFT", tools, "LEFT", -2, 0)
+	hasMats:SetScript("OnClick", function (self)
+		local on = self:GetChecked() and true or false
+		J.SetFilterShown(page.key, "haveMats", true)
+		J.SetFilterShown(page.key, "lackMats", not on)
 	end)
-	sortButton:SetPoint("RIGHT", tools, "RIGHT", 0, 0)
+	J.SetTooltip(hasMats, "Lists only what the materials in your bags are enough for. The same choice is in the Filter menu.")
+	local function onlyMats() return J.FilterShown(page.key, "haveMats") and not J.FilterShown(page.key, "lackMats") end
+
+	local order = J.CreateOrder({
+		{ key = "name", name = "Recipe", left = 32, width = 120, value = recipeName },
+		{ key = "make", name = "Can make", first = "down", right = 88, width = 66, tip = "How many the materials in your bags are enough for, of the recipes that can be crafted here.", value = function (r)
+			local n = canMake(r, view()) and makeable(r) or 0
+			return n > 0 and n or nil
+		end },
+		{ key = "skill", name = "Skill", right = 46, width = 36, tip = "The skill the recipe is learned at.", value = function (r) return r.learnAt end },
+	}, {
+		default = "skill",
+		get = function () return db.sort or "skill", db.sortDown end,
+		set = function (key, down) db.sort, db.sortDown = key, down end,
+	})
 
 	local legend = CreateFrame("Frame", nil, middle)
 	legend:SetSize(LIST_WIDTH, 16)
@@ -1034,7 +991,13 @@ local function build(panel, page)
 	legendMark("another of yours does", 170, true)
 
 	local listPane = J.CreateInset(middle)
-	listPane:SetPoint("TOPLEFT", tools, "BOTTOMLEFT", 0, -4)
+	listPane:SetPoint("TOPLEFT", tools, "BOTTOMLEFT", 0, -2 - J.COLUMN_HEAD)
+	local heads = J.CreateColumnHeads(middle, order, function ()
+		listing.Top()
+		renderList()
+	end)
+	heads:SetPoint("BOTTOMLEFT", listPane, "TOPLEFT", 0, 0)
+	heads:SetPoint("RIGHT", middle, "RIGHT", 0, 0)
 	listPane:SetPoint("BOTTOMRIGHT", middle, "BOTTOMRIGHT", 0, 22)
 
 	local function makeListRow(b)
@@ -1050,7 +1013,9 @@ local function build(panel, page)
 		b.level = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.level:SetPoint("RIGHT", b.mark, "LEFT", -4, 0)
 		b.side = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		b.side:SetPoint("RIGHT", b.level, "LEFT", -6, 0)
+		b.make = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		b.make:SetPoint("RIGHT", b, "RIGHT", -62, 0)
+		b.side:SetPoint("RIGHT", b, "RIGHT", -92, 0)
 		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		b.name:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
 		b.name:SetPoint("RIGHT", b.side, "LEFT", -4, 0)
@@ -1087,7 +1052,7 @@ local function build(panel, page)
 
 	local area = J.CreateScrollArea(right)
 	area:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -8)
-	area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 92)
+	area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, kit.queueRow(withQueue) + 88)
 	local content = area.content
 
 	local lines = J.CreatePool(function ()
@@ -1158,8 +1123,15 @@ local function build(panel, page)
 		return f
 	end
 
+	-- Everything to craft with, together at the bottom: who crafts, what stands in the way, how many, and the queue.
+	local base = kit.queueRow(withQueue)
+	local rule = right:CreateTexture(nil, "ARTWORK")
+	rule:SetTexture(0.36, 0.33, 0.27, 0.8)
+	rule:SetHeight(1)
+	rule:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 10, base + 82)
+	rule:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, base + 82)
 	local countBox = J.CreateEditBox(right, 40, true)
-	countBox:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 12, 12)
+	countBox:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 12, base + 10)
 	countBox:SetText("1")
 	local makeButton = J.CreateButton(right, "Craft", 74, 22)
 	makeButton:SetPoint("LEFT", countBox, "RIGHT", 6, 0)
@@ -1169,8 +1141,18 @@ local function build(panel, page)
 	addButton:SetPoint("LEFT", allButton, "RIGHT", 2, 0)
 	J.SetTooltip(addButton, "Adds this many crafts to the profession's queue. Reagents that a character of this view can craft and you don't have are added first, as their own entries.")
 
+	local queueText = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	queueText:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 12, 14)
+	local queueButton = J.CreateButton(right, "Show", 74, 22)
+	queueButton:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 150, 8)
+	queueButton:SetScript("OnClick", function ()
+		state.queue = not state.queue
+		renderList()
+		renderDetail()
+	end)
+	J.SetTooltip(queueButton, "What this character is set to craft, and the materials still missing. Click again to go back to the recipe.")
 	local craftButton = J.CreateButton(right, "Craft next", 100, 22)
-	craftButton:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 10, 12)
+	craftButton:SetPoint("LEFT", queueButton, "RIGHT", 4, 0)
 	craftButton:SetScript("OnClick", function () kit.craftNext() end)
 	J.SetTooltip(craftButton, "Crafts the next queue entry you have the materials for, all of its count. Click again for the next one.")
 	local clearButton = J.CreateButton(right, "Clear", 70, 22)
@@ -1183,78 +1165,115 @@ local function build(panel, page)
 			J.Print("Shift-click Clear to empty the whole queue.")
 		end
 	end)
-	local openHost = CreateFrame("Frame", nil, right)
-	openHost:SetSize(150, 22)
-	openHost:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, 38)
-	openHost:SetScript("OnHide", function () if not InCombatLockdown() and opener then opener:Hide() end end)
-	local openNote = right:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	openNote:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -12, 42)
 	-- What stands in the way of crafting, or what is being made.
 	local craftNote = right:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	craftNote:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 12, 42)
-	craftNote:SetWidth(210)
+	craftNote:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 12, base + 38)
+	craftNote:SetWidth(330)
 	craftNote:SetJustifyH("LEFT")
 
-	-- Who gets the credit of a craft, and who that is for the recipe shown.
-	local creditButton = J.CreateDropdown(right, 128, function ()
-		local items = { { text = "Several characters know it: who crafts?", isTitle = true, notCheckable = true } }
+	-- Who crafts: the rule, or a character picked by name from the ones who know the recipe. While the queue shows, the rule alone.
+	local crafterLabel = right:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	crafterLabel:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 12, base + 60)
+	crafterLabel:SetText("Crafted by")
+	local crafterOf, crafter -- what the text stands for, and the server's answer
+	local creditButton = J.CreateDropdown(right, 190, function ()
+		local r = not state.queue and state.selected or nil
+		local pick = r and kit.crafterPick(r.skill)
+		local function changed()
+			crafterOf = nil
+			renderDetail()
+		end
+		local items = { { text = "Who crafts", isTitle = true, notCheckable = true } }
 		for _, c in ipairs(kit.credits) do
-			table.insert(items, { text = c.name, checked = kit.creditNow() == c, tooltipTitle = c.name, tooltipText = c.tip, func = function ()
+			table.insert(items, { text = c.name, checked = not pick and kit.creditNow() == c, tooltipTitle = c.name, tooltipText = c.tip, func = function ()
 				db.credit = c.key
-				renderDetail()
+				if r then kit.crafterPick(r.skill, false) end
+				changed()
+			end })
+		end
+		if not r then return items end
+		table.insert(items, { text = "One character, until the Journal closes", isTitle = true, notCheckable = true })
+		for _, c in ipairs(knownBy(r, view())) do
+			local text = J.ClassColored(c.name, c.class)
+			for _, l in ipairs(P.levels[r.skill] or {}) do if l.char.name == c.name then text = text .. "  " .. J.Count(l.value, l.max) end end
+			for _, spec in ipairs(P.specs[r.skill] or {}) do for _, who in ipairs(spec.who) do if who.name == c.name then text = text .. "  |cff9d9d9d" .. (GetSpellInfo(spec.spell) or "") .. "|r" end end end
+			table.insert(items, { text = text .. (c.me and "  (this character)" or ""), checked = pick == c.name, func = function ()
+				kit.crafterPick(r.skill, c.name)
+				changed()
 			end })
 		end
 		return items
 	end)
-	creditButton:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 10, 64)
+	creditButton:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 76, base + 55)
 	J.SetTooltip(creditButton, function (tip)
 		tip:AddLine("Who crafts")
 		for _, c in ipairs(kit.credits) do tip:AddLine("|cffffd200" .. c.name .. ":|r " .. c.tip, 1, 1, 1, true) end
-		tip:AddLine("That character gets the skill point and the achievement progress, at once or at its next login, and its specialization counts. What is made goes into this character's bags.", 0.8, 0.8, 0.8, true)
+		tip:AddLine("|cffffd200A character:|r always that one for this profession, until you close the Journal.", 1, 1, 1, true)
+		tip:AddLine("Whoever crafts gets the skill point and the achievement progress, at once or at its next login, and its specialization counts. What is made goes into this character's bags.", 0.8, 0.8, 0.8, true)
 	end)
 	local crafterText = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	crafterText:SetPoint("BOTTOMLEFT", creditButton, "BOTTOMRIGHT", 8, 5)
-	crafterText:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, 69)
+	crafterText:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, base + 60)
 	crafterText:SetHeight(12)
 	crafterText:SetJustifyH("LEFT")
-	local crafterOf -- what the text stands for
+
+	local function colored(name)
+		for _, c in ipairs(P.chars) do if c.name == name then return J.ClassColored(name, c.class) end end
+		return name
+	end
+
+	-- The button and the text beside it, from the server's answer or, while something is being made, from the last craft.
+	local function sayCrafter(r, v)
+		local crafter = crafter and crafter.recipe == r and crafter or nil -- while something is made, another recipe can be looked at
+		local pick, name = kit.crafterPick(r.skill), job and job.spell == r.spell and job.last or crafter and crafter.name
+		if v == "C" then creditButton:SetText("This character") crafterText:SetText("") return end
+		creditButton:SetText(pick and (not name or pick == name) and colored(pick) or (pick and "Most skill-ups" or kit.creditNow().name) .. (name and ": " .. colored(name) or ""))
+		if not crafter or crafter.name ~= name then crafterText:SetText("") return end
+		local count = crafter.max > 0 and J.Count(crafter.value, crafter.max) or ""
+		crafterText:SetText(crafter.why == "p" and count or crafter.why == "i" and (GetSpellInfo(crafter.spec) or "specialization") or crafter.why == "f" and (kit.creditNow().key == "f" and "learned it first" or "no more skill from it") or "can gain skill, " .. count)
+	end
 
 	local function showCrafter(r, v)
-		local ask = r and v ~= "C" and r.skill ~= RUNEFORGING and not r.poison and canMake(r, v)
-		setShown(creditButton, ask or state.queue and v ~= "C" or false)
-		creditButton:SetText(kit.creditNow().name)
-		setShown(crafterText, ask or false)
-		if not ask or job then return end
-		local key = r.spell .. v .. kit.creditNow().key .. (P.crafts or 0)
-		if crafterOf == key then return end
-		crafterOf = key
-		crafterText:SetText("Crafted by ...")
+		local ask = r and r.skill ~= RUNEFORGING and not r.poison and canMake(r, v) or false
+		local rules = state.queue and v ~= "C"
+		setShown(creditButton, ask or rules)
+		setShown(crafterLabel, ask or rules)
+		setShown(crafterText, ask)
+		J.SetEnabled(creditButton, v ~= "C" and not job)
+		if not ask then creditButton:SetText(kit.creditNow().name) return end
+		local key = r.spell .. v .. kit.creditNow().key .. (kit.crafterPick(r.skill) or "") .. "/" .. (P.crafts or 0)
+		if crafterOf == key or job or v == "C" then sayCrafter(r, v) return end
+		crafterOf, crafter = key, nil
+		sayCrafter(r, v)
 		kit.askCrafter(r, v, function (who)
 			if crafterOf ~= key then return end
-			if not who then crafterText:SetText("") crafterOf = nil return end
-			local class
-			for _, c in ipairs(P.chars) do if c.name == who.name then class = c.class end end
-			local why = who.why == "i" and (GetSpellInfo(who.spec) or "specialization") or who.why == "f" and "learned it first" or ("can gain skill, " .. J.Count(who.value, who.max))
-			crafterText:SetText("Crafted by " .. (class and J.ClassColored(who.name, class) or who.name) .. ": " .. why)
+			crafter = who
+			if who then who.recipe = r else crafterOf = nil end
+			sayCrafter(r, v)
 		end)
 	end
 
-	local function setOpenFor(skill)
-		if InCombatLockdown() then
-			openNote:SetText(skill and "Open it from your spellbook (in combat)" or "")
-			openNote:Show()
-			openHost:Hide()
-			return
-		end
-		openNote:Hide()
-		if skill and OPEN_SPELL[skill] then
-			openHost:Show()
-			setOpener(openHost, skill)
-		else
-			openHost:Hide()
-			setOpener(nil, nil)
-		end
+	-- The queue's line, whatever is shown above it.
+	local function showQueueRow()
+		setShown(queueText, withQueue)
+		setShown(queueButton, withQueue)
+		setShown(craftButton, withQueue)
+		local n = queueSize()
+		queueText:SetText("Queue: " .. (n == 0 and "empty" or n .. (n == 1 and " entry" or " entries")))
+		queueButton:SetText(state.queue and "Hide" or "Show")
+		J.SetEnabled(craftButton, n > 0 and not job)
 	end
+
+	-- What the title bar's Stock opens: the profession shown.
+	local function profession() return skillById(state.selected and state.selected.skill ~= GONE and state.selected.skill or state.skill or -1) end
+	J.StockBySpell(page.key, function ()
+		local s = P.skills and profession()
+		if not s or not OPEN_SPELL[s.id] then return nil, s and "The game has no window of its own for " .. s.name .. "." or "Pick a profession first: Stock opens its window." end
+		if s.value == 0 then return nil, "This character has no " .. s.name .. ", so the game has no window for it." end
+		local spell = GetSpellInfo(OPEN_SPELL[s.id])
+		if not spell then return nil, "The game has no window of its own for this page." end
+		return s.name, spell
+	end)
 
 	-----------------------------------------
 	-- the recipes nobody can learn have a notice of their own over the list and the recipe
@@ -1363,27 +1382,19 @@ local function build(panel, page)
 			table.insert(tree, { id = GONE, name = "Unobtainable", icon = ROW_ICONS[GONE], tip = P.gone .. " recipes that nobody can learn yet. Not counted in any total." })
 		end
 		rail:Set(tree, state.search == "" and (state.cat or state.skill) or nil, reveal)
-		if queueButton then
-			local n = queueSize()
-			queueButton:SetText(n == 0 and "Crafting queue: empty" or ("Crafting queue: " .. n .. (n == 1 and " entry" or " entries")))
-		end
 	end
 
 	-- Whether a search looks through the whole page; the recipes nobody can learn are searched alone.
 	local function searching() return state.search ~= "" and state.skill ~= GONE end
 
-	-- The recipes in the order of Sort by.
+	-- The recipes in the order of the column heads; equal ones by name.
 	local function sorted(list)
-		local by, name, make = sortNow().key, {}, {}
-		if by == "skill" then return list end
-		for i, r in ipairs(list) do name[r], make[r] = recipeName(r) .. string.format("%05d", i), by == "make" and canMake(r, view()) and makeable(r) or 0 end
-		local out = {}
-		for i, r in ipairs(list) do out[i] = r end
-		table.sort(out, function (a, b)
-			if make[a] ~= make[b] then return make[a] > make[b] end
-			return name[a] < name[b]
+		local name, at, out = {}, {}, {}
+		for i, r in ipairs(list) do name[r], at[r], out[i] = recipeName(r), i, r end
+		return order.Sort(out, function (a, b)
+			if name[a] ~= name[b] then return name[a] < name[b] end
+			return at[a] < at[b]
 		end)
-		return out
 	end
 
 	local function inCategory(r)
@@ -1440,6 +1451,7 @@ local function build(panel, page)
 		b.name:SetText(h.name)
 		b.name:SetTextColor(unpack(h.color or { 1, 0.82, 0 }))
 		b.side:SetText("")
+		b.make:SetText("")
 		b.level:SetText(h.plain and tostring(h.total) or (J.Count(h.done, h.total)))
 	end
 
@@ -1449,7 +1461,8 @@ local function build(panel, page)
 		b.icon:Show()
 		b.icon:SetTexture(recipeIcon(r))
 		local n = canMake(r, v) and makeable(r) or 0
-		b.name:SetText(recipeName(r) .. (n > 0 and " |cff66ff66[" .. n .. "]|r" or ""))
+		b.name:SetText(recipeName(r))
+		b.make:SetText(n > 0 and "|cff66ff66" .. n .. "|r" or "")
 		b.side:SetText(v == "E" and sideText(r.faction) or "")
 		b.level:SetText(r.learnAt > 0 and tostring(r.learnAt) or "")
 		setShown(b.selectedBg, state.selected == r and not state.queue)
@@ -1540,6 +1553,8 @@ local function build(panel, page)
 			b.spec = spec
 			setShown(b, spec ~= nil)
 			if spec then
+				b:ClearAllPoints()
+				b:SetPoint("RIGHT", tools, "RIGHT", -4 - (#specs - i) * 27, 0)
 				local _, _, icon = GetSpellInfo(spec.spell)
 				local lit = false
 				for _, ch in ipairs(spec.who) do lit = lit or charInView(ch, v) end
@@ -1567,8 +1582,9 @@ local function build(panel, page)
 		tools:ClearAllPoints()
 		tools:SetPoint("TOPLEFT", middle, "TOPLEFT", 0, #shown > 0 and -70 or -40)
 		tools:SetPoint("RIGHT", middle, "RIGHT", 0, 0)
-		sortButton:SetText("Sort by: " .. sortNow().name)
-		setShown(sortButton, state.skill ~= GONE and not NO_RECIPES[state.skill])
+		setShown(hasMats, state.skill ~= GONE and not NO_RECIPES[state.skill])
+		hasMats:SetChecked(onlyMats())
+		heads.Draw()
 		setShown(legend, state.skill ~= GONE and not NO_RECIPES[state.skill] and v ~= "C")
 		renderList()
 	end
@@ -1601,7 +1617,7 @@ local function build(panel, page)
 		if job and not state.queue then craftNote:SetText("Making " .. job.name .. (job.left > 1 and ", " .. job.left .. " left" or "")) end
 		if not shown then return end
 		makeButton:ClearAllPoints()
-		if enchant then makeButton:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 10, 12) else makeButton:SetPoint("LEFT", countBox, "RIGHT", 6, 0) end
+		if enchant then makeButton:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 10, base + 10) else makeButton:SetPoint("LEFT", countBox, "RIGHT", 6, 0) end
 		local can, n, buys = canMake(r, v), makeable(r), r.poison and #r.reagents == 0
 		if job then
 			makeButton:SetText("Stop")
@@ -1670,14 +1686,14 @@ local function build(panel, page)
 		y = 0
 		local r = state.selected
 		showCrafting(r)
-		setShown(craftButton, state.queue)
+		showQueueRow()
 		setShown(clearButton, state.queue)
+		J.Fire("STOCK_CHANGED")
 		if state.queue then
 			renderQueue()
 			return
 		end
 		local s = skillById(r and r.skill ~= GONE and r.skill or state.skill or -1)
-		setOpenFor(s and s.value > 0 and OPEN_SPELL[s.id] and s.id or nil)
 		if not r then
 			renderPeople(s)
 			if not s or not NO_RECIPES[s.id] then addLine("Pick a recipe to see who knows it, what it needs, and where it comes from.", { font = GameFontDisable }) end
@@ -1795,13 +1811,11 @@ local function build(panel, page)
 	end
 
 	renderQueue = function ()
-		setOpenFor(nil)
 		addLine("Crafting queue", { font = GameFontNormalLarge, gap = 4 })
 		addLine("Each click of Craft next crafts the next entry you have the materials for, all of its count, at its crafting station. Sub-crafts come first in their own profession's queue.", { gap = 8, font = GameFontDisableSmall })
 		if not ownLoaded() then
 			addLine("Loading...", { font = GameFontDisable })
 			area:SetContentHeight(-y)
-			J.SetEnabled(craftButton, false)
 			loadOwn(function () if ownLoaded() and state.queue and panel:IsVisible() then renderDetail() end end)
 			return
 		end
@@ -1859,7 +1873,6 @@ local function build(panel, page)
 			end
 		end
 		area:SetContentHeight(-y)
-		J.SetEnabled(craftButton, any and not job)
 		if job then craftNote:SetText("Making " .. job.name .. (job.left > 1 and ", " .. job.left .. " left" or "")) end
 	end
 
@@ -1939,7 +1952,7 @@ local function build(panel, page)
 		state.queue = false
 		render()
 	end
-	J.On("TOFU_PROFESSIONS_CRAFT", function () if panel:IsVisible() and P.skills then if state.queue then renderDetail() else showCrafting(state.selected) end end end)
+	J.On("TOFU_PROFESSIONS_CRAFT", function () if panel:IsVisible() and P.skills then if state.queue then renderDetail() else showCrafting(state.selected) showQueueRow() end end end)
 
 	J.On("READY", function () if panel:IsVisible() then render() end end)
 	J.On("MASTER_VIEW", function ()
@@ -1953,12 +1966,11 @@ local function build(panel, page)
 		listing.Top()
 		if state.skill == GONE and not goneShown() then state.selected = nil draw() return end
 		renderRail()
-		renderList()
+		renderMiddle()
 	end)
-	J.On("TOFU_PROFESSIONS_QUEUE", function () if panel:IsVisible() and P.skills then renderRail() renderDetail() end end)
+	J.On("TOFU_PROFESSIONS_QUEUE", function () if panel:IsVisible() and P.skills then renderDetail() end end)
 	J.On("TOFU_PROFESSIONS_DIRTY", function () if panel:IsVisible() then render() end end)
-	J.On("BAGS", function () if panel:IsVisible() and P.skills and not P.dirty then renderList() renderDetail() end end)
-	panel:HookScript("OnHide", function () if not InCombatLockdown() and opener then opener:Hide() end end)
+	J.On("BAGS", function () if panel:IsVisible() and P.skills and not P.dirty then if onlyMats() then renderRail() end renderList() renderDetail() end end)
 end
 
 -- The sub-tabs of Professions beside the first, which TofuTabs.lua has.

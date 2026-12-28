@@ -1,4 +1,4 @@
--- The Professions sub-tabs but the Compendium (TofuProfessions.lua, TofuProfessionOverview.lua) on the smoke test's stand-in for the game: the counts of the sub-tabs, every profession in every view with its highest skill and specializations, Organize, Sort by, the filters, the search over the page, who knows a recipe, crafting with this character's and another one's recipes, enchanting, making and buying poisons, the recipes nobody can learn with their notice, the crafting queue, and the Overview. Runs addon_smoke_test.lua with its own server answers (field order as src/JournalTofuProfessions.cpp and src/JournalTofuCrafting.cpp send it) and its own steps in place of that file's; run like it.
+-- The Professions sub-tabs but the Compendium (TofuProfessions.lua, TofuProfessionOverview.lua) on the smoke test's stand-in for the game: the counts of the sub-tabs, every profession in every view with its highest skill and specializations, Organize, the column heads, the filters and Has materials, the search over the page, who knows a recipe, crafting with this character's and another one's recipes, enchanting, making and buying poisons, the recipes nobody can learn with their notice, the crafting queue, and the Overview. Runs addon_smoke_test.lua with its own server answers (field order as src/JournalTofuProfessions.cpp and src/JournalTofuCrafting.cpp send it) and its own steps in place of that file's; run like it.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -45,7 +45,7 @@ source = source:sub(1, a) .. [==[
 -- The login and the opening of the window stay; the page's own steps replace the rest.
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. [==[
-CHECK({ step = step, tick = tick, find = find, textShown = textShown, buttonShown = buttonShown, clickRail = clickRail, errors = function () return errors end })
+CHECK({ step = step, tick = tick, find = find, textShown = textShown, buttonShown = buttonShown, clickRail = clickRail, errors = function () return errors end, menu = function () return lastMenu or {} end })
 ]==]
 
 date = date or os.date
@@ -161,22 +161,58 @@ function CHECK(t)
 		box:SetText("")
 		box.__scripts.OnTextChanged(box)
 		tick(0.5)
+		local function starts(text) return find(function (f) return f.__kind == "Button" and tostring(f.__text or ""):find(text) and f:IsVisible() end) end
 		-- Crafting: this character's recipe, then another's, which the character view refuses.
 		local count = GetItemCount
 		GetItemCount = function () return 3 end
 		J.Fire("BAGS")
-		press("Minor Healing |cff66ff66[3]|r")
+		press("Minor Healing")
 		local all = assert(buttonShown("Craft all"), "no Craft all")
 		all.__scripts.OnClick(all)
 		tick(2)
 		assert(#CRAFTS == 3 and CRAFTS[1] == "2330:Es", "Craft all sent " .. #CRAFTS .. ": " .. tostring(CRAFTS[1]))
-		press("Lesser Healing |cff66ff66[3]|r")
-		assert(textShown("^Crafted by .*Zhaal.*can gain skill, 112 / 150$") and ASKED == "2337:Es", "who crafts: " .. tostring(ASKED))
+		press("Lesser Healing")
+		assert(textShown("^can gain skill, 112 / 150$") and starts("^Most skill%-ups: .*Zhaal") and ASKED == "2337:Es", "who crafts: " .. tostring(ASKED))
 		JournalCharDB.tofuProfessions.credit = "i"
 		J.Fire("BAGS")
 		tick(0.5)
-		assert(textShown("^Crafted by .*Zhaal") and not textShown("can gain skill") and ASKED == "2337:Ei" and buttonShown("Most items"), "the choice of most items: " .. tostring(ASKED))
+		assert(not textShown("can gain skill") and ASKED == "2337:Ei" and starts("^Most items: .*Zhaal"), "the choice of most items: " .. tostring(ASKED))
 		JournalCharDB.tofuProfessions.credit = nil
+		-- One character by name, for the profession and until the window closes; this character's own recipe asks too.
+		local pick = find(function (f) return f.__kind == "Button" and tostring(f.__text):find("^Most items") and f:IsVisible() end)
+		pick.__scripts.OnClick(pick)
+		local one
+		for _, item in ipairs(t.menu()) do if tostring(item.text):find("Zhaal.*300 / 300") then one = item end end
+		assert(one, "Zhaal isn't offered with its skill")
+		one.func()
+		tick(0.5)
+		assert(ASKED == "2337:E=Zhaal", "the character picked: " .. tostring(ASKED))
+		press("Minor Healing")
+		assert(ASKED == "2330:E=Zhaal", "the pick is the profession's: " .. tostring(ASKED))
+		J.frame:Hide() J.frame:Show()
+		tick(3)
+		press("Lesser Healing")
+		assert(ASKED == "2337:Es", "the pick outlived the window: " .. tostring(ASKED))
+		-- The column heads, and Has materials with the Filter's choice.
+		local function columnHead(name) return assert(find(function (f) return rawget(f, "column") and f.column.name == name and f:IsVisible() end), "no column " .. name) end
+		local function firstRow() return find(function (f) return rawget(f, "recipe") and rawget(f, "make") and f:IsVisible() end).recipe.spell end
+		local function click(b) b.__scripts.OnClick(b) tick(0.2) end
+		click(columnHead("Recipe"))
+		local top = firstRow()
+		click(columnHead("Recipe"))
+		assert(top ~= firstRow() and JournalCharDB.tofuProfessions.sort == "name" and JournalCharDB.tofuProfessions.sortDown, "the Recipe column doesn't turn around")
+		GetItemCount = function (id) return 0 end
+		click(columnHead("Can make"))
+		local box2 = assert(find(function (f) return f.__kind == "CheckButton" and rawget(f, "label") and f.label.__text == "Has materials" and f:IsVisible() end), "no Has materials")
+		box2:SetChecked(true)
+		click(box2)
+		assert(not J.FilterShown("professions", "lackMats") and textShown("^Nothing here matches"), "Has materials")
+		J.ResetFilters("professions")
+		assert(not box2:GetChecked() and textShown("^Lesser Healing$"), "Has materials doesn't follow the Filter")
+		click(columnHead("Skill"))
+		GetItemCount = function () return 3 end
+		J.Fire("BAGS")
+		press("Lesser Healing")
 		local link
 		local set = GameTooltip.SetHyperlink
 		GameTooltip.SetHyperlink = function (_, l) link = l end
@@ -184,9 +220,9 @@ function CHECK(t)
 		head.__scripts.OnEnter(head)
 		assert(link == "enchant:2337", "the heading's tooltip: " .. tostring(link))
 		GameTooltip.SetHyperlink = set
-		press("Minor Healing |cff66ff66[3]|r")
+		press("Minor Healing")
 		CRAFTS, CRAFT_ANSWER = {}, "err:You are not at the right crafting station."
-		press("Lesser Healing |cff66ff66[3]|r")
+		press("Lesser Healing")
 		assert(textShown("Alchemy Lab") and textShown("Philosopher's Stone"), "station and tool")
 		all.__scripts.OnClick(all)
 		tick(2)
@@ -199,13 +235,13 @@ function CHECK(t)
 		J.SetMasterView("E")
 		clickRail(333)
 		tick(0.5)
-		press("Bracer Health |cff66ff66[3]|r")
+		press("Bracer Health")
 		assert(buttonShown("Enchant") and not buttonShown("Craft all"), "an enchant's buttons")
 		J.OpenSection("profother", true)
 		tick(0.5)
 		if J.NoticeShown() then buttonShown("Okay").__scripts.OnClick() end
-		assert(textShown("^Instant Poison |cff66ff66%[3%]|r$") and textShown("^1 / 2 usable$"), "Poisons")
-		press("Instant Poison |cff66ff66[3]|r")
+		assert(textShown("^Instant Poison$") and textShown("^1 / 2 usable$"), "Poisons")
+		press("Instant Poison")
 		assert(textShown("^Reagents$") and textShown("from materials"), "a poison to make")
 		local make = assert(buttonShown("Craft"), "no Craft on a poison")
 		make.__scripts.OnClick(make)
@@ -238,7 +274,8 @@ function CHECK(t)
 		local add = assert(buttonShown("Add to queue"), "no Add to queue")
 		add.__scripts.OnClick(add)
 		tick(2)
-		local queue = assert(buttonShown("Crafting queue: 1 entry"), "the queue's count")
+		assert(textShown("^Queue: 1 entry$"), "the queue's count")
+		local queue = assert(buttonShown("Show"), "no Show on the queue")
 		queue.__scripts.OnClick(queue)
 		tick(2)
 		assert(textShown("^Missing materials$") and buttonShown("Craft next"), "the queue's page")
@@ -247,14 +284,16 @@ function CHECK(t)
 		J.OpenSection("profoverview", true)
 		tick(1)
 		if J.NoticeShown() then buttonShown("Okay").__scripts.OnClick() end
-		assert(textShown("Tester.*80") and textShown("Zhaal.*80") and textShown("^Primary professions: 2 of 4$"), "the overview's characters")
+		assert(textShown("Tester.*80") and textShown("Zhaal") and textShown("^Primary professions: 2 of 4$"), "the overview's characters")
 		assert(textShown("in full use$") and textShown("1 / 3") and textShown("1 / 2: bracers") and textShown("Shipment: Blood Jade Amulet") and textShown("done today") and textShown("^to do$"), "the overview of a character")
+		click(columnHead("Character"))
+		click(columnHead("Level"))
 		J.SetMasterView("H")
 		tick(0.5)
 		assert(not textShown("Tester.*80") and textShown("rank 5 / 6"), "the overview of the Horde")
 		J.SetMasterView("C")
 		tick(0.5)
-		assert(textShown("Tester.*80") and not textShown("Zhaal.*80"), "the overview of the character")
+		assert(textShown("Tester.*80") and not textShown("Zhaal"), "the overview of the character")
 		J.SetMasterView("E")
 		J.OpenSection("profpath", true)
 		tick(0.5)
