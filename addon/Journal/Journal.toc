@@ -19,6 +19,7 @@ Parts.lua
 CoreFacets.lua
 CoreOrganize.lua
 CoreDetail.lua
+CorePage.lua
 CategoryPage.lua
 TofuTabs.lua
 TofuAccount.lua
