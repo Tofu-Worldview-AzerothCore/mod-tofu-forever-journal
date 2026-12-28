@@ -27,7 +27,8 @@
  *   CRFO:<req>                                         -> CRFOR:<req>:<rows>:<primary professions a character can have>:<seconds to the daily reset>, CRFOD rows, CRFOE
  *       C,<guid>,<name>,<class>,<team A/H>,<level>       a character of the account, the asking one first; the rows after count these from 1
  *       P,<character>,<skill>,<value>,<max>
- *       B,<character>,<bonus>,<have>,<of>,<skill needed>,<equipment slots without it joined by '/', or ->    bonus: enum Bonus
+ *       B,<character>,<bonus>,<have>,<of>,<skill needed>,<equipment slots without it joined by '/', or ->,<enchantments in use that only the profession can have, joined by '/', or ->    bonus: enum Bonus
+ *       O,<bonus>,<equipment slot, or 0 for any>,<recipe>,<item it makes, 0 for an enchant>,<enchantment>,<learned at>,<what it does>    one of the choices for a bonus: every recipe somebody can learn whose enchantment asks for the profession's skill
  *       D,<character>,<skill>,<quests joined by '/'>     profession dailies done since the last reset
  *       Q,<quest>,<title>                                a quest of the D rows
  *
@@ -842,32 +843,80 @@ namespace
         return e && e->requiredSkill == skill;
     }
 
+    // The equipment slots whose enchantments the bonuses look at, and the inventory type an enchant for each asks for.
+    struct Place { Bonus bonus; uint32 skill; uint8 slot; InventoryType type; };
+    constexpr Place PLACES[] =
+    {
+        { SOCKETS, Recipes::BLACKSMITHING, EQUIPMENT_SLOT_WRISTS, INVTYPE_WRISTS }, { SOCKETS, Recipes::BLACKSMITHING, EQUIPMENT_SLOT_HANDS, INVTYPE_HANDS },
+        { RINGS, Recipes::ENCHANTING, EQUIPMENT_SLOT_FINGER1, INVTYPE_FINGER },
+        { TINKERS, Recipes::ENGINEERING, EQUIPMENT_SLOT_BACK, INVTYPE_CLOAK }, { TINKERS, Recipes::ENGINEERING, EQUIPMENT_SLOT_HANDS, INVTYPE_HANDS }, { TINKERS, Recipes::ENGINEERING, EQUIPMENT_SLOT_WAIST, INVTYPE_WAIST }, { TINKERS, Recipes::ENGINEERING, EQUIPMENT_SLOT_FEET, INVTYPE_FEET },
+        { SHOULDERS, Recipes::INSCRIPTION, EQUIPMENT_SLOT_SHOULDERS, INVTYPE_SHOULDERS },
+        { FUR, Recipes::LEATHERWORKING, EQUIPMENT_SLOT_WRISTS, INVTYPE_WRISTS }, { LEGS, Recipes::LEATHERWORKING, EQUIPMENT_SLOT_LEGS, INVTYPE_LEGS },
+        { CLOAK, Recipes::TAILORING, EQUIPMENT_SLOT_BACK, INVTYPE_CLOAK },
+    };
+
+    // The O rows: what a character of the profession can choose from, worked out from the recipes once.
+    std::vector<std::string> const& Choices()
+    {
+        static std::vector<std::string> const rows = []
+        {
+            std::vector<std::string> out;
+            auto add = [&out](Bonus bonus, uint32 slot, Recipes::Recipe const& r, uint32 item, uint32 enchantment)
+            {
+                SpellItemEnchantmentEntry const* e = sSpellItemEnchantmentStore.LookupEntry(enchantment);
+                char const* does = e ? e->description[LOCALE_enUS] : nullptr;
+                out.push_back("O," + std::to_string(uint32(bonus)) + "," + std::to_string(slot) + "," + std::to_string(r.spell) + "," + std::to_string(item) + "," + std::to_string(enchantment) + "," + std::to_string(r.learnAt) + "," + (does && *does ? Escape(does, 60) : std::string("-")));
+            };
+            for (Recipes::Recipe const& r : Recipes::Of(Recipes::JEWELCRAFTING))
+                if (ItemTemplate const* gem = r.missing == Recipes::Missing::NOT ? sObjectMgr->GetItemTemplate(r.item) : nullptr)
+                    if (GemPropertiesEntry const* cut = gem->GemProperties ? sGemPropertiesStore.LookupEntry(gem->GemProperties) : nullptr)
+                        if (Of(cut->spellitemenchantement, Recipes::JEWELCRAFTING))
+                            add(GEMS, 0, r, r.item, cut->spellitemenchantement);
+            for (Place const& place : PLACES)
+                for (Recipes::Recipe const& r : Recipes::Of(place.skill))
+                    if (SpellInfo const* info = r.missing == Recipes::Missing::NOT ? sSpellMgr->GetSpellInfo(r.spell) : nullptr)
+                        for (SpellEffectInfo const& eff : info->Effects)
+                            if ((eff.Effect == SPELL_EFFECT_ENCHANT_ITEM || eff.Effect == SPELL_EFFECT_ENCHANT_ITEM_PRISMATIC) && (info->EquippedItemInventoryTypeMask & (1 << place.type)) && Of(uint32(eff.MiscValue), place.skill))
+                                add(place.bonus, uint32(place.slot) + 1, r, 0, uint32(eff.MiscValue));
+            return out;
+        }();
+        return rows;
+    }
+
     void AddBonuses(std::vector<std::string>& rows, std::size_t at, Worn const& worn, std::map<uint32, std::pair<uint32, uint32>> const& skills)
     {
         auto value = [&skills](uint32 skill) { auto const itr = skills.find(skill); return itr == skills.end() ? 0u : itr->second.first; };
-        auto add = [&](Bonus bonus, uint32 have, uint32 of, uint32 needs, std::string const& without)
+        auto add = [&](Bonus bonus, uint32 have, uint32 of, uint32 needs, std::string const& without, std::string const& used = "")
         {
-            rows.push_back("B," + std::to_string(at) + "," + std::to_string(uint32(bonus)) + "," + std::to_string(have) + "," + std::to_string(of) + "," + std::to_string(needs) + "," + (without.empty() ? "-" : without));
+            rows.push_back("B," + std::to_string(at) + "," + std::to_string(uint32(bonus)) + "," + std::to_string(have) + "," + std::to_string(of) + "," + std::to_string(needs) + "," + (without.empty() ? "-" : without) + "," + (used.empty() ? "-" : used));
         };
         // Equipment slots whose enchantment slot should have one that needs the skill (0: any at all).
         auto slots = [&](Bonus bonus, uint32 needs, std::vector<uint8> const& where, EnchantmentSlot enchantment, uint32 skill)
         {
             uint32 have = 0;
-            std::string without;
+            std::string without, used;
             for (uint8 slot : where)
                 if (uint32 const id = worn[slot][enchantment]; skill ? Of(id, skill) : id != 0)
+                {
                     ++have;
+                    used += (used.empty() ? "" : "/") + std::to_string(id);
+                }
                 else
                     without += (without.empty() ? "" : "/") + std::to_string(uint32(slot) + 1);
-            add(bonus, have, uint32(where.size()), needs, without);
+            add(bonus, have, uint32(where.size()), needs, without, used);
         };
         if (value(Recipes::JEWELCRAFTING))
         {
             uint32 gems = 0;
+            std::string used;
             for (auto const& item : worn)
                 for (uint8 s : { SOCK_ENCHANTMENT_SLOT, SOCK_ENCHANTMENT_SLOT_2, SOCK_ENCHANTMENT_SLOT_3 })
-                    gems += Of(item[s], Recipes::JEWELCRAFTING);
-            add(GEMS, std::min<uint32>(gems, 3), 3, 350, "");
+                    if (Of(item[s], Recipes::JEWELCRAFTING))
+                    {
+                        ++gems;
+                        used += (used.empty() ? "" : "/") + std::to_string(item[s]);
+                    }
+            add(GEMS, std::min<uint32>(gems, 3), 3, 350, "", used);
         }
         if (value(Recipes::BLACKSMITHING))
             slots(SOCKETS, 400, { EQUIPMENT_SLOT_WRISTS, EQUIPMENT_SLOT_HANDS }, PRISMATIC_ENCHANTMENT_SLOT, Recipes::BLACKSMITHING);
@@ -988,7 +1037,7 @@ namespace
                         if (current->IsDailyQuestDone(id))
                             sheets[me].dailies[skill].push_back(id);
 
-                std::vector<std::string> rows;
+                std::vector<std::string> rows = Choices();
                 std::map<uint32, std::string> titles;
                 for (std::size_t i = 0; i < characters.size(); ++i)
                 {

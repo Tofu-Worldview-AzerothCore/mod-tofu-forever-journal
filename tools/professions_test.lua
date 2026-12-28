@@ -41,7 +41,7 @@ source = source:sub(1, a) .. [==[
 		reply("CRFPR:" .. req .. ":ok:made")
 		reply("CRFPE:" .. req)
 	elseif cmd == "CRFO" then
-		list("CRFO", req, "20:4:3600", { "C,1,Tester,8,A,80", "C,2,Zhaal,7,H,80", "P,1,755,400,450", "P,1,164,450,450", "P,1,185,450,450", "B,1,1,1,3,350,-", "B,1,2,1,2,400,9", "D,1,755,12958", "P,2,186,410,450", "P,2,755,390,450", "B,2,10,5,6,75,-", "B,2,1,3,3,350,-", "Q,12958,Shipment: Blood Jade Amulet" })]==] .. source:sub(b)
+		list("CRFO", req, "26:4:3600", { "O,1,0,56056,42152,3730,370,%2B51%20Stamina", "O,1,0,56049,42142,3732,370,%2B34%20Strength", "O,2,9,55628,0,3717,400,Socket", "O,2,10,55641,0,3723,400,Socket",  "C,1,Tester,8,A,80", "C,2,Zhaal,7,H,80", "P,1,755,400,450", "P,1,164,450,450", "P,1,185,450,450", "B,1,1,1,3,350,-,3730", "B,1,2,1,2,400,9,3723", "D,1,755,12958", "P,2,186,410,450", "P,2,755,390,450", "B,2,10,5,6,75,-,-", "B,2,1,3,3,350,-,3730/3730/3732", "Q,12958,Shipment: Blood Jade Amulet" })]==] .. source:sub(b)
 -- The login and the opening of the window stay; the page's own steps replace the rest.
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. [==[
@@ -285,7 +285,18 @@ function CHECK(t)
 		tick(1)
 		if J.NoticeShown() then buttonShown("Okay").__scripts.OnClick() end
 		assert(textShown("Tester.*80") and textShown("Zhaal") and textShown("^Primary professions: 2 of 4$"), "the overview's characters")
-		assert(textShown("in full use$") and textShown("1 / 3") and textShown("1 / 2: bracers") and textShown("Shipment: Blood Jade Amulet") and textShown("done today") and textShown("^to do$"), "the overview of a character")
+		assert(textShown("in full use$") and textShown("1 / 3") and textShown("^Blacksmithing: Bracer socket$") and textShown("^Blacksmithing: Glove socket$") and textShown("0 / 1") and textShown("1 / 1") and textShown("^Profession bonuses: 1 of 3 in full use$") and textShown("Shipment: Blood Jade Amulet") and textShown("done today") and textShown("^to do$"), "the overview of a character")
+		-- A set opens into its choices, which lead to their recipes; the ones in use have a check mark.
+		local function line(text) return assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == text and f:IsVisible() end), "no line " .. text) end
+		local function named(id) return GetSpellInfo(id) or ("Recipe " .. id) end
+		click(line("Jewelcrafting: Dragon's Eyes"))
+		assert(textShown("51 Stamina") and textShown("34 Strength") and not textShown("^Socket$"), "the Dragon's Eyes")
+		local function choice(text) return find(function (f) return type(rawget(f, "value")) == "table" and tostring(f.value.__text):find(text, 1, true) and f:IsVisible() end) end
+		assert(choice("51 Stamina").mark:IsShown() and not choice("34 Strength").mark:IsShown(), "which are in use")
+		click(line("Blacksmithing: Bracer socket"))
+		local sockets = 0
+		find(function (f) if type(rawget(f, "value")) == "table" and f.value.__text == "Socket" and f:IsVisible() then sockets = sockets + 1 end end)
+		assert(sockets == 1, "the bracers' one choice: " .. sockets)
 		click(columnHead("Character"))
 		click(columnHead("Level"))
 		J.SetMasterView("H")
@@ -293,8 +304,19 @@ function CHECK(t)
 		assert(not textShown("Tester.*80") and textShown("rank 5 / 6"), "the overview of the Horde")
 		J.SetMasterView("C")
 		tick(0.5)
-		assert(textShown("Tester.*80") and not textShown("Zhaal"), "the overview of the character")
+		assert(textShown("Tester.*80") and not textShown("Zhaal") and not textShown("^Bonuses$"), "the overview of the character still has its list")
 		J.SetMasterView("E")
+		-- A link to a recipe: its page, profession, and the recipe, on a view that lists it.
+		J.SetMasterView("A")
+		names = { [60866] = "Horde Hog", [2538] = "Charred Wolf Meat" }
+		GetSpellInfo = function (id) if names[id] then return names[id], "", "Interface\\Icons\\X" end return base(id) end
+		assert(Journal.OpenRecipe(171, 60866), "OpenRecipe")
+		tick(2)
+		assert(Journal.IsTabShown("professions") and textShown("^Learn at 450") and J.ViewFor("professions") == "E", "the recipe it opened")
+		assert(Journal.OpenRecipe(185, 2538), "OpenRecipe on Secondary")
+		tick(2)
+		assert(Journal.IsTabShown("profsecondary") and textShown("^Learn at 1 "), "the dish it opened")
+		GetSpellInfo = base
 		J.OpenSection("profpath", true)
 		tick(0.5)
 		if J.NoticeShown() then buttonShown("Okay").__scripts.OnClick() end

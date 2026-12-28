@@ -1,6 +1,8 @@
 -- Tofu Worldview fork: two subtabs of Professions (Chris, 2026-12-26; claude/cj/professions/overview.md). Server prefix CRF, command CRFO (src/JournalTofuCrafting.cpp).
 --
--- Overview (profoverview): left, the characters of the view in a table whose column heads sort it (CoreColumns.lua): name, level, bonuses, and a mark for each profession daily, with the primary professions under the name: a green check when that character did it since the last reset, a blue ! when it has the profession and didn't. Right, the character picked: its professions with their skill, whether every bonus only its professions give is in use, and today's profession dailies. The character view lists this character alone. Another character's gear is that of its last save.
+-- Overview (profoverview): left, the characters of the view in a table whose column heads sort it (CoreColumns.lua): name, level, bonuses, and a mark for each profession daily, with the primary professions under the name: a green check when that character did it since the last reset, a blue ! when it has the profession and didn't. Right, the character picked: its professions with their skill, whether every bonus only its professions give is in use, and today's profession dailies. The Character view has no list and uses the whole page for this character (Chris, 2026-12-28). Another character's gear is that of its last save.
+--
+-- A bonus is one or more sets: so many of any of these (three Dragon's Eyes, two ring enchants), or one for each place (a socket in the bracers, one in the gloves). Each set opens into what there is to choose from, linked to the recipes; the server works the choices out from its own recipes.
 --
 -- Leveling Path (profpath): not built; the page says what it is for.
 
@@ -21,20 +23,20 @@ local DAILIES = { { skill = 755, value = 375, level = 65 }, { skill = 185, value
 
 local SLOTS = { "head", "neck", "shoulders", "shirt", "chest", "belt", "legs", "boots", "bracers", "gloves", "first ring", "second ring", "first trinket", "second trinket", "cloak" }
 
--- By the server's numbers (enum Bonus in JournalTofuCrafting.cpp). rank: grows with the skill by itself.
+-- By the server's numbers (enum Bonus in JournalTofuCrafting.cpp). sets: the equipment slots each one looks at, numbered as SLOTS; of: how many of it there can be, for one no slot holds. ranks: the spell of each rank, which grows with the skill by itself; spell: one without ranks.
 local BONUSES = {
-	{ skill = 755, name = "Dragon's Eyes", tip = "Jewelcrafters can wear up to three gems of their own, cut from Dragon's Eyes and stronger than any other." },
-	{ skill = 164, name = "Extra sockets", tip = "Blacksmiths can add a socket to their bracers and another to their gloves." },
-	{ skill = 333, name = "Ring enchants", tip = "Enchanters can enchant both of their own rings." },
-	{ skill = 202, name = "Tinkers", tip = "Engineers can build gadgets into their cloak, gloves, belt, and boots. A tinker takes the place of an enchant, so a full set is not always the best choice." },
-	{ skill = 773, name = "Master's inscription", tip = "Scribes have shoulder inscriptions of their own, stronger than those of the Sons of Hodir." },
-	{ skill = 165, name = "Fur lining", tip = "Leatherworkers can line their own bracers with fur, stronger than any bracer enchant." },
-	{ skill = 165, name = "Leg armor", tip = "Leg armor of any kind. The leatherworker's own is no stronger than the one everyone can buy, only cheaper." },
-	{ skill = 197, name = "Embroidery", tip = "Tailors can embroider their own cloak." },
-	{ skill = 171, name = "Mixology", tip = "Alchemists get stronger and longer effects from the elixirs and flasks they can make. Always on." },
-	{ skill = 186, name = "Toughness", rank = true, tip = "Mining gives stamina, more with each rank. Always on." },
-	{ skill = 393, name = "Master of Anatomy", rank = true, tip = "Skinning gives critical strike rating, more with each rank. Always on." },
-	{ skill = 182, name = "Lifeblood", rank = true, tip = "Herbalism gives a healing spell, stronger with each rank." },
+	{ skill = 755, tip = "Jewelcrafters can wear up to three gems of their own, cut from Dragon's Eyes and stronger than any other.", sets = { { name = "Dragon's Eyes", of = 3 } } },
+	{ skill = 164, tip = "Blacksmiths can add a socket to their bracers and another to their gloves.", sets = { { name = "Bracer socket", slots = { 9 } }, { name = "Glove socket", slots = { 10 } } } },
+	{ skill = 333, tip = "Enchanters can enchant both of their own rings.", sets = { { name = "Ring enchants", slots = { 11, 12 } } } },
+	{ skill = 202, tip = "Engineers can build gadgets into their cloak, gloves, belt, and boots. A tinker takes the place of an enchant, so a full set is not always the best choice.", sets = { { name = "Cloak tinker", slots = { 15 } }, { name = "Glove tinker", slots = { 10 } }, { name = "Belt tinker", slots = { 6 } }, { name = "Boot tinker", slots = { 8 } } } },
+	{ skill = 773, tip = "Scribes have shoulder inscriptions of their own, stronger than those of the Sons of Hodir.", sets = { { name = "Master's inscription", slots = { 3 } } } },
+	{ skill = 165, tip = "Leatherworkers can line their own bracers with fur, stronger than any bracer enchant.", sets = { { name = "Fur lining", slots = { 9 } } } },
+	{ skill = 165, tip = "Leg armor of any kind counts. The leatherworker's own is no stronger than the one everyone can buy, only cheaper.", sets = { { name = "Leg armor", slots = { 7 } } } },
+	{ skill = 197, tip = "Tailors can embroider their own cloak.", sets = { { name = "Cloak embroidery", slots = { 15 } } } },
+	{ skill = 171, name = "Mixology", spell = 53042 },
+	{ skill = 186, name = "Toughness", ranks = { 53120, 53121, 53122, 53123, 53124, 53040 } },
+	{ skill = 393, name = "Master of Anatomy", ranks = { 53125, 53662, 53663, 53664, 53665, 53666 } },
+	{ skill = 182, name = "Lifeblood", ranks = { 55428, 55480, 55500, 55501, 55502, 55503 } },
 }
 
 J.RegisterViews(KEY, { E = true, H = true, A = true, C = true })
@@ -48,7 +50,7 @@ local function numbers(text)
 end
 
 local function parse(result)
-	local d = { chars = {}, slots = tonumber(result.meta[2]) or 2, reset = tonumber(result.meta[3]) or 0, at = GetTime() }
+	local d = { chars = {}, slots = tonumber(result.meta[2]) or 2, reset = tonumber(result.meta[3]) or 0, at = GetTime(), choices = {} }
 	local titles = {}
 	for _, r in ipairs(result.rows) do
 		local c = d.chars[tonumber(r[2]) or 0]
@@ -59,12 +61,19 @@ local function parse(result)
 			c.skills[p.id] = p
 			if not SECONDARY[p.id] then table.insert(c.primary, p) end
 		elseif r[1] == "B" and c then
-			table.insert(c.bonuses, { id = tonumber(r[3]) or 0, have = tonumber(r[4]) or 0, of = tonumber(r[5]) or 0, needs = tonumber(r[6]) or 0, without = numbers(r[7]) })
+			table.insert(c.bonuses, { id = tonumber(r[3]) or 0, have = tonumber(r[4]) or 0, of = tonumber(r[5]) or 0, needs = tonumber(r[6]) or 0, without = numbers(r[7]), used = numbers(r[8]) })
 		elseif r[1] == "D" and c then
 			c.dailies[tonumber(r[3]) or 0] = numbers(r[4])
+		elseif r[1] == "O" then
+			local bonus = tonumber(r[2]) or 0
+			d.choices[bonus] = d.choices[bonus] or {}
+			table.insert(d.choices[bonus], { slot = tonumber(r[3]) or 0, spell = tonumber(r[4]) or 0, item = tonumber(r[5]) or 0, enchant = tonumber(r[6]) or 0, learnAt = tonumber(r[7]) or 0, does = Unescape(tostring(r[8] or "-")) })
 		elseif r[1] == "Q" then
 			titles[tonumber(r[2]) or 0] = Unescape(tostring(r[3]))
 		end
+	end
+	for _, list in pairs(d.choices) do
+		table.sort(list, function (a, b) if a.learnAt ~= b.learnAt then return a.learnAt > b.learnAt end return a.spell > b.spell end)
 	end
 	for _, c in ipairs(d.chars) do
 		table.sort(c.primary, function (a, b) return (NAMES[a.id] or "") < (NAMES[b.id] or "") end)
@@ -75,15 +84,28 @@ local function parse(result)
 	return d
 end
 
--- Bonuses in use and all of them; one the skill is too low for doesn't count, nor one that grows by itself.
+-- How much of a set is in use, how much there can be, and whether there can be any yet.
+local function setCount(c, b, set)
+	local p = c.skills[BONUSES[b.id].skill]
+	local ready = p ~= nil and p.value >= b.needs
+	if not set.slots then return math.min(b.have, set.of), set.of, ready end
+	local have = #set.slots
+	for _, slot in ipairs(set.slots) do
+		for _, bare in ipairs(b.without) do if bare == slot then have = have - 1 end end
+	end
+	return have, #set.slots, ready
+end
+
+-- Sets in full use and all of them; one the skill is too low for doesn't count, nor what is always on.
 local function bonusCount(c)
 	local have, of = 0, 0
 	for _, b in ipairs(c.bonuses) do
-		local def, p = BONUSES[b.id], nil
-		p = def and c.skills[def.skill]
-		if def and not def.rank and p and p.value >= b.needs then
-			of = of + 1
-			if b.have >= b.of then have = have + 1 end
+		for _, set in ipairs(BONUSES[b.id] and BONUSES[b.id].sets or {}) do
+			local n, all, ready = setCount(c, b, set)
+			if ready then
+				of = of + 1
+				if n >= all then have = have + 1 end
+			end
 		end
 	end
 	return have, of
@@ -106,6 +128,7 @@ local function build(panel)
 	local body = shell.body
 
 	local picked, render -- picked: a character's guid
+	local open = {} -- the sets that show their choices, for every character alike
 	local function view() return J.ViewFor(KEY) end
 
 	local function shown()
@@ -224,21 +247,34 @@ local function build(panel)
 		f.mark = f:CreateTexture(nil, "OVERLAY")
 		f.mark:SetSize(16, 16)
 		f.mark:SetPoint("RIGHT", f.value, "LEFT", -4, 0)
+		f.caret = f:CreateTexture(nil, "ARTWORK")
+		f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		J.CreateHighlight(f, 0.3)
 		f:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		return f
 	end)
 
-	local y
-	-- opts: icon, value, mark (dailyState's answer), tip, font, click
+	local y, column = 0, nil -- column: 1 or 2 in the Character view, nil for the whole width
+	-- opts: icon, value, mark (dailyState's answer), tip (a text, or a function that fills the hover), font, click, indent, fold (true or false: open or not)
 	local function addLine(text, opts)
 		opts = opts or {}
 		local f = lines:Get()
 		f:ClearAllPoints()
-		f:SetPoint("TOPLEFT", area.content, "TOPLEFT", 0, -y)
-		f:SetPoint("RIGHT", area.content, "RIGHT", 0, 0)
+		f:SetPoint("TOPLEFT", area.content, column == 2 and "TOP" or "TOPLEFT", column == 2 and 14 or 0, -y)
+		f:SetPoint("TOPRIGHT", area.content, column == 1 and "TOP" or "TOPRIGHT", column == 1 and -14 or 0, -y)
+		local x = opts.indent or 0
+		setShown(f.caret, opts.fold ~= nil)
+		if opts.fold ~= nil then
+			J.SetCaret(f.caret, opts.fold)
+			f.caret:SetPoint("LEFT", f, "LEFT", x, 0)
+			x = x + J.CARET_SIZE + 5
+		end
+		f.icon:SetPoint("LEFT", f, "LEFT", x, 0)
 		f.text:SetFontObject(opts.font or GameFontHighlight)
 		f.text:ClearAllPoints()
-		f.text:SetPoint("LEFT", f, "LEFT", opts.icon and 26 or 0, 0)
+		f.text:SetPoint("LEFT", f, "LEFT", x + (opts.icon and 26 or 0), 0)
+		f.text:SetPoint("RIGHT", f.value, "LEFT", -22, 0)
+		f.text:SetHeight(18)
 		f.text:SetText(text)
 		f.value:SetText(opts.value or "")
 		setShown(f.icon, opts.icon ~= nil)
@@ -246,14 +282,85 @@ local function build(panel)
 		mark(f.mark, opts.mark)
 		if opts.tip then J.SetTooltip(f, opts.tip) else f:SetScript("OnEnter", nil) end
 		f:SetScript("OnClick", opts.click)
+		f:EnableMouse(opts.click ~= nil or opts.tip ~= nil)
 		f:SetHeight(opts.font and 26 or 24)
 		y = y + (opts.font and 26 or 24)
 		return f
 	end
 
-	local function renderCharacter(c)
+	-- A profession's name, which opens its recipes.
+	local function professionLine(id, value, dim)
+		addLine(dim and "|cff999999" .. NAMES[id] .. "|r" or NAMES[id] or "?", { icon = J.NameIcon(NAMES[id] or ""), value = value, tip = "Click to open it.", click = function () Journal.OpenRecipe(id) end })
+	end
+
+	-- What the profession itself gives: the spell, as the game shows it.
+	local function spellLine(c, b, def)
+		local rank = math.max(1, b.have)
+		local spell = def.ranks and def.ranks[rank] or def.spell
+		local on = b.have > 0
+		addLine(NAMES[def.skill] .. ": " .. def.name, {
+			icon = select(3, GetSpellInfo(spell)) or J.NameIcon(NAMES[def.skill]),
+			value = not on and "|cff999999from skill " .. b.needs .. "|r" or "|cff66ff66" .. (def.ranks and "rank " .. J.Count(b.have, b.of) or "always on") .. "|r",
+			tip = function (tip)
+				tip:SetHyperlink("spell:" .. spell)
+				tip:AddLine("Click to keep it open, shift-click to link it in chat.", 0.6, 0.8, 1, true)
+			end,
+			click = function ()
+				local link = GetSpellLink and GetSpellLink(spell)
+				if IsModifiedClick("CHATLINK") then
+					if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+				elseif SetItemRef then
+					SetItemRef("spell:" .. spell, link or "", "LeftButton")
+				end
+			end,
+		})
+	end
+
+	-- One set of a bonus with its count, and when open what there is to choose from.
+	local function setLines(c, b, def, at)
+		local set = def.sets[at]
+		local n, all, ready = setCount(c, b, set)
+		local key = b.id .. "-" .. at
+		local bare = {}
+		if #(set.slots or {}) > 1 then
+			for _, slot in ipairs(b.without) do table.insert(bare, SLOTS[slot] or "?") end
+		end
+		addLine(NAMES[def.skill] .. ": " .. set.name, {
+			icon = J.NameIcon(NAMES[def.skill]), fold = open[key] == true,
+			value = not ready and "|cff999999from skill " .. b.needs .. "|r" or (n >= all and "|cff66ff66" or "|cffff9933") .. J.Count(n, all) .. (#bare == 1 and ": no " .. bare[1] or "") .. "|r",
+			tip = def.tip .. "\n\nClick to see " .. (all > 1 and "what you can choose from." or "what there is."),
+			click = function ()
+				PlaySound("igMainMenuOptionCheckBoxOn")
+				open[key] = not open[key] or nil
+				render()
+			end,
+		})
+		if not open[key] then return end
+		local any = false
+		for _, o in ipairs(D.choices[b.id] or {}) do
+			if o.slot == (set.slots and set.slots[1] or 0) then
+				any = true
+				local worn = 0
+				for _, enchant in ipairs(b.used) do if enchant == o.enchant then worn = worn + 1 end end
+				addLine(GetSpellInfo(o.spell) or ("Recipe " .. o.spell), {
+					indent = 26, icon = o.item > 0 and J.ItemIcon(o.item) or select(3, GetSpellInfo(o.spell)), mark = worn > 0 and "done" or nil,
+					value = (worn > 1 and "|cff66ff66x" .. worn .. "|r  " or "") .. (o.does ~= "-" and o.does or ""),
+					tip = function (tip)
+						tip:SetHyperlink("enchant:" .. o.spell)
+						if worn > 0 then tip:AddLine("In use.", 0.4, 1, 0.4) end
+						tip:AddLine("Learned at " .. o.learnAt .. ". Click to open the recipe.", 0.6, 0.8, 1)
+					end,
+					click = function () Journal.OpenRecipe(def.skill, o.spell) end,
+				})
+			end
+		end
+		if not any then addLine("|cff999999Nothing found on this server.|r", { indent = 26 }) end
+		y = y + 4
+	end
+
+	local function renderCharacter(c, whole)
 		lines:Reset()
-		y = 0
+		y, column = 0, nil
 		if not c then
 			addLine("No character in this view.")
 			area:SetContentHeight(y)
@@ -261,38 +368,35 @@ local function build(panel)
 		end
 		addLine(J.ClassColored(c.name, c.class) .. "  |cffffffff" .. "level " .. c.level .. "|r", { font = GameFontNormalLarge })
 		y = y + 4
+		local top = y
+		if whole then column = 1 end
 		addLine("Primary professions: " .. #c.primary .. " of " .. D.slots, { font = GameFontNormal })
-		for _, p in ipairs(c.primary) do addLine(NAMES[p.id] or "?", { icon = J.NameIcon(NAMES[p.id] or ""), value = J.Count(p.value, p.max) }) end
+		for _, p in ipairs(c.primary) do professionLine(p.id, J.Count(p.value, p.max)) end
 		if #c.primary < D.slots then addLine("|cff999999Room for " .. (D.slots - #c.primary) .. " more|r") end
 		y = y + 8
 		addLine("Secondary professions", { font = GameFontNormal })
 		for _, id in ipairs({ 185, 129, 356 }) do
 			local p = c.skills[id]
-			addLine(p and NAMES[id] or "|cff999999" .. NAMES[id] .. "|r", { icon = J.NameIcon(NAMES[id]), value = p and J.Count(p.value, p.max) or "|cff999999not trained|r" })
+			professionLine(id, p and J.Count(p.value, p.max) or "|cff999999not trained|r", not p)
 		end
 		y = y + 8
-		local have, of = bonusCount(c)
-		addLine("Profession bonuses" .. (of > 0 and ": " .. have .. " of " .. of .. " in full use" or ""), { font = GameFontNormal })
-		for _, b in ipairs(c.bonuses) do
-			local def = BONUSES[b.id]
-			if def then
-				local p, value = c.skills[def.skill], nil
-				if p and p.value < b.needs then
-					value = "|cff999999from skill " .. b.needs .. "|r"
-				elseif def.rank then
-					value = "|cff66ff66rank " .. J.Count(b.have, b.of) .. "|r"
-				elseif b.have >= b.of then
-					value = "|cff66ff66" .. (b.of > 1 and J.Count(b.have, b.of) or "in use") .. "|r"
-				else
-					local names = {}
-					for _, slot in ipairs(b.without) do table.insert(names, SLOTS[slot] or "?") end
-					value = "|cffff9933" .. (b.of > 1 and J.Count(b.have, b.of) or "missing") .. (#names > 0 and ": " .. table.concat(names, ", ") or "") .. "|r"
+
+		local function bonuses()
+			local have, of = bonusCount(c)
+			addLine("Profession bonuses" .. (of > 0 and ": " .. have .. " of " .. of .. " in full use" or ""), { font = GameFontNormal })
+			for _, b in ipairs(c.bonuses) do
+				local def = BONUSES[b.id]
+				if def and def.sets then
+					for at in ipairs(def.sets) do setLines(c, b, def, at) end
+				elseif def then
+					spellLine(c, b, def)
 				end
-				addLine(NAMES[def.skill] .. ": " .. def.name, { icon = J.NameIcon(NAMES[def.skill]), value = value, tip = def.tip })
 			end
+			if #c.bonuses == 0 then addLine("|cff999999None: no primary profession trained.|r") end
+			y = y + 8
 		end
-		if #c.bonuses == 0 then addLine("|cff999999None: no primary profession trained.|r") end
-		y = y + 8
+		if not whole then bonuses() end
+
 		local left_ = math.max(0, D.reset - (GetTime() - D.at))
 		addLine("Profession dailies, new ones in " .. duration(left_), { font = GameFontNormal })
 		for _, daily in ipairs(DAILIES) do
@@ -306,6 +410,12 @@ local function build(panel)
 		if not c.me then
 			y = y + 6
 			addLine("|cff999999Gear and dailies as of this character's last save.|r")
+		end
+		if whole then
+			local under = y
+			y, column = top, 2
+			bonuses()
+			y = math.max(y, under)
 		end
 		area:SetContentHeight(y)
 	end
@@ -349,7 +459,13 @@ local function build(panel)
 			end
 		end
 		list:SetContentHeight(#all * (ROW + 2))
-		renderCharacter(chosen)
+		-- The Character view has one character: no list, and the whole page for it.
+		local whole = view() == "C"
+		setShown(left, not whole)
+		right:ClearAllPoints()
+		right:SetPoint("TOPLEFT", whole and body or left, whole and "TOPLEFT" or "TOPRIGHT", whole and 0 or 6, 0)
+		right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+		renderCharacter(chosen, whole)
 	end
 
 	local function load()

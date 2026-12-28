@@ -32,6 +32,9 @@ local PAGES = {
 	{ key = "profother", group = OTHER, icon = "Interface\\Icons\\Ability_Rogue_DualWeild" },
 }
 
+-- The professions that are not on Primary.
+local SIDE_SKILLS = { [185] = SECONDARY, [129] = SECONDARY, [356] = SECONDARY, [776] = OTHER, [40] = OTHER }
+
 -- The spell that opens each profession's window (rank 1; the client casts the highest rank known). Mining's window is Smelting.
 local OPEN_SPELL = {
 	[171] = 2259, [164] = 2018, [333] = 7411, [202] = 4036, [165] = 2108, [197] = 3908, [755] = 25229, [773] = 45357,
@@ -844,7 +847,7 @@ local function build(panel, page)
 	local body = shell.body
 
 	local needPage
-	local goneShown, render, renderRail, renderMiddle, renderList, renderDetail, renderQueue
+	local take, goneShown, render, renderRail, renderMiddle, renderList, renderDetail, renderQueue
 	local listing
 
 	local function view() return J.ViewFor(page.key) end
@@ -1513,6 +1516,11 @@ local function build(panel, page)
 			message = #list > 0 and "Nothing here matches the search or filters." or "No recipes."
 		end
 		listing.Update(#state.rows, message)
+		local reveal = state.reveal
+		state.reveal = nil
+		for i, r in ipairs(reveal and state.rows or {}) do
+			if r == reveal then listing.Reveal(i, #state.rows) return end
+		end
 	end
 	listing = J.CreateList(listPane, LIST_ROW, makeListRow, renderList)
 
@@ -1891,6 +1899,7 @@ local function build(panel, page)
 					if r.spell == was.spell and r.item == was.item and r.learnAt == was.learnAt then state.selected = r end
 				end
 			end
+			take()
 			renderRail(true)
 			renderMiddle()
 			renderDetail()
@@ -1918,9 +1927,31 @@ local function build(panel, page)
 		if state.skill == GONE then panel.ShowGoneNotice() end
 	end
 
+	-- What another page asked for (Journal.OpenRecipe): its profession at once, the recipe once its list is here.
+	take = function ()
+		local w = kit.wanted
+		if not w or w.key ~= page.key then return end
+		if state.skill ~= w.skill or state.search ~= "" then
+			state.skill, state.cat, state.selected, state.search = w.skill, nil, nil, ""
+			db.picked[page.key] = w.skill
+			searchBox:Clear()
+		end
+		state.queue = false
+		local list = P.lists[w.skill]
+		if w.spell and not list then return end
+		kit.wanted = nil
+		for _, r in ipairs(w.spell and list or {}) do
+			if r.spell == w.spell then
+				if not inView(r, view()) then J.SetMasterView("E") end
+				state.cat, state.selected, state.reveal = nil, r, r
+			end
+		end
+	end
+
 	local function draw()
 		shell.Show()
 		report()
+		take()
 		choose()
 		renderRail()
 		renderMiddle()
@@ -1973,15 +2004,14 @@ local function build(panel, page)
 	J.On("BAGS", function () if panel:IsVisible() and P.skills and not P.dirty then if onlyMats() then renderRail() end renderList() renderDetail() end end)
 end
 
--- The sub-tabs of Professions beside the first, which TofuTabs.lua has.
-do
-	local rank = J.TAB_GROUP.professions.rank
-	J.TOFU_TABS.professions.name = "Primary"
-	for i, tab in ipairs({ { "profsecondary", "Secondary" }, { "profother", "Other" }, { "profoverview", "Overview", { "CRF" }, "TofuProfessionOverview.lua" }, { "profpath", "Leveling Path", nil, "TofuProfessionOverview.lua" }, { "profcatalog", "Compendium", { "CMP" }, "TofuCompendium.lua" } }) do
-		J.TOFU_TABS[tab[1]] = { name = tab[2], order = 70 + i, prefixes = tab[3] or {}, file = tab[4] or "TofuProfessions.lua" }
-		J.TAB_GROUP[tab[1]] = { top = "professions", rank = rank + i }
-	end
-	J.TOFU_TABS.profpath.notice = "Leveling Path is still being built. None of it works yet; the page says what it will do."
+-- For other pages: opens a profession's recipes, on a recipe when one is given (its spell), whatever the filters. A view that doesn't list the recipe gives way to Account. Returns false when the page isn't there.
+function Journal.OpenRecipe(skill, spell)
+	local key = PAGES[SIDE_SKILLS[skill] or PRIMARY].key
+	if not J.SectionName(key) then return false end
+	kit.wanted = { key = key, skill = skill, spell = spell }
+	J.RememberPlace(key)
+	J.OpenSection(key)
+	return true
 end
 
 for _, page in ipairs(PAGES) do

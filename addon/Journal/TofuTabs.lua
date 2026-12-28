@@ -24,7 +24,7 @@ J.TOP_TABS = {
 	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "raids", "lfd" }, shared = true, notice = "Dungeons & Raids is still being built. You can look around and use it, but some things may be missing or wrong." },
 	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
 	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
-	{ key = "professions", name = "Professions", subs = { "professions" }, shared = true },
+	{ key = "professions", name = "Professions", subs = { "profoverview", "professions", "profsecondary", "profother", "profpath", "profcatalog" }, shared = true },
 	{ key = "info", name = "Server", subs = { "services", "stats", "trygear", "server", "patches", "directory" } },
 }
 J.TOP_TAB_DEFAULT = "info"
@@ -43,7 +43,12 @@ J.TOFU_TABS = {
 	progression = { name = "Progression", order = 64, prefixes = {}, file = "TofuProgression.lua" }, -- shares CHL
 	stable = { name = "Stable", order = 45, prefixes = { "STB" }, file = "TofuCollectStable.lua" },
 	gear = { name = "Armory", order = 65, prefixes = { "GEAR" }, file = "TofuGear.lua" },
-	professions = { name = "Professions", order = 70, prefixes = { "PROF" }, file = "TofuProfessions.lua" },
+	professions = { name = "Primary", order = 70, prefixes = { "PROF" }, file = "TofuProfessions.lua" },
+	profsecondary = { name = "Secondary", order = 71, prefixes = {}, file = "TofuProfessions.lua" }, -- shares PROF
+	profother = { name = "Other", order = 72, prefixes = {}, file = "TofuProfessions.lua" }, -- shares PROF
+	profoverview = { name = "Overview", order = 73, prefixes = { "CRF" }, file = "TofuProfessionOverview.lua" },
+	profpath = { name = "Leveling Path", order = 74, prefixes = {}, file = "TofuProfessionOverview.lua", notice = "Leveling Path is still being built. None of it works yet; the page says what it will do." },
+	profcatalog = { name = "Compendium", order = 75, prefixes = { "CMP" }, file = "TofuCompendium.lua" },
 	explore = { name = "Exploration", order = 72, prefixes = { "EXP" }, file = "TofuExplore.lua" },
 	rares = { name = "Rares", order = 75, prefixes = { "BTY" }, file = "TofuBounty.lua" },
 	critters = { name = "Critters", order = 76, prefixes = {}, file = "TofuBounty.lua" }, -- shares BTY
