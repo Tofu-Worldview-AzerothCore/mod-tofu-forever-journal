@@ -56,6 +56,8 @@ static void CheckTables(char const* achievements, char const* criteria)
     for (Row const& r : Read(achievements))
     {
         uint32 const id = uint32(std::stoul(r[0]));
+        if (id >= 62000 && id <= 62009) // mod-individual-progression gives them in code (its src/IndividualProgressionStages.h)
+            continue;
         if (id == 61600 || id == 61601) // Grandfathered In: the core counts it, and the module has no table of it
             continue;
         if (Journal::Dungeons::Is(id))
@@ -201,6 +203,8 @@ static void CheckTables(char const* achievements, char const* criteria)
             uint32 const n = id - Journal::Island::FIRST_LICENSE_PART_CRITERION;
             CHECK(type == 8 && n < Journal::Island::LICENSE_COUNT && asset == Journal::Island::FIRST_LICENSE_BOUGHT + n);
         }
+        else if (goal == "STAGE")
+            CHECK(of >= 62000 && of <= 62009 && type == 0 && r[7] == "0" && id == of + 3000 && asset == MadeUpAsset(id));
         else if (goal == "SERVICE")
         {
             using namespace Journal::ServiceGoals;

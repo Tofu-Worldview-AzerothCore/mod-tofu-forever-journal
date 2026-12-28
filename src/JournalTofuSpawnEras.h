@@ -14,6 +14,9 @@ namespace Journal::Quests
 {
     // The stages a script id shows its creature or object at: from the first until the second, which is no longer one of them (255: for good). { 0, 255 } for every other script, and while era locks are off.
     std::pair<uint8, uint8> SpawnEras(uint32 scriptId);
+
+    // The stage a quest can no longer be begun at: its own end, or that of a quest it needs first. 0 for never. After Quests::Build.
+    uint8 EndOf(uint32 questId);
 }
 
 #endif

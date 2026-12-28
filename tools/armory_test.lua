@@ -50,7 +50,7 @@ function ARMORY(cmd, req, args, list)
 	elseif id == "3" and not OLDSERVER then
 		list(cmd, req, id .. ":1", { "V,0,66,4,Level 60", "P,0,13,18816,1,0,2,0,-,7,-", "K,18816,Zhaal,1766100000", "W,Dropped by Ragnaros the Firelord." })
 	else
-		list(cmd, req, id .. ":1", { "V,0,66,4,-", "P,0,1,16866,1,0,2,1,-,7,-", "K,16866,Zhaal,1766000000", "P,0,5,16864,0,0,2,1,-,0,-", "P,0,5,16865," .. (chest and 1 or 0) .. ",0,2,1,-,1," .. (chest and "-" or "B"), "P,0,7,16867,0,0,2,1,-,2,-" })
+		list(cmd, req, id .. ":1", { "V,0,66,4,-", "P,0,1,16866,1,0,2,1,-,7,-", "K,16866,Zhaal,1766000000", "P,0,5,16864,0,0,2,1,-,0,-", "P,0,5,16865," .. (chest and 1 or 0) .. ",0,2,1,-,1," .. (chest and "-" or "B"), "P,0,7,16867,0,0,2,1,-,2,-" .. (ENDS and ",8" or "") })
 	end
 end
 
@@ -185,6 +185,27 @@ function CHECK(t)
 		J.SetFilterShown("gear", "kind1", true)
 		open("Thunderfury")
 		assert(textShown("^Why it's collected$") and textShown("The orange weapons"), "no reason on a legendary")
+	end)
+	t.step("what leaves at a stage", function ()
+		OLDSERVER, ENDS = false, true
+		local has, stage = J.Has, J.state
+		J.Has = function (f) return f == J.HELLO_PROGRESSION or has(f) end
+		CARDS[1] = CARDS[1] .. ",8"
+		for _, case in ipairs({ { 3, "^|cffc299ffBefore stage 8|r$", "leaves" }, { 9, "^|cffff5555Gone since stage 8|r$", "passed" } }) do
+			J.state = case[1]
+			J.LoadGearCatalog(function () end) tick(1) J.OpenSection("mounts", true) tick(1) J.Fire("CACHE_RESET")
+			Journal.OpenGear("R", "Tier 1") tick(3)
+			J.SetFilterShown("gear", case[3], false) tick(1)
+			local hidden = true
+			for _, c in ipairs(J.FilterOf("gear")) do if c.key == case[3] then hidden = c.test({ ends = 8, have = 0, slots = 3 }, "E") and not c.test({ ends = 8, have = 3, slots = 3 }, "E") and not c.test({ have = 0, slots = 3 }, "E") end end
+			assert(hidden, "the Filter entry " .. case[3])
+			J.SetFilterShown("gear", case[3], true)
+			if card("Battlegear of Might") then open("Battlegear of Might") end
+			tick(1)
+			assert(textShown("^Progression: only a Progression character can get this, and only before stage 8/18"), "no note on the card at stage " .. case[1])
+			assert(textShown(case[2]), "no mark on a missing piece at stage " .. case[1])
+		end
+		J.Has, J.state = has, stage
 	end)
 	assert(t.errors() == 0, "errors in the steps above")
 	print("armory test OK")

@@ -88,6 +88,15 @@ function J.Filters.Locked(is, changes)
 	return with({ key = "locked", section = "Availability", text = "Locked by a later stage", when = hasProgression, test = function (e, view) return J.StageLocked(e.era) and not is(e, view) end }, changes)
 end
 
+-- What nothing gives from a stage on (e.ends): still to come for this character, or past. Collected things are in neither.
+function J.Filters.Leaves(is)
+	local function at(state) return function (e, view) return J.LeaveState(e.ends, is(e, view)) == state end end
+	return {
+		{ key = "leaves", section = "Availability", text = "Leaves at a later stage", when = hasProgression, test = at("leaves") },
+		{ key = "passed", section = "Availability", text = "Gone since an earlier stage", when = hasProgression, test = at("gone") },
+	}
+end
+
 -- What nothing on this realm gives. Unticked by default; what is had always shows.
 function J.Filters.Unobtainable(is, isGone, changes)
 	return with({ key = "unobtainable", section = "Availability", text = "Unobtainable", default = false, tip = "The ones nothing on this realm gives yet.", test = function (e, view) return isGone(e) and not is(e, view) end }, changes)

@@ -72,7 +72,7 @@ local function buildCatalog(rows)
 			end
 		else
 			local e = { id = r[1], creature = r[2], item = r[3], quality = r[4] or 1, flags = r[5] or 0, classMask = r[6] or 0,
-				sources = r[7] or 0, reqState = r[8] or 0, category = r[9], home = r[10] }
+				sources = r[7] or 0, reqState = r[8] or 0, category = r[9], home = r[10], ends = tonumber(r[11]) }
 			local a, h = band(e.flags, J.ENTRY.ALLIANCE) ~= 0, band(e.flags, J.ENTRY.HORDE) ~= 0
 			e.faction = a and not h and "A" or h and not a and "H" or nil
 			if band(e.flags, J.ENTRY.CLASS) == 0 then e.classMask = 0 end
@@ -633,6 +633,7 @@ for kind, info in pairs(J.KINDS) do
 	J.UseFilter(kind, {
 		J.Filters.Progress(mine, { "collected", info.have or "Collected" }, { "missing", info.missing or "Not collected" }),
 		J.Filters.Locked(mine, { test = function (e) return J.EntryLocked(e) and not mine(e) end }),
+		J.Filters.Leaves(mine),
 		J.Filters.Unobtainable(mine, function (e) return flagged(e, J.ENTRY.UNOBTAINABLE) end),
 		-- A mount that runs on the ground and flies where you can fly is both.
 		J.Filters.Choices("Mount type", kind == "mounts" and {

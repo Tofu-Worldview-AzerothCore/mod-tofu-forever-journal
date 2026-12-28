@@ -46,8 +46,8 @@
  *
  * Messages (see Journal.cpp for the wire format):
  *   C:<req>:<M|P|T|K|A|U|F>[:2] -> CR:<req>:<kind>:<entries>, CD rows, CE
- *       <id>,<creature>,<item>,<quality>,<flags>,<class mask>,<source bits>,<era state>,<category>[,<theme>-<sub>]
- *       With the last field (Tofu) come the theme the entry is listed under and, before the entries, a row N,<theme>-<sub>,<group>,<name> for each one used, in the order they are listed; group is the expansion's first stage for a reputation, else 0. An addon that doesn't ask for it gets neither, nor the source bits above 0x1000.
+ *       <id>,<creature>,<item>,<quality>,<flags>,<class mask>,<source bits>,<era state>,<category>[,<theme>-<sub>,<end>]
+ *       end (Tofu): the era state from which nothing gives it any more, 0 for never. With the theme (Tofu) come the theme the entry is listed under and, before the entries, a row N,<theme>-<sub>,<group>,<name> for each one used, in the order they are listed; group is the expansion's first stage for a reputation, else 0. An addon that doesn't ask for it gets neither, nor the source bits above 0x1000.
  *       id = the spell for mounts and pets, the item for toys; category (Tofu): a key of
  *       addon/Journal/CollectionTree.lua, "-" for none (mod_forever_journal_tofu_collections_category)
  *   W:<req>:<kind>:<id>   -> WR:<req>:<kind>:<id>:<sources>, WD rows (below), WE
@@ -101,6 +101,7 @@
 #include "JournalTofuHomes.h"
 #include "JournalTofuProfessions.h"
 #include "JournalTofuSpawnEras.h"
+#include "JournalTofuCriteria.h"
 #include "AchievementMgr.h"
 #include "Config.h"
 #include "CreatureData.h"
@@ -401,6 +402,8 @@ namespace Journal::Collections
             uint32 classMask = 0;
             uint32 sources = 0;
             uint8 reqState = 0;
+            uint8 until = 0;       // Tofu: from this era state on nothing gives it; 0 while a source stays (BuildEnds)
+            bool stays = false;    // Tofu: a source that was left out of the list stays
             std::string category;  // Tofu: its type, for the page's Filter; empty for Miscellaneous
             uint32 theme = 0;      // Tofu: where it is listed by source (JournalTofuHomes.h)
             uint32 sub = 0;
@@ -433,6 +436,7 @@ namespace Journal::Collections
         };
 
         Data sData;
+        uint32 sEnds = 0; // Tofu: BuildEnds
 
         struct TrainerRow
         {
@@ -1512,14 +1516,28 @@ namespace Journal::Collections
             Map _events, _creatures, _objects, _quests;
         };
 
+        constexpr uint32 MAP_ONYXIA = 249, MAP_NAXXRAMAS = 533;
+        constexpr uint8 LEVEL_60_RAIDS_SHUT = 13; // mod-individual-progression's OnPlayerBeforeTeleport
+
         // Tofu: the stage a creature is gone from again (mod-individual-progression's npc_ipp_* scripts), 0 for one that stays; and the one it comes with.
+        // Two more things say so beside the script: a spawn in nothing but the phases of the eras (IndividualProgressionEras.cpp), and one of the level 60 Onyxia's Lair or Naxxramas, whose doors close at stage 13.
         std::unordered_map<uint32, std::pair<uint8, uint8>> ReadSpawnEras()
         {
+            constexpr uint32 PHASE_VANILLA = 4194304, PHASE_TBC = 8388608, PHASE_WOTLK = 16777216, PHASE_ERAS = PHASE_VANILLA | PHASE_TBC | PHASE_WOTLK;
+            constexpr uint8 LEVEL_60_RAID = 1 << RAID_DIFFICULTY_10MAN_HEROIC; // the difficulty mod-individual-progression keeps them on
+            bool const locks = GetConfig().progressionEnabled && GetConfig().eraLocks;
             std::unordered_map<uint32, std::pair<uint8, uint8>> out;
             for (auto const& [spawnId, data] : sObjectMgr->GetAllCreatureData())
             {
                 CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(data.id);
-                auto const [from, end] = Journal::Quests::SpawnEras(data.ScriptId ? data.ScriptId : t ? t->ScriptID : 0);
+                auto [from, end] = Journal::Quests::SpawnEras(data.ScriptId ? data.ScriptId : t ? t->ScriptID : 0);
+                if (locks && data.phaseMask && !(data.phaseMask & ~PHASE_ERAS))
+                {
+                    from = std::max(from, data.phaseMask & PHASE_VANILLA ? uint8(0) : data.phaseMask & PHASE_TBC ? IP_TBC : IP_WOTLK);
+                    end = std::min(end, data.phaseMask & PHASE_WOTLK ? uint8(255) : data.phaseMask & PHASE_TBC ? IP_WOTLK : IP_TBC);
+                }
+                if (locks && (data.mapid == MAP_ONYXIA || data.mapid == MAP_NAXXRAMAS) && data.spawnMask == LEVEL_60_RAID)
+                    end = std::min(end, LEVEL_60_RAIDS_SHUT);
                 auto [itr, fresh] = out.try_emplace(data.id, from, end);
                 if (fresh)
                     continue;
@@ -1564,6 +1582,9 @@ namespace Journal::Collections
                 src.reqState = place.reqState;
                 src.variant = place.variant;
                 src.extra = place.label;
+                // Only on the 40 player tab: its door closes.
+                if ((place.map == MAP_ONYXIA || place.map == MAP_NAXXRAMAS) && place.variant >= 100 && !place.label.empty() && place.label.find(',') == std::string::npos && GetConfig().progressionEnabled && GetConfig().eraLocks)
+                    src.until = LEVEL_60_RAIDS_SHUT;
                 if (auto map = instanceMap.find(place.instance); map != instanceMap.end())
                     src.map = map->second;
             }
@@ -2242,6 +2263,8 @@ namespace Journal::Collections
                 return Index::MapEra(Journal::Paths::LICH_KING_MAP);
             switch (id)
             {
+                case 62002: // Herald of the Portal: Highlord Kruul comes at stage 7
+                    return 7;
                 case 560: // Deadliest Catch: Gahz'ranka
                     return Index::MapEra(MAP_ZUL_GURUB);
                 case 144: // The Lurker Above
@@ -3040,11 +3063,13 @@ namespace Journal::Collections
                 if (auto itr = chances.find(s.kind); perKind[s.kind] && itr != chances.end() && itr->second.size() > MAX_PER_KIND && s.chance < itr->second[MAX_PER_KIND - 1])
                 {
                     ++e.more[s.kind];
+                    e.stays |= !s.until;
                     continue;
                 }
                 if (++perKind[s.kind] > MAX_PER_KIND)
                 {
                     ++e.more[s.kind];
+                    e.stays |= !s.until;
                     continue;
                 }
                 kept.push_back(std::move(s));
@@ -3265,6 +3290,62 @@ namespace Journal::Collections
         return Fnv(seed, sData.hash);
     }
 
+    // Tofu: an entry ends when its last source does. Quests, achievements, and the containers of other things say here when they end; whatever says nothing (crafts, trainers, notes, world drops, the auction house) stays.
+    void BuildEnds()
+    {
+        if (!GetConfig().progressionEnabled || !GetConfig().eraLocks)
+            return;
+        for (auto& list : sData.entries)
+            for (Entry& e : list)
+                for (Source& s : e.list)
+                    if (s.kind == 'Q' && GetConfig().quests)
+                        s.until = Quests::EndOf(s.id);
+                    else if (s.kind == 'A')
+                        s.until = Criteria::GoneAt(s.id);
+        auto const work = [](Entry& e)
+        {
+            uint8 last = 0;
+            for (Source& s : e.list)
+            {
+                if (s.kind == 'I' && !s.until)
+                    if (Entry const* box = Find(KIND_ITEM, s.id))
+                        s.until = box->until;
+                if (!s.until)
+                    return false;
+                last = std::max(last, s.until);
+            }
+            bool const changed = e.until != last;
+            e.until = last;
+            return changed;
+        };
+        // A container's end is known before that of what is in it, up to four deep (AddBoxes).
+        for (int round = 0; round < 6; ++round)
+        {
+            bool changed = false;
+            for (auto& list : sData.entries)
+                for (Entry& e : list)
+                    if (!e.stays && !e.list.empty())
+                        changed |= work(e);
+            if (!changed)
+                break;
+        }
+        sEnds = 2166136261u;
+        std::size_t ending = 0;
+        for (uint8 kind = 0; kind < KIND_COUNT; ++kind)
+            for (Entry const& e : sData.entries[kind])
+                if (e.until)
+                {
+                    sEnds = Fnv(Fnv(Fnv(sEnds, kind), e.id), e.until);
+                    ending += IsCatalogKind(kind) ? 1 : 0;
+                }
+        LOG_INFO("server.loading", ">> mod-forever-journal: {} things of the Collections pages leave at a progression stage", ending);
+    }
+
+    uint32 EndsHash()
+    {
+        return sEnds;
+    }
+
     // Tofu (JournalTofuCounts.h).
     std::vector<uint32> CatalogIds(char letter)
     {
@@ -3427,7 +3508,7 @@ namespace Journal::Collections
             rows.push_back(Acore::StringFormat("{},{},{},{},{},{},{},{},{}", e.id, e.creature, e.items.empty() ? 0 : e.items.front(),
                 e.quality, e.flags, e.classMask, homes ? e.sources : e.sources & uint32(SRC_SHARED), e.reqState, e.category.empty() ? "-" : e.category));
             if (homes)
-                rows.back() += Acore::StringFormat(",{}-{}", e.theme, e.sub);
+                rows.back() += Acore::StringFormat(",{}-{},{}", e.theme, e.sub, uint32(e.until));
         }
         std::string const letter(1, KIND_LETTERS[kind]);
         Send(player, "CR:" + req + ":" + letter + ":" + std::to_string(sData.entries[kind].size()));
@@ -3911,6 +3992,12 @@ namespace Journal::Era
     {
         Entry const* e = uint8(kind) < uint8(KIND_COUNT) ? Find(kind, id) : nullptr;
         return e ? e->reqState : 0;
+    }
+
+    uint8 EndOf(Sources::Kind kind, uint32 id)
+    {
+        Entry const* e = uint8(kind) < uint8(KIND_COUNT) ? Find(kind, id) : nullptr;
+        return e ? e->until : 0;
     }
 
     uint8 Mount(uint32 spell)

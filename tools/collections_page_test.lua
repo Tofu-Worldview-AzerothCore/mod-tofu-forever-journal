@@ -27,7 +27,7 @@ source = source:sub(1, a) .. [==[
 			for _, row in ipairs(names[args[3]] or {}) do table.insert(out, row) end
 			for _, row in ipairs(got) do
 				local _, commas = row:gsub(",", "")
-				table.insert(out, row .. (commas == 7 and ",-" or "") .. "," .. (homes[args[3]] and homes[args[3]][tonumber(row:match("^%d+"))] or "0-0"))
+				table.insert(out, row .. (commas == 7 and ",-" or "") .. "," .. (homes[args[3]] and homes[args[3]][tonumber(row:match("^%d+"))] or "0-0") .. (ENDS and args[3] == "M" and "," .. (row:match("^458,") and 2 or 0) or ""))
 			end
 			got = out
 		end
@@ -117,6 +117,32 @@ step("a key: collected by having had it, with no slot", function ()
 	tick(0.3)
 	assert(textShown("get one on any character") and not textShown("here to collect it"), "a key's line, or it has a slot")
 	assert(railRow("S:2-2").category.name == "Drop" and railRow("S:128-0").category.total == 2, "Treasures by source")
+end)
+
+step("what leaves at a stage", function ()
+	ENDS = true
+	local has, stage = J.Has, J.state
+	J.Has = function (f) return f == J.HELLO_PROGRESSION or has(f) end
+	J.Fire("CACHE_RESET")
+	J.Cache().collections = nil
+	J.OpenSection("mounts", true)
+	tick(3)
+	local horse
+	J.LoadCatalog("mounts", function (c) horse = c.byId[458] end)
+	assert(horse.ends == 2, "the end of an entry wasn't read")
+	for _, case in ipairs({ { 1, "leaves", "Progression: before stage 2" }, { 2, "gone", "Gone since stage 2" }, { 18, "gone", "Gone since stage 2" } }) do
+		J.state = case[1]
+		assert(J.LeaveState(2, false) == case[2] and J.LeaveTag(2, false):find(case[3], 1, true) and J.LeaveState(2, true) == "had" and not J.LeaveTag(0) and not J.LeaveTag(nil), "the mark at stage " .. case[1])
+	end
+	J.state = 1
+	J.OpenSection("toys", true) tick(1)
+	J.OpenSection("mounts", true) tick(3)
+	railRow("all").__scripts.OnClick(railRow("all"))
+	tick(1)
+	assert(textShown("Progression: before stage 2"), "no mark in the list")
+	J.Has, J.state, ENDS = has, stage, nil
+	J.OpenSection("fish", true)
+	tick(1)
 end)
 
 step("a server without homes", function ()

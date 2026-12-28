@@ -18,14 +18,14 @@
  * "Had before" is only shown: mod_forever_journal_tofu_gear_seen (characters database), written when a listed item is stored, bought, equipped, or taken from the mail, and by a scan of the character's items at login, at logout, and at every GEAR request. Random and addclass bots are never recorded.
  *
  *   GEAR:<req>              -> GEARR:<req>:<cards>:<complete>, GEARD rows, GEARE
- *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<slots>,<have>,<slots>,<have>,<slots>,<have>,<quality>,<kinds>,<item>
+ *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<slots>,<have>,<slots>,<have>,<slots>,<have>,<quality>,<kinds>,<item>,<end>
  *            group D, R, P, L, B, F, H; quality the best of its pieces; kinds: what it is, KIND_ bits below; sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
- *            era the most open era of its pieces with a source; slots and have: of the variant with the most filled slots, the same for every view (sent for each, as older addons read them); item: its first piece, for an icon
+ *            era the most open era of its pieces with a source; slots and have: of the variant with the most filled slots, the same for every view (sent for each, as older addons read them); item: its first piece, for an icon; end: the progression stage from which it can not be completed any more, and of a piece from which nothing gives it, 0 for never
  *       row  S,<card>,<variant>,<item.item...>   the items in the slots of that variant, only when there are some
  *       row  N,E,<card>,<item>,<date>            the piece of a card that was put in last, and when (Unix time)
  *   GEARC:<req>:<card>      -> GEARCR:<req>:<card>:<rows>, GEARCD rows, GEARCE
  *       row  V,<variant>,<item level>,<quality>,<label>
- *       row  P,<variant>,<slot>,<item>,<in its slot>,<era>,<source bits>,<class mask>,<tokens>,<who>,<place>       tokens: "id/id" or "-"; who has had it: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; place: where the viewer has one now, B bags, K bank, E worn, or "-"
+ *       row  P,<variant>,<slot>,<item>,<in its slot>,<era>,<source bits>,<class mask>,<tokens>,<who>,<place>,<end>       tokens: "id/id" or "-"; who has had it: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; place: where the viewer has one now, B bags, K bank, E worn, or "-"
  *       row  K,<item>,<name>,<date>                                                    who put it in its slot, and when
  *       row  W,<reason>                                                               why it is collected (groups B and F; the addon has the words of the others)
  *       row  Q,<step>,<quest>,<level>,<items>,<title>                                         legendaries: the chain, first step first; items: "id*count/id*count" or "-"
@@ -236,6 +236,7 @@ namespace
         uint32 item = 0;
         uint8 slot = 0;
         uint8 era = 0;
+        uint8 until = 0;           // the stage from which nothing gives it; 0 for never
         uint32 bits = 0;
         uint32 classMask = 0;
     };
@@ -259,6 +260,7 @@ namespace
         uint8 faction = 0;
         uint32 classMask = 0;
         uint8 era = 0;
+        uint8 until = 0;           // the stage from which it can't be completed any more; 0 for never
         std::string name;
         std::vector<Variant> variants;
         std::vector<ChainStep> chain;
@@ -604,6 +606,38 @@ namespace
         LOG_INFO("module", "mod-forever-journal: Gear tab: {} candidates, {} pieces, {} items looked up", sCandidates.size(), sTracked.size(), wanted.size());
     }
 
+    // Of two stages at which something ends, the first; 0 is never.
+    uint8 Sooner(uint8 a, uint8 b)
+    {
+        return a && b ? std::min(a, b) : std::max(a, b);
+    }
+
+    // A slot ends when the last make of its piece does, a version with its first slot, and a card with its last version.
+    uint8 EndOfCard(Card const& c)
+    {
+        uint8 last = 0;
+        for (Variant const& v : c.variants)
+        {
+            std::map<uint8, std::pair<uint8, bool>> slots; // slot -> its end, and whether a make stays
+            for (Piece const& p : v.pieces)
+            {
+                if (!p.bits && !p.until)
+                    continue; // no source: says nothing
+                auto& [end, stays] = slots[p.slot];
+                end = std::max(end, p.until);
+                stays |= !p.until;
+            }
+            uint8 first = 0;
+            for (auto const& [slot, state] : slots)
+                if (!state.second)
+                    first = Sooner(first, state.first);
+            if (!first)
+                return 0;
+            last = std::max(last, first);
+        }
+        return last;
+    }
+
     // After startup: keep what has a source on this realm.
     void Ensure()
     {
@@ -644,6 +678,7 @@ namespace
                     p.slot = SlotOf(proto->InventoryType);
                     p.bits = Sources::SourceBits(Sources::KIND_ITEM, item);
                     p.era = Era::Of(Sources::KIND_ITEM, item);
+                    p.until = Era::EndOf(Sources::KIND_ITEM, item);
                     p.classMask = ClassesOf(proto);
                     v.itemLevel = std::max(v.itemLevel, proto->ItemLevel);
                     v.quality = std::max(v.quality, proto->Quality);
@@ -653,7 +688,10 @@ namespace
                     if (made)
                     {
                         for (uint32 part : parts->second)
+                        {
                             p.era = std::max(p.era, Era::Of(Sources::KIND_ITEM, part));
+                            p.until = Sooner(p.until, Era::EndOf(Sources::KIND_ITEM, part));
+                        }
                         classes |= p.classMask;
                     }
                     if (!isSet)
@@ -698,6 +736,7 @@ namespace
             }
             std::sort(card.variants.begin(), card.variants.end(), [](Variant const& a, Variant const& b) { return a.key < b.key; });
             card.classMask = c.classMask ? c.classMask : classes;
+            card.until = EndOfCard(card);
             card.id = uint32(sCards.size()) + 1;
             sCards.push_back(std::move(card));
         }
@@ -894,8 +933,8 @@ namespace
             uint32 const got = HaveSlots(shown, have);
             if (slots && got == slots)
                 ++complete;
-            rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
-                slots, got, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48), slots, got, slots, got, slots, got, c.quality, c.kinds, c.variants[0].pieces[0].item));
+            rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
+                slots, got, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48), slots, got, slots, got, slots, got, c.quality, c.kinds, c.variants[0].pieces[0].item, uint32(c.until)));
             std::string in;
             for (Piece const& p : shown.pieces)
                 if (have.count(p.item))
@@ -957,8 +996,8 @@ namespace
                             tokens += (tokens.empty() ? "" : "/") + std::to_string(token);
                     auto const place = carried.find(p.item);
                     auto const kept = keeps.find(p.item);
-                    rows.push_back(Acore::StringFormat("P,{},{},{},{},{},{},{},{},{},{}", vi, p.slot, p.item, kept != keeps.end() ? 1 : 0, p.era, p.bits,
-                        p.classMask, tokens.empty() ? "-" : tokens, had[p.item], place != carried.end() ? place->second : '-'));
+                    rows.push_back(Acore::StringFormat("P,{},{},{},{},{},{},{},{},{},{},{}", vi, p.slot, p.item, kept != keeps.end() ? 1 : 0, p.era, p.bits,
+                        p.classMask, tokens.empty() ? "-" : tokens, had[p.item], place != carried.end() ? place->second : '-', uint32(p.until)));
                     if (kept != keeps.end())
                         rows.push_back(Acore::StringFormat("K,{},{},{}", p.item, Escape(kept->second.name, 24), kept->second.at));
                 }

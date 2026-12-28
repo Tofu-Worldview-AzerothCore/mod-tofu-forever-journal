@@ -10,6 +10,8 @@
 --   J.StageName(stage)                "Progression stage 9"
 --   J.StageLine(stage)                "Opens at progression stage 9", the short lock text; J.LockLine is the long one
 --   J.StageTag(stage)                 the same in red, for a line of details
+--   J.LeaveState(ends, mine)          of something that nothing gives from stage ends on: "leaves", "gone", "had" (mine: it is collected), or nil when it stays
+--   J.LeaveTag(ends, mine)            the same as a short colored text, or nil; J.LeaveNote(ends) is the sentence for a hover, in J.PROGRESSION_COLOR
 --   J.FactionText(faction, text)      text (its name without one) in the faction's color
 --   J.LoadingText()                   what a page says until the server part answers
 --   J.ExpansionStage(stage)           0, 8, or 13: the first stage of the expansion a stage is in
@@ -53,6 +55,26 @@ end
 
 function J.StageTag(stage)
 	return "|cffff5555" .. J.StageLine(stage) .. "|r"
+end
+
+-- The violet of everything that goes away at a later progression stage, as on Quests and Achievements.
+J.PROGRESSION_COLOR = { 0.76, 0.6, 1 }
+
+function J.LeaveState(ends, mine)
+	if (ends or 0) == 0 or not J.Has(J.HELLO_PROGRESSION) then return nil end
+	return mine and "had" or (J.state or 18) >= ends and "gone" or "leaves"
+end
+
+function J.LeaveTag(ends, mine)
+	local state = J.LeaveState(ends, mine)
+	return state == "had" and "|cff808080Progression|r"
+		or state == "gone" and "|cffff5555Gone since stage " .. ends .. "|r"
+		or state == "leaves" and "|cffc299ffProgression: before stage " .. ends .. "|r"
+		or nil
+end
+
+function J.LeaveNote(ends)
+	return J.LeaveState(ends) and "Progression: only a Progression character can get this, and only before stage " .. ends .. "/18." or nil
 end
 
 function J.FactionText(faction, text)

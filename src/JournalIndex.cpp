@@ -74,7 +74,7 @@ namespace Journal::Index
 
         // Bumped when rows the addon keeps under the stamp (instances, bosses, loot, the ACH list) change shape,
         // so it asks for them again.
-        constexpr uint32 DATA_REVISION = 8;
+        constexpr uint32 DATA_REVISION = 9;
 
         // mod-individual-progression states (IndividualProgression.h)
         constexpr uint8 IP_BLACKWING_LAIR = 1;   // passed Molten Core
@@ -1542,6 +1542,7 @@ namespace Journal::Index
             if (!matched)
                 return false;
             out.instance = inst.id;
+            out.map = inst.map;
             out.boss = b.key;
             out.name = inst.name;
             out.reqState = need;
@@ -1847,7 +1848,7 @@ namespace Journal::Index
 
     uint32 Stamp()
     {
-        return sData.stamp;
+        return GetConfig().collections ? sData.stamp ^ Collections::EndsHash() : sData.stamp;
     }
 
     // ---- D: the instance list -------------------------------------------------------------------

@@ -141,7 +141,7 @@ local function addLimits(bits, s, told)
 	if s.holiday and not told then table.insert(bits, "|cff66ccffDuring " .. s.holiday .. "|r") end
 	if s.untilState then
 		local gone = J.Has(J.HELLO_PROGRESSION) and (J.state or 18) >= s.untilState
-		table.insert(bits, (gone and "|cffff5555" or "|cffffd200") .. "only before progression stage " .. s.untilState .. "|r")
+		table.insert(bits, (gone and "|cffff5555" or "|cffc299ff") .. "only before progression stage " .. s.untilState .. "|r")
 	end
 end
 
@@ -628,6 +628,10 @@ local function buildTab(kind, panel)
 			if not e then return end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetHyperlink(info.item and ("item:" .. e.id) or ("spell:" .. e.id))
+			if J.LeaveNote(e.ends) then
+				local c = J.PROGRESSION_COLOR
+				GameTooltip:AddLine(J.LeaveNote(e.ends), c[1], c[2], c[3], true)
+			end
 			if info.companion and e.here then GameTooltip:AddLine("Right-click to summon it.", 0.6, 0.8, 1) end
 			GameTooltip:Show()
 		end)
@@ -637,7 +641,8 @@ local function buildTab(kind, panel)
 	-- Tofu: under a row's name, what it is listed under by source.
 	local function summary(e)
 		if band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 then return "|cff9d9d9dUnobtainable|r" end
-		return J.HomeText(state.catalog, e)
+		local tag, home = J.LeaveTag(e.ends, e.mine), J.HomeText(state.catalog, e)
+		return tag and (tag .. (home and home ~= "" and ("  " .. home) or "")) or home
 	end
 
 	local list
@@ -1272,6 +1277,7 @@ local function buildTab(kind, panel)
 		end
 		if kind == "pets" and J.autoSummon == e.id then table.insert(bits, "|cff66ccffAuto-summoned|r") end
 		if J.EntryLocked(e) then table.insert(bits, J.StageTag(e.reqState)) end
+		if J.LeaveTag(e.ends, e.mine) then table.insert(bits, J.LeaveTag(e.ends, e.mine)) end
 		subtitle:SetText(table.concat(bits, " - "))
 		if auraLine then
 			local spell, rare = J.CompanionAura(e)

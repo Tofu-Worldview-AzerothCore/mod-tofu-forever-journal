@@ -80,6 +80,7 @@ end
 J.UseFilter(KEY, {
 	J.Filters.Progress(complete, { "complete", "Complete" }, { "notStarted", "Not started" }, { "started", "Started", function (c, view) return countIn(c) > 0 and not complete(c) end }),
 	J.Filters.Locked(complete),
+	J.Filters.Leaves(complete),
 	J.Filters.Choices("Kind", kinds, true),
 })
 
@@ -108,6 +109,12 @@ local function coloredItem(id)
 	local name, quality = itemName(id)
 	local _, _, _, hex = J.QualityColor(quality or 1)
 	return (hex or "|cffffffff") .. name .. "|r"
+end
+
+-- What says that a card or a piece goes away at a stage; add(text, r, g, b) shows it.
+local function leaveLine(add, x)
+	local note = J.LeaveNote(x.ends)
+	if note then add(note, unpack(J.PROGRESSION_COLOR)) end
 end
 
 -----------------------------------------
@@ -142,7 +149,7 @@ local function parseCatalog(result)
 				id = tonumber(r[2]) or 0, group = tostring(r[3]), sort = tonumber(r[4]) or 0, faction = ({ "A", "H" })[tonumber(r[5]) or 0],
 				classMask = tonumber(r[6]) or 0, era = tonumber(r[7]) or 0, slots = tonumber(r[8]) or 0, have = tonumber(r[9]) or 0,
 				quality = tonumber(r[19]) or ({ L = 5, H = 7 })[tostring(r[3])] or 4, kinds = tonumber(r[20]),
-				variants = tonumber(r[10]) or 0, tier = text(r[11]), name = text(r[12]), item = tonumber(r[21]) or 0, wears = {},
+				variants = tonumber(r[10]) or 0, tier = text(r[11]), name = text(r[12]), item = tonumber(r[21]) or 0, ends = tonumber(r[22]), wears = {},
 			}
 			table.insert(out.cards, c)
 			out.byId[c.id] = c
@@ -211,7 +218,7 @@ local function loadCard(id, done)
 					local tokens = {}
 					for id in tostring(r[9] or "-"):gmatch("%d+") do table.insert(tokens, tonumber(id)) end
 					local p = { slot = tonumber(r[3]) or 0, item = tonumber(r[4]) or 0, have = tonumber(r[5]) == 1, era = tonumber(r[6]) or 0,
-						bits = tonumber(r[7]) or 0, classMask = tonumber(r[8]) or 0, tokens = tokens, who = tonumber(r[10]) or 0, place = J.NonEmpty(text(r[11])) }
+						bits = tonumber(r[7]) or 0, classMask = tonumber(r[8]) or 0, tokens = tokens, who = tonumber(r[10]) or 0, place = J.NonEmpty(text(r[11])), ends = tonumber(r[12]) }
 					local last = v.slots[#v.slots]
 					if not last or last.slot ~= p.slot then
 						last = { slot = p.slot, pieces = {} }
@@ -340,6 +347,7 @@ local function makeSlot(parent, page)
 			tip:AddLine(self.state:GetText() or "", 0.7, 0.7, 0.7)
 		end
 		if self.others > 0 then tip:AddLine("One of " .. (self.others + 1) .. " makes of this piece. Any of them fills the slot.", 0.7, 0.7, 0.7, true) end
+		leaveLine(function (t, r, g, bl) tip:AddLine(t, r, g, bl, true) end, self.piece)
 		tip:AddLine("Right-click for where it comes from.", 0.6, 0.8, 1)
 	end)
 	-- side: which side of the slot its words are on.
@@ -359,6 +367,8 @@ local function makeSlot(parent, page)
 		self.state:SetJustifyH(side == "left" and "RIGHT" or "LEFT")
 		self.state:SetText(p.bits == 0 and #p.tokens == 0 and state == nil and "No source here" or stateText(p, state))
 		if state == "in" then self.state:SetTextColor(0.4, 1, 0.4) elseif state == "have" then self.state:SetTextColor(1, 0.82, 0) else self.state:SetTextColor(0.6, 0.6, 0.6) end
+		local leaving = state ~= "in" and state ~= "have" and J.LeaveState(p.ends)
+		if leaving then self.state:SetText(leaving == "gone" and "|cffff5555Gone since stage " .. p.ends .. "|r" or "|cffc299ffBefore stage " .. p.ends .. "|r") end
 		setShown(self.lock, J.StageLocked(p.era))
 	end
 	return b
@@ -398,6 +408,7 @@ end
 local function drawRow(b, c, page)
 	local full, have, slots = complete(c), countIn(c)
 	local bits = {}
+	if J.LeaveTag(c.ends, full) then table.insert(bits, J.LeaveTag(c.ends, full)) end
 	if page.org.Row() == "all" or page.search:Text() ~= "" then table.insert(bits, c.tier) end
 	for _, k in ipairs(KINDS) do if k.one and c.kinds and band(c.kinds, k.bit) ~= 0 then table.insert(bits, k.one) end end
 	if c.variants > 1 then table.insert(bits, c.variants .. " versions") end
@@ -630,6 +641,7 @@ local function drawDetail(d, c, x, page)
 	d.Line(c.name, 1, 0.82, 0, "GameFontNormalLarge")
 	d.Line(infoText(c), 0.75, 0.75, 0.75)
 	if J.StageLocked(c.era) then d.Line(J.LockLine(c.era), unpack(J.LOCK_LINE_COLOR)) end
+	leaveLine(d.Line, c)
 	if not x then d.model.Wear(c.id, { c.item }, true) d.Note("Loading...") return end
 	local v = x.variants[page.variant]
 	if not v then return end
@@ -687,6 +699,7 @@ local function makeStand(row, i, page)
 		tip:AddLine(infoText(c), 0.8, 0.8, 0.8, true)
 		tip:AddLine(J.Count(c.have, c.slots) .. " in their slots" .. (c.variants > 1 and (", " .. c.variants .. " versions") or ""), 1, 1, 1)
 		if J.StageLocked(c.era) then tip:AddLine(J.LockLine(c.era), unpack(J.LOCK_LINE_COLOR)) end
+		leaveLine(function (t, r, g, bl) tip:AddLine(t, r, g, bl, true) end, c)
 		tip:AddLine("Click to open it.", 0.6, 0.8, 1)
 	end)
 	function b:Fill(c)
@@ -700,7 +713,8 @@ local function makeStand(row, i, page)
 			if n <= c.have then pip:SetTexture(0.64, 0.21, 0.93, 1) else pip:SetTexture(0.35, 0.3, 0.22, 1) end
 		end
 		self.marks:SetEntry(c)
-		self.figure:SetText(J.Count(c.have, c.slots))
+		local leaving = J.LeaveState(c.ends, full)
+		self.figure:SetText((leaving and (leaving == "gone" and "|cffff5555Gone|r  " or leaving == "leaves" and "|cffc299ffProgression|r  " or "|cff808080Progression|r  ") or "") .. J.Count(c.have, c.slots))
 		setShown(self.lock, J.StageLocked(c.era))
 	end
 	return b
@@ -827,6 +841,7 @@ local function buildScene(frame, page)
 		stand.model.Wear(c.id, x and worn or c.wears)
 		info.Begin()
 		if J.StageLocked(c.era) then info.Line(J.LockLine(c.era), unpack(J.LOCK_LINE_COLOR)) end
+		leaveLine(info.Line, c)
 		if v then
 			drawVersions(info, x, page)
 			if v.itemLevel > 0 then info.Line("Item level " .. v.itemLevel .. (#x.variants == 1 and J.NonEmpty(v.label) and ("   " .. v.label) or ""), 0.7, 0.7, 0.7) end

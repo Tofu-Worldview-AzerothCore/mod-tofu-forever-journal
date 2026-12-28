@@ -245,6 +245,8 @@ namespace Journal::Quests
 
         // Tofu: givers that no spawn and no script brings (checked by hand, 2026-12-25): a rule can't tell them from the ones a script does bring. One that gets a spawn leaves the list by itself.
         constexpr uint32 GIVER_NEVER_THERE[] = { 4118, 6846, 6847, 6848, 6901, 7001, 7002, 8900, 8901, 8902, 9165, 11022, 11242, 11403, 12062, 12318, 13481, 13482 };
+        // Tofu: quests that ask for something only the level 60 Onyxia's Lair or the level 60 Naxxramas gives (the Head of Onyxia, the Mature Black Dragon Sinew, Atiesh's splinters, the Corrupted Ashbringer), so they end when those doors close.
+        constexpr uint32 NEEDS_LEVEL_60_RAID[] = { 7490, 7495, 7635, 9250, 9251, 9501300, 9501301 };
         // Tofu: started by an item nothing gives: 14352 has replaced An Unholy Alliance's.
         constexpr uint32 ITEM_NEVER_FOUND[] = { 6522 };
 
@@ -290,6 +292,8 @@ namespace Journal::Quests
             { "npc_ipp_aqwewar", 3, 5 },
             { "npc_ipp_aqwar", 4, 5 }, { "gobject_ipp_aqwar", 4, 5 },
             { "gobject_scarab_gong", 3, 5 },
+            { "boss_lord_kazzak", 0, 8 },
+            { "npc_ipp_alterac_caller", 0, 8 }, { "npc_ipp_pallid_horror", 6, 7 }, { "npc_ipp_highlord_kruul", 7, 8 },
             { "npc_ipp_aq", 5, 255 },
             { "npc_ipp_si", 6, 7 }, { "gobject_ipp_si", 6, 7 },
             { "npc_ipp_naxx40", 6, 255 }, { "gobject_ipp_naxx40", 6, 255 },
@@ -1859,6 +1863,8 @@ namespace Journal::Quests
                     e.eraEnd = std::max(e.eraEnd, objectSpots[object].eraEnd);
             if (auto itr = conditionEnd.find(q->GetQuestId()); itr != conditionEnd.end())
                 e.eraEnd = std::min(e.eraEnd, itr->second);
+            if (Era::On() && In(NEEDS_LEVEL_60_RAID, q->GetQuestId()))
+                e.eraEnd = std::min(e.eraEnd, NAXXRAMAS_60_SHUTS);
             if (e.spot.placed)
                 era = std::max(era, Collections::ZoneEra(e.spot.map, e.spot.zone));
             if (auto itr = conditionEra.find(q->GetQuestId()); itr != conditionEra.end())
@@ -2093,6 +2099,19 @@ namespace Journal::Quests
     std::pair<uint8, uint8> SpawnEras(uint32 scriptId)
     {
         return EraWindow(scriptId);
+    }
+
+    uint8 EndOf(uint32 questId)
+    {
+        uint8 end = 255;
+        for (uint32 step = 0; questId && step < 60; ++step)
+        {
+            if (auto itr = sData.entries.find(questId); itr != sData.entries.end())
+                end = std::min(end, itr->second.eraEnd);
+            Quest const* q = sObjectMgr->GetQuestTemplate(questId);
+            questId = q && q->GetPrevQuestId() > 0 ? uint32(q->GetPrevQuestId()) : 0;
+        }
+        return end < 255 ? end : 0;
     }
 
     namespace

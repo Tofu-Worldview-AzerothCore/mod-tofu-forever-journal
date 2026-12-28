@@ -139,6 +139,9 @@ namespace Journal::Era
 
     // The same for anything in the source lookup, providers' items and spells included.
     uint8 Of(Sources::Kind kind, uint32 id);
+
+    // The stage from which nothing gives it any more: 0 while one of its sources stays. After startup.
+    uint8 EndOf(Sources::Kind kind, uint32 id);
 }
 
 #endif

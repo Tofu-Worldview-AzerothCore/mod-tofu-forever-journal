@@ -629,6 +629,8 @@ public:
         Index::Build();
         if (GetConfig().quests)
             Quests::Build();
+        if (GetConfig().collections)
+            Collections::BuildEnds();
         if (GetConfig().directory)
             Directory::Build();
         Lore::Load();

@@ -234,6 +234,7 @@ namespace Journal
         {
             uint32 instance = 0;  // journal instance id
             uint32 boss = 0;      // boss key, 0 = the instance itself
+            uint32 map = 0;       // Tofu: the instance's map; 0 when only FindInstanceOnMap was asked
             uint8 reqState = 0;   // the era state it opens at: the most open of its tabs
             uint8 variant = 255;  // the first difficulty tab it is on, 255 = no particular one
             std::string label;    // those tabs ("Heroic", "25 Player"), empty when it is on all of them
@@ -366,6 +367,10 @@ namespace Journal
 
         // After the loot and the dungeon index: every entry's sources.
         void Build();
+
+        // Tofu: after the quests: the stage at which each entry's last source goes away.
+        void BuildEnds();
+        uint32 EndsHash(); // for the journal stamp, which is worked out before the quests
 
         uint32 Hash(uint32 seed);
 
