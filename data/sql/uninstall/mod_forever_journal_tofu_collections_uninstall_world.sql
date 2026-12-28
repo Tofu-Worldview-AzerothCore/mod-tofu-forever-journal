@@ -3,4 +3,5 @@ DROP TABLE IF EXISTS `mod_forever_journal_tofu_collections_consumable`;
 DROP TABLE IF EXISTS `mod_forever_journal_tofu_collections_category`;
 DROP TABLE IF EXISTS `mod_forever_journal_tofu_collections_curiosity`;
 DROP TABLE IF EXISTS `mod_forever_journal_tofu_gear_item`;
+DROP TABLE IF EXISTS `mod_forever_journal_tofu_mount_ability`;
 DELETE FROM `mod_forever_journal_toy` WHERE `Comment` LIKE 'Tofu:%';

@@ -127,19 +127,19 @@ check("by expansion on a server without progression", J.CollectionOrder("mounts"
 J.CollectionChoice("pets").order = "T"
 check("the old order by type", J.CollectionOrder("pets") == "S")
 -- By function: what each mount is most used for, by its speeds; the flags stand in without them.
-for _, c in ipairs({ { "100-280-0-0", "flying" }, { "130-310-280-1", "flying" }, { "100-60-0-2", "vanity" }, { "0-60-0-0", "vanity" }, { "30-310-280-0", "flying" }, { "100-0-0-1", "ground" }, { "60-0-150-0", "swimming" }, { "100-0-100-0", "swimming" }, { "130-0-100-0", "ground" },
-	{ "30-0-100-0", "swimming" }, { "100-0-30-0", "ground" }, { "30-0-0-0", "vanity" }, { "0-0-0-0", "vanity" }, { "0-0-60-0", "swimming" }, { "60-0-0-0", "ground" } }) do
+for _, c in ipairs({ { "100-280-0-0-0", "flying" }, { "130-310-280-1-0", "flying" }, { "100-60-0-2-0", "vanity" }, { "0-60-0-0-0", "vanity" }, { "30-310-280-0-0", "flying" }, { "100-0-0-1-0", "ground" }, { "60-0-150-0-0", "swimming" }, { "100-0-100-0-0", "swimming" }, { "130-0-100-0-0", "ground" },
+	{ "30-0-100-0-0", "swimming" }, { "100-0-30-0-0", "ground" }, { "30-0-0-0-0", "vanity" }, { "0-0-0-0-0", "vanity" }, { "0-0-60-0-0", "swimming" }, { "60-0-0-0-0", "ground" } }) do
 	check(c[1] .. " is " .. c[2], J.MountFunction({ id = 1, ride = J.ParseRide(c[1]) }) == c[2])
 end
-check("the mammoth that swims", J.MountFunction({ id = 401633, ride = J.ParseRide("100-0-100-0") }) == "ground")
+check("the mammoth that swims", J.MountFunction({ id = 401633, ride = J.ParseRide("100-0-100-0-0") }) == "ground")
 check("without speeds", J.MountFunction({ flags = 4 }) == "flying" and J.MountFunction({ flags = 0 }) == "ground" and J.ParseRide(nil) == nil and J.ParseRide("-") == nil)
 J.CollectionChoice("mounts").order, J.CollectionChoice("pets").order = "F", "F"
 check("by function without speeds", J.CollectionOrder("mounts") == "S" and #J.CollectionOrders("mounts") == 2)
 rides = true
 check("by function", J.CollectionOrder("mounts") == "F" and J.CollectionOrder("pets") == "S" and J.CollectionOrders("mounts")[2].key == "F" and #J.CollectionOrders("pets") == 2)
 list = {
-	{ id = 1, home = "1-1", ride = J.ParseRide("100-0-0-0"), mine = true }, { id = 2, home = "2-1", ride = J.ParseRide("60-0-0-0") }, { id = 3, home = "2-1", ride = J.ParseRide("100-280-0-0") },
-	{ id = 4, home = "0-0", ride = J.ParseRide("30-0-100-0") }, { id = 5, home = "8-14801", ride = J.ParseRide("0-0-0-0"), mine = true },
+	{ id = 1, home = "1-1", ride = J.ParseRide("100-0-0-0-0"), mine = true }, { id = 2, home = "2-1", ride = J.ParseRide("60-0-0-0-0") }, { id = 3, home = "2-1", ride = J.ParseRide("100-280-0-0-0") },
+	{ id = 4, home = "0-0", ride = J.ParseRide("30-0-100-0-0") }, { id = 5, home = "8-14801", ride = J.ParseRide("0-0-0-0-0"), mine = true },
 }
 is("F", "Flying 0/1; Ground 1/2 (Vendor 1/1; Drop 0/1); Swimming 0/1; Vanity 1/1")
 for _, e in ipairs(list) do check("the home of " .. e.id .. " by function", select(2, J.CollectionTree("mounts", "F", catalog))[J.CategoryHome("mounts", "F", e)]) end
@@ -147,6 +147,7 @@ for _, e in ipairs(list) do check("the home of " .. e.id .. " by function", sele
 local function best(spec, ...)
 	local out, entries = {}, {}
 	for i, t in ipairs({ ... }) do entries[i] = { id = i, mine = t[2] or false, flags = 0, ride = J.ParseRide(t[1]) } end
+	spec.abilities = spec.abilities or { { bit = 1, name = "Water", icon = "a" }, { bit = 2, name = "Parachute", icon = "b" }, { bit = 4, name = "Slow", icon = "c" }, { bit = 8, name = "Passengers", icon = "d" } }
 	for _, card in ipairs(J.BestMounts(entries, spec)) do for _, s in ipairs(card.sections) do
 		local ids = {}
 		for _, e in ipairs(s.list) do table.insert(ids, e.id) end
@@ -155,13 +156,15 @@ local function best(spec, ...)
 	return table.concat(out, " ")
 end
 local function bestIs(what, got, wanted) check(what .. ": " .. got, got == wanted) end
-bestIs("ties", best({}, { "130-0-0-0", true }, { "100-280-0-0" }, { "130-310-280-1" }, { "60-0-280-0" }), "130:1,3 310:3 280:3,4 :3 : : :")
+bestIs("ties", best({}, { "130-0-0-0-0", true }, { "100-280-0-0-0" }, { "130-310-280-1-0" }, { "60-0-280-0-0" }), "130:1,3 310:3 280:3,4 :3 : : :")
 bestIs("nothing", best({}), ": : : : : : :")
-local broom, steed = { "100-280-0-96" }, { "100-310-0-224" }
-bestIs("riding 75", best({ riding = 75 }, broom, { "100-0-0-0" }), "100:2 : : : : : :")
-bestIs("riding 150", best({ riding = 150 }, broom, { "100-0-0-0" }), "100:1,2 : : : : : :")
-bestIs("riding 225", best({ riding = 225 }, broom, steed, { "60-150-0-0" }), "100:1,2 150:1,2,3 : : : : :")
+local broom, steed = { "100-280-0-0-3" }, { "100-310-0-0-7" }
+bestIs("riding 75", best({ riding = 75 }, broom, { "100-0-0-0-0" }), "100:2 : : : : : :")
+bestIs("riding 150", best({ riding = 150 }, broom, { "100-0-0-0-0" }), "100:1,2 : : : : : :")
+bestIs("riding 225", best({ riding = 225 }, broom, steed, { "60-150-0-0-0" }), "100:1,2 150:1,2,3 : : : : :")
 bestIs("riding 300", best({ riding = 300 }, broom, steed), "100:1,2 280:1,2 : : : : :")
 bestIs("riding 300 with a mount of 310", best({ riding = 300, fast = true }, broom, steed), "100:1,2 310:2 : : : : :")
-bestIs("abilities, collected first and then the fastest", best({}, { "60-0-30-1" }, { "130-0-100-1" }, { "100-0-0-1", true }, { "100-280-0-2" }, { "100-0-0-4" }, { "100-0-0-24" }, { "100-0-0-8" }), "130:2 280:4 100:2 :3,2,1 :4 :5 :6,7")
+bestIs("abilities, collected first and then the fastest", best({}, { "60-0-30-1-0" }, { "130-0-100-1-0" }, { "100-0-0-1-0", true }, { "100-280-0-2-0" }, { "100-0-0-4-0" }, { "100-0-0-8-0" }, { "100-0-0-8-0" }), "130:2 280:4 100:2 :3,2,1 :4 :5 :6,7")
+bestIs("a new ability is a section", best({ abilities = { { bit = 2 ^ 30, name = "Fire Trail", icon = "e" } } }, { "60-0-0-1073741824-0" }), "60:1 : : :1")
+bestIs("no abilities, no card", best({ abilities = {} }, { "60-0-0-1-0" }), "60:1 : :")
 print(errors == 0 and "collection tree test OK" or errors .. " error(s)")

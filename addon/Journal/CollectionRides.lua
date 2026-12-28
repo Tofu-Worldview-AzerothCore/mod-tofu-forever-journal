@@ -1,22 +1,22 @@
 -- Tofu: what each mount is good for (claude/cj/collections.md, Mounts by function, and Best Mounts): its speeds and abilities from the catalog, the one function it is filed under, and the page of the best ones that Collections.lua draws.
 --
---   J.ParseRide(text)                 the catalog's "<ground>-<flight>-<swim>-<abilities>" as { ground, flight, swim, abilities }, or nil
+--   J.ParseRide(text)                 the catalog's "<ground>-<flight>-<swim>-<abilities>-<scales>" as { ground, flight, swim, abilities, scales }, or nil
 --   J.MountFunction(e)                "flying", "ground", "swimming", or "vanity": what it is most used for
 --   J.MOUNT_FUNCTIONS                 { { key, name, icon, tip } }, in the order shown
 --   J.RideSpeed(e, way, riding, fast) the percent it adds "ground", "flight", or "swim"; riding: the rider's skill, nil for the most it can do; fast: the rider knows a mount that always flies at +310%
---   J.BestMounts(entries, spec)       the page's cards: { { key, name, sections = { { key, name, icon, speed, list, have, total } } } }. entries: what the view, the Filter, and the search let through, collected ones first by name. spec: riding and fast as above
+--   J.BestMounts(entries, spec)       the page's cards: { { key, name, sections = { { key, name, icon, speed, list, have, total } } } }. entries: what the view, the Filter, and the search let through, collected ones first by name. spec: riding and fast as above, and abilities = { { bit, icon, name } }, a section each, as the server lists them (mod_forever_journal_tofu_mount_ability)
 
 local J = Journal
 local band = bit.band
 local ICONS = "Interface\\Icons\\"
 
--- RideAbility in src/JournalCollections.cpp.
-local ABILITY = { WATER_WALK = 0x01, PARACHUTE = 0x02, SLOW_FALL = 0x04, PASSENGERS = 0x08, VENDORS = 0x10, SCALES_GROUND = 0x20, SCALES_FLIGHT = 0x40, NEEDS_310 = 0x80 }
+-- RideScale in src/JournalCollections.cpp.
+local SCALES_GROUND, SCALES_FLIGHT, NEEDS_310 = 0x1, 0x2, 0x4
 
 function J.ParseRide(text)
-	local ground, flight, swim, abilities = tostring(text or ""):match("^(%d+)%-(%d+)%-(%d+)%-(%d+)$")
+	local ground, flight, swim, abilities, scales = tostring(text or ""):match("^(%d+)%-(%d+)%-(%d+)%-(%d+)%-(%d+)$")
 	if not ground then return nil end
-	return { ground = tonumber(ground), flight = tonumber(flight), swim = tonumber(swim), abilities = tonumber(abilities) }
+	return { ground = tonumber(ground), flight = tonumber(flight), swim = tonumber(swim), abilities = tonumber(abilities), scales = tonumber(scales) }
 end
 
 J.MOUNT_FUNCTIONS = {
@@ -43,37 +43,33 @@ function J.RideSpeed(e, way, riding, fast)
 	if not r then return 0 end
 	local speed = r[way]
 	if not riding or speed == 0 then return speed end
-	if way == "ground" and band(r.abilities, ABILITY.SCALES_GROUND) ~= 0 then
+	if way == "ground" and band(r.scales, SCALES_GROUND) ~= 0 then
 		return riding < 75 and 0 or riding < 150 and math.min(speed, 60) or speed
-	elseif way == "flight" and band(r.abilities, ABILITY.SCALES_FLIGHT) ~= 0 then
+	elseif way == "flight" and band(r.scales, SCALES_FLIGHT) ~= 0 then
 		if riding < 225 then return 0 elseif riding < 300 then return math.min(speed, 150) end
-		return not fast and band(r.abilities, ABILITY.NEEDS_310) ~= 0 and math.min(speed, 280) or speed
+		return not fast and band(r.scales, NEEDS_310) ~= 0 and math.min(speed, 280) or speed
 	end
 	return speed
 end
 
 -- Whether it makes the ones with NEEDS_310 fly at +310% too: one that flies so by its own spell.
 function J.AlwaysFastest(e)
-	return e.ride ~= nil and e.ride.flight >= 310 and band(e.ride.abilities, ABILITY.SCALES_FLIGHT) == 0
+	return e.ride ~= nil and e.ride.flight >= 310 and band(e.ride.scales, SCALES_FLIGHT) == 0
 end
 
-local CARDS = {
-	{ key = "speeds", name = "Fastest Speeds", sections = {
-		{ key = "ground", name = "Ground", icon = "Ability_Mount_RidingHorse", way = "ground" },
-		{ key = "flight", name = "Flying", icon = "Ability_Mount_Gryphon_01", way = "flight" },
-		{ key = "swim", name = "Swimming", icon = "Ability_Hunter_Pet_Turtle", way = "swim" },
-	} },
-	{ key = "abilities", name = "Special Abilities", sections = {
-		{ key = "water", name = "Water Walking", icon = "Spell_Frost_WindWalkOn", any = { ABILITY.WATER_WALK } },
-		{ key = "parachute", name = "Parachute", icon = "Ability_Mount_RocketMount", any = { ABILITY.PARACHUTE } },
-		{ key = "slowfall", name = "Slow Fall", icon = "Spell_Magic_FeatherFall", any = { ABILITY.SLOW_FALL } },
-		{ key = "passengers", name = "Passengers and Vendors", icon = "Ability_Mount_Mammoth_Brown", any = { ABILITY.PASSENGERS, ABILITY.VENDORS } },
-	} },
+local SPEEDS = {
+	{ key = "ground", name = "Ground", icon = "Ability_Mount_RidingHorse", way = "ground" },
+	{ key = "flight", name = "Flying", icon = "Ability_Mount_Gryphon_01", way = "flight" },
+	{ key = "swim", name = "Swimming", icon = "Ability_Hunter_Pet_Turtle", way = "swim" },
 }
 
 function J.BestMounts(entries, spec)
 	local cards = {}
-	for _, c in ipairs(CARDS) do
+	local abilities = {}
+	for _, a in ipairs(spec.abilities or {}) do table.insert(abilities, { key = "a" .. a.bit, name = a.name, icon = a.icon, bit = a.bit }) end
+	local wanted = { { key = "speeds", name = "Fastest Speeds", sections = SPEEDS } }
+	if #abilities > 0 then table.insert(wanted, { key = "abilities", name = "Special Abilities", sections = abilities }) end
+	for _, c in ipairs(wanted) do
 		local card = { key = c.key, name = c.name, sections = {} }
 		for _, s in ipairs(c.sections) do
 			local out = { key = s.key, name = s.name, icon = ICONS .. s.icon, list = {}, have = 0, total = 0 }
@@ -87,9 +83,7 @@ function J.BestMounts(entries, spec)
 			else
 				local top, at = {}, {}
 				for i, e in ipairs(entries) do
-					local has = false
-					for _, bit in ipairs(s.any) do has = has or e.ride ~= nil and band(e.ride.abilities, bit) ~= 0 end
-					if has then
+					if e.ride and band(e.ride.abilities, s.bit) ~= 0 then
 						table.insert(out.list, e)
 						top[e], at[e] = 0, i
 						for _, way in ipairs({ "ground", "flight", "swim" }) do top[e] = math.max(top[e], J.RideSpeed(e, way, spec.riding, spec.fast)) end

@@ -25,9 +25,10 @@ source = source:sub(1, a) .. [==[
 			local names = { M = { "N,1-1,0,City Mounts", "N,1-4,0,Other Vendors", "N,64-54218,0,Landro's Gift Box" }, T = { "N,2-1,0,Raids", "N,2-2,0,Dungeons" }, U = { "N,2-1,0,Raids", "N,256-9,0,Hallow's End", "N,256-17,0,Winter Veil" }, F = { "N,2-2,0,Dungeons", "N,128-0,0,-" } }
 			local out = {}
 			for _, row in ipairs(names[args[3]] or {}) do table.insert(out, row) end
+			if RIDES and args[3] == "M" then for i, name in ipairs({ "Water Walking", "Parachute", "Slow Fall", "Leaves a Trail" }) do table.insert(out, "N,ability-" .. i .. ",Spell_Frost_WindWalkOn," .. name) end end
 			for _, row in ipairs(got) do
 				local _, commas = row:gsub(",", "")
-				table.insert(out, row .. (commas == 7 and ",-" or "") .. "," .. (homes[args[3]] and homes[args[3]][tonumber(row:match("^%d+"))] or "0-0") .. ((ENDS or RIDES) and args[3] == "M" and "," .. (ENDS and row:match("^458,") and 2 or 0) or "") .. (RIDES and args[3] == "M" and "," .. (RIDES[tonumber(row:match("^%d+"))] or "0-0-0-0") or ""))
+				table.insert(out, row .. (commas == 7 and ",-" or "") .. "," .. (homes[args[3]] and homes[args[3]][tonumber(row:match("^%d+"))] or "0-0") .. ((ENDS or RIDES) and args[3] == "M" and "," .. (ENDS and row:match("^458,") and 2 or 0) or "") .. (RIDES and args[3] == "M" and "," .. (RIDES[tonumber(row:match("^%d+"))] or "0-0-0-0-0") or ""))
 			end
 			got = out
 		end
@@ -150,7 +151,7 @@ step("what leaves at a stage", function ()
 end)
 
 step("mounts by function, and Best Mounts", function ()
-	RIDES = { [458] = "60-0-0-0", [470] = "100-0-0-1", [32244] = "100-280-0-2", [90615] = "100-280-0-0", [99999] = "130-310-280-31" }
+	RIDES = { [458] = "60-0-0-0-0", [470] = "100-0-0-1-0", [32244] = "100-280-0-2-0", [90615] = "100-280-0-0-0", [99999] = "130-310-280-31-0" }
 	J.Fire("CACHE_RESET")
 	J.Cache().collections = nil
 	J.SetMasterView("E")
@@ -184,7 +185,7 @@ step("mounts by function, and Best Mounts", function ()
 	assert(#rows() < all and fold("Ground"), "a closed section")
 	click("Ground")
 	click("Fastest Speeds")
-	assert(not fold("Ground") and fold("Special Abilities") and fold("Water Walking") and said("Slow Fall") == "None", "a closed card")
+	assert(not fold("Ground") and fold("Special Abilities") and fold("Water Walking") and said("Slow Fall") == "None" and fold("Leaves a Trail"), "a closed card")
 	click("Fastest Speeds")
 	assert(#rows() == all, "opened again")
 	-- The Filter comes before the best is picked, and the view decides whose.

@@ -772,7 +772,7 @@ local function buildTab(kind, panel)
 	-- The page's rows, and its mounts in the order listed.
 	local function bestRows(entries)
 		local view = J.ViewFor(kind)
-		local spec = { riding = view == "C" and J.RidingSkill() or nil }
+		local spec = { riding = view == "C" and J.RidingSkill() or nil, abilities = state.catalog.abilities }
 		if view == "C" then
 			for _, e in ipairs(state.catalog.list) do spec.fast = spec.fast or J.AlwaysFastest(e) and J.Owned(kind, e) end
 			-- This character's best, unless the Filter hides what it has.

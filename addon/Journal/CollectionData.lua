@@ -61,7 +61,7 @@ local inflight = {}
 -- An entry is also a core entry (CoreEntries.lua, Account-wide display): faction, classMask (0 unless the row is limited to classes), and era.
 local function buildCatalog(rows)
 	local list, byId, byItem, sourceBits, headings = {}, {}, {}, {}, { list = {} }
-	local rides = false
+	local rides, abilities = false, {} -- Tofu: the special abilities of mounts: { { bit, icon, name }, ... } in the server's order
 	for _, r in ipairs(rows) do
 		if r[1] == "N" then
 			local theme, sub = tostring(r[2]):match("^(%d+)%-(%d+)$")
@@ -70,6 +70,8 @@ local function buildCatalog(rows)
 				table.insert(headings.list, h)
 				if h.name ~= "" then headings[r[2]] = h end
 			end
+			local ability = tonumber(tostring(r[2]):match("^ability%-(%d+)$"))
+			if ability then table.insert(abilities, { bit = 2 ^ (ability - 1), icon = Unescape(tostring(r[3])), name = Unescape(tostring(r[4])) }) end
 		else
 			local e = { id = r[1], creature = r[2], item = r[3], quality = r[4] or 1, flags = r[5] or 0, classMask = r[6] or 0,
 				sources = r[7] or 0, reqState = r[8] or 0, category = r[9], home = r[10], ends = tonumber(r[11]), ride = r[12] and J.ParseRide(r[12]) or nil }
@@ -84,7 +86,7 @@ local function buildCatalog(rows)
 			if (e.item or 0) > 0 then byItem[e.item] = e end
 		end
 	end
-	return { list = list, byId = byId, byItem = byItem, sourceBits = sourceBits, headings = headings, rides = rides }
+	return { list = list, byId = byId, byItem = byItem, sourceBits = sourceBits, headings = headings, rides = rides, abilities = abilities }
 end
 
 -- Calls done(catalog) with { list = { entry, ... }, byId = { [id] = entry }, byItem = { [item] = entry } }, or nil.

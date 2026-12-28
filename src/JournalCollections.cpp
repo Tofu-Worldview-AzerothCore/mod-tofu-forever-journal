@@ -48,7 +48,7 @@
  * Messages (see Journal.cpp for the wire format):
  *   C:<req>:<M|P|T|K|A|U|F>[:2] -> CR:<req>:<kind>:<entries>, CD rows, CE
  *       <id>,<creature>,<item>,<quality>,<flags>,<class mask>,<source bits>,<era state>,<category>[,<theme>-<sub>,<end>[,<ride>]]
- *       ride (Tofu), of mounts: <ground>-<flight>-<swim>-<abilities>: the most it adds to each speed in percent (0 for none), and RideAbility added up. An addon that doesn't know it passes it over.
+ *       ride (Tofu), of mounts: <ground>-<flight>-<swim>-<abilities>-<scales>: the most it adds to each speed in percent (0 for none), a bit for each ability it has (1 << (ID - 1) of mod_forever_journal_tofu_mount_ability), and RideScale added up. With the theme also a row N,ability-<ID>,<icon>,<name> for each ability, in the order they are listed. An addon that doesn't know them passes them over.
  *       end (Tofu): the era state from which nothing gives it any more, 0 for never. With the theme (Tofu) come the theme the entry is listed under and, before the entries, a row N,<theme>-<sub>,<group>,<name> for each one used, in the order they are listed; group is the expansion's first stage for a reputation, else 0. An addon that doesn't ask for it gets neither, nor the source bits above 0x1000.
  *       id = the spell for mounts and pets, the item for toys; category (Tofu): a key of
  *       addon/Journal/CollectionTree.lua, "-" for none (mod_forever_journal_tofu_collections_category)
@@ -208,17 +208,12 @@ namespace Journal::Collections
             ENTRY_HAD          = 0x80, // Tofu: collected once a character of the account has had it (CATEGORY_HAD); no trophy slot (0x40 was a used-up curiosity's until 2026-12-26)
         };
 
-        // Tofu: what a mount can do beside running and flying, the last part of its <ride>.
-        enum RideAbility : uint32
+        // Tofu: how a mount's speed goes by its rider, the last part of its <ride>.
+        enum RideScale : uint32
         {
-            RIDE_WATER_WALK    = 0x01,
-            RIDE_PARACHUTE     = 0x02,
-            RIDE_SLOW_FALL     = 0x04,
-            RIDE_PASSENGERS    = 0x08,
-            RIDE_VENDORS       = 0x10,
-            RIDE_SCALES_GROUND = 0x20, // no speed before riding 75, +60% before 150
-            RIDE_SCALES_FLIGHT = 0x40, // flies from riding 225, at +150% before 300
-            RIDE_NEEDS_310     = 0x80, // its +310% only for who knows another +310% mount, else +280% (Player::Has310Flyer)
+            RIDE_SCALES_GROUND = 0x1, // no speed before riding 75, +60% before 150
+            RIDE_SCALES_FLIGHT = 0x2, // flies from riding 225, at +150% before 300
+            RIDE_NEEDS_310     = 0x4, // its +310% only for who knows another +310% mount, else +280% (Player::Has310Flyer)
         };
 
         // The <source bits> field: which kinds of source an entry has, for the addon's filters.
@@ -328,30 +323,37 @@ namespace Journal::Collections
         constexpr std::array<char const*, 3> SCRIPTED_FLYERS = { "spell_winged_steed_of_the_ebon_blade",
             "spell_blazing_hippogryph", "spell_x53_touring_rocket" };
 
-        // Tofu: what those mounts reach, because their own spell has no speed (the spells spell_gen_mount casts instead, read at core 020e207).
-        struct ScriptedRide { char const* script; uint16 ground; uint16 flight; uint32 abilities; };
+        // Tofu: the spells those mounts cast in place of their own, which has no speed: the fastest each can be is read from them (spell_gen_mount's registrations, read at core 020e207).
+        struct ScriptedRide { char const* script; std::array<uint32, 2> spells; uint32 scales; };
         constexpr std::array<ScriptedRide, 10> SCRIPTED_RIDES =
         { {
-            { "spell_big_blizzard_bear", 100, 0, RIDE_SCALES_GROUND },
-            { "spell_magic_broom", 100, 280, RIDE_SCALES_GROUND | RIDE_SCALES_FLIGHT },
-            { "spell_headless_horseman_mount", 100, 280, RIDE_SCALES_GROUND | RIDE_SCALES_FLIGHT },
-            { "spell_winged_steed_of_the_ebon_blade", 100, 280, RIDE_SCALES_FLIGHT },
-            { "spell_big_love_rocket", 100, 310, RIDE_SCALES_GROUND | RIDE_SCALES_FLIGHT },
-            { "spell_invincible", 100, 310, RIDE_SCALES_GROUND | RIDE_SCALES_FLIGHT },
-            { "spell_blazing_hippogryph", 100, 280, RIDE_SCALES_FLIGHT },
-            { "spell_celestial_steed", 100, 310, RIDE_SCALES_GROUND | RIDE_SCALES_FLIGHT | RIDE_NEEDS_310 },
-            { "spell_x53_touring_rocket", 100, 310, RIDE_SCALES_FLIGHT | RIDE_NEEDS_310 },
-            { "spell_retail_pets_flyer", 100, 280, RIDE_SCALES_FLIGHT }, // mod-retail-pets' flyers, whose spell only has the ground speed
+            { "spell_big_blizzard_bear", { 58999, 0 }, RIDE_SCALES_GROUND },
+            { "spell_magic_broom", { 42683, 42668 }, RIDE_SCALES_GROUND | RIDE_SCALES_FLIGHT },
+            { "spell_headless_horseman_mount", { 48024, 48023 }, RIDE_SCALES_GROUND | RIDE_SCALES_FLIGHT },
+            { "spell_winged_steed_of_the_ebon_blade", { 54727, 0 }, RIDE_SCALES_FLIGHT },
+            { "spell_big_love_rocket", { 71345, 71347 }, RIDE_SCALES_GROUND | RIDE_SCALES_FLIGHT },
+            { "spell_invincible", { 72282, 72284 }, RIDE_SCALES_GROUND | RIDE_SCALES_FLIGHT },
+            { "spell_blazing_hippogryph", { 74855, 0 }, RIDE_SCALES_FLIGHT },
+            { "spell_celestial_steed", { 75620, 76153 }, RIDE_SCALES_GROUND | RIDE_SCALES_FLIGHT | RIDE_NEEDS_310 },
+            { "spell_x53_touring_rocket", { 76154, 0 }, RIDE_SCALES_FLIGHT | RIDE_NEEDS_310 },
+            { "spell_retail_pets_flyer", { 90231, 0 }, RIDE_SCALES_FLIGHT }, // mod-retail-pets' flyers, whose own spell only has the ground speed
         } };
-        // The scripts of mod-retail-collection's mounts (its src/RetailMountsRide.cpp) that give a swim speed, the number at the end, or an ability.
+        // The scripts of mod-retail-collection's mounts (its src/RetailMountsRide.cpp) that change a speed: the swim speed is the number at the end.
         constexpr std::string_view RETAIL_SWIM = "spell_retail_mounts_swim_";
-        constexpr std::array<std::pair<std::string_view, uint32>, 4> RETAIL_ABILITIES =
-        { {
-            { "spell_retail_mounts_water_walk", RIDE_WATER_WALK },
-            { "spell_retail_mounts_parachute", RIDE_PARACHUTE },
-            { "spell_retail_mounts_slow_fall", RIDE_SLOW_FALL },
-            { "spell_retail_mounts_scaling", RIDE_SCALES_GROUND },
-        } };
+        constexpr std::string_view RETAIL_SCALING = "spell_retail_mounts_scaling";
+
+        // Tofu: a special ability of mounts, a row of mod_forever_journal_tofu_mount_ability.
+        struct MountAbility
+        {
+            uint32 id = 0;
+            std::string name;
+            std::string icon;
+            std::set<std::string> scripts;
+            std::set<uint32> auras;
+            std::set<uint32> spells;
+            bool vehicle = false;
+        };
+        std::vector<MountAbility> sMountAbilities;
 
         // Achievement criteria the era reads (AchievementCriteriaTypes).
         constexpr uint32 CRITERIA_KILL_CREATURE = 0;
@@ -454,7 +456,8 @@ namespace Journal::Collections
             uint16 ground = 0;     // Tofu: of a mount, the most it adds to each speed in percent (ReadRides)
             uint16 flight = 0;
             uint16 swim = 0;
-            uint32 abilities = 0;  // RideAbility
+            uint32 abilities = 0;  // a bit for each MountAbility
+            uint32 scales = 0;     // RideScale
             std::vector<Source> list;
             std::map<char, uint32> more; // kind -> sources left out
         };
@@ -671,63 +674,118 @@ namespace Journal::Collections
             return &sData.entries[kind].back();
         }
 
-        // Tofu: the speeds and abilities of every mount: from its spell, from the scripts that add to it, and from the vehicle its creature is.
+        // Tofu: "a,b , c" of a table's column, without spaces and empty parts.
+        std::set<std::string> ListOf(std::string const& text)
+        {
+            std::set<std::string> out;
+            for (std::string_view part : Acore::Tokenize(text, ',', false))
+            {
+                std::size_t const first = part.find_first_not_of(" \r\n\t");
+                if (first != std::string_view::npos)
+                    out.emplace(part.substr(first, part.find_last_not_of(" \r\n\t") - first + 1));
+            }
+            return out;
+        }
+
+        std::set<uint32> NumbersOf(std::string const& text)
+        {
+            std::set<uint32> out;
+            for (std::string const& part : ListOf(text))
+                if (Optional<uint32> number = Acore::StringTo<uint32>(part))
+                    out.insert(*number);
+            return out;
+        }
+
+        // Tofu: the abilities Best Mounts lists, in their order.
+        void ReadMountAbilities()
+        {
+            sMountAbilities.clear();
+            QueryResult result = WorldDatabase.Query("SELECT ID, Name, Icon, Scripts, Auras, Vehicle, Spells FROM mod_forever_journal_tofu_mount_ability WHERE ID BETWEEN 1 AND 31 ORDER BY Sort, ID");
+            if (!result)
+            {
+                LOG_ERROR("server.loading", "mod-forever-journal: mod_forever_journal_tofu_mount_ability is empty or missing; Best Mounts lists no special abilities");
+                return;
+            }
+            do
+            {
+                Field* f = result->Fetch();
+                MountAbility a;
+                a.id = f[0].Get<uint8>();
+                a.name = f[1].Get<std::string>();
+                a.icon = f[2].Get<std::string>();
+                a.scripts = ListOf(f[3].Get<std::string>());
+                a.auras = NumbersOf(f[4].Get<std::string>());
+                a.vehicle = f[5].Get<uint8>() != 0;
+                a.spells = NumbersOf(f[6].Get<std::string>());
+                sMountAbilities.push_back(std::move(a));
+            } while (result->NextRow());
+        }
+
+        // Tofu: takes the speeds a spell gives a rider, where they are higher than the entry's.
+        void TakeSpeeds(Entry& e, uint32 spellId)
+        {
+            SpellInfo const* spell = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
+            if (!spell)
+                return;
+            for (SpellEffectInfo const& eff : spell->Effects)
+            {
+                if (eff.Effect != SPELL_EFFECT_APPLY_AURA)
+                    continue;
+                uint16 const speed = uint16(std::clamp(eff.CalcValue(), 0, 1000));
+                if (eff.ApplyAuraName == SPELL_AURA_MOD_INCREASE_MOUNTED_SPEED)
+                    e.ground = std::max(e.ground, speed);
+                else if (eff.ApplyAuraName == SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED)
+                    e.flight = std::max(e.flight, speed);
+                else if (eff.ApplyAuraName == SPELL_AURA_MOD_INCREASE_SWIM_SPEED)
+                    e.swim = std::max(e.swim, speed);
+            }
+        }
+
+        // Tofu: the speeds and abilities of every mount, from what the server has loaded: its spell, the spells cast in its place, its scripts, and its creature.
         void ReadRides()
         {
-            std::set<uint32> withVendors; // creatures that carry one
-            if (QueryResult result = WorldDatabase.Query("SELECT DISTINCT a.entry FROM vehicle_template_accessory a JOIN creature_template c ON c.entry = a.accessory_entry WHERE c.npcflag & {} <> 0", uint32(UNIT_NPC_FLAG_VENDOR)))
+            ReadMountAbilities();
+            std::unordered_map<uint32, std::set<std::string>> scripts; // spell -> its scripts
+            if (QueryResult result = WorldDatabase.Query("SELECT CAST(spell_id AS SIGNED), ScriptName FROM spell_script_names WHERE spell_id > 0"))
                 do
-                    withVendors.insert(result->Fetch()[0].Get<uint32>());
+                    scripts[uint32(result->Fetch()[0].Get<int64>())].insert(result->Fetch()[1].Get<std::string>());
                 while (result->NextRow());
             for (Entry& e : sData.entries[KIND_MOUNT])
             {
                 SpellInfo const* spell = sSpellMgr->GetSpellInfo(e.spell);
                 if (!spell)
                     continue;
-                bool handsOver = false;
-                for (SpellEffectInfo const& eff : spell->Effects)
-                {
-                    if (eff.Effect != SPELL_EFFECT_APPLY_AURA)
-                        continue;
-                    uint16 const speed = uint16(std::clamp(eff.CalcValue(), 0, 1000));
-                    switch (eff.ApplyAuraName)
+                TakeSpeeds(e, e.spell);
+                // Magic Rooster's comes with it.
+                if (std::vector<int32> const* linked = sSpellMgr->GetSpellLinked(int32(e.spell)))
+                    for (int32 other : *linked)
+                        if (other > 0)
+                            TakeSpeeds(e, uint32(other));
+                std::set<std::string> const& mine = scripts[e.spell];
+                for (ScriptedRide const& r : SCRIPTED_RIDES)
+                    if (mine.count(r.script))
                     {
-                        case SPELL_AURA_MOD_INCREASE_MOUNTED_SPEED: e.ground = std::max(e.ground, speed); break;
-                        case SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED: e.flight = std::max(e.flight, speed); break;
-                        case SPELL_AURA_MOD_INCREASE_SWIM_SPEED: e.swim = std::max(e.swim, speed); break;
-                        case SPELL_AURA_WATER_WALK: e.abilities |= RIDE_WATER_WALK; break;
-                        case SPELL_AURA_FEATHER_FALL: e.abilities |= RIDE_SLOW_FALL; break;
-                        case SPELL_AURA_DUMMY: handsOver = true; break;
-                        default: break;
+                        for (uint32 other : r.spells)
+                            TakeSpeeds(e, other);
+                        e.scales |= r.scales;
                     }
-                }
-                // Its spell casts another one that has the speed (Magic Rooster); those below say which.
-                if (handsOver && !e.ground && !e.flight)
-                    e.ground = 100;
-                CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(e.creature);
-                if (creature && creature->VehicleId)
-                    e.abilities |= withVendors.count(e.creature) ? RIDE_PASSENGERS | RIDE_VENDORS : uint32(RIDE_PASSENGERS);
-            }
-            if (QueryResult result = WorldDatabase.Query("SELECT CAST(spell_id AS SIGNED), ScriptName FROM spell_script_names WHERE spell_id > 0"))
-                do
-                {
-                    Entry* e = Find(KIND_MOUNT, uint32(result->Fetch()[0].Get<int64>()));
-                    if (!e)
-                        continue;
-                    std::string const script = result->Fetch()[1].Get<std::string>();
-                    for (ScriptedRide const& r : SCRIPTED_RIDES)
-                        if (script == r.script)
-                        {
-                            e->ground = r.ground;
-                            e->flight = r.flight;
-                            e->abilities |= r.abilities;
-                        }
-                    for (auto const& [name, ability] : RETAIL_ABILITIES)
-                        if (script == name)
-                            e->abilities |= ability;
+                for (std::string const& script : mine)
                     if (script.starts_with(RETAIL_SWIM))
-                        e->swim = uint16(Acore::StringTo<uint32>(std::string_view(script).substr(RETAIL_SWIM.size())).value_or(0));
-                } while (result->NextRow());
+                        e.swim = uint16(Acore::StringTo<uint32>(std::string_view(script).substr(RETAIL_SWIM.size())).value_or(0));
+                    else if (script == RETAIL_SCALING)
+                        e.scales |= RIDE_SCALES_GROUND;
+                CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(e.creature);
+                for (MountAbility const& a : sMountAbilities)
+                {
+                    bool has = a.spells.count(e.spell) || (a.vehicle && creature && creature->VehicleId);
+                    for (std::string const& script : mine)
+                        has = has || a.scripts.count(script);
+                    for (SpellEffectInfo const& eff : spell->Effects)
+                        has = has || (eff.Effect == SPELL_EFFECT_APPLY_AURA && a.auras.count(uint32(eff.ApplyAuraName)));
+                    if (has)
+                        e.abilities |= 1u << (a.id - 1);
+                }
+            }
         }
 
         void LinkItem(Entry& e, uint8 kind, std::size_t index, uint32 item)
@@ -3402,6 +3460,12 @@ namespace Journal::Collections
                     e.theme = home.theme;
                     e.sub = home.sub;
                 }
+        for (MountAbility const& a : sMountAbilities) // Tofu: a renamed one reaches the addons too
+        {
+            h = Fnv(h, a.id);
+            for (char c : a.name + "/" + a.icon)
+                h = Fnv(h, uint8(c));
+        }
         for (uint8 kind = 0; kind < KIND_COUNT; ++kind)
         {
             auto& list = sData.entries[kind];
@@ -3425,7 +3489,7 @@ namespace Journal::Collections
                 h = Fnv(Fnv(Fnv(Fnv(Fnv(h, e.id), e.creature), e.flags), e.sources), e.reqState);
                 h = Fnv(Fnv(Fnv(h, e.quality), e.classMask), e.items.empty() ? 0 : e.items.front());
                 h = Fnv(Fnv(h, e.theme), e.sub);
-                h = Fnv(Fnv(Fnv(Fnv(h, e.ground), e.flight), e.swim), e.abilities);
+                h = Fnv(Fnv(Fnv(Fnv(Fnv(h, e.ground), e.flight), e.swim), e.abilities), e.scales);
                 for (char c : e.category)
                     h = Fnv(h, uint8(c));
                 for (Source const& s : e.list)
@@ -3680,6 +3744,9 @@ namespace Journal::Collections
             std::sort(headings.begin(), headings.end(), [](Heading const& a, Heading const& b) { return std::tie(a.theme, a.group, a.place, a.name, a.sub) < std::tie(b.theme, b.group, b.place, b.name, b.sub); });
             for (Heading const& h : headings)
                 rows.push_back(Acore::StringFormat("N,{}-{},{},{}", h.theme, h.sub, uint32(h.group), h.name == "-" ? "-" : Escape(h.name, 40)));
+            if (kind == KIND_MOUNT)
+                for (MountAbility const& a : sMountAbilities)
+                    rows.push_back(Acore::StringFormat("N,ability-{},{},{}", a.id, Escape(a.icon, 60), Escape(a.name, 40)));
         }
         for (Entry const& e : sData.entries[kind])
         {
@@ -3688,7 +3755,7 @@ namespace Journal::Collections
             if (homes)
                 rows.back() += Acore::StringFormat(",{}-{},{}", e.theme, e.sub, uint32(e.until));
             if (homes && kind == KIND_MOUNT)
-                rows.back() += Acore::StringFormat(",{}-{}-{}-{}", e.ground, e.flight, e.swim, e.abilities);
+                rows.back() += Acore::StringFormat(",{}-{}-{}-{}-{}", e.ground, e.flight, e.swim, e.abilities, e.scales);
         }
         std::string const letter(1, KIND_LETTERS[kind]);
         Send(player, "CR:" + req + ":" + letter + ":" + std::to_string(sData.entries[kind].size()));
