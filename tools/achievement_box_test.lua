@@ -1,4 +1,4 @@
--- The Journal's shared achievement box (Widgets.lua, J.CreateAchievementBox and J.AchievementEntriesFromFactions): counts and rows in every view, the open state, resizing, locks, the tooltip, and the faction merge. Run: lua tools/achievement_box_test.lua addon/Journal (Lua 5.1 or later; the core doc's Testing section has the runner).
+-- The Journal's shared achievement box (CoreAchievementBox.lua, J.CreateAchievementBox and J.AchievementEntriesFromFactions): counts and rows in every view, the open state, resizing, locks, the tooltip, and the faction merge. Run: lua tools/achievement_box_test.lua addon/Journal (Lua 5.1 or later; the core doc's Testing section has the runner).
 local dir = arg and arg[1] or "addon/Journal"
 bit = bit or { band = function (a, b)
 	local out, p = 0, 1
@@ -64,7 +64,7 @@ Journal = {
 	OpenAchievement = function (id) opened = id end,
 }
 local J = Journal
-assert(loadfile(dir .. "/Widgets.lua"))()
+for _, name in ipairs({ "Widgets", "CoreEntries", "CoreFilter", "CoreSidebar", "CoreModelViewer", "CoreAchievementBox" }) do assert(loadfile(dir .. "/" .. name .. ".lua"))() end
 assert(loadfile(dir .. "/Parts.lua"))()
 assert(loadfile(dir .. "/TofuAccount.lua"))()
 J.Number = J.Number or function (n)

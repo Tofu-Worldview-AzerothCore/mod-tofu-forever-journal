@@ -1,4 +1,4 @@
--- Completion scopes and views of the addon (Widgets.lua, TofuAccount.lua), against the rules of src/JournalAccount.h. Run: lua tools/completion_test.lua addon/Journal
+-- Completion scopes and views of the addon (CoreEntries.lua, CoreFilter.lua, TofuAccount.lua), against the rules of src/JournalAccount.h. Run: lua tools/completion_test.lua addon/Journal
 local dir = arg[1] or "addon/Journal"
 bit = bit or { band = function (a, b)
 	local out, p = 0, 1
@@ -31,7 +31,7 @@ Journal = {
 	Dragon = function () return nil end,
 }
 local J = Journal
-assert(loadfile(dir .. "/Widgets.lua"))()
+for _, name in ipairs({ "Widgets", "CoreEntries", "CoreFilter", "CoreSidebar", "CoreModelViewer", "CoreAchievementBox" }) do assert(loadfile(dir .. "/" .. name .. ".lua"))() end
 assert(loadfile(dir .. "/TofuAccount.lua"))()
 
 local function check(what, got, want)

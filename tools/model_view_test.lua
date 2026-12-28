@@ -1,4 +1,4 @@
--- The Journal's one model viewer (J.CreateModelView, J.ShowCreature, and J.ShowPlayer in Widgets.lua, ModelView.lua), on the smoke test's stand-in for the game: the frame type, the buttons and when they show, the "Loading..." and "No preview available" lines, the fit to the frame, the view that starts over with every model, the player's character, and the options. Runs addon_smoke_test.lua with its own steps in place of the others. Run: lua tools/model_view_test.lua addon/Journal (Lua 5.3 or later); expected: model view test OK.
+-- The Journal's one model viewer (J.CreateModelView, J.ShowCreature, and J.ShowPlayer in CoreModelViewer.lua, ModelView.lua), on the smoke test's stand-in for the game: the frame type, the buttons and when they show, the "Loading..." and "No preview available" lines, the fit to the frame, the view that starts over with every model, the player's character, and the options. Runs addon_smoke_test.lua with its own steps in place of the others. Run: lua tools/model_view_test.lua addon/Journal (Lua 5.3 or later); expected: model view test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local file = assert(io.open("tools/addon_smoke_test.lua"))
@@ -217,7 +217,7 @@ function CHECK(t)
 				local text = f:read("*a")
 				f:close()
 				assert(not text:find('CreateFrame("PlayerModel"', 1, true), name .. " makes a PlayerModel")
-				assert(name == "Widgets.lua" or not text:find('CreateFrame("DressUpModel"', 1, true), name .. " makes a model frame without J.CreateModelView")
+				assert(name == "CoreModelViewer.lua" or not text:find('CreateFrame("DressUpModel"', 1, true), name .. " makes a model frame without J.CreateModelView")
 			end
 		end
 	end)

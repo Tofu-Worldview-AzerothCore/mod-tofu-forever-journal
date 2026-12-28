@@ -94,7 +94,7 @@ content:SetFrameLevel(frame:GetFrameLevel() + 2)
 J.content = content
 
 -----------------------------------------
--- Tofu (Shell): the master view's button, at the left of the title bar: whose progress every page shows (Account, Horde, Alliance, or Character), one choice per character (J.MasterView in Widgets.lua). A sub-tab lists the views it can show with J.RegisterViews; the others are grayed in the menu, and the page shows its nearest view (J.ViewFor). On a sub-tab with none registered the button is grayed (Chris, 2026-12-21).
+-- Tofu (Shell): the master view's button, at the left of the title bar: whose progress every page shows (Account, Horde, Alliance, or Character), one choice per character (J.MasterView in CoreEntries.lua). A sub-tab lists the views it can show with J.RegisterViews; the others are grayed in the menu, and the page shows its nearest view (J.ViewFor). On a sub-tab with none registered the button is grayed (Chris, 2026-12-21).
 
 local VIEW_COLOR = { E = "ffd200", H = J.FACTION_COLOR.H, A = J.FACTION_COLOR.A, C = "ffffff" }
 local VIEW_TEXT = { E = "all your characters", H = "your Horde characters", A = "your Alliance characters", C = "this character only" }
@@ -150,7 +150,7 @@ J.On("MASTER_VIEW", updateViewButton)
 J.On("LOGIN", updateViewButton)
 frame:HookScript("OnShow", updateViewButton)
 
--- Tofu (Shell, K16): the Filter button, right of the view button, in the same spot on every sub-tab (Chris, 2026-12-23). Each sub-tab gives it its own categories (J.RegisterFilter, Widgets.lua); on one with none it is grayed. It reads "Filter (on)" while a choice differs from the page's default.
+-- Tofu (Shell, K16): the Filter button, right of the view button, in the same spot on every sub-tab (Chris, 2026-12-23). Each sub-tab gives it its own categories (J.UseFilter, CoreFilter.lua); on one with none it is grayed. It reads "Filter (on)" while a choice differs from the page's default.
 --   J.UpdateFilterButton()      after a category's when() changes (a page's own sections); it also runs at every sub-tab change and FILTER_CHANGED
 
 local MENU_PAD, MENU_ROW, MENU_HEAD, MENU_TOP, MENU_GAP, MENU_COLUMN = 12, 20, 20, 32, 6, 440

@@ -10,6 +10,11 @@
 Core.lua
 ModelView.lua
 Widgets.lua
+CoreEntries.lua
+CoreFilter.lua
+CoreSidebar.lua
+CoreModelViewer.lua
+CoreAchievementBox.lua
 Parts.lua
 CategoryPage.lua
 TofuTabs.lua

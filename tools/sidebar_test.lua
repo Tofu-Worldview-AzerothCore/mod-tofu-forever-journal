@@ -1,4 +1,4 @@
--- The Journal's sidebar (Widgets.lua, J.CreateRail) and its arrow (J.SetCaret): the icon, arrow, padlock, and bar of every row stay inside the plate, and both arrows are the same button. Run: lua tools/sidebar_test.lua addon/Journal (Lua 5.1 or later; the core doc's Testing section has the runner).
+-- The Journal's sidebar (CoreSidebar.lua, J.CreateRail) and its arrow (J.SetCaret): the icon, arrow, padlock, and bar of every row stay inside the plate, and both arrows are the same button. Run: lua tools/sidebar_test.lua addon/Journal (Lua 5.1 or later; the core doc's Testing section has the runner).
 local dir = arg and arg[1] or "addon/Journal"
 unpack = unpack or table.unpack
 
@@ -33,7 +33,7 @@ UIParent, GameTooltip = stub(), stub()
 JournalCharDB, JournalDB = {}, {}
 Journal = { Fire = function () end, On = function () end, After = function () end, Has = function () return true end, Dragon = function () return nil end, SetShown = function (f, on) if on then f:Show() else f:Hide() end end }
 local J = Journal
-assert(loadfile(dir .. "/Widgets.lua"))()
+for _, name in ipairs({ "Widgets", "CoreEntries", "CoreFilter", "CoreSidebar", "CoreModelViewer", "CoreAchievementBox" }) do assert(loadfile(dir .. "/" .. name .. ".lua"))() end
 assert(loadfile(dir .. "/Parts.lua"))()
 
 local errors = 0

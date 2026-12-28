@@ -16,7 +16,7 @@ import os
 import re
 import struct
 
-FACING = 0.5  # VIEW_FACING in Widgets.lua
+FACING = 0.5  # VIEW_FACING in CoreModelViewer.lua
 AIM = 0.47
 DEFAULT_MIDDLE = 1.0  # what ModelView.lua uses for a creature not listed
 MARK = "-- Generated from here on by tools/build_model_fit.py; don't edit by hand.\n"

@@ -1,4 +1,4 @@
--- Tofu Worldview fork, core file (claude/cj/core/category-page.md): what a page with ranked categories shows, the same on every tab. Loads after Widgets.lua. Test: tools/category_page_test.lua.
+-- Tofu Worldview fork, core file (claude/cj/core/category-page.md): what a page with ranked categories shows, the same on every tab. Loads after Parts.lua and the other core files. Test: tools/category_page_test.lua.
 --
 -- The rule (Chris, 2026-12-26): a category lists only what is filed in it directly, never what is in its subcategories, and its heading counts that list. One with nothing of its own shows a bar for each subcategory, and its heading counts them all. The sidebar's hover always counts the whole branch.
 -- A subcategory with fewer than two entries folds into its parent, and an empty one is left out. Both go by every entry there is, so the tree is the same whatever the view or the Filter; a category with nothing in the view is left out too.

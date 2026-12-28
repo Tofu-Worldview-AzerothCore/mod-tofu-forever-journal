@@ -4,7 +4,7 @@
 --   J.Percent(done, total)            "12%", rounded down, so only a finished one says 100%
 --   J.Count(done, total)              "19 / 1,575"
 --   J.CountPercent(done, total)       "19/1,575, 1%", what every open tab's label says
---   J.DateText = J.FormatDate         "12/27/26" (Widgets.lua)
+--   J.DateText = J.FormatDate         "12/27/26" (CoreEntries.lua)
 --   J.Rate(part, all, none)           "60% (12 / 20)", a share with its count, or none ("-")
 --   J.SplitRow(row, n)                a raw server row as at most n values
 --   J.StageName(stage)                "Progression stage 9"
