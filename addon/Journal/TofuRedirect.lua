@@ -7,7 +7,7 @@
 local J = Journal
 
 local WINDOWS = {
-	-- section: the sub-tab the key opens, when that is not the window's own key; the key closes the journal while that sub-tab is shown. top: the top tab (J.TOP_TABS) whose every sub-tab has the Stock button for this window.
+	-- section: the sub-tab the key opens, when that is not the window's own key; the key closes the journal while that sub-tab is shown. top: the top tab (J.TOP_TABS) whose every sub-tab has this window on its Stock button.
 	achievements = { binding = "TOGGLEACHIEVEMENT", label = "Achievements", stock = "ToggleAchievementFrame", section = "achievements", top = "achievements" },
 	pvp = { binding = "TOGGLECHARACTER4", label = "PvP", stock = "TogglePVPFrame", section = "pvpcombat", top = "pvp" },
 	lfd = { binding = "TOGGLELFGPARENT", label = "Dungeon Finder", stock = "ToggleLFDParentFrame" },
@@ -15,6 +15,35 @@ local WINDOWS = {
 	help = { label = "Help Request", stock = "ToggleHelpFrame", section = "services" },
 }
 local ORDER = { "achievements", "pvp", "lfd", "help" }
+
+-- The master Stock button: which of the game's own windows it opens on each page. A page without a row here has WINDOWS' of its top tab, or none (the button is gray, and says so). A page's window is one of these by name:
+--   label      in "Opens the game's own <label> window."
+--   open()     opens it; looked up at call time, so another addon's hook on it still runs
+--   blocked()  why it can't be opened right now, or nil
+local function showCharacter(tab, more)
+	return function ()
+		if not (CharacterFrame:IsShown() and _G[tab]:IsShown()) then ToggleCharacter(tab) end
+		if more then more() end
+	end
+end
+local function companions(kind, page, what)
+	return {
+		label = what, open = showCharacter("PetPaperDollFrame", function () PetPaperDollFrame_SetTab(page) end),
+		blocked = function () if (GetNumCompanions(kind) or 0) == 0 then return "The game has no such window until this character has one of its own." end end,
+	}
+end
+local STOCK = {
+	questlog = { label = "Quest Log", open = function () ShowUIPanel(QuestLogFrame) end },
+	-- Its quest areas are protected frames, so an addon can't open it in combat.
+	worldmap = { label = "World Map", open = function () ShowUIPanel(WorldMapFrame) end, blocked = function () if InCombatLockdown() then return "The game doesn't let an addon open the map in combat. Its own key does." end end },
+	character = { label = "Character", open = showCharacter("PaperDollFrame") },
+	mounts = companions("MOUNT", 3, "Mounts"),
+	pets = companions("CRITTER", 2, "Companions"),
+}
+local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "character" }
+-- Pages whose stock window only the player can open, and how.
+local NO_STOCK = {}
+for _, key in ipairs({ "professions", "profsecondary", "profother" }) do NO_STOCK[key] = "The game lets only a special button open a profession: the Open button on this page." end
 
 -- Whether the server lets players turn redirects off.
 local function toggleShown()
@@ -27,7 +56,7 @@ local function isOn(key)
 	return not (s and s[key] == false)
 end
 
--- Opens the stock window; looked up at call time, so another addon's hook on it still runs.
+-- Opens a redirected window; looked up at call time, so another addon's hook on it still runs.
 local function openStock(key)
 	local fn = _G[WINDOWS[key].stock]
 	if type(fn) == "function" then fn() end
@@ -45,11 +74,14 @@ local function openKey(key)
 end
 J.TofuRedirectOpen = openKey
 
--- Journal.TofuStockWindow(key): closes the journal and opens the stock window (the Stock button).
+-- Journal.TofuStockWindow(key): closes the journal and opens a stock window, of WINDOWS or STOCK (the Stock button). False when there is none, or it can't open now.
 function Journal.TofuStockWindow(key)
-	if not WINDOWS[key] then return false end
+	local window = STOCK[key]
+	if not (WINDOWS[key] or window) then return false end
+	local why = window and window.blocked and window.blocked()
+	if why then J.Print(why) return false end
 	J.frame:Hide()
-	openStock(key)
+	if window then window.open() else openStock(key) end
 	return true
 end
 
@@ -173,31 +205,45 @@ local function keyText(key)
 	return k
 end
 
+local stockKey -- the window of the Stock button, nil on a page without one
+if stockButton.SetMotionScriptsWhileDisabled then stockButton:SetMotionScriptsWhileDisabled(true) end
+
 local function updateBar()
-	local key = J.frame:IsShown() and windowKeyOf(J.view.section)
-	if not (key and WINDOWS[key]) then
-		shownKey = nil
+	if not J.frame:IsShown() then
+		shownKey, stockKey = nil, nil
 		bar:Hide()
 		return
 	end
-	shownKey = key
-	local k = keyText(key)
-	openWith.label:SetText(k and ("Open with " .. k) or "Open from the menu bar")
-	openWith:ClearAllPoints()
-	openWith:SetPoint("RIGHT", stockButton, "LEFT", -(math.ceil(openWith.label:GetStringWidth() or 70) + 8), 0)
-	openWith:SetChecked(isOn(key))
-	J.SetShown(openWith, toggleShown())
+	local section = J.view.section
+	local key = windowKeyOf(section)
+	shownKey = WINDOWS[key or ""] and key or nil
+	stockKey = STOCK_OF[section or ""] or shownKey
+	J.SetEnabled(stockButton, stockKey ~= nil)
+	if shownKey then
+		local k = keyText(key)
+		openWith.label:SetText(k and ("Open with " .. k) or "Open from the menu bar")
+		openWith:ClearAllPoints()
+		openWith:SetPoint("RIGHT", stockButton, "LEFT", -(math.ceil(openWith.label:GetStringWidth() or 70) + 8), 0)
+		openWith:SetChecked(isOn(key))
+	end
+	J.SetShown(openWith, shownKey ~= nil and toggleShown())
 	bar:Show()
 end
 
 stockButton:SetScript("OnClick", function ()
-	if shownKey then Journal.TofuStockWindow(shownKey) end
+	if stockKey then Journal.TofuStockWindow(stockKey) end
 end)
 stockButton:SetScript("OnEnter", function (self)
-	if not shownKey then return end
 	GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
 	GameTooltip:AddLine("Stock")
-	GameTooltip:AddLine("Opens the game's own " .. WINDOWS[shownKey].label .. " window.", 1, 1, 1, true)
+	local window = stockKey and (STOCK[stockKey] or WINDOWS[stockKey])
+	if window then
+		GameTooltip:AddLine("Opens the game's own " .. window.label .. " window.", 1, 1, 1, true)
+		local why = window.blocked and window.blocked()
+		if why then GameTooltip:AddLine(why, 1, 0.33, 0.33, true) end
+	else
+		GameTooltip:AddLine(NO_STOCK[J.view.section or ""] or "The game has no window of its own for this page.", 1, 1, 1, true)
+	end
 	GameTooltip:Show()
 end)
 stockButton:SetScript("OnLeave", function () GameTooltip:Hide() end)
