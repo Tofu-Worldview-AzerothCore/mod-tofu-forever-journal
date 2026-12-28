@@ -1,0 +1,73 @@
+# Models whose box in CreatureModelData.dbc is much larger than what one sees standing in the model viewer (glows, smoke, wings that open in flight): build_model_fit.py --solid frames them by this box instead. Yards, over the parts that are not only glow, in the standing pose; measured from the retail files.
+model	minx	miny	minz	maxx	maxy	maxz	mount
+creature\dragonhawk\dragonhawkmount	-3.86	-3.82	0.88	2.12	3.85	4.90	Eclipse Dragonhawk
+creature\retaillibrary\aetherserpentmount\aetherserpentmount	-4.45	-2.14	0.65	4.90	1.82	6.02	Ensorcelled Everwyrm
+creature\retaillibrary\basiliskmount\basiliskmount	-6.02	-1.80	-0.26	2.88	1.61	3.66	Aquamarine Basilisk
+creature\retaillibrary\bearmountutility\bearmountutility	-2.44	-1.20	-0.03	1.71	1.12	3.16	Grizzly Hills Packmaster
+creature\retaillibrary\blizzardphoenixmount\blizzardphoenixmount	-4.81	-1.25	-0.48	1.50	1.21	3.90	Coldflame Tempest
+creature\retaillibrary\bloodelementalmount\bloodelementalmount	-1.46	-2.43	-0.13	1.54	2.22	4.83	Lana'thel's Crimson Cascade
+creature\retaillibrary\bookmount\bookmount	-0.93	-1.48	0.15	0.78	1.48	1.37	Soaring Spelltome
+creature\retaillibrary\bullmount\bullmount	-1.47	-0.93	-0.24	1.98	0.94	2.44	Astral Aurochs
+creature\retaillibrary\catmount\catmount	-6.24	-1.05	-0.00	1.66	1.15	3.89	Sunwarmed Furline
+creature\retaillibrary\crocoliskmount\crocoliskmount	-6.09	-1.67	-0.10	3.70	1.74	3.04	Brawlin' Bruno
+creature\retaillibrary\deathwargmount2\deathwargmount2	-1.80	-1.23	-0.00	2.07	1.24	3.61	Battle Gargon Silessa
+creature\retaillibrary\devourerswarmermount\devourerswarmermount	-4.94	-1.05	-0.00	1.70	1.17	4.10	Sthaarbs's Last Lunch
+creature\retaillibrary\dragonhawkarmormountalliance\dragonhawkarmormountalliance	-3.86	-4.38	0.88	2.12	3.83	5.79	Armored Blue Dragonhawk
+creature\retaillibrary\dragonhawkarmormounthorde\dragonhawkarmormounthorde	-3.86	-3.89	0.88	2.12	3.56	4.90	Armored Red Dragonhawk
+creature\retaillibrary\dragonhawkmountshadowlands\dragonhawkmountshadowlands	-1.97	-4.05	0.89	1.74	3.58	5.30	Vengeance
+creature\retaillibrary\dragonwhelp3\dragonwhelp3	-0.69	-0.66	0.72	0.98	0.56	2.09	Whelpling
+creature\retaillibrary\drakemountemerald\drakemountemerald	-6.81	-4.93	-0.42	4.66	4.63	4.11	Tangled Dreamweaver
+creature\retaillibrary\electriceelviciousmount\electriceelviciousmount	-4.47	-1.48	-0.20	2.48	2.92	2.80	Vicious Electro Eel
+creature\retaillibrary\electriceelviciousmount\electriceelviciousmount_744d57	-4.47	-1.48	-0.20	2.48	2.92	2.80	Vicious Electro Eel
+creature\retaillibrary\facelessmount2\facelessmount2	-3.19	-2.96	1.06	2.82	2.69	8.93	Surf Jelly
+creature\retaillibrary\fireravengodmount\fireravengodmount	-4.53	-1.96	-0.15	2.06	1.97	3.79	Frenzied Feltalon
+creature\retaillibrary\goblinflyingmachine\goblinflyingmachine	-2.11	-3.06	0.67	2.32	3.21	4.51	Bilgewater Bombardier
+creature\retaillibrary\goblinflyingmachineboss\goblinflyingmachineboss	-1.57	-3.16	0.32	2.44	3.52	5.17	Prototype A.S.M.R.
+creature\retaillibrary\hunterkillership\hunterkillership	-1.95	-3.87	0.42	2.50	3.97	4.56	Mimiron's Jumpjets
+creature\retaillibrary\inariusmount\inariusmount	-1.60	-1.32	-0.29	2.05	1.33	2.97	Inarius' Charger
+creature\retaillibrary\lunarsnakemount\lunarsnakemount	-6.92	-2.15	0.83	4.43	4.91	6.80	Timbered Sky Snake
+creature\retaillibrary\magicalfishmount\magicalfishmount	-8.82	-3.34	-0.37	2.74	3.87	4.80	Wondrous Wavewhisker
+creature\retaillibrary\manaraymount\manaraymount	-4.23	-4.47	0.80	1.91	3.88	5.78	Luminous Mana Ray
+creature\retaillibrary\manawyrm2mount\manawyrm2mount	-1.13	-0.76	0.26	2.30	0.95	2.84	Preyseeker's Nightmare
+creature\retaillibrary\manawyrm2mount\manawyrm2mount_40988e	-1.13	-0.76	0.26	2.30	0.95	2.84	Preyseeker's Wrath
+creature\retaillibrary\manawyrm2mount\manawyrm2mount_78f148	-1.13	-0.76	0.26	2.30	0.95	2.84	Hexflame Reaver
+creature\retaillibrary\manawyrm2mount\manawyrm2mount_a7cf6d	-1.13	-0.76	0.26	2.30	0.95	2.84	Preyhunter's Fury
+creature\retaillibrary\mawratmount\mawratmount	-2.53	-0.59	-0.00	1.48	0.76	2.19	Colossal Wraithbound Mawrat
+creature\retaillibrary\mechagonspidertank\mechagonspidertank	-2.47	-2.38	-0.04	1.89	2.39	3.18	Scrapforged Mechaspider
+creature\retaillibrary\molemount\molemount	-2.81	-0.87	-0.00	1.84	0.91	2.71	Ol' Mole Rufus
+creature\retaillibrary\molemount\molemount_40988e	-2.81	-0.87	-0.00	1.84	0.91	2.71	Wick
+creature\retaillibrary\mothfluffymount\mothfluffymount	-3.13	-2.77	-0.10	2.01	2.82	3.54	Sunflare Driftmoth
+creature\retaillibrary\nzothserpent\nzothserpent	-7.17	-2.30	0.78	4.40	5.02	5.34	Slime Serpent
+creature\retaillibrary\nzothserpentmount\nzothserpentmount	-7.17	-2.30	0.78	4.40	5.02	5.34	Awakened Mindborer
+creature\retaillibrary\oldgodraymount\oldgodraymount	-6.36	-3.19	-0.00	4.67	3.19	3.65	Zothwing Darkseeker
+creature\retaillibrary\oldgodraymount\oldgodraymount_744d57	-6.36	-3.19	-0.00	4.67	3.19	3.65	Zothwing Deepseeker
+creature\retaillibrary\oxhomemount\oxhomemount	-1.37	-1.01	-0.00	1.71	1.00	3.88	Hearthkeeper's Wandering Caravan
+creature\retaillibrary\pandarenserpentgodmount\pandarenserpentgodmount	-7.11	-2.11	0.61	4.72	5.18	5.85	Heavenly Azure Cloud Serpent
+creature\retaillibrary\pandarenserpentmount\pandarenserpentmount	-7.11	-2.11	0.61	4.81	4.95	5.95	Echo of Aln'sharan
+creature\retaillibrary\pandarenserpentmountlightning\pandarenserpentmountlightning	-7.11	-2.74	0.25	5.10	4.95	5.95	Rajani Warserpent
+creature\retaillibrary\phoenix2mount\phoenix2mount	-5.18	-2.11	-0.60	2.03	2.11	3.94	Sapphire Skyblazer
+creature\retaillibrary\progenitorjellyfishmount\progenitorjellyfishmount	-3.41	-3.32	1.00	2.74	3.04	10.32	Cryptic Aurelid
+creature\retaillibrary\pvppandarenserpentmount\pvppandarenserpentmount	-7.11	-2.11	0.61	4.90	4.95	6.58	Prideful Gladiator's Cloud Serpent
+creature\retaillibrary\ridingphoenix2\ridingphoenix2	-3.13	-0.97	-0.38	1.69	1.08	4.12	Golden Ashes of Al'ar
+creature\retaillibrary\rocketshredder9001\rocketshredder9001	-2.48	-2.13	-0.04	1.86	2.21	4.09	Rocket Shredder 9001
+creature\retaillibrary\saber2\saber2	-3.04	-0.57	-0.00	1.09	0.45	1.19	Arcberry Manasaber
+creature\retaillibrary\shadowelementalmount\shadowelementalmount	-1.20	-2.18	1.67	1.27	1.87	4.22	Shackled Shadow
+creature\retaillibrary\shadowelementalmount\shadowelementalmount_e2e0c4	-1.20	-2.18	1.67	1.27	1.87	4.22	Beledar's Spawn
+creature\retaillibrary\shamanmountfel\shamanmountfel	-0.77	-2.32	0.40	2.26	2.07	4.56	Farseer's Felscorned Tempest
+creature\retaillibrary\shamanmountfire\shamanmountfire	-0.77	-2.32	0.40	2.26	2.07	4.56	Farseer's Raging Tempest
+creature\retaillibrary\shaserpentmount\shaserpentmount	-8.13	-2.13	0.30	4.72	5.45	6.63	Sha-Warped Cloud Serpent
+creature\retaillibrary\siberiantigermount\siberiantigermount	-2.53	-0.57	-0.00	1.01	0.55	1.40	Purple Shado-Pan Riding Tiger
+creature\retaillibrary\stormcrowmount\stormcrowmount	-1.21	-3.89	0.37	0.95	3.90	3.03	Thrayir, Eyes of the Siren
+creature\retaillibrary\stormcrowmountarcane\stormcrowmountarcane	-1.21	-3.89	0.37	0.95	3.90	2.58	Violet Spellwing
+creature\retaillibrary\stormcrowmountfel\stormcrowmountfel	-1.21	-3.89	0.37	0.95	3.90	2.58	Fel Spirehawk
+creature\retaillibrary\stormcrowmountink\stormcrowmountink	-1.59	-4.54	-0.26	0.95	4.58	2.89	Shadow Spirehawk
+creature\retaillibrary\stormcrowmountsolar\stormcrowmountsolar	-1.21	-3.89	0.37	0.95	3.90	2.58	Solar Spirehawk
+creature\retaillibrary\treasurebasiliskmount\treasurebasiliskmount	-5.80	-1.59	-0.03	3.20	1.61	3.17	Plunderlord's Weathered Crocolisk
+creature\retaillibrary\turtlemount2\turtlemount2	-2.30	-1.07	-0.00	1.19	1.06	2.03	Savage Crimson Battle Turtle
+creature\retaillibrary\tyraelmount\tyraelmount	-1.60	-1.32	-0.29	2.05	1.33	2.97	Tyrael's Charger
+creature\retaillibrary\venomserpentmount\venomserpentmount	-10.70	-2.18	0.69	4.12	3.99	7.66	Auriferous Venomfang
+creature\retaillibrary\viciouswarbasiliskalliance\viciouswarbasiliskalliance	-6.06	-1.66	-0.26	3.00	1.61	5.52	Vicious War Basilisk
+creature\retaillibrary\viciouswarbasiliskhorde\viciouswarbasiliskhorde	-6.06	-1.66	-0.15	3.00	1.63	4.94	Vicious War Basilisk
+creature\retaillibrary\vulperamount\vulperamount	-1.84	-0.99	-0.00	1.68	0.99	3.43	Caravan Hyena
+creature\retaillibrary\windserpent3mountskeletal\windserpent3mountskeletal	-6.17	-3.50	0.53	1.88	3.63	6.19	Breath of Ruin
+creature\retaillibrary\wolfserpentmount\wolfserpentmount	-7.14	-2.13	0.64	4.60	5.00	6.25	Bronze Wilderling

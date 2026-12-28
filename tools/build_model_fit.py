@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Tofu Worldview fork: writes the numbers the Journal's model viewer frames each creature by: everything in addon/Journal/ModelView.lua below its MARK line.
 
-    python tools/build_model_fit.py --display <CreatureDisplayInfo.dbc> --model <CreatureModelData.dbc> --race <CreatureModelData.dbc of the server> --sql <file with creature_template_model rows> [--sql ...] [--cameras <model_cameras.tsv>] [--out addon/Journal/ModelView.lua]
+    python tools/build_model_fit.py --display <CreatureDisplayInfo.dbc> --model <CreatureModelData.dbc> --race <CreatureModelData.dbc of the server> --sql <file with creature_template_model rows> [--sql ...] [--solid tools/model_solid.tsv] [--cameras <model_cameras.tsv>] [--out addon/Journal/ModelView.lua]
 
---display and --model are the client's (wow-tofuworld-internal, client-patches/work/CreatureDisplayInfo.dbc and work/retail/lib-work/CreatureModelData.dbc after a publish). --sql: AzerothCore's base creature_template_model.sql, then mod-retail-collection's, mod-retail-pets', mod-forever-journal's own, and the internal repo's tofu_2026_12_26_04_lost_mounts_pets.sql; a later file wins. --cameras is what wow-tofuworld-internal's client-patches/tools/model_cameras.py wrote.
+--display and --model are the client's (wow-tofuworld-internal, client-patches/work/mount-skins/CreatureDisplayInfo.dbc and work/retail/lib-work/CreatureModelData.dbc after a publish). --sql: AzerothCore's base creature_template_model.sql, then mod-retail-collection's, mod-retail-pets', mod-forever-journal's own, and the internal repo's tofu_2026_12_26_04_lost_mounts_pets.sql; a later file wins. --solid tools/model_solid.tsv: models to frame by the box in that file, because the one in the table is far larger than what stands there (see its first line). --cameras is what wow-tofuworld-internal's client-patches/tools/model_cameras.py wrote.
 
 How the 3.3.5a client frames a creature (read in Wow.exe 12340, 2026-12-26): it looks through the model file's own full-body camera (camera type 1), or, for a model without one, from a fixed point 5.56 yards in front of it and 2.42 up, at the middle of its bounding box. The display's and the creature's scale play no part. The camera's angle is a diagonal one: what a frame of width / height = a shows from top to bottom shrinks with 1 / sqrt(1 + a * a).
 
@@ -74,6 +74,14 @@ def cameras(path):
     return out
 
 
+def solid(path):
+    out = {}
+    if path:
+        for r in csv.DictReader((x for x in open(path, encoding="utf-8") if x[0] != "#"), delimiter="\t"):
+            out[key(r["model"])] = [float(r[k]) for k in ("minx", "miny", "minz", "maxx", "maxy", "maxz")]
+    return out
+
+
 def fit(box, cam):
     """(middle, aim, height, width, fixed camera) of a model with that box; aim, height, and width are None when its camera isn't known."""
     unknown = (max(box[5], 0.02) * AIM, None, None, None, False)
@@ -107,11 +115,12 @@ def main():
     ap.add_argument("--race", required=True)
     ap.add_argument("--sql", action="append", required=True)
     ap.add_argument("--cameras")
+    ap.add_argument("--solid")
     ap.add_argument("--out", default="addon/Journal/ModelView.lua")
     a = ap.parse_args()
     shown, _ = dbc(a.display)
     models, text = dbc(a.model)
-    cams = cameras(a.cameras)
+    cams, boxes = cameras(a.cameras), solid(a.solid)
     creatures = {}
     for path in a.sql:
         found = displays(path)
@@ -125,6 +134,7 @@ def main():
         if not box or not any(box):
             none += 1
             continue
+        box = boxes.get(key(text(m[2])), box)
         cam = cams.get(key(text(m[2])))
         known += cam is not None
         *numbers, fixed = fit(box, cam)
