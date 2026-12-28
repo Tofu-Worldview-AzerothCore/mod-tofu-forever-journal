@@ -753,10 +753,11 @@ local function buildScene(frame, page)
 				local b = row.stands[n]
 				if c and not b then
 					b = makeStand(row, n, page)
-					b:SetPoint("TOPLEFT", row, "TOPLEFT", (n - 1) * wide, 0)
 					row.stands[n] = b
 				end
 				if b then
+					-- Placed at every draw: the first one can come before the pane has its width.
+					b:SetPoint("TOPLEFT", row, "TOPLEFT", (n - 1) * wide, 0)
 					b:SetWidth(wide - 4)
 					setShown(b, c ~= nil)
 					if c then b:Fill(c) end
