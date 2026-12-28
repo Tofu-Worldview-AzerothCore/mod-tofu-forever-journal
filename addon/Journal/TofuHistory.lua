@@ -12,7 +12,7 @@ local J = Journal
 
 local MAX_STEPS = 50
 local BUTTON = "Button4"
-local DUNGEON_FIELDS = { "page", "tier", "instance", "boss", "variant", "tab" }
+local DUNGEON_FIELDS = { "page", "tier", "instance", "boss", "variant", "tab", "trash" }
 
 local steps = {}
 local places = {}
@@ -73,7 +73,7 @@ function J.RecordStep(changes)
 			local instance = changes.instance or v.instance
 			local boss = changes.boss
 			if boss == nil then boss = instance == v.instance and v.boss or nil end
-			moved = instance ~= v.instance or (boss or nil) ~= v.boss
+			moved = instance ~= v.instance or (boss or nil) ~= v.boss or changes.trash ~= nil and (changes.trash or nil) ~= (v.trash or nil)
 		end
 	end
 	if moved then push() end

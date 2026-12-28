@@ -92,7 +92,7 @@ function CHECK(t)
 		if math.sqrt((x - x2) ^ 2 + (y - y2) ^ 2) > 60 then assert(at["1"][1] == x and at["1"][2] == y, "the pin didn't turn with the map") end
 		pin("2").__scripts.OnClick(pin("2"))
 		t.tick(1)
-		assert(J.view.boss and J.view.tab == "map" and pin("2").ring:IsShown() and view.facing == 2.1, "a click on a pin didn't pick the boss, or turned the map")
+		assert(J.view.boss and pin("2").ring:IsShown() and view.facing == 2.1, "a click on a pin didn't pick the boss, or turned the map")
 	end)
 
 	t.step("pins that would cover each other", function ()

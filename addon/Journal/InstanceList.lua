@@ -30,7 +30,7 @@ local ACRONYMS = {
 	[615] = "OS", [616] = "EoE", [624] = "VoA", [603] = "Uld", [649] = "ToC, ToGC", [631] = "ICC", [724] = "RS",
 }
 -- What brings a character to a stage (mod-individual-progression: checkKillProgression, and three quests).
-local OPENED_BY = {
+J.STAGE_OPENED_BY = { -- for the instance's page too
 	[1] = "Defeat Ragnaros in Molten Core", [3] = "Defeat Nefarian in Blackwing Lair", [4] = "Complete the quest Bang a Gong!", [6] = "Defeat C'Thun in Temple of Ahn'Qiraj",
 	[8] = "Complete the quest Into the Breach", [9] = "Defeat Prince Malchezaar in Karazhan", [10] = "Defeat Kael'thas Sunstrider in Tempest Keep", [12] = "Defeat Illidan Stormrage in Black Temple",
 	[13] = "Defeat Kil'jaeden in Sunwell Plateau", [14] = "Defeat Kel'Thuzad in Naxxramas", [15] = "Defeat Yogg-Saron in Ulduar", [16] = "Defeat Anub'arak in Trial of the Crusader",
@@ -220,7 +220,7 @@ local function createTierBar(parent, page)
 				c:SetSize(each, BAR_HEIGHT - 8)
 				c.title:SetText((i == 1 and "Your raid tier" or i == 2 and "Next" or "After that") .. ", stage " .. t.stage)
 				c.name:SetText(namesOf(t))
-				c.howText = i > 1 and OPENED_BY[t.stage] or nil
+				c.howText = i > 1 and J.STAGE_OPENED_BY[t.stage] or nil
 				if i == 1 then
 					-- The stage is this character's own, and so is the count.
 					local done, total = 0, 0

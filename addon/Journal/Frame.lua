@@ -343,7 +343,7 @@ J.On("VIEW", J.RefreshTitleSync)
 J.On("MASTER_VIEW", J.RefreshTitleSync)
 J.UpdateViewButton = updateViewButton
 
--- Dungeons & Raids: the list (InstanceList.lua) and an instance's page (Instance.lua), with a navigation bar over the second.
+-- Dungeons & Raids: the list (InstanceList.lua) and an instance's page (Instance.lua).
 local dungeonPanel = CreateFrame("Frame", nil, content)
 dungeonPanel:SetAllPoints(content)
 dungeonPanel:Hide()
@@ -372,82 +372,14 @@ function J.Show(changes)
 	if changes.instance and changes.instance ~= v.instance then
 		v.boss = nil
 		v.variant = nil
-		v.lootFilterBoss = nil
+		v.trash = nil
 	end
+	if changes.boss then v.trash = nil end
 	for k, val in pairs(changes) do v[k] = val end
 	if changes.boss == false then v.boss = nil end
 	if v.section == "mounts" or v.section == "pets" then v.collection = v.section end
 	saveView()
 	J.Fire("VIEW")
-end
-
------------------------------------------
--- navigation bar
-
-local nav = CreateFrame("Frame", nil, dungeonPanel)
-nav:SetPoint("TOPLEFT", dungeonPanel, "TOPLEFT", 0, 0)
-nav:SetPoint("TOPRIGHT", dungeonPanel, "TOPRIGHT", 0, 0)
-nav:SetHeight(26)
-J.nav = nav
-
-local navBg = J.CreateInset(nav)
-navBg:SetAllPoints(nav)
-
-local crumbs = {}
-local function crumb(i)
-	if crumbs[i] then return crumbs[i] end
-	local b = CreateFrame("Button", nil, nav)
-	b:SetHeight(22)
-	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	b.text:SetPoint("LEFT", b, "LEFT", 6, 0)
-	b.arrow = b:CreateTexture(nil, "OVERLAY")
-	b.arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-	b.arrow:SetSize(10, 12)
-	b.arrow:SetPoint("LEFT", b.text, "RIGHT", 6, 0)
-	J.CreateHighlight(b)
-	b:SetScript("OnClick", function (self) if self.go then self.go() end end)
-	crumbs[i] = b
-	return b
-end
-
-local homeButton = J.CreateButton(nav, "Home", 64, 20)
-homeButton:SetPoint("LEFT", nav, "LEFT", 4, 0)
-homeButton:SetScript("OnClick", function () J.Show({ page = "home" }) end)
-
-local function setCrumbs(list)
-	local anchor = homeButton
-	for i, c in ipairs(list) do
-		local b = crumb(i)
-		b.text:SetText(c.text)
-		b.go = c.go
-		b:SetWidth(b.text:GetStringWidth() + 26)
-		b:ClearAllPoints()
-		b:SetPoint("LEFT", anchor, "RIGHT", i == 1 and 6 or 0, 0)
-		setShown(b.arrow, i < #list)
-		if i == #list then b.text:SetTextColor(1, 1, 1) else b.text:SetTextColor(1, 0.82, 0) end
-		b:Show()
-		anchor = b
-	end
-	for i = #list + 1, #crumbs do crumbs[i]:Hide() end
-end
-
-function J.UpdateCrumbs()
-	local v = J.view
-	local list = {}
-	setShown(nav, v.page == "instance")
-	J.pageArea:SetPoint("TOPLEFT", dungeonPanel, "TOPLEFT", 0, v.page == "instance" and -32 or 0)
-	if v.page == "instance" then
-		local inst = J.Instance(v.instance)
-		if inst then
-			table.insert(list, { text = inst.name, go = function () J.Show({ boss = false, tab = "overview" }) end })
-			if v.boss and J.currentBosses then
-				for _, b in ipairs(J.currentBosses) do
-					if b.key == v.boss then table.insert(list, { text = b.name }) break end
-				end
-			end
-		end
-	end
-	setCrumbs(list)
 end
 
 -----------------------------------------
@@ -505,7 +437,6 @@ local function refreshDungeons()
 		end
 		local v = J.view
 		if v.page == "instance" and not byId[v.instance] then v.page = "home" end
-		J.UpdateCrumbs()
 		for name, p in pairs(pages) do
 			if name == v.page then p:Show() ; if p.Refresh then p:Refresh() end else p:Hide() end
 		end

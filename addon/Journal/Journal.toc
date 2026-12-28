@@ -24,6 +24,7 @@ CoreColumns.lua
 CoreDetail.lua
 CorePage.lua
 CoreVendorGoods.lua
+CoreBossView.lua
 CategoryPage.lua
 TofuTabs.lua
 TofuAccount.lua
@@ -38,9 +39,9 @@ Companions.lua
 Frame.lua
 TofuHistory.lua
 InstanceList.lua
+InstanceScaling.lua
 Instance.lua
 Overview.lua
-Abilities.lua
 Loot.lua
 Quests.lua
 InstanceMapData.lua

@@ -1,5 +1,5 @@
--- The Loot tab: what the boss (or, with no boss picked, every boss) drops on the chosen
--- difficulty, with the chance one kill drops it. A class menu (your class first, as retail does),
+-- The Loot tab: what the boss (or, with no boss picked, every boss, or with Trash drops picked the instance's other creatures) drops on the chosen
+-- difficulty, with the chance one kill drops it. A piece of a set of the Armory says so, and a click opens the set there. A class menu (your class first, as retail does),
 -- a slot menu and a Hide Other checkbox narrow it down; items for some classes only (tier tokens
 -- and pieces) follow the class menu. Hover for the item's tooltip (Shift compares with what you wear) and, for a
 -- token, what it turns into for the class; Shift-click to link it, Ctrl-click to try it on.
@@ -11,6 +11,7 @@ local LOOT = J.LOOT
 local ROW_HEIGHT = 40
 
 local pane = CreateFrame("Frame")
+local refresh -- draws the pane again; the menus call it
 
 -----------------------------------------
 -- who can use what
@@ -163,17 +164,17 @@ local function filterState()
 	return db
 end
 
-local classMenu = J.CreateDropdown(pane, 150, function ()
+local classMenu = J.CreateDropdown(pane, 158, function ()
 	local db = filterState()
 	local items = {
-		{ text = "All classes", checked = db.lootClass == false, func = function () db.lootClass = false ; pane:Refresh(J.ctx) end },
+		{ text = "All classes", checked = db.lootClass == false, func = function () db.lootClass = false ; refresh() end },
 	}
 	for _, class in ipairs(CLASSES) do
 		local name = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or class
 		local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
 		if color then name = J.Colored(name, color.r, color.g, color.b) end
 		table.insert(items, { text = name, checked = db.lootClass == class,
-			func = function () db.lootClass = class ; pane:Refresh(J.ctx) end })
+			func = function () db.lootClass = class ; refresh() end })
 	end
 	return items
 end)
@@ -181,11 +182,11 @@ classMenu:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, 0)
 
 local slotMenu = J.CreateDropdown(pane, 150, function ()
 	local db = filterState()
-	local items = { { text = "All slots", checked = not db.lootSlot, func = function () db.lootSlot = nil ; pane:Refresh(J.ctx) end } }
+	local items = { { text = "All slots", checked = not db.lootSlot, func = function () db.lootSlot = nil ; refresh() end } }
 	for _, s in ipairs(SLOTS) do
 		table.insert(items, { text = s.text, checked = db.lootSlot == s.key,
 			disabled = db.lootHideOther and s.key == "other" or nil,
-			func = function () db.lootSlot = s.key ; pane:Refresh(J.ctx) end })
+			func = function () db.lootSlot = s.key ; refresh() end })
 	end
 	return items
 end)
@@ -194,13 +195,13 @@ slotMenu:SetPoint("LEFT", classMenu, "RIGHT", 6, 0)
 -- Hide the Other slot group (non-equip, shirt, bags, tabards, ammo, quivers) from the list,
 -- even with All slots picked. Saved per character, like the class and slot menus.
 local hideOtherCheck = J.CreateCheck(pane, "Hide Other")
-hideOtherCheck:SetPoint("LEFT", slotMenu, "RIGHT", 8, 0)
+hideOtherCheck:SetPoint("TOPLEFT", classMenu, "BOTTOMLEFT", 0, -1)
 hideOtherCheck:SetScript("OnClick", function (self)
 	local db = filterState()
 	db.lootHideOther = self:GetChecked() and true or nil
 	-- The slot menu on Other would show nothing while Other is hidden; fall back to All slots.
 	if db.lootHideOther and db.lootSlot == "other" then db.lootSlot = nil end
-	pane:Refresh(J.ctx)
+	refresh()
 end)
 J.SetTooltip(hideOtherCheck, function (tip)
 	tip:SetText("Hide Other", 1, 1, 1)
@@ -212,8 +213,30 @@ countText:SetPoint("LEFT", hideOtherCheck, "RIGHT", hideOtherCheck.label:GetStri
 countText:SetPoint("RIGHT", pane, "RIGHT", -4, 0)
 countText:SetJustifyH("RIGHT")
 
+-----------------------------------------
+-- sets: which Armory card an item is a piece of
+
+local setOf -- [item] = { name, group, tier }; nil until the Armory's list has come
+local setsAsked = false
+local function askSets()
+	if setsAsked or not J.LoadGearCatalog or not J.Has(J.HELLO_COLLECTIONS) then return end
+	setsAsked = true
+	J.LoadGearCatalog(function (catalog)
+		if not catalog then setsAsked = false return end
+		setOf = {}
+		for _, card in ipairs(catalog.cards) do
+			-- The pieces of the card's fullest version; a weapon or an heirloom is a card of its own.
+			if #card.wears > 1 then
+				for _, item in ipairs(card.wears) do setOf[item] = setOf[item] or { name = card.name, group = card.group, tier = card.tier } end
+			end
+		end
+		if pane:IsVisible() then refresh() end
+	end)
+end
+J.On("CACHE_RESET", function () setOf, setsAsked = nil, false end)
+
 local scroll = J.CreateScrollArea(pane)
-scroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -30)
+scroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -50)
 scroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -22, 0)
 scroll:SetScript("OnMouseWheel", function (self, delta)
 	local max = math.max(0, self.content:GetHeight() - self:GetHeight())
@@ -223,7 +246,7 @@ local c = scroll.content
 
 local empty = pane:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 empty:SetPoint("TOP", pane, "TOP", 0, -80)
-empty:SetWidth(380)
+empty:SetWidth(290)
 
 -----------------------------------------
 -- rows
@@ -233,14 +256,20 @@ local function makeRow()
 	r:SetHeight(ROW_HEIGHT)
 	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	r.item = J.CreateItemButton(r, 34)
-	r.item:SetPoint("LEFT", r, "LEFT", 3, 0)
+	r.item:SetPoint("TOPLEFT", r, "TOPLEFT", 3, -3)
 	r.item:EnableMouse(false)
 	r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	r.name:SetPoint("TOPLEFT", r.item, "TOPRIGHT", 8, -2)
+	r.name:SetHeight(14)
 	r.name:SetJustifyH("LEFT")
 	r.type = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	r.type:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
+	r.type:SetHeight(12)
 	r.type:SetJustifyH("LEFT")
+	r.more = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.more:SetPoint("TOPLEFT", r.type, "BOTTOMLEFT", 0, -1)
+	r.more:SetHeight(12)
+	r.more:SetJustifyH("LEFT")
 	r.type:SetTextColor(0.75, 0.75, 0.75)
 	r.chance = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	r.chance:SetPoint("TOPRIGHT", r, "TOPRIGHT", -6, -5)
@@ -264,6 +293,12 @@ local function makeRow()
 		if bit.band(d.flags, LOOT.CONDITION) ~= 0 then GameTooltip:AddLine("Has extra conditions (a quest, reputation, or event).", 0.8, 0.8, 0.8, true) end
 		if bit.band(d.flags, LOOT.SHARED) ~= 0 then GameTooltip:AddLine("A world drop: many creatures can drop it.", 0.8, 0.8, 0.8, true) end
 		if self.bossName then GameTooltip:AddLine("Dropped by " .. self.bossName, 0.8, 0.8, 0.8) end
+		if self.fromTip then GameTooltip:AddLine(self.fromTip, 0.8, 0.8, 0.8, true) end
+		local set = setOf and setOf[d.item]
+		if set then
+			GameTooltip:AddLine("Part of " .. set.name, 1, 0.82, 0)
+			GameTooltip:AddLine("Click to open the set in Armory.", 0.1, 1, 0.1)
+		end
 		if isToken(d) then
 			local results = J.TokenResults(d.item)
 			if results then
@@ -279,7 +314,9 @@ local function makeRow()
 	end)
 	r:SetScript("OnLeave", function () GameTooltip:Hide() end)
 	r:SetScript("OnClick", function (self)
-		if self.data then J.HandleItemClick(self.data.item, self.data.name, self.data.quality) end
+		if not self.data or J.HandleItemClick(self.data.item, self.data.name, self.data.quality) then return end
+		local set = setOf and setOf[self.data.item]
+		if set then Journal.OpenGear(set.group, set.tier) end
 	end)
 	-- Shift pressed or released while hovering, or the gear to compare just got cached:
 	-- compare or stop comparing.
@@ -306,7 +343,10 @@ end
 
 local serial = 0
 
-function pane:Refresh(ctx)
+refresh = function ()
+	local ctx = J.ctx
+	if not ctx.inst then return end
+	askSets()
 	serial = serial + 1
 	local mine = serial
 	local db = filterState()
@@ -318,14 +358,17 @@ function pane:Refresh(ctx)
 	slotMenu:SetText(slotLabel)
 	hideOtherCheck:SetChecked(db.lootHideOther and true or false)
 
-	local bossKey = ctx.boss and ctx.boss.key or "all"
+	local bossKey = ctx.trash and "trash" or ctx.boss and ctx.boss.key or "all"
 	local listKey = ctx.inst.id .. ":" .. bossKey .. ":" .. ctx.variant.id
 	if pane.lastKey ~= listKey then
 		pane.lastKey = listKey
 		scroll:ScrollToTop()
 	end
 
-	J.LoadLoot(ctx.inst, bossKey, ctx.variant, function (items)
+	local function load(done)
+		if ctx.trash then J.LoadTrash(ctx.inst, ctx.variant, done) else J.LoadLoot(ctx.inst, bossKey, ctx.variant, done) end
+	end
+	load(function (items, from)
 		if mine ~= serial then return end
 		rows:Reset()
 		local every = bossKey == "all"
@@ -350,12 +393,22 @@ function pane:Refresh(ctx)
 			end)
 		end
 
+		if ctx.trash then
+			table.sort(shown, function (a, b)
+				if a.quality ~= b.quality then return a.quality > b.quality end
+				if a.chance ~= b.chance then return a.chance > b.chance end
+				return a.item < b.item
+			end)
+		end
+
 		local width = math.max(200, scroll:GetWidth() - 8)
 		local y = 0
 		for _, d in ipairs(shown) do
 			local r = rows:Get()
 			r.data = d
 			r.bossName = every and bossNames[d.boss] or nil
+			local who = ctx.trash and from and from[d.boss]
+			r.fromTip = who and "Likeliest from " .. who.name .. " (" .. who.count .. " in here)" .. ((d.kinds or 1) > 1 and ", and from " .. (d.kinds - 1) .. (d.kinds == 2 and " other kind of creature." or " other kinds of creatures.") or ".") or nil
 			r:ClearAllPoints()
 			r:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
 			r:SetWidth(width)
@@ -365,14 +418,21 @@ function pane:Refresh(ctx)
 			r.item:SetItem(J.ItemIcon(d.item), d.quality, d.maxCount and d.maxCount > 1 and d.maxCount or nil)
 			r.name:SetText(name)
 			r.name:SetTextColor(cr, cg, cb)
-			r.name:SetWidth(width - 150)
+			r.name:SetWidth(width - 104)
 			local kind = isToken(d) and "Token" or typeText(d)
 			if r.bossName then kind = (kind ~= "" and (kind .. "  -  ") or "") .. "|cffffd200" .. r.bossName .. "|r" end
 			r.type:SetText(kind)
-			r.type:SetWidth(width - 120)
+			local tags = tagsText(d)
+			r.type:SetWidth(width - 50 - (tags ~= "" and 60 or 0))
 			r.chance:SetText(J.Chance(d.chance))
-			r.tags:SetText(tagsText(d))
-			y = y + ROW_HEIGHT + 2
+			r.tags:SetText(tags)
+			-- a third line: whose set it is a piece of, or which creature has it
+			local set = setOf and setOf[d.item]
+			r.more:SetText(set and "|cffffd200Part of " .. set.name .. "|r" or who and "|cffb0b0b0" .. who.name .. "|r" or "")
+			r.more:SetWidth(width - 50)
+			local height = ROW_HEIGHT + ((set or who) and 12 or 0)
+			r:SetHeight(height)
+			y = y + height + 2
 		end
 		scroll:SetContentHeight(y)
 
@@ -390,7 +450,7 @@ function pane:Refresh(ctx)
 				empty:SetText(db.lootHideOther and "Nothing for this class or slot. Untick Hide Other, or pick All classes or All slots to see everything."
 					or "Nothing for this class or slot. Pick All classes or All slots to see everything.")
 			else
-				empty:SetText("This boss drops nothing the Journal lists.")
+				empty:SetText(ctx.trash and "Nothing drops from the other creatures alone." or ctx.boss and "This boss drops nothing the Journal lists." or "Nothing in here drops anything the Journal lists.")
 			end
 			empty:Show()
 		else
@@ -399,4 +459,5 @@ function pane:Refresh(ctx)
 	end)
 end
 
+function pane:Refresh() refresh() end
 J.RegisterPane("loot", pane)

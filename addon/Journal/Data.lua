@@ -489,6 +489,80 @@ function J.LoadAbilities(inst, boss, variant, done)
 end
 
 -----------------------------------------
+-- Tofu: the numbers of a fight, what the group does to them, a rare's places, and trash drops (src/JournalTofuInstance.cpp and JournalTofuInstancePlaces.cpp). A server without a command gives nil.
+
+-- A fight by creature: { low, high, health, mana, armor, hitLow, hitHigh, every, school, offHand, add, name, resists = { { school, value } }, immune = { mechanics, others, schools } or nil, parts = { [spell] = { { kind, from, to, school, every, lasts, radius, follows } } } }.
+local function parseFight(result)
+	local out = {}
+	for _, r in ipairs(result.rows) do
+		local n = out[r[2]]
+		if r[1] == "C" then
+			out[r[2]] = { low = r[3], high = r[4], health = r[5], mana = r[6], armor = r[7], hitLow = r[8], hitHigh = r[9], every = r[10], school = r[11], offHand = r[12] == 1, add = r[13] == 1, name = Unescape(tostring(r[14])), resists = {}, parts = {} }
+		elseif n and r[1] == "R" then
+			table.insert(n.resists, { school = r[3], value = r[4] })
+		elseif n and r[1] == "I" then
+			n.immune = { mechanics = r[3], others = r[4], schools = r[5] }
+		elseif n and r[1] == "D" then
+			n.parts[r[3]] = n.parts[r[3]] or {}
+			table.insert(n.parts[r[3]], { kind = r[4], from = r[5], to = r[6], school = r[7], every = r[8], lasts = r[9], radius = r[10], follows = r[11] == 1 })
+		end
+	end
+	return out
+end
+
+local fights = {}
+-- cmd "INSN" with { instance, boss, variant }, or "INSC" with { creature } for a world boss.
+function J.LoadFight(cmd, fields, done)
+	for i, v in ipairs(fields) do fields[i] = tostring(v) end
+	local key = cmd .. table.concat(fields, ":")
+	if fights[key] then done(fights[key]) return end
+	fetch(key, cmd, fields, parseFight, function (fight)
+		if fight then fights[key] = fight end
+		done(fight)
+	end)
+end
+
+-- What the number of players does in a mode: { now, inside, madeFor, most, rows = { [players] = { health, damage, mana } } }, with rows only where it does something. Asked again after a few seconds, because the group changes.
+local scales, scalesAt = {}, {}
+function J.LoadScale(inst, variant, done)
+	local key = inst.id .. ":" .. variant.id
+	if scales[key] and GetTime() - scalesAt[key] < 3 then done(scales[key]) return end
+	fetch("INSG" .. key, "INSG", { tostring(inst.id), tostring(variant.id) }, function (result)
+		local m = result.meta
+		local out = { now = tonumber(m[1]) or 1, inside = tonumber(m[2]) == 1, madeFor = tonumber(m[3]) or 0, most = tonumber(m[4]) or 0, rows = {} }
+		for _, r in ipairs(result.rows) do out.rows[r[1]] = { health = r[2] / 1000, damage = r[3] / 1000, mana = r[4] / 1000 } end
+		return out
+	end, function (scale)
+		if scale then scales[key], scalesAt[key] = scale, GetTime() end
+		done(scale)
+	end)
+end
+
+local places = {}
+-- Where a rare of an instance can stand in a mode and at this character's stage, likeliest first: { { chance (hundredths of a percent, as J.Chance takes it), other = who stands there otherwise, or nil, x, y, z } }.
+function J.LoadRarePlaces(inst, boss, variant, done)
+	local function pick(rows)
+		local list, d, stage = {}, variant.id >= 100 and 0 or variant.difficulty, J.state or 18
+		for _, r in ipairs(rows) do
+			if r[1] == "S" and r[2] == boss.key and bit.band(r[4], 2 ^ d) ~= 0 and stage >= r[9] and stage < r[10] then
+				table.insert(list, { x = r[5], y = r[6], z = r[7], chance = r[8] * 10, other = r[11] ~= 0 and J.NonEmpty(Unescape(tostring(r[12] or "-"))) or nil })
+			end
+		end
+		table.sort(list, function (a, b)
+			if a.chance ~= b.chance then return a.chance > b.chance end
+			if a.x ~= b.x then return a.x < b.x end
+			return a.y < b.y
+		end)
+		return list
+	end
+	if places[inst.id] then done(pick(places[inst.id])) return end
+	fetch("INSP" .. inst.id, "INSP", { tostring(inst.id) }, function (result) return result.rows end, function (rows)
+		if rows then places[inst.id] = rows end
+		done(rows and pick(rows))
+	end)
+end
+
+-----------------------------------------
 -- loot (kept with the stamp)
 
 local function buildLoot(rows)
@@ -521,7 +595,32 @@ function J.LoadLoot(inst, bossKey, variant, done)
 	end)
 end
 
-J.On("CACHE_RESET", function () loot = {} ; abilities = {} end)
+-- Tofu: what only the other creatures of an instance drop, as loot; boss is the creature likeliest to drop it, kinds how many kinds do. Second value: { [creature] = { name, count } }.
+local trash = {}
+function J.LoadTrash(inst, variant, done)
+	local key = inst.id .. ":" .. variant.id
+	if trash[key] then done(trash[key].items, trash[key].from) return end
+	fetch("INST" .. key, "INST", { tostring(inst.id), tostring(variant.id) }, function (result)
+		local rows, kinds, from = {}, {}, {}
+		for _, r in ipairs(result.rows) do
+			local letter = table.remove(r, 1)
+			if letter == "I" then
+				table.insert(rows, r)
+				kinds[#rows] = r[15]
+			elseif letter == "C" then
+				from[r[1]] = { count = r[2], name = Unescape(tostring(r[3])) }
+			end
+		end
+		local items = buildLoot(rows)
+		for i, item in ipairs(items) do item.kinds = kinds[i] end
+		return { items = items, from = from }
+	end, function (value)
+		if value then trash[key] = value end
+		done(value and value.items, value and value.from)
+	end)
+end
+
+J.On("CACHE_RESET", function () loot = {} ; abilities = {} ; fights, places, trash, scales = {}, {}, {}, {} end)
 
 -----------------------------------------
 -- tokens: what one turns into (this session)
