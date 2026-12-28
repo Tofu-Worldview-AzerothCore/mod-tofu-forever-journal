@@ -1722,6 +1722,18 @@ local function build(p)
 		return items
 	end)
 	against:SetPoint("TOPRIGHT", body, "TOPRIGHT", -4, -4)
+	local raid = J.CreateCheck(body, "Assume Raid Buffs")
+	raid:SetPoint("RIGHT", against, "LEFT", -118, 0)
+	raid:SetScript("OnClick", function (self)
+		PlaySound(self:GetChecked() and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
+		saved().raid = self:GetChecked() and true or false
+		if partsPanel then partsPanel:Hide() end
+		renderAll()
+	end)
+	J.SetTooltip(raid, function (tooltip)
+		tooltip:SetText("Assume Raid Buffs", 1, 0.82, 0)
+		tooltip:AddLine("Caps count the raid buffs you are missing. Your damage and other numbers stay as they are now.", 1, 1, 1, 1)
+	end)
 	local boxes = {}
 	for i, spec in ipairs({ { "resilience", "Resilience", 3000 }, { "armor", "Armor", 60000 } }) do
 		local box = J.CreateEditBox(body, 44, true)
@@ -1763,10 +1775,12 @@ local function build(p)
 		gear:SetWidth(math.max(10, gear.text:GetStringWidth() or 10))
 		-- A long title gives way to the scores and the controls at the right.
 		who:SetWidth(0)
-		who:SetWidth(math.min((who:GetStringWidth() or 0) + 2, math.max(80, body:GetWidth() - gear:GetWidth() - (s.target == "P" and 510 or 270))))
+		who:SetWidth(math.min((who:GetStringWidth() or 0) + 2, math.max(80, body:GetWidth() - gear:GetWidth() - (s.target == "P" and 510 or 420))))
 		local name = ""
 		for _, t in ipairs(TARGETS) do if t.key == s.target then name = t.text end end
 		against:SetText("Against: " .. name .. ", " .. (s.behind and "Behind" or "Front"))
+		J.SetShown(raid, s.target ~= "P")
+		raid:SetChecked(s.raid)
 		for _, b in ipairs(boxes) do
 			J.SetShown(b.label, s.target == "P")
 			J.SetShown(b.box, s.target == "P")

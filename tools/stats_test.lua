@@ -159,7 +159,7 @@ function CHECK(t)
 		tip = hover("shit")
 		assert(tip:find("At 17%, your spells never miss.", 1, true) and tip:find("Counts your talents for Spell 8092.", 1, true), tip)
 	end)
-	t.step("what each part of a bar is made of", function ()
+	t.step("raid buffs, and what each part of a bar is made of", function ()
 		local function part(key, name) return t.find(function (f) return f.part == name and f.bar and f.bar.cap and f.bar.cap[1][1] == key and f:IsVisible() end) end
 		local function panel() -- the panel's names and words
 			local out = {}
@@ -175,6 +175,26 @@ function CHECK(t)
 		assert(over(part("capSpell", "own")):find("Spell 15328", 1, true), "no own talent: " .. panel())
 		assert(over(part("capDodge", "own")):find("+8", 1, true), panel())
 		assert(over(part("capSpell", "rating")) == "+8%;210 rating", panel())
+		local box = t.find(function (f) return f.__kind == "CheckButton" and f.label and f:IsVisible() and f.label:GetText() == "Assume Raid Buffs" end)
+		box:SetChecked(true) box.__scripts.OnClick(box) t.tick(0.5)
+		assert(JournalCharDB.stats.raid == true)
+		shows("14% / 17% (79 more rating)") shows("Capped: 8% / 8%")
+		local words = over(part("capSpell", "raid"))
+		assert(words == "+3%;/;Spell 33193;Spell 33602", words)
+		local link, added
+		GameTooltip.SetHyperlink = function (_, what) link = what end
+		local add = GameTooltip.AddLine
+		GameTooltip.AddLine = function (self, what, ...) added = what return add and add(self, what, ...) end
+		local misery = t.find(function (f) return f.from and f.__parent == JournalStatsParts and f:IsVisible() and f.name:GetText():find("33193", 1, true) end)
+		misery.__scripts.OnEnter(misery)
+		assert(link == "talent:1816:2" and added == "Priest talent, Shadow", tostring(link) .. ", " .. tostring(added))
+		GameTooltip.AddLine = nil
+		local limit = t.find(function (f) return f.limit and f.r and f.r.key == "shaste" and f:IsVisible() end).limit
+		words = over(limit)
+		assert(words == "+3%;+5%;/;Spell 3738;Spell 48396;Spell 53648", words)
+		box:SetChecked(false) box.__scripts.OnClick(box) t.tick(0.5)
+		assert(not JournalStatsParts:IsVisible())
+		shows("11% / 17% (158 more rating)")
 	end)
 	t.step("a stat's sources open under it", function ()
 		local function row(key) return t.find(function (f) return f.pin and f.r and f.r.key == key and f.pin:IsVisible() end) end
@@ -192,6 +212,9 @@ function CHECK(t)
 		t.fire("UNIT_AURA", "player") t.tick(2)
 		shows("Spell 12345") -- asked again and still open
 		open("shit") shows("Spell 15328") shows("+3% toward the cap") hides("Spell 33602")
+		JournalCharDB.stats.raid = true t.fire("UNIT_AURA", "player") t.tick(2)
+		shows("Spell 33193") shows("+3% assumed") shows("Spell 33602") shows("or this instead")
+		JournalCharDB.stats.raid = false
 		open("shit") open("mhit") hides("Spell 12345") hides("From 164 rating")
 	end)
 end
