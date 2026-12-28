@@ -1,11 +1,12 @@
 -- The Journal's core: the one detail panel, what a page shows at its right about the entry picked: the model viewer on top, and under it a scroll area that is written from the top down.
 --
---   J.CreateDetailPanel(parent, opts)  opts: model (the model's height; nil: no model), kind (of the model viewer, J.MODEL_KINDS; "panel"), left (the frame it stands beside; fills parent from there)
+--   J.CreateDetailPanel(parent, opts)  opts: model (the model's height; nil: no model), kind (of the model viewer, J.MODEL_KINDS; "panel"), left (the frame it stands beside; fills parent from there), folds() and redraw() (for d.Fold: a table to keep what is closed in, and drawing the panel again; a catalog page gives both)
 --     d.model, d.area, d.content       the viewer, the scroll area, and the frame to make things on
 --     d.Pool(make)                     a pool of what the page adds (buttons, rows); emptied at every d.Begin()
 --     d.Begin()                        starts a draw: empties it, and shows the model
 --     d.Line(text, r, g, b, font, indent)   a line of text; returns it
 --     d.Heading(text), d.Note(text)    a gold heading; a gray remark
+--     d.Fold(key, text, figure)        the heading of a section that a click closes and opens; whether it is open, so the page writes what is in it only then
 --     d.Gap(height)
 --     d.Put(frame, x, height)          places a frame at x and goes on height below
 --     d.NoModel()                      this draw has no model: the text takes its room
@@ -90,6 +91,44 @@ function J.CreateDetailPanel(parent, opts)
 		return fs
 	end
 	function d.Heading(text) return d.Line(text, 1, 0.82, 0, "GameFontNormal") end
+	local folds = d.Pool(function ()
+		local b = CreateFrame("Button", nil, d.content)
+		b:SetHeight(20)
+		b.caret = b:CreateTexture(nil, "ARTWORK")
+		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		b.caret:SetPoint("LEFT", b, "LEFT", 1, 1)
+		b.figure = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		b.figure:SetPoint("RIGHT", b, "RIGHT", -2, 1)
+		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		b.text:SetPoint("LEFT", b, "LEFT", J.CARET_SIZE + 5, 1)
+		b.text:SetPoint("RIGHT", b.figure, "LEFT", -6, 0)
+		b.text:SetHeight(14)
+		b.text:SetJustifyH("LEFT")
+		b.rule = b:CreateTexture(nil, "ARTWORK")
+		b.rule:SetTexture(1, 0.82, 0, 0.35)
+		b.rule:SetHeight(1)
+		b.rule:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+		b.rule:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+		J.CreateHighlight(b, 0.15)
+		b:SetScript("OnClick", function (self)
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			local closed = opts.folds()
+			closed[self.fold] = not closed[self.fold] or nil
+			opts.redraw()
+		end)
+		return b
+	end)
+	function d.Fold(key, text, figure)
+		local b, open = folds:Get(), not opts.folds()[key]
+		b.fold = key
+		J.SetCaret(b.caret, open)
+		b.text:SetText(text)
+		b.figure:SetText(figure or "")
+		b:SetWidth(d.width)
+		d.y = d.y + 6
+		d.Put(b, 0, 25)
+		return open
+	end
 	function d.Note(text) return d.Line(text, 0.6, 0.6, 0.6) end
 	function d.Gap(height) d.y = d.y + height end
 	function d.Put(frame, x, height)

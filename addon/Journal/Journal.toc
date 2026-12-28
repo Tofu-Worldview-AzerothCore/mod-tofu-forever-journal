@@ -87,6 +87,7 @@ TofuPvpCombat.lua
 TofuPvpBosses.lua
 TofuLfd.lua
 TofuEmblems.lua
+TofuReputations.lua
 TofuServices.lua
 TofuGearScore.lua
 TofuInspect.lua

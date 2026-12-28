@@ -23,6 +23,7 @@
  *   LIB       JournalTofuLibrary.cpp        the Library
  *   PVP       JournalTofuPvp.cpp            PvP
  *   EMB       JournalTofuEmblems.cpp        where badges and emblems come from
+ *   REP       JournalTofuReputations.cpp    Reputations
  *   VND       JournalTofuVendorGoods.cpp    what vendors sell for a currency, for a standing, or during an event (not a tab)
  *   LFD       JournalTofuRedirect.cpp       Dungeon Finder
  *   SRV       JournalTofuServer.cpp         the Server tab
@@ -109,5 +110,7 @@ void AddJournalTofuInstanceMap();
 void AddJournalTofuFishing();
 // Badges and Emblems (JournalTofuEmblems.cpp).
 void AddJournalTofuEmblems();
+// Reputations (JournalTofuReputations.cpp).
+void AddJournalTofuReputations();
 
 #endif

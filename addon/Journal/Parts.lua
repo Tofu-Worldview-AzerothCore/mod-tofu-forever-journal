@@ -138,6 +138,25 @@ function J.CreateLock(host, height)
 	return lock
 end
 
+-- A small framed word after a name (a kind of quest or faction): tag:Set(text) sets it and its width, which it returns.
+J.TAG_HEIGHT = 14
+function J.CreateTag(host)
+	local t = CreateFrame("Frame", nil, host)
+	t:SetHeight(J.TAG_HEIGHT)
+	t:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+	t:SetBackdropBorderColor(0.66, 0.56, 0.36, 1)
+	t.text = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	t.text:SetPoint("CENTER", t, "CENTER", 0, 0)
+	t.text:SetTextColor(0.94, 0.86, 0.66)
+	function t:Set(text)
+		self.text:SetText(text)
+		local width = (self.text:GetStringWidth() or 40) + 8
+		self:SetWidth(width)
+		return width
+	end
+	return t
+end
+
 local BAR, FULL, EDGED, EDGED_FULL = { 0.1, 0.6, 0.1 }, { 0.25, 0.85, 0.25 }, { 0.9, 0.7, 0.1 }, { 0.25, 1, 0.25 }
 
 function J.CreateBar(host, height, edged, texture)

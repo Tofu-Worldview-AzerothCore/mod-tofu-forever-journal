@@ -190,16 +190,33 @@ local function build(panel)
 			end,
 		},
 	})
+	local function open()
+		if not target or not panel:IsVisible() then return end
+		local id = target
+		target = nil
+		panel.Page.OpenAt("currency", id)
+	end
+	panel.OpenTarget = open
+	J.On("BADGE_TARGET", open)
 	J.OnPurse(function () if panel:IsVisible() and panel.Page.data then panel.Page.Draw() end end)
 end
 
--- Its row in the tab map, until TofuTabs.lua has it (claude/cj/index.md, Cross-tab requests).
-J.TOFU_TABS[KEY] = J.TOFU_TABS[KEY] or { name = "Badges and Emblems", order = 86, prefixes = { "EMB" }, file = "TofuEmblems.lua" }
-J.TAB_GROUP[KEY] = J.TAB_GROUP[KEY] or { top = "pve", rank = J.TAB_GROUP.lfd.rank + 1 }
+-- Opens the page on a badge or emblem.
+local target
+function J.OpenBadge(item)
+	target = byItem[item] and "c" .. item
+	J.RememberPlace(KEY)
+	J.OpenSection(KEY)
+	J.Fire("BADGE_TARGET")
+end
 
 Journal.TofuTab(KEY, {
 	enabled = true,
 	icon = "Interface\\Icons\\Spell_Holy_ChampionsBond",
 	build = build,
-	onShow = function (panel) if panel.Page then panel.Page.Open() end end,
+	onShow = function (panel)
+		if not panel.Page then return end
+		panel.Page.Open()
+		panel.OpenTarget()
+	end,
 })

@@ -136,7 +136,7 @@ do
 			o.__label, o.__font, o.__made = true, "GameFontNormal", "button " .. (self.__text or "")
 			self.__fs = o
 		end
-		self.__fs.__text = self.__fs.__text ~= "" and self.__fs.__text or self.__text
+		if self.__text and self.__text ~= "" then self.__fs.__text = self.__text end
 		return self.__fs
 	end
 

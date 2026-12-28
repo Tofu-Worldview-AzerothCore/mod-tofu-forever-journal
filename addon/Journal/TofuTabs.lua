@@ -20,8 +20,8 @@ local J = Journal
 -- shared: Horde and Alliance characters add to one progress there, so its labels and title are never split by faction, except on the sub-tabs in split (Chris, 2026-12-26; Frame.lua, isShared).
 J.TOP_TABS = {
 	{ key = "achievements", name = "Accomplishments", subs = { "achievements", "titles", "challenges", "progression", "statistics" } },
-	{ key = "world", name = "PvE: World", subs = { "explore", "quests", "rares", "critters", "bosses", "library" }, shared = true, split = { quests = true } },
-	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "raids", "lfd" }, shared = true, notice = "Dungeons & Raids is still being built. You can look around and use it, but some things may be missing or wrong." },
+	{ key = "world", name = "PvE: World", subs = { "explore", "quests", "rares", "critters", "bosses", "library", "reputations" }, shared = true, split = { quests = true } },
+	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "raids", "lfd", "emblems" }, shared = true, notice = "Dungeons & Raids is still being built. You can look around and use it, but some things may be missing or wrong." },
 	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
 	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
 	{ key = "professions", name = "Professions", subs = { "profoverview", "professions", "profsecondary", "profother", "profpath", "profcatalog" }, shared = true },
@@ -54,6 +54,7 @@ J.TOFU_TABS = {
 	critters = { name = "Critters", order = 76, prefixes = {}, file = "TofuBounty.lua" }, -- shares BTY
 	bosses = { name = "World Bosses", order = 77, prefixes = {}, file = "TofuBounty.lua" }, -- shares BTY
 	library = { name = "Library", order = 78, prefixes = { "LIB" }, file = "TofuLibrary.lua" },
+	reputations = { name = "Reputations", order = 79, prefixes = { "REP" }, file = "TofuReputations.lua" },
 	pvp = { name = "Honor Rank", order = 80, prefixes = { "PVP" }, file = "TofuPvpRank.lua" }, -- the PvP top tab's sub-tabs share the server prefix PVP; shared code: TofuPvp.lua
 	pvpbg = { name = "Battlegrounds", order = 81, prefixes = {}, file = "TofuPvpBattlegrounds.lua" },
 	pvparena = { name = "Arena", order = 82, prefixes = {}, file = "TofuPvpArena.lua" },
@@ -62,6 +63,7 @@ J.TOFU_TABS = {
 	pvpcombat = { name = "World", order = 84, prefixes = {}, file = "TofuPvpCombat.lua" },
 	pvpbosses = { name = "Faction Bosses", order = 84, prefixes = {}, file = "TofuPvpBosses.lua" },
 	lfd = { name = "Dungeon Finder", order = 85, prefixes = { "LFD" }, file = "TofuLfd.lua" },
+	emblems = { name = "Badges and Emblems", order = 86, prefixes = { "EMB" }, file = "TofuEmblems.lua" },
 	services = { name = "Character Services", order = 89, prefixes = { "SVC" }, file = "TofuServices.lua" },
 	stats = { name = "Character Stats", order = 89, prefixes = { "CST" }, file = "TofuStats.lua" },
 	trygear = { name = "Try Gear", order = 89, prefixes = { "CST" }, file = "TofuTryGear.lua" },

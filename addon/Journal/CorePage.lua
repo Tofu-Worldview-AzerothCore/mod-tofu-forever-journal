@@ -29,7 +29,7 @@ local J = Journal
 local ENTRY_ROW = 36
 local READY, NOT_READY = "Interface\\RaidFrame\\ReadyCheck-Ready", "Interface\\RaidFrame\\ReadyCheck-NotReady"
 
--- The one look of a list's row: a check mark, the name, a figure at the right with the padlock beside it, and under them a line of details with the restriction marks. b:Fill({ done, bright (the check mark's, 0 to 1, when a thing half done is to stand out), icon (a picture in place of the check mark, for what is not done or missing), name, color = { r, g, b }, figure, locked, desc, marks = entry }).
+-- The one look of a list's row: a check mark, the name, a figure at the right with the padlock beside it, and under them a line of details with the restriction marks. b:Fill({ done, bright (the check mark's, 0 to 1, when a thing half done is to stand out), icon (a picture in place of the check mark, for what is not done or missing), name, color = { r, g, b }, figure, locked, desc, marks = entry, tags = { words in frames after the name, as on Quests } }).
 function J.CreateEntryRow(b)
 	b.check = b:CreateTexture(nil, "ARTWORK")
 	b.check:SetSize(14, 14)
@@ -42,6 +42,7 @@ function J.CreateEntryRow(b)
 	b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 22, -3)
 	b.name:SetHeight(14)
 	b.name:SetJustifyH("LEFT")
+	b.tags = J.CreatePool(function () return J.CreateTag(b) end)
 	b.marks = J.CreateMarks(b, 14)
 	b.marks:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
 	b.desc = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -54,13 +55,35 @@ function J.CreateEntryRow(b)
 		self.check:SetTexture(o.icon or o.done and READY or NOT_READY)
 		self.check:SetAlpha(o.icon and 1 or o.bright or o.done and 1 or 0.35)
 		self.check:SetSize(o.icon and 28 or 14, o.icon and 28 or 14)
-		self.name:SetPoint("TOPLEFT", self, "TOPLEFT", o.icon and 36 or 22, -3)
+		local left = o.icon and 36 or 22
+		self.name:ClearAllPoints()
+		self.name:SetPoint("TOPLEFT", self, "TOPLEFT", left, -3)
 		self.name:SetText(o.name)
 		local c = o.color or { 1, 0.82, 0 }
 		self.name:SetTextColor(c[1], c[2], c[3])
 		self.figure:SetText(o.figure or "")
 		J.SetShown(self.lock, o.locked)
-		self.name:SetPoint("RIGHT", o.locked and self.lock or self.figure, "LEFT", -4, 0)
+		self.tags:Reset()
+		if o.tags and #o.tags > 0 then
+			local widths, taken = {}, 0
+			for i, text in ipairs(o.tags) do
+				widths[i] = self.tags:Get():Set(text)
+				taken = taken + widths[i] + 4
+			end
+			self.name:SetWidth(0)
+			local room = self:GetWidth() - left - (self.figure:GetStringWidth() or 0) - (o.locked and 14 or 0) - 10
+			local wide = math.max(40, math.min((self.name:GetStringWidth() or room) + 2, room - taken))
+			self.name:SetWidth(wide)
+			local x = left + wide + 4
+			for i, width in ipairs(widths) do
+				local tag = self.tags.items[i]
+				tag:ClearAllPoints()
+				tag:SetPoint("TOPLEFT", self, "TOPLEFT", x, -3)
+				x = x + width + 4
+			end
+		else
+			self.name:SetPoint("RIGHT", o.locked and self.lock or self.figure, "LEFT", -4, 0)
+		end
 		self.desc:SetText(o.desc or "")
 		self.marks:SetEntry(o.marks or {})
 	end
@@ -116,7 +139,11 @@ function J.CreateCatalogPage(panel, spec)
 	pane:SetPoint("TOPLEFT", column, "TOPLEFT", 0, head and -head.height or 0)
 	pane:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
 
-	local detail = J.CreateDetailPanel(body, J.Derive(detailSpec, { left = column }))
+	local detail = J.CreateDetailPanel(body, J.Derive(detailSpec, { left = column, folds = function ()
+		local db = spec.saved()
+		db.folds = db.folds or {}
+		return db.folds
+	end, redraw = function () page.DrawDetail() end }))
 	page.detail = detail
 	if detailSpec.build then detailSpec.build(detail, page) end
 

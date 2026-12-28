@@ -509,13 +509,7 @@ end
 local function tagOf(r, n)
 	local t = r.tags[n]
 	if t then return t end
-	t = CreateFrame("Frame", nil, r)
-	t:SetHeight(14)
-	t:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-	t:SetBackdropBorderColor(0.66, 0.56, 0.36, 1)
-	t.text = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	t.text:SetPoint("CENTER", t, "CENTER", 0, 0)
-	t.text:SetTextColor(0.94, 0.86, 0.66)
+	t = J.CreateTag(r)
 	r.tags[n] = t
 	return t
 end
@@ -525,10 +519,7 @@ local function placeMarks(r, q, width)
 	local marks, tags, who = marksOf(q), tagsOf(q), whoOf(q)
 	local taken = #marks * 18
 	for n, text in ipairs(tags) do
-		local t = tagOf(r, n)
-		t.text:SetText(text)
-		t:SetWidth((t.text:GetStringWidth() or 40) + 8)
-		taken = taken + t:GetWidth() + 4
+		taken = taken + tagOf(r, n):Set(text) + 4
 	end
 	r.name:SetWidth(0)
 	local wanted = (r.name:GetStringWidth() or width) + 2
