@@ -1838,8 +1838,11 @@ namespace Journal::Index
         // Every creature that drops an item a quest asks for: the chances for tooltips.
         if (GetConfig().questDrops)
             Loot::PrepareQuestDrops(lootIds);
+        // Tofu: what an instance's other creatures and its chests hold (JournalTofuInstancePlaces.cpp).
+        Places::AddLoot(lootIds);
         Loot::Load(lootIds);
         Loot::BuildTokens();
+        Places::Build();
 
         PlaceEntrances();
         BuildQuests();
@@ -1978,6 +1981,48 @@ namespace Journal::Index
                 if (IsListedItem(sObjectMgr->GetItemTemplate(d.item), d.flags))
                     rows.push_back(LootRow(d, 0));
         return rows;
+    }
+
+    std::string LootRowOf(Loot::Drop const& drop, uint32 source)
+    {
+        return LootRow(drop, source);
+    }
+
+    std::vector<Roster> Rosters()
+    {
+        std::vector<Roster> out;
+        for (Instance const& inst : sData.instances)
+        {
+            Roster roster;
+            roster.instance = inst.id;
+            roster.map = inst.map;
+            roster.raid = IsRaidMap(inst.map);
+            for (Boss const& b : inst.bosses)
+            {
+                CreatureTemplate const* main = b.creatures.empty() ? nullptr : sObjectMgr->GetCreatureTemplate(b.creatures.front());
+                Roster::Member member{ b.key, b.rare || (main && (main->rank == CREATURE_ELITE_RARE || main->rank == CREATURE_ELITE_RAREELITE)), b.creatures };
+                for (Variant const& v : inst.variants)
+                    for (uint32 c : b.creatures)
+                        if (uint32 const swapped = SwapOf(v, c); std::find(member.creatures.begin(), member.creatures.end(), swapped) == member.creatures.end())
+                            member.creatures.push_back(swapped);
+                roster.bosses.push_back(std::move(member));
+                for (Chest const& chest : b.chests)
+                    roster.chests.push_back(chest.entry);
+            }
+            out.push_back(std::move(roster));
+        }
+        return out;
+    }
+
+    CreatureTemplate const* CreatureOn(uint32 base, uint8 difficulty, bool raid)
+    {
+        return TemplateFor(base, difficulty, raid);
+    }
+
+    uint32 MapOf(uint32 instance)
+    {
+        auto itr = sData.byId.find(instance);
+        return itr != sData.byId.end() ? sData.instances[itr->second].map : 0;
     }
 
     // ---- D: the instance list -------------------------------------------------------------------

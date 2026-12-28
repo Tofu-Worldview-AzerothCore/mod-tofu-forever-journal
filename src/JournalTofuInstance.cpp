@@ -6,6 +6,7 @@
  *   INSA:<req>:<creature>                  -> a world boss's abilities, rows as AD's (JournalIndex.cpp, HandleAbilities)
  *   INSL:<req>:<creature>                  -> a world boss's loot, rows as LD's (HandleLoot), boss 0
  *   INSG:<req>:<instance>:<variant>        -> INSGR:<req>:<players now>:<1 inside>:<made for>:<lets in>:<1 scales>, INSGD rows <players>,<health>,<damage>,<mana> in thousandths, INSGE
+ *   INSP and INST: JournalTofuInstancePlaces.cpp
  *
  * Rows of INSN and INSC. Every number is the stock one, for the players the mode is made for; the addon multiplies with INSG's.
  *   C,<creature>,<lowest level>,<highest level>,<health>,<mana>,<armor>,<hit from>,<hit to>,<ms between hits>,<school mask>,<1 also hits with the off hand>,<1 an add>,<name>
@@ -537,6 +538,8 @@ namespace
             HandleScale(player, req, args);
             return;
         }
+        if (Places::Handle(player, command, req, args))
+            return;
 
         std::vector<Index::Fighter> fighters;
         if (command == "INSN")

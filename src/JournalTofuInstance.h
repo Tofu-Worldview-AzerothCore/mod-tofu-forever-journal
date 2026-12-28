@@ -1,5 +1,5 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: what the server tells about a fight of the dungeon journal, or a world boss, beside its abilities and loot (JournalTofuInstance.cpp), and what that file asks of the index and the abilities.
+ * mod-forever-journal, Tofu Worldview fork: what the server tells about a fight of the dungeon journal, or a world boss, beside its abilities and loot (JournalTofuInstance.cpp), what an instance holds besides its bosses (JournalTofuInstancePlaces.cpp), and what those files ask of the index and the abilities.
  *
  * Released under the MIT License.
  */
@@ -8,6 +8,7 @@
 #define MOD_JOURNAL_TOFU_INSTANCE_H
 
 #include "Define.h"
+#include "Journal.h"
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,12 +49,50 @@ namespace Journal
         // The rows of A (abilities) and L (loot) for the same creatures; the fields are at HandleAbilities and HandleLoot.
         std::vector<std::string> AbilityRows(std::vector<Fighter> const& fighters, uint8 difficulty);
         std::vector<std::string> LootRows(CreatureTemplate const* creature);
+        std::string LootRowOf(Loot::Drop const& drop, uint32 source);
+
+        // Who an instance's boss list has, on any tab: base entries, and the ones a tab puts in their place.
+        struct Roster
+        {
+            struct Member
+            {
+                uint32 key = 0;
+                bool rare = false;              // on the list of rares, or an encounter that is a rare by rank
+                std::vector<uint32> creatures;
+            };
+
+            uint32 instance = 0;
+            uint32 map = 0;
+            bool raid = false;
+            std::vector<Member> bosses;
+            std::vector<uint32> chests;         // their objects
+        };
+
+        // Once the index has its bosses and rares, so also from the calls in namespace Places.
+        std::vector<Roster> Rosters();
+
+        // The creature a map difficulty puts in the place of a base entry.
+        CreatureTemplate const* CreatureOn(uint32 base, uint8 difficulty, bool raid);
+
+        // An instance's map, 0 for none.
+        uint32 MapOf(uint32 instance);
     }
 
     namespace Abilities
     {
         // Harm a spell does to its own caster alone, such as a scripted kill between phases.
         bool HarmsOnlyCaster(SpellEffectInfo const& effect);
+    }
+
+    // JournalTofuInstancePlaces.cpp.
+    namespace Places
+    {
+        // Index::Build calls both: before the loot is read, the tables of an instance's other creatures and of its chests; after it, everything else.
+        void AddLoot(Loot::LootIds& ids);
+        void Build();
+
+        // INSP and INST; false for any other command.
+        bool Handle(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args);
     }
 }
 
