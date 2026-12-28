@@ -68,6 +68,8 @@ local function usableBy(item, class)
 	return true
 end
 
+J.UsableBy = usableBy -- for every page that lists goods (CoreVendorGoods.lua): an item's class, subclass, invType, reqLevel, and classes
+
 -- Slot groups for the slot menu, by inventory type.
 local SLOTS = {
 	{ key = "head", text = INVTYPE_HEAD or "Head", types = { 1 } },

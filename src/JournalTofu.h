@@ -22,6 +22,7 @@
  *   EXP       JournalTofuExplore.cpp        the Exploration map
  *   LIB       JournalTofuLibrary.cpp        the Library
  *   PVP       JournalTofuPvp.cpp            PvP
+ *   VND       JournalTofuVendorGoods.cpp    what vendors sell for a currency, for a standing, or during an event (not a tab)
  *   LFD       JournalTofuRedirect.cpp       Dungeon Finder
  *   SRV       JournalTofuServer.cpp         the Server tab
  *   PNT       JournalTofuPatches.cpp        patch notes and their login pop-up

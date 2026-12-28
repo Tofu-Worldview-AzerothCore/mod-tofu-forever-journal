@@ -352,20 +352,23 @@ namespace Journal::Quests
             { IPP_PHASE_IV, 4080, 12, 255 },
         };
 
-        // Narrows a spot's era window when every spawn of it is in one of
-        // mod-individual-progression's phases.
-        void ApplyEraPhase(Spot& spot)
+        // The states of a spawn that stands only in one of mod-individual-progression's phases; [0, 255) for every other one.
+        std::pair<uint8, uint8> PhaseWindow(uint32 phases, uint32 zone)
         {
             Config const& config = GetConfig();
-            if (!config.progressionEnabled || !config.eraLocks || (spot.phases & PHASEMASK_NORMAL) || !spot.zone)
-                return;
-            for (EraPhase const& e : ERA_PHASES)
-                if ((spot.phases & e.phase) && e.zone == spot.zone)
-                {
-                    spot.eraMin = std::max(spot.eraMin, e.min);
-                    spot.eraEnd = std::min(spot.eraEnd, e.end);
-                    return;
-                }
+            if (config.progressionEnabled && config.eraLocks && !(phases & PHASEMASK_NORMAL) && zone)
+                for (EraPhase const& e : ERA_PHASES)
+                    if ((phases & e.phase) && e.zone == zone)
+                        return { e.min, e.end };
+            return { 0, 255 };
+        }
+
+        // Narrows a spot's era window when every spawn of it is in one of those phases.
+        void ApplyEraPhase(Spot& spot)
+        {
+            auto const [min, end] = PhaseWindow(spot.phases, spot.zone);
+            spot.eraMin = std::max(spot.eraMin, min);
+            spot.eraEnd = std::min(spot.eraEnd, end);
         }
 
         // The states a script id shows its creature or object to; [0, 255) for everything else.
@@ -2191,6 +2194,11 @@ namespace Journal::Quests
     std::pair<uint8, uint8> SpawnEras(uint32 scriptId)
     {
         return EraWindow(scriptId);
+    }
+
+    std::pair<uint8, uint8> PhaseEras(uint32 phaseMask, uint32 zone)
+    {
+        return PhaseWindow(phaseMask, zone);
     }
 
     uint8 EndOf(uint32 questId)

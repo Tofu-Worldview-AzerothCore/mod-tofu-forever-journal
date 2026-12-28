@@ -22,6 +22,7 @@ CoreOrganize.lua
 CoreColumns.lua
 CoreDetail.lua
 CorePage.lua
+CoreVendorGoods.lua
 CategoryPage.lua
 TofuTabs.lua
 TofuAccount.lua

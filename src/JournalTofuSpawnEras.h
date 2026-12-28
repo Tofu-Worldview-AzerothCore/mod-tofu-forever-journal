@@ -15,6 +15,9 @@ namespace Journal::Quests
     // The stages a script id shows its creature or object at: from the first until the second, which is no longer one of them (255: for good). { 0, 255 } for every other script, and while era locks are off.
     std::pair<uint8, uint8> SpawnEras(uint32 scriptId);
 
+    // The same for a spawn that stands only in one of the module's phases (the Argent Tournament, the Isle of Quel'Danas), by its zone.
+    std::pair<uint8, uint8> PhaseEras(uint32 phaseMask, uint32 zone);
+
     // The stage a quest can no longer be begun at: its own end, or that of a quest it needs first. 0 for never. After Quests::Build.
     uint8 EndOf(uint32 questId);
 }
