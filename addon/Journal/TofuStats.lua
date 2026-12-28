@@ -675,6 +675,7 @@ local function abilityCells(work, healing, enemies)
 end
 
 local LABEL_WIDTH, ROW_HEIGHT = 112, 16
+local ENEMIES, FULL_DAMAGE, SLIDER_WIDTH = 40, 10, 224 -- the slider's end, and up to how many enemies the core gives each the full damage
 local GROUPS = { { key = "weapon", name = "Melee", hands = { 1, 2 } }, { key = "ranged", name = "Ranged", hands = { 3 } }, { key = "spell", name = "Spell", hands = {} } }
 
 -- content: the frame the cards stand on. Returns draw(d, width), which gives the height they take.
@@ -753,7 +754,7 @@ local function buildCards(content)
 		local slider = CreateFrame("Slider", "JournalStatsEnemies" .. g.name, damage, "OptionsSliderTemplate")
 		slider:SetHeight(16)
 		slider:SetValueStep(1)
-		slider:SetMinMaxValues(1, 25)
+		slider:SetMinMaxValues(1, ENEMIES)
 		_G[slider:GetName() .. "Low"]:SetText("")
 		_G[slider:GetName() .. "High"]:SetText("")
 		slider:SetScript("OnValueChanged", function (_, value)
@@ -764,6 +765,13 @@ local function buildCards(content)
 			renderAll()
 		end)
 		J.SetTooltip(slider, "Up to 10 enemies each take full damage. Past 10 the damage is split, so each takes less.")
+		-- The notch where the damage starts to be split.
+		slider.notch = slider:CreateTexture(nil, "OVERLAY")
+		slider.notch:SetTexture(1, 0.82, 0, 1)
+		slider.notch:SetSize(2, 12)
+		slider.mark = text(slider, "GameFontNormalSmall", "CENTER")
+		slider.mark:SetText(tostring(FULL_DAMAGE))
+		slider.mark:SetPoint("TOP", slider.notch, "BOTTOM", 0, -2)
 		slider:Hide()
 		g.slider = slider
 	end
@@ -818,7 +826,8 @@ local function buildCards(content)
 			end
 			local cells, n, perSecond = abilityCells(work, healing, state.enemies and state.enemies[g.name] or 1)
 			g.columns[1] = cells
-			g.n, g.most = work.most ~= 1 and n or nil, work.most > 0 and work.most or 25
+			g.n, g.most = work.most ~= 1 and n or nil, work.most > 0 and work.most or ENEMIES
+			g.splits = (work.sharesDirect == 1 or work.sharesOver == 1) and g.most > FULL_DAMAGE
 			g.big:SetText(num(perSecond))
 			g.note:SetText((healing and "HPS, " or "DPS, ") .. name)
 			g.tip = function (tooltip)
@@ -941,6 +950,7 @@ local function buildCards(content)
 				y = y + ROW_HEIGHT
 			end
 		end
+		local function middleOf(g) return left(g.first) + #g.columns * each / 2 end
 		for _, g in ipairs(groups) do
 			if g.shown then g.line:SetHeight(y - 10) end
 			if g.shown and g.n then
@@ -949,12 +959,23 @@ local function buildCards(content)
 				g.slider:SetValue(g.n)
 				g.drawing = false
 				_G[g.slider:GetName() .. "Text"]:SetText((s[g.name].mode == "H" and "Targets: " or "Enemies Hit: ") .. g.n)
+				-- Wider than its column where nothing is in the way: another slider or the card's edge.
+				local wide = SLIDER_WIDTH
+				for _, o in ipairs(groups) do
+					if o ~= g and o.shown and o.n then wide = math.min(wide, math.abs(middleOf(o) - middleOf(g)) - 16) end
+				end
+				wide = math.max(wide, 60)
 				g.slider:ClearAllPoints()
-				g.slider:SetPoint("TOP", damage, "TOPLEFT", left(g.first) + #g.columns * each / 2, -(y + 18))
-				g.slider:SetWidth(math.min(160, #g.columns * each - 16))
+				g.slider:SetPoint("TOP", damage, "TOPLEFT", math.max(12 + wide / 2, math.min(width - 12 - wide / 2, middleOf(g))), -(y + 18))
+				g.slider:SetWidth(wide)
+				J.SetShown(g.slider.notch, g.splits)
+				J.SetShown(g.slider.mark, g.splits)
+				-- The handle is 32 wide, so its middle goes from 16 to 16 before the end.
+				g.slider.notch:ClearAllPoints()
+				g.slider.notch:SetPoint("CENTER", g.slider, "LEFT", 16 + (FULL_DAMAGE - 1) / math.max(1, g.most - 1) * (wide - 32), 0)
 			end
 		end
-		damage.y = y + (slides and 38 or 0)
+		damage.y = y + (slides and 48 or 0)
 	end
 
 	local function drawHealth(d)

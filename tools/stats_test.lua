@@ -305,6 +305,7 @@ function CHECK(t)
 		slider.__scripts.OnValueChanged(slider, 20) t.tick(1)
 		assert(written("5,000"), "20 enemies do not share the damage of 10") -- 500 a second on one: 10 full shares
 		assert(written("450 - 550") and written("Enemies Hit: 20"), "a hit isn't split among 20")
+		assert(slider.notch:IsVisible() and slider.mark:GetText() == "10" and slider:GetWidth() == 224, "no notch at 10")
 	end)
 	t.step("a melee ability in place of both hands, a shot moved to its own slot, and back", function ()
 		s.weapon = { id = 49930, mode = "D" }
