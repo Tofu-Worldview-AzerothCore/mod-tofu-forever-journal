@@ -151,7 +151,7 @@ step("what leaves at a stage", function ()
 end)
 
 step("mounts by function, and Best Mounts", function ()
-	RIDES = { [458] = "60-0-0-0-0", [470] = "100-0-0-1-0", [32244] = "100-280-0-2-0", [90615] = "100-280-0-0-0", [99999] = "130-310-280-31-0" }
+	RIDES = { [458] = "60-0-0-0-8", [470] = "100-0-0-1-0", [32244] = "100-280-0-2-0", [90615] = "100-280-0-0-0", [99999] = "130-310-280-31-0" }
 	J.Fire("CACHE_RESET")
 	J.Cache().collections = nil
 	J.SetMasterView("E")
@@ -188,6 +188,12 @@ step("mounts by function, and Best Mounts", function ()
 	assert(not fold("Ground") and fold("Special Abilities") and fold("Water Walking") and said("Slow Fall") == "None" and fold("Leaves a Trail"), "a closed card")
 	click("Fastest Speeds")
 	assert(#rows() == all, "opened again")
+	-- What any character can learn. The rows above are closed, so that it fits the pane.
+	click("Fastest Speeds")
+	click("Special Abilities")
+	assert(fold("No Riding Skill Needed") and fold("On Land") and said("In the Water") == "None" and #rows() == 1 and rows()[1] == 458, "no riding skill")
+	click("Fastest Speeds")
+	click("Special Abilities")
 	-- The Filter comes before the best is picked, and the view decides whose.
 	J.SetFilterShown("mounts", "missing", false)
 	tick(0.2)

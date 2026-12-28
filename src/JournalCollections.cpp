@@ -214,6 +214,7 @@ namespace Journal::Collections
             RIDE_SCALES_GROUND = 0x1, // no speed before riding 75, +60% before 150
             RIDE_SCALES_FLIGHT = 0x2, // flies from riding 225, at +150% before 300
             RIDE_NEEDS_310     = 0x4, // its +310% only for who knows another +310% mount, else +280% (Player::Has310Flyer)
+            RIDE_NEEDS_NO_SKILL = 0x8, // an item teaches it to a character with no riding skill
         };
 
         // The <source bits> field: which kinds of source an entry has, for the addon's filters.
@@ -774,6 +775,11 @@ namespace Journal::Collections
                         e.swim = uint16(Acore::StringTo<uint32>(std::string_view(script).substr(RETAIL_SWIM.size())).value_or(0));
                     else if (script == RETAIL_SCALING)
                         e.scales |= RIDE_SCALES_GROUND;
+                // Older stock items ask for a riding spell in place of the skill.
+                for (uint32 item : e.items)
+                    if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item))
+                        if (!proto->RequiredSkill && !proto->RequiredSpell)
+                            e.scales |= RIDE_NEEDS_NO_SKILL;
                 CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(e.creature);
                 for (MountAbility const& a : sMountAbilities)
                 {

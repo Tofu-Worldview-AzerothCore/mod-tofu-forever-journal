@@ -148,11 +148,11 @@ local function best(spec, ...)
 	local out, entries = {}, {}
 	for i, t in ipairs({ ... }) do entries[i] = { id = i, mine = t[2] or false, flags = 0, ride = J.ParseRide(t[1]) } end
 	spec.abilities = spec.abilities or { { bit = 1, name = "Water", icon = "a" }, { bit = 2, name = "Parachute", icon = "b" }, { bit = 4, name = "Slow", icon = "c" }, { bit = 8, name = "Passengers", icon = "d" } }
-	for _, card in ipairs(J.BestMounts(entries, spec)) do for _, s in ipairs(card.sections) do
+	for _, card in ipairs(J.BestMounts(entries, spec)) do if (card.key == "noskill") == (spec.noskill or false) then for _, s in ipairs(card.sections) do
 		local ids = {}
 		for _, e in ipairs(s.list) do table.insert(ids, e.id) end
 		table.insert(out, (s.speed or "") .. ":" .. table.concat(ids, ","))
-	end end
+	end end end
 	return table.concat(out, " ")
 end
 local function bestIs(what, got, wanted) check(what .. ": " .. got, got == wanted) end
@@ -167,4 +167,6 @@ bestIs("riding 300 with a mount of 310", best({ riding = 300, fast = true }, bro
 bestIs("abilities, collected first and then the fastest", best({}, { "60-0-30-1-0" }, { "130-0-100-1-0" }, { "100-0-0-1-0", true }, { "100-280-0-2-0" }, { "100-0-0-4-0" }, { "100-0-0-8-0" }, { "100-0-0-8-0" }), "130:2 280:4 100:2 :3,2,1 :4 :5 :6,7")
 bestIs("a new ability is a section", best({ abilities = { { bit = 2 ^ 30, name = "Fire Trail", icon = "e" } } }, { "60-0-0-1073741824-0" }), "60:1 : : :1")
 bestIs("no abilities, no card", best({ abilities = {} }, { "60-0-0-1-0" }), "60:1 : :")
+bestIs("no riding skill: on land, in the water, in both, and a flag of a scaling mount apart", best({ noskill = true }, { "30-0-0-0-8" }, { "30-0-100-0-8", true }, { "0-0-0-0-8" }, { "0-0-60-0-8" }, { "60-0-0-0-0" }, { "100-0-150-0-1" }, { "30-0-30-1-0" }), ":2,1,3 :2,4")
+bestIs("no riding skill, none", best({ noskill = true }, { "100-0-100-0-0" }), ": :")
 print(errors == 0 and "collection tree test OK" or errors .. " error(s)")

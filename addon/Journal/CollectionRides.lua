@@ -4,14 +4,14 @@
 --   J.MountFunction(e)                "flying", "ground", "swimming", or "vanity": what it is most used for
 --   J.MOUNT_FUNCTIONS                 { { key, name, icon, tip } }, in the order shown
 --   J.RideSpeed(e, way, riding, fast) the percent it adds "ground", "flight", or "swim"; riding: the rider's skill, nil for the most it can do; fast: the rider knows a mount that always flies at +310%
---   J.BestMounts(entries, spec)       the page's cards: { { key, name, sections = { { key, name, icon, speed, list, have, total } } } }. entries: what the view, the Filter, and the search let through, collected ones first by name. spec: riding and fast as above, and abilities = { { bit, icon, name } }, a section each, as the server lists them (mod_forever_journal_tofu_mount_ability)
+--   J.BestMounts(entries, spec)       the page's cards: { { key, name, sections = { { key, name, icon, speed, list, have, total } } } }. entries: what the view, the Filter, and the search let through, collected ones first by name. The cards are Fastest Speeds, Special Abilities, and No Riding Skill Needed; a mount can be in several. spec: riding and fast as above, and abilities = { { bit, icon, name } }, a section each, as the server lists them (mod_forever_journal_tofu_mount_ability)
 
 local J = Journal
 local band = bit.band
 local ICONS = "Interface\\Icons\\"
 
 -- RideScale in src/JournalCollections.cpp.
-local SCALES_GROUND, SCALES_FLIGHT, NEEDS_310 = 0x1, 0x2, 0x4
+local SCALES_GROUND, SCALES_FLIGHT, NEEDS_310, NEEDS_NO_SKILL = 0x1, 0x2, 0x4, 0x8
 
 function J.ParseRide(text)
 	local ground, flight, swim, abilities, scales = tostring(text or ""):match("^(%d+)%-(%d+)%-(%d+)%-(%d+)%-(%d+)$")
@@ -63,12 +63,20 @@ local SPEEDS = {
 	{ key = "swim", name = "Swimming", icon = "Ability_Hunter_Pet_Turtle", way = "swim" },
 }
 
+-- What any character can learn, without Apprentice Riding.
+local function anyone(e) return band(e.ride.scales, NEEDS_NO_SKILL) ~= 0 end
+local NO_SKILL = {
+	{ key = "land", name = "On Land", icon = "Ability_Mount_RidingHorse", test = function (e) return anyone(e) and (e.ride.ground > 0 or e.ride.swim == 0) end },
+	{ key = "water", name = "In the Water", icon = "Ability_Hunter_Pet_Turtle", test = function (e) return anyone(e) and e.ride.swim > 0 end },
+}
+
 function J.BestMounts(entries, spec)
 	local cards = {}
 	local abilities = {}
-	for _, a in ipairs(spec.abilities or {}) do table.insert(abilities, { key = "a" .. a.bit, name = a.name, icon = a.icon, bit = a.bit }) end
+	for _, a in ipairs(spec.abilities or {}) do table.insert(abilities, { key = "a" .. a.bit, name = a.name, icon = a.icon, test = function (e) return band(e.ride.abilities, a.bit) ~= 0 end }) end
 	local wanted = { { key = "speeds", name = "Fastest Speeds", sections = SPEEDS } }
 	if #abilities > 0 then table.insert(wanted, { key = "abilities", name = "Special Abilities", sections = abilities }) end
+	table.insert(wanted, { key = "noskill", name = "No Riding Skill Needed", sections = NO_SKILL })
 	for _, c in ipairs(wanted) do
 		local card = { key = c.key, name = c.name, sections = {} }
 		for _, s in ipairs(c.sections) do
@@ -83,7 +91,7 @@ function J.BestMounts(entries, spec)
 			else
 				local top, at = {}, {}
 				for i, e in ipairs(entries) do
-					if e.ride and band(e.ride.abilities, s.bit) ~= 0 then
+					if e.ride and s.test(e) then
 						table.insert(out.list, e)
 						top[e], at[e] = 0, i
 						for _, way in ipairs({ "ground", "flight", "swim" }) do top[e] = math.max(top[e], J.RideSpeed(e, way, spec.riding, spec.fast)) end
