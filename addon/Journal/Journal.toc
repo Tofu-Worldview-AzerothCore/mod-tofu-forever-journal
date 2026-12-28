@@ -59,6 +59,7 @@ TofuStatistics.lua
 TofuTitles.lua
 TofuChallenges.lua
 TofuProgression.lua
+WeaponList.lua
 WeaponModels.lua
 TofuGear.lua
 PetTalentData.lua

@@ -1,4 +1,4 @@
--- The item pages of Collections (TofuCabinet.lua, CollectionChains.lua) on the smoke test's stand-in for the game: the lists of chains against tools/item_pages.tsv, By effect first and no row for everything, a chain as one place that is collected once every slot is, its slots in the panel, a drop on it, Pinned, the search and the Filter through a chain, a link to one of a chain, by source, a consumable, and clothes on the bare character. Run: lua tools/cabinet_test.lua addon/Journal (Lua 5.3 or later); expected: cabinet test OK.
+-- The item pages of Collections (TofuCabinet.lua, CollectionChains.lua) on the smoke test's stand-in for the game: the lists of chains against tools/item_pages.tsv, By effect first and no row for everything, a chain as one place that is collected once every slot is, its slots in the panel, a drop on it, Pinned, the search and the Filter through a chain, a link to one of a chain, by source, a consumable, clothes on the bare character, and a held thing by itself. Run: lua tools/cabinet_test.lua addon/Journal (Lua 5.3 or later); expected: cabinet test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -177,6 +177,20 @@ step("Wardrobe: the bare character, and in a shirt once it is in its slot", func
 	assert(#wore == 1 and wore[1] == "undressed", "clothes that aren't collected are worn: " .. table.concat(wore, " "))
 	click(cell(53))
 	assert(#wore == 2 and wore[2] == "item:53", "collected clothes aren't worn, or something else is too: " .. table.concat(wore, " "))
+	-- As if both were flowers of display 7: by itself once it is collected.
+	local loaded, get = {}, methods.GetModel
+	J.WEAPON_MODELS[45], J.WEAPON_MODELS[53] = 7, 7
+	methods.SetModel = function (self, name) table.insert(loaded, name) self.__model = name end
+	methods.GetModel = function (self) return rawget(self, "__model") or get(self) end
+	wore = {}
+	click(cell(45))
+	assert(#loaded == 0 and wore[1] == "undressed", "a held thing that isn't collected shows")
+	wore = {}
+	click(cell(53))
+	assert(#loaded == 1 and loaded[1] == "Interface\\TofuWeapons\\7.m2" and #wore == 0, "a held thing isn't by itself: " .. table.concat(loaded, " "))
+	click(cell(45))
+	assert(wore[1] == "undressed", "the character doesn't come back after it")
+	J.WEAPON_MODELS[45], J.WEAPON_MODELS[53], methods.SetModel, methods.GetModel = nil, nil, nil, get
 	GetItemInfo, methods.SetUnit, methods.Undress, methods.TryOn = info, nil, nil, nil
 end)
 print(errors == 0 and "cabinet test OK" or errors .. " error(s)")

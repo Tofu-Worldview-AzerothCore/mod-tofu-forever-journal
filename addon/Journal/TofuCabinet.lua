@@ -16,7 +16,7 @@ local EFFECT = 92 -- the least room for what an item does
 -- Five places to a row in a window of 980; a wider one gives most of the rest to more of them.
 local ACROSS = 5 + math.floor(math.max(0, (J.frame:GetWidth() or 980) - 980) * 0.7 / CELL_WIDTH)
 
--- Tofu: how an item shows as a 3D model. What can be seen when worn is put on the player's character; one that summons or turns you into a creature shows that creature (item:creature, the first one its spells name in the server's Spell.dbc; the ones the client draws nothing for are left out); the rest has only its icon.
+-- Tofu: how an item shows as a 3D model. A weapon, a shield, or a held thing is by itself (WeaponModels.lua); what else can be seen when worn is put on the player's character; one that summons or turns you into a creature shows that creature (item:creature, the first one its spells name in the server's Spell.dbc; the ones the client draws nothing for are left out); the rest has only its icon.
 local WORN = {}
 for loc in ("HEAD SHOULDER BODY CHEST ROBE WAIST LEGS FEET WRIST HAND CLOAK WEAPON 2HWEAPON WEAPONMAINHAND WEAPONOFFHAND HOLDABLE SHIELD RANGED RANGEDRIGHT TABARD"):gmatch("%S+") do WORN["INVTYPE_" .. loc] = true end
 local ITEM_CREATURES = {}
@@ -26,7 +26,7 @@ for item, creature in ("1187:10656 3456:6867 4366:2673 4388:1211 4391:2676 4396:
 local function itemModel(e)
 	local name, _, _, _, _, _, _, _, loc = GetItemInfo(e.id)
 	if not name then J.QueryItem(e.id) end -- ITEM_INFO draws the page again
-	if WORN[loc or ""] then return "worn", loc end
+	if WORN[loc or ""] or J.WEAPON_MODELS[e.id] then return "worn", loc end
 	if ITEM_CREATURES[e.id] then return "creature", ITEM_CREATURES[e.id] end
 end
 
@@ -474,10 +474,13 @@ end
 -- Draws how the item looks. What is worn or held is on the player's character with nothing else on; clothes only once they are collected.
 local function drawLook(model, kind, e, how, what)
 	if how == "creature" then
+		model.shownWeapon = nil
 		J.ShowCreature(model, what)
 		return
 	end
 	local bare = kind == "appearance" and not e.mine
+	if not bare and J.ShowWeapon(model, e.id) then return end
+	model.shownWeapon = nil
 	local key = bare and "undressed" or "item:" .. e.id
 	-- Drawn again for every bag change: the character is only loaded for another item, or after it was hidden.
 	if model.playerKey == key and model.mvEntry then return end

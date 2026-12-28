@@ -638,7 +638,8 @@ local function drawPanel(d, c, x, page)
 	d.model:SetPoint("RIGHT", host, "RIGHT", 0, 0)
 	d.model:SetHeight(tall)
 	-- By itself when the client has a model for that (WeaponModels.lua), else in the hand of the bare character.
-	local alone = not v and c.item or #worn == 1 and worn[1]
+	-- Of two weapons that belong together, the one picked.
+	local alone = not v and c.item or #worn == 1 and worn[1] or not isSet(c) and piece and piece.item
 	if not (alone and J.ShowWeapon(d.model, alone)) then
 		d.model.shownWeapon = nil
 		d.model.Wear(c.id, v and worn or { c.item })

@@ -160,7 +160,7 @@ function CHECK(t)
 		local get = methods.GetModel
 		methods.GetModel = function (self) return rawget(self, "__model") or get(self) end
 		Journal.OpenGear("F", "Quests") tick(1)
-		assert(shown == "Interface\\TofuWeapons\\18608.m2" and not dressed("18608"), "Benediction isn't by itself: " .. tostring(shown))
+		assert(shown == "Interface\\TofuWeapons\\31347.m2" and not dressed("18608"), "Benediction isn't by itself: " .. tostring(shown))
 		local model = find(function (f) return f.__kind == "DressUpModel" and rawget(f, "shownWeapon") and f:IsVisible() end)
 		J.OpenSection("mounts", true) tick(1)
 		model.__scripts.OnHide(model) -- the client runs it
