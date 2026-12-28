@@ -54,21 +54,26 @@ local function setGroupOpen(key, open)
 	JournalCharDB.questGroups[key] = open
 end
 
--- The sections of the Quests page (Chains, a subzone, a rotation): open by default. JournalCharDB.questSections[key] true or false, else not JournalCharDB.questSectionsClosed.
+-- The sections of the Quests page (Chains, a subzone, a rotation): closed by default, a search's open (Chris, 2026-12-28). JournalCharDB.questSections[key] true or false where the player chose otherwise, else JournalCharDB.questSectionsOpen (Expand all).
+local function sectionDefault(key)
+	return JournalCharDB.questSectionsOpen or key:match("^search:") ~= nil
+end
+
 local function sectionOpen(key)
 	local open = JournalCharDB.questSections and JournalCharDB.questSections[key]
-	if open == nil then open = not JournalCharDB.questSectionsClosed end
+	if open == nil then open = sectionDefault(key) end
 	return open
 end
 
 local function setSectionOpen(key, open)
 	JournalCharDB.questSections = JournalCharDB.questSections or {}
+	if open == sectionDefault(key) then open = nil end
 	JournalCharDB.questSections[key] = open
 end
 
 function J.SetAllQuestSections(open)
 	JournalCharDB.questSections = {}
-	JournalCharDB.questSectionsClosed = not open or nil
+	JournalCharDB.questSectionsOpen = open or nil
 end
 
 -- Every chain and every section.

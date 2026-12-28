@@ -517,15 +517,6 @@ local function createPane(host, list)
 		put(state, 3)
 		local why = d.src and (d.src.unobtainable or d.src.why)
 		if why and why ~= status and not (q.reset and q.reset.cover) then line("|cffff8060" .. why .. ".|r") end
-		if q.reset and not q.reset.own then
-			head(q.reset.weekly and "THIS WEEK" or "TODAY")
-			for _, str in ipairs(L.resetLines(q)) do line(str) end
-		end
-		if q.reset and q.reset.set then
-			head("ROTATION")
-			line("|cffc8c8c8" .. L.oneOf(q) .. ".|r")
-			for _, m in ipairs(list.all or {}) do if m.reset and m.reset.set == q.reset.set then member(m) end end
-		end
 
 		-- where to do it, with a way to who starts it and who takes it back
 		local list_, ends = sourceList(), {}
@@ -557,6 +548,9 @@ local function createPane(host, list)
 			local there = onMap(s)
 			row({ icon = s.icon, title = s.title, detail = s.detail, item = s.item, tip = there and "Click to see it on Exploration." or nil, click = there and function () self:OpenSpot(s) end or nil })
 		end
+		head(#list_ > 1 and "SOURCES" or "SOURCE")
+		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
+		for _, s in ipairs(list_) do spot(s) end
 		head("OBJECTIVES")
 		if not d.detail then
 			line(d.detailFailed and "The objectives couldn't be loaded." or "|cff9d9d9dLoading...|r")
@@ -566,9 +560,6 @@ local function createPane(host, list)
 			for _, s in ipairs(steps) do if s.group == "do" then any = true row({ icon = s.icon, title = s.title, detail = s.detail, item = s.item, what = s.placed and s.what or nil }) end end
 			if not any and d.detail.objectives == "" then line("|cff9d9d9dNone: turning it in is enough.|r") end
 		end
-		head(#list_ > 1 and "SOURCES" or "SOURCE")
-		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
-		for _, s in ipairs(list_) do spot(s) end
 		if #ends > 0 then
 			head("TURN IN")
 			for _, s in ipairs(ends) do spot(s) end
@@ -591,7 +582,12 @@ local function createPane(host, list)
 			for _, it in ipairs(q.choices) do reward(it, #q.choices > 1) end
 		end
 
-		-- its chain
+		-- its rotation, and its chain
+		if q.reset and q.reset.set then
+			head("ROTATION")
+			line("|cffc8c8c8" .. L.oneOf(q) .. ".|r")
+			for _, m in ipairs(list.all or {}) do if m.reset and m.reset.set == q.reset.set then member(m) end end
+		end
 		local members = {}
 		if q.group then
 			for _, m in ipairs(list.all or {}) do if m.group == q.group then table.insert(members, m) end end
@@ -608,6 +604,10 @@ local function createPane(host, list)
 		end
 
 		-- who has it, and what else to know
+		if q.reset and not q.reset.own then
+			head(q.reset.weekly and "THIS WEEK" or "TODAY")
+			for _, str in ipairs(L.resetLines(q)) do line(str) end
+		end
 		local notes = L.notesOf(q, list.view)
 		if #notes > 0 then
 			head("PROGRESS")

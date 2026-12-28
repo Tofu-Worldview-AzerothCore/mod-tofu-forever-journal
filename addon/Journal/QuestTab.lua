@@ -324,7 +324,7 @@ local function build(panel)
 
 	-- Weekly Progress has sections and no chains.
 	local fold = J.CreateFoldButton(front, function ()
-		if state.record == "reset" then return not JournalCharDB.questSectionsClosed end
+		if state.record == "reset" then return JournalCharDB.questSectionsOpen end
 		return JournalCharDB.questGroupsOpen
 	end, function (open)
 		if state.record == "reset" then J.SetAllQuestSections(open) else J.SetAllQuestGroups(open) end
