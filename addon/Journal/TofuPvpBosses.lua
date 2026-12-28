@@ -142,8 +142,8 @@ local function build(panel)
 		name:ClearAllPoints()
 		name:SetPoint("TOPLEFT", pg.content, "TOPLEFT", tx, top - 10 - math.max(-6, (SYMBOL - name:GetStringHeight()) / 2))
 
+		-- its level is the viewer's own (kind card): lower, its backdrop hides it
 		local m = models:Get()
-		m:SetFrameLevel(pg.content:GetFrameLevel() + 3)
 		m:ClearAllPoints()
 		m:SetPoint("TOPLEFT", pg.content, "TOPLEFT", x + 4, top - HEAD_HEIGHT)
 		m:SetSize(w - 8, MODEL_HEIGHT - 4)
