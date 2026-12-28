@@ -10,6 +10,10 @@
  *   EXPZ:<req>:<zone>:<view>  -> EXPZR:<req>:<zone>:<rows>, EXPZD rows, EXPZE
  *       P,<area>,<1 the view found it>,<1 this character found it>,<1 the achievement asks for it>,<name>
  *       N,<Q quest giver, I inn, F flight master>,<entry>,<x x10>,<y x10>,<quests left>,<quests>,<name>        x, y: on the zone's map
+ *   EXPT:<req>                -> EXPTR:<req>:<rows>, EXPTD rows, EXPTE: how to get about, the same for everyone; the addon asks once a session
+ *       I,<journal instance>,<D dungeon, R raid>,<map>,<x>,<y>,<zone>,<era>,<name>                              an instance's way in
+ *       T,<B boat, Z zeppelin, T tram, P portal>,<A, H, or N for both factions>,<1 it goes both ways>,<era>,<map>,<x>,<y>,<zone>,<map>,<x>,<y>,<zone>,<name>,<place>,<place>
+ *       map, x, y: in the world, whole yards; the second map is -1 when only the zone it leads to is known. era: the later of its two ends'
  *   view: C the character, A and H the account's characters of that faction, E the whole account
  *
  * Released under the MIT License.
@@ -20,6 +24,7 @@
 #include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "JournalTofuSpawnEras.h"
 #include "JournalTofuWorld.h"
 #include "CreatureData.h"
 #include "DBCStores.h"
@@ -32,6 +37,7 @@
 #include "QueryCallback.h"
 #include "QueryResult.h"
 #include "ScriptMgr.h"
+#include "SpellMgr.h"
 #include "StringConvert.h"
 #include "StringFormat.h"
 #include "Tokenize.h"
@@ -160,6 +166,240 @@ namespace
         }
     }
 
+    // ---- how to get about: instances, boats, zeppelins, the tram, and portals ----------------
+
+    struct End
+    {
+        int32 map = -1; // -1: only the zone is known
+        float x = 0.0f;
+        float y = 0.0f;
+        uint32 zone = 0;
+        std::string place;
+    };
+
+    // EXPT's rows, made once at startup.
+    std::vector<std::string> sTravel;
+
+    std::string EndText(End const& e)
+    {
+        return Acore::StringFormat("{},{},{},{}", e.map, std::lround(e.x), std::lround(e.y), e.zone);
+    }
+
+    uint8 EraOf(End const& e)
+    {
+        AreaTableEntry const* zone = sAreaTableStore.LookupEntry(e.zone);
+        return zone ? Era::Zone(zone->mapid, e.zone) : 0;
+    }
+
+    void AddRoute(char kind, char team, bool both, uint8 era, End const& from, End const& to, std::string const& name)
+    {
+        sTravel.push_back(Acore::StringFormat("T,{},{},{},{},{},{},{},{},{}", kind, team, both ? 1 : 0, uint32(std::max({ era, EraOf(from), EraOf(to) })), EndText(from), EndText(to),
+            Escape(name, 40), Escape(from.place, 45), Escape(to.place, 45)));
+    }
+
+    // Reads terrain: only at startup.
+    End EndAt(uint32 map, float x, float y, float z)
+    {
+        End e;
+        e.map = int32(map);
+        e.x = x;
+        e.y = y;
+        e.zone = Shared::TopZone(Shared::ZoneAt(map, x, y, z));
+        return e;
+    }
+
+    // Where each instance is entered: the first area trigger on an open map that leads into it, else Map.dbc's spot, as the dungeon pages have it (PlaceEntrances in JournalIndex.cpp).
+    uint32 LoadInstances()
+    {
+        std::map<uint32, End> doors;
+        for (uint32 id = 1; id < 20000; ++id)
+        {
+            AreaTriggerTeleport const* leads = sObjectMgr->GetAreaTriggerTeleport(id);
+            AreaTrigger const* at = leads ? sObjectMgr->GetAreaTrigger(id) : nullptr;
+            if (at && Shared::IsOpenMap(at->map) && !doors.count(leads->target_mapId))
+                doors.emplace(leads->target_mapId, EndAt(at->map, at->x, at->y, at->z));
+        }
+        uint32 count = 0;
+        for (MapEntry const* map : sMapStore)
+        {
+            Index::Place place;
+            if (!map->IsDungeon() || !Index::FindInstanceOnMap(map->MapID, place))
+                continue;
+            auto door = doors.find(map->MapID);
+            if (door == doors.end())
+            {
+                int32 outside = -1;
+                float x = 0.0f, y = 0.0f;
+                if (!map->GetEntrancePos(outside, x, y) || outside < 0 || (x == 0.0f && y == 0.0f))
+                    continue;
+                door = doors.emplace(map->MapID, EndAt(uint32(outside), x, y, 0.0f)).first;
+            }
+            sTravel.push_back(Acore::StringFormat("I,{},{},{},{},{}", place.instance, map->IsRaid() ? 'R' : 'D', EndText(door->second),
+                uint32(std::max(Index::MapEra(map->MapID), EraOf(door->second))), Escape(place.name, 60)));
+            ++count;
+        }
+        return count;
+    }
+
+    // The zone a stop of the transports table is in by its text ("Booty Bay, Stranglethorn Vale", "Stormwind Harbor"), 0 when no zone of the map is named there.
+    uint32 ZoneNamed(std::string const& place)
+    {
+        std::size_t const comma = place.rfind(", ");
+        std::string const zone = comma == std::string::npos ? "" : place.substr(comma + 2);
+        std::string const first = place.substr(0, place.find(' ')) + " ";
+        for (Zone const& z : sZones)
+        {
+            std::string const name = Index::AreaName(z.id);
+            if (zone.empty() ? name.compare(0, first.size(), first) == 0 : name == zone)
+                return z.id;
+        }
+        return 0;
+    }
+
+    bool InZone(End const& e, uint32 zone)
+    {
+        AreaTableEntry const* area = sAreaTableStore.LookupEntry(zone);
+        if (!area || int32(area->mapid) != e.map)
+            return false;
+        float x = e.x, y = e.y;
+        Map2ZoneCoordinates(x, y, zone);
+        return x >= 0.0f && x <= 100.0f && y >= 0.0f && y <= 100.0f;
+    }
+
+    // Boats and zeppelins with two places to get on and off. Their names in the transports table read "<place> and <place> (Boat, Alliance ("<name>"))"; the ones that only sail a circle, and the gunships, stop nowhere for long.
+    uint32 LoadTransports()
+    {
+        uint32 count = 0;
+        QueryResult result = WorldDatabase.Query("SELECT `entry`, `name` FROM `transports` ORDER BY `entry`");
+        if (!result)
+            return 0;
+        do
+        {
+            Field* f = result->Fetch();
+            GameObjectTemplate const* go = sObjectMgr->GetGameObjectTemplate(f[0].Get<uint32>());
+            std::string const text = f[1].Get<std::string>();
+            std::size_t const middle = text.find(" and "), bracket = text.find(" (");
+            if (!go || go->type != GAMEOBJECT_TYPE_MO_TRANSPORT || go->moTransport.taxiPathId >= sTaxiPathNodesByPath.size() || middle == std::string::npos || bracket == std::string::npos || middle > bracket)
+                continue;
+            std::vector<End> stops;
+            for (TaxiPathNodeEntry const* node : sTaxiPathNodesByPath[go->moTransport.taxiPathId])
+                if (node && node->actionFlag == 2 && node->delay >= 30)
+                    stops.push_back(EndAt(node->mapid, node->x, node->y, node->z));
+            if (stops.size() != 2 || (stops[0].map == stops[1].map && std::hypot(stops[0].x - stops[1].x, stops[0].y - stops[1].y) < 100.0f))
+                continue;
+            std::string const places[2] = { text.substr(0, middle), text.substr(middle + 5, bracket - middle - 5) };
+            uint32 const zones[2] = { ZoneNamed(places[0]), ZoneNamed(places[1]) };
+            // The text and the path don't always start at the same end.
+            int const straight = int(InZone(stops[0], zones[0])) + int(InZone(stops[1], zones[1]));
+            int const turned = int(InZone(stops[0], zones[1])) + int(InZone(stops[1], zones[0]));
+            for (std::size_t i = 0; i < 2; ++i)
+            {
+                std::size_t const at = turned > straight ? 1 - i : i;
+                stops[i].place = places[at];
+                if (zones[at])
+                    stops[i].zone = zones[at];
+            }
+            std::string const about = text.substr(bracket);
+            std::size_t const quote = about.find('"'), end = about.rfind('"');
+            char const team = about.find("Alliance") != std::string::npos ? 'A' : about.find("Horde") != std::string::npos ? 'H' : 'N';
+            AddRoute(about.find("Zeppelin") != std::string::npos ? 'Z' : 'B', team, true, 0, stops[0], stops[1], quote < end ? about.substr(quote + 1, end - quote - 1) : go->name);
+            ++count;
+        } while (result->NextRow());
+        return count;
+    }
+
+    // The portals that stand in the world for good, by their object: whose they are, the zone they lead to, and its place when the zone's name says too little. Others of the game (a quest's, one inside a city, one of a phase) are left out.
+    struct Portal
+    {
+        uint32 entry;
+        char team;
+        uint32 zone;
+        char const* place = "";
+    };
+    constexpr Portal PORTALS[] =
+    {
+        // Dalaran
+        { 190960, 'A', 1519 }, { 191008, 'A', 1537 }, { 191006, 'A', 1657 }, { 191007, 'A', 3557 }, { 191013, 'A', 3703 },
+        { 191009, 'H', 1637 }, { 191011, 'H', 1638 }, { 191012, 'H', 1497 }, { 191010, 'H', 3487 }, { 191014, 'H', 3703 },
+        { 193604, 'N', 440, "Caverns of Time" }, { 193772, 'N', 4197 },
+        // Shattrath
+        { 183325, 'A', 1519 }, { 183322, 'A', 1537 }, { 183317, 'A', 1657 }, { 183321, 'A', 3557 },
+        { 183323, 'H', 1637 }, { 183326, 'H', 1638 }, { 183327, 'H', 1497 }, { 183324, 'H', 3487 },
+        { 187056, 'N', 4080 },
+        // the Stair of Destiny, and the capitals' to the Blasted Lands
+        { 195139, 'A', 1519 }, { 195140, 'H', 1637 }, { 195141, 'A', 4 }, { 195142, 'H', 4 },
+        // the Orbs of Translocation of Silvermoon and the Ruins of Lordaeron
+        { 184502, 'H', 1497 }, { 184503, 'H', 3487 },
+    };
+
+    // Two area triggers, each of which leads to the other's side.
+    struct Passage
+    {
+        char kind;
+        char team;
+        uint32 first;
+        uint32 second;
+        char const* name;
+    };
+    constexpr Passage PASSAGES[] =
+    {
+        { 'P', 'N', 4354, 4352, "The Dark Portal" },
+        { 'P', 'A', 527, 542, "Darnassus and Rut'theran Village" },
+        { 'T', 'A', 2173, 2175, "Deeprun Tram" },
+    };
+
+    uint32 LoadPortals()
+    {
+        uint32 count = 0;
+        std::unordered_set<uint32> found;
+        for (auto const& [spawnId, data] : sObjectMgr->GetAllGOData())
+        {
+            auto portal = std::find_if(std::begin(PORTALS), std::end(PORTALS), [&data = data](Portal const& p) { return p.entry == data.id; });
+            GameObjectTemplate const* go = portal != std::end(PORTALS) ? sObjectMgr->GetGameObjectTemplate(data.id) : nullptr;
+            if (!go || !data.spawnMask || !(data.phaseMask & PHASEMASK_NORMAL) || !Shared::IsOpenMap(data.mapid))
+                continue;
+            End const from = EndAt(data.mapid, data.posX, data.posY, data.posZ);
+            End to;
+            to.zone = portal->zone;
+            to.place = portal->place;
+            uint32 const spell = go->type == GAMEOBJECT_TYPE_SPELLCASTER ? go->spellcaster.spellId : go->type == GAMEOBJECT_TYPE_GOOBER ? go->goober.spellId : 0;
+            for (uint8 i = 0; i < MAX_SPELL_EFFECTS && to.map < 0; ++i)
+                if (SpellTargetPosition const* at = sSpellMgr->GetSpellTargetPosition(spell, SpellEffIndex(i)))
+                {
+                    to.map = int32(at->target_mapId);
+                    to.x = at->target_X;
+                    to.y = at->target_Y;
+                }
+            AddRoute('P', portal->team, false, Quests::SpawnEras(data.ScriptId ? data.ScriptId : go->ScriptId).first, from, to, "");
+            found.insert(data.id);
+            ++count;
+        }
+        for (Portal const& p : PORTALS)
+            if (!found.count(p.entry))
+                LOG_WARN("module", "mod-forever-journal: Exploration: portal {} has no spawn", p.entry);
+        for (Passage const& p : PASSAGES)
+        {
+            AreaTrigger const* first = sObjectMgr->GetAreaTrigger(p.first);
+            AreaTrigger const* second = sObjectMgr->GetAreaTrigger(p.second);
+            if (!first || !second)
+            {
+                LOG_WARN("module", "mod-forever-journal: Exploration: area trigger {} or {} is missing", p.first, p.second);
+                continue;
+            }
+            AddRoute(p.kind, p.team, true, 0, EndAt(first->map, first->x, first->y, first->z), EndAt(second->map, second->x, second->y, second->z), p.name);
+            ++count;
+        }
+        return count;
+    }
+
+    // After the zones: it looks their names up.
+    void LoadTravel()
+    {
+        sTravel.clear();
+        uint32 const instances = LoadInstances(), transports = LoadTransports(), portals = LoadPortals();
+        LOG_INFO("server.loading", ">> mod-forever-journal: {} instances, {} boats and zeppelins, and {} portals on the Exploration map", instances, transports, portals);
+    }
+
     void Build()
     {
         sZones.clear();
@@ -194,6 +434,7 @@ namespace
         LoadPoints();
         LoadPins();
         LOG_INFO("server.loading", ">> mod-forever-journal: {} places in {} zones on the Exploration map", places, sZones.size());
+        LoadTravel();
     }
 
     // ---- what the characters explored ----------------------------------------------------------
@@ -412,6 +653,13 @@ namespace
         });
     }
 
+    void HandleTravel(Player* player, std::string const& req)
+    {
+        Send(player, Acore::StringFormat("EXPTR:{}:{}", req, sTravel.size()));
+        SendRows(player, "EXPTD:" + req, sTravel);
+        Send(player, "EXPTE:" + req);
+    }
+
     void HandleCommand(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         if (!GetConfig().enabled || sZones.empty())
@@ -423,6 +671,8 @@ namespace
             HandleWorld(player, req, args);
         else if (command == "EXPZ")
             HandleZone(player, req, args);
+        else if (command == "EXPT")
+            HandleTravel(player, req);
         else
             SendError(player, req, "unknown");
     }
