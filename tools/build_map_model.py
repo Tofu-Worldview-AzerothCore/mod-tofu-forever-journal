@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Tofu Worldview fork: an instance as a 3D model for its Map tab, a 3.3.5a model file made from the server's own floors.
+"""Tofu Worldview fork: every instance as a 3D model for its Map tab, a 3.3.5a model file made from the server's own floors.
 
-    python3 tools/build_map_model.py --data <server Data folder> --sql <the core's data/sql/base/db_world> --maps 389 --out <wow-tofuworld-internal>/client-patches/assets/map-models
+    python3 tools/build_map_model.py --data <server Data folder> --sql <the core's data/sql/base/db_world> --out <wow-tofuworld-internal>/client-patches/assets/map-models [--maps 389,230] [--apart 230]
 
 It reads what build_instance_maps.py reads, with that file's own functions, and needs what it needs.
 
 Writes
     <out>/Map<id>.m2, Map<id>00.skin, Map<id>.blp   the model, its triangles, and its picture; client-patches ships them as Interface\\TofuMaps\\...
-    addon/Journal/InstanceModelData.lua             where a place of the world is in each model, and where its bosses and ways in are
+    <out>/Map<id>a.m2, Map<id>a00.skin              for the maps of --apart: the same with every level lifted off the one below
+    addon/Journal/InstanceModelData.lua             where a place of the world is in each model, where its bosses, rares, and ways in are, and the view it starts from; with --maps only the rows of those
+
+Parts of an instance that lie far from each other (only a teleporter joins them) are moved together: an empty stretch of more than GAP yards along an axis shrinks to GAP. How far a place moves depends on that axis alone, so any place of the world can be moved the same way (cuts in the Lua file).
 
 The model: every level is a grid of cells with the floor's height, a low wall around it, and a picture painted from above (height, slope, tiles, a shadow along the walls). The light is painted in, so the client draws it as it is. The model's middle is MIDDLE yards over its origin and it fits in a ball of 1 yard. Its camera is CAMERA yards away with the angle that ModelView.lua reckons with (2 * HALF_ANGLE), so that file needs no numbers of its own for it.
 
@@ -15,7 +18,9 @@ Limits: a model holds 65,535 corners, and a part of it 65,535 / 3 triangles; the
 """
 import argparse
 import math
+import multiprocessing
 import os
+import re
 import runpy
 import struct
 import sys
@@ -27,7 +32,8 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ap = argparse.ArgumentParser()
 ap.add_argument('--data', required=True)
 ap.add_argument('--sql', required=True)
-ap.add_argument('--maps', required=True)
+ap.add_argument('--maps', default='')
+ap.add_argument('--apart', default='230')
 ap.add_argument('--out', required=True)
 ARGS = ap.parse_args()
 sys.argv = ['x', '--data', ARGS.data, '--sql', ARGS.sql, '--data-only']
@@ -38,8 +44,16 @@ SQUARE = math.tan(HALF_ANGLE / math.sqrt(2))
 CAMERA = 3.8
 MIDDLE = 2 * CAMERA * SQUARE / SEEN
 WALL, FOOT, THICK = 6.0, 3.0, 1.8  # yards: a wall over the floor, under it, and how thick
+LUA = os.path.join(HERE, 'addon', 'Journal', 'InstanceModelData.lua')
 SIZE = 1024  # the picture
 SHADES, STRIP = 16, 64  # the walls' part of the picture: columns by how much light they get, from top to foot
+WHOLE = {533}  # keeps every level of some size: the usual choice drops corridors of Naxxramas, and keeps lava under other caves out
+MIDDLES = {(616, 0): (754.3, 1301.7, 266.2), (650, 0): (746.7, 618.5, 411.6), (650, 1): (746.7, 618.5, 411.6), (650, 2): (746.7, 618.5, 411.6)}  # bosses that wait off the floor they are fought on: its middle
+GAP = 40  # yards
+FAR = 300  # yards without a spawn: what lies past it is worked out by itself, which keeps the grids small
+LIFT = 0.2  # yards of the model: a level over the one below, floors apart
+SHAPE, TILT = 1002 / 668, 0.85  # the frame that the start view is made for, and its tilt
+EDGE = 0.06  # of the frame's height, left free around the map at the start
 LIGHT = np.array([-0.45, 0.35, 0.82]) / np.linalg.norm([-0.45, 0.35, 0.82])
 
 
@@ -103,6 +117,34 @@ def shape(x0, y0, z, step):
     return at, rim
 
 
+def tiles(z, at, rim):
+    """The floor's triangles: a pair for each cell, or one pair for 8 x 8, 4 x 4, or 2 x 2 of them where the floor is even, which leaves more for the rest."""
+    h, w = z.shape
+    top = at[:, 2].reshape(h + 1, w + 1)
+    edge = np.zeros((h + 1) * (w + 1), bool)
+    edge[rim.ravel()] = True
+    edge = edge.reshape(h + 1, w + 1)
+    free = ~np.isnan(z)
+    out = []
+    for n in (8, 4, 2, 1):
+        for j in range(0, h - n + 1, n):
+            for i in range(0, w - n + 1, n):
+                if not free[j, i] or not free[j : j + n, i : i + n].all():
+                    continue
+                if n > 1:
+                    if edge[j : j + n + 1, i : i + n + 1].any():
+                        continue
+                    q = top[j : j + n + 1, i : i + n + 1]
+                    u = np.linspace(0, 1, n + 1)
+                    even = np.outer(1 - u, (1 - u) * q[0, 0] + u * q[0, -1]) + np.outer(u, (1 - u) * q[-1, 0] + u * q[-1, -1])
+                    if abs(q - even).max() > 0.5:
+                        continue
+                free[j : j + n, i : i + n] = False
+                a, b = j * (w + 1) + i, (j + n) * (w + 1) + i
+                out += [(a, a + n, b + n), (a, b + n, b)]
+    return np.array(out)
+
+
 def paint(x0, y0, z, step, k, low, span):
     """A level from above, k pixels a yard: rows along y, columns along x."""
     ok = ~np.isnan(z)
@@ -147,9 +189,134 @@ def pack(sizes):
     return best
 
 
-def build(d, step):
-    levels = [heights(d, l, step) for l in range(d['lv'].max() + 1)]
-    low, high = min(np.nanmin(z) for *_, z in levels), max(np.nanmax(z) for *_, z in levels)
+def landed(d, p):
+    """A place on its floor; one in the air comes down to the floor under it."""
+    for down in (0, 60, 120, 180):
+        if B['find'](d, p[0], p[1], p[2] - down):
+            return p[0], p[1], p[2] - down
+    return None
+
+
+def parts(m, pts):
+    """The instance's levels, worked out for each group of spawns by itself: [(d, levels)]."""
+    spawns, ways = B['S'][m], B['trig']().get(m, [])
+    kept = spawns
+    spawns = spawns + [(0,) + tuple(p) for p in pts if min([math.dist(p[:2], s[1:3]) for s in spawns] or [99]) > 50]  # a boss that is called in a place without a spawn
+    at = np.array([s[1:3] for s in spawns] + [w[1:3] for w in ways])
+    groups = [np.arange(len(at))]
+    done = False
+    while not done:
+        done, out = True, []
+        for g in groups:
+            for axis in (0, 1):
+                o = g[np.argsort(at[g, axis])]
+                cut = np.nonzero(np.diff(at[o, axis]) > FAR)[0]
+                if len(cut):
+                    out += np.split(o, cut + 1)
+                    done = False
+                    break
+            else:
+                out.append(g)
+        groups = out
+    found = []
+    for g in groups:
+        lo, hi = at[g].min(0) - 60, at[g].max(0) + 60
+        mine = [p for p in pts if (lo <= p[:2]).all() and (p[:2] <= hi).all()]
+        ent = [ways[i - len(spawns)] for i in g if i >= len(spawns)]
+        own = [spawns[i] for i in g if i < len(spawns)]
+        if not own or not (mine or ent):
+            continue
+        B['S'][m], B['TR'][m] = own, ent
+        try:
+            d = B['levels'](m)
+            size = np.bincount(d['lv'][d['lv'] >= 0])
+            keep = np.nonzero(size > 0.015 * size.sum())[0].tolist() if m in WHOLE else []
+            d = B['prune'](d, [q for q in (landed(d, p) for p in mine) if q], {'keep_levels': keep})
+        except ValueError as e:  # no floor at all
+            print('map %d: no floor around %.0f, %.0f (%s)' % (m, *at[g].mean(0), e))
+            continue
+        if d['lv'].max() >= 0:
+            found.append(d)
+    B['S'][m], B['TR'][m] = kept, ways
+    return found
+
+
+def closed(low, high):
+    """Along one axis, from the levels' ends: [(from here on, how far it moves)]."""
+    out, moved = [], 0
+    order = np.argsort(low)
+    end = high[order[0]]
+    for i in order[1:]:
+        if low[i] - end > GAP * 1.5:
+            moved -= low[i] - end - GAP
+            out.append(((low[i] + end) / 2, moved))
+        end = max(end, high[i])
+    return out
+
+
+def move(p, cuts):
+    """Places of the world with the empty stretches taken out."""
+    p = np.array(p, float)
+    for axis in range(3):
+        v = p[..., axis].copy()
+        for at, by in cuts[axis]:
+            p[..., axis] = np.where(v > at, v + by, p[..., axis])
+    return p
+
+
+def stacked(ds):
+    """How many levels lie under each one, in the order of the levels."""
+    out = []
+    for d in ds:
+        n = d['lv'].max() + 1
+        cells = [set((d['c'][q] % d['w'] // 8 * 100000 + d['c'][q] // d['w'] // 8).tolist()) for q in (d['lv'] == l for l in range(n))]
+        high = [np.median(d['z'][d['lv'] == l]) for l in range(n)]
+        up = [0] * n
+        for l in np.argsort(high):
+            for k in np.argsort(high):
+                if k == l:
+                    break
+                if len(cells[k] & cells[l]) > 3:
+                    up[l] = max(up[l], up[k] + 1)
+        out += up
+    return out
+
+
+def start(W, ways):
+    """The facing and zoom that show the whole map as large as it goes, a way in at the front: the steps of ModelView.lua's Place."""
+    tall = math.tan(HALF_ANGLE / math.sqrt(1 + SHAPE**2)) / SQUARE
+    ball = 1 / (CAMERA * SQUARE)
+    fit = 0.92 * min(tall / ball, SHAPE * tall / ball)
+    f = 0.5 / math.tan(HALF_ANGLE / math.sqrt(1 + SHAPE**2))
+    P = W[:: max(1, len(W) // 6000)]
+    c, s = math.cos(TILT), math.sin(TILT)
+
+    def seen(face, zoom, P):
+        k = fit * zoom
+        a, b = math.cos(face), math.sin(face)
+        x, y, z = k * (P[:, 0] * a - P[:, 1] * b), k * (P[:, 0] * b + P[:, 1] * a), k * P[:, 2]
+        x, z = x * c + z * s, z * c - x * s
+        away = CAMERA - x
+        return away.min() > 0.4 and max((abs(y) * f / away).max() - SHAPE / 2, (abs(z) * f / away).max() - 0.5) < -EDGE
+
+    best = (0, 0, 0)
+    for turn in range(0, 360, 5):
+        face = math.radians(turn)
+        lo, hi = 0.5, 4.0
+        for _ in range(12):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if seen(face, mid, P) else (lo, mid)
+        front = float(np.mean([w[0] * math.cos(face) - w[1] * math.sin(face) for w in ways])) if len(ways) else 0
+        # nearly as large and with the way in at the front beats a little larger
+        best = max(best, (lo * (1 + 0.08 * front), face, lo))
+    return best[1], best[2]
+
+
+def build(ds, step):
+    levels = [heights(d, l, step) for d in ds for l in range(d['lv'].max() + 1)]
+    box = np.array([(x0, y0, np.nanmin(z), x0 + z.shape[1] * step, y0 + z.shape[0] * step, np.nanmax(z)) for x0, y0, z in levels])
+    cuts = [closed(box[:, a], box[:, a + 3]) for a in range(3)]
+    low, high = move(box[:, :3], cuts)[:, 2].min(), move(box[:, 3:], cuts)[:, 2].max()
     span = max(12, high - low)
     where, side = pack([(z.shape[1] * step, z.shape[0] * step) for *_, z in levels])
     k = SIZE / side
@@ -157,29 +324,28 @@ def build(d, step):
     fall = np.linspace(1, 0.45, STRIP)[:, None, None]
     shades = np.repeat(np.linspace(0.55, 1.15, SHADES), SIZE // SHADES)[None, :, None]
     picture[SIZE - STRIP:] = np.array([112, 82, 50]) * fall * shades
-    V, N, T, F = [], [], [], []
+    V, N, T, F, which = [], [], [], [], []
 
     def add(points, normal, uv, faces):
         base = sum(map(len, V))
         V.append(points)
+        which.append(np.full(len(points), level))
         N.append(normal)
         T.append(uv)
         F.append(np.asarray(faces) + base)
 
-    for (x0, y0, z), (px, py) in zip(levels, where):
-        im = paint(x0, y0, z, step, k, low, span)
+    for level, ((x0, y0, z), (px, py)) in enumerate(zip(levels, where)):
+        im = paint(x0, y0, z + (move(box[level, :3], cuts) - box[level, :3])[2], step, k, low, span)
         r, c = round(py * k), round(px * k)
         im = cv2.copyMakeBorder(im.astype(np.float32), 2, 2, 2, 2, cv2.BORDER_REPLICATE)[:SIZE - STRIP - r + 2, :SIZE - c + 2]
         r, c = max(0, r - 2), max(0, c - 2)
         picture[r:r + im.shape[0], c:c + im.shape[1]] = im[:SIZE - STRIP - r, :SIZE - c]
         at, rim = shape(x0, y0, z, step)
         h, w = z.shape
-        used = np.nonzero(~np.isnan(at[:, 2]))[0]
+        quads = tiles(z, at, rim)
+        used = np.unique(np.concatenate([quads.ravel(), rim.ravel()]))
         new = np.full(len(at), -1)
         new[used] = np.arange(len(used))
-        jj, ii = np.nonzero(~np.isnan(z))
-        a = jj * (w + 1) + ii
-        quads = np.concatenate([np.stack([a, a + 1, a + w + 2], 1), np.stack([a, a + w + 2, a + w + 1], 1)])
         p = at[used]
         add(p, np.tile([0, 0, 1.0], (len(p), 1)), np.stack([(p[:, 0] - x0 + px) / side, (p[:, 1] - y0 + py) / side], 1), new[quads])
         # the wall: out from the edge at each corner
@@ -208,7 +374,9 @@ def build(d, step):
         ring(inner, q, -o, 0.7 - side_light, 0.15, 0.7)
         ring(outer, inner, np.tile(up, (len(q), 1)), np.ones(len(q)), 0, 0)
         ring(outer, outer - up * (WALL + FOOT), o, side_light, 0.1, 1)
-    return np.concatenate(V), np.concatenate(N), np.concatenate(T), np.concatenate(F), picture
+    V, which = np.concatenate(V), np.concatenate(which)
+    V += (move(box[:, :3], cuts) - box[:, :3])[which]
+    return V, np.concatenate(N), np.concatenate(T), np.concatenate(F), picture, which, cuts
 
 
 def blp(rgb):
@@ -301,35 +469,88 @@ def skin(V, F):
     return bytes(out)
 
 
+def make(m, apart):
+    """One map: writes its files and returns its rows for the Lua file."""
+    bosses, rares = B['points'](m)
+    bosses.update({b: p for (k, b), p in MIDDLES.items() if k == m})
+    ds = parts(m, [np.array(p) for p in list(bosses.values()) + list(rares.values())])
+    for step in (2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 10):
+        V, N, T, F, picture, which, cuts = build(ds, step)
+        if len(V) <= 65535 and F.size <= 2 * 65535:
+            break
+    else:
+        sys.exit('map %d is too large' % m)
+    mid = (V.min(0) + V.max(0)) / 2
+    k = 1 / np.linalg.norm(V - mid, axis=1).max()
+    W = np.round((V - mid) * k * 8192) / 8192  # short numbers pack well, and are finer than an inch
+    N = np.tile([0, 0, 1.0], (len(V), 1))  # no light falls on the model
+    T = np.round(T * 8192) / 8192
+    name = 'Map%d' % m
+    write = lambda end, data: open(os.path.join(ARGS.out, name + end), 'wb').write(data)
+    write('.m2', m2(name, W + (0, 0, MIDDLE), N, T))
+    write('00.skin', skin(W, F))
+    write('.blp', blp(np.clip(picture, 0, 255).astype(np.uint8)))
+    first = np.cumsum([0] + [d['lv'].max() + 1 for d in ds])
+    up = stacked(ds)
+    if apart:
+        A = W + np.outer(np.array(up)[which] * LIFT, (0, 0, 1))
+        write('a.m2', m2(name, A + (0, 0, MIDDLE), N, T))
+        write('a00.skin', skin(A, F))
+
+    def pin(p):
+        hits = []
+        for i, d in enumerate(ds):
+            if d['x0'] - 60 <= p[0] <= d['x0'] + d['w'] * B['G'] + 60 and d['y0'] - 60 <= p[1] <= d['y0'] + d['h'] * B['G'] + 60:
+                q = landed(d, p)
+                if q:
+                    f = B['find'](d, *q)
+                    hits.append((f[4] + p[2] - q[2], first[i] + f[0], f[1]))
+        if not hits:
+            return None
+        _, level, z = min(hits)
+        return tuple((move([p[0], p[1], z], cuts) - mid) * k) + ((up[level] * LIFT,) if apart and up[level] else ())
+
+    text = lambda v: '{ %s }' % ', '.join('%.4f' % a for a in v)
+    listed = lambda q: ', '.join('[%d] = %s' % (b, text(v)) for b, v in sorted((b, pin(p)) for b, p in q.items()) if v)
+    ways = []
+    for d in ds:
+        for w in d['ent']:
+            v = pin(w)
+            if v and all(math.dist(v[:3], o[:3]) > 0.03 for o in ways):
+                ways.append(v)
+    face, zoom = start(W, ways)
+    lost = [b for b, p in list(bosses.items()) + list(rares.items()) if not pin(p)]
+    print('map %d: %d parts, %d levels, cells of %g yards, %d corners, %d triangles, %.0f yards across, zoom %.2f%s' % (m, len(ds), len(up), step, len(V), len(F), 2 / k, zoom, ', NO PLACE %s' % lost if lost else ''), flush=True)
+    out = '\t[%d] = { file = "Interface\\\\TofuMaps\\\\%s.m2",%s scale = %.7f, x = %.3f, y = %.3f, z = %.3f, facing = %.3f, zoom = %.2f,\n' % (m, name, ' apart = "Interface\\\\TofuMaps\\\\%sa.m2",' % name if apart else '', k, *mid, face, zoom)
+    if any(cuts):
+        out += '\t\tcuts = { %s },\n' % ', '.join('{ %s }' % ', '.join('{ %.1f, %.1f }' % c for c in axis) for axis in cuts)
+    return out + '\t\tbosses = { %s },\n%s\t\tways = { %s } },\n' % (listed(bosses), '\t\trares = { %s },\n' % listed(rares) if listed(rares) else '', ', '.join(map(text, ways)))
+
+
 def main():
     os.makedirs(ARGS.out, exist_ok=True)
-    rows = []
-    for m in map(int, ARGS.maps.split(',')):
-        bosses, rares = B['points'](m)
-        d = B['prune'](B['levels'](m), list(bosses.values()) + list(rares.values()))
-        for step in (2, 2.5, 3, 4, 5, 6, 8):
-            V, N, T, F, picture = build(d, step)
-            if len(V) <= 65535 and F.size <= 2 * 65535:
-                break
-        else:
-            sys.exit('map %d is too large' % m)
-        mid = (V.min(0) + V.max(0)) / 2
-        k = 1 / np.linalg.norm(V - mid, axis=1).max()
-        W = (V - mid) * k + (0, 0, MIDDLE)
-        name = 'Map%d' % m
-        for end, data in (('.m2', m2(name, W, N, T)), ('00.skin', skin(W, F)), ('.blp', blp(np.clip(picture, 0, 255).astype(np.uint8)))):
-            open(os.path.join(ARGS.out, name + end), 'wb').write(data)
+    apart = {int(m) for m in ARGS.apart.split(',') if m}
+    maps = sorted({e[0] for e in B['ENC'].values()})
+    B['TR'].update(B['trig']())
+    some = [int(m) for m in ARGS.maps.split(',') if m]
+    with multiprocessing.Pool(2) as pool:
+        made = pool.starmap(make, [(m, m in apart) for m in some or maps], 1)
+    rows = {}
+    if some and os.path.exists(LUA):
+        rows = {int(i): row for row, i in re.findall(r'(\t\[(\d+)\] = \{ file.*?\} \},\n)(?=\t\[|\})', open(LUA).read(), re.S)}
+    rows.update(zip(some or maps, made))
+    text = """-- Written by tools/build_map_model.py; do not edit. Every instance as a 3D model.
+-- file, apart: the model, and the one with its floors apart, if it has one. facing, zoom: the view it starts from.
+-- A place of the world is one of the model by cuts, then (place - x, y, z) * scale, measured from the model's middle. cuts = for x, y, and z: { from here on, how far it moves }, the empty stretches that were taken out; the last one that applies counts.
+-- bosses by encounter bit and rares (if any) by creature, as in InstanceMapData.lua, and ways: { x, y, z, and how far it is lifted in the model with floors apart }.
+-- fit and camera are what ModelView.lua reckons with.
 
-        def pin(p):
-            f = B['find'](d, *p)
-            return f and '%.4f, %.4f, %.4f' % tuple((np.array([p[0], p[1], f[1]]) - mid) * k)
-        bs = {b: pin(p) for b, p in bosses.items()}
-        ways = [w for w in map(pin, d['ent']) if w]
-        rows.append('\t[%d] = { file = "Interface\\\\TofuMaps\\\\%s.m2", scale = %.7f, x = %.3f, y = %.3f, z = %.3f,\n\t\tbosses = { %s },\n\t\tways = { %s } },\n' % (m, name, k, *mid, ', '.join('[%d] = { %s }' % (b, v) for b, v in sorted(bs.items()) if v), ', '.join('{ %s }' % w for w in ways)))
-        print('map %d: cells of %g yards, %d corners, %d triangles, %.0f yards across' % (m, step, len(V), len(F), 2 / k))
-    ball = 2 / (2 * CAMERA * SQUARE)
-    with open(os.path.join(HERE, 'addon', 'Journal', 'InstanceModelData.lua'), 'w', newline='\n') as f:
-        f.write('-- Written by tools/build_map_model.py; do not edit. An instance as a 3D model: scale and x, y, z turn a place of the world into one of the model, measured from its middle; bosses are by their place in the list of encounters, as in InstanceMapData.lua. fit is what ModelView.lua reckons with.\n\nJournal.INSTANCE_MODELS = {\n\tfit = { %.4f, %.4f, %.4f, %.4f },\n\tcamera = %.4f,\n%s}\n' % (MIDDLE, MIDDLE, ball, ball, CAMERA, ''.join(rows)))
+Journal.INSTANCE_MODELS = {
+"""
+    ball = 1 / (CAMERA * SQUARE)
+    text += '\tfit = { %.4f, %.4f, %.4f, %.4f },\n\tcamera = %.4f,\n%s}\n' % (MIDDLE, MIDDLE, ball, ball, CAMERA, ''.join(rows[m] for m in sorted(rows)))
+    with open(LUA, 'w', newline='\n') as f:
+        f.write(text)
 
 
 main()

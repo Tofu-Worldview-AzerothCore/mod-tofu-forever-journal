@@ -7,7 +7,7 @@
 
 Reads
     <Data>/mmaps/<map><tile>.mmtile   the walkable floor; every tile that a level reaches must be there
-    <Data>/vmaps, <Data>/maps         only for the two places without a navigation tile: Karazhan (532_35_52) and a part of the Ruins of Ahn'Qiraj (509, tile 49 29)
+    <Data>/vmaps, <Data>/maps         only for places without a navigation tile: Karazhan (532_35_52), the middle of Naxxramas (533_38_26, for the 3D map), and a part of the Ruins of Ahn'Qiraj (509, tile 49 29)
     <Data>/dbc                        DungeonEncounter, DungeonMap, WorldMapArea
     <sql>/creature.sql, creature_template.sql, instance_encounters.sql, areatrigger_teleport.sql
 Writes
@@ -114,6 +114,8 @@ TILE = 533.33333
 
 
 def polys(m):
+    if not glob.glob(R + 'mmaps/%03d????.mmtile' % m):
+        return np.zeros((0, 6, 3), F32), np.zeros(0, I32), np.zeros(0, I32)
     V = []
     C = []
     K = []
@@ -366,7 +368,7 @@ for q in sql_rows('creature.sql'):
     e = int(q.get('id1') or q['id'])
     p = (int(q['map']), float(q['position_x']), float(q['position_y']), float(q['position_z']))
     SPAWN[e].append(p)
-    if p[0] in DRAWN:
+    if p[0] not in (0, 1, 530, 571):
         S[p[0]].append((e,) + p[1:])
 RANK = {int(q['entry']): int(q['rank']) for q in sql_rows('creature_template.sql')}
 NAME = {}
@@ -400,6 +402,8 @@ def trig():
 
 TR = trig()
 CLIP = 75
+# Round floors that the server has no navigation tile for: x, y, z, radius. Only the 3D maps use them.
+DISCS = {649: [(563.7, 139.6, 394.1, 64)], 616: [(754.3, 1301.7, 266.2, 48)], 631: [(503.6, -2124.7, 840.9, 66)]}
 
 
 def near_spans(c, z, x0, y0, w, h, pts, r=3.0, dz=6.0):
@@ -449,6 +453,23 @@ def levels(m, opt={}):
             C = np.concatenate([C, np.full(len(T), 3, I32)])
             K = np.concatenate([K, np.ones(len(T), I32)])
         c, z, k = fill(V, C, K, x0, y0, w, h)
+        more = []
+        if m == 533:  # the tile with the middle: from the building
+            T = wmo(*[q for q in spawns(R + 'vmaps/533_38_26.vmtile') if 'Stratholme_Raid' in q[0]][0])
+            lo, hi = T[..., :2].min(1), T[..., :2].max(1)
+            T = T[(hi[:, 0] > 5 * TILE) & (lo[:, 0] < 6 * TILE) & (hi[:, 1] > -7 * TILE) & (lo[:, 1] < -6 * TILE)]
+            q = from_models(T, (x0, y0, w, h))
+            X, Y = x0 + (q[0] % w + 0.5) * G, y0 + (q[0] // w + 0.5) * G
+            ok = (X > 5 * TILE) & (X < 6 * TILE) & (Y > -7 * TILE) & (Y < -6 * TILE)
+            more.append([a[ok] for a in q])
+        for X, Y, Z, r in DISCS.get(m, []):
+            j, i = np.mgrid[0:h, 0:w]
+            q = np.nonzero(np.hypot(x0 + (i + 0.5) * G - X, y0 + (j + 0.5) * G - Y).ravel() < r)[0]
+            more.append((q.astype(I32), np.full(len(q), Z, F32), np.ones(len(q), I32)))
+        if more:
+            c, z, k = (np.concatenate(a) for a in zip((c, z, k), *more))
+            o = np.lexsort((z, c))
+            c, z, k = c[o], z[o], k[o]
     # only what lies near a spawn or a way in
     im = np.ones((h, w), bool)
     im[np.clip(((allp[:, 1] - y0) / G).astype(int), 0, h - 1), np.clip(((allp[:, 0] - x0) / G).astype(int), 0, w - 1)] = 0

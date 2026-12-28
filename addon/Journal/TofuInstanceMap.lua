@@ -6,8 +6,8 @@
 --   ways = { { page, x, y } }: where players come in
 --   ends = { { page, x, y, the page it goes on at, pair } }: a way from one page to another, once at each end. Ways inside one page are the dashed lines of the picture
 --   levels: for the player's place. x on the page = ox + ux * X + uy * Y, y on it = oy + vx * X + vy * Y - vz * Z, with X, Y, Z in the world. floor: the level's height in cells of 8 yards from gx, gy, w a row, west to east and south to north; "." no floor, else low + step * the place in ABC; "~" and two letters a run of ".".
--- An instance with a 3D model (InstanceModelData.lua, CoreMapModel.lua) also has a button that shows it in place of the picture.
--- The player's place comes from the client on its own maps, and from the server (DMP, src/JournalTofuInstanceMap.cpp) on ours, because GetPlayerMapPosition knows only places with a map.
+-- A button shows the instance as a 3D model in place of the picture (InstanceModelData.lua, CoreMapModel.lua), and another its floors apart where there is such a model. A legend over the map shows or hides each kind of pin (CoreMapViewer.lua). All three choices are kept in JournalDB: mapSolid, mapApart, and mapHidden, a set of kinds.
+-- The player's place comes from the client on its own maps, and from the server (DMP, src/JournalTofuInstanceMap.cpp) on ours and in 3D, because GetPlayerMapPosition knows only places with a map.
 
 local J = Journal
 local setShown = J.SetShown
@@ -16,6 +16,7 @@ local WIDTH, HEIGHT, TILE, CELL = 1002, 668, 256, 8
 local ART = "Interface\\AddOns\\Journal\\Art\\Instances\\"
 local PIN, SPREAD = 22, 20
 local ROW = 26          -- the page menu over the map
+local HEAD = ROW + J.MAP_LEGEND_HEIGHT + 6 -- it and the legend under it
 local MAX_ZOOM = 3
 local ASK = 2           -- seconds between two looks at where the player is
 -- the pins on pins.tga, 8 in a row
@@ -97,7 +98,7 @@ bar:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, 0)
 bar:SetHeight(ROW)
 
 local view = CreateFrame("ScrollFrame", nil, pane)
-view:SetPoint("TOP", pane, "TOP", 0, -ROW)
+view:SetPoint("TOP", pane, "TOP", 0, -HEAD)
 view:EnableMouse(true)
 view:EnableMouseWheel(true)
 local sheet = CreateFrame("Frame", nil, view)
@@ -162,24 +163,28 @@ solid:SetAllPoints(view)
 solid:Hide()
 local solidPins = J.CreatePool(function () return newPin(solid.over, function (delta) ModelViewLib.Zoom(solid, delta) end) end)
 
-local arrow = CreateFrame("Frame", nil, top)
-arrow:SetSize(26, 26)
-arrow:EnableMouse(true)
-arrow.t = arrow:CreateTexture(nil, "OVERLAY")
-arrow.t:SetTexture(ART .. "arrow")
-arrow.t:SetAllPoints(arrow)
-J.SetTooltip(arrow, "You are here.")
-arrow:Hide()
+local function newArrow(parent)
+	local a = CreateFrame("Frame", nil, parent)
+	a:SetSize(26, 26)
+	a:EnableMouse(true)
+	a.t = a:CreateTexture(nil, "OVERLAY")
+	a.t:SetTexture(ART .. "arrow")
+	a.t:SetAllPoints(a)
+	J.SetTooltip(a, "You are here.")
+	a:Hide()
+	return a
+end
+local arrow, solidArrow = newArrow(top), newArrow(solid.over)
 
--- Turns the arrow, a quarter turn is to the left.
-local function pointArrow(turn)
+-- Turns an arrow, a quarter turn is to the left.
+local function pointArrow(a, turn)
 	local c, s = math.cos(turn) / 2, math.sin(turn) / 2
 	local function corner(x, y) return 0.5 + x * c - y * s, 0.5 + x * s + y * c end
 	local ulx, uly = corner(-1, -1)
 	local llx, lly = corner(-1, 1)
 	local urx, ury = corner(1, -1)
 	local lrx, lry = corner(1, 1)
-	arrow.t:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
+	a.t:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
 end
 
 -----------------------------------------
@@ -239,7 +244,28 @@ local FLAT_HINT = "Mouse wheel zooms, drag to move"
 hint:SetText(FLAT_HINT)
 local toSolid = J.CreateButton(bar, "3D", 44, 22)
 toSolid:SetPoint("RIGHT", bar, "RIGHT", -2, 1)
-J.SetTooltip(toSolid, "Switch between the flat map and the 3D map.\nThe 3D map is a trial: Ragefire Chasm has the only one.")
+J.SetTooltip(toSolid, "Switch between the flat map and the 3D map.")
+local toApart = J.CreateButton(bar, "Floors apart", 104, 22)
+toApart:SetPoint("RIGHT", toSolid, "LEFT", -3, 0)
+J.SetTooltip(toApart, "Lift every floor off the one below, or put them back.")
+
+-----------------------------------------
+-- the legend: kinds of pins, shown or hidden
+
+local function kindShown(kind) return not (JournalDB.mapHidden and JournalDB.mapHidden[kind]) end
+local draw
+local legend = J.CreateMapLegend(pane, { isOn = kindShown, toggle = function (kind)
+	JournalDB.mapHidden = JournalDB.mapHidden or {}
+	JournalDB.mapHidden[kind] = kindShown(kind) or nil
+	draw()
+end })
+legend:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 3, -1)
+local function cell(i) return { i / 8, (i + 1) / 8, 0, 1 } end
+local KINDS = {
+	{ key = "boss", text = "Bosses", icon = ART .. "pins", coords = cell(BOSS) },
+	{ key = "rare", text = "Rares", icon = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" },
+	{ key = "way", text = "Entrances", icon = ART .. "pins", coords = cell(WAY) },
+}
 
 -----------------------------------------
 -- drawing
@@ -341,10 +367,23 @@ local function dressBoss(b, boss, killed)
 	b.click = function () J.Show({ boss = boss.key, tab = "map" }) end
 end
 
+-- Whether a boss has a pin: by the legend, and always when it is the picked one.
+local function pinned(boss)
+	return J.view.boss == boss.key or kindShown(boss.rare and "rare" or "boss")
+end
+
+-- The legend has only the kinds that this map has.
+local function drawLegend(rares, ways)
+	local kinds, any = {}, { boss = true, way = next(ways) ~= nil }
+	eachBoss(function (boss) any.rare = any.rare or boss.rare and rares and rares[boss.display] ~= nil end)
+	for _, k in ipairs(KINDS) do if any[k.key] then table.insert(kinds, k) end end
+	legend:Set(kinds, pane:GetWidth() - 6)
+end
+
 local function drawPins()
 	local map, taken = state.map, {}
 	pins:Reset()
-	for _, p in ipairs(map.ways) do
+	for _, p in ipairs(kindShown("way") and map.ways or {}) do
 		if p[1] == state.page then
 			pinAt(taken, p[2], p[3], false, WAY, "E").tip = function () GameTooltip:SetText("Entrance") end
 		end
@@ -361,7 +400,7 @@ local function drawPins()
 	end
 	eachBoss(function (boss, number, killed)
 		local p = placeOf(map, boss)
-		if p and p[1] == state.page then
+		if p and p[1] == state.page and pinned(boss) then
 			dressBoss(pinAt(taken, p[2], p[3], J.view.boss == boss.key, killed and DEAD or boss.rare and RARE or BOSS, number), boss, killed)
 		end
 	end)
@@ -376,14 +415,15 @@ local function drawSolid(model)
 		table.insert(list, { b, p, picked })
 		return b
 	end
-	for _, p in ipairs(model.ways) do
+	for _, p in ipairs(kindShown("way") and model.ways or {}) do
 		put(p, false, WAY, "E").tip = function () GameTooltip:SetText("Entrance") end
 	end
 	eachBoss(function (boss, number, killed)
-		local p = not boss.rare and model.bosses[boss.key]
-		if p then dressBoss(put(p, J.view.boss == boss.key, killed and DEAD or BOSS, number), boss, killed) end
+		local p
+		if boss.rare then p = model.rares and model.rares[boss.display] else p = model.bosses[boss.key] end
+		if p and pinned(boss) then dressBoss(put(p, J.view.boss == boss.key, killed and DEAD or boss.rare and RARE or BOSS, number), boss, killed) end
 	end)
-	solid.ShowMap(state.id, list)
+	solid.ShowMap(state.id, list, JournalDB.mapApart)
 end
 
 local function drawArrow()
@@ -395,22 +435,33 @@ local function drawArrow()
 		arrow:ClearAllPoints()
 		arrow:SetPoint("CENTER", sheet, "TOPLEFT", p.x * s, -p.y * s)
 		arrow:SetFrameLevel(top:GetFrameLevel() + 9)
-		pointArrow(p.turn)
+		pointArrow(arrow, p.turn)
 	end
 end
 
-local function draw()
+-- The arrow in 3D. None with the floors apart: which of them the player is on isn't known there.
+local function drawSolidArrow()
+	local p = state.spot
+	local model = J.INSTANCE_MODELS[state.id]
+	if not p or p.id ~= state.id or not model or (JournalDB.mapApart and model.apart) then return solid.ShowPlayer(solidArrow) end
+	local at, ahead = J.PlaceInMapModel(p.id, p.x, p.y, p.z, p.facing)
+	solid.ShowPlayer(solidArrow, at, ahead, function (turn) pointArrow(solidArrow, turn) end)
+end
+
+draw = function ()
 	local map = state.map
 	if not map or not J.ctx or not J.ctx.inst then return end
-	local wide = math.min(pane:GetWidth() - 6, (pane:GetHeight() - ROW - 6) * WIDTH / HEIGHT)
+	local wide = math.min(pane:GetWidth() - 6, (pane:GetHeight() - HEAD - 6) * WIDTH / HEIGHT)
 	if wide < 50 then return end
 	state.wide = wide
 	view:SetSize(wide, wide * HEIGHT / WIDTH)
 	local model = J.INSTANCE_MODELS[state.id]
-	local inSolid = model and state.solid
+	local inSolid = model and JournalDB.mapSolid
 	setShown(toSolid, model)
 	toSolid:SetText(inSolid and "Flat" or "3D")
-	hint:SetPoint("RIGHT", bar, "RIGHT", model and -54 or -4, 1)
+	setShown(toApart, inSolid and model.apart)
+	toApart:SetText(JournalDB.mapApart and "Floors together" or "Floors apart")
+	hint:SetPoint("RIGHT", bar, "RIGHT", not model and -4 or inSolid and model.apart and -162 or -54, 1)
 	hint:SetText(inSolid and ModelViewLib.HINT or FLAT_HINT)
 	setShown(view, not inSolid)
 	setShown(solid, inSolid)
@@ -423,7 +474,11 @@ local function draw()
 		J.SetEnabled(before, state.page > 1)
 		J.SetEnabled(after, state.page < count)
 	end
-	if inSolid then return drawSolid(model) end
+	drawLegend(inSolid and model.rares or map.rares, inSolid and model.ways or map.ways)
+	if inSolid then
+		drawSolidArrow()
+		return drawSolid(model)
+	end
 	drawPicture()
 	drawPins()
 	drawArrow()
@@ -439,7 +494,12 @@ turnTo = function (page)
 end
 
 toSolid:SetScript("OnClick", function ()
-	state.solid = not state.solid
+	JournalDB.mapSolid = not JournalDB.mapSolid or nil
+	state.player, state.spot, state.follow = nil, nil, nil
+	draw()
+end)
+toApart:SetScript("OnClick", function ()
+	JournalDB.mapApart = not JournalDB.mapApart or nil
 	draw()
 end)
 
@@ -517,8 +577,16 @@ local function lookOnServer(map)
 		end
 		if state.id ~= id or not pane:IsVisible() then return end
 		local m = result.meta
-		if tonumber(m[1]) ~= id then setPlayer(nil) return end
-		setPlayer(J.PlaceOnInstanceMap(map, tonumber(m[2]) or 0, tonumber(m[3]) or 0, tonumber(m[4]) or 0, tonumber(m[5]) or 0))
+		local here = tonumber(m[1]) == id
+		local x, y, z, facing = tonumber(m[2]) or 0, tonumber(m[3]) or 0, tonumber(m[4]) or 0, tonumber(m[5]) or 0
+		if JournalDB.mapSolid then
+			state.spot = here and { id = id, x = x, y = y, z = z, facing = facing } or nil
+			drawSolidArrow()
+		elseif here then
+			setPlayer(J.PlaceOnInstanceMap(map, x, y, z, facing))
+		else
+			setPlayer(nil)
+		end
 	end)
 end
 
@@ -533,9 +601,13 @@ pane:SetScript("OnUpdate", function (_, elapsed)
 	waited = 0
 	if not IsInInstance() then
 		if state.player then setPlayer(nil) end
+		if state.spot then
+			state.spot = nil
+			drawSolidArrow()
+		end
 		return
 	end
-	if state.map.folder then lookOnClientMap(state.map) else lookOnServer(state.map) end
+	if state.map.folder and not JournalDB.mapSolid then lookOnClientMap(state.map) else lookOnServer(state.map) end
 end)
 
 -----------------------------------------
@@ -547,7 +619,7 @@ function pane:Refresh(ctx)
 	if state.key ~= key then
 		state.key, state.id, state.map = key, ctx.inst.map, map
 		state.page, state.zoom, state.left, state.top = 1, 1, 0, 0
-		state.boss, state.player, state.follow = nil, nil, true
+		state.boss, state.player, state.spot, state.follow = nil, nil, nil, true
 		waited = ASK
 		-- page 1 has the way in. A map two instances share (Blackrock Spire) opens on the first page with a boss of this one
 		local first, mine, all = nil, 0, 0
