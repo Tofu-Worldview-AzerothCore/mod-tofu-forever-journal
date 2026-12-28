@@ -8,8 +8,8 @@
 
 local J = Journal
 
--- Tofu (Shell): 980 x 640, up from upstream's 900 x 580 (Chris, 2026-12-21).
-local WIDTH, HEIGHT = 980, 640
+-- Tofu (Shell): 1220 x 640, wide enough for every top tab's sub-tabs in one row (Chris, 2026-12-28); upstream's is 900 x 580.
+local WIDTH, HEIGHT = 1220, 640
 
 -- 3.3.5 has no SetShown.
 local function setShown(region, shown) if shown then region:Show() else region:Hide() end end
@@ -26,7 +26,14 @@ frame:Hide()
 table.insert(UISpecialFrames, "JournalFrame")
 J.frame = frame
 
+-- A screen narrower than the window (4:3 at full UI scale) gets the whole window smaller.
+local function fitScreen()
+	local room = UIParent:GetWidth() or 0
+	frame:SetScale(room > 0 and math.min(1, room / WIDTH) or 1)
+end
+
 local function placeFrame()
+	fitScreen()
 	frame:ClearAllPoints()
 	local p = JournalDB and JournalDB.position
 	if p then
@@ -738,8 +745,16 @@ local function layoutTabs()
 	end
 end
 
--- The sub-tabs of the shown top tab, in as many rows as the window's width needs: the last one sits on the pane's edge. A top tab with one section still shows it, so every tab's content area is the same size.
-local SUB_GAP = 4
+-- The sub-tabs of the shown top tab, in as many rows as the window's width needs (one, unless another addon adds tabs): the last one sits on the pane's edge. A top tab with one section still shows it, so every tab's content area is the same size.
+local SUB_GAP = dragon and 4 or -8
+local SUB_ROOM = WIDTH - 2 * (dragon and 10 or 16) - 4
+-- Whether a top tab's sub-tabs fit in one row as they are labeled now.
+local function subsFit(top)
+	local used = -SUB_GAP
+	for _, s in ipairs(top.subs) do used = used + SUB_GAP + s.subTab:GetWidth() end
+	return used <= SUB_ROOM
+end
+
 local function layoutSubs(top)
 	for _, t in ipairs(tops) do
 		for _, s in ipairs(t.subs) do
@@ -747,15 +762,14 @@ local function layoutSubs(top)
 		end
 	end
 	if not top then return end
-	local gap, room = dragon and SUB_GAP or -SUB_GAP * 2, WIDTH - 2 * (dragon and 10 or 16) - 4
 	local rows, used = {}, 0
 	for _, s in ipairs(top.subs) do
 		local width = s.subTab:GetWidth()
-		if #rows == 0 or used + gap + width > room then
+		if #rows == 0 or used + SUB_GAP + width > SUB_ROOM then
 			table.insert(rows, {})
 			used = width
 		else
-			used = used + gap + width
+			used = used + SUB_GAP + width
 		end
 		table.insert(rows[#rows], s)
 	end
@@ -764,7 +778,7 @@ local function layoutSubs(top)
 		for j, s in ipairs(row) do
 			s.subTab:ClearAllPoints()
 			if j > 1 then
-				s.subTab:SetPoint("LEFT", row[j - 1].subTab, "RIGHT", gap, 0)
+				s.subTab:SetPoint("LEFT", row[j - 1].subTab, "RIGHT", SUB_GAP, 0)
 			else
 				s.subTab:SetPoint("BOTTOMLEFT", subBar, "BOTTOMLEFT", 2, (dragon and 4 or 0) + (#rows - i) * SUB_ROW)
 			end
@@ -908,7 +922,7 @@ local function addSection(spec)
 		local p = s.progress
 		if not (p and p.total and p.total > 0 and p.tip) then return end
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-		GameTooltip:AddLine(s.name .. ": " .. J.Count(p.done, p.total))
+		GameTooltip:AddLine(s.name .. ": " .. J.Count(p.done, p.total) .. " (" .. J.Percent(p.done, p.total) .. ")")
 		GameTooltip:AddLine(p.tip, 1, 1, 1, true)
 		if p.sides and p.sides.H and p.sides.A then
 			for _, f in ipairs(SIDES) do
@@ -948,14 +962,16 @@ local function setTabText(tab, text)
 	end
 end
 
--- A sub-tab's label. Shown: "Name (done/total, pct%)", others: "Name (pct%)". Counts that differ by faction (p.sides) are in the faction's color, on the account view Horde's then Alliance's, "(done/total, pct% | done/total, pct%)" and "(pct% | pct%)"; every other count is white. The name turns green once complete, and so does the tab (paintTab).
-function labelSub(s, selected)
+-- A sub-tab's label. Shown: "Name (done/total, pct%)", others: "Name (pct%)". Counts that differ by faction (p.sides) are in the faction's color, on the account view Horde's then Alliance's, "(done/total, pct% | done/total, pct%)" and "(pct% | pct%)"; every other count is white. short: the shown one without its percentages, "(done/total | done/total)", which its hover has. The name turns green once complete, and so does the tab (paintTab).
+function labelSub(s, selected, short)
 	local p = s.progress
 	local text = s.name
 	if p and p.total and p.total > 0 then
 		local parts = {}
 		local function part(color, c)
-			table.insert(parts, "|cff" .. color .. (selected and J.CountPercent or J.Percent)(c.done, c.total) .. "|r")
+			local count = (selected and J.CountPercent or J.Percent)(c.done, c.total)
+			if selected and short then count = count:gsub(", %d+%%$", "") end
+			table.insert(parts, "|cff" .. color .. count .. "|r")
 		end
 		if p.sides then
 			for _, f in ipairs(SIDES) do if p.sides[f] then part(J.FACTION_COLOR[f], p.sides[f]) end end
@@ -971,10 +987,11 @@ function labelSub(s, selected)
 	paintTab(s.subTab, p and p.complete)
 end
 
--- Labels and places the sub-tabs of the shown top tab.
+-- Labels and places the sub-tabs of the shown top tab. The shown one gives up its percentages when the row would be too long (Chris, 2026-12-28).
 function fitSubs(top)
 	local current = sections[J.view.section]
 	for _, s in ipairs(top.subs) do labelSub(s, s == current) end
+	if current and current.top == top.key and not subsFit(top) then labelSub(current, true, true) end
 	layoutSubs(top)
 end
 
