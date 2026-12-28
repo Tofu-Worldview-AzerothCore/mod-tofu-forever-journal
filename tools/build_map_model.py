@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Tofu Worldview fork: every instance as a 3D model for its Map tab, a 3.3.5a model file made from the server's own floors.
+"""Tofu Worldview fork: every instance, and the 15 places of the world that lead to some of them, as 3D models for the Map tab: 3.3.5a model files made from the server's own floors.
 
-    python3 tools/build_map_model.py --data <server Data folder> --sql <the core's data/sql/base/db_world> --out <wow-tofuworld-internal>/client-patches/assets/map-models [--maps 389,230] [--apart 230]
+    python3 tools/build_map_model.py --data <server Data folder> --sql <the core's data/sql/base/db_world> --out <wow-tofuworld-internal>/client-patches/assets/map-models [--maps 389,230] [--apart 230,10001]
 
-It reads what build_instance_maps.py reads, with that file's own functions, and needs what it needs.
+It reads what build_instance_maps.py reads, with that file's own functions, and needs what it needs, and for the places outside (OUTSIDE) also dbc/AreaTrigger.dbc and their tiles of maps 0, 1, and 530 (build_instance_maps.py names a missing one).
 
 Writes
     <out>/Map<id>.m2, Map<id>00.skin, Map<id>.blp   the model, its triangles, and its picture; client-patches ships them as Interface\\TofuMaps\\...
     <out>/Map<id>a.m2, Map<id>a00.skin              for the maps of --apart: the same with every level lifted off the one below
-    addon/Journal/InstanceModelData.lua             where a place of the world is in each model, where its bosses, rares, and ways in are, and the view it starts from; with --maps only the rows of those
+    addon/Journal/InstanceModelData.lua             where a place of the world is in each model, where its bosses, rares, and ways in are, and the view it starts from; with --maps only the rows of those. Also Journal.INSTANCE_OUTSIDE: which place outside belongs to an instance
 
 Parts of an instance that lie far from each other (only a teleporter joins them) are moved together: an empty stretch of more than GAP yards along an axis shrinks to GAP. How far a place moves depends on that axis alone, so any place of the world can be moved the same way (cuts in the Lua file).
 
@@ -17,6 +17,7 @@ The model: every level is a grid of cells with the floor's height, a low wall ar
 Limits: a model holds 65,535 corners, and a part of it 65,535 / 3 triangles; the grid gets coarser until both fit.
 """
 import argparse
+import collections
 import math
 import multiprocessing
 import os
@@ -33,7 +34,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--data', required=True)
 ap.add_argument('--sql', required=True)
 ap.add_argument('--maps', default='')
-ap.add_argument('--apart', default='230')
+ap.add_argument('--apart', default='230,10001')
 ap.add_argument('--out', required=True)
 ARGS = ap.parse_args()
 sys.argv = ['x', '--data', ARGS.data, '--sql', ARGS.sql, '--data-only']
@@ -52,9 +53,58 @@ MIDDLES = {(616, 0): (754.3, 1301.7, 266.2), (650, 0): (746.7, 618.5, 411.6), (6
 GAP = 40  # yards
 FAR = 300  # yards without a spawn: what lies past it is worked out by itself, which keeps the grids small
 LIFT = 0.2  # yards of the model: a level over the one below, floors apart
+LIFTS = {10001: 0.09}  # where so many levels would leave the frame
 SHAPE, TILT = 1002 / 668, 0.85  # the frame that the start view is made for, and its tilt
 EDGE = 0.06  # of the frame's height, left free around the map at the start
 LIGHT = np.array([-0.45, 0.35, 0.82]) / np.linalg.norm([-0.45, 0.35, 0.82])
+
+# Places outside: id -> name, world map, its boxes (as PARTS in build_instance_maps.py), and where players come in from the zones. The boxes leave out the ground over caves and around buildings. The ways were found by walking the navigation mesh from each door to the open world; into the Sunken Temple and Coilfang Reservoir one swims, and in Blackfathom Deeps the last steps lead into the water.
+OUTSIDE = {
+    10001: ('Blackrock Mountain', 0, [(-7710, -7345, -1400, -1000, 205, 330), (-7960, -7700, -1170, -1060, 180, 235), (-7720, -7165, -1240, -870, 100, 215)], [('Searing Gorge', -7350, -1090, 277), ('Burning Steppes', -7945, -1133, 180)]),
+    10002: ('Wailing Caverns', 1, [(-860, -500, -2420, -1950, -60, 72)], [('The Barrens', -747, -2058, 71)]),
+    10003: ('Blackfathom Deeps', 1, [(4060, 4440, 640, 1010, -60, -2.5)], [('Ashenvale', 4118, 880, -8)]),
+    10004: ('Uldaman', 0, [(-6310, -6045, -3245, -2850, 170, 275)], [('Badlands', -6096, -3236, 263)]),
+    10005: ('Gnomeregan', 0, [(-5130, -4800, 620, 1000, 180, 291), (-5220, -5130, 610, 1000, 180, 291), (-5200, -5150, 565, 725, 291, 403)], [('Dun Morogh', -5178, 576, 401)]),
+    10006: ('Sunken Temple', 0, [(-10540, -10130, -4110, -3720, -200, -2), (-10520, -10370, -3905, -3760, 21, 60)], [('Swamp of Sorrows', -10458, -3831, 55)]),
+    10007: ('Scarlet Monastery', 0, [(2825, 2945, -875, -705, 157.5, 180), (2885, 3000, -785, -690, 140, 158)], [('Tirisfal Glades', 2861, -735, 158)]),
+    10008: ('The Deadmines', 0, [(-11360, -11070, 1440, 1700, 0, 38)], [('Westfall', -11101, 1494, 38)]),
+    10009: ('Dire Maul', 1, [(-4330, -3480, 690, 1345, 118, 200), (-4110, -3960, 60, 200, 0, 45)], [('Feralas', -4315, 1328, 159), ('Feralas', -4058, 102, 45)]),
+    10010: ('Maraudon', 1, [(-1600, -1120, 2560, 3070, 40, 101), (-1500, -1395, 2900, 3060, 95, 140)], [('Desolace', -1421, 2908, 137)]),
+    10011: ('Caverns of Time', 1, [(-8900, -8150, -4560, -3930, -260, -185), (-8230, -8080, -4240, -4100, -190, -140), (-8540, -8070, -4725, -4560, -215, -95), (-8200, -8060, -4930, -4720, -115, 38)], [('Tanaris', -8171, -4801, 37)]),
+    10012: ('Hellfire Citadel', 530, [(-310, 3115, 125, -55, 80), (-365, -265, 3020, 3135, -140, -85)], [('Hellfire Peninsula', -217, 3032, -4), ('Hellfire Peninsula', -396, 3024, -16), ('Hellfire Peninsula', -431, 3085, 23), ('The ditch around the citadel', -352, 3135, -100)]),
+    10013: ('Coilfang Reservoir', 530, [(590, 950, 6620, 7100, -140, -58)], [('Zangarmarsh, through the pipe under the water', 690, 6866, -72)]),
+    10014: ('Auchindoun', 530, [(-3360, 4943, 330, -125, -20)], [('Terokkar Forest', -3591, 4707, -23), ('Terokkar Forest', -3131, 4706, -23), ('Terokkar Forest', -3127, 5176, -23)]),
+    10015: ('Karazhan', 0, [(-11200, -10965, -2110, -1850, 25, 130)], [('Deadwind Pass', -10965, -2024, 45)]),
+}
+ALSO = {469: 10001}  # instances without a door of their own in the world
+# What a door is called where an instance has more than one, by its trigger in areatrigger_teleport.
+WINGS = {'Graveyard': 'Graveyard', 'Cathedral': 'Cathedral', 'Armory': 'Armory', 'Library': 'Library', 'East Wing [West]': 'East Wing, west door', 'East Wing [South]': 'East Wing, south door', 'East Wing [East]': 'East Wing, east door', 'West Wing [South]': 'West Wing, south door', 'West Wing [North]': 'West Wing, north door', 'North Wing': 'North Wing', 'Foulspore': 'Foulspore Cavern, the orange crystals', 'Wicked Grotto': 'The Wicked Grotto, the purple crystals', 'Train Depot': 'Train Depot', 'Karazhan, Main': 'Main door', 'Karazhan, Service': 'Side door', 'Molten Core': 'The window'}
+CALLED = {}  # the names of creatures
+DOORS = collections.defaultdict(list)  # place -> [(instance's map, x, y, z, what the door is called)]
+
+
+def outside():
+    """Makes maps of the places outside: their floors, spawns, and doors."""
+    e, _ = B['dbc']('AreaTrigger.dbc')
+    at = {int(r[0]): (int(r[1]),) + tuple(map(B['real'], r[2:5])) for r in e}
+    rows = re.findall(r"\((\d+),(?:'((?:[^'\\]|\\.)*)'|NULL),(\d+),", open(B['BASE'] + 'areatrigger_teleport.sql').read())
+    CALLED.update({int(q['entry']): q['name'] for q in B['sql_rows']('creature_template.sql')})
+    leads = {e[0] for e in B['ENC'].values()}
+    out = B['trig']()
+    for i, (name, world, boxes, ways) in OUTSIDE.items():
+        B['PARTS'][i] = world, boxes
+        lost = [t for t in B['tiles_of'](boxes) if not os.path.exists(B['R'] + 'mmaps/%03d%s.mmtile' % (world, t))]
+        if lost:
+            sys.exit('%s: no tiles %s of map %d' % (name, ', '.join(lost), world))
+        inside = lambda x, y, z, far=25: B['within']([(q[0], q[1], q[2] + far) + (q[-2] - 9, q[-1] + 9) if len(q) == 5 else (q[0] - far, q[1] + far, q[2] - far, q[3] + far, q[-2] - 9, q[-1] + 9) for q in boxes], x, y, z)
+        for t, label, m in rows:
+            a, m = at.get(int(t)), int(m)
+            if a and a[0] == world and m in leads and inside(*a[1:]) and not any(o[0] == m and math.dist(o[1:4], a[1:]) < 15 for o in DOORS[i]):
+                DOORS[i].append((m,) + a[1:] + (next((v for k, v in WINGS.items() if k in label), None),))
+        # the doors' landings and the ways are kept, whatever stands there
+        B['TR'][i] = [e for e in out[world] if inside(*e[1:4], 0)] + [w + (0,) for w in ways]
+        # every floor of the place counts as lived in, so that none is left out
+        B['S'][i] = [(e,) + p[1:] for e, l in B['SPAWN'].items() for p in l if p[0] == world and inside(*p[1:], 0)] + [(0,) + tuple(map(float, p)) for p in B['polys'](i)[0][:, :3].mean(1)[::40]]
 
 
 def heights(d, l, step):
@@ -199,7 +249,7 @@ def landed(d, p):
 
 def parts(m, pts):
     """The instance's levels, worked out for each group of spawns by itself: [(d, levels)]."""
-    spawns, ways = B['S'][m], B['trig']().get(m, [])
+    spawns, ways = B['S'][m], B['TR'].get(m, [])
     kept = spawns
     spawns = spawns + [(0,) + tuple(p) for p in pts if min([math.dist(p[:2], s[1:3]) for s in spawns] or [99]) > 50]  # a boss that is called in a place without a spawn
     at = np.array([s[1:3] for s in spawns] + [w[1:3] for w in ways])
@@ -471,7 +521,11 @@ def skin(V, F):
 
 def make(m, apart):
     """One map: writes its files and returns its rows for the Lua file."""
-    bosses, rares = B['points'](m)
+    place = OUTSIDE.get(m)
+    if place:
+        bosses, rares = {}, {e: l[0][1:] for e, l in ((e, [p for p in l if p[0] == place[1] and B['within'](place[2], *p[1:])]) for e, l in B['SPAWN'].items() if B['RANK'].get(e) in (2, 4)) if l}
+    else:
+        bosses, rares = B['points'](m)
     bosses.update({b: p for (k, b), p in MIDDLES.items() if k == m})
     ds = parts(m, [np.array(p) for p in list(bosses.values()) + list(rares.values())])
     for step in (2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 10):
@@ -492,8 +546,9 @@ def make(m, apart):
     write('.blp', blp(np.clip(picture, 0, 255).astype(np.uint8)))
     first = np.cumsum([0] + [d['lv'].max() + 1 for d in ds])
     up = stacked(ds)
+    lift = LIFTS.get(m, LIFT)
     if apart:
-        A = W + np.outer(np.array(up)[which] * LIFT, (0, 0, 1))
+        A = W + np.outer(np.array(up)[which] * lift, (0, 0, 1))
         write('a.m2', m2(name, A + (0, 0, MIDDLE), N, T))
         write('a00.skin', skin(A, F))
 
@@ -508,7 +563,7 @@ def make(m, apart):
         if not hits:
             return None
         _, level, z = min(hits)
-        return tuple((move([p[0], p[1], z], cuts) - mid) * k) + ((up[level] * LIFT,) if apart and up[level] else ())
+        return tuple((move([p[0], p[1], z], cuts) - mid) * k) + ((up[level] * lift,) if apart and up[level] else ())
 
     text = lambda v: '{ %s }' % ', '.join('%.4f' % a for a in v)
     listed = lambda q: ', '.join('[%d] = %s' % (b, text(v)) for b, v in sorted((b, pin(p)) for b, p in q.items()) if v)
@@ -518,20 +573,34 @@ def make(m, apart):
             v = pin(w)
             if v and all(math.dist(v[:3], o[:3]) > 0.03 for o in ways):
                 ways.append(v)
-    face, zoom = start(W, ways)
+    if place:
+        ways = [(pin(w[1:]), w[0]) for w in place[3]]
+        doors = [(pin(e[1:4]), e[0], e[4]) for e in DOORS[m]]
+        lost = [w[-1] for w in ways + doors if not w[0]]
+        if lost:
+            sys.exit('%s: no floor at %s' % (place[0], lost))
+    face, zoom = start(W, [w[0] for w in ways] if place else ways)
     lost = [b for b, p in list(bosses.items()) + list(rares.items()) if not pin(p)]
     print('map %d: %d parts, %d levels, cells of %g yards, %d corners, %d triangles, %.0f yards across, zoom %.2f%s' % (m, len(ds), len(up), step, len(V), len(F), 2 / k, zoom, ', NO PLACE %s' % lost if lost else ''), flush=True)
     out = '\t[%d] = { file = "Interface\\\\TofuMaps\\\\%s.m2",%s scale = %.7f, x = %.3f, y = %.3f, z = %.3f, facing = %.3f, zoom = %.2f,\n' % (m, name, ' apart = "Interface\\\\TofuMaps\\\\%sa.m2",' % name if apart else '', k, *mid, face, zoom)
     if any(cuts):
         out += '\t\tcuts = { %s },\n' % ', '.join('{ %s }' % ', '.join('{ %.1f, %.1f }' % c for c in axis) for axis in cuts)
+    if place:
+        said = lambda v, *more: '{ %s }' % ', '.join(['%.4f' % a for a in v] + [q for q in more if q])
+        label = lambda t: t and 'text = "%s"' % t
+        out += '\t\tname = "%s", world = %d, boxes = { %s },\n' % (place[0], place[1], ', '.join('{ %s }' % ', '.join('%g' % a for a in q) for q in place[2]))
+        if rares:
+            out += '\t\trares = { %s },\n\t\tnames = { %s },\n' % (listed(rares), ', '.join('[%d] = "%s"' % (e, CALLED[e].replace('"', '\\"')) for e in sorted(rares)))
+        return out + '\t\tdoors = { %s },\n\t\tways = { %s } },\n' % (', '.join(said(v, 'map = %d' % to, label(t)) for v, to, t in doors), ', '.join(said(v, label(t)) for v, t in ways))
     return out + '\t\tbosses = { %s },\n%s\t\tways = { %s } },\n' % (listed(bosses), '\t\trares = { %s },\n' % listed(rares) if listed(rares) else '', ', '.join(map(text, ways)))
 
 
 def main():
     os.makedirs(ARGS.out, exist_ok=True)
     apart = {int(m) for m in ARGS.apart.split(',') if m}
-    maps = sorted({e[0] for e in B['ENC'].values()})
     B['TR'].update(B['trig']())
+    outside()
+    maps = sorted({e[0] for e in B['ENC'].values()}) + list(OUTSIDE)
     some = [int(m) for m in ARGS.maps.split(',') if m]
     with multiprocessing.Pool(2) as pool:
         made = pool.starmap(make, [(m, m in apart) for m in some or maps], 1)
@@ -543,12 +612,15 @@ def main():
 -- file, apart: the model, and the one with its floors apart, if it has one. facing, zoom: the view it starts from.
 -- A place of the world is one of the model by cuts, then (place - x, y, z) * scale, measured from the model's middle. cuts = for x, y, and z: { from here on, how far it moves }, the empty stretches that were taken out; the last one that applies counts.
 -- bosses by encounter bit and rares (if any) by creature, as in InstanceMapData.lua, and ways: { x, y, z, and how far it is lifted in the model with floors apart }.
+-- From 10001 on a place of the world that leads to instances: name, its map (world) and the boxes it lies in there (x from, to, y from, to, z from, to, or a round one: x, y, radius, z from, to), doors = { x, y, z, lift, map = the instance's, text = what the door is called }, rares with their names, and ways with the zone they come from. INSTANCE_OUTSIDE: by an instance's map, the place outside of it.
 -- fit and camera are what ModelView.lua reckons with.
 
 Journal.INSTANCE_MODELS = {
 """
     ball = 1 / (CAMERA * SQUARE)
     text += '\tfit = { %.4f, %.4f, %.4f, %.4f },\n\tcamera = %.4f,\n%s}\n' % (MIDDLE, MIDDLE, ball, ball, CAMERA, ''.join(rows[m] for m in sorted(rows)))
+    of = {e[0]: i for i in DOORS for e in DOORS[i]}
+    text += '\nJournal.INSTANCE_OUTSIDE = { %s }\n' % ', '.join('[%d] = %d' % o for o in sorted({**of, **ALSO}.items()))
     with open(LUA, 'w', newline='\n') as f:
         f.write(text)
 

@@ -113,13 +113,42 @@ G = 0.5
 TILE = 533.33333
 
 
+PARTS = {}  # parts of the world as maps of their own, filled by build_map_model.py: id -> (world map, boxes). A box is x0, x1, y0, y1, z0, z1, a round one x, y, radius, z0, z1
+
+
+def within(boxes, x, y, z):
+    """Which of the places x, y, z lie in one of the boxes."""
+    ok = np.zeros(np.shape(x), bool)
+    for q in boxes:
+        ok |= (np.hypot(x - q[0], y - q[1]) <= q[2] if len(q) == 5 else (x >= q[0]) & (x <= q[1]) & (y >= q[2]) & (y <= q[3])) & (z >= q[-2]) & (z <= q[-1])
+    return ok
+
+
+def tiles_of(boxes):
+    """The tiles that boxes lie on, as in the file names."""
+    out = set()
+    for q in boxes:
+        x0, x1, y0, y1 = (q[0] - q[2], q[0] + q[2], q[1] - q[2], q[1] + q[2]) if len(q) == 5 else q[:4]
+        out |= {'%02d%02d' % (i, j) for i in range(int(32 - x1 / TILE), int(32 - x0 / TILE) + 1) for j in range(int(32 - y1 / TILE), int(32 - y0 / TILE) + 1)}
+    return sorted(out)
+
+
 def polys(m):
-    if not glob.glob(R + 'mmaps/%03d????.mmtile' % m):
-        return np.zeros((0, 6, 3), F32), np.zeros(0, I32), np.zeros(0, I32)
+    if m in PARTS:
+        world, boxes = PARTS[m]
+        files = [R + 'mmaps/%03d%s.mmtile' % (world, t) for t in tiles_of(boxes)]
+        V, C, K = read_tiles(files)
+        ok = within(boxes, *V[:, :3].mean(1).T)
+        return V[ok], C[ok], K[ok]
+    files = sorted(glob.glob(R + 'mmaps/%03d????.mmtile' % m))
+    return read_tiles(files) if files else (np.zeros((0, 6, 3), F32), np.zeros(0, I32), np.zeros(0, I32))
+
+
+def read_tiles(files):
     V = []
     C = []
     K = []
-    for f in sorted(glob.glob(R + 'mmaps/%03d????.mmtile' % m)):
+    for f in files:
         b = open(f, 'rb').read()
         o = b.find(b'VAND')
         h = struct.unpack('<4sI12i', b[o : o + 56])

@@ -1,11 +1,11 @@
--- The Journal's core: an instance as a 3D model with pins, in the viewer every page uses (CoreModelViewer.lua). The models are ours, made by tools/build_map_model.py and shipped in patch-j by the client patches (Interface\TofuMaps); that tool also writes InstanceModelData.lua, which says where everything is in them.
+-- The Journal's core: the pin of every map with numbers or letters on it, and an instance, or a place of the world that leads to some, as a 3D model with pins, in the viewer every page uses (CoreModelViewer.lua). The models are ours, made by tools/build_map_model.py and shipped in patch-j by the client patches (Interface\TofuMaps); that tool also writes InstanceModelData.lua, which says where everything is in them.
 
 local J = Journal
 
 local TILT = 85   -- the view it starts from, in ModelView's steps; the facing and the zoom are the map's own
 local SPREAD = 19 -- two pins are at least this far apart
 
--- Where a place of the world is in an instance's model: { x, y, z }, and with facing (0 north, a quarter turn west) a second place, a step ahead.
+-- Where a place of the world is in a model (by the instance's map, or from 10001 on a place outside): { x, y, z }, and with facing (0 north, a quarter turn west) a second place, a step ahead.
 function J.PlaceInMapModel(id, x, y, z, facing)
 	local map = J.INSTANCE_MODELS[id]
 	if not map then return end
@@ -40,6 +40,54 @@ local function spread(spots)
 		end
 		if not moved then return end
 	end
+end
+
+local PINS, RING = "Interface\\AddOns\\Journal\\Art\\Instances\\pins", 6 -- 8 in a row; the last but one is a ring
+
+-- J.CreateMapPin(parent, wheel, size): a pin of a map: a button with a letter or a number. pin.Look(kind, text, skull, picked) sets which of pins.tga it is, what is on it, and whether it has a ring; pin.tip() fills GameTooltip, pin.click() is optional. wheel(delta): what the mouse wheel does over it; without one the map under it gets the wheel.
+function J.CreateMapPin(parent, wheel, size)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(size or 22, size or 22)
+	local function put(layer, i)
+		local t = b:CreateTexture(nil, layer)
+		t:SetTexture(PINS)
+		t:SetTexCoord(i / 8, (i + 1) / 8, 0, 1)
+		return t
+	end
+	b.back = put("ARTWORK", 0)
+	b.back:SetAllPoints(b)
+	b.ring = put("BORDER", RING)
+	b.ring:SetPoint("TOPLEFT", b, "TOPLEFT", -7, 7)
+	b.ring:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 7, -7)
+	b.icon = b:CreateTexture(nil, "OVERLAY")
+	b.icon:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+	b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -4)
+	b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 4)
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+	local hl = put("HIGHLIGHT", RING)
+	hl:SetBlendMode("ADD")
+	hl:SetAllPoints(b)
+	function b.Look(kind, text, skull, picked)
+		b.back:SetTexCoord(kind / 8, (kind + 1) / 8, 0, 1)
+		J.SetShown(b.icon, skull)
+		J.SetShown(b.ring, picked)
+		b.text:SetText(text or "")
+		b.click = nil
+	end
+	b.Look(0)
+	b:SetScript("OnEnter", function (self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		self.tip()
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+	b:SetScript("OnClick", function (self) if self.click then GameTooltip:Hide() self.click() end end)
+	if wheel then
+		b:EnableMouseWheel(true)
+		b:SetScript("OnMouseWheel", function (_, delta) wheel(delta) end)
+	end
+	return b
 end
 
 -- J.CreateMapModel(parent): a viewer for these models.

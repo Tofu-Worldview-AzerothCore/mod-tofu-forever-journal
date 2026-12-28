@@ -1,11 +1,11 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: where the player is, for the arrow on the Journal's own instance maps. Addon side: addon/Journal/TofuInstanceMap.lua.
+ * mod-forever-journal, Tofu Worldview fork: where the player is, for the arrow on the Journal's own maps of instances and of the places outside of them. Addon side: addon/Journal/TofuInstanceMap.lua.
  *
  * The 3.3.5a client gives a player's place only on maps it has itself, and it has none of the Classic and Burning Crusade instances. Everything else on these maps is in the addon's InstanceMapData.lua.
  *
- *   DMP:<req>  -> DMPR:<req>:<map>:<x>:<y>:<z>:<facing>, DMPE; ERR:<req>:none outside of dungeons and raids
+ *   DMP:<req>  -> DMPR:<req>:<map>:<x>:<y>:<z>:<facing>, DMPE; ERR:<req>:none while the player is on no map
  *
- * Asked every 2 seconds while the Map tab is open inside an instance.
+ * Asked every 2 seconds while the Map tab is open inside an instance, or on its page Outside in the open world.
  *
  * Released under the MIT License.
  */
@@ -22,7 +22,7 @@ void AddJournalTofuInstanceMap()
     Journal::RegisterCommand("DMP", [](Player* player, std::string_view, std::string const& req, std::vector<std::string_view> const&)
     {
         Map const* map = player->FindMap();
-        if (!map || !map->IsDungeon())
+        if (!map)
         {
             Journal::SendError(player, req, "none");
             return;

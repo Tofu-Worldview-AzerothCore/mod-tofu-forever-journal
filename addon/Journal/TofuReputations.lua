@@ -334,7 +334,7 @@ end
 -- the card
 
 local MAP_ZONE = {} -- [faction] = the zone last picked for its map
-local PIN, PIN_ART = 20, "Interface\\AddOns\\Journal\\Art\\Instances\\pins"
+local PIN = 20
 local LINE, TALL = 17, 32
 local MOST_ROWS = 40
 
@@ -413,21 +413,15 @@ local function buildDetail(d, page)
 	d.maps = d.Pool(function ()
 		local map = J.CreateMapViewer(d.content)
 		map.pins = J.CreatePool(function ()
-			local p = CreateFrame("Button", nil, map.top)
-			p:SetSize(PIN, PIN)
-			p.back = p:CreateTexture(nil, "ARTWORK")
-			p.back:SetTexture(PIN_ART)
-			p.back:SetTexCoord(0, 0.125, 0, 1)
-			p.back:SetAllPoints(p)
-			p.text = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			p.text:SetPoint("CENTER", p, "CENTER", 0, 0)
-			J.SetTooltip(p, function (tip, self)
-				for _, v in ipairs(self.here) do
+			local p = J.CreateMapPin(map.top, nil, PIN)
+			p.tip = function ()
+				local tip = GameTooltip
+				for _, v in ipairs(p.here) do
 					tip:AddLine((v.number and v.number .. ". " or "") .. v.name, 1, 0.82, 0)
 					if v.title then tip:AddLine(v.title, 0.8, 0.8, 0.8) end
 					if v.place ~= J.WORLD_ZONES[v.zone].name then tip:AddLine("Inside " .. v.place, 0.8, 0.8, 0.8) end
 				end
-			end)
+			end
 			return p
 		end)
 		map.paint = function ()
