@@ -10,9 +10,10 @@ local setShown = J.SetShown
 local band = bit.band
 
 local CELL_WIDTH, CELL_HEIGHT, ICON = 80, 86, 44
-local COLUMN = 434 -- five places and the scroll bar
 local MINI = 28
 local EFFECT = 92 -- the least room for what an item does
+-- Five places to a row in a window of 980; a wider one gives most of the rest to more of them.
+local ACROSS = 5 + math.floor(math.max(0, (J.frame:GetWidth() or 980) - 980) * 0.7 / CELL_WIDTH)
 
 -- Tofu: how an item shows as a 3D model. What can be seen when worn is put on the player's character; one that summons or turns you into a creature shows that creature (item:creature, the first one its spells name in the server's Spell.dbc; the ones the client draws nothing for are left out); the rest has only its icon.
 local WORN = {}
@@ -251,7 +252,7 @@ local function buildShelves(scene, page, kind)
 	local pane = J.CreateInset(scene)
 	pane:SetAllPoints(scene)
 	local list
-	local across = math.floor((COLUMN - 32) / CELL_WIDTH)
+	local across = ACROSS
 	function scene.Draw()
 		local entries = page.entries
 		local rows = math.ceil(#entries / across)
@@ -608,7 +609,7 @@ function J.CreateCabinet(kind, panel)
 			end,
 		},
 		list = {
-			width = COLUMN,
+			width = ACROSS * CELL_WIDTH + 34, -- and the scroll bar
 			sort = function (list)
 				local sort = J.CollectionSort(kind)
 				local function byName(a, b)
