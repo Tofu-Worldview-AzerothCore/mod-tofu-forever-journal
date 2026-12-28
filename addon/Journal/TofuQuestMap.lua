@@ -6,14 +6,13 @@ local J = Journal
 local Q = J.QUEST
 local Unescape = J.Unescape
 
-local MAP_WIDTH, MAP_HEIGHT = 1002, 668
+local MAP_WIDTH, MAP_HEIGHT = J.MAP_WIDTH, J.MAP_HEIGHT
 local ICONS = "Interface\\Icons\\"
 -- A spot of the work: a skull for what is killed, the purple diamond for what is clicked or reached; the red circle around it is Exploration's (icons.tga, 4 by 4, the 11th).
 local SKULL, DIAMOND = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_3"
 local RING = "Interface\\AddOns\\Journal\\Art\\World\\icons"
 local LINE = "Interface\\AddOns\\Journal\\Art\\QuestLine" -- a white line with a clear edge, by tools/build_quest_icons.py
 local RED, DARK = { 1, 0.2, 0.12 }, { 0.08, 0.02, 0 }
-local MAX_ZOOM = 4
 local BIG, RING_SIZE, TINY = 17, 32, 9
 local FEW = 3 -- of more spots of one target none gets a circle
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
@@ -249,10 +248,10 @@ local function drawLine(t, frame, x1, y1, x2, y2, thick)
 	t:SetSize(bw * 2, bh * 2)
 end
 
--- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). The mouse wheel zooms, a drag moves the map, a right click shows the whole zone again; a button turns the map gray (kept in JournalCharDB.questTab.grayMap). spec = { quest, zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any, onPin = fn(row), onZone = fn(zone), onScroll = fn(delta), the wheel when there is nothing to zoom out of }. The zones with something in them get a button each when there are several.
+-- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). The map is core's viewer (CoreMapViewer.lua); a button turns it gray (kept in JournalCharDB.questTab.grayMap), and a quest with both what is killed and what is clicked or reached has a legend that hides either. spec = { quest, zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any, onPin = fn(row), onZone = fn(zone), onScroll = fn(delta), the wheel when there is nothing to zoom out of }. The zones with something in them get a button each when there are several.
 function J.CreateQuestMap(parent)
 	local qm = {}
-	local map = J.CreateMapCanvas(parent)
+	local map = J.CreateMapViewer(parent)
 	qm.map = map
 	-- The strips lie on the frame over the painted map, below the pins, which are frames on it.
 	local strips = J.CreatePool(function () local t = map.top:CreateTexture(nil, "BACKGROUND") return t end)
@@ -270,8 +269,14 @@ function J.CreateQuestMap(parent)
 	local function pen(layer) return J.CreatePool(function () local t = map.top:CreateTexture(nil, layer) t:SetTexture(LINE) return t end) end
 	local under, lines = pen("BORDER"), pen("ARTWORK") -- the outline's dark rim, and the outline
 	qm.strips, qm.marks, qm.under, qm.lines = strips, marks, under, lines
-	local view = { x = 0, y = 0, zoom = 1 } -- the top left corner shown, in map pixels
+	local view = map.view
 	qm.view = view
+	-- the kinds of work the player hid, of the quest shown
+	local hidden = {}
+	local function kindOf(what) return J.QuestWorkIsClicked(what, qm.spec.clicked) and "use" or "kill" end
+	local KINDS = { { key = "kill", text = "To kill", icon = SKULL }, { key = "use", text = "To use or reach", icon = DIAMOND } }
+	local legend = J.CreateMapLegend(parent, { isOn = function (key) return not hidden[key] end, toggle = function (key) hidden[key] = not hidden[key] or nil map:Redraw() end })
+	qm.legend = legend
 	-- a place of the zone's map (0 to 1) in pixels of the frame
 	local function px(u) return (u * MAP_WIDTH - view.x) * view.zoom * map.width / MAP_WIDTH end
 	local function py(v) return (v * MAP_HEIGHT - view.y) * view.zoom * map.width / MAP_WIDTH end
@@ -307,7 +312,7 @@ function J.CreateQuestMap(parent)
 	local function layout(spec, w, h)
 		local out, byWhat, order = { regions = {}, spots = {} }, {}, {}
 		for _, a in ipairs(spec.areas) do
-			if a.zone == spec.zone then
+			if a.zone == spec.zone and not hidden[kindOf(a.what)] then
 				local x1, x2, y1, y2 = 1, 0, 1, 0
 				for _, c in ipairs(a.corners) do x1, x2, y1, y2 = math.min(x1, c[1]), math.max(x2, c[1]), math.min(y1, c[2]), math.max(y2, c[2]) end
 				if #a.corners < 3 or (x2 - x1) * w * view.zoom < SMALL or (y2 - y1) * h * view.zoom < SMALL then
@@ -452,8 +457,6 @@ function J.CreateQuestMap(parent)
 		if a.x and not a.one then GameTooltip:AddLine("One of its places", 0.75, 0.75, 0.75) end
 		GameTooltip:Show()
 	end
-	-- the zoom, a drag, and the gray
-	local controls
 	local function isGray() return JournalCharDB and JournalCharDB.questTab and JournalCharDB.questTab.grayMap and true or false end
 	local function drawPins()
 		pins:Reset()
@@ -474,80 +477,30 @@ function J.CreateQuestMap(parent)
 			end
 		end
 	end
-	local function drawView()
-		local look = J.WORLD_ZONES[qm.spec.zone]
-		view.x = math.max(0, math.min(MAP_WIDTH - MAP_WIDTH / view.zoom, view.x))
-		view.y = math.max(0, math.min(MAP_HEIGHT - MAP_HEIGHT / view.zoom, view.y))
-		map:Begin({ folder = look.map, tile = look.tile, x = view.x, y = view.y, w = MAP_WIDTH / view.zoom, overlays = look.overlays })
-		local gray = isGray()
+	map.paint = function ()
+		local on = isGray()
 		for i = 1, map.pieces.used do
 			local t = map.pieces.items[i]
-			t:SetDesaturated(gray)
-			if gray then t:SetVertexColor(0.6, 0.6, 0.6) else t:SetVertexColor(1, 1, 1) end
+			t:SetDesaturated(on)
+			if on then t:SetVertexColor(0.6, 0.6, 0.6) else t:SetVertexColor(1, 1, 1) end
 		end
 		qm.shapes = layout(qm.spec, map.width, map.height)
 		paint()
 		drawPins()
-		J.SetEnabled(controls.more, view.zoom < MAX_ZOOM)
-		J.SetEnabled(controls.less, view.zoom > 1)
 	end
-	-- Zooms so that the place x, y (map pixels) stays where it is.
-	function qm:Zoom(zoom, x, y)
-		zoom = math.max(1, math.min(MAX_ZOOM, zoom))
-		if zoom < 1.05 then zoom = 1 end
-		if zoom == view.zoom or not self.spec then return end
-		local keep = view.zoom / zoom
-		view.x, view.y, view.zoom = x - (x - view.x) * keep, y - (y - view.y) * keep, zoom
-		drawView()
-	end
-	local function middle() return view.x + MAP_WIDTH / view.zoom / 2, view.y + MAP_HEIGHT / view.zoom / 2 end
-	map:EnableMouseWheel(true)
-	map:SetScript("OnMouseWheel", function (self, delta)
-		if delta < 0 and view.zoom == 1 then
-			if qm.spec and qm.spec.onScroll then qm.spec.onScroll(delta) end
-			return
-		end
-		local x, y = self:Mouse()
-		if x then qm:Zoom(view.zoom * (delta > 0 and 1.3 or 1 / 1.3), x, y) end
-	end)
-	map:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	map:HookScript("OnClick", function (_, button) if button == "RightButton" then qm:Zoom(1, 0, 0) end end)
-	map:HookScript("OnMouseDown", function (self, button)
-		if button == "LeftButton" and view.zoom > 1 then
-			local x, y = self:Mouse()
-			qm.drag = x and { x, y }
-		end
-	end)
-	map:HookScript("OnMouseUp", function () qm.drag = nil end)
-	map:HookScript("OnHide", function () qm.drag = nil end)
-	map:HookScript("OnUpdate", function (self)
-		if not qm.drag then return end
-		if not IsMouseButtonDown("LeftButton") then qm.drag = nil return end
-		local x, y = self:Mouse()
-		if x and (math.abs(x - qm.drag[1]) > 0.5 or math.abs(y - qm.drag[2]) > 0.5) then
-			view.x, view.y = view.x + qm.drag[1] - x, view.y + qm.drag[2] - y
-			drawView()
-		end
-	end)
+	map.onScroll = function (delta) if qm.spec and qm.spec.onScroll then qm.spec.onScroll(delta) end end
 
-	local function control(label, width, right, tip, click)
-		local b = J.CreateButton(map.top, label, width, 18)
-		b:SetPoint("TOPRIGHT", map, "TOPRIGHT", -right, -6)
-		b:SetFrameLevel(map.top:GetFrameLevel() + 5) -- over the pins
-		b:SetScript("OnClick", function () PlaySound("igMainMenuOptionCheckBoxOn") click() end)
-		J.SetTooltip(b, tip)
-		return b
-	end
-	controls = {
-		more = control("+", 20, 6, "Zooms in. So does the mouse wheel; drag the map to move it.", function () qm:Zoom(view.zoom * 1.5, middle()) end),
-		less = control("-", 20, 27, "Zooms out. A right click on the map shows the whole zone.", function () qm:Zoom(view.zoom / 1.5, middle()) end),
-		gray = control("Gray", 44, 48, "Turns the map gray, so that the areas stand out. Click again for its colors.", function ()
-			JournalCharDB.questTab = JournalCharDB.questTab or {}
-			JournalCharDB.questTab.grayMap = not isGray() or nil
-			drawView()
-		end),
-	}
-	qm.controls = controls
+	local gray = J.CreateButton(map.bar, "Gray", 44, 20)
+	gray:SetPoint("LEFT", map.bar, "RIGHT", 2, 0)
+	gray:SetScript("OnClick", function ()
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		JournalCharDB.questTab = JournalCharDB.questTab or {}
+		JournalCharDB.questTab.grayMap = not isGray() or nil
+		map:Redraw()
+	end)
+	J.SetTooltip(gray, "Turns the map gray, so that the areas stand out. Click again for its colors.")
+	map.buttons.gray = gray
+	qm.controls = map.buttons
 
 	-- The zones with an area, or with a pin where there is none.
 	function qm.ZonesOf(spec)
@@ -560,6 +513,7 @@ function J.CreateQuestMap(parent)
 
 	function qm:Hide()
 		map:Hide()
+		legend:Hide()
 		zones:Reset()
 	end
 
@@ -567,7 +521,7 @@ function J.CreateQuestMap(parent)
 		self.spec, self.lit, self.over = spec, nil, nil
 		zones:Reset()
 		local look = spec.zone and J.WORLD_ZONES[spec.zone]
-		if not look then map:Hide() return y end
+		if not look then self:Hide() return y end
 		local list = qm.ZonesOf(spec)
 		if #list > 1 then
 			local x = 0
@@ -584,13 +538,23 @@ function J.CreateQuestMap(parent)
 			end
 			y = y + 21
 		end
+		if qm.quest ~= spec.quest then hidden = {} end
+		local has = {}
+		for _, a in ipairs(spec.areas) do if a.zone == spec.zone then has[kindOf(a.what)] = true end end
+		local both = has.kill and has.use and true or false
+		J.SetShown(legend, both)
+		if both then
+			legend:ClearAllPoints()
+			legend:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
+			legend:Set(KINDS, width)
+			y = y + J.MAP_LEGEND_HEIGHT + 2
+		end
 		local h = math.floor(width * MAP_HEIGHT / MAP_WIDTH)
 		map:ClearAllPoints()
 		map:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
 		map:Show()
-		if map.zone ~= spec.zone or qm.quest ~= spec.quest then view.x, view.y, view.zoom = 0, 0, 1 end
-		map.zone, qm.quest, map.width, map.height = spec.zone, spec.quest, width, h
-		drawView()
+		qm.quest, map.width, map.height = spec.quest, width, h
+		map:SetMap({ folder = look.map, tile = look.tile, overlays = look.overlays, x = 0, y = 0, w = MAP_WIDTH }, (spec.quest or "") .. ":" .. spec.zone)
 		return y + h + 8
 	end
 

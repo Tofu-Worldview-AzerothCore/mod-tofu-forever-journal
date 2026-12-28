@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Tofu Worldview fork: draws the World pages' own art, all of it original: the capital icons and rings of the Exploration map, and the Library's shelves, books, and book titles.
+"""Tofu Worldview fork: draws the World pages' own art, all of it original: the ring, the round pin, and the boats, zeppelins, and tram of the Exploration map, and the Library's shelves, books, and book titles.
 
     python3 tools/build_world_art.py        (needs cairosvg, numpy, opencv-python, and Pillow)
 
 Writes into addon/Journal/:
-    Art/World/icons.tga       256 x 256: ten capitals in cells of 64, then the ring (tinted by the addon) and the round pin
+    Art/World/icons.tga       256 x 256 in cells of 64: the ring (tinted by the addon) in the 11th and the round pin in the 12th
+    Art/World/travel.tga      128 x 64 in cells of 32: a boat for the Alliance, the Horde, and both, the tram, a zeppelin for each of the three, and the dot of a line
     Art/Library/books.tga     256 x 128: eight strips of 32: four spines, a stone slab, a scroll, the gap of a missing book, and the shine of a hover. Gray, tinted by the addon
     Art/Library/wood.blp      the back of the case; Art/Library/shelf.blp: a board
     Art/Library/titles<n>.blp the titles written down a spine: the 3.3.5a client can't turn text
@@ -23,19 +24,12 @@ from build_world_map import dxt5, lua_text
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JOURNAL = os.path.join(HERE, 'addon', 'Journal')
 
-# Zone ID, the disc's color, and the drawing on it (cream unless it says otherwise), from -18 to 18.
-CITIES = [
-    (1519, '#1f4e8c', '<path d="M-9 8V-4h3v3h3v-6l3-4 3 4v6h3v-3h3V8z"/><path d="M-2 8V3a2 2 0 0 1 4 0v5z" fill="#1f4e8c"/><path d="M0-11v-3l4 1.5-4 1.5" fill="#ffd35c"/>'),
-    (1537, '#7a4a1c', '<path d="M-11 8L-4-6l3 5 3-8 9 17z"/><path d="M-6 1H5q-1 3-4 3v2h2v2H-5V6h2V4q-3 0-3-3z" fill="#7a4a1c"/>'),
-    (1657, '#4a2f86', '<path d="M-1.5 9V2q-7 1-7-4 0-3 3-4 1-5 5.5-5t5.5 5q3 1 3 4 0 5-7 4v7z"/><path d="M3-8a5 5 0 1 0 2 7 4.500 4.500 0 0 1-2-7z" fill="#4a2f86"/>'),
-    (3557, '#8a2f86', '<path d="M0-12l4 8-4 13-4-13zM-7-3l2.5 4-2 7-4-6zM7-3l3.5 5-4 6-2-7z"/>'),
-    (1637, '#8c1d18', '<path d="M-9 9l2-13-3-6 5 3 1-5 4 4 4-4 1 5 5-3-3 6 2 13z"/><path d="M-3 9V2l3-3 3 3v7z" fill="#8c1d18"/>'),
-    (1638, '#8a4b1e', '<path d="M-10 9l2-6H8l2 6zM-7 1L-1-9l-2-3M7 1L1-9l2-3" stroke="#ffeec2" stroke-width="1.5"/><path d="M-7 2L0-9 7 2z"/><path d="M-2 2L0-3l2 5z" fill="#8a4b1e"/>'),
-    (1497, '#4c2a63', '<path d="M-9 9V0q0-10 9-10T9 0v9z"/><path d="M-6 9V1q0-7 6-7t6 7v8z" fill="#4c2a63"/><path d="M-4 1l1.500-4L0-1l2.500-2L4 1zM-3.500 3h7v5h-7z"/>'),
-    (3487, '#a3281c', '<path d="M-2 9V-5l2-8 2 8V9zM-8 9V1l2-6 2 6v8zM4 9V1l2-6 2 6v8z"/><path d="M-10-1Q0-9 10-1" fill="none" stroke="#ffd35c" stroke-width="1.5"/>'),
-    (3703, '#2d6b74', '<path d="M-9 8V3q0-9 9-9t9 9v5z"/><path d="M-1-6v-7h2v7z" fill="#ffe28a"/><path d="M-5 8V4h2v4zM-1 8V2h2v6zM3 8V4h2v4z" fill="#2d6b74"/>'),
-    (4395, '#6a3fa3', '<path d="M-10 3H10L3 10h-6z"/><path d="M-1.5 3V-7L0-12l1.5 5V3zM-7 3v-6l1.5-4L-4-3v6zM4 3v-6l1.5-4L7-3v6z"/>'),
-]
+# What the client has no picture of: a boat, a zeppelin, and the tram, each in the color of who may board it (Alliance, Horde, both), and the dot of the lines between their stops.
+TEAMS = ('#3f86ff', '#ff4433', '#ffc84a')
+BOAT = '<path d="M2 20h28l-5 9H8z"/><path d="M15 2v15H4C6 10 9 5 15 2z" fill="#fff4d6"/><path d="M18.500 5v12H28C27 11 24 7.500 18.500 5z" fill="#fff4d6"/>'
+ZEPPELIN = '<path d="M25 6l6-3.500v17L25 16z"/><ellipse cx="14.500" cy="11" rx="13" ry="8"/><path d="M8 22.500h13l-2 7h-9z" fill="#fff4d6"/>'
+TRAM = '<rect x="4" y="3" width="24" height="21" rx="3"/><rect x="7.500" y="7" width="7.500" height="8" fill="#fff4d6"/><rect x="17" y="7" width="7.500" height="8" fill="#fff4d6"/><circle cx="10" cy="27" r="3"/><circle cx="22" cy="27" r="3"/>'
+DOT = '<circle cx="16" cy="16" r="12.5" fill="#fff" stroke-width="4"/>'
 
 
 def svg(body, w, h, box):
@@ -67,14 +61,21 @@ def save_tga(name, img):
 
 
 def icons():
+    # the ring and the round pin keep the 11th and 12th of 4 by 4 cells, where the addon looks for them
     sheet = np.zeros((256, 256, 4), np.uint8)
-    cells = [svg('<circle r="14.6" fill="%s"/><circle r="13.6" fill="none" stroke="#1a0f08" stroke-width=".9"/><g transform="translate(0 1)" fill="#ffeec2">%s</g>' % (color, body), 64, 64, '-18 -18 36 36') for _, color, body in CITIES]
-    cells.append(svg('<circle r="15.7" fill="none" stroke="#160d06" stroke-width="4.4"/><circle r="15.7" fill="none" stroke="#fff" stroke-width="3"/>', 64, 64, '-18 -18 36 36'))
-    cells.append(svg('<circle r="14.500" fill="#160d06"/><circle r="11" fill="#fff"/>', 64, 64, '-18 -18 36 36'))
-    for i, c in enumerate(cells):
+    for i, body in ((10, '<circle r="15.7" fill="none" stroke="#160d06" stroke-width="4.4"/><circle r="15.7" fill="none" stroke="#fff" stroke-width="3"/>'), (11, '<circle r="14.500" fill="#160d06"/><circle r="11" fill="#fff"/>')):
         y, x = i // 4 * 64, i % 4 * 64
-        sheet[y:y + 64, x:x + 64] = fill_clear(c)
+        sheet[y:y + 64, x:x + 64] = fill_clear(svg(body, 64, 64, '-18 -18 36 36'))
     save_tga('World/icons', sheet)
+
+
+def travel():
+    sheet = np.zeros((64, 128, 4), np.uint8)
+    cells = [(BOAT, c) for c in TEAMS] + [(TRAM, TEAMS[0])] + [(ZEPPELIN, c) for c in TEAMS] + [(DOT, '#fff')]
+    for i, (body, color) in enumerate(cells):
+        y, x = i // 4 * 32, i % 4 * 32
+        sheet[y:y + 32, x:x + 32] = fill_clear(svg('<g fill="%s" stroke="#120a04" stroke-width="2.200" stroke-linejoin="round">%s</g>' % (color, body), 32, 32, '-1 -1 34 34'))
+    save_tga('World/travel', sheet)
 
 
 def grain(h, w, seed, along):
@@ -197,6 +198,7 @@ def titles():
 
 if __name__ == '__main__':
     icons()
+    travel()
     shelves()
     books()
     titles()

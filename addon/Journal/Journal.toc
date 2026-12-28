@@ -15,6 +15,7 @@ CoreFilter.lua
 CoreSidebar.lua
 CoreModelViewer.lua
 CoreMapModel.lua
+CoreMapViewer.lua
 CoreAchievementBox.lua
 Parts.lua
 CoreFacets.lua

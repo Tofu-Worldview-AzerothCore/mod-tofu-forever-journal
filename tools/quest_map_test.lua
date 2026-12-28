@@ -1,5 +1,6 @@
 -- The quest areas on the Quests page's map (addon/Journal/TofuQuestMap.lua) with a small stand-in for the game: the strips cover each area and nothing else, an area of two objectives is drawn once, small ones are spots, the outline is on the areas' edges, zooming keeps the place under the mouse and never leaves the map, the next step follows the quest's state, and only a quest without areas gets a pin. Run: lua tools/quest_map_test.lua addon/Journal; expected: quest map test OK. With a second argument it writes the strips and lines there, one a line: x, y, width, height, and for a line its color and texture coordinates.
 local dir = arg and arg[1] or "addon/Journal"
+unpack = unpack or table.unpack
 local function region()
 	local r = { shown = true }
 	return setmetatable(r, { __index = function (_, key)
@@ -39,7 +40,10 @@ function J.CreateMapCanvas()
 	local m = region()
 	m.top = region()
 	m.pieces = { used = 1, items = { region() } }
-	function m:Begin(b) begun = b end
+	function m:Begin(b)
+		begun, self.map, self.scale = b, b, self.width / b.w
+		b.h = self.height / self.scale
+	end
 	function m:Mouse() return mouse[1], mouse[2] end
 	return m
 end
@@ -51,6 +55,9 @@ function J.CreatePool(make)
 end
 local answer
 function J.Fetch(_, _, _, parse, done) done(parse({ rows = answer })) end
+local canvas = J.CreateMapCanvas
+assert(loadfile(dir .. "/CoreMapViewer.lua"))()
+J.CreateMapCanvas = canvas
 assert(loadfile(dir .. "/TofuQuestMap.lua"))()
 
 -- The People's Militia (12), as the server sends it: five areas of the Trappers, the same of the Smugglers but one, and Gryan.
@@ -165,4 +172,14 @@ for i = 1, 20 do table.insert(line, { 348 + i * 20, 200 + (i % 2) * 14 }) end
 marks, filled = spawns("K504", line)
 assert(marks.used > 20 and filled == 0, "a thin line of spawns is filled in")
 assert(J.QuestWorkIsClicked("K-12") and J.QuestWorkIsClicked("O") and J.QuestWorkIsClicked("I7", { I7 = true }) and not J.QuestWorkIsClicked("I8", {}) and not J.QuestWorkIsClicked("K12"), "what is clicked")
+-- the legend: only a quest with both kinds of work has it, and a kind clicked off leaves the map
+local both = { quest = 5, zone = 40, steps = steps, areas = { { what = "K504", zone = 40, corners = { { 0.2, 0.2 } }, spawn = true }, { what = "K-7", zone = 40, corners = { { 0.6, 0.6 } }, spawn = true } }, pins = {}, onPin = function () end, onZone = function () end }
+map:Draw(spec, W, 0)
+assert(not map.legend.shown, "a legend for one kind of work")
+map:Draw(both, W, 0)
+assert(map.legend.shown and map.legend.chips.used == 2 and map.marks.used == 2, "no legend for two kinds")
+map.legend.chips.items[1].OnClick(map.legend.chips.items[1])
+assert(map.marks.used == 1 and math.abs(map.marks.items[1].x - 360) < 0.01, "what is killed stays")
+map:Draw(both, W, 0) assert(map.marks.used == 1, "a redraw brings it back")
+both.quest = 6 map:Draw(both, W, 0) assert(map.marks.used == 2, "another quest starts with both")
 print("quest map test OK")

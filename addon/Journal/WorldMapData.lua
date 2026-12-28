@@ -5,7 +5,7 @@
 local J = Journal
 
 J.WORLD_CONTINENTS = {
-	{ key = "kal", name = "Kalimdor", map = "Kalimdor", land = { 255, 18.1, 437.5, 668.9 },
+	{ key = "kal", name = "Kalimdor", map = "Kalimdor", land = { 255, 18.1, 437.5, 668.9 }, world = { 17066.6, -19733.2, 12799.9, -11733.3 }, moved = { 10133.3, 17600.0 },
 		closed = {
 			{ name = "Mount Hyjal", why = "The land is there, but the way in is closed.", art = "n11", cell = { 494.6, 178.8, 86.2, 58.1, 0.7422, 1.0000 }, at = { 539.6, 211, 25.4 } },
 			{ name = "Uldum", why = "The titan land behind its sealed gate. Empty ground.", art = "n12", cell = { 443.8, 575.4, 65.3, 52.6, 0.5625, 0.9062 }, at = { 450.6, 614.9, 5.6 } },
@@ -751,7 +751,7 @@ J.WORLD_CONTINENTS = {
 			"#~#~#~#~#~#C",
 		} },
 	},
-	{ key = "nor", name = "Northrend", map = "Northrend", land = { 49.9, -26.7, 861.7, 673.6 },
+	{ key = "nor", name = "Northrend", map = "Northrend", land = { 49.9, -26.7, 861.7, 673.6 }, world = { 9217.2, -8534.2, 10593.4, -1240.9 }, moved = { 0.0, 0.0 },
 		closed = {},
 		look = { x = 49.888, y = -26.716, w = 1.88154, h = 1.88154, ids = { 65, 66, 67, 210, 394, 495, 2817, 3537, 3711, 4197, 4742 }, rows = {
 			"#~#~#~#~#~#+",
@@ -1114,7 +1114,7 @@ J.WORLD_CONTINENTS = {
 			"#~#~#~#~#~#+",
 		} },
 	},
-	{ key = "out", name = "Outland", map = "Expansion01", land = { 143.2, 1.2, 680.8, 680.8 },
+	{ key = "out", name = "Outland", map = "Expansion01", land = { 143.2, 1.2, 680.8, 680.8 }, world = { 12996.0, -4468.0, 5821.4, -5821.4 }, moved = { 0.0, 0.0 },
 		closed = {},
 		look = { x = 143.210, y = 1.225, w = 1.91250, h = 1.91250, ids = { 3483, 3518, 3519, 3520, 3521, 3522, 3523, 3703 }, rows = {
 			"#~#~#~#z",
@@ -1475,7 +1475,7 @@ J.WORLD_CONTINENTS = {
 			"#~#~#~#z",
 		} },
 	},
-	{ key = "ek", name = "Eastern Kingdoms", map = "Azeroth", land = { 364.9, 0.2, 248.4, 652.8 },
+	{ key = "ek", name = "Eastern Kingdoms", map = "Azeroth", land = { 364.9, 0.2, 248.4, 652.8 }, world = { 18172.0, -22569.2, 11176.3, -15973.3 }, moved = { -2400.0, 2400.0 },
 		closed = {
 			{ name = "Gilneas", why = "The kingdom behind the Greymane Wall. Nobody can enter it.", art = "n41", cell = { 383.8, 307, 42.6, 46.7, 0.8125, 0.8906 }, at = { 405.5, 332.8, 17 } },
 		},
@@ -2281,7 +2281,7 @@ J.WORLD_CONTINENTS = {
 }
 
 J.WORLD_ZONES = {
-	[14] = { name = "Durotar", continent = "kal", level = { 1, 10 }, team = "H", map = "Durotar",
+	[14] = { name = "Durotar", continent = "kal", on = { 518.13, 299.28, 143.970, 95.980 }, level = { 1, 10 }, team = "H", map = "Durotar",
 		cell = { 551.8, 282.3, 69.9, 104.4, 0.7188, 0.5391 }, at = { 585.9, 341.7, 19.1 },
 		overlays = { { "VALLEYOFTRIALS", 215, 215, 355, 320 }, { "SENJINVILLAGE", 160, 190, 474, 384 }, { "KOLKARCRAG", 160, 120, 413, 476 }, { "ECHOISLES", 200, 240, 549, 427 }, { "TIRAGARDEKEEP", 190, 180, 462, 286 }, { "RAZORHILL", 220, 230, 432, 170 }, { "RAZORMANEGROUNDS", 230, 230, 301, 189 }, { "THUNDERRIDGE", 190, 200, 327, 60 }, { "DRYGULCHRAVINE", 210, 160, 427, 78 }, { "SKULLROCK", 128, 110, 464, 33 }, { "ORGRIMMAR", 445, 160, 244, 0 } },
 		places = {
@@ -2425,7 +2425,7 @@ J.WORLD_ZONES = {
 			"#q",
 		} },
 	},
-	[15] = { name = "Dustwallow Marsh", continent = "kal", level = { 35, 45 }, map = "Dustwallow",
+	[15] = { name = "Dustwallow Marsh", continent = "kal", on = { 491.24, 403.89, 142.949, 95.299 }, level = { 35, 45 }, map = "Dustwallow",
 		cell = { 527.3, 409.3, 79.9, 88.9, 0.8281, 0.9219 }, at = { 552.3, 462.4, 17.4 },
 		overlays = { { "THERAMOREISLE", 230, 205, 534, 224 }, { "WITCHHILL", 250, 315, 422, 0 }, { "BRACKENWALLVILLAGE", 280, 270, 230, 0 }, { "BACKBAYWETLANDS", 400, 255, 239, 189 }, { "THEDENOFFLAME", 255, 250, 257, 313 }, { "THEWYRMBOG", 285, 240, 367, 381 }, { "ALCAZISLAND", 200, 195, 660, 21 } },
 		places = {
@@ -2557,7 +2557,7 @@ J.WORLD_ZONES = {
 			"#|",
 		} },
 	},
-	[16] = { name = "Azshara", continent = "kal", level = { 45, 55 }, map = "Aszhara",
+	[16] = { name = "Azshara", continent = "kal", on = { 553.93, 203.08, 138.071, 92.066 }, level = { 45, 55 }, map = "Aszhara",
 		cell = { 562.7, 200.6, 118, 102.6, 0.6094, 0.5312 }, at = { 599.5, 260.9, 22.7 },
 		overlays = { { "BAYOFSTORMS", 270, 300, 479, 201 }, { "THESHATTEREDSTRAND", 160, 210, 404, 194 }, { "JAGGEDREEF", 570, 170, 366, 0 }, { "BITTERREACHES", 245, 185, 644, 40 }, { "TOWEROFELDARA", 120, 155, 818, 107 }, { "TEMPLEOFARKKORAN", 190, 200, 681, 153 }, { "LEGASHENCAMPMENT", 235, 140, 478, 44 }, { "THALASSIANBASECAMP", 240, 155, 499, 119 }, { "URSOLAN", 145, 215, 422, 95 }, { "TIMBERMAWHOLD", 235, 270, 250, 106 }, { "VALORMOK", 215, 175, 84, 229 }, { "HALDARRENCAMPMENT", 200, 150, 77, 331 }, { "SHADOWSONGSHRINE", 225, 180, 35, 422 }, { "RUINSOFELDARATH", 265, 280, 238, 221 }, { "SOUTHRIDGEBEACH", 370, 220, 389, 353 }, { "RAVENCRESTMONUMENT", 240, 125, 552, 499 }, { "LAKEMENNAR", 315, 200, 296, 429 }, { "THERUINEDREACHES", 395, 128, 396, 540 }, { "FORLORNRIDGE", 220, 255, 191, 369 } },
 		places = {
@@ -2703,7 +2703,7 @@ J.WORLD_ZONES = {
 			"#~#K",
 		} },
 	},
-	[17] = { name = "The Barrens", continent = "kal", level = { 10, 25 }, team = "H", map = "Barrens",
+	[17] = { name = "The Barrens", continent = "kal", on = { 393.28, 304.62, 275.914, 183.962 }, level = { 10, 25 }, team = "H", map = "Barrens",
 		cell = { 483.8, 301.3, 100.7, 187.9, 0.5195, 0.9688 }, at = { 531.4, 351.7, 36.4 },
 		overlays = { { "BOULDERLODEMINE", 120, 110, 555, 0 }, { "THESLUDGEFEN", 170, 120, 456, 0 }, { "THEMORSHANRAMPART", 128, 100, 412, 0 }, { "DREADMISTPEAK", 128, 105, 419, 63 }, { "THEDRYHILLS", 200, 145, 317, 29 }, { "THEFORGOTTENPOOLS", 120, 125, 384, 115 }, { "HONORSSTAND", 128, 128, 306, 130 }, { "GROLDOMFARM", 125, 115, 492, 63 }, { "FARWATCHPOST", 100, 165, 564, 52 }, { "THORNHILL", 140, 128, 498, 119 }, { "THECROSSROADS", 155, 155, 431, 118 }, { "THESTAGNANTOASIS", 155, 128, 481, 211 }, { "RATCHET", 125, 125, 556, 189 }, { "THEMERCHANTCOAST", 95, 100, 581, 247 }, { "NORTHWATCHFOLD", 150, 120, 527, 307 }, { "RAPTORGROUNDS", 115, 110, 507, 294 }, { "LUSHWATEROASIS", 175, 185, 365, 177 }, { "AGAMAGOR", 200, 185, 340, 234 }, { "BRAMBLESCAR", 125, 165, 442, 298 }, { "CAMPTAURAJO", 145, 125, 365, 350 }, { "FIELDOFGIANTS", 210, 150, 355, 402 }, { "BLACKTHORNRIDGE", 155, 128, 335, 462 }, { "BAELMODAN", 128, 128, 431, 479 }, { "RAZORFENKRAUL", 128, 128, 341, 537 }, { "RAZORFENDOWNS", 155, 115, 407, 553 } },
 		places = {
@@ -2950,7 +2950,7 @@ J.WORLD_ZONES = {
 			"#~#8",
 		} },
 	},
-	[141] = { name = "Teldrassil", continent = "kal", level = { 1, 10 }, team = "A", map = "Teldrassil",
+	[141] = { name = "Teldrassil", continent = "kal", on = { 360.83, 26.37, 138.638, 92.406 }, level = { 1, 10 }, team = "A", map = "Teldrassil",
 		cell = { 378.5, 29.9, 98.9, 85.3, 0.5117, 0.8828 }, at = { 437.9, 72.2, 28.7 },
 		overlays = { { "BANETHILHOLLOW", 160, 210, 382, 281 }, { "DARNASSUS", 315, 256, 101, 247 }, { "DOLANAAR", 190, 128, 462, 323 }, { "GNARLPINEHOLD", 185, 128, 368, 443 }, { "LAKEALAMETH", 256, 185, 436, 380 }, { "POOLSOFARLITHRIEN", 128, 190, 335, 313 }, { "RUTTHERANVILLAGE", 128, 100, 494, 548 }, { "SHADOWGLEN", 225, 225, 491, 153 }, { "STARBREEZEVILLAGE", 200, 200, 561, 292 }, { "THEORACLEGLADE", 170, 240, 272, 127 }, { "WELLSPRINGLAKE", 180, 256, 377, 93 } },
 		places = {
@@ -3064,7 +3064,7 @@ J.WORLD_ZONES = {
 			"#~#6",
 		} },
 	},
-	[148] = { name = "Darkshore", continent = "kal", level = { 10, 20 }, team = "A", map = "Darkshore",
+	[148] = { name = "Darkshore", continent = "kal", on = { 384.60, 121.62, 178.346, 118.897 }, level = { 10, 20 }, team = "A", map = "Darkshore",
 		cell = { 432, 123.4, 85.3, 116.2, 0.8828, 0.6016 }, at = { 496.9, 146.6, 13.6 },
 		overlays = { { "RUINSOFMATHYSTRA", 195, 215, 510, 0 }, { "TOWEROFALTHALAXX", 170, 195, 468, 85 }, { "CLIFFSPRINGRIVER", 230, 190, 375, 94 }, { "BASHALARAN", 180, 195, 365, 181 }, { "AUBERDINE", 150, 215, 318, 162 }, { "AMETHARAN", 190, 205, 324, 306 }, { "GROVEOFTHEANCIENTS", 200, 170, 305, 412 }, { "REMTRAVELSEXCAVATION", 175, 183, 229, 485 }, { "THEMASTERSGLAIVE", 175, 158, 329, 510 } },
 		places = {
@@ -3216,7 +3216,7 @@ J.WORLD_ZONES = {
 			"#~#'",
 		} },
 	},
-	[215] = { name = "Mulgore", continent = "kal", level = { 1, 10 }, team = "H", map = "Mulgore",
+	[215] = { name = "Mulgore", continent = "kal", on = { 408.93, 355.95, 139.886, 93.257 }, level = { 1, 10 }, team = "H", map = "Mulgore",
 		cell = { 441.1, 355.8, 66.3, 98, 0.6875, 0.5078 }, at = { 477.9, 418, 28.8 },
 		overlays = { { "REDCLOUDMESA", 470, 243, 270, 425 }, { "PALEMANEROCK", 128, 205, 303, 307 }, { "BLOODHOOFVILLAGE", 256, 200, 367, 303 }, { "WINTERHOOFWATERWELL", 170, 128, 458, 369 }, { "THEROLLINGPLAINS", 256, 190, 523, 356 }, { "THEVENTURECOMINE", 225, 235, 532, 238 }, { "RAVAGEDCARAVAN", 128, 120, 473, 260 }, { "THEGOLDENPLAINS", 215, 240, 428, 80 }, { "THUNDERHORNWATERWELL", 128, 155, 379, 242 }, { "BAELDUNDIGSITE", 210, 180, 255, 214 }, { "THUNDERBLUFF", 280, 240, 249, 59 }, { "WILDMANEWATERWELL", 185, 128, 291, 0 }, { "REDROCKS", 205, 230, 502, 16 }, { "WINDFURYRIDGE", 205, 128, 395, 0 } },
 		places = {
@@ -3342,7 +3342,7 @@ J.WORLD_ZONES = {
 			"#g",
 		} },
 	},
-	[331] = { name = "Ashenvale", continent = "kal", level = { 18, 30 }, map = "Ashenvale",
+	[331] = { name = "Ashenvale", continent = "kal", on = { 418.41, 221.28, 157.017, 104.659 }, level = { 18, 30 }, map = "Ashenvale",
 		cell = { 389.4, 228.7, 187, 88.9, 0.9648, 0.9219 }, at = { 520.5, 281.8, 31.2 },
 		overlays = { { "THEZORAMSTRAND", 245, 245, 19, 28 }, { "LAKEFALATHIM", 128, 195, 131, 137 }, { "MAESTRASPOST", 215, 305, 205, 38 }, { "THISTLEFURVILLAGE", 255, 195, 203, 158 }, { "THESHRINEOFAESSINA", 220, 195, 104, 259 }, { "FIRESCARSHRINE", 165, 175, 189, 324 }, { "ASTRANAAR", 205, 185, 272, 251 }, { "IRISLAKE", 200, 205, 392, 218 }, { "THERUINSOFSTARDUST", 155, 150, 260, 373 }, { "MYSTRALLAKE", 275, 240, 356, 347 }, { "THEHOWLINGVALE", 210, 185, 463, 141 }, { "RAYNEWOODRETREAT", 180, 245, 520, 238 }, { "FALLENSKYLAKE", 235, 205, 547, 426 }, { "NIGHTRUN", 225, 255, 597, 258 }, { "SATYRNAAR", 285, 185, 694, 225 }, { "BOUGHSHADOW", 146, 200, 856, 151 }, { "WARSONGLUMBERCAMP", 200, 160, 796, 311 }, { "FELFIREHILL", 245, 255, 713, 344 } },
 		places = {
@@ -3482,7 +3482,7 @@ J.WORLD_ZONES = {
 			"#~#~#=",
 		} },
 	},
-	[357] = { name = "Feralas", continent = "kal", level = { 40, 50 }, map = "Feralas",
+	[357] = { name = "Feralas", continent = "kal", on = { 316.53, 412.96, 189.237, 126.158 }, level = { 40, 50 }, map = "Feralas",
 		cell = { 359.4, 413.9, 130.7, 138.9, 0.6758, 0.7188 }, at = { 437.9, 470.6, 34.8 },
 		overlays = { { "DREAMBOUGH", 150, 125, 454, 0 }, { "ONEIROS", 110, 110, 493, 70 }, { "RUINSOFRAVENWIND", 190, 155, 305, 0 }, { "THETWINCOLOSSALS", 285, 245, 319, 75 }, { "THEFORGOTTENCOAST", 145, 320, 404, 256 }, { "DIREMAUL", 230, 195, 454, 201 }, { "FERALSCARVALE", 115, 115, 486, 329 }, { "FRAYFEATHERHIGHLANDS", 110, 170, 478, 386 }, { "RUINSOFISILDIEN", 190, 250, 540, 320 }, { "THEWRITHINGDEEP", 240, 220, 618, 298 }, { "CAMPMOJACHE", 155, 160, 689, 233 }, { "GRIMTOTEMCOMPOUND", 120, 195, 623, 167 }, { "GORDUNNIOUTPOST", 140, 165, 690, 141 }, { "SARDORISLE", 180, 180, 208, 234 }, { "ISLEOFDREAD", 215, 293, 192, 375 }, { "LOWERWILDS", 225, 180, 751, 198 } },
 		places = {
@@ -3669,7 +3669,7 @@ J.WORLD_ZONES = {
 			"#~#X",
 		} },
 	},
-	[361] = { name = "Felwood", continent = "kal", level = { 48, 55 }, map = "Felwood",
+	[361] = { name = "Felwood", continent = "kal", on = { 420.00, 154.29, 156.563, 104.376 }, level = { 48, 55 }, map = "Felwood",
 		cell = { 468.3, 155.2, 58.1, 102.6, 0.6016, 0.5312 }, at = { 492.4, 184.7, 17.2 },
 		overlays = { { "FELPAWVILLAGE", 240, 145, 483, 0 }, { "TALONBRANCHGLADE", 160, 145, 548, 90 }, { "IRONTREEWOODS", 215, 215, 420, 54 }, { "JADEFIRERUN", 195, 170, 330, 29 }, { "SHATTERSCARVALE", 235, 200, 307, 123 }, { "BLOODVENOMFALLS", 235, 145, 292, 263 }, { "JAEDENAR", 245, 128, 271, 331 }, { "RUINSOFCONSTELLAS", 235, 155, 297, 381 }, { "JADEFIREGLEN", 165, 155, 332, 465 }, { "EMERALDSANCTUARY", 185, 160, 405, 429 }, { "DEADWOODVILLAGE", 175, 135, 408, 533 }, { "MORLOSARAN", 145, 159, 496, 509 } },
 		places = {
@@ -3805,7 +3805,7 @@ J.WORLD_ZONES = {
 			"#d",
 		} },
 	},
-	[400] = { name = "Thousand Needles", continent = "kal", level = { 25, 35 }, map = "ThousandNeedles",
+	[400] = { name = "Thousand Needles", continent = "kal", on = { 476.50, 456.53, 119.805, 79.870 }, level = { 25, 35 }, map = "ThousandNeedles",
 		cell = { 474.7, 452.9, 114.4, 82.6, 0.5898, 0.8516 }, at = { 501.5, 490.6, 19 },
 		overlays = { { "THESHIMMERINGFLATS", 320, 365, 610, 300 }, { "WINDBREAKCANYON", 240, 220, 492, 250 }, { "SPLITHOOFCRAG", 210, 195, 391, 192 }, { "FREEWINDPOST", 210, 190, 357, 264 }, { "THESCREECHINGCANYON", 250, 240, 179, 200 }, { "DARKCLOUDPINNACLE", 205, 195, 259, 131 }, { "THEGREATLIFT", 210, 180, 205, 70 }, { "CAMPETHOK", 305, 310, 0, 0 }, { "HIGHPERCH", 190, 190, 31, 155 } },
 		places = {
@@ -3914,7 +3914,7 @@ J.WORLD_ZONES = {
 			"#~#=",
 		} },
 	},
-	[405] = { name = "Desolace", continent = "kal", level = { 30, 40 }, map = "Desolace",
+	[405] = { name = "Desolace", continent = "kal", on = { 349.43, 336.21, 122.414, 81.628 }, level = { 30, 40 }, map = "Desolace",
 		cell = { 374.8, 328.6, 79, 98, 0.8125, 0.5078 }, at = { 417, 384.4, 30.8 },
 		overlays = { { "RANAZJARISLE", 100, 100, 241, 6 }, { "SHADOWBREAKRAVINE", 205, 195, 690, 444 }, { "MAGRAMVILLAGE", 205, 285, 590, 365 }, { "MANNOROCCOVEN", 285, 280, 399, 380 }, { "GELKISVILLAGE", 195, 242, 293, 426 }, { "SHADOWPREYVILLAGE", 230, 230, 167, 389 }, { "KODOGRAVEYARD", 275, 250, 387, 244 }, { "VALLEYOFSPEARS", 245, 285, 212, 215 }, { "ETHELRETHOR", 205, 250, 311, 61 }, { "KOLKARVILLAGE", 220, 220, 607, 215 }, { "KORMEKSHUT", 170, 160, 555, 181 }, { "THUNDERAXEFORTRESS", 190, 220, 447, 102 }, { "SARGERON", 285, 245, 625, 33 }, { "NIJELSPOINT", 200, 250, 554, 0 }, { "TETHRISARAN", 205, 145, 431, 0 } },
 		places = {
@@ -4040,7 +4040,7 @@ J.WORLD_ZONES = {
 			"#z",
 		} },
 	},
-	[406] = { name = "Stonetalon Mountains", continent = "kal", level = { 15, 27 }, map = "StonetalonMountains",
+	[406] = { name = "Stonetalon Mountains", continent = "kal", on = { 376.32, 269.10, 132.965, 88.663 }, level = { 15, 27 }, map = "StonetalonMountains",
 		cell = { 398.4, 267.7, 99.8, 91.7, 0.5156, 0.9453 }, at = { 430.7, 313.6, 24.5 },
 		overlays = { { "STONETALONPEAK", 270, 205, 247, 0 }, { "MIRKFALLONLAKE", 200, 215, 390, 145 }, { "THECHARREDVALE", 230, 355, 210, 234 }, { "SUNROCKRETREAT", 150, 150, 389, 320 }, { "WINDSHEARCRAG", 320, 275, 553, 197 }, { "SISHIRCANYON", 125, 125, 475, 433 }, { "BOULDERSLIDERAVINE", 145, 107, 572, 561 }, { "WEBWINDERPATH", 288, 355, 457, 282 }, { "MALAKAJIN", 125, 86, 663, 582 }, { "GRIMTOTEMPOST", 225, 120, 668, 515 }, { "CAMPAPARAJE", 190, 97, 718, 571 } },
 		places = {
@@ -4165,7 +4165,7 @@ J.WORLD_ZONES = {
 			"#~#2",
 		} },
 	},
-	[440] = { name = "Tanaris", continent = "kal", level = { 40, 50 }, map = "Tanaris",
+	[440] = { name = "Tanaris", continent = "kal", on = { 470.65, 508.49, 187.876, 125.251 }, level = { 40, 50 }, map = "Tanaris",
 		cell = { 492.8, 493.7, 120.7, 181.5, 0.6250, 0.9375 }, at = { 557.7, 581.3, 33.6 },
 		overlays = { { "THISTLESHRUBVALLEY", 185, 250, 203, 286 }, { "VALLEYOFTHEWATCHERS", 150, 160, 291, 434 }, { "SOUTHMOONRUINS", 195, 210, 323, 359 }, { "LANDSENDBEACH", 205, 157, 445, 511 }, { "EASTMOONRUINS", 160, 150, 395, 346 }, { "THEGAPINGCHASM", 220, 210, 449, 372 }, { "SOUTHBREAKSHORE", 215, 175, 499, 293 }, { "DUNEMAULCOMPOUND", 205, 145, 325, 289 }, { "THENOXIOUSLAIR", 180, 200, 252, 199 }, { "BROKENPILLAR", 110, 180, 473, 234 }, { "ABYSSALSANDS", 215, 180, 363, 194 }, { "WATERSPRINGFIELD", 165, 180, 509, 168 }, { "LOSTRIGGERCOVE", 160, 190, 629, 220 }, { "ZALASHJISDEN", 110, 140, 611, 147 }, { "STEAMWHEEDLEPORT", 155, 150, 592, 75 }, { "NOONSHADERUINS", 120, 135, 533, 104 }, { "CAVERNSOFTIME", 155, 150, 561, 256 }, { "GADGETZAN", 175, 165, 421, 91 }, { "SANDSORROWWATCH", 195, 175, 299, 100 }, { "ZULFARRAK", 210, 175, 254, 0 } },
 		places = {
@@ -4396,7 +4396,7 @@ J.WORLD_ZONES = {
 			"#~#N",
 		} },
 	},
-	[490] = { name = "Un'Goro Crater", continent = "kal", level = { 48, 55 }, map = "UngoroCrater",
+	[490] = { name = "Un'Goro Crater", continent = "kal", on = { 450.17, 510.98, 100.745, 67.163 }, level = { 48, 55 }, map = "UngoroCrater",
 		cell = { 465.6, 506.4, 69.9, 70.8, 0.9062, 0.9141 }, at = { 502.4, 543.2, 31.4 },
 		overlays = { { "FIREPLUMERIDGE", 295, 270, 367, 178 }, { "GOLAKKAHOTSPRINGS", 315, 345, 121, 151 }, { "TERRORRUN", 345, 285, 158, 368 }, { "THESLITHERINGSCAR", 345, 285, 367, 380 }, { "THEMARSHLANDS", 310, 355, 560, 240 }, { "IRONSTONEPLATEAU", 285, 285, 582, 67 }, { "LAKKARITARPITS", 570, 265, 160, 6 } },
 		places = {
@@ -4491,7 +4491,7 @@ J.WORLD_ZONES = {
 			"#q",
 		} },
 	},
-	[493] = { name = "Moonglade", continent = "kal", level = { 55, 60 }, map = "Moonglade",
+	[493] = { name = "Moonglade", continent = "kal", on = { 502.31, 117.31, 62.852, 41.920 }, level = { 55, 60 }, map = "Moonglade",
 		cell = { 507.4, 112.5, 52.6, 44.5, 0.6797, 0.5781 }, at = { 535.9, 133, 20 },
 		overlays = { { "LAKEELUNEARA", 555, 510, 244, 89 } },
 		places = {
@@ -4552,7 +4552,7 @@ J.WORLD_ZONES = {
 			"#U",
 		} },
 	},
-	[618] = { name = "Winterspring", continent = "kal", level = { 53, 60 }, map = "Winterspring",
+	[618] = { name = "Winterspring", continent = "kal", on = { 473.32, 116.17, 193.322, 128.881 }, level = { 53, 60 }, map = "Winterspring",
 		cell = { 523.7, 98, 106.2, 146.1, 0.5469, 0.7539 }, at = { 588.6, 147.5, 31.6 },
 		overlays = { { "FROSTFIREHOTSPRINGS", 240, 140, 222, 172 }, { "TIMBERMAWPOST", 230, 120, 229, 243 }, { "LAKEKELTHERIL", 215, 185, 401, 198 }, { "STARFALLVILLAGE", 185, 160, 392, 137 }, { "MAZTHORIL", 185, 180, 493, 258 }, { "FROSTWHISPERGORGE", 200, 160, 523, 376 }, { "DARKWHISPERGORGE", 255, 205, 447, 441 }, { "OWLWINGTHICKET", 165, 140, 593, 340 }, { "ICETHISTLEHILLS", 125, 165, 611, 242 }, { "EVERLOOK", 165, 200, 509, 107 }, { "WINTERFALLVILLAGE", 145, 125, 617, 158 }, { "THEHIDDENGROVE", 175, 185, 555, 27 }, { "FROSTSABERROCK", 250, 180, 368, 7 } },
 		places = {
@@ -4715,7 +4715,7 @@ J.WORLD_ZONES = {
 			"#~#/",
 		} },
 	},
-	[1377] = { name = "Silithus", continent = "kal", level = { 55, 60 }, map = "Silithus",
+	[1377] = { name = "Silithus", continent = "kal", on = { 395.60, 510.76, 94.846, 63.249 }, level = { 55, 60 }, map = "Silithus",
 		cell = { 385.7, 496.5, 101.7, 135.2, 0.5234, 0.6992 }, at = { 436.1, 543.2, 30.7 },
 		overlays = { { "THECRYSTALVALE", 320, 289, 104, 24 }, { "HIVEASHI", 512, 320, 265, 12 }, { "SOUTHWINDVILLAGE", 384, 384, 500, 65 }, { "TWILIGHTBASECAMP", 320, 256, 344, 197 }, { "HIVEZORA", 384, 512, 97, 144 }, { "HIVEREGAL", 512, 384, 245, 285 }, { "THESCARABWALL", 288, 256, 116, 413 } },
 		places = {
@@ -4877,7 +4877,7 @@ J.WORLD_ZONES = {
 			"#~#1",
 		} },
 	},
-	[1637] = { name = "Orgrimmar", continent = "kal", team = "H", city = true, map = "Ogrimmar",
+	[1637] = { name = "Orgrimmar", continent = "kal", on = { 564.91, 286.61, 38.191, 25.470 }, team = "H", city = true, map = "Ogrimmar",
 		cell = { 569.1, 285.9, 31.8, 25.4, 0.8125, 0.6562 }, at = { 582.2, 300.9, 8.5 },
 		overlays = {  },
 		places = {
@@ -4914,7 +4914,7 @@ J.WORLD_ZONES = {
 			"#F",
 		} },
 	},
-	[1638] = { name = "Thunder Bluff", continent = "kal", team = "H", city = true, map = "ThunderBluff",
+	[1638] = { name = "Thunder Bluff", continent = "kal", on = { 450.63, 371.67, 28.420, 18.946 }, team = "H", city = true, map = "ThunderBluff",
 		cell = { 452.9, 371.2, 23.6, 20, 0.6094, 0.5156 }, at = { 464.2, 380.7, 6.5 },
 		overlays = {  },
 		places = {
@@ -4948,7 +4948,7 @@ J.WORLD_ZONES = {
 			"#=",
 		} },
 	},
-	[1657] = { name = "Darnassus", continent = "kal", team = "A", city = true, map = "Darnassis",
+	[1657] = { name = "Darnassus", continent = "kal", on = { 384.69, 69.75, 28.817, 19.216 }, team = "A", city = true, map = "Darnassis",
 		cell = { 385.7, 60.8, 25.4, 31.8, 0.6562, 0.8125 }, at = { 398.9, 77.6, 10.7 },
 		overlays = {  },
 		places = {
@@ -4997,7 +4997,7 @@ J.WORLD_ZONES = {
 			"#?",
 		} },
 	},
-	[3524] = { name = "Azuremyst Isle", continent = "kal", level = { 1, 10 }, team = "A", map = "AzuremystIsle",
+	[3524] = { name = "Azuremyst Isle", continent = "kal", on = { 271.37, 148.68, 110.842, 73.914 }, level = { 1, 10 }, team = "A", map = "AzuremystIsle",
 		cell = { 277.7, 148.8, 97.1, 71.7, 1.0000, 0.7422 }, at = { 322.7, 165.6, 13.6 },
 		overlays = { { "AmmenFord", 256, 256, 515, 279 }, { "AmmenVale", 475, 512, 527, 104 }, { "AzureWatch", 256, 256, 383, 249 }, { "BristlelimbVillage", 256, 256, 174, 363 }, { "Emberglade", 256, 256, 488, 24 }, { "FairbridgeStrand", 256, 128, 356, 0 }, { "GreezlesCamp", 256, 256, 507, 350 }, { "MoongrazeWoods", 256, 256, 449, 183 }, { "OdesyusLanding", 256, 256, 352, 378 }, { "PodCluster", 256, 256, 281, 305 }, { "PodWreckage", 128, 256, 462, 349 }, { "SiltingShore", 256, 256, 291, 3 }, { "SilvermystIsle", 256, 222, 23, 446 }, { "StillpineHold", 256, 256, 365, 49 }, { "TheExodar", 512, 512, 74, 85 }, { "ValaarsBerth", 256, 256, 176, 303 }, { "WrathscalePoint", 256, 247, 220, 421 } },
 		places = {
@@ -5112,7 +5112,7 @@ J.WORLD_ZONES = {
 			"#~#4",
 		} },
 	},
-	[3525] = { name = "Bloodmyst Isle", continent = "kal", level = { 10, 20 }, team = "A", map = "BloodmystIsle",
+	[3525] = { name = "Bloodmyst Isle", continent = "kal", on = { 259.80, 93.25, 88.833, 59.222 }, level = { 10, 20 }, team = "A", map = "BloodmystIsle",
 		cell = { 266.8, 94.4, 72.6, 57.2, 0.9375, 0.7344 }, at = { 300.9, 125.7, 18.3 },
 		overlays = { { "AmberwebPass", 256, 512, 44, 62 }, { "Axxarien", 256, 256, 297, 136 }, { "BlacksiltShore", 512, 242, 177, 426 }, { "Bladewood", 256, 256, 367, 209 }, { "BloodscaleIsle", 239, 256, 763, 256 }, { "BloodWatch", 256, 256, 437, 258 }, { "BristlelimbEnclave", 256, 256, 546, 410 }, { "KesselsCrossing", 485, 141, 517, 527 }, { "Middenvale", 256, 256, 414, 406 }, { "Mystwood", 256, 185, 309, 483 }, { "Nazzivian", 256, 256, 250, 404 }, { "RagefeatherRidge", 256, 256, 481, 117 }, { "RuinsofLorethAran", 256, 256, 556, 216 }, { "TalonStand", 256, 256, 657, 78 }, { "TelathionsCamp", 128, 128, 180, 216 }, { "TheBloodcursedReef", 256, 256, 729, 54 }, { "TheBloodwash", 256, 256, 302, 27 }, { "TheCrimsonReach", 256, 256, 555, 87 }, { "TheCryoCore", 256, 256, 293, 285 }, { "TheFoulPool", 256, 256, 221, 136 }, { "TheHiddenReef", 256, 256, 205, 39 }, { "TheLostFold", 256, 198, 503, 470 }, { "TheVectorCoil", 512, 430, 43, 238 }, { "TheWarpPiston", 256, 256, 451, 29 }, { "VeridianPoint", 256, 256, 637, 0 }, { "VindicatorsRest", 256, 256, 232, 242 }, { "WrathscaleLair", 256, 256, 598, 338 }, { "WyrmscarIsland", 256, 256, 613, 82 } },
 		places = {
@@ -5211,7 +5211,7 @@ J.WORLD_ZONES = {
 			"#t",
 		} },
 	},
-	[3557] = { name = "The Exodar", continent = "kal", team = "A", city = true, map = "TheExodar",
+	[3557] = { name = "The Exodar", continent = "kal", on = { 286.80, 170.89, 28.774, 19.188 }, team = "A", city = true, map = "TheExodar",
 		cell = { 301.3, 175.2, 11.8, 11.8, 0.6250, 0.6250 }, at = { 307.2, 181.1, 3.8 },
 		overlays = {  },
 		places = {
@@ -5233,7 +5233,7 @@ J.WORLD_ZONES = {
 			"#0",
 		} },
 	},
-	[65] = { name = "Dragonblight", continent = "nor", level = { 71, 75 }, map = "Dragonblight",
+	[65] = { name = "Dragonblight", continent = "nor", on = { 315.54, 283.27, 316.569, 211.085 }, level = { 71, 75 }, map = "Dragonblight",
 		cell = { 334, 293.1, 291.6, 171.2, 0.7266, 0.8516 }, at = { 502.4, 375, 66.6 },
 		overlays = { { "RubyDragonshrine", 188, 211, 374, 208 }, { "ObsidianDragonshrine", 304, 203, 256, 104 }, { "NewHearthglen", 214, 261, 614, 358 }, { "Naxxramas", 311, 272, 691, 160 }, { "LightsRest", 299, 278, 703, 7 }, { "LakeIndule", 356, 300, 217, 313 }, { "IcemistVillage", 235, 337, 134, 165 }, { "GalakrondsRest", 258, 225, 433, 118 }, { "EmeraldDragonshrine", 196, 218, 543, 362 }, { "ColdwindHeights", 213, 219, 403, 0 }, { "Angrathar", 306, 242, 210, 0 }, { "AgmarsHammer", 236, 218, 258, 203 }, { "WyrmrestTemple", 317, 353, 453, 219 }, { "WestwindRefugeeCamp", 229, 299, 42, 187 }, { "VenomSpite", 226, 212, 661, 264 }, { "TheForgottenShore", 301, 286, 698, 332 }, { "TheCrystalVice", 229, 259, 487, 0 }, { "ScarletPoint", 235, 354, 569, 7 } },
 		places = {
@@ -5380,7 +5380,7 @@ J.WORLD_ZONES = {
 			"#~#e",
 		} },
 	},
-	[66] = { name = "Zul'Drak", continent = "nor", level = { 74, 77 }, map = "ZulDrak",
+	[66] = { name = "Zul'Drak", continent = "nor", on = { 554.14, 165.08, 281.878, 187.919 }, level = { 74, 77 }, map = "ZulDrak",
 		cell = { 580.5, 176.5, 233.3, 173.1, 0.5820, 0.8594 }, at = { 683, 284.7, 57.2 },
 		overlays = { { "GunDrak", 336, 297, 629, 0 }, { "DrakSotraFields", 286, 265, 326, 358 }, { "AmphitheaterOfAnguish", 266, 254, 289, 287 }, { "AltarOfSseratus", 237, 248, 288, 168 }, { "AltarOfRhunok", 247, 304, 431, 127 }, { "AltarOfQuetzLun", 261, 288, 607, 251 }, { "AltarOfMamToth", 311, 317, 575, 88 }, { "AltarOfHarKoa", 265, 257, 533, 345 }, { "ZimTorga", 249, 258, 479, 241 }, { "Zeramas", 307, 256, 7, 412 }, { "Voltarus", 218, 291, 174, 191 }, { "ThrymsEnd", 272, 268, 0, 247 }, { "LightsBreach", 321, 305, 181, 363 }, { "Kolramas", 302, 231, 380, 437 } },
 		places = {
@@ -5517,7 +5517,7 @@ J.WORLD_ZONES = {
 			"#~#E",
 		} },
 	},
-	[67] = { name = "The Storm Peaks", continent = "nor", level = { 77, 80 }, map = "TheStormPeaks",
+	[67] = { name = "The Storm Peaks", continent = "nor", on = { 416.32, 22.32, 401.474, 267.649 }, level = { 77, 80 }, map = "TheStormPeaks",
 		cell = { 488.3, 26, 274.7, 254, 0.6836, 0.6328 }, at = { 634.1, 162.4, 68.1 },
 		overlays = { { "DunNiffelem", 309, 383, 481, 285 }, { "TempleofLife", 182, 270, 570, 113 }, { "BrunnhildarVillage", 305, 298, 339, 370 }, { "BorsBreath", 322, 195, 109, 375 }, { "Valkyrion", 228, 158, 98, 318 }, { "Ulduar", 369, 265, 218, 0 }, { "Thunderfall", 306, 484, 627, 179 }, { "TerraceoftheMakers", 363, 341, 292, 122 }, { "TempleofStorms", 169, 164, 239, 301 }, { "SparksocketMinefield", 251, 200, 242, 468 }, { "SnowdriftPlains", 205, 232, 162, 143 }, { "Nidavelir", 221, 200, 108, 206 }, { "NarvirsCradle", 180, 239, 214, 144 }, { "GarmsBane", 184, 191, 395, 470 }, { "Frosthold", 244, 220, 134, 429 }, { "EngineoftheMakers", 210, 179, 316, 296 } },
 		places = {
@@ -5702,7 +5702,7 @@ J.WORLD_ZONES = {
 			"#~#[",
 		} },
 	},
-	[210] = { name = "Icecrown", continent = "nor", level = { 77, 80 }, map = "IcecrownGlacier",
+	[210] = { name = "Icecrown", continent = "nor", on = { 212.99, 65.83, 353.965, 236.016 }, level = { 77, 80 }, map = "IcecrownGlacier",
 		cell = { 228.6, 80.5, 304.8, 246.5, 0.7578, 0.6133 }, at = { 385.7, 185, 88.4 },
 		overlays = { { "Corprethar", 308, 212, 342, 392 }, { "Jotunheim", 393, 474, 22, 122 }, { "IcecrownCitadel", 308, 202, 392, 466 }, { "OnslaughtHarbor", 204, 268, 0, 167 }, { "Scourgeholme", 245, 239, 690, 267 }, { "SindragosasFall", 300, 343, 626, 31 }, { "TheBrokenFront", 283, 231, 558, 329 }, { "TheFleshwerks", 219, 283, 218, 291 }, { "TheShadowVault", 223, 399, 321, 15 }, { "Aldurthar", 373, 375, 355, 37 }, { "Valhalas", 238, 240, 217, 50 }, { "ValleyofEchoes", 269, 217, 715, 390 }, { "Ymirheim", 223, 207, 444, 276 }, { "TheConflagration", 227, 210, 327, 305 }, { "TheBombardment", 248, 243, 538, 181 }, { "ArgentTournamentGround", 314, 224, 616, 30 } },
 		places = {
@@ -5885,7 +5885,7 @@ J.WORLD_ZONES = {
 			"#~#l",
 		} },
 	},
-	[394] = { name = "Grizzly Hills", continent = "nor", level = { 73, 75 }, map = "GrizzlyHills",
+	[394] = { name = "Grizzly Hills", continent = "nor", on = { 582.95, 286.56, 296.343, 197.562 }, level = { 73, 75 }, map = "GrizzlyHills",
 		cell = { 603.1, 283.7, 252.1, 178.7, 0.6289, 0.8906 }, at = { 752.6, 373.1, 52.7 },
 		overlays = { { "ConquestHold", 332, 294, 17, 307 }, { "DrakTheronKeep", 382, 285, 0, 46 }, { "DrakilJinRuins", 351, 284, 607, 41 }, { "DunArgol", 455, 400, 547, 257 }, { "GraniteSprings", 356, 224, 7, 207 }, { "GrizzleMaw", 294, 227, 358, 187 }, { "RageFangShrine", 475, 362, 312, 294 }, { "ThorModan", 329, 246, 509, 0 }, { "VentureBay", 274, 207, 18, 461 }, { "Voldrune", 283, 247, 176, 421 }, { "AmberpineLodge", 278, 290, 217, 244 }, { "BlueSkyLoggingGrounds", 249, 235, 232, 129 }, { "CampOneqwah", 324, 265, 548, 137 }, { "UrsocsDen", 328, 260, 331, 32 } },
 		places = {
@@ -6035,7 +6035,7 @@ J.WORLD_ZONES = {
 			"#~#O",
 		} },
 	},
-	[495] = { name = "Howling Fjord", continent = "nor", level = { 68, 72 }, map = "HowlingFjord",
+	[495] = { name = "Howling Fjord", continent = "nor", on = { 599.18, 422.03, 341.265, 227.549 }, level = { 68, 72 }, map = "HowlingFjord",
 		cell = { 661.4, 423, 225.8, 199.4, 0.5625, 0.9922 }, at = { 797.8, 510.5, 75.5 },
 		overlays = { { "CauldrosIsle", 181, 178, 490, 161 }, { "CampWinterHoof", 223, 209, 354, 0 }, { "ApothecaryCamp", 263, 265, 99, 37 }, { "VengeanceLanding", 223, 338, 664, 25 }, { "SteelGate", 222, 168, 222, 100 }, { "ScalawagPoint", 350, 258, 168, 410 }, { "Nifflevar", 178, 208, 595, 240 }, { "Gjalerbron", 242, 189, 225, 0 }, { "ExplorersLeagueOutpost", 232, 216, 585, 336 }, { "EmberClutch", 213, 256, 283, 203 }, { "GiantsRun", 298, 306, 572, 0 }, { "FortWildervar", 251, 192, 490, 0 }, { "IvaldsRuin", 193, 201, 668, 223 }, { "Halgrind", 187, 263, 397, 208 }, { "NewAgamand", 284, 308, 415, 360 }, { "Skorn", 238, 232, 343, 108 }, { "TheTwistedGlade", 266, 210, 420, 57 }, { "UtgardeKeep", 248, 382, 477, 216 }, { "WestguardKeep", 347, 220, 90, 180 }, { "AncientLift", 177, 191, 342, 351 }, { "BaelgunsExcavationSite", 244, 305, 621, 327 }, { "Baleheim", 174, 173, 576, 170 }, { "Kamagua", 333, 265, 99, 278 } },
 		places = {
@@ -6200,7 +6200,7 @@ J.WORLD_ZONES = {
 			"#~#A",
 		} },
 	},
-	[2817] = { name = "Crystalsong Forest", continent = "nor", level = { 77, 80 }, map = "CrystalsongForest",
+	[2817] = { name = "Crystalsong Forest", continent = "nor", on = { 438.78, 230.94, 153.698, 102.426 }, level = { 77, 80 }, map = "CrystalsongForest",
 		cell = { 437.5, 238.6, 154.3, 88.4, 0.7656, 0.8750 }, at = { 558.8, 301.6, 24.5 },
 		overlays = { { "TheAzureFront", 416, 424, 0, 244 }, { "TheDecrepitFlow", 288, 222, 0, 0 }, { "SunreaversCommand", 446, 369, 536, 40 }, { "ForlornWoods", 544, 668, 129, 0 }, { "WindrunnersOverlook", 558, 285, 444, 383 }, { "VioletStand", 264, 303, 0, 176 }, { "TheGreatTree", 252, 260, 0, 91 }, { "TheUnboundThicket", 502, 477, 500, 105 } },
 		places = {
@@ -6265,7 +6265,7 @@ J.WORLD_ZONES = {
 			"#v",
 		} },
 	},
-	[3537] = { name = "Borean Tundra", continent = "nor", level = { 68, 72 }, map = "BoreanTundra",
+	[3537] = { name = "Borean Tundra", continent = "nor", on = { 36.48, 321.49, 325.389, 216.965 }, level = { 68, 72 }, map = "BoreanTundra",
 		cell = { 74.3, 328.9, 272.8, 205.1, 0.6797, 0.5117 }, at = { 231.5, 382.5, 43.6 },
 		overlays = { { "TempleCityOfEnKilah", 290, 292, 712, 15 }, { "SteeljawsCaravan", 244, 319, 397, 66 }, { "RiplashStrand", 382, 258, 293, 383 }, { "Kaskala", 385, 316, 509, 214 }, { "GarroshsLanding", 267, 378, 153, 238 }, { "DeathsStand", 289, 279, 707, 181 }, { "Coldarra", 460, 381, 50, 0 }, { "BorGorokOutpost", 396, 203, 314, 0 }, { "AmberLedge", 244, 214, 325, 140 }, { "WarsongStronghold", 260, 278, 329, 237 }, { "ValianceKeep", 259, 302, 457, 264 }, { "TorpsFarm", 186, 276, 272, 237 }, { "TheGeyserFields", 375, 342, 480, 0 }, { "TheDensOfDying", 203, 209, 662, 11 } },
 		places = {
@@ -6448,7 +6448,7 @@ J.WORLD_ZONES = {
 			"#~#Z",
 		} },
 	},
-	[3711] = { name = "Sholazar Basin", continent = "nor", level = { 76, 78 }, map = "SholazarBasin",
+	[3711] = { name = "Sholazar Basin", continent = "nor", on = { 129.15, 186.60, 245.894, 163.929 }, level = { 76, 78 }, map = "SholazarBasin",
 		cell = { 162.8, 204.7, 169.3, 139.2, 0.8438, 0.6953 }, at = { 254, 277.2, 62.4 },
 		overlays = { { "RiversHeart", 468, 329, 359, 339 }, { "TheSavageThicket", 293, 229, 396, 51 }, { "TheMosslightPillar", 239, 313, 265, 355 }, { "TheMakersOverlook", 233, 286, 705, 236 }, { "TheMakersPerch", 249, 248, 172, 135 }, { "TheSuntouchedPillar", 455, 316, 82, 186 }, { "RainspeakerCanopy", 207, 235, 427, 244 }, { "TheLifebloodPillar", 312, 369, 501, 134 }, { "TheAvalanche", 322, 265, 596, 92 }, { "TheGlimmeringPillar", 294, 327, 308, 34 }, { "KartaksHold", 329, 293, 76, 375 }, { "TheStormwrightsShelf", 268, 288, 138, 58 } },
 		places = {
@@ -6568,7 +6568,7 @@ J.WORLD_ZONES = {
 			"#~",
 		} },
 	},
-	[4197] = { name = "Wintergrasp", continent = "nor", level = { 77, 80 }, map = "LakeWintergrasp",
+	[4197] = { name = "Wintergrasp", continent = "nor", on = { 275.91, 275.27, 167.928, 111.952 }, level = { 77, 80 }, map = "LakeWintergrasp",
 		cell = { 271.9, 280, 154.3, 99.7, 0.7656, 1.0000 }, at = { 357.5, 326.1, 43.6 },
 		overlays = {  },
 		places = {
@@ -6645,7 +6645,7 @@ J.WORLD_ZONES = {
 			"#v",
 		} },
 	},
-	[4742] = { name = "Hrothgar's Landing", continent = "nor", level = { 77, 80 }, map = "HrothgarsLanding",
+	[4742] = { name = "Hrothgar's Landing", continent = "nor", on = { 362.34, -10.60, 207.558, 138.411 }, level = { 77, 80 }, map = "HrothgarsLanding",
 		cell = { 439.4, -2.3, 50.8, 45.2, 0.6250, 0.5625 }, at = { 468.5, 15.6, 16.2 },
 		overlays = {  },
 		places = {
@@ -6678,13 +6678,13 @@ J.WORLD_ZONES = {
 			"#>",
 		} },
 	},
-	[4395] = { name = "Dalaran", continent = "nor", city = true, map = "Dalaran", tile = "Dalaran1_",
+	[4395] = { name = "Dalaran", continent = "nor", on = { 460.86, 255.52, 46.851, 31.234 }, city = true, map = "Dalaran", tile = "Dalaran1_",
 		at = { 484.1, 270.6, 0 },
 		overlays = {  },
 		places = {},
 		marks = { [4395] = { 501, 334 } },
 	},
-	[3483] = { name = "Hellfire Peninsula", continent = "out", level = { 58, 63 }, map = "Hellfire",
+	[3483] = { name = "Hellfire Peninsula", continent = "out", on = { 427.81, 249.01, 296.318, 197.585 }, level = { 58, 63 }, map = "Hellfire",
 		cell = { 439.6, 244.1, 283, 197, 0.6953, 0.9688 }, at = { 608.9, 350.3, 85.6 },
 		overlays = { { "ExpeditionArmory", 512, 255, 261, 413 }, { "FalconWatch", 512, 342, 183, 326 }, { "HellfireCitadel", 256, 458, 338, 210 }, { "HonorHold", 256, 256, 469, 298 }, { "MagharPost", 256, 256, 206, 110 }, { "PoolsofAggonar", 256, 512, 326, 45 }, { "RuinsofShanaar", 256, 378, 25, 290 }, { "TempleofTelhamat", 512, 512, 38, 152 }, { "TheLegionFront", 256, 512, 579, 128 }, { "TheStairofDestiny", 256, 512, 737, 156 }, { "Thrallmar", 256, 256, 467, 154 }, { "ThroneofKiljaeden", 512, 256, 477, 6 }, { "ZethGor", 422, 238, 580, 430 }, { "DenofHaalesh", 256, 256, 182, 412 }, { "FallenSkyRidge", 256, 256, 34, 142 }, { "ForgeCampRage", 512, 512, 478, 25 }, { "VoidRidge", 256, 256, 705, 368 }, { "WarpFields", 256, 260, 308, 408 } },
 		places = {
@@ -6843,7 +6843,7 @@ J.WORLD_ZONES = {
 			"#~#^",
 		} },
 	},
-	[3518] = { name = "Nagrand", continent = "out", level = { 64, 67 }, map = "Nagrand",
+	[3518] = { name = "Nagrand", continent = "out", on = { 154.92, 331.61, 316.996, 211.331 }, level = { 64, 67 }, map = "Nagrand",
 		cell = { 168.1, 351.2, 256.3, 181.7, 0.6289, 0.8906 }, at = { 306.7, 442.1, 85.3 },
 		overlays = { { "ForgeCampFear", 512, 420, 36, 248 }, { "Garadar", 256, 256, 431, 143 }, { "Halaa", 256, 256, 335, 193 }, { "KilsorrowFortress", 256, 241, 558, 427 }, { "LaughingSkullRuins", 256, 256, 351, 52 }, { "OshuGun", 512, 334, 168, 334 }, { "SunspringPost", 256, 256, 219, 199 }, { "Telaar", 256, 256, 387, 390 }, { "RingofTrials", 256, 256, 533, 267 }, { "ThroneoftheElements", 256, 256, 504, 53 }, { "WarmaulHill", 256, 256, 157, 32 }, { "BurningBladeRUins", 256, 334, 660, 334 }, { "ClanWatch", 256, 256, 532, 363 }, { "ForgeCampHate", 256, 256, 162, 154 }, { "SouthwindCleft", 256, 256, 391, 258 }, { "TwilightRidge", 256, 512, 10, 107 }, { "WindyreedPass", 256, 256, 598, 79 }, { "WindyreedVillage", 256, 256, 666, 233 }, { "ZangarRidge", 256, 256, 277, 54 } },
 		places = {
@@ -6983,7 +6983,7 @@ J.WORLD_ZONES = {
 			"#~#O",
 		} },
 	},
-	[3519] = { name = "Terokkar Forest", continent = "out", level = { 62, 65 }, map = "TerokkarForest",
+	[3519] = { name = "Terokkar Forest", continent = "out", on = { 339.24, 391.37, 309.825, 206.550 }, level = { 62, 65 }, map = "TerokkarForest",
 		cell = { 376.5, 387.5, 218, 218, 0.5352, 0.5352 }, at = { 488.4, 505.2, 64.6 },
 		overlays = { { "AllerianStronghold", 256, 256, 480, 277 }, { "BleedingHollowClanRuins", 256, 367, 103, 301 }, { "CenarionThicket", 256, 256, 314, 0 }, { "FirewingPoint", 385, 512, 617, 149 }, { "GrangolvarVilliage", 512, 256, 143, 171 }, { "SkethylMountains", 512, 320, 449, 348 }, { "StonebreakerHold", 256, 256, 397, 165 }, { "Tuurem", 256, 512, 455, 34 }, { "ShattrathCity", 512, 512, 104, 4 }, { "RaastokGlade", 256, 256, 505, 154 }, { "TheBarrierHills", 256, 256, 116, 4 }, { "RazorthornShelf", 256, 256, 478, 19 }, { "BonechewerRuins", 256, 256, 521, 275 }, { "AuchenaiGrounds", 256, 234, 247, 434 }, { "CarrionHill", 256, 256, 377, 272 }, { "RefugeCaravan", 128, 256, 316, 268 }, { "RingofObservance", 256, 256, 310, 345 }, { "SethekkTomb", 256, 256, 245, 289 }, { "SmolderingCaravan", 256, 208, 321, 460 }, { "VeilRhaze", 256, 256, 222, 362 }, { "WrithingMound", 256, 256, 417, 327 } },
 		places = {
@@ -7153,7 +7153,7 @@ J.WORLD_ZONES = {
 			"#~#;",
 		} },
 	},
-	[3520] = { name = "Shadowmoon Valley", continent = "out", level = { 67, 70 }, map = "ShadowmoonValley",
+	[3520] = { name = "Shadowmoon Valley", continent = "out", on = { 503.24, 445.76, 315.562, 210.375 }, level = { 67, 70 }, map = "ShadowmoonValley",
 		cell = { 550.6, 454.5, 248.6, 202.7, 0.6094, 0.9922 }, at = { 664.4, 541.5, 78.4 },
 		overlays = { { "CoilskarPoint", 512, 512, 348, 8 }, { "EclipsePoint", 512, 358, 343, 310 }, { "LegionHold", 512, 512, 104, 155 }, { "NetherwingLedge", 492, 223, 510, 445 }, { "ShadowmoonVilliage", 512, 512, 116, 35 }, { "TheBlackTemple", 396, 512, 606, 126 }, { "TheDeathForge", 256, 512, 290, 129 }, { "TheHandofGuldan", 512, 512, 394, 90 }, { "TheWardensCage", 512, 410, 469, 258 }, { "WildhammerStronghold", 512, 439, 168, 229 }, { "AltarofShatar", 256, 256, 520, 93 }, { "IlladarPoint", 256, 256, 143, 256 }, { "NetherwingCliffs", 256, 256, 554, 308 } },
 		places = {
@@ -7303,7 +7303,7 @@ J.WORLD_ZONES = {
 			"#~#K",
 		} },
 	},
-	[3521] = { name = "Zangarmarsh", continent = "out", level = { 60, 64 }, map = "Zangarmarsh",
+	[3521] = { name = "Zangarmarsh", continent = "out", on = { 202.02, 222.96, 288.428, 192.325 }, level = { 60, 64 }, map = "Zangarmarsh",
 		cell = { 208.2, 213.5, 265.8, 197, 0.6523, 0.9688 }, at = { 276.1, 308.2, 53.5 },
 		overlays = { { "AngoroshGrounds", 256, 256, 88, 50 }, { "CenarionRefuge", 308, 256, 694, 321 }, { "FeralfenVillage", 512, 336, 314, 332 }, { "TheHewnBog", 256, 512, 219, 51 }, { "MarshlightLake", 256, 256, 81, 152 }, { "QuaggRidge", 256, 343, 141, 325 }, { "Telredor", 256, 512, 569, 112 }, { "TheDeadMire", 286, 512, 716, 128 }, { "TheLagoon", 256, 256, 512, 303 }, { "TwinspireRuins", 256, 256, 342, 249 }, { "UmbrafenVillage", 256, 207, 720, 461 }, { "Sporeggar", 512, 256, 20, 202 }, { "AngoroshStronghold", 256, 128, 124, 0 }, { "CoilfangReservoir", 256, 512, 462, 90 }, { "OreborHarborage", 256, 512, 329, 25 }, { "TheSpawningGlen", 256, 256, 31, 339 }, { "ZabraJin", 256, 256, 175, 232 }, { "BloodscaleEnclave", 256, 256, 596, 412 } },
 		places = {
@@ -7443,7 +7443,7 @@ J.WORLD_ZONES = {
 			"#~#T",
 		} },
 	},
-	[3522] = { name = "Blade's Edge Mountains", continent = "out", level = { 65, 68 }, map = "BladesEdgeMountains",
+	[3522] = { name = "Blade's Edge Mountains", continent = "out", on = { 238.12, 81.07, 311.259, 207.506 }, level = { 65, 68 }, map = "BladesEdgeMountains",
 		cell = { 296.2, 87.3, 202.7, 200.8, 0.9922, 0.9844 }, at = { 385.1, 189.6, 81.4 },
 		overlays = { { "BashirLanding", 256, 256, 422, 0 }, { "BladedGulch", 256, 256, 623, 147 }, { "BladesipreHold", 256, 507, 314, 161 }, { "BloodmaulCamp", 256, 256, 412, 95 }, { "BloodmaulOutpost", 256, 297, 342, 371 }, { "BrokenWilds", 256, 256, 733, 109 }, { "CircleofWrath", 256, 256, 439, 210 }, { "DeathsDoor", 256, 419, 512, 249 }, { "ForgeCampAnger", 416, 256, 586, 147 }, { "ForgeCampTerror", 512, 252, 144, 416 }, { "ForgeCampWrath", 256, 256, 254, 176 }, { "Grishnath", 256, 256, 286, 28 }, { "GruulsLayer", 256, 256, 527, 81 }, { "JaggedRidge", 256, 254, 446, 414 }, { "MokNathalVillage", 256, 256, 658, 297 }, { "RavensWood", 512, 256, 214, 55 }, { "RazorRidge", 256, 336, 533, 332 }, { "RuuanWeald", 256, 512, 479, 98 }, { "Skald", 256, 256, 673, 71 }, { "Sylvanaar", 256, 318, 289, 350 }, { "TheCrystalpine", 256, 256, 585, 0 }, { "ThunderlordStronghold", 256, 396, 405, 272 }, { "VeilLashh", 256, 240, 271, 428 }, { "VeilRuuan", 256, 128, 563, 151 }, { "VekhaarStand", 256, 256, 629, 406 }, { "VortexPinnacle", 256, 462, 166, 206 }, { "RidgeofMadness", 256, 410, 554, 258 } },
 		places = {
@@ -7614,7 +7614,7 @@ J.WORLD_ZONES = {
 			"#~#3",
 		} },
 	},
-	[3523] = { name = "Netherstorm", continent = "out", level = { 67, 70 }, map = "Netherstorm",
+	[3523] = { name = "Netherstorm", continent = "out", on = { 431.04, 20.95, 319.865, 213.243 }, level = { 67, 70 }, map = "Netherstorm",
 		cell = { 483.6, 26.1, 212.3, 197, 0.5195, 0.9688 }, at = { 576.4, 132.2, 73 },
 		overlays = { { "Area52", 256, 128, 241, 388 }, { "ManaforgeBanar", 256, 387, 147, 281 }, { "ManaforgeCoruu", 256, 179, 357, 489 }, { "ManaforgeDuro", 256, 256, 465, 336 }, { "ManafrogeAra", 256, 256, 171, 155 }, { "RuinedManaforge", 256, 256, 513, 138 }, { "RuinsofFarahlon", 512, 256, 354, 49 }, { "TempestKeep", 409, 384, 593, 284 }, { "TheHeap", 256, 213, 239, 455 }, { "ArklonRuins", 256, 256, 328, 397 }, { "CelestialRidge", 256, 256, 644, 173 }, { "ForgeBaseOG", 256, 256, 237, 22 }, { "KirinVarVillage", 256, 145, 490, 523 }, { "Netherstone", 256, 256, 411, 20 }, { "RuinsofEnkaat", 256, 256, 253, 301 }, { "SunfuryHold", 256, 217, 454, 451 }, { "TheScrapField", 256, 256, 356, 261 }, { "TheStormspire", 256, 256, 298, 134 }, { "NetherstormBridge", 256, 256, 132, 294 }, { "EcoDomeFarfield", 256, 256, 396, 10 }, { "EtheriumStagingGrounds", 256, 256, 481, 208 }, { "SocretharsSeat", 256, 256, 229, 38 } },
 		places = {
@@ -7768,7 +7768,7 @@ J.WORLD_ZONES = {
 			"#~#8",
 		} },
 	},
-	[3703] = { name = "Shattrath City", continent = "out", city = true, map = "ShattrathCity",
+	[3703] = { name = "Shattrath City", continent = "out", on = { 393.64, 418.57, 74.946, 49.964 }, city = true, map = "ShattrathCity",
 		cell = { 401.4, 416.2, 57.4, 53.5, 0.7031, 0.6562 }, at = { 431, 442.1, 19.1 },
 		overlays = {  },
 		places = {
@@ -7808,7 +7808,7 @@ J.WORLD_ZONES = {
 			"#A",
 		} },
 	},
-	[1] = { name = "Dun Morogh", continent = "ek", level = { 1, 10 }, team = "A", map = "DunMorogh",
+	[1] = { name = "Dun Morogh", continent = "ek", on = { 402.61, 370.38, 121.127, 80.784 }, level = { 1, 10 }, team = "A", map = "DunMorogh",
 		cell = { 406.8, 370.9, 104.9, 84.5, 0.6016, 0.9688 }, at = { 480.1, 401.7, 23.8 },
 		overlays = { { "GNOMERAGON", 180, 165, 166, 184 }, { "ICEFLOWLAKE", 128, 180, 281, 167 }, { "BREWNALLVILLAGE", 115, 115, 252, 249 }, { "FROSTMANEHOLD", 125, 125, 217, 287 }, { "NORTHERNGATEOUTPOST", 128, 165, 759, 173 }, { "SOUTHERNGATEOUTPOST", 128, 120, 792, 279 }, { "GOLBOLARQUARRY", 165, 165, 608, 291 }, { "HELMSBEDLAKE", 155, 170, 694, 273 }, { "AMBERSTILLRANCH", 128, 128, 573, 280 }, { "THETUNDRIDHILLS", 155, 128, 522, 322 }, { "MISTYPINEREFUGE", 128, 165, 502, 221 }, { "KHARANOS", 200, 200, 386, 294 }, { "THEGRIZZLEDDEN", 200, 185, 314, 311 }, { "SHIMMERRIDGE", 128, 190, 347, 163 }, { "CHILLBREEZEVALLEY", 180, 128, 274, 296 }, { "COLDRIDGEPASS", 150, 128, 295, 385 }, { "ANVILMAR", 240, 185, 155, 403 }, { "IRONFORGE", 315, 200, 397, 163 } },
 		places = {
@@ -7930,7 +7930,7 @@ J.WORLD_ZONES = {
 			"#~#I",
 		} },
 	},
-	[3] = { name = "Badlands", continent = "ek", level = { 35, 45 }, map = "Badlands",
+	[3] = { name = "Badlands", continent = "ek", on = { 498.06, 419.90, 61.178, 40.802 }, level = { 35, 45 }, map = "Badlands",
 		cell = { 496.1, 421.8, 59.8, 37.7, 0.8594, 0.5391 }, at = { 532.6, 441.9, 16.4 },
 		overlays = { { "LETHLORRAVINE", 370, 455, 611, 110 }, { "CAMPBOFF", 255, 280, 501, 341 }, { "AGMONDSEND", 265, 270, 345, 389 }, { "MIRAGEFLATS", 256, 256, 148, 384 }, { "CAMPCAGG", 256, 256, 12, 428 }, { "APOCRYPHANSREST", 256, 256, 17, 310 }, { "KARGATH", 256, 256, 0, 148 }, { "THEDUSTBOWL", 270, 275, 159, 199 }, { "VALLEYOFFANGS", 230, 230, 349, 256 }, { "ANGORFORTRESS", 195, 200, 325, 148 }, { "DUSTWINDGULCH", 245, 205, 498, 209 }, { "HAMMERTOESDIGSITE", 200, 195, 445, 120 }, { "THEMAKERSTERRACE", 245, 205, 389, 7 }, { "CAMPKOSH", 220, 220, 551, 48 } },
 		places = {
@@ -8000,7 +8000,7 @@ J.WORLD_ZONES = {
 			"#m",
 		} },
 	},
-	[4] = { name = "Blasted Lands", continent = "ek", level = { 45, 55 }, map = "BlastedLands",
+	[4] = { name = "Blasted Lands", continent = "ek", on = { 477.46, 534.97, 82.391, 54.950 }, level = { 45, 55 }, map = "BlastedLands",
 		cell = { 498.6, 535.8, 40.2, 58.2, 0.5781, 0.8281 }, at = { 521.9, 559.2, 16.4 },
 		overlays = { { "DREADMAULHOLD", 195, 180, 361, 15 }, { "GARRISONARMORY", 170, 200, 472, 9 }, { "NETHERGARDEKEEP", 185, 190, 559, 30 }, { "SERPENTSCOIL", 225, 170, 501, 140 }, { "DARKPORTAL", 265, 220, 453, 259 }, { "ALTAROFSTORMS", 185, 155, 310, 133 }, { "DREADMAULPOST", 245, 195, 361, 195 }, { "THETAINTEDSCAR", 384, 450, 212, 178 }, { "RISEOFTHEDEFILER", 170, 145, 405, 123 } },
 		places = {
@@ -8082,7 +8082,7 @@ J.WORLD_ZONES = {
 			"#T",
 		} },
 	},
-	[8] = { name = "Swamp of Sorrows", continent = "ek", level = { 35, 45 }, map = "SwampOfSorrows",
+	[8] = { name = "Swamp of Sorrows", continent = "ek", on = { 501.60, 511.70, 56.413, 37.624 }, level = { 35, 45 }, map = "SwampOfSorrows",
 		cell = { 500.2, 510.4, 56.6, 41, 0.8125, 0.5859 }, at = { 541.6, 528.8, 13.3 },
 		overlays = { { "ITHARIUSSCAVE", 240, 245, 0, 262 }, { "MISTYVALLEY", 245, 305, 0, 140 }, { "THEHARBORAGE", 235, 205, 171, 145 }, { "SPLINTERSPEARJUNCTION", 275, 240, 129, 236 }, { "THESHIFTINGMIRE", 315, 235, 286, 110 }, { "STONARD", 360, 315, 279, 237 }, { "POOLOFTEARS", 300, 275, 565, 218 }, { "STAGALBOG", 345, 250, 552, 378 }, { "SORROWMURK", 215, 365, 724, 120 }, { "FALLOWSANCTUARY", 365, 305, 492, 0 }, { "MISTYREEDSTRAND", 256, 668, 746, 0 } },
 		places = {
@@ -8152,7 +8152,7 @@ J.WORLD_ZONES = {
 			"#i",
 		} },
 	},
-	[10] = { name = "Duskwood", continent = "ek", level = { 18, 30 }, map = "Duskwood",
+	[10] = { name = "Duskwood", continent = "ek", on = { 426.43, 514.06, 66.405, 44.288 }, level = { 18, 30 }, map = "Duskwood",
 		cell = { 427.3, 516.9, 64.8, 37.7, 0.9219, 0.5391 }, at = { 464.6, 536.2, 17.4 },
 		overlays = { { "THEHUSHEDBANK", 160, 330, 19, 132 }, { "ADDLESSTEAD", 275, 250, 55, 342 }, { "RAVENHILL", 195, 145, 102, 302 }, { "RAVENHILLCEMETARY", 350, 300, 85, 149 }, { "VULGOLOGREMOUND", 255, 285, 243, 348 }, { "TWILIGHTGROVE", 360, 420, 298, 79 }, { "THEYORGENFARMSTEAD", 235, 250, 390, 382 }, { "BRIGHTWOODGROVE", 220, 340, 504, 117 }, { "THEROTTINGORCHARD", 250, 230, 539, 369 }, { "TRANQUILGARDENSCEMETARY", 220, 220, 690, 353 }, { "DARKSHIRE", 315, 280, 631, 162 }, { "MANORMISTMANTLE", 200, 175, 653, 120 }, { "THEDARKENEDBANK", 910, 210, 89, 31 } },
 		places = {
@@ -8221,7 +8221,7 @@ J.WORLD_ZONES = {
 			"#s",
 		} },
 	},
-	[11] = { name = "Wetlands", continent = "ek", level = { 20, 30 }, map = "Wetlands",
+	[11] = { name = "Wetlands", continent = "ek", on = { 456.51, 327.83, 101.708, 67.816 }, level = { 20, 30 }, map = "Wetlands",
 		cell = { 441.2, 331.6, 114.8, 61.5, 0.6562, 0.7031 }, at = { 521.1, 362.3, 24.9 },
 		overlays = { { "MENETHILHARBOR", 175, 128, 13, 314 }, { "BLACKCHANNELMARSH", 240, 175, 77, 245 }, { "BLUEGILLMARSH", 225, 190, 89, 142 }, { "WHELGARSEXCAVATIONSITE", 195, 185, 247, 205 }, { "SUNDOWNMARSH", 300, 240, 92, 82 }, { "SALTSPRAYGLEN", 200, 240, 237, 41 }, { "IRONBEARDSTOMB", 200, 185, 349, 115 }, { "DUNMODR", 205, 180, 401, 21 }, { "ANGERFANGENCAMPMENT", 225, 185, 347, 218 }, { "THELGANROCK", 230, 190, 470, 371 }, { "THEGREENBELT", 185, 240, 456, 125 }, { "MOSSHIDEFEN", 205, 245, 527, 264 }, { "DIREFORGEHILL", 256, 250, 507, 115 }, { "RAPTORRIDGE", 190, 160, 628, 176 }, { "GRIMBATOL", 350, 360, 611, 230 } },
 		places = {
@@ -8325,7 +8325,7 @@ J.WORLD_ZONES = {
 			"#~#U",
 		} },
 	},
-	[12] = { name = "Elwynn Forest", continent = "ek", level = { 1, 10 }, team = "A", map = "Elwynn",
+	[12] = { name = "Elwynn Forest", continent = "ek", on = { 409.16, 470.33, 85.363, 56.949 }, level = { 1, 10 }, team = "A", map = "Elwynn",
 		cell = { 419.9, 471, 70.5, 55.8, 0.8047, 0.6406 }, at = { 457.2, 500.9, 17.8 },
 		overlays = { { "STORMWIND", 485, 405, 0, 0 }, { "GOLDSHIRE", 240, 220, 250, 270 }, { "FORESTSEDGE", 256, 341, 124, 327 }, { "FARGODEEPMINE", 256, 240, 238, 428 }, { "NORTHSHIREVALLEY", 256, 256, 381, 147 }, { "JERODSLANDING", 256, 237, 425, 431 }, { "TOWEROFAZORA", 255, 250, 551, 292 }, { "BRACKWELLPUMPKINPATCH", 256, 249, 577, 419 }, { "EASTVALELOGGINGCAMP", 256, 210, 704, 330 }, { "RIDGEPOINTTOWER", 306, 233, 696, 435 }, { "CRYSTALLAKE", 225, 220, 422, 332 }, { "STONECAIRNLAKE", 310, 256, 587, 190 } },
 		places = {
@@ -8422,7 +8422,7 @@ J.WORLD_ZONES = {
 			"#z",
 		} },
 	},
-	[28] = { name = "Western Plaguelands", continent = "ek", level = { 51, 58 }, map = "WesternPlaguelands",
+	[28] = { name = "Western Plaguelands", continent = "ek", on = { 436.68, 192.15, 105.755, 70.532 }, level = { 51, 58 }, map = "WesternPlaguelands",
 		cell = { 455.1, 195.4, 68.9, 66.4, 0.7891, 0.7578 }, at = { 493.2, 234.4, 18.5 },
 		overlays = { { "DARROWMERELAKE", 370, 270, 504, 343 }, { "CAERDARROW", 170, 165, 600, 412 }, { "SORROWHILL", 300, 206, 355, 462 }, { "RUINSOFANDORHOL", 285, 230, 260, 355 }, { "THEBULWARK", 225, 185, 137, 293 }, { "FELSTONEFIELD", 160, 125, 300, 311 }, { "DALSONSTEARS", 220, 150, 381, 265 }, { "THEWRITHINGHAUNT", 170, 190, 451, 323 }, { "NORTHRIDGELUMBERCAMP", 220, 180, 382, 164 }, { "HEARTHGLEN", 340, 288, 307, 16 }, { "GAHRRONSWITHERING", 180, 205, 520, 250 }, { "THEWEEPINGCAVE", 160, 200, 566, 198 }, { "THONDRORILRIVER", 205, 340, 590, 86 } },
 		places = {
@@ -8526,7 +8526,7 @@ J.WORLD_ZONES = {
 			"#x",
 		} },
 	},
-	[33] = { name = "Stranglethorn Vale", continent = "ek", level = { 30, 45 }, map = "Stranglethorn",
+	[33] = { name = "Stranglethorn Vale", continent = "ek", on = { 392.31, 549.79, 156.942, 104.671 }, level = { 30, 45 }, map = "Stranglethorn",
 		cell = { 411.7, 550.6, 95.9, 91.9, 0.5469, 0.5234 }, at = { 471.9, 579.7, 25.6 },
 		overlays = { { "JAGUEROISLE", 125, 120, 314, 493 }, { "WILDSHORE", 165, 190, 229, 422 }, { "BOOTYBAY", 145, 128, 203, 433 }, { "NEKMANIWELLSPRING", 90, 115, 211, 359 }, { "MISTVALEVALLEY", 125, 125, 280, 368 }, { "BLOODSAILCOMPOUND", 165, 175, 194, 284 }, { "RUINSOFABORAZ", 95, 95, 350, 335 }, { "RUINSOFJUBUWAL", 110, 110, 306, 301 }, { "CRYSTALVEINMINE", 120, 120, 345, 276 }, { "ZIATAJAIRUINS", 128, 125, 364, 231 }, { "THEARENA", 200, 185, 235, 189 }, { "RUINSOFZULMAMWE", 170, 125, 394, 212 }, { "BALIAMAHRUINS", 110, 140, 371, 129 }, { "MIZJAHRUINS", 105, 110, 311, 131 }, { "GROMGOLBASECAMP", 110, 105, 260, 132 }, { "MOSHOGGOGREMOUND", 128, 175, 432, 94 }, { "VENTURECOBASECAMP", 105, 125, 387, 64 }, { "LAKENAZFERITI", 128, 125, 331, 59 }, { "KALAIRUINS", 95, 95, 299, 88 }, { "BALALRUINS", 90, 80, 241, 92 }, { "THEVILEREEF", 190, 175, 152, 90 }, { "ZUULDAIARUINS", 115, 115, 156, 42 }, { "RUINSOFZULKUNDA", 125, 140, 196, 3 }, { "NESINGWARYSEXPEDITION", 140, 110, 269, 26 }, { "REBELCAMP", 170, 90, 284, 0 }, { "KURZENSCOMPOUND", 155, 150, 388, 0 }, { "ZULGURUB", 245, 220, 483, 8 } },
 		places = {
@@ -8682,7 +8682,7 @@ J.WORLD_ZONES = {
 			"#~#5",
 		} },
 	},
-	[36] = { name = "Alterac Mountains", continent = "ek", level = { 30, 40 }, map = "Alterac",
+	[36] = { name = "Alterac Mountains", continent = "ek", on = { 427.66, 238.08, 68.864, 45.928 }, level = { 30, 40 }, map = "Alterac",
 		cell = { 433, 238.9, 58.2, 44.3, 0.8281, 0.6328 }, at = { 458.8, 257.4, 13.4 },
 		overlays = { { "CHILLWINDPOINT", 350, 370, 626, 253 }, { "CORRAHNSDAGGER", 195, 288, 399, 380 }, { "CRUSHRIDGEHOLD", 280, 240, 334, 162 }, { "DALARAN", 300, 300, 26, 262 }, { "DANDREDSFOLD", 285, 230, 276, 0 }, { "GALLOWSCORNER", 200, 200, 406, 279 }, { "GAVINSNAZE", 160, 175, 225, 478 }, { "GROWLESSCAVE", 190, 170, 317, 372 }, { "LORDAMEREINTERNMENTCAMP", 330, 265, 44, 403 }, { "MISTYSHORE", 220, 280, 196, 131 }, { "RUINSOFALTERAC", 255, 255, 270, 197 }, { "SOFERASNAZE", 255, 320, 462, 307 }, { "STRAHNBRAD", 370, 300, 549, 105 }, { "THEHEADLAND", 165, 197, 314, 471 }, { "THEUPLANDS", 235, 200, 462, 77 } },
 		places = {
@@ -8762,7 +8762,7 @@ J.WORLD_ZONES = {
 			"#k",
 		} },
 	},
-	[38] = { name = "Loch Modan", continent = "ek", level = { 10, 20 }, team = "A", map = "LochModan",
+	[38] = { name = "Loch Modan", continent = "ek", on = { 495.96, 385.40, 67.839, 45.262 }, level = { 10, 20 }, team = "A", map = "LochModan",
 		cell = { 502.7, 379.1, 54.1, 51.7, 0.7734, 0.7344 }, at = { 538.3, 405.8, 17.2 },
 		overlays = { { "STONEWROUGHTDAM", 290, 175, 339, 11 }, { "MOGROSHSTRONGHOLD", 315, 235, 542, 48 }, { "THELOCH", 320, 410, 352, 87 }, { "SILVERSTREAMMINE", 235, 270, 229, 11 }, { "NORTHGATEPASS", 230, 300, 125, 12 }, { "THEFARSTRIDERLODGE", 370, 295, 546, 199 }, { "IRONBANDSEXCAVATIONSITE", 345, 256, 482, 321 }, { "GRIZZLEPAWRIDGE", 295, 358, 309, 310 }, { "THELSAMAR", 256, 230, 217, 203 }, { "STONESPLINTERVALLEY", 255, 285, 215, 348 }, { "VALLEYOFKINGS", 195, 250, 109, 370 } },
 		places = {
@@ -8846,7 +8846,7 @@ J.WORLD_ZONES = {
 			"#f",
 		} },
 	},
-	[40] = { name = "Westfall", continent = "ek", level = { 10, 20 }, team = "A", map = "Westfall",
+	[40] = { name = "Westfall", continent = "ek", on = { 372.73, 506.27, 86.080, 57.410 }, level = { 10, 20 }, team = "A", map = "Westfall",
 		cell = { 392, 497.2, 47.5, 65.6, 0.6797, 0.9375 }, at = { 412.1, 538.7, 17.7 },
 		overlays = { { "THEJANSENSTEAD", 165, 200, 488, 0 }, { "FURLBROWSPUMPKINFARM", 210, 215, 387, 11 }, { "JANGOLODEMINE", 215, 215, 307, 29 }, { "SALDEANSFARM", 225, 210, 459, 105 }, { "THEMOLSENFARM", 225, 205, 328, 148 }, { "GOLDCOASTQUARRY", 225, 256, 220, 102 }, { "THEDEADACRE", 200, 240, 524, 252 }, { "SENTINELHILL", 195, 240, 442, 241 }, { "MOONBROOK", 220, 200, 317, 331 }, { "ALEXSTONFARMSTEAD", 305, 210, 204, 260 }, { "DEMONTSPLACE", 200, 185, 208, 375 }, { "WESTFALLLIGHTHOUSE", 280, 190, 205, 467 }, { "THEDAGGERHILLS", 256, 175, 339, 418 }, { "THEDUSTPLAINS", 288, 235, 523, 377 } },
 		places = {
@@ -8950,7 +8950,7 @@ J.WORLD_ZONES = {
 			"#^",
 		} },
 	},
-	[41] = { name = "Deadwind Pass", continent = "ek", level = { 55, 60 }, map = "DeadwindPass",
+	[41] = { name = "Deadwind Pass", continent = "ek", on = { 467.42, 517.75, 61.486, 41.007 }, level = { 55, 60 }, map = "DeadwindPass",
 		cell = { 484.6, 518.6, 26.2, 39.4, 0.7500, 0.5625 }, at = { 496.5, 542.8, 10 },
 		overlays = { { "DEADMANSCROSSING", 380, 365, 249, 76 }, { "THEVICE", 270, 270, 426, 299 }, { "KARAZHAN", 300, 245, 269, 337 } },
 		places = {
@@ -9012,7 +9012,7 @@ J.WORLD_ZONES = {
 			"#C",
 		} },
 	},
-	[44] = { name = "Redridge Mountains", continent = "ek", level = { 15, 25 }, map = "Redridge",
+	[44] = { name = "Redridge Mountains", continent = "ek", on = { 485.56, 485.97, 53.390, 35.625 }, level = { 15, 25 }, map = "Redridge",
 		cell = { 487.9, 484.1, 77.1, 41, 0.8828, 0.9375 }, at = { 505.5, 503.4, 15.9 },
 		overlays = { { "THREECORNERS", 365, 350, 0, 284 }, { "LAKERIDGEHIGHWAY", 430, 290, 187, 333 }, { "LAKEEVERSTILL", 535, 275, 133, 240 }, { "LAKESHIRE", 340, 195, 83, 197 }, { "REDRIDGECANYONS", 365, 245, 121, 72 }, { "RENDERSCAMP", 275, 256, 277, 0 }, { "ALTHERSMILL", 235, 270, 399, 129 }, { "STONEWATCH", 255, 300, 500, 215 }, { "RENDERSVALLEY", 465, 255, 484, 361 }, { "STONEWATCHFALLS", 320, 210, 595, 320 }, { "GALARDELLVALLEY", 250, 250, 654, 161 } },
 		places = {
@@ -9085,7 +9085,7 @@ J.WORLD_ZONES = {
 			"#~#'",
 		} },
 	},
-	[45] = { name = "Arathi Highlands", continent = "ek", level = { 30, 40 }, map = "Arathi",
+	[45] = { name = "Arathi Highlands", continent = "ek", on = { 468.24, 278.27, 88.539, 59.050 }, level = { 30, 40 }, map = "Arathi",
 		cell = { 478.1, 279.1, 69.7, 54.1, 0.7969, 0.6172 }, at = { 512.9, 311.5, 20.5 },
 		overlays = { { "CIRCLEOFWESTBINDING", 190, 210, 138, 54 }, { "NORTHFOLDMANOR", 230, 240, 192, 90 }, { "BOULDERGOR", 245, 245, 232, 145 }, { "THORADINSWALL", 190, 240, 87, 138 }, { "STROMGARDEKEEP", 240, 230, 108, 287 }, { "FALDIRSCOVE", 256, 215, 171, 424 }, { "CIRCLEOFINNERBINDING", 210, 185, 286, 310 }, { "THANDOLSPAN", 200, 220, 355, 412 }, { "BOULDERFISTHALL", 215, 235, 432, 362 }, { "REFUGEPOINT", 175, 225, 370, 186 }, { "CIRCLEOFOUTERBINDING", 170, 155, 419, 293 }, { "WITHERBARKVILLAGE", 215, 210, 559, 333 }, { "GOSHEKFARM", 230, 195, 531, 276 }, { "DABYRIESFARMSTEAD", 180, 210, 472, 165 }, { "CIRCLEOFEASTBINDING", 160, 230, 558, 112 }, { "HAMMERFALL", 205, 250, 655, 120 } },
 		places = {
@@ -9177,7 +9177,7 @@ J.WORLD_ZONES = {
 			"#y",
 		} },
 	},
-	[46] = { name = "Burning Steppes", continent = "ek", level = { 50, 58 }, map = "BurningSteppes",
+	[46] = { name = "Burning Steppes", continent = "ek", on = { 453.48, 447.99, 72.041, 48.030 }, level = { 50, 58 }, map = "BurningSteppes",
 		cell = { 419.9, 452.1, 136.1, 36.9, 0.7773, 0.8438 }, at = { 516.2, 472.2, 15.6 },
 		overlays = { { "DREADMAULROCK", 220, 225, 707, 168 }, { "MORGANSVIGIL", 294, 270, 708, 311 }, { "TERRORWINGPATH", 280, 355, 722, 46 }, { "BLACKROCKPASS", 270, 310, 589, 279 }, { "RUINSOFTHAURISSAN", 270, 285, 513, 99 }, { "PILLAROFASH", 320, 270, 377, 285 }, { "BLACKROCKSTRONGHOLD", 245, 265, 334, 114 }, { "DRACODAR", 415, 315, 56, 258 }, { "ALTAROFSTORMS", 225, 220, 36, 109 }, { "BLACKROCKMOUNTAIN", 256, 280, 173, 101 } },
 		places = {
@@ -9238,7 +9238,7 @@ J.WORLD_ZONES = {
 			"#~#p",
 		} },
 	},
-	[47] = { name = "The Hinterlands", continent = "ek", level = { 40, 50 }, map = "Hinterlands",
+	[47] = { name = "The Hinterlands", continent = "ek", on = { 485.66, 238.90, 94.688, 63.151 }, level = { 40, 50 }, map = "Hinterlands",
 		cell = { 488.7, 239.7, 89.4, 59.9, 0.5117, 0.6875 }, at = { 541.6, 271.3, 19 },
 		overlays = { { "AERIEPEAK", 255, 205, 13, 245 }, { "PLAGUEMISTRAVINE", 145, 220, 158, 149 }, { "HIRIWATHA", 225, 200, 171, 306 }, { "QUELDANILLODGE", 185, 195, 237, 185 }, { "SHADRAALOR", 195, 185, 240, 387 }, { "VALORWINDLAKE", 170, 170, 319, 302 }, { "AGOLWATHA", 205, 195, 374, 164 }, { "THECREEPINGRUIN", 180, 170, 408, 260 }, { "THEALTAROFZUL", 200, 165, 373, 365 }, { "SERADANE", 275, 275, 509, 19 }, { "SKULKROCK", 160, 145, 512, 232 }, { "SHAOLWATHA", 280, 205, 571, 239 }, { "JINTHAALOR", 235, 285, 505, 333 }, { "THEOVERLOOKCLIFFS", 170, 310, 693, 303 } },
 		places = {
@@ -9339,7 +9339,7 @@ J.WORLD_ZONES = {
 			"#~#6",
 		} },
 	},
-	[51] = { name = "Searing Gorge", continent = "ek", level = { 43, 50 }, map = "SearingGorge",
+	[51] = { name = "Searing Gorge", continent = "ek", on = { 454.87, 425.07, 54.876, 36.599 }, level = { 43, 50 }, map = "SearingGorge",
 		cell = { 424.8, 424.3, 81.2, 36.9, 0.9297, 0.8438 }, at = { 476, 441.1, 16.4 },
 		overlays = { { "FIREWATCHRIDGE", 405, 430, 85, 30 }, { "THECAULDRON", 425, 325, 250, 170 }, { "BLACKCHARCAVE", 275, 235, 77, 366 }, { "THESEAOFCINDERS", 360, 280, 247, 388 }, { "TANNERCAMP", 305, 230, 545, 407 }, { "GRIMSILTDIGSITE", 305, 220, 494, 300 }, { "DUSTFIREVALLEY", 460, 365, 422, 8 } },
 		places = {
@@ -9401,7 +9401,7 @@ J.WORLD_ZONES = {
 			"#~#'",
 		} },
 	},
-	[85] = { name = "Tirisfal Glades", continent = "ek", level = { 1, 10 }, team = "H", map = "Tirisfal",
+	[85] = { name = "Tirisfal Glades", continent = "ek", on = { 372.32, 180.57, 111.135, 74.121 }, level = { 1, 10 }, team = "H", map = "Tirisfal",
 		cell = { 375.6, 195.4, 103.3, 48.4, 0.5898, 0.5547 }, at = { 449, 220.4, 19.7 },
 		overlays = { { "BULWARK", 230, 205, 698, 362 }, { "VENOMWEBVALE", 237, 214, 757, 205 }, { "MONASTARY", 211, 189, 746, 125 }, { "SCARLETWATCHPOST", 175, 247, 689, 104 }, { "CRUSADEROUTPOST", 173, 128, 694, 289 }, { "BALNIRFARMSTEAD", 216, 179, 630, 326 }, { "BRIGHTWATERLAKE", 201, 288, 587, 139 }, { "RUINSOFLORDAERON", 315, 235, 463, 361 }, { "GARRENSHAUNT", 174, 220, 497, 145 }, { "BRILL", 128, 256, 537, 299 }, { "COLDHEARTHMANOR", 150, 128, 474, 327 }, { "NIGHTMAREVALE", 243, 199, 363, 349 }, { "STILLWATERPOND", 186, 128, 395, 277 }, { "AGAMANDMILLS", 256, 210, 335, 139 }, { "SOLLIDENFARMSTEAD", 256, 156, 239, 250 }, { "DEATHKNELL", 245, 205, 227, 328 } },
 		places = {
@@ -9490,7 +9490,7 @@ J.WORLD_ZONES = {
 			"#~#G",
 		} },
 	},
-	[130] = { name = "Silverpine Forest", continent = "ek", level = { 10, 20 }, team = "H", map = "Silverpine",
+	[130] = { name = "Silverpine Forest", continent = "ek", on = { 362.08, 233.98, 103.296, 68.892 }, level = { 10, 20 }, team = "H", map = "Silverpine",
 		cell = { 380.5, 234.8, 66.4, 67.3, 0.7578, 0.7656 }, at = { 418.6, 253.3, 17.4 },
 		overlays = { { "MALDENSORCHARD", 256, 160, 465, 0 }, { "THESHININGSTRAND", 256, 220, 459, 13 }, { "THEDEADFIELD", 175, 165, 402, 65 }, { "THESKITTERINGDARK", 185, 165, 286, 37 }, { "NORTHTIDESHOLLOW", 180, 128, 323, 128 }, { "FENRISISLE", 250, 215, 593, 74 }, { "THEDECREPITFERRY", 180, 185, 457, 144 }, { "THESEPULCHER", 210, 160, 352, 168 }, { "DEEPELEMMINE", 160, 170, 470, 261 }, { "OLSENSFARTHING", 165, 185, 382, 252 }, { "AMBERMILL", 240, 240, 494, 262 }, { "SHADOWFANGKEEP", 220, 160, 364, 359 }, { "PYREWOODVILLAGE", 140, 125, 391, 446 }, { "THEGREYMANEWALL", 210, 215, 379, 447 }, { "BERENSPERIL", 240, 180, 491, 417 } },
 		places = {
@@ -9601,7 +9601,7 @@ J.WORLD_ZONES = {
 			"#u",
 		} },
 	},
-	[139] = { name = "Eastern Plaguelands", continent = "ek", level = { 53, 60 }, map = "EasternPlaguelands",
+	[139] = { name = "Eastern Plaguelands", continent = "ek", on = { 503.19, 183.85, 99.146, 66.124 }, level = { 53, 60 }, map = "EasternPlaguelands",
 		cell = { 500.2, 182.3, 102.5, 76.3, 0.5859, 0.8750 }, at = { 540, 213.9, 29.2 },
 		overlays = { { "STRATHOLME", 256, 243, 164, 0 }, { "PLAGUEWOOD", 384, 288, 139, 61 }, { "TERRORDALE", 256, 256, 49, 76 }, { "QUELLITHIENLODGE", 256, 256, 392, 14 }, { "NORTHPASSTOWER", 256, 256, 427, 87 }, { "ZULMASHAR", 256, 256, 584, 8 }, { "NORTHDALE", 256, 256, 590, 106 }, { "BLACKWOODLAKE", 256, 256, 412, 177 }, { "EASTWALLTOWER", 256, 256, 562, 219 }, { "THENOXIOUSGLADE", 256, 256, 692, 144 }, { "TheInfectisScar", 256, 256, 379, 323 }, { "LIGHTSHOPECHAPEL", 256, 256, 656, 277 }, { "TYRSHAND", 256, 197, 687, 449 }, { "LAKEMERELDAR", 256, 205, 474, 412 }, { "CORINSCROSSING", 256, 256, 471, 345 }, { "PestilentScar", 256, 288, 590, 269 }, { "DARROWSHIRE", 256, 179, 279, 467 }, { "THEFUNGALVALE", 256, 256, 241, 239 }, { "CROWNGUARDTOWER", 256, 256, 261, 379 }, { "THEUNDERCROFT", 256, 191, 142, 455 }, { "THEMARRISSTEAD", 256, 256, 126, 338 }, { "THONDRORILRIVER", 256, 384, 0, 209 }, { "ScarletEnclave", 284, 450, 718, 218 } },
 		places = {
@@ -9730,7 +9730,7 @@ J.WORLD_ZONES = {
 			"#~#F",
 		} },
 	},
-	[267] = { name = "Hillsbrad Foothills", continent = "ek", level = { 20, 30 }, map = "Hilsbrad",
+	[267] = { name = "Hillsbrad Foothills", continent = "ek", on = { 420.69, 265.14, 78.702, 52.489 }, level = { 20, 30 }, map = "Hilsbrad",
 		cell = { 423.2, 266, 73.8, 50.8, 0.8438, 0.5781 }, at = { 474.4, 286.9, 14.1 },
 		overlays = { { "DARROWHILL", 205, 155, 414, 154 }, { "TARRENMILL", 220, 310, 509, 0 }, { "DURNHOLDEKEEP", 384, 365, 605, 75 }, { "DUNGAROK", 240, 275, 637, 294 }, { "NETHANDERSTEAD", 215, 240, 541, 236 }, { "EASTERNSTRAND", 230, 320, 524, 339 }, { "SOUTHSHORE", 235, 270, 418, 201 }, { "HILLSBRADFIELDS", 305, 275, 198, 155 }, { "WESTERNSTRAND", 285, 155, 208, 368 }, { "AZURELOADMINE", 165, 200, 175, 275 }, { "SOUTHPOINTTOWER", 288, 225, 2, 192 }, { "PURGATIONISLE", 125, 100, 109, 482 } },
 		places = {
@@ -9813,7 +9813,7 @@ J.WORLD_ZONES = {
 			"#~",
 		} },
 	},
-	[1519] = { name = "Stormwind City", continent = "ek", team = "A", city = true, map = "Stormwind",
+	[1519] = { name = "Stormwind City", continent = "ek", on = { 404.55, 471.72, 42.733, 28.500 }, team = "A", city = true, map = "Stormwind",
 		cell = { 410, 471, 32.8, 34.4, 0.9375, 0.9844 }, at = { 427.7, 487.8, 11.3 },
 		overlays = {  },
 		places = {
@@ -9866,7 +9866,7 @@ J.WORLD_ZONES = {
 			"#K",
 		} },
 	},
-	[3430] = { name = "Eversong Woods", continent = "ek", level = { 1, 10 }, team = "H", map = "EversongWoods",
+	[3430] = { name = "Eversong Woods", continent = "ek", on = { 498.27, 62.36, 121.127, 80.784 }, level = { 1, 10 }, team = "H", map = "EversongWoods",
 		cell = { 524, 69.1, 69.7, 68.1, 0.7969, 0.7812 }, at = { 558.8, 117.9, 16.7 },
 		overlays = { { "SunstriderIsle", 512, 512, 195, 5 }, { "RuinsofSilvermoon", 256, 256, 307, 136 }, { "WestSanctum", 128, 256, 292, 319 }, { "SunsailAnchorage", 256, 128, 231, 404 }, { "NorthSanctum", 256, 256, 361, 298 }, { "EastSanctum", 256, 256, 460, 373 }, { "FarstriderRetreat", 256, 128, 524, 359 }, { "StillwhisperPond", 256, 256, 474, 314 }, { "DuskwitherGrounds", 256, 256, 605, 253 }, { "FairbreezeVilliage", 256, 256, 386, 386 }, { "TheLivingWood", 128, 248, 511, 420 }, { "TorWatha", 256, 353, 648, 315 }, { "TheScortchedGrove", 256, 128, 255, 507 }, { "SilvermoonCity", 512, 512, 440, 87 }, { "AzurebreezeCoast", 256, 256, 669, 228 }, { "ElrendarFalls", 128, 256, 580, 399 }, { "GoldenboughPass", 256, 128, 243, 469 }, { "LakeElrendar", 128, 197, 584, 471 }, { "RunestoneFalithas", 256, 172, 378, 496 }, { "RunestoneShandor", 256, 174, 464, 494 }, { "SatherilsHaven", 256, 256, 324, 384 }, { "TheGoldenStrand", 128, 253, 183, 415 }, { "ThuronsLivery", 256, 128, 539, 305 }, { "TranquilShore", 256, 256, 215, 298 }, { "Zebwatha", 128, 193, 554, 475 } },
 		places = {
@@ -9987,7 +9987,7 @@ J.WORLD_ZONES = {
 			"#y",
 		} },
 	},
-	[3433] = { name = "Ghostlands", continent = "ek", level = { 10, 20 }, team = "H", map = "Ghostlands",
+	[3433] = { name = "Ghostlands", continent = "ek", on = { 517.84, 130.64, 81.161, 54.130 }, level = { 10, 20 }, team = "H", map = "Ghostlands",
 		cell = { 526.4, 131.5, 65.6, 54.1, 0.9375, 0.7734 }, at = { 560.5, 158.1, 22.5 },
 		overlays = { { "Tranquillien", 256, 512, 365, 2 }, { "SuncrownVillage", 512, 256, 460, 0 }, { "GoldenmistVillage", 512, 512, 44, 0 }, { "WindrunnerVillage", 256, 512, 60, 117 }, { "SanctumoftheMoon", 256, 256, 210, 126 }, { "SanctumoftheSun", 256, 512, 448, 150 }, { "DawnstarSpire", 427, 256, 575, 0 }, { "FarstriderEnclave", 429, 256, 573, 136 }, { "HowlingZiggurat", 256, 449, 340, 219 }, { "Deatholme", 512, 293, 95, 375 }, { "ZebNowa", 512, 431, 466, 237 }, { "AmaniPass", 404, 436, 598, 232 }, { "WindrunnerSpire", 256, 256, 40, 287 }, { "BleedingZiggurat", 256, 256, 184, 238 }, { "ElrendarCrossing", 512, 256, 326, 0 }, { "IsleofTribulations", 256, 256, 585, 0 }, { "ThalassiaPass", 256, 262, 364, 406 } },
 		places = {
@@ -10091,7 +10091,7 @@ J.WORLD_ZONES = {
 			"#t",
 		} },
 	},
-	[3487] = { name = "Silvermoon City", continent = "ek", team = "H", city = true, map = "SilvermoonCity",
+	[3487] = { name = "Silvermoon City", continent = "ek", on = { 545.32, 84.21, 29.795, 19.850 }, team = "H", city = true, map = "SilvermoonCity",
 		cell = { 558.4, 85.5, 17.2, 18, 1.0000, 0.5156 }, at = { 567, 94.1, 6.6 },
 		overlays = {  },
 		places = {
@@ -10122,7 +10122,7 @@ J.WORLD_ZONES = {
 			"#8",
 		} },
 	},
-	[4080] = { name = "Isle of Quel'Danas", continent = "ek", level = { 70, 73 }, map = "Sunwell",
+	[4080] = { name = "Isle of Quel'Danas", continent = "ek", on = { 518.30, 0.19, 81.827, 54.591 }, level = { 70, 73 }, map = "Sunwell",
 		cell = { 543.7, 10.9, 32, 41, 0.9062, 0.5859 }, at = { 559.7, 27.7, 8.4 },
 		overlays = { { "SunsReachHarbor", 512, 416, 252, 252 }, { "SunsReachSanctum", 512, 512, 251, 4 } },
 		places = {
@@ -10190,13 +10190,13 @@ J.WORLD_ZONES = {
 			"#J",
 		} },
 	},
-	[1537] = { name = "Ironforge", continent = "ek", team = "A", city = true, map = "Ironforge",
+	[1537] = { name = "Ironforge", continent = "ek", on = { 464.48, 387.41, 19.445, 12.981 }, team = "A", city = true, map = "Ironforge",
 		at = { 469.1, 398, 0 },
 		overlays = {  },
 		places = {},
 		marks = { [1537] = { 501, 334 } },
 	},
-	[1497] = { name = "Undercity", continent = "ek", team = "H", city = true, map = "Undercity",
+	[1497] = { name = "Undercity", continent = "ek", on = { 425.45, 228.78, 23.595, 15.749 }, team = "H", city = true, map = "Undercity",
 		at = { 441, 235.6, 0 },
 		overlays = {  },
 		places = {},

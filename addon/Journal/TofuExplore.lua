@@ -4,7 +4,9 @@
 --
 -- A zone is green when ONE character has explored every place of it (and so everything the game's own achievement asks for); it is green for places alone, whatever is left of its quests or rares (Chris, 2026-12-26). The other numbers are the other tabs' own: J.LoadQuestHeadings, J.LoadBounty, J.CountBooks, J.LoadLoreZones.
 --
--- Nothing in 3.3.5a can cut a frame's art to a shape or turn it, so every texture is cut to the map with its texture coordinates, a cell is a texture of its own, and what the mouse is over is looked up in WorldMapData.lua's rows (J.WorldCell).
+-- The maps are core's (CoreMapViewer.lua): they zoom and move, and a legend over them shows or hides each kind of thing: the capitals, the way into every dungeon and raid, boats, zeppelins, the tram, and portals (EXPT), and on a zone's map quest givers, inns, and flight masters. Boats, zeppelins, and the tram have a dotted line to their other end, in the color of who may board them; a portal has its line while the mouse is over it.
+--
+-- Nothing in 3.3.5a can cut a frame's art to a shape, so a cell is a texture of its own, and what the mouse is over is looked up in WorldMapData.lua's rows (J.WorldCell).
 
 local J = Journal
 local setShown = J.SetShown
@@ -13,7 +15,7 @@ local LORE = J.LORE
 
 local KEY = "explore"
 local ART = "Interface\\AddOns\\Journal\\Art\\World\\"
-local MAP_WIDTH, MAP_HEIGHT, TILE = 1002, 668, 256
+local MAP_WIDTH, MAP_HEIGHT = J.MAP_WIDTH, J.MAP_HEIGHT
 
 local UNEXPLORED, STARTED, EXPLORED, CLOSED = 0, 1, 2, 3
 -- cell: the tint of a cell; head: the top of the hover card, light enough for dark text
@@ -23,18 +25,31 @@ local STATE = {
 	[EXPLORED] = { text = "Explored", cell = { 0.25, 0.85, 0.25 }, head = { 0.65, 0.89, 0.61 }, name = { 0.25, 1, 0.25 }, mark = "Interface\\RaidFrame\\ReadyCheck-Ready" },
 	[CLOSED] = { text = "Inaccessible", cell = { 0.85, 0.34, 0 }, head = { 0.95, 0.66, 0.42 }, name = { 0.95, 0.55, 0.2 }, mark = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
 }
+-- What stands on the maps, by the letters of the server's rows. key: its entry of the Filter menu and the legend; one: what one of them is called.
+local function travelIcon(i) return { (i - 1) % 4 / 4, (i - 1) % 4 / 4 + 0.25, i > 4 and 0.5 or 0, i > 4 and 1 or 0.5 } end -- a cell of travel.tga
+local POI = "Interface\\Minimap\\POIIcons" -- the game's own marks of its world map, 16 by 16
 local PINS = {
-	Q = { key = "givers", icon = "Interface\\GossipFrame\\AvailableQuestIcon", done = "Interface\\GossipFrame\\ActiveQuestIcon", text = "Quest giver" },
-	I = { key = "inns", icon = "Interface\\Minimap\\Tracking\\Innkeeper", text = "Inn" },
-	F = { key = "flights", icon = "Interface\\Minimap\\Tracking\\FlightMaster", text = "Flight master" },
+	C = { key = "cities", icon = J.NameIcon("Stormwind City"), text = "Cities", one = "Capital city" },
+	D = { key = "dungeons", icon = POI, coords = { 9 / 16, 10 / 16, 2 / 16, 3 / 16 }, text = "Dungeons", one = "Dungeon" },
+	R = { key = "raids", icon = POI, coords = { 10 / 16, 11 / 16, 2 / 16, 3 / 16 }, text = "Raids", one = "Raid" },
+	B = { key = "boats", icon = ART .. "travel", coords = travelIcon(3), teams = { A = travelIcon(1), H = travelIcon(2), N = travelIcon(3) }, text = "Boats", one = "Boat" },
+	Z = { key = "zeppelins", icon = ART .. "travel", coords = travelIcon(7), teams = { A = travelIcon(5), H = travelIcon(6), N = travelIcon(7) }, text = "Zeppelins", one = "Zeppelin" },
+	T = { key = "tram", icon = ART .. "travel", coords = travelIcon(4), teams = { A = travelIcon(4) }, text = "Tram", one = "Tram" },
+	P = { key = "portals", icon = "Interface\\Icons\\Spell_Arcane_PortalDalaran", text = "Portals", one = "Portal" },
+	Q = { key = "givers", icon = "Interface\\GossipFrame\\AvailableQuestIcon", text = "Quest givers", one = "Quest giver" },
+	I = { key = "inns", icon = "Interface\\Minimap\\Tracking\\Innkeeper", text = "Inns", one = "Inn" },
+	F = { key = "flights", icon = "Interface\\Minimap\\Tracking\\FlightMaster", text = "Flight masters", one = "Flight master" },
 }
--- the capitals' cells on icons.tga, 64 across, in this order (tools/build_world_art.py)
-local CITY_ICONS = { 1519, 1537, 1657, 3557, 1637, 1638, 1497, 3487, 3703, 4395 }
+local KINDS = { "C", "D", "R", "B", "Z", "T", "P", "Q", "I", "F" } -- in the order of the legend
+local HAS_LINE = { B = true, Z = true, T = true }
+-- a portal's picture by the zone it leads to; the ones without a portal spell of their own get their neighbor's
+local PORTAL_ICON = { [1519] = "Stormwind", [1537] = "IronForge", [1657] = "Darnassus", [3557] = "Exodar", [1637] = "Orgrimmar", [1638] = "ThunderBluff", [1497] = "UnderCity", [3487] = "Silvermoon", [3703] = "Shattrath", [4395] = "Dalaran", [4] = "Stonard", [141] = "Darnassus", [3483] = "Shattrath", [4080] = "Silvermoon" }
+local TEAM_COLOR = { A = { 0.3, 0.58, 1 }, H = { 1, 0.3, 0.22 }, N = { 1, 0.82, 0.35 } }
+-- How the four painted maps lie to each other, in their pixels, for the way a line takes to another continent.
+local LIES = { kal = { 0, 0 }, ek = { 620, 0 }, nor = { 200, -560 }, out = { 300, 600 } }
 local RING, DOT = 11, 12
 -- how much unexplored ground is covered while a spot with an icon is shown (J.OpenExploreSpot)
 local SPOT_COVER = 0.3
-local CITY_ICON = {}
-for i, zone in ipairs(CITY_ICONS) do CITY_ICON[zone] = i end
 local SANCTUARY = { [3703] = true, [4395] = true }
 
 local CONTINENT = {}
@@ -101,19 +116,127 @@ local function loadZone(zone, view, done)
 	end, done)
 end
 
+-- Where one end of a way is on its continent's painted map: { zone, continent, cx, cy }, or nil off every map.
+local MAP_CONTINENT = { [0] = "ek", [1] = "kal", [530] = "out", [571] = "nor" }
+local function endOf(map, x, y, zone, place)
+	local z = J.WORLD_ZONES[zone]
+	local c = CONTINENT[z and z.continent or MAP_CONTINENT[map]]
+	if not c then return nil end
+	local e = { zone = zone, continent = c.key, place = J.NonEmpty(Unescape(tostring(place or "-"))) }
+	if map < 0 then
+		e.cx, e.cy, e.vague = z.at[1], z.at[2], true
+	else
+		-- the blood elves' and draenei's lands are on Outland's map in the world, and on the old continents' when painted
+		if map == 530 and c.key ~= "out" then x, y = x + c.moved[1], y + c.moved[2] end
+		local left, right, up, down = unpack(c.world)
+		e.cx, e.cy = (left - y) / (left - right) * MAP_WIDTH, (up - x) / (up - down) * MAP_HEIGHT
+	end
+	if not z then e.zone = J.WorldCell(c.look, e.cx, e.cy) or 0 end
+	return e
+end
+
+-- Everything that takes one somewhere: { kind, a, b (its ends; an instance has only a), both (it goes both ways), team "A", "H", or "N" (nil for an instance), era, name, instance }. The same for every character, so asked once; nothing from a server without it.
+local travel
+local function loadTravel(done)
+	if travel then done() return end
+	J.Fetch("EXPT", "EXPT", {}, function (result)
+		local out = {}
+		for _, r in ipairs(result.rows) do
+			local n = {}
+			for i = 1, #r do n[i] = tonumber(r[i]) or 0 end
+			if r[1] == "I" then
+				table.insert(out, { kind = r[3], instance = r[2], a = endOf(n[4], n[5], n[6], n[7]), era = n[8], name = Unescape(tostring(r[9])) })
+			elseif r[1] == "T" then
+				table.insert(out, { kind = r[2], team = r[3], both = r[4] == 1, era = n[5], a = endOf(n[6], n[7], n[8], n[9], r[15]), b = endOf(n[10], n[11], n[12], n[13], r[16]), name = J.NonEmpty(Unescape(tostring(r[14]))) })
+			end
+		end
+		for i = #out, 1, -1 do if not PINS[out[i].kind] or not out[i].a or not out[i].instance and not out[i].b then table.remove(out, i) end end
+		return out
+	end, function (out)
+		if out then travel = out end
+		done()
+	end)
+end
+J.On("CACHE_RESET", function () travel = nil end)
+
+-- Whether the view shown has someone who may use it.
+local function forView(t)
+	local view = J.ViewFor(KEY)
+	return not t.team or t.team == "N" or view == "E" or t.team == (view == "C" and J.PlayerFaction() or view)
+end
+
+-- What an end is called: the stop's own name, else its zone's.
+local function endName(e) return e.place or J.WORLD_ZONES[e.zone] and J.WORLD_ZONES[e.zone].name or "?" end
+
+-- The end's place on its zone's map, 0 to 1; nil when only the zone is known or it is off that map.
+local function onZoneMap(e)
+	local z = J.WORLD_ZONES[e.zone]
+	if not z or e.vague then return nil end
+	local x, y = (e.cx - z.on[1]) / z.on[3], (e.cy - z.on[2]) / z.on[4]
+	if x >= 0 and x <= 1 and y >= 0 and y <= 1 then return x, y end
+end
+
+-- What a click does: an instance's page, or the map at the other end of a way.
+local function follow(t, from)
+	GameTooltip:Hide()
+	if t.instance then J.OpenInstance(t.instance) return end
+	local to = from == t.a and t.b or t.a
+	if not J.WORLD_ZONES[to.zone] then return end
+	local x, y = onZoneMap(to)
+	J.OpenExploreSpot(to.zone, { x = x, y = y, name = t.name or "Portal" })
+end
+
+-- A way or an instance in a few words: "The Maiden's Fancy, to Ratchet".
+local function wayText(t, from)
+	if t.instance then return t.name .. " (" .. PINS[t.kind].one:lower() .. ")" end
+	local to = endName(from == t.a and t.b or t.a):gsub(",.*$", "")
+	return t.kind == "P" and "Portal to " .. to or t.name .. ", to " .. to
+end
+
+local function wayTip(tip, list)
+	local t, from = list[1].t, list[1].e
+	if #list > 1 then
+		tip:SetText(#list .. (t.instance and " instances" or " portals"), 1, 0.82, 0)
+		for _, s in ipairs(list) do
+			local c = TEAM_COLOR[s.t.team] or { 1, 1, 1 }
+			local bosses = s.t.instance and J.Instance(s.t.instance) and J.BossCountText(J.Instance(s.t.instance), J.ViewFor(KEY))
+			tip:AddDoubleLine(wayText(s.t, s.e), J.StageLocked(s.t.era) and J.StageTag(s.t.era) or bosses or " ", c[1], c[2], c[3], 1, 1, 1)
+		end
+		tip:AddLine("Click to pick one.", 0.5, 0.8, 0.5)
+		return
+	end
+	tip:SetText(t.name or wayText(t, from), 1, 0.82, 0)
+	if t.instance then
+		local inst = J.Instance(t.instance)
+		tip:AddLine(PINS[t.kind].one .. (inst and ", level " .. (inst.minLevel == inst.maxLevel and inst.minLevel or inst.minLevel .. "-" .. inst.maxLevel) or ""), 1, 1, 1)
+		local bosses = inst and J.BossCountText(inst, J.ViewFor(KEY))
+		if bosses then tip:AddDoubleLine("Bosses defeated", bosses, 0.75, 0.75, 0.75) end
+	else
+		local c = TEAM_COLOR[t.team]
+		tip:AddLine(PINS[t.kind].one .. ", " .. (t.team == "A" and "Alliance" or t.team == "H" and "Horde" or "both factions"), c[1], c[2], c[3])
+		if t.kind ~= "P" then
+			tip:AddLine(endName(t.a), 0.75, 0.75, 0.75)
+			tip:AddLine(endName(t.b), 0.75, 0.75, 0.75)
+		end
+	end
+	if J.StageLocked(t.era) then tip:AddLine(J.StageTag(t.era)) end
+	tip:AddLine(t.instance and "Click to open its page." or t.kind == "P" and "Click to see where it leads." or "Click to see its other end.", 0.5, 0.8, 0.5)
+end
+
 -----------------------------------------
 -- the Filter and the label
 
 J.RegisterViews(KEY, { E = true, A = true, H = true, C = true })
 local function stateFilter(state, key, text) return { key = key, section = "Zones and places", text = text, test = function (e) return e.state == state end } end
-local function pinFilter(kind) return { key = PINS[kind].key, section = "On a zone's map", text = PINS[kind].text .. "s", test = function (e) return e.pin == kind end } end
-J.UseFilter(KEY, {
+local filters = {
 	stateFilter(EXPLORED, "explored", "Explored"),
 	stateFilter(STARTED, "started", "In progress"),
 	stateFilter(UNEXPLORED, "unexplored", "Unexplored"),
 	stateFilter(CLOSED, "closed", "Inaccessible"),
-	pinFilter("Q"), pinFilter("I"), pinFilter("F"),
-})
+}
+for _, kind in ipairs(KINDS) do table.insert(filters, { key = PINS[kind].key, section = "On the maps", text = PINS[kind].text, test = function (e) return e.pin == kind end }) end
+J.UseFilter(KEY, filters)
+local function kindShown(kind) return J.FilterShown(KEY, PINS[kind].key) end
 local STATE_KEY = { [UNEXPLORED] = "unexplored", [STARTED] = "started", [EXPLORED] = "explored", [CLOSED] = "closed" }
 local function showsState(state) return J.FilterShown(KEY, STATE_KEY[state]) end
 
@@ -135,158 +258,177 @@ J.ProvideProgress(KEY, function ()
 end)
 
 -----------------------------------------
--- drawing on a map
+-- boats, portals, and instances on a map
+-- A viewer has v.continent (a continent of J.WORLD_CONTINENTS) and v.zone (nil on a continent's map).
 
--- A frame that shows a part of a painted map with cells and marks on it. canvas:Begin(map) clears it and sets what it shows: map = { folder, tile, x, y, w = the part shown in map pixels (its height follows the frame's shape), muted }. canvas.width and canvas.height are set by the caller, since a frame has no size before it is laid out.
-local function createCanvas(parent)
-	local f = CreateFrame("Button", nil, parent)
-	f.pieces = J.CreatePool(function () return f:CreateTexture(nil, "BACKGROUND") end)
-	f.cells = J.CreatePool(function () return f:CreateTexture(nil, "ARTWORK") end)
-	f.glow = f:CreateTexture(nil, "OVERLAY")
-	f.glow:Hide()
-	f.top = CreateFrame("Frame", nil, f) -- names and marks, over the cells
-	f.top:SetAllPoints(f)
-	f.labels = J.CreatePool(function ()
-		local fs = f.top:CreateFontString(nil, "OVERLAY")
-		fs:SetShadowOffset(0, 0)
-		return fs
-	end)
-	local edge = CreateFrame("Frame", nil, f)
-	edge:SetAllPoints(f)
-	edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 })
-	edge:SetBackdropBorderColor(0.62, 0.5, 0.3, 1)
+-- A place of any continent in the pixels of the viewer's map; one on another continent lies past the map's edge, toward it.
+local function mapSpot(v, e)
+	local x, y = e.cx + LIES[e.continent][1] - LIES[v.continent.key][1], e.cy + LIES[e.continent][2] - LIES[v.continent.key][2]
+	local z = v.zone and J.WORLD_ZONES[v.zone]
+	if z then return (x - z.on[1]) / z.on[3] * MAP_WIDTH, (y - z.on[2]) / z.on[4] * MAP_HEIGHT end
+	return x, y
+end
 
-	-- Puts a texture over x, y, w, h of the map (map pixels), cut to the part shown. u1, u2, v1, v2: the texture's own part.
-	function f:Cut(t, x, y, w, h, u1, u2, v1, v2)
-		local m, s = self.map, self.scale
-		local x1, y1, x2, y2 = math.max(x, m.x), math.max(y, m.y), math.min(x + w, m.x + m.w), math.min(y + h, m.y + m.h)
-		if x2 - x1 < 0.01 or y2 - y1 < 0.01 then t:Hide() return false end
-		t:ClearAllPoints()
-		t:SetPoint("TOPLEFT", self, "TOPLEFT", (x1 - m.x) * s, -(y1 - m.y) * s)
-		t:SetSize((x2 - x1) * s, (y2 - y1) * s)
-		local du, dv = (u2 - u1) / w, (v2 - v1) / h
-		t:SetTexCoord(u1 + (x1 - x) * du, u1 + (x2 - x) * du, v1 + (y1 - y) * dv, v1 + (y2 - y) * dv)
-		return true
+local function isOn(v, e) return v.zone and e.zone == v.zone or not v.zone and e.continent == v.continent.key end
+
+-- The line of a way from its end e on v, to be drawn on v.lineHost: x1, y1, x2, y2, and the area it may cover, or nothing. On the page of all four maps (v.siblings) a line runs from map to map while both its ends are in view.
+local function lineOf(v, e, o)
+	local x1, y1, seen = v:Spot(mapSpot(v, e))
+	local x2, y2 = v:Spot(mapSpot(v, o))
+	local left, top = v.left or 0, v.under or 0
+	local area = { left + 2, top + 2, left + v.width - 2, top + v.height - 2 }
+	local w = v.siblings and o.continent ~= e.continent and v.siblings[o.continent]
+	if w then
+		if not seen then return nil end
+		local wx, wy, there = w:Spot(o.cx, o.cy)
+		if there then return x1 + left, y1 + top, wx + w.left, wy + w.under, { 0, 0, 5000, 5000 } end
 	end
+	return x1 + left, y1 + top, x2 + left, y2 + top, area
+end
 
-	function f:Begin(m)
-		self:SetSize(self.width, self.height)
-		self.map, self.scale = m, self.width / m.w
-		m.h = self.height / self.scale
-		self.pieces:Reset()
-		self.cells:Reset()
-		self.labels:Reset()
-		self.named = {}
-		self.glow:Hide()
-		self.lit = nil
-		-- the smallest texture file side that holds this many pixels (WorldMapFrame.lua: 16 doubled until it fits)
-		local function side(pixels)
-			local s = 16
-			while s < pixels do s = s * 2 end
-			return s
-		end
-		local function piece(path, x, y, w, h, fw, fh, layer)
-			local t = self.pieces:Get()
-			t:SetDrawLayer(layer)
-			if not self:Cut(t, x, y, w, h, 0, w / fw, 0, h / fh) then return end
-			t:SetTexture(path)
-			-- desaturated first: a card that can't do that still gets the warm tint
-			t:SetDesaturated(m.muted and true or false)
-			if m.muted then t:SetVertexColor(0.88, 0.8, 0.67) else t:SetVertexColor(1, 1, 1) end
-		end
-		local folder = "Interface\\WorldMap\\" .. m.folder .. "\\"
-		for i = 0, 11 do
-			local x, y = (i % 4) * TILE, math.floor(i / 4) * TILE
-			piece(folder .. (m.tile or m.folder) .. (i + 1), x, y, math.min(TILE, MAP_WIDTH - x), math.min(TILE, MAP_HEIGHT - y), TILE, TILE, "BACKGROUND")
-		end
-		-- the explored land, all of it: the painted map is the same for everyone, the cells tell what is found
-		for _, o in ipairs(m.overlays or {}) do
-			local wide = math.ceil(o[2] / TILE)
-			for row = 0, math.ceil(o[3] / TILE) - 1 do
-				for col = 0, wide - 1 do
-					local w, h = math.min(TILE, o[2] - col * TILE), math.min(TILE, o[3] - row * TILE)
-					piece(folder .. o[1] .. (row * wide + col + 1), o[4] + col * TILE, o[5] + row * TILE, w, h, side(w), side(h), "BORDER")
+local function drawLine(lines, v, t, e, alpha)
+	local o = e == t.a and t.b or t.a
+	local x1, y1, x2, y2, area = lineOf(v, e, o)
+	if x1 then lines:Draw(x1, y1, x2, y2, TEAM_COLOR[t.team], alpha, area) end
+	return x1 ~= nil
+end
+
+-- The lines of every boat, zeppelin, and tram with an end on one of the viewers.
+local function drawLines(lines, viewers)
+	lines:Reset()
+	for _, t in ipairs(travel or {}) do
+		if HAS_LINE[t.kind] and kindShown(t.kind) and forView(t) then
+			local drawn = false
+			for _, v in ipairs(viewers) do
+				for _, e in ipairs({ t.a, t.b }) do
+					if not drawn and isOn(v, e) then drawn = drawLine(lines, v, t, e, J.StageLocked(t.era) and 0.4 or 0.8) end
 				end
 			end
 		end
 	end
-
-	function f:Cell(path, color, alpha, x, y, w, h, u1, u2, v1, v2)
-		local t = self.cells:Get()
-		if self:Cut(t, x, y, w, h, u1, u2, v1, v2) then
-			t:SetTexture(path)
-			t:SetVertexColor(color[1], color[2], color[3], alpha)
-		end
-	end
-
-	-- Lights the cell under the mouse; the same arguments as Cell's.
-	function f:Light(path, x, y, w, h, u1, u2, v1, v2)
-		self.glow:Show()
-		if self:Cut(self.glow, x, y, w, h, u1, u2, v1, v2) then
-			self.glow:SetTexture(path)
-			self.glow:SetBlendMode("ADD")
-			self.glow:SetVertexColor(1, 0.95, 0.7, 0.55)
-		end
-	end
-
-	-- A name on a cell, on one line or a line a word, if it fits the room (map pixels) around x, y; slack: how far it may reach past the cell. A capital's icon in the way moves it down, or leaves it out where slack is small.
-	function f:Label(str, x, y, room, size, slack)
-		local fs = self.labels:Get()
-		fs:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
-		fs:SetTextColor(1, 0.95, 0.8)
-		local space, best = room * 2 * self.scale, nil
-		for _, try in ipairs({ str, (str:gsub("^The ", "")), (str:gsub("^The ", ""):gsub(" ", "\n")) }) do
-			fs:SetText(try)
-			if fs:GetStringWidth() <= space * slack and fs:GetStringHeight() <= space * 1.1 then best = try break end
-		end
-		local m = self.map
-		for _, c in ipairs(self.covers or {}) do
-			if best and math.abs(c[1] - x) * self.scale < (c[3] + fs:GetStringWidth()) / 2 and math.abs(c[2] - y) * self.scale < (c[3] + fs:GetStringHeight()) / 2 then
-				y = c[2] + (c[3] / 2 + 8) / self.scale
-				if slack < 1.4 then best = nil end
-			end
-		end
-		-- Two names never share a place: the later one moves down or up a little, or is left out.
-		if best then
-			fs:SetText(best)
-			local w, h, free = fs:GetStringWidth() / 2 / self.scale, fs:GetStringHeight() / 2 / self.scale, nil
-			for _, step in ipairs({ 0, 1, -1 }) do
-				local at, clear = y + step * h, true
-				for _, o in ipairs(self.named) do clear = clear and (math.abs(o[1] - x) >= o[3] + w or math.abs(o[2] - at) >= o[4] + h) end
-				if clear then free = at break end
-			end
-			if free then y = free table.insert(self.named, { x, y, w, h }) else best = nil end
-		end
-		if not best or x < m.x or x > m.x + m.w or y < m.y or y > m.y + m.h then fs:Hide() return end
-		fs:SetText(best)
-		fs:ClearAllPoints()
-		fs:SetPoint("CENTER", self, "TOPLEFT", (x - m.x) * self.scale, -(y - m.y) * self.scale)
-	end
-
-	-- Where the mouse is, in map pixels.
-	function f:Mouse()
-		local x, y = GetCursorPosition()
-		local s, left, up = self:GetEffectiveScale(), self:GetLeft(), self:GetTop()
-		if not left or not up or not self.map then return nil end
-		return self.map.x + (x / s - left) / self.scale, self.map.y + (up - y / s) / self.scale
-	end
-
-	-- over(x, y): called with the mouse's place while it is over the map, and with nil when it leaves. click(x, y).
-	f:SetScript("OnUpdate", function (self)
-		if self.isOver then
-			local x, y = self:Mouse()
-			if x and self.over then self.over(x, y) end
-		end
-	end)
-	f:SetScript("OnEnter", function (self) self.isOver = true end)
-	f:SetScript("OnLeave", function (self) self.isOver = nil if self.over then self.over(nil) end end)
-	f:SetScript("OnClick", function (self)
-		local x, y = self:Mouse()
-		if x and self.click then self.click(x, y) end
-	end)
-	return f
 end
-J.CreateMapCanvas = createCanvas -- also the Quests page's
+
+local function makeTrip(v)
+	local b = CreateFrame("Button", nil, v.top)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetAllPoints(b)
+	b.ring = b:CreateTexture(nil, "OVERLAY")
+	b.ring:SetTexture(ART .. "icons")
+	b.ring:SetTexCoord(0.5, 0.75, 0.5, 0.75)
+	b.ring:SetPoint("TOPLEFT", b, "TOPLEFT", -1, 1)
+	b.ring:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
+	b.count = b:CreateFontString(nil, "OVERLAY")
+	b.count:SetFont(STANDARD_TEXT_FONT, 9, "OUTLINE")
+	b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 4, -3)
+	b:SetScript("OnEnter", function (self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		wayTip(GameTooltip, self.list)
+		GameTooltip:Show()
+		self.icon:SetVertexColor(1, 1, 1)
+		-- its own lines, bright; a portal has one only now
+		v.hot:Reset()
+		for _, s in ipairs(self.list) do if s.t.b then drawLine(v.hot, v, s.t, s.e, 1) end end
+	end)
+	b:SetScript("OnLeave", function () GameTooltip:Hide() v.hot:Reset() end)
+	b:SetScript("OnClick", function (self)
+		if #self.list == 1 then follow(self.list[1].t, self.list[1].e) return end
+		GameTooltip:Hide()
+		local menu = {}
+		for _, s in ipairs(self.list) do table.insert(menu, { text = wayText(s.t, s.e), notCheckable = true, func = function () CloseDropDownMenus() follow(s.t, s.e) end }) end
+		table.insert(menu, { text = CANCEL or "Cancel", notCheckable = true, func = function () CloseDropDownMenus() end })
+		EasyMenu(menu, JournalMenu, "cursor", 0, 0, "MENU")
+	end)
+	return b
+end
+
+-- Puts what is on the viewer's map on it, each size pixels wide. Instances whose icons would cover each other share one, and so do portals; two boats stand side by side.
+local function drawTrips(v, size)
+	v.trips:Reset()
+	v.hot:Reset()
+	local groups = {}
+	for _, t in ipairs(travel or {}) do
+		if kindShown(t.kind) and forView(t) then
+			for _, e in ipairs({ t.a, t.both and t.b or nil }) do
+				local x, y, seen = v:Spot(mapSpot(v, e))
+				if isOn(v, e) and seen then
+					local family = t.instance and "I" or t.kind == "P" and "P" or nil
+					local home
+					for _, g in ipairs(groups) do
+						if family and g.family == family and (g.x - x) ^ 2 + (g.y - y) ^ 2 < (size * 0.8) ^ 2 then home = home or g end
+					end
+					if not home then
+						home = { x = x, y = y, family = family, list = {} }
+						table.insert(groups, home)
+					end
+					table.insert(home.list, { t = t, e = e })
+				end
+			end
+		end
+	end
+	for i, g in ipairs(groups) do
+		-- beside a capital's icon, never on it
+		for _, c in ipairs(v.covers or {}) do
+			local cx, cy = v:Spot(c[1], c[2])
+			local dx, dy, clear = g.x - cx, g.y - cy, (c[3] + size) / 2
+			local far = math.sqrt(dx * dx + dy * dy)
+			if far < clear then
+				if far < 1 then dx, dy, far = 1, 0, 1 end
+				g.x, g.y = cx + dx / far * clear, cy + dy / far * clear
+			end
+		end
+		for _ = 1, 5 do
+			for k = 1, i - 1 do
+				local o = groups[k]
+				if (o.x - g.x) ^ 2 + (o.y - g.y) ^ 2 < (size * 0.75) ^ 2 then g.x = o.x + size * 0.85 end
+			end
+		end
+		local b = v.trips:Get()
+		b.list = g.list
+		local t, open, raid, team = g.list[1].t, false, false, g.list[1].t.team
+		for _, s in ipairs(g.list) do
+			open = open or not J.StageLocked(s.t.era)
+			raid = raid or s.t.kind == "R"
+			if s.t.team ~= team then team = "N" end
+		end
+		local info = PINS[raid and "R" or t.kind]
+		local icon = t.kind == "P" and "Interface\\Icons\\Spell_Arcane_Portal" .. (PORTAL_ICON[(g.list[1].e == t.a and t.b or t.a).zone] or "Dalaran") or info.icon
+		if b.drawn ~= icon then
+			b.drawn = icon
+			if t.kind == "P" then J.SetPortrait(b.icon, icon) else b.icon:SetTexture(icon) end
+		end
+		if t.kind ~= "P" then b.icon:SetTexCoord(unpack(info.teams and info.teams[t.team] or info.coords)) else b.icon:SetTexCoord(0, 1, 0, 1) end
+		setShown(b.ring, t.kind == "P")
+		if t.kind == "P" then b.ring:SetVertexColor(unpack(TEAM_COLOR[team])) end
+		b.icon:SetDesaturated(not open)
+		b:SetAlpha(open and 1 or 0.7)
+		b.count:SetText(#g.list > 1 and #g.list or "")
+		b:SetSize(size, size)
+		b:SetFrameLevel(v.top:GetFrameLevel() + 4)
+		b:ClearAllPoints()
+		b:SetPoint("CENTER", v, "TOPLEFT", g.x, -g.y)
+	end
+end
+
+-- The kinds that a page's maps have something of, for its legend.
+local function kindsOf(viewers, has)
+	for _, t in ipairs(travel or {}) do
+		for _, v in ipairs(viewers) do
+			if not has[t.kind] and forView(t) and (isOn(v, t.a) or t.both and isOn(v, t.b)) then has[t.kind] = true end
+		end
+	end
+	local out = {}
+	for _, kind in ipairs(KINDS) do if has[kind] then table.insert(out, { key = kind, text = PINS[kind].text, icon = PINS[kind].icon, coords = PINS[kind].coords }) end end
+	return out
+end
+
+-- A map of this page; lineHost: the frame its lines are drawn on, its own top by default.
+local function createMap(parent, lineHost)
+	local v = J.CreateMapViewer(parent)
+	v.trips = J.CreatePool(function () return makeTrip(v) end)
+	v.hot = J.CreateDottedLines(lineHost or v.top)
+	return v
+end
+local LEGEND = { isOn = kindShown, toggle = function (kind) J.SetFilterShown(KEY, PINS[kind].key, not kindShown(kind)) end }
 
 -----------------------------------------
 -- the hover card: a colored top with the name, what it is, and its state, then rows
@@ -463,8 +605,10 @@ end
 -- the page
 
 local STRIP = 52      -- the summary under the world's and a continent's map
-local SIDE = 224      -- the panel right of a zone's map
+local COUNTS = 178    -- the same summary at the right of a continent's map
+local READER = 122    -- the text under a zone's map, at least
 local GAP = 6
+local HEADLINE = 28   -- the line over the maps: how much is explored, and the legend
 
 local function build(panel)
 	local db = JournalCharDB.tofuExplore or {}
@@ -507,7 +651,6 @@ local function build(panel)
 	local function makeCity(canvas)
 		local b = CreateFrame("Button", nil, canvas.top)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetTexture(ART .. "icons")
 		b.icon:SetAllPoints(b)
 		b.ring = b:CreateTexture(nil, "OVERLAY")
 		b.ring:SetTexture(ART .. "icons")
@@ -526,9 +669,12 @@ local function build(panel)
 		return b
 	end
 
-	local maps = {}
+	-- The lines between the four maps lie on a frame over all of them, under their icons.
+	local over = CreateFrame("Frame", nil, wide)
+	over:SetAllPoints(wide)
+	local maps, lines = {}, J.CreateDottedLines(over)
 	for _, c in ipairs(J.WORLD_CONTINENTS) do
-		local m = createCanvas(wide)
+		local m = createMap(wide, over)
 		m.continent = c
 		m.cities = J.CreatePool(function () return makeCity(m) end)
 		m.title = J.CreateButton(m.top, c.name, 130, 22)
@@ -559,13 +705,17 @@ local function build(panel)
 			local id = J.WorldCell(c.look, x, y)
 			if id and id > 0 then open(id) end
 		end
+		m.onUp = function () if state.page == c.key then open("world") end end
 		maps[c.key] = m
 	end
 
-	-- Over the four maps: how many zones are explored.
+	over:SetFrameLevel(maps.kal.top:GetFrameLevel())
+
+	-- Over the maps: how many zones are explored, and the legend.
 	local headline = wide:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	headline:SetPoint("TOP", wide, "TOP", 0, -5)
-	local HEADLINE = 28
+	headline:SetPoint("TOPLEFT", wide, "TOPLEFT", 4, -5)
+	local wideLegend = J.CreateMapLegend(wide, LEGEND)
+	wideLegend:SetPoint("TOPRIGHT", wide, "TOPRIGHT", 0, -1)
 
 	-- The part of a continent's map that shows all of its land in a frame of this shape.
 	local function partOf(c, w, h)
@@ -578,43 +728,70 @@ local function build(panel)
 		return { folder = c.map, muted = true, x = math.max(0, math.min(MAP_WIDTH - pw, x + lw / 2 - pw / 2)), y = math.max(0, math.min(MAP_HEIGHT - ph, y + lh / 2 - ph / 2)), w = pw }
 	end
 
-	local function drawContinent(m, left, top, w, h, size)
-		local c = m.continent
-		m:ClearAllPoints()
-		m:SetPoint("TOPLEFT", wide, "TOPLEFT", left, -top)
-		m.width, m.height = w, h
-		m:Begin(partOf(c, w, h))
+	local function drawWideLines()
+		local shown = {}
+		for _, c in ipairs(J.WORLD_CONTINENTS) do if state.page == "world" or state.page == c.key then table.insert(shown, maps[c.key]) end end
+		drawLines(lines, shown)
+	end
+
+	-- What is on a continent's painted map, in the part of it in view.
+	local function paintContinent(m)
+		local c, size = m.continent, m.citySize
 		m.cities:Reset()
 		m.covers = {}
-		for id, z in pairs(J.WORLD_ZONES) do
-			if z.continent == c.key and z.city and showsState(stateOf(id)) then table.insert(m.covers, { z.at[1], z.at[2], size }) end
+		if kindShown("C") then
+			for id, z in pairs(J.WORLD_ZONES) do
+				if z.continent == c.key and z.city and showsState(stateOf(id)) then table.insert(m.covers, { z.at[1], z.at[2], size }) end
+			end
 		end
 		if showsState(CLOSED) then
 			for _, n in ipairs(c.closed) do m:Cell(ART .. n.art, STATE[CLOSED].cell, 1, n.cell[1], n.cell[2], n.cell[3], n.cell[4], 0, n.cell[5], 0, n.cell[6]) end
 		end
 		local painted = c.key == "nor" or c.key == "out" -- the painted map names its zones
+		local slack = state.page == "world" and m.view.zoom == 1 and 1.15 or 1.6
 		for id, z in pairs(J.WORLD_ZONES) do
 			local s = stateOf(id)
 			if z.continent == c.key and showsState(s) then
 				if z.cell then m:Cell(ART .. "z" .. id, STATE[s].cell, 1, z.cell[1], z.cell[2], z.cell[3], z.cell[4], 0, z.cell[5], 0, z.cell[6]) end
 				if z.city then
-					local b = m.cities:Get()
-					b.zone = id
-					b:SetSize(size, size)
-					b:ClearAllPoints()
-					b:SetPoint("CENTER", m, "TOPLEFT", (z.at[1] - m.map.x) * m.scale, -(z.at[2] - m.map.y) * m.scale)
-					b.icon:SetTexCoord(iconCoords(CITY_ICON[id]))
-					b.ring:SetVertexColor(unpack(STATE[s].cell))
+					local x, y, seen = m:Spot(z.at[1], z.at[2])
+					if seen and kindShown("C") then
+						local b = m.cities:Get()
+						b.zone = id
+						b:SetSize(size, size)
+						b:SetFrameLevel(m.top:GetFrameLevel() + 3)
+						b:ClearAllPoints()
+						b:SetPoint("CENTER", m, "TOPLEFT", x, -y)
+						if b.drawn ~= id then
+							b.drawn = id
+							J.SetPortrait(b.icon, J.NameIcon(z.name))
+						end
+						b.ring:SetVertexColor(unpack(STATE[s].cell))
+					end
 				elseif not painted then
-					m:Label(z.name, z.at[1], z.at[2], z.at[3], 9, state.page == "world" and 1.15 or 1.6)
+					m:Label(z.name, z.at[1], z.at[2], z.at[3], 9, slack)
 				end
 			end
 		end
 		if showsState(CLOSED) and not painted then
 			for _, n in ipairs(c.closed) do m:Label(n.name, n.at[1], n.at[2], n.at[3], 9, 1.3) end
 		end
+		drawTrips(m, state.page == "world" and 13 or 16)
+	end
+
+	local function drawContinent(m, left, top, w, h, size)
+		local c = m.continent
+		m:ClearAllPoints()
+		m:SetPoint("TOPLEFT", wide, "TOPLEFT", left, -top)
+		m.left, m.under, m.width, m.height, m.citySize = left, top, w, h, size
+		m.siblings = state.page == "world" and maps or nil
 		m.title:SetText(state.page == c.key and "Back to Azeroth" or c.name)
 		m:Show()
+		m:SetMap(partOf(c, w, h), state.page)
+	end
+	for _, m in pairs(maps) do
+		m.paint = paintContinent
+		m.onMove = function () hideCard() drawWideLines() end
 	end
 
 	-- The summary: what each World tab counts, for what the map shows. A click opens the tab.
@@ -643,12 +820,16 @@ local function build(panel)
 		b.bar:SetCount(v and v[1], v and v[2])
 	end
 
+	local countBox = J.CreateInset(wide) -- around the summary beside a continent's map
+	countBox:SetPoint("BOTTOMRIGHT", wide, "BOTTOMRIGHT", 0, 0)
+
 	local function renderWide(w, h)
-		local high = h - STRIP
-		setShown(headline, state.page == "world")
+		local all = state.page == "world"
 		for _, c in ipairs(J.WORLD_CONTINENTS) do maps[c.key]:Hide() end
-		if state.page == "world" then
+		local n = numbersOf(state.data, nil, not all and state.page or nil)
+		if all then
 			-- Kalimdor and the Eastern Kingdoms at the sides, Northrend over Outland between them, each frame in its land's shape, as large as all four fit
+			local high = h - STRIP
 			local west, east = CONTINENT.kal.land[3] + 12, CONTINENT.ek.land[3] + 16 -- map pixels
 			local north, south = MAP_HEIGHT / MAP_WIDTH, 0.96
 			-- the height at which the three columns are as wide as the page: tall = west and east at MAP_HEIGHT, and mid * (north + south) + 5
@@ -665,15 +846,29 @@ local function build(panel)
 			local world = state.data.world
 			headline:SetText("Azeroth: " .. world.explored .. " of " .. world.total .. " zones explored")
 		else
-			drawContinent(maps[state.page], 0, 0, w, high - 3, 34)
+			-- the whole painted map, and the summary at its right
+			local high = math.min(h - HEADLINE, (w - COUNTS - GAP) * MAP_HEIGHT / MAP_WIDTH)
+			local broad = high * MAP_WIDTH / MAP_HEIGHT
+			drawContinent(maps[state.page], 0, HEADLINE, broad, high, 30)
+			countBox:SetPoint("TOPLEFT", wide, "TOPLEFT", broad + GAP, -HEADLINE)
+			headline:SetText(CONTINENT[state.page].name)
 		end
-		local n = numbersOf(state.data, nil, state.page ~= "world" and state.page or nil)
-		local part = w / #ROWS
+		setShown(countBox, not all)
+		drawWideLines()
+		local shown = {}
+		for _, c in ipairs(J.WORLD_CONTINENTS) do if all or state.page == c.key then table.insert(shown, maps[c.key]) end end
+		wideLegend:Set(kindsOf(shown, { C = true }), w - headline:GetStringWidth() - 20, true)
 		for i, r in ipairs(ROWS) do
 			local b = strip[i]
 			b:ClearAllPoints()
-			b:SetPoint("BOTTOMLEFT", wide, "BOTTOMLEFT", (i - 1) * part, 0)
-			b:SetSize(part, STRIP - 2)
+			if all then
+				b:SetPoint("BOTTOMLEFT", wide, "BOTTOMLEFT", (i - 1) * w / #ROWS, 0)
+				b:SetSize(w / #ROWS, STRIP - 2)
+			else
+				b:SetPoint("TOPLEFT", countBox, "TOPLEFT", 6, -8 - (i - 1) * (STRIP + 6))
+				b:SetPoint("RIGHT", countBox, "RIGHT", -6, 0)
+				b:SetHeight(STRIP - 2)
+			end
 			b.text:SetText((r.text:gsub(" explored$", ""):gsub(" killed$", ""):gsub(" loved$", ""):gsub(" read$", ""):gsub(" found$", ""):gsub("^Achievement places$", "Achievement")))
 			setCount(b, n[r.key])
 		end
@@ -685,8 +880,11 @@ local function build(panel)
 	local near = CreateFrame("Frame", nil, stage)
 	near:SetAllPoints(stage)
 	near:Hide()
-	local map = createCanvas(near)
-	map:SetPoint("TOPLEFT", near, "TOPLEFT", 0, 0)
+	local map = createMap(near)
+	map:SetPoint("TOPLEFT", near, "TOPLEFT", 0, -HEADLINE)
+	map.lines = J.CreateDottedLines(map.top)
+	local nearLegend = J.CreateMapLegend(near, LEGEND)
+	nearLegend:SetPoint("TOPLEFT", near, "TOPLEFT", 0, -1)
 
 	local reader = J.CreateInset(near)
 	reader:SetPoint("TOPLEFT", map, "BOTTOMLEFT", 0, -GAP)
@@ -717,7 +915,6 @@ local function build(panel)
 	local side = J.CreateInset(near)
 	side:SetPoint("TOPRIGHT", near, "TOPRIGHT", 0, 0)
 	side:SetPoint("BOTTOMRIGHT", near, "BOTTOMRIGHT", 0, 0)
-	side:SetWidth(SIDE)
 	local list = J.CreateScrollArea(side)
 	list:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -8)
 	list:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -26, 8)
@@ -754,7 +951,6 @@ local function build(panel)
 		end
 	end
 
-	local function pinsShown(p) return J.FilterShown(KEY, PINS[p.kind].key) end
 	local pins = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, map.top)
 		b:SetSize(16, 16)
@@ -763,7 +959,7 @@ local function build(panel)
 		b:SetScript("OnEnter", function (self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText(self.pin.name, 1, 0.82, 0)
-			GameTooltip:AddLine(PINS[self.pin.kind].text, 1, 1, 1)
+			GameTooltip:AddLine(PINS[self.pin.kind].one, 1, 1, 1)
 			if self.pin.kind == "Q" then
 				if self.pin.left > 0 then GameTooltip:AddLine(self.pin.left .. " of " .. self.pin.total .. (self.pin.total == 1 and " quest" or " quests") .. " still to do", 0.8, 0.8, 0.8)
 				else GameTooltip:AddLine("Every quest done", 0.4, 1, 0.4) end
@@ -857,69 +1053,40 @@ local function build(panel)
 
 	local backButton = J.CreateButton(map.top, "", 130, 22)
 	backButton:SetPoint("TOPLEFT", map, "TOPLEFT", 8, -8)
-	backButton:SetScript("OnClick", function () open(J.WORLD_ZONES[state.page].continent) end)
+	map.onUp = function () open(J.WORLD_ZONES[state.page].continent) end
+	map.onMove = function () hideCard() end
+	backButton:SetScript("OnClick", map.onUp)
+	backButton:SetFrameLevel(map.top:GetFrameLevel() + 7) -- over the icons
 
-	-- Over the map at the right: a button for each kind of pin that shows or hides it. The choices are the Filter menu's own.
-	local pinButtons = {}
-	for i, k in ipairs({ "F", "Q", "I" }) do -- from the right edge
-		local info = PINS[k]
-		local b = CreateFrame("Button", nil, map.top)
-		b:SetSize(26, 26)
-		b:SetPoint("TOPRIGHT", map, "TOPRIGHT", -8 - (i - 1) * 29, -8)
-		b:SetFrameLevel(map.top:GetFrameLevel() + 5) -- over the pins
-		b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
-		b:SetBackdropColor(0.05, 0.04, 0.03, 0.85)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(18, 18)
-		b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
-		b.icon:SetTexture(info.icon)
-		local function tip()
-			GameTooltip:SetOwner(b, "ANCHOR_BOTTOMLEFT")
-			GameTooltip:SetText(info.text .. "s", 1, 0.82, 0)
-			GameTooltip:AddLine(J.FilterShown(KEY, info.key) and "Click to hide them on the map." or "Click to show them on the map.", 1, 1, 1)
-			GameTooltip:Show()
-		end
-		b:SetScript("OnEnter", tip)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function ()
-			J.SetFilterShown(KEY, info.key, not J.FilterShown(KEY, info.key))
-			tip()
-		end)
-		b.pinKind = k
-		pinButtons[k] = b
-	end
-	local function drawPinButtons()
-		for k, b in pairs(pinButtons) do
-			local on = J.FilterShown(KEY, PINS[k].key)
-			b.icon:SetDesaturated(not on)
-			b.icon:SetAlpha(on and 1 or 0.35)
-			if on then b:SetBackdropBorderColor(1, 0.82, 0, 1) else b:SetBackdropBorderColor(0.4, 0.4, 0.4, 1) end
-		end
-	end
-
-	local function renderMap(w, h)
-		drawPinButtons()
-		local z = J.WORLD_ZONES[state.page]
-		map.width, map.height = w, h
-		map:Begin({ folder = z.map, tile = z.tile, x = 0, y = 0, w = MAP_WIDTH, overlays = z.overlays })
-		backButton:SetText(CONTINENT[z.continent].name)
+	-- What is on a zone's painted map, in the part of it in view.
+	map.paint = function (self)
+		local z = J.WORLD_ZONES[self.zone]
 		pins:Reset()
 		marks:Reset()
+		-- Puts b on a place of the map (map pixels), or hides it when that isn't in view.
+		local function put(b, x, y, level)
+			local fx, fy, seen = self:Spot(x, y)
+			setShown(b, seen)
+			b:ClearAllPoints()
+			b:SetPoint("CENTER", self, "TOPLEFT", fx, -fy)
+			b:SetFrameLevel(self.top:GetFrameLevel() + level)
+		end
 		local spot = state.spot
-		setShown(spotMark, spot and spot.x and spot.y and true or false)
-		if spotMark:IsShown() then
-			spotMark:ClearAllPoints()
-			spotMark:SetPoint("CENTER", map, "TOPLEFT", spot.x * MAP_WIDTH * map.scale, -spot.y * MAP_HEIGHT * map.scale)
-			spotMark:SetFrameLevel(map.top:GetFrameLevel() + 6)
+		setShown(spotMark, false)
+		if spot and spot.x and spot.y then
+			put(spotMark, spot.x * MAP_WIDTH, spot.y * MAP_HEIGHT, 6)
 			spotMark.name:SetText(spot.name or "")
 			-- near the map's side the name grows inward, so that it stays on the map
-			local side = spot.x > 0.7 and "RIGHT" or spot.x < 0.3 and "LEFT" or ""
+			local at = self:Spot(spot.x * MAP_WIDTH, 0) / self.width
+			local side = at > 0.7 and "RIGHT" or at < 0.3 and "LEFT" or ""
 			spotMark.name:ClearAllPoints()
 			spotMark.name:SetPoint("BOTTOM" .. side, spotMark, "TOP" .. side, 0, -2)
 			setShown(spotMark.icon, spot.icon ~= nil)
 			if spot.icon then spotMark.icon:SetTexture(spot.icon) end
 			spotMark:EnableMouse(spot.icon ~= nil)
 		end
+		drawLines(self.lines, { self })
+		drawTrips(self, 18)
 		local found = state.zone
 		if not found then return end
 		for place in pairs(z.places) do
@@ -927,8 +1094,8 @@ local function build(panel)
 			local s = placeState(p)
 			if p and showsState(s) then
 				local picked = state.pick and state.pick.area == place
-				local path, x, y, cw, ch, u1, u2, v1, v2 = placeCell(state.page, place)
-				map:Cell(path, picked and { 1, 0.95, 0.6 } or STATE[s].cell, s == UNEXPLORED and (spot and spot.icon and SPOT_COVER or 0.85) or 1, x, y, cw, ch, u1, u2, v1, v2)
+				local path, x, y, cw, ch, u1, u2, v1, v2 = placeCell(self.zone, place)
+				self:Cell(path, picked and { 1, 0.95, 0.6 } or STATE[s].cell, s == UNEXPLORED and (spot and spot.icon and SPOT_COVER or 0.85) or 1, x, y, cw, ch, u1, u2, v1, v2)
 			end
 		end
 		for place, at in pairs(z.marks or {}) do
@@ -937,25 +1104,31 @@ local function build(panel)
 			if p and showsState(s) then
 				local b = marks:Get()
 				b.area = place
-				b:ClearAllPoints()
-				b:SetPoint("CENTER", map, "TOPLEFT", at[1] * map.scale, -at[2] * map.scale)
+				put(b, at[1], at[2], 1)
 				b.icon:SetVertexColor(unpack(STATE[s].cell))
 			end
 		end
 		for _, p in ipairs(found.pins) do
-			if pinsShown(p) then
+			if kindShown(p.kind) then
 				local b = pins:Get()
 				b.pin = p
-				local kindInfo = PINS[p.kind]
 				local finished = p.kind == "Q" and p.left == 0
-				b.icon:SetTexture(kindInfo.icon)
+				b.icon:SetTexture(PINS[p.kind].icon)
 				b.icon:SetDesaturated(finished)
 				b:SetAlpha(finished and 0.6 or 1)
-				b:ClearAllPoints()
-				b:SetPoint("CENTER", map, "TOPLEFT", p.x * MAP_WIDTH * map.scale, -p.y * MAP_HEIGHT * map.scale)
-				b:SetFrameLevel(map.top:GetFrameLevel() + (finished and 1 or p.kind == "Q" and 2 or 3))
+				put(b, p.x * MAP_WIDTH, p.y * MAP_HEIGHT, finished and 1 or p.kind == "Q" and 2 or 3)
 			end
 		end
+	end
+
+	local function renderMap(w, h)
+		local z = J.WORLD_ZONES[state.page]
+		map.width, map.height, map.zone, map.continent = w, h, state.page, CONTINENT[z.continent]
+		backButton:SetText(CONTINENT[z.continent].name)
+		map:SetMap({ folder = z.map, tile = z.tile, x = 0, y = 0, w = MAP_WIDTH, overlays = z.overlays }, state.page)
+		local has = {}
+		for _, p in ipairs(state.zone and state.zone.pins or {}) do has[p.kind] = true end
+		nearLegend:Set(kindsOf({ map }, has), w)
 	end
 
 	local serial = 0
@@ -995,7 +1168,7 @@ local function build(panel)
 		rows:Reset()
 		local zone = state.page
 		local info = state.data.world.zones[zone]
-		local y, width = 0, math.max(150, list.content:GetWidth() - 2)
+		local y, width = 0, math.max(150, side:GetWidth() - 36)
 		local function row(high)
 			local b = rows:Get()
 			b:ClearAllPoints()
@@ -1088,6 +1261,28 @@ local function build(panel)
 			end
 		end
 
+		local ways = {}
+		for _, t in ipairs(travel or {}) do
+			for _, e in ipairs({ t.a, t.both and t.b or nil }) do if e.zone == zone and forView(t) then table.insert(ways, { t = t, e = e }) end end
+		end
+		if #ways > 0 then head("Ways in and out") end
+		for _, way in ipairs(ways) do
+			local t = way.t
+			b = row(17)
+			b:EnableMouse(true)
+			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 18, -3)
+			b.name:SetWidth(width - 20)
+			b.name:SetText(wayText(t, way.e))
+			fit(b)
+			if J.StageLocked(t.era) then b.name:SetTextColor(0.55, 0.55, 0.55) elseif t.team == "A" or t.team == "H" then b.name:SetTextColor(unpack(J.FACTION_RGB[t.team])) end
+			b.icon:SetTexture(PINS[t.kind].icon)
+			b.icon:SetTexCoord(unpack(PINS[t.kind].teams and PINS[t.kind].teams[t.team] or PINS[t.kind].coords or { 0, 1, 0, 1 }))
+			b.icon:SetVertexColor(1, 1, 1)
+			b.icon:Show()
+			b.tip = function (tip) wayTip(tip, { way }) end
+			b.click = function () follow(t, way.e) end
+		end
+
 		-- The places, then the people and the history of the zone's lore.
 		if state.zone then
 			local found = 0
@@ -1172,14 +1367,17 @@ local function build(panel)
 		report(state.data.world)
 		rail:Set(buildTree(), state.page, reveal)
 		local w, h = stage:GetWidth() or 0, stage:GetHeight() or 0
-		if w < 100 or h < 100 then w, h = 744, 530 end -- not laid out yet
+		if w < 100 or h < 100 then w, h = 974, 550 end -- not laid out yet
 		local zone = type(state.page) == "number"
 		setShown(near, zone)
 		setShown(wide, not zone)
 		if zone then
-			local mw = w - SIDE - GAP
+			-- the map in its own shape, as large as leaves the text its room
+			local mh = math.floor(h - HEADLINE - GAP - READER)
+			local mw = math.floor(mh * MAP_WIDTH / MAP_HEIGHT)
 			reader:SetWidth(mw)
-			renderMap(mw, math.floor(mw * MAP_HEIGHT / MAP_WIDTH))
+			side:SetWidth(w - mw - GAP)
+			renderMap(mw, mh)
 			renderText()
 			renderSide()
 		else
@@ -1216,6 +1414,7 @@ local function build(panel)
 				state.page, state.pick, state.zone, state.entries = target.zone, target.entry and { entry = target.entry } or nil, nil, nil
 				-- a spot another page wants to show, and its subzone, when the map has it
 				state.spot = target.spot
+				map.key = nil -- a map asked for starts whole
 				local area = target.spot and target.spot.area
 				if area and J.WORLD_ZONES[target.zone] and (J.WORLD_ZONES[target.zone].places[area] or (J.WORLD_ZONES[target.zone].marks or {})[area]) then state.pick = { area = area } end
 				db.page = state.page
@@ -1243,6 +1442,8 @@ local function build(panel)
 			J.LoadQuestHeadings(got("quests"), false, view, "Z")
 			J.LoadBounty(view, got("bounty"))
 			J.LoadLoreZones(got("lore"), view)
+			loadTravel(redraw)
+			J.LoadInstances(function () J.LoadBossKills(function () end) end)
 			J.LoadShelves(function (all) if all then J.LoadBooksRead(view, got("books")) end end)
 		end)
 	end
@@ -1277,7 +1478,7 @@ local function build(panel)
 
 	panel.Load = load
 	-- for tools/addon_smoke_test.lua
-	panel.Explore = { state = state, maps = maps, map = map, strip = strip, rows = rows, open = open, pins = pins, marks = marks, spotMark = spotMark, card = function () return card end, title = title, text = text }
+	panel.Explore = { state = state, maps = maps, map = map, strip = strip, rows = rows, lines = lines, follow = follow, open = open, pins = pins, marks = marks, spotMark = spotMark, card = function () return card end, title = title, text = text }
 end
 
 Journal.TofuTab(KEY, {

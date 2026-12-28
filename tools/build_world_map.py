@@ -4,6 +4,7 @@
 Run it after a change to data/world_map/places.json (which places a zone has) or to the look of the cells. It needs the server's extracted dbc and maps folders:
 
     python3 tools/build_world_map.py --dbc <Data/dbc> --maps <Data/maps>
+    python3 tools/build_world_map.py --dbc <Data/dbc> --boxes      only where the maps lie (add_boxes); a full run does it too
 
 Writes:
     addon/Journal/WorldMapData.lua           the tables: continents, zones, their overlays, cells, and hover rows
@@ -300,13 +301,48 @@ def lua_text(s):
     return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
+def add_boxes(folder):
+    """Writes into WorldMapData.lua where the painted maps lie. A continent's world = its map's left, right, top, and bottom edge in yards of the world, moved = how far north and west the ground of map 530 drawn on it is moved; a zone's on = its own map's place on the continent's: x, y, width, height."""
+    d = Dbc(folder, 'WorldMapArea.dbc')
+    boxes, zones = {r[0]: floats(r[4:8]) for r in d.rows}, {}
+    for r in d.rows:
+        zones.setdefault(r[2], r[0])
+    path = os.path.join(HERE, 'addon', 'Journal', 'WorldMapData.lua')
+    out, count = [], 0
+    for line in open(path, encoding='utf-8').read().split('\n'):
+        land = re.match(r'\t\{ key = "(\w+)", ', line)
+        zone = re.match(r'\t\[(\d+)\] = \{ name = .*? continent = "(\w+)",', line)
+        if land:
+            key = land.group(1)
+            row, column = SHIFT.get(key, (0, 0))
+            line = re.sub(r' world = \{.*?\}, moved = \{.*?\},', '', line) + ' world = { %.1f, %.1f, %.1f, %.1f }, moved = { %.1f, %.1f },' % (*boxes[CONTINENTS[key][1]], -row * CHUNK, -column * CHUNK)
+        elif zone:
+            z, key = int(zone.group(1)), zone.group(2)
+            row, column = SHIFT[key] if z in MOVED.get(key, ()) else (0, 0)
+            left, right, up, down = boxes[CONTINENTS[key][1]]
+            a, b, c, e = DALARAN_BOX if z == 4395 else boxes[zones[z]]
+            a, b, c, e = a - column * CHUNK, b - column * CHUNK, c - row * CHUNK, e - row * CHUNK
+            on = ((left - a) / (left - right) * MAP_W, (up - c) / (up - down) * MAP_H, (a - b) / (left - right) * MAP_W, (c - e) / (up - down) * MAP_H)
+            line = re.sub(r' on = \{.*?\},', '', line)
+            line = line[:zone.end()] + ' on = { %.2f, %.2f, %.3f, %.3f },' % on + line[zone.end():]
+            count += 1
+        out.append(line)
+    open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(out))
+    print('where', count, 'maps lie')
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--dbc', required=True)
-    p.add_argument('--maps', required=True)
+    p.add_argument('--maps')
+    p.add_argument('--boxes', action='store_true')
     p.add_argument('--sql', default='mod_forever_journal_tofu_world_2026_12_26_00.sql')
     p.add_argument('--preview', help='a folder for pictures of the cells')
     args = p.parse_args()
+    if args.boxes:
+        return add_boxes(args.dbc)
+    if not args.maps:
+        p.error('--maps is needed for a full run')
 
     d = Dbc(args.dbc, 'AreaTable.dbc')
     area = {r[0]: {'map': r[1], 'parent': r[2], 'name': d.text(r[11]), 'team': r[28]} for r in d.rows}
@@ -415,6 +451,8 @@ def main():
     out = os.path.join(HERE, 'addon', 'Journal', 'WorldMapData.lua')
     open(out, 'w', newline='\n').write('\n'.join(lua))
     print(out, os.path.getsize(out), 'textures', sum(os.path.getsize(f) for f in glob.glob(art + '/*.blp')))
+
+    add_boxes(args.dbc)
 
     rows = sorted((a, z) for z, l in places.items() for a in l)
     sql = '-- mod-forever-journal, Tofu Worldview fork: the places of each zone on the Exploration map (src/JournalTofuExplore.cpp). Made by tools/build_world_map.py from data/world_map/places.json.\n\nCREATE TABLE IF NOT EXISTS `mod_forever_journal_tofu_place` (\n  `Area` INT UNSIGNED NOT NULL COMMENT \'AreaTable.dbc\',\n  `Zone` INT UNSIGNED NOT NULL COMMENT \'AreaTable.dbc\',\n  PRIMARY KEY (`Area`),\n  KEY `Zone` (`Zone`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT=\'mod-forever-journal: places of the Exploration map\';\n\nDELETE FROM `mod_forever_journal_tofu_place`;\nINSERT INTO `mod_forever_journal_tofu_place` (`Area`, `Zone`) VALUES\n' + ',\n'.join('(%d, %d)' % r for r in rows) + ';\n'
