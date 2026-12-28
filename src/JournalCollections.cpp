@@ -3787,6 +3787,25 @@ namespace Journal::Sources
         return e ? EntryRows(*e) : std::vector<std::string>();
     }
 
+    Home HomeOf(Kind kind, uint32 id)
+    {
+        Entry const* e = uint8(kind) < uint8(KIND_COUNT) ? Find(kind, id) : nullptr;
+        if (!e)
+            return {};
+        std::vector<Homes::Way> ways;
+        for (Source const& s : e->list)
+        {
+            if (s.kind == 'T')
+                return { SRC_TRAINER, 0, 0, "-" };
+            ways.push_back(WayOf(s, 0));
+        }
+        Homes::Way const home = Homes::Pick('I', ways);
+        if (home.theme == Homes::NONE || home.theme == Homes::AUCTION)
+            return {};
+        auto [name, group] = HomeName(uint8(kind), home.theme, home.sub);
+        return { home.theme, home.sub, group, std::move(name) };
+    }
+
     std::vector<uint32> Places(Kind kind, uint32 id)
     {
         std::vector<uint32> out;

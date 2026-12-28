@@ -113,6 +113,9 @@ namespace Journal::Recipes
         uint8 expansion = 0;        // 0 Classic, 1 The Burning Crusade, 2 Wrath of the Lich King, by its skill and materials
         uint32 station = 0;         // SpellFocusObject.dbc, 0 for none
         std::string tools;          // c<TotemCategory.dbc id> and i<item> joined by '/', or empty
+        uint32 homeTheme = 0;       // the one heading it stands under by source (Sources::HomeOf), 0 for none
+        uint32 homeSub = 0;
+        uint8 food = 0;             // what a dish does (Food in JournalTofuProfessions.cpp), 0 for anything else
 
         // Whether a character of this race and class could learn it.
         bool For(uint32 raceMask, uint32 classMask) const;

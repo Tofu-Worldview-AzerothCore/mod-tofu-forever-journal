@@ -19,7 +19,7 @@
  *   PROFL:<req>:<skill>        -> PROFLR:<req>:<rows>:<skill>, PROFLD rows, PROFLE
  *       C,<guid>,<name>,<class>,<team A/H>,<value>,<max>   a character of the account that knows one of the rows after it; known by counts these from 1
  *       P,<name>                                 a place where a source of the rows after it is (a zone, an instance, or Trainers); places counts these from 1
- *       R,<spell>,<item>,<count>,<learn at>,<yellow>,<gray>,<flags>,<era>,<source bits>,<reagents>,<faction A/H/->,<known by>,<places>,<kind>,<expansion>,<station>,<tools>
+ *       R,<spell>,<item>,<count>,<learn at>,<yellow>,<gray>,<flags>,<era>,<source bits>,<reagents>,<faction A/H/->,<known by>,<places>,<kind>,<expansion>,<station>,<tools>,<home>,<quality>,<food>
  *           item       the item it makes (0: it makes none, an enchant or a research spell); count, how many one craft makes
  *           learn at   the skill it can be learned at; orange below yellow, green from (yellow + gray) / 2, gray from gray
  *           flags      1 the character knows it, 2 locked by the character's era, 4 learned on its own with the skill, 8 found by discovery (skill_discovery_template), 16 not for the character's faction, race, or class, 32 a tool it needs is not in the character's bags
@@ -32,6 +32,10 @@
  *           expansion  0 Classic, 1 The Burning Crusade, 2 Wrath of the Lich King
  *           station    the crafting station (SpellFocusObject.dbc), 0 for none
  *           tools      c<TotemCategory.dbc id> and i<item> joined by '/', or - for none
+ *           home       <theme>-<sub>, the one heading it stands under by source (Sources::HomeOf; its H row names it), or - for none
+ *           quality    the item quality of what it makes, or - for no item
+ *           food       what a dish does: 1 stamina and spirit, 2 attack power, 3 spell power, 4 combat ratings, 5 mana, 6 a feast's everything, 7 another buff, 8 no buff; 0 for what is no dish
+ *       H,<theme>-<sub>,<group>,<name>           a heading of the R rows: group, the expansion's first stage a reputation stands under
  *       O,<item>,<rogue level>,<era>,<source bits>,<known by>,<name>,<price>,<materials>   skill 40, Poisons: known by a rogue of that level; materials as reagents when the asking character makes it at its stage, or - when it buys it for price copper (JournalTofuCrafting.cpp)
  *       M,<spell>,<skill>,<item>,<why 1 no teacher, 2 its recipe item has no source>,<makes 1 a finished thing, 2 a thing that does nothing, 3 something else than its name>,<known by>   skill 0: the ones nobody can learn
  *
@@ -58,7 +62,9 @@
 #include "WorldSession.h"
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -175,6 +181,7 @@ namespace
     std::map<uint32, std::vector<Recipe>> sRecipes;                         // by skill line
     std::unordered_map<uint32, std::pair<uint32, std::size_t>> sBySpell;    // spell -> its skill and place there
     std::unordered_map<uint32, std::vector<std::string>> sPlaces;           // recipe spell -> where its sources are, already escaped
+    std::map<std::pair<uint32, uint32>, std::pair<uint8, std::string>> sHomes; // theme and subcategory -> group and name of a heading by source
     std::vector<Poison> sPoisons;                                           // by level, then item
     std::vector<uint32> sSpells;                                            // every recipe, for the account's query
 
@@ -230,6 +237,71 @@ namespace
                 if (reagent > 0)
                     byItem = std::max<uint8>(byItem, uint32(reagent) >= FIRST_WOTLK_ITEM && uint32(reagent) != SUNMOTE ? 2 : uint32(reagent) >= FIRST_TBC_ITEM ? 1 : 0);
         return std::max(bySkill, byItem);
+    }
+
+    std::string HomeKey(Recipe const& r) { return r.homeTheme ? std::to_string(r.homeTheme) + "-" + std::to_string(r.homeSub) : std::string("-"); }
+
+    // What a dish does for whoever eats it, by the buff that comes after sitting for a while.
+    enum Food : uint8 { FOOD_NONE = 0, FOOD_STAMINA, FOOD_ATTACK, FOOD_SPELL, FOOD_RATING, FOOD_MANA, FOOD_FEAST, FOOD_OTHER, FOOD_PLAIN };
+
+    uint8 FoodOf(uint32 item)
+    {
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
+        if (!proto || proto->Class != ITEM_CLASS_CONSUMABLE || proto->SubClass != ITEM_SUBCLASS_FOOD)
+            return FOOD_NONE;
+        bool any = false, stamina = false, attack = false, spell = false, rating = false, mana = false, other = false;
+        // Eating and drinking last while seated and only start the buff, so what they do themselves doesn't count.
+        std::function<void(SpellInfo const*, int)> look = [&](SpellInfo const* info, int depth)
+        {
+            if (!info || depth > 3)
+                return;
+            if (!depth || (info->AuraInterruptFlags & AURA_INTERRUPT_FLAG_NOT_SEATED))
+            {
+                for (SpellEffectInfo const& e : info->GetEffects())
+                    if (e.TriggerSpell)
+                        look(sSpellMgr->GetSpellInfo(e.TriggerSpell), depth + 1);
+                return;
+            }
+            for (SpellEffectInfo const& b : info->GetEffects())
+                switch (b.ApplyAuraName)
+                {
+                    case SPELL_AURA_NONE: break;
+                    case SPELL_AURA_MOD_STAT:
+                        any = true;
+                        if (b.MiscValue == STAT_STAMINA || b.MiscValue == STAT_SPIRIT)
+                            stamina = true;
+                        else
+                            other = true;
+                        break;
+                    case SPELL_AURA_MOD_ATTACK_POWER:
+                    case SPELL_AURA_MOD_RANGED_ATTACK_POWER: any = attack = true; break;
+                    case SPELL_AURA_MOD_DAMAGE_DONE:
+                    case SPELL_AURA_MOD_HEALING_DONE: any = spell = true; break;
+                    case SPELL_AURA_MOD_RATING: any = rating = true; break;
+                    case SPELL_AURA_MOD_POWER_REGEN: any = mana = true; break;
+                    default: any = other = true; break;
+                }
+        };
+        for (_Spell const& use : proto->Spells)
+            if (SpellInfo const* eat = use.SpellId > 0 ? sSpellMgr->GetSpellInfo(use.SpellId) : nullptr)
+            {
+                if (eat->HasEffect(SPELL_EFFECT_TRANS_DOOR)) // sets a table for the raid
+                    return FOOD_FEAST;
+                look(eat, 0);
+            }
+        if (!any)
+            return FOOD_PLAIN;
+        if (attack && spell)
+            return FOOD_FEAST;
+        if (attack)
+            return FOOD_ATTACK;
+        if (spell)
+            return FOOD_SPELL;
+        if (rating)
+            return FOOD_RATING;
+        if (mana)
+            return FOOD_MANA;
+        return stamina && !other ? FOOD_STAMINA : FOOD_OTHER;
     }
 
     bool HasTools(Player* player, SpellInfo const* info)
@@ -336,6 +408,7 @@ namespace
         sRecipes.clear();
         sBySpell.clear();
         sPlaces.clear();
+        sHomes.clear();
         sPoisons.clear();
         sSpells.clear();
 
@@ -437,6 +510,12 @@ namespace
                 gone += r.missing != Missing::NOT;
                 total += r.missing == Missing::NOT;
                 sPlaces[spell] = PlacesOf(spell);
+                Sources::Home const home = Sources::Ready() ? Sources::HomeOf(Sources::KIND_SPELL, spell) : Sources::Home();
+                r.homeTheme = home.theme;
+                r.homeSub = home.sub;
+                if (home.theme)
+                    sHomes.try_emplace(std::pair(home.theme, home.sub), home.group, home.name.empty() ? std::string("-") : home.name);
+                r.food = FoodOf(r.item);
                 sSpells.push_back(spell);
                 list.push_back(std::move(r));
             }
@@ -712,10 +791,20 @@ namespace
                     if (!r.tools.empty() && !HasTools(viewer, sSpellMgr->GetSpellInfo(spell)))
                         flags |= RECIPE_NO_TOOL;
                     uint32 const bits = sources ? Sources::SourceBits(Sources::KIND_SPELL, spell) : 0;
-                    rows.push_back("R," + std::to_string(r.spell) + "," + std::to_string(r.item) + "," + std::to_string(r.count) + "," + std::to_string(r.learnAt) + "," + std::to_string(r.yellow) + "," + std::to_string(r.gray) + "," + std::to_string(flags) + "," + std::to_string(uint32(Era::On() ? r.era : 0)) + "," + std::to_string(bits) + "," + (r.reagents.empty() ? std::string("-") : r.reagents) + "," + (r.team == BOTH_TEAMS ? "-" : r.team == TEAM_HORDE ? "H" : "A") + "," + knowers.Of(spell) + "," + placesOf(spell) + "," + r.kind + "," + std::to_string(uint32(r.expansion)) + "," + std::to_string(r.station) + "," + (r.tools.empty() ? std::string("-") : r.tools));
+                    ItemTemplate const* proto = r.item ? sObjectMgr->GetItemTemplate(r.item) : nullptr;
+                    rows.push_back("R," + std::to_string(r.spell) + "," + std::to_string(r.item) + "," + std::to_string(r.count) + "," + std::to_string(r.learnAt) + "," + std::to_string(r.yellow) + "," + std::to_string(r.gray) + "," + std::to_string(flags) + "," + std::to_string(uint32(Era::On() ? r.era : 0)) + "," + std::to_string(bits) + "," + (r.reagents.empty() ? std::string("-") : r.reagents) + "," + (r.team == BOTH_TEAMS ? "-" : r.team == TEAM_HORDE ? "H" : "A") + "," + knowers.Of(spell) + "," + placesOf(spell) + "," + r.kind + "," + std::to_string(uint32(r.expansion)) + "," + std::to_string(r.station) + "," + (r.tools.empty() ? std::string("-") : r.tools) + "," + HomeKey(r) + "," + (proto ? std::to_string(proto->Quality) : std::string("-")) + "," + std::to_string(uint32(r.food)));
                 }
             for (std::string& name : places)
                 name = "P," + name;
+            std::set<std::pair<uint32, uint32>> homes;
+            for (uint32 spell : skill && skill != POISONS ? spells : std::vector<uint32>())
+                if (Recipe const& r = *Find(spell); r.homeTheme)
+                    homes.emplace(r.homeTheme, r.homeSub);
+            for (auto const& home : homes)
+            {
+                auto const& [group, name] = sHomes.at(home);
+                places.push_back("H," + std::to_string(home.first) + "-" + std::to_string(home.second) + "," + std::to_string(uint32(group)) + "," + (name == "-" ? name : Escape(name, 60)));
+            }
             rows.insert(rows.begin(), places.begin(), places.end());
 
             // The skill of each character named, which only the viewer has in memory.

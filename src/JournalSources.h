@@ -83,6 +83,16 @@ namespace Journal::Sources
     };
     std::vector<SourceSpot> Spots(Kind kind, uint32 id);
 
+    // The one heading it stands under when a page is organized by source (JournalTofuHomes.h): what a trainer teaches is the trainer's, whatever else gives it; the rest as on the Collections pages. theme is a SourceBits bit or one of the Homes themes, 0 when nothing gives it; name and group as in the catalog's N rows.
+    struct Home
+    {
+        uint32 theme = 0;
+        uint32 sub = 0;
+        uint8 group = 0;
+        std::string name;
+    };
+    Home HomeOf(Kind kind, uint32 id);
+
     // The faction whose quests alone give it: 1 Alliance, 2 Horde, 0 when both can get it.
     uint8 TeamOf(Kind kind, uint32 id);
 }
