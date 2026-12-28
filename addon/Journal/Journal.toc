@@ -79,6 +79,8 @@ WorldMapData.lua
 TofuExplore.lua
 TofuPvp.lua
 TofuPvpRank.lua
+PvpMapData.lua
+TofuPvpMap.lua
 TofuPvpBattlegrounds.lua
 TofuPvpArena.lua
 TofuPvpWorld.lua

@@ -737,9 +737,9 @@ end
 --   gives, extra, stays, note   the tooltip: which achievements, what comes with them, what stays with each character, and one more sentence
 --   notice(), auto, tip(), run()   Honor Rank's own: a notice that goes first, and its texts and Sync in place of the usual ones
 function P.CreateSyncRow(panel, pg, spec)
-	local tab = spec.tab
+	local tab, bar = spec.tab, nil
 	local function own() return P.NAME[P.Own()] end
-	J.CreateSyncBar(panel, {
+	bar = J.CreateSyncBar(panel, {
 		notice = function ()
 			local first = spec.notice and spec.notice()
 			if first then return first end
@@ -775,6 +775,7 @@ function P.CreateSyncRow(panel, pg, spec)
 		end,
 	})
 	if not spec.placed then pg.area:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -6 - J.SYNC_BAR_HEIGHT) end
+	return bar
 end
 
 -- The entries of several achievement boxes in one list (keys in order), for a Sync row.

@@ -1,10 +1,11 @@
 -- Tofu Worldview fork: the PvP top tab's Battlegrounds sub-tab (key pvpbg; PvP silo build 1, Battlegrounds rework 2026-12-21). Shared code: TofuPvp.lua. Server: PVP (battleground rows, group sizes, Call to Arms), PVPA (achievement boxes), PVPM (marks), PVPG (the figures of Results by Battleground, by P.LoadFigures), PVPY bg (Sync), PVPW (joining Wintergrasp).
 --
 -- From the top: the Sync row (core's J.CreateSyncBar), the queue, the general achievements and the level 19 bracket's, while no Call to Arms runs a slim card that says which is next, when it starts, and how long it lasts, then two columns of cards. Row 1: the Call to Arms battleground while one runs (its own card, with a small "Call to Arms" over its name and a "?" for the time left and the next one) and Random Battleground. Then Warsong Gulch, Arathi Basin, Alterac Valley, Eye of the Storm, Strand of the Ancients, and Isle of Conquest, less the Call to Arms one, and last Wintergrasp (P.WintergraspCard).
--- A battleground card: its loading screen behind it at one brightness, its name with the levels under it and Join and Group Join at the top right, its mark (P.MarkCounts), the first win of the day, its achievement box (core's, by P.BoxView), and Lore (pg:FoldLine), the game's description and the story, closed at first. The Call to Arms and Random cards add the game's win and loss rewards as icons, each from its own client call.
+-- A battleground card: its loading screen behind it at one brightness, its name with the levels under it and Map, Join, and Group Join at the top right, its mark (P.MarkCounts), the first win of the day, its achievement box (core's, by P.BoxView), and Lore (pg:FoldLine), the game's description and the story, closed at first. The Call to Arms and Random cards add the game's win and loss rewards as icons, each from its own client call.
 -- Results by Battleground, the last section: one card per battleground with the view's win rate and statistics (P.Figure), and the figures of all battlegrounds at the right of the heading. No statistic is on the cards above. Another character's figures are as of its last save.
 -- Wintergrasp's Join and Group Join go to the server (P.JoinWintergrasp), which joins the battle or, in the last 15 minutes before one, its queue. Join leaves the player's own bots where they are; Group Join brings them. The page asks for the PVP answer again when the battle's state changes.
 -- Queueing uses the stock window's calls (3.3.5 FrameXML PVPBattlegroundFrame.lua): RequestBattlegroundInstanceInfo(index) selects a battleground, and once the list arrives (PVPQUEUE_ANYWHERE_SHOW) JoinBattlefield(0, asGroup) queues for it. Group Join refuses a party or raid larger than the battleground's group size (the server's Q rows, BattlemasterList.dbc), which the core also refuses.
+-- Map opens the battleground's map in place of the cards (TofuPvpMap.lua, PvpMapData.lua), Wintergrasp's too; its Back button and the Journal's return to them.
 -- The descriptions are the stock window's, kept here (DESCRIPTIONS); the reward amounts are the game's times the server's Rate.Honor (the S row), as the server pays them.
 
 local J = Journal
@@ -71,7 +72,7 @@ local ICON = {}
 for t, name in pairs({ [1] = "winAV", [2] = "winWSG", [3] = "winAB", [7] = "winEOS", [9] = "winSOA", [30] = "masterofallBGs" }) do ICON[t] = "Interface\\Icons\\Achievement_BG_" .. name end
 -- A card's text stays this far inside its picture, on top of the card's own padding: the sides, the top and bottom, and further in for the description and the rewards (Chris, 2026-12-24).
 local PAD_SIDE, PAD_TOP, PAD_TEXT = 12, 8, 24
-local JOIN_WIDTH, GROUP_WIDTH, BUTTON_GAP = 60, 88, 6
+local MAP_WIDTH, JOIN_WIDTH, GROUP_WIDTH, BUTTON_GAP = 48, 60, 88, 6
 -- A card's title: a name and its levels are TITLE_HEIGHT high, the small line over the Call to Arms one's OVER_HEIGHT more, and the buttons start BUTTON_DROP under the top. The name's font is the large one at 14, so that "Strand of the Ancients" fits on one line beside the buttons (Chris, 2026-12-25).
 local TITLE_HEIGHT, OVER_HEIGHT, BUTTON_DROP = 30, 13, 5
 local TITLE_FONT = GameFontNormalLarge
@@ -151,7 +152,7 @@ P.NEEDS.pvpbg = function () return { "pvp", unpack(P.BoxNames(P.BoxView("pvpbg")
 local function build(panel)
 	local pg = P.Page(panel)
 	local data, boxes, marks, figures = nil, nil, nil, nil   -- what the page draws from, set at each draw; figures is nil until they are in
-	local page
+	local page, battleMap
 	local rightAligned = {}           -- the pooled texts a draw set to the right, set back before the next one
 	local render
 	local answered                    -- the last index whose list arrived
@@ -204,12 +205,9 @@ local function build(panel)
 		return data and data.maxGroup[id]
 	end
 
-	-- Join and Group Join, at the top right of every card (Chris, 2026-12-25); top is the card's first line.
-	local function joinButtons(e, id, x, cw, top, enabled)
-		top = top - BUTTON_DROP
+	-- Join and Group Join of a battleground, for its card and its map: { { text, width, click, tip, enabled }, ... }.
+	local function joins(e, id, enabled)
 		local name = e and e.name or "it"
-		local groupX = x + cw - GROUP_WIDTH
-		pg:Button("Join", groupX - BUTTON_GAP - JOIN_WIDTH, top, JOIN_WIDTH, function () join(e, false) end, "Queue for " .. name .. " alone.", enabled)
 		local size, max = groupSize(), maxGroupOf(id)
 		local canGroup = CanJoinBattlefieldAsGroup and CanJoinBattlefieldAsGroup()
 		local tip
@@ -222,21 +220,35 @@ local function build(panel)
 		else
 			tip = "Queue for " .. name .. " with your party or raid" .. (max and (", up to " .. max .. " players.") or ".")
 		end
-		pg:Button("Group Join", groupX, top, GROUP_WIDTH, function ()
-			local s, m = groupSize(), maxGroupOf(id)
-			if m and s > m then
-				J.Print(string.format("|cffff5555Your group has %d players; %s allows %d. Make the group smaller to join together.|r", s, name, m))
-				return
-			end
-			join(e, true)
-		end, tip, enabled and size > 1 and canGroup and true or false)
+		return {
+			{ "Join", JOIN_WIDTH, function () join(e, false) end, "Queue for " .. name .. " alone.", enabled and true or false },
+			{ "Group Join", GROUP_WIDTH, function ()
+				local s, m = groupSize(), maxGroupOf(id)
+				if m and s > m then
+					J.Print(string.format("|cffff5555Your group has %d players; %s allows %d. Make the group smaller to join together.|r", s, name, m))
+					return
+				end
+				join(e, true)
+			end, tip, enabled and size > 1 and canGroup and true or false },
+		}
+	end
+
+	-- The buttons at the top right of a card (Chris, 2026-12-25); top is its first line. map: the key of the map (J.BATTLE_MAPS) its Map button opens.
+	local function cardButtons(list, x, cw, top, map)
+		if map then table.insert(list, 1, { "Map", MAP_WIDTH, function () battleMap.Open(map) end, "The map, with what stands where, what it does, and how to win.", true }) end
+		local right = x + cw
+		for i = #list, 1, -1 do
+			local b = list[i]
+			pg:Button(b[1], right - b[2], top - BUTTON_DROP, b[2], b[3], b[4], b[5])
+			right = right - b[2] - BUTTON_GAP
+		end
 	end
 
 	-- A card's title: the arrow that opens and closes the card named key, its framed icon, its name on one line, the levels under it, and over it, when there is one, a small line (over) with a "?" by help(x, y). The buttons at the right are the page's. Returns whether the card is open.
 	local function titleLine(key, icon, text, levels, over, help, x, cw)
 		local top, left = pg.y, x
 		local h = TITLE_HEIGHT + (over and OVER_HEIGHT or 0)
-		local w = cw - pg.FOLD_WIDTH - 34 - JOIN_WIDTH - GROUP_WIDTH - BUTTON_GAP - 10
+		local w = cw - pg.FOLD_WIDTH - 34 - MAP_WIDTH - JOIN_WIDTH - GROUP_WIDTH - 2 * BUTTON_GAP - 10
 		pg:FramedIcon(icon, x + pg.FOLD_WIDTH + 2, top - (h - 22) / 2, 22)
 		x = x + pg.FOLD_WIDTH + 34
 		local y = top
@@ -320,9 +332,8 @@ local function build(panel)
 		end, { x, top, 30 }):SetFrameLevel(pg.content:GetFrameLevel() + 2) -- over the title line's button
 	end
 
-	-- A battleground card (bg: the server's B row; e: the client's entry; cta: it is the running Call to Arms). Returns its lowest line, whether its achievements are all earned, and whether it is open.
-	local function bgCard(bg, e, cta, x, cw, top)
-		pg.y = top
+	-- Whether a battleground can be joined, and else the line that says why not.
+	local function opened(bg, e)
 		local level = UnitLevel and UnitLevel("player") or 80
 		local lockLine
 		if bg.locked then
@@ -330,8 +341,14 @@ local function build(panel)
 		elseif bg.minLevel > 0 and level < bg.minLevel then
 			lockLine = string.format("|cffff5555Opens at level %d (you are %d).|r", bg.minLevel, level)
 		end
-		local open = e and e.canEnter ~= false and not lockLine
-		joinButtons(e, bg.type, x, cw, top, open)
+		return e and e.canEnter ~= false and not lockLine, lockLine
+	end
+
+	-- A battleground card (bg: the server's B row; e: the client's entry; cta: it is the running Call to Arms). Returns its lowest line, whether its achievements are all earned, and whether it is open.
+	local function bgCard(bg, e, cta, x, cw, top)
+		pg.y = top
+		local open, lockLine = opened(bg, e)
+		cardButtons(joins(e, bg.type, open), x, cw, top, J.BATTLE_MAPS[bg.type] and bg.type)
 		local shown = titleLine("bg-" .. bg.type, ICON[bg.type] or "battlegrounds", bg.name, string.format("(%d-%d)", bg.minLevel, bg.maxLevel), cta and "Call to Arms", ctaHelp, x, cw)
 		if not shown then
 			local done, total = P.CountBox(boxes.entries(BOX[bg.type]), boxes.view)
@@ -364,7 +381,7 @@ local function build(panel)
 
 	local function randomCard(e, x, cw, top)
 		pg.y = top
-		joinButtons(e, RANDOM, x, cw, top, e.canEnter ~= false)
+		cardButtons(joins(e, RANDOM, e.canEnter ~= false), x, cw, top)
 		if not titleLine("bg-random", "battlegrounds", e.name or "Random Battleground", nil, nil, nil, x, cw) then return pg.y, false, false end
 		local bonus = bonuses(true)
 		firstWin(bonus, x, cw)
@@ -402,14 +419,11 @@ local function build(panel)
 		end)
 	end
 
-	-- Wintergrasp's title line, as a battleground card's: Join and Group Join work during a battle and in the 15 minutes before one, when they join its queue.
-	local function wintergraspHead(x, cw)
+	-- Wintergrasp's Join and Group Join, as a battleground's: they work during a battle and in the 15 minutes before one, when they join its queue. None from an older server, which can't be asked to join.
+	local function wintergraspJoins()
 		local wg = data.wg
-		-- an older server can't be asked to join
-		if not wg.canJoin then
-			return titleLine("bg-wg", "wintergrasp", "Wintergrasp", nil, nil, nil, x, cw)
-		end
-		local top, left = pg.y, P.Left(data, wg.seconds)
+		if not wg or not wg.canJoin then return {} end
+		local left = P.Left(data, wg.seconds)
 		local off
 		if not wg.loaded then
 			off = "Wintergrasp is off on this server."
@@ -424,19 +438,23 @@ local function build(panel)
 		elseif not wg.war and left > QUEUE_OPENS then
 			off = "The queue opens 15 minutes before the battle, in " .. J.Duration(left - QUEUE_OPENS) .. "."
 		end
-		local size = groupSize()
-		local noGroup = size <= 1 and "You're not in a group." or not leads() and WG_RESULT.leader or nil
-		local function button(text, bx, width, group, reason, tip)
-			pg:Button(text, bx, top - BUTTON_DROP, width, function () joinWintergrasp(group) end, function (t)
+		local noGroup = groupSize() <= 1 and "You're not in a group." or not leads() and WG_RESULT.leader or nil
+		local function button(text, width, group, reason, tip)
+			return { text, width, function () joinWintergrasp(group) end, function (t)
 				t:AddLine(text .. ": Wintergrasp")
 				if reason then t:AddLine(reason, 1, 0.3, 0.3, true) end
 				t:AddLine(tip, 1, 1, 1, true)
-			end, not reason)
+			end, not reason }
 		end
-		local groupX = x + cw - GROUP_WIDTH
-		button("Join", groupX - BUTTON_GAP - JOIN_WIDTH, JOIN_WIDTH, false, off, wg.war and "Teleports you into the battle alone. You stay in your group, and your bots don't come along." or "Queues you alone. When the battle starts, accept the game's pop-up to be teleported in. Your bots don't come along.")
-		button("Group Join", groupX, GROUP_WIDTH, true, off or noGroup, (wg.war and "Teleports you and your bots into the battle. " or "Queues you with your group. Your bots follow when you enter the battle. ") .. "Other players in the group get the game's own pop-up. Your side needs room for the whole group.")
-		return titleLine("bg-wg", "wintergrasp", "Wintergrasp", string.format("(%d-80)", wg.minLevel), nil, nil, x, cw)
+		return {
+			button("Join", JOIN_WIDTH, false, off, wg.war and "Teleports you into the battle alone. You stay in your group, and your bots don't come along." or "Queues you alone. When the battle starts, accept the game's pop-up to be teleported in. Your bots don't come along."),
+			button("Group Join", GROUP_WIDTH, true, off or noGroup, (wg.war and "Teleports you and your bots into the battle. " or "Queues you with your group. Your bots follow when you enter the battle. ") .. "Other players in the group get the game's own pop-up. Your side needs room for the whole group."),
+		}
+	end
+
+	local function wintergraspHead(x, cw)
+		cardButtons(wintergraspJoins(), x, cw, pg.y, "WG")
+		return titleLine("bg-wg", "wintergrasp", "Wintergrasp", data.wg.canJoin and string.format("(%d-80)", data.wg.minLevel) or nil, nil, nil, x, cw)
 	end
 
 	-- While no Call to Arms runs: which one is next, when it starts, and how long it lasts, in one slim card over the others (Chris, 2026-12-24). The battleground keeps its own card.
@@ -643,13 +661,42 @@ local function build(panel)
 			draw()
 		end,
 	})
+	-- While a map is open it stands in place of the cards, and what changes is drawn on it alone.
+	local drawCards = page.Render
+	function page.Render()
+		if not battleMap.IsOpen() then drawCards() return end
+		data = P.Held("pvp") or data
+		pg.area:Hide()
+		pg.status:Hide()
+		battleMap.Refresh()
+	end
 	render = page.Render
 	panel.Render = page.Refresh
 
-	P.CreateSyncRow(panel, pg, {
+	local syncRow = P.CreateSyncRow(panel, pg, {
 		tab = "bg", what = "battleground achievement",
 		entries = function () return boxes and P.EntriesOf(boxes, { "CTA", "ANYBG", "NINETEEN", "WG", BOX[1], BOX[2], BOX[3], BOX[7], BOX[9], BOX[30] }) end,
 		gives = "battleground, Call to Arms, and Wintergrasp", stays = "Reputations, marks, and honor",
+	})
+
+	battleMap = P.CreateBattleMap(panel, {
+		key = "pvpbg",
+		-- the buttons of the map's battleground; none before the page's data is in
+		joins = function (map)
+			if not data then return {} end
+			if map == "WG" then return wintergraspJoins() end
+			for _, bg in ipairs(data.battlegrounds) do
+				if bg.type == map then
+					local e = clientList().byType[map]
+					return joins(e, map, (opened(bg, e)))
+				end
+			end
+			return {}
+		end,
+		onChange = function (open)
+			J.SetShown(syncRow, not open)
+			page.Render()
+		end,
 	})
 
 	local events = CreateFrame("Frame")
