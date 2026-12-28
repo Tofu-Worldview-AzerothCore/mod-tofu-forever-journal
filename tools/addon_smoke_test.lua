@@ -28,11 +28,14 @@ end
 
 local frameMeta = {}
 local allFrames = {}
+local attached = 0 -- the client draws the frames in a scroll child in the order they were attached to it, whatever their levels
 local function newObject(kind, name, parent)
 	local o = { __kind = kind, __name = name, __scripts = {}, __shown = true, __text = "", __width = 100, __height = 500,
 		__parent = parent, __enabled = true }
 	setmetatable(o, frameMeta)
 	if name then _G[name] = o end
+	attached = attached + 1
+	o.__attached = attached
 	table.insert(allFrames, o)
 	return o
 end
@@ -90,7 +93,7 @@ function methods:Enable() self.__enabled = true end
 function methods:Disable() self.__enabled = false end
 function methods:IsEnabled() return self.__enabled and 1 or nil end
 function methods:GetParent() return rawget(self, "__parent") end
-function methods:SetParent(p) self.__parent = p end
+function methods:SetParent(p) attached = attached + 1 self.__parent, self.__attached = p, attached end
 function methods:GetEffectiveScale() return 1 end
 function methods:GetPoint()
 	if rawget(self, "__point") then return table.unpack(self.__point) end
@@ -2769,6 +2772,9 @@ local function pvpOpen(key, view)
 	J.OpenSection(key, true)
 	tick(2)
 	pvpDrawn(key .. " on " .. view)
+	-- the page's texts over its cards and pictures: their frame is the one attached last
+	local content = find(function (f) return type(rawget(f, "pg")) == "table" and rawget(f.pg, "content") and f.pg.content:IsVisible() end).pg.content
+	for _, f in ipairs(allFrames) do assert(rawget(f, "__parent") ~= content.__parent or f.__kind == "Texture" or f.__kind == "FontString" or f.__attached <= content.__attached, key .. ": a card lies over the text") end
 	assert(not textShown("^Loading"), key .. " still loading")
 end
 local function askedSince(from, pattern)
@@ -2866,6 +2872,8 @@ step("PvP Battlegrounds: results by battleground in every view", function ()
 	J.Pvp.Stale()
 	pvpOpen("pvpbg", "E")
 	assert(textShown("^Results by Battleground$") and textShown("^Isle of Conquest$") and textShown("^Alterac Valley$"), "a battleground without a card")
+	-- an achievement counts once for each faction, and a series (Warsong Gulch's two here) once
+	assert(plainShown("Achievements (Level 19 Bracket) 1 / 2") and plainShown("Achievements 0 / 2") and not plainShown("Achievements 0 / 4"), "the achievements on Account")
 	assert(plainShown("53% (26 / 49)") and plainShown("55% (25 / 45)"), "the account's win rates")
 	local from = #sent
 	for view, rates in pairs({ H = { "56% (22 / 39)", "56% (22 / 39)" }, A = { "40% (4 / 10)", "50% (3 / 6)" }, C = { "40% (4 / 10)", "50% (3 / 6)" } }) do
@@ -2873,6 +2881,7 @@ step("PvP Battlegrounds: results by battleground in every view", function ()
 		tick(1)
 		pvpDrawn("Battlegrounds on " .. view)
 		assert(plainShown(rates[1]) and plainShown(rates[2]), "the win rates on " .. view)
+		assert(plainShown("Achievements (Level 19 Bracket) " .. (view == "H" and "1 / 1" or "0 / 1")) and plainShown("Achievements 0 / 1"), "the achievements on " .. view)
 	end
 	assert(askedSince(from, "^PVPG:") == 0 and askedSince(from, "^PVPM:") == 0, "a change of view asked for the figures or the marks again")
 	-- no game of a battleground: a dash, not 0%
