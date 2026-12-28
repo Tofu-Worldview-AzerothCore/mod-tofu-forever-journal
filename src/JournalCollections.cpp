@@ -28,6 +28,7 @@
  *   B  mod-black-market's broker (mod_black_market_template): up for bid some days
  *   U  mod-guild-levels' guild vendors (mod_guild_levels_reward): guild level, guild reputation
  *   N  notes from mod_forever_journal_collection_note and SCRIPTED_WAYS below, for what the data can't tell
+ *      Tofu: also "You start with it: given to <who>", read from what the server gives a new character (playercreateinfo_item, CharStartOutfit.dbc) and from mod-tofu-starting-setup's conf, for every item of the lookup
  *   H  (Tofu) the auction house: the seller of mod-ah-bot-plus lists the item. Only for the catalogs and their containers.
  * Tofu: a container, or an item that makes another, of a catalog's thing joins the lookup as an item of its own (sBoxes), so the addon can say where it comes from (W with kind I). Each entry also has one home, the theme it is listed under by source (JournalTofuHomes.h).
  * The S, B and U tables are read when those modules are installed (the journal doesn't need them).
@@ -99,6 +100,7 @@
 #include "JournalTofuGoals.h"
 #include "JournalTofuPaths.h"
 #include "JournalTofuHomes.h"
+#include "JournalTofuStarts.h"
 #include "JournalTofuProfessions.h"
 #include "JournalTofuSpawnEras.h"
 #include "JournalTofuCriteria.h"
@@ -117,12 +119,14 @@
 #include "Player.h"
 #include "QueryResult.h"
 #include "QuestDef.h"
+#include "RaceMgr.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "StringFormat.h"
 #include "Timer.h"
+#include "Tokenize.h"
 #include "World.h"
 #include "WorldSession.h"
 #include <algorithm>
@@ -2028,6 +2032,66 @@ namespace Journal::Collections
                 }
         }
 
+        // Tofu: what a new character starts with, from the server's own tables and mod-tofu-starting-setup's kit.
+        void BuildStarts(std::vector<std::pair<uint32, Source>>& pending)
+        {
+            Starts::Kinds all;
+            std::map<uint32, Starts::Kinds> given; // item -> the races and classes that start with it
+            for (uint8 race = 1; race < sRaceMgr->GetMaxRaces(); ++race)
+                for (uint8 cls = 1; cls < MAX_CLASSES; ++cls)
+                {
+                    PlayerInfo const* info = sObjectMgr->GetPlayerInfo(race, cls);
+                    if (!info || !info->displayId_m)
+                        continue;
+                    all.insert({ race, cls });
+                    for (PlayerCreateInfoItem const& i : info->item)
+                        given[i.item_id].insert({ race, cls });
+                    for (uint8 gender : { GENDER_MALE, GENDER_FEMALE })
+                        if (CharStartOutfitEntry const* outfit = GetCharStartOutfitEntry(race, cls, gender))
+                            for (int32 item : outfit->ItemId)
+                                if (item > 0)
+                                    given[uint32(item)].insert({ race, cls });
+                }
+
+            std::map<uint32, std::string> text;
+            for (auto const& [item, kinds] : given)
+                text[item] = "given to " + Starts::Who(kinds, all);
+
+            if (sConfigMgr->GetOption<bool>("StartingSetup.Enable", false, false))
+            {
+                // "id:count,id:count" or "id,id"
+                auto kit = [&](std::string const& key, std::string const& who)
+                {
+                    std::string const list = sConfigMgr->GetOption<std::string>(key, "", false);
+                    for (std::string_view part : Acore::Tokenize(list, ',', false))
+                    {
+                        while (!part.empty() && (part.front() == ' ' || part.front() == '"'))
+                            part.remove_prefix(1);
+                        uint32 item = 0;
+                        if (ParseUInt(part.substr(0, part.find_first_of(": \"")), item))
+                            text[item] = who;
+                    }
+                };
+                kit("StartingSetup.Items", "in every new character's starting kit");
+                for (uint8 cls = 1; cls < MAX_CLASSES; ++cls)
+                    if (*Starts::CLASSES[cls])
+                        kit(Acore::StringFormat("StartingSetup.Items.Class.{}", cls), Acore::StringFormat("in every new {}'s starting kit", Starts::CLASSES[cls]));
+                if (sConfigMgr->GetOption<uint32>("StartingSetup.Bags.Count", 0, false))
+                    kit("StartingSetup.Bags.Ids", "one of the bags a new character can get");
+            }
+
+            for (auto const& [item, who] : text)
+                if (sData.byItem.count(item) || sBoxes.count(item))
+                {
+                    Source src;
+                    src.kind = 'N';
+                    src.name = "You start with it: " + who;
+                    src.theme = Homes::NOTE;
+                    src.sub = Homes::OTHER_WAYS;
+                    pending.emplace_back(item, std::move(src));
+                }
+        }
+
         void BuildQuests(Spots& spots, Context const& ctx)
         {
             std::unordered_set<uint32> questSet;
@@ -3162,6 +3226,7 @@ namespace Journal::Collections
         BuildVendors(spots, ctx, pending);
         BuildDrops(spots, ctx, pending, worldDrops);
         BuildMade(pending);
+        BuildStarts(pending);
         BuildTrainers(spots, trainers);
         BuildBlackMarket(spots, trainers);
         BuildGuildRewards(spots, trainers);

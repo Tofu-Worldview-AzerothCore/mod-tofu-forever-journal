@@ -393,6 +393,8 @@ local function createPane(host, list)
 			table.insert(out, { icon = J.ItemIcon(src.item), title = GetItemInfo(src.item) or q.giver, detail = "The item that starts it", item = src.item })
 			for _, s in ipairs(d.drops or {}) do
 				local name, detail, icon = J.DescribeSource(s)
+				local start, who = name:match("^(You start with it): (.+)$")
+				if start then name, detail = start, who end
 				local spot = src.spots[s.index] or {}
 				table.insert(out, { icon = (s.kind == "D" or s.kind == "P") and SKULL or icon or ELSE, title = name, detail = detail, zone = spot.zone, x = spot.x, y = spot.y, here = spot.here,
 					placed = s.placed or spot.zone ~= nil, drop = s.index, name = s.name })
