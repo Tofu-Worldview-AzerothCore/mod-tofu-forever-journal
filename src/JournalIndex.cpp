@@ -106,7 +106,7 @@ namespace Journal::Index
 
         struct Boss
         {
-            uint32 key = 0;                 // encounter bit, or RARE_KEY_BASE + n
+            uint32 key = 0;                 // encounter bit on heroic (KeyOf), or RARE_KEY_BASE + n
             uint8 wing = 0;
             std::string name;
             uint8 difficulties = 0;         // map difficulties the encounter has
@@ -212,6 +212,7 @@ namespace Journal::Index
             std::unordered_map<uint32, uint32> baseOf;           // difficulty entry -> base entry
             std::unordered_set<uint32> learnable;                // base entries whose casts are remembered
             std::unordered_set<uint32> journalMaps;
+            std::map<std::pair<uint32, uint32>, uint32> normalKeys; // Tofu: map and bit on normal -> the boss's key, where that is another number (KeyOf)
             std::unordered_set<uint32> worldBosses;              // Tofu: creatures of that rank with a spawn on an open map
             std::vector<SearchItem> search;
             std::unordered_set<uint32> summonable;               // filled on first IsSummonable
@@ -584,9 +585,26 @@ namespace Journal::Index
                 boss.creatures.push_back(entry);
         }
 
+        // Tofu: the encounters that heroic has at another bit than normal.
+        void ReadNormalKeys(uint32 mapId)
+        {
+            DungeonEncounterList const* normal = sObjectMgr->GetDungeonEncounterList(mapId, DUNGEON_DIFFICULTY_NORMAL);
+            DungeonEncounterList const* heroic = sObjectMgr->GetDungeonEncounterList(mapId, DUNGEON_DIFFICULTY_HEROIC);
+            if (!normal || !heroic)
+                return;
+            for (DungeonEncounter const* n : *normal)
+                for (DungeonEncounter const* h : *heroic)
+                    if (h->creditType == n->creditType && h->creditEntry == n->creditEntry)
+                    {
+                        if (h->dbcEntry->encounterIndex != n->dbcEntry->encounterIndex)
+                            sData.normalKeys[{ mapId, n->dbcEntry->encounterIndex }] = h->dbcEntry->encounterIndex;
+                        break;
+                    }
+        }
+
         void BuildBosses(std::map<std::pair<uint32, uint32>, std::vector<SeedExtra>> const& extras)
         {
-            // Encounters per map, merged across difficulties by bit.
+            // Encounters per map, merged across difficulties by key (Tofu: KeyOf).
             std::unordered_map<uint32, std::map<uint32, Boss>> byMap;
             std::unordered_map<uint32, std::map<uint32, uint32>> wingEnds; // map -> lastBit -> lfg id
 
@@ -597,6 +615,7 @@ namespace Journal::Index
             for (auto const& [mapId, ends] : wingEnds)
             {
                 std::map<uint32, Boss>& bosses = byMap[mapId];
+                ReadNormalKeys(mapId);
                 for (uint8 d = 0; d < MAX_DIFFICULTY; ++d)
                 {
                     DungeonEncounterList const* list = sObjectMgr->GetDungeonEncounterList(mapId, Difficulty(d));
@@ -604,9 +623,9 @@ namespace Journal::Index
                         continue;
                     for (DungeonEncounter const* enc : *list)
                     {
-                        uint32 bit = enc->dbcEntry->encounterIndex;
-                        Boss& boss = bosses[bit];
-                        boss.key = bit;
+                        uint32 const key = Index::KeyOf(mapId, d, enc->dbcEntry->encounterIndex);
+                        Boss& boss = bosses[key];
+                        boss.key = key;
                         boss.difficulties |= uint8(1 << d);
                         if (boss.name.empty())
                             boss.name = DbcString(enc->dbcEntry->encounterName);
@@ -1897,6 +1916,17 @@ namespace Journal::Index
     }
 
     // Tofu (JournalTofuCounts.h).
+    uint32 KeyOf(uint32 map, uint8 difficulty, uint32 bit)
+    {
+        auto itr = difficulty == DUNGEON_DIFFICULTY_NORMAL ? sData.normalKeys.find({ map, bit }) : sData.normalKeys.end();
+        return itr != sData.normalKeys.end() ? itr->second : bit;
+    }
+
+    bool IsSharedKey(uint32 map, uint32 key)
+    {
+        return sData.normalKeys.count({ map, key }) != 0;
+    }
+
     std::vector<BossRef> Bosses()
     {
         std::vector<BossRef> out;
@@ -2287,7 +2317,10 @@ namespace Journal::Index
                 if (InstanceSave* save = bind->save)
                 {
                     saved = 1;
-                    killed = save->GetCompletedEncounterMask();
+                    uint32 const mask = save->GetCompletedEncounterMask();
+                    for (uint32 bit = 0; bit < 32; ++bit) // Tofu: KeyOf
+                        if (mask & (1u << bit))
+                            killed |= 1u << Index::KeyOf(inst->map, v.difficulty, bit);
                     time_t reset = save->GetResetTime();
                     if (!reset)
                         reset = sInstanceSaveMgr->GetResetTimeFor(inst->map, Difficulty(v.difficulty));

@@ -42,14 +42,19 @@ namespace
     constexpr uint32 WHO_HORDE = 2;
     constexpr uint32 WHO_ALLIANCE = 4;
 
-    // Encounters whose enemies are the other faction's (Chris, 2026-12-26): one entry, for which the account needs both versions. The Frozen Commander of heroic Nexus is one too, but shares its bit with Grand Magus Telestra on normal (claude/cj/pve.md, Open work).
+    // Encounters whose enemies are the other faction's (Chris, 2026-12-26): one entry, for which the account needs both versions.
     struct TwoSided { uint32 map; uint32 key; };
     constexpr TwoSided TWO_SIDED[] =
     {
         { 650, 0 }, // Trial of the Champion: Grand Champions
         { 649, 2 }, // Trial of the Crusader: Faction Champions
         { 631, 2 }, // Icecrown Citadel: Gunship Battle
+        { 576, 0 }, // The Nexus, heroic: Commander Stoutbeard or Kolurg
     };
+
+    // The Nexus: an Alliance group's version of Commander Stoutbeard, whom the core credits alone.
+    constexpr uint32 KOLURG = 26798;
+    constexpr uint32 THE_NEXUS = 576;
 
     bool IsTwoSided(uint32 map, uint32 key)
     {
@@ -76,7 +81,7 @@ namespace
                 if (DungeonEncounterList const* list = sObjectMgr->GetDungeonEncounterList(map, Difficulty(d)))
                     for (DungeonEncounter const* e : *list)
                         if (e->creditType == ENCOUNTER_CREDIT_KILL_CREATURE && e->creditEntry == creature)
-                            return Counts::BossId(map, e->dbcEntry->encounterIndex);
+                            return Counts::BossId(map, Index::KeyOf(map, d, e->dbcEntry->encounterIndex));
             return 0;
         };
         for (Dungeons::Encounter const& e : Dungeons::SCRIPTED)
@@ -89,6 +94,8 @@ namespace
                     scripted[e.criterion] = Counts::BossId(b.map, b.key);
                     sEither[e.creature] = Counts::BossId(b.map, b.key);
                 }
+
+        sEither[KOLURG] = Counts::BossId(THE_NEXUS, 0);
 
         std::unordered_map<uint32, uint32> maps; // instance -> map
         for (Index::BossRef const& b : sBosses)
@@ -215,17 +222,17 @@ namespace
     public:
         JournalTofuCountsEncounter() : GlobalScript("JournalTofuCountsEncounter", { GLOBALHOOK_ON_AFTER_UPDATE_ENCOUNTER_STATE }) { }
 
-        void OnAfterUpdateEncounterState(Map* map, EncounterCreditType type, uint32 creditEntry, Unit* /*source*/, Difficulty /*difficulty_fixed*/, DungeonEncounterList const* encounters, uint32 /*dungeonCompleted*/, bool /*updated*/) override
+        void OnAfterUpdateEncounterState(Map* map, EncounterCreditType type, uint32 creditEntry, Unit* /*source*/, Difficulty difficulty, DungeonEncounterList const* encounters, uint32 /*dungeonCompleted*/, bool /*updated*/) override
         {
             if (!map || !encounters)
                 return;
             for (DungeonEncounter const* e : *encounters)
                 if (e->creditType == type && e->creditEntry == creditEntry)
-                    Defeated(map, Counts::BossId(map->GetId(), e->dbcEntry->encounterIndex));
+                    Defeated(map, Counts::BossId(map->GetId(), Index::KeyOf(map->GetId(), uint8(difficulty), e->dbcEntry->encounterIndex)));
         }
     };
 
-    // The Edge of Madness of Zul'Gurub: one of four bosses comes, and the core credits only one of them.
+    // The Edge of Madness of Zul'Gurub: one of four bosses comes, and the core credits only one of them. Commander Kolurg of the Nexus isn't credited either.
     class JournalTofuCountsDeath : public UnitScript
     {
     public:
@@ -234,7 +241,7 @@ namespace
         void OnUnitDeath(Unit* unit, Unit* /*killer*/) override
         {
             uint32 const entry = unit->GetEntry();
-            if (entry < Dungeons::EITHER[0].creature || entry > std::rbegin(Dungeons::EITHER)->creature || !unit->IsCreature())
+            if ((entry != KOLURG && (entry < Dungeons::EITHER[0].creature || entry > std::rbegin(Dungeons::EITHER)->creature)) || !unit->IsCreature())
                 return;
             auto itr = sEither.find(entry);
             if (itr != sEither.end() && itr->second / 100 == unit->GetMapId())

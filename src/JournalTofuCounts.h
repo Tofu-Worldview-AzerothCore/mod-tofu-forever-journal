@@ -19,12 +19,18 @@ namespace Journal
         {
             uint32 instance = 0;
             uint32 map = 0;
-            uint32 key = 0;                // encounter bit
+            uint32 key = 0;                // Index::KeyOf
             bool rare = false;             // an encounter that is a rare by rank, such as Lorgus Jett: a rare, not a boss
             std::vector<uint32> creatures; // base entries
         };
 
         std::vector<BossRef> Bosses();
+
+        // The journal's number of an encounter: its bit on heroic. Six dungeons have a heroic boss in the middle of the list (the Nexus, the Shattered Halls, Sethekk Halls, Mana-Tombs, Gundrak, Ahn'kahet), so the same boss has another bit on normal.
+        uint32 KeyOf(uint32 map, uint8 difficulty, uint32 bit);
+
+        // A number that also was another boss's bit on normal.
+        bool IsSharedKey(uint32 map, uint32 key);
     }
 
     namespace Collections
@@ -35,8 +41,8 @@ namespace Journal
 
     namespace Counts
     {
-        // Account::KIND_BOSS's id. Bits are unique on a map, also where it holds two instances (Blackrock Spire).
-        constexpr uint32 BossId(uint32 map, uint32 key) { return map * 100 + key; }
+        // Account::KIND_BOSS's id. Numbers are unique on a map, also where it holds two instances (Blackrock Spire). Until 2026-12-28 the kills of two bosses with one bit were kept under one id, so those bosses have ids of their own, 50 up, and the old records count for nobody.
+        inline uint32 BossId(uint32 map, uint32 key) { return map * 100 + key + (Index::IsSharedKey(map, key) ? 50 : 0); }
     }
 }
 
