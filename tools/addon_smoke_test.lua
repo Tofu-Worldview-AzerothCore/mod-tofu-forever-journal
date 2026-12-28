@@ -5,6 +5,8 @@
 -- DRAGON=1 runs it again with a DragonUI stand-in, for the skinned branches.
 
 local dir = arg[1] or "addon/Journal"
+-- Run by itself (tools/layout_test.py included), and not cut into another test: a command the fake server doesn't know is then an error.
+local alone = tostring(arg[0]):find("addon_smoke_test.lua", 1, true) ~= nil
 unpack = table.unpack
 bit = {
 	band = function (a, b) return math.floor(a) & math.floor(b) end,
@@ -433,6 +435,7 @@ local sent = {}
 -- Sync's fake server state (TofuSync.lua), and the game's pop-up frame it mutes
 local syncAuto, syncMissing = true, 0
 local takenChallenge -- the fake server gave Tester the challenge Exiled
+local refused = {} -- the commands the fake server says no to
 local overhaul -- the rows a step answers in place of the fake server's own, by command
 AlertFrame = { events = { ACHIEVEMENT_EARNED = true }, RegisterEvent = function (f, e) f.events[e] = true end, UnregisterEvent = function (f, e) f.events[e] = nil end }
 local echoOnly = false -- a realm without the module: the whisper to yourself just comes back
@@ -452,6 +455,10 @@ local function serve(msg)
 	counts[cmd] = (counts[cmd] or 0) + 1
 	table.insert(sent, msg)
 	print("  -> " .. msg)
+	if refused[cmd] then
+		reply("ERR:" .. req .. ":refused")
+		return
+	end
 	if cmd == "HELLO" then
 		assert(args[4] == "1", "HELLO without the addon's features: " .. msg)
 		reply("HELLO:" .. req .. ":2:7679:4242:3")
@@ -790,38 +797,63 @@ local function serve(msg)
 		trophyOrb = false
 		list("TRPW", req, "0:ok:", {})
 	elseif cmd == "PVP" then
-		-- Tofu (PvP silo build 1): the record, two battlegrounds, a zone, marks, Wintergrasp, the Gurubashi chest, and a Call to Arms weekend.
-		list("PVP", req, "13:H", {
-			"S,1200,75000,40,10000,612,14,31,8", "W,1,H," .. (fakePvp and fakePvp.war or "0,4320") .. ",0,13,75,1,0," .. (fakePvp and fakePvp.queued or "0"),
-			"B,2,489,10,80,0,0,0,0,Warsong Gulch", "B,9,607,71,80,0,0,0,13,Strand of the Ancients",
-			"A,0,8", "Z,EP,139,1,0,0,Eastern Plaguelands", "C,20558,20,2,Warsong Gulch Mark of Honor", "C,43589,0,WG,Wintergrasp Mark of Honor",
+		-- Tofu (PvP silo build 1): the record, the six battlegrounds, a zone, marks, Wintergrasp, the Gurubashi chest, and a Call to Arms weekend.
+		list("PVP", req, "16:H", {
+			"S,1200,75000,40,10000,612,14,31,8,100", "W,1,H," .. (fakePvp and fakePvp.war or "0,4320") .. ",0,13,75,1,0," .. (fakePvp and fakePvp.queued or "0"),
+			"B,2,489,10,80,52,105,0,0,Warsong Gulch", "B,3,529,20,80,55,51,0,0,Arathi Basin", "B,1,30,51,80,53,49,0,0,Alterac Valley", "B,7,566,61,80,54,50,1,8,Eye of the Storm", "B,9,607,71,80,1549,1550,1,13,Strand of the Ancients", "B,30,628,71,80,4096,4097,1,13,Isle of Conquest",
+			"A,0,8", "Z,EP,139,1,0,0,Eastern Plaguelands,H,3,1,4", "C,20558,20,2,Warsong Gulch Mark of Honor", "C,43589,0,WG,Wintergrasp Mark of Honor",
 			"T,0,2,1512,10,6,72,40,41,Tofu Tactics", "M,0,4,1530,72,40,6,1,Zhaal", "M,0,2,1498,70,39,6,0,Velyra", "G,1,0,6000,0,0,0", fakePvp and fakePvp.cta or "V,20,1,90000,Call to Arms: Arathi Basin!,345600",
 		})
-	elseif cmd == "PVPK" then
-		local team = args[3] == "A" and "A" or "H"
-		list("PVPK", req, "4:" .. team, {
-			"K,1,6,2890,41250,612,8400,75000,14,410,31,980,4,1,0",
-			"R,5,1600,19,First Sergeant,452", "R,6,2500,20,Stone Guard,451", "R,7,3500,21,Blood Guard,449,Knight-Lieutenant,472,412479,3,Bucketshell,412478,3,Sir Snips",
-			"P,1,19,4,612,8400,3,1,Zhaal", "P,2,19,6,1402,18900,4,0,Grimtusk",
-		})
+	elseif cmd == "PVPK" then -- field order as src/JournalTofuPvp.cpp sends it
+		-- the Horde's Zhaal and Grimtusk have rank 6 together; Tester is the only Alliance character, with fakePvp.behind two ranks its titles lack
+		local view = args[3]
+		local horde, behind = view == "H", fakePvp and fakePvp.behind
+		local need = { 50, 200, 500, 1000, 1600, 2500, 3500, 5000, 7500, 11000, 16000, 23000, 32000, 45000 }
+		local titles = {
+			A = { "Private", "Corporal", "Sergeant", "Master Sergeant", "Sergeant Major", "Knight", "Knight-Lieutenant", "Knight-Captain", "Knight-Champion", "Lieutenant Commander", "Commander", "Marshal", "Field Marshal", "Grand Marshal" },
+			H = { "Scout", "Grunt", "Sergeant", "Senior Sergeant", "First Sergeant", "Stone Guard", "Blood Guard", "Legionnaire", "Centurion", "Champion", "Lieutenant General", "General", "Warlord", "High Warlord" },
+		}
+		local own, other = horde and "H" or "A", horde and "A" or "H"
+		local tester = behind and "240,2400" or "12,1200"
+		local rows = { "K,1," .. (view == "A" and (behind and "2,240,2400" or "0,12,1200") or view == "H" and "6,2890,41250" or behind and "6,3130,43650" or "6,2902,42450") .. "," .. tester .. ",75000,14,410,31,980,0,1,1,6,2890," .. (behind and "2,240," or "0,12,") .. own }
+		for i = 1, 14 do
+			table.insert(rows, "R," .. i .. "," .. need[i] .. "," .. (horde and 14 + i or i) .. "," .. titles[own][i] .. ",0," .. titles[other][i] .. ",0" .. (i == 7 and (horde and ",412479,3,Bucketshell,412478,3,Sir Snips" or ",412478,3,Sir Snips,412479,3,Bucketshell") or ",0,0,-,0,0,-"))
+		end
+		table.insert(rows, "U,1,Three buffs")
+		if view ~= "H" then table.insert(rows, "P,1,22,1," .. tester .. "," .. (behind and 2 or 0) .. ",1,Tester,A,1,0") end
+		if view ~= "A" then table.insert(rows, "P,2,80,4,2014,22350,5,0,Zhaal,H,2,0") table.insert(rows, "P,3,20,6,876,18900,3,0,Grimtusk,H,6,0") end
+		list("PVPK", req, #rows .. ":" .. view, rows)
 	elseif cmd == "PVPS" then
-		reply("PVPSR:" .. req .. ":2:6:" .. (args[4] == "0" and "0" or "1"))
+		reply("PVPSR:" .. req .. ":" .. (args[3] == "1" and 2 or 0) .. ":6:" .. (args[4] == "0" and "0" or "1") .. ":" .. (args[3] == "1" and 1 or 0) .. ":0:0")
 		reply("PVPSE:" .. req)
 	elseif cmd == "PVPA" then
-		list("PVPA", req, "15:" .. (args[3] or "H") .. ":1", { "X,WS,166,1,1700000000,Zhaal", "X,WS,201,0,0,-", "X,COMBAT,398,1,0,Grimtusk", "X,ANYBG,714,0,0,-", "X,NINETEEN,60018,1,0,Zhaal", "X,HONOR,245,0,0,-", "X,RANK,452,1,0,Zhaal", "X,LEADERS,614,0,0,-", "X,CITIES,388,1,0,Grimtusk", "X,BOUNTIES,60028,0,0,-", "X,GANKERS,60024,1,0,Zhaal", "X,ASSASSINS,60026,0,0,-", "X,ELITES,60027,0,0,-",
-			"O,EP,182097,1,1766200000,Zhaal,Eastwall Tower Banner", "O,EP,181899,0,0,-,Northpass Tower Banner" })
+		-- the Horde has some of everything, the Alliance nothing but one objective; the last field: earned, not only copied
+		local rows = {}
+		for _, x in ipairs({ "WS,166,1700000000,Zhaal,0", "WS,201,0,-,0", "ANYBG,714,0,-,0", "NINETEEN,60018,0,Zhaal,0", "WG,1717,0,-,13", "HONOR,245,0,-,0", "RANK,443,1700000000,Grimtusk,0", "RANK,452,0,Zhaal,0", "COMBAT,398,0,Grimtusk,0", "DUEL,1157,0,-,0",
+			"LEADERS,614,0,-,0", "CITIES,388,0,Grimtusk,0", "BOUNTIES,60028,0,-,0", "GANKERS,60024,0,Zhaal,0", "ASSASSINS,60026,0,-,0", "ELITES,60027,0,-,0", "ARENA,397,1700000000,Zhaal,8", "ARENA2,399,0,-,8", "WORLD,60320,0,-,0", "GURU,389,0,-,0" }) do
+			local box, id, date, by, stage = x:match("^(%w+),(%d+),(%d+),([^,]+),(%d+)$")
+			local has = args[3] == "H" and by ~= "-"
+			table.insert(rows, "X," .. box .. "," .. id .. "," .. (has and "1," .. date .. "," .. by or "0,0,-") .. "," .. stage .. "," .. (has and 1 or 0))
+		end
+		table.insert(rows, args[3] == "H" and "O,EP,182097,1,1766200000,Zhaal,Eastwall Tower Banner" or "O,EP,182097,0,0,-,Eastwall Tower Banner")
+		table.insert(rows, args[3] == "A" and "O,EP,181899,1,1766300000,Tester,Northpass Tower Banner" or "O,EP,181899,0,0,-,Northpass Tower Banner")
+		table.insert(rows, "O,GURU,179697,0,0,-,Arena Treasure Chest")
+		list("PVPA", req, #rows .. ":" .. args[3] .. ":1", rows)
 	elseif cmd == "PVPM" then
 		list("PVPM", req, "2:" .. (args[3] or "H"), { "M,20558,20,64", "M,43589,0,3" })
-	elseif cmd == "PVPB" then
-		list("PVPB", req, "6:1:" .. (args[3] or "H"), {
-			"N,M,Clanker Gankers", "N,A,The Dark Brotherhood",
-			"H,M,501,21,1,1,0,1,1,4,2,1700000000,31,Ashenvale,Zhaal,Brannoc",
-			"H,M,503,23,1,1,0,1,0,0,0,0,29,-,-,Zorvane",
-			"H,A,502,19,4,4,1,0,0,0,1,0,27,-,-,Sylvaris",
-			"L,2784,1,1699000000,Zhaal,Ironforge,Magni Bronzebeard",
+	elseif cmd == "PVPB" then -- each faction's enemies; field order as src/JournalTofuPvpProgress.cpp sends it
+		list("PVPB", req, (args[3] == "H" and "7" or "4") .. ":1:" .. args[3], args[3] == "H" and {
+			"N,M,Clanker Gankers", "N,A,The Dark Brotherhood", "N,E,Method",
+			"H,M,501,21,1,1,0,1,1,4,2,1700000000,31,Ashenvale,Zhaal,Brannoc,Officer,-",
+			"H,M,503,23,1,1,0,1,0,0,0,0,29,-,-,Zorvane,Initiate,-",
+			"H,A,502,19,4,4,1,0,0,0,1,0,27,-,-,Sylvaris,Initiate,-",
+			"H,E,504,80,2,1,0,0,0,0,0,0,232,-,-,Aldren,Guild Master,-",
+		} or {
+			"N,M,Clanker Gankers", "N,A,The Dark Brotherhood", "N,E,Method",
+			"H,M,601,22,3,2,0,1,0,0,3,0,28,Duskwood,-,Grokka,Member,-",
 		})
 	elseif cmd == "PVPC" then
-		list("PVPC", req, "5", { "P,rank,0,14,6,14", "P,bg,0,50,1,50", "P,arena,0,20,0,20", "P,world,0,30,1,30", "P,bounty,0,10,2,10", "P,bosses,1,5,2,5" })
+		list("PVPC", req, "7", { "P,rank,0,14,6,14", "P,bg,0,50,1,50", "P,arena,0,20,0,20", "P,world,1,30,1,30", "P,bounty,0,10,2,10", "P,combat,0,12,3,12", "P,bosses,1,5,2,5" })
 	elseif cmd == "PVPU" then
 		reply("PVPUR:" .. req .. ":1:1:1:1:1:1:" .. (args[3] == "bosses" and args[4] or "1"))
 		reply("PVPUE:" .. req)
@@ -831,9 +863,14 @@ local function serve(msg)
 	elseif cmd == "BTYM" then
 		reply("BTYMR:" .. req .. ":ok:Ironforge (40%2C 55)")
 		reply("BTYME:" .. req)
-	elseif cmd == "PVPT" then
-		list("PVPT", req, "10", { "D,559,Nagrand Arena", "D,562,Blade's Edge Arena", "D,572,Ruins of Lordaeron", "D,617,Dalaran Sewers", "D,618,The Ring of Valor",
-			"C,1,H,4,1,Zhaal", "K,1,2,1604,1550", "B,1,2,22,1766200000", "G,1,559,2,20,12,1766200000,0,0,0,0", "G,1,572,3,5,2,1766200000,0,0,0,0" })
+	elseif cmd == "PVPT" then -- field order as src/JournalTofuPvpArena.cpp sends it
+		-- Tofu Tactics is Zhaal's and Grimtusk's, Lone Stand Tester's; the games in Nagrand were the two's together, so they count once
+		list("PVPT", req, "23", { "D,559,Nagrand Arena", "D,562,Blade's Edge Arena", "D,572,Ruins of Lordaeron", "D,617,Dalaran Sewers", "D,618,The Ring of Valor",
+			"C,1,A,1,1,Tester", "C,2,H,4,0,Zhaal", "C,3,H,6,0,Grimtusk",
+			"T,11,2,1512,10,6,72,40,41,Tofu Tactics", "E,11,4286578688,12,4294901760,3,4294967295", "T,12,2,1290,0,0,8,3,88,Lone Stand",
+			"M,11,2,4,1530,72,40,6,1,Zhaal,2,0", "M,11,3,6,1498,70,39,6,0,Grimtusk,6,0", "M,11,77,2,1505,20,9,0,0,Velyra,10,1", "M,12,1,1,1290,8,3,0,1,Tester,1,0",
+			"K,2,2,1604,1550", "K,1,2,1300,1295", "K,3,3,1450,1433", "B,2,2,22,1766200000",
+			"G,2,559,2,20,12,1766200000,0,0,0,0", "G,3,559,2,12,7,1766200000,12,7,12,7", "G,1,572,2,8,3,1766200000,0,0,0,0", "G,2,572,3,5,2,1766200000,0,0,0,0" })
 	-- Accomplishments (field order as src/JournalTofuAchievements.cpp, JournalTofuStatistics.cpp, and JournalTofuChallenges.cpp send it).
 	elseif cmd == "ACCT" then
 		list("ACCT", req, "3", { "C,1,Tester,1,1,0,34,0,3,1", "C,2,Zhaal,2,2,0,80,1,18,0", "C,3,Brannoc,3,2,0,20,0,0,0" })
@@ -908,7 +945,7 @@ local function serve(msg)
 		reply("PVPWR:" .. req .. ":" .. (fakePvp and fakePvp.join or "early"))
 		reply("PVPWE:" .. req)
 	elseif cmd == "PVPG" then -- field order as src/JournalTofuPvpFigures.cpp sends it
-		list("PVPG", req, "13", { "S,319,3,30,4", "S,320,1,10,2", "S,1501,5,50,6", "D,6,60,8", "J,2,700,7000,900", "J,6,1,2,3", "J,8,40,400,50", "J,9,7,70,9", "P,all,650,3340,120", "P,players,610,2940,70", "P,today,14,21,2", "P,yesterday,31,44,0", "P,honor-today,410,555,60", "P,honor-yesterday,980,1300,0", "H,8400,750000" })
+		list("PVPG", req, "34", { "S,319,3,30,4", "S,320,1,10,2", "S,381,2,20,3", "S,1501,5,50,6", "S,839,10,39,10", "S,840,4,22,4", "S,382,20,80,20", "S,52,6,39,6", "S,105,3,22,3", "S,1115,12,61,12", "S,395,1,9,1", "S,586,2,8,2", "S,55,0,0,0", "S,51,0,0,0", "S,1114,0,0,0", "S,1057,7,16,7", "S,1107,0,4,0", "S,1108,0,0,0", "J,102,4,33,4", "J,402,5,27,5", "J,202,6,21,6", "J,302,9,34,9",  "D,6,60,8", "J,2,700,7000,900", "J,6,1,2,3", "J,8,40,400,50", "J,9,7,70,9", "P,all,650,3340,120", "P,players,610,2940,70", "P,today,14,21,2", "P,yesterday,31,44,0", "P,honor-today,410,555,60", "P,honor-yesterday,980,1300,0", "H,8400,750000" })
 	elseif cmd == "PVPV" and args[4] then
 		reply("PVPVR:" .. req .. ":" .. (args[4] == "12784" and "ok:Orgrimmar (40%2C 68)" or "none:-"))
 		reply("PVPVE:" .. req)
@@ -938,11 +975,62 @@ local function serve(msg)
 		list("BTYG", req, args[3], args[3] == "1" and { "1,519,4,15,15,0,1,3,1766200000,0,1,1,0,Slark,-,Altchar,1766100000,-,0", "1,1424,4,15,15,9,0,0,0,0,1,1,0,Master Digger,-,-,0,-,0" }
 			or args[3] == "3" and { "3,6109,3,60,60,0,1,0,0,0,1,1,0,Azuregos,-,Hordechar,1766100000,-,0", "3,6110,3,60,60,0,1,0,0,0,1,1,0,Twice Slain,-,Hordechar,1766100000,-,0" } or { "2,721,0,1,1,0,5,1,1766200000,1766200000,9,9,0,Rabbit,-", "2,883,0,1,1,0,0,0,0,0,9,9,0,Deer,-" })
 	elseif cmd == "PROF" then
-		list("PROF", req, "1:3", { "S,171,120,150,3,1,Alchemy" })
+		list("PROF", req, "40:13", { "C,1,Tester,8,A,80", "C,2,Zhaal,7,H,80", "C,3,Selwyn,4,A,20", "S,182,1,0,0,Herbalism", "S,393,1,0,0,Skinning", "S,356,2,0,0,Fishing",
+			"S,171,1,120,150,Alchemy", "V,171,C,1,3,0,0,0,0", "V,171,E,2,3,1,1,0,1", "V,171,A,1,3,0,0,0,1", "V,171,H,1,3,1,1,0,0", "S,197,1,0,0,Tailoring", "V,197,E,0,0,0,0,0,0", "S,333,1,0,0,Enchanting", "V,333,E,1,1,0,0,0,0", "S,185,2,0,0,Cooking", "V,185,E,0,1,0,0,0,0", "V,185,A,0,1,0,0,0,0", "V,185,H,0,1,0,0,0,0",
+			"S,40,3,0,0,Poisons", "V,40,E,1,2,0,0,0,0", "X,171,28672,2", "X,171,28677,-", "X,171,28675,1", "U,2", "L,171,1,120,150", "L,171,2,300,300", "L,182,2,410,450", "L,333,2,400,450" })
 	elseif cmd == "PROFL" then
-		list("PROFL", req, args[3], { "R,2330,118,1,1,55,95,5,0,0,2447*1", "R,2337,858,1,55,85,125,0,0,34,118*1", "R,28590,22861,1,335,350,370,2,8,2,22786*3" })
+		list("PROFL", req, args[3], ({
+			["171"] = { "C,1,Tester,8,A,120,150", "C,2,Zhaal,7,H,300,300", "P,Trainers", "P,Westfall", "R,2330,118,1,1,55,95,5,0,0,2447*1,-,1/2,-,i/0/1/0,0,0,-", "R,2337,858,1,55,85,125,0,0,34,118*1,-,2,1/2,i/0/1/0,0,663,c12", "R,28590,22861,1,335,350,370,2,8,2,22786*3,-,-,2,i/0/3/0,1,0,-", "R,60866,41508,1,450,480,490,18,0,1,-,H,2,-,i/15/5/0,2,0,-", "R,60867,44413,1,450,480,490,0,0,1,-,A,-,-,i/15/5/0,2,0,-" },
+			["197"] = (function ()
+				local out = { "C,2,Zhaal,7,H,300,300", "H,32-0,0,-", "H,2-1,0,Raids", "H,2-6,0,World%20Drops" }
+				for i = 1, 13 do
+					table.insert(out, "R," .. (900 + i) .. "," .. (9000 + i) .. ",1,1,55,95," .. (i == 1 and 4 or 0) .. ",0,34,2447*1,-," .. (i == 1 and "1" or "-") .. ",-,i/4/1/" .. (i <= 5 and 5 or i <= 9 and 10 or 16) .. ",0,0,-," .. (i <= 5 and "32-0" or i <= 9 and "2-1" or "2-6") .. "," .. (i <= 9 and 4 or 2) .. ",0")
+				end
+				return out
+			end)(),
+			["185"] = { "R,2538,2679,1,1,45,85,0,0,32,2672*1,-,-,1,i/0/5/0,0,4,-" },
+			["333"] = { "C,2,Zhaal,7,H,400,450", "R,7418,0,1,1,70,110,32,0,32,10940*1,-,1,-,e/9,0,0,c6" },
+			["40"] = { "C,3,Selwyn,4,A,20,0", "O,6947,20,0,1,1,Instant Poison,25,2928*1/3371*1", "O,2892,20,0,1,1,Deadly Poison,100,-", "O,43233,80,13,1,-,Deadly Poison IX,5000,-" },
+			["0"] = { "M,2336,171,2460,1,2,-", "M,53857,755,40001,2,1,-" },
+		})[args[3]] or {})
+	-- What a test that cuts this file answers itself: these stand last, so that its own answer, put in further up, comes first.
+	elseif cmd == "ACHR" then
+		list("ACHR", req, "2", { "F,701,1620,32400,W", "P,60594" })
+	elseif cmd == "BTYW" then
+		list("BTYW", req, args[3] .. ":1:-", { "0,0,781,179,Stormwind City,Stormwind Keep" })
+	elseif cmd == "LIBL" then
+		list("LIBL", req, "1", { "777,2002,0,0,-,0" })
+	elseif cmd == "STATJ" then -- a point captured, bounty targets, the arena rank, and mounts
+		list("STATJ", req, "4", { "O182097,0,0,12,12,Eastwall Tower Banner", "K0,0,0,5,5", "R2,0,0,22,22", "C1,1,2,1,2" })
+	elseif cmd == "EXPT" then -- TRAVEL: tools/map_viewer_test.lua's own
+		local rows = TRAVEL or { "I,6,D,0,-11209,1685,40,0,The Deadmines", "I,159,R,0,-7511,-1036,51,0,Molten Core", "T,B,N,1,0,1,-1006,-3842,17,0,-14278,583,33,The Maiden's Fancy,Ratchet%2C The Barrens,Booty Bay%2C Stranglethorn Vale", "T,T,A,1,0,0,-8346,514,1519,0,-4840,-1330,1537,Deeprun Tram,-,-" }
+		list("EXPT", req, tostring(#rows), rows)
+	elseif cmd == "CMPL" and not COMPENDIUM then -- COMPENDIUM: tools/compendium_test.lua's own
+		list("CMPL", req, "2:77", { "F,2770,2,Zhaal,1700000000", "H,2840,1,B" })
+	elseif cmd == "CMPI" and not COMPENDIUM then
+		list("CMPI", req, "4:77", { "I,2770,1,1,0,1,0,0,0,0,5,13,1,Copper Ore", "I,2840,1,1,0,1,0,0,2770,0,5,13,1,Copper Bar", "W,S,186,2840,1,2770*1", "I,765,3,1,0,1,0,0,0,0,1,2,1,Silverleaf" })
+	elseif cmd == "CMPH" and not COMPENDIUM then
+		list("CMPH", req, "1", { "H,765,Zhaal" })
+	elseif cmd == "VND" then
+		local goods = {
+			T = { "V,0,35494,15,1,Dalaran,Arcanist Miluria,Emblem of Triumph Quartermaster", "V,1,18525,8,0,Shattrath City,G'eras,-", "G,47729,47241,4,4,0,11,245,80,0,0,0,15,47241*35,0,0,0,0,0,0,0,Bloodshed Band", "G,23572,29434,3,7,0,0,70,0,0,0,0,8,29434*10,0,0,0,0,0,1,0,Primal Nether" },
+			F = { "V,0,17904,8,0,Zangarmarsh,Fedryen Swiftspear,Cenarion Expedition Quartermaster", "G,33999,942,4,15,5,0,70,70,0,0,0,8,-,0,0,20000000,942,7,0,0,Cenarion War Hippogryph" },
+			E = { "V,0,15353,0,1,Ironforge,Katrina Shimmerstar,Hallow's End Treats", "G,20557,12,1,0,0,0,1,1,0,0,1,0,-,0,0,1000,0,0,0,0,Hallow's End Pumpkin Treat" },
+		}
+		list("VND", req, tostring(#goods[args[3]]), goods[args[3]])
+	elseif cmd == "EMB" then
+		list("EMB", req, "3", { "I,47241,650,255,3,9,9,15,255,-,Trial of the Crusader", "I,29434,574,1,3,3,3,13,255,Heroic,Utgarde Keep", "Q,47241,24789,2,D,0,Daily Heroic Random (Nth)" })
+	elseif cmd == "REP" then
+		list("REP", req, "7", { "E,942,8", "C,0,1,A,1,1,1,Tester", "C,1,2,H,4,2,0,Zhaal", "C,2,3,H,6,6,0,Grimtusk", "S,0,72*3100/942*500", "S,1,76*42100/942*4500", "S,2,76*12200" })
+	elseif cmd == "REPI" then
+		list("REPI", req, "3:5", { "V,17904,8,0,3521,790,638,0,Zangarmarsh,Fedryen Swiftspear,Cenarion Expedition Quartermaster", "K,1,250,7,12,8,Heroic,The Steamvault", "Q,9802,250,R,8,0,4,0,Plants of Zangarmarsh" })
+	elseif cmd == "WEV" then -- Winter Veil runs, Hallow's End comes next
+		list("WEV", req, "2:" .. time(), { "2,1,0," .. time() - 86400 .. "," .. time() + 86400 * 5, "12,0,0," .. time() + 86400 * 290 .. "," .. time() + 86400 * 304 })
+	elseif cmd == "WEVI" then
+		list("WEVI", req, "3", { "B,5,13602,2,36,36,0,0,0,36,430,390,Alterac Mountains,The Abominable Greench", "L,5,0,17662,10000,1,1,Stolen Treats", "Q,7043,1,0,D,0,0,0,1,60,You're a Mean One..." })
 	else
 		print("  !! unknown command " .. cmd)
+		if alone then report("the fake server", "no answer for " .. cmd) end
 	end
 end
 
@@ -1643,6 +1731,7 @@ if DragonUI then
 			return findAll(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f:IsVisible()
 				and rawget(f, "star") ~= nil end)[1]
 		end
+		everyMount() -- the page opens on one category
 		assert(find(function (f) return f.__kind == "Texture" and f.__texture == CO.TEX.rows and f:IsVisible() end),
 			"list rows don't wear DragonUI's plates")
 		assert(find(function (f) return f.__kind == "Texture" and f.__texture == CO.TEX.modelBg and f:IsVisible() end),
@@ -1670,6 +1759,7 @@ if DragonUI then
 		local random = caption.__point[2]
 		random.__scripts.OnClick(random)
 		assert(CO.randomCalled == "MOUNT", "Random favorite didn't call DragonUI's picker")
+		everyMount(false)
 		J.OpenSection("pets")
 		tick(0.5)
 		random = find(function (f) return f.__kind == "FontString" and f.__text == "Random favorite" and f:IsVisible() end).__point[2]
@@ -1979,6 +2069,7 @@ local function wasSent(pattern)
 end
 
 step("quests tab: headings, where you are, chains, era, search, filters", function ()
+	JournalCharDB.questSectionsOpen = true -- sections start closed
 	SlashCmdList.JOURNALQUESTS()
 	tick(1)
 	assert(J.view.section == "quests", "/quests didn't open the Quests tab")
@@ -2671,116 +2762,203 @@ step("another addon's tab", function ()
 	assert(J.view.page == "home", "Dungeons tab didn't go home")
 end)
 
-step("PvP top tab: sub-tabs, faction toggle, completion, and Sync", function ()
-	-- Tofu (PvP silo build 1)
-	date = date or os.date -- the game has date(); this stand-in doesn't
-	assert(J.Pvp, "J.Pvp missing")
-	J.Pvp.view = nil
-	assert(J.OpenTop("pvp"), "PvP top tab didn't open")
-	tick(1)
-	J.OpenSection("pvp", true)
-	tick(1)
-	assert(textShown("Honor Rank is outdated"), "out-of-sync notice not shown")
-	assert(textShown("Stone Guard"), "rank title not shown")
-	assert(JournalFrame.title:GetText():find("^PvP"), "title isn't the top tab's")
-	J.Pvp.RefreshCompletion()
-	tick(1)
-	assert(JournalFrame.title:GetText():find("Horde"), "completion not in the title")
-	-- The test player is Alliance: its sub-tabs show the Alliance counts.
-	assert(J.Pvp.Own() == "A", "the test player isn't Alliance")
-	assert(buttonShown("Honor Rank (0/14)"), "Honor Rank sub-tab doesn't show the Alliance 0/14")
-	assert(buttonShown("Battlegrounds (0%)"), "Battlegrounds sub-tab doesn't show its percentage")
-	assert(buttonShown("Sync now"), "Sync now not in the title bar")
-	J.Pvp.SetView("H")
-	tick(1)
-	assert(buttonShown("Honor Rank (6/14)"), "Honor Rank sub-tab doesn't follow the faction view")
-	assert(not textShown("Honor Rank is outdated"), "the notice shows on the other faction's view")
-	J.Pvp.SetView("A")
-	tick(1)
-	for _, key in ipairs({ "pvpbg", "pvparena", "pvpworld", "pvpbounty" }) do
-		J.OpenSection(key, true)
-		tick(1)
-		local bad = find(function (f) return f.__kind == "FontString" and f.__text:find("couldn't be drawn") and f:IsVisible() end)
-		assert(not bad, key .. ": " .. (bad and bad.__text or ""))
-		assert(not textShown("Loading"), key .. " still loading")
-	end
+-- Tofu: PvP, a step for each page, so that one failure doesn't hide the others.
+local function pvpDrawn(page) assert(not textShown("couldn't be"), page .. ": " .. tostring((textShown("couldn't be") or {}).__text)) end
+local function pvpOpen(key, view)
+	J.SetMasterView(view)
+	J.OpenSection(key, true)
+	tick(2)
+	pvpDrawn(key .. " on " .. view)
+	assert(not textShown("^Loading"), key .. " still loading")
+end
+local function askedSince(from, pattern)
+	local count = 0
+	for i = from + 1, #sent do if sent[i]:find(pattern) then count = count + 1 end end
+	return count
+end
+-- A text on screen with its icons and color codes left out, as "60% (12 / 20)".
+local function plainShown(text)
+	return find(function (f)
+		if f.__kind ~= "FontString" and f.__kind ~= "Button" then return false end
+		local t = tostring(f.__text or ""):gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+		return t:find(text, 1, true) and f:IsVisible()
+	end)
+end
+
+step("PvP without its figures: what the server refuses is said, and the rest is there", function ()
+	date = date or os.date
+	refused.PVPG = true
+	J.SetMasterView("E")
 	J.OpenSection("pvpbg", true)
+	tick(2)
+	local said, card = textShown("^The results couldn't be loaded%.") ~= nil, textShown("^Warsong Gulch$") ~= nil
+	J.OpenSection("pvparena", true)
+	tick(2)
+	local dashes = #findAll(function (f) return f:IsVisible() and tostring(f.__text or ""):find("|t |c%x+%-|r$") end)
+	refused.PVPG = nil -- before anything here can fail
+	J.Pvp.Stale()
+	assert(said and card, "Battlegrounds without its results")
+	pvpDrawn("Arena without figures")
+	assert(plainShown("Tofu Tactics") and dashes == 9, "a dash for each of Arena's nine figures: " .. dashes)
+end)
+
+step("PvP: the title, the sub-tab labels, and Sync in each view", function ()
+	date = date or os.date -- the game has date(); this stand-in doesn't
+	assert(J.Pvp.Own() == "A", "the test player isn't Alliance")
+	J.SetMasterView("E")
+	assert(J.OpenTop("pvp"), "PvP top tab didn't open")
+	J.Pvp.RefreshCompletion()
+	pvpOpen("pvp", "E")
+	local title = JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	assert(title:find("^PvP %(%d+%.%d%% | %d+%.%d%%%)$"), "the title: " .. title)
+	assert(subLabel("Honor Rank") == "Honor Rank (6/14, 42% | 0/14, 0%)" and subLabel("Battlegrounds") == "Battlegrounds (2% | 0%)", "the labels on Account: " .. subLabel("Honor Rank") .. ", " .. subLabel("Battlegrounds"))
+	J.SetMasterView("H")
 	tick(1)
-	assert(textShown("Warsong Gulch"), "battleground card missing")
-	-- World Combat finds Duels won and Duels lost wherever the client files them (here a subcategory of Social).
-	local cats = { [130] = { "Social", -1 }, [131] = { "Dueling", 130 }, [21] = { "Player vs. Player", -1 } }
-	local stats = { [131] = { { 319, "Duels won", "5" }, { 320, "Duels lost", "3" } }, [21] = { { 588, "Honorable kills", "40" } } }
-	local saved = { GetStatisticsCategoryList, GetCategoryInfo, GetCategoryNumAchievements, GetAchievementInfo, GetStatistic }
-	GetStatisticsCategoryList = function () return { 130, 131, 21 } end
-	GetCategoryInfo = function (id) local c = cats[id] if c then return c[1], c[2], 0 end end
-	GetCategoryNumAchievements = function (id) return stats[id] and #stats[id] or 0 end
-	GetAchievementInfo = function (id, i) local x = stats[id] and stats[id][i] if x then return x[1], x[2] end end
-	GetStatistic = function (sid) for _, l in pairs(stats) do for _, x in ipairs(l) do if x[1] == sid then return x[3] end end end return "--" end
-	J.OpenSection("pvpworld", true)
+	assert(subLabel("Honor Rank") == "Honor Rank (6/14, 42%)" and subLabel("Battlegrounds") == "Battlegrounds (2%)", "the labels on Horde: " .. subLabel("Honor Rank") .. ", " .. subLabel("Battlegrounds"))
+	J.SetMasterView("A")
 	tick(1)
-	assert(textShown("Objectives captured by your %a+ characters: 1 / 2"), "objective count missing on the Eastern Plaguelands card")
-	assert(textShown("Crown Guard Tower.*first .* by Zhaal"), "captured objective line missing")
-	assert(textShown("Northpass Tower: not captured yet"), "objective not captured line missing")
-	local combatButton = find(function (f) return f.__kind == "Button" and f:IsVisible() and tostring(rawget(f, "__fs") and f.__fs.__text or f.__text or ""):find("World Combat") end)
-	assert(combatButton, "World Combat button missing")
-	combatButton.__scripts.OnClick(combatButton)
-	tick(1)
-	assert(textShown("5 won / 8 fought"), "duels won of fought not found")
-	GetStatisticsCategoryList, GetCategoryInfo, GetCategoryNumAchievements, GetAchievementInfo, GetStatistic = saved[1], saved[2], saved[3], saved[4], saved[5]
-	J.OpenSection("pvpbounty", true)
-	tick(1)
-	assert(textShown("Brannoc"), "ganker row missing")
+	assert(subLabel("Honor Rank") == "Honor Rank (0/14, 0%)", "the label on Alliance: " .. subLabel("Honor Rank"))
+	-- every page has its Sync row, which works on the character's own faction alone
+	for _, key in ipairs({ "pvp", "pvpbg", "pvparena", "pvpworld", "pvpbounty", "pvpcombat", "pvpbosses" }) do
+		pvpOpen(key, "A")
+		assert(buttonShown("Sync now") and buttonShown("Sync now"):IsEnabled(), key .. " has no Sync now")
+		pvpOpen(key, "H")
+		assert(not buttonShown("Sync now"):IsEnabled(), key .. " syncs on the other faction's view")
+	end
 	local synced
 	J.Pvp.SyncTab("bg", function (granted, held) synced = granted == 1 and held == 2 end)
 	tick(1)
 	assert(synced, "PVPY answer not read")
 	-- Rank Sync, and the Auto-sync setting both ways.
-	for _, want in ipairs({ { true, nil, true }, { false, false, false }, { false, true, true } }) do
-		local auto
-		J.Pvp.SyncRank(want[1], want[2], function (granted, held, on) auto = on end)
+	for _, want in ipairs({ { true, nil, 2, true, 1 }, { false, false, 0, false, 0 }, { false, true, 0, true, 0 } }) do
+		local got
+		J.Pvp.SyncRank(want[1], want[2], function (granted, held, on, achievements) got = granted == want[3] and held == 6 and on == want[4] and achievements == want[5] end)
 		tick(1)
-		assert(auto == want[3], "PVPS answer not read")
+		assert(got, "PVPS answer not read")
 	end
-	-- Arena: the team with its peaks, the results, queueing, and the organizer.
-	local savedStat, savedTeam = GetStatistic, GetArenaTeam
-	GetStatistic = function (id) return ({ [374] = "1604", [370] = "1550" })[id] or "--" end
-	GetArenaTeam = function (i) if i == 1 then return "Tofu Tactics", 2, 1512, 10, 6, 72, 40, 6, 72, 41, 1530, 0.2, 0.3, 0.5, 12, 1, 0.8, 0, 3, 0.8, 0.6, 0.1 end end
-	J.OpenSection("pvparena", true)
+end)
+
+step("PvP Honor Rank: each faction's rank, the characters, and the notice", function ()
+	date = date or os.date
+	pvpOpen("pvp", "E")
+	assert(plainShown("Rank 6: Stone Guard") and plainShown("No Rank Yet") and plainShown("2,890 / 3,500"), "the factions' ranks on Account")
+	assert(textShown("^Rank Ladder$") and textShown("^Knight$") and textShown("^Stone Guard$"), "the ladder doesn't have both factions' titles")
+	assert(plainShown("Zhaal") and plainShown("Grimtusk") and plainShown("Tester  (you)"), "the account's characters")
+	assert(not textShown("Honor Rank is outdated"), "a notice for a character that is up to date")
+	-- the rank and honorable kill achievements, each once for each faction
+	assert(plainShown("Achievements 2 / 6"), "the achievements on Account")
+	pvpOpen("pvp", "H")
+	assert(plainShown("Rank 6: Stone Guard") and not plainShown("No Rank Yet") and not textShown("^Knight$") and not plainShown("Tester  (you)"), "the Horde's rank")
+	assert(plainShown("Achievements 2 / 3"), "the achievements on Horde")
+	-- a character whose faction has a rank its titles lack
+	fakePvp = { behind = true }
+	J.Pvp.Stale()
+	pvpOpen("pvp", "A")
+	assert(plainShown("Rank 2: Corporal") and textShown("Honor Rank is outdated"), "out-of-sync notice not shown")
+	pvpOpen("pvp", "H")
+	assert(not textShown("Honor Rank is outdated"), "the notice shows on the other faction's view")
+	fakePvp = nil
+	J.Pvp.Stale()
+end)
+
+step("PvP Battlegrounds: results by battleground in every view", function ()
+	date = date or os.date
+	J.Pvp.Stale()
+	pvpOpen("pvpbg", "E")
+	assert(textShown("^Results by Battleground$") and textShown("^Isle of Conquest$") and textShown("^Alterac Valley$"), "a battleground without a card")
+	assert(plainShown("53% (26 / 49)") and plainShown("55% (25 / 45)"), "the account's win rates")
+	local from = #sent
+	for view, rates in pairs({ H = { "56% (22 / 39)", "56% (22 / 39)" }, A = { "40% (4 / 10)", "50% (3 / 6)" }, C = { "40% (4 / 10)", "50% (3 / 6)" } }) do
+		J.SetMasterView(view)
+		tick(1)
+		pvpDrawn("Battlegrounds on " .. view)
+		assert(plainShown(rates[1]) and plainShown(rates[2]), "the win rates on " .. view)
+	end
+	assert(askedSince(from, "^PVPG:") == 0 and askedSince(from, "^PVPM:") == 0, "a change of view asked for the figures or the marks again")
+	-- no game of a battleground: a dash, not 0%
+	assert(find(function (f) return f.__kind == "FontString" and f.__text == "|cff9d9d9d-|r" and f:IsVisible() end), "no dash for a battleground without a game")
+	-- a mark: this character's, then each faction's
+	J.SetMasterView("E")
 	tick(1)
-	assert(not textShown("couldn't be drawn"), "Arena: " .. tostring((find(function (f) return f.__kind == "FontString" and f.__text:find("couldn't be drawn") end) or {}).__text))
-	assert(textShown("Tofu Tactics"), "arena team missing")
-	assert(textShown("Rating 1,?512 %(Peak: 1,?604%) · Rank 41 %(Peak: 22%)"), "ratings and peaks missing")
-	assert(textShown("This week 6 / 10 won %(60%%%) · Season 40 / 72 won %(55%%%)"), "team record missing")
-	assert(textShown("Velyra") and textShown("Offline"), "team members missing")
-	assert(textShown("60%% %(12 / 20%)") and textShown("The Ring of Valor"), "results by arena missing")
-	assert(textShown("No 3v3 team"), "bracket without a team missing")
-	J.Pvp.FindOrganizer(function (found, where) synced = found and where end)
+	assert(plainShown("20 (64 | 64)"), "the marks")
+end)
+
+step("PvP Objectives: captures by faction, and who holds a zone", function ()
+	date = date or os.date
+	pvpOpen("pvpworld", "H")
+	assert(textShown("^Eastern Plaguelands$") and plainShown("Captured 1 / 2") and textShown("^|c%x+Not yet|r$") and textShown("Zhaal|r$"), "the Horde's captures")
+	assert(plainShown("Eastwall Tower Banner") and plainShown("Northpass Tower Banner"), "the objectives")
+	assert(textShown("^Towers: .*3.*1.*of 4%. Held by .*Horde"), "who holds the towers")
+	pvpOpen("pvpworld", "A")
+	assert(plainShown("Captured 1 / 2") and textShown("Tester|r$") and not textShown("Zhaal|r$"), "the Alliance's captures")
+	pvpOpen("pvpworld", "E")
+	assert(plainShown("Captured 2 / 4") and textShown("Zhaal|r$") and textShown("Tester|r$"), "the account's captures: once for each faction")
+	assert(plainShown("Looted 0 / 2"), "the Gurubashi Arena chest")
+end)
+
+step("PvP Bounties: whose enemies, the counts, and Hide Killed", function ()
+	date = date or os.date
+	pvpOpen("pvpbounty", "H")
+	assert(plainShown("Brannoc") and not plainShown("Grokka") and plainShown("1 / 2") and textShown("^Officer$"), "the Horde's enemies")
+	assert(textShown("^Elites$") and textShown("^<Method>$") and plainShown("Aldren"), "the elites")
+	J.SetFilterShown("pvpbounty", "killed", false)
+	tick(0.5)
+	assert(not plainShown("Brannoc") and plainShown("Zorvane") and plainShown("1 / 2"), "a killed target hidden: the list and the count")
+	J.ResetFilters("pvpbounty")
+	pvpOpen("pvpbounty", "A")
+	assert(plainShown("Grokka") and not plainShown("Brannoc") and plainShown("0 / 1"), "the Alliance's enemies")
+	pvpOpen("pvpbounty", "E")
+	assert(plainShown("Grokka") and plainShown("Brannoc") and plainShown("1 / 2 | 0 / 1"), "both factions' enemies")
+	assert(not textShown("Faction Bosses"), "the leaders are on Cities")
+end)
+
+step("PvP Arena: teams, peaks, results, queueing, and the organizer", function ()
+	date = date or os.date
+	J.Pvp.Stale()
+	pvpOpen("pvparena", "E")
+	-- the best team of the account, with whose it is
+	assert(plainShown("Tofu Tactics (Grimtusk, Zhaal)") and not plainShown("Lone Stand"), "the account's best team")
+	assert(plainShown("Rating 1,512 (Peak: 1,604)") and plainShown("Rank 41 (Peak: 22)"), "ratings and peaks")
+	assert(plainShown("This Week 60% (6 / 10) · Season 55% (40 / 72)") and plainShown("All Rated 53% (15 / 28)"), "the team's record, and every rated game, one played by two characters once")
+	assert(plainShown("Velyra") and plainShown("Offline") and plainShown("Online"), "team members")
+	assert(plainShown("60% (12 / 20)") and textShown("^The Ring of Valor$"), "results by arena")
+	assert(plainShown("No 3v3 Team") and plainShown("Peak Team Rating 1,450"), "a size without a team")
+	local function queue(text) return findAll(function (f) return f.__kind == "Button" and f.__text == text and f:IsVisible() end) end
+	assert(#queue("Skirmish") == 3 and not queue("Skirmish")[1]:IsEnabled() and queue("Skirmish")[2]:IsEnabled(), "a team without this character can be queued")
+	local from = #sent
+	J.SetMasterView("H")
 	tick(1)
-	assert(synced == "Bip Nigstrom, 40 yards away", "PVPF answer not read")
-	local three = buttonShown("|cff9d9d9d3v3|r")
-	assert(three, "3v3 queue button missing")
-	three.__scripts.OnClick(three)
-	local skirmish = buttonShown("Skirmish")
-	assert(skirmish, "Skirmish button missing")
+	pvpDrawn("Arena on H")
+	assert(plainShown("Tofu Tactics (Grimtusk, Zhaal)") and plainShown("All Rated 60% (12 / 20)"), "the Horde's team")
+	J.SetMasterView("C")
+	tick(1)
+	pvpDrawn("Arena on C")
+	assert(plainShown("Lone Stand") and not plainShown("Tofu Tactics") and plainShown("All Rated 37% (3 / 8)") and plainShown("Tester (you)"), "this character's own team")
+	assert(askedSince(from, "^PVPT:") == 0 and askedSince(from, "^PVPG:") == 0, "a change of view asked for the record or the figures again")
+	-- queueing, and the server's no
+	local skirmish = queue("Skirmish")[2]
+	assert(skirmish:IsEnabled(), "a skirmish needs no team")
 	skirmish.__scripts.OnClick(skirmish)
 	tick(1)
-	assert(sent[#sent]:find("^PVPQ:%d+:3:S$"), "Skirmish didn't queue for 3v3: " .. sent[#sent])
-	J.Pvp.JoinArena(2, "R", function (result) synced = result end)
+	assert(askedSince(from, "^PVPQ:%d+:3:S$") == 1, "Skirmish didn't queue for 3v3")
+	local said
+	J.Pvp.JoinArena(2, "R", function (result) said = result end)
 	tick(1)
-	assert(synced == "team", "PVPQ refusal not read")
-	J.Pvp.SetView("H")
+	assert(said == "team", "PVPQ refusal not read")
+	J.Pvp.FindOrganizer(function (found, where) said = found and where end)
 	tick(1)
-	assert(not textShown("Tofu Tactics") and textShown("Teams belong to a character"), "the team shows on the other faction's view")
-	J.Pvp.SetView("A")
-	tick(1)
-	GetStatistic, GetArenaTeam = savedStat, savedTeam
-	-- A faction switched while Arena is loading ends on the faction shown.
+	assert(said == "Bip Nigstrom, 40 yards away", "PVPF answer not read")
+	J.OpenSection("dungeons", true)
+	tick(0.5)
+	-- a view switched while the page loads ends on the view shown
+	J.Pvp.Stale()
+	J.SetMasterView("E")
 	J.OpenSection("pvparena", true)
-	J.Pvp.SetView("H")
+	J.SetMasterView("H")
 	tick(2)
-	assert(sent[#sent]:find("^PVPA:%d+:H$"), "Arena kept the achievements of the faction it was loading: " .. sent[#sent])
-	J.Pvp.SetView("A")
-	tick(1)
+	pvpDrawn("Arena switched while loading")
+	assert(plainShown("Tofu Tactics (Grimtusk, Zhaal)") and plainShown("All Rated 60% (12 / 20)"), "Arena kept the view it was loading")
+	J.SetMasterView("E")
 	J.OpenSection("dungeons", true)
 	tick(0.5)
 end)
@@ -3111,7 +3289,7 @@ step("PvP Cities: both factions' targets, models, Map, and the sub-tab names", f
 	local before, asked = #sent, false
 	maps[1].__scripts.OnClick(maps[1])
 	tick(1)
-	for i = before + 1, #sent do asked = asked or sent[i]:find("^BTYM:%d+:29611:0:0$") end
+	for i = before + 1, #sent do asked = asked or sent[i]:find("^BTYW:%d+:29611:0$") end
 	assert(asked, "Map didn't ask for the first boss's spawn")
 	J.Pvp.LoadAutoSync("bosses", false)
 	tick(1)
@@ -3410,11 +3588,11 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	assert(hover(cellOf(2, "Classic")):find("1. Molten Core cleared", 1, true) and hover(cellOf(6, "Classic")):find("nothing to earn", 1, true), "an expansion's hover")
 	-- the choices: a box on each goal this character doesn't hold, one question for all ticked, and a refusal is said
 	assert(pick("Hardcore").status:GetText() == "Level 34" and not pick("Hardcore").box:IsVisible() and pick("Self-Made").box:IsVisible() and pick("Exiled").box:IsVisible() and pick("Progression").box:IsVisible(), "the boxes")
-	assert(pick("Hardcore").text:GetText() == "If you die, this character is dead for good." and pick("Hardcore").rewards:GetText():find("^%+7 talents, the Unfallen, .*Lil Phylactery$"), "a row's lines: " .. tostring(pick("Hardcore").rewards:GetText()))
+	assert(pick("Hardcore").text:GetText() == "One life. No second chances.", "a row's line: " .. tostring(pick("Hardcore").text:GetText()))
 	tip = hover(pick("Exiled"))
 	assert(tip:find("No portal will take you there.", 1, true) and tip:find("+1 talent point, title \"the Unwelcome\"\n\226\128\162 Oathkeeper buff", 1, true) and tip:find("This challenge is not enabled for Tester.\nClick to choose it.", 1, true) and not tip:find("Counts toward", 1, true), "a choice's hover: " .. tip)
-	assert(pick("Hardcore").back:IsShown() and not pick("Exiled").back:IsShown() and pick("Exiled").rewards:GetText():find("^%+1 talent,"), "a taken challenge is shaded, one not taken isn't")
-	assert(textShown("^Optional rules for this character. Take any mix.$") and textShown("^Not a challenge: a different path through the whole game.$") and #pick("Progression").segments.items == 18 and pick("Progression").segments.used == 18 and pick("Progression").name:GetText() == "Progression", "Progression's own card")
+	assert(pick("Hardcore").back:IsShown() and not pick("Exiled").back:IsShown(), "a taken challenge is shaded, one not taken isn't")
+	assert(textShown("^Challenges$") and #pick("Progression").segments.items == 18 and pick("Progression").segments.used == 18 and pick("Progression").name:GetText() == "Progression", "Progression's own card")
 	assert(hover(pick("Progression")):find("Witness of the Ages buff", 1, true), "Progression's rewards")
 	local function tickBox(name)
 		local box = pick(name).box
@@ -3884,7 +4062,7 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	azuregos.__scripts.OnClick(azuregos)
 	tick(0.5)
 	assert(textShown("Killed|r by Hordechar") and not textShown("Still to kill"), "a killed boss's page")
-	-- Professions: a recipe from several sources shows while one is ticked; a locked one has no filter.
+	-- Professions: a recipe from several sources shows while one is ticked; a locked one the view doesn't know can be hidden.
 	local spellInfo = GetSpellInfo
 	GetSpellInfo = function (id) local names = { [2330] = "Minor Healing", [2337] = "Lesser Healing", [28590] = "Fel Mana" } if names[id] then return names[id], "", "Interface\\Icons\\X" end return spellInfo(id) end
 	J.OpenSection("professions", true)
@@ -3899,8 +4077,11 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	assert(not textShown("^Minor Healing$") and textShown("^Fel Mana$"), "Professions' Known")
 	J.ResetFilters("professions")
 	fb.__scripts.OnClick(fb)
-	assert(not check("Locked by a later stage"), "Professions offers to hide locked recipes")
+	assert(check("Locked by a later stage"):GetChecked(), "locked recipes aren't listed by default")
 	J.filterMenu:Hide()
+	J.SetFilterShown("professions", "locked", false)
+	assert(textShown("^Minor Healing$") and textShown("^Lesser Healing$") and not textShown("^Fel Mana$"), "Professions' Locked")
+	J.ResetFilters("professions")
 	GetSpellInfo = spellInfo
 	J.OpenSection("mounts", true)
 	tick(0.5)
@@ -3979,6 +4160,72 @@ step("the redirected keys open one page each", function ()
 		assert(J.frame:IsShown() and J.view.section == page, key .. " with the journal closed")
 		tick(0.3)
 	end
+end)
+
+step("the Stock button on every kind of page, and no Open with", function ()
+	local names = { "ToggleAchievementFrame", "TogglePVPFrame", "ToggleLFDParentFrame", "ToggleHelpFrame", "ShowUIPanel", "QuestLogFrame" }
+	local saved = {}
+	for _, n in ipairs(names) do saved[n] = rawget(_G, n) or false end
+	local opened
+	for i = 1, 4 do _G[names[i]] = function () opened = names[i] end end
+	QuestLogFrame = CreateFrame("Frame")
+	ShowUIPanel = function (f) opened = f == QuestLogFrame and "QuestLogFrame" or "another window" end
+	local results = {}
+	for _, page in ipairs({ { "achievements", names[1] }, { "statistics", names[1] }, { "pvp", names[2] }, { "pvpbg", names[2] }, { "lfd", names[3] }, { "services", names[4] }, { "quests", "QuestLogFrame" }, { "dungeons" }, { "library" } }) do
+		J.OpenSection(page[1], true)
+		tick(0.5)
+		opened = nil
+		local stock = buttonShown("Stock")
+		local enabled = stock and stock:IsEnabled()
+		local box = find(function (f) return f.__kind == "CheckButton" and f:IsVisible() and f.label and tostring(f.label.__text):find("^Open ") end) -- "Open with <key>", or "Open from the menu bar" without a key
+		if enabled then stock.__scripts.OnClick(stock) end
+		table.insert(results, { page[1], page[2], stock, enabled, box, opened, J.frame:IsShown() })
+		J.frame:Show()
+	end
+	for _, n in ipairs(names) do _G[n] = saved[n] or nil end
+	for _, x in ipairs(results) do
+		assert(x[3], x[1] .. " has no Stock button")
+		assert(not x[5], x[1] .. " shows Open with, which the server didn't ask for")
+		if x[2] then assert(x[4] and x[6] == x[2] and not x[7], x[1] .. ": Stock opened " .. tostring(x[6])) else assert(not x[4], x[1] .. ": Stock isn't gray where the game has no window") end
+	end
+	-- a server that lets players choose
+	local flags = J.flags
+	J.flags = bit.bor(flags, J.HELLO_STOCK_TOGGLE)
+	J.OpenSection("dungeons", true)
+	J.OpenSection("pvp", true)
+	tick(0.5)
+	local box = find(function (f) return f.__kind == "CheckButton" and f:IsVisible() and f.label and tostring(f.label.__text):find("^Open ") end)
+	J.flags = flags
+	J.OpenSection("dungeons", true)
+	assert(box, "no Open with where the server lets players choose")
+end)
+
+step("Badges and Emblems, Reputations, World Events, and the Compendium open with what the server sends", function ()
+	date = date or os.date
+	J.SetMasterView("E")
+	local function open(key, ...)
+		J.OpenSection(key, true)
+		tick(2)
+		assert(J.view.section == key and not textShown("couldn't be"), key .. " wasn't drawn: " .. tostring((textShown("couldn't be") or {}).__text))
+		local page = (find(function (f) return type(rawget(f, "Page")) == "table" and f.Page.key == key end) or {}).Page
+		for _, row in ipairs({ ... }) do
+			page.OpenRow(row[1])
+			tick(1)
+			local entry
+			for _, e in ipairs(page.entries) do if e.name == row[2] then entry = e end end
+			assert(entry, key .. " doesn't list " .. row[2])
+			page.Select(entry)
+			tick(1)
+			assert(plainShown(row[3]), key .. ": " .. row[3] .. " isn't on the card of " .. row[2])
+		end
+	end
+	open("emblems", { "c47241/s11", "Bloodshed Band", "Arcanist Miluria" })
+	open("reputations", { "all", "Cenarion Expedition", "Fedryen Swiftspear" })
+	open("events", { "all", "Winter Veil", "The Abominable Greench" })
+	open("profcatalog")
+	assert(find(function (f) return f.__kind == "Button" and rawget(f, "compendium") and rawget(f, "entry") and f.entry.name == "Copper Bar" and f:IsVisible() end), "no slot for Copper Bar")
+	J.OpenSection("dungeons", true)
+	tick(0.5)
 end)
 
 step("rewards open their own pages: a mount, a pet, a title, an item without a page, and Honor Rank's", function ()
@@ -4072,6 +4319,12 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 	wipe(steps)
 	-- an achievement, a quest, another achievement: each comes back as it was
 	open("achievements")
+	Journal.OpenAchievement(7) -- whatever an earlier step left picked, or the next one could be no step
+	tick(1)
+	wipe(steps)
+	open("dungeons")
+	wipe(steps)
+	open("achievements")
 	Journal.OpenAchievement(900)
 	tick(1)
 	assert(#steps == 2, "steps after a link inside Achievements: " .. #steps)
@@ -4163,7 +4416,7 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 	roundTrip("quests", function () Journal.OpenQuest(167) end, railOf(12, "ZE"))
 	roundTrip("explore", function () J.OpenLore(12) end, function () J.OpenLore(40) end)
 	roundTrip("library", function () J.OpenLibrary(1001) end, railOf("all"))
-	roundTrip("gear", function () railOf("R:Tier 1", "R")() textClick("Battlegear of Might")() end, function () railOf("R:Tier 2", "R")() textClick("Battlegear of Wrath")() end)
+	roundTrip("gear", railOf("R:Tier 1", "R"), railOf("R:Tier 2", "R")) -- a tier shows the set of the character's class at once
 	roundTrip("rares", textClick("Slark"), textClick("Master Digger"))
 	roundTrip("directory", railOf("c7"), railOf("c" .. 1))
 	local function wikiCategory(n) return function ()
@@ -4171,7 +4424,7 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 		assert(rows[n], "the Wiki's row " .. n).__scripts.OnClick(rows[n])
 	end end
 	roundTrip("server", wikiCategory(1), wikiCategory(2))
-	roundTrip("mounts", function () Journal.ShowCollection("mounts", 458) end, function () Journal.ShowCollection("mounts", 23214) end)
+	roundTrip("mounts", function () Journal.ShowCollection("mounts", 458) end, function () Journal.ShowCollection("mounts", 470) end)
 	wipe(steps)
 	-- the thumb button: only over the window, once per press
 	open("pvp")

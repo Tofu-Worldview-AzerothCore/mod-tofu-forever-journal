@@ -136,6 +136,8 @@ function CHECK(t)
 			J.OpenSection(key, true) tick(1)
 			return assert(find(function (f) return f.__kind == "Button" and f.__text == "Stock" and f:IsVisible() end), "no Stock on " .. key)
 		end
+		J.OpenSection("professions", true) -- before the server has said which professions there are
+		assert(hover(find(function (f) return f.__kind == "Button" and f.__text == "Stock" and f:IsVisible() end)):find("Pick a profession first"), "Professions doesn't ask for a profession")
 		for _, top in ipairs(J.TOP_TABS) do for _, key in ipairs(top.subs) do if J.SectionName(key) then stock(key) end end end
 		press(stock("quests")) assert(shown.panel == QuestLogFrame and not J.frame:IsShown(), "the quest log")
 		press(stock("mounts")) assert(shown.tab == "PetPaperDollFrame" and shown.page == 3, "the mounts")
@@ -150,7 +152,11 @@ function CHECK(t)
 		fighting = false
 		b = stock("rares")
 		assert(not b:IsEnabled() and hover(b):find("no window of its own"), "a page without one isn't gray: " .. hover(b))
-		assert(hover(stock("professions")):find("Pick a profession first"), "Professions doesn't say what Stock opens: " .. hover(stock("professions")))
+		local spell = GetSpellInfo
+		GetSpellInfo = function (id) if id == 2259 then return "Alchemy" end return spell(id) end
+		local said = hover(stock("professions"))
+		GetSpellInfo = spell
+		assert(said:find("the game's own Alchemy window", 1, true), "Professions doesn't say what Stock opens: " .. said)
 		assert(stock("achievements"):IsEnabled() and hover(stock("titles")):find("Achievements"), "the pages that had it")
 		InCombatLockdown, GetNumCompanions = combat, count
 	end)
