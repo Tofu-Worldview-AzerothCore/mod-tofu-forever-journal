@@ -18,8 +18,8 @@ function CHECK(t)
 	function t.methods:GetModel() return rawget(self, "__model") or getModel(self) end
 	function t.methods:GetLeft() return 100 end
 	function t.methods:GetBottom() return 50 end
-	function t.methods:GetRight() return 1060 end
-	function t.methods:GetTop() return 670 end
+	function t.methods:GetRight() return 580 end
+	function t.methods:GetTop() return 360 end
 	local function button(text)
 		return t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f.__text == text or (rawget(f, "__fs") and f.__fs.__text == text)) end)
 	end
@@ -56,7 +56,7 @@ function CHECK(t)
 		local x, y = ModelViewLib.Place(model, 0, 0, 0, J.INSTANCE_MODELS.camera)
 		assert(math.abs(x) < 1e-9 and math.abs(y) < 1e-9, "the middle isn't in the middle")
 		x, y = ModelViewLib.Place(model, -0.6593, 0.4723, 0.0100, J.INSTANCE_MODELS.camera)
-		assert(math.abs(x - 14.955) < 0.05 and math.abs(y - 158.300) < 0.05, "Jergosh's place isn't where the model file has it: " .. x .. ", " .. y)
+		assert(math.abs(x - 7.478) < 0.03 and math.abs(y - 79.150) < 0.03, "Jergosh's place isn't where the model file has it: " .. x .. ", " .. y)
 		local at = J.INSTANCE_MODELS[389].bosses[0]
 		local px, py
 		local setPoint = pin("1").SetPoint
