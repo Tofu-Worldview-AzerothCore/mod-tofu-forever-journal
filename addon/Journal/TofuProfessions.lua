@@ -79,7 +79,7 @@ local function makeable(r)
 	return n
 end
 
--- The kinds of source of a recipe, for the filter and the groups by source.
+-- The kinds of source of a recipe, for the filter. Organize has its one main source (TofuProfessionGroups.lua).
 local SOURCES = {
 	{ key = "trainer", name = "Trainer", color = { 0.35, 0.8, 0.35 }, test = function (r) return has(r.bits, SRC_TRAINER) end },
 	{ key = "vendor", name = "Vendor", color = { 1, 0.82, 0 }, test = function (r) return has(r.bits, SRC_VENDOR) or has(r.bits, SRC_EVENT) end },
@@ -88,7 +88,6 @@ local SOURCES = {
 	{ key = "discovery", name = "Discovery", color = { 0.75, 0.55, 1 }, test = function (r) return has(r.flags, RECIPE_DISCOVERY) end },
 	{ key = "auto", name = "Learned with the skill", color = { 0.7, 0.85, 1 }, test = function (r) return has(r.flags, RECIPE_AUTO) end },
 }
-local OTHER_SOURCE = "No source found"
 
 local skillUp -- which skill-up a recipe gives this character: set further down, where the professions are known
 
@@ -103,6 +102,8 @@ local function filters()
 		J.Filters.Choices("Materials in your bags", { { "haveMats", "Have them all", function (r) return makeable(r) > 0 end }, { "lackMats", "Missing some", function (r) return makeable(r) == 0 end } }),
 		J.Filters.Choices("Skill-up for this character", colors, true),
 		J.Filters.Choices("Source", sources, true),
+		J.Filters.Choices("Rarity", J.ProfessionGroups.Rarities(), true),
+		J.Filters.Choices("Armor slot", J.ProfessionGroups.Slots(), true),
 	}
 end
 
@@ -124,9 +125,18 @@ local function recipeIcon(r)
 	return icon or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
+-- What it makes, or its spell.
 local function recipeTooltip(owner, r)
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	if r.item > 0 then GameTooltip:SetHyperlink("item:" .. r.item) else GameTooltip:SetHyperlink("spell:" .. r.spell) end
+	GameTooltip:Show()
+end
+
+-- The recipe itself, as a profession link shows it: its materials, tools, and station.
+local function ownTooltip(owner, r)
+	if r.spell == 0 then return recipeTooltip(owner, r) end
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:SetHyperlink("enchant:" .. r.spell)
 	GameTooltip:Show()
 end
 
@@ -256,7 +266,7 @@ local function loadList(skill, done)
 	P.listWaiters[skill] = { done }
 	J.Request("PROFL", { tostring(skill) }, function (res)
 		local list = res and {} or nil
-		local chars, places, me = {}, {}, UnitName("player")
+		local chars, places, homes, me = {}, {}, {}, UnitName("player")
 		for _, r in ipairs(res and res.rows or {}) do
 			local kind, rec = r[1], nil
 			if kind == "C" then
@@ -264,6 +274,8 @@ local function loadList(skill, done)
 				table.insert(chars, { guid = tonumber(r[2]) or 0, name = name, class = tonumber(r[4]) or 0, team = tostring(r[5]), value = tonumber(r[6]) or 0, max = tonumber(r[7]) or 0, me = name == me })
 			elseif kind == "P" then
 				table.insert(places, Unescape(tostring(r[2])))
+			elseif kind == "H" then
+				homes[tostring(r[2])] = { theme = tonumber(tostring(r[2]):match("^%d+")) or 0, group = tonumber(r[3]) or 0, name = Unescape(tostring(r[4])) }
 			elseif kind == "R" then
 				rec = {
 					skill = skill, spell = tonumber(r[2]) or 0, item = tonumber(r[3]) or 0, count = tonumber(r[4]) or 1,
@@ -271,6 +283,7 @@ local function loadList(skill, done)
 					flags = tonumber(r[8]) or 0, era = tonumber(r[9]) or 0, bits = tonumber(r[10]) or 0,
 					reagents = parseReagents(r[11]), faction = tostring(r[12] or "-"), who = pick(r[13], chars), places = pick(r[14], places),
 					kind = tostring(r[15] or "x"), expansion = tonumber(r[16]) or 0, station = tonumber(r[17]) or 0, tools = tostring(r[18] or "-"),
+					home = homes[tostring(r[19])], quality = tonumber(r[20]), food = tonumber(r[21]) or 0,
 				}
 				P.bySpell[rec.spell] = rec
 			elseif kind == "O" then
@@ -293,21 +306,21 @@ end
 
 local db
 
--- The professions the queue works with: this character's own, whose recipes make the sub-crafts, and those of borrowed recipes in it.
-local function craftSkills()
+-- The professions the queue works with: this character's own, those of recipes in it, and with a view those of every character in it, whose recipes make the sub-crafts.
+local function craftSkills(view)
 	local out = {}
 	for _, s in ipairs(P.skills or {}) do
 		local q = db and db.queue[s.id]
-		if not NO_RECIPES[s.id] and s.id ~= RUNEFORGING and (s.value > 0 or (q and #q > 0)) then table.insert(out, s) end
+		if not NO_RECIPES[s.id] and s.id ~= RUNEFORGING and s.id ~= POISONS and (s.value > 0 or (q and #q > 0) or (view and highest(s.id, view))) then table.insert(out, s) end
 	end
 	return out
 end
 
--- done() once the recipes of every profession of the character are here.
-local function loadOwn(done)
+-- done() once the recipes of those professions are here.
+local function loadOwn(done, view)
 	loadSkills(function (ok)
 		if not ok then done() return end
-		local mine, i = craftSkills(), 0
+		local mine, i = craftSkills(view), 0
 		local function nextSkill()
 			i = i + 1
 			if not mine[i] then done() return end
@@ -335,19 +348,21 @@ for _, page in ipairs(PAGES) do
 	end)
 end
 
--- The recipe the character crafts an item with: known ones only, the most per craft, then the lowest skill.
-local function producers()
-	if P.producers then return P.producers end
+local canMake -- whether the view lets this character make a recipe: set further down
+
+-- The recipe an item of the queue is crafted with, by anyone the view lets craft for this character: the most per craft, then the lowest skill.
+local function producers(view)
+	if P.producers and P.producers.view == view then return P.producers.of end
 	local out = {}
 	for skill, list in pairs(P.lists) do
 		for _, r in ipairs(skill ~= GONE and skill ~= POISONS and list or {}) do
-			if r.item > 0 and has(r.flags, RECIPE_KNOWN) then
+			if r.item > 0 and canMake(r, view) then
 				local cur = out[r.item]
 				if not cur or r.count > cur.count or (r.count == cur.count and r.learnAt < cur.learnAt) then out[r.item] = r end
 			end
 		end
 	end
-	P.producers = out
+	P.producers = { view = view, of = out }
 	return out
 end
 
@@ -437,21 +452,21 @@ local function have(item)
 	return GetItemCount(item, true) or 0
 end
 
--- Adds n crafts of a recipe, after first adding what the character must craft itself of its reagents (sub-crafts, each in its own profession's queue).
-local function addToQueue(r, n, depth, chain)
+-- Adds n crafts of a recipe, after first adding what must be crafted of its reagents (sub-crafts, each in its own profession's queue).
+local function addToQueue(r, n, view, depth, chain)
 	if n <= 0 then return end
 	depth = depth or 0
 	chain = chain or {}
 	if r.item > 0 then chain[r.item] = true end
 	if depth < SUB_DEPTH then
-		local prods = producers()
+		local prods = producers(view)
 		for _, g in ipairs(r.reagents) do
 			local p = prods[g.item]
 			if p and p.spell ~= r.spell and not chain[g.item] then
 				local produced, needed = queueTotals(g.item)
 				local spare = math.max(0, have(g.item) + produced - needed)
 				local short = g.count * n - spare
-				if short > 0 then addToQueue(p, math.ceil(short / p.count), depth + 1, chain) end
+				if short > 0 then addToQueue(p, math.ceil(short / p.count), view, depth + 1, chain) end
 			end
 		end
 	end
@@ -495,12 +510,32 @@ end
 -----------------------------------------
 -- crafting, by the server
 
-local job -- the crafts under way: { spell, left, view, target, name, skill (of the queue entry) }
+local job -- the crafts under way: { spell, left, view, target, name, skill (of the queue entry), by = how many each character made, extra = what their specializations added }
+
+-- Who a craft counts for when several characters know the recipe (Chris, 2026-12-27): the letters of the CRF command (src/JournalTofuCrafting.cpp).
+local CREDITS = {
+	{ key = "s", name = "Most skill-ups", tip = "The character the recipe is orange or yellow for, then green." },
+	{ key = "i", name = "Most items", tip = "The character whose specialization makes extra items or perfect gems. Without one, as Most skill-ups." },
+	{ key = "f", name = "First to learn", tip = "The character that learned the recipe first." },
+}
+local function creditNow()
+	for _, c in ipairs(CREDITS) do if db and c.key == db.credit then return c end end
+	return CREDITS[1]
+end
+
+-- done(result) with who a craft would count for: { name, me, why, value, max, spec }, or nil.
+local function askCrafter(r, view, done)
+	J.Request("CRFW", { tostring(r.spell), view .. creditNow().key }, function (result)
+		local m = result and result.meta
+		if not m or m[1] ~= "ok" then done(nil) return end
+		done({ name = Unescape(tostring(m[2] or "-")), me = tonumber(m[3]) == 1, why = tostring(m[4]), value = tonumber(m[5]) or 0, max = tonumber(m[6]) or 0, spec = tonumber(m[7]) or 0 })
+	end)
+end
 
 local function jobChanged() J.Fire("TOFU_PROFESSIONS_CRAFT") end
 
 -- Whether the view lets this character make a recipe: its own always, another character's anywhere but in the character view.
-local function canMake(r, view)
+canMake = function (r, view)
 	if r.skill == GONE then return false end
 	if r.poison then return knownIn(r, view) and not has(r.flags, RECIPE_LOCKED) end
 	if has(r.flags, RECIPE_KNOWN) then return true end
@@ -521,7 +556,7 @@ end
 
 local function step()
 	local this = job
-	local fields = { tostring(this.spell), this.view }
+	local fields = { tostring(this.spell), this.view .. creditNow().key }
 	for _, v in ipairs(this.target or {}) do table.insert(fields, tostring(v)) end
 	J.Request("CRF", fields, function (result, err)
 		if job ~= this then return end
@@ -529,18 +564,26 @@ local function step()
 		if ok then
 			this.left = this.left - 1
 			this.made = (this.made or 0) + 1
-			if text ~= "-" then this.credit = text end
+			local by = text ~= "-" and text or UnitName("player")
+			if not this.by[by] then table.insert(this.by, by) end
+			this.by[by] = (this.by[by] or 0) + 1
+			this.extra = this.extra + (tonumber(result.meta[3]) or 0)
 			onMade()
 			if this.left > 0 and not this.stop then
 				step()
 				jobChanged()
 				return
 			end
-			if this.credit then J.Print("made " .. this.made .. " x " .. this.name .. " with the recipe of " .. this.credit .. ", who gets the credit.") end
+			if #this.by > 1 or this.by[1] ~= UnitName("player") then
+				local names = {}
+				for _, by in ipairs(this.by) do table.insert(names, #this.by > 1 and by .. " (" .. this.by[by] .. ")" or by) end
+				J.Print("made " .. this.made .. " x " .. this.name .. ". Crafted by " .. table.concat(names, ", ") .. (this.extra > 0 and ", with " .. this.extra .. " more or perfect from a specialization" or "") .. ".")
+			end
 		else
 			J.Print(this.name .. ": " .. (result and text or err == "timeout" and "the server didn't answer." or "it can't be crafted right now."))
 		end
 		job = nil
+		P.crafts = (P.crafts or 0) + 1
 		jobChanged()
 	end)
 end
@@ -548,7 +591,7 @@ end
 -- n crafts of a recipe, one after the other. target: what to enchant, { "P", bag, slot } or { "E", 0, slot }.
 local function craft(r, n, view, target, skill)
 	if job then return end
-	job = { spell = r.spell, left = math.max(1, n), view = view, target = target, name = recipeName(r), skill = skill }
+	job = { spell = r.spell, left = math.max(1, n), view = view, target = target, name = recipeName(r), skill = skill, by = {}, extra = 0 }
 	step()
 	jobChanged()
 end
@@ -578,7 +621,7 @@ local function craftNext(skill)
 				local r = P.bySpell[e.spell]
 				local n = r and math.min(e.count, #r.reagents > 0 and makeable(r) or e.count) or 0
 				if n > 0 then
-					craft(r, n, has(r.flags, RECIPE_KNOWN) and "C" or "E", nil, s.id)
+					craft(r, n, has(r.flags, RECIPE_KNOWN) and J.MasterView() == "C" and "C" or "E", nil, s.id)
 					return
 				end
 			end
@@ -773,75 +816,21 @@ J.On("TOFU_PROFESSIONS_QUEUE", function () renderSide() end)
 -----------------------------------------
 -- the pages: Primary, Secondary, and Other
 
--- What a profession opens into: one group per answer of a recipe, { key, name, rank }; a recipe can be in several.
-local ARMOR = { [0] = "Miscellaneous", "Cloth Armor", "Leather Armor", "Mail Armor", "Plate Armor", [6] = "Shields" }
-local WORN_MISC = { [2] = "Necklaces", [4] = "Shirts", [11] = "Rings", [12] = "Trinkets", [19] = "Tabards", [23] = "Held in Off-Hand" }
-local ITEM_KINDS = {
-	[0] = { [0] = "Consumables", "Potions", "Elixirs", "Flasks", "Scrolls", "Food and Drink", "Item Enhancements", "Bandages", "Consumables" },
-	[1] = "Bags",
-	[2] = { [0] = "Axes", "Axes", "Bows", "Guns", "Maces", "Maces", "Polearms", "Swords", "Swords", [10] = "Staves", [13] = "Fist Weapons", [15] = "Daggers", [16] = "Thrown Weapons", [18] = "Crossbows", [19] = "Wands", [20] = "Fishing Poles" },
-	[3] = { [0] = "Red Gems", "Blue Gems", "Yellow Gems", "Purple Gems", "Green Gems", "Orange Gems", "Meta Gems", "Simple Gems", "Prismatic Gems" },
-	[5] = "Reagents", [6] = "Ammunition",
-	[7] = { [0] = "Trade Goods", "Parts", "Explosives", "Devices", "Jewelcrafting Materials", "Cloth", "Leather", "Metal and Stone", "Meat", "Herbs", "Elemental Materials", "Other Materials", "Enchanting Materials", "Materials", "Armor Enhancements", "Weapon Enhancements" },
-	[11] = "Quivers and Pouches", [12] = "Quest Items", [13] = "Keys",
-	[15] = { [2] = "Companions", [3] = "Holiday", [5] = "Mounts" },
-	[16] = { "Warrior Glyphs", "Paladin Glyphs", "Hunter Glyphs", "Rogue Glyphs", "Priest Glyphs", "Death Knight Glyphs", "Shaman Glyphs", "Mage Glyphs", "Warlock Glyphs", [11] = "Druid Glyphs" },
-}
-local SLOTS = { "Head", "Neck", "Shoulders", "Shirt", "Chest", "Waist", "Legs", "Feet", "Wrists", "Hands", "Finger", "Trinket", "One-Hand", "Shield", "Ranged", "Back", "Two-Hand", "Bag", "Tabard", "Chest", "Main Hand", "Off Hand", "Held in Off-Hand", [25] = "Thrown", [26] = "Ranged" }
-local ENCHANTS = { "Head", "Neck", "Shoulders", "Shirt", "Chest", "Belt", "Legs", "Boots", "Bracers", "Gloves", "Rings", "Trinkets", [14] = "Shields", [16] = "Cloaks" }
-local EXPANSIONS = { [0] = "Classic", "The Burning Crusade", "Wrath of the Lich King" }
-local RANKS = { "Apprentice", "Journeyman", "Expert", "Artisan", "Master", "Grand Master" }
+local Groups = J.ProfessionGroups
 
-local function typeOf(r)
-	local class, sub, place = r.kind:match("^i/(%d+)/(%d+)/(%d+)$")
-	if class then
-		class, sub, place = tonumber(class), tonumber(sub), tonumber(place)
-		if class == 4 then
-			if place == 16 then return "Cloaks" end
-			return WORN_MISC[place] or ARMOR[sub] or "Miscellaneous"
-		end
-		local kinds = ITEM_KINDS[class]
-		return type(kinds) == "table" and kinds[sub] or type(kinds) == "string" and kinds or "Miscellaneous"
+-- A profession's groups in the order picked, kept until its recipes come again.
+local trees = setmetatable({}, { __mode = "k" })
+local function treeOf(list)
+	local key = Groups.Order(db.organize).key
+	local t = trees[list]
+	if not t or t.key ~= key then
+		local groups, at = Groups.Tree(list, key)
+		t = { key = key, groups = groups or {}, at = at }
+		trees[list] = t
 	end
-	if r.kind == "e/w/1" then return "Enchant Weapons" elseif r.kind == "e/w/2" then return "Enchant Two-Handed Weapons" end
-	local on = tonumber(r.kind:match("^e/(%d+)$"))
-	if on then return "Enchant " .. (ENCHANTS[on] or "Other Items") end
-	return "Miscellaneous"
+	return t
 end
-
-local function slotOf(r)
-	if r.kind == "e/w/1" then return "One-Hand" elseif r.kind == "e/w/2" then return "Two-Hand" end
-	return SLOTS[tonumber(r.kind:match("^i/%d+/%d+/(%d+)$") or r.kind:match("^e/(%d+)$")) or 0] or "Not Worn"
-end
-
-local ORDERS = {
-	{ key = "type", name = "By type", tip = "What each recipe makes, as in the game's own window.", groups = function (r) local t = typeOf(r) return { { t, t, t == "Miscellaneous" and 2 or 1 } } end },
-	{ key = "slot", name = "By slot", tip = "Where what it makes is worn.", groups = function (r) local t = slotOf(r) return { { t, t, t == "Not Worn" and 2 or 1 } } end },
-	{ key = "source", name = "By source", tip = "Where each recipe comes from. One with several sources is listed under each of them.", groups = function (r)
-		local out = {}
-		for i, src in ipairs(SOURCES) do if src.test(r) then table.insert(out, { src.key, src.name, i }) end end
-		return #out > 0 and out or { { "none", OTHER_SOURCE, 99 } }
-	end },
-	{ key = "expansion", name = "By expansion", tip = "Which part of the game each recipe is from, by its skill and materials.", groups = function (r) return { { tostring(r.expansion), EXPANSIONS[r.expansion] or "Classic", r.expansion } } end },
-	{ key = "skill", name = "By skill", tip = "The rank of the profession each recipe is learned in.", groups = function (r)
-		local rank = math.min(6, math.max(1, math.ceil(r.learnAt / 75)))
-		return { { tostring(rank), RANKS[rank] .. " (" .. ((rank - 1) * 75 + 1) .. "-" .. (rank * 75) .. ")", rank } }
-	end },
-	{ key = "place", name = "By place", tip = "The zone or instance each recipe comes from.", groups = function (r)
-		local out = {}
-		for _, place in ipairs(r.places) do table.insert(out, { place, place, place == "Trainers" and 1 or 2 }) end
-		if #out > 0 then return out end
-		if has(r.flags, RECIPE_AUTO) then return { { "auto", "Learned with the skill", 97 } } end
-		if has(r.flags, RECIPE_DISCOVERY) then return { { "discovery", "Discovered by crafting", 98 } } end
-		return { { "none", "No place known", 99 } }
-	end },
-}
 local SORTS = { { key = "skill", name = "Skill" }, { key = "name", name = "Name" }, { key = "make", name = "Can make" } }
-
-local function orderNow()
-	for _, o in ipairs(ORDERS) do if o.key == db.organize then return o end end
-	return ORDERS[1]
-end
 
 -- The game's crafting stations and tools (SpellFocusObject.dbc and TotemCategory.dbc of 3.3.5a); a tool that is one item goes by its item.
 local STATIONS = { [1] = "Anvil", [3] = "Forge", [4] = "Cooking Fire", [543] = "Black Forge", [623] = "Black Anvil", [663] = "Alchemy Lab", [883] = "Moonwell", [1362] = "Icebellow Anvil", [1423] = "Altar of Shadows", [1552] = "Runeforge", [1613] = "Ghostly Cooking Fire" }
@@ -878,7 +867,7 @@ local WHY = { "No trainer, item, or quest teaches it.", "The item that teaches i
 local PRODUCT = { nil, "What it makes is a name and a picture so far: it does nothing.", "It is mixed up: it points at something other than its name says." }
 
 -- What the page takes from above, in one table: Lua 5.1 lets a function use 60 outer names at most. enchantMenu is made at the first enchant.
-local kit = { orders = ORDERS, orderNow = orderNow, sorts = SORTS, stations = STATIONS, toolText = toolText, specTooltip = specTooltip, enchantTargets = enchantTargets, takePoison = takePoison, craft = craft, craftNext = craftNext }
+local kit = { groups = Groups, treeOf = treeOf, ownTooltip = ownTooltip, credits = CREDITS, creditNow = creditNow, askCrafter = askCrafter, sorts = SORTS, stations = STATIONS, toolText = toolText, specTooltip = specTooltip, enchantTargets = enchantTargets, takePoison = takePoison, craft = craft, craftNext = craftNext }
 
 local function build(panel, page)
 	initDb()
@@ -913,8 +902,8 @@ local function build(panel, page)
 	end
 
 	local organize = J.CreateOrganize(left, 96, {
-		orders = function () return kit.orders end,
-		current = function () return kit.orderNow().key end,
+		orders = function () return kit.groups.ORDERS end,
+		current = function () return kit.groups.Order(db.organize).key end,
 		pick = function (key)
 			db.organize, state.cat = key, nil
 			listing.Top()
@@ -1096,7 +1085,7 @@ local function build(panel, page)
 
 	local area = J.CreateScrollArea(right)
 	area:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -8)
-	area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 66)
+	area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 92)
 	local content = area.content
 
 	local lines = J.CreatePool(function ()
@@ -1176,7 +1165,7 @@ local function build(panel, page)
 	allButton:SetPoint("LEFT", makeButton, "RIGHT", 2, 0)
 	local addButton = J.CreateButton(right, "Add to queue", 104, 22)
 	addButton:SetPoint("LEFT", allButton, "RIGHT", 2, 0)
-	J.SetTooltip(addButton, "Adds this many crafts to the profession's queue. Reagents you can craft yourself and don't have are added first, as their own entries.")
+	J.SetTooltip(addButton, "Adds this many crafts to the profession's queue. Reagents that a character of this view can craft and you don't have are added first, as their own entries.")
 
 	local craftButton = J.CreateButton(right, "Craft next", 100, 22)
 	craftButton:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 10, 12)
@@ -1203,6 +1192,50 @@ local function build(panel, page)
 	craftNote:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 12, 42)
 	craftNote:SetWidth(210)
 	craftNote:SetJustifyH("LEFT")
+
+	-- Who gets the credit of a craft, and who that is for the recipe shown.
+	local creditButton = J.CreateDropdown(right, 128, function ()
+		local items = { { text = "Several characters know it: who crafts?", isTitle = true, notCheckable = true } }
+		for _, c in ipairs(kit.credits) do
+			table.insert(items, { text = c.name, checked = kit.creditNow() == c, tooltipTitle = c.name, tooltipText = c.tip, func = function ()
+				db.credit = c.key
+				renderDetail()
+			end })
+		end
+		return items
+	end)
+	creditButton:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 10, 64)
+	J.SetTooltip(creditButton, function (tip)
+		tip:AddLine("Who crafts")
+		for _, c in ipairs(kit.credits) do tip:AddLine("|cffffd200" .. c.name .. ":|r " .. c.tip, 1, 1, 1, true) end
+		tip:AddLine("That character gets the skill point and the achievement progress, at once or at its next login, and its specialization counts. What is made goes into this character's bags.", 0.8, 0.8, 0.8, true)
+	end)
+	local crafterText = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	crafterText:SetPoint("BOTTOMLEFT", creditButton, "BOTTOMRIGHT", 8, 5)
+	crafterText:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, 69)
+	crafterText:SetHeight(12)
+	crafterText:SetJustifyH("LEFT")
+	local crafterOf -- what the text stands for
+
+	local function showCrafter(r, v)
+		local ask = r and v ~= "C" and r.skill ~= RUNEFORGING and not r.poison and canMake(r, v)
+		setShown(creditButton, ask or state.queue and v ~= "C" or false)
+		creditButton:SetText(kit.creditNow().name)
+		setShown(crafterText, ask or false)
+		if not ask or job then return end
+		local key = r.spell .. v .. kit.creditNow().key .. (P.crafts or 0)
+		if crafterOf == key then return end
+		crafterOf = key
+		crafterText:SetText("Crafted by ...")
+		kit.askCrafter(r, v, function (who)
+			if crafterOf ~= key then return end
+			if not who then crafterText:SetText("") crafterOf = nil return end
+			local class
+			for _, c in ipairs(P.chars) do if c.name == who.name then class = c.class end end
+			local why = who.why == "i" and (GetSpellInfo(who.spec) or "specialization") or who.why == "f" and "learned it first" or ("can gain skill, " .. J.Count(who.value, who.max))
+			crafterText:SetText("Crafted by " .. (class and J.ClassColored(who.name, class) or who.name) .. ": " .. why)
+		end)
+	end
 
 	local function setOpenFor(skill)
 		if InCombatLockdown() then
@@ -1265,30 +1298,39 @@ local function build(panel, page)
 		return out
 	end
 
-	-- The groups of the profession picked, as rows under it: { id, name, done, total }.
+	-- The groups of a profession, as rows under it: { id, name, done, total, children }. They count everything; one the view has nothing of, or the Filter empties, is left out.
 	local function groupRows(skill)
-		local v, byId, out = view(), {}, {}
-		for _, r in ipairs(P.lists[skill] or {}) do
-			if inView(r, v) then
-				local known = knownIn(r, v)
-				for _, g in ipairs(kit.orderNow().groups(r)) do
-					local id = skill .. ":" .. g[1]
-					local row = byId[id]
-					if not row then
-						row = { id = id, name = g[2], rank = g[3], done = 0, total = 0 }
-						byId[id] = row
-						table.insert(out, row)
+		local list = P.lists[skill]
+		if not list then return nil end
+		local v, shown = view(), J.FilterTest(page.key)
+		local function rowsOf(groups)
+			local out = {}
+			for _, g in ipairs(groups or {}) do
+				local icon, coords, color = kit.groups.Look(g.name)
+				local row, any = { id = skill .. ":" .. g.key, name = g.name, icon = icon, coords = coords, color = color, done = 0, total = 0 }, false
+				for _, r in ipairs(g.list) do
+					if inView(r, v) then
+						row.total = row.total + 1
+						if knownIn(r, v) then row.done = row.done + 1 end
+						any = any or shown(r, v)
 					end
-					row.total = row.total + 1
-					if known then row.done = row.done + 1 end
+				end
+				if any then
+					row.children = rowsOf(g.kids)
+					table.insert(out, row)
 				end
 			end
+			return out
 		end
-		table.sort(out, function (a, b)
-			if a.rank ~= b.rank then return a.rank < b.rank end
-			return a.name < b.name
-		end)
-		return out
+		return rowsOf(kit.treeOf(list).groups)
+	end
+
+	-- The group picked, in rows of groupRows.
+	local function rowOf(rows, id)
+		for _, row in ipairs(rows or {}) do
+			local found = row.id == id and row or rowOf(row.children, id)
+			if found then return found end
+		end
 	end
 
 	renderRail = function (reveal)
@@ -1298,7 +1340,8 @@ local function build(panel, page)
 			local c, top = s.views[v], highest(s.id, v)
 			local note = s.id ~= POISONS and s.id ~= RUNEFORGING and tostring(top and top.value or 0) or nil
 			local children = s.id == state.skill and s.id ~= POISONS and groupRows(s.id) or nil
-			table.insert(tree, { id = s.id, name = s.name, icon = ROW_ICONS[s.id] or J.NameIcon(s.name), note = note, done = done, total = total, children = children and #children > 1 and children or nil, tip = function (tip)
+			local opens = s.id ~= POISONS and not NO_RECIPES[s.id] and (P.lists[s.id] and #kit.treeOf(P.lists[s.id]).groups > 0 or not P.lists[s.id] and kit.groups.Opens(s.id, db.organize))
+			table.insert(tree, { id = s.id, name = s.name, icon = ROW_ICONS[s.id] or J.NameIcon(s.name), note = note, done = done, total = total, children = children, opens = opens, tip = function (tip)
 				if c and c.hordeAll + c.allianceAll > 0 then
 					tip:AddLine("Neutral: " .. J.Count(c.neutral, c.neutralAll), 1, 1, 1)
 					if c.hordeAll > 0 then tip:AddLine("Horde: " .. J.Count(c.horde, c.hordeAll), unpack(J.FACTION_RGB.H)) end
@@ -1340,8 +1383,8 @@ local function build(panel, page)
 
 	local function inCategory(r)
 		if not state.cat then return true end
-		for _, g in ipairs(kit.orderNow().groups(r)) do if r.skill .. ":" .. g[1] == state.cat then return true end end
-		return false
+		local at = P.lists[r.skill] and kit.treeOf(P.lists[r.skill]).at[r]
+		return at ~= nil and (r.skill .. ":" .. at[1] == state.cat or at[2] ~= nil and r.skill .. ":" .. at[2] == state.cat)
 	end
 
 	-- The rows of the list: the recipes that pass, under their profession in a search and for the ones nobody can learn.
@@ -1467,7 +1510,8 @@ local function build(panel, page)
 		elseif c then
 			local done, total = countOf(s, v)
 			title:SetText(s.name)
-			if state.cat then for _, g in ipairs(groupRows(s.id)) do if g.id == state.cat then title:SetText(g.name) done, total = g.done, g.total end end end
+			local group = state.cat and rowOf(groupRows(s.id), state.cat)
+			if group then title:SetText((state.cat:match("^%d+:(.+)$") or group.name):gsub("/", ": ", 1)) done, total = group.done, group.total end
 			totals:SetText(J.Count(done, total) .. (s.id == POISONS and " usable" or " known"))
 			if c.hordeAll + c.allianceAll > 0 then
 				table.insert(shown, { "Neutral", c.neutral, c.neutralAll, { 1, 1, 1 }, { 0.18, 0.66, 0.29 } })
@@ -1547,6 +1591,7 @@ local function build(panel, page)
 		setShown(makeButton, shown or false)
 		setShown(allButton, shown and not enchant and #r.reagents > 0 or false)
 		setShown(addButton, shown and r.item > 0 and not r.poison or false)
+		showCrafter(shown and r or nil, v)
 		craftNote:SetText("")
 		if job and not state.queue then craftNote:SetText("Making " .. job.name .. (job.left > 1 and ", " .. job.left .. " left" or "")) end
 		if not shown then return end
@@ -1563,7 +1608,7 @@ local function build(panel, page)
 		makeButton:SetText(enchant and "Enchant" or buys and "Buy" or "Craft")
 		if not can then
 			local others = knownIn(r, "E")
-			craftNote:SetText(has(r.flags, RECIPE_LOCKED) and "" or v == "C" and others and "Another character's: switch to Account" or not others and "Nobody knows it yet" or r.skill == RUNEFORGING and "Death Knights only" or "Nobody in this view knows it")
+			craftNote:SetText(has(r.flags, RECIPE_LOCKED) and "" or r.skill == RUNEFORGING and (select(2, UnitClass("player")) == "DEATHKNIGHT" and "This character doesn't know that rune" or "Only a Death Knight who knows it") or v == "C" and others and "Another character's: switch to Account" or not others and "Nobody knows it yet" or "Nobody in this view knows it")
 		elseif not buys and n == 0 and #r.reagents > 0 then
 			craftNote:SetText("Materials missing")
 		end
@@ -1596,7 +1641,7 @@ local function build(panel, page)
 		end)
 		allButton:SetScript("OnClick", function () run(makeable(r)) end)
 	end
-	J.SetTooltip(makeButton, "The Journal crafts it for you, at the right crafting station and with the materials in your bags. Another character's recipe works in every view but Character; the kit.craft then counts for the one who learned it first, and gives no skill points.")
+	J.SetTooltip(makeButton, "The Journal crafts it for you, at the right crafting station and with the materials in your bags. Another character's recipe works in every view but Character: the craft is then that character's, with the skill point.")
 	J.SetTooltip(allButton, "Crafts as many as the materials in your bags allow.")
 
 	-- A profession with no recipe picked: everyone in the view who has it.
@@ -1638,9 +1683,9 @@ local function build(panel, page)
 		local gone = r.skill == GONE
 		local known, locked = knownIn(r, v), has(r.flags, RECIPE_LOCKED)
 		local cr, cg, cb = difficultyColor(r)
-		local head = addLine(recipeName(r), { font = GameFontNormalLarge, icon = recipeIcon(r), gap = 6 })
+		local head = addLine(recipeName(r), { font = GameFontNormalLarge, icon = r.item > 0 and r.spell > 0 and "Interface\\Icons\\INV_Scroll_06" or recipeIcon(r), gap = 6 })
 		if not locked then head.text:SetTextColor(cr, cg, cb) end
-		head:SetScript("OnEnter", function (self) recipeTooltip(self, r) end)
+		head:SetScript("OnEnter", function (self) kit.ownTooltip(self, r) end)
 		head:SetScript("OnLeave", function () GameTooltip:Hide() end)
 
 		if gone then
@@ -1713,10 +1758,10 @@ local function build(panel, page)
 		addButton:SetScript("OnClick", function ()
 			local n = math.max(1, tonumber(countBox:GetText()) or 1)
 			loadOwn(function ()
-				addToQueue(P.bySpell[r.spell] or r, n)
+				addToQueue(P.bySpell[r.spell] or r, n, view())
 				queueChanged()
 				J.Print("added " .. n .. " x " .. recipeName(r) .. " to the crafting queue.")
-			end)
+			end, view())
 		end)
 
 		local kind, id = r.poison and "I" or "S", r.poison and r.item or r.spell
@@ -1901,6 +1946,7 @@ local function build(panel, page)
 	J.On("FILTER_CHANGED", function (scope)
 		if scope ~= page.key or not panel:IsVisible() or not P.skills then return end
 		listing.Top()
+		renderRail()
 		renderList()
 	end)
 	J.On("TOFU_PROFESSIONS_QUEUE", function () if panel:IsVisible() and P.skills then renderRail() renderDetail() end end)

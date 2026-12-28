@@ -58,6 +58,7 @@ TofuProgression.lua
 TofuGear.lua
 PetTalentData.lua
 TofuCollectStable.lua
+TofuProfessionGroups.lua
 TofuProfessions.lua
 TofuProfessionOverview.lua
 TofuCompendium.lua

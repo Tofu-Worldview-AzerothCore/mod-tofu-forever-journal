@@ -14,6 +14,13 @@ source = source:sub(1, a) .. [==[
 	elseif cmd == "PROFL" then
 		list("PROFL", req, args[3], ({
 			["171"] = { "C,1,Tester,8,A,120,150", "C,2,Zhaal,7,H,300,300", "P,Trainers", "P,Westfall", "R,2330,118,1,1,55,95,5,0,0,2447*1,-,1/2,-,i/0/1/0,0,0,-", "R,2337,858,1,55,85,125,0,0,34,118*1,-,2,1/2,i/0/1/0,0,663,c12", "R,28590,22861,1,335,350,370,2,8,2,22786*3,-,-,2,i/0/3/0,1,0,-", "R,60866,41508,1,450,480,490,18,0,1,-,H,2,-,i/15/5/0,2,0,-", "R,60867,44413,1,450,480,490,0,0,1,-,A,-,-,i/15/5/0,2,0,-" },
+			["197"] = (function ()
+				local out = { "C,2,Zhaal,7,H,300,300", "H,32-0,0,-", "H,2-1,0,Raids", "H,2-6,0,World%20Drops" }
+				for i = 1, 13 do
+					table.insert(out, "R," .. (900 + i) .. "," .. (9000 + i) .. ",1,1,55,95," .. (i == 1 and 4 or 0) .. ",0,34,2447*1,-," .. (i == 1 and "1" or "-") .. ",-,i/4/1/" .. (i <= 5 and 5 or i <= 9 and 10 or 16) .. ",0,0,-," .. (i <= 5 and "32-0" or i <= 9 and "2-1" or "2-6") .. "," .. (i <= 9 and 4 or 2) .. ",0")
+				end
+				return out
+			end)(),
 			["185"] = { "R,2538,2679,1,1,45,85,0,0,32,2672*1,-,-,1,i/0/5/0,0,4,-" },
 			["333"] = { "C,2,Zhaal,7,H,400,450", "R,7418,0,1,1,70,110,32,0,32,10940*1,-,1,-,e/9,0,0,c6" },
 			["40"] = { "C,3,Selwyn,4,A,20,0", "O,6947,20,0,1,1,Instant Poison,25,2928*1/3371*1", "O,2892,20,0,1,1,Deadly Poison,100,-", "O,43233,80,13,1,-,Deadly Poison IX,5000,-" },
@@ -24,6 +31,10 @@ source = source:sub(1, a) .. [==[
 		table.insert(CRAFTS, table.concat(args, ":", 3))
 		reply("CRFR:" .. req .. ":" .. (CRAFT_ANSWER or "ok:-"))
 		reply("CRFE:" .. req)
+	elseif cmd == "CRFW" then
+		ASKED = table.concat(args, ":", 3)
+		reply("CRFWR:" .. req .. ":ok:Zhaal:0:" .. (ASKED:sub(-1) == "i" and "i" or "o") .. ":112:150:28677")
+		reply("CRFWE:" .. req)
 	elseif cmd == "CRFP" then
 		CRAFTS = CRAFTS or {}
 		table.insert(CRAFTS, "P:" .. table.concat(args, ":", 3))
@@ -112,16 +123,29 @@ function CHECK(t)
 		J.SetMasterView("E")
 		tick(0.5)
 		-- Organize: the groups under the profession, and the list of one.
-		assert(textShown("^Potions$") and textShown("^Flasks$") and textShown("^Mounts$"), "the groups by type")
-		clickRail("171:Potions")
+		local function row(id) return find(function (f) return type(rawget(f, "category")) == "table" and f.category.id == id and f:IsVisible() end) end
+		assert(row(333).caret:IsShown() and not row(182).caret:IsShown(), "the arrow before a profession's recipes are here, and none on one without recipes")
+		clickRail(197)
 		tick(0.5)
-		assert(textShown("^Lesser Healing$") and not textShown("^Fel Mana$") and textShown("^2 / 2 known$"), "a group's list")
-		for key, name in pairs({ place = "^Westfall$", source = "^Drop$", expansion = "^The Burning Crusade$", skill = "^Grand Master %(376%-450%)$", slot = "^Mounts$" }) do
+		assert(textShown("^Cloth Armor$") and textShown("^Cloaks$"), "the groups by type")
+		clickRail("197:Cloth Armor")
+		tick(0.5)
+		assert(textShown("^Chest$") and textShown("^Hands$") and textShown("^1 / 9 known$"), "a group and its parts")
+		clickRail("197:Cloth Armor/Chest")
+		tick(0.5)
+		assert(textShown("^Cloth Armor: Chest$") and textShown("^1 / 5 known$"), "a part's list")
+		J.SetFilterShown("professions", "slotHands", false)
+		assert(not textShown("^Hands$") and textShown("^Chest$"), "a group the Filter empties stayed")
+		J.ResetFilters("professions")
+		J.SetFilterShown("professions", "quality2", false)
+		assert(not textShown("^Cloaks$"), "the rarity filter")
+		J.ResetFilters("professions")
+		for key, name in pairs({ source = "^Drop$", expansion = "^Apprentice", rarity = "^Epic$", slot = "^Back$", place = "^Cloaks$" }) do
 			JournalCharDB.tofuProfessions.organize = key
-			clickRail(197)
 			clickRail(171)
+			clickRail(197)
 			tick(0.5)
-			if key ~= "slot" then assert(textShown(name), "organized by " .. key) end
+			if key ~= "expansion" then assert(textShown(name), "organized by " .. key) end
 		end
 		JournalCharDB.tofuProfessions.organize = nil
 		clickRail(197)
@@ -145,7 +169,22 @@ function CHECK(t)
 		local all = assert(buttonShown("Craft all"), "no Craft all")
 		all.__scripts.OnClick(all)
 		tick(2)
-		assert(#CRAFTS == 3 and CRAFTS[1] == "2330:E", "Craft all sent " .. #CRAFTS .. ": " .. tostring(CRAFTS[1]))
+		assert(#CRAFTS == 3 and CRAFTS[1] == "2330:Es", "Craft all sent " .. #CRAFTS .. ": " .. tostring(CRAFTS[1]))
+		press("Lesser Healing |cff66ff66[3]|r")
+		assert(textShown("^Crafted by .*Zhaal.*can gain skill, 112 / 150$") and ASKED == "2337:Es", "who crafts: " .. tostring(ASKED))
+		JournalCharDB.tofuProfessions.credit = "i"
+		J.Fire("BAGS")
+		tick(0.5)
+		assert(textShown("^Crafted by .*Zhaal") and not textShown("can gain skill") and ASKED == "2337:Ei" and buttonShown("Most items"), "the choice of most items: " .. tostring(ASKED))
+		JournalCharDB.tofuProfessions.credit = nil
+		local link
+		local set = GameTooltip.SetHyperlink
+		GameTooltip.SetHyperlink = function (_, l) link = l end
+		local head = find(function (f) return rawget(f, "remove") and rawget(f, "sub") and f.text.__text == "Lesser Healing" and f:IsVisible() end)
+		head.__scripts.OnEnter(head)
+		assert(link == "enchant:2337", "the heading's tooltip: " .. tostring(link))
+		GameTooltip.SetHyperlink = set
+		press("Minor Healing |cff66ff66[3]|r")
 		CRAFTS, CRAFT_ANSWER = {}, "err:You are not at the right crafting station."
 		press("Lesser Healing |cff66ff66[3]|r")
 		assert(textShown("Alchemy Lab") and textShown("Philosopher's Stone"), "station and tool")
