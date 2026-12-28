@@ -4,9 +4,11 @@
 Run from the repo's root, before every push that touches addon/Journal or src: python3 -I tools/shared_parts_test.py
 Expected: shared parts test OK.
 
-Two checks:
+Three checks:
   1. What addon/Journal/Parts.lua and Widgets.lua make (progress bars, search boxes, padlocks, lists that scroll by rows, dates, percentages, lock texts, the factions' names and colors) is made nowhere else. RULES has each with the call to use instead.
   2. No block of BLOCK or more lines is in two places of the addon, or of src: move it to Parts.lua (or the page family's own shared file: TofuAccomplish.lua, TofuPvp.lua), or to src/JournalShared.h.
+
+  3. The master systems (Filter, Organize, the sidebar, the model viewer, the detail panel, the page) are used through the core's templates. MASTERS has each with the pages that still put it together by hand: a page not on its list fails, and so does a listed page that no longer needs to be, so the lists only get shorter.
 
 A line that really needs its own version says so and why: "-- own: <reason>" at its end (Lua), "// own: <reason>" (C++).
 """
@@ -25,7 +27,7 @@ DATA = {"WorldMapData.lua", "InstanceMapData.lua", "PetTalentData.lua", "BookTit
 # Pages still to move, with what is left to do there. Take a file off once it is done; never add one.
 WAITING = {"TofuStats.lua": "the Character Stats page: its bars, highlights, and search box"}
 
-PARTS = {"Parts.lua", "Widgets.lua"}
+PARTS = {"Parts.lua", "Widgets.lua"} | {p.name for p in ADDON.glob("Core*.lua")}
 RULES = [
     (r'CreateFrame\("StatusBar"', PARTS, "J.CreateBar"),
     (r"UI-LFG-ICON-LOCK", PARTS, "J.CreateLock, or J.LOCK_TEXTURE"),
@@ -41,6 +43,17 @@ RULES = [
     (r'\|cff\w{6}(Horde|Alliance)\|r', PARTS, "J.FactionText"),
     (r'WARRIOR = 1, PALADIN = 2, HUNTER = 3', PARTS, "J.CLASS_ID and J.CLASS_FILE"),
     (r'part isn\'t answering', PARTS, "J.LoadingText"),
+]
+# (what a page must not do itself, the core's way, the pages still to move). The core itself, and the shared files of a page family, may.
+FAMILIES = {"TofuAccomplish.lua", "TofuPvp.lua"}
+MASTERS = [
+    (r"J\.RegisterFilter\(", "J.UseFilter with the options of J.Filters", {"TofuCollectStable.lua", "TofuStats.lua"}),
+    (r'section = "(Progress|Progression|Availability)"', "J.Filters.Progress, .Locked, or .Unobtainable", {"TofuCollectStable.lua"}),
+    (r"J\.CreateOrganize\(", "J.CreateOrganizer, or J.CreateCatalogPage", {"Collections.lua", "QuestTab.lua", "TofuCollectStable.lua", "TofuCompendium.lua", "TofuProfessions.lua"}),
+    (r"J\.CreateRail\(", "J.CreateCatalogPage", {"Collections.lua", "DirectoryTab.lua", "QuestTab.lua", "TofuCollectStable.lua", "TofuCompendium.lua", "TofuExplore.lua", "TofuLibrary.lua", "TofuProfessions.lua", "TofuServer.lua"}),
+    (r"J\.CreateListHead\(", "J.CreateCatalogPage's list.head", {"Collections.lua", "TofuCollectStable.lua"}),
+    (r"J\.CreateModelView\(", "J.CreateDetailPanel, or a kind of J.MODEL_KINDS", {"Collections.lua", "Overview.lua", "TofuCollectStable.lua", "TofuPvpBosses.lua", "TofuServices.lua"}),
+    (r'"INV_Misc_Map_01" \}|name = "The Burning Crusade", icon', "J.EXPANSIONS and J.FACETS.expansion", {"TofuCollectStable.lua"}),
 ]
 CPP_RULES = [
     (r"IsRandomBot\(player\) \|\| .*IsAddclassBot\(player\)", {"JournalAccount.cpp"}, "Account::Tracked"),
@@ -67,6 +80,21 @@ def check_rules(files, comment, rules, problems):
                     problems.append(f"{path.relative_to(ROOT)}:{number}: its own version of a shared part; use {instead}: {line[:90]}")
 
 
+def check_masters(files, problems):
+    for pattern, instead, waiting in MASTERS:
+        users = set()
+        for path in files:
+            if path.name in PARTS or path.name in FAMILIES:
+                continue
+            for number, line in code(path, "--"):
+                if re.search(pattern, line):
+                    users.add(path.name)
+                    if path.name not in waiting:
+                        problems.append(f"{path.relative_to(ROOT)}:{number}: puts a master system together by hand; use {instead}: {line[:90]}")
+        for name in sorted(waiting - users):
+            problems.append(f"tools/shared_parts_test.py: {name} no longer needs to wait for {instead.split(',')[0]}; take it off the list")
+
+
 def check_copies(files, comment, problems):
     lines, windows = {}, collections.defaultdict(list)
     for path in files:
@@ -89,12 +117,14 @@ def main():
     addon = [p for p in sorted(ADDON.glob("*.lua")) if p.name not in DATA and p.name not in WAITING]
     src = sorted([*SRC.glob("*.cpp"), *SRC.glob("*.h")])
     check_rules(addon, "--", RULES, problems)
+    check_masters([p for p in sorted(ADDON.glob("*.lua")) if p.name not in DATA], problems)
     check_copies(addon, "--", problems)
     check_rules(src, "//", CPP_RULES, problems)
     check_copies(src, "//", problems)
     for name, left in WAITING.items():
         if (ADDON / name).exists():
             print(f"still to move: {name} ({left})")
+    print("pages still put together by hand: " + ", ".join(sorted(set().union(*(w for _, _, w in MASTERS)))))
     print("\n".join(problems) if problems else "shared parts test OK")
     return 1 if problems else 0
 
