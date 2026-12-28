@@ -5,8 +5,8 @@
  *       E,<index>,<kind C/G>,<entry>,<map>,<zone>,<area>,<x>,<y>,<here 0/1>,<name>,<subzone>,<place>   who takes it back; x and y in tenths of a percent of the zone's map, -1 off it; here: on the player's map
  *       A,<what>,<map>,<zone>,<here 0/1>,<x_y_x_y...>   an area where an objective is done, by its corners in tenths of a percent of the zone's map; one corner is a spot
  *       S,<the fields of A>      a spawn of what to kill or use, for an objective the data has no area of
+ *       C,<what>                 this item is picked up, bought, or made: nothing killed drops it
  *       N,<what>,<name>          the objective is done inside this instance
- *   QARM:<req>:<quest>:<which> -> QARMR:<req>:<ok, far, or none>:<where>, QARME   a map flag on E<index>, or on the nearest area of a <what>; far: it is on another map, which a flag can't show
  *
  * what: K<creature, or -object>, I<item>, or O for anything else (a place to reach).
  *
@@ -19,6 +19,7 @@
 #include "JournalTofuWorld.h"
 #include "CreatureData.h"
 #include "DBCFileLoader.h"
+#include "DatabaseEnv.h"
 #include "DBCStores.h"
 #include "GameObject.h"
 #include "Log.h"
@@ -72,21 +73,11 @@ namespace
         uint32 zone = 0;
         std::vector<std::pair<float, float>> corners;
         bool spawn = false;
-
-        std::pair<float, float> Middle() const
-        {
-            float x = 0.0f, y = 0.0f;
-            for (auto const& [cx, cy] : corners)
-            {
-                x += cx;
-                y += cy;
-            }
-            return { x / corners.size(), y / corners.size() };
-        }
     };
 
     std::unordered_map<uint32, std::vector<Ender>> sEnders;  // quest -> who takes it back
     std::unordered_map<int32, std::vector<Spot>> sTargets;   // creature, or -object, of an objective without an area -> its spawns
+    std::unordered_set<uint32> sClicked;                     // items a quest asks for that nothing killed drops
     std::unordered_map<uint32, uint32> sMapAreas;            // WorldMapArea.dbc ID -> its zone
 
     // Startup only: it reads the map files.
@@ -233,6 +224,34 @@ namespace
         collect(sObjectMgr->GetAllGOData(), -1);
     }
 
+    // The items quests ask for that no creature carries: in no creature's, pocket's, or skin's loot, nor in a table those share, unless an object lists it itself.
+    void LoadClicked()
+    {
+        std::string ids;
+        for (auto const& [questId, q] : sObjectMgr->GetQuestTemplates())
+            for (uint32 item : q->RequiredItemId)
+                if (item && sClicked.insert(item).second)
+                    ids += (ids.empty() ? "" : ",") + std::to_string(item);
+        if (ids.empty())
+            return;
+        auto read = [&ids](char const* table)
+        {
+            std::unordered_set<uint32> out;
+            if (QueryResult result = WorldDatabase.Query("SELECT DISTINCT CAST(`Item` AS UNSIGNED) FROM `{}` WHERE `Item` IN ({})", table, ids))
+                do
+                    out.insert(uint32(result->Fetch()[0].Get<uint64>()));
+                while (result->NextRow());
+            return out;
+        };
+        std::unordered_set<uint32> const objects = read("gameobject_loot_template");
+        for (uint32 item : read("reference_loot_template"))
+            if (!objects.count(item))
+                sClicked.erase(item);
+        for (char const* table : { "creature_loot_template", "pickpocketing_loot_template", "skinning_loot_template" })
+            for (uint32 item : read(table))
+                sClicked.erase(item);
+    }
+
     // A spot in percent of its zone's map, which it may lie off; false for a zone without a map.
     bool ZonePercent(uint32 zone, float x, float y, float& zx, float& zy)
     {
@@ -300,50 +319,6 @@ namespace
         return Index::FindInstanceOnMap(map, place) ? place.name : Index::MapName(map);
     }
 
-    void HandleFlag(Player* player, std::string const& req, Quest const* q, std::string_view which)
-    {
-        Spot spot;
-        std::string name = q->GetTitle();
-        uint32 index = 0;
-        if (which.size() > 1 && which[0] == 'E' && ParseUInt(which.substr(1), index))
-        {
-            if (auto itr = sEnders.find(q->GetQuestId()); itr != sEnders.end() && index < itr->second.size())
-            {
-                spot = itr->second[index].spot;
-                name = itr->second[index].name;
-            }
-        }
-        else
-        {
-            float nearest = 0.0f;
-            for (Work const& w : WorkOf(q))
-            {
-                if (w.what != which)
-                    continue;
-                auto [x, y] = w.Middle();
-                float const distance = w.map == player->GetMapId() ? player->GetExactDist2d(x, y) : 1000000.0f;
-                if (spot.placed && distance >= nearest)
-                    continue;
-                nearest = distance;
-                spot.map = w.map;
-                spot.x = x;
-                spot.y = y;
-                spot.zone = w.zone;
-                spot.placed = true;
-            }
-        }
-        std::string answer = "none:-";
-        if (spot.placed)
-        {
-            bool const here = spot.map == player->GetMapId();
-            if (here)
-                Index::SendPoi(player, spot.map, spot.x, spot.y, name);
-            answer = std::string(here ? "ok:" : "far:") + Escape(Index::WhereText(player, spot.map, spot.x, spot.y, spot.zone), 120);
-        }
-        Send(player, "QARMR:" + req + ":" + answer);
-        Send(player, "QARME:" + req);
-    }
-
     void HandlePlaces(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         uint32 questId = 0;
@@ -351,11 +326,6 @@ namespace
         if (!q)
         {
             SendError(player, req, "bad");
-            return;
-        }
-        if (command == "QARM")
-        {
-            HandleFlag(player, req, q, args.size() > 3 ? args[3] : std::string_view());
             return;
         }
         if (command != "QAR")
@@ -376,6 +346,9 @@ namespace
                     e.spot.placed && e.spot.map == player->GetMapId() ? 1 : 0, Escape(e.name, 40),
                     Escape(e.spot.area && e.spot.area != e.spot.zone ? Index::AreaName(e.spot.area) : std::string(), 40), Escape(e.spot.placed ? PlaceName(e.spot.map, e.spot.zone) : std::string(), 40)));
             }
+        for (uint32 item : q->RequiredItemId)
+            if (item && sClicked.count(item))
+                rows.push_back(Acore::StringFormat("C,I{}", item));
         std::unordered_set<std::string> inside;
         for (Work const& w : WorkOf(q))
         {
@@ -418,6 +391,7 @@ namespace
             LoadMapAreas();
             LoadEnders();
             LoadTargets();
+            LoadClicked();
             LOG_INFO("module", ">> mod-forever-journal: who takes back {} quests, and the spawns of {} targets without an area, in {} ms", sEnders.size(), sTargets.size(), GetMSTimeDiffToNow(start));
         }
     };

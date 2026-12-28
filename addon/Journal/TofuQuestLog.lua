@@ -421,7 +421,7 @@ local function createPane(host, list)
 				end
 			end
 		end
-		local spec = { steps = steps, areas = areas, pins = pins, onPin = function (row) pane:OpenSpot(row) end, onZone = function (zone) pane.zone = zone pane:Draw() end }
+		local spec = { steps = steps, areas = areas, clicked = d.places and d.places.clicked, pins = pins, onPin = function (row) pane:OpenSpot(row) end, onZone = function (zone) pane.zone = zone pane:Draw() end }
 		local has = false
 		for _, z in ipairs(questMap.ZonesOf(spec)) do if z == pane.zone then has = true end end
 		if has then

@@ -8,10 +8,15 @@ local Unescape = J.Unescape
 
 local MAP_WIDTH, MAP_HEIGHT = 1002, 668
 local ICONS = "Interface\\Icons\\"
-local DOT = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_2"
+-- A spot of the work: a skull for what is killed, the purple diamond for what is clicked or reached; the red circle around it is Exploration's (icons.tga, 4 by 4, the 11th).
+local SKULL, DIAMOND = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_3"
+local RING = "Interface\\AddOns\\Journal\\Art\\World\\icons"
+local BIG, RING_SIZE, TINY = 17, 32, 9
+local FEW = 3 -- of more spots of one target none gets a circle
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local START, FINISH = "Interface\\GossipFrame\\AvailableQuestIcon", "Interface\\GossipFrame\\ActiveQuestIcon"
-local SMALL = 6 -- an area lower or narrower than this many pixels is a dot
+local SMALL = 6 -- an area lower or narrower than this many pixels is a spot
+local CLOSE, NEAR, MANY, PAD = 9, 26, 5, 9 -- spawns closer than CLOSE pixels are one spot; a group of MANY or more, each within NEAR of another, is a region, drawn PAD wider
 
 -----------------------------------------
 -- asking the server
@@ -26,11 +31,11 @@ local function cornersOf(text)
 	return out
 end
 
--- { enders = { { index, kind, entry, zone, area, x, y (0 to 1, nil off the map), here, name, place, where } }, areas = { { what, zone, here, corners = { { x, y } }, spawn } }, inside = { [what] = the instance's name } }, or nil from a server without it. what: K<creature, or -object>, I<item>, or O.
+-- { enders = { { index, kind, entry, zone, area, x, y (0 to 1, nil off the map), here, name, place, where } }, areas = { { what, zone, here, corners = { { x, y } }, spawn } }, inside = { [what] = the instance's name }, clicked = { [an item's what] = true: it is picked up, nothing killed drops it } }, or nil from a server without it. what: K<creature, or -object>, I<item>, or O.
 function J.LoadQuestPlaces(id, done)
 	if places[id] and GetTime() - placesAt[id] < 60 then done(places[id]) return end
 	J.Fetch("QAR" .. id, "QAR", { tostring(id) }, function (result)
-		local out = { enders = {}, areas = {}, inside = {} }
+		local out = { enders = {}, areas = {}, inside = {}, clicked = {} }
 		local function at(v) v = tonumber(v) or -1 return v >= 0 and v / 1000 or nil end
 		for _, r in ipairs(result.rows) do
 			if r[1] == "E" then
@@ -39,6 +44,8 @@ function J.LoadQuestPlaces(id, done)
 			elseif r[1] == "A" or r[1] == "S" then
 				local corners = cornersOf(r[6])
 				if #corners > 0 then table.insert(out.areas, { what = tostring(r[2]), zone = r[4], here = r[5] == 1, corners = corners, spawn = r[1] == "S" }) end
+			elseif r[1] == "C" then
+				out.clicked[tostring(r[2])] = true
 			elseif r[1] == "N" then
 				out.inside[tostring(r[2])] = Unescape(tostring(r[3]))
 			end
@@ -54,6 +61,11 @@ J.On("ZONE", function () places = {} end) -- what is on the player's own map
 
 -----------------------------------------
 -- what a quest asks for
+
+-- Whether an objective is clicked or reached, not killed.
+function J.QuestWorkIsClicked(what, clicked)
+	return what == "O" or what:sub(1, 2) == "K-" or clicked ~= nil and clicked[what] == true
+end
 
 -- How far the objectives of a quest in the log are: { K = { { text = "3/8", done } }, I = { ... } } in the order the quest has them; empty for a quest that isn't in it.
 local function progressOf(id)
@@ -95,7 +107,7 @@ function J.QuestSteps(q, detail, found)
 	end
 	for i, k in ipairs(detail and detail.kills or {}) do
 		local use = k.target < 0
-		step("K" .. k.target, use and ICONS .. "INV_Misc_Note_01" or "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", (use and "Use " or "Slay ") .. k.name .. (k.count and k.count > 1 and (" x" .. k.count) or ""), nil, progress.K[i])
+		step("K" .. k.target, use and DIAMOND or SKULL, (use and "Use " or "Slay ") .. k.name .. (k.count and k.count > 1 and (" x" .. k.count) or ""), nil, progress.K[i])
 	end
 	for i, it in ipairs(detail and detail.items or {}) do
 		step("I" .. it.item, J.ItemIcon(it.item), (GetItemInfo(it.item) or it.name) .. (it.count > 1 and (" x" .. it.count) or ""), it.item, progress.I[i])
@@ -131,15 +143,92 @@ local function inside(corners, x, y)
 	return odd
 end
 
--- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). spec = { zone, steps = J.QuestSteps', areas, pins = rows of the pane to show in place of areas, for a quest without any, onPin = fn(row), onZone = fn(zone) }. The zones with something in them get a button each when there are several.
+-- Points { x, y } in pixels, with those closer than CLOSE to an earlier one taken into it (n: how many).
+local function mergeClose(points)
+	local out = {}
+	for _, p in ipairs(points) do
+		local at
+		for _, o in ipairs(out) do if not at and (o[1] - p[1]) ^ 2 + (o[2] - p[2]) ^ 2 < CLOSE * CLOSE then at = o end end
+		if at then at.n = at.n + 1 else table.insert(out, { p[1], p[2], n = 1 }) end
+	end
+	return out
+end
+
+-- The points in groups: each within NEAR of another of its group.
+local function groupsOf(points)
+	local groups, taken = {}, {}
+	for i, p in ipairs(points) do
+		if not taken[i] then
+			taken[i] = true
+			local group, at = { p }, 1
+			while group[at] do
+				for k, o in ipairs(points) do
+					if not taken[k] and (o[1] - group[at][1]) ^ 2 + (o[2] - group[at][2]) ^ 2 <= NEAR * NEAR then
+						taken[k] = true
+						table.insert(group, o)
+					end
+				end
+				at = at + 1
+			end
+			table.insert(groups, group)
+		end
+	end
+	return groups
+end
+
+-- The corners of a region around a group, PAD wider than it, or nil when it is few or spread too thin (a path, a ring) to be one.
+local function regionAround(group)
+	local count, dots = 0, {}
+	for _, p in ipairs(group) do
+		count = count + p.n
+		for k = 0, 7 do table.insert(dots, { p[1] + PAD * math.cos(k * math.pi / 4), p[2] + PAD * math.sin(k * math.pi / 4) }) end
+	end
+	if count < MANY or #group < 3 then return nil end
+	table.sort(dots, function (a, b) if a[1] ~= b[1] then return a[1] < b[1] end return a[2] < b[2] end)
+	local hull = {}
+	local function side(from, to, by)
+		local base = #hull
+		for i = from, to, by do
+			local p = dots[i]
+			while #hull >= base + 2 do
+				local a, b = hull[#hull - 1], hull[#hull]
+				if (b[1] - a[1]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[1] - a[1]) > 0 then break end
+				table.remove(hull)
+			end
+			table.insert(hull, p)
+		end
+		table.remove(hull)
+	end
+	side(1, #dots, 1)
+	side(#dots, 1, -1)
+	local size = 0
+	for i, a in ipairs(hull) do
+		local b = hull[i % #hull + 1]
+		size = size + a[1] * b[2] - b[1] * a[2]
+	end
+	if math.abs(size) / 2 > #group * NEAR * NEAR * 0.9 then return nil end
+	return hull
+end
+
+-- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). spec = { zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any, onPin = fn(row), onZone = fn(zone) }. The zones with something in them get a button each when there are several.
 function J.CreateQuestMap(parent)
 	local qm = {}
 	local map = J.CreateMapCanvas(parent)
 	qm.map = map
 	-- The strips lie on the frame over the painted map, below the pins, which are frames on it.
 	local strips = J.CreatePool(function () local t = map.top:CreateTexture(nil, "BACKGROUND") return t end)
-	local dots = J.CreatePool(function () local t = map.top:CreateTexture(nil, "BORDER") t:SetTexture(DOT) return t end)
-	qm.strips, qm.dots = strips, dots
+	local marks = J.CreatePool(function ()
+		local m = CreateFrame("Frame", nil, map.top)
+		m.ring = m:CreateTexture(nil, "BORDER")
+		m.ring:SetTexture(RING)
+		m.ring:SetTexCoord(0.5, 0.75, 0.5, 0.75)
+		m.ring:SetVertexColor(1, 0.15, 0.1)
+		m.ring:SetAllPoints(m)
+		m.icon = m:CreateTexture(nil, "ARTWORK")
+		m.icon:SetPoint("CENTER", m, "CENTER", 0, 0)
+		return m
+	end)
+	qm.strips, qm.marks = strips, marks
 	local pins = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, map.top)
 		b.icon = b:CreateTexture(nil, "OVERLAY")
@@ -168,60 +257,100 @@ function J.CreateQuestMap(parent)
 		for _, s in ipairs(qm.spec.steps) do if s.what == what then return s end end
 	end
 
-	local function paint()
-		strips:Reset()
-		dots:Reset()
-		local spec, w, h = qm.spec, map.width, map.height
-		local lit = qm.lit
-		local seen, shown = {}, {}
-		for _, a in ipairs(spec.areas) do if a.zone == spec.zone then table.insert(shown, a) end end
-		-- the lit ones last, so that they lie on top; the same area of two objectives once
-		table.sort(shown, function (a, b) return (a.what == lit and 1 or 0) < (b.what == lit and 1 or 0) end)
-		-- strips of one pixel, or thicker where a quest has so many areas that there would be over about 600
-		local tall = 0
-		for _, a in ipairs(shown) do
-			local low, high = 1, 0
-			for _, c in ipairs(a.corners) do low, high = math.min(low, c[2]), math.max(high, c[2]) end
-			tall = tall + math.max(0, high - low) * h
-		end
-		local step = math.max(1, math.ceil(tall / 600))
-		for i = #shown, 1, -1 do
-			local a = shown[i]
-			local key = {}
-			for _, c in ipairs(a.corners) do table.insert(key, c[1] .. "," .. c[2]) end
-			key = table.concat(key, ";")
-			if not seen[key] then
-				seen[key] = true
-				local on = not lit or a.what == lit
+	-- What the map shows of the spec's zone: regions { what, corners } and spots { what, x, y, big, click, one }. The game's own areas are regions; one too small to see is a spot. Of the server's spawns, those close together are one spot, many near each other are a region around them, and the rest are a spot each. Up to FEW spots of a target are large, in a red circle; more are small ones without it.
+	local function layout(spec, w, h)
+		local out, byWhat, order = { regions = {}, spots = {} }, {}, {}
+		for _, a in ipairs(spec.areas) do
+			if a.zone == spec.zone then
 				local x1, x2, y1, y2 = 1, 0, 1, 0
 				for _, c in ipairs(a.corners) do x1, x2, y1, y2 = math.min(x1, c[1]), math.max(x2, c[1]), math.min(y1, c[2]), math.max(y2, c[2]) end
 				if #a.corners < 3 or (x2 - x1) * w < SMALL or (y2 - y1) * h < SMALL then
-					local t = dots:Get()
-					t:SetSize(on and 11 or 8, on and 11 or 8)
-					t:SetAlpha(on and 1 or 0.4)
-					t:ClearAllPoints()
-					t:SetPoint("CENTER", map, "TOPLEFT", (x1 + x2) / 2 * w, -(y1 + y2) / 2 * h)
+					if not byWhat[a.what] then
+						byWhat[a.what] = {}
+						table.insert(order, a.what)
+					end
+					table.insert(byWhat[a.what], { (x1 + x2) / 2 * w, (y1 + y2) / 2 * h })
 				else
-					for top = math.floor(y1 * h), math.ceil(y2 * h) - 1, step do
-						local y = math.max(y1 + 0.0001, math.min(y2 - 0.0001, (top + step / 2) / h))
-						local cross, j = {}, #a.corners
-						for n = 1, #a.corners do
-							local p, q = a.corners[n], a.corners[j]
-							if (p[2] > y) ~= (q[2] > y) then table.insert(cross, (q[1] - p[1]) * (y - p[2]) / (q[2] - p[2]) + p[1]) end
-							j = n
-						end
-						table.sort(cross)
-						for n = 1, #cross - 1, 2 do
-							local t = strips:Get()
-							t:SetTexture(1, 0.8, 0.15, on and 0.5 or 0.18)
-							t:ClearAllPoints()
-							t:SetPoint("TOPLEFT", map, "TOPLEFT", cross[n] * w, -top)
-							t:SetSize(math.max(1, (cross[n + 1] - cross[n]) * w), math.min(step, h - top))
+					table.insert(out.regions, { what = a.what, corners = a.corners })
+				end
+			end
+		end
+		for _, what in ipairs(order) do
+			local spots = {}
+			for _, group in ipairs(groupsOf(mergeClose(byWhat[what]))) do
+				local corners = regionAround(group)
+				if corners then
+					for _, c in ipairs(corners) do c[1], c[2] = math.max(0, math.min(1, c[1] / w)), math.max(0, math.min(1, c[2] / h)) end
+					table.insert(out.regions, { what = what, corners = corners, made = true })
+				else
+					for _, p in ipairs(group) do table.insert(spots, p) end
+				end
+			end
+			for _, p in ipairs(spots) do table.insert(out.spots, { what = what, x = p[1], y = p[2], big = #spots <= FEW, one = #spots == 1, click = J.QuestWorkIsClicked(what, spec.clicked) }) end
+		end
+		return out
+	end
+
+	local function paint()
+		strips:Reset()
+		marks:Reset()
+		local w, h, shapes, lit = map.width, map.height, qm.shapes, qm.lit
+		local seen = {}
+		-- the lit ones first: an area or spot of two objectives is drawn once
+		local function each(list, keyOf, draw)
+			for pass = 1, 2 do
+				for _, s in ipairs(list) do
+					if (s.what == lit) == (pass == 1) then
+						local key = keyOf(s)
+						if not seen[key] then
+							seen[key] = true
+							draw(s, not lit or s.what == lit)
 						end
 					end
 				end
 			end
 		end
+		-- strips of one pixel, or thicker where a quest has so many areas that there would be over about 600
+		local tall = 0
+		for _, a in ipairs(shapes.regions) do
+			a.low, a.high = 1, 0
+			for _, c in ipairs(a.corners) do a.low, a.high = math.min(a.low, c[2]), math.max(a.high, c[2]) end
+			tall = tall + math.max(0, a.high - a.low) * h
+		end
+		local step = math.max(1, math.ceil(tall / 600))
+		each(shapes.regions, function (a)
+			local key = {}
+			for _, c in ipairs(a.corners) do table.insert(key, c[1] .. "," .. c[2]) end
+			return table.concat(key, ";")
+		end, function (a, on)
+			for top = math.floor(a.low * h), math.ceil(a.high * h) - 1, step do
+				local y = math.max(a.low + 0.0001, math.min(a.high - 0.0001, (top + step / 2) / h))
+				local cross, j = {}, #a.corners
+				for n = 1, #a.corners do
+					local p, q = a.corners[n], a.corners[j]
+					if (p[2] > y) ~= (q[2] > y) then table.insert(cross, (q[1] - p[1]) * (y - p[2]) / (q[2] - p[2]) + p[1]) end
+					j = n
+				end
+				table.sort(cross)
+				for n = 1, #cross - 1, 2 do
+					local t = strips:Get()
+					t:SetTexture(1, 0.8, 0.15, on and 0.5 or 0.18)
+					t:ClearAllPoints()
+					t:SetPoint("TOPLEFT", map, "TOPLEFT", cross[n] * w, -top)
+					t:SetSize(math.max(1, (cross[n + 1] - cross[n]) * w), math.min(step, h - top))
+				end
+			end
+		end)
+		each(shapes.spots, function (s) return math.floor(s.x / 4) .. ":" .. math.floor(s.y / 4) end, function (s, on)
+			local m = marks:Get()
+			m:SetSize(s.big and RING_SIZE or TINY, s.big and RING_SIZE or TINY)
+			m.icon:SetTexture(s.click and DIAMOND or SKULL)
+			m.icon:SetSize(s.big and BIG or TINY, s.big and BIG or TINY)
+			J.SetShown(m.ring, s.big)
+			m:SetAlpha(on and 1 or 0.4)
+			m:ClearAllPoints()
+			m:SetPoint("CENTER", map, "TOPLEFT", s.x, -s.y)
+		end)
 	end
 
 	function qm:Light(what)
@@ -233,12 +362,12 @@ function J.CreateQuestMap(parent)
 	-- The mouse over an area names what is done there.
 	local function areaAt(x, y)
 		x, y = x / MAP_WIDTH, y / MAP_HEIGHT
-		for _, a in ipairs(qm.spec.areas) do
-			if a.zone == qm.spec.zone then
-				if #a.corners > 2 and inside(a.corners, x, y) then return a end
-				if #a.corners < 3 and math.abs(a.corners[1][1] - x) * map.width < 6 and math.abs(a.corners[1][2] - y) * map.height < 6 then return a end
-			end
+		local px, py = x * map.width, y * map.height
+		for _, s in ipairs(qm.shapes.spots) do
+			local reach = s.big and RING_SIZE / 2 or 6
+			if math.abs(s.x - px) < reach and math.abs(s.y - py) < reach then return s end
 		end
+		for _, a in ipairs(qm.shapes.regions) do if inside(a.corners, x, y) then return a end end
 	end
 	map.over = function (x, y)
 		local a = x and areaAt(x, y)
@@ -249,7 +378,7 @@ function J.CreateQuestMap(parent)
 		if not row then GameTooltip:Hide() return end
 		GameTooltip:SetOwner(map, "ANCHOR_CURSOR")
 		GameTooltip:SetText(row.name, 1, 0.82, 0)
-		if a.spawn then GameTooltip:AddLine("One of its places", 0.75, 0.75, 0.75) end
+		if a.x and not a.one then GameTooltip:AddLine("One of its places", 0.75, 0.75, 0.75) end
 		GameTooltip:Show()
 	end
 	-- The zones with an area, or with a pin where there is none.
@@ -295,6 +424,7 @@ function J.CreateQuestMap(parent)
 			map.zone, map.width, map.height = spec.zone, width, h
 			map:Begin({ folder = look.map, tile = look.tile, x = 0, y = 0, w = MAP_WIDTH, overlays = look.overlays })
 		end
+		self.shapes = layout(spec, width, h)
 		paint()
 		pins:Reset()
 		local taken = {}
