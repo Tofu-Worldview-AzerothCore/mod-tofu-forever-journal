@@ -10,6 +10,7 @@
 --   A.AmountIn(entry, view)          have, need, kind, of: progress toward an achievement that asks for more than one of something
 --   entry.twin, A.VersionFor(e, side)   the other faction's version of a one-faction achievement; the version a faction can earn
 --   A.LoadRewards(done)              asks once per session for what every achievement gives; A.RewardOf(id): nil until the server answered (an older one never does), false for none, else { item, quality, itemName, once, title, buff, buffName, extras }, extras: { { item, count } } that come in the same letter; A.ExtrasText(extras) names them
+--   A.LoadNotes(done)                asks what the notes of the Realm Firsts and of this character's Path of the <class> say; A.SpecialNotes(id): that achievement's gray lines, or nil
 --   A.series                         { [achievement id] = series }, a series { root, list }: the steps in order
 --   A.CategoryOf(entry)              the id of the category the Journal lists an achievement in
 --   A.AchievementTree(view)          the category tree of a view, by core's rule (CategoryPage.lua): the top categories, the shown ones by id, and the shown one every id is found in
@@ -235,6 +236,46 @@ function A.LoadRewards(done)
 		rewardsWaiting = nil
 		for _, fn in ipairs(list) do fn() end
 	end)
+end
+
+-- What the notes of some achievements say (src/JournalTofuAchievements.cpp, ACHR). Asked again each time a page loads, because a character's deeds change; the last answer shows until then. nil: an older server, which has no notes.
+local notes
+local notesWaiting
+function A.LoadNotes(done)
+	if notesWaiting then table.insert(notesWaiting, done) return end
+	notesWaiting = { done }
+	J.Request("ACHR", nil, function (result)
+		if result then
+			notes = {}
+			for _, r in ipairs(result.rows) do
+				local id = tonumber(r[2]) or 0
+				if r[1] == "F" then
+					notes[id] = { original = tonumber(r[3]) or 0, limit = tonumber(r[4]) or 0, world = r[5] == "W" }
+				elseif r[1] == "P" then
+					notes[id] = { level = r[3], raid = r[4], arena = r[5] }
+				end
+			end
+		end
+		local list = notesWaiting or {}
+		notesWaiting = nil
+		for _, fn in ipairs(list) do fn() end
+	end)
+end
+
+-- "65 hours 30 minutes"
+local function hoursText(minutes)
+	local h, m = math.floor(minutes / 60), math.floor(minutes % 60)
+	return J.Number(h) .. (h == 1 and " hour" or " hours") .. (m > 0 and (" " .. m .. (m == 1 and " minute" or " minutes")) or "")
+end
+
+function A.SpecialNotes(id)
+	local n = notes and notes[id]
+	if not n then return nil end
+	if n.original then
+		return { "Time limit: " .. hoursText(n.limit / 60) .. " played since this character's first login, at any experience rate. It is counted from the original Realm First, which took " .. hoursText(n.original) .. (n.world and " (the first in the world)." or " (the first on a realm).") }
+	end
+	local function deed(what, specs) return what .. ": " .. ((specs or "-") == "-" and "not yet" or (specs:gsub("%+", ", "))) end
+	return { "Each part needs a different talent specialization, the one you have at that moment. Yours so far: " .. deed("level 80", n.level) .. "; " .. deed("the Lich King", n.raid) .. "; " .. deed("arena", n.arena) .. "." }
 end
 
 -- "10 x Landro's Gift Box, 10 x Landro's Pet Box"; an item the client hasn't seen yet is asked for and reads "an item" until then.
@@ -1263,12 +1304,14 @@ function A.AddNotes(tip, e)
 	local function line(text, c) tip:AddLine(text, c[1], c[2], c[3], true) end
 	if A.Has(e.flags, A.FLAG_FEAT) then line(A.FEAT_NOTE, A.FEAT_COLOR) end
 	if A.GoneNote(e) then line(A.GoneNote(e), A.PROGRESSION_COLOR) end
+	for _, text in ipairs(A.SpecialNotes(e.id) or {}) do line(text, A.NOTE_COLOR) end
 	if A.SharedNote(e) then
 		tip:AddLine(" ")
 		line(A.SharedNote(e), A.SHARED_COLOR)
 	end
 end
 
+A.NOTE_COLOR = { 0.7, 0.7, 0.7 }
 A.REALM_FIRST_NOTE = "Every character that meets this earns it, not only the first on the realm, so that early players have no advantage."
 
 -- The place of every achievement in the client's own order: its categories' as listed, and within one the client's.

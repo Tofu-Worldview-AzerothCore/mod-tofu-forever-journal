@@ -21,6 +21,9 @@
  *            item    the item its letter brings, 0 for none; title id: CharTitles.dbc, 0 for none, of the achievement's faction, or the character's for one both can earn; the title name in the character's gender, with its %s
  *            buff    the permanent buff of mod-challenge-modes that finishing it brings, 0 for none
  *            more items   what the letter also carries, "item"x"count" joined with +, - for none (Goals::LetterItems; for the master achievement ChallengeModes.Master.ItemRewards)
+ *   ACHR:<req>                  -> ACHRR:<req>:<rows>, ACHRD rows, ACHRE   what the notes of some achievements say
+ *       row  F,<achievement>,<minutes the original Realm First took>,<seconds a character may have played>,<W first of the world | R of a realm>   each Realm First, while mod-realm-first-titles has a time limit
+ *       row  P,<achievement>,<level 80>,<the Lich King>,<the arena>   the viewer's own Path of the <class>, while it is not done: the specializations each deed was done in, joined with +, - for none (Journal::Paths::StateRow)
  *   ACHW:<req>:<achievement>    -> ACHWR:<req>:<achievement>:<rows>:<need>:<gone>, ACHWD rows, ACHWE   how to do each criterion; need: how many of them are enough, 0 for all; gone: the progression stage at which it goes away for good, 0 for never (Journal::Criteria::GoneAt)
  *       row  <criterion>,<type>,<kind>,<id>,<count>,<pin>,<name>,<where>,<conditions>,<group>,<flags>
  *            kind    U creature, O game object, I item, Q quest, A achievement, S spell, Z zone or area, F faction, K skill, M map, - nothing to point at (the client's criterion text says it all)
@@ -56,6 +59,7 @@
 #include "JournalTofuGoals.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
+#include "JournalTofuPaths.h"
 #include "JournalTofuProgress.h"
 #include "JournalTofuPvpProgress.h"
 #include "JournalTofuPvpRank.h"
@@ -299,7 +303,7 @@ namespace
     bool IsSharedWork(AchievementEntry const* ach)
     {
         uint32 const id = ach->ID;
-        if (WarEffort::Is(id) || Goals::PlaceOf(id).IsAllClasses() || Goals::IsFullRuns(id) || ZoneQuests::IsShared(id) || ProfessionGoals::IsShared(id) || id == Goals::TEA_AND_TEMPER_A || id == Goals::TEA_AND_TEMPER_H)
+        if (WarEffort::Is(id) || Goals::PlaceOf(id).IsAllClasses() || Goals::IsFullRuns(id) || id == Paths::ALL || ZoneQuests::IsShared(id) || ProfessionGoals::IsShared(id) || id == Goals::TEA_AND_TEMPER_A || id == Goals::TEA_AND_TEMPER_H)
             return true;
         if (ach->flags & ACHIEVEMENT_FLAG_COUNTER)
             return false;
@@ -385,12 +389,12 @@ namespace
             sIndexRows.push_back(IndexRow(first, last, flags, faction, era, gone));
     }
 
-    // The Titles list's category and subcategory of an achievement's title: D dungeons and raids, PB battlegrounds and combat, F1 to F5 Realm Firsts (RealmFirstKind), WH holidays, WA Argent Tournament, R reputation, Q quests and exploration, T professions, C challenges and progression. Elsewhere: PH honor ranks, X unobtainable.
+    // The Titles list's category and subcategory of an achievement's title: D dungeons and raids, PB battlegrounds and combat, F2 to F5 Realm Firsts (RealmFirstKind; F1, level 80, gives no title), WH holidays, WA Argent Tournament, R reputation, Q quests and exploration, T professions, C challenges, progression, and every class's Path. Elsewhere: PH honor ranks, X unobtainable.
     std::string GroupOf(AchievementEntry const* ach)
     {
         if (ach->flags & (ACHIEVEMENT_FLAG_REALM_FIRST_REACH | ACHIEVEMENT_FLAG_REALM_FIRST_KILL))
             return std::string("F") + RealmFirstKind(ach);
-        if (Goals::IsChallenge(ach->ID))
+        if (Goals::IsChallenge(ach->ID) || ach->ID == Paths::ALL)
             return "C";
         uint32 category = ach->categoryId;
         if (category == 14941)
@@ -1102,6 +1106,21 @@ namespace
         Send(player, "ACHIE:" + req);
     }
 
+    void HandleNotes(Player* player, std::string const& req)
+    {
+        std::vector<std::string> rows;
+#ifdef TOFU_JOURNAL_HAS_REALM_FIRST_TITLES
+        for (uint32 id = 0; id < sAchievementStore.GetNumRows(); ++id)
+            if (std::optional<RealmFirstTitles::TimeLimit> const limit = RealmFirstTitles::TimeLimitOf(id))
+                rows.push_back("F," + std::to_string(id) + "," + std::to_string(limit->originalMinutes) + "," + std::to_string(limit->limitSeconds) + "," + (limit->worldFirst ? "W" : "R"));
+#endif
+        if (std::string const path = Paths::StateRow(player); !path.empty())
+            rows.push_back("P," + path);
+        Send(player, "ACHRR:" + req + ":" + std::to_string(rows.size()));
+        SendRows(player, "ACHRD:" + req, rows);
+        Send(player, "ACHRE:" + req);
+    }
+
     void HandleAchievementCommand(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         uint32 id = 0;
@@ -1123,6 +1142,8 @@ namespace
             HandleFactionTexts(player, req);
         else if (command == "ACHI")
             HandleRewards(player, req);
+        else if (command == "ACHR")
+            HandleNotes(player, req);
         else if (command == "ACHN")
             Series::SendAll(player, req);
         else if (command == "ACHG")

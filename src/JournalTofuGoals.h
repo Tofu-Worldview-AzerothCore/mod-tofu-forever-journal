@@ -14,11 +14,12 @@
  *   60395 to 60398   the level 19 bracket again: Inferno Robe, the Kalu'ak fishing pole, and the two class-locked consumables, one for each faction
  *   60550            Stitched for Outland, the Inferno Robe, of the Alliance (60395 is the Horde's)
  *   60590 to 60593   Making the Impossible Possible with every class, with every class of each faction, and on twenty characters at once: JournalTofuFullRuns.cpp grants them
+ *   60594 and 60595   Path of the Druid, and every class's Path on one account: JournalTofuPaths.h has them, with 9320 to 9328
  *   60399 to 60480   (and 60492 to 60502) GM Island, Gizzlo, Asmongold, and the profession tomes and specializations: JournalTofuIsland.h has their table
  *   60503 to 60513   characters, Character Services, Character Stats, the Hearthstone, and the first challenge: JournalTofuServiceGoals.h has their table
  *   60481 to 60491   more bounties: 25 and 50 different elites, and elite squads (duos and trios)
  *
- * Criteria: 60018 to 60131 for PvP, 60132 to 60154 for fishing, 60200 to 60249 for 60590 to 60593, 60300 to 60696 for the class goals, and 60697 to 60920 for 60322 and up, in the order of the achievements up to 60899 (60919 and 60920 are All Fronts'), 61017 to 61027 for 60481 and up, 61050 to 61061 for 60503 and up, and 61100 to 61103 for every ganker, assassin, elite, and elite squad. A count that the game has no criterion for is a kill criterion (type 0) on a creature that does not exist, MADE_UP_ASSET + the criterion's ID, which only module code advances: Player::UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE, MadeUpAsset(criterion), amount).
+ * Criteria: 60018 to 60131 for PvP, 60132 to 60154 for fishing, 60200 to 60249 for 60590 to 60593, 60250 to 60290 for the Paths, 60300 to 60696 for the class goals, and 60697 to 60920 for 60322 and up, in the order of the achievements up to 60899 (60919 and 60920 are All Fronts'), 61017 to 61027 for 60481 and up, 61050 to 61061 for 60503 and up, and 61100 to 61103 for every ganker, assassin, elite, and elite squad. A count that the game has no criterion for is a kill criterion (type 0) on a creature that does not exist, MADE_UP_ASSET + the criterion's ID, which only module code advances: Player::UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_KILL_CREATURE, MadeUpAsset(criterion), amount).
  *
  * The rows are made from the same table in the internal repo; the startup check (JournalTofuGoals.cpp) logs every ID below that the server's data lacks or files differently, and tools/goals_test.cpp checks the arithmetic.
  *

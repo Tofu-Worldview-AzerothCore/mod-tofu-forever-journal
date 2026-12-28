@@ -765,6 +765,7 @@ local function build(panel)
 		local c, f = e, focus(e, v)
 		if A.Has(e.flags, A.FLAG_FEAT) then table.insert(blocks, { kind = "text", text = A.FEAT_NOTE, color = A.FEAT_COLOR }) end
 		if A.GoneNote(c) then table.insert(blocks, { kind = "text", text = A.GoneNote(c), color = A.PROGRESSION_COLOR }) end
+		for _, text in ipairs(A.SpecialNotes(e.id) or {}) do table.insert(blocks, { kind = "text", text = text, color = A.NOTE_COLOR }) end
 		if A.SharedNote(e) then table.insert(blocks, { kind = "text", text = "\n" .. A.SharedNote(e), color = A.SHARED_COLOR }) end
 		progressBlocks(e, v, blocks)
 		criteriaBlocks(c, f, blocks, v == "E" and (f ~= v and f or e.twin and e.faction) or nil)
@@ -925,6 +926,7 @@ local function build(panel)
 			if not panel:IsVisible() then return end
 			loadSync()
 			J.LoadCollectionLinks()
+			A.LoadNotes(function () if state.selected and panel:IsVisible() then drawDetail(true) end end)
 			A.LoadRewards(function () if state.selected and panel:IsVisible() then drawDetail(true) end end)
 			local id = wanted
 			wanted = nil

@@ -30,6 +30,7 @@
  *   SYNC      JournalTofuSync.cpp           Sync, from the account to the character (not a tab)
  *   DMP       JournalTofuInstanceMap.cpp    where the player is, for the instance maps (not a tab)
  *   none      JournalTofuGoals.cpp          the server's own achievements, 60018 to 60321 (no commands)
+ *   none      JournalTofuPaths.cpp          Path of the <class>, 9320 to 9328, 60594, and 60595 (no commands)
  *   none      JournalTofuServiceGoals.cpp   the service achievements, 60503 to 60513 (no commands)
  *   none      JournalTofuGoalsProfessions.cpp   the profession achievements, 60600 to 60749 (no commands)
  *   none      JournalTofuFishing.cpp        Fish caught counts only fish (no commands)

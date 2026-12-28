@@ -22,7 +22,7 @@
 #include "JournalTofu.h"
 #include "JournalTofuAchievements.h"
 #include "JournalTofuGoals.h"
-#include "JournalTofuPathTime.h"
+#include "JournalTofuPaths.h"
 #include "JournalTofuPvpProgress.h"
 #include "Log.h"
 #include "ObjectMgr.h"
@@ -54,10 +54,10 @@ namespace
     thread_local WorldSession const* sGranting = nullptr;
     thread_local uint32 sGranted = 0; // achievements it completed, the ones made of others included
 
-    // What says something about one character alone: a challenge or stage it did, or how fast it reached level 80. Grant refuses these from any caller.
+    // What says something about one character alone: a challenge or stage it did, or the Path of its class. Grant refuses these from any caller.
     bool IsPersonal(uint32 achievement)
     {
-        return Goals::IsChallenge(achievement) || PathTime::Is(achievement);
+        return Goals::IsChallenge(achievement) || Paths::IsPersonal(achievement);
     }
 
     // Whether an achievement is ever copied, whoever asks.
@@ -311,5 +311,4 @@ void AddJournalTofuSync()
     Journal::RegisterCommand("SYNC", HandleSync, 2.0f);
     new JournalTofuSyncServer();
     new JournalTofuSyncPlayer();
-    Journal::PathTime::AddScripts();
 }

@@ -11,6 +11,7 @@
 #include "JournalTofu.h"
 #include "JournalTofuCounts.h"
 #include "JournalTofuGoals.h"
+#include "JournalTofuPaths.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
 #include "JournalTofuIsland.h"
@@ -50,6 +51,8 @@ void Addmod_forever_journalScripts()
     AddJournalTofuWarEffort();
     // Tofu: Making the Impossible Possible on many characters of an account (JournalTofuFullRuns.cpp).
     AddJournalTofuFullRuns();
+    // Tofu: Path of the <class>, a level, a raid, and an arena deed in different specializations, and all ten of them on one account (JournalTofuPaths.cpp).
+    AddJournalTofuPaths();
     // Tofu: GM Island, Gizzlo, Asmongold, and the profession tomes and specializations (JournalTofuIsland.h).
     AddJournalTofuIsland();
     // Tofu: characters, Character Services, Character Stats, the Hearthstone, and the first challenge (JournalTofuServiceGoals.h).

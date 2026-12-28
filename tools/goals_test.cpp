@@ -4,6 +4,8 @@
 #include "JournalTofuGoals.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
+#include "JournalTofuPaths.h"
+#include <algorithm>
 #include <cstdio>
 #include <array>
 #include <fstream>
@@ -67,7 +69,7 @@ static void CheckTables(char const* achievements, char const* criteria)
     CHECK(dungeons > 0);
     std::set<uint32> ours;
     for (uint32 id = 60000; id <= 61599; ++id)
-        if (IsPvp(id) || IsFishing(id) || IsSecond(id) || IsClassGoal(id) || IsFullRuns(id) || Journal::Island::Is(id) || Journal::ServiceGoals::Is(id) || IsMoreBounties(id) || Journal::ZoneQuests::Is(id) || Journal::ProfessionGoals::Is(id))
+        if (IsPvp(id) || IsFishing(id) || IsSecond(id) || IsClassGoal(id) || IsFullRuns(id) || Journal::Island::Is(id) || Journal::ServiceGoals::Is(id) || IsMoreBounties(id) || Journal::ZoneQuests::Is(id) || Journal::ProfessionGoals::Is(id) || id == Journal::Paths::DRUID || id == Journal::Paths::ALL)
             ours.insert(id);
     CHECK(ours.size() == ach.size());
     for (uint32 id : ours)
@@ -135,6 +137,14 @@ static void CheckTables(char const* achievements, char const* criteria)
             CHECK((goal[9] != 'H' && FullRunsCriterion(of, cls, TEAM_ALLIANCE) == id) || (goal[9] == 'H' && FullRunsCriterion(of, cls, TEAM_HORDE) == id));
             CHECK(of != FULL_RUNS_ANY || FullRunsCriterion(of, cls, TEAM_HORDE) == id);
         }
+        else if (starts("PATH:"))
+        {
+            // PATH:<class>:<deed>, for that class only.
+            uint32 const cls = number(), deed = uint32(std::stoul(goal.substr(goal.rfind(':') + 1)));
+            CHECK(type == 0 && r[4] == "1" && r[7] == "21:" + std::to_string(cls) && of == Journal::Paths::Of(uint8(cls)) && id == Journal::Paths::Criterion(uint8(cls), uint8(deed)));
+        }
+        else if (starts("PATHS:"))
+            CHECK(type == 0 && r[4] == "1" && r[7] == "0" && of == Journal::Paths::ALL && id == Journal::Paths::AllCriterion(uint8(number())));
         else if (goal == "FULLRUN")
             CHECK(id == FULL_RUN_CRITERION && of == FULL_RUN && asset == FULL_RUN_ASSET);
         else if (starts("VENDOR_LIST:"))
@@ -324,6 +334,55 @@ int main(int argc, char** argv)
     }
     CHECK(runs.size() == 50 && *runs.begin() == FIRST_FULL_RUNS_CRITERION && *runs.rbegin() == 60249);
     CHECK(!FullRunsCriterion(FULL_RUNS_ALLIANCE, 1, TEAM_HORDE) && !FullRunsCriterion(FULL_RUNS_ANY, 10, TEAM_HORDE) && !FullRunsCriterion(FULL_RUN, 1, TEAM_HORDE));
+
+    // Path of the <class>: 41 criteria in a row, and which deeds count.
+    {
+        using namespace Journal::Paths;
+        std::set<uint32> criteria;
+        for (uint8 cls : Journal::Paths::CLASSES)
+        {
+            CHECK(Journal::Paths::Is(Of(cls)) && Journal::Paths::IsPersonal(Of(cls)) && !IsOurs(Of(cls)) && !IsChallenge(Of(cls)));
+            for (uint8 deed = 0; deed < DeedsOf(cls); ++deed)
+                CHECK(criteria.insert(Criterion(cls, deed)).second);
+            CHECK(!Criterion(cls, DeedsOf(cls)) && criteria.insert(AllCriterion(cls)).second);
+        }
+        CHECK(criteria.size() == 41 && *criteria.begin() == 60250 && *criteria.rbegin() == 60290);
+        CHECK(!Of(0) && !Of(10) && !Of(12) && !Journal::Paths::Is(ALL) && Journal::Paths::IsPersonal(ALL) && !Journal::Paths::IsPersonal(9319) && !Journal::Paths::IsPersonal(9329));
+
+        using Four = std::array<bool, MAX_DEEDS>;
+        Four const none{};
+        CHECK((Counted({ 1, 1, 1, 0 }, none) == Four{ true, false, false, false }));        // one specialization for everything: one deed
+        CHECK((Counted({ 1, 3, 1, 0 }, none) == Four{ true, true, false, false }));
+        CHECK((Counted({ 1, 3, 2, 0 }, Four{ true, false, true, false }) == Four{ true, false, true, false })); // what counted goes on counting
+        CHECK((Counted({ 1, 7, 2, 0 }, Four{ true, false, true, false }) == Four{ true, true, true, false }));
+        CHECK((Counted({ 1, 2, 2, 2 }, none) == Four{ true, true, false, false }));
+        CHECK((Counted({ 1, 6, 8, 6 }, none) == Four{ true, true, true, true }));           // a druid: the Lich King in two of them
+        CHECK((Counted({ 1, 3, 3, 0 }, none) == Four{ true, true, false, false }));
+        // Over every way to have done them: never more than there are specializations, as many as can be, and never fewer after another deed.
+        for (uint32 all = 0; all < 512; ++all)
+        {
+            Masks const masks = { uint8(all & 7), uint8(all >> 3 & 7), uint8(all >> 6 & 7), 0 };
+            Four const now = Counted(masks, none);
+            uint32 best = 0;
+            for (uint8 a = 0; a < 4; ++a)
+                for (uint8 b = 0; b < 4; ++b)
+                    for (uint8 c = 0; c < 4; ++c)
+                    {
+                        auto ok = [&](uint8 deed, uint8 spec) { return spec == 3 || (masks[deed] & (1 << spec)); };
+                        if (ok(0, a) && ok(1, b) && ok(2, c) && (a == 3 || (a != b && a != c)) && (b == 3 || b != c))
+                            best = std::max<uint32>(best, (a != 3) + (b != 3) + (c != 3));
+                    }
+            CHECK(uint32(now[0] + now[1] + now[2]) == best && !now[3]);
+            for (uint32 more = 0; more < 9; ++more)
+            {
+                Masks next = masks;
+                next[more / 3] |= uint8(1 << more % 3);
+                Four const later = Counted(next, now);
+                for (uint8 deed = 0; deed < 3; ++deed)
+                    CHECK(!now[deed] || later[deed]);
+            }
+        }
+    }
 
     // Dungeons: every part belongs to a final boss, and each instance and difficulty has a final boss of its own.
     for (Journal::Dungeons::Part const& p : Journal::Dungeons::PARTS)

@@ -17,7 +17,6 @@ local GROUPS = {
 		{ id = "PB", name = "Battlegrounds and Combat", icon = ICONS .. "Achievement_BG_winAB" },
 	} },
 	{ id = "F", name = "Realm Firsts", icon = ICONS .. "INV_Crown_02", tip = A.REALM_FIRST_NOTE, children = {
-		{ id = "F1", name = "Level 80", icon = ICONS .. "Achievement_Level_80" },
 		{ id = "F2", name = "Classes", icon = ICONS .. "INV_Chest_Plate16", tip = "Level 80 with each class." },
 		{ id = "F3", name = "Races", icon = ICONS .. "Achievement_Character_Human_Male", tip = "Level 80 with each race." },
 		{ id = "F4", name = "Professions", icon = ICONS .. "Trade_BlackSmithing" },
@@ -46,6 +45,7 @@ local function mask(v)
 end
 
 local function loadTitles(done)
+	A.LoadNotes(function () end)
 	J.Account.Roster(function ()
 		J.Request("TTL", nil, function (result)
 			if not result then done(nil) return end
@@ -251,6 +251,7 @@ local function build(panel)
 		if t.first and not t.doneHere then tip:AddLine("This character does not have it.", 0.7, 0.7, 0.7) end
 		if J.OtherFaction(t) then tip:AddLine("Only " .. (t.faction == "H" and "Horde" or "Alliance") .. " characters can have it.", 0.7, 0.7, 0.7) end
 		if t.group:sub(1, 1) == "F" then tip:AddLine(A.REALM_FIRST_NOTE, 0.7, 0.7, 0.7, true) end
+		for _, text in ipairs(t.kind == "A" and A.SpecialNotes(t.source) or {}) do tip:AddLine(text, 0.7, 0.7, 0.7, true) end
 		if t.kind == "H" then tip:AddLine("Every honorable kill counts, bots included. Ranks are kept for life.", 0.7, 0.7, 0.7, true) end
 	end
 

@@ -97,6 +97,7 @@
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
 #include "JournalTofuGoals.h"
+#include "JournalTofuPaths.h"
 #include "JournalTofuHomes.h"
 #include "JournalTofuProfessions.h"
 #include "JournalTofuSpawnEras.h"
@@ -2237,6 +2238,8 @@ namespace Journal::Collections
         // The era of the stock achievements whose data names no place, level, or skill, read from their texts and criteria (Achievement.dbc, Achievement_Criteria.dbc); 0 for the others.
         uint8 AchievementListedEra(uint32 id)
         {
+            if (Journal::Paths::IsPersonal(id)) // Path of the <class>, and all ten: the Lich King
+                return Index::MapEra(Journal::Paths::LICH_KING_MAP);
             switch (id)
             {
                 case 560: // Deadliest Catch: Gahz'ranka
