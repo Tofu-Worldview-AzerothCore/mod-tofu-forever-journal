@@ -3,12 +3,12 @@
  *
  *   VND:<req>:<kind>:<id>[.<id>...]  -> VNDR:<req>:<rows>, VNDD rows, VNDE
  *       kind T: what costs one of these items (a badge, an emblem); F: what asks for a standing with one of these factions; E: what the vendors of one of these game events sell, while it runs
- *       G,<item>,<asked id>,<quality>,<class>,<subclass>,<inventory type>,<item level>,<level>,<classes>,<races>,<side 0 both, 1 Alliance, 2 Horde>,<stage>,<price "item*count/...", or ->,<honor>,<arena points>,<copper>,<faction>,<standing>,<vendors "n/n/n">,<name>
+ *       G,<item>,<asked id>,<quality>,<class>,<subclass>,<inventory type>,<item level>,<level>,<classes>,<races>,<side 0 both, 1 Alliance, 2 Horde>,<stage>,<price "item*count/...", or ->,<honor>,<arena points>,<copper>,<faction>,<standing>,<vendors "n/n/n">,<races that need no standing>,<name>
  *       V,<n>,<vendor>,<stage>,<side>,<zone>,<name>,<title>       one row for vendors of one zone with the same name and title, before the goods that name it
  *   VNDM:<req>:<kind>:<id>:<vendor>  -> VNDMR:<req>:<ok|none>:<where>, VNDME: flags the vendor on the world map
  *
  * The core's vendor lists are read, so the database decides, not this file. Listed: vendors spawned in the world (an event's only while it runs, but for kind E), of both factions, each with its side. A spawn or an item that mod-individual-progression has taken away by the character's stage is left out; one still to come has its stage. An item that costs several of the asked ones stands under each.
- * Not read: lists that only a dialogue option opens.
+ * A standing is the item's own, the one a condition on the vendor's row asks for, or the one a condition on the dialogue option that opens the list asks for (NeedsOf). Kind F also lists what Glowcaps and Apexis pieces buy and the cities' tabards at the Argent Tournament, with the standing 0 when none is asked for.
  *
  * Released under the MIT License.
  */
@@ -29,7 +29,9 @@
 #include "ObjectMgr.h"
 #include "Player.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <set>
 #include <tuple>
@@ -131,6 +133,86 @@ namespace
         return out;
     }
 
+    using Vendors::Need;
+
+    // The least standing a reputation condition asks for, REP_NEUTRAL when it asks for none: one that a stranger meets too only tells two versions of an item apart.
+    uint8 RankOf(Condition const* c)
+    {
+        if (c->ConditionType != CONDITION_REPUTATION_RANK || c->NegativeCondition || !c->ConditionValue2)
+            return REP_NEUTRAL;
+        return uint8(std::max<int>(REP_NEUTRAL, std::countr_zero(c->ConditionValue2)));
+    }
+
+    void AddNeed(std::vector<Need>& needs, uint32 faction, uint8 rank, uint32 freeRaces)
+    {
+        for (Need& n : needs)
+            if (n.faction == faction)
+            {
+                n.rank = std::max(n.rank, rank);
+                n.freeRaces &= freeRaces;
+                return;
+            }
+        needs.push_back({ faction, rank, freeRaces });
+    }
+
+    // What the dialogue option that opens a vendor's goods asks for: any one of these. Empty when it is open to all.
+    std::vector<Need> OptionNeeds(uint32 vendor)
+    {
+        CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(vendor);
+        std::vector<Need> out;
+        if (!t || !t->GossipMenuId)
+            return out;
+        uint32 freeRaces = 0;
+        auto const bounds = sObjectMgr->GetGossipMenuItemsMapBounds(t->GossipMenuId);
+        for (auto itr = bounds.first; itr != bounds.second; ++itr)
+        {
+            if (itr->second.OptionType != GOSSIP_OPTION_VENDOR)
+                continue;
+            if (itr->second.Conditions.empty())
+                return {};
+            std::map<uint32, std::pair<Condition const*, uint32>> groups; // by alternative: its standing, and the races it is for
+            for (Condition const* c : itr->second.Conditions)
+            {
+                auto& [standing, races] = groups[c->ElseGroup];
+                if (RankOf(c) > REP_NEUTRAL)
+                    standing = c;
+                else if (c->ConditionType == CONDITION_RACE && !c->NegativeCondition)
+                    races |= c->ConditionValue1;
+            }
+            for (auto const& [group, asked] : groups)
+                if (asked.first)
+                    AddNeed(out, asked.first->ConditionValue1, RankOf(asked.first), ~0u);
+                else
+                    freeRaces |= asked.second;
+        }
+        for (Need& n : out)
+            n.freeRaces = freeRaces;
+        return out;
+    }
+
+    // What a vendor sells for the coin of a faction belongs to that faction, whether or not it asks for a standing.
+    constexpr std::pair<uint32, uint32> COINS[] = { { 24245, 970 }, { 32569, 1038 }, { 32572, 1038 } }; // Glowcap: Sporeggar; Apexis Shard and Crystal: Ogri'la
+    // The cities' tabards at the Argent Tournament ask for a champion of the city, not for a standing.
+    constexpr std::pair<uint32, uint32> CITY_TABARDS[] = { { 45574, 72 }, { 45577, 47 }, { 45578, 54 }, { 45579, 69 }, { 45580, 930 }, { 45581, 76 }, { 45582, 530 }, { 45583, 68 }, { 45584, 81 }, { 45585, 911 } };
+
+    // The standings a faction's goods are asked for by: NeedsOf, and the goods that belong to it without one (rank 0).
+    std::vector<Need> StandingsOf(uint32 vendor, ItemTemplate const& proto, ItemExtendedCostEntry const* cost)
+    {
+        std::vector<Need> out = Vendors::NeedsOf(vendor, proto.ItemId);
+        auto belongs = [&](uint32 faction)
+        {
+            if (std::none_of(out.begin(), out.end(), [&](Need const& n) { return n.faction == faction; }))
+                out.push_back({ faction, 0, 0 });
+        };
+        for (auto const& [coin, faction] : COINS)
+            if (cost && std::find(std::begin(cost->reqitem), std::end(cost->reqitem), coin) != std::end(cost->reqitem))
+                belongs(faction);
+        for (auto const& [tabard, faction] : CITY_TABARDS)
+            if (proto.ItemId == tabard)
+                belongs(faction);
+        return out;
+    }
+
     // What is asked for: the kind and its ids.
     struct Ask
     {
@@ -138,16 +220,28 @@ namespace
         std::set<uint32> ids;
 
         // The ids a vendor's item answers to; events are asked of the vendor, not of the item.
-        std::vector<uint32> Matches(ItemTemplate const& proto, ItemExtendedCostEntry const* cost) const
+        std::vector<uint32> Matches(uint32 vendor, ItemTemplate const& proto, ItemExtendedCostEntry const* cost) const
         {
             std::vector<uint32> out;
             if (kind == 'T' && cost)
                 for (uint32 i = 0; i < MAX_ITEM_EXTENDED_COST_REQUIREMENTS; ++i)
                     if (cost->reqitem[i] && ids.count(cost->reqitem[i]))
                         out.push_back(cost->reqitem[i]);
-            if (kind == 'F' && proto.RequiredReputationFaction && ids.count(proto.RequiredReputationFaction))
-                out.push_back(proto.RequiredReputationFaction);
+            if (kind == 'F')
+                for (Need const& n : StandingsOf(vendor, proto, cost))
+                    if (ids.count(n.faction))
+                        out.push_back(n.faction);
             return out;
+        }
+
+        // The standing to show for a good: the asked faction's, else the first one it needs.
+        Need NeedFor(uint32 vendor, ItemTemplate const& proto, ItemExtendedCostEntry const* cost, uint32 id) const
+        {
+            std::vector<Need> const needs = StandingsOf(vendor, proto, cost);
+            for (Need const& n : needs)
+                if (kind != 'F' ? n.rank > 0 : n.faction == id)
+                    return n;
+            return {};
         }
 
         // The asked event a spot belongs to, 0 for none.
@@ -189,13 +283,13 @@ namespace
         }
         for (VendorItem const* v : goods->m_items)
             if (ItemTemplate const* proto = v ? sObjectMgr->GetItemTemplate(v->item) : nullptr)
-                if (!ask.Matches(*proto, v->ExtendedCost ? sItemExtendedCostStore.LookupEntry(v->ExtendedCost) : nullptr).empty())
+                if (!ask.Matches(entry, *proto, v->ExtendedCost ? sItemExtendedCostStore.LookupEntry(v->ExtendedCost) : nullptr).empty())
                     return true;
         return false;
     }
 
     struct VendorRow { std::size_t index = 0; uint32 entry = 0; uint8 stage = 0; uint8 side = 0; };
-    struct Good { uint8 stage = FOR_GOOD; uint8 sides = 0; std::set<std::size_t> vendors; };
+    struct Good { uint8 stage = FOR_GOOD; uint8 sides = 0; std::set<std::size_t> vendors; std::optional<Need> need; };
     constexpr uint8 BOTH_SIDES = 3;
 
     void HandleGoods(Player* player, std::string const& req, Ask const& ask)
@@ -236,7 +330,8 @@ namespace
                     ItemTemplate const* proto = v ? sObjectMgr->GetItemTemplate(v->item) : nullptr;
                     if (!proto)
                         continue;
-                    std::vector<uint32> const matches = event ? std::vector<uint32>{ event } : ask.Matches(*proto, v->ExtendedCost ? sItemExtendedCostStore.LookupEntry(v->ExtendedCost) : nullptr);
+                    ItemExtendedCostEntry const* cost = v->ExtendedCost ? sItemExtendedCostStore.LookupEntry(v->ExtendedCost) : nullptr;
+                    std::vector<uint32> const matches = event ? std::vector<uint32>{ event } : ask.Matches(entry, *proto, cost);
                     if (matches.empty())
                         continue;
                     auto const [from, until] = StagesOf(entry, v->item);
@@ -248,6 +343,9 @@ namespace
                         g.stage = std::min(g.stage, std::max(*seen, from));
                         g.sides |= side ? side : BOTH_SIDES;
                         g.vendors.insert(row.index);
+                        // several vendors: the one that asks for the least
+                        if (Need const need = ask.NeedFor(entry, *proto, cost, id); !g.need || need.rank < g.need->rank)
+                            g.need = need;
                     }
                 }
             }
@@ -279,9 +377,9 @@ namespace
             for (uint32 value : { item, id, uint32(proto->Quality), uint32(proto->Class), uint32(proto->SubClass), uint32(proto->InventoryType), uint32(proto->ItemLevel), uint32(proto->RequiredLevel), Loot::ClassesOf(item, false), races == BOTH_RACES ? 0u : races, uint32(side), uint32(g.stage) })
                 row += "," + std::to_string(value);
             row += "," + (cost ? Index::ItemList(cost->reqitem, cost->reqitemcount, MAX_ITEM_EXTENDED_COST_REQUIREMENTS) : std::string("-"));
-            for (uint32 value : { cost ? cost->reqhonorpoints : 0u, cost ? cost->reqarenapoints : 0u, copper, uint32(proto->RequiredReputationFaction), uint32(proto->RequiredReputationRank) })
+            for (uint32 value : { cost ? cost->reqhonorpoints : 0u, cost ? cost->reqarenapoints : 0u, copper, g.need ? g.need->faction : 0u, g.need ? uint32(g.need->rank) : 0u })
                 row += "," + std::to_string(value);
-            rows.push_back(row + "," + sellersOf + "," + Escape(proto->Name1, 60));
+            rows.push_back(row + "," + sellersOf + "," + std::to_string(g.need ? g.need->freeRaces & BOTH_RACES : 0) + "," + Escape(proto->Name1, 60));
         }
         Send(player, "VNDR:" + req + ":" + std::to_string(rows.size()));
         SendRows(player, "VNDD:" + req, rows);
@@ -315,26 +413,82 @@ namespace
 
 namespace Journal::Vendors
 {
+    std::vector<Need> const& NeedsOf(uint32 vendor, uint32 item)
+    {
+        static std::unordered_map<uint64, std::vector<Need>> known;
+        auto const [itr, added] = known.try_emplace((uint64(vendor) << 32) | item);
+        std::vector<Need>& out = itr->second;
+        ItemTemplate const* proto = added ? sObjectMgr->GetItemTemplate(item) : nullptr;
+        if (!proto)
+            return out;
+        for (Need const& n : OptionNeeds(vendor))
+            AddNeed(out, n.faction, n.rank, n.freeRaces);
+        for (Condition const* c : sConditionMgr->GetConditionsForNpcVendorEvent(vendor, item))
+            if (uint8 const rank = RankOf(c); rank > REP_NEUTRAL)
+                AddNeed(out, c->ConditionValue1, rank, 0);
+        if (proto->RequiredReputationFaction)
+            AddNeed(out, proto->RequiredReputationFaction, uint8(proto->RequiredReputationRank), 0);
+        return out;
+    }
+
+    FactionGoods const& GoodsByFaction()
+    {
+        static FactionGoods const goods = []()
+        {
+            FactionGoods out;
+            for (auto const& [entry, t] : *sObjectMgr->GetCreatureTemplates())
+            {
+                VendorItemData const* list = Spawns().count(entry) ? sObjectMgr->GetNpcVendorItemList(entry) : nullptr;
+                if (!list)
+                    continue;
+                for (VendorItem const* v : list->m_items)
+                    if (ItemTemplate const* proto = v ? sObjectMgr->GetItemTemplate(v->item) : nullptr)
+                        for (Need const& n : StandingsOf(entry, *proto, v->ExtendedCost ? sItemExtendedCostStore.LookupEntry(v->ExtendedCost) : nullptr))
+                        {
+                            out[n.faction].vendors.insert(entry);
+                            out[n.faction].items.insert(v->item);
+                        }
+            }
+            return out;
+        }();
+        return goods;
+    }
+
+    namespace
+    {
+        std::optional<Spot> ReadSpot(CreatureTemplate const* t, uint32 spawn)
+        {
+            CreatureData const* data = sObjectMgr->GetCreatureData(spawn);
+            if (!data)
+                return std::nullopt;
+            MapEntry const* map = sMapStore.LookupEntry(data->mapid);
+            uint32 const zone = map && !map->Instanceable() ? sMapMgr->GetZoneId(data->phaseMask, data->mapid, data->posX, data->posY, data->posZ) : 0;
+            auto const event = SpawnEvents().find(spawn);
+            return Spot{ t->Entry, data->mapid, data->phaseMask, zone, data->posX, data->posY, data->ScriptId ? data->ScriptId : t->ScriptID, event == SpawnEvents().end() ? 0 : event->second };
+        }
+    }
+
+    std::vector<Spot> SomeSpotsOf(uint32 entry, std::size_t most)
+    {
+        std::vector<Spot> out;
+        CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
+        auto const spawns = Spawns().find(entry);
+        if (!t || spawns == Spawns().end())
+            return out;
+        std::size_t const count = spawns->second.size(), taken = std::min(count, most);
+        for (std::size_t i = 0; i < taken; ++i)
+            if (std::optional<Spot> const s = ReadSpot(t, spawns->second[i * count / taken]))
+                out.push_back(*s);
+        return out;
+    }
+
     std::vector<Spot> const& SpotsOf(uint32 entry)
     {
         static std::unordered_map<uint32, std::vector<Spot>> known;
         auto const [itr, added] = known.try_emplace(entry);
         if (!added)
             return itr->second;
-        CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
-        auto const spawns = Spawns().find(entry);
-        if (!t || spawns == Spawns().end())
-            return itr->second;
-        for (uint32 spawn : spawns->second)
-        {
-            CreatureData const* data = sObjectMgr->GetCreatureData(spawn);
-            if (!data)
-                continue;
-            MapEntry const* map = sMapStore.LookupEntry(data->mapid);
-            uint32 const zone = map && !map->Instanceable() ? sMapMgr->GetZoneId(data->phaseMask, data->mapid, data->posX, data->posY, data->posZ) : 0;
-            auto const event = SpawnEvents().find(spawn);
-            itr->second.push_back({ entry, data->mapid, data->phaseMask, zone, data->posX, data->posY, data->ScriptId ? data->ScriptId : t->ScriptID, event == SpawnEvents().end() ? 0 : event->second });
-        }
+        itr->second = SomeSpotsOf(entry, std::numeric_limits<std::size_t>::max());
         return itr->second;
     }
 

@@ -18,12 +18,12 @@ date = date or os.date
 -- As src/JournalTofuVendorGoods.cpp and src/JournalTofuEmblems.cpp send them.
 local GOODS = {
 	"V,0,32172,13,0,Dalaran,Harold Winston,Jewelry Vendor", "V,1,35494,15,1,Dalaran,Arcanist Miluria,Emblem of Triumph Quartermaster", "V,2,35495,15,2,Dalaran,Magistrix Vesara,Emblem of Triumph Quartermaster", "V,3,18525,8,0,Shattrath City,G'eras,-", "V,4,35577,15,1,Icecrown,Valiant Laradia,Triumphant Armor Vendor",
-	"G,47729,47241,4,4,0,11,245,80,0,0,0,15,47241*35,0,0,0,0,0,0/1/2,Bloodshed Band",
-	"G,47734,47241,4,4,0,12,245,80,0,0,0,15,47241*50,0,0,0,0,0,1/2,Mark of Supremacy",
-	"G,48642,47241,4,4,4,1,245,80,1,0,1,15,47241*45/47242*1,0,0,0,0,0,4,Conqueror's Greathelm",
-	"G,45624,47241,4,10,0,0,1,0,0,0,0,15,47241*1,0,0,0,0,0,1/2,Emblem of Conquest",
+	"G,47729,47241,4,4,0,11,245,80,0,0,0,15,47241*35,0,0,0,0,0,0/1/2,0,Bloodshed Band",
+	"G,47734,47241,4,4,0,12,245,80,0,0,0,15,47241*50,0,0,0,0,0,1/2,0,Mark of Supremacy",
+	"G,48642,47241,4,4,4,1,245,80,1,0,1,15,47241*45/47242*1,0,0,0,0,0,4,0,Conqueror's Greathelm",
+	"G,45624,47241,4,10,0,0,1,0,0,0,0,15,47241*1,0,0,0,0,0,1/2,0,Emblem of Conquest",
 	"V,10,25046,12,0,Isle of Quel'Danas,Smith Hauthaa,Weapons & Armorsmith",
-	"G,23572,29434,3,7,0,0,70,0,0,0,0,8,29434*10,0,0,0,0,0,3/10,Primal Nether",
+	"G,23572,29434,3,7,0,0,70,0,0,0,0,8,29434*10,0,0,0,0,0,3/10,0,Primal Nether",
 }
 local SOURCES = {
 	"I,47241,650,255,3,9,9,15,255,-,Trial of the Crusader", "I,47241,574,1,3,3,3,16,255,Heroic,Utgarde Keep", "I,40752,574,1,3,3,3,13,14,Heroic,Utgarde Keep",

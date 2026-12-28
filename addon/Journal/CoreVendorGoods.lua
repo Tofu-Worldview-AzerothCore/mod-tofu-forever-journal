@@ -1,10 +1,11 @@
 -- The Journal's core: what vendors sell, for every page that lists goods by what they cost, by the standing they ask for, or by the event that brings the vendor. Server side: src/JournalTofuVendorGoods.cpp (VND).
 --
---   J.LoadGoods(kind, ids, done)       asks for the goods of some ids; kind "T": what costs an item (an emblem), "F": what asks for a standing with a faction, "E": what an event's vendors sell. done(list of goods), or done(nil) without an answer
---       a good is what core reads of an entry (era, faction, raceMask, classMask, quality) and { id, item, asked (the id it answers to), name, class, subclass, invType, itemLevel, reqLevel, cost = { { item, count } }, honor, arena, copper, standing = { faction, rank } or nil, vendors = { vendor } }
+--   J.LoadGoods(kind, ids, done)       asks for the goods of some ids; kind "T": what costs an item (an emblem), "F": what a standing with a faction buys, or its own coin, "E": what an event's vendors sell. done(list of goods), or done(nil) without an answer
+--       a good is what core reads of an entry (era, faction, raceMask, classMask, quality) and { id, item, asked (the id it answers to), name, class, subclass, invType, itemLevel, reqLevel, cost = { { item, count } }, honor, arena, copper, standing = { faction, rank (4 friendly to 7 exalted), free (the races that need none, as raceMask) } or nil, vendors = { vendor } }
 --       a vendor is { entry, era, faction, zone, name, title }; one row for vendors nobody can tell apart
 --   J.GoodSlot(good)                   the sidebar's node for where it is worn: one of J.GOOD_SLOTS
 --   J.GoodType(good)                   "Head, item level 245"
+--   J.FlagVendor(good, vendor)          flags one of its vendors on the map, and says where in chat
 --   J.CanAfford(good)                  whether this character carries the items, honor, arena points, and gold it costs
 --   J.PriceText(good)                  the price in icons, green when it can be paid, else red
 --   J.DrawGoodRow(row, good)           a row of core's list (J.CreateEntryRow)
@@ -17,6 +18,7 @@ local J = Journal
 local ICONS = "Interface\\Icons\\"
 
 local SIDES = { [1] = "A", [2] = "H" }
+local NEUTRAL = 3 -- a rank: hated to exalted, 0 to 7
 local INVTYPES = { [0] = "", "HEAD", "NECK", "SHOULDER", "BODY", "CHEST", "WAIST", "LEGS", "FEET", "WRIST", "HAND", "FINGER", "TRINKET", "WEAPON", "SHIELD", "RANGED", "CLOAK", "2HWEAPON", "BAG", "TABARD", "ROBE", "WEAPONMAINHAND", "WEAPONOFFHAND", "HOLDABLE", "AMMO", "THROWN", "RANGEDRIGHT", "QUIVER", "RELIC" }
 -- What the player's character can wear or hold for a look at it.
 local WORN = {}
@@ -63,7 +65,7 @@ local function parse(result, kind)
 			local function n(i) return tonumber(r[i]) or 0 end
 			local g = {
 				kind = kind, item = n(2), asked = n(3), quality = n(4), class = n(5), subclass = n(6), invType = n(7), itemLevel = n(8), reqLevel = n(9), classMask = n(10), classes = n(10), raceMask = n(11), faction = SIDES[n(12)], era = n(13),
-				cost = {}, honor = n(15), arena = n(16), copper = n(17), standing = n(18) > 0 and { faction = n(18), rank = n(19) } or nil, vendors = {}, name = J.Unescape(tostring(r[21])),
+				cost = {}, honor = n(15), arena = n(16), copper = n(17), standing = n(18) > 0 and n(19) > NEUTRAL and { faction = n(18), rank = n(19), free = n(21) } or nil, vendors = {}, name = J.Unescape(tostring(r[22])),
 			}
 			g.id = g.asked .. "/" .. g.item .. "/" .. tostring(r[14])
 			for item, count in tostring(r[14]):gmatch("(%d+)%*(%d+)") do table.insert(g.cost, { item = tonumber(item), count = tonumber(count) }) end
@@ -91,7 +93,7 @@ function J.LoadGoods(kind, ids, done)
 	J.Request("VND", { kind, table.concat(ids, ".") }, function (result) done(result and parse(result, kind) or nil) end)
 end
 
-local function flag(good, vendor)
+function J.FlagVendor(good, vendor)
 	J.Request("VNDM", { good.kind, tostring(good.asked), tostring(vendor.entry) }, function (result)
 		if result and tostring(result.meta[1]) == "ok" then
 			J.Print(vendor.name .. ": " .. J.Unescape(tostring(result.meta[2])) .. ". Flagged on your map when you are on the same one.")
@@ -153,7 +155,7 @@ function J.BuildGoodDetail(d)
 	end)
 	d.goodMaps = d.Pool(function ()
 		local b = J.CreateButton(d.content, "Map", 44, 18)
-		b:SetScript("OnClick", function (self) flag(self.good, self.vendor) end)
+		b:SetScript("OnClick", function (self) J.FlagVendor(self.good, self.vendor) end)
 		return b
 	end)
 end
@@ -176,6 +178,11 @@ local function drawLook(model, good)
 end
 
 local STANDINGS = 7 -- hated to exalted, 0 to 7
+
+-- A city sells its mounts to its own race whatever the standing.
+function J.NeedsNoStanding(s)
+	return (s.free or 0) > 0 and not J.OtherRace({ raceMask = s.free })
+end
 
 function J.DrawGood(d, good)
 	if d.model and not drawLook(d.model, good) then d.NoModel() end
@@ -204,7 +211,7 @@ function J.DrawGood(d, good)
 	if s then
 		local faction, _, standing = GetFactionInfoByID and GetFactionInfoByID(s.faction)
 		local label = _G["FACTION_STANDING_LABEL" .. math.min(s.rank, STANDINGS) + 1] or ""
-		local met = standing and standing > s.rank
+		local met = J.NeedsNoStanding(s) or standing and standing > s.rank
 		d.Line("Requires " .. label .. (faction and " with " .. faction or ""), met and 0.4 or 1, met and 1 or 0.4, 0.4)
 	end
 

@@ -11,7 +11,9 @@
 
 #include "Define.h"
 #include <functional>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,9 @@ namespace Journal::Vendors
     // Every spawn of a creature. Kept, as spawns change only with the database.
     std::vector<Spot> const& SpotsOf(uint32 entry);
 
+    // The same for a creature of any kind, at most so many of its spawns, spread over them all. Not kept.
+    std::vector<Spot> SomeSpotsOf(uint32 entry, std::size_t most);
+
     // The side that alone deals with a creature: 1 Alliance, 2 Horde, 0 both.
     uint8 SideOf(uint32 entry);
 
@@ -44,6 +49,22 @@ namespace Journal::Vendors
 
     // Vendors a player can't tell apart are one row: those of a zone (or an instance) with the same name and title.
     std::string PlaceName(Spot const& spot);
+
+    // A standing a vendor asks for before it sells an item: the item's own, the one its place in the vendor's list asks for, or the one that opens the list. rank: a ReputationRank. freeRaces: the races (RACEMASK bits) that need none.
+    struct Need
+    {
+        uint32 faction = 0;
+        uint8 rank = 0;
+        uint32 freeRaces = 0;
+    };
+
+    // Several: any one of them will do. Kept.
+    std::vector<Need> const& NeedsOf(uint32 vendor, uint32 item);
+
+    // What each faction's standing buys, or its coin, and the spawned vendors that sell it. Kept.
+    struct Goods { std::set<uint32> vendors; std::set<uint32> items; };
+    using FactionGoods = std::map<uint32, Goods>;
+    FactionGoods const& GoodsByFaction();
 
     // Flags a vendor's row on the character's map, the nearest of its spots, one the character can see now before a locked one. counts(entry) says whether another vendor of the row sells what is asked for. Returns where it is, empty when it stands nowhere.
     std::string Flag(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides = false);
