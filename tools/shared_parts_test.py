@@ -53,7 +53,7 @@ MASTERS = [
     (r"J\.CreateRail\(", "J.CreateCatalogPage", {"Collections.lua", "DirectoryTab.lua", "QuestTab.lua", "TofuCollectStable.lua", "TofuCompendium.lua", "TofuExplore.lua", "TofuLibrary.lua", "TofuProfessions.lua", "TofuServer.lua"}),
     (r"J\.CreateListHead\(", "J.CreateCatalogPage's list.head", {"Collections.lua", "TofuCollectStable.lua"}),
     (r"J\.CreateModelView\(", "J.CreateDetailPanel, or a kind of J.MODEL_KINDS", {"Collections.lua", "Overview.lua", "TofuCollectStable.lua", "TofuPvpBosses.lua", "TofuServices.lua"}),
-    (r'"INV_Misc_Map_01" \}|name = "The Burning Crusade", icon', "J.EXPANSIONS and J.FACETS.expansion", {"TofuCollectStable.lua"}),
+    (r'"INV_Misc_Map_01" \}|name = "The Burning Crusade", icon', "J.EXPANSIONS and J.FACETS.expansion", set()),
 ]
 CPP_RULES = [
     (r"IsRandomBot\(player\) \|\| .*IsAddclassBot\(player\)", {"JournalAccount.cpp"}, "Account::Tracked"),
