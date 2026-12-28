@@ -77,10 +77,11 @@ function CHECK(t)
 	local function view(v) J.SetMasterView(v) tick(1) end
 	local function checks(text) return select(2, text:gsub("ReadyCheck%-Ready", "")) end
 	local function icon(id) return tostring(rowOf(id).icon:GetTexture()) end
+	local function check(id) local c = rowOf(id).check return c:IsShown() and tostring(c:GetTexture()) or "none" end
 	local function count(id) local c = railRow(id).category return c.done .. "/" .. c.total end
 	local function hover(id) local r = rowOf(id) r.__scripts.OnEnter(r) return table.concat(t.tip(), "\n") end
 	local function pick(id) local r = rowOf(id) r.__scripts.OnClick(r) tick(0.5) end
-	local function dim(id) return select(3, J.QuestLook.iconOf(rowOf(id).quest)) end
+	local function dim(id) return (select(2, J.QuestLook.columnsOf(rowOf(id).quest))) end
 	local function status(id) return (J.QuestLook.statusOf(rowOf(id).quest, J.ViewFor("quests"))) end
 
 	t.step("Quest Record is the default and asks nothing new", function ()
@@ -88,7 +89,7 @@ function CHECK(t)
 		tick(1)
 		assert(rowOf(166) or textShown("^The Defias Brotherhood"), "the page as it was")
 		assert(asked("^QSTR") == 0 and asked(":R$") == 0, "the record asked without need")
-		assert(count(40) == "3/44" and rowOf(7778).check:IsShown() and rowOf(7778).who:GetText() == "", "Ever done changed")
+		assert(count(40) == "3/44" and rowOf(7778).check:IsShown() and rowOf(7778).check:GetPoint() == "LEFT" and rowOf(7778).who:GetText() == "", "Ever done changed")
 		for _, name in ipairs({ "Quest Record", "Weekly Progress" }) do
 			local b = assert(buttonShown(name), "no switch")
 			assert(6.5 * #name + 16 <= b:GetWidth(), name .. " doesn't fit")
@@ -148,10 +149,10 @@ function CHECK(t)
 		t.fire("QUEST_LOG_UPDATE")
 		tick(8)
 		assert(asked("^QSTR") == before + 1, "not asked again after a turn-in")
-		assert(icon(7778):find("ReadyCheck%-Ready") and count(40) == "1/2" and status(7778) == "Done today" and textShown("today: 8 / 25"), "the check")
+		assert(check(7778):find("ReadyCheck%-Ready") and icon(7778) == "nil" and count(40) == "1/2" and status(7778) == "Done today" and textShown("today: 8 / 25"), "the check")
 		view("E")
 		local who = rowOf(7778).who:GetText()
-		assert(who:find("Tester") and icon(7778) == "nil", "Tester's check is not beside the name: " .. who .. icon(7778))
+		assert(who:find("Tester") and icon(7778) == "nil" and check(7778) == "none", "Tester's check is not beside the name: " .. who .. icon(7778))
 		J.SetFilterShown("quests", "done", false)
 		assert(not rowOf(7778) and rowOf(7780), "the filter Done")
 		J.ResetFilters("quests")
@@ -187,9 +188,9 @@ function CHECK(t)
 		again()
 		assert(count(40) == (tonumber(before:match("^%d+")) + 3) .. before:match("/.*"), "the set doesn't count as done: " .. before .. " to " .. count(40))
 		assert(header().count:GetText():find("Done"), "the section doesn't say so")
-		assert(icon(7791):find("ReadyCheck%-Ready") and not dim(7791) and rowOf(7791).who:GetText():find("Zo"), "the one that was done")
+		assert(check(7791):find("ReadyCheck%-Ready") and icon(7791) == "nil" and not dim(7791) and rowOf(7791).who:GetText():find("Zo"), "the one that was done")
 		for _, id in ipairs({ 7792, 7793 }) do
-			assert(icon(id):find("ReadyCheck%-Ready") and dim(id) and rowOf(id).who:GetText():find("Covered by Stew 1", 1, true) and status(id) == "Done today with Stew 1", "the rest: " .. status(id))
+			assert(check(id):find("ReadyCheck%-Ready") and icon(id) == "nil" and dim(id) and rowOf(id).who:GetText():find("Covered by Stew 1", 1, true) and status(id) == "Done today with Stew 1", "the rest: " .. status(id))
 		end
 		assert(hover(7792):find("One of 3 each day", 1, true) and hover(7792):find("Zo.*did Stew 1") and hover(7792):find("Bo.*not done"), "its hover: " .. hover(7792))
 		pick(7792)

@@ -21,6 +21,8 @@ local OBJECT = ICONS .. "INV_Misc_Note_01"
 local ELSE = ICONS .. "INV_Misc_Map_01"
 local MAX_PIPS = 14
 local MARK = 14
+-- A line's columns: what was done, what can be done now, the level, and the name.
+local DONE_X, NOW_X, LEVEL_X, NAME_X = 4, 21, 40, 65
 
 -- Why nobody can do a quest, as the list's headings: enum Unobtainable of JournalQuests.cpp.
 local UNOBTAINABLE = {
@@ -106,6 +108,8 @@ local function makeRow(c, list)
 	r.band:SetAllPoints(r)
 	r.icon = r:CreateTexture(nil, "ARTWORK")
 	r.icon:SetSize(16, 16)
+	r.check = r:CreateTexture(nil, "ARTWORK")
+	r.check:SetSize(15, 15)
 	r.level = text(r, "GameFontHighlightSmall", "RIGHT")
 	r.level:SetWidth(20)
 	r.name = text(r, "GameFontNormal")
@@ -113,21 +117,19 @@ local function makeRow(c, list)
 	r.source = r:CreateTexture(nil, "ARTWORK")
 	r.source:SetSize(15, 15)
 	r.who = text(r, "GameFontHighlightSmall")
-	r.who:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 47, 5)
+	r.who:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", NAME_X, 5)
 	r.who:SetHeight(12)
 	-- How far the quest's own line stands above the row's middle.
 	function r:SetLift(lift)
 		if self.lift == lift then return end
 		self.lift = lift
-		self.icon:SetPoint("LEFT", self, "LEFT", 4, lift)
-		self.level:SetPoint("LEFT", self, "LEFT", 22, lift)
-		self.name:SetPoint("LEFT", self, "LEFT", 47, lift)
+		self.check:SetPoint("LEFT", self, "LEFT", DONE_X, lift)
+		self.icon:SetPoint("LEFT", self, "LEFT", NOW_X, lift)
+		self.level:SetPoint("LEFT", self, "LEFT", LEVEL_X, lift)
+		self.name:SetPoint("LEFT", self, "LEFT", NAME_X, lift)
 		self.source:SetPoint("RIGHT", self, "RIGHT", -5, lift)
 	end
 	r:SetLift(0)
-	r.check = r:CreateTexture(nil, "ARTWORK")
-	r.check:SetSize(13, 13)
-	r.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
 	r.side = text(r, "GameFontHighlightSmall", "RIGHT")
 	r.marks = {} -- { icon, slash } from the left
 	-- Who the quest is limited to, right before the given distance from the row's right edge; returns the distance left of them. q nil: none.
@@ -203,12 +205,12 @@ local function makeGroup(c, list)
 	g.band:SetTexture(1, 0.82, 0, 0.1)
 	g.toggle = g:CreateTexture(nil, "ARTWORK")
 	g.toggle:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-	g.toggle:SetPoint("LEFT", g, "LEFT", 6, 0)
+	g.toggle:SetPoint("LEFT", g, "LEFT", DONE_X + 1, 0)
 	g.icon = g:CreateTexture(nil, "ARTWORK")
 	g.icon:SetSize(16, 16)
-	g.icon:SetPoint("LEFT", g, "LEFT", 24, 0)
+	g.icon:SetPoint("LEFT", g, "LEFT", NOW_X, 0)
 	g.name = text(g, "GameFontNormal")
-	g.name:SetPoint("LEFT", g, "LEFT", 46, 0)
+	g.name:SetPoint("LEFT", g, "LEFT", NAME_X, 0)
 	g.name:SetHeight(14)
 	g.count = text(g, "GameFontHighlightSmall", "RIGHT")
 	g.count:SetPoint("RIGHT", g, "RIGHT", -6, 0)
@@ -298,9 +300,10 @@ local function createPane(host, list)
 		b.band:SetAllPoints(b)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(18, 18)
-		b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -3)
+		b.check = b:CreateTexture(nil, "ARTWORK")
+		b.check:SetSize(16, 16)
+		b.check:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -4)
 		b.title = text(b, "GameFontHighlight")
-		b.title:SetPoint("TOPLEFT", b, "TOPLEFT", 26, -3)
 		b.detail = text(b, "GameFontHighlightSmall")
 		b.detail:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -1)
 		b.detail:SetTextColor(0.72, 0.72, 0.72)
@@ -463,17 +466,22 @@ local function createPane(host, list)
 		end
 		local function head(str) y = heads:Put(str, y, width) end
 		local function line(str) local fs = lines:Get() fs:SetText(str) put(fs, 3) end
-		-- a line with an icon: spec = { icon, grey, dim, title, detail, item, choice, what, lit, click, tip }; what: the step of the map it lights up
+		-- a line with an icon: spec = { icon, title, columns (a quest's two icons, L.columnsOf, in place of icon), detail, item, choice, what, lit, click, tip }; what: the step of the map it lights up
 		local function row(spec)
 			local b = rows:Get()
 			b.item, b.choice, b.what, b.click, b.tip = spec.item, spec.choice, spec.what, spec.click, spec.tip
-			b.icon:SetTexture(spec.icon)
-			b.icon:SetDesaturated(spec.grey and true or false)
-			b.icon:SetAlpha(spec.dim and 0.5 or 1)
+			local left = spec.columns and 19 or 0
+			if spec.columns then
+				L.paintColumns(b.check, b.icon, unpack(spec.columns, 1, 4))
+			else
+				L.paintColumns(b.check, b.icon, nil, false, spec.icon, false)
+			end
+			b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 3 + left, -3)
+			b.title:SetPoint("TOPLEFT", b, "TOPLEFT", 26 + left, -3)
 			b.title:SetText(spec.title)
-			b.title:SetWidth(width - 30)
+			b.title:SetWidth(width - 30 - left)
 			b.detail:SetText(spec.detail or "")
-			b.detail:SetWidth(width - 30)
+			b.detail:SetWidth(width - 30 - left)
 			b.band:SetTexture(1, 0.82, 0, spec.lit and 0.14 or 0)
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
@@ -483,8 +491,7 @@ local function createPane(host, list)
 		end
 		-- another quest of its chain or rotation, a click away
 		local function member(m)
-			local icon, grey, dim = L.iconOf(m)
-			row({ icon = icon, grey = grey, dim = dim, title = (m.id == q.id and "|cffffd200" or "|cffe0e0e0") .. m.name .. "|r", lit = m.id == q.id, click = function () list:Pick(m.id) end })
+			row({ columns = { L.columnsOf(m) }, title = (m.id == q.id and "|cffffd200" or "|cffe0e0e0") .. m.name .. "|r", lit = m.id == q.id, click = function () list:Pick(m.id) end })
 		end
 
 		title:SetText(q.name)
@@ -733,7 +740,7 @@ function J.CreateQuestLog(listHost, paneHost)
 			self.rowY[q.id] = self.rowY[q.id] or y
 			paint(r)
 			local side, right = "", 24
-			local who = q.reset and not q.reset.own and L.whoDid(q, width - 53, measure) or ""
+			local who = q.reset and not q.reset.own and L.whoDid(q, width - NAME_X - 6, measure) or ""
 			local lift = who ~= "" and 7 or 0
 			r:SetHeight(who ~= "" and TALL or ROW)
 			r:SetLift(lift)
@@ -743,23 +750,16 @@ function J.CreateQuestLog(listHost, paneHost)
 				r:SetLift(lift)
 			end
 			r.who:SetText(who)
-			r.who:SetWidth(width - 53)
+			r.who:SetWidth(width - NAME_X - 6)
 			if crumb then
-				local st = J.QUEST_STATES[q.state] or J.QUEST_STATES[Q.LOCKED]
-				r.icon:SetTexture(st.icon)
-				r.icon:SetDesaturated(st.grey and true or false)
-				r.icon:SetAlpha(1)
+				L.paintColumns(r.check, r.icon, L.crumbColumns(q))
 				r.level:SetText("")
 				r.name:SetText(q.name)
 				r.name:SetTextColor(0.75, 0.75, 0.75)
 				r.source:SetTexture(kindIcon(q))
-				r.check:Hide()
 				side = "|cff9d9d9dBreadcrumb|r"
 			else
-				local icon, grey, dim = L.iconOf(q)
-				r.icon:SetTexture(icon)
-				r.icon:SetDesaturated(grey)
-				r.icon:SetAlpha(dim and 0.5 or 1)
+				L.paintColumns(r.check, r.icon, L.columnsOf(q))
 				local level = q.level and q.level > 0 and q.level or q.minLevel or 0
 				local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level) or { r = 1, g = 0.82, b = 0 }
 				r.level:SetText(level > 0 and level or "")
@@ -770,20 +770,13 @@ function J.CreateQuestLog(listHost, paneHost)
 				if gray then r.name:SetTextColor(0.55, 0.55, 0.55) else r.name:SetTextColor(L.nameColor(q)) end
 				r.source:SetTexture(kindIcon(q))
 				side = L.sideText(q)
-				local again = L.doneBefore(q) and q.state ~= Q.DONE
-				setShown(r.check, again)
-				if again then
-					r.check:ClearAllPoints()
-					r.check:SetPoint("RIGHT", r, "RIGHT", -right, 0)
-					right = right + 16
-				end
 			end
 			r.side:SetText(side)
 			r.side:ClearAllPoints()
 			r.side:SetPoint("RIGHT", r, "RIGHT", -right, lift)
 			if side ~= "" then right = right + (r.side:GetStringWidth() or 0) + 5 end
 			right = r:SetMarks(not crumb and q or nil, right, lift)
-			r.name:SetWidth(math.max(40, width - 47 - right))
+			r.name:SetWidth(math.max(40, width - NAME_X - right))
 			y = y + (who ~= "" and TALL or ROW) + GAP
 		end
 
@@ -860,7 +853,7 @@ function J.CreateQuestLog(listHost, paneHost)
 				right = 14 + (g.count:GetStringWidth() or 30)
 			end
 			g.name:SetText(g.chain)
-			g.name:SetWidth(math.max(40, full - 46 - right))
+			g.name:SetWidth(math.max(40, full - NAME_X - right))
 			y = y + ROW + GAP
 			if open then
 				for _, m in ipairs(members) do if m.crumb then place(m.crumb, 14, true) else place(m, 14) end end

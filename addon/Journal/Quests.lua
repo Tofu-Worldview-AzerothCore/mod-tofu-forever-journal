@@ -30,6 +30,12 @@ local STATE = {
 	[Q.MISSED] = { icon = "Interface\\RaidFrame\\ReadyCheck-NotReady", text = "Missed", color = { 1, 0.3, 0.25 } },
 }
 
+-- Done by one of the two factions that can do it.
+local HALF = "Interface\\RaidFrame\\ReadyCheck-Waiting"
+
+-- Where a row's text starts, right of its two icon columns.
+local TEXT_X = 46
+
 -- Tofu: a repeatable turned in before (flag 128 on its Q row).
 local function doneBefore(q)
 	return bit.band(q.flags or 0, 128) ~= 0
@@ -183,7 +189,7 @@ local function iconOf(q)
 		if q.state == Q.DONE and q.reset.own then return STATE[Q.DONE].icon, false end
 		return nil, false
 	end
-	if q.half and q.state == Q.DONE then return "Interface\\RaidFrame\\ReadyCheck-Waiting", false end
+	if q.half and q.state == Q.DONE then return HALF, false end
 	if (q.unobtainable or 0) > 0 and q.state == Q.LOCKED then return "Interface\\RaidFrame\\ReadyCheck-NotReady", true end
 	local st = STATE[q.state] or STATE[Q.LOCKED]
 	local open = q.state == Q.AVAILABLE or q.state == Q.LOW_LEVEL or q.state == Q.PREREQ or q.state == Q.LOCKED
@@ -197,6 +203,29 @@ local function iconOf(q)
 		if q.state == Q.AVAILABLE then return bit.band(q.flags, 3) == 0 and DAILY.turnIn or DAILY.available, false end
 	end
 	return st.icon, st.grey and true or false
+end
+
+-- A quest's icon split over a row's two columns: what was done (its icon or nil, and whether it is dim), then what can be done now (its icon or nil, and whether it is gray).
+local function columnsOf(q)
+	local icon, grey, dim = iconOf(q)
+	if icon == STATE[Q.DONE].icon or icon == HALF then return icon, dim, nil, false end
+	return not q.reset and doneBefore(q) and STATE[Q.DONE].icon or nil, false, icon, grey
+end
+
+-- The same for a breadcrumb, which has only a state.
+local function crumbColumns(cr)
+	local st = STATE[cr.state] or STATE[Q.LOCKED]
+	if cr.state == Q.DONE then return st.icon, false, nil, false end
+	return nil, false, st.icon, st.grey and true or false
+end
+
+local function paintColumns(check, icon, done, dim, now, grey)
+	check:SetTexture(done)
+	check:SetAlpha(dim and 0.5 or 1)
+	J.SetShown(check, done ~= nil)
+	icon:SetTexture(now)
+	icon:SetDesaturated(grey and true or false)
+	icon:SetAlpha(1)
 end
 
 local function statusOf(q, view)
@@ -344,9 +373,12 @@ local function makeRow(c, list)
 	local r = CreateFrame("Button", nil, c)
 	r.icon = r:CreateTexture(nil, "ARTWORK")
 	r.icon:SetSize(18, 18)
-	r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 4, -5)
+	r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 23, -5)
+	r.check = r:CreateTexture(nil, "ARTWORK")
+	r.check:SetSize(16, 16)
+	r.check:SetPoint("TOPLEFT", r, "TOPLEFT", 4, -6)
 	r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 28, -6)
+	r.name:SetPoint("TOPLEFT", r, "TOPLEFT", TEXT_X, -6)
 	r.name:SetJustifyH("LEFT")
 	r.marks, r.tags = {}, {} -- Tofu: restriction icons and type tags after the name
 	r.pay = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -484,7 +516,7 @@ local function placeMarks(r, q, width)
 	local nameWidth = math.max(60, math.min(wanted, width - taken - 6))
 	r.name:SetWidth(nameWidth)
 	r.name:SetHeight(14)
-	local x = 28 + nameWidth + 4
+	local x = TEXT_X + nameWidth + 4
 	for n, mark in ipairs(marks) do
 		local m = markOf(r, n)
 		m.tip = who
@@ -512,9 +544,12 @@ local function makeCrumbRow(c)
 	b:SetHeight(30)
 	b.icon = b:CreateTexture(nil, "ARTWORK")
 	b.icon:SetSize(16, 16)
-	b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -5)
+	b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 24, -5)
+	b.check = b:CreateTexture(nil, "ARTWORK")
+	b.check:SetSize(16, 16)
+	b.check:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -5)
 	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 26, -5)
+	b.name:SetPoint("TOPLEFT", b, "TOPLEFT", TEXT_X, -5)
 	b.name:SetJustifyH("LEFT")
 	b.giver = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.giver:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
@@ -559,7 +594,7 @@ local function makeGroupRow(c, list)
 	g.toggle:SetPoint("TOPLEFT", g, "TOPLEFT", 5, -7)
 	g.icon = g:CreateTexture(nil, "ARTWORK")
 	g.icon:SetSize(16, 16)
-	g.icon:SetPoint("LEFT", g.toggle, "RIGHT", 4, 0)
+	g.icon:SetPoint("LEFT", g.toggle, "RIGHT", 7, 0)
 	g.name = g:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	g.name:SetPoint("LEFT", g.icon, "RIGHT", 6, 0)
 	g.name:SetJustifyH("LEFT")
@@ -567,7 +602,7 @@ local function makeGroupRow(c, list)
 	g.count:SetPoint("TOPRIGHT", g, "TOPRIGHT", -6, -7)
 	g.count:SetJustifyH("RIGHT")
 	g.start = g:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	g.start:SetPoint("TOPLEFT", g, "TOPLEFT", 44, -24)
+	g.start:SetPoint("TOPLEFT", g, "TOPLEFT", TEXT_X, -24)
 	g.start:SetJustifyH("LEFT")
 	g.start:SetTextColor(0.75, 0.75, 0.75)
 	g.band = g:CreateTexture(nil, "BACKGROUND")
@@ -704,7 +739,7 @@ local function flagText(q)
 end
 
 local function placeRewards(r, q, width, y, lazy)
-	local left = 28
+	local left = TEXT_X
 	for _, b in ipairs(r.rewards) do b:Hide() end
 	local list = {}
 	for _, it in ipairs(q.rewards) do table.insert(list, { id = it.id, n = it.n }) end
@@ -840,7 +875,7 @@ end
 
 -- What the Quests page's own list and pane share with this one.
 J.QuestLook = {
-	statusOf = statusOf, iconOf = iconOf, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf, objectivesOf = objectivesOf,
+	statusOf = statusOf, iconOf = iconOf, columnsOf = columnsOf, crumbColumns = crumbColumns, paintColumns = paintColumns, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf, objectivesOf = objectivesOf,
 	sideText = sideText, marksOf = marksOf, paintMark = paintMark, sectionOpen = sectionOpen, setSectionOpen = setSectionOpen,
 	doneBefore = doneBefore, memberDone = memberDone, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
 	whoDid = whoDid, resetLines = resetLines, oneOf = oneOf,
@@ -903,29 +938,27 @@ function J.CreateQuestList(parent, lazyItems)
 			r:SetWidth(width)
 			self.rowY[q.id] = y
 			if q.id == list.highlight then r.band:SetTexture(1, 0.82, 0, 0.18) else r.band:SetTexture(1, 1, 1, 0.04) end
-			local icon, grey = iconOf(q)
-			r.icon:SetTexture(icon)
-			r.icon:SetDesaturated(grey)
+			paintColumns(r.check, r.icon, columnsOf(q))
 
 			local level = q.level and q.level > 0 and q.level or q.minLevel
 			local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level) or { r = 1, g = 0.82, b = 0 }
 			r.name:SetText(string.format("|cff%02x%02x%02x[%d]|r %s", color.r * 255, color.g * 255, color.b * 255, level or 0, q.name) .. flagText(q))
 			r.name:SetTextColor(nameColor(q))
 			r.pay:SetText(payText(q))
-			placeMarks(r, q, width - 28 - (r.pay:GetStringWidth() or 0) - 16)
+			placeMarks(r, q, width - TEXT_X - (r.pay:GetStringWidth() or 0) - 16)
 			local status, statusColor = statusOf(q, list.view)
 			r.status:SetText(status)
 			r.status:SetTextColor(statusColor[1], statusColor[2], statusColor[3])
 			r.giver:SetText(giverText(q))
-			r.giver:SetWidth(math.max(80, width - 28 - (r.status:GetStringWidth() or 120) - 16))
+			r.giver:SetWidth(math.max(80, width - TEXT_X - (r.status:GetStringWidth() or 120) - 16))
 
 			local top = 42
 			if not inGroup and q.start and (q.step or 0) > 0 then
 				r.chain.text:SetText(chainText(q))
 				r.chain.pin = q.start.giverKind ~= "I" and q.start.giver ~= "" and J.Has(J.HELLO_MAP_PINS)
 				r.chain:ClearAllPoints()
-				r.chain:SetPoint("TOPLEFT", r, "TOPLEFT", 28, -38)
-				r.chain:SetWidth(width - 40)
+				r.chain:SetPoint("TOPLEFT", r, "TOPLEFT", TEXT_X, -38)
+				r.chain:SetWidth(width - TEXT_X - 12)
 				r.chain:Show()
 				top = 54
 			else
@@ -934,8 +967,8 @@ function J.CreateQuestList(parent, lazyItems)
 			local h = placeRewards(r, q, width, top, lazyItems)
 			if list.open == q.id then
 				r.detail:ClearAllPoints()
-				r.detail:SetPoint("TOPLEFT", r, "TOPLEFT", 28, -h - 2)
-				r.detail:SetWidth(width - 40)
+				r.detail:SetPoint("TOPLEFT", r, "TOPLEFT", TEXT_X, -h - 2)
+				r.detail:SetWidth(width - TEXT_X - 12)
 				r.detail:SetText("Loading...")
 				r.detail:Show()
 				local d = r.detail
@@ -963,7 +996,7 @@ function J.CreateQuestList(parent, lazyItems)
 				h = h + 4 + d:GetStringHeight() + 6
 				if q.giverKind ~= "I" and J.Has(J.HELLO_MAP_PINS) then
 					r.mapButton:ClearAllPoints()
-					r.mapButton:SetPoint("TOPLEFT", r, "TOPLEFT", 28, -h)
+					r.mapButton:SetPoint("TOPLEFT", r, "TOPLEFT", TEXT_X, -h)
 					r.mapButton:Show()
 					h = h + 26
 				else
@@ -985,12 +1018,11 @@ function J.CreateQuestList(parent, lazyItems)
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", c, "TOPLEFT", x, -y)
 			b:SetWidth(width)
-			b.icon:SetTexture(st.icon)
-			b.icon:SetDesaturated(st.grey and true or false)
+			paintColumns(b.check, b.icon, crumbColumns(cr))
 			b.name:SetText(cr.name .. " |cff9d9d9d(Breadcrumb, optional)|r")
-			b.name:SetWidth(width - 160)
+			b.name:SetWidth(width - TEXT_X - 134)
 			b.giver:SetText(cr.giverKind == "I" and ("Starts from " .. cr.giver) or (cr.giver ~= "" and (cr.giver .. (cr.where ~= "" and ("  -  " .. cr.where) or "")) or ""))
-			b.giver:SetWidth(width - 40)
+			b.giver:SetWidth(width - TEXT_X - 14)
 			b.status:SetText(st.text)
 			b.status:SetTextColor(st.color[1], st.color[2], st.color[3])
 			self.rowY[cr.id] = self.rowY[cr.id] or y
