@@ -6,8 +6,8 @@
  *   D  Dungeon sets 1 and 2                    from mod_forever_journal_tofu_gear_set (world database; tools/build_gear_sets.py)
  *   R  Raid tiers 1 to 10 (and 2.5)            the same table; a set with split = 1 has one variant per item level (10 player, 25 player, heroic)
  *   P  PvP: vanilla ranks, Burning Crusade honor, arena seasons 1 to 8 and their honor sets; one card per set and season, the season read from each piece's name (SEASONS below)
- *   L  Legendaries: every quality 5 item with a source on this realm, one card per name (Atiesh's class versions are one card), with the quest chain that rewards it
- *   B  Final Boss Weapons: every epic for the main hand, the off hand, or the ranged slot from the last boss of a raid; F  Famous Weapons: 100 picked by hand. Both from mod_forever_journal_tofu_gear_card and _gear_weapon (world database; tools/build_armory_weapons.py), each card with the reason it is collected
+ *   L  Legendary weapons: every quality 5 weapon that can be kept and has a source on this realm, one card per name (Atiesh's class versions are one card), with the quest chain that rewards it. Their parts, and legendary mounts and other items, are not gear (Chris, 2026-12-27)
+ *   B  Final Boss Weapons: every epic for the main hand, the off hand, or the ranged slot from the last boss of a raid; F  Famous Weapons: picked by hand. Both from mod_forever_journal_tofu_gear_card and _gear_weapon (world database; tools/build_armory_weapons.py), each card with the reason it is collected
  *   H  Heirlooms
  *
  * Pieces are every item_template row whose itemset is a listed set, read at startup. Within a variant, pieces are grouped by equipment slot; a slot counts as collected when any of its items is. A variant with no piece that has a source on this realm is left out (stock test copies), and so is a card left with no variant.
@@ -416,7 +416,8 @@ namespace
         std::map<std::string, Candidate> byName;
         for (auto const& [entry, proto] : *sObjectMgr->GetItemTemplateStore())
         {
-            if (proto.Quality != ITEM_QUALITY_LEGEND || Unlisted(proto.Name1))
+            // One that is gone after some minutes is a boss fight's tool (Kael'thas' weapons, Andonisus).
+            if (proto.Quality != ITEM_QUALITY_LEGEND || proto.Class != ITEM_CLASS_WEAPON || proto.Duration || Unlisted(proto.Name1))
                 continue;
             Candidate& c = byName[proto.Name1];
             if (c.name.empty())
@@ -425,12 +426,6 @@ namespace
                 c.name = proto.Name1;
                 c.tier = proto.ItemLevel <= 92 ? "Classic" : proto.ItemLevel <= 164 ? "The Burning Crusade" : "Wrath of the Lich King";
                 c.sort = proto.ItemLevel <= 92 ? 1 : proto.ItemLevel <= 164 ? 2 : 3;
-                // What isn't a weapon: the parts of one, and the few others.
-                if (proto.Class != ITEM_CLASS_WEAPON)
-                {
-                    c.tier = "Parts and Other Legendaries";
-                    c.sort = 9;
-                }
             }
             c.variants[0].push_back(proto.ItemId);
             if (!c.chain.empty())
