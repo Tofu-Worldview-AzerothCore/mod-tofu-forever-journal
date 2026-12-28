@@ -246,6 +246,17 @@ namespace
 
         // The asked event a spot belongs to, 0 for none.
         uint32 EventOf(Spot const& s) const { return kind == 'E' && s.event > 0 && ids.count(uint32(s.event)) ? uint32(s.event) : 0; }
+
+        // A spot as the question means it: an event's as it is while the event is on, whatever the date; none for one that isn't of an asked event.
+        std::optional<Spot> Meant(Spot spot) const
+        {
+            if (kind != 'E')
+                return spot;
+            if (!EventOf(spot))
+                return std::nullopt;
+            spot.event = 0;
+            return spot;
+        }
     };
 
     bool ReadAsk(std::vector<std::string_view> const& args, Ask& out)
@@ -310,9 +321,8 @@ namespace
             for (Spot const& s : Vendors::SpotsOf(entry))
             {
                 uint32 const event = ask.EventOf(s);
-                if (ask.kind == 'E' && !event)
-                    continue;
-                std::optional<uint8> const seen = Vendors::StageOf(player, s, true);
+                std::optional<Spot> const meant = ask.Meant(s);
+                std::optional<uint8> const seen = meant ? Vendors::StageOf(player, *meant, true) : std::nullopt;
                 if (!seen)
                     continue;
                 auto const [itr, added] = vendors.try_emplace({ Vendors::PlaceName(s), t->Name, t->SubName }, VendorRow{ vendors.size(), entry, *seen, side });
@@ -386,6 +396,9 @@ namespace
         Send(player, "VNDE:" + req);
     }
 
+    // Vendors::Flag, with the spots as meant() gives them.
+    std::string FlagAs(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides, std::function<std::optional<Spot>(Spot const&)> const& meant);
+
     void Handle(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         Ask ask;
@@ -405,7 +418,7 @@ namespace
             SendError(player, req, "unknown");
             return;
         }
-        std::string const where = Vendors::Flag(player, vendor, [&](uint32 entry) { return Sells(entry, ask); }, true);
+        std::string const where = FlagAs(player, vendor, [&](uint32 entry) { return Sells(entry, ask); }, true, [&](Spot const& s) { return ask.Meant(s); });
         Send(player, "VNDMR:" + req + ":" + (where.empty() ? "none" : "ok") + ":" + Escape(where, 120));
         Send(player, "VNDME:" + req);
     }
@@ -528,13 +541,26 @@ namespace Journal::Vendors
 
     std::string Flag(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides)
     {
+        return FlagAs(player, entry, counts, bothSides, [](Spot const& s) { return std::optional<Spot>(s); });
+    }
+}
+
+namespace
+{
+    std::string FlagAs(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides, std::function<std::optional<Spot>(Spot const&)> const& meant)
+    {
         CreatureTemplate const* asked = sObjectMgr->GetCreatureTemplate(entry);
         if (!asked || !counts(entry))
             return {};
+        auto stageOf = [&](Spot const& s) -> std::optional<uint8>
+        {
+            std::optional<Spot> const spot = meant(s);
+            return spot ? Vendors::StageOf(player, *spot, bothSides) : std::nullopt;
+        };
         std::set<std::string> places;
-        for (Spot const& s : SpotsOf(entry))
-            if (StageOf(player, s, bothSides))
-                places.insert(PlaceName(s));
+        for (Spot const& s : Vendors::SpotsOf(entry))
+            if (stageOf(s))
+                places.insert(Vendors::PlaceName(s));
         // One the character can see now comes before a locked one, then one on its own map before any other.
         Spot const* best = nullptr;
         float bestDistance = 0.0f;
@@ -542,9 +568,9 @@ namespace Journal::Vendors
         {
             if (t.Name != asked->Name || t.SubName != asked->SubName || (other != entry && !counts(other)))
                 continue;
-            for (Spot const& s : SpotsOf(other))
+            for (Spot const& s : Vendors::SpotsOf(other))
             {
-                std::optional<uint8> const stage = places.count(PlaceName(s)) ? StageOf(player, s, bothSides) : std::nullopt;
+                std::optional<uint8> const stage = places.count(Vendors::PlaceName(s)) ? stageOf(s) : std::nullopt;
                 if (!stage)
                     continue;
                 float const distance = (s.map == player->GetMapId() ? player->GetExactDist2d(s.x, s.y) : 1000000.0f) + (Era::Locked(player, *stage) ? 10000000.0f : 0.0f);
