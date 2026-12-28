@@ -27,6 +27,14 @@ local function achInfo(id)
 	return { name = name, description = description, icon = icon }
 end
 
+-- "6,200 | 3,100 / 10,000" on the account view for what each faction reaches with all its characters (red, then blue), else the view's own number.
+local function amountOf(row, p, view)
+	local e = row.entry
+	local sides = view == "E" and not e.faction and p.have and J.Series.SidesOf(e.id)
+	if not sides then return J.Count(p.have or p.done, p.need or p.total) end
+	return J.FactionText("H", J.Number(sides.H)) .. " | " .. J.FactionText("A", J.Number(sides.A)) .. " / " .. J.Number(p.need)
+end
+
 local function earnedLine(tip, prefix, first)
 	if not first then return end
 	local name = first.name or (J.Account and first.guid and J.Account.Name(first.guid)) or "another character"
@@ -59,7 +67,7 @@ local function seriesLines(tip, row, view)
 	local steps, p, needs = row.steps, J.Series.Progress(row, view), J.Series.Needs(row.steps)
 	local line = "Step " .. p.done .. " of " .. p.total .. " earned"
 	if p.have then
-		line = line .. " · " .. J.Count(p.have, p.need)
+		line = line .. " · " .. amountOf(row, p, view)
 		local who = p.who and p.who > 0 and J.Account and J.Account.Name(p.who)
 		if who then line = line .. " (" .. who .. ")" end
 	end
@@ -115,6 +123,8 @@ local function achTooltip(tip, row, view, info)
 		if first then earnedLine(tip, "", first) else tip:AddLine("Not earned by any of your characters yet.", 0.6, 0.6, 0.6, true) end
 	end
 	J.AddLockLine(tip, e.era)
+	local sides = J.Series.SidesOf(e.id)
+	if sides and J.Accomplish then tip:AddLine(J.Accomplish.WAR_NOTE, J.Accomplish.SHARED_COLOR[1], J.Accomplish.SHARED_COLOR[2], J.Accomplish.SHARED_COLOR[3], true) end
 	tip:AddLine("Click to open it in the Achievements tab.", 0.6, 0.6, 0.6)
 end
 
@@ -204,7 +214,7 @@ function J.CreateAchievementBox(parent, opts)
 				local progress = ""
 				if s.steps and s.state ~= "done" then
 					local p = J.Series.Progress(s, view)
-					progress = "  |cffd8c8a0" .. J.Count(p.have or p.done, p.need or p.total) .. "|r"
+					progress = "  |cffd8c8a0" .. amountOf(s, p, view) .. "|r"
 				end
 				b.text:SetText("|cff" .. color .. name .. "|r" .. progress)
 				if s.state == "locked" then b.lock:Show() else b.lock:Hide() end
@@ -224,9 +234,7 @@ function J.CreateAchievementBox(parent, opts)
 		JournalCharDB.achBoxOpen = JournalCharDB.achBoxOpen or {}
 		JournalCharDB.achBoxOpen[key] = on and true or nil
 		if on then
-			for _, row in ipairs(shown) do
-				if row.steps then J.Series.WantAmounts() break end
-			end
+			J.Series.WantAmounts()
 		end
 		self:Layout()
 	end
@@ -234,15 +242,13 @@ function J.CreateAchievementBox(parent, opts)
 	function box:SetData(newKey, newLabel, newEntries, newView)
 		key, label, entries, view = newKey, newLabel or "", newEntries or {}, newView or "E"
 		shown, doneCount, totalCount = {}, 0, 0
-		local series = false
 		for _, row in ipairs(J.Series.Rows(entries, view)) do
 			local done, total = J.CountIn(row.entry, view)
 			doneCount, totalCount = doneCount + done, totalCount + total
 			row.state = achState(row.entry, view)
-			series = series or row.steps ~= nil
 			table.insert(shown, row)
 		end
-		if series and self:IsOpen() then J.Series.WantAmounts() end
+		if #shown > 0 and self:IsOpen() then J.Series.WantAmounts() end
 		local full = totalCount > 0 and doneCount >= totalCount
 		text:SetText((full and "|cff" .. ACH_GREEN or "|cffd8c8a0") .. label .. " " .. J.Count(doneCount, totalCount) .. "|r")
 		bar:SetCount(doneCount, totalCount)

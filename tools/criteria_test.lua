@@ -29,19 +29,21 @@ local HOW = {
 	[432] = { 0, 18, { "41,27,Q,10888,0,0,Complete the quest: Trial of the Naaru: Magtheridon,-,-,41,0", "42,74,-,0,0,0,Hold the title: Champion of the Naaru,-,-,42,0" } },
 	[1563] = { 0, 0, { "51,8,A,1781,0,0,Earn: Critter Gitter,-,-,51,1", "52,8,A,1782,0,0,Earn: Our Daily Bread,-,-,52,1" } },
 	[1723] = { 0, 0, { "61,70,-,0,0,0,Kill: Players from a vehicle or cannon in Wintergrasp,-,-,61,1" } },
+	[870] = { 0, 0, { "91,0,U,16000091,10000,0,Kill: 10000 players or NPCs of the enemy faction,-,-,91,1" } },
+	[1561] = { 0, 0, { "92,0,U,16000092,1000,0,Catch: 1000 fish,-,-,92,1" } },
 	[4784] = { 1, 0, { "71,41,I,8,1,0,Use: Emblem A,Vendor,-,71,0", "72,41,I,9,1,0,Use: Emblem B,Vendor,-,72,0" } },
 	[4785] = { 1, 0, { "81,41,I,8,1,0,Use: Emblem A,Vendor,-,81,0", "82,41,I,9,1,0,Use: Emblem B,Vendor,-,82,0" } },
 }
 local MASKS = { [23] = 11, [31] = 11, [82] = 12, [72] = 0 }
 local HAVE = { [33] = 2 }
 CRIT = {
-	ACH = function () return nil, { "429,0,-,0", "432,4,-,0,18", "547,0,A,0", "621,0,-,0", "684,0,-,0", "1436,0,-,0", "1563,64,-,0,0", "1723,0,-,0", "4784,0,A,0", "4785,0,H,0" } end,
+	ACH = function () return nil, { "429,0,-,0", "432,4,-,0,18", "547,0,A,0", "621,0,-,0", "684,128,-,0", "1436,0,-,0", "1561,0,-,0", "870,192,-,0", "1563,64,-,0,0", "1723,0,-,0", "4784,0,A,0", "4785,0,H,0" } end,
 	ACHA = function () return nil, OWNED or {} end,
 	ACHT = function () return nil, { "4784,4785" } end,
 	ACHG = function () return nil, {} end,
 	ACHN = function () return nil, {} end,
 	ACHI = function () return nil, {} end,
-	ACHP = function () return nil, { "1723,N,100,5,37,37,1,0,0,37,1,37,0,37" } end,
+	ACHP = function () return nil, { "1723,N,100,5,37,37,1,0,0,37,1,37,0,37", "870,W,10000,1,700,3100,0,6200,0,6200,0,3100,6200,6200", "1561,N,1000,1,900,900,1,1000,2,1000,2,900,1000,1000" } end,
 	ACHC = function (id) local rows = {} for _, r in ipairs(HOW[id][3]) do local c = tonumber(r:match("^%d+")) local n = HAVE[c] or (MASKS[c] or 0) > 0 and 1 or 0 table.insert(rows, table.concat({ c, MASKS[c] or 0, n, n, n, n }, ",")) end return id .. ":" .. #rows, rows end,
 	ACHW = function (id) local h = HOW[id] return id .. ":" .. #h[3] .. ":" .. h[1] .. ":" .. h[2], h[3] end,
 }
@@ -49,7 +51,7 @@ CRIT = {
 date = date or os.date
 function CHECK(t)
 	local J = Journal
-	local NAMES = { [429] = "Halves", [432] = "Champion of the Naaru", [547] = "Alliance Only", [621] = "Represent", [684] = "Onyxia's Lair (Level 60)", [1436] = "Friends In High Places", [1563] = "Hail to the Chef", [1723] = "Vehicular Gnomeslaughter", [4784] = "Emblematic", [4785] = "Emblematic" }
+	local NAMES = { [429] = "Halves", [432] = "Champion of the Naaru", [547] = "Alliance Only", [621] = "Represent", [684] = "Onyxia's Lair (Level 60)", [1436] = "Friends In High Places", [1563] = "Hail to the Chef", [1723] = "Vehicular Gnomeslaughter", [870] = "10,000 Enemy Faction Kills", [1561] = "1,000 Fish", [4784] = "Emblematic", [4785] = "Emblematic" }
 	GetAchievementInfo = function (id) if NAMES[id] then return id, NAMES[id], 10, false, nil, nil, nil, "About " .. id .. ".", 0, "Interface\\Icons\\A", "" end end
 	GetAchievementCategory = function () return 92 end
 	GetCategoryList = function () return { 92 } end
@@ -121,9 +123,9 @@ function CHECK(t)
 		assert(counted(684), "684 counts")
 		hides(A.SHARED_NOTE)
 	end)
-	t.step("each faction counts by itself", function ()
+	t.step("PvP: each faction counts by itself", function ()
 		local A = J.Accomplish
-		assert(A.byId[684].scope == "faction" and not A.byId[547].scope and A.ScopeOf(60590) == nil and A.ScopeOf(60593) == nil, "which count once for each faction")
+		assert(A.byId[684].scope == "faction" and not A.byId[547].scope and not A.byId[1436].scope and A.ScopeOf(true, "H") == nil, "only PvP that both can earn counts once for each faction")
 		local done, total = J.CountIn(A.byId[4784], "E")
 		assert(total == 1 and select(2, J.CountIn(A.byId[4785], "E")) == 1 and select(2, J.CountIn(A.byId[4784], "H")) == 0, "a version of each faction")
 		fresh({ "4785,0,0,2,1766016000,0", "684,0,0,2,1766016000,0" })
@@ -138,6 +140,36 @@ function CHECK(t)
 		open(684)
 		shows("Earned. The game no longer keeps which one counted.") hides("WHERE")
 		assert(J.DoneIn(A.byId[684], "E") and table.concat(A.EarnedViews(A.byId[684], "E")) == "HA", "both have it: each is an entry of Recently earned")
+	end)
+	t.step("PvP that a faction's characters reach together: both sides' sums, never added up", function ()
+		local A = J.Accomplish
+		fresh({})
+		local e = A.byId[870]
+		local function have(view) local h, n, _, _, who = A.AmountIn(e, view) return h .. "/" .. n .. "/" .. who end
+		assert(have("H") == "6200/10000/0" and have("A") == "3100/10000/0" and have("E") == "6200/10000/0" and have("C") == "700/10000/0", "each side's sum, the further one for the account, and the character's own part")
+		J.SetMasterView("E")
+		open(870)
+		shows("Horde  6,200 / 10,000") shows("Alliance  3,100 / 10,000") shows(A.WAR_NOTE) hides(A.SHARED_NOTE)
+		local card = t.find(function (f) return f.__kind == "Button" and rawget(f, "spec") and f.spec.name == "10,000 Enemy Faction Kills" and f:IsVisible() end)
+		assert(card and card.spec.line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "Horde: 6,200 / 10,000 · Alliance: 3,100 / 10,000", "the card's line: " .. tostring(card and card.spec.line))
+		J.SetMasterView("H")
+		open(870)
+		shows("6,200 / 10,000") hides("3,100 / 10,000")
+		J.SetMasterView("E")
+	end)
+	t.step("everything else: the furthest character, once for the account", function ()
+		local A = J.Accomplish
+		fresh({})
+		local e = A.byId[1561]
+		open(1561)
+		shows("Zhaal 1,000 / 1,000") hides(A.SHARED_NOTE) hides(A.WAR_NOTE) hides("Horde  ")
+		assert(select(5, A.AmountIn(e, "A")) == 1, "a faction's view has its own furthest")
+		fresh({ "1561,0,0,2,1766016000,0" })
+		e = A.byId[1561]
+		assert(J.DoneIn(e, "E") and J.DoneIn(e, "H") and not J.DoneIn(e, "A") and select(2, J.CountIn(e, "E")) == 1, "one character has it: done for the account")
+		assert(A.Sides({ e }, "E") == nil and A.CountText({ e }, "E") == "1 / 1", "one count where the factions don't differ")
+		local sides = A.Sides({ e, A.byId[870] }, "E")
+		assert(sides.A.done == 1 and sides.A.total == 2 and sides.H.done == 1, "beside a PvP one it counts for both")
 	end)
 	print(t.errors() == 0 and "criteria test OK" or t.errors() .. " error(s)")
 	os.exit(t.errors() == 0 and 0 or 1)

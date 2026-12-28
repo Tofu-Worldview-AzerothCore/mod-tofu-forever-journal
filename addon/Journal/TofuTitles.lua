@@ -57,7 +57,7 @@ local function loadTitles(done)
 					faction = faction ~= "-" and faction or nil, name = J.Unescape(tostring(r[8] or "-")), sourceName = J.Unescape(tostring(r[9] or "-")), era = tonumber(r[10]) or 0,
 					group = LEAVES[tostring(r[13])] and tostring(r[13]) or GROUP_OF_KIND[kind] or "X", classMask = mask(r[14]), raceMask = mask(r[15]),
 				}
-				t.scope = A.ScopeOf(kind == "A" and t.source or 0, t.faction)
+				t.scope = A.ScopeOf(tonumber(r[19]) == 1, t.faction) -- a title of PvP, as its achievement
 				if t.name == "" then t.name = GetTitleName and GetTitleName(t.bit) or ("Title " .. t.id) end
 				-- "%s the Diplomat" reads "<name> the Diplomat"; the list sorts by the title itself.
 				t.text = t.name:gsub("%%s", UnitName("player"))

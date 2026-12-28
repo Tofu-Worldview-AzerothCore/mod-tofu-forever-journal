@@ -396,6 +396,21 @@ namespace
         return out;
     }
 
+    // The sub-tab of every achievement in a box.
+    std::unordered_map<uint32, Tab> const& TabsByAchievement()
+    {
+        Build();
+        static std::unordered_map<uint32, Tab> const tabs = []
+        {
+            std::unordered_map<uint32, Tab> out;
+            for (Box const& b : sBoxes)
+                for (uint32 id : b.ids)
+                    out[id] = b.tab;
+            return out;
+        }();
+        return tabs;
+    }
+
     TeamId CharacterTeam(Account::Character const* c)
     {
         return c && c->team == TEAM_HORDE ? TEAM_HORDE : TEAM_ALLIANCE;
@@ -887,17 +902,13 @@ namespace Journal::PvpProgress
 
     bool MayAutoSync(Player* player, uint32 achievement)
     {
-        Build();
-        static std::unordered_map<uint32, Tab> const tabs = []
-        {
-            std::unordered_map<uint32, Tab> out;
-            for (Box const& b : sBoxes)
-                for (uint32 id : b.ids)
-                    out[id] = b.tab;
-            return out;
-        }();
-        auto itr = tabs.find(achievement);
-        return itr == tabs.end() || AutoSyncOn(player, itr->second);
+        auto itr = TabsByAchievement().find(achievement);
+        return itr == TabsByAchievement().end() || AutoSyncOn(player, itr->second);
+    }
+
+    bool IsPvp(uint32 achievement)
+    {
+        return TabsByAchievement().count(achievement) != 0;
     }
 
     void HandleAutoSync(Player* player, std::string const& req, std::vector<std::string_view> const& args)

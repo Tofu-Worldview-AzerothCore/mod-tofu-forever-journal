@@ -46,6 +46,7 @@
 #include "JournalTofuPvpFigures.h"
 #include "JournalTofuPvpProgress.h"
 #include "JournalTofuSync.h"
+#include "JournalTofuWarEffort.h"
 #include "Log.h"
 #include "Mail.h"
 #include "MailScript.h"
@@ -376,30 +377,43 @@ namespace
         return out;
     }
 
-    void RaiseElites(Player* player, std::unordered_map<uint32, uint32> const& killsOf)
+    // tell(criterion, number), for a character (Raise) or for a side's characters together (WarCounts).
+    template <typename Tell>
+    void TellElites(TeamId team, std::unordered_map<uint32, uint32> const& killsOf, Tell tell)
     {
-        EliteCounts const elites = CountElites(player->GetTeamId(true), killsOf);
+        EliteCounts const elites = CountElites(team, killsOf);
         for (uint32 step = 0; step < SAME_STEPS; ++step)
         {
-            Raise(player, FIRST_SAME_CRITERION + SAME_STEPS * BOUNTY_ELITE + step, elites.sameSolo);
-            Raise(player, FIRST_SAME_SQUAD_CRITERION + step, elites.sameSquad);
+            tell(FIRST_SAME_CRITERION + SAME_STEPS * BOUNTY_ELITE + step, elites.sameSolo);
+            tell(FIRST_SAME_SQUAD_CRITERION + step, elites.sameSquad);
         }
         for (uint32 step = 0; step < SQUAD_STEPS; ++step)
-            Raise(player, FIRST_SQUAD_CRITERION + step, elites.squads);
-        Raise(player, EVERY_SQUAD_CRITERION, elites.everySquad ? 1 : 0);
+            tell(FIRST_SQUAD_CRITERION + step, elites.squads);
+        tell(EVERY_SQUAD_CRITERION, elites.everySquad ? 1u : 0u);
     }
 
-    // count: different targets of the kind; same: the most kills of one of them, which RaiseElites counts for elites.
-    void RaiseBounties(Player* player, Bounty kind, uint32 count, uint32 same, bool every)
+    void RaiseElites(Player* player, std::unordered_map<uint32, uint32> const& killsOf)
+    {
+        TellElites(player->GetTeamId(true), killsOf, [player](uint32 criterion, uint32 to) { Raise(player, criterion, to); });
+    }
+
+    // count: different targets of the kind; same: the most kills of one of them, which TellElites counts for elites. tell: as there.
+    template <typename Tell>
+    void TellBounties(Bounty kind, uint32 count, uint32 same, bool every, Tell tell)
     {
         for (BountyGoal const& goal : BOUNTIES)
             if (goal.kind == kind)
-                Raise(player, goal.criterion, count);
+                tell(goal.criterion, count);
         for (BountyGoal const& goal : ALL_BOUNTIES)
             if (goal.kind == kind)
-                Raise(player, goal.criterion, every ? 1 : 0);
+                tell(goal.criterion, every ? 1u : 0u);
         for (uint32 step = 0; step < SAME_STEPS && kind != BOUNTY_ELITE; ++step)
-            Raise(player, FIRST_SAME_CRITERION + SAME_STEPS * kind + step, same);
+            tell(FIRST_SAME_CRITERION + SAME_STEPS * kind + step, same);
+    }
+
+    void RaiseBounties(Player* player, Bounty kind, uint32 count, uint32 same, bool every)
+    {
+        TellBounties(kind, count, same, every, [player](uint32 criterion, uint32 to) { Raise(player, criterion, to); });
     }
 
     // The achievements that ask for every target, after the guilds were read again: the last one missing may be gone.
@@ -1209,6 +1223,35 @@ namespace Journal::Goals
         return out;
     }
 
+    bool WarRecord(uint32 guid, WarEffort::Record& out)
+    {
+        std::lock_guard<std::mutex> guard(sCountsLock);
+        auto itr = sCounts.find(guid);
+        if (itr == sCounts.end())
+            return false;
+        out.killsOf = itr->second.killsOf;
+        out.targets = itr->second.targets;
+        out.bigger = itr->second.bigger;
+        return true;
+    }
+
+    void WarCounts(TeamId team, WarEffort::Record const& record, std::function<void(uint32 criterion, uint32 value)> const& tell)
+    {
+        std::array<uint32, BOUNTY_KINDS> count{}, same{};
+        for (uint32 key : record.targets)
+        {
+            if (key % 4 >= BOUNTY_KINDS)
+                continue;
+            ++count[key % 4];
+            if (auto itr = record.killsOf.find(key / 4); itr != record.killsOf.end())
+                same[key % 4] = std::max(same[key % 4], itr->second);
+        }
+        for (uint8 kind = 0; kind < BOUNTY_KINDS; ++kind)
+            TellBounties(Bounty(kind), count[kind], same[kind], KilledEvery(team, Bounty(kind), record.targets), tell);
+        TellElites(team, record.killsOf, tell);
+        tell(SecondCriterion(BIGGER_NINETEEN), uint32(record.bigger.size()));
+    }
+
     void OnBountyKill(Player* killer, Player* victim)
     {
         if (!killer || !victim || killer == victim || killer->GetTeamId(true) == victim->GetTeamId(true) || !Account::Tracked(killer))
@@ -1243,6 +1286,8 @@ namespace Journal::Goals
         RaiseBounties(killer, kind, count, same, KilledEvery(killer->GetTeamId(true), kind, targets));
         if (kind == BOUNTY_ELITE)
             RaiseElites(killer, killsOf);
+        // Its side's count may rise where its own doesn't.
+        WarEffort::Changed(killer);
     }
 
     void OnPlayerKill(Player* killer, Player* victim, bool honorable)
@@ -1267,6 +1312,7 @@ namespace Journal::Goals
         }
         Account::Record(killer, Account::KIND_BIGGER_VICTIM, guid);
         RaiseBigger(killer, count);
+        WarEffort::Changed(killer);
     }
 
     void OnObjective(Player* player, uint32 objective)

@@ -32,9 +32,15 @@
 #include "JournalTofuIsland.h"
 #include "JournalTofuServiceGoals.h"
 #include "SharedDefines.h"
+#include <functional>
 #include <vector>
 
 class Player;
+
+namespace Journal::WarEffort
+{
+    struct Record;
+}
 
 namespace Journal::Goals
 {
@@ -343,6 +349,23 @@ namespace Journal::Goals
     constexpr uint32 EVERY_SQUAD_CRITERION = 61103;
     // Whether an achievement asks for every bounty target (or squad) there is.
     constexpr bool IsEveryBounty(uint32 achievement) { return achievement == EVERY_SQUAD || achievement == OUT_OF_ORDER || achievement == BROTHERHOOD || achievement == METHOD; }
+    // The achievements of ours that a faction's characters work on together (JournalTofuWarEffort.h). IsWarSum: each character's own count adds up. IsWarRecord: bounties and Giant-killing, where the same victim counts once, or its kills add up; the three for a first kill are nothing to share.
+    constexpr bool IsWarSum(uint32 achievement)
+    {
+        switch (achievement)
+        {
+            case NINETEEN_WINS: case NINETEEN_FLAGS_A: case NINETEEN_FLAGS_H: case BIG_FISH_A: case BIG_FISH_H: case EVERY_BANNER_A: case EVERY_BANNER_H:
+            case SIEGE_ENGINEER_A: case SIEGE_ENGINEER_H: case TEN_PACES_TURN: case TEN_PACES_DRAW: case LOST_AND_FOUND:
+                return true;
+            default:
+                return false;
+        }
+    }
+    constexpr bool IsWarRecord(uint32 achievement)
+    {
+        return (achievement >= CLANKERS_DOZEN && achievement <= METHOD) || (achievement >= FIRST_NEW_BOUNTY && achievement <= LAST_NEW_BOUNTY && achievement != 60342 && achievement != 60344 && achievement != 60347)
+            || IsMoreBounties(achievement) || achievement == BIGGER_NINETEEN;
+    }
     // A bounty target of a kind in the record table: Journal::Account::KIND_BOUNTY_TARGET's id. Character GUIDs stay far below the 2^30 this has room for.
     constexpr uint32 TargetKey(uint32 guid, Bounty kind) { return guid * 4 + kind; }
     constexpr uint32 FIRST_SAME_SQUAD = 60487;        // one squad 5, 10, 25, 50, and 100 times
@@ -423,6 +446,11 @@ namespace Journal::Goals
 
     // What an IsEveryBounty achievement asks a character of a team for, as of the last look at the guilds (every 5 minutes): one list for each target or squad, done when the character has killed everything in it. The numbers are TargetKey's (KIND_BOUNTY_TARGET), or for EVERY_SQUAD characters (KIND_GANKER). Empty until the first look after a server start. Any thread.
     std::vector<std::vector<uint32>> EveryTargets(uint32 achievement, TeamId team);
+
+    // What an online character's kills are for IsWarRecord; false when it is not known. Any thread.
+    bool WarRecord(uint32 guid, WarEffort::Record& out);
+    // The number of each criterion of the IsWarRecord achievements, from the kills of a character or of a side's characters added up. Any thread.
+    void WarCounts(TeamId team, WarEffort::Record const& record, std::function<void(uint32 criterion, uint32 value)> const& tell);
 
     // ---- what other files of the module report, right after they record it (JournalTofuGoals.cpp) ----
 

@@ -125,7 +125,7 @@ namespace
         uint32 held = 0; // past the character's progression stage
     };
 
-    // What the account's characters of the viewer's faction earned and the viewer lacks: Accomplishments counts each faction by itself (Chris, 2026-12-26), so nothing crosses over. A copy is no source: the character that earned it must still be on the account.
+    // What the account's characters earned and the viewer lacks. A PvP achievement comes only from the viewer's own faction, because each faction earns those by itself; every other one both can earn is done once for the account (Chris, 2026-12-27). CanEarn keeps out the other faction's versions. A copy is no source: the character that earned it must still be on the account.
     Missing MissingOf(Player* viewer, Account::Snapshot const& snap)
     {
         Missing out;
@@ -135,7 +135,8 @@ namespace
             AchievementEntry const* ach = sAchievementStore.LookupEntry(id);
             if (!Copyable(ach) || viewer->HasAchieved(id) || !CanEarn(viewer, ach))
                 continue;
-            if (std::none_of(who.begin(), who.end(), [&](Account::Done const& d) { return !d.copied && snap.InView(d.guid, own); }))
+            Account::View const from = PvpProgress::IsPvp(id) ? own : Account::View::ACCOUNT;
+            if (std::none_of(who.begin(), who.end(), [&](Account::Done const& d) { return !d.copied && snap.InView(d.guid, from); }))
                 continue;
             if (Era::On() && Era::Locked(viewer, Era::Achievement(id)))
                 ++out.held;

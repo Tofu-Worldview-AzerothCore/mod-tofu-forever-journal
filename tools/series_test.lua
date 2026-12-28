@@ -27,4 +27,12 @@ check(1723, "A", 37, 100, 37)
 check(1723, "H", 0, 100, 0)
 own = "A"
 check(60025, "C", 12, 55, 12)
+-- 870: a number each faction reaches with all its characters; the account's is the side further along, never the sum.
+rows = { split("870,W,10000,1,700,3100,0,6200,0,6200,0,3100,6200,6200"), split("1561,N,1000,1,900,900,1,1000,2,1000,2,900,1000,1000") }
+S.LoadAmounts()
+check(870, "C", 700, 10000, 700)
+check(870, "A", 3100, 10000, 3100)
+check(870, "E", 6200, 10000, 6200)
+local sides = S.SidesOf(870)
+assert(sides.H == 6200 and sides.A == 3100 and S.SidesOf(1561) == nil and S.SidesOf(1) == nil, "both sides, only where they are sums")
 print("series test OK")

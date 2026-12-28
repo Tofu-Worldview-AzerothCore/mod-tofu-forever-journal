@@ -100,9 +100,9 @@ J.UseFilter(KEY, {
 	J.Filters.Locked(function (e, view) return J.DoneIn(e, view) or started(e, view) end),
 })
 
--- The sub-tab's label, and with it the window title: each achievement once, one both factions can earn once for each on the account view.
+-- The sub-tab's label, and with it the window title: each achievement once, a PvP one that both factions can earn once for each on the account view.
 local function report()
-	return A.ReportList(KEY, A.Counted(), J.ViewFor(KEY), "Achievements earned, each once however many characters have it. On the account view each faction counts by itself. Feats of Strength count and give no points; Other is not counted.")
+	return A.ReportList(KEY, A.Counted(), J.ViewFor(KEY), "Achievements earned, each once however many characters have it. A PvP achievement counts once for each faction. Feats of Strength count and give no points; Other is not counted.")
 end
 
 J.ProvideProgress(KEY, function ()
@@ -123,7 +123,7 @@ local function build(panel)
 	local render, open, choose, drawDetail
 
 	-----------------------------------------
-	-- Sync row: every achievement the account's characters of the same faction earned that this character can earn too, with its title and reward mail (src/JournalTofuSync.h says which)
+	-- Sync row: every achievement the account's characters earned that this character can earn too, a PvP one only from its own faction, with its title and reward mail (src/JournalTofuSync.h says which)
 
 	local sync, syncState
 	local function loadSync()
@@ -135,7 +135,7 @@ local function build(panel)
 	sync = J.CreateSyncBar(body, {
 		notice = function () if syncState and syncState.missing > 0 and not J.Sync.Running("ach") then return "Your character is out of sync with the Journal. Sync?" end end,
 		tip = function ()
-			local text = "Copies the achievements your account has to this character, with their titles and reward mail: every one it could earn itself, up to its progression stage. They come only from your characters of the same faction. Realm Firsts, honor ranks, and challenge and progression achievements are never copied."
+			local text = "Copies the achievements your account has to this character, with their titles and reward mail: every one it could earn itself, up to its progression stage. PvP achievements and those only one faction can earn come from your characters of the same faction, all others from any of them. Realm Firsts, honor ranks, and challenge and progression achievements are never copied."
 			if syncState then
 				text = text .. "\n\nMissing here: " .. J.Number(syncState.missing) .. "."
 				if syncState.held > 0 then text = text .. " Waiting for a later progression stage: " .. J.Number(syncState.held) .. "." end
@@ -197,7 +197,7 @@ local function build(panel)
 	earnedBar:SetPoint("RIGHT", points, "RIGHT", -12, 0)
 	J.SetTooltip(points, function (tip)
 		tip:AddLine("Achievement points")
-		tip:AddLine("Unique achievements: one earned on two characters counts once. Viewing Account, each faction has its own count and points. Feats of Strength are in the count and give no points. Other is in neither.", 1, 1, 1, true)
+		tip:AddLine("Unique achievements: one earned on two characters counts once. Viewing Account, each faction has its own count and points: what only one faction can earn and PvP by its own characters, all else whoever earned it. Feats of Strength are in the count and give no points. Other is in neither.", 1, 1, 1, true)
 	end)
 
 	-- On the account view each faction's line of the card, count, points, and bar alike, has a hover of its own.
@@ -223,7 +223,11 @@ local function build(panel)
 	end
 	function points:SetHalves(list, sumOf)
 		for side, half in pairs(halves) do
-			local done, total = A.Count(list, side)
+			local done, total = 0, 0
+			for _, e in ipairs(list) do
+				local d, t = A.CountForSide(e, side)
+				done, total = done + d, total + t
+			end
 			half.counts = J.Number(done) .. " of " .. J.Number(total) .. " achievements earned"
 			half.points = sumOf(side) .. " achievement points"
 			for _, f in ipairs(half) do J.SetShown(f, self.split) end
@@ -333,7 +337,7 @@ local function build(panel)
 			line = J.LockLine(e.era)
 		else
 			local text, have, need = progressText(e, focus(e, v))
-			line = split and st == "started" and sidesLine(e) or text
+			line = split and (st == "started" or J.Series.SidesOf(e.id)) and sidesLine(e) or text
 			if have then amount = { have = have, need = need } end
 		end
 		return {
@@ -761,7 +765,7 @@ local function build(panel)
 		local c, f = e, focus(e, v)
 		if A.Has(e.flags, A.FLAG_FEAT) then table.insert(blocks, { kind = "text", text = A.FEAT_NOTE, color = A.FEAT_COLOR }) end
 		if A.GoneNote(c) then table.insert(blocks, { kind = "text", text = A.GoneNote(c), color = A.PROGRESSION_COLOR }) end
-		if A.Has(e.flags, A.FLAG_SHARED_WORK) then table.insert(blocks, { kind = "text", text = "\n" .. A.SHARED_NOTE, color = A.SHARED_COLOR }) end
+		if A.SharedNote(e) then table.insert(blocks, { kind = "text", text = "\n" .. A.SharedNote(e), color = A.SHARED_COLOR }) end
 		progressBlocks(e, v, blocks)
 		criteriaBlocks(c, f, blocks, v == "E" and (f ~= v and f or e.twin and e.faction) or nil)
 		rewardBlocks(e, blocks)
@@ -801,7 +805,10 @@ local function build(panel)
 		local counted = A.Counted()
 		local function sumOf(side)
 			local sum = 0
-			for _, e in ipairs(counted) do sum = sum + (J.CountIn(e, side)) * A.Info(e.id).points end
+			for _, e in ipairs(counted) do
+				local done = v == "E" and A.CountForSide(e, side) or v ~= "E" and J.CountIn(e, side) or 0
+				sum = sum + done * A.Info(e.id).points
+			end
 			return J.Number(sum)
 		end
 		-- The account view: the Horde's over the Alliance's, never added up.

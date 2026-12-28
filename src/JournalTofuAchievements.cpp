@@ -5,7 +5,7 @@
  *
  *   ACH:<req>                   -> ACHR:<req>:<rows>, ACHD rows, ACHE   every achievement and statistic the server has
  *       row  <id>[-<last id>],<flags>,<faction>,<era>,<gone>   (consecutive ids with the same values share a row)
- *            flags   0x01 statistic (counter), 0x02 Realm First, 0x04 Feat of Strength (category 81), 0x08 challenge or progression (Journal::Goals::IsChallenge: 60000 to 60006, 60100 to 60321, and 60590 to 60593), 0x10 mod-retail-achievements or mod-retail-pets (9200 to 9799), 0x40 several characters of the account can work on it together (IsSharedWork); every other one must be completed by one character
+ *            flags   0x01 statistic (counter), 0x02 Realm First, 0x04 Feat of Strength (category 81), 0x08 challenge or progression (Journal::Goals::IsChallenge: 60000 to 60006, 60100 to 60321, and 60590 to 60593), 0x10 mod-retail-achievements or mod-retail-pets (9200 to 9799), 0x40 several characters of the account can work on it together (IsSharedWork); every other one must be completed by one character, 0x80 PvP (PvpProgress::IsPvp): each faction earns it by itself, where any other one that both can earn is earned once for the account
  *            faction A Alliance only, H Horde only, - both
  *            era     the mod-individual-progression state it can be earned at (Journal::Era::Achievement), 0 without era locks
  *            gone    the progression stage at which it goes away for good (Journal::Criteria::GoneAt), 0 for never
@@ -33,7 +33,7 @@
  *            a criterion that table disables turns off has no row, unless all of them are off
  *   ACHM:<req>:<criterion>      -> ACHMR:<req>:<ok|none>:<where>, ACHME   flags the criterion's creature or object on the map
  *   TTL:<req>                   -> TTLR:<req>:<rows>:<lifetime honorable kills>, TTLD rows, TTLE   every title
- *       row  <title id>,<bit index>,<known 0/1>,<kind>,<id>,<need>,<faction>,<name>,<source name>,<era>,<Alliance guid>,<Horde guid>,<group>,<class mask>,<race mask>,<Alliance date>,<Horde date>,<viewer's date>
+ *       row  <title id>,<bit index>,<known 0/1>,<kind>,<id>,<need>,<faction>,<name>,<source name>,<era>,<Alliance guid>,<Horde guid>,<group>,<class mask>,<race mask>,<Alliance date>,<Horde date>,<viewer's date>,<each faction earns it by itself 0/1>
  *            kind    A achievement reward, from achievement_reward or mod-realm-first-titles (id = achievement, the viewer's faction's own when each faction has one), Q quest reward (id = quest), H honor rank (Journal::PvpRank; id = the achievement for holding the rank, 0 when the data has none; need = lifetime honorable kills), X unobtainable on this server (the arena season titles), - no source in this server's data
  *            faction A or H when only that faction can get the title, else -
  *            name    the male name (%s is the character), for clients without the title in their CharTitles.dbc; source name: the achievement's or quest's name
@@ -57,8 +57,10 @@
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
 #include "JournalTofuProgress.h"
+#include "JournalTofuPvpProgress.h"
 #include "JournalTofuPvpRank.h"
 #include "JournalTofuSeries.h"
+#include "JournalTofuWarEffort.h"
 #include "AchievementMgr.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
@@ -106,6 +108,7 @@ namespace
         FLAG_TOFU        = 0x08,
         FLAG_RETAIL      = 0x10,
         FLAG_SHARED_WORK = 0x40,
+        FLAG_PVP = 0x80,
     };
 
     // Flags of an ACHWD row.
@@ -292,11 +295,11 @@ namespace
         return '1';
     }
 
-    // Counted over several characters of the account (Chris, 2026-12-26): the honor ranks, which look at a number the Journal keeps for the faction, the challenges and progression with every class, the quests and recipes that no single character can finish, and Tea and Temper. Everything else must be completed by one character, and Sync then copies it.
+    // Counted over several characters of the account (Chris, 2026-12-26 and 2026-12-27): the PvP deeds that add up, for each faction by itself (JournalTofuWarEffort.h), and the honor ranks; and what no single character can finish: the challenges and progression with every class, the quests of a zone, the recipes, and Tea and Temper. Everything else must be completed by one character, and Sync then copies it.
     bool IsSharedWork(AchievementEntry const* ach)
     {
         uint32 const id = ach->ID;
-        if (Goals::PlaceOf(id).IsAllClasses() || Goals::IsFullRuns(id) || ZoneQuests::IsShared(id) || ProfessionGoals::IsShared(id) || id == Goals::TEA_AND_TEMPER_A || id == Goals::TEA_AND_TEMPER_H)
+        if (WarEffort::Is(id) || Goals::PlaceOf(id).IsAllClasses() || Goals::IsFullRuns(id) || ZoneQuests::IsShared(id) || ProfessionGoals::IsShared(id) || id == Goals::TEA_AND_TEMPER_A || id == Goals::TEA_AND_TEMPER_H)
             return true;
         if (ach->flags & ACHIEVEMENT_FLAG_COUNTER)
             return false;
@@ -352,6 +355,8 @@ namespace
                 f |= FLAG_RETAIL;
             if (IsSharedWork(ach))
                 f |= FLAG_SHARED_WORK;
+            if (PvpProgress::IsPvp(id))
+                f |= FLAG_PVP;
             // Achievement.dbc's faction: 0 Horde, 1 Alliance, -1 both (DBCStructure.h).
             char fac = ach->requiredFaction == 0 ? 'H' : ach->requiredFaction == 1 ? 'A' : '-';
             // A race's own (Realm First! Level 80 Orc) names no faction in the data, but only one can earn it.
@@ -1197,7 +1202,7 @@ namespace
                 Account::Done const alliance = EarliestHolder(snap, id, s, Account::View::ALLIANCE);
                 Account::Done const horde = EarliestHolder(snap, id, s, Account::View::HORDE);
                 tail += "," + std::to_string(alliance.guid) + "," + std::to_string(horde.guid) + "," + s.group + "," + std::to_string(s.classMask) + "," + std::to_string(s.raceMask) + "," + std::to_string(alliance.date) + "," + std::to_string(horde.date)
-                    + "," + std::to_string(EarliestHolder(snap, id, s, Account::View::CHARACTER).date);
+                    + "," + std::to_string(EarliestHolder(snap, id, s, Account::View::CHARACTER).date) + "," + (s.kind == 'H' || (s.kind == 'A' && PvpProgress::IsPvp(sourceId)) ? "1" : "0");
                 std::string source = s.kind == 'A' || (s.kind == 'H' && sourceId) ? AchievementName(sourceId) : s.kind == 'Q' ? QuestName(sourceId) : "";
                 std::string row = head + Escape(DbcString(title->nameMale), 60) + "," + Escape(source, 60) + tail;
                 if (row.size() > budget)

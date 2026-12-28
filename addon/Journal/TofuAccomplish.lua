@@ -1,10 +1,10 @@
 -- Tofu Worldview fork: what the sub-tabs of Accomplishments share (claude/cj/achievements.md): the account's achievements, whose records count (views), and the stock achievement window's look. Loads before TofuAchievements.lua, TofuStatistics.lua, TofuTitles.lua, and TofuChallenges.lua. Server: src/JournalTofuAchievements.cpp.
 --
 --   A.Load(done)                     the achievement list with who on the account has each; done(true) or done(false)
---   A.entries, A.byId                entries { id, flags, faction, scope, era, gone, doneHere, first, by } for the shared done helpers (Widgets.lua); scope "faction": each faction's progress on its own
+--   A.entries, A.byId                entries { id, flags, faction, scope, era, gone, doneHere, first, by } for the shared done helpers (Widgets.lua); scope "faction": PvP, each faction earns it by itself; every other one both factions can earn is earned once for the account
 --   A.Info(id)                       the client's name, points, description, icon, reward, category, completed, and date
 --   A.Count(list, view)              done, total
---   A.Sides(list, view)              on the account view { H = { done, total }, A = { done, total } }, else nil; A.CountText(list, view): "done / total", there each faction's in its color; A.CreateCountBar(parent): a bar for either, bar:Set(list, view)
+--   A.Sides(list, view)              on the account view { H = { done, total }, A = { done, total } }, nil on the others and for a list where the factions don't differ; A.CountText(list, view): "done / total", there each faction's in its color; A.CreateCountBar(parent): a bar for either, bar:Set(list, view)
 --   A.EarnedViews(entry, view)       the views whose first earner stands for an entry: on the account view each faction that has it
 --   A.DateIn(entry, view)            "MM/DD/YY" and a sortable number, for the view's first earner
 --   A.AmountIn(entry, view)          have, need, kind, of: progress toward an achievement that asks for more than one of something
@@ -28,7 +28,7 @@ local setShown = J.SetShown
 local A = {}
 J.Accomplish = A
 
-A.FLAG_STATISTIC, A.FLAG_REALM_FIRST, A.FLAG_FEAT, A.FLAG_TOFU, A.FLAG_RETAIL, A.FLAG_SHARED_WORK = 0x01, 0x02, 0x04, 0x08, 0x10, 0x40
+A.FLAG_STATISTIC, A.FLAG_REALM_FIRST, A.FLAG_FEAT, A.FLAG_TOFU, A.FLAG_RETAIL, A.FLAG_SHARED_WORK, A.FLAG_PVP = 0x01, 0x02, 0x04, 0x08, 0x10, 0x40, 0x80
 A.TOP = 30 -- height of the row with the view buttons, search, and filter
 
 local ART = "Interface\\AchievementFrame\\"
@@ -82,7 +82,7 @@ end
 
 A.entries, A.byId = nil, nil
 
-local INDEX_FORM = 3 -- raised when a row gets another field: a list kept in the older form is asked for again
+local INDEX_FORM = 4 -- raised when a row gets another field: a list kept in the older form is asked for again
 local function loadIndex(done)
 	local cache = J.Cache()
 	if cache and cache.accomplishments and cache.accomplishments.form == INDEX_FORM then done(cache.accomplishments) return end
@@ -281,10 +281,9 @@ function A.CategoryOf(e)
 	return categories and categories.place[e.id] or A.Info(e.id).category
 end
 
--- All of Accomplishments counts each faction by itself (Chris, 2026-12-26): what both can earn counts once for each (core's "faction" scope), so on the account view it is done when both have it. The exceptions are the two the whole account finishes together and only one character is ever given: a full run with every class, whatever the faction, and with every class of both (src/JournalTofuFullRuns.cpp).
-local ONCE = { [60590] = true, [60593] = true }
-function A.ScopeOf(id, faction)
-	return not faction and not ONCE[id] and "faction" or nil
+-- PvP is each faction's own war (Chris, 2026-12-27): what both can earn counts once for each (core's "faction" scope), so on the account view it is done when both have it. Everything else both can earn is earned once for the account, and Sync brings it to the characters of both.
+function A.ScopeOf(split, faction)
+	return split and not faction and "faction" or nil
 end
 
 function A.Load(done)
@@ -296,7 +295,7 @@ function A.Load(done)
 			A.entries, A.byId = {}, {}
 			for _, r in ipairs(idx.list) do
 				local e = { id = r.id, flags = r.flags, era = r.era, gone = r.gone or 0, faction = r.faction ~= "-" and r.faction or nil }
-				if not A.Has(e.flags, A.FLAG_STATISTIC) then e.scope = A.ScopeOf(e.id, e.faction) end
+				if not A.Has(e.flags, A.FLAG_STATISTIC) then e.scope = A.ScopeOf(A.Has(e.flags, A.FLAG_PVP), e.faction) end
 				table.insert(A.entries, e)
 				A.byId[e.id] = e
 			end
@@ -331,14 +330,24 @@ function A.Count(list, view)
 	return c.done, c.total
 end
 
+-- One entry in a faction's count on the account view: done, total. What is earned once for the account counts for both factions whoever earned it, as its card is green then.
+function A.CountForSide(e, side)
+	local done, total = J.CountIn(e, side)
+	if total > 0 and e.scope ~= "faction" and not J.EntryFaction(e) then done = (J.CountIn(e, "E")) end
+	return done, total
+end
+
 function A.Sides(list, view)
 	if view ~= "E" then return nil end
-	local sides = {}
-	for _, f in ipairs({ "H", "A" }) do
-		local d, t = A.Count(list, f)
-		sides[f] = { done = d, total = t }
+	local sides, differ = { H = { done = 0, total = 0 }, A = { done = 0, total = 0 } }, false
+	for _, e in ipairs(list) do
+		differ = differ or e.scope == "faction" or J.EntryFaction(e) ~= nil
+		for f, side in pairs(sides) do
+			local d, t = A.CountForSide(e, f)
+			side.done, side.total = side.done + d, side.total + t
+		end
 	end
-	return sides
+	return differ and sides or nil
 end
 
 function A.CountText(list, view, between)
@@ -1222,6 +1231,12 @@ A.PROGRESSION_COLOR = { 0.76, 0.6, 1 } -- the violet of everything that goes awa
 A.SHARED_COLOR = { 0.35, 0.85, 0.85 }
 A.FEAT_NOTE = "Feat of Strength: it gives no achievement points."
 A.SHARED_NOTE = "Shared by your characters: more than one of them can work on this, and what they do is added up."
+A.WAR_NOTE = "Shared by your characters of the same faction: more than one of them can work on this, and what they do is added up. Horde and Alliance each earn it by themselves."
+
+-- What an achievement that several characters can work on says about it, or nil.
+function A.SharedNote(e)
+	return A.Has(e.flags, A.FLAG_SHARED_WORK) and (A.Has(e.flags, A.FLAG_PVP) and A.WAR_NOTE or A.SHARED_NOTE) or nil
+end
 
 function A.Marks(e)
 	local marks = {}
@@ -1248,9 +1263,9 @@ function A.AddNotes(tip, e)
 	local function line(text, c) tip:AddLine(text, c[1], c[2], c[3], true) end
 	if A.Has(e.flags, A.FLAG_FEAT) then line(A.FEAT_NOTE, A.FEAT_COLOR) end
 	if A.GoneNote(e) then line(A.GoneNote(e), A.PROGRESSION_COLOR) end
-	if A.Has(e.flags, A.FLAG_SHARED_WORK) then
+	if A.SharedNote(e) then
 		tip:AddLine(" ")
-		line(A.SHARED_NOTE, A.SHARED_COLOR)
+		line(A.SharedNote(e), A.SHARED_COLOR)
 	end
 end
 

@@ -3,7 +3,7 @@
  *
  *   ACHP:<req>                -> ACHPR:<req>:<rows>, ACHPD rows, ACHPE   every achievement that asks for more than one of something
  *       row  <id>,<kind>,<need>,<of>,<own>,<best Alliance>,<its guid>,<best Horde>,<its guid>,<best account>,<its guid>,<Alliance>,<Horde>,<account>[,<need Alliance>,<need Horde>]
- *            kind  N a number, G copper; need: how many it asks for; of: how many criteria it has (more than need: any of them count, as the 74 tabards of Ten Tabards)
+ *            kind  N a number, G copper, W a number that each faction's characters reach together (JournalTofuWarEffort.h): best and together are both the side's sum, with guid 0, and account is the side further along, never the two added up; need: how many it asks for; of: how many criteria it has (more than need: any of them count, as the 74 tabards of Ten Tabards)
  *            need Alliance, need Horde: only where the factions' numbers may differ (every bounty target there is now, Goals::EveryTargets); need is then that of the account's furthest character
  *            best: the furthest single character of that view and its guid (0 when none has any); the last three: the view's characters together
  *   ACHC:<req>:<achievement>  -> ACHCR:<req>:<achievement>:<rows>, ACHCD rows, ACHCE   each criterion of one achievement
@@ -16,7 +16,7 @@
  *
  * Only one character's own progress can complete an achievement, so the bars show the furthest single character of the view (best). "Together" is the union of what the view's characters have: mounts, pets, recipes, quests, and the criteria of a list (Call to Arms!) count once however many characters have them; a counter (kills, honor, gold) is not a set, so together is the best character's too. Together can reach the number before any single character has; the addon says so and does not count it as earned.
  *
- * The zone quest achievements (JournalTofuGoalsQuests.h) are the exception: the account's characters of a faction complete them together, so best is together, with guid 0. So are the recipe ones of the professions (JournalTofuGoalsProfessions.h), over both factions.
+ * The PvP achievements of JournalTofuWarEffort.h are one exception (Chris, 2026-12-27): their numbers are its own, a side's characters added up. The zone quest achievements (JournalTofuGoalsQuests.h) are another: the account's characters of a faction complete them together, so best is together, with guid 0. So are the recipe ones of the professions (JournalTofuGoalsProfessions.h), over both factions.
  *
  * Two things the counters alone get wrong (JournalTofuProgressRules.h): the core deletes an achievement's progress once it is earned, so a character that has it counts as having the whole number; and an achievement of one faction counts only that faction's characters.
  *
@@ -32,6 +32,7 @@
 #include "JournalTofuGoalsQuests.h"
 #include "JournalTofuProfessions.h"
 #include "JournalTofuProgressRules.h"
+#include "JournalTofuWarEffort.h"
 #include "AchievementMgr.h"
 #include "DBCStores.h"
 #include "ObjectMgr.h"
@@ -106,6 +107,7 @@ namespace
         std::map<uint32, PerCharacter> knownBy;      // spells known by each character, by skill line
         std::map<uint32, PerCharacter> zonesBy;      // quests done by each character, by zone
         PerCharacter questsBy;                       // quests done by each character
+        WarEffort::Table war;                        // the shared PvP achievements' criteria
     };
 
     uint32 DoneMask(Account::Snapshot const& snap, Account::Kind kind, uint32 id)
@@ -276,6 +278,7 @@ namespace
             Counters::Load(viewer, [data, callback](Player* current, Counters::Table const& counters)
             {
                 data->counters = counters;
+                data->war = WarEffort::TableOf(current);
                 callback(current, *data);
             });
         });
@@ -358,6 +361,34 @@ namespace
         return true;
     }
 
+    static_assert(uint8(WarEffort::OWN) == Counters::SIDE_OWN && uint8(WarEffort::ALLIANCE) == Counters::SIDE_ALLIANCE && uint8(WarEffort::HORDE) == Counters::SIDE_HORDE);
+
+    // Whether an achievement's numbers are those of its side's characters together. Until the account was first looked at, some seconds after a login, they are the furthest character's.
+    bool IsWar(Data const& data, uint32 achievement)
+    {
+        return data.war.ready && WarEffort::Is(achievement);
+    }
+
+    // A shared PvP achievement: how many are asked for, how many the viewer has done, and how many each side's characters have together. The two sides are never added up: the account's number is the side's that is further along.
+    bool WarProgress(Data const& data, AchievementEntry const* ach, uint32& need, uint32& of, Values& values)
+    {
+        AchievementCriteriaEntryList const* criteria = CriteriaOf(ach);
+        if (!criteria || criteria->empty())
+            return false;
+        of = uint32(criteria->size());
+        values = {};
+        for (uint8 side : { Counters::SIDE_OWN, Counters::SIDE_ALLIANCE, Counters::SIDE_HORDE })
+        {
+            WarEffort::Rules::State const state = WarEffort::StateOf(ach, data.war, side);
+            need = state.need;
+            values[side] = std::min<uint64>(state.have, state.need);
+        }
+        values[Counters::SIDE_ALL] = std::max(values[Counters::SIDE_ALLIANCE], values[Counters::SIDE_HORDE]);
+        Progress::Rules::KeepFaction(values, ach->requiredFaction, ViewerIsHorde(data.snap));
+        Progress::Rules::MarkEarned(values, DoneMask(data.snap, Account::KIND_ACHIEVEMENT, ach->ID), need);
+        return need > 1;
+    }
+
     // An achievement's progress as one number per side; false when it asks for only one thing.
     bool ProgressOf(Data const& data, AchievementEntry const* ach, uint32& need, uint32& of, Values& values, PerCharacter& each)
     {
@@ -415,6 +446,23 @@ namespace
         return need > 1;
     }
 
+    // One criterion of a shared PvP achievement.
+    Values WarValues(Data const& data, AchievementCriteriaEntry const* c)
+    {
+        Values v = {};
+        if (auto itr = data.war.criteria.find(c->ID); itr != data.war.criteria.end())
+            for (uint8 side : { Counters::SIDE_OWN, Counters::SIDE_ALLIANCE, Counters::SIDE_HORDE })
+                v[side] = itr->second[side];
+        v[Counters::SIDE_ALL] = std::max(v[Counters::SIDE_ALLIANCE], v[Counters::SIDE_HORDE]);
+        return v;
+    }
+
+    // The row of ACHP for it: no one character is ahead, so best is the side's number too.
+    std::string WarRow(uint32 id, uint32 need, uint32 of, Values const& v)
+    {
+        return Acore::StringFormat("{},W,{},{},{},{},0,{},0,{},0,{},{},{}", id, need, of, v[Counters::SIDE_OWN], v[Counters::SIDE_ALLIANCE], v[Counters::SIDE_HORDE], v[Counters::SIDE_ALL], v[Counters::SIDE_ALLIANCE], v[Counters::SIDE_HORDE], v[Counters::SIDE_ALL]);
+    }
+
     bool IsMoney(AchievementEntry const* ach)
     {
         AchievementCriteriaEntryList const* criteria = CriteriaOf(ach);
@@ -454,6 +502,12 @@ namespace Journal::Progress
                         rows.push_back(Acore::StringFormat("{},N,{},1,{},{},0,{},0,{},0,{},{},{}", id, need, v[Counters::SIDE_OWN], v[Counters::SIDE_ALLIANCE], v[Counters::SIDE_HORDE], v[Counters::SIDE_ALL], v[Counters::SIDE_ALLIANCE], v[Counters::SIDE_HORDE], v[Counters::SIDE_ALL]));
                     continue;
                 }
+                if (Listed(ach) && IsWar(data, id) && !Goals::IsEveryBounty(id))
+                {
+                    if (WarProgress(data, ach, need, of, v))
+                        rows.push_back(WarRow(id, need, of, v));
+                    continue;
+                }
                 if (Listed(ach) && Goals::IsEveryBounty(id))
                 {
                     Values needs = {};
@@ -462,6 +516,11 @@ namespace Journal::Progress
                     need = uint32(needs[Counters::SIDE_ALL]);
                     of = 1;
                     sides = Acore::StringFormat(",{},{}", needs[Counters::SIDE_ALLIANCE], needs[Counters::SIDE_HORDE]);
+                    if (IsWar(data, id))
+                    {
+                        rows.push_back(WarRow(id, need, of, v) + sides);
+                        continue;
+                    }
                 }
                 else if (!Listed(ach) || !ProgressOf(data, ach, need, of, v, each))
                     continue;
@@ -489,7 +548,17 @@ namespace Journal::Progress
             AchievementEntry const* ach = sAchievementStore.LookupEntry(achievement);
             // A SUMM achievement's criteria add up to one number: each is done for a side once that side's best character has the whole number.
             uint32 summ = 0;
-            if (ach->flags & ACHIEVEMENT_FLAG_SUMM)
+            bool const war = IsWar(data, achievement);
+            if (war && (ach->flags & ACHIEVEMENT_FLAG_SUMM))
+            {
+                uint32 need = 0, of = 0;
+                Values v;
+                WarProgress(data, ach, need, of, v);
+                for (uint8 side = 0; side < Counters::SIDES; ++side)
+                    if (need && v[side] >= need)
+                        summ |= 1u << side;
+            }
+            else if (ach->flags & ACHIEVEMENT_FLAG_SUMM)
             {
                 uint32 need = 0, of = 0;
                 Values v;
@@ -509,7 +578,7 @@ namespace Journal::Progress
                 uint32 const earned = all ? DoneMask(data.snap, Account::KIND_ACHIEVEMENT, achievement) : 0;
                 for (AchievementCriteriaEntry const* c : *criteria)
                 {
-                    Values v = ValuesOf(data, c);
+                    Values v = war ? WarValues(data, c) : ValuesOf(data, c);
                     Rules::KeepFaction(v, ach->requiredFaction, horde);
                     Rules::MarkEarned(v, earned, Need(c));
                     uint32 mask = summ;

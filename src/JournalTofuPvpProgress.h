@@ -60,6 +60,9 @@ namespace Journal::PvpProgress
     // Whether an achievement may come by itself: false for one on a PvP sub-tab whose Auto-sync the character turned off. Every other automatic Sync asks this (Journal::Sync).
     bool MayAutoSync(Player* player, uint32 achievement);
 
+    // Whether an achievement is in a box of the PvP pages, the honor ranks included. PvP is counted for each faction by itself, everything else both can earn once for the account (Chris, 2026-12-27). Any thread, after startup.
+    bool IsPvp(uint32 achievement);
+
     // The achievements about honorable kills that Honor Rank shows beside the ranks (box HONOR), and their Sync, which goes with the ranks' (JournalTofuPvp.cpp). Pulled: how many were given, and how many wait for a later progression stage.
     struct Pulled { uint32 granted = 0; uint32 heldBack = 0; };
     std::vector<uint32> HonorAchievements();

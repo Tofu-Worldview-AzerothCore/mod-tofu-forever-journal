@@ -6,6 +6,7 @@
 --   S.LoadAmounts(done)          asks for the progress of every achievement; fires AMOUNTS
 --   S.WantAmounts()              the same, at most once a minute
 --   S.AmountIn(id, view)         have, need, kind, of, who, together
+--   S.SidesOf(id)                { H = have, A = have } of a number each faction reaches by itself with all its characters, else nil
 --   S.Progress(row, view)        a series row's { side, done, total, have, need, who }: steps earned, and the numbers toward the last step when it counts one thing
 
 local J = Journal
@@ -84,7 +85,7 @@ function S.Rows(entries, view)
 end
 
 -----------------------------------------
--- progress by view (src/JournalTofuProgress.cpp): { [achievement id] = { kind, need, of, best = { C, A, H, E }, who = { A, H, E } (guid of that best character), together = { C, A, H, E }, needs = { A, H } } }. needs only where each faction is asked for another number (every bounty target there is now). Best is the furthest single character, the only one that can complete it; together the union of what the view's characters have (mounts, quests, a list's criteria), a counter's best for a counter.
+-- progress by view (src/JournalTofuProgress.cpp): { [achievement id] = { kind, need, of, best = { C, A, H, E }, who = { A, H, E } (guid of that best character), together = { C, A, H, E }, needs = { A, H } } }. needs only where each faction is asked for another number (every bounty target there is now). kind W: a PvP number that a faction's characters reach together (src/JournalTofuWarEffort.h); its best is the side's sum, and E's the side further along, never the two added up. Best is otherwise the furthest single character, the only one that can complete it; together the union of what the view's characters have (mounts, quests, a list's criteria), a counter's best for a counter.
 
 function S.LoadAmounts(done)
 	J.Request("ACHP", nil, function (result)
@@ -119,6 +120,12 @@ function S.AmountIn(id, view)
 	local who = view ~= "C" and a.who[view] or 0
 	local need = a.needs and a.needs[view == "C" and J.OwnFaction() or view] or a.need
 	return math.min(a.best[view] or 0, need), need, a.kind, a.of, who, a.together[view] or 0
+end
+
+function S.SidesOf(id)
+	local a = S.amounts[id]
+	if not a or a.kind ~= "W" then return nil end
+	return { H = (S.AmountIn(id, "H")), A = (S.AmountIn(id, "A")) }
 end
 
 -- On the account view, a last step only one faction has shows the other faction's way to it.

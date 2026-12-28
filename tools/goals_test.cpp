@@ -23,6 +23,9 @@ static_assert(Id(GOAL_CLASSIC, DEATH_KNIGHT, TEAM_ALLIANCE) == 0 && Id(GOAL_CLAS
 static_assert(Id(GOAL_EXILED, 1, TEAM_ALLIANCE) == FIRST_EXILED && Id(GOAL_EXILED, ALL_CLASSES, TEAM_HORDE) == LAST_EXILED && CriterionOf(GOAL_EXILED, 1, TEAM_ALLIANCE) == FIRST_EXILED_CRITERION && ChallengeOf(GOAL_EXILED) == 60006);
 static_assert(CriterionOf(GOAL_HARDCORE, 1, TEAM_ALLIANCE) == 60300 && FULL_RUN_ASSET == 16060656);
 
+static_assert(IsWarSum(NINETEEN_WINS) && IsWarSum(SIEGE_ENGINEER_H) && IsWarSum(LOST_AND_FOUND) && !IsWarSum(FULL_FLAGG) && !IsWarSum(60322) && !IsWarSum(TEN_WIN) && !IsWarSum(ONE_SHOT));
+static_assert(IsWarRecord(CLANKERS_DOZEN) && IsWarRecord(METHOD) && !IsWarRecord(BOUNTY_BOARD) && !IsWarRecord(60342) && IsWarRecord(60343) && IsWarRecord(60364) && IsWarRecord(EVERY_SQUAD) && IsWarRecord(BIGGER_NINETEEN) && !IsWarRecord(BIGGER_ONE));
+
 using Row = std::vector<std::string>;
 
 static std::vector<Row> Read(char const* path)

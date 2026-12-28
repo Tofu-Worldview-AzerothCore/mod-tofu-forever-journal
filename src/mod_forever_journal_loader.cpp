@@ -16,6 +16,7 @@
 #include "JournalTofuIsland.h"
 #include "JournalTofuPvpRank.h"
 #include "JournalTofuServiceGoals.h"
+#include "JournalTofuWarEffort.h"
 #include "JournalTofuWorld.h"
 
 void AddJournalScripts();
@@ -45,6 +46,8 @@ void Addmod_forever_journalScripts()
     AddJournalTofuPvpRank();
     // Tofu: the rules, counters, and grants of the server's own achievements (JournalTofuGoals.h).
     AddJournalTofuGoals();
+    // Tofu: the PvP achievements a faction's characters work on together (JournalTofuWarEffort.h).
+    AddJournalTofuWarEffort();
     // Tofu: Making the Impossible Possible on many characters of an account (JournalTofuFullRuns.cpp).
     AddJournalTofuFullRuns();
     // Tofu: GM Island, Gizzlo, Asmongold, and the profession tomes and specializations (JournalTofuIsland.h).
