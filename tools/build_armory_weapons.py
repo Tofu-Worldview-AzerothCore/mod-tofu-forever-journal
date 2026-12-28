@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tofu Worldview fork: writes the Armory's Final Boss Weapons and Famous Weapons (tables mod_forever_journal_tofu_gear_card and mod_forever_journal_tofu_gear_weapon, read by src/JournalTofuGear.cpp), each card with the reason it is collected.
 
-Final Boss Weapons are a rule, not a list: every epic item for the main hand, the off hand, or the ranged slot (weapons, shields, held items, relics) that the last boss of a raid drops, or that lies in the chest its death opens, read from this server's own loot. BOSSES names the bosses and chests. Legendaries are left out: they have a group of their own. Famous Weapons are the hand-made list FAMOUS, fixed at 100 cards: to add one, take one off.
+Final Boss Weapons are a rule, not a list: every epic item for the main hand, the off hand, or the ranged slot (weapons, shields, held items, relics) that the last boss of a raid drops, or that lies in the chest its death opens, read from this server's own loot. BOSSES names the bosses and chests. Legendaries are left out: they have a group of their own. Famous Weapons are the hand-made list FAMOUS, at most 100 cards. No item is here and on another page of Collections (tools/item_pages.tsv); the tool stops on one. A final boss weapon or a legendary is taken off the other page, a famous weapon gives way to it (Chris, 2026-12-27).
 
 Usage: python3 -I tools/build_armory_weapons.py --here <internal repo>/tools/mount-origins/here.py --backup <tofu_server_*.tar.gz> --dbc <Data/dbc> [--cache FILE] [--report] > data/sql/db-world/updates/mod_forever_journal_tofu_gear_2026_12_26_00.sql
 here.py reads the backup's acore_world (never another schema) and works out the loot chances. --report prints the cards to read through instead of the SQL. Standard library only.
@@ -9,6 +9,7 @@ here.py reads the backup's acore_world (never another schema) and works out the 
 
 import argparse
 import importlib.util
+import pathlib
 import sys
 
 HANDS = {13, 14, 15, 17, 21, 22, 23, 25, 26, 28}  # InventoryType: one-hand, shield, bow, two-hand, main hand, off hand, held, thrown, gun and wand and crossbow, relic
@@ -61,7 +62,7 @@ for card, names in {
 # The other half of a pair that the last boss drops only one of: item -> (category, reason of the card).
 PAIRS = {19866: ("Zul'Gurub", "A pair of swords: Hakkar, the last boss of Zul'Gurub, drops the main hand, and Bloodlord Mandokir the off hand.")}
 
-QUESTS, CRAFTING, CLASSIC, LATER, WORLD, EVENTS = ("Quests", 1), ("Crafting", 2), ("Classic Dungeons", 3), ("Outland and Northrend Dungeons", 4), ("World", 5), ("Alterac Valley and Holidays", 6)
+QUESTS, CRAFTING, CLASSIC, LATER, WORLD, EVENTS = ("Quests", 1), ("Crafting", 2), ("Classic Dungeons", 3), ("Outland and Northrend Dungeons", 4), ("World", 5), ("Alterac Valley", 6)
 
 # Items made by using another item, which the source lookup does not know: item -> what it is made from.
 MADE = {18608: [18659, 18665, 18646], 18609: [18659, 18665, 18646], 18713: [18707, 18724], 9372: [9379, 11086]}
@@ -78,7 +79,6 @@ FAMOUS = [
     (QUESTS, "Benediction and Anathema", "The priest's epic quest staff. It turns from Benediction, for healing, into Anathema, for shadow, and back.", [18608, 18609]),
     (QUESTS, "Quel'Delar", "The sister blade of Quel'Serrar, found broken in Icecrown's halls and made whole at the Sunwell.", [([50046], "Cunning of the Shadows"), ([50047], "Lens of the Mind"), ([50048], "Might of the Faithful"), ([50049], "Ferocity of the Scorned")]),
     (QUESTS, "Staff of Westfall", "One of the Alliance's rewards for ending the Defias Brotherhood, the long story that starts in Westfall.", [2042]),
-    (QUESTS, "Thrash Blade", "The quest sword from Maraudon that strikes twice, for ending Princess Theradras.", [17705]),
     (QUESTS, "Terokk's Quill", "The reward for gathering the relics of Terokk, the lost hero of the arakkoa.", [29329]),
     (CRAFTING, "Arcanite Reaper", "The best known axe a blacksmith could make in the first days of level 60.", [12784]),
     (CRAFTING, "Sulfuron Hammer", "Half of a legendary: with the Eye of Sulfuras it becomes Sulfuras, Hand of Ragnaros.", [17193]),
@@ -93,7 +93,6 @@ FAMOUS = [
     (CRAFTING, "Stormherald", "The master hammersmith's two-hand mace, made in three steps, each from the last, and known for its stuns.", [([28440], "Thunder"), ([28441], "Deep Thunder"), ([28442], "Stormherald")]),
     (CRAFTING, "Titansteel Destroyer", "A great hammer of titansteel, the finest metal smiths work in Northrend.", [41257]),
     (CRAFTING, "Annihilator", "The axe that breaks armor: each of its marks wears the target's armor down further.", [12798]),
-    (CRAFTING, "Hammer of the Titans", "Fifty thorium bars and fifteen arcanite bars go into this stunning hammer.", [12796]),
     (CRAFTING, "Hand of Eternity", "A healer's mace, one of the first epic weapons smiths could make in Outland.", [23556]),
     (CRAFTING, "Titansteel Bonecrusher", "Titansteel worked into a one-hand mace for fighters.", [41383]),
     (CLASSIC, "Cruel Barb", "Taken from Edwin VanCleef, the master of the Defias Brotherhood, at the end of the Deadmines.", [5191]),
@@ -106,27 +105,22 @@ FAMOUS = [
     (CLASSIC, "Shadowfang", "The sword with Shadowfang Keep's own name, a very rare drop from the creatures inside.", [1482]),
     (CLASSIC, "Assassin's Blade", "The other very rare blade of Shadowfang Keep, a dagger that any of its creatures can carry.", [1935]),
     (CLASSIC, "Corpsemaker", "The great axe of Overlord Ramtusk, in Razorfen Kraul.", [6687]),
-    (CLASSIC, "Ravager", "Herod's axe from the Scarlet Monastery, which lets you whirl as he does.", [7717]),
     (CLASSIC, "Hand of Righteousness", "The mace of High Inquisitor Whitemane, in the Scarlet Monastery.", [7721]),
     (CLASSIC, "Mograine's Might", "The hammer of Scarlet Commander Mograine, the champion Whitemane raises from the dead.", [7723]),
     (CLASSIC, "Illusionary Rod", "The staff of Arcanist Doan, who guards the library of the Scarlet Monastery.", [7713]),
     (CLASSIC, "Hypnotic Blade", "The caster's dagger of Arcanist Doan, in the library of the Scarlet Monastery.", [7714]),
     (CLASSIC, "Pendulum of Doom", "A very slow axe from Uldaman, known for the fatal wounds it deals by chance.", [9425]),
     (CLASSIC, "The Jackhammer", "A hammer from the dwarves of Uldaman that speeds up as it hits.", [9423]),
-    (CLASSIC, "The Chief's Enforcer", "The stunning staff of Chief Ukorz Sandscalp, the ruler of Zul'Farrak.", [9477]),
     (CLASSIC, "Sul'thraze the Lasher", "Two swords from two trolls of Zul'Farrak, joined into one.", [9372]),
     (CLASSIC, "Inventor's Focal Sword", "The caster's sword of Tinkerer Gizlock, the goblin of Maraudon.", [17719]),
     (CLASSIC, "Blade of Eternal Darkness", "The rarest drop of Princess Theradras in Maraudon, a dagger that gives mana back to its caster.", [17780]),
-    (CLASSIC, "Dragon's Call", "The rare sword of the Shade of Eranikus, which calls an emerald whelp to fight for you.", [10847]),
     (CLASSIC, "Barman Shanker", "The knife of Plugger Spazzring, the barman of the Grim Guzzler in Blackrock Depths.", [12791]),
     (CLASSIC, "Ironfoe", "The rarest drop of Emperor Dagran Thaurissan, a mace that strikes extra blows in a row.", [11684]),
     (CLASSIC, "Dreadforge Retaliator", "The great axe of Emperor Dagran Thaurissan, the last boss of Blackrock Depths.", [11931]),
     (CLASSIC, "Blackhand Doomsaw", "The polearm of Warchief Rend Blackhand, in Upper Blackrock Spire.", [12583]),
     (CLASSIC, "Felstriker", "One of the rarest drops of Warchief Rend Blackhand: for a few seconds, every hit is a critical strike.", [12590]),
     (CLASSIC, "Dal'Rend's Arms", "Warchief Rend Blackhand's own two swords, the pair that rogues and warriors wanted before raiding.", [12940, 12939]),
-    (CLASSIC, "Blackblade of Shahram", "One of the rarest drops of General Drakkisath, a sword that calls Shahram to cast a spell of his own choosing.", [12592]),
     (CLASSIC, "Demonshear", "The great sword of Balnazzar, the dreadlord behind the Scarlet Crusade of Stratholme.", [13348]),
-    (CLASSIC, "Runeblade of Baron Rivendare", "The Baron's own sword, a rare drop in Stratholme that makes its bearer run faster.", [13505]),
     (CLASSIC, "Skullforge Reaver", "Baron Rivendare's other sword, which drains the life of those it brands.", [13361]),
     (CLASSIC, "Headmaster's Charge", "One of the rarest drops of Darkmaster Gandling, the headmaster of Scholomance. It makes a whole party wiser.", [13937]),
     (CLASSIC, "Rod of the Ogre Magi", "Part of the Gordok Tribute in Dire Maul, for becoming king of the ogres.", [18534]),
@@ -162,17 +156,19 @@ FAMOUS = [
     (WORLD, "Alcor's Sunrazor", "One of the rarest world drops of level 60, a dagger that shoots fire.", [14555]),
     (WORLD, "Blade of Misfortune", "A rare world drop of Outland's first levels, a great sword for its time.", [31134]),
     (WORLD, "The Night Blade", "An epic world drop of level 70, a dagger that finds the gaps in armor.", [31331]),
-    (WORLD, "Blinkstrike", "An epic world drop of level 70, a sword that strikes again by chance.", [31332]),
     (EVENTS, "The Immovable Object", "One of a pair with The Unstoppable Force, for those who are Exalted with their side in Alterac Valley.", [19321]),
     (EVENTS, "The Unstoppable Force", "One of a pair with The Immovable Object, for those who are Exalted with their side in Alterac Valley.", [19323]),
-    (EVENTS, "Arcanite Ripper", "An axe that is also a guitar, and can be played. From Prince Tenris Mirkblood in Karazhan.", [39769]),
-    (EVENTS, "The Horseman's Baleful Blade", "The Headless Horseman's own sword, from Hallow's End. It calls pumpkin soldiers.", [49128]),
-    (EVENTS, "Frostscythe of Lord Ahune", "The scythe of the Frost Lord, from the Midsummer Fire Festival.", [54806]),
 ]
 
 
 def text(value):
     return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
+
+
+def elsewhere():
+    """The items on another page of Collections: item -> page."""
+    rows = (line.split("\t") for line in (pathlib.Path(__file__).resolve().parent / "item_pages.tsv").read_text(encoding="utf-8").splitlines()[1:])
+    return {int(row[2]): row[0] for row in rows if len(row) > 2}
 
 
 def cards(world):
@@ -221,8 +217,13 @@ def cards(world):
                 if item not in world.items:
                     sys.exit(f"{name}: item {item} does not exist")
                 put(c, item, label)
-    if len(FAMOUS) != 100:
-        sys.exit(f"FAMOUS has {len(FAMOUS)} cards, not 100")
+    if len(FAMOUS) > 100:
+        sys.exit(f"FAMOUS has {len(FAMOUS)} cards, more than 100")
+    pages = elsewhere()
+    pages.update((item, "legendary weapons") for item, p in world.items.items() if p["Quality"] == 5)
+    twice = [f"{world.items[item]['name']} ({item}): {pages[item]}" for item in taken if item in pages]
+    if twice:
+        sys.exit("also on another page, keep one: " + "; ".join(twice))
     order = {TEN: 1, TWENTYFIVE: 2, TENH: 3, TWENTYFIVEH: 4}
     for c in out:
         labels = sorted(dict.fromkeys(label for _, label in c[5]), key=lambda l: order.get(l.split(",")[0], 0))

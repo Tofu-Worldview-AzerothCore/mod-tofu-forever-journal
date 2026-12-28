@@ -129,7 +129,6 @@ curiosities	teleport	43824	The Schools of Arcane Magic - Mastery
 curiosities	teleport	54452	Ethereal Portal
 curiosities	teleport	50287	Boots of the Bay
 curiosities	teleport	32757	Blessed Medallion of Karabor
-curiosities	teleport	22589	Atiesh, Greatstaff of the Guardian
 curiosities	teleport	900000	Pocket Portal
 curiosities	disguise	1973	Orb of Deception
 curiosities	disguise	32782	Time-Lost Figurine
@@ -181,9 +180,6 @@ curiosities	summon	38506	Don Carlos' Famous Hat
 curiosities	summon	14022	Barov Peasant Caller
 curiosities	summon	14023	Barov Peasant Caller
 curiosities	summon	13353	Book of the Dead
-curiosities	summon	17067	Ancient Cornerstone Grimoire
-curiosities	summon	49308	Antique Cornerstone Grimoire
-curiosities	summon	49490	Antediluvian Cornerstone Grimoire
 curiosities	summon	20503	Enamored Water Spirit
 curiosities	summon	20534	Abyss Shard
 curiosities	summon	21326	Defender of the Timbermaw
@@ -199,7 +195,6 @@ curiosities	summon	49118	Bubbling Brightbrew Charm
 curiosities	summon	49128	The Horseman's Baleful Blade
 curiosities	summon	29108	Blade of the Unyielding
 curiosities	summon	29109	Rod of the Unyielding
-curiosities	summon	32471	Shard of Azzinoth
 curiosities	summon	10847	Dragon's Call
 curiosities	summon	12592	Blackblade of Shahram
 curiosities	summon	49992	Nibelung
@@ -291,7 +286,6 @@ curiosities	blast	19336	Arcane Infused Gem
 curiosities	blast	19949	Zandalarian Hero Medallion
 curiosities	blast	19953	Renataki's Charm of Beasts
 curiosities	blast	21891	Shard of the Fallen Star
-curiosities	blast	28767	The Decapitator
 curiosities	blast	34429	Shifting Naaru Sliver
 curiosities	blast	43660	Fire Eater's Guide
 curiosities	blast	43663	Stormbound Tome
@@ -337,10 +331,6 @@ curiosities	proc	13393	Malown's Slam
 curiosities	proc	13953	Silent Fang
 curiosities	proc	17073	Earthshaker
 curiosities	proc	18202	Eskhandar's Left Claw
-curiosities	proc	19323	The Unstoppable Force
-curiosities	proc	21134	Dark Edge of Insanity
-curiosities	proc	28441	Deep Thunder
-curiosities	proc	28442	Stormherald
 curiosities	proc	869	Dazzling Longsword
 curiosities	proc	7961	Phantom Blade
 curiosities	proc	12781	Serenity
@@ -349,12 +339,9 @@ curiosities	proc	13505	Runeblade of Baron Rivendare
 curiosities	proc	17705	Thrash Blade
 curiosities	proc	31332	Blinkstrike
 curiosities	proc	17074	Shadowstrike
-curiosities	proc	49302	Reclaimed Shadowstrike
-curiosities	proc	49496	Reinforced Shadowstrike
 curiosities	proc	11086	Jang'thraze the Protector
 curiosities	proc	22691	Corrupted Ashbringer
 curiosities	proc	50034	Zod's Repeating Longbow
-curiosities	proc	34334	Thori'dal, the Stars' Fury
 curiosities	proc	2942	Iron Knuckles
 curiosities	proc	9465	Digmaster 5000
 curiosities	proc	12709	Finkle's Skinner
@@ -1167,14 +1154,14 @@ treasures	story	45469	Sif's Promise
 treasures	story	45849	Twilight Tome
 treasures	story	45973	Stylish Power Cape
 treasures	story	46021	Royal Seal of King Llane
-treasures	story	46024	Kingsbane
-treasures	story	47521	BRK-1000
 treasures	story	47603	Merlin's Robe
 treasures	story	49074	Coren's Chromium Coaster
 treasures	story	49078	Ancient Pickled Egg
 treasures	story	49080	Brawler's Souvenir
 treasures	story	50357	Maghia's Misguided Quill
 treasures	story	50444	Rowan's Rifle of Silver Bullets
+treasures	story	17782	Talisman of Binding Shard
+treasures	story	17783	Talisman of Binding Fragment
 consumables	meat	5473	Scorpid Surprise
 consumables	meat	6888	Herb Baked Egg
 consumables	meat	20452	Smoked Desert Dumplings
