@@ -72,8 +72,24 @@ namespace Journal::Abilities
             bool forced = false;                   // added by mod_forever_journal_ability
         };
 
+        // Tofu: when a spell is used. The spell is its base version.
+        struct TimedSpell
+        {
+            Timer timer;
+            uint8 difficulties = ALL_DIFFICULTIES;
+        };
+
+        struct TimedMark
+        {
+            Mark mark;
+            uint8 difficulties = ALL_DIFFICULTIES;
+        };
+
         struct CreatureSpells
         {
+            std::vector<TimedSpell> timers;        // Tofu
+            std::vector<TimedMark> marks;          // Tofu
+            std::vector<Phase> phases;             // Tofu
             std::vector<Known> spells;
             std::unordered_set<uint32> seen;
             std::vector<uint32> summons;
@@ -109,6 +125,8 @@ namespace Journal::Abilities
 
         struct ScriptData
         {
+            std::vector<TimedSpell> timers;        // Tofu
+            std::vector<TimedMark> marks;          // Tofu
             std::vector<uint32> spells;
             std::vector<uint32> summons;
             uint32 enrageSpell = 0;
@@ -186,6 +204,56 @@ namespace Journal::Abilities
             into.enrageSeconds = seconds;
         }
 
+        // Tofu: "a/b/c".
+        std::vector<uint32> SpellList(std::string const& text)
+        {
+            std::vector<uint32> out;
+            uint32 value = 0;
+            for (char c : text + "/")
+            {
+                if (c >= '0' && c <= '9')
+                    value = value * 10 + uint32(c - '0');
+                else if (value)
+                {
+                    out.push_back(BaseSpell(value));
+                    value = 0;
+                }
+            }
+            return out;
+        }
+
+        // Tofu: the timers and health marks of C++ scripts (tools/extract_script_fights.py).
+        void ReadScriptFights(std::unordered_map<std::string, ScriptData>& scripts)
+        {
+            if (QueryResult result = WorldDatabase.Query("SELECT ScriptName, Spell, FirstMin, FirstMax, AgainMin, AgainMax FROM mod_forever_journal_tofu_dungeon_timer"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    auto number = [&](std::size_t i) { return f[i].IsNull() ? UNKNOWN : f[i].Get<uint32>(); };
+                    scripts[f[0].Get<std::string>()].timers.push_back({ { BaseSpell(f[1].Get<uint32>()), number(2), number(3), number(4), number(5) }, ALL_DIFFICULTIES });
+                } while (result->NextRow());
+            if (QueryResult result = WorldDatabase.Query("SELECT ScriptName, Health, Spells FROM mod_forever_journal_tofu_dungeon_mark"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    scripts[f[0].Get<std::string>()].marks.push_back({ { f[1].Get<uint8>(), SpellList(f[2].Get<std::string>()) }, ALL_DIFFICULTIES });
+                } while (result->NextRow());
+        }
+
+        // Tofu: the phases written by hand.
+        void ReadPhases()
+        {
+            if (QueryResult result = WorldDatabase.Query("SELECT Entry, Phase, Health, Name, Spells, Note FROM mod_forever_journal_tofu_dungeon_phase ORDER BY Entry, Phase"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    auto itr = sCreatures.find(f[0].Get<uint32>());
+                    if (itr == sCreatures.end())
+                        continue;
+                    itr->second.phases.push_back({ f[1].Get<uint8>(), f[2].IsNull() ? uint8(0) : f[2].Get<uint8>(), f[3].Get<std::string>(), f[5].Get<std::string>(), SpellList(f[4].Get<std::string>()) });
+                } while (result->NextRow());
+        }
+
         std::unordered_map<std::string, ScriptData> ReadScriptTable()
         {
             std::unordered_map<std::string, ScriptData> scripts;
@@ -218,6 +286,7 @@ namespace Journal::Abilities
                     itr->second.enrageSpell = f[1].Get<uint32>();
                     itr->second.enrageSeconds = f[2].Get<uint32>();
                 } while (enrage->NextRow());
+            ReadScriptFights(scripts);
             return scripts;
         }
 
@@ -692,6 +761,39 @@ namespace Journal::Abilities
             SetEnrage(into, spellId, timer.min / 1000);
         }
 
+        // Tofu: when a line of the creature's own script casts. A line with a chance of its own, or of one phase alone, doesn't say when.
+        void ReadSmartTiming(CreatureSpells& into, SmartScriptHolder const& holder, uint32 spellId)
+        {
+            if (holder.event.event_chance && holder.event.event_chance < 100)
+                return;
+            auto const& timer = holder.event.minMaxRepeat;
+            bool const once = (holder.event.event_flags & SMART_EVENT_FLAG_NOT_REPEATABLE) || (!timer.repeatMin && !timer.repeatMax);
+            uint8 const difficulties = EventDifficulties(holder);
+            uint32 const spell = BaseSpell(spellId);
+            switch (holder.GetEventType())
+            {
+                case SMART_EVENT_UPDATE_IC:
+                {
+                    Timer t{ spell, UNKNOWN, UNKNOWN, once ? 0 : timer.repeatMin, once ? 0 : std::max(timer.repeatMin, timer.repeatMax) };
+                    if (!holder.event.event_phase_mask)
+                    {
+                        t.firstMin = timer.min;
+                        t.firstMax = std::max(timer.min, timer.max);
+                    }
+                    else if (once)
+                        return;
+                    into.timers.push_back({ t, difficulties });
+                    break;
+                }
+                case SMART_EVENT_HEALTH_PCT:
+                    if (once && timer.max > 2 && timer.max < 100)
+                        into.marks.push_back({ { uint8(timer.max), { spell } }, difficulties });
+                    break;
+                default:
+                    break;
+            }
+        }
+
         void ReadSmartActions(CreatureSpells& into, SmartAIEventList const& events, uint8 inherited,
             std::unordered_set<uint32>& visitedLists, uint32 depth)
         {
@@ -713,7 +815,10 @@ namespace Journal::Abilities
                     case SMART_ACTION_INVOKER_CAST:
                         AddSpell(into, holder.action.cast.spell, difficulties, false);
                         if (depth == 0)
+                        {
                             ReadSmartEnrage(into, holder, holder.action.cast.spell);
+                            ReadSmartTiming(into, holder, holder.action.cast.spell);
+                        }
                         break;
                     case SMART_ACTION_CROSS_CAST:
                         AddSpell(into, holder.action.crossCast.spell, difficulties, false);
@@ -762,6 +867,8 @@ namespace Journal::Abilities
                     for (uint32 summon : itr->second.summons)
                         AddSummon(into, summon);
                     SetEnrage(into, itr->second.enrageSpell, itr->second.enrageSeconds);
+                    into.timers = itr->second.timers;
+                    into.marks = itr->second.marks;
                 }
             }
 
@@ -870,6 +977,8 @@ namespace Journal::Abilities
         std::unordered_map<std::string, ScriptData> scripts = ReadScriptTable();
         for (uint32 entry : baseEntries)
             ReadCreature(entry, scripts);
+
+        ReadPhases();
 
         uint32 learned = 0;
         if (QueryResult result = WorldDatabase.Query("SELECT Entry, Spell, Difficulty FROM mod_forever_journal_learned"))
@@ -980,6 +1089,79 @@ namespace Journal::Abilities
         spell = SpellForDifficulty(BaseSpell(itr->second.enrageSpell), difficulty);
         seconds = itr->second.enrageSeconds;
         return true;
+    }
+
+    // Tofu (JournalTofuInstance.h).
+    Timing TimingOf(uint32 baseEntry, uint8 difficulty)
+    {
+        Timing out;
+        std::vector<Ability> const listed = For(baseEntry, difficulty); // takes the lock itself
+        std::lock_guard<std::mutex> guard(sLock);
+        auto itr = sCreatures.find(baseEntry);
+        if (itr == sCreatures.end())
+            return out;
+
+        // The page lists one spell of each name, so a script's helper of the same name (Illidan's Agonizing Flames) stands for the one listed.
+        std::unordered_map<std::string, uint32> byName;
+        for (Ability const& a : listed)
+            if (SpellInfo const* info = sSpellMgr->GetSpellInfo(a.spell))
+                byName.emplace(info->SpellName[LOCALE_enUS], a.spell);
+        auto shown = [&](uint32 spell) -> uint32
+        {
+            SpellInfo const* info = sSpellMgr->GetSpellInfo(SpellForDifficulty(spell, difficulty));
+            auto name = info && info->SpellName[LOCALE_enUS] ? byName.find(info->SpellName[LOCALE_enUS]) : byName.end();
+            return name != byName.end() ? name->second : 0;
+        };
+        auto shownOf = [&](std::vector<uint32> const& spells)
+        {
+            std::vector<uint32> ids;
+            for (uint32 spell : spells)
+                if (uint32 const id = shown(spell); id && std::find(ids.begin(), ids.end(), id) == ids.end())
+                    ids.push_back(id);
+            return ids;
+        };
+        auto here = [&](uint8 difficulties) { return difficulty >= MAX_DIFFICULTY || (difficulties & (1 << difficulty)); };
+
+        for (TimedSpell const& t : itr->second.timers)
+        {
+            uint32 const id = here(t.difficulties) ? shown(t.timer.spell) : 0;
+            if (!id)
+                continue;
+            Timer timer = t.timer;
+            timer.spell = id;
+            auto known = std::find_if(out.timers.begin(), out.timers.end(), [&](Timer const& other) { return other.spell == id; });
+            if (known == out.timers.end())
+            {
+                out.timers.push_back(timer);
+                continue;
+            }
+            // Two lines for one ability: only what both say is sure.
+            if (known->firstMin != timer.firstMin || known->firstMax != timer.firstMax)
+                known->firstMin = known->firstMax = UNKNOWN;
+            if (known->againMin != timer.againMin || known->againMax != timer.againMax)
+                known->againMin = known->againMax = UNKNOWN;
+        }
+        std::erase_if(out.timers, [](Timer const& t) { return t.firstMin == UNKNOWN && (t.againMin == UNKNOWN || !t.againMax); });
+
+        for (TimedMark const& m : itr->second.marks)
+        {
+            if (!here(m.difficulties))
+                continue;
+            auto known = std::find_if(out.marks.begin(), out.marks.end(), [&](Mark const& other) { return other.health == m.mark.health; });
+            if (known == out.marks.end())
+                known = out.marks.insert(out.marks.end(), { m.mark.health, {} });
+            for (uint32 id : shownOf(m.mark.spells))
+                if (std::find(known->spells.begin(), known->spells.end(), id) == known->spells.end())
+                    known->spells.push_back(id);
+        }
+        std::sort(out.marks.begin(), out.marks.end(), [](Mark const& a, Mark const& b) { return a.health > b.health; });
+
+        for (Phase phase : itr->second.phases)
+        {
+            phase.spells = shownOf(phase.spells);
+            out.phases.push_back(std::move(phase));
+        }
+        return out;
     }
 
     std::vector<uint32> const& Summons(uint32 baseEntry)

@@ -82,6 +82,43 @@ namespace Journal
     {
         // Harm a spell does to its own caster alone, such as a scripted kill between phases.
         bool HarmsOnlyCaster(SpellEffectInfo const& effect);
+
+        // How often a creature uses its spells, what it does at a mark of its health, and its phases. The spells are those For lists for it on that difficulty.
+        struct Timer
+        {
+            uint32 spell = 0;
+            // In ms, from the pull and until the next use; UNKNOWN when the script doesn't say it plainly, 0 again for a spell used once.
+            uint32 firstMin = 0;
+            uint32 firstMax = 0;
+            uint32 againMin = 0;
+            uint32 againMax = 0;
+        };
+
+        constexpr uint32 UNKNOWN = 0xFFFFFFFF;
+
+        struct Mark
+        {
+            uint8 health = 0;               // percent
+            std::vector<uint32> spells;     // cast or started then
+        };
+
+        struct Phase
+        {
+            uint8 number = 0;
+            uint8 health = 0;               // the percentage it starts at, 0 when something else starts it
+            std::string name;
+            std::string note;
+            std::vector<uint32> spells;
+        };
+
+        struct Timing
+        {
+            std::vector<Timer> timers;
+            std::vector<Mark> marks;        // from high to low
+            std::vector<Phase> phases;
+        };
+
+        Timing TimingOf(uint32 baseEntry, uint8 difficulty);
     }
 
     // JournalTofuInstancePlaces.cpp.

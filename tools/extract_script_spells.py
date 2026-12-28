@@ -337,10 +337,11 @@ def scan_enrage(body, consts):
     return set((spell, int(seconds)) for spell, seconds in found if seconds >= MIN_ENRAGE_SECONDS)
 
 
-def scripts_in(path, headers):
+def bodies_in(path, headers):
+    """[(script name, body, constants)] of the creature scripts in a file (extract_script_fights.py reads them too)."""
     raw = open(path, encoding="utf-8", errors="replace").read()
     if "Creature" not in raw:
-        return {}
+        return []
     text = strip_comments(raw)
     header_consts = constants(headers)
     positioned = positioned_constants(text)
@@ -349,18 +350,11 @@ def scripts_in(path, headers):
     for m in TYPE_DECL.finditer(text):
         decls.setdefault(m.group(1), m.start())
 
-    found = {}
+    found = []
 
     def add(script, type_name):
-        if type_name not in decls:
-            return
-        body = body_of(text, decls[type_name])
-        consts = constants_for(decls[type_name], positioned, header_consts)
-        spells, summons = scan_body(body, consts)
-        entry = found.setdefault(script, ([], [], set()))
-        entry[0].extend(spells)
-        entry[1].extend(summons)
-        entry[2].update(scan_enrage(body, consts))
+        if type_name in decls:
+            found.append((script, body_of(text, decls[type_name]), constants_for(decls[type_name], positioned, header_consts)))
 
     for m in REGISTER_AI.finditer(text):
         add(m.group(1), m.group(1))
@@ -374,6 +368,17 @@ def scripts_in(path, headers):
         name = SCRIPT_NAME_CTOR.search(body)
         if name:
             add(name.group(1), cls)
+    return found
+
+
+def scripts_in(path, headers):
+    found = {}
+    for script, body, consts in bodies_in(path, headers):
+        spells, summons = scan_body(body, consts)
+        entry = found.setdefault(script, ([], [], set()))
+        entry[0].extend(spells)
+        entry[1].extend(summons)
+        entry[2].update(scan_enrage(body, consts))
     return found
 
 

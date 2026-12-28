@@ -6,6 +6,8 @@
  *   INSA:<req>:<creature>                  -> a world boss's abilities, rows as AD's (JournalIndex.cpp, HandleAbilities)
  *   INSL:<req>:<creature>                  -> a world boss's loot, rows as LD's (HandleLoot), boss 0
  *   INSG:<req>:<instance>:<variant>        -> INSGR:<req>:<players now>:<1 inside>:<made for>:<lets in>:<1 scales>, INSGD rows <players>,<health>,<damage>,<mana> in thousandths, INSGE
+ *   INSF:<req>:<instance>:<boss>:<variant> -> INSFR:<req>:<rows>, INSFD rows, INSFE: when a fight's creatures do what
+ *   INSW:<req>:<creature>                  -> the same for a world boss
  *   INSP and INST: JournalTofuInstancePlaces.cpp
  *
  * Rows of INSN and INSC. Every number is the stock one, for the players the mode is made for; the addon multiplies with INSG's.
@@ -14,6 +16,11 @@
  *   I,<creature>,<mechanics, bit = enum Mechanics, up to 31>,<others, OTHER_* below>,<school mask>      only when there is one
  *   D,<creature>,<spell>,<kind>,<from>,<to>,<school mask>,<ms between ticks>,<ms it lasts>,<radius in yards>,<1 follows the group>
  * Health, mana, armor, and hits are those of the highest level. Hits and damage are before armor and resistance. <spell> is the ability the addon lists, also when a spell that one triggers does it.
+ * Rows of INSF and INSW. <spell> and <spells> (with / between, or -) are abilities the addon lists; what isn't known has no row or -.
+ *   T,<creature>,<spell>,<first use from>,<to>,<next use from>,<to>        ms from the pull, and between two uses; 0 for a next use: only once
+ *   M,<creature>,<health percentage>,<spells it casts or starts then>       from high to low
+ *   H,<creature>,<phase>,<health percentage it starts at, or ->,<name>,<spells>,<what starts or ends it, or ->        bosses whose phases are written by hand (mod_forever_journal_tofu_dungeon_phase); they say more than M, which such a boss has too
+ * Timers and marks are read in the boss scripts by tools/extract_script_fights.py, and in SmartAI at startup.
  * Kinds of D: d damage, t damage of each tick, w a weapon hit, p percent of the target's maximum health, q the same each tick, s to whoever hits the creature, h healing, i healing of each tick, k kills at once.
  *
  * The numbers are worked out the way the core does it: Creature::SelectLevel and Creature::CalculateMinMaxDamage for the creature, SpellEffectInfo::CalcValue and Spell::EffectWeaponDmg for spells. What a C++ script decides at run time is not in them.
@@ -438,6 +445,33 @@ namespace
         return rows;
     }
 
+    // ---- when it does what ------------------------------------------------------------------------
+
+    std::string Joined(std::vector<uint32> const& spells)
+    {
+        std::string out;
+        for (uint32 spell : spells)
+            out += (out.empty() ? "" : "/") + std::to_string(spell);
+        return out.empty() ? "-" : out;
+    }
+
+    std::vector<std::string> TimingRows(std::vector<Index::Fighter> const& fighters, uint8 difficulty)
+    {
+        auto range = [](uint32 from, uint32 to) { return from == Abilities::UNKNOWN ? std::string("-,-") : Acore::StringFormat("{},{}", from, to); };
+        std::vector<std::string> rows;
+        for (Index::Fighter const& f : fighters)
+        {
+            Abilities::Timing const timing = Abilities::TimingOf(f.base, difficulty);
+            for (Abilities::Timer const& t : timing.timers)
+                rows.push_back(Acore::StringFormat("T,{},{},{},{}", f.base, t.spell, range(t.firstMin, t.firstMax), range(t.againMin, t.againMax)));
+            for (Abilities::Mark const& m : timing.marks)
+                rows.push_back(Acore::StringFormat("M,{},{},{}", f.base, m.health, Joined(m.spells)));
+            for (Abilities::Phase const& p : timing.phases)
+                rows.push_back(Acore::StringFormat("H,{},{},{},{},{},{}", f.base, p.number, p.health ? std::to_string(p.health) : std::string("-"), Escape(p.name, 60), Joined(p.spells), Escape(p.note, 120)));
+        }
+        return rows;
+    }
+
     // ---- the number of players ------------------------------------------------------------------
 
     struct Factors
@@ -542,7 +576,7 @@ namespace
             return;
 
         std::vector<Index::Fighter> fighters;
-        if (command == "INSN")
+        if (command == "INSN" || command == "INSF")
         {
             Index::Mode mode;
             if (!Index::FindFight(args, 2, mode, fighters))
@@ -550,8 +584,8 @@ namespace
                 SendError(player, req, "bad");
                 return;
             }
-            std::vector<std::string> const rows = NumberRows(fighters, mode.difficulty);
-            Answer(player, "INSN", req, std::to_string(rows.size()), rows);
+            std::vector<std::string> const rows = command == "INSN" ? NumberRows(fighters, mode.difficulty) : TimingRows(fighters, mode.difficulty);
+            Answer(player, std::string(command), req, std::to_string(rows.size()), rows);
             return;
         }
 
@@ -566,6 +600,8 @@ namespace
             rows = NumberRows(fighters, REGULAR_DIFFICULTY);
         else if (command == "INSA")
             rows = Index::AbilityRows(fighters, REGULAR_DIFFICULTY);
+        else if (command == "INSW")
+            rows = TimingRows(fighters, REGULAR_DIFFICULTY);
         else if (command == "INSL")
             rows = Index::LootRows(fighters.front().creature);
         else
