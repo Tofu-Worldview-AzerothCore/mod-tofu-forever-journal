@@ -477,7 +477,7 @@ local function buildTab(kind, panel)
 		current = function () return J.CollectionOrder(kind) end,
 		pick = function (key)
 			choice.order = key
-			pickCategory(choice[key] or "all")
+			pickCategory(choice[key])
 		end,
 	})
 	organize:SetPoint("TOPRIGHT", side, "TOPRIGHT", 0, -3)
@@ -1008,10 +1008,17 @@ local function buildTab(kind, panel)
 		if problem then shell.Say(problem, sub) return end
 		if not state.catalog then shell.Say("Loading " .. info.name:lower() .. "...") return end
 		shell.Show()
-		-- Tofu: a search looks through every category, and one with nothing in the view gives way to all of them.
+		-- Tofu: a search looks through every category, and one with nothing in the view gives way to the first that has something.
 		local order, searching = J.CollectionOrder(kind), (search:GetText() or "") ~= ""
-		local tree, byId = J.CollectionTree(kind, order, state.catalog)
-		local category = not searching and byId[choice[order] or "all"] or byId.all
+		local tree, byId, all = J.CollectionTree(kind, order, state.catalog)
+		local category = all
+		if not searching then
+			category = byId[choice[order] or 0]
+			if not category then
+				category = J.FirstCategory(tree) or all
+				choice[order], state.revealCategory = category.id, true
+			end
+		end
 		rail:Set(tree, not searching and category.id or nil, state.revealCategory)
 		state.revealCategory = nil
 		local have, total

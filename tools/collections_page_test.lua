@@ -59,11 +59,13 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 	local function listed()
 		return #findAll(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and rawget(f, "marks") and f:IsVisible() end)
 	end
+	everyMount()
 	local all = listed()
-	assert(railRow("all") and railRow("all").category.total == all - 1, "All counts more than what something gives")
+	everyMount(false)
+	assert(all > 1 and not railRow("all") and listed() < all, "a row lists everything")
 	-- A group only opens: Vendor holds two, Container one, which takes the group's name.
 	assert(railRow("S:g1").category.total == 2 and railRow("S:64-54218").category.name == "Container" and not railRow("S:g64"), "by source")
-	railRow("S:g1").__scripts.OnClick(railRow("S:g1"))
+	if not railRow("S:1-1") then railRow("S:g1").__scripts.OnClick(railRow("S:g1")) end -- open when the page starts in it
 	tick(0.2)
 	local city = railRow("S:1-1")
 	assert(city.category.name == "City Mounts", "a heading's name")
@@ -82,14 +84,16 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 		tree.order = order
 		J.Fire("COLLECTION_OWNED", "mounts")
 		tick(0.2)
-		assert((railRow(id) or railRow(order .. ":3-1")) and not railRow("S:g1") and listed() == all, "in the order " .. order)
+		assert((railRow(id) or railRow(order .. ":3-1")) and not railRow("S:g1") and listed() >= 1 and listed() < all, "in the order " .. order)
 	end
 	tree.order, tree.S = nil, nil
+	everyMount()
 	J.SetFilterShown("mounts", "type-horse", false)
 	tick(0.2)
 	assert(listed() == all - 1 and not textShown("^Brown Horse$"), "the type filter")
 	J.SetFilterShown("mounts", "type-horse", true)
 	tick(0.2)
+	everyMount(false)
 	-- Every new thing a source says.
 	Journal.ShowCollection("mounts", 32244)
 	tick(1)
@@ -138,8 +142,7 @@ step("what leaves at a stage", function ()
 	J.state = 1
 	J.OpenSection("toys", true) tick(1)
 	J.OpenSection("mounts", true) tick(3)
-	railRow("all").__scripts.OnClick(railRow("all"))
-	tick(1)
+	everyMount()
 	assert(textShown("Progression: before stage 2"), "no mark in the list")
 	J.Has, J.state, ENDS = has, stage, nil
 	J.OpenSection("fish", true)
@@ -152,6 +155,7 @@ step("a server without homes", function ()
 	J.Cache().collections = nil
 	J.OpenSection("mounts", true)
 	tick(3)
+	everyMount(false)
 	assert(railRow("S:1-0") and railRow("S:1-0").category.name == "Vendor", "the sources stand in for the homes")
 end)
 print(errors == 0 and "collections page test OK" or errors .. " error(s)")

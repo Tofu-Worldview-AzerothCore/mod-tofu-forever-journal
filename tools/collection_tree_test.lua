@@ -86,9 +86,9 @@ local function names(tree)
 end
 local function is(order, wanted) local got = names((J.CollectionTree("mounts", order, catalog))) check("order " .. order .. ": " .. got, got == wanted) end
 _G.ITEM_QUALITY4_DESC, _G.ITEM_QUALITY3_DESC, _G.ITEM_QUALITY2_DESC, _G.ITEM_QUALITY1_DESC = "Epic", "Rare", "Uncommon", "Common"
-is("S", "All Mounts 2/8; Reputation 1/2 (Netherwing 1/1; The Sons of Hodir 0/1); Vendor 1/2 (City Mounts 1/1; Other Vendors 0/1); Drop 0/1; Achievement 0/1; World Event 0/1; No Known Source 0/1")
-is("R", "All Mounts 2/8; Epic 1/4 (Reputation 1/2; Vendor 0/1; Achievement 0/1); Rare 1/2 (Vendor 1/1; Drop 0/1); Uncommon 0/1; Common 0/1")
-is("E", "All Mounts 2/8; Classic 1/3 (Vendor 1/1; Achievement 0/1; World Event 0/1); The Burning Crusade 1/3 (Reputation 1/1; Vendor 0/1; Drop 0/1); Wrath of the Lich King 0/1; No Known Source 0/1")
+is("S", "Reputation 1/2 (Netherwing 1/1; The Sons of Hodir 0/1); Vendor 1/2 (City Mounts 1/1; Other Vendors 0/1); Drop 0/1; Achievement 0/1; World Event 0/1; No Known Source 0/1")
+is("R", "Epic 1/4 (Reputation 1/2; Vendor 0/1; Achievement 0/1); Rare 1/2 (Vendor 1/1; Drop 0/1); Uncommon 0/1; Common 0/1")
+is("E", "Classic 1/3 (Vendor 1/1; Achievement 0/1; World Event 0/1); The Burning Crusade 1/3 (Reputation 1/1; Vendor 0/1; Drop 0/1); Wrath of the Lich King 0/1; No Known Source 0/1")
 for _, order in ipairs({ "S", "R", "E" }) do
 	local _, ids = J.CollectionTree("mounts", order, catalog)
 	local inOne = 0
@@ -96,7 +96,7 @@ for _, order in ipairs({ "S", "R", "E" }) do
 		local n = 0
 		for _, e in ipairs(list) do if J.InCategory("mounts", id, e) then n = n + 1 end end
 		check(id .. " lists " .. n .. ", its row counts " .. row.total, n == row.total)
-		if id ~= "all" then inOne = inOne + n end
+		inOne = inOne + n
 	end
 	check("each entry once in the order " .. order, inOne == #list)
 	for _, e in ipairs(list) do check("the home of entry " .. e.id .. " by " .. order, ids[J.CategoryHome("mounts", order, e)]) end
@@ -106,11 +106,11 @@ for i, f in ipairs({ 1031, 1090 }) do
 	table.insert(list, { id = 20 + i, home = "8192-" .. f, quality = 4, era = 8 })
 	table.insert(catalog.headings.list, { theme = 0x2000, sub = f, group = i == 1 and 8 or 13, name = "Faction " .. f })
 end
-check("factions by expansion", names({ (J.CollectionTree("mounts", "S", catalog))[2] }) == "Reputation 1/4 (The Burning Crusade 1/2 (Netherwing 1/1; Faction 1031 0/1); Wrath of the Lich King 0/2 (The Sons of Hodir 0/1; Faction 1090 0/1))")
+check("factions by expansion", names({ (J.CollectionTree("mounts", "S", catalog))[1] }) == "Reputation 1/4 (The Burning Crusade 1/2 (Netherwing 1/1; Faction 1031 0/1); Wrath of the Lich King 0/2 (The Sons of Hodir 0/1; Faction 1090 0/1))")
 check("a row's text", J.HomeText(catalog, list[1]) == "Vendor: City Mounts" and J.HomeText(catalog, list[7]) == "Achievement: Player vs. Player" and J.HomeText(catalog, list[8]) == "World Event" and J.HomeText(catalog, list[3]) == "")
 -- A server without themes: the first of its sources.
 list = { { id = 30, sources = 3, quality = 1, era = 0 }, { id = 31, sources = 0, quality = 1, era = 0 } }
-is("S", "All Mounts 0/2; Vendor 0/1; No Known Source 0/1")
+is("S", "Vendor 0/1; No Known Source 0/1")
 -- The Filter's kinds.
 for kind, groups in pairs(J.COLLECTION_TYPES) do
 	check(kind .. ": a filter for each kind", #J.FilterOf(kind) == #groups)

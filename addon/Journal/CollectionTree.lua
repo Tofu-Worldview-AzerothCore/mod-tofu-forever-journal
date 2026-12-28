@@ -2,8 +2,9 @@
 --
 --   J.COLLECTION_ORDERS                       { { key, name, tip } }: S by source, R by rarity, E by expansion
 --   J.CollectionOrder(kind)                   the order the character picked for a page
---   J.CollectionTree(kind, order, catalog)    the sidebar's tree for the view shown, and its rows by id; only what has entries is in it
---   J.InCategory(kind, id, entry)             whether a category (a row's id) lists an entry; "all" lists every one, "pinned" what the player pinned
+--   J.CollectionTree(kind, order, catalog)    the sidebar's tree for the view shown, its rows by id, and the count of them all; only what has entries is in it. No row lists the whole page (Chris, 2026-12-28)
+--   J.FirstCategory(tree)                    the row a page opens on when none was picked
+--   J.InCategory(kind, id, entry)             whether a category (a row's id) lists an entry; no id lists every one, "pinned" what the player pinned
 --   J.IsPinned(kind, id), J.TogglePin(kind, id)   what the player keeps in the row Pinned, for the whole account; event COLLECTION_PINS (kind)
 --   J.CollectionOrdersOf(kind, catalog)       the item pages' orders for core's organizer (TofuCabinet.lua): by effect, then the three above; catalog() gives the page's
 --   J.CategoryHome(kind, order, entry)        the id of the category that lists an entry
@@ -92,7 +93,7 @@ J.PINNED = { name = "Pinned", icon = ICONS .. "INV_Misc_Note_01", tip = "What yo
 
 function J.InCategory(kind, id, e)
 	if id == "pinned" then return J.IsPinned(kind, e.id) end
-	return not id or id == "all" or idOf(id:sub(1, 1), e) == id
+	return not id or idOf(id:sub(1, 1), e) == id
 end
 
 function J.CategoryHome(kind, order, e)
@@ -133,6 +134,13 @@ function J.CollectionOrder(kind)
 	return (order == "R" or order == "E" and J.Has(J.HELLO_PROGRESSION)) and order or "S"
 end
 
+function J.FirstCategory(tree)
+	for _, row in ipairs(tree) do
+		if row.children then return J.FirstCategory(row.children) end
+		if row.id ~= "pinned" then return row end
+	end
+end
+
 local EXPANSION_TIP = "By the progression stage that opens it here, which can be later or earlier than the item's own expansion."
 
 function J.CollectionTree(kind, order, catalog)
@@ -149,8 +157,7 @@ function J.CollectionTree(kind, order, catalog)
 		subs[theme][sub] = true
 	end)
 	local byId = {}
-	local tree = { { id = "all", name = "All " .. J.KINDS[kind].name, icon = ICONS .. "INV_Misc_Book_11", done = all.done, total = all.total } }
-	byId.all = tree[1]
+	local tree = {}
 	if pins.any then
 		byId.pinned = J.Derive(J.PINNED, { id = "pinned", done = pins.done, total = pins.total })
 		table.insert(tree, 1, byId.pinned)
@@ -189,12 +196,12 @@ function J.CollectionTree(kind, order, catalog)
 			local r, g, b = J.QualityColor(quality)
 			group(tree, "R:g" .. quality, J.RARITIES[quality].name, J.RARITIES[quality].icon, children, { r = r, g = g, b = b })
 		end
-		return tree, byId
+		return tree, byId, all
 	end
 	if order == "E" then
 		for _, x in ipairs(J.EXPANSIONS) do group(tree, "E:g" .. x.stage, x.name, x.icon, bySource("E:" .. x.stage .. "-")) end
 		table.insert(tree, leaf("E:none", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
-		return tree, byId
+		return tree, byId, all
 	end
 
 	for _, src in ipairs(J.SOURCE) do
@@ -243,7 +250,7 @@ function J.CollectionTree(kind, order, catalog)
 		group(tree, "S:g" .. theme, src.name, icon, children)
 	end
 	table.insert(tree, leaf("S:none", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
-	return tree, byId
+	return tree, byId, all
 end
 
 -----------------------------------------

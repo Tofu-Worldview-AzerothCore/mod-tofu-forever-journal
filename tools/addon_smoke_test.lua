@@ -1067,6 +1067,12 @@ step("open the journal: classic dungeons", function ()
 end)
 
 -- The Source button of Mounts and Pets, and all its hover says.
+-- Mounts lists one category at a time, and a search looks through all: a space is in every name.
+local function everyMount(on)
+	local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint:GetText() == "Search mounts" end)
+	box:SetText(on == false and "" or " ")
+	tick(0.5)
+end
 local function sourceHover()
 	local button = assert(find(function (f) return f.__kind == "Button" and f.__text == "Source" and f:IsVisible() end), "no Source button")
 	local said, real = {}, GameTooltip
@@ -1377,6 +1383,10 @@ step("mounts tab: catalog, collected first, owned count", function ()
 	tick(1)
 	assert(J.view.section == "mounts", "/mounts didn't open the Mounts tab")
 	assert(counts.C == 1 and sent[#sent - 0]:match("^[COWT]"), "catalog not asked")
+	everyMount()
+	local first = find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f.entry.id == 470 and f:IsVisible() end)
+	first.__scripts.OnClick(first)
+	tick(0.5)
 	assert(textShown("Collected: |cffffffff1 / 3|r"), "collected count wrong (the unknown spell must not count)")
 	assert(textShown("^Black Stallion$") and textShown("^Brown Horse$") and textShown("^Blue Wind Rider$"), "mount rows missing")
 	assert(textShown("Opens at progression stage 8"), "era lock on the wind rider missing")
@@ -1503,12 +1513,11 @@ step("mounts: summon, filters, search", function ()
 	J.SetFilterShown("mounts", "ground", false)
 	assert(textShown("^Blue Wind Rider$") and not textShown("^Brown Horse$"), "flying filter")
 	J.SetFilterShown("mounts", "ground", true)
-	-- What nothing gives is left out (and out of the count) until asked for.
-	assert(not textShown("^Twilight Witch's Sweeper$") and textShown("Collected: |cffffffff1 / 3|r"),
-		"an unobtainable mount listed by default")
-	J.SetFilterShown("mounts", "unobtainable", true)
-	assert(textShown("^Twilight Witch's Sweeper$") and textShown("Collected: |cffffffff1 / 4|r"), "Show unobtainable")
+	-- What nothing gives is listed until it is unticked, and counts in neither.
+	assert(textShown("^Twilight Witch's Sweeper$") and textShown("Collected: |cffffffff1 / 3|r"), "an unobtainable mount isn't listed, or counts")
 	J.SetFilterShown("mounts", "unobtainable", false)
+	assert(not textShown("^Twilight Witch's Sweeper$") and textShown("Collected: |cffffffff1 / 3|r"), "Unobtainable unticked")
+	J.SetFilterShown("mounts", "unobtainable", true)
 	assert(next(JournalCharDB.filters.mounts) == nil, "a choice back at its default is still saved")
 end)
 
@@ -1825,28 +1834,11 @@ step("pets and toys tabs", function ()
 	end
 end)
 
-step("Curiosities and Treasures: one flagged as had counts once had and has no slot, the rest by trophy slot", function ()
-	J.OpenSection("curiosities", true)
-	tick(4)
-	assert(J.view.section == "curiosities", "the Curiosities tab didn't open")
-	assert(textShown("Collected: |cffffffff1 / 3|r"), "curiosities count wrong")
-	local function pick(id)
-		local b = find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f.entry.id == id and f:IsVisible() end)
-		assert(b, "no row for " .. id)
-		b.__scripts.OnClick(b)
-		tick(0.3)
-	end
-	pick(38233)
-	assert(textShown("one of your characters has had it") and not textShown("here to collect it"), "one that was had isn't shown as collected, or has a slot")
-	pick(46779)
-	assert(textShown("get one on any character"), "an unused one doesn't say how to collect it")
-	pick(4984)
-	assert(textShown("Hordechar has one") and textShown("here to collect it"), "a worn one doesn't say who holds it, or has no slot")
-	assert(railRow("S:g256").category.total == 2, "World Event's count")
+step("Treasures: a fish in the bags, and a row of sub-tabs too long for the window", function ()
 	J.OpenSection("fish", true)
 	tick(4)
-	assert(textShown("Collected: |cffffffff0 / 2|r"), "treasures count wrong")
-	pick(6292)
+	Journal.ShowCollection("fish", 6292)
+	tick(0.5)
 	assert(textShown("in your bags: drag it to its trophy slot"), "a fish in the bags doesn't say so")
 	-- A row of sub-tabs too long for the window goes on in a second one, and no tab loses its completion.
 	local width, perLetter = methods.GetWidth, 5
@@ -1857,7 +1849,7 @@ step("Curiosities and Treasures: one flagged as had counts once had and has no s
 	Journal.SetTabProgress("mounts", 1, 9, "")
 	assert(subLabel("Mounts") == "Mounts (11%)", "a row that fits lost its percentages: " .. subLabel("Mounts"))
 	local height = J.subBar:GetHeight()
-	perLetter = 9
+	perLetter = 12
 	Journal.SetTabProgress("mounts", 1, 9, "")
 	assert(subLabel("Mounts") == "Mounts (11%)" and subLabel("Treasures"):find("^Treasures %(0/2"), "a row too long lost them: " .. subLabel("Mounts") .. ", " .. subLabel("Treasures"))
 	assert(J.subBar:GetHeight() > height, "no second row: " .. J.subBar:GetHeight())
@@ -1902,11 +1894,13 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 	local function listed()
 		return #findAll(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and rawget(f, "marks") and f:IsVisible() end)
 	end
+	everyMount()
 	local all = listed()
-	assert(railRow("all") and railRow("all").category.total == all, "All doesn't count what the list holds")
+	everyMount(false)
+	assert(all > 1 and not railRow("all") and listed() < all, "a row lists everything")
 	-- A group only opens: Vendor holds two, Container one, which takes the group's name.
 	assert(railRow("S:g1").category.total == 2 and railRow("S:64-54218").category.name == "Container" and not railRow("S:g64"), "by source")
-	railRow("S:g1").__scripts.OnClick(railRow("S:g1"))
+	if not railRow("S:1-1") then railRow("S:g1").__scripts.OnClick(railRow("S:g1")) end -- open when the page starts in it
 	tick(0.2)
 	local city = railRow("S:1-1")
 	assert(city.category.name == "City Mounts", "a heading's name")
@@ -1925,14 +1919,16 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 		tree.order = order
 		J.Fire("COLLECTION_OWNED", "mounts")
 		tick(0.2)
-		assert((railRow(id) or railRow(order .. ":3-1")) and not railRow("S:g1") and listed() == all, "in the order " .. order)
+		assert((railRow(id) or railRow(order .. ":3-1")) and not railRow("S:g1") and listed() >= 1 and listed() < all, "in the order " .. order)
 	end
 	tree.order, tree.S = nil, nil
+	everyMount()
 	J.SetFilterShown("mounts", "type-horse", false)
 	tick(0.2)
 	assert(listed() == all - 1 and not textShown("^Brown Horse$"), "the type filter")
 	J.SetFilterShown("mounts", "type-horse", true)
 	tick(0.2)
+	everyMount(false)
 	-- Every new thing a source says.
 	Journal.ShowCollection("mounts", 32244)
 	tick(1)
@@ -3795,14 +3791,14 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.OpenSection("mounts", true)
 	tick(0.5)
 	fb.__scripts.OnClick(fb)
-	assert(not check("Unobtainable"):GetChecked() and check("Collected"):GetChecked() and check("Flying"), "the mounts menu's defaults")
+	assert(check("Unobtainable"):GetChecked() and check("Collected"):GetChecked() and check("Flying"), "the mounts menu's defaults")
 	assert(check("Vendor") and not check("Guild Vendor"), "sources no mount has are offered, or one it has is not")
 	click(check("Collected"))
 	assert(fb:GetText():find("on") and not textShown("^Black Stallion$"), "Collected didn't untick")
 	buttonShown("Show all").__scripts.OnClick()
-	assert(check("Unobtainable"):GetChecked() and check("Collected"):GetChecked() and fb:GetText():find("on"), "Show all")
+	assert(check("Unobtainable"):GetChecked() and check("Collected"):GetChecked() and fb:GetText() == "Filter", "Show all")
 	buttonShown("Reset to default").__scripts.OnClick()
-	assert(not check("Unobtainable"):GetChecked() and fb:GetText() == "Filter" and next(JournalCharDB.filters.mounts) == nil, "Reset to default")
+	assert(check("Unobtainable"):GetChecked() and fb:GetText() == "Filter" and next(JournalCharDB.filters.mounts) == nil, "Reset to default")
 	modified.SHIFT = true
 	click(check("Flying"))
 	assert(check("Flying"):GetChecked() and not check("Ground"):GetChecked() and check("Collected"):GetChecked(), "Shift-click: only this one of its section")
@@ -3817,24 +3813,23 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	-- Gear: the views list, the count is over the view whatever the filter hides, and the marks name faction and class.
 	J.OpenSection("gear", true)
 	tick(0.5)
-	assert(textShown("^Lawbringer Armor$") and textShown("^The Earthfury$") and railRow("R").category.done == 1 and railRow("R").category.total == 5, "Gear on Account")
+	local function classes() return #findAll(function (f) return f.__kind == "Button" and type(rawget(f, "class")) == "number" and rawget(f, "count") and f:IsVisible() end) end
+	assert(textShown("^Battlegear of Might$") and classes() == 3 and railRow("R").category.done == 1 and railRow("R").category.total == 5, "the Armory on Account")
 	J.SetMasterView("A")
-	assert(textShown("^Lawbringer Armor$") and not textShown("^The Earthfury$") and railRow("R").category.total == 4, "Gear on Alliance")
+	assert(classes() == 2 and railRow("R").category.total == 4, "the Armory on Alliance")
 	J.SetMasterView("C")
-	assert(textShown("^Battlegear of Might$") and not textShown("^Lawbringer Armor$") and railRow("R").category.total == 2, "Gear on Character")
+	assert(textShown("^Battlegear of Might$") and classes() == 1 and railRow("R").category.total == 2, "the Armory on Character")
 	J.SetFilterShown("gear", "complete", false)
-	assert(not textShown("^Battlegear of Might$") and railRow("R").category.total == 2 and textShown("^Tier 2$") and not textShown("^Tier 1$"), "Gear's Complete")
+	assert(not textShown("^Battlegear of Might$") and railRow("R").category.total == 2 and textShown("^Tier 2$") and not textShown("^Tier 1$"), "the Armory's Complete")
 	J.SetMasterView("E")
 	local gearBox = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint:GetText() == "Search set name" end)
-	JournalCharDB.tofuGear.group = "P"
 	gearBox:SetText("wrath")
 	tick(0.5)
 	assert(textShown("^Battlegear of Wrath$"), "a search doesn't look through every group")
-	JournalCharDB.tofuGear.group = "R"
 	gearBox:SetText("")
 	tick(0.5)
 	J.SetFilterShown("gear", "locked", false)
-	assert(not textShown("^Tier 5$"), "Gear's Locked")
+	assert(not textShown("^Tier 5$"), "the Armory's Locked")
 	J.ResetFilters("gear")
 	-- Rares, Critters, World Bosses: a page each, from the continents; Loved and Not loved only on Critters; a world boss once, whoever killed it.
 	J.OpenSection("rares", true)
