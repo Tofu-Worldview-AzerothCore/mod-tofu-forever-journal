@@ -1578,14 +1578,15 @@ step("mounts: sort by newest and oldest, open on a new one", function ()
 	local list = J.FilteredEntries("mounts", catalog, "")
 	assert(not list[#list].mine, "an uncollected one sorted above a collected one")
 	J.SetCollectionSort("mounts", nil)
-	-- The order has a button of its own beside the search box.
-	local sort = buttonShown("Name")
-	sort.__scripts.OnClick(sort)
-	local offered = {}
-	for _, item in ipairs(lastMenu or {}) do offered[item.text] = item end
-	assert(offered["Sort by"] and offered["Newest first"] and offered["Oldest first"], "no Sort by button")
-	offered["Newest first"].func()
-	assert(J.CollectionSort("mounts") == "newest" and buttonShown("Newest"), "picking Newest first didn't set the sort")
+	-- The column heads over the list: the newest first, then the oldest, and the names both ways.
+	local function heading(name) return assert(find(function (f) return rawget(f, "column") and f.column.name == name and f:IsVisible() end), "no column " .. name) end
+	local function clicked(name)
+		heading(name).__scripts.OnClick(heading(name))
+		assert(heading(name).arrow:IsShown(), "no arrow on " .. name)
+		return J.CollectionSort("mounts")
+	end
+	assert(clicked("Collected") == "newest" and clicked("Collected") == "oldest" and clicked("Name") == nil and clicked("Name") == "za", "the column heads")
+	assert(first() ~= 470, "by name backwards")
 	J.SetCollectionSort("mounts", nil)
 	-- LearnedAlert's toast: the journal opens on it, scrolled to it, past a filter that hid it.
 	local scroll = find(function (x) return x.__kind == "ScrollFrame" and (x.__name or ""):find("List") and x:IsVisible() end)
@@ -1868,22 +1869,18 @@ step("the Stable tab: a character that is no hunter sees the account's looks", f
 	tick(1)
 end)
 
-step("every Collections page: the count line, the newest five, Sort by, and Organize", function ()
+step("every Collections page: the count line, the newest five, the column heads, and Organize", function ()
 	for key, title in pairs({ mounts = "Recent mounts", pets = "Recent pets", toys = "Recent toys", consumables = "Recent consumables", appearance = "Recent clothing", curiosities = "Recent curiosities", fish = "Recent treasures", gear = "Recent pieces", stable = "Recent pets" }) do
 		J.OpenSection(key, true)
 		tick(2)
 		assert(textShown("^" .. title .. "$"), key .. " has no " .. title)
 		assert(textShown("|cffffffff[%d,]+ / [%d,]+|r$"), key .. " has no count line")
 		assert(buttonShown("Organize"), key .. " has no Organize")
-		local sort = find(function (f) return f.__kind == "Button" and (f.__text == "Name" or f.__text == "Family" or f.__text == "Order") and f:IsVisible() end)
-		assert(sort, key .. " has no Sort by")
-		sort.__scripts.OnClick(sort)
-		local offered = {}
-		for _, i in ipairs(lastMenu) do offered[i.text] = i end
-		assert(offered["Sort by"] and offered["Newest first"] and offered["Oldest first"], key .. "'s Sort by")
-		offered["Newest first"].func()
+		local had = find(function (f) return rawget(f, "column") and f.column.key == "had" and f:IsVisible() end)
+		assert(had, key .. " has no column for when")
+		had.__scripts.OnClick(had)
 		tick(0.5)
-		assert(buttonShown("Newest"), key .. ": Newest first doesn't show on the button")
+		assert(J.CollectionSort(key) == "newest" and had.arrow:IsShown(), key .. ": the column doesn't sort by newest")
 		J.SetCollectionSort(key, nil)
 	end
 end)

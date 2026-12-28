@@ -19,6 +19,7 @@ CoreAchievementBox.lua
 Parts.lua
 CoreFacets.lua
 CoreOrganize.lua
+CoreColumns.lua
 CoreDetail.lua
 CorePage.lua
 CategoryPage.lua

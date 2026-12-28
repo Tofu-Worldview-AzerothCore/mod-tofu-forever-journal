@@ -386,7 +386,7 @@ end
 
 local function sortCards(list)
 	local sort = J.CollectionSort(KEY)
-	J.SortByDate(list, sort, function (c) return sort == nil or countIn(c) > 0 end, newestAt, function (a, b)
+	J.SortByDate(list, sort, function (c) return not J.CollectionDated(KEY) or countIn(c) > 0 end, newestAt, function (a, b)
 		if a.group ~= b.group then return GROUP_OF[a.group].order < GROUP_OF[b.group].order end
 		if a.sort ~= b.sort then return a.sort < b.sort end
 		if a.name ~= b.name then return a.name < b.name end
@@ -939,7 +939,7 @@ local function build(panel)
 		list = {
 			width = J.SHELF_WIDTH, sort = sortCards,
 			head = {
-				key = KEY, label = "Complete", title = "Recent pieces", tip = "By the piece of a card that was put in its slot last.",
+				key = KEY, label = "Complete", name = "Group", had = "Last piece", title = "Recent pieces", tip = "By the piece of a card that was put in its slot last.",
 				newest = function (n)
 					local list = {}
 					for _, c in ipairs(catalog and catalog.cards or {}) do if J.InView(c, J.ViewFor(KEY)) then table.insert(list, c) end end

@@ -654,6 +654,7 @@ function J.CreateCabinet(kind, panel)
 				end
 				-- By name a place stays where it is when its item goes in.
 				if not sort then table.sort(list, byName) return end
+				if sort == "za" then table.sort(list, function (a, b) return byName(b, a) end) return end
 				J.SortByDate(list, sort, function (p) return p.have > 0 end, function (p)
 					local at = 0
 					for _, e in ipairs(p.slots) do if e.mine then at = math.max(at, J.AcquiredAt(kind, e) or 0) end end
@@ -662,7 +663,7 @@ function J.CreateCabinet(kind, panel)
 			end,
 			head = {
 				key = kind, label = info.have or "Collected", title = info.recent or "Recent " .. info.name:lower(),
-				tip = info.consumable and "By when it was stored or used, whichever came last." or "By when it went into its slot.",
+				had = info.consumable and "Stored or used" or nil, tip = info.consumable and "By when it was stored or used, whichever came last." or "By when it went into its slot.",
 				newest = function (n) return catalog and J.RecentEntries(kind, catalog, n) or {} end,
 				icon = function (e) return J.EntryIcon(kind, e) end,
 				click = function (e) Journal.ShowCollection(kind, e.id) end,

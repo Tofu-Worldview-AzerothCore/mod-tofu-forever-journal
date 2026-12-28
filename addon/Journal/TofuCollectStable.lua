@@ -429,7 +429,7 @@ local function build(panel)
 		return out
 	end
 	local head = J.CreateListHead(column, {
-		key = KEY, name = "Family", title = "Recent pets", none = "The next pet you tame shows here.",
+		key = KEY, name = "Family", had = "Tamed", title = "Recent pets", none = "The next pet you tame shows here.",
 		tip = "By when the pet was tamed.",
 		newest = newestPets,
 		icon = function (p) return family(p.family).icon end,
@@ -723,10 +723,20 @@ local function build(panel)
 		rail:Set(tree, not state.query and picked() or nil, reveal)
 	end
 
-	-- Newest and Oldest list without headings and kinds, by the pet, or for a look by its newest pet; looks without one come last.
+	-- By when it was tamed: without headings and kinds, by the pet, or for a look by its newest pet; looks without one come last. By family backwards: heading by heading, each with its rows after it.
 	local function byAge(rows)
 		local sort, ages = J.CollectionSort(KEY), nil
 		if not sort then return rows end
+		if sort == "za" then
+			local parts, out, heads = {}, {}, false
+			for _, r in ipairs(rows) do heads = heads or r.head ~= nil end
+			for _, r in ipairs(rows) do
+				if heads and r.head or not heads and not r.indent or #parts == 0 then table.insert(parts, {}) end
+				table.insert(parts[#parts], r)
+			end
+			for i = #parts, 1, -1 do for _, r in ipairs(parts[i]) do table.insert(out, r) end end
+			return out
+		end
 		local flat, place = {}, {}
 		for i, r in ipairs(rows) do if not r.head then table.insert(flat, r) place[r] = i end end
 		if db.view == "looks" then ages = lookAges() end
@@ -777,7 +787,7 @@ local function build(panel)
 			return { look = e, name = e.name, label = name, indent = indent, scarce = e.scarce, exotic = e.exotic, done = collected(e, view), full = not indent and collected(e, view) }
 		end
 		list = J.FilterEntries(list, KEY, nil, view)
-		if J.CollectionSort(KEY) then
+		if J.CollectionDated(KEY) then
 			for _, e in ipairs(list) do table.insert(out, lookRow(e, e.name)) end
 			return out
 		end

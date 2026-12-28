@@ -27,7 +27,7 @@
 --   J.CreateList(host, rowHeight, makeRow, draw, opts)   a list that scrolls by rows, as many as fit: see there
 --   J.CreatePageBody(panel, opts)     a page and what it says while it has nothing to show: see there
 --   J.CreateOrganize(host, width, opts)   the Organize button: see there
---   J.CreateListHead(host, opts)      what stands above a collection's list: its count, Sort by, and the newest five: see there
+--   J.CreateListHead(host, opts)      what stands above a collection's list: its count, the newest five, and the column heads: see there
 
 local J = Journal
 
@@ -359,10 +359,10 @@ end
 -----------------------------------------
 -- above the list of a collection
 
--- Every sub-tab of Collections has the same head over its list (Chris, 2026-12-27): "Collected: 19 / 1,575", Sort by, and a card with the five newest.
+-- Every sub-tab of Collections has the same head over its list (Chris, 2026-12-27): "Collected: 19 / 1,575", a card with the five newest, and two column heads that sort (Chris, 2026-12-28; CoreColumns.lua).
 --   opts.key         the sub-tab's key: J.CollectionSort(key) keeps the order, and COLLECTION_SORT (key) fires when it changes
 --   opts.title       "Recent mounts"; opts.none what the card says when it is empty
---   opts.name        what the first order is called ("Name"); opts.tip more about Newest and Oldest
+--   opts.name        the first column ("Name"), and opts.had the second ("Collected"); opts.tip more about the second
 --   opts.newest(n)   the newest n, newest first
 --   opts.icon(e), opts.tooltip(tip, e), opts.click(e)
 --   opts.gap         room between the count and the card, for what a page puts there
@@ -400,20 +400,24 @@ end
 
 function J.CreateListHead(host, opts)
 	local head = {}
-	local SORTS = { { nil, opts.name or "Name", opts.name or "Name" }, { "newest", "Newest first", "Newest" }, { "oldest", "Oldest first", "Oldest" } }
-	local sort = J.CreateDropdown(host, 90, function ()
-		local items = { { text = "Sort by", isTitle = true, notCheckable = true } }
-		for _, o in ipairs(SORTS) do
-			table.insert(items, { text = o[2], checked = J.CollectionSort(opts.key) == o[1], tooltipTitle = o[1] and o[2] or nil, tooltipText = o[1] and opts.tip or nil, func = function () J.SetCollectionSort(opts.key, o[1]) end })
-		end
-		return items
-	end)
-	sort:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, -3)
-	J.SetTooltip(sort, "Sort by", "ANCHOR_BOTTOMRIGHT")
-	head.sort = sort
+	-- J.CollectionSort's words for a column and its way.
+	local order = J.CreateOrder({
+		{ key = "name", name = opts.name or "Name", left = 8, width = 110 },
+		{ key = "had", name = opts.had or "Collected", first = "down", right = 28, width = 110, tip = opts.tip },
+	}, {
+		sorts = true, default = "name",
+		get = function ()
+			local dated = J.CollectionDated(opts.key)
+			if dated then return "had", dated == "newest" end
+			return "name", J.CollectionSort(opts.key) == "za"
+		end,
+		set = function (key, down) J.SetCollectionSort(opts.key, key == "had" and (down and "newest" or "oldest") or down and "za" or nil) end,
+	})
+	local heads = J.CreateColumnHeads(host, order, function () end) -- COLLECTION_SORT draws the list
+	head.heads = heads
 	head.count = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	head.count:SetPoint("TOPLEFT", host, "TOPLEFT", 6, -9)
-	head.count:SetPoint("RIGHT", sort, "LEFT", -6, 0)
+	head.count:SetPoint("RIGHT", host, "RIGHT", -6, 0)
 	head.count:SetJustifyH("LEFT")
 
 	local top = 30 + (opts.gap or 0)
@@ -421,7 +425,9 @@ function J.CreateListHead(host, opts)
 	card:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -top)
 	card:SetPoint("RIGHT", host, "RIGHT", 0, 0)
 	card:SetHeight(58)
-	head.height = top + 62
+	heads:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -2)
+	heads:SetPoint("RIGHT", host, "RIGHT", 0, 0)
+	head.height = top + 58 + 2 + J.COLUMN_HEAD
 	local caption = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	caption:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -7)
 	head.caption = caption
@@ -442,7 +448,7 @@ function J.CreateListHead(host, opts)
 		head.tiles[i] = b
 	end
 	function head.Set(label, done, total)
-		for _, o in ipairs(SORTS) do if o[1] == J.CollectionSort(opts.key) then sort:SetText(o[3]) end end
+		heads.Draw()
 		head.count:SetText(label .. ": |cffffffff" .. (total and J.Count(done, total) or J.Number(done)) .. "|r")
 		caption:SetText(type(opts.title) == "function" and opts.title() or opts.title)
 		none:SetText(opts.none or "The next one you collect shows here.")
@@ -457,15 +463,17 @@ function J.CreateListHead(host, opts)
 	return head
 end
 
--- Orders a list by when each was had, for a sort of J.CollectionSort (nil: only what is had first): at(e) is its time, nil or 0 when it isn't known. What isn't had comes last, what was there before the Journal kept count is the oldest; same(a, b) settles the rest.
+-- Orders a list by when each was had, for a sort of J.CollectionSort (nil: only what is had first; "za": that, with same turned around): at(e) is its time, nil or 0 when it isn't known. What isn't had comes last, what was there before the Journal kept count is the oldest; same(a, b) settles the rest.
 function J.SortByDate(list, sort, had, at, same)
+	local dated = sort == "newest" or sort == "oldest"
 	table.sort(list, function (a, b)
 		local ha, hb = had(a) and true or false, had(b) and true or false
 		if ha ~= hb then return ha end
-		if ha and sort then
+		if ha and dated then
 			local x, y = at(a) or 0, at(b) or 0
 			if x ~= y then if sort == "newest" then return x > y end return x < y end
 		end
+		if sort == "za" then return same(b, a) end
 		return same(a, b)
 	end)
 	return list

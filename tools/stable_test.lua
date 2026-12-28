@@ -246,7 +246,7 @@ function CHECK(t)
 		assert(kind("Tiger").side.__text == "2/2", "the character view")
 		J.SetMasterView("E")
 		tick(1)
-		-- the newest five pets, a click on one, and Sort by
+		-- the newest five pets, a click on one, and the column heads
 		local tiles = {}
 		find(function (f) if f.__kind == "Button" and type(rawget(f, "recent")) == "table" and f:IsVisible() then table.insert(tiles, f) end end)
 		assert(textShown("^Recent pets$") and #tiles > 1 and tiles[1].recent.number > tiles[2].recent.number, "Recent pets: " .. #tiles)
@@ -258,7 +258,7 @@ function CHECK(t)
 		tick(1.5)
 		J.SetCollectionSort("stable", "newest")
 		tick(1)
-		assert(not kind("Tiger") and row("Tiger: white").label.__text == "Tiger: white" and buttonShown("Newest"), "newest first still has kinds")
+		assert(not kind("Tiger") and row("Tiger: white").label.__text == "Tiger: white", "newest first still has kinds")
 		J.SetCollectionSort("stable", nil)
 		tick(1)
 		-- Organize: each order's rows, what a row lists, and the search, which looks through all of them.

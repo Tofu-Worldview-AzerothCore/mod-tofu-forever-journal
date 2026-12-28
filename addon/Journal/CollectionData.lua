@@ -654,9 +654,15 @@ for kind, info in pairs(J.KINDS) do
 	})
 end
 
--- The order: nil (by name), "newest" or "oldest" (by when first had). Kept per character.
+-- The order the column heads over the list ask for: nil by name, "za" by name backwards, "newest" or "oldest" by when first had. Kept per character.
 function J.CollectionSort(kind)
 	return JournalCharDB.collectionSort and JournalCharDB.collectionSort[kind]
+end
+
+-- "newest" or "oldest", nil while the list goes by name.
+function J.CollectionDated(kind)
+	local sort = J.CollectionSort(kind)
+	return (sort == "newest" or sort == "oldest") and sort or nil
 end
 
 function J.SetCollectionSort(kind, sort)
@@ -739,7 +745,7 @@ function J.CollectionCount(kind, catalog, view)
 end
 
 -- The catalog's entries the view, the filters, and the search text let through, collected ones first,
--- then by name (or by when they were first had, as the page's Sort button asks). Entries the
+-- then by name (or by when they were first had, as the list's column heads ask). Entries the
 -- client can't name (spells it doesn't have) are left out. category (Tofu): only that one's (a row of
 -- J.CollectionTree); the counts are always of the whole view.
 function J.FilteredEntries(kind, catalog, text, category)

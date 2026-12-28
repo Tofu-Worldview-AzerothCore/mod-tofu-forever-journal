@@ -491,7 +491,7 @@ local function buildTab(kind, panel)
 	left:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 6, 0)
 	left:SetWidth(LIST_WIDTH)
 
-	-- Every page has the newest five over its list (core's J.CreateListHead); a click summons a mount or a pet, and shows anything else.
+	-- Every page has the newest five over its list (core's J.CreateListHead), with the column heads; a click summons a mount or a pet, and shows anything else.
 	local randomRow = favKind and CO.SummonRandomFavorite
 	local head = J.CreateListHead(left, {
 		key = kind, title = info.recent or "Recent " .. info.name:lower(), gap = randomRow and 22 or 0,
@@ -1023,9 +1023,9 @@ local function buildTab(kind, panel)
 		state.revealCategory = nil
 		local have, total
 		state.entries, have, total = J.FilteredEntries(kind, state.catalog, search:GetText(), category.id)
-		if favKind and not J.CollectionSort(kind) then
+		if favKind and not J.CollectionDated(kind) then
 			-- Favourites first, the rest in the order they came: DragonUI's window sorts the same way.
-			-- Not when sorting by Newest / Oldest, which is asked for to see that order.
+			-- Not when sorting by when they were had, which is asked for to see that order.
 			local favs, rest = {}, {}
 			for _, e in ipairs(state.entries) do table.insert(isFavorite(e) and favs or rest, e) end
 			for _, e in ipairs(rest) do table.insert(favs, e) end
