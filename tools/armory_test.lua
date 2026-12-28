@@ -1,4 +1,4 @@
--- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), the hall of stands and what they wear, the stand, the rack, the reason each card is collected, Organize, the Kind filter, a weapon made from others, a saved group that is gone, and a server without the new fields. Runs addon_smoke_test.lua with its own server answers (field order as src/JournalTofuGear.cpp sends them) and steps. Run: lua tools/armory_test.lua addon/Journal (Lua 5.3 or later); expected: armory test OK.
+-- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), one stand for a tier with its row of classes, the shelves of weapons, the reason each card is collected, Pinned, Organize, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -27,6 +27,7 @@ local CARDS = {
 	"C,7,B,22,2,0,15,1,0,1,Argent Crusade Tribute Chest,A Horde Sword,1,0,1,0,1,0,4,2,48693",
 	"C,8,H,1,0,0,13,1,0,1,Weapons,Bloodied Arcanite Reaper,1,0,1,0,1,0,7,4,42943",
 	"C,9,R,1,0,64,0,3,0,1,Tier 1,The Earthfury,3,0,3,0,3,0,4,1,16842",
+	"C,10,R,1,0,1,0,3,0,1,Tier 1,Might of the Other,3,0,3,0,3,0,4,1,16866",
 }
 local OLD = {}
 for i, row in ipairs(CARDS) do OLD[i] = row:match("^(.*),%d+,%d+,%d+$") end
@@ -69,30 +70,33 @@ function CHECK(t)
 	local function button(text) return assert(t.buttonShown(text), "no button " .. text) end
 	local function slot(item) return assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "piece")) == "table" and f.piece.item == item and f:IsVisible() end), "no slot for " .. item) end
 	local function click(b, which) b.__scripts.OnClick(b, which or "LeftButton") tick(1) end
-	local wore = {}
+	local function class(id) return find(function (f) return f.__kind == "Button" and rawget(f, "class") == id and rawget(f, "count") and f:IsVisible() end) end
+	local function stand(name) return textShown("^" .. name .. "$") and textShown("in their slots") end
 	local function dressed(kind) return find(function (f) return f.__kind == "DressUpModel" and f:IsVisible() and (rawget(f, "worn") or ""):find(kind) end) end
-	t.step("the new groups, the hall, and why each card is collected", function ()
+	t.step("the groups, a stand, the shelves, and why each card is collected", function ()
 		JournalCharDB.tofuGear = { group = "W", tiers = { W = "Epics" } } -- saved before Showpiece Weapons went
 		J.SetMasterView("E")
 		J.OpenSection("gear", true) tick(2)
-		assert(card("Battlegear of Might") and row("R:Tier 1"), "a saved group that is gone doesn't open Raid Tiers")
-		assert(row("B") and row("F") and not row("W") and textShown("^Raid Tiers: Tier 1$") and textShown("The armor each class earned"), "the groups, or the group's words over the hall")
-		assert(dressed("^1=:16866") and dressed("^9=$") and textShown("^1 / 3$"), "the stands don't wear what is in their slots")
-		open("Battlegear of Might")
-		assert(textShown("^Why it's collected$") and textShown("The armor each class earned"), "no reason on a set")
-		assert(not card("The Earthfury") and dressed("^1=:16866"), "the stand isn't open, or wears something else")
+		assert(row("R:Tier 1") and stand("Battlegear of Might"), "a saved group that is gone doesn't open Raid Tiers on a set of the character's class")
+		assert(row("B") and row("F") and not row("W") and not row("all") and textShown("The armor each class earned"), "the groups, a row for everything, or no reason on a set")
+		assert(dressed("^1=:16866"), "the stand doesn't wear what is in its slots")
+		assert(class(1) and class(7) and not class(2) and class(1).count:GetText():find("1/6") and class(7).count:GetText():find("0/3"), "the row of classes")
+		assert(card("Battlegear of Might") and card("Might of the Other") and not card("The Earthfury"), "the class's other set")
+		open("Might of the Other")
+		assert(stand("Might of the Other"), "the other set")
+		class(7).__scripts.OnClick(class(7)) tick(1)
+		assert(stand("The Earthfury") and not card("Battlegear of Might") and dressed("^9=:16866"), "another class's set")
+		class(1).__scripts.OnClick(class(1)) tick(1)
+		assert(stand("Battlegear of Might"), "back to the first class")
 		pick("B") assert(row("B:Molten Core"), "the group didn't open")
 		pick("B:Molten Core")
-		assert(textShown("^Final Boss Weapons$") and textShown("proof that the raid was finished"), "the boss group's words")
-		assert(textShown("^Dagger$"), "no kind on a card")
-		open("Perdition's Blade")
-		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("^Item level 66   Level 60$") and textShown("^In its slot$") and dressed("^3%+:18816"), "the reason or the version")
+		assert(card("Perdition's Blade") and textShown("^Why it's collected$") and not class(1), "the shelves, or no weapon is picked by itself")
+		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("Item level 66   Level 60") and textShown("^In its slot$") and dressed("^3=:18816"), "the reason, the version, or the bare character")
 		assert(not textShown("proof that the raid was finished"), "the group's words over the card's")
 	end)
 	t.step("a set's slots", function ()
 		pick("R") pick("R:Tier 1")
-		open("Battlegear of Might")
-		assert(textShown("^Head$") and textShown("^In your bags$") and textShown("^Had before$") and textShown("1 / 3 in their slots"), "the states of the slots")
+		assert(textShown("Head") and textShown("In your bags$") and textShown("Had before$") and textShown("1 / 3 in their slots"), "the states of the slots")
 		REFUSE = true click(slot(16865)) REFUSE = nil
 		assert(textShown("1 / 3 in their slots"), "a refusal changed a slot")
 		click(slot(16865))
@@ -123,24 +127,28 @@ function CHECK(t)
 		slot(16867).__scripts.OnReceiveDrag(slot(16867)) tick(1)
 		GetCursorInfo = cursor
 		assert(asked.GEARP == "16867:P:1:4", "the place it was dropped from: " .. tostring(asked.GEARP))
-		click(button("All stands"))
-		assert(card("The Earthfury") and card("Battlegear of Might"), "back to the hall")
+		assert(button("Source") and button("Pin"), "no Source or Pin")
 	end)
-	t.step("the newest pieces, Sort by, and every group in one list", function ()
+	t.step("the newest pieces, a search, and Pinned", function ()
 		J.SetMasterView("E")
 		J.OpenSection("mounts", true) J.OpenSection("gear", true) tick(2)
 		local function tiles() return t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "recent")) == "table" and f:IsVisible() end) end
 		assert(textShown("^Recent pieces$"), "no Recent pieces")
 		local all = tiles()
 		assert(#all == 2 and all[1].recent.name == "Perdition's Blade" and all[2].recent.name == "Battlegear of Might", "the newest: " .. #all)
-		pick("all")
-		assert(card("Battlegear of Might") and card("Thunderfury") and not textShown("^Raid Tiers: "), "Everything is a list")
-		local function first() return find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f:IsVisible() end).entry.name end
-		J.SetCollectionSort("gear", "newest") tick(1)
-		assert(first() == "Perdition's Blade", "newest first: " .. first())
-		J.SetCollectionSort("gear", "oldest") tick(1)
-		assert(first() ~= "Perdition's Blade", "oldest first: " .. first())
-		J.SetCollectionSort("gear", nil) tick(1)
+		local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint:GetText() == "Search set name" end)
+		box:SetText("might") box.__scripts.OnTextChanged(box, true) tick(1)
+		assert(card("Battlegear of Might") and card("Smite's Mighty Hammer") and not card("Thunderfury") and textShown("Why it's collected"), "a search through every group")
+		open("Battlegear of Might")
+		assert(stand("Battlegear of Might") and not card("Smite's Mighty Hammer"), "a set found by a search doesn't open its stand")
+		click(button("Pin"))
+		local pins = JournalDB.pins.gear
+		assert(row("pinned") and pins["R|Tier 1|Battlegear of Might|-"], "the pin")
+		pick("pinned")
+		assert(card("Battlegear of Might") and not class(1) and not textShown("Why it's collected"), "Pinned doesn't list the set, or the panel shows a card that isn't picked")
+		open("Battlegear of Might")
+		click(button("Unpin"))
+		assert(not row("pinned") and next(JournalDB.pins.gear) == nil, "unpinned")
 		tiles()[1].__scripts.OnClick(tiles()[1], "LeftButton") tick(1)
 		assert(textShown("^Dropped by Ragnaros the Firelord%.$"), "a click on a new piece doesn't show its card")
 	end)
@@ -148,6 +156,8 @@ function CHECK(t)
 		Journal.OpenGear("F", "Quests") tick(1)
 		open("Benediction and Anathema")
 		assert(textShown("^The priest's epic quest staff, and back%.$"), "the reason")
+		local parts = t.findAll(function (f) return f.__kind == "Button" and (rawget(f, "item") == 18659 or rawget(f, "item") == 18665) and f:IsVisible() end)
+		assert(#parts == 2, "what it is made of: " .. #parts)
 		assert(not textShown("no source on this realm"), "said to have no source")
 	end)
 	t.step("Organize", function ()
@@ -156,7 +166,7 @@ function CHECK(t)
 		assert(card("Benediction and Anathema") and not card("Smite's Mighty Hammer") and textShown("^The priest's epic"), "the cards under it, or the picked card was dropped")
 		pick("q3") pick("q3/F") pick("q3/F:Classic Dungeons")
 		assert(card("Smite's Mighty Hammer") and not card("Benediction and Anathema"), "the rare weapons")
-		assert(textShown("^Famous Weapons$") and textShown("Weapons that players remember"), "the group's words when organized by rarity")
+		assert(textShown("Weapons that players remember"), "the group's words when organized by rarity")
 		if organize("By expansion") then
 			assert(row("e1") and row("e3") and not row("e2"), "the expansions")
 			pick("e3") pick("e3/B") pick("e3/B:Icecrown Citadel")
@@ -165,7 +175,7 @@ function CHECK(t)
 			assert(not J.Has(J.HELLO_PROGRESSION), "no By expansion")
 		end
 		Journal.OpenGear("R", "Tier 1") tick(1)
-		assert(card("Battlegear of Might") and row("R:Tier 1"), "OpenGear doesn't go back to the groups")
+		assert(stand("Battlegear of Might") and row("R:Tier 1"), "OpenGear doesn't go back to the groups")
 	end)
 	t.step("the Kind filter", function ()
 		Journal.OpenGear("B", "Molten Core") tick(1)
@@ -184,14 +194,14 @@ function CHECK(t)
 		assert(card("Thunderfury"), "a card without kinds is hidden by the Kind filter")
 		J.SetFilterShown("gear", "kind1", true)
 		open("Thunderfury")
-		assert(textShown("^Why it's collected$") and textShown("The orange weapons"), "no reason on a legendary")
+		assert(textShown("The orange weapons"), "no reason on a legendary")
 	end)
 	t.step("what leaves at a stage", function ()
 		OLDSERVER, ENDS = false, true
 		local has, stage = J.Has, J.state
 		J.Has = function (f) return f == J.HELLO_PROGRESSION or has(f) end
 		CARDS[1] = CARDS[1] .. ",8"
-		for _, case in ipairs({ { 3, "^|cffc299ffBefore stage 8|r$", "leaves" }, { 9, "^|cffff5555Gone since stage 8|r$", "passed" } }) do
+		for _, case in ipairs({ { 3, "|cffc299ffBefore stage 8|r$", "leaves" }, { 9, "|cffff5555Gone since stage 8|r$", "passed" } }) do
 			J.state = case[1]
 			J.LoadGearCatalog(function () end) tick(1) J.OpenSection("mounts", true) tick(1) J.Fire("CACHE_RESET")
 			Journal.OpenGear("R", "Tier 1") tick(3)
@@ -200,9 +210,9 @@ function CHECK(t)
 			for _, c in ipairs(J.FilterOf("gear")) do if c.key == case[3] then hidden = c.test({ ends = 8, have = 0, slots = 3 }, "E") and not c.test({ ends = 8, have = 3, slots = 3 }, "E") and not c.test({ have = 0, slots = 3 }, "E") end end
 			assert(hidden, "the Filter entry " .. case[3])
 			J.SetFilterShown("gear", case[3], true)
-			if card("Battlegear of Might") then open("Battlegear of Might") end
+			tick(1) open("Battlegear of Might") -- the class's other set took its place while it was hidden
 			tick(1)
-			assert(textShown("^Progression: only a Progression character can get this, and only before stage 8/18"), "no note on the card at stage " .. case[1])
+			assert(textShown("Progression: only a Progression character can get this, and only before stage 8/18"), "no note on the card at stage " .. case[1])
 			assert(textShown(case[2]), "no mark on a missing piece at stage " .. case[1])
 		end
 		J.Has, J.state = has, stage

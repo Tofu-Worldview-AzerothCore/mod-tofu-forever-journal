@@ -1,6 +1,7 @@
 -- Tofu: the item pages of Collections (Toys, Consumables, Wardrobe, Curiosities, Treasures) as a cabinet: at the left the sidebar, the only thing that sorts it; in the middle a place for each item of the category picked, with no headings of its own; at the right one panel, in this order: the item's slot beside its name, the slots of a chain, how it looks, what it does, and the buttons Source, Pin, and Use or Set as goal (claude/cj/collections.md, The cabinet). It is core's catalog page (CorePage.lua) with a scene in place of the list's rows.
 --
 --   J.CreateCabinet(kind, panel)       builds a page; returns what opens it
+--   J.CreateShelfCell, J.CreateShelves the middle's parts, which the Armory's weapons use too
 --   J.PlaceCount(kind, catalog)        the places filled and all of them, in the view shown: a chain is one, filled when every slot of it is
 --
 -- A place stands for one entry of the catalog, or for a chain of them (CollectionChains.lua): { id, name, entries (all of them), slots (those the view lists), have (how many of those are collected), chain }, and what core reads of an entry: quality, era, faction, classMask, category, and home of its first one.
@@ -90,6 +91,7 @@ local function scan(kind, catalog, view)
 	local listed = {}
 	J.EachListed(kind, catalog, function (e, mine, counts)
 		e.mine, e.here = mine and true or false, J.Owned(kind, e) and true or false
+		e.half = J.KINDS[kind].consumable and not mine and (J.Trophy(e) ~= nil or J.UsedIn(e, view)) or nil -- stored or used, not both
 		listed[e] = counts and 1 or 0
 	end, view)
 	for _, p in ipairs(places) do
@@ -120,19 +122,21 @@ function J.PlaceCount(kind, catalog)
 	return have, total
 end
 
--- Whether an item goes in a slot and stays there: not a consumable (counts once used), nor a key (once had).
+-- Whether an item goes in a slot and stays there: all but a key (once had).
 local function hasSlot(kind, e) return J.KINDS[kind].trophy and not J.HadKind(e) end
 local function inBags(kind, e) return hasSlot(kind, e) and (J.FindInBags(e.id) or J.ItemInBags(kind, e)) and true or false end
 
+-- Whether its slot is filled. For all but a consumable that is what collects it.
+local function stored(kind, e)
+	if J.KINDS[kind].consumable then return J.Trophy(e) ~= nil end
+	return e.mine
+end
+
 -- What an item slot shows (b:Set of J.CreateItemSlot).
-local function slotState(kind, e) return e.mine and "in" or inBags(kind, e) and "have" or nil end
+local function slotState(kind, e) return stored(kind, e) and "in" or inBags(kind, e) and "have" or nil end
 
 -- An item picked up from the bags, to drop on its slot or an action bar.
 local function pickup(kind, e)
-	if J.KINDS[kind].consumable then
-		if J.ItemInBags(kind, e) then PickupItem(e.id) end
-		return
-	end
 	local bag, slot = J.FindInBags(e.id)
 	if bag then PickupContainerItem(bag, slot) end
 end
@@ -151,10 +155,14 @@ end
 local function stateText(kind, e, who)
 	local info = J.KINDS[kind]
 	if not hasSlot(kind, e) then
-		if info.trophy then return e.mine and "|cff66ff66Collected|r (one of your characters has had it)" or "|cff9d9d9dNot collected|r (get one on any character)" end
-		return e.mine and "|cff66ff66" .. info.have .. "|r" .. (who and " (" .. who .. ")" or "") or "|cff9d9d9d" .. info.missing .. "|r"
+		return e.mine and "|cff66ff66Collected|r (one of your characters has had it)" or "|cff9d9d9dNot collected|r (get one on any character)"
 	end
 	local t = J.Trophy(e)
+	if info.consumable then
+		local held = t and "" or inBags(kind, e) and " (in your bags)" or (GetItemCount(e.id, true) or 0) > 0 and " (in your bank)" or ""
+		return (t and "|cff66ff66Stored|r" .. (t.by ~= "" and " (put in by " .. t.by .. ")" or "") or "|cff9d9d9dNot stored|r" .. held)
+			.. "\n" .. (J.UsedIn(e, J.ViewFor(kind)) and "|cff66ff66Used|r" .. (who and " (" .. who .. ")" or "") or "|cff9d9d9dNot used|r")
+	end
 	if t then return "|cff66ff66Collected|r (in its trophy slot" .. (t.by ~= "" and ", put in by " .. t.by or "") .. ")" end
 	local held, owner
 	if inBags(kind, e) then held = 1 elseif info.held then held, owner = J.ToyState(e) elseif (GetItemCount(e.id, true) or 0) > 0 then held = 0 end
@@ -177,7 +185,8 @@ end
 -----------------------------------------
 -- the middle: a place for each
 
-local function makeCell(row, kind, page)
+-- A place on a shelf, for the Armory too: an item's slot, its name under it, a padlock, and pips. b:Look({ icon, state (b:Set of J.CreateItemSlot), started, name, quality, bright, locked, picked }); b:Pips(n, filled(i)) shows n of them, none for one or less.
+function J.CreateShelfCell(row)
 	local b = CreateFrame("Button", nil, row)
 	b:SetSize(CELL_WIDTH - 4, CELL_HEIGHT - 4)
 	b.selectedBg = J.CreateSelected(b)
@@ -193,6 +202,79 @@ local function makeCell(row, kind, page)
 	b.name:SetHeight(22)
 	b.name:SetJustifyV("TOP")
 	b.pips = {}
+	function b:Look(o)
+		self.slot:Set(o.icon, o.state)
+		if o.started then
+			self.slot.icon:SetDesaturated(false)
+			self.slot.icon:SetAlpha(0.8)
+		end
+		local r, g, bl = J.QualityColor(o.quality)
+		self.name:SetText(o.name)
+		self.name:SetTextColor(o.bright and r or 0.6, o.bright and g or 0.6, o.bright and bl or 0.6)
+		setShown(self.lock, o.locked)
+		setShown(self.selectedBg, o.picked)
+	end
+	function b:Pips(n, filled)
+		n = n > 1 and n or 0
+		local step = n > 0 and math.min(8, math.floor((CELL_WIDTH - 10) / n)) or 0
+		for i = 1, math.max(n, #self.pips) do
+			local pip = self.pips[i]
+			if not pip then
+				pip = self:CreateTexture(nil, "ARTWORK")
+				self.pips[i] = pip
+			end
+			setShown(pip, i <= n)
+			if i <= n then
+				pip:SetSize(step - 1, 4)
+				pip:ClearAllPoints()
+				pip:SetPoint("BOTTOMLEFT", self, "BOTTOM", (i - 1) * step - n * step / 2, 3)
+				if filled(i) then pip:SetTexture(0.4, 1, 0.4, 1) else pip:SetTexture(0.35, 0.3, 0.22, 1) end
+			end
+		end
+	end
+	return b
+end
+
+-- The shelves of a page: its entries in rows of ACROSS, each in a place that make(row) gives (J.CreateShelfCell with b:Fill(entry)). host.Draw(), host.list; host.reveal, an entry brought into sight once.
+function J.CreateShelves(host, page, make)
+	local pane = J.CreateInset(host)
+	pane:SetAllPoints(host)
+	local list
+	local across = ACROSS
+	function host.Draw()
+		local entries = page.entries
+		local rows = math.ceil(#entries / across)
+		if host.reveal then
+			for i, p in ipairs(entries) do if p == host.reveal then host.reveal = nil list.Reveal(math.ceil(i / across), rows) return end end
+		end
+		local count, offset = list.Begin()
+		for i = 1, count do
+			local row = list.rows[i]
+			local first = (offset + i - 1) * across
+			setShown(row, entries[first + 1] ~= nil)
+			for n = 1, across do
+				local p = entries[first + n]
+				local b = row.cells[n]
+				if p and not b then
+					b = make(row)
+					b:SetPoint("TOPLEFT", row, "TOPLEFT", (n - 1) * CELL_WIDTH, 0)
+					row.cells[n] = b
+				end
+				if b then
+					setShown(b, p ~= nil)
+					if p then b:Fill(p) end
+				end
+			end
+		end
+		list.Update(rows, page.message)
+	end
+	list = J.CreateList(pane, CELL_HEIGHT, function (row) row.cells = {} end, host.Draw, { frame = "Frame" })
+	host.list = list
+end
+J.SHELF_WIDTH = ACROSS * CELL_WIDTH + 34 -- and the scroll bar
+
+local function makeCell(row, kind, page)
+	local b = J.CreateShelfCell(row)
 	b:SetScript("OnClick", function (self)
 		local p = self.entry
 		if drop(kind, p.slots) then return end
@@ -220,74 +302,20 @@ local function makeCell(row, kind, page)
 	end, "ANCHOR_RIGHT")
 	function b:Fill(p)
 		self.entry = p
-		local shown, ready = p.slots[1], false
+		local shown, ready, started = p.slots[1], false, p.have > 0
 		for i = #p.slots, 1, -1 do if p.slots[i].mine then shown = p.slots[i] end end
-		for _, e in ipairs(p.slots) do ready = ready or not e.mine and inBags(kind, e) end
-		self.slot:Set(J.EntryIcon(kind, shown), complete(p) and "in" or ready and "have" or nil)
-		if p.have > 0 and not complete(p) then
-			self.slot.icon:SetDesaturated(false)
-			self.slot.icon:SetAlpha(0.8)
-		end
-		local r, g, bl = J.QualityColor(p.quality)
-		self.name:SetText(p.name)
-		self.name:SetTextColor(p.have > 0 and r or 0.6, p.have > 0 and g or 0.6, p.have > 0 and bl or 0.6)
-		setShown(self.lock, J.StageLocked(p.era) and not complete(p))
-		setShown(self.selectedBg, page.picked == p)
-		local n = p.chain and #p.slots > 1 and #p.slots or 0
-		local step = n > 0 and math.min(8, math.floor((CELL_WIDTH - 10) / n)) or 0
-		for i = 1, math.max(n, #self.pips) do
-			local pip = self.pips[i]
-			if not pip then
-				pip = self:CreateTexture(nil, "ARTWORK")
-				self.pips[i] = pip
-			end
-			setShown(pip, i <= n)
-			if i <= n then
-				pip:SetSize(step - 1, 4)
-				pip:ClearAllPoints()
-				pip:SetPoint("BOTTOMLEFT", self, "BOTTOM", (i - 1) * step - n * step / 2, 3)
-				if p.slots[i].mine then pip:SetTexture(0.4, 1, 0.4, 1) else pip:SetTexture(0.35, 0.3, 0.22, 1) end
-			end
+		for _, e in ipairs(p.slots) do ready, started = ready or not stored(kind, e) and inBags(kind, e), started or e.half end
+		self:Look({ icon = J.EntryIcon(kind, shown), state = complete(p) and "in" or ready and "have" or nil, started = started and not complete(p), name = p.name, quality = p.quality, bright = started,
+			locked = J.StageLocked(p.era) and not complete(p), picked = page.picked == p })
+		-- A consumable has two marks: stored, and used.
+		if J.KINDS[kind].consumable and not p.chain then
+			local e = p.slots[1]
+			self:Pips(2, function (i) if i == 1 then return stored(kind, e) end return J.UsedIn(e, J.ViewFor(kind)) end)
+		else
+			self:Pips(p.chain and #p.slots or 0, function (i) return p.slots[i].mine end)
 		end
 	end
 	return b
-end
-
-local function buildShelves(scene, page, kind)
-	local pane = J.CreateInset(scene)
-	pane:SetAllPoints(scene)
-	local list
-	local across = ACROSS
-	function scene.Draw()
-		local entries = page.entries
-		local rows = math.ceil(#entries / across)
-		-- One that another page asked for is brought into sight once.
-		if scene.reveal then
-			for i, p in ipairs(entries) do if p == scene.reveal then scene.reveal = nil list.Reveal(math.ceil(i / across), rows) return end end
-		end
-		local count, offset = list.Begin()
-		for i = 1, count do
-			local row = list.rows[i]
-			local first = (offset + i - 1) * across
-			setShown(row, entries[first + 1] ~= nil)
-			for n = 1, across do
-				local p = entries[first + n]
-				local b = row.cells[n]
-				if p and not b then
-					b = makeCell(row, kind, page)
-					b:SetPoint("TOPLEFT", row, "TOPLEFT", (n - 1) * CELL_WIDTH, 0)
-					row.cells[n] = b
-				end
-				if b then
-					setShown(b, p ~= nil)
-					if p then b:Fill(p) end
-				end
-			end
-		end
-		list.Update(rows, page.message)
-	end
-	list = J.CreateList(pane, CELL_HEIGHT, function (row) row.cells = {} end, scene.Draw, { frame = "Frame" })
-	scene.list = list
 end
 
 -----------------------------------------
@@ -358,7 +386,7 @@ local function buildPanel(d, page, kind, panel)
 		if J.Trophy(e) then
 			tip:AddLine("Click to take it out into your bags. It stops counting as collected.", 0.6, 0.8, 1, true)
 		else
-			tip:AddLine("Drag it here from your bags, bank, character, or the guild bank. It stays here for the whole account, and any of your characters that can use it can take it out.", 0.6, 0.8, 1, true)
+			tip:AddLine("Drag it here from your bags, bank, character, or the guild bank. It stays here for the whole account, and any of your characters that can use it can take it out." .. (info.consumable and " It counts once one is stored and one was used." or ""), 0.6, 0.8, 1, true)
 		end
 	end, "ANCHOR_LEFT")
 
@@ -414,8 +442,8 @@ local function buildPanel(d, page, kind, panel)
 	local held = {}
 	J.On("COLLECTION_OWNED", function (k) if k == kind then held = {} end end)
 	function d.Holders(e)
-		if not info.consumable or not e.mine or e.here then return nil end
 		local view = J.ViewFor(kind)
+		if not info.consumable or not J.UsedIn(e, view) or J.UsedIn(e, "C") then return nil end
 		local key = view .. e.id
 		if held[key] == nil then
 			held[key] = false
@@ -521,7 +549,7 @@ local function drawPanel(d, p, page, kind, catalog)
 	d.width = width - 28 -- the area is placed only now
 	if does then d.Line(does) end
 	if kind == "appearance" and not e.mine then d.Note("Your character shows it once it is in its slot.") end
-	if hasSlot(kind, e) then d.Note(J.Trophy(e) and "In its trophy slot. Click it above to take it out." or "Drag it to the slot here to collect it.") end
+	if hasSlot(kind, e) then d.Note(J.Trophy(e) and "In its trophy slot. Click it above to take it out." or J.KINDS[kind].consumable and "It counts once one is in the slot here and one was used." or "Drag it to the slot here to collect it.") end
 	local home = J.HomeText(catalog, e)
 	if home ~= "" then d.Note(home) end
 
@@ -614,7 +642,7 @@ function J.CreateCabinet(kind, panel)
 			end,
 		},
 		list = {
-			width = ACROSS * CELL_WIDTH + 34, -- and the scroll bar
+			width = J.SHELF_WIDTH,
 			sort = function (list)
 				local sort = J.CollectionSort(kind)
 				local function byName(a, b)
@@ -631,8 +659,7 @@ function J.CreateCabinet(kind, panel)
 			end,
 			head = {
 				key = kind, label = info.have or "Collected", title = info.recent or "Recent " .. info.name:lower(),
-				none = info.consumable and "The next one you use shows here." or nil,
-				tip = info.trophy and "By when it went into its slot." or "By when you first used it. What you used before the Journal kept count is the oldest.",
+				tip = info.consumable and "By when it was stored or used, whichever came last." or "By when it went into its slot.",
 				newest = function (n) return catalog and J.RecentEntries(kind, catalog, n) or {} end,
 				icon = function (e) return J.EntryIcon(kind, e) end,
 				click = function (e) Journal.ShowCollection(kind, e.id) end,
@@ -648,13 +675,13 @@ function J.CreateCabinet(kind, panel)
 			build = function (d, page) buildPanel(d, page, kind, panel) end,
 			draw = function (d, p, _, page) drawPanel(d, p, page, kind, catalog) end,
 			start = function (_, page) page.slot = nil end,
+			default = function (page) return page.entries[1] end, -- there is always one to look at
 		},
 		scene = {
-			build = function (scene, page) buildShelves(scene, page, kind) end,
+			build = function (scene, page) J.CreateShelves(scene, page, function (row) return makeCell(row, kind, page) end) end,
 			mode = function () return "list" end,
 			draw = function (_, page)
-				-- There is always one to look at.
-				if not page.picked and page.entries[1] then page.picked, page.slot = page.entries[1], nil end
+				setShown(page.detail.host, page.picked ~= nil)
 				page.scene.Draw()
 			end,
 		},

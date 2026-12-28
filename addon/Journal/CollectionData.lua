@@ -14,9 +14,8 @@ J.KINDS = {
 	pets = { letter = "P", companion = "CRITTER", name = "Pets", noun = "pet" },
 	-- held (Tofu): the server says where the account holds one (J.ToyState).
 	toys = { letter = "T", name = "Toys", noun = "toy", item = true, trophy = true, held = true },
-	-- Tofu: food, drink, potions, elixirs, flasks, scrolls and bandages, collected once used.
-	consumables = { letter = "K", name = "Consumables", noun = "consumable", item = true, consumable = true,
-		have = "Consumed", missing = "Not consumed" },
+	-- Tofu: collected once one is in its trophy slot and one was used (Chris, 2026-12-28).
+	consumables = { letter = "K", name = "Consumables", noun = "consumable", item = true, consumable = true, trophy = true },
 	-- Tofu (C8): clothes some source gives, collected in its trophy slot.
 	appearance = { letter = "A", name = "Wardrobe", recent = "Recent clothing", noun = "clothing", item = true, trophy = true },
 	-- Tofu (C15): gear worn for an odd effect or its look, and the consumables taken for theirs (used up: collected once used). Then what is kept for its story: fishing trophies, coins, keys.
@@ -206,6 +205,7 @@ if ChatFrame_AddMessageEventFilter and ERR_LEARN_COMPANION_S and ERR_LEARN_COMPA
 end
 
 function J.Owned(kind, e)
+	if kind == "consumables" then return trophies[e.id] ~= nil and owned.consumables[e.id] ~= nil end
 	if J.KINDS[kind] and J.KINDS[kind].trophy then return trophies[e.id] ~= nil or usedUp[e.id] == true end
 	return owned[kind][e.id] ~= nil
 end
@@ -230,13 +230,21 @@ function J.RefreshOwners(kind, done)
 end
 J.On("CACHE_RESET", function () owners, ownersAt = {}, {} end)
 
--- Collected in a view: by any character of the account, of a faction, or by this one. The trophy kinds are the account's, so both factions'.
-function J.OwnedIn(kind, e, view)
-	local mine = J.Owned(kind, e)
+-- Had by any character of the account, of a faction, or by this one (mine).
+local function hadIn(kind, e, view, mine)
 	if mine and (view == "C" or view == "E" or view == J.OwnFaction()) or not OWNER_KINDS[kind] then return mine end
 	local who = view ~= "C" and owners[kind] and owners[kind][e.id] or 0
 	if view == "E" then return who > 0 end
 	return band(who, view == "H" and 2 or view == "A" and 4 or 0) ~= 0
+end
+
+-- Tofu: whether a consumable was used in a view, whatever is in its slot.
+function J.UsedIn(e, view) return hadIn("consumables", e, view, owned.consumables[e.id] ~= nil) end
+
+-- Collected in a view. The trophy slots are the account's, so both factions'.
+function J.OwnedIn(kind, e, view)
+	if kind == "consumables" then return trophies[e.id] ~= nil and J.UsedIn(e, view) end
+	return hadIn(kind, e, view, J.Owned(kind, e))
 end
 
 -- Tofu: a key: collected once one of the account's characters has had it, and it has no trophy slot.
@@ -543,10 +551,11 @@ local function stamps(kind)
 end
 
 -- The first-acquired time of one this character has, or nil when the journal hasn't noted it yet.
--- Tofu (C8): for a trophy kind, when its item was put in its slot.
+-- Tofu (C8): for a trophy kind, when its item was put in its slot; for a consumable, or used, whichever came last.
 function J.AcquiredAt(kind, e)
 	if J.KINDS[kind] and J.KINDS[kind].trophy then
 		local t = trophies[e.id]
+		if t and kind == "consumables" then return math.max(t.at, stamps(kind).at[e.id] or 0) end
 		return t and t.at or nil
 	end
 	return stamps(kind).at[e.id]
@@ -631,7 +640,8 @@ for kind, info in pairs(J.KINDS) do
 		table.insert(sources, { "source" .. src.bit, src.name, function (e) return band(e.sources, src.bit) ~= 0 end, function () return catalogs[kind] ~= nil and catalogs[kind].sourceBits[src.bit] == true end })
 	end
 	J.UseFilter(kind, {
-		J.Filters.Progress(mine, { "collected", info.have or "Collected" }, { "missing", info.missing or "Not collected" }),
+		J.Filters.Progress(mine, { "collected", info.have or "Collected" }, { "missing", info.missing or "Not collected" },
+			info.consumable and { "started", "Only stored or only used", function (e, view) return not mine(e) and (J.Trophy(e) ~= nil or J.UsedIn(e, view)) end } or nil),
 		J.Filters.Locked(mine, { test = function (e) return J.EntryLocked(e) and not mine(e) end }),
 		J.Filters.Leaves(mine),
 		J.Filters.Unobtainable(mine, function (e) return flagged(e, J.ENTRY.UNOBTAINABLE) end),
@@ -898,6 +908,7 @@ end
 function J.LoadSources(kind, e, done)
 	-- One the catalog left out has nothing for the server to tell.
 	if e.extra then done({}) return end
+	if kind == "item" then J.LoadItemSources(e.id, done) return end -- an item that is no entry
 	local key = kind .. ":" .. e.id
 	if sources[key] then done(sources[key]) return end
 	J.Request("W", { J.KINDS[kind].letter, tostring(e.id) }, function (result)
@@ -935,7 +946,7 @@ end
 -- with { coins = wallet (nil without a shop), bags = coins in the bags, bid = copper, bids,
 -- left = seconds } (bid nil when it isn't up for bid), or done(nil). Never cached.
 function J.LoadLive(kind, e, done)
-	if not J.Has(J.HELLO_LIVE) or e.extra then done(nil) return end
+	if not J.Has(J.HELLO_LIVE) or e.extra or kind == "item" then done(nil) return end
 	J.Request("T", { J.KINDS[kind].letter, tostring(e.id) }, function (result)
 		if not result then done(nil) return end
 		local coins, bid = tonumber(result[1]) or -1, tonumber(result[3]) or 0

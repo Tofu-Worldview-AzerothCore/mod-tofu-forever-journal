@@ -105,9 +105,9 @@ function CHECK(t)
 		for _, p in ipairs(OTHERS) do J.OpenSection(p[1], true) t.tick(2) assert(shown(p[3]), p[1] .. ": not drawn") end
 		-- pick a set, and open the page again when its data is old
 		J.OpenSection("gear", true) t.tick(1)
-		local row = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f.card and f.card.name:find("The Earthfury") end) or t.find(function (f) return f.__kind == "FontString" and f:IsVisible() and tostring(f.__text or ""):find("The Earthfury") end).__parent
+		local row = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and rawget(f, "class") == 7 and rawget(f, "count") end) -- the shaman's set
 		row.__scripts.OnClick(row) t.tick(1)
-		OTHERS[3][3] = "^The Earthfury$" -- its stand is open now, in place of the tier's
+		OTHERS[3][3] = "^The Earthfury$" -- its stand is open now
 		J.OpenSection("services", true) t.tick(31)
 		for _, p in ipairs(OTHERS) do
 			local at = #t.sent

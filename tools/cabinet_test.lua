@@ -50,6 +50,8 @@ put('\telseif cmd == "C" then', [==[
 		PUT = PUT or {}
 		PUT[tonumber(args[3])] = true
 		list("TRPD", req, "0:ok:", {})
+	elseif cmd == "O" and USED then
+		list("O", req, "1", { "159,4" })
 	elseif cmd == "C-old" then]==])
 put('function GetContainerItemLink(bag, slot)', 'function GetContainerItemLink(bag, slot) if bag == 0 and slot == 2 then return "|Hitem:46082:0|h[Rune]|h" end')
 put('function PickupContainerItem(bag, slot)', 'function PickupContainerItem(bag, slot) if slot == 2 then cursorItem = 46082 return end')
@@ -133,7 +135,7 @@ step("by source", function ()
 	end
 end)
 
-step("Consumables: once used, with no slot", function ()
+step("Consumables: one stored and one used", function ()
 	J.OpenSection("consumables", true) tick(4)
 	if not railRow("T:water") then click(railRow("T:g-cuisine")) end
 	click(railRow("T:water"))
@@ -142,8 +144,24 @@ step("Consumables: once used, with no slot", function ()
 	assert(cell(159) and not cell(25884), "Unobtainable unticked")
 	J.SetFilterShown("consumables", "unobtainable", true) tick(0.3)
 	click(cell(159))
-	assert(textShown("Not consumed") and not textShown("here to collect it"), "a drink has a slot")
+	local function marks() return J.OwnedIn("consumables", { id = 159 }, "E"), cell(159).entry.slots[1].half, cell(159).pips[1]:IsShown() end
+	assert(textShown("Not stored") and textShown("Not used") and marks() == false and #cell(159).pips == 2, "a drink that is neither")
 	assert(not buttonShown("Set as goal"), "a drink as a goal")
+	PUT = { [159] = true }
+	J.RefreshTrophies(nil, true) tick(1)
+	local got, half = marks()
+	assert(textShown("|cff66ff66Stored|r") and textShown("Not used") and not got and half and railRow("T:water").category.done == 0, "one stored is half of it")
+	J.SetFilterShown("consumables", "started", false) tick(0.3)
+	assert(not cell(159) and cell(25884), "the Filter's half done")
+	J.SetFilterShown("consumables", "started", true) tick(0.3)
+	USED = true
+	tick(6) J.Fire("BAGS") tick(6) J.RefreshToys() tick(1)
+	click(cell(159))
+	assert(marks() == true and textShown("|cff66ff66Used|r") and railRow("T:water").category.done == 1, "stored and used isn't collected")
+	PUT = {}
+	J.RefreshTrophies(nil, true) tick(1)
+	got, half = marks()
+	assert(not got and half and railRow("T:water").category.done == 0, "taken out, it still counts")
 end)
 
 step("Wardrobe: the bare character, and in a shirt once it is in its slot", function ()

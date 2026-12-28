@@ -57,6 +57,11 @@
 #define TOFU_STAT_HAS_ELITES 1
 #endif
 
+namespace Journal::Collections
+{
+    bool TofuIsToy(uint32 item); // JournalCollections.cpp
+}
+
 namespace
 {
     using namespace Journal;
@@ -250,7 +255,7 @@ namespace
                         break;
                     case PART_TOY:
                         // A slot belongs to the account, also when the character that filled it is gone.
-                        if (ItemTemplate const* item = sObjectMgr->GetItemTemplate(id); item && item->InventoryType != INVTYPE_TABARD && item->InventoryType != INVTYPE_BODY)
+                        if (Collections::TofuIsToy(id))
                         {
                             ++collected[COLLECTED_TOYS][COL_ACCOUNT];
                             each(guid, [&](uint8 col)

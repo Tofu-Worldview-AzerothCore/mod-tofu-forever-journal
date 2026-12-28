@@ -15,7 +15,8 @@
 --   organize              the organizer's orders, keep, count, all, and, when the items are groups, filter (CoreOrganize.lua)
 --   search                { hint, least, delay, match(entry, text) } or, when the server searches, { ..., ask(text, view, done) }
 --   list                  { width, make(row, page), draw(row, entry, page), sort(list), head = J.CreateListHead's opts with label }; rows are J.CreateEntryRow's unless make says otherwise
---   detail                { model, kind, build(d, page), draw(d, entry, extra, page), load(entry, done(extra)), start(extra, page), intro(item) -> title, text, steady }
+--   detail                { model, kind, build(d, page), draw(d, entry, extra, page), load(entry, done(extra)), start(extra, page), intro(item) -> title, text, steady, default(page) }
+--       default               the entry shown while none is picked (page.all, page.entries, and page.Searching()), or nil
 --       load                  asks for more about the entry picked; draw gets nil until it is here. steady: it doesn't change when the data is asked for again
 --   scene                 a view of the page's own in place of the list, the panel, or both: { build(frame, page), mode(page) -> "list" (in place of the list's rows, beside the panel; page.entries, and page.message when there are none), "under" (beneath the list's head), "full" (all that is right of the sidebar), or nil (the list and the panel), draw(mode, page) }
 --   target(data)          an item another page asked this one to open on, once, or nil
@@ -166,6 +167,8 @@ function J.CreateCatalogPage(panel, spec)
 	end
 
 	local rows
+	local loadExtra, find
+	function page.Searching() return words ~= nil end
 	function page.DrawList()
 		local all, v, entries = unfiltered(), view(), {}
 		local passes = filterTest()
@@ -183,6 +186,13 @@ function J.CreateCatalogPage(panel, spec)
 			head.Set(listSpec.head.label, done, total)
 		end
 		page.message = message(all, #entries)
+		-- What Back asked for comes before the page's own choice.
+		local first = not page.picked and detailSpec.default and (back and find(back) or detailSpec.default(page))
+		if first then
+			page.picked, page.extra = first, extras[first.id]
+			if detailSpec.start then detailSpec.start(page.extra, page) end
+			if detailSpec.load and not page.extra then loadExtra(first, true) end
+		end
 		if drawScene("list") then return end
 		local count, offset = rows.Begin()
 		for i = 1, count do
@@ -229,7 +239,7 @@ function J.CreateCatalogPage(panel, spec)
 
 	local function drop() page.picked, page.extra = nil, nil end
 
-	local function loadExtra(e, first)
+	loadExtra = function (e, first)
 		detailSpec.load(e, function (extra)
 			extras[e.id] = extra
 			if not page.picked or page.picked.id ~= e.id then return end
@@ -248,7 +258,7 @@ function J.CreateCatalogPage(panel, spec)
 		if detailSpec.load and not page.extra then loadExtra(e, true) end
 	end
 
-	local function find(id)
+	find = function (id)
 		for _, e in ipairs(unfiltered() or {}) do if e.id == id then return e end end
 	end
 	local function goBack()

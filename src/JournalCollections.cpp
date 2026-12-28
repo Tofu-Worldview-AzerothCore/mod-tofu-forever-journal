@@ -3630,7 +3630,13 @@ namespace Journal::Collections
         return sBuilt && (Find(KIND_TOY, item) || Find(KIND_CONSUMABLE, item) || Find(KIND_CURIOSITY, item) || Find(KIND_FISH, item));
     }
 
-    // Tofu (C8): an item that is collected by putting it in its trophy slot (TROPHY_KINDS, less the keys). JournalTofuCollectTrophy.cpp asks; false until the catalog is built.
+    // Tofu: an item of the Toys page. Statistics asks.
+    bool TofuIsToy(uint32 item)
+    {
+        return sBuilt && Find(KIND_TOY, item);
+    }
+
+    // Tofu (C8): an item that has a trophy slot (TROPHY_KINDS, less the keys, and the consumables, which are collected once one is in the slot and one was used). JournalTofuCollectTrophy.cpp asks; false until the catalog is built.
     bool TofuIsTrophyItem(uint32 item)
     {
         if (!sBuilt)
@@ -3638,7 +3644,7 @@ namespace Journal::Collections
         for (uint8 kind : TROPHY_KINDS)
             if (Entry const* e = Find(kind, item))
                 return !(e->flags & ENTRY_HAD);
-        return false;
+        return Find(KIND_CONSUMABLE, item) != nullptr;
     }
 
     // Tofu: a key, collected once a character of the account has had one; it is recorded with the used ones.

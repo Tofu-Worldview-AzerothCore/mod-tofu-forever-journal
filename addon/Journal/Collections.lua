@@ -328,16 +328,16 @@ function J.OpenSource(kind, e, s, say)
 	end
 end
 
--- Tofu: the Source button of a Collections page: the hover lists every source, and a click goes to the likeliest one. b:SetEntry(entry) asks for its sources, once an entry.
+-- Tofu: the Source button of a Collections page: the hover lists every source, and a click goes to the likeliest one. b:SetEntry(entry) asks for its sources, once an entry. kind "item": for items that are no entries, { id = item, title = what the hover says at its top, none = what it says without a source }.
 function J.CreateSourceButton(parent, kind)
 	local b = J.CreateButton(parent, "Source", 80, 24)
 	local of = {} -- { entry =, list =, live = }, list nil until the answer is in and false when there was none
 	b:SetScript("OnClick", function () if of.list then J.OpenSource(kind, of.entry, (J.LikeliestSource(of.list))) end end)
 	J.SetTooltip(b, function (tip)
-		tip:SetText("Where to get it", 1, 1, 1)
+		tip:SetText(of.entry and of.entry.title or "Where to get it", 1, 1, 1)
 		local list = of.list
 		if not list or #list == 0 then
-			tip:AddLine(list and "Nothing on this realm gives it." or list == nil and "Loading..." or "Couldn't ask the server.", 0.6, 0.6, 0.6, true)
+			tip:AddLine(list and (of.entry.none or "Nothing on this realm gives it.") or list == nil and "Loading..." or "Couldn't ask the server.", 0.6, 0.6, 0.6, true)
 			return
 		end
 		for _, s in ipairs(list) do
@@ -409,7 +409,7 @@ end
 -- Tofu: the sub-tab's label. The trophy kinds are the account's: a filled slot counts for both factions, unless the item is one faction's.
 function J.ReportCollection(kind, have, total)
 	local info = J.KINDS[kind]
-	J.ReportProgress(kind, J.ViewFor(kind), have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "curiosities" and ", or used up" or kind == "fish" and "; a key once one of you has had it" or "") .. ". Both factions share the slots." or " by the characters of the view shown."))
+	J.ReportProgress(kind, J.ViewFor(kind), have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "consumables" and ", and used once" or kind == "curiosities" and ", or used up" or kind == "fish" and "; a key once one of you has had it" or "") .. ". Both factions share the slots." or " by the characters of the view shown."))
 end
 
 -- The same without the page: the catalog, then what is owned.
@@ -425,7 +425,9 @@ local function provideProgress(kind)
 				J.ReportCollection(kind, have, total)
 			end
 			if not fresh then count() return end
-			if info.trophy then
+			if info.consumable then
+				J.RefreshToys(function () J.RefreshOwners(kind, function () J.RefreshTrophies(count) end) end)
+			elseif info.trophy then
 				-- Tofu (C15): used-up curiosities and keys come with where the toys are.
 				if info.held and kind ~= "toys" then J.RefreshToys(function () J.RefreshTrophies(count) end) else J.RefreshTrophies(count) end
 			elseif info.item then J.RefreshToys(function () J.RefreshOwners(kind, count) end)
