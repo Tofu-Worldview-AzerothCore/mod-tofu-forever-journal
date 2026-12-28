@@ -9,7 +9,9 @@
 
 #include "Define.h"
 #include <array>
+#include <functional>
 #include <string>
+#include <unordered_map>
 
 class Player;
 
@@ -78,11 +80,10 @@ namespace Journal::Paths
     // For each deed, the specializations it was done in, one bit each.
     using Masks = std::array<uint8, MAX_DEEDS>;
 
-    // Which deeds count when each needs a specialization of its own: as many as can be. A deed that counted before (done) always goes on counting, so a criterion once full never empties.
-    constexpr std::array<bool, MAX_DEEDS> Counted(Masks const& masks, std::array<bool, MAX_DEEDS> const& done)
+    // The specialization each deed counts for when each needs one of its own, NO_SPEC for a deed that doesn't count: as many count as can. A deed that counted before (done) always goes on counting, so a criterion once full never empties.
+    constexpr std::array<uint8, MAX_DEEDS> Assigned(Masks const& masks, std::array<bool, MAX_DEEDS> const& done)
     {
         std::array<uint8, 8> owner{};           // the deed + 1 that holds a specialization
-        std::array<bool, MAX_DEEDS> counted{};
         auto place = [&](auto&& self, uint8 deed, uint8& tried) -> bool
         {
             for (uint8 spec = 0; spec < 8; ++spec)
@@ -103,13 +104,47 @@ namespace Journal::Paths
                 if (done[deed] == before)
                 {
                     uint8 tried = 0;
-                    counted[deed] = place(place, deed, tried);
+                    place(place, deed, tried);
                 }
+        std::array<uint8, MAX_DEEDS> specs{};
+        specs.fill(NO_SPEC);
+        for (uint8 spec = 0; spec < 8; ++spec)
+            if (owner[spec])
+                specs[owner[spec] - 1] = spec;
+        return specs;
+    }
+
+    // Which deeds count.
+    constexpr std::array<bool, MAX_DEEDS> Counted(Masks const& masks, std::array<bool, MAX_DEEDS> const& done)
+    {
+        std::array<uint8, MAX_DEEDS> const specs = Assigned(masks, done);
+        std::array<bool, MAX_DEEDS> counted{};
+        for (uint8 deed = 0; deed < MAX_DEEDS; ++deed)
+            counted[deed] = specs[deed] != NO_SPEC;
         return counted;
     }
 
-    // What the Journal's page shows of the viewer's own Path: "<achievement>,<level 80>,<the Lich King>,<the arena>", the specializations each was done in by name, joined with +, - for none. Empty without one, or when it is done.
-    std::string StateRow(Player* player);
+    // The specializations a deed was done in besides those that count for it. A druid's two Lich King deeds are the same kills, so what counts for one is not listed at the other.
+    constexpr uint8 Others(Masks const& masks, std::array<uint8, MAX_DEEDS> const& specs, uint8 deed)
+    {
+        uint8 rest = masks[deed];
+        auto drop = [&](uint8 of) { if (specs[of] != NO_SPEC) rest &= uint8(~(1u << specs[of])); };
+        drop(deed);
+        if (deed == DEED_LICH_KING)
+            drop(DEED_LICH_KING_AGAIN);
+        else if (deed == DEED_LICH_KING_AGAIN)
+            drop(DEED_LICH_KING);
+        return deed == DEED_LICH_KING_AGAIN && specs[DEED_LICH_KING] == NO_SPEC ? uint8(0) : rest;
+    }
+
+    // The viewer's own Path while it is still at it, or 0.
+    uint32 OpenPath(Player* player);
+
+    // The names of specializations given as bits, joined with +; - for none.
+    std::string SpecNames(uint8 classId, uint8 mask);
+
+    // What each character of the viewer's account did its deeds in, by guid, read from the saved player settings (the viewer's live ones). Calls back on the viewer's session, never without the viewer.
+    void LoadMasks(Player* viewer, std::function<void(Player*, std::unordered_map<uint32, Masks> const&)> callback);
 }
 
 // Registers the rules; the loader calls it.

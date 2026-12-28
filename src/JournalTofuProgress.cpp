@@ -8,6 +8,7 @@
  *            best: the furthest single character of that view and its guid (0 when none has any); the last three: the view's characters together
  *   ACHC:<req>:<achievement>  -> ACHCR:<req>:<achievement>:<rows>, ACHCD rows, ACHCE   each criterion of one achievement
  *       row  <criterion>,<done>,<own>,<Alliance>,<Horde>,<account>
+ *       row  S,<criterion>,<done>,<guid>,<specialization>,<others>   Path of the <class> only (JournalTofuPaths.h): what a character did the part in. done: the views it is shown in; specialization: the one that counts for the part, - when none does; others: more it was done in, joined with +, - for none
  *   ACHL:<req>:<achievement>  -> ACHLR:<req>:<achievement>:<rows>:<total>, ACHLD rows, ACHLE   what counts toward a criterion that only gives a number: the quests of a zone, the recipes of a profession
  *       row  <kind Q quest, S spell>,<id>,<done>,<faction A, H, or ->,<name>
  *   ACHT:<req>                -> ACHTR:<req>:<rows>, ACHTD rows, ACHTE   the achievements each faction has its own version of under one name (Call to Arms! 908 and 909); two with different names (Storming Stormwind, Death to the Warchief!) are two achievements
@@ -17,6 +18,8 @@
  * Only one character's own progress can complete an achievement, so the bars show the furthest single character of the view (best). "Together" is the union of what the view's characters have: mounts, pets, recipes, quests, and the criteria of a list (Call to Arms!) count once however many characters have them; a counter (kills, honor, gold) is not a set, so together is the best character's too. Together can reach the number before any single character has; the addon says so and does not count it as earned.
  *
  * The PvP achievements of JournalTofuWarEffort.h are one exception (Chris, 2026-12-27): their numbers are its own, a side's characters added up. The zone quest achievements (JournalTofuGoalsQuests.h) are another: the account's characters of a faction complete them together, so best is together, with guid 0. So are the recipe ones of the professions (JournalTofuGoalsProfessions.h), over both factions.
+ *
+ * A Path of the <class> is one character's own (Chris, 2026-12-28): together is the furthest character's number, and its criteria are that one character's in each view, never the parts of two put together.
  *
  * Two things the counters alone get wrong (JournalTofuProgressRules.h): the core deletes an achievement's progress once it is earned, so a character that has it counts as having the whole number; and an achievement of one faction counts only that faction's characters.
  *
@@ -30,6 +33,7 @@
 #include "JournalTofuGoals.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
+#include "JournalTofuPaths.h"
 #include "JournalTofuProfessions.h"
 #include "JournalTofuProgressRules.h"
 #include "JournalTofuWarEffort.h"
@@ -108,6 +112,7 @@ namespace
         std::map<uint32, PerCharacter> zonesBy;      // quests done by each character, by zone
         PerCharacter questsBy;                       // quests done by each character
         WarEffort::Table war;                        // the shared PvP achievements' criteria
+        std::unordered_map<uint32, Paths::Masks> paths; // what each character did its Path in; only when one Path is asked for
     };
 
     uint32 DoneMask(Account::Snapshot const& snap, Account::Kind kind, uint32 id)
@@ -255,7 +260,7 @@ namespace
             request.push_back({ Account::KIND_GANKER, {} });
         }
 
-        Account::Load(player, request, [data, callback](Player* viewer, Account::Snapshot const& snap)
+        Account::Load(player, request, [data, callback, achievement](Player* viewer, Account::Snapshot const& snap)
         {
             data->snap = snap;
             for (auto const& [skill, spells] : data->spells)
@@ -275,11 +280,20 @@ namespace
                     AddTo(data->zonesBy[uint32(quest->GetZoneOrSort())], snap, Account::KIND_QUEST, id);
                 }
             }
-            Counters::Load(viewer, [data, callback](Player* current, Counters::Table const& counters)
+            Counters::Load(viewer, [data, callback, achievement](Player* current, Counters::Table const& counters)
             {
                 data->counters = counters;
                 data->war = WarEffort::TableOf(current);
-                callback(current, *data);
+                if (!Paths::Is(achievement))
+                {
+                    callback(current, *data);
+                    return;
+                }
+                Paths::LoadMasks(current, [data, callback](Player* still, std::unordered_map<uint32, Paths::Masks> const& masks)
+                {
+                    data->paths = masks;
+                    callback(still, *data);
+                });
             });
         });
     }
@@ -443,7 +457,48 @@ namespace
         if (std::vector<Account::Done> const* who = data.snap.Who(Account::KIND_ACHIEVEMENT, ach->ID))
             for (Account::Done const& d : *who)
                 each[d.guid] = std::max<uint64>(each[d.guid], need);
+        if (Paths::Is(ach->ID))
+            values = BestOf(data.snap, each).value;
         return need > 1;
+    }
+
+    // One criterion of a Path of the <class>: in each view that of its furthest character.
+    Values PathValues(Data const& data, Best const& best, AchievementCriteriaEntry const* c)
+    {
+        PerCharacter const each = EachOf(data, c);
+        Values v = {};
+        for (uint8 side = 0; side < Counters::SIDES; ++side)
+            if (auto itr = each.find(best.guid[side]); itr != each.end())
+                v[side] = itr->second;
+        return v;
+    }
+
+    // The S rows of ACHC for the furthest character of each view.
+    void AddSpecRows(Data const& data, AchievementEntry const* ach, Best const& best, std::vector<std::string>& rows)
+    {
+        std::map<uint32, uint32> views; // by guid
+        for (uint8 side = 0; side < Counters::SIDES; ++side)
+            if (best.guid[side])
+                views[best.guid[side]] |= 1u << side;
+        for (auto const& [guid, view] : views)
+        {
+            Account::Character const* ch = data.snap.Find(guid);
+            auto const itr = data.paths.find(guid);
+            if (!ch || itr == data.paths.end() || Paths::Of(ch->cls) != ach->ID)
+                continue;
+            std::array<bool, Paths::MAX_DEEDS> done{};
+            for (uint8 deed = 0; deed < Paths::DeedsOf(ch->cls); ++deed)
+                if (auto const of = data.counters.byCharacter.find(Paths::Criterion(ch->cls, deed)); of != data.counters.byCharacter.end())
+                    if (auto const own = of->second.find(guid); own != of->second.end())
+                        done[deed] = own->second > 0;
+            std::array<uint8, Paths::MAX_DEEDS> const specs = Paths::Assigned(itr->second, done);
+            for (uint8 deed = 0; deed < Paths::DeedsOf(ch->cls); ++deed)
+            {
+                uint8 const others = Paths::Others(itr->second, specs, deed);
+                if (specs[deed] != Paths::NO_SPEC || others)
+                    rows.push_back(Acore::StringFormat("S,{},{},{},{},{}", Paths::Criterion(ch->cls, deed), view, guid, Paths::SpecNames(ch->cls, specs[deed] != Paths::NO_SPEC ? uint8(1u << specs[deed]) : 0), Paths::SpecNames(ch->cls, others)));
+            }
+        }
     }
 
     // One criterion of a shared PvP achievement.
@@ -576,9 +631,19 @@ namespace Journal::Progress
                 bool const horde = ViewerIsHorde(data.snap);
                 bool const all = !(ach->flags & ACHIEVEMENT_FLAG_SUMM) && Rules::EarnedNeedsAll(ach->count, uint32(criteria->size()));
                 uint32 const earned = all ? DoneMask(data.snap, Account::KIND_ACHIEVEMENT, achievement) : 0;
+                bool const path = Paths::Is(achievement);
+                Best furthest;
+                if (path)
+                {
+                    uint32 need = 0, of = 0;
+                    Values v;
+                    PerCharacter each;
+                    ProgressOf(data, ach, need, of, v, each);
+                    furthest = BestOf(data.snap, each);
+                }
                 for (AchievementCriteriaEntry const* c : *criteria)
                 {
-                    Values v = war ? WarValues(data, c) : ValuesOf(data, c);
+                    Values v = war ? WarValues(data, c) : path ? PathValues(data, furthest, c) : ValuesOf(data, c);
                     Rules::KeepFaction(v, ach->requiredFaction, horde);
                     Rules::MarkEarned(v, earned, Need(c));
                     uint32 mask = summ;
@@ -588,6 +653,8 @@ namespace Journal::Progress
                                 mask |= 1u << side;
                     rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", c->ID, mask, v[0], v[1], v[2], v[3]));
                 }
+                if (path)
+                    AddSpecRows(data, ach, furthest, rows);
             }
             Send(viewer, "ACHCR:" + req + ":" + std::to_string(achievement) + ":" + std::to_string(rows.size()));
             SendRows(viewer, "ACHCD:" + req, rows);

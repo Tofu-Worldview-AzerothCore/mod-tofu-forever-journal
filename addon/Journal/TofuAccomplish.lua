@@ -252,7 +252,7 @@ function A.LoadNotes(done)
 				if r[1] == "F" then
 					notes[id] = { original = tonumber(r[3]) or 0, limit = tonumber(r[4]) or 0, world = r[5] == "W" }
 				elseif r[1] == "P" then
-					notes[id] = { level = r[3], raid = r[4], arena = r[5] }
+					notes[id] = { path = true }
 				end
 			end
 		end
@@ -274,8 +274,7 @@ function A.SpecialNotes(id)
 	if n.original then
 		return { "Time limit: " .. hoursText(n.limit / 60) .. " played since this character's first login, at any experience rate. It is counted from the original Realm First, which took " .. hoursText(n.original) .. (n.world and " (the first in the world)." or " (the first on a realm).") }
 	end
-	local function deed(what, specs) return what .. ": " .. ((specs or "-") == "-" and "not yet" or (specs:gsub("%+", ", "))) end
-	return { "Each part needs a different talent specialization, the one you have at that moment. Yours so far: " .. deed("level 80", n.level) .. "; " .. deed("the Lich King", n.raid) .. "; " .. deed("arena", n.arena) .. "." }
+	return { "One character has to do every part, each in a different talent specialization: the one it has at that moment." }
 end
 
 -- "10 x Landro's Gift Box, 10 x Landro's Pet Box"; an item the client hasn't seen yet is asked for and reads "an item" until then.

@@ -23,7 +23,7 @@
  *            more items   what the letter also carries, "item"x"count" joined with +, - for none (Goals::LetterItems; for the master achievement ChallengeModes.Master.ItemRewards)
  *   ACHR:<req>                  -> ACHRR:<req>:<rows>, ACHRD rows, ACHRE   what the notes of some achievements say
  *       row  F,<achievement>,<minutes the original Realm First took>,<seconds a character may have played>,<W first of the world | R of a realm>   each Realm First, while mod-realm-first-titles has a time limit
- *       row  P,<achievement>,<level 80>,<the Lich King>,<the arena>   the viewer's own Path of the <class>, while it is not done: the specializations each deed was done in, joined with +, - for none (Journal::Paths::StateRow)
+ *       row  P,<achievement>   the viewer's own Path of the <class>, while it is not done (Journal::Paths::OpenPath); the specializations come with its criteria (ACHC)
  *   ACHW:<req>:<achievement>    -> ACHWR:<req>:<achievement>:<rows>:<need>:<gone>, ACHWD rows, ACHWE   how to do each criterion; need: how many of them are enough, 0 for all; gone: the progression stage at which it goes away for good, 0 for never (Journal::Criteria::GoneAt)
  *       row  <criterion>,<type>,<kind>,<id>,<count>,<pin>,<name>,<where>,<conditions>,<group>,<flags>
  *            kind    U creature, O game object, I item, Q quest, A achievement, S spell, Z zone or area, F faction, K skill, M map, - nothing to point at (the client's criterion text says it all)
@@ -1114,8 +1114,8 @@ namespace
             if (std::optional<RealmFirstTitles::TimeLimit> const limit = RealmFirstTitles::TimeLimitOf(id))
                 rows.push_back("F," + std::to_string(id) + "," + std::to_string(limit->originalMinutes) + "," + std::to_string(limit->limitSeconds) + "," + (limit->worldFirst ? "W" : "R"));
 #endif
-        if (std::string const path = Paths::StateRow(player); !path.empty())
-            rows.push_back("P," + path);
+        if (uint32 const path = Paths::OpenPath(player))
+            rows.push_back("P," + std::to_string(path));
         Send(player, "ACHRR:" + req + ":" + std::to_string(rows.size()));
         SendRows(player, "ACHRD:" + req, rows);
         Send(player, "ACHRE:" + req);

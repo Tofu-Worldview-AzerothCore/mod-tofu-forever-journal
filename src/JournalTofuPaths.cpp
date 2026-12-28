@@ -33,9 +33,12 @@
 #include "Map.h"
 #include "Player.h"
 #include "PlayerScript.h"
+#include "PlayerSettings.h"
+#include "StringFormat.h"
 #include "UnitScript.h"
 #include "World.h"
 #include "WorldScript.h"
+#include "WorldSession.h"
 #include <vector>
 
 namespace
@@ -93,14 +96,21 @@ namespace
         return tree == 2 ? SPEC_RESTORATION : tree;
     }
 
-    Masks MasksOf(Player* player)
+    // setting: the value of SETTING at an index.
+    template <typename Setting>
+    Masks MasksFrom(uint8 classId, Setting setting)
     {
         Masks masks{};
         for (uint8 deed : { DEED_LEVEL, DEED_LICH_KING, DEED_ARENA })
-            masks[deed] = uint8(player->GetPlayerSetting(SETTING, FIRST_DEED + deed).value);
-        if (DeedsOf(player->getClass()) > DEED_LICH_KING_AGAIN)
+            masks[deed] = uint8(setting(FIRST_DEED + deed));
+        if (DeedsOf(classId) > DEED_LICH_KING_AGAIN)
             masks[DEED_LICH_KING_AGAIN] = masks[DEED_LICH_KING];
         return masks;
+    }
+
+    Masks MasksOf(Player* player)
+    {
+        return MasksFrom(player->getClass(), [player](uint32 index) { return player->GetPlayerSetting(SETTING, index).value; });
     }
 
     // Raises the criteria of the deeds that count. How many do.
@@ -302,22 +312,44 @@ namespace
     };
 }
 
-std::string Journal::Paths::StateRow(Player* player)
+uint32 Journal::Paths::OpenPath(Player* player)
 {
-    uint8 const classId = player->getClass();
-    if (!MayWork(player))
-        return "";
-    Masks const masks = MasksOf(player);
-    std::string row = std::to_string(Of(classId));
-    for (uint8 deed : { DEED_LEVEL, DEED_LICH_KING, DEED_ARENA })
+    return MayWork(player) ? Of(player->getClass()) : 0;
+}
+
+std::string Journal::Paths::SpecNames(uint8 classId, uint8 mask)
+{
+    std::string names;
+    for (uint8 spec = 0; spec < 4; ++spec)
+        if (mask & (1 << spec))
+            names += (names.empty() ? "" : "+") + std::string(SpecName(classId, spec));
+    return names.empty() ? "-" : names;
+}
+
+void Journal::Paths::LoadMasks(Player* viewer, std::function<void(Player*, std::unordered_map<uint32, Masks> const&)> callback)
+{
+    WorldSession* session = viewer->GetSession();
+    ObjectGuid const guid = viewer->GetGUID();
+    std::string const query = Acore::StringFormat("SELECT CAST(c.`guid` AS UNSIGNED), CAST(c.`class` AS UNSIGNED), s.`data` FROM `character_settings` s JOIN `characters` c ON c.`guid` = s.`guid` WHERE c.`account` = {} AND c.`deleteInfos_Name` IS NULL AND s.`source` = '{}'", session->GetAccountId(), SETTING);
+    session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(query).WithCallback([session, guid, callback = std::move(callback)](QueryResult result)
     {
-        std::string specs;
-        for (uint8 spec = 0; spec < 4; ++spec)
-            if (masks[deed] & (1 << spec))
-                specs += (specs.empty() ? "" : "+") + std::string(SpecName(classId, spec));
-        row += "," + (specs.empty() ? std::string("-") : specs);
-    }
-    return row;
+        Player* player = session->GetPlayer();
+        if (!player || player->GetGUID() != guid)
+            return;
+        std::unordered_map<uint32, Masks> all;
+        if (result)
+        {
+            do
+            {
+                Field* f = result->Fetch();
+                PlayerSettingVector const saved = PlayerSettingsStore::ParseSettingsData(f[2].Get<std::string>());
+                all[uint32(f[0].Get<uint64>())] = MasksFrom(uint8(f[1].Get<uint64>()), [&saved](uint32 index) { return index < saved.size() ? saved[index].value : 0; });
+            } while (result->NextRow());
+        }
+        if (Of(player->getClass()))
+            all[guid.GetCounter()] = MasksOf(player);
+        callback(player, all);
+    }));
 }
 
 void AddJournalTofuPaths()

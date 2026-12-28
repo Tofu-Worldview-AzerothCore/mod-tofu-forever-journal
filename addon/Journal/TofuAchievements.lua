@@ -44,9 +44,15 @@ end
 local function loadCriteria(id, done)
 	J.Request("ACHC", { tostring(id) }, function (result)
 		local out = {}
+		local specs = {}
 		for _, r in ipairs(result and result.rows or {}) do
-			out[tonumber(r[1]) or 0] = { mask = tonumber(r[2]) or 0, C = tonumber(r[3]) or 0, A = tonumber(r[4]) or 0, H = tonumber(r[5]) or 0, E = tonumber(r[6]) or 0 }
+			if r[1] == "S" then
+				local id = tonumber(r[2]) or 0
+				specs[id] = specs[id] or {}
+				table.insert(specs[id], { mask = tonumber(r[3]) or 0, guid = tonumber(r[4]) or 0, spec = r[5] ~= "-" and r[5] or nil, others = r[6] ~= "-" and r[6] and r[6]:gsub("%+", ", ") or nil })
+			else out[tonumber(r[1]) or 0] = { mask = tonumber(r[2]) or 0, C = tonumber(r[3]) or 0, A = tonumber(r[4]) or 0, H = tonumber(r[5]) or 0, E = tonumber(r[6]) or 0 } end
 		end
+		for id, list in pairs(specs) do if out[id] then out[id].specs = list end end
 		done(out)
 	end)
 end
@@ -575,6 +581,25 @@ local function build(panel)
 		return row
 	end
 
+	-- Path of the <class>: under each part, the talent specialization it was recorded in, with the character's name when that is another one.
+	local function addSpec(e, criterion, v, row)
+		local c = state.criteria[e.id] and state.criteria[e.id][criterion]
+		for _, x in ipairs(c and c.specs or {}) do
+			if maskDone(x.mask, v) then
+				local name = v ~= "C" and J.Account.Name(x.guid)
+				local who = name and name ~= UnitName("player") and (" (" .. name .. ")") or ""
+				if x.spec then
+					row.sub = "Recorded as " .. x.spec .. who
+					row.tip = x.others and ("Also done as " .. x.others .. ".") or row.tip
+				elseif x.others then
+					row.sub = "Done as " .. x.others .. who .. ", which counts for another part"
+				end
+				return row
+			end
+		end
+		return row
+	end
+
 	-- One row per thing the server's criteria ask for.
 	local function serverRows(e, v, blocks)
 		local how = state.howTo[e.id]
@@ -589,7 +614,7 @@ local function build(panel)
 			local h, sub = g.lead, nil
 			if not g.done and how.need == 0 and g.n > 1 then sub = J.Count(g.count, g.n)
 			elseif not g.done and h.count > 1 then sub = J.Count(math.min(g.have, h.count), h.count) end
-			table.insert(rows, criterionRow(h, h.name ~= "" and h.name or A.Info(e.id).name, g.done, sub))
+			table.insert(rows, addSpec(e, h.criterion, v, criterionRow(h, h.name ~= "" and h.name or A.Info(e.id).name, g.done, sub)))
 		end
 		table.sort(rows, function (a, b)
 			if a.done ~= b.done then return a.done end
@@ -629,7 +654,7 @@ local function build(panel)
 			if not done and (c.required or 0) > 1 then
 				sub = v == "C" and (c.quantityString or J.Count(c.quantity, c.required)) or server and J.Count(server[v], c.required) or nil
 			end
-			table.insert(blocks, criterionRow(state.howTo[e.id] and state.howTo[e.id][c.id], ownText(e, c), done, sub))
+			table.insert(blocks, addSpec(e, c.id, v, criterionRow(state.howTo[e.id] and state.howTo[e.id][c.id], ownText(e, c), done, sub)))
 		end
 	end
 

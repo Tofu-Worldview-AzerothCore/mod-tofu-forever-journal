@@ -362,6 +362,17 @@ int main(int argc, char** argv)
         CHECK((Counted({ 1, 2, 2, 2 }, none) == Four{ true, true, false, false }));
         CHECK((Counted({ 1, 6, 8, 6 }, none) == Four{ true, true, true, true }));           // a druid: the Lich King in two of them
         CHECK((Counted({ 1, 3, 3, 0 }, none) == Four{ true, true, false, false }));
+        // What the page says: the specialization each part counts for, and the others it was done in.
+        using Specs = std::array<uint8, MAX_DEEDS>;
+        CHECK((Assigned({ 1, 2, 4, 0 }, none) == Specs{ 0, 1, 2, NO_SPEC }));
+        CHECK((Assigned({ 1, 3, 1, 0 }, none) == Specs{ 0, 1, NO_SPEC, NO_SPEC }));
+        CHECK(Others({ 1, 3, 1, 0 }, Assigned({ 1, 3, 1, 0 }, none), DEED_LICH_KING) == 1 && Others({ 1, 3, 1, 0 }, Assigned({ 1, 3, 1, 0 }, none), DEED_ARENA) == 1);
+        {
+            Specs const druid = Assigned({ 1, 6, 8, 6 }, none);
+            CHECK(druid[DEED_LEVEL] == 0 && druid[DEED_ARENA] == 3 && druid[DEED_LICH_KING] + druid[DEED_LICH_KING_AGAIN] == 3 && !Others({ 1, 6, 8, 6 }, druid, DEED_LICH_KING) && !Others({ 1, 6, 8, 6 }, druid, DEED_LICH_KING_AGAIN));
+            CHECK(!Others({ 1, 2, 0, 2 }, Assigned({ 1, 2, 0, 2 }, none), DEED_LICH_KING_AGAIN)); // one kill is not listed twice
+            CHECK(Others({ 1, 1, 0, 1 }, Assigned({ 1, 1, 0, 1 }, none), DEED_LICH_KING) == 1 && !Others({ 1, 1, 0, 1 }, Assigned({ 1, 1, 0, 1 }, none), DEED_LICH_KING_AGAIN));
+        }
         // Over every way to have done them: never more than there are specializations, as many as can be, and never fewer after another deed.
         for (uint32 all = 0; all < 512; ++all)
         {

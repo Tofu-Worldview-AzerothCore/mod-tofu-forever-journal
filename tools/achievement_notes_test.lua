@@ -17,7 +17,7 @@ local done = 0
 A.LoadNotes(function () done = done + 1 end) -- an older server
 assert(asked == "ACHR" and done == 1 and A.SpecialNotes(457) == nil, "an older server gave notes")
 
-rows = { { "F", 457, 1620, 32400, "W" }, { "F", 1402, 3930, 78600, "W" }, { "F", 459, 4320, 86400, "R" }, { "F", 3259, 72000, 1440000, "W" }, { "P", 60594, "Feral (Bear)", "-", "Balance+Restoration" } }
+rows = { { "F", 457, 1620, 32400, "W" }, { "F", 1402, 3930, 78600, "W" }, { "F", 459, 4320, 86400, "R" }, { "F", 3259, 72000, 1440000, "W" }, { "P", 60594 } }
 A.LoadNotes(function () done = done + 1 end)
 assert(done == 2)
 local function has(id, ...)
@@ -29,6 +29,6 @@ has(457, "9 hours played", "took 27 hours (the first in the world)")
 has(1402, "21 hours 50 minutes played", "65 hours 30 minutes")
 has(459, "24 hours played", "72 hours (the first on a realm)")
 has(3259, "400 hours played", "1,200 hours")
-has(60594, "level 80: Feral (Bear)", "the Lich King: not yet", "arena: Balance, Restoration")
+has(60594, "One character", "different talent specialization")
 assert(A.SpecialNotes(6) == nil)
 print("achievement notes test OK")
