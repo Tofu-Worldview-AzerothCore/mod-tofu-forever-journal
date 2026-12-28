@@ -62,6 +62,7 @@ namespace Journal::Compendium
         std::uint32_t out = 0;
         std::uint32_t count = 1;
         std::vector<std::pair<std::uint32_t, std::uint32_t>> in;   // item, how many
+        std::uint32_t spell = 0;    // the recipe, 0 for a combine
     };
 
     // Milling and prospecting: one item gives any of several.

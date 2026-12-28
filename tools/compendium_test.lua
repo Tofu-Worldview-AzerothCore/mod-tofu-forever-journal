@@ -1,4 +1,4 @@
--- The Compendium (the end of TofuProfessions.lua) on the smoke test's stand-in for the game: the map's rows, slots, and arrows, putting in and taking out, Put in all with its question, the search, the card, and the count on the sub-tab. Runs addon_smoke_test.lua with its own server answers (field order as src/JournalTofuCompendium.cpp sends it) and its own step in place of the others. Run: lua tools/compendium_test.lua addon/Journal (Lua 5.3 or later); expected: compendium test OK.
+-- The Compendium (TofuCompendium.lua) on the smoke test's stand-in for the game: the map's rows, slots, and arrows, putting in and taking out, Deposit spares, the panel with its links to recipes, the search, and the count on the sub-tab. Runs addon_smoke_test.lua with its own server answers (field order as src/JournalTofuCompendium.cpp sends it) and its own step in place of the others. Run: lua tools/compendium_test.lua addon/Journal (Lua 5.3 or later); expected: compendium test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -18,7 +18,7 @@ local ITEMS = COMPENDIUM_ROWS or {
 	"I,2770,1,1,0,1,0,0,0,0,5,13,1,Copper Ore", "I,2771,1,1,0,1,0,0,0,0,17,21,2,Tin Ore", "I,2840,1,1,0,1,0,35,2770,0,5,13,1,Copper Bar", "I,3576,1,1,0,1,0,0,2771,0,17,21,2,Tin Bar", "I,2841,1,1,0,1,0,36,3576,0,17,21,2,Bronze Bar", "I,3857,1,1,0,1,0,0,0,0,32,35,4,Coal", "I,3575,1,1,0,1,0,9,0,0,26,30,3,Iron Bar", "I,3859,1,1,0,1,0,9,3575,0,32,35,4,Steel Bar", "I,814,11,1,0,1,0,1,0,0,0,0,0,Flask of Oil", "I,36914,1,4,0,1,0,0,0,0,0,0,8,Azurite Bar", "I,40248,9,4,0,3,0,0,0,0,0,0,8,Eternal Might", "I,23424,1,2,0,1,8,0,0,0,61,70,7,Fel Iron Ore",
 	"I,765,3,1,0,1,0,3,0,39151,1,2,1,Silverleaf", "I,2447,3,1,0,1,0,3,0,39151,1,5,1,Peacebloom", "I,39151,3,1,0,1,0,0,0,39151,1,1,1,Alabaster Pigment", "I,39469,3,1,0,1,0,5,39151,0,1,1,1,Moonglow Ink", "I,3371,3,1,10,1,0,9,0,0,2,10,1,Empty Vial",
 	"I,774,6,1,0,2,0,7,0,2770,10,15,2,Malachite", "I,818,6,1,0,2,0,7,0,2770,13,15,2,Tigerseye",
-	"W,S,186,2840,1,2770*1", "W,S,186,3576,1,2771*1", "W,S,186,2841,2,2840*1/3576*1", "W,S,773,39469,1,39151*1", "W,S,186,3859,1,3575*1/3857*1", "L,M,765,39151", "L,M,2447,39151", "L,P,2770,774/818",
+	"W,S,186,2840,1,2770*1", "W,S,186,3576,1,2771*1", "W,S,186,2841,2,2840*1/3576*1,2659", "W,S,773,39469,1,39151*1", "W,S,186,3859,1,3575*1/3857*1", "L,M,765,39151", "L,M,2447,39151", "L,P,2770,774/818",
 }
 local filled = { [2770] = "Zhaal" }
 local held = { [2840] = { 1, "B" }, [2841] = { 20, "K" }, [774] = { 3, "B" } }
@@ -36,6 +36,8 @@ function COMPENDIUM(cmd, req, args, list)
 		list(cmd, req, #rows .. ":77", rows)
 	elseif cmd == "CMPH" then
 		list(cmd, req, "1", { "H,3857,Selwyn" })
+	elseif cmd == "CMPU" then
+		list(cmd, req, "3", { "U,202,3922,4359,1,30", "U,164,2741,2870,6,20", "U,164,2663,2853,2,1" })
 	elseif cmd == "CMPS" then
 		list(cmd, req, "2", { "K,393,12,10,20,Wolf%2C Bear", "D,2,16,20" })
 	else
@@ -44,8 +46,11 @@ function COMPENDIUM(cmd, req, args, list)
 		if cmd == "CMPP" then filled[id] = "Tester" held[id] = nil
 		elseif cmd == "CMPW" then filled[id] = nil
 		elseif cmd == "CMPA" then
+			asked.spares = args[3] .. ":" .. args[4]
+			local pages = {}
+			for _, r in ipairs(ITEMS) do local item, page = r:match("^I,(%d+),(%d+)") if item then pages[tonumber(item)] = page end end
 			local n = 0
-			for item, h in pairs(held) do if args[4] == "0" or h[1] > 1 then filled[item] = "Tester" held[item] = nil n = n + 1 end end
+			for item, h in pairs(held) do if (tonumber(args[3]) > 99 or pages[item] == args[3]) and (args[4] == "0" or h[1] > 1) then filled[item] = "Tester" held[item] = nil n = n + 1 end end
 			message = tostring(n)
 		end
 		list(cmd, req, "0:ok:" .. message, {})
@@ -68,14 +73,14 @@ function CHECK(t)
 		for _, name in ipairs({ "Copper Ore", "Copper Bar", "Tin Ore", "Tin Bar", "Bronze Bar", "Coal", "Fel Iron Ore" }) do assert(slot(name), "no slot for " .. name) end
 		assert(not slot("Silverleaf") and textShown("^Classic$") and textShown("^The Burning Crusade$") and textShown("^Ore and Bars"), "the page's headings")
 		for _, name in ipairs({ "Levels 1 to 10", "Levels 11 to 20", "Levels 21 to 30", "Levels 31 to 40", "Levels 58 to 70" }) do assert(textShown("^" .. name .. "$"), "no bar " .. name) end
-		assert(not textShown("^Levels 41 to 50$") and slot("Tin Bar").name.__text:find("17 to 21", 1, true), "an empty bar, or no levels on a slot")
+		assert(not textShown("^Levels 41 to 50$"), "an empty bar")
+		assert(not textShown("Ready to Put In") and not textShown("Only spares"), "what is gone is still there")
 		assert(find(function (f) return rawget(f, "parts") and rawget(f, "point") and f:IsVisible() and f.text:find("Steel Bar", 1, true) and f.__point[4] == 10 end), "Steel Bar's row doesn't start with an arrow")
 		-- What was never released: a card of its own on its page, in no count.
 		assert(slot("Azurite Bar") and textShown("Never Released") and textShown("1 / 9") and not slot("Eternal Might"), "Never Released on Ore and Bars")
 		J.SetFilterShown("profcatalog", "unobtainable", false)
 		assert(not slot("Azurite Bar") and not textShown("Never Released") and textShown("1 / 9"), "Unobtainable unticked")
 		J.SetFilterShown("profcatalog", "unobtainable", true)
-		assert(slot("Azurite Bar").name.__text == "Azurite Bar", "it shows levels")
 		slot("Azurite Bar").__scripts.OnClick(slot("Azurite Bar"), "LeftButton")
 		tick(1)
 		assert(textShown("Never released"), "its card")
@@ -92,42 +97,67 @@ function CHECK(t)
 		assert(not slot("Tin Bar") and slot("Copper Bar") and slot("Steel Bar") and textShown("^Levels 11 to 20$"), "the bar didn't fold")
 		slot("Copper Bar").__scripts.OnClick(slot("Copper Bar"), "RightButton")
 		tick(1)
-		local link = assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and (f.text.__text or ""):find("= 2 Bronze Bar", 1, true) and f:IsVisible() end), "no link to Bronze Bar")
+		local link = assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == "Bronze Bar" and f.side.__text == "" and f:IsVisible() end), "no link to Bronze Bar")
 		link.__scripts.OnClick(link)
 		tick(1)
 		assert(slot("Tin Bar"), "a link didn't open the folded bar")
 		slot("Bronze Bar").__scripts.OnClick(slot("Bronze Bar"), "RightButton")
 		local arrow = assert(find(function (f) return rawget(f, "parts") and rawget(f, "point") and f:IsVisible() and f.text:find("Bronze Bar", 1, true) end), "no arrow to Bronze Bar")
 		assert(arrow.text == "Mining: 1 Copper Bar + 1 Tin Bar = 2 Bronze Bar", arrow.text)
-		-- A gold slot puts one in at a click; the count follows.
+		-- A click picks an item and never puts it in; dragged onto its slot at the right it goes in, and a click there takes it out.
 		slot("Copper Bar").__scripts.OnClick(slot("Copper Bar"), "LeftButton")
 		tick(1)
-		assert(asked.CMPP == 1 and filled[2840] and textShown("2 / 9"), "a click didn't put it in")
-		-- A filled slot opens its card, with Take out.
-		slot("Copper Bar").__scripts.OnClick(slot("Copper Bar"), "LeftButton")
+		assert(not asked.CMPP and not filled[2840] and textShown("drag one here"), "a click put it in")
+		local big = assert(find(function (f) return rawget(f, "compendium") and not rawget(f, "entry") and f:IsVisible() end), "no slot in the panel")
+		big.__scripts.OnClick(big)
+		assert(not asked.CMPP and not asked.CMPW, "a click on the empty slot did something")
+		GetCursorInfo = function () return "item", 2840 end
+		big.__scripts.OnReceiveDrag(big)
+		GetCursorInfo = function () return nil end
 		tick(1)
-		assert(textShown("In its slot") and textShown("^Made from$") and textShown("^Turns into$") and textShown("Used by 35") == nil and textShown("And used by 35 recipes") and textShown("Skinned from 12 kinds of creature, level 10 to 20, such as Wolf, Bear"), "the card")
-		buttonShown("Take out").__scripts.OnClick()
+		assert(asked.CMPP == 1 and filled[2840] and textShown("2 / 9"), "dragging onto the slot didn't put it in")
+		assert(textShown("In its slot") and textShown("^Made from$") and textShown("^Turns into$") and textShown("^Reagent for$") and textShown("^35 recipes$") and textShown("Skinned from 12 kinds of creature, level 10 to 20, such as Wolf, Bear"), "the panel")
+		-- Reagent for: closed by profession, the one with the most first; it opens into recipes that lead to their page.
+		local function row(text) return find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == text and f:IsVisible() end) end
+		local opened
+		local open = Journal.OpenRecipe
+		Journal.OpenRecipe = function (skill, spell) opened = skill .. ":" .. tostring(spell) end
+		assert(row("Blacksmithing").side.__text == "2 recipes" and row("Engineering").side.__text == "1 recipe" and not textShown("^x6$"), "the professions it is a reagent for")
+		row("Blacksmithing").__scripts.OnClick(row("Blacksmithing"))
+		assert(textShown("^x6$") and textShown("^x2$") and not textShown("^x1$"), "Blacksmithing didn't open")
+		local first = find(function (f) return rawget(f, "side") and type(f.side) == "table" and f.side.__text == "x6" and f:IsVisible() end)
+		first.__scripts.OnClick(first)
+		assert(opened == "164:2741", "a recipe's link: " .. tostring(opened))
+		row("Blacksmithing").__scripts.OnClick(row("Blacksmithing"))
+		assert(not textShown("^x6$"), "Blacksmithing didn't close")
+		-- Turns into names the recipe.
+		local smelt = assert(find(function (f) return type(rawget(f, "side")) == "table" and f.side.__text == "Mining" and rawget(f, "caret") and f:IsVisible() and f.__scripts.OnClick end), "no recipe under Made from or Turns into")
+		smelt.__scripts.OnClick(smelt)
+		assert(opened and opened:find("^186:"), "the way's recipe: " .. tostring(opened))
+		Journal.OpenRecipe = open
+		big.__scripts.OnClick(big)
 		tick(1)
-		assert(asked.CMPW == 1 and not filled[2840], "Take out")
+		assert(asked.CMPW == 1 and not filled[2840], "a click on the filled slot didn't take it out")
 		-- A missing one's card says who has it.
 		tick(1)
 		slot("Coal").__scripts.OnClick(slot("Coal"), "LeftButton")
 		tick(1)
 		assert(textShown("Selwyn has one"), "who has one")
-		-- Put in all: only spares, after a question.
+		-- Deposit spares: this page only, never the last one, with no question; the chat says what went in.
 		held[2840] = { 1, "B" }
-		local shown
-		StaticPopup_Show = function (which, text, _, data) shown = { which = which, text = text, data = data } end
+		held[2771] = { 4, "B" }
+		held[23424] = { 1, "B" }
+		StaticPopup_Show = function () error("Deposit spares asked") end
+		local said = {}
+		local print_ = J.Print
+		J.Print = function (text) table.insert(said, text) end
 		J.Fire("BAGS")
 		tick(3)
-		local all = assert(buttonShown("Put in all (1)"), "Put in all doesn't count the spares")
+		local all = assert(buttonShown("Deposit spares (2)"), "Deposit spares doesn't count the spares")
 		all.__scripts.OnClick(all)
-		tick(1)
-		assert(shown and shown.which == "JOURNAL_COMPENDIUM_ALL" and shown.text:find("Bronze Bar", 1, true) and not shown.text:find("Copper Bar", 1, true) and not shown.text:find("Malachite", 1, true), "its question: " .. tostring(shown and shown.text))
-		StaticPopupDialogs.JOURNAL_COMPENDIUM_ALL.OnAccept(nil, shown.data)
-		tick(1)
-		assert(asked.CMPA == 1 and filled[2841], "Put in all didn't run")
+		tick(2)
+		assert(asked.CMPA == 1 and asked.spares == "1:1" and filled[2841] and filled[2771] and not filled[2840] and not filled[774], "what Deposit spares took, or its page: " .. tostring(asked.spares))
+		assert(said[1] and said[1]:find("2 items", 1, true) and said[1]:find("Bronze Bar", 1, true) and said[1]:find("Tin Ore", 1, true), "what the chat says: " .. tostring(said[1]))
 		-- Dropping an item anywhere on the page.
 		GetCursorInfo = function () return "item", 2840 end
 		slot("Coal").__scripts.OnReceiveDrag(slot("Coal"))
@@ -158,15 +188,16 @@ function CHECK(t)
 		t.clickRail(107)
 		tick(1)
 		assert(slot("Fel Iron Ore") and not slot("Azurite Bar"), "Levels 58 to 70")
-		held[2771] = { 4, "B" }
+		held[3576] = { 4, "B" }
 		J.Fire("BAGS")
 		tick(3)
 		t.clickRail(102)
 		tick(1)
-		local put = assert(buttonShown("Put in all (1)"), "no Put in all by level")
+		local put = assert(buttonShown("Deposit spares (2)"), "no Deposit spares by level")
 		put.__scripts.OnClick(put)
-		tick(1)
-		assert(shown.data.page == 102, "Put in all's page by level: " .. tostring(shown.data.page))
+		tick(2)
+		assert(asked.spares == "102:1", "Deposit spares' page by level: " .. tostring(asked.spares))
+		J.Print = print_
 		if t.errors() == 0 then print("compendium test OK") end
 	end)
 end

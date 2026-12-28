@@ -1,15 +1,15 @@
 -- Tofu Worldview fork: Professions' Compendium (key profcatalog; Chris, 2026-12-26; claude/cj/professions.md): one of every trade good, each the real item in a slot of its own, on a map of how materials turn into each other. Server prefix CMP (src/JournalTofuCompendium.cpp, whose header has every message); the slots are the account's.
 --
--- Left: a search box, Organize, and core's sidebar, by material or by level. Right: a card per expansion (by level: per material), and one for what was never released, that folds, with a bar for each range of levels, and under it that range's map, read left to right: a slot, an arrow, and what it is made into. The small icons over an arrow are what else goes in; an arrow with nothing before it starts with something of lower levels. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page. The levels are those of the gear made from an item (SetLevels in the rules).
+-- Left: a search box, Organize, and core's sidebar, by material or by level. Middle: a card per expansion (by level: per material), and one for what was never released, that folds, with a bar for each range of levels, and under it that range's map, read left to right: a slot, an arrow, and what it is made into. The small icons over an arrow are what else goes in; an arrow with nothing before it starts with something of lower levels. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page. The levels are those of the gear made from an item (SetLevels in the rules).
 --
--- A slot: in color when filled; gold when it is empty and this character has one (a click puts it in, from the bags or the bank); gray when it is missing. A click on any other slot, and a right click on every slot, opens its card: who put it in, Take out, what it is made from and into, and where to get it. An item dropped anywhere on the page goes into its own slot. Put in all does it for everything the character has, after a question that names the items.
+-- Right: the item picked, with its slot as on the Collections pages (Chris, 2026-12-28): an item dragged onto it, or anywhere on the page, goes into its own slot, and a click on the filled slot takes it out. Under it, with links to the recipes: what it is made from, what it turns into as another trade good, what it is a reagent for by profession (each opens into its recipes), and where to get it. Deposit spares puts in one of everything the page misses and the character has two of.
 
 local J = Journal
 local setShown = J.SetShown
 local Unescape = J.Unescape
 
 local KEY = "profcatalog"
-local ALL = 0 -- the sidebar's first row: what this character could put in, from every page
+local ALL = 0 -- every page
 
 -- The pages and headings by the server's numbers (src/JournalTofuCompendiumRules.h).
 local PAGES = {
@@ -45,11 +45,12 @@ local SKILLS = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherw
 -- What a corpse is worked with, by skill line, and what that is called.
 local CORPSE = { [393] = "Skinned from", [182] = "Picked from the corpses of", [186] = "Mined from the corpses of", [202] = "Salvaged from the remains of" }
 
-local SLOT_W, SLOT_H, ICON = 134, 44, 30
+local SLOT_W, SLOT_H = 80, 86 -- a place of J.CreateShelfCell
 local INSET = 10 -- from a card's side to its slots
-local ARROW_W = 44
-local COLUMNS = 4 -- the longest line of a row; what follows goes on in the next line
-local CARD_W = 300
+local ARROW_W = 40
+local COLUMNS = 5 -- the longest line of a row; what follows goes on in the next line
+local CARD_W = 290
+local MINI = 16
 local GOLD, GREEN = { 1, 0.82, 0 }, { 0.3, 1, 0.3 }
 
 -----------------------------------------
@@ -74,7 +75,7 @@ local function parse(rows)
 			table.insert(d.list, e)
 			d.byId[e.id] = e
 		elseif f[1] == "W" then
-			local w = { via = f[2], skill = tonumber(f[3]), out = tonumber(f[4]), count = tonumber(f[5]), parts = {} }
+			local w = { via = f[2], skill = tonumber(f[3]), out = tonumber(f[4]), count = tonumber(f[5]), spell = tonumber(f[7]) or 0, parts = {} }
 			for id, count in f[6]:gmatch("(%d+)%*(%d+)") do table.insert(w.parts, { id = tonumber(id), count = tonumber(count) }) end
 			add(d.madeBy, w.out, w)
 			for _, p in ipairs(w.parts) do add(d.into, p.id, w) end
@@ -220,41 +221,30 @@ end
 
 local function putIn(id) act("CMPP", { tostring(id) }) end
 
-StaticPopupDialogs["JOURNAL_COMPENDIUM_ALL"] = {
-	text = "%s",
-	button1 = YES or "Yes",
-	button2 = NO or "No",
-	OnAccept = function (_, data)
-		if not data then return end
-		act("CMPA", { tostring(data.page), data.spares and "1" or "0" }, function (ok, message)
-			if ok then J.Print("put " .. message .. (message == "1" and " item" or " items") .. " in the Compendium.") end
-		end)
-	end,
-	timeout = 0,
-	whileDead = 1,
-	hideOnEscape = 1,
-}
-
-local function onlySpares() return JournalCharDB.compendiumSpares ~= false end
-
--- What Put in all would take, of a page or of all.
-local function candidates(page)
+-- What Deposit spares takes of a page: one of everything it misses that the character has two of or more, bags and bank together. The last one of anything goes in by hand alone (Chris, 2026-12-28).
+local function spares(page)
 	local out = {}
 	for _, e in ipairs(D and D.list or {}) do
 		local held = S.held[e.id]
-		if held and on(e, page) and (held.count > 1 or not onlySpares()) then table.insert(out, e) end
+		if held and held.count > 1 and not S.filled[e.id] and on(e, page) then table.insert(out, e) end
 	end
 	return out
 end
 
-local function putAll(page)
+local function deposit(page)
 	refresh(function (ok)
-		local list = ok and candidates(page) or {}
-		if #list == 0 then complain("You have nothing to put in.") return end
-		local names = {}
-		for i = 1, math.min(#list, 15) do table.insert(names, list[i].name) end
-		local text = "Put one of each in the Compendium?\n\n" .. table.concat(names, ", ") .. (#list > 15 and (", and " .. (#list - 15) .. " more") or "") .. "."
-		StaticPopup_Show("JOURNAL_COMPENDIUM_ALL", text, nil, { page = page, spares = onlySpares() })
+		local list = ok and spares(page) or {}
+		if #list == 0 then complain("You have no spares this page still needs.") return end
+		act("CMPA", { tostring(page), "1" }, function (went)
+			if not went then return end
+			refresh(function ()
+				local names = {}
+				for _, e in ipairs(list) do if S.filled[e.id] then table.insert(names, e.name) end end
+				if #names == 0 then return end
+				local more = #names - 15
+				J.Print("put " .. J.Number(#names) .. (#names == 1 and " item" or " items") .. " in the Compendium: " .. table.concat(names, ", ", 1, math.min(#names, 15)) .. (more > 0 and (", and " .. more .. " more") or "") .. ".")
+			end, true)
+		end)
 	end, true)
 end
 
@@ -326,11 +316,12 @@ local function itemName(id)
 	return e and e.name or GetItemInfo(id) or ("item " .. id)
 end
 
-local function wayText(w)
+local function partsText(w)
 	local parts = {}
 	for _, p in ipairs(w.parts) do table.insert(parts, p.count .. " " .. itemName(p.id)) end
-	return (w.via == "U" and "Combine" or w.via == "T" and "Transmute" or SKILLS[w.skill] or "Craft") .. ": " .. table.concat(parts, " + ") .. " = " .. w.count .. " " .. itemName(w.out)
+	return table.concat(parts, " + ") .. " = " .. w.count .. " " .. itemName(w.out)
 end
+local function wayText(w) return (w.via == "U" and "Combine" or w.via == "T" and "Transmute" or SKILLS[w.skill] or "Craft") .. ": " .. partsText(w) end
 
 -- The way from an item to the one behind it, the one with the fewest other parts first.
 local function wayBetween(from, to)
@@ -343,25 +334,24 @@ local function wayBetween(from, to)
 	return best
 end
 
-local function slotTooltip(owner, e)
+-- hint: what a click or a drag does.
+local function slotTooltip(owner, e, hint)
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:SetHyperlink("item:" .. e.id)
 	local filled, held = S.filled[e.id], S.held[e.id]
 	GameTooltip:AddLine(" ")
 	if filled then
 		local when = J.FormatDate(filled.at)
-		GameTooltip:AddLine("Put in by " .. filled.by .. (when and (" on " .. when) or "") .. ".", GREEN[1], GREEN[2], GREEN[3], true)
-		GameTooltip:AddLine("Click for more, or to take it out.", 0.7, 0.7, 0.7, true)
+		GameTooltip:AddLine("In its slot, put in by " .. filled.by .. (when and (" on " .. when) or "") .. ".", GREEN[1], GREEN[2], GREEN[3], true)
 	elseif held then
-		GameTooltip:AddLine("Missing. You have " .. held.count .. (held.bank and ", in your bank" or "") .. ": click to put one in.", GOLD[1], GOLD[2], GOLD[3], true)
-		GameTooltip:AddLine("Right-click for more.", 0.7, 0.7, 0.7, true)
+		GameTooltip:AddLine("Missing. You have " .. held.count .. (held.bank and ", in your bank" or "") .. ".", GOLD[1], GOLD[2], GOLD[3], true)
 	else
 		GameTooltip:AddLine("Missing." .. (S.holders[e.id] and (" " .. S.holders[e.id] .. " has one.") or ""), GOLD[1], GOLD[2], GOLD[3], true)
-		GameTooltip:AddLine("Click to see where to get it.", 0.7, 0.7, 0.7, true)
 	end
 	if e.expansion == UNRELEASED then GameTooltip:AddLine("Never released. It doesn't count toward the Compendium's total.", 0.75, 0.55, 1, true) end
 	if levelText(e) then GameTooltip:AddLine("Used at " .. levelText(e) .. ".", 1, 1, 1, true) end
 	J.AddLockLine(GameTooltip, e.era)
+	if hint then GameTooltip:AddLine(hint, 0.6, 0.8, 1, true) end
 	GameTooltip:Show()
 end
 
@@ -396,11 +386,12 @@ J.On("READY", function () J.After(15, function () refresh() end) end)
 local function build(panel)
 	local page, picked, query = 1, nil, ""
 	local draw, drawCard
+	local body, side
 
 	local shell = J.CreatePageBody(panel, { loading = "Loading the Compendium..." })
-	local body = shell.body
+	body = shell.body
 	local none = body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	none:SetPoint("CENTER", body, "CENTER", 0, 0)
+	none:SetPoint("CENTER", body, "CENTER", (J.RAIL_WIDTH - CARD_W) / 2, 0) -- the middle of the map
 
 	local left = J.CreateSide(body, J.RAIL_WIDTH)
 	local search = J.CreateSearch(left, J.RAIL_WIDTH - 112, { delay = 0.2 })
@@ -423,7 +414,7 @@ local function build(panel)
 			local levels = key == "level"
 			JournalCharDB.compendiumByLevel = levels
 			-- On to the page of the item picked, or the first.
-			page = page == ALL and ALL or levels and BAND + (picked and picked.band or 1) or picked and picked.page or 1
+			page = levels and BAND + (picked and picked.band or 1) or picked and picked.page or 1
 			JournalCharDB.compendiumPage = page
 			area:ScrollToTop()
 			draw()
@@ -433,70 +424,48 @@ local function build(panel)
 
 	local title = body:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOPLEFT", left, "TOPRIGHT", 12, -8)
-	local all = J.CreateButton(body, "Put in all", 150, 22)
-	all:SetPoint("TOPRIGHT", body, "TOPRIGHT", -8, -5)
-	all:SetScript("OnClick", function () putAll(page) end)
+	-- Right: the item picked.
+	side = J.CreateInset(body)
+	side:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
+	side:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+	side:SetWidth(CARD_W)
+
+	local all = J.CreateButton(body, "Deposit spares", 150, 22)
+	all:SetPoint("TOPRIGHT", side, "TOPLEFT", -8, -5)
+	all:SetScript("OnClick", function () deposit(page) end)
 	J.SetTooltip(all, function (tip)
-		tip:SetText(page == ALL and "Put in all, every page" or "Put in all, this page", 1, 0.82, 0)
-		tip:AddLine("One of everything this page still misses and you have, from your bags and your bank, wherever you are. You see the list first.", 1, 1, 1, true)
+		tip:SetText("Deposit spares", 1, 0.82, 0)
+		tip:AddLine("Puts in one of everything this page still misses and you have two or more of, bags and bank together, wherever you are. It never takes your last one: drag that in yourself.", 1, 1, 1, true)
+		local list = spares(page)
+		for i = 1, math.min(#list, 15) do tip:AddLine(list[i].name, J.QualityColor(list[i].quality)) end
+		if #list > 15 then tip:AddLine("and " .. (#list - 15) .. " more", 0.7, 0.7, 0.7) end
 	end, "ANCHOR_LEFT")
-	local spares = J.CreateCheck(body, "Only spares")
-	spares:SetPoint("RIGHT", all, "LEFT", -76, 0)
-	spares:SetScript("OnClick", function (self)
-		JournalCharDB.compendiumSpares = self:GetChecked() and true or false
-		draw()
-	end)
-	J.SetTooltip(spares, "Put in all takes only what you have two of or more, bags and bank together.", "ANCHOR_LEFT")
 
 	area = J.CreateScrollArea(body)
 	area:SetPoint("TOPLEFT", left, "TOPRIGHT", 10, -34)
-	area:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -28, 6)
+	area:SetPoint("BOTTOMRIGHT", side, "BOTTOMLEFT", -28, 6)
 	local content = area.content
 	area:EnableMouse(true)
 	area:SetScript("OnReceiveDrag", drop)
 	area:SetScript("OnMouseUp", function () drop() end)
 
-	-- One slot, with the item's name at its right.
+	-- One place: the slot with the item's name under it, as on the Collections pages.
 	local slots = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, content)
-		b:SetSize(SLOT_W - 4, SLOT_H - 4)
+		local b = J.CreateShelfCell(content)
 		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		b.compendium = true
-		b.back = b:CreateTexture(nil, "BACKGROUND")
-		b.back:SetTexture(0, 0, 0, 0.5)
-		b.back:SetSize(ICON + 2, ICON + 2)
-		b.back:SetPoint("LEFT", b, "LEFT", 1, 0)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(ICON, ICON)
-		b.icon:SetPoint("LEFT", b, "LEFT", 2, 0)
-		b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		b.glow = b:CreateTexture(nil, "OVERLAY")
-		b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-		b.glow:SetBlendMode("ADD")
-		b.glow:SetSize(ICON * 1.9, ICON * 1.9)
-		b.glow:SetPoint("CENTER", b.icon, "CENTER", 0, 0)
-		b.lock = J.CreateLock(b, 14)
-		b.lock:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 3, -3)
-		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.name:SetPoint("LEFT", b.icon, "RIGHT", 5, 0)
-		b.name:SetSize(SLOT_W - ICON - 14, SLOT_H - 6)
-		b.name:SetJustifyH("LEFT")
-		b.name:SetJustifyV("MIDDLE")
-		J.CreateHighlight(b)
-		b:SetScript("OnEnter", function (self) if self.entry then slotTooltip(self, self.entry) end end)
+		b:SetScript("OnEnter", function (self) if self.entry then slotTooltip(self, self.entry, self.leads and "Click to open its own page." or "Click to show it at the right.") end end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		b:SetScript("OnReceiveDrag", drop)
-		b:SetScript("OnClick", function (self, button)
+		b:SetScript("OnClick", function (self)
 			local e = self.entry
 			if not e or drop() then return end
 			if IsModifiedClick() and J.HandleItemClick(e.id, e.name, e.quality) then return end
 			if self.leads then -- an item of another page, at the start of a row
 				rail.pick(e)
-			elseif button ~= "RightButton" and S.held[e.id] and not S.filled[e.id] then
-				putIn(e.id)
 			else
-				picked = picked ~= e and e or nil
-				drawCard()
+				picked = e
+				draw()
 			end
 		end)
 		return b
@@ -519,7 +488,7 @@ local function build(panel)
 	-- A line with a point, and over it what else goes in.
 	local arrows = J.CreatePool(function ()
 		local f = CreateFrame("Frame", nil, content)
-		f:SetSize(ARROW_W, SLOT_H - 4)
+		f:SetSize(ARROW_W, 54) -- its middle is that of the slots beside it
 		f:EnableMouse(true)
 		f.line = f:CreateTexture(nil, "ARTWORK")
 		f.line:SetTexture(1, 0.82, 0, 0.6)
@@ -648,20 +617,7 @@ local function build(panel)
 		b:SetFrameLevel(content:GetFrameLevel() + 3)
 		b.entry, b.leads = e, leads
 		local filled, held = S.filled[e.id], S.held[e.id]
-		b.icon:SetTexture(J.ItemIcon(e.id))
-		b.icon:SetDesaturated(not filled)
-		b.icon:SetAlpha(filled and 1 or held and 0.8 or 0.4)
-		setShown(b.glow, held and not filled and not leads)
-		b.glow:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
-		setShown(b.lock, not filled and J.StageLocked(e.era))
-		b.name:SetText(e.low > 0 and (e.name .. "\n|cff9a9a9a" .. (e.low == e.high and ("Level " .. e.low) or (e.low .. " to " .. e.high)) .. "|r") or e.name)
-		if filled then
-			b.name:SetTextColor(J.QualityColor(e.quality))
-		elseif held and not leads then
-			b.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-		else
-			b.name:SetTextColor(0.55, 0.55, 0.55)
-		end
+		b:Look({ icon = J.ItemIcon(e.id), state = filled and "in" or held and not leads and "have" or nil, name = e.name, quality = e.quality, bright = filled ~= nil, locked = not filled and J.StageLocked(e.era), picked = picked == e and not leads })
 	end
 
 	local function arrow(x, y, text, parts)
@@ -723,15 +679,15 @@ local function build(panel)
 	end
 
 	-- What milling or prospecting gives: the herbs, or the ore, and behind them their pigments or gems.
-	local function yields(set, list, y)
+	local function yields(set, list, y, wide)
 		local from, out = {}, {}
 		for _, e in ipairs(list) do table.insert(D.gives[e.id] and D.gives[e.id].via == "M" and from or out, e) end
 		if #from == 0 then
 			local ore = D.byId[set]
-			if not ore or not D.gives[set] then return rows(out, 1, 0, y, 5) end
+			if not ore or not D.gives[set] then return rows(out, 1, 0, y, wide) end
 			slot(ore, 0, y, true)
 			arrow(SLOT_W, y, "Prospecting: 5 " .. ore.name)
-			return rows(out, 2, SLOT_W + ARROW_W, y, 4 - 1)
+			return rows(out, 2, SLOT_W + ARROW_W, y, wide - 2)
 		end
 		local under = grid(from, 0, y, 2)
 		if #out == 0 then return under end
@@ -753,81 +709,85 @@ local function build(panel)
 				table.insert(rest, e)
 			end
 		end
-		for _, set in ipairs(order) do y = yields(set, sets[set], y) + 8 end
+		for _, set in ipairs(order) do y = yields(set, sets[set], y, wide) + 8 end
 		return rows(rest, 1, 0, y, wide)
 	end
 
-	-- card: over the right of the map
-	local card = CreateFrame("Frame", nil, body)
-	card:SetPoint("TOPRIGHT", body, "TOPRIGHT", -4, -32)
-	card:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -4, 4)
-	card:SetWidth(CARD_W)
-	card:SetFrameLevel(area:GetFrameLevel() + 12)
-	card:EnableMouse(true)
-	card:EnableMouseWheel(true)
-	card:SetBackdrop({ bgFile = "Interface\\ChatFrame\\ChatFrameBackground", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-	card:SetBackdropColor(0.05, 0.05, 0.07, 0.97)
-	card:SetBackdropBorderColor(0.6, 0.5, 0.2, 1)
-	card:Hide()
-	local close = CreateFrame("Button", nil, card, "UIPanelCloseButton")
-	close:SetPoint("TOPRIGHT", card, "TOPRIGHT", 0, 0)
-	close:SetScript("OnClick", function () picked = nil drawCard() end)
-	local cardIcon = CreateFrame("Button", nil, card)
-	cardIcon:SetSize(36, 36)
-	cardIcon:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -12)
-	cardIcon.compendium = true
-	cardIcon.icon = cardIcon:CreateTexture(nil, "ARTWORK")
-	cardIcon.icon:SetAllPoints(cardIcon)
-	cardIcon:SetScript("OnEnter", function (self) if picked then slotTooltip(self, picked) end end)
-	cardIcon:SetScript("OnLeave", function () GameTooltip:Hide() end)
-	cardIcon:SetScript("OnClick", function () if picked then J.HandleItemClick(picked.id, picked.name, picked.quality) end end)
-	local cardName = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	cardName:SetPoint("TOPLEFT", cardIcon, "TOPRIGHT", 8, -2)
-	cardName:SetWidth(CARD_W - 90)
-	cardName:SetJustifyH("LEFT")
-	local cardState = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	cardState:SetPoint("TOPLEFT", cardIcon, "BOTTOMLEFT", 0, -8)
-	cardState:SetWidth(CARD_W - 24)
-	cardState:SetHeight(28)
-	cardState:SetJustifyH("LEFT")
-	cardState:SetJustifyV("TOP")
-	local move = J.CreateButton(card, "Put in", 120, 22)
-	move:SetPoint("TOPLEFT", cardState, "BOTTOMLEFT", 0, -4)
-	move:SetScript("OnClick", function ()
-		if not picked then return end
-		if S.filled[picked.id] then act("CMPW", { tostring(picked.id) }) else putIn(picked.id) end
+	-- The item picked: its slot, its name and state, and a list under them.
+	local head = CreateFrame("Frame", nil, side)
+	head:SetPoint("TOPLEFT", side, "TOPLEFT", 12, -12)
+	head:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -12, 10)
+	local big = J.CreateItemSlot(head, 48)
+	big:SetPoint("TOPLEFT", head, "TOPLEFT", 0, 0)
+	big.compendium = true
+	big:RegisterForDrag("LeftButton")
+	big:SetScript("OnDragStart", function ()
+		local bag, from = J.FindInBags(picked.id)
+		if bag then PickupContainerItem(bag, from) end
 	end)
-	local cardArea = J.CreateScrollArea(card)
-	cardArea:SetPoint("TOPLEFT", move, "BOTTOMLEFT", 0, -8)
-	cardArea:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -30, 10)
+	big:SetScript("OnReceiveDrag", drop)
+	big:SetScript("OnClick", function ()
+		if drop() or (IsModifiedClick() and J.HandleItemClick(picked.id, picked.name, picked.quality)) then return end
+		if S.filled[picked.id] then act("CMPW", { tostring(picked.id) }) end
+	end)
+	big:SetScript("OnEnter", function (self) slotTooltip(self, picked, S.filled[picked.id] and "Click to take it out into your bags. It stops counting." or "Drag one here from your bags, your bank, or the guild bank. It stays here for the whole account, and any of your characters can take it out.") end)
+	big:SetScript("OnLeave", function () GameTooltip:Hide() end)
+	local cardName = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	cardName:SetPoint("TOPLEFT", big, "TOPRIGHT", 10, -2)
+	cardName:SetPoint("RIGHT", head, "RIGHT", 0, 0)
+	cardName:SetJustifyH("LEFT")
+	local cardState = head:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	cardState:SetPoint("TOPLEFT", cardName, "BOTTOMLEFT", 0, -3)
+	cardState:SetPoint("RIGHT", head, "RIGHT", 0, 0)
+	cardState:SetJustifyH("LEFT")
+	local nothing = side:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	nothing:SetPoint("TOPLEFT", side, "TOPLEFT", 16, -16)
+	nothing:SetPoint("RIGHT", side, "RIGHT", -16, 0)
+	nothing:SetJustifyH("LEFT")
+	nothing:SetSpacing(3)
+	nothing:SetText("One of every trade good, each in a slot of its own.\n\nClick an item to see its slot, the recipes it belongs to, and where to get it. Drag an item anywhere onto this page to put it in.")
+	local cardArea = J.CreateScrollArea(head)
+	cardArea:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", -20, 0)
 	local lines = J.CreatePool(function ()
 		local f = CreateFrame("Button", nil, cardArea.content)
 		f.icon = f:CreateTexture(nil, "ARTWORK")
 		f.icon:SetSize(16, 16)
-		f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -1)
 		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		f.text:SetJustifyH("LEFT")
+		f.side = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		f.side:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
+		f.caret = f:CreateTexture(nil, "ARTWORK")
+		f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		f.caret:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -3)
+		J.CreateHighlight(f)
 		return f
 	end)
 	local cardY = 0
-	local LINE_W = CARD_W - 46
+	local LINE_W = CARD_W - 52
+	-- opts: title, gap, icon, indent, side (at the right), fold (true or false: open or not), link (blue, a click goes somewhere), click, tip (a text, or a function that fills the hover)
 	local function line(text, opts)
 		opts = opts or {}
 		local f = lines:Get()
 		f:ClearAllPoints()
 		cardY = cardY + (opts.gap or 0)
 		f:SetPoint("TOPLEFT", cardArea.content, "TOPLEFT", 0, -cardY)
-		local x = opts.icon and 22 or opts.title and 0 or 4
+		local at = opts.indent or 0
+		local x = at + (opts.icon and MINI + 6 or opts.fold ~= nil and J.CARET_SIZE + 6 or opts.title and 0 or 4)
 		f.icon:SetTexture(opts.icon)
+		f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", at + 2, -1)
 		setShown(f.icon, opts.icon ~= nil)
+		setShown(f.caret, opts.fold ~= nil)
+		if opts.fold ~= nil then J.SetCaret(f.caret, opts.fold) end
+		f.side:SetText(opts.side or "")
 		f.text:ClearAllPoints()
 		f.text:SetPoint("TOPLEFT", f, "TOPLEFT", x, -2)
 		f.text:SetFontObject(opts.title and GameFontNormal or GameFontHighlightSmall)
-		f.text:SetWidth(LINE_W - x)
+		if opts.link then f.text:SetTextColor(0.5, 0.75, 1) elseif opts.title then f.text:SetTextColor(1, 0.82, 0) else f.text:SetTextColor(1, 1, 1) end
+		f.text:SetWidth(LINE_W - x - (opts.side and (f.side:GetStringWidth() or 0) + 6 or 0))
 		f.text:SetText(text)
 		local h = math.max(opts.icon and 19 or 0, (f.text:GetStringHeight() or 12) + 4)
 		f:SetSize(LINE_W, h)
-		f:EnableMouse(opts.click ~= nil)
+		f:EnableMouse(opts.click ~= nil or opts.tip ~= nil)
 		f:SetScript("OnClick", opts.click)
 		if opts.tip then
 			J.SetTooltip(f, opts.tip, "ANCHOR_LEFT")
@@ -838,26 +798,78 @@ local function build(panel)
 		cardY = cardY + h
 	end
 
-	-- A link to another item: its page, with its card open.
-	local function link(id, text)
+	-- A link to another item of the Compendium: its page, with it picked.
+	local function link(id, text, indent)
 		local e = D.byId[id]
-		line(text or itemName(id), { icon = J.ItemIcon(id), tip = "Click to open " .. itemName(id) .. ".", click = e and function ()
+		line(text or itemName(id), { indent = indent, icon = J.ItemIcon(id), link = e ~= nil, tip = function (tip) tip:SetHyperlink("item:" .. id) if e then tip:AddLine("Click to open it here.", 0.6, 0.8, 1) end end, click = e and function ()
 			J.RememberPlace(KEY)
 			rail.pick(e)
 		end })
+	end
+
+	-- A link to a recipe on its own page of Professions.
+	local function recipe(skill, spell, made, opts)
+		opts.icon = made and made > 0 and J.ItemIcon(made) or "Interface\\Icons\\INV_Scroll_03"
+		opts.link = true
+		opts.tip = function (tip)
+			tip:SetHyperlink("enchant:" .. spell)
+			tip:AddLine("Click to open the recipe.", 0.6, 0.8, 1)
+		end
+		opts.click = function () Journal.OpenRecipe(skill, spell) end
+		line(GetSpellInfo(spell) or (made and made > 0 and itemName(made)) or ("Recipe " .. spell), opts)
+	end
+
+	-- One way between trade goods: its recipe, and under it what goes in and comes out. of: the item shown, which needs no link to itself.
+	local function way(w, of)
+		if w.spell > 0 then recipe(w.skill, w.spell, w.out, { side = SKILLS[w.skill] }) else line("Combine", { icon = J.ItemIcon(w.out) }) end
+		line(partsText(w), { indent = MINI + 6 })
+		for _, p in ipairs(w.parts) do if p.id ~= of then link(p.id, nil, MINI + 6) end end
+		if w.out ~= of then link(w.out, nil, MINI + 6) end
+	end
+
+	-- What an item is a reagent for, by profession: the one with the most recipes first. Each opens into its recipes; what is open stays open for the next item.
+	local usesOf, openUses = {}, {} -- item -> the CMPU rows, for the session; skill -> true
+	local function reagentFor(e, redraw)
+		local list = usesOf[e.id]
+		line("Reagent for", { title = true, gap = cardY > 0 and 8 or 0, side = J.Number(e.uses) .. (e.uses == 1 and " recipe" or " recipes") })
+		if not list then
+			line("Loading...")
+			return
+		end
+		local bySkill, order = {}, {}
+		for _, r in ipairs(list) do
+			local skill = tonumber(r[2]) or 0
+			if not bySkill[skill] then
+				bySkill[skill] = {}
+				table.insert(order, skill)
+			end
+			table.insert(bySkill[skill], r)
+		end
+		table.sort(order, function (a, b) if #bySkill[a] ~= #bySkill[b] then return #bySkill[a] > #bySkill[b] end return a < b end)
+		for _, skill in ipairs(order) do
+			local n = #bySkill[skill]
+			line(SKILLS[skill] or "Other", { fold = openUses[skill] == true, side = n .. (n == 1 and " recipe" or " recipes"), click = function ()
+				PlaySound("igMainMenuOptionCheckBoxOn")
+				openUses[skill] = not openUses[skill] or nil
+				redraw()
+			end })
+			if openUses[skill] then
+				for _, r in ipairs(bySkill[skill]) do recipe(skill, tonumber(r[3]) or 0, tonumber(r[4]) or 0, { indent = 14, side = "x" .. (tonumber(r[5]) or 1) }) end
+			end
+		end
 	end
 
 	local cardFor, cardShows = 0, nil
 	local otherSources = {} -- item -> the CMPS rows, for the session
 	drawCard = function ()
 		local e = picked
-		setShown(card, e)
+		setShown(head, e)
+		setShown(nothing, not e)
 		cardFor = cardFor + 1
 		if not e then cardShows = nil return end
 		local token = cardFor
 		local filled, held = S.filled[e.id], S.held[e.id]
-		cardIcon.icon:SetTexture(J.ItemIcon(e.id))
-		cardIcon.icon:SetDesaturated(not filled)
+		big:Set(J.ItemIcon(e.id), filled and "in" or held and "have" or nil)
 		cardName:SetText(e.name)
 		cardName:SetTextColor(J.QualityColor(e.quality))
 		local state
@@ -865,7 +877,7 @@ local function build(panel)
 			local when = J.FormatDate(filled.at)
 			state = "|cff40ff40In its slot.|r Put in by " .. filled.by .. (when and (" on " .. when) or "") .. "."
 		elseif held then
-			state = "|cffffd200Missing.|r You have " .. held.count .. (held.bank and ", in your bank." or ".")
+			state = "|cffffd200Missing.|r You have " .. held.count .. (held.bank and ", in your bank." or ": drag one here.")
 		else
 			state = "|cffffd200Missing.|r" .. (S.holders[e.id] and (" " .. S.holders[e.id] .. " has one.") or "")
 		end
@@ -873,33 +885,38 @@ local function build(panel)
 		if levelText(e) then state = state .. " Used at " .. levelText(e) .. "." end
 		if J.StageLocked(e.era) then state = state .. " |cffff4040" .. J.EraName(e.era) .. "|r" end
 		cardState:SetText(state)
-		move:SetText(filled and "Take out" or "Put in")
-		J.SetEnabled(move, filled ~= nil or held ~= nil)
+		cardArea:ClearAllPoints()
+		cardArea:SetPoint("TOPLEFT", head, "TOPLEFT", 0, -math.max(54, (cardName:GetStringHeight() or 0) + (cardState:GetStringHeight() or 0) + 12))
+		cardArea:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", -20, 0)
 
+		local redraw
 		local function base()
 			lines:Reset()
 			cardY = 0
 			local made, by, into, gives = D.madeBy[e.id], D.givenBy[e.id], D.into[e.id], D.gives[e.id]
 			if made or by then
 				line("Made from", { title = true })
-				for _, w in ipairs(made or {}) do link(w.parts[1].id, wayText(w)) end
+				for _, w in ipairs(made or {}) do way(w, e.id) end
 				for _, l in ipairs(by or {}) do link(l.from, (l.via == "M" and "Milling: " or "Prospecting: ") .. itemName(l.from)) end
 			end
-			if into or gives or e.uses > 0 then
+			if into or gives then
 				line("Turns into", { title = true, gap = cardY > 0 and 8 or 0 })
-				for _, w in ipairs(into or {}) do link(w.out, wayText(w)) end
+				for _, w in ipairs(into or {}) do way(w, e.id) end
 				for _, id in ipairs(gives and gives.out or {}) do link(id, (gives.via == "M" and "Milling: " or "Prospecting: ") .. itemName(id)) end
-				if e.uses > 0 then line((into or gives) and ("And used by " .. e.uses .. (e.uses == 1 and " recipe" or " recipes") .. " for finished goods.") or ("Used by " .. e.uses .. (e.uses == 1 and " recipe" or " recipes") .. " for finished goods.")) end
 			end
+			if e.uses > 0 then reagentFor(e, function () redraw() end) end
 			line("Where to get it", { title = true, gap = cardY > 0 and 8 or 0 })
 		end
-		base()
-		line("Loading...")
-		cardArea:SetContentHeight(cardY)
+		local sources, extra
+		redraw = function ()
+			base()
+			line("Loading...")
+			cardArea:SetContentHeight(cardY)
+		end
+		redraw()
 		if cardShows ~= e.id then cardArea:ScrollToTop() end
 		cardShows = e.id
 
-		local sources, extra
 		local function show()
 			if token ~= cardFor or not sources or not extra then return end
 			base()
@@ -933,6 +950,13 @@ local function build(panel)
 			end
 			if not any then line((D.madeBy[e.id] or D.givenBy[e.id]) and "Only as above." or e.expansion == UNRELEASED and "Blizzard made it and never released it. No creature, vendor, quest, or recipe gives it." or "No source found.") end
 			cardArea:SetContentHeight(cardY)
+			redraw = show
+		end
+		if e.uses > 0 and not usesOf[e.id] then
+			J.Request("CMPU", { tostring(e.id) }, function (result)
+				if result then usesOf[e.id] = result.rows end
+				if result and token == cardFor then redraw() end
+			end)
 		end
 		J.LoadItemSources(e.id, function (list) sources = list or {} show() end)
 		if otherSources[e.id] then
@@ -948,10 +972,7 @@ local function build(panel)
 	end
 
 	local function railTree()
-		local ready = 0
-		for id in pairs(S.held) do if D.byId[id] then ready = ready + 1 end end
-		local done, total = count(ALL)
-		local tree = { { id = ALL, name = "Ready to Put In", icon = "Interface\\Icons\\INV_Crate_04", done = done, total = total, note = ready > 0 and tostring(ready) or nil, tip = "Every empty slot you have an item for. The bar is the whole Compendium." } }
+		local tree = {}
 		for _, p in ipairs(byLevel() and BANDS or PAGES) do
 			local id = byLevel() and BAND + p.id or p.id
 			local d, t = count(id)
@@ -966,29 +987,27 @@ local function build(panel)
 		local searching = #query >= 2
 		local passes = J.FilterTest(KEY)
 		rail:Set(railTree(), not searching and page or nil)
-		spares:SetChecked(onlySpares())
-		local ready = #candidates(page)
-		all:SetText(ready > 0 and ("Put in all (" .. ready .. ")") or "Put in all")
+		local ready = #spares(page)
+		all:SetText(ready > 0 and ("Deposit spares (" .. ready .. ")") or "Deposit spares")
 		J.SetEnabled(all, ready > 0)
 		setShown(all, not searching)
-		setShown(spares, not searching)
 		local wide = area:GetWidth() or 0
-		local width = wide < 2 * SLOT_W and 5 or math.floor((wide - 2 * INSET) / SLOT_W) -- before the first layout: what the window has room for
+		local width = wide < 2 * SLOT_W and 7 or math.floor((wide - 2 * INSET) / SLOT_W) -- before the first layout: what the window has room for
 		local y = 0
-		if searching or page == ALL then
+		if searching then
 			local found = 0
 			for _, p in ipairs(PAGES) do
 				local list = {}
 				for _, e in ipairs(D.list) do
-					if e.page == p.id and passes(e) and ((searching and e.name:lower():find(query, 1, true)) or (not searching and S.held[e.id])) then table.insert(list, e) end
+					if e.page == p.id and passes(e) and e.name:lower():find(query, 1, true) then table.insert(list, e) end
 				end
 				if #list > 0 then
 					found = found + #list
 					y = box(nil, p.name, list, y, function (top) return grid(list, 0, top, width) end)
 				end
 			end
-			title:SetText(searching and ("Found: " .. found) or "Ready to Put In")
-			none:SetText(found == 0 and (searching and "Nothing by that name." or "You have nothing the Compendium still needs.") or "")
+			title:SetText("Found: " .. found)
+			none:SetText(found == 0 and "Nothing by that name." or "")
 		else
 			local done, total = count(page)
 			for _, p in ipairs(page >= BAND and BANDS or PAGES) do if p.id == page % BAND then title:SetText(p.name .. "  |cffffffff" .. J.Count(done, total) .. "|r") end end
@@ -1035,15 +1054,17 @@ local function build(panel)
 	J.RegisterPlace(KEY, {
 		get = function () return { page = page, item = picked and picked.id or nil, name = picked and picked.name or nil } end,
 		set = function (pick)
-			page = pick.page or page
-			if page ~= ALL then JournalCharDB.compendiumByLevel = page >= BAND end
+			page = pick.page and pick.page > 0 and pick.page or page
+			JournalCharDB.compendiumByLevel = page >= BAND
 			picked = pick.item and D and D.byId[pick.item] or nil
 			if D and panel:IsVisible() then draw() end
 		end,
 	})
 
 	panel.Opened = function ()
-		page = JournalCharDB.compendiumPage or page
+		local kept = JournalCharDB.compendiumPage
+		page = kept and kept > 0 and kept or page -- 0 was a row of its own until 2026-12-28
+		if (page >= BAND) ~= byLevel() then page = byLevel() and BAND + 1 or 1 end
 		if D then shell.Show() draw() elseif not shell.Ready() then return else shell.Wait() end
 		refresh(function (ok)
 			if not panel:IsVisible() then return end

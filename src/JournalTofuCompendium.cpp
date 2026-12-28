@@ -1,11 +1,11 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: the Compendium (Professions, R8; Chris, 2026-12-26), one of every trade good in a slot of its own, on a map of how materials turn into each other. Addon side: the end of addon/Journal/TofuProfessions.lua. Which items are in it, on which page, and what stands behind what: JournalTofuCompendiumRules.h. How an item goes into its slot and comes out: JournalTofuSlots.h; the slots are the account's.
+ * mod-forever-journal, Tofu Worldview fork: the Compendium (Professions, R8; Chris, 2026-12-26), one of every trade good in a slot of its own, on a map of how materials turn into each other. Addon side: addon/Journal/TofuCompendium.lua. Which items are in it, on which page, and what stands behind what: JournalTofuCompendiumRules.h. How an item goes into its slot and comes out: JournalTofuSlots.h; the slots are the account's.
  *
  * Everything is worked out at startup from the server's own data: the items something gives (the collections' source lookup, and here skinning, disenchanting, prospecting, and milling, which that lookup doesn't read), the recipes somebody can learn (JournalTofuProfessions.h), the items that combine on use, and the prospecting and milling loot.
  *
  *   CMPI:<req>              -> CMPIR:<req>:<rows>:<stamp>, CMPID rows, CMPIE    what is in it; the addon keeps it until the stamp changes
- *       I,<item>,<page>,<expansion>,<group>,<quality>,<era>,<uses>,<parent>,<set>,<low>,<high>,<band>,<name>   in the order of the pages; page, expansion, group, parent, set, the levels it is used at (0 when unknown), and their band as in the rules (expansion 4: never released, outside every count); uses: the recipes for finished goods that take it; era: mod-individual-progression's state it opens at
- *       W,<via>,<skill>,<item made>,<how many>,<item>*<count>[/...]   a recipe (S), transmute (T), or combine (U) between materials
+ *       I,<item>,<page>,<expansion>,<group>,<quality>,<era>,<uses>,<parent>,<set>,<low>,<high>,<band>,<name>   in the order of the pages; page, expansion, group, parent, set, the levels it is used at (0 when unknown), and their band as in the rules (expansion 4: never released, outside every count); uses: how many rows CMPU has for it; era: mod-individual-progression's state it opens at
+ *       W,<via>,<skill>,<item made>,<how many>,<item>*<count>[/...],<recipe>   a recipe (S), transmute (T), or combine (U, recipe 0) between materials
  *       L,<via>,<item>,<item>[/...]   what milling (M) or prospecting (P) the first can give
  *   CMPL:<req>              -> CMPLR:<req>:<rows>:<stamp>, CMPLD rows, CMPLE    the account's slots, and what this character could put in
  *       F,<item>,<guid>,<name>,<unix time>   a filled slot, and who filled it
@@ -17,6 +17,8 @@
  *   CMPS:<req>:<item>       -> CMPSR:<req>:<rows>, CMPSD rows, CMPSE    sources the W command doesn't know
  *       K,<skill>,<kinds of creature>,<lowest level>,<highest level>,<a few names>   skinned, or picked, mined, or salvaged from a corpse, by skill line
  *       D,<quality>,<lowest item level>,<highest>    disenchanted from armor and weapons
+ *   CMPU:<req>:<item>       -> CMPUR:<req>:<rows>, CMPUD rows, CMPUE    what it is a reagent for: every recipe that takes it but the W rows' ones, the highest skill first
+ *       U,<skill>,<recipe>,<item made, 0 for an enchant or rune>,<how many of it>,<learned at>
  *
  * Released under the MIT License.
  */
@@ -72,6 +74,10 @@ namespace
     std::string sStamp = "0";
     std::unordered_map<uint32, std::map<uint32, Skinned>> sSkinned;     // item -> skill line -> creatures
     std::unordered_map<uint32, std::map<uint32, std::pair<uint32, uint32>>> sDisenchanted;     // item -> quality -> item levels
+
+    // A recipe that takes a trade good and makes no other one: what the item is a reagent for.
+    struct Use { uint32 skill; uint32 spell; uint32 made; uint32 count; uint32 learnAt; };
+    std::unordered_map<uint32, std::vector<Use>> sUses;
 
     // What each character was last told it could put in (CMPL). World thread only.
     std::unordered_map<uint32, std::set<uint32>> sShown;
@@ -207,6 +213,7 @@ namespace
                 w.via = transmute ? TRANSMUTE : CRAFT;
                 w.skill = p.skill;
                 w.out = r.item;
+                w.spell = r.spell;
                 w.count = r.count;
                 for (uint8 i = 0; info && i < MAX_SPELL_REAGENTS; ++i)
                     if (info->Reagent[i] > 0 && info->ReagentCount[i])
@@ -244,6 +251,26 @@ namespace
                 }
             }
         return ways;
+    }
+
+    // Every recipe somebody can learn, enchants and runes too, by what it takes; not the ones between trade goods (the W rows), which the item turns into. The highest skill first.
+    void ReadUses()
+    {
+        for (Recipes::Profession const& p : Recipes::PROFESSIONS)
+            for (Recipes::Recipe const& r : Recipes::Of(p.skill))
+            {
+                SpellInfo const* info = r.missing == Recipes::Missing::NOT ? sSpellMgr->GetSpellInfo(r.spell) : nullptr;
+                if (!info)
+                    continue;
+                bool between = HasSlot(r.item);
+                for (uint8 i = 0; between && i < MAX_SPELL_REAGENTS; ++i)
+                    between = info->Reagent[i] <= 0 || !info->ReagentCount[i] || HasSlot(uint32(info->Reagent[i]));
+                for (uint8 i = 0; !between && i < MAX_SPELL_REAGENTS; ++i)
+                    if (info->Reagent[i] > 0 && info->ReagentCount[i] && HasSlot(uint32(info->Reagent[i])))
+                        sUses[uint32(info->Reagent[i])].push_back({ p.skill, r.spell, r.item, info->ReagentCount[i], r.learnAt });
+            }
+        for (auto& [item, uses] : sUses)
+            std::stable_sort(uses.begin(), uses.end(), [](Use const& a, Use const& b) { return a.learnAt > b.learnAt; });
     }
 
     std::string Join(std::vector<std::string> const& parts)
@@ -297,19 +324,11 @@ namespace
             }
         }
 
+        ReadUses();
         std::vector<Way> ways;
-        std::unordered_map<uint32, uint32> uses;
         for (Way const& w : allWays)
-        {
-            if (HasSlot(w.out))
-            {
-                if (std::all_of(w.in.begin(), w.in.end(), [](auto const& in) { return HasSlot(in.first); }))
-                    ways.push_back(w);
-            }
-            else if (w.via != COMBINE)
-                for (auto const& [in, count] : w.in)
-                    ++uses[in];
-        }
+            if (HasSlot(w.out) && std::all_of(w.in.begin(), w.in.end(), [](auto const& in) { return HasSlot(in.first); }))
+                ways.push_back(w);
         Arrange(materials, ways, yields);
         std::map<uint32, Product> products;
         for (Way const& w : allWays)
@@ -324,14 +343,14 @@ namespace
             sPages[m.id].band = m.band;
             uint8 const era = m.expansion == NORTHREND ? Era::WOTLK : m.expansion == OUTLAND ? Era::TBC : Era::CLASSIC;
             sRows.push_back("I," + std::to_string(m.id) + comma + std::to_string(uint32(m.page)) + comma + std::to_string(uint32(m.expansion)) + comma + std::to_string(uint32(m.group)) + comma + std::to_string(m.quality) + comma
-                + std::to_string(uint32(Era::On() ? std::max(era, Era::Of(Sources::KIND_ITEM, m.id)) : 0)) + comma + std::to_string(uses[m.id]) + comma + std::to_string(m.parent) + comma + std::to_string(m.set) + comma + std::to_string(m.low) + comma + std::to_string(m.high) + comma + std::to_string(uint32(m.band)) + comma + Escape(m.name, 60));
+                + std::to_string(uint32(Era::On() ? std::max(era, Era::Of(Sources::KIND_ITEM, m.id)) : 0)) + comma + std::to_string(sUses.count(m.id) ? sUses[m.id].size() : 0) + comma + std::to_string(m.parent) + comma + std::to_string(m.set) + comma + std::to_string(m.low) + comma + std::to_string(m.high) + comma + std::to_string(uint32(m.band)) + comma + Escape(m.name, 60));
         }
         for (Way const& w : ways)
         {
             std::vector<std::string> in;
             for (auto const& [item, count] : w.in)
                 in.push_back(std::to_string(item) + "*" + std::to_string(count));
-            sRows.push_back(std::string("W,") + char(w.via) + comma + std::to_string(w.skill) + comma + std::to_string(w.out) + comma + std::to_string(w.count) + comma + Join(in));
+            sRows.push_back(std::string("W,") + char(w.via) + comma + std::to_string(w.skill) + comma + std::to_string(w.out) + comma + std::to_string(w.count) + comma + Join(in) + comma + std::to_string(w.spell));
         }
         for (Yield const& l : yields)
         {
@@ -452,6 +471,18 @@ namespace
         Send(player, "CMPSE:" + req);
     }
 
+    void HandleUses(Player* player, std::string const& req, uint32 item)
+    {
+        std::vector<std::string> rows;
+        if (auto const itr = sUses.find(item); itr != sUses.end())
+            for (Use const& u : itr->second)
+                rows.push_back("U," + std::to_string(u.skill) + "," + std::to_string(u.spell) + "," + std::to_string(u.made) + "," + std::to_string(u.count) + "," + std::to_string(u.learnAt));
+        Send(player, "CMPUR:" + req + ":" + std::to_string(rows.size()));
+        if (!rows.empty())
+            SendRows(player, "CMPUD:" + req, rows);
+        Send(player, "CMPUE:" + req);
+    }
+
     void HandleCompendium(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         uint32 id = 0, spares = 0;
@@ -471,6 +502,8 @@ namespace
             Slots::TakeOut(player, sStore, command, req, id);
         else if (command == "CMPS")
             HandleSources(player, req, id);
+        else if (command == "CMPU")
+            HandleUses(player, req, id);
         else
             SendError(player, req, "unknown");
     }
