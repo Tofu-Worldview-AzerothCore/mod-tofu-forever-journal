@@ -129,7 +129,7 @@ local function makeBossRow()
 	b.selected:SetAllPoints(b)
 	J.CreateHighlight(b, 0.35)
 	b:SetScript("OnEnter", function (self)
-		local inst, view = J.Instance(J.view.instance), J.ViewFor(J.view.raids and "raids" or "dungeons")
+		local inst, view = J.Instance(J.view.instance), J.ViewFor("dungeons")
 		if not inst or not self.boss or J.BossDefeated(inst, self.boss, "E") == nil then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(self.boss.name)
@@ -245,7 +245,7 @@ end
 
 -- Tofu: which of a boss row's yellow checks show, and their colors.
 local function paintBefore(b, inst)
-	local view = J.ViewFor(inst.raid and "raids" or "dungeons")
+	local view = J.ViewFor("dungeons")
 	for i, f in ipairs(view == "E" and J.BossTwoSided(inst, b.boss) and { "H", "A" } or { false, view }) do
 		local rgb = J.FACTION_RGB[f]
 		b.before[i]:SetVertexColor(rgb and rgb[1] or 1, rgb and rgb[2] or 1, rgb and rgb[3] or 1)
@@ -338,7 +338,7 @@ function page:Refresh()
 	local levels = J.LevelText(inst, v.tier)
 	local parts = { levels }
 	if players then table.insert(parts, players) end
-	local count = J.BossCountText(inst, J.ViewFor(inst.raid and "raids" or "dungeons"))
+	local count = J.BossCountText(inst, J.ViewFor("dungeons"))
 	if count then table.insert(parts, count) end
 	header.sub:SetText(table.concat(parts, "  -  "))
 	J.LoadBossKills(function () end, true)

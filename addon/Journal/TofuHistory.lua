@@ -12,7 +12,7 @@ local J = Journal
 
 local MAX_STEPS = 50
 local BUTTON = "Button4"
-local DUNGEON_FIELDS = { "page", "tier", "raids", "instance", "boss", "variant", "tab" }
+local DUNGEON_FIELDS = { "page", "tier", "instance", "boss", "variant", "tab" }
 
 local steps = {}
 local places = {}
@@ -21,7 +21,7 @@ local seen = false -- the page in J.view has been on screen since login: the one
 
 function J.RegisterPlace(key, spec) places[key] = spec end
 
-local function isDungeon(section) return section == "dungeons" or section == "raids" end
+local function isDungeon(section) return section == "dungeons" end
 
 local function currentPlace()
 	local v = J.view
@@ -68,7 +68,7 @@ function J.RecordStep(changes)
 	local section = changes.section or v.section
 	local moved = section ~= v.section
 	if not moved and isDungeon(section) then
-		moved = (changes.raids ~= nil and changes.raids ~= v.raids) or (changes.page ~= nil and changes.page ~= v.page)
+		moved = changes.page ~= nil and changes.page ~= v.page
 		if not moved and v.page == "instance" then
 			local instance = changes.instance or v.instance
 			local boss = changes.boss

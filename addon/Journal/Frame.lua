@@ -343,23 +343,23 @@ J.On("VIEW", J.RefreshTitleSync)
 J.On("MASTER_VIEW", J.RefreshTitleSync)
 J.UpdateViewButton = updateViewButton
 
--- Dungeons and Raids share this panel: the navigation bar and the pages under it.
+-- Dungeons & Raids: the list (InstanceList.lua) and an instance's page (Instance.lua), with a navigation bar over the second.
 local dungeonPanel = CreateFrame("Frame", nil, content)
 dungeonPanel:SetAllPoints(content)
 dungeonPanel:Hide()
 J.dungeonPanel = dungeonPanel
 
 -----------------------------------------
--- view state: which window tab (section), and in Dungeons and Raids which page, tier, instance,
+-- view state: which window tab (section), and in Dungeons and Raids which page, tier (the expansion an instance is shown for), instance,
 -- boss, tab and difficulty; collection = the last of Mounts and Pets shown
 
-J.view = { section = "dungeons", page = "home", tier = 0, raids = false, instance = nil, boss = nil, variant = nil,
+J.view = { section = "dungeons", page = "home", tier = 0, instance = nil, boss = nil, variant = nil,
 	tab = "overview" }
 
 local function saveView()
 	if JournalCharDB then
 		local v = J.view
-		JournalCharDB.view = { section = v.section, page = v.page, tier = v.tier, raids = v.raids, instance = v.instance,
+		JournalCharDB.view = { section = v.section, page = v.page, tier = v.tier, instance = v.instance,
 			boss = v.boss, variant = v.variant, tab = v.tab, collection = v.collection, lastSub = v.lastSub }
 	end
 end
@@ -376,10 +376,6 @@ function J.Show(changes)
 	end
 	for k, val in pairs(changes) do v[k] = val end
 	if changes.boss == false then v.boss = nil end
-	-- Raids and dungeons are tabs of their own.
-	if changes.raids ~= nil and (v.section == "dungeons" or v.section == "raids") then
-		v.section = v.raids and "raids" or "dungeons"
-	end
 	if v.section == "mounts" or v.section == "pets" then v.collection = v.section end
 	saveView()
 	J.Fire("VIEW")
@@ -438,10 +434,8 @@ end
 function J.UpdateCrumbs()
 	local v = J.view
 	local list = {}
-	if v.page == "home" or v.page == "instance" then
-		local tier = v.tier or 0
-		table.insert(list, { text = J.EXPANSIONS[tier] or "", go = function () J.Show({ page = "home" }) end })
-	end
+	setShown(nav, v.page == "instance")
+	J.pageArea:SetPoint("TOPLEFT", dungeonPanel, "TOPLEFT", 0, v.page == "instance" and -32 or 0)
 	if v.page == "instance" then
 		local inst = J.Instance(v.instance)
 		if inst then
@@ -457,165 +451,10 @@ function J.UpdateCrumbs()
 end
 
 -----------------------------------------
--- search: instances, bosses and loot by name, answered by the server
-
-local search = J.CreateSearch(nav, 190, { hint = "Search bosses, dungeons, loot", inset = 17, delay = 0.35 })
-search:SetPoint("RIGHT", nav, "RIGHT", -8, 0)
-search:SetTextInsets(16, 4, 0, 0)
-do
-	local glass = search:CreateTexture(nil, "OVERLAY")
-	glass:SetTexture("Interface\\Minimap\\Tracking\\None")
-	glass:SetSize(14, 14)
-	glass:SetPoint("LEFT", search, "LEFT", 0, 0)
-	glass:SetVertexColor(0.7, 0.7, 0.7)
-	if dragon then
-		local edge = CreateFrame("Frame", nil, search)
-		edge:SetPoint("TOPLEFT", search, "TOPLEFT", -6, 3)
-		edge:SetPoint("BOTTOMRIGHT", search, "BOTTOMRIGHT", 2, -3)
-		edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
-		edge:SetBackdropBorderColor(0.75, 0.6, 0.25, 1)
-		edge:EnableMouse(false)
-	end
-end
-J.searchBox = search
-
-local results = CreateFrame("Frame", nil, frame)
-results:SetPoint("TOPRIGHT", search, "BOTTOMRIGHT", 4, -2)
-results:SetWidth(330)
-results:SetFrameLevel(frame:GetFrameLevel() + 60)
-results:SetBackdrop({
-	bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-	edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-	tile = true, tileSize = 16, edgeSize = 16,
-	insets = { left = 4, right = 4, top = 4, bottom = 4 },
-})
-if dragon then
-	results:SetBackdropColor(0, 0, 0, 0.92)
-else
-	-- GameTooltip's own colours.
-	results:SetBackdropColor(TOOLTIP_DEFAULT_BACKGROUND_COLOR.r, TOOLTIP_DEFAULT_BACKGROUND_COLOR.g,
-		TOOLTIP_DEFAULT_BACKGROUND_COLOR.b)
-	results:SetBackdropBorderColor(TOOLTIP_DEFAULT_COLOR.r, TOOLTIP_DEFAULT_COLOR.g, TOOLTIP_DEFAULT_COLOR.b)
-end
-results:EnableMouse(true)
-results:Hide()
-
-local MAX_RESULTS = 12
-local resultRows = {}
-for i = 1, MAX_RESULTS do
-	local b = CreateFrame("Button", nil, results)
-	b:SetHeight(28)
-	b:SetPoint("TOPLEFT", results, "TOPLEFT", 6, -6 - (i - 1) * 28)
-	b:SetPoint("RIGHT", results, "RIGHT", -6, 0)
-	b.icon = b:CreateTexture(nil, "ARTWORK")
-	b.icon:SetSize(22, 22)
-	b.icon:SetPoint("LEFT", b, "LEFT", 2, 0)
-	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	b.text:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 6, 1)
-	b.text:SetPoint("RIGHT", b, "RIGHT", -4, 0)
-	b.text:SetHeight(14)
-	b.text:SetJustifyH("LEFT")
-	b.sub = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	b.sub:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -1)
-	b.sub:SetPoint("RIGHT", b, "RIGHT", -4, 0)
-	b.sub:SetHeight(12)
-	b.sub:SetJustifyH("LEFT")
-	J.CreateHighlight(b)
-	b:SetScript("OnClick", function (self)
-		results:Hide()
-		search:ClearFocus()
-		if self.go then self.go() end
-	end)
-	b:SetScript("OnEnter", function (self)
-		if self.item then J.ShowItemTooltip(self, self.item) end
-	end)
-	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-	resultRows[i] = b
-end
-local noResults = results:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-noResults:SetPoint("TOP", results, "TOP", 0, -12)
-
-local function showResults(list, text)
-	if not search:HasFocus() and search:GetText() == "" then results:Hide() return end
-	list = list or {}
-	J.LoadInstances(function (byId)
-		local shown = 0
-		for _, r in ipairs(list) do
-			if shown >= MAX_RESULTS then break end
-			local inst = byId and byId[r.instance]
-			if inst then
-				shown = shown + 1
-				local b = resultRows[shown]
-				b.item = nil
-				if r.kind == "I" then
-					b.icon:SetTexture(inst.texture and ("Interface\\LFGFrame\\LFGIcon-" .. inst.texture) or "Interface\\Icons\\INV_Misc_Map_01")
-					b.icon:SetTexCoord(0, 1, 0, 1)
-					b.text:SetText(inst.name)
-					b.text:SetTextColor(1, 0.82, 0)
-					b.sub:SetText((inst.raid and "Raid" or "Dungeon") .. ", " .. J.LevelText(inst):lower())
-					b.go = function () J.OpenInstance(inst.id) end
-				elseif r.kind == "B" then
-					b.icon:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
-					b.icon:SetTexCoord(0, 1, 0, 1)
-					b.text:SetText("Boss")
-					b.text:SetTextColor(1, 1, 1)
-					b.sub:SetText(inst.name)
-					b.go = function () J.OpenInstance(inst.id, { boss = r.boss }) end
-					J.LoadBosses(inst, function (bosses)
-						for _, boss in ipairs(bosses or {}) do
-							if boss.key == r.boss then b.text:SetText(boss.name) end
-						end
-					end)
-				else
-					b.item = r.item
-					b.icon:SetTexture(J.ItemIcon(r.item))
-					b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-					local name = GetItemInfo(r.item)
-					local cr, cg, cb = J.QualityColor(r.quality)
-					b.text:SetText(name or ("item " .. r.item))
-					b.text:SetTextColor(cr, cg, cb)
-					b.sub:SetText(J.Chance(r.chance) .. " - " .. inst.name)
-					if not name then J.QueryItem(r.item) end
-					b.go = function () J.OpenInstance(inst.id, { boss = r.boss, variant = r.variant, tab = "loot" }) end
-					J.LoadBosses(inst, function (bosses)
-						for _, boss in ipairs(bosses or {}) do
-							if boss.key == r.boss then b.sub:SetText(J.Chance(r.chance) .. " - " .. boss.name .. ", " .. inst.name) end
-						end
-					end)
-				end
-				b:Show()
-			end
-		end
-		for i = shown + 1, MAX_RESULTS do resultRows[i]:Hide() end
-		if shown == 0 then
-			noResults:SetText(#text < 3 and "Type at least 3 letters" or "Nothing found")
-			noResults:Show()
-			results:SetHeight(36)
-		else
-			noResults:Hide()
-			results:SetHeight(12 + shown * 28)
-		end
-		results:Show()
-	end)
-end
-
-search.onText = function (text)
-	if text == "" then results:Hide() return end
-	if #text < 3 then showResults({}, text) return end
-	J.Search(text, function (list) if search:GetText() == text then showResults(list, text) end end)
-end
-search.onLeave = function () J.After(0.2, function () if not search:HasFocus() then results:Hide() end end) end
-
-J.On("SEARCH", function (text)
-	search:SetText(text or "")
-	search:SetFocus()
-end)
-
------------------------------------------
 -- pages
 
 local pageArea = CreateFrame("Frame", nil, dungeonPanel)
-pageArea:SetPoint("TOPLEFT", nav, "BOTTOMLEFT", 0, -6)
+pageArea:SetPoint("TOPLEFT", dungeonPanel, "TOPLEFT", 0, 0)
 pageArea:SetPoint("BOTTOMRIGHT", dungeonPanel, "BOTTOMRIGHT", 0, 0)
 J.pageArea = pageArea
 
@@ -666,10 +505,10 @@ local function refreshDungeons()
 		end
 		local v = J.view
 		if v.page == "instance" and not byId[v.instance] then v.page = "home" end
+		J.UpdateCrumbs()
 		for name, p in pairs(pages) do
 			if name == v.page then p:Show() ; if p.Refresh then p:Refresh() end else p:Hide() end
 		end
-		J.UpdateCrumbs()
 	end)
 end
 
@@ -1022,7 +861,7 @@ local function showSection()
 	local s = sections[J.view.section]
 	if not s then
 		-- A tab whose addon is gone.
-		J.view.section = J.view.raids and "raids" or "dungeons"
+		J.view.section = "dungeons"
 		s = sections[J.view.section]
 	elseif not s.listed then
 		-- A tab the server has turned off: the first one beside it.
@@ -1066,19 +905,17 @@ local function refresh()
 end
 J.RefreshPage = refresh
 
--- Opens the journal on a section. fromTab: the tab itself was clicked, which takes Dungeons and
--- Raids back to their home page.
+-- Opens the journal on a section. fromTab: the tab itself was clicked, which takes Dungeons & Raids
+-- back to its list.
 function J.OpenSection(key, fromTab)
+	if key == "raids" then key = "dungeons" end -- one sub-tab since 2026-12-28
 	local s = sections[key]
 	if not s or not s.listed then return false end
 	-- Clicking the tab that's already shown runs its onShow again (the Appearances tab reopens
 	-- the transmog window that way).
 	if fromTab and frame:IsShown() and shownSection == s and s.onShow then pcall(s.onShow, s.panel) end
 	local changes = { section = key }
-	if key == "dungeons" or key == "raids" then
-		changes.raids = key == "raids"
-		if fromTab or J.view.raids ~= changes.raids then changes.page = "home" end
-	end
+	if key == "dungeons" and fromTab then changes.page = "home" end
 	if not frame:IsShown() then
 		placeFrame()
 		frame:Show()
@@ -1087,7 +924,7 @@ function J.OpenSection(key, fromTab)
 	return true
 end
 
--- Opens a top tab on the section last shown under it, else its first. fromTab: its tab was clicked (passed on to J.OpenSection, which takes Dungeons and Raids home only when the section changes).
+-- Opens a top tab on the section last shown under it, else its first. fromTab: its tab was clicked (passed on to J.OpenSection).
 function J.OpenTop(topKey, fromTab)
 	local top = topByKey[topKey]
 	if not top or #top.subs == 0 then return false end
@@ -1124,8 +961,7 @@ function Journal.IsTabShown(key)
 	return frame:IsShown() and J.view.section == key
 end
 
-addSection({ key = "dungeons", name = "Dungeons", order = 10, icon = "Interface\\Icons\\INV_Misc_Book_09", panel = dungeonPanel })
-addSection({ key = "raids", name = "Raids", order = 20, icon = "Interface\\Icons\\INV_Misc_Book_09", panel = dungeonPanel })
+addSection({ key = "dungeons", name = "Dungeons & Raids", order = 10, icon = "Interface\\Icons\\INV_Misc_Book_09", panel = dungeonPanel })
 
 J.On("VIEW", refresh)
 J.On("READY", function ()
@@ -1143,13 +979,10 @@ J.On("CACHE_RESET", refresh)
 
 frame:SetScript("OnShow", function ()
 	PlaySound("igCharacterInfoOpen")
-	search:ClearFocus()
 	refresh()
 end)
 frame:SetScript("OnHide", function ()
 	PlaySound("igCharacterInfoClose")
-	results:Hide()
-	search:ClearFocus()
 	if shownSection and shownSection.onHide then pcall(shownSection.onHide, shownSection.panel) end
 	if shownSection then shownSection.panel:Hide() end
 	shownSection = nil
@@ -1163,7 +996,7 @@ function J.OpenInstance(id, extra)
 	J.LoadInstances(function (byId)
 		local inst = byId and byId[id]
 		if not inst then return end
-		local changes = { section = inst.raid and "raids" or "dungeons", raids = inst.raid, page = "instance",
+		local changes = { section = "dungeons", page = "instance",
 			instance = id, tab = "overview" }
 		-- Show it under the tier of the tab asked for, or the one it was listed under.
 		if extra and extra.variant then
@@ -1235,7 +1068,9 @@ J.On("LOGIN", function ()
 	placeFrame()
 	local saved = JournalCharDB and JournalCharDB.view
 	if saved then for k, val in pairs(saved) do J.view[k] = val end end
-	J.view.section = J.view.section or (J.view.raids and "raids" or "dungeons")
+	local last = J.view.lastSub
+	if last and last.pve == "raids" then last.pve = "dungeons" end
+	if (J.view.section or "raids") == "raids" then J.view.section = "dungeons" end -- one sub-tab since 2026-12-28
 	if J.view.section == "progression" then J.view.section = "challenges" end -- one sub-tab since 2026-12-25
 end)
 
@@ -1243,7 +1078,7 @@ end)
 -- completion in the title and on the tabs (Tofu Worldview fork, Shell; PvP silo build 1)
 
 -- Top tabs with a completion in the title: the average of their sub-tabs' percentages, one decimal, or of the sub-tabs named here alone. By faction like the labels: one percentage per faction of the sub-tab reported last, in its color; a sub-tab without a faction split counts the same for each. White without a split.
-local AVERAGED = { achievements = { achievements = true }, world = true, pve = { dungeons = true, raids = true }, pvp = true, collections = true, professions = true }
+local AVERAGED = { achievements = { achievements = true }, world = true, pve = { dungeons = true }, pvp = true, collections = true, professions = true }
 local function averageTop(top, reported)
 	local only = AVERAGED[top.key]
 	local function counts(s) return s.progress and s.progress.total > 0 and (only == true or only[s.key]) end

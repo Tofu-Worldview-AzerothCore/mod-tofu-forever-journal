@@ -1049,7 +1049,8 @@ step("open the journal: classic dungeons", function ()
 	assert(JournalFrame:IsShown(), "window not shown")
 	assert(counts.D == 1, "instance list not asked once")
 	assert(textShown("^Deadmines$") and textShown("^Scarlet Monastery$"), "classic dungeon tiles missing")
-	assert(not textShown("^Naxxramas$"), "a raid shows among the dungeons")
+	clickRail("e1/D")
+	assert(textShown("^Deadmines$") and not textShown("^Naxxramas$"), "a raid shows among the dungeons")
 	assert(find(function (f) return f.__kind == "Texture" and f.__portrait == "Interface\\LFGFrame\\LFGIcon-DEADMINES"
 		and f:IsVisible() end), "Deadmines tile has no Dungeon Finder icon")
 	assert(find(function (f) return f.__kind == "Texture" and f.__texture == "Interface\\LFGFrame\\UI-LFG-BACKGROUND-DEADMINES"
@@ -1084,14 +1085,35 @@ local function sourceHover()
 end
 
 step("raids tab: 40 player Naxxramas under classic, locked by era", function ()
-	J.Show({ raids = true })
-	tick(0.5)
-	assert(textShown("^Naxxramas$"), "Naxxramas missing from classic raids")
+	clickRail("e1/R")
+	assert(textShown("^Naxxramas$") and not textShown("^Deadmines$"), "Naxxramas missing from classic raids")
 	assert(textShown("Opens at progression stage 6"), "era lock not shown")
-	J.Show({ tier = 2 })
-	tick(0.5)
-	assert(textShown("^Naxxramas$"), "Naxxramas missing from Wrath raids")
+	clickRail("e3")
+	assert(textShown("^Naxxramas$"), "Naxxramas missing under Wrath, whose row lists all under it")
 	assert(textShown("Opens at progression stage 13"), "Wrath era lock not shown")
+	-- the other orders, acronyms, and the Filter
+	local page = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint:GetText() == "Search, or UBRS, SFK" end)
+	assert(page == J.searchBox, "the list's search box")
+	local choose = buttonShown("Organize")
+	choose.__scripts.OnClick(choose)
+	for _, item in ipairs(lastMenu) do if item.text == "By zone" then item.func() end end
+	tick(0.2)
+	assert(textShown("^Deadmines$") and textShown("^Scarlet Monastery$"), "By zone, a continent's row")
+	clickRail("ek/Westfall")
+	assert(textShown("^Deadmines$") and not textShown("^Scarlet Monastery$"), "By zone, a zone")
+	page:SetText("sm")
+	page.__scripts.OnTextChanged(page)
+	tick(0.5)
+	assert(textShown("^Scarlet Monastery$") and not textShown("^Deadmines$"), "an acronym")
+	page:SetText("")
+	page.__scripts.OnTextChanged(page)
+	tick(0.5)
+	J.SetFilterShown("dungeons", "locked", false)
+	tick(0.2)
+	assert(not railRow("nor"), "a row with locked instances alone stays though the Filter hides them")
+	J.ResetFilters("dungeons")
+	JournalCharDB.dungeonList.organize, JournalCharDB.dungeonList.at.expansion = nil, "e1"
+	J.RefreshPage()
 end)
 
 step("open Deadmines: bosses, rares, overview, lockout and requirements", function ()
@@ -1319,6 +1341,7 @@ step("quests: status, rewards, objectives, map flag", function ()
 end)
 
 step("search: instances, bosses, loot", function ()
+	J.OpenSection("dungeons", true)
 	J.searchBox:SetFocus()
 	J.searchBox:SetText("vanc")
 	J.searchBox.__scripts.OnTextChanged(J.searchBox)
@@ -3607,14 +3630,16 @@ step("sub-tab labels and averaged titles fill in when a top tab opens", function
 		tick(0.5)
 	end
 	J.OpenSection("dungeons", true)
+	J.searchBox:SetText("")
+	J.searchBox.__scripts.OnTextChanged(J.searchBox)
 	tick(0.5)
-	assert(subLabel("Dungeons") == "Dungeons (4/5, 80%)" and subLabel("Raids") == "Raids (50%)", "bosses defeated: " .. subLabel("Dungeons") .. ", " .. subLabel("Raids"))
-	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "PvE: Dungeons & Raids (65.0%)", "PvE's title: " .. tostring(JournalFrame.title:GetText()))
+	assert(subLabel("Dungeons & Raids") == "Dungeons & Raids (5/7, 71%)", "bosses defeated: " .. subLabel("Dungeons & Raids"))
+	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "PvE: Dungeons & Raids (71.4%)", "PvE's title: " .. tostring(JournalFrame.title:GetText()))
 	assert(textShown("^|cffffffff2/2|r$") and textShown("^|cffffffff2/3|r$"), "a dungeon's own count, and one with a fight that needs both factions")
 	assert(J.BossDefeated({ id = 18 }, { key = 1 }, "E") and not J.BossDefeated({ id = 18 }, { key = 0 }, "E") and J.BossDefeated({ id = 18 }, { key = 0 }, "H") and J.BossTwoSided({ id = 18 }, { key = 0 }), "a fight with a version for each faction")
 	J.SetMasterView("H")
 	tick(1)
-	assert(subLabel("Dungeons") == "Dungeons (3/5, 60%)" and textShown("^|cffff5a4a3/3|r$"), "the Horde view: " .. subLabel("Dungeons"))
+	assert(subLabel("Dungeons & Raids") == "Dungeons & Raids (4/7, 57%)" and textShown("^|cffff5a4a3/3|r$"), "the Horde view: " .. subLabel("Dungeons & Raids"))
 	J.SetMasterView("E")
 	ownedByHorde = false
 	backgroundProgress = false
@@ -3632,7 +3657,7 @@ step("every label fills in after login without a click, and the last ones show a
 	for _, key in ipairs({ "titles", "quests" }) do
 		assert(kept[key] and kept[key].sides and kept[key].sides.H and kept[key].sides.A, key .. " has no split though no tab was opened")
 	end
-	for _, key in ipairs({ "explore", "rares", "library", "dungeons", "raids", "mounts", "pets", "toys", "consumables", "gear" }) do
+	for _, key in ipairs({ "explore", "rares", "library", "dungeons", "mounts", "pets", "toys", "consumables", "gear" }) do
 		assert(kept[key] and not kept[key].sides, key .. " is one shared count")
 	end
 	assert(JournalCharDB.counts.H.quests.total == kept.quests.sides.H.total, "what the account view learned of Horde isn't kept for its view")
@@ -3669,7 +3694,7 @@ end)
 step("two-level tabs", function ()
 	local tops = {}
 	for _, t in ipairs(J.TopTabs()) do tops[t.key] = t end
-	assert(tops.pve and tops.pve.shown and tops.pve.subs[1] == "dungeons" and tops.pve.subs[2] == "raids", "PvE doesn't hold Dungeons then Raids")
+	assert(tops.pve and tops.pve.shown and table.concat(tops.pve.subs, ",") == "dungeons,lfd,emblems", "PvE's sub-tabs")
 	assert(tops.achievements and tops.achievements.name == "Accomplishments" and table.concat(tops.achievements.subs, ",") == "achievements,titles,challenges,statistics", "Accomplishments' sub-tabs")
 	assert(tops.world and table.concat(tops.world.subs, ",") == "explore,quests,rares,critters,bosses,library,reputations,events", "World's sub-tabs")
 	assert(tops.collections and tops.collections.subs[1] == "mounts" and tops.collections.subs[3] == "stable" and tops.collections.subs[4] == "toys", "Collections doesn't hold Mounts, Pets, Stable, Toys")
@@ -3682,16 +3707,18 @@ step("two-level tabs", function ()
 		return find(function (f) return f.__kind == "Button" and f.__parent == J.subBar and f.__text and f.__text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub(" %(.*$", "") == text and f:IsVisible() end)
 	end
 	assert(subShown("Mounts") and subShown("Pets") and subShown("Stable") and subShown("Toys"), "Collections' sub-tabs not shown")
-	assert(not subShown("Dungeons"), "PvE's sub-tabs shown under Collections")
+	assert(not subShown("Dungeons & Raids"), "PvE's sub-tabs shown under Collections")
 	J.OpenSection("raids", true)
 	tick(0.5)
-	assert(subShown("Dungeons") and subShown("Raids") and not subShown("Mounts"), "PvE's sub-tabs not shown")
+	assert(J.view.section == "dungeons" and subShown("Dungeons & Raids") and subShown("Dungeon Finder") and not subShown("Mounts"), "PvE's sub-tabs not shown, or the old key of Raids")
+	J.OpenSection("lfd", true)
+	tick(0.5)
 	J.OpenSection("pets", true)
 	tick(0.5)
-	assert(J.OpenTop("pve") and J.view.section == "raids" and J.view.raids, "PvE didn't reopen on Raids")
+	assert(J.OpenTop("pve") and J.view.section == "lfd", "PvE didn't reopen on Dungeon Finder")
 	tick(0.5)
 	assert(J.OpenTop("collections") and J.view.section == "pets", "Collections didn't reopen on Pets")
-	assert(JournalCharDB.view.lastSub.pve == "raids", "last sub-tab not saved per character")
+	assert(JournalCharDB.view.lastSub.pve == "lfd", "last sub-tab not saved per character")
 	assert(J.TopTabOf("lfd") == "pve" and J.TopTabOf("achievements") == "achievements" and J.TopTabOf("nope") == "info", "TopTabOf")
 	-- lock helpers: the test server's stage is 3
 	assert(not J.StageLocked(3) and J.StageLocked(8) and not J.StageLocked(0), "StageLocked")
@@ -3766,7 +3793,7 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	end
 	local function click(cb) cb:SetChecked(not cb:GetChecked()) cb.__scripts.OnClick(cb) end
 	-- A page with none is grayed, one that still draws its own has only that one.
-	J.OpenSection("dungeons", true)
+	J.OpenSection("lfd", true)
 	tick(0.5)
 	assert(fb:IsVisible() and not fb:IsEnabled(), "Filter not grayed on a page without one")
 	fb.__scripts.OnClick(fb)
@@ -3939,7 +3966,7 @@ end)
 
 step("the redirected keys open one page each", function ()
 	for key, page in pairs({ achievements = "achievements", pvp = "pvpcombat", lfd = "lfd", help = "services" }) do
-		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "raids", help = "server" })[key]
+		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "emblems", help = "server" })[key]
 		J.OpenSection(other, true)
 		tick(0.3)
 		local press = _G["JournalTofuRedirect_" .. key].__scripts.OnClick

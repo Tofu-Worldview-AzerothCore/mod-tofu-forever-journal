@@ -21,7 +21,7 @@ local J = Journal
 J.TOP_TABS = {
 	{ key = "achievements", name = "Accomplishments", subs = { "achievements", "titles", "challenges", "progression", "statistics" } },
 	{ key = "world", name = "PvE: World", subs = { "explore", "quests", "rares", "critters", "bosses", "library", "reputations", "events" }, shared = true, split = { quests = true } },
-	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "raids", "lfd", "emblems" }, shared = true, notice = "Dungeons & Raids is still being built. You can look around and use it, but some things may be missing or wrong." },
+	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "lfd", "emblems" }, shared = true, notice = "Dungeons & Raids is still being built. You can look around and use it, but some things may be missing or wrong." },
 	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
 	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
 	{ key = "professions", name = "Professions", subs = { "profoverview", "professions", "profsecondary", "profother", "profpath", "profcatalog" }, shared = true },

@@ -7,6 +7,7 @@
 --       keep(item)    whether the view has the item (all without it)
 --       count(item)   its done and total
 --       filter()      a function (item) -> whether the Filter leaves anything of it, asked for once a build: a row the Filter empties leaves the sidebar, and the bars go on counting everything
+--       tops          true: a top row is a page of its own, which lists everything under it; without it such a row only opens and closes
 --       all           { name, icon, tip } for a first row that lists everything, or nil
 --       pinned        { name, icon, tip, is(item) } for a first row ("pinned") with what the player pinned, there while it lists something; each item stays under its own row too
 --   A node is a facet's (CoreFacets.lua). Its id is unique in the tree. Under a facet J.OrderBy puts the facet's value before a text id ("q4/F"); a number stays as it is, the same row in every order.
@@ -70,7 +71,12 @@ function J.CreateOrganizer(spec)
 	function org.Lists(item)
 		local row = org.Row()
 		if row == "pinned" and spec.pinned then return spec.pinned.is(item) end
-		return row == "all" and spec.all ~= nil or row ~= nil and org.RowOf(item) == row
+		if row == "all" then return spec.all ~= nil end
+		if spec.tops and row then
+			for _, node in ipairs(order().path(item) or {}) do if node.id == row then return true end end
+			return false
+		end
+		return row ~= nil and org.RowOf(item) == row
 	end
 
 	function org.Build(items)
@@ -130,6 +136,10 @@ function J.CreateOrganizer(spec)
 		if picked == "all" and spec.all or picked == "pinned" and pinned and pinned.total > 0 or picked and tops[picked] then return tree end
 		-- One saved long ago, or asked for by its group alone, says its top row itself.
 		if not top and type(picked) == "string" then top = picked:match("^[^:/]+") end
+		if spec.tops then
+			org.Pick(top and tops[top] and top or tree[1] and tree[1].id)
+			return tree
+		end
 		local best
 		for _, id in ipairs(leaves) do if not best and tops[id] == top then best = id end end
 		org.Pick(best or leaves[1])

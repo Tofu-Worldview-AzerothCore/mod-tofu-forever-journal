@@ -376,7 +376,7 @@ end
 -- Tofu: bosses defeated at least once, on any difficulty (DNG, src/JournalTofuCounts.cpp)
 
 local VIEW_FIELD = { C = "viewer", H = "horde", A = "alliance" }
-for _, key in ipairs({ "dungeons", "raids" }) do J.RegisterViews(key, { E = true, H = true, A = true, C = true }) end
+J.RegisterViews("dungeons", { E = true, H = true, A = true, C = true })
 
 local kills, killsAt
 -- Calls done(kills) with { [instance] = { counted, viewer, horde, alliance, both } }, bit masks by boss key (both: a boss with a version for each faction), or nil from a server without it. fresh asks again, at most every few seconds; else the last answer will do.
@@ -439,24 +439,14 @@ function J.BossCountText(inst, view)
 	return "|cff" .. (J.FACTION_COLOR[view] or "ffffff") .. done .. "/" .. total .. "|r", done >= total
 end
 
-local function countBosses(raid, view, list)
-	local done, total = 0, 0
-	for _, inst in ipairs(list) do
-		if (inst.raid and true or false) == raid then
-			local d, t = J.BossCount(inst, view)
-			done, total = done + (d or 0), total + (t or 0)
-		end
-	end
-	return done, total
-end
-
--- The sub-tabs' labels.
+-- The sub-tab's label.
 local function reportBosses(list)
-	for key, raid in pairs({ dungeons = false, raids = true }) do
-		local view = J.ViewFor(key)
-		local done, total = countBosses(raid, view, list)
-		if total > 0 then J.ReportProgress(key, view, done, total, "Bosses defeated at least once, on any difficulty. A fight that differs for Horde and Alliance needs both on the Account view. Rares don't count.") end
+	local view, done, total = J.ViewFor("dungeons"), 0, 0
+	for _, inst in ipairs(list) do
+		local d, t = J.BossCount(inst, view)
+		done, total = done + (d or 0), total + (t or 0)
 	end
+	if total > 0 then J.ReportProgress("dungeons", view, done, total, "Bosses defeated at least once, on any difficulty. A fight that differs for Horde and Alliance needs both on the Account view. Rares don't count.") end
 end
 J.On("BOSS_KILLS", function () J.LoadInstances(function (_, list) if list then reportBosses(list) end end) end)
 J.On("MASTER_VIEW", function () if kills then J.LoadInstances(function (_, list) if list then reportBosses(list) end end) end end)

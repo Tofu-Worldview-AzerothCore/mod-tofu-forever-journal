@@ -12,7 +12,7 @@
 --       loadRow(row, view, done)   for a page whose entries come one row at a time: done(list of entries)
 --       groupOf(entry, data)       and the item (group) an entry is in
 --       report(data)          the sub-tab's label; at every draw
---   organize              the organizer's orders, keep, count, all, and, when the items are groups, filter (CoreOrganize.lua)
+--   organize              the organizer's orders, keep, count, tops, all, and, when the items are groups, filter (CoreOrganize.lua)
 --   search                { hint, least, delay, match(entry, text) } or, when the server searches, { ..., ask(text, view, done) }
 --   list                  { width, make(row, page), draw(row, entry, page), sort(list), head = J.CreateListHead's opts with label }; rows are J.CreateEntryRow's unless make says otherwise
 --   detail                { model, kind, build(d, page), draw(d, entry, extra, page), load(entry, done(extra)), start(extra, page), intro(item) -> title, text, steady, default(page) }
@@ -128,7 +128,7 @@ function J.CreateCatalogPage(panel, spec)
 	search = J.CreateSearch(side, J.RAIL_WIDE - (organize and 114 or 16), spec.search)
 	search:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -4)
 	page.search = search
-	local rail = J.CreateRail(side, function (id) page.OpenRow(id) end, { top = 30, width = J.RAIL_WIDE, folders = true })
+	local rail = J.CreateRail(side, function (id) page.OpenRow(id) end, { top = 30, width = J.RAIL_WIDE, folders = not spec.organize.tops })
 
 	local column = CreateFrame("Frame", nil, body)
 	column:SetPoint("TOPLEFT", side, "TOPRIGHT", 6, 0)
