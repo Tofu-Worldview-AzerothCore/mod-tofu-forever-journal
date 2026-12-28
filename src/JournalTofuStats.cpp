@@ -6,7 +6,10 @@
  *   CSTS:<req>              -> CSTSR:<req>:<rows>, CSTSD rows, CSTSE
  *       <key>,<total>[,<rating>,<percent from rating>,<percent from everything else>]    every stat of the character
  *   CSTH:<req>:<key>        -> CSTHD rows <spell>,<amount>,<p for a percent that multiplies, else f>,<T, I, or S>,<ID>,<rank>    what is behind a stat: T a talent (its Talent.dbc ID and its rank from 0), I a worn item (its entry), S any other spell (0, 0); spell 0 is what this server gives everyone
- *   CSTD:<req>:<target>:<behind 0 or 1>:<armor>:<resilience> -> CSTDD rows <key>,<value>[,<value>...]    caps, swings, and effective health against a target
+ *   CSTD:<req>:<target>:<behind 0 or 1>:<armor>:<resilience>:<spell or 0> -> CSTDD rows <key>,<value>[,<value>...]    caps, swings, and effective health against a target. The spell is the one whose own talents count for the spell hit cap; with 0 the one they help most (row hitSpell says which)
+ *       cap..., maxDual, maxParry, maxHaste: <have>,<need>,<rating missing, negative when over>,<what raid buffs would add>,<rating missing with them>
+ *       by_<cap>_<n>: <spell>,<amount>,<kind>,<ID>,<rank>,<class>,<tree>,<flags>    what a cap's part besides rating comes from. Kind: 0 a spell, 1 a talent, 2 a worn item, 3 the defense skill, 4 resilience. Flags: 1 CSTH does not list it for the stat, 2 somebody else's buff
+ *       as_<cap>_<line>_<n>: the same up to <tree>    a raid buff that is missing now; those of one line do not add up
  *   CSTL:<req>              -> CSTLD rows <spell>,<W, R, or S>,<D, H, or U>    the abilities for the slots: W with a melee weapon, R with a ranged one, S a spell; D damage, H healing, U one that can't be worked out
  *   CSTB:<req>:<spell>:<D or H>:<target>:<behind>:<armor>:<resilience> -> CSTBD rows <key>,<value>    one ability against a target
  *   CSTP:<req>              -> CSTPR, CSTPE    the character has a stat pinned; the addon keeps which
@@ -20,6 +23,7 @@
 
 #include "ArenaTeam.h"
 #include "ArenaTeamMgr.h"
+#include "DBCStores.h"
 #include "Item.h"
 #include "Journal.h"
 #include "JournalTofu.h"
@@ -40,6 +44,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <initializer_list>
 #include <map>
 #include <string>
@@ -233,9 +238,9 @@ namespace
                 { "ohDmg", SPELL_AURA_MOD_OFFHAND_DAMAGE_PCT, true },
                 { "mhit", SPELL_AURA_MOD_HIT_CHANCE }, { "rhit", SPELL_AURA_MOD_HIT_CHANCE }, { "shit", SPELL_AURA_MOD_SPELL_HIT_CHANCE },
                 { "mcrit", SPELL_AURA_MOD_WEAPON_CRIT_PERCENT }, { "mcrit", SPELL_AURA_MOD_CRIT_PCT }, { "rcrit", SPELL_AURA_MOD_WEAPON_CRIT_PERCENT }, { "rcrit", SPELL_AURA_MOD_CRIT_PCT },
-                { "mhaste", SPELL_AURA_MOD_MELEE_HASTE, true }, { "mhaste", SPELL_AURA_MOD_MELEE_RANGED_HASTE, true }, { "mhaste", SPELL_AURA_MOD_ATTACKSPEED, true },
-                { "rhaste", SPELL_AURA_MOD_RANGED_HASTE, true }, { "rhaste", SPELL_AURA_HASTE_RANGED, true }, { "rhaste", SPELL_AURA_MOD_MELEE_RANGED_HASTE, true },
-                { "shaste", SPELL_AURA_HASTE_SPELLS, true }, { "shaste", SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK, true },
+                { "mhaste", SPELL_AURA_MOD_MELEE_HASTE, true }, { "mhaste", SPELL_AURA_MOD_MELEE_RANGED_HASTE, true }, { "mhaste", SPELL_AURA_MOD_ATTACKSPEED, true }, { "mhaste", SPELL_AURA_MELEE_SLOW, true },
+                { "rhaste", SPELL_AURA_MOD_RANGED_HASTE, true }, { "rhaste", SPELL_AURA_HASTE_RANGED, true }, { "rhaste", SPELL_AURA_MOD_MELEE_RANGED_HASTE, true }, { "rhaste", SPELL_AURA_MELEE_SLOW, true },
+                { "shaste", SPELL_AURA_HASTE_SPELLS, true }, { "shaste", SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK, true }, { "shaste", SPELL_AURA_MELEE_SLOW, true },
                 { "expMh", SPELL_AURA_MOD_EXPERTISE }, { "expOh", SPELL_AURA_MOD_EXPERTISE },
                 { "arp", SPELL_AURA_MOD_ARMOR_PENETRATION_PCT },
                 { "spen", SPELL_AURA_MOD_TARGET_RESISTANCE, false, Misc::MASK, SPELL_SCHOOL_MASK_MAGIC },
@@ -710,6 +715,335 @@ namespace
         return 2.0f * (1.0f + extra / 100.0f);
     }
 
+    // ---- the caps against a target --------------------------------------------------------------
+
+    enum SourceKind : uint8 { SOURCE_SPELL, SOURCE_TALENT, SOURCE_ITEM, SOURCE_SKILL, SOURCE_RESILIENCE };
+    enum SourceFlags : uint8 { SOURCE_EXTRA = 1, SOURCE_OTHERS = 2 };
+
+    struct CapSource
+    {
+        uint32 spell = 0;
+        uint8 kind = SOURCE_SPELL;
+        uint32 id = 0;
+        int32 rank = 0;
+        int32 playerClass = 0; // of a talent or a raid buff
+        int32 tree = -1;
+        uint8 flags = 0;
+        auto operator<=>(CapSource const&) const = default;
+    };
+
+    using AddRow = std::function<void(std::string const&, std::initializer_list<double>)>;
+
+    // A talent by one of its ranks' spells, with its class and tree.
+    CapSource TalentSource(uint32 spell)
+    {
+        CapSource s;
+        s.spell = spell;
+        if (TalentSpellPos const* pos = GetTalentSpellPos(spell))
+        {
+            s.kind = SOURCE_TALENT;
+            s.id = pos->talent_id;
+            s.rank = pos->rank;
+            if (TalentEntry const* talent = sTalentStore.LookupEntry(pos->talent_id))
+                if (TalentTabEntry const* tab = sTalentTabStore.LookupEntry(talent->TalentTab))
+                {
+                    s.tree = int32(tab->tabpage);
+                    for (int32 i = 1; i < MAX_CLASSES; ++i)
+                        if (tab->ClassMask & (1u << (i - 1)))
+                            s.playerClass = i;
+                }
+        }
+        return s;
+    }
+
+    CapSource SourceOf(Player* player, AuraEffect const* effect, uint8 flags = 0)
+    {
+        CapSource s = TalentSource(effect->GetId());
+        if (s.kind != SOURCE_TALENT)
+            if (ObjectGuid const guid = effect->GetBase()->GetCastItemGUID())
+                if (Item const* item = player->GetItemByGuid(guid))
+                    if (item->IsEquipped())
+                    {
+                        s.kind = SOURCE_ITEM;
+                        s.id = item->GetEntry();
+                    }
+        s.flags = flags | (effect->GetCasterGUID() != player->GetGUID() ? SOURCE_OTHERS : 0);
+        return s;
+    }
+
+    // Raid buffs the page can assume. Spell hit: Misery (33193) or Improved Faerie Fire (33602), 3% on the target. Spell haste: Wrath of Air Totem (3738), 5%, and Swift Retribution (53648) or Improved Moonkin Form (48396), 3%. The two of a pair do not add up (spell_group 1051 and 1056).
+    constexpr uint32 MISERY = 33193, MISERY_DEBUFF = 33196, IMPROVED_FAERIE_FIRE = 33602, WRATH_OF_AIR = 3738, WRATH_OF_AIR_BUFF = 2895, SWIFT_RETRIBUTION = 53648, IMPROVED_MOONKIN = 48396;
+    constexpr float RAID_SPELL_HIT = 3.0f, RAID_WRATH_OF_AIR = 5.0f, RAID_HASTE = 3.0f;
+
+    // The talent behind one of the two spell hit debuffs, 0 for any other aura.
+    uint32 HitDebuff(AuraEffect const* effect)
+    {
+        SpellInfo const* spell = effect->GetSpellInfo();
+        if (spell->GetFirstRankSpell()->Id == MISERY_DEBUFF)
+            return MISERY;
+        if (spell->SpellFamilyName == SPELLFAMILY_DRUID && (spell->SpellFamilyFlags[0] & 0x400))
+            return IMPROVED_FAERIE_FIRE;
+        return 0;
+    }
+
+    // What the character's own talents add to the hit chance of one spell alone.
+    int32 OwnSpellHit(Player* player, SpellInfo const* spell, int32 chance)
+    {
+        int32 const before = chance;
+        player->ApplySpellMod(spell->Id, SPELLMOD_RESIST_MISS_CHANCE, chance);
+        return chance - before + player->GetTotalAuraModifierByMiscMask(SPELL_AURA_MOD_INCREASES_SPELL_PCT_TO_HIT, spell->GetSchoolMask());
+    }
+
+    // The spell whose talents count: the one asked for, else the damage spell that talents help most. Null when none is helped.
+    SpellInfo const* HitSpell(Player* player, std::string_view asked, int32 chance)
+    {
+        uint32 id = 0;
+        if (ParseUInt(asked, id) && id && player->HasActiveSpell(id))
+            if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(id); spell && spell->DmgClass == SPELL_DAMAGE_CLASS_MAGIC)
+                return spell;
+        SpellInfo const* best = nullptr;
+        int32 most = 0;
+        for (auto const& known : player->GetSpellMap())
+        {
+            SpellInfo const* spell = sSpellMgr->GetSpellInfo(known.first);
+            if (!spell || spell->DmgClass != SPELL_DAMAGE_CLASS_MAGIC || spell->IsPositive() || !player->HasActiveSpell(known.first))
+                continue;
+            if (!spell->HasEffect(SPELL_EFFECT_SCHOOL_DAMAGE) && !spell->HasEffect(SPELL_EFFECT_HEALTH_LEECH) && !spell->HasAura(SPELL_AURA_PERIODIC_DAMAGE) && !spell->HasAura(SPELL_AURA_PERIODIC_LEECH))
+                continue;
+            int32 const helped = OwnSpellHit(player, spell, chance);
+            if (helped > most)
+            {
+                most = helped;
+                best = spell;
+            }
+        }
+        return best;
+    }
+
+    // The bar of every cap, and the most a stat can do. whiteCrit: the main hand's share of swings that miss, avoidance, and glancing blows leave.
+    void AddCaps(Player* player, Target const& t, std::string_view askedSpell, double whiteCrit, AddRow const& add)
+    {
+        // As in WorkOut: asking for modifiers must not use up those of a spell being cast.
+        struct Hold
+        {
+            Player* player;
+            Spell* spell;
+            explicit Hold(Player* p) : player(p), spell(p->m_spellModTakingSpell) { p->m_spellModTakingSpell = nullptr; }
+            ~Hold() { player->m_spellModTakingSpell = spell; }
+        } const hold(player);
+
+        int32 const own = player->GetLevel();
+        auto points = [player](CombatRating cr) { return int32(player->GetUInt32Value(static_cast<uint16>(PLAYER_FIELD_COMBAT_RATING_1) + cr)); };
+        // enough(<what a rating is worth>, <with raid buffs>) says whether the cap is reached.
+        auto cap = [&](std::string const& key, double have, double need, CombatRating cr, auto enough, double assumed = 0.0)
+        {
+            float const worth = player->GetRatingMultiplier(cr);
+            auto missing = [&](bool raid)
+            {
+                if (worth <= 0.0f)
+                    return 0;
+                double const now = points(cr);
+                return LeastRating(now + (need - have - (raid ? assumed : 0.0)) / worth, [&](int rating) { return enough(float(rating) * worth, raid); }) - points(cr);
+            };
+            add(key, { have, need, double(missing(false)), assumed, double(missing(true)) });
+        };
+        auto sources = [&](std::string const& key, std::map<CapSource, double> const& list)
+        {
+            int32 n = 0;
+            for (auto const& [s, amount] : list)
+                if (std::fabs(amount) >= 0.005)
+                    add("by_" + key + "_" + std::to_string(++n), { double(s.spell), amount, double(s.kind), double(s.id), double(s.rank), double(s.playerClass), double(s.tree), double(s.flags) });
+        };
+        auto assume = [&](std::string const& key, int32 line, double amount, std::initializer_list<CapSource> buffs)
+        {
+            int32 n = 0;
+            for (CapSource const& s : buffs)
+                add("as_" + key + "_" + std::to_string(line) + "_" + std::to_string(++n), { double(s.spell), amount, double(s.kind), double(s.id), double(s.rank), double(s.playerClass), double(s.tree) });
+        };
+        auto auras = [&](std::map<CapSource, double>& list, AuraType type, uint8 flags = 0)
+        {
+            for (AuraEffect const* effect : player->GetAuraEffectsByType(type))
+                list[SourceOf(player, effect, flags)] += effect->GetAmount();
+        };
+
+        // Hit with weapons.
+        int32 const skill = player->GetWeaponSkillValue(BASE_ATTACK, t.unit);
+        float const baseMiss = t.missMelee + SkillMiss(skill - t.level * 5, t.player);
+        std::map<CapSource, double> hit;
+        auras(hit, SPELL_AURA_MOD_HIT_CHANCE);
+        float const flatMelee = player->m_modMeleeHitChance - player->GetRatingBonusValue(CR_HIT_MELEE);
+        cap("capMelee", player->m_modMeleeHitChance, baseMiss, CR_HIT_MELEE, [&](float worth, bool) { return NeverMisses(baseMiss, flatMelee + worth); });
+        sources("capMelee", hit);
+        if (player->HasOffhandWeaponForAttack())
+            cap("maxDual", player->m_modMeleeHitChance, baseMiss + 19.0f, CR_HIT_MELEE, [&](float worth, bool) { return NeverMisses(baseMiss + 19.0f, flatMelee + worth); });
+        if (HasWeapon(player, RANGED_ATTACK))
+        {
+            float const miss = t.missRanged + SkillMiss(player->GetWeaponSkillValue(RANGED_ATTACK, t.unit) - t.level * 5, t.player);
+            float const flat = player->m_modRangedHitChance - player->GetRatingBonusValue(CR_HIT_RANGED);
+            cap("capRanged", player->m_modRangedHitChance, miss, CR_HIT_RANGED, [&](float worth, bool) { return NeverMisses(miss, flat + worth); });
+            sources("capRanged", hit);
+        }
+
+        // Spell hit. The cap is what the levels ask for; talents for some spells only and debuffs on the target count toward it, as the character window leaves them out.
+        {
+            float const miss = SpellBaseMiss(t.level - own, sWorld->getRate(t.player ? RATE_MISS_CHANCE_MULTIPLIER_TARGET_PLAYER : RATE_MISS_CHANCE_MULTIPLIER_TARGET_CREATURE));
+            int32 const chance = int32(std::lround(100.0f - miss));
+            SpellInfo const* spell = HitSpell(player, askedSpell, chance);
+            int32 const talents = spell ? OwnSpellHit(player, spell, chance) : 0;
+            std::map<CapSource, double> list;
+            auras(list, SPELL_AURA_MOD_SPELL_HIT_CHANCE);
+            if (spell)
+            {
+                for (AuraEffect const* effect : player->GetAuraEffectsByType(SPELL_AURA_ADD_FLAT_MODIFIER))
+                    if (effect->GetMiscValue() == SPELLMOD_RESIST_MISS_CHANCE && effect->IsAffectedOnSpell(spell))
+                        list[SourceOf(player, effect, SOURCE_EXTRA)] += effect->GetAmount();
+                for (AuraEffect const* effect : player->GetAuraEffectsByType(SPELL_AURA_MOD_INCREASES_SPELL_PCT_TO_HIT))
+                    if (effect->GetMiscValue() & spell->GetSchoolMask())
+                        list[SourceOf(player, effect, SOURCE_EXTRA)] += effect->GetAmount();
+            }
+            float debuff = 0.0f;
+            if (t.unit)
+                for (AuraEffect const* effect : t.unit->GetAuraEffectsByType(SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE))
+                    if (uint32 const talent = HitDebuff(effect); talent && float(effect->GetAmount()) > debuff)
+                    {
+                        debuff = float(effect->GetAmount());
+                        for (uint32 other : { MISERY, IMPROVED_FAERIE_FIRE })
+                        {
+                            CapSource s = TalentSource(other);
+                            s.flags = SOURCE_EXTRA | SOURCE_OTHERS;
+                            list.erase(s);
+                            if (other == talent)
+                                list[s] = debuff;
+                        }
+                    }
+            // Anything else on the target makes it easier or harder to hit in itself.
+            float const itself = t.spellHit - debuff;
+            float const assumed = t.player ? 0.0f : std::max(0.0f, RAID_SPELL_HIT - debuff);
+            float const flat = player->m_modSpellHitChance - player->GetRatingBonusValue(CR_HIT_SPELL);
+            cap("capSpell", player->m_modSpellHitChance + talents + debuff, std::max(0.0f, miss - itself), CR_HIT_SPELL,
+                [&](float worth, bool raid) { return SpellNeverMisses(chance + talents + int32(t.spellHit) + (raid ? int32(assumed) : 0), flat + worth); }, assumed);
+            sources("capSpell", list);
+            if (assumed > 0.0f)
+                assume("capSpell", 1, assumed, { TalentSource(MISERY), TalentSource(IMPROVED_FAERIE_FIRE) });
+            if (talents)
+                add("hitSpell", { double(spell->Id) });
+        }
+
+        // Expertise, each hand with its own. What takes from the target's dodge counts as the expertise it saves.
+        for (WeaponAttackType hand : { BASE_ATTACK, OFF_ATTACK })
+        {
+            if (hand == OFF_ATTACK && !HasWeapon(player, OFF_ATTACK))
+                continue;
+            std::string const off = hand == OFF_ATTACK ? "Off" : "";
+            Item const* weapon = player->GetWeaponForAttack(hand, true);
+            int32 const diff = int32(player->GetWeaponSkillValue(hand, t.unit)) - t.level * 5;
+            float const expertise = player->GetExpertiseDodgeOrParryReduction(hand) * 4.0f;
+            float const flat = expertise - player->GetRatingBonusValue(CR_EXPERTISE);
+            std::map<CapSource, double> list;
+            for (AuraEffect const* effect : player->GetAuraEffectsByType(SPELL_AURA_MOD_EXPERTISE))
+                if (effect->GetSpellInfo()->EquippedItemClass == -1 || (weapon && weapon->IsFitToSpellRequirements(effect->GetSpellInfo())))
+                    list[SourceOf(player, effect)] += effect->GetAmount();
+            if (t.dodge > 0.0f && !(t.behind && t.player))
+            {
+                int32 const less = player->GetTotalAuraModifierByMiscValue(SPELL_AURA_MOD_COMBAT_RESULT_CHANCE, VICTIMSTATE_DODGE);
+                float const factor = player->GetTotalAuraMultiplier(SPELL_AURA_MOD_ENEMY_DODGE);
+                float const full = std::max(0.0f, t.dodge - diff * 0.04f);
+                std::map<CapSource, double> dodge = list;
+                for (AuraEffect const* effect : player->GetAuraEffectsByType(SPELL_AURA_MOD_COMBAT_RESULT_CHANCE))
+                    if (effect->GetMiscValue() == VICTIMSTATE_DODGE)
+                        dodge[SourceOf(player, effect, SOURCE_EXTRA)] -= effect->GetAmount() * 4.0;
+                for (AuraEffect const* effect : player->GetAuraEffectsByType(SPELL_AURA_MOD_ENEMY_DODGE))
+                    dodge[SourceOf(player, effect, SOURCE_EXTRA)] -= (full + less) * effect->GetAmount() / 100.0 * 4.0;
+                cap("capDodge" + off, expertise + (full - (full + less) * factor) * 4.0f, full * 4.0f, CR_EXPERTISE, [&](float worth, bool) { return NeverAvoids(t.dodge, diff, less, factor, std::max(0.0f, flat + worth)); });
+                sources("capDodge" + off, dodge);
+            }
+            // A creature's parry is shown from behind too: it is the most expertise can do.
+            float const parry = t.kind == 'R' ? 13.4f : t.parry;
+            if (parry > 0.0f)
+                cap("maxParry" + off, expertise, std::max(0.0f, parry - diff * 0.04f) * 4.0f, CR_EXPERTISE, [&](float worth, bool) { return NeverAvoids(parry, diff, 0, 1.0f, std::max(0.0f, flat + worth)); });
+        }
+
+        // Armor penetration, and what all of it ignores of this target's armor.
+        {
+            float const passive = PenetrationAuras(player, nullptr);
+            std::map<CapSource, double> list;
+            for (AuraEffect const* effect : player->GetAuraEffectsByType(SPELL_AURA_MOD_ARMOR_PENETRATION_PCT))
+                if (effect->GetSpellInfo()->EquippedItemClass == -1 || player->HasItemFitToSpellRequirements(effect->GetSpellInfo()))
+                    list[SourceOf(player, effect)] += effect->GetAmount();
+            cap("capArp", passive + player->GetRatingBonusValue(CR_ARMOR_PENETRATION), 100.0, CR_ARMOR_PENETRATION, [&](float worth, bool) { return passive + worth >= 100.0f; });
+            sources("capArp", list);
+            add("maxArp", { t.armor - ArmorAfterPenetration(t.armor, float(t.level), 100.0f), t.armor });
+        }
+
+        // The defense at which a creature of this level (5% to crit) cannot crit the character. Whatever else lowers its crit chance counts as the defense it saves.
+        if (!t.player)
+        {
+            float const taken = player->GetTotalAuraModifier(SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_CHANCE) + player->GetTotalAuraModifier(SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE) - player->GetMeleeCritChanceReduction();
+            int32 const base = player->GetSkillValue(SKILL_DEFENSE);
+            std::map<CapSource, double> list;
+            CapSource plain;
+            plain.kind = SOURCE_SKILL;
+            list[plain] = base;
+            plain.kind = SOURCE_RESILIENCE;
+            list[plain] = player->GetMeleeCritChanceReduction() / 0.04;
+            for (AuraType type : { SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_CHANCE, SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE })
+                for (AuraEffect const* effect : player->GetAuraEffectsByType(type))
+                    list[SourceOf(player, effect, SOURCE_EXTRA)] -= effect->GetAmount() / 0.04;
+            cap("capDefense", player->GetDefenseSkillValue() - taken / 0.04, t.level * 5 + 125, CR_DEFENSE_SKILL, [&](float worth, bool) { return NeverCrits(base + int32(worth), t.level, taken); });
+            sources("capDefense", list);
+        }
+
+        // Spell haste: at 50% the global cooldown is as short as it gets.
+        {
+            float const factor = 1.0f / std::max(0.01f, player->GetFloatValue(UNIT_MOD_CAST_SPEED));
+            float const others = factor / (1.0f + player->GetRatingBonusValue(CR_HASTE_SPELL) / 100.0f);
+            float totem = 0.0f, aura = 0.0f;
+            std::map<CapSource, double> list;
+            for (AuraType type : { SPELL_AURA_HASTE_SPELLS, SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK, SPELL_AURA_MELEE_SLOW })
+                for (AuraEffect const* effect : player->GetAuraEffectsByType(type))
+                {
+                    list[SourceOf(player, effect)] += effect->GetAmount();
+                    if (effect->GetId() == WRATH_OF_AIR_BUFF)
+                        totem = std::max(totem, float(effect->GetAmount()));
+                    if (type == SPELL_AURA_MELEE_SLOW && effect->GetAmount() <= int32(RAID_HASTE))
+                        aura = std::max(aura, float(effect->GetAmount()));
+                }
+            bool const needsTotem = !t.player && totem < RAID_WRATH_OF_AIR, needsAura = !t.player && aura < RAID_HASTE;
+            float const raid = (needsTotem ? (100.0f + RAID_WRATH_OF_AIR) / (100.0f + totem) : 1.0f) * (needsAura ? (100.0f + RAID_HASTE) / (100.0f + aura) : 1.0f);
+            cap("maxHaste", (factor - 1.0f) * 100.0f, 50.0, CR_HASTE_SPELL, [&](float worth, bool with) { return ShortestCooldown(others * (1.0f + worth / 100.0f) * (with ? raid : 1.0f)); }, factor * (raid - 1.0f) * 100.0f);
+            sources("maxHaste", list);
+            int32 line = 0;
+            if (needsTotem)
+            {
+                CapSource s;
+                s.spell = WRATH_OF_AIR;
+                s.playerClass = CLASS_SHAMAN;
+                assume("maxHaste", ++line, RAID_WRATH_OF_AIR - totem, { s });
+            }
+            if (needsAura)
+                assume("maxHaste", ++line, RAID_HASTE - aura, { TalentSource(SWIFT_RETRIBUTION), TalentSource(IMPROVED_MOONKIN) });
+        }
+
+        // The most the other stats can do.
+        add("maxArmor", { MostArmor(float(t.level)) });
+        add("maxResist", { ResistConstant(float(t.level)) * 3.0 });
+        float const lost = SkillCrit(t.defense - own * 5, t.player);
+        add("maxCrit", { std::max(0.0, whiteCrit - t.critMelee - lost), 100.0 - t.critMelee - lost });
+        add("maxCritRanged", { 100.0 - t.critRanged - lost });
+        add("maxCritSpell", { 100.0 - t.critSpell - (t.player ? 0.0f : LevelSpellCrit(t.level - own)) });
+        float const resilience = player->GetRatingMultiplier(CR_CRIT_TAKEN_MELEE);
+        if (resilience > 0.0f)
+            add("maxResilience", { double(LeastRating(15.0 / resilience, [&](int r) { return float(r) * resilience * 2.2f >= 33.0f; })), double(LeastRating(50.0 / resilience, [&](int r) { return float(r) * resilience * 2.0f >= 100.0f; })) });
+        // What agility, rating, and rating's defense can ever add (Player::UpdateDodgePercentage, UpdateParryPercentage, GetMissPercentageFromDefence), by class.
+        struct Limit { float dodge; float parry; };
+        static std::array<Limit, MAX_CLASSES> const LIMITS =
+        {{
+            { }, { 88.129021f, 47.003525f }, { 88.129021f, 47.003525f }, { 145.560408f, 145.560408f }, { 145.560408f, 145.560408f }, { 150.37594f, 0.0f }, { 88.129021f, 47.003525f }, { 145.560408f, 145.560408f }, { 150.37594f, 0.0f }, { 150.37594f, 0.0f }, { }, { 116.890707f, 0.0f },
+        }};
+        Limit const& limit = LIMITS[player->getClass()];
+        add("maxAvoid", { limit.dodge, player->CanParry() ? limit.parry : 0.0, 16.0 });
+    }
+
     void HandleTarget(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         Target t;
@@ -725,6 +1059,8 @@ namespace
         };
         add("target", { double(t.level), t.armor, t.player ? 1.0 : 0.0, t.cut * 100.0 });
 
+        // The main hand's crit chance at which a white swing has no normal hits left.
+        double whiteCrit = 0.0;
         // White swings: miss, dodge, parry, block, glancing, crit, hit, the average hit, seconds, on paper per second, per second.
         float const through = ThroughArmor(player, t, nullptr);
         struct Hand { WeaponAttackType type; char const* key; };
@@ -758,6 +1094,8 @@ namespace
             {
                 float const glance = !t.player && !t.pet && int32(player->GetLevel()) <= t.level ? Glancing(t.defense - std::min<int32>(player->GetWeaponSkillValue(hand.type, t.unit), player->GetLevel() * 5)) : 0.0f;
                 s = RollSwing(o.miss, o.dodge, o.parry, o.block, glance, crit);
+                if (hand.type == BASE_ATTACK)
+                    whiteCrit = s.crit + s.hit;
             }
             average = s.hit / 100.0 * lands + s.crit / 100.0 * lands * factor * (1.0f - t.critCut) + s.glance / 100.0 * lands * GlancingKept(t.level - int32(player->GetLevel())) + s.block / 100.0 * std::max(0.0f, lands - t.blockValue);
             average *= 1.0f - t.cut;
@@ -771,32 +1109,7 @@ namespace
             add(hand.key, { s.miss, s.dodge, s.parry, s.block, s.glance, s.crit, s.hit, paper, seconds, paper / seconds, average / seconds, (1.0f - passes) * 100.0f });
         }
 
-        // Caps: have, need, and what is missing in rating (an estimate against the character's own rating worth).
-        auto rating = [player](CombatRating cr, double percent) { double const worth = player->GetRatingMultiplier(cr); return worth > 0.0 ? percent / worth : 0.0; };
-        auto cap = [&](char const* key, double have, double need, CombatRating cr, double perPoint) { add(key, { have, need, rating(cr, (need - have) / perPoint) }); };
-        int32 const skill = player->GetWeaponSkillValue(BASE_ATTACK, t.unit);
-        float const baseMiss = t.missMelee + SkillMiss(skill - t.level * 5, t.player);
-        cap("capMelee", player->m_modMeleeHitChance, baseMiss, CR_HIT_MELEE, 1.0);
-        if (player->HasOffhandWeaponForAttack())
-            cap("capDual", player->m_modMeleeHitChance, baseMiss + 19.0f, CR_HIT_MELEE, 1.0);
-        if (HasWeapon(player, RANGED_ATTACK))
-            cap("capRanged", player->m_modRangedHitChance, t.missRanged + SkillMiss(player->GetWeaponSkillValue(RANGED_ATTACK, t.unit) - t.level * 5, t.player), CR_HIT_RANGED, 1.0);
-        cap("capSpell", player->m_modSpellHitChance, std::max(0.0f, SpellBaseMiss(t.level - int32(player->GetLevel()), sWorld->getRate(t.player ? RATE_MISS_CHANCE_MULTIPLIER_TARGET_PLAYER : RATE_MISS_CHANCE_MULTIPLIER_TARGET_CREATURE)) - t.spellHit), CR_HIT_SPELL, 1.0);
-        float const skillBonus = (skill - t.level * 5) * 0.04f;
-        float const expertise = player->GetExpertiseDodgeOrParryReduction(BASE_ATTACK) * 4.0f;
-        // Expertise counts in whole points.
-        if (!(t.behind && t.player))
-            cap("capDodge", expertise, std::ceil(std::max(0.0f, t.dodge - skillBonus) * 4.0f - 0.001f), CR_EXPERTISE, 1.0);
-        if (!t.behind)
-            cap("capParry", expertise, std::ceil(std::max(0.0f, t.parry - skillBonus) * 4.0f - 0.001f), CR_EXPERTISE, 1.0);
-        cap("capArp", PenetrationAuras(player, nullptr) + player->GetRatingBonusValue(CR_ARMOR_PENETRATION), 100.0, CR_ARMOR_PENETRATION, 1.0);
-        if (!t.player)
-        {
-            // The defense at which a creature of this level (5% to crit) cannot crit the character, its other protection counted.
-            float const taken = player->GetTotalAuraModifier(SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_CHANCE) + player->GetTotalAuraModifier(SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE) - player->GetMeleeCritChanceReduction();
-            double const need = t.level * 5 + std::max(0.0f, 5.0f + taken) / 0.04;
-            cap("capDefense", player->GetDefenseSkillValue(), std::ceil(need - 0.001), CR_DEFENSE_SKILL, 1.0);
-        }
+        AddCaps(player, t, args.size() > 6 ? args[6] : std::string_view(), whiteCrit, add);
 
         // Spells of no school in particular: the miss, the best school's crit, what resistance stops, and what 100 damage comes to.
         uint8 best = SPELL_SCHOOL_HOLY;

@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Character Stats tab, and the Stats and Titles buttons on the game's character window. Server prefix CST (src/JournalTofuStats.cpp).
 --
--- A snapshot of the character: the Damage card at the top is a table of what each weapon, an ability, and spells do to a target, beside Effective Health; under them stand the stats the player pinned, then every stat with its rating, what the rating is worth, everything else, and its cap. The title bar's Filter picks the stats and the sections. The server works every number out; nothing is measured in a fight. GearScore and the average item level are TofuGearScore.lua's; inspecting enemies is TofuInspect.lua's.
+-- A snapshot of the character: the Damage card at the top is a table of what each weapon, an ability, and spells do to a target, beside Effective Health; under them stand the stats the player pinned, then every stat with its rating, what the rating is worth, everything else, and its cap: a bar for the one worth reaching, or a gray Max for what is only a limit, with every limit in the hover. The title bar's Filter picks the stats and the sections. The server works every number out; nothing is measured in a fight. GearScore and the average item level are TofuGearScore.lua's; inspecting enemies is TofuInspect.lua's.
 
 local J = Journal
 
@@ -238,6 +238,7 @@ local function saved()
 	s.resilience = s.resilience or 500
 	s.pins = s.pins or {} -- the stats ticked in the list, by key
 	s.closed = s.closed or {} -- the sections folded in the list
+	if s.raid == nil then s.raid = false end -- caps with the raid buffs the character is missing
 	s.every, s.hands = nil, nil -- from older versions of the page
 	return s
 end
@@ -316,7 +317,8 @@ end
 
 local function loadTarget()
 	local t, behind, armor, resilience = targetFields()
-	ask("target", "CSTD", { t, behind, armor, resilience }, function (result, err)
+	local spell = saved().spell -- its own talents count for the spell hit cap
+	ask("target", "CSTD", { t, behind, armor, resilience, spell and spell.mode == "D" and tostring(spell.id) or "0" }, function (result, err)
 		state.target = result and byKey(result.rows) or nil
 		state.noTarget = err == "none"
 	end)
@@ -331,7 +333,10 @@ local function loadAbility(card)
 	end
 	local t, behind, armor, resilience = targetFields()
 	ask(card, "CSTB", { tostring(pick.id), pick.mode, t, behind, armor, resilience }, function (result, err)
-		if err == "unknown" then saved()[card] = nil end -- not known any more: a respec or a higher rank
+		if err == "unknown" then -- not known any more: a respec or a higher rank
+			saved()[card] = nil
+			if card == "spell" then loadTarget() end
+		end
 		local work = result and byKey(result.rows) or nil
 		if work then for k, v in pairs(work) do work[k] = v[1] end end
 		state.work[card] = work
@@ -456,14 +461,34 @@ local function createCard(parent, title)
 	return card
 end
 
-local function createBar(parent)
-	local bar = CreateFrame("StatusBar", nil, parent)
+-- A cap's bar: a part for the rating, one for talents and buffs, and one for the raid buffs the page assumes. Each part answers the mouse over the whole height of its cell. showParts(part) opens what it is made of; click is the row's own.
+local PARTS = { { "rating", 0.9, 0.7, 0.1 }, { "own", 0.3, 0.55, 0.9 }, { "raid", 0.65, 0.45, 0.95 } }
+local showParts
+local function createBar(parent, click)
+	local bar = CreateFrame("Frame", nil, parent)
 	bar:SetHeight(6)
-	bar:SetStatusBarTexture(WHITE)
-	bar:SetMinMaxValues(0, 1)
 	local bg = bar:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints(bar)
 	bg:SetTexture(0.15, 0.15, 0.15, 1)
+	bar.parts = {}
+	for i, part in ipairs(PARTS) do
+		local b = CreateFrame("Button", nil, bar)
+		b.part, b.bar = part[1], bar
+		b.fill = b:CreateTexture(nil, "ARTWORK")
+		b.fill:SetTexture(part[2], part[3], part[4], 1)
+		b.fill:SetHeight(6)
+		b.fill:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -4)
+		b.fill:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, -4)
+		b:SetHeight(26)
+		b:RegisterForClicks(click)
+		b:SetScript("OnEnter", function (self)
+			parent:LockHighlight()
+			showParts(self)
+		end)
+		b:SetScript("OnLeave", function () parent:UnlockHighlight() end)
+		b:SetScript("OnClick", function (_, button) parent:GetScript("OnClick")(parent, button) end)
+		bar.parts[i] = b
+	end
 	return bar
 end
 
@@ -547,6 +572,7 @@ local function showPicker(owner, card)
 			state.enemies[card] = 1
 			picker:Hide()
 			loadAbility(card)
+			if card == "spell" then loadTarget() end
 			renderAll()
 		end)
 		b:SetScript("OnEnter", function (self)
@@ -655,6 +681,7 @@ local function buildCards(content)
 		if not saved()[name] then return end
 		PlaySound("igMainMenuOptionCheckBoxOn")
 		saved()[name] = nil
+		if name == "spell" then loadTarget() end
 		loadAbility(name)
 		renderAll()
 	end
@@ -968,43 +995,100 @@ local COLUMNS = { 0, 0.31, 0.47, 0.62, 0.72 }
 local SOURCE_HEIGHT = 17
 local PIN_WIDTH = 24 -- the check box before a stat's name
 
--- The caps of a stat: the server's key, the unit, what is so once it is reached, the name of its own row when the stat has more than one, and whether only those who gather the stat see it.
+-- The cap of a stat that is worth reaching: the server's key, the unit, what is so once it is reached, and whether only those who gather the stat see it.
 local CAPS = {
-	mhit = { { "capMelee", "%", "your abilities never miss" }, { "capDual", "%", "your white swings never miss", "With Two Weapons, White Swings" } },
-	rhit = { { "capRanged", "%", "your shots never miss" } },
-	shit = { { "capSpell", "%", "your spells never miss" } },
-	expMh = { { "capDodge", "", "the target can't dodge you" }, { "capParry", "", "the target can't parry you", "Against Parry" } },
-	arp = { { "capArp", "%", "more does nothing", nil, true } },
-	defense = { { "capDefense", "", "enemies can't crit you in melee", nil, true } },
+	mhit = { "capMelee", "%", "your abilities never miss" },
+	rhit = { "capRanged", "%", "your shots never miss" },
+	shit = { "capSpell", "%", "your spells never miss" },
+	expMh = { "capDodge", "", "the target can't dodge you" },
+	expOh = { "capDodgeOff", "", "the target can't dodge you" },
+	arp = { "capArp", "%", "more does nothing", true },
+	defense = { "capDefense", "", "enemies can't crit you in melee", true },
 }
 
--- "31.7 / 26": what the stat has, out of what the cap needs.
-local function outOf(c, r)
-	local n = c[2] == "%" and 2 or 1
-	return num(r[1], n) .. c[2] .. " / " .. num(r[2], n) .. c[2]
+-- What a cap comes to, with the raid buffs when they are assumed: what the stat has, what is needed, the rating still missing (negative when over), and the part of the buffs. nums: the server's have, need, missing, what raid buffs add, and missing with them.
+local function capNumbers(nums)
+	local raid = saved().raid and saved().target ~= "P" and nums[4] or 0
+	return nums[1] + raid, nums[2], raid > 0 and nums[5] or nums[3], raid
 end
 
--- A cap in words, and how full its bar is.
-local function capText(c, r)
-	local have, need, rating = r[1], r[2], r[3]
-	local done = have >= need - 0.005
-	local over = math.floor(-rating + 0.001)
-	local what = done and color(GREEN, "Capped: " .. outOf(c, r)) .. (over >= 1 and color(GRAY, " (" .. num(over) .. " rating over)") or "") or color(GRAY, outOf(c, r) .. " (" .. num(math.ceil(rating - 0.001)) .. " more rating)")
-	return what, need > 0 and math.max(0, math.min(1, have / need)) or 1, done
+-- "31.7 / 25.8": what the stat has, out of what the cap needs.
+local function outOf(unit, have, need)
+	local n = unit == "%" and 2 or 1
+	return num(have, n) .. unit .. " / " .. num(need, n) .. unit
+end
+
+-- A cap in words, and whether it is reached. The server says so, by the rolls the game makes: 7.99% of 8% can be enough.
+local function capText(c, nums)
+	local have, need, missing = capNumbers(nums)
+	if missing > 0 then return color(GRAY, outOf(c[2], have, need) .. " (" .. num(missing) .. " more rating)"), false end
+	return color(GREEN, "Capped: " .. outOf(c[2], have, need)) .. (missing < 0 and color(GRAY, " (" .. num(-missing) .. " rating over)") or ""), true
 end
 J.StatsCapText = capText -- tools/stats_test.lua
 
--- The caps of a stat the target gives, each as { the CAPS entry, the server's numbers }.
-local function capsOf(r, v)
-	local mine = {}
-	for _, c in ipairs(CAPS[r.key] or {}) do
-		local cap = state.target and state.target[c[1]]
-		if cap and (not c[5] or (v[2] or 0) > 0) then table.insert(mine, { c, cap }) end
-	end
-	return mine
+-- The cap of a stat against the target: { its CAPS entry, the server's numbers, the stat's own numbers }, or nil.
+local function capOf(r, v)
+	local c = CAPS[r.key]
+	local nums = c and state.target and state.target[c[1]]
+	if nums and (not c[4] or (v[2] or 0) > 0) then return { c, nums, v } end
 end
 
--- What a source is: its icon, its name in its color, its amount, the hover of the real thing, and its link for the chat. s: a row of the server's answer to CSTH.
+-- The limits of a stat, for the hover, and for the Cap column of a stat with no cap worth reaching. Each: maximum(d, v, r) gives the short text of the column and the hover's lines, { what is so, a remark }. d: the server's answer to CSTD.
+local function further(nums, remark)
+	local _, _, missing = capNumbers(nums)
+	return (missing > 0 and num(missing) .. " more rating. " or "You have it. ") .. remark
+end
+local function parryLimit(key)
+	return function (d)
+		local n = d[key]
+		if n then return nil, { { num(n[2], 1) .. ": the target can't parry you", further(n, "Only matters from the front.") } } end
+	end
+end
+local function critLimit(key, what)
+	return function (d) return "Max: " .. pct(d[key][1]), { { pct(d[key][1]) .. ": more adds nothing to " .. what } } end
+end
+local function addedLimit(i, what)
+	return function (d)
+		local most = d.maxAvoid[i]
+		if most > 0 then return "Max: +" .. num(most, 1) .. "%", { { what .. " can never add more than " .. pct(most), "Each point adds less than the one before." } } end
+	end
+end
+local MAXIMUM = {
+	mhit = function (d)
+		if d.maxDual then return nil, { { pct(d.maxDual[2]) .. ": white swings with two weapons never miss", further(d.maxDual, "Costs too much of your other stats.") } } end
+	end,
+	expMh = parryLimit("maxParry"),
+	expOh = parryLimit("maxParryOff"),
+	arp = function (d) if d.maxArp[2] > 0 then return nil, { { "100%: ignores " .. num(d.maxArp[1]) .. " of the target's " .. num(d.maxArp[2]) .. " armor" } } end end,
+	armor = function (d) return "Max: " .. num(d.maxArmor[1]), { { num(d.maxArmor[1]) .. ": stops 75% of physical damage", "Not a goal for most characters." } } end,
+	shaste = function (d)
+		local have, need, missing = capNumbers(d.maxHaste)
+		return "Max: " .. pct(need), { { pct(need) .. ": the global cooldown is 1 second, as short as it gets", (missing > 0 and "You have " .. pct(have) .. ", " .. num(missing) .. " more rating. " or "You have it. ") .. "Longer casts still get faster." } }
+	end,
+	mcrit = function (d) return "Max: " .. pct(d.maxCrit[1]), { { pct(d.maxCrit[1]) .. ": more adds nothing to white swings" }, { pct(d.maxCrit[2]) .. ": more adds nothing to abilities" } } end,
+	rcrit = critLimit("maxCritRanged", "shots"),
+	dodge = addedLimit(1, "Agility, rating, and defense"),
+	parry = addedLimit(2, "Rating and defense"),
+	missMelee = addedLimit(3, "Defense rating"),
+	missRanged = addedLimit(3, "Defense rating"),
+	resilience = function (d)
+		local n = d.maxResilience
+		if n then return "Max: " .. num(n[1]), { { num(n[1]) .. ": the most it takes off a player's crit damage", "Only matters in PvP." }, { num(n[2]) .. ": players can't hurt you at all", "Out of reach." } } end
+	end,
+}
+for _, school in ipairs(SCHOOLS) do
+	MAXIMUM["scrit_" .. school] = critLimit("maxCritSpell", "spells")
+	MAXIMUM["res_" .. school] = function (d) return "Max: " .. num(d.maxResist[1]), { { num(d.maxResist[1]) .. ": stops 75% on average", "Not a goal outside of special fights." } } end
+end
+local function maximumOf(r, v)
+	local f = state.target and MAXIMUM[r.key]
+	if f then return f(state.target, v, r) end
+end
+
+local CLASSES = {
+	{ "Warrior", "Arms", "Fury", "Protection" }, { "Paladin", "Holy", "Protection", "Retribution" }, { "Hunter", "Beast Mastery", "Marksmanship", "Survival" }, { "Rogue", "Assassination", "Combat", "Subtlety" }, { "Priest", "Discipline", "Holy", "Shadow" }, { "Death Knight", "Blood", "Frost", "Unholy" }, { "Shaman", "Elemental", "Enhancement", "Restoration" }, { "Mage", "Arcane", "Fire", "Frost" }, { "Warlock", "Affliction", "Demonology", "Destruction" }, [11] = { "Druid", "Balance", "Feral Combat", "Restoration" },
+}
+-- What a source is: its icon, its name in its color, its amount, the hover of the real thing, and its link for the chat. s: a row of the server's answer to CSTH; a class and a tree after it add "Priest talent, Shadow" to the hover.
 local EVERYONE_ICON = ICONS .. "Ability_Rogue_Sprint" -- only the speed of the server comes from no spell
 local function sourceOf(s)
 	local spell, kind, id, rank = s[1], s[4], s[5], s[6]
@@ -1032,6 +1116,8 @@ local function sourceOf(s)
 		GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 		if target then
 			GameTooltip:SetHyperlink(target)
+			local class = CLASSES[s[7]]
+			if class then GameTooltip:AddLine(class[1] .. (kind == "T" and " talent, " .. (class[(s[8] or 0) + 2] or "") or " spell"), 0.6, 0.6, 0.6) end
 		else
 			GameTooltip:SetText("Tofu Worldview", 1, 0.82, 0)
 			GameTooltip:AddLine("This server gives it to everyone.", 1, 1, 1, 1)
@@ -1044,6 +1130,133 @@ local function sourceOf(s)
 	return out
 end
 
+-- What the parts of a cap come from. A line is { its sources (one or more that do the same), or a plain text, the amount }.
+local KIND = { [0] = "S", "T", "I" }
+local function sourceRow(n, unit) return { n[1], n[2], unit == "%" and "p" or "f", KIND[n[3]], n[4], n[5], n[6], n[7] } end
+local function ownLines(key, unit)
+	local lines = {}
+	for i = 1, 40 do
+		local n = state.target["by_" .. key .. "_" .. i]
+		if not n then break end
+		local amount = (n[2] > 0 and "+" or "") .. num(n[2], 2) .. unit
+		if n[3] > 2 then
+			table.insert(lines, { n[3] == 3 and "Defense skill" or "Resilience", amount })
+		else
+			table.insert(lines, { { sourceOf(sourceRow(n, unit)) }, amount, extra = n[8] % 2 == 1, others = n[8] >= 2 })
+		end
+	end
+	return lines
+end
+-- The raid buffs that are assumed, none while the box is not ticked. A line has every buff that would do.
+local function raidLines(key, unit)
+	local lines = {}
+	if not saved().raid or saved().target == "P" or not state.target then return lines end
+	for i = 1, 4 do
+		local line
+		for k = 1, 4 do
+			local n = state.target["as_" .. key .. "_" .. i .. "_" .. k]
+			if not n then break end
+			line = line or { {}, "+" .. num(n[2], 2) .. unit }
+			table.insert(line[1], sourceOf(sourceRow(n, unit)))
+		end
+		if not line then break end
+		table.insert(lines, line)
+	end
+	return lines
+end
+J.StatsRaidLines = raidLines -- tools/stats_test.lua
+
+-- The panel under a bar: what the part under the mouse is made of, a line each. Unlike a tooltip it stays while the mouse is on the part or on the panel, so each name in it has the hover of the real talent, item, or spell.
+local partsPanel
+local function createPartsPanel()
+	local f = CreateFrame("Frame", "JournalStatsParts", UIParent)
+	f:SetFrameStrata("DIALOG")
+	f:SetClampedToScreen(true)
+	f:EnableMouse(true)
+	f:SetBackdrop({ bgFile = WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+	f:SetBackdropColor(0.04, 0.04, 0.04, 0.98)
+	f:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	f.items = J.CreatePool(function ()
+		local b = CreateFrame("Button", nil, f)
+		b:SetHeight(18)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetSize(14, 14)
+		b.icon:SetPoint("LEFT", b, "LEFT", 0, 0)
+		b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		b.name = text(b)
+		b.name:SetPoint("LEFT", b, "LEFT", 18, 0)
+		b.glow = J.CreateHighlight(b)
+		b:SetScript("OnEnter", function (self) self.from.tip(self) end)
+		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		b:SetScript("OnClick", function (self) self.from.click() end)
+		return b
+	end)
+	f.words = J.CreatePool(function () return text(f) end)
+	f:SetScript("OnUpdate", function (self, elapsed)
+		if not self.owner:IsVisible() then return self:Hide() end
+		self.away = (self.owner:IsMouseOver() or self:IsMouseOver()) and 0 or self.away + elapsed
+		if self.away > 0.25 then self:Hide() end
+	end)
+	return f
+end
+
+-- lines: as ownLines gives them. owner: what the mouse is on.
+local function openParts(owner, lines)
+	partsPanel = partsPanel or createPartsPanel()
+	local f = partsPanel
+	f.items:Reset()
+	f.words:Reset()
+	local wide = 0
+	local function word(x, y, what)
+		local w = f.words:Get()
+		w:ClearAllPoints()
+		w:SetPoint("LEFT", f, "TOPLEFT", x, -y - 9)
+		w:SetText(what)
+		return x + (w:GetStringWidth() or 0)
+	end
+	for i, line in ipairs(lines) do
+		local x, y = 10, 6 + (i - 1) * 18
+		if type(line[1]) == "string" then
+			x = word(x, y, line[1])
+		else
+			for k, from in ipairs(line[1]) do
+				if k > 1 then x = word(x + 6, y, color(GRAY, "/")) + 6 end
+				local b = f.items:Get()
+				b.from = from
+				b.icon:SetTexture(from.icon)
+				b.name:SetText(from.name)
+				b:SetWidth(20 + (b.name:GetStringWidth() or 0))
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
+				x = x + 20 + (b.name:GetStringWidth() or 0)
+			end
+		end
+		x = word(x + 10, y, line[2] .. (line.others and color(GRAY, " active now") or ""))
+		wide = math.max(wide, x)
+	end
+	f:SetSize(wide + 12, 12 + #lines * 18)
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, 2)
+	f.owner, f.away = owner, 0
+	f:Show()
+end
+
+function showParts(b)
+	local cap = b.bar.cap
+	if not cap then return end
+	GameTooltip:Hide()
+	local key, unit = cap[1][1], cap[1][2]
+	local lines
+	if b.part == "rating" then
+		lines = { { num(cap[3][2]) .. " rating", "+" .. num(cap[3][3], 2) .. unit } }
+	elseif b.part == "raid" then
+		lines = raidLines(key, unit)
+	else
+		lines = ownLines(key, unit)
+	end
+	if #lines > 0 then openParts(b, lines) end
+end
+
 local function statTooltip(row, r, v)
 	GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
 	GameTooltip:SetText(r.title and r.title(state.stats) or r.name, 1, 0.82, 0)
@@ -1054,9 +1267,20 @@ local function statTooltip(row, r, v)
 		GameTooltip:AddDoubleLine("From " .. num(v[2]) .. " rating", num(v[3], 2) .. unit, 0.8, 0.8, 0.8, 1, 1, 1)
 		GameTooltip:AddDoubleLine("From everything else", num(v[4], 2) .. unit, 0.8, 0.8, 0.8, 1, 1, 1)
 	end
-	for _, cap in ipairs(capsOf(r, v)) do
-		local done = select(3, capText(cap[1], cap[2]))
+	local cap = capOf(r, v)
+	if cap then
+		local _, done = capText(cap[1], cap[2])
 		GameTooltip:AddLine("At " .. num(cap[2][2], cap[1][2] == "%" and 2 or 1) .. cap[1][2] .. ", " .. cap[1][3] .. ".", done and 0.25 or 0.6, done and 1 or 0.6, done and 0.25 or 0.6, 1)
+		if r.key == "shit" and state.target.hitSpell then GameTooltip:AddLine("Counts your talents for " .. (GetSpellInfo(state.target.hitSpell[1]) or "your spells") .. ".", 0.6, 0.6, 0.6, 1) end
+	end
+	local _, most = maximumOf(r, v)
+	if most then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("Maximum", 1, 0.82, 0)
+		for _, line in ipairs(most) do
+			GameTooltip:AddLine(line[1], 1, 1, 1, 1)
+			if line[2] then GameTooltip:AddLine(line[2], 0.6, 0.6, 0.6, 1) end
+		end
 	end
 	local list = state.sources[r.key]
 	if type(list) == "table" and #list > 0 then
@@ -1071,11 +1295,22 @@ local function statTooltip(row, r, v)
 	GameTooltip:Show()
 end
 
-local function showCap(bar, cap)
-	local words, full, done = capText(cap[1], cap[2])
-	bar:SetValue(full)
-	if done then bar:SetStatusBarColor(0.25, 0.75, 0.25) else bar:SetStatusBarColor(0.9, 0.7, 0.1) end
-	return words
+-- Fills a bar of that width and gives its words. A cap that is passed fills the whole bar, with its parts in proportion.
+local function showCap(bar, cap, width)
+	bar.cap = cap
+	local have, need, _, raid = capNumbers(cap[2])
+	local rating = math.max(0, math.min(cap[3][3] or 0, have))
+	local values = { rating, math.max(0, have - raid - rating), raid }
+	local full, x = math.max(have, need, 0.01), 0
+	for i, b in ipairs(bar.parts) do
+		local w = values[i] / full * width
+		J.SetShown(b, w >= 0.5)
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, 4)
+		b:SetWidth(math.max(1, w))
+		x = x + w
+	end
+	return (capText(cap[1], cap[2]))
 end
 
 -- Hovering a stat's row (row.r, row.v) shows its numbers, and where they come from once the server has said so.
@@ -1109,7 +1344,7 @@ local function buildPins(content)
 		b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -3)
 		b.value = text(b, nil, "RIGHT")
 		b.value:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -3)
-		b.bar = createBar(b)
+		b.bar = createBar(b, "RightButtonUp")
 		b.bar:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -18)
 		b.bar:SetPoint("RIGHT", b, "RIGHT", -4, 0)
 		b.words = text(b)
@@ -1133,7 +1368,7 @@ local function buildPins(content)
 		for _, g in ipairs(LIST) do
 			for _, r in ipairs(g.rows) do
 				local v = saved().pins[r.key] and state.stats and state.stats[r.key]
-				if v and #v > 0 then table.insert(pinned, { r = r, v = v, cap = capsOf(r, v)[1], name = (r.title and r.title(state.stats) or r.name) .. (g.group == "Against Certain Enemies" and ", Certain Enemies" or "") }) end
+				if v and #v > 0 then table.insert(pinned, { r = r, v = v, cap = capOf(r, v), name = (r.title and r.title(state.stats) or r.name) .. (g.group == "Against Certain Enemies" and ", Certain Enemies" or "") }) end
 			end
 		end
 		J.SetShown(empty, next(saved().pins) == nil)
@@ -1154,7 +1389,7 @@ local function buildPins(content)
 					b.name:SetHeight(12)
 					b.words:SetWidth(each - 16)
 					J.SetShown(b.bar, p.cap ~= nil)
-					b.words:SetText(p.cap and showCap(b.bar, p.cap) or "")
+					b.words:SetText(p.cap and showCap(b.bar, p.cap, each - 16) or "")
 					if p.cap then tall = 40 end
 				end
 			end
@@ -1202,7 +1437,7 @@ local function buildList(parent)
 		titles[i]:SetText(label)
 	end
 	local legend = text(content, "GameFontDisableSmall")
-	legend:SetText(color(GOLD, "*") .. " not in the game's own character window. Tick a stat to pin it above. Click it to list the talents, items, and buffs it comes from.")
+	legend:SetText(color(GOLD, "*") .. " not in the game's own character window. Tick a stat to pin it above. Click it to list the talents, items, and buffs it comes from. A gray Max is a limit, not a goal.")
 
 	local heads = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, content)
@@ -1226,7 +1461,7 @@ local function buildList(parent)
 		local b = CreateFrame("Button", nil, content)
 		b.cells = {}
 		for i = 1, 5 do b.cells[i] = text(b) end
-		b.bar = createBar(b)
+		b.bar = createBar(b, "LeftButtonUp")
 		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 		b:SetScript("OnEnter", function (self) hoverStat(self, state.opened[self.r.key] and "Click to close what it comes from." or "Click to list what it comes from.") end)
 		b:SetScript("OnClick", function (self)
@@ -1237,6 +1472,18 @@ local function buildList(parent)
 			loadOpened()
 			renderAll()
 		end)
+		-- Over a gray Max: the raid buffs that are assumed for it, else the stat's own hover.
+		b.limit = CreateFrame("Button", nil, b)
+		b.limit:SetScript("OnEnter", function (self)
+			b:LockHighlight()
+			local lines = b.r.key == "shaste" and raidLines("maxHaste", "%") or {}
+			if #lines > 0 then openParts(self, lines) else b:GetScript("OnEnter")(b) end
+		end)
+		b.limit:SetScript("OnLeave", function ()
+			b:UnlockHighlight()
+			GameTooltip:Hide()
+		end)
+		b.limit:SetScript("OnClick", function () b:GetScript("OnClick")(b, "LeftButton") end)
 		b.pin = J.CreateCheck(b)
 		b.pin:SetSize(20, 20)
 		b.pin:SetPoint("LEFT", b, "LEFT", 2, 0)
@@ -1299,33 +1546,57 @@ local function buildList(parent)
 			local from = sourceOf(s)
 			y = drawSource(width, y, from.name, from.amount, from)
 		end
-		if #list == 0 then y = drawSource(width, y, color(GRAY, "No talent, buff, or bonus of an item adds to it."), "") end
+		-- What counts for the cap alone, and the raid buffs that are assumed.
+		local cap = capOf(r, v)
+		local key, more = cap and cap[1][1] or r.key == "shaste" and "maxHaste", 0
+		if key and state.target then
+			for _, line in ipairs(cap and ownLines(key, unit) or {}) do
+				if line.extra then
+					more = more + 1
+					y = drawSource(width, y, line[1][1].name, line[2] .. color(GRAY, line.others and " toward the cap, active now" or " toward the cap"), line[1][1])
+				end
+			end
+			for _, line in ipairs(raidLines(key, unit)) do
+				for k, from in ipairs(line[1]) do
+					more = more + 1
+					y = drawSource(width, y, from.name, k == 1 and line[2] .. color(GRAY, " assumed") or color(GRAY, "or this instead"), from)
+				end
+			end
+		end
+		if #list == 0 and more == 0 then y = drawSource(width, y, color(GRAY, "No talent, buff, or bonus of an item adds to it."), "") end
 		return y + 4
 	end
 
-	-- One row: the stat's cells, and its cap when it has one. extra: a further cap of the stat above, with its own name.
-	local function drawRow(width, y, r, v, cap, extra)
+	-- One row: the stat's cells, and its cap when it has one, else its limit.
+	local function drawRow(width, y, r, v)
+		local cap = capOf(r, v)
 		local b = rows:Get()
 		b.r, b.v = r, v
 		b:ClearAllPoints()
 		b:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
 		b:SetWidth(width)
-		local rated = not extra and r.rating and #v >= 4
+		local rated = r.rating and #v >= 4
 		local unit = r.points and "" or "%"
 		local name = r.title and r.title(state.stats) or r.name
-		local cells = { extra and color(GRAY, "    " .. extra) or name .. (r.hidden and color(GOLD, " *") or ""), not extra and SHOW[r.kind](r, v) or "", rated and num(v[2]) .. " (" .. num(v[3], 2) .. unit .. ")" or "", rated and num(v[4], 2) .. unit or "" }
+		local cells = { name .. (r.hidden and color(GOLD, " *") or ""), SHOW[r.kind](r, v), rated and num(v[2]) .. " (" .. num(v[3], 2) .. unit .. ")" or "", rated and num(v[4], 2) .. unit or "" }
 		local bar = b.bar
 		J.SetShown(bar, cap ~= nil)
-		J.SetShown(b.pin, not extra)
 		b.pin:SetChecked(saved().pins[r.key] and true or false)
 		local tall = cap and 28 or 18
 		b:SetHeight(tall)
 		if cap then
-			cells[5] = showCap(bar, cap)
+			cells[5] = showCap(bar, cap, width - 14 - COLUMNS[5] * width)
 			bar:ClearAllPoints()
 			bar:SetPoint("TOPLEFT", b, "TOPLEFT", 6 + COLUMNS[5] * width, -4)
 			bar:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+		else
+			local most = maximumOf(r, v)
+			cells[5] = most and color(GRAY, most) or nil
 		end
+		J.SetShown(b.limit, cells[5] ~= nil and not cap)
+		b.limit:ClearAllPoints()
+		b.limit:SetPoint("TOPLEFT", b, "TOPLEFT", 6 + COLUMNS[5] * width, 0)
+		b.limit:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
 		local lit = has(r, v)
 		for i, cell in ipairs(b.cells) do
 			cell:ClearAllPoints()
@@ -1384,10 +1655,7 @@ local function buildList(parent)
 					J.SetCaret(h.caret, open)
 					y = y + 28
 					for _, f in ipairs(open and found or {}) do
-						local mine = capsOf(f.r, f.v)
-						local first = mine[1] and not mine[1][1][4] and table.remove(mine, 1) or nil
-						y = drawRow(width, y, f.r, f.v, first)
-						for _, cap in ipairs(mine) do y = drawRow(width, y, f.r, f.v, cap, cap[1][4]) end
+						y = drawRow(width, y, f.r, f.v)
 						if state.opened[f.r.key] then y = drawSources(width, y, f.r, f.v) end
 					end
 				end
@@ -1510,6 +1778,8 @@ local function build(p)
 		y = math.max(y, 34) + 8
 		y = y + drawPins(width, y) + 8
 		area:SetContentHeight(drawList(width, y))
+		-- New numbers for the panel that is open, unless the mouse is in it.
+		if partsPanel and partsPanel:IsShown() and not partsPanel:IsMouseOver() and partsPanel.owner:IsVisible() then partsPanel.owner:GetScript("OnEnter")(partsPanel.owner) end
 	end
 
 	p.Open = function ()
@@ -1554,7 +1824,10 @@ Journal.TofuTab("stats", {
 	icon = ICONS .. "INV_Misc_Spyglass_02",
 	build = build,
 	onShow = function (p) if p.Open then p.Open() end end,
-	onHide = function () if picker then picker:Hide() end end,
+	onHide = function ()
+		if picker then picker:Hide() end
+		if partsPanel then partsPanel:Hide() end
+	end,
 })
 
 -----------------------------------------

@@ -128,16 +128,69 @@ namespace Journal::StatsMath
         return armor - std::min(cap * penetration / 100.0f, cap);
     }
 
+    inline float ResistConstant(float casterLevel)
+    {
+        return casterLevel > 60.0f ? 150.0f + (casterLevel - 60.0f) * (casterLevel - 67.5f) : casterLevel > 20.0f ? 50.0f + (casterLevel - 20.0f) * 2.5f : 50.0f;
+    }
+
     // The share of a spell's damage resistance stops on average (Unit::GetEffectiveResistChance).
     inline float AverageResist(float resistance, float casterLevel)
     {
         resistance = std::max(resistance, 0.0f);
-        float constant = 50.0f;
-        if (casterLevel > 60.0f)
-            constant = 150.0f + (casterLevel - 60.0f) * (casterLevel - 67.5f);
-        else if (casterLevel > 20.0f)
-            constant = 50.0f + (casterLevel - 20.0f) * 2.5f;
-        return std::min(resistance / (resistance + constant), 0.75f);
+        return std::min(resistance / (resistance + ResistConstant(casterLevel)), 0.75f);
+    }
+
+    // ---- caps: the roll the core makes, with the roundings it makes ----
+
+    // Whether a swing or a melee or ranged ability can never miss. base: its miss chance before any hit. The core counts hundredths of a percent and drops the rest.
+    inline bool NeverMisses(float base, float hit)
+    {
+        return int(std::max(base - hit, 0.0f) * 100.0f) == 0;
+    }
+
+    // The same for a spell. chance: whole percents (the levels, talents for the spell, and what is on the target); hit: the character's spell hit. The core rolls 1 to 10000 and misses under the miss chance, so one hundredth is never rolled.
+    inline bool SpellNeverMisses(int chance, float hit)
+    {
+        return chance * 100 + int(hit * 100.0f) >= 9999;
+    }
+
+    // Whether the target can never dodge or parry an ability or a swing (Unit::MeleeSpellHitResult, Unit::RollMeleeOutcomeAgainst). flat and factor: the attacker's auras on enemy dodge.
+    inline bool NeverAvoids(float chance, int skillDiff, int flat, float factor, float expertise)
+    {
+        int const less = int(expertise / 4.0f * 100.0f);
+        int const ability = int(float(int(chance * 100.0f) - skillDiff * 4 + flat * 100) * factor) - less;
+        int const swing = int(float(int(chance * 100.0f) - less + flat * 100) * factor);
+        return ability <= 0 && (swing <= 0 || swing - skillDiff * 4 <= 0);
+    }
+
+    // Whether a creature can never crit in melee. taken: what else changes its crit chance.
+    inline bool NeverCrits(int defense, int attackerLevel, float taken)
+    {
+        return int((5.0f + taken - (defense - attackerLevel * 5) * 0.04f) * 100.0f) <= 0;
+    }
+
+    // Whether spells have the shortest global cooldown, 1 second. factor: how many times faster the character casts.
+    inline bool ShortestCooldown(float factor)
+    {
+        return int(1500.0f / factor) <= 1000;
+    }
+
+    // The least rating for which enough(rating) is true, 0 or more.
+    template <class Enough>
+    int LeastRating(double guess, Enough enough)
+    {
+        int rating = std::max(0, int(std::min(guess, 100000.0)) - 10);
+        while (rating > 0 && enough(rating))
+            rating = std::max(0, rating - 100);
+        while (rating < 100000 && !enough(rating))
+            ++rating;
+        return rating;
+    }
+
+    // The armor that stops the most armor can, 75%.
+    inline float MostArmor(float attackerLevel)
+    {
+        return 30.0f * (8.5f * ArmorLevel(attackerLevel) + 40.0f);
     }
 
     // The average damage of something that lands: critFactor is how many times normal a crit does, critCut and cut the shares resilience takes off a crit and off everything.

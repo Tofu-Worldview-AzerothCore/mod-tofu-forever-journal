@@ -23,12 +23,14 @@ CHECK({ step = step, tick = tick, find = find, sent = sent, errors = function ()
 
 CST = {
 	CSTS = function ()
-		return "", { "str,1200", "strPct,0", "hp,30000", "power,130", "powerType,6", "mhDmg,1000,1500", "ohDmg,0,0", "mhit,8,164,5,3", "shit,8,210,8,0", "expMh,20,123,15,5", "arp,2.43,34,2.43,0", "defense,400,0,0,400", "missMelee,1", "run,9.1,130", "size,100", "reach,1.5", "water,0" }
+		return "", { "str,1200", "strPct,0", "hp,30000", "power,130", "powerType,6", "mhDmg,1000,1500", "ohDmg,0,0", "mhit,8,164,5,3", "shit,8,210,8,0", "expMh,20,123,15,5", "arp,2.43,34,2.43,0", "defense,400,0,0,400", "shaste,10,0,0,10", "armor,16200", "resilience,0", "missMelee,1", "run,9.1,130", "size,100", "reach,1.5", "water,0" }
 	end,
 	CSTD = function (args)
 		if args[3] == "T" and not HAS_TARGET then return "none" end
 		return "", { "target,83,10643,0,0", "mh,0,6.5,0,0,24,20,49.5,1250,2.5,500,300,43", "oh,0,6.5,0,0,24,20,49.5,600,2.5,240,140,43", "rw,8,0,0,0,0,20,72,400,2,200,110,43", "mhHit,600,900,420,720,1200,1800,1500,2", "ohHit,300,450,210,360,600,900,750,2", "rwHit,500,700,0,0,1000,1400,1200,2",
-			"capMelee,8,8,0", "capSpell,8,17,236.1", "capDodge,20,26,49.2", "capArp,2.43,100,1365.2", "spell,9,10,5,95,1.5", "avoid,5,10,5,0",
+			"capMelee,8,8,0,0,0", "by_capMelee_1,48263,3,0,0,0,0,-1,0", "maxDual,8,27,624,0,624", "capSpell,11,17,158,3,79", "by_capSpell_1,15328,3,1,463,2,5,2,1", "as_capSpell_1_1,33193,3,1,1816,2,5,2", "as_capSpell_1_2,33602,3,1,1785,2,11,0", "hitSpell,8092",
+			"capDodge,28,25.8,-18,0,-18", "by_capDodge_1,20505,8,1,134,1,1,0,1", "maxParry,20,56,296,0,296", "capArp,2.43,100,1366,0,1366", "maxArp,9092.67,10643", "maxHaste,10,50,1200,8.97,860", "as_maxHaste_1_1,3738,5,0,0,0,7,-1", "as_maxHaste_2_1,53648,3,1,2148,2,2,2", "as_maxHaste_2_2,48396,3,1,1912,2,11,0",
+			"maxArmor,49905", "maxResist,1519.5", "maxCrit,61.8,104.8", "maxCritRanged,104.8", "maxCritSpell,102.1", "maxResilience,1415,4714", "maxAvoid,88.13,47,16", "spell,9,10,5,95,1.5", "avoid,5,10,5,0",
 			"ehp_phys,60000,50", "ehp_holy,30000,0", "ehp_fire,31000,3", "ehp_nature,30000,0", "ehp_frost,40000,25", "ehp_shadow,30000,0", "ehp_arcane,30000,0" }
 	end,
 	CSTL = function () return "", { "49909,S,D", "49930,W,D", "49052,R,D", "48785,S,H", "48505,S,U" } end,
@@ -91,8 +93,9 @@ function CHECK(t)
 		button("Against: Raid Boss, Behind")
 	end)
 	t.step("caps, the Filter, and folding", function ()
-		shows("8% / 17% (237 more rating)") shows("Capped: 8% / 8%") shows("20 / 26 (50 more rating)") shows("2.43% / 100% (1,366 more rating)") shows("34 (2.43%)")
-		assert(J.StatsCapText({ "capDodge", "" }, { 31.74, 26, -47.2 }):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "Capped: 31.7 / 26 (47 rating over)", "over the cap")
+		shows("11% / 17% (158 more rating)") shows("Capped: 8% / 8%") shows("Capped: 28 / 25.8 (18 rating over)") shows("2.43% / 100% (1,366 more rating)") shows("34 (2.43%)")
+		assert(J.StatsCapText({ "capDodge", "" }, { 31.74, 25.8, -48, 0, -48 }):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "Capped: 31.7 / 25.8 (48 rating over)", "over the cap")
+		shows("Max: 50%") shows("Max: 49,905") hides("With Two Weapons, White Swings") hides("Against Parry")
 		shows("Strength") shows("Runic Power") shows("164 (5%)") shows("130%, 9.1 yd/sec") hides("Off Hand Damage")
 		J.SetFilterShown("stats", "zero", true) t.tick(0.5)
 		shows("Off Hand Damage") shows("Water Breathing *")
@@ -140,6 +143,39 @@ function CHECK(t)
 		tip = table.concat(t.tips(), "\n")
 		assert(tip:find("Tofu Worldview (everyone) | +30%", 1, true) and not tip:find("Spell 0", 1, true), tip)
 	end)
+	t.step("the maximum in the hover", function ()
+		local function hover(key)
+			local row = t.find(function (f) return f.pin and f.r and f.r.key == key and f:IsVisible() end)
+			row.__scripts.OnEnter(row) t.tick(1)
+			return table.concat(t.tips(), "\n")
+		end
+		local tip = hover("mhit")
+		assert(tip:find("Maximum", 1, true) and tip:find("27%: white swings with two weapons never miss", 1, true) and tip:find("624 more rating.", 1, true), tip)
+		tip = hover("expMh")
+		assert(tip:find("56: the target can't parry you", 1, true) and tip:find("296 more rating.", 1, true), tip)
+		assert(hover("arp"):find("ignores 9,093 of the target's 10,643 armor", 1, true))
+		assert(hover("armor"):find("49,905: stops 75% of physical damage", 1, true))
+		assert(hover("shaste"):find("You have 10%, 1,200 more rating.", 1, true))
+		tip = hover("shit")
+		assert(tip:find("At 17%, your spells never miss.", 1, true) and tip:find("Counts your talents for Spell 8092.", 1, true), tip)
+	end)
+	t.step("what each part of a bar is made of", function ()
+		local function part(key, name) return t.find(function (f) return f.part == name and f.bar and f.bar.cap and f.bar.cap[1][1] == key and f:IsVisible() end) end
+		local function panel() -- the panel's names and words
+			local out = {}
+			t.find(function (f)
+				local up = f.__parent
+				if f.__kind == "FontString" and f:IsVisible() and (up == JournalStatsParts or up and up.__parent == JournalStatsParts) then table.insert(out, (f.__text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))) end
+			end)
+			table.sort(out)
+			return table.concat(out, ";")
+		end
+		local function over(b) b.__scripts.OnEnter(b) return panel() end
+		assert(not part("capSpell", "raid"), "raid buffs without the tick")
+		assert(over(part("capSpell", "own")):find("Spell 15328", 1, true), "no own talent: " .. panel())
+		assert(over(part("capDodge", "own")):find("+8", 1, true), panel())
+		assert(over(part("capSpell", "rating")) == "+8%;210 rating", panel())
+	end)
 	t.step("a stat's sources open under it", function ()
 		local function row(key) return t.find(function (f) return f.pin and f.r and f.r.key == key and f.pin:IsVisible() end) end
 		local function source(kind, id) return t.find(function (f) return f.from and f:IsVisible() and f.name:GetText():find(id, 1, true) end) end
@@ -155,7 +191,7 @@ function CHECK(t)
 		assert(link == "item:1973", "not the item: " .. tostring(link))
 		t.fire("UNIT_AURA", "player") t.tick(2)
 		shows("Spell 12345") -- asked again and still open
-		open("shit") shows("No talent, buff, or bonus of an item adds to it.")
+		open("shit") shows("Spell 15328") shows("+3% toward the cap") hides("Spell 33602")
 		open("shit") open("mhit") hides("Spell 12345") hides("From 164 rating")
 	end)
 end

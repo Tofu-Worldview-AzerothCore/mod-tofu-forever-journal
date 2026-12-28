@@ -11,9 +11,49 @@ static void Near(char const* what, float got, float want, float by = 0.01f)
     std::exit(1);
 }
 
+static void Same(char const* what, int got, int want)
+{
+    if (got == want)
+        return;
+    std::printf("%s: %d, not %d\n", what, got, want);
+    std::exit(1);
+}
+
+// The rating each cap takes at level 80, by the rating table of the server's gtCombatRatings.dbc (read 2026-12-27), with no talents or buffs.
+static void Caps()
+{
+    using namespace Journal::StatsMath;
+    float const HIT = 1.0f / 32.78999f, SPELL = 1.0f / 26.23199f, EXPERTISE = 1.0f / 8.1975f, DEFENSE = 1.0f / 4.9185f, HASTE = HIT;
+    struct Row { char const* name; int above; bool player; float dodge, parry; int hit, dual, spell, dodged, parried, defense; };
+    for (Row const& r : { Row{ "same level", 0, false, 5.0f, 5.0f, 164, 787, 105, 164, 164, 615 }, Row{ "dungeon boss", 2, false, 5.0f, 5.0f, 197, 820, 158, 178, 178, 664 }, Row{ "raid boss", 3, false, 5.85f, 13.4f, 262, 886, 446, 212, 460, 689 }, Row{ "player", 0, true, 5.0f, 5.0f, 164, 787, 105, 164, 164, 0 } })
+    {
+        int const diff = -5 * r.above;
+        float const base = 5.0f + SkillMiss(diff, r.player);
+        int const chance = int(std::lround(100.0f - SpellBaseMiss(r.above, r.player ? 7.0f : 11.0f)));
+        Same(r.name, LeastRating(base / HIT, [&](int n) { return NeverMisses(base, n * HIT); }), r.hit);
+        Same(r.name, LeastRating(0, [&](int n) { return NeverMisses(base + 19.0f, n * HIT); }), r.dual);
+        Same(r.name, LeastRating(9000, [&](int n) { return SpellNeverMisses(chance, n * SPELL); }), r.spell);
+        Same(r.name, LeastRating(200, [&](int n) { return NeverAvoids(r.dodge, diff, 0, 1.0f, n * EXPERTISE); }), r.dodged);
+        Same(r.name, LeastRating(200, [&](int n) { return NeverAvoids(r.parry, diff, 0, 1.0f, n * EXPERTISE); }), r.parried);
+        if (r.defense)
+            Same(r.name, LeastRating(0, [&](int n) { return NeverCrits(400 + int(n * DEFENSE), 80 + r.above, 0.0f); }), r.defense);
+    }
+    Same("raid boss, 3% from talents", LeastRating(0, [&](int n) { return SpellNeverMisses(86, n * SPELL); }), 367);
+    Same("raid boss, 6% from talents and Misery", LeastRating(0, [&](int n) { return SpellNeverMisses(89, n * SPELL); }), 289);
+    Same("raid boss, Weapon Mastery", LeastRating(0, [&](int n) { return NeverAvoids(5.85f, -15, -2, 1.0f, n * EXPERTISE); }), 146);
+    Same("raid boss, Survival of the Fittest", LeastRating(0, [&](int n) { return NeverCrits(400 + int(n * DEFENSE), 83, -6.0f); }), 0);
+    Same("shortest cooldown", LeastRating(0, [&](int n) { return ShortestCooldown(1.0f + n * HASTE / 100.0f); }), 1635);
+    Same("shortest cooldown in a raid", LeastRating(0, [&](int n) { return ShortestCooldown(1.05f * 1.03f * (1.0f + n * HASTE / 100.0f)); }), 1265);
+    Same("armor penetration", LeastRating(0, [&](int n) { return n * (1.1f / 15.3953f) >= 100.0f; }), 1400);
+    Near("most armor", MostArmor(83.0f), 49905.0f, 0.5f);
+    Near("it stops 75%", ArmorStops(MostArmor(83.0f), 83.0f), 0.75f, 0.0001f);
+    Near("most resistance", ResistConstant(83.0f) * 3.0f, 1519.5f);
+}
+
 int main()
 {
     using namespace Journal::StatsMath;
+    Caps();
     // A level 80 with full skill against a level 83 boss, a level 80 creature, and a level 80 player.
     Near("boss miss", PhysicalMiss(5.0f, false, -15, false, 0.0f), 8.0f);
     Near("boss dual wield miss", PhysicalMiss(5.0f, true, -15, false, 0.0f), 27.0f);
