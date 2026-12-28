@@ -132,6 +132,10 @@ namespace Journal::Quests
         constexpr uint32 DUNGEON_FINDER = 300000; // Tofu
         constexpr uint32 UNOBTAINABLE = 400000;   // Tofu: what nobody can do
         constexpr uint32 NAXXRAMAS = 533;
+        // Tofu: the level 60 Naxxramas stood in the Eastern Plaguelands from stage 6, and mod-individual-progression shuts its door at stage 13 (OnPlayerBeforeTeleport). Its quests came before every other quest of the raid's heading, so their IDs tell them from Northrend's.
+        constexpr uint8 NAXXRAMAS_60_OPENS = 6;
+        constexpr uint8 NAXXRAMAS_60_SHUTS = 13;
+        constexpr uint32 NAXXRAMAS_60_LAST_QUEST = 9999;
         constexpr uint32 IP_QUEST_BASE = 66000;
         constexpr uint32 IP_STATE_MAX = 18;
         constexpr uint32 A_FEW_GOOD_GNOMES = 25229; // Tofu: Operation: Gnomeregan's first quest, which nothing in the core's data gives: listed so that the chain is whole
@@ -285,6 +289,7 @@ namespace Journal::Quests
             { "npc_ipp_we", 3, 4 },
             { "npc_ipp_aqwewar", 3, 5 },
             { "npc_ipp_aqwar", 4, 5 }, { "gobject_ipp_aqwar", 4, 5 },
+            { "gobject_scarab_gong", 3, 5 },
             { "npc_ipp_aq", 5, 255 },
             { "npc_ipp_si", 6, 7 }, { "gobject_ipp_si", 6, 7 },
             { "npc_ipp_naxx40", 6, 255 }, { "gobject_ipp_naxx40", 6, 255 },
@@ -508,6 +513,8 @@ namespace Journal::Quests
                 // Battlegrounds aren't in the dungeon journal: by their map's expansion.
                 if (MapEntry const* map = sMapStore.LookupEntry(zone->mapid); map && map->Instanceable())
                     h.era = std::max(h.era, Index::MapEra(zone->mapid));
+                if (zone->mapid == NAXXRAMAS)
+                    h.era = std::min(h.era, NAXXRAMAS_60_OPENS);
             }
             return h;
         }
@@ -541,6 +548,8 @@ namespace Journal::Quests
                 h.name = Index::FindInstanceOnMap(mapId, place) ? place.name : Index::MapName(mapId);
                 h.map = mapId;
                 h.era = Index::MapEra(mapId);
+                if (mapId == NAXXRAMAS)
+                    h.era = std::min(h.era, NAXXRAMAS_60_OPENS);
             }
             return h;
         }
@@ -1854,6 +1863,14 @@ namespace Journal::Quests
                 era = std::max(era, Collections::ZoneEra(e.spot.map, e.spot.zone));
             if (auto itr = conditionEra.find(q->GetQuestId()); itr != conditionEra.end())
                 era = std::max(era, itr->second);
+            if (h->map == NAXXRAMAS)
+            {
+                if (q->GetQuestId() > NAXXRAMAS_60_LAST_QUEST)
+                    era = std::max(era, Index::MapEra(NAXXRAMAS));
+                // What they ask for comes from the raid alone, so they end with it, though their givers stay.
+                else if (Era::On())
+                    e.eraEnd = std::min(e.eraEnd, NAXXRAMAS_60_SHUTS);
+            }
             e.era = era;
         }
         if (Heading* other = sData.byId.count(OTHER) ? &sData.headings[sData.byId[OTHER]] : nullptr)
