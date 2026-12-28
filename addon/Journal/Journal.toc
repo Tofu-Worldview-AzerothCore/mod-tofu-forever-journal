@@ -29,6 +29,7 @@ TofuSync.lua
 Data.lua
 CollectionData.lua
 CollectionTypes.lua
+CollectionRides.lua
 CollectionTree.lua
 CollectionChains.lua
 Companions.lua

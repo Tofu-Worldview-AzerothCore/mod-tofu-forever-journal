@@ -473,7 +473,7 @@ local function buildTab(kind, panel)
 	search:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -4)
 
 	local organize = J.CreateOrganize(side, 96, {
-		orders = J.CollectionOrders,
+		orders = function () return J.CollectionOrders(kind) end,
 		current = function () return J.CollectionOrder(kind) end,
 		pick = function (key)
 			choice.order = key
@@ -942,8 +942,7 @@ local function buildTab(kind, panel)
 		local bits = {}
 		if custom then table.insert(bits, name) end
 		if kind == "mounts" then
-			local flying, scaling = band(e.flags, J.ENTRY.FLYING) ~= 0, band(e.flags, J.ENTRY.SCALING) ~= 0
-			table.insert(bits, scaling and "Ground and flying mount" or flying and "Flying mount" or "Mount")
+			for _, f in ipairs(J.MOUNT_FUNCTIONS) do if f.key == J.MountFunction(e) then table.insert(bits, f.name .. " mount") end end
 		end
 		if band(e.flags, J.ENTRY.ALLIANCE) ~= 0 then table.insert(bits, J.FactionText("A", "Alliance only")) end
 		if band(e.flags, J.ENTRY.HORDE) ~= 0 then table.insert(bits, J.FactionText("H", "Horde only")) end

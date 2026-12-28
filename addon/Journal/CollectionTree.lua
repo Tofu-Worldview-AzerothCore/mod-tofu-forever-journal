@@ -1,6 +1,7 @@
--- Tofu: the sidebar of the Collections pages: the three ways the Organize button of Mounts and Pets sorts them, and the orders of the item pages (claude/cj/collections.md, Categories), and what kind of thing each entry is, for the Filter. Every entry is in one place of each order. Where it stands by source, its main theme, comes with the catalog (JournalTofuHomes.h on the server), and so do the names of the headings; its kind is a key of CollectionTypes.lua. The list at the left is core's sidebar (J.CreateRail).
+-- Tofu: the sidebar of the Collections pages: the ways the Organize button of Mounts and Pets sorts them, and the orders of the item pages (claude/cj/collections.md, Categories), and what kind of thing each entry is, for the Filter. Every entry is in one place of each order. Where it stands by source, its main theme, comes with the catalog (JournalTofuHomes.h on the server), and so do the names of the headings; its kind is a key of CollectionTypes.lua. The list at the left is core's sidebar (J.CreateRail).
 --
---   J.COLLECTION_ORDERS                       { { key, name, tip } }: S by source, R by rarity, E by expansion
+--   J.COLLECTION_ORDERS                       { { key, name, tip } }: S by source, F by function (mounts alone; CollectionRides.lua), R by rarity, E by expansion
+--   J.CollectionOrders(kind)                  the ones a page offers
 --   J.CollectionOrder(kind)                   the order the character picked for a page
 --   J.CollectionTree(kind, order, catalog)    the sidebar's tree for the view shown, its rows by id, and the count of them all; only what has entries is in it. No row lists the whole page (Chris, 2026-12-28)
 --   J.FirstCategory(tree)                    the row a page opens on when none was picked
@@ -17,6 +18,7 @@ local ICONS = "Interface\\Icons\\"
 
 J.COLLECTION_ORDERS = {
 	{ key = "S", name = "By source", tip = "What each one is about: a holiday, a raid, a profession. Each is in one place; its page lists every way to get it." },
+	{ key = "F", name = "By function", tip = "What each mount is most used for: flying, riding, swimming, or its looks. Then by source." },
 	{ key = "R", name = "By rarity", tip = "The color of its name, then by source." },
 	{ key = "E", name = "By expansion", tip = "Which part of the progression opens each one on this server, then by source." },
 }
@@ -71,6 +73,7 @@ end
 local function idOf(order, e)
 	local theme, sub = homeOf(e)
 	if order == "R" then return "R:" .. (e.quality or 1) .. "-" .. theme end
+	if order == "F" then return "F:" .. J.MountFunction(e) .. "-" .. theme end
 	if theme == 0 then return order .. ":none" end
 	if order == "E" then return "E:" .. J.ExpansionStage(e.era) .. "-" .. theme end
 	return "S:" .. theme .. "-" .. sub
@@ -122,16 +125,22 @@ function J.CollectionChoice(kind)
 	return JournalCharDB.collectionTree[kind]
 end
 
--- The orders a page offers: by expansion only on a server that sends progression.
-function J.CollectionOrders()
+-- By expansion only on a server that sends progression, by function only for mounts whose speeds the server sends.
+local function offered(kind, order)
+	if order == "E" then return J.Has(J.HELLO_PROGRESSION) end
+	if order == "F" then return kind == "mounts" and J.HasRides() end
+	return order == "S" or order == "R"
+end
+
+function J.CollectionOrders(kind)
 	local out = {}
-	for _, o in ipairs(J.COLLECTION_ORDERS) do if o.key ~= "E" or J.Has(J.HELLO_PROGRESSION) then table.insert(out, o) end end
+	for _, o in ipairs(J.COLLECTION_ORDERS) do if offered(kind, o.key) then table.insert(out, o) end end
 	return out
 end
 
 function J.CollectionOrder(kind)
 	local order = J.CollectionChoice(kind).order
-	return (order == "R" or order == "E" and J.Has(J.HELLO_PROGRESSION)) and order or "S"
+	return offered(kind, order) and order or "S"
 end
 
 function J.FirstCategory(tree)
@@ -195,6 +204,17 @@ function J.CollectionTree(kind, order, catalog)
 			table.insert(children, leaf("R:" .. quality .. "-0", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
 			local r, g, b = J.QualityColor(quality)
 			group(tree, "R:g" .. quality, J.RARITIES[quality].name, J.RARITIES[quality].icon, children, { r = r, g = g, b = b })
+		end
+		return tree, byId, all
+	end
+	if order == "F" then
+		for _, f in ipairs(J.MOUNT_FUNCTIONS) do
+			local children = bySource("F:" .. f.key .. "-")
+			table.insert(children, leaf("F:" .. f.key .. "-0", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
+			tip = f.tip
+			for _, c in ipairs(children) do c.tip = nil end
+			group(tree, "F:g" .. f.key, f.name, ICONS .. f.icon, children)
+			tip = nil
 		end
 		return tree, byId, all
 	end

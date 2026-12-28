@@ -61,6 +61,7 @@ local inflight = {}
 -- An entry is also a core entry (CoreEntries.lua, Account-wide display): faction, classMask (0 unless the row is limited to classes), and era.
 local function buildCatalog(rows)
 	local list, byId, byItem, sourceBits, headings = {}, {}, {}, {}, { list = {} }
+	local rides = false
 	for _, r in ipairs(rows) do
 		if r[1] == "N" then
 			local theme, sub = tostring(r[2]):match("^(%d+)%-(%d+)$")
@@ -71,7 +72,8 @@ local function buildCatalog(rows)
 			end
 		else
 			local e = { id = r[1], creature = r[2], item = r[3], quality = r[4] or 1, flags = r[5] or 0, classMask = r[6] or 0,
-				sources = r[7] or 0, reqState = r[8] or 0, category = r[9], home = r[10], ends = tonumber(r[11]) }
+				sources = r[7] or 0, reqState = r[8] or 0, category = r[9], home = r[10], ends = tonumber(r[11]), ride = r[12] and J.ParseRide(r[12]) or nil }
+			rides = rides or e.ride ~= nil
 			local a, h = band(e.flags, J.ENTRY.ALLIANCE) ~= 0, band(e.flags, J.ENTRY.HORDE) ~= 0
 			e.faction = a and not h and "A" or h and not a and "H" or nil
 			if band(e.flags, J.ENTRY.CLASS) == 0 then e.classMask = 0 end
@@ -82,7 +84,7 @@ local function buildCatalog(rows)
 			if (e.item or 0) > 0 then byItem[e.item] = e end
 		end
 	end
-	return { list = list, byId = byId, byItem = byItem, sourceBits = sourceBits, headings = headings }
+	return { list = list, byId = byId, byItem = byItem, sourceBits = sourceBits, headings = headings, rides = rides }
 end
 
 -- Calls done(catalog) with { list = { entry, ... }, byId = { [id] = entry }, byItem = { [item] = entry } }, or nil.
@@ -111,6 +113,11 @@ function J.LoadCatalog(kind, done)
 end
 
 J.On("CACHE_RESET", function () catalogs = {} end)
+
+-- Tofu: whether the server says how fast the mounts are (CollectionRides.lua). False until their catalog is here.
+function J.HasRides()
+	return catalogs.mounts ~= nil and catalogs.mounts.rides == true
+end
 
 -----------------------------------------
 -- Tofu: from an item to its Collections page (Chris, 2026-12-26), for pages that show items, such as an achievement's rewards.
@@ -212,6 +219,8 @@ end
 
 -- Tofu (C1): who of the account has each mount, pet, and used consumable: id -> 1 this character, 2 a Horde one, 4 an Alliance one, added up (OWN, src/JournalTofuCounts.cpp). nil until the server answered, or for good from one without it.
 local owners, ownersAt = {}, {}
+local riding -- this character's riding skill, from the same answer for mounts; nil when the server doesn't say
+function J.RidingSkill() return riding end
 local OWNER_KINDS = { mounts = true, pets = true, consumables = true }
 
 -- Calls done() once they are here, asked at most every few seconds.
@@ -221,7 +230,7 @@ function J.RefreshOwners(kind, done)
 	J.Request("OWN", { J.KINDS[kind].letter }, function (result)
 		if result then
 			local list = {}
-			for _, r in ipairs(result.rows) do if tonumber(r[1]) then list[tonumber(r[1])] = tonumber(r[2]) or 0 end end
+			for _, r in ipairs(result.rows) do if r[1] == "R" then riding = tonumber(r[2]) elseif tonumber(r[1]) then list[tonumber(r[1])] = tonumber(r[2]) or 0 end end
 			owners[kind] = list
 			J.Fire("COLLECTION_OWNED", kind)
 		end
@@ -645,10 +654,11 @@ for kind, info in pairs(J.KINDS) do
 		J.Filters.Locked(mine, { test = function (e) return J.EntryLocked(e) and not mine(e) end }),
 		J.Filters.Leaves(mine),
 		J.Filters.Unobtainable(mine, function (e) return flagged(e, J.ENTRY.UNOBTAINABLE) end),
-		-- A mount that runs on the ground and flies where you can fly is both.
 		J.Filters.Choices("Mount type", kind == "mounts" and {
-			{ "flying", "Flying", function (e) return flagged(e, J.ENTRY.FLYING) or flagged(e, J.ENTRY.SCALING) end },
-			{ "ground", "Ground", function (e) return not flagged(e, J.ENTRY.FLYING) or flagged(e, J.ENTRY.SCALING) end },
+			{ "flying", "Flying", function (e) return J.MountFunction(e) == "flying" end },
+			{ "ground", "Ground", function (e) return J.MountFunction(e) == "ground" end },
+			{ "swimming", "Swimming", function (e) return J.MountFunction(e) == "swimming" end, J.HasRides },
+			{ "vanity", "Vanity", function (e) return J.MountFunction(e) == "vanity" end, J.HasRides },
 		} or {}, true),
 		J.Filters.Choices("Source", sources, true),
 	})

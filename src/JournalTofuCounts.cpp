@@ -6,7 +6,7 @@
  *   DNG:<req>         -> DNGR:<req>:<rows>, DNGD rows, DNGE
  *       <instance>,<bosses>,<viewer>,<Horde>,<Alliance>,<both>   bit masks by boss key; bosses: the ones that count (an encounter that is a rare by rank does not); both: the ones with a Horde and an Alliance version, done for the account only once each faction has defeated its own
  *   OWN:<req>:<kind>  -> OWNR:<req>:<kind>:<rows>, OWND rows, OWNE
- *       <id>,<who>    kind M mounts, P pets, K consumables; who: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; only what someone has
+ *       <id>,<who>    kind M mounts, P pets, K consumables; who: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; only what someone has. Of mounts also R,<skill>: the viewer's riding skill, for the speed of mounts that go by it
  *
  * Released under the MIT License.
  */
@@ -190,6 +190,7 @@ namespace
             SendRows(viewer, "OWND:" + req, rows);
             Send(viewer, "OWNE:" + req);
         };
+        std::string const riding = letter == 'M' ? "R," + std::to_string(player->GetBaseSkillValue(SKILL_RIDING)) : "";
         std::vector<uint32> ids = Collections::CatalogIds(letter);
         if (ids.empty())
         {
@@ -197,12 +198,14 @@ namespace
             return;
         }
         Account::Kind const kind = letter == 'K' ? Account::KIND_USED : Account::KIND_SPELL;
-        Account::Load(player, { { kind, ids } }, [answer, kind, ids](Player* viewer, Account::Snapshot const& snap)
+        Account::Load(player, { { kind, ids } }, [answer, kind, ids, riding](Player* viewer, Account::Snapshot const& snap)
         {
             std::vector<std::string> rows;
             for (uint32 id : ids)
                 if (uint32 const who = WhoHas(snap, kind, id))
                     rows.push_back(Acore::StringFormat("{},{}", id, who));
+            if (!riding.empty())
+                rows.push_back(riding);
             answer(viewer, rows);
         });
     }
