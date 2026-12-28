@@ -60,7 +60,7 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 		return #findAll(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and rawget(f, "marks") and f:IsVisible() end)
 	end
 	local all = listed()
-	assert(railRow("all") and railRow("all").category.total == all, "All doesn't count what the list holds")
+	assert(railRow("all") and railRow("all").category.total == all - 1, "All counts more than what something gives")
 	-- A group only opens: Vendor holds two, Container one, which takes the group's name.
 	assert(railRow("S:g1").category.total == 2 and railRow("S:64-54218").category.name == "Container" and not railRow("S:g64"), "by source")
 	railRow("S:g1").__scripts.OnClick(railRow("S:g1"))

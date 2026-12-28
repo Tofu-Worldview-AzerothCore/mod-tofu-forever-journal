@@ -33,7 +33,7 @@ put('\telseif cmd == "C" then', [==[
 		local rows = {
 			U = { "46081,0,46081,3,0,0,1,0,ward,-,1-1", "46082,0,46082,3,0,0,1,0,ward,-,1-1", "46083,0,46083,3,0,0,1,0,ward,-,1-1", "46084,0,46084,3,0,0,1,0,ward,-,1-1", "46085,0,46085,3,0,0,1,0,ward,-,1-1",
 				"14022,0,14022,3,2,0,4,0,summon,-,4-1", "14023,0,14023,3,1,0,4,0,summon,-,4-1", "1973,0,1973,3,0,0,2,0,movement,-,2-1" },
-			K = { "159,0,159,1,0,0,1,0,water,-,1-1", "2593,0,2593,1,0,0,1,0,alcohol,-,1-1" },
+			K = { "159,0,159,1,0,0,1,0,water,-,1-1", "2593,0,2593,1,0,0,1,0,alcohol,-,1-1", "25884,0,25884,1,16,0,0,0,water,-,0-0" }, -- the last: nothing gives it
 			A = { "45,0,45,1,0,0,1,0,shirt-city,-,1-1", "53,0,53,1,0,0,1,0,shirt-city,-,1-1" },
 		}
 		local out = { "N,1-1,0,Other Vendors", "N,2-1,0,Raids", "N,4-1,0,Quest Chains" }
@@ -137,6 +137,10 @@ step("Consumables: once used, with no slot", function ()
 	J.OpenSection("consumables", true) tick(4)
 	if not railRow("T:water") then click(railRow("T:g-cuisine")) end
 	click(railRow("T:water"))
+	assert(cell(159) and cell(25884) and railRow("T:water").category.total == 1, "what nothing gives isn't listed, or counts")
+	J.SetFilterShown("consumables", "unobtainable", false) tick(0.3)
+	assert(cell(159) and not cell(25884), "Unobtainable unticked")
+	J.SetFilterShown("consumables", "unobtainable", true) tick(0.3)
 	click(cell(159))
 	assert(textShown("Not consumed") and not textShown("here to collect it"), "a drink has a slot")
 	assert(not buttonShown("Set as goal"), "a drink as a goal")

@@ -138,11 +138,12 @@ local EXPANSION_TIP = "By the progression stage that opens it here, which can be
 function J.CollectionTree(kind, order, catalog)
 	local counts, all, pins = {}, { done = 0, total = 0 }, { done = 0, total = 0 }
 	local subs = {} -- [theme] = { [subcategory] = true }
-	J.EachListed(kind, catalog, function (e, mine)
+	J.EachListed(kind, catalog, function (e, mine, counted)
 		local id = idOf(order, e)
 		local c = counts[id] or { done = 0, total = 0 }
 		counts[id] = c
-		for _, t in ipairs({ all, c, J.IsPinned(kind, e.id) and pins or nil }) do t.done, t.total = t.done + (mine and 1 or 0), t.total + 1 end
+		for _, t in ipairs({ all, c, J.IsPinned(kind, e.id) and pins or nil }) do t.done, t.total = t.done + (mine and 1 or 0), t.total + (counted == false and 0 or 1) end
+		if J.IsPinned(kind, e.id) then pins.any = true end
 		local theme, sub = homeOf(e)
 		subs[theme] = subs[theme] or {}
 		subs[theme][sub] = true
@@ -150,7 +151,7 @@ function J.CollectionTree(kind, order, catalog)
 	local byId = {}
 	local tree = { { id = "all", name = "All " .. J.KINDS[kind].name, icon = ICONS .. "INV_Misc_Book_11", done = all.done, total = all.total } }
 	byId.all = tree[1]
-	if pins.total > 0 then
+	if pins.any then
 		byId.pinned = J.Derive(J.PINNED, { id = "pinned", done = pins.done, total = pins.total })
 		table.insert(tree, 1, byId.pinned)
 	end

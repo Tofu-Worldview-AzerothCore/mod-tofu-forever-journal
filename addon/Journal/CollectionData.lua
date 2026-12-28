@@ -708,20 +708,21 @@ local function onPage(kind, e, view, showUnobtainable)
 	return J.InView(e, view) or (view == "C" and mine), mine, counts
 end
 
--- Tofu: runs fn(entry, mine) for every entry that counts, of the view (the page's own unless given), whatever the filters hide, without asking the client for the item names.
+-- Tofu: runs fn(entry, mine, counts) for every entry of the view (the page's own unless given), whatever the filters hide, without asking the client for the item names.
 function J.EachListed(kind, catalog, fn, view)
 	view = view or J.ViewFor(kind)
+	local showUnobtainable = J.FilterShown(kind, "unobtainable")
 	for _, e in ipairs(withOwned(kind, catalog)) do
-		local listed, mine = onPage(kind, e, view, false)
-		if listed and (J.KINDS[kind].item or J.EntryName(kind, e)) then fn(e, mine) end
+		local listed, mine, counts = onPage(kind, e, view, showUnobtainable)
+		if listed and (J.KINDS[kind].item or J.EntryName(kind, e)) then fn(e, mine, counts) end
 	end
 end
 
 -- Collected and total as J.FilteredEntries counts them.
 function J.CollectionCount(kind, catalog, view)
 	local have, total = 0, 0
-	J.EachListed(kind, catalog, function (_, mine)
-		total = total + 1
+	J.EachListed(kind, catalog, function (_, mine, counts)
+		if counts then total = total + 1 end
 		if mine then have = have + 1 end
 	end, view)
 	return have, total

@@ -86,16 +86,17 @@ end
 -- Fills in each place's slots for a view and returns the places that have any.
 local function scan(kind, catalog, view)
 	local out, places = {}, placesOf(kind, catalog)
-	for _, p in ipairs(places) do p.slots, p.have = {}, 0 end
+	for _, p in ipairs(places) do p.slots, p.have, p.need = {}, 0, 0 end
 	local listed = {}
-	J.EachListed(kind, catalog, function (e, mine)
+	J.EachListed(kind, catalog, function (e, mine, counts)
 		e.mine, e.here = mine and true or false, J.Owned(kind, e) and true or false
-		listed[e] = true
+		listed[e] = counts and 1 or 0
 	end, view)
 	for _, p in ipairs(places) do
 		for _, e in ipairs(p.entries) do
 			if listed[e] then
 				table.insert(p.slots, e)
+				p.need = p.need + listed[e]
 				if e.mine then p.have = p.have + 1 end
 			end
 		end
@@ -107,12 +108,16 @@ local function scan(kind, catalog, view)
 	return out
 end
 
-local function complete(p) return #p.slots > 0 and p.have == #p.slots end
+-- A slot nothing can fill isn't asked for, and a place with no other is in no count.
+local function complete(p) return p.need > 0 and p.have == p.need end
 
 function J.PlaceCount(kind, catalog)
-	local have, list = 0, scan(kind, catalog, J.ViewFor(kind))
-	for _, p in ipairs(list) do if complete(p) then have = have + 1 end end
-	return have, #list
+	local have, total = 0, 0
+	for _, p in ipairs(scan(kind, catalog, J.ViewFor(kind))) do
+		if complete(p) then have = have + 1 end
+		if p.need > 0 then total = total + 1 end
+	end
+	return have, total
 end
 
 -- Whether an item goes in a slot and stays there: not a consumable (counts once used), nor a key (once had).
@@ -597,7 +602,7 @@ function J.CreateCabinet(kind, panel)
 				end
 			end,
 			keep = function (p) return #p.slots > 0 end,
-			count = function (p) return complete(p) and 1 or 0, 1 end,
+			count = function (p) return complete(p) and 1 or 0, p.need > 0 and 1 or 0 end,
 			pinned = J.Derive(J.PINNED, { is = function (p) return J.IsPinned(kind, p.id) end }),
 		},
 		search = {
