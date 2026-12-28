@@ -14,19 +14,24 @@
  *
  * Sources come from the shared lookup (JournalSources.h): the provider adds every piece, every legendary candidate, the tokens a piece is bought or turned in with (vendor extended costs and quest required items; currencies left out), and the items the legendary quest chains ask for. The addon asks for an item's sources with the upstream W command (kind I) and flags one on the map with M.
  *
- * Collected: the character has the item now (equipped, bags, bank, bank bags; not the guild bank), or has had it since install. "Has had" is mod_forever_journal_tofu_gear_seen (characters database), written when a listed item is stored, bought, equipped, or taken from the mail, and by a scan of the character's items at login, at logout, and at every GEAR request. Random and addclass bots are never recorded.
+ * Collected: the piece is in its slot (Chris, 2026-12-27), a real item kept for the whole account by the rules of the trophy slots (JournalTofuSlots.h; table mod_forever_journal_tofu_gear_slot, or the trophy slots' own for an item that has its slot on another page, so one copy fills both). Each version of a card has slots of its own, and one item fills a slot: a second one that fits it (another class's or faction's make of the piece) is refused.
+ * "Had before" is only shown: mod_forever_journal_tofu_gear_seen (characters database), written when a listed item is stored, bought, equipped, or taken from the mail, and by a scan of the character's items at login, at logout, and at every GEAR request. Random and addclass bots are never recorded.
  *
  *   GEAR:<req>              -> GEARR:<req>:<cards>:<complete>, GEARD rows, GEARE
- *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<account slots>,<account have>,<Horde slots>,<Horde have>,<Alliance slots>,<Alliance have>,<quality>,<kinds>
+ *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<slots>,<have>,<slots>,<have>,<slots>,<have>,<quality>,<kinds>,<item>
  *            group D, R, P, L, B, F, H; quality the best of its pieces; kinds: what it is, KIND_ bits below; sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
- *            era the most open era of its pieces with a source; slots and have: the variant with the most collected slots, for the viewer, and at the end for the account and each faction, whose characters' pieces count together
- *       row  N,<view>,<card>,<item>,<date>        after the cards: the piece of a card that was first had last, in view C (the viewer), H, or A (the characters of a faction), and when (Unix time). Only for a card with a dated piece.
- *            What a character had before the Journal first saw it was recorded in one go, so it has no date: that is its earliest first_seen, when several pieces share it.
+ *            era the most open era of its pieces with a source; slots and have: of the variant with the most filled slots, the same for every view (sent for each, as older addons read them); item: its first piece, for an icon
+ *       row  S,<card>,<variant>,<item.item...>   the items in the slots of that variant, only when there are some
+ *       row  N,E,<card>,<item>,<date>            the piece of a card that was put in last, and when (Unix time)
  *   GEARC:<req>:<card>      -> GEARCR:<req>:<card>:<rows>, GEARCD rows, GEARCE
  *       row  V,<variant>,<item level>,<quality>,<label>
- *       row  P,<variant>,<slot>,<item>,<have>,<era>,<source bits>,<class mask>,<tokens>,<who>       tokens: "id/id" or "-"; who: 1 the viewer, 2 a Horde character, 4 an Alliance character has it, added up
+ *       row  P,<variant>,<slot>,<item>,<in its slot>,<era>,<source bits>,<class mask>,<tokens>,<who>,<place>       tokens: "id/id" or "-"; who has had it: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; place: where the viewer has one now, B bags, K bank, E worn, or "-"
+ *       row  K,<item>,<name>,<date>                                                    who put it in its slot, and when
  *       row  W,<reason>                                                               why it is collected (groups B and F; the addon has the words of the others)
  *       row  Q,<step>,<quest>,<level>,<items>,<title>                                         legendaries: the chain, first step first; items: "id*count/id*count" or "-"
+ *   GEARP:<req>:<item>[:<where>:<bag>:<slot>]   -> GEARPR:<req>:0:<ok|err>:<message>, GEARPE      puts one in its slot, from the place named (as TRPD), else from the bags, the bank, or off the character
+ *   GEARA:<req>:<card>:<variant>                -> the same; puts in everything of that variant that the character carries or has in its bank, and answers how many
+ *   GEART:<req>:<item>                          -> the same; takes it out
  *
  * Released under the MIT License.
  */
@@ -36,6 +41,7 @@
 #include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "JournalTofuSlots.h"
 #include "Bag.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
@@ -48,6 +54,7 @@
 #include "ScriptMgr.h"
 #include "StringFormat.h"
 #include "Tokenize.h"
+#include "WorldSession.h"
 #include <algorithm>
 #include <map>
 #include <mutex>
@@ -261,6 +268,7 @@ namespace
     };
 
     std::vector<Card> sCards;
+    std::unordered_map<uint32, std::vector<uint32>> sSharing; // item -> every item that fits its slot, itself too
     bool sBuilt = false;
 
     // ---- per character: items seen since install -----------------------------------------------------
@@ -603,6 +611,7 @@ namespace
             return;
         sBuilt = true;
         sCards.clear();
+        sSharing.clear();
         for (Candidate const& c : sCandidates)
         {
             Card card;
@@ -674,6 +683,10 @@ namespace
                     if (p.bits)
                         classes |= p.classMask;
                 }
+                for (Piece const& p : v.pieces)
+                    for (Piece const& other : v.pieces)
+                        if (other.slot == p.slot)
+                            sSharing[p.item].push_back(other.item);
                 card.quality = std::max(card.quality, v.quality);
                 card.variants.push_back(std::move(v));
             }
@@ -761,7 +774,7 @@ namespace
         sSeen[guid] = std::move(seen);
     }
 
-    // Collected slots of a variant.
+    // Filled slots of a variant.
     uint32 HaveSlots(Variant const& v, std::unordered_set<uint32> const& have)
     {
         uint32 count = 0;
@@ -788,116 +801,123 @@ namespace
     // ---- commands -----------------------------------------------------------------------------------
 
     using Items = std::unordered_set<uint32>;
-    using Dates = std::unordered_map<uint32, uint32>; // item -> when it was first had last by one of the characters
+    using Keeps = std::map<uint32, Slots::Kept>;
 
-    // What the viewer has collected, and what the characters of the account and of each faction have together.
-    struct Owned
+    bool HasSlot(uint32 item)
     {
-        Items viewer;
-        Items account;
-        Items horde;
-        Items alliance;
-        Dates viewerDates;
-        Dates hordeDates;
-        Dates allianceDates;
-    };
-
-    // Calls done(viewer, owned) once the database has answered for the other characters.
-    template<typename Fn>
-    void LoadOwned(Player* player, Fn done)
-    {
-        Account::Load(player, { { Account::KIND_GEAR, {} } }, [done](Player* viewer, Account::Snapshot const& snap)
-        {
-            Owned owned;
-            owned.viewer = Collected(viewer);
-            owned.account = owned.viewer;
-            (viewer->GetTeamId(true) == TEAM_HORDE ? owned.horde : owned.alliance) = owned.viewer;
-            std::unordered_map<uint32, std::pair<uint32, uint32>> first; // character -> its earliest date, and how many pieces have it
-            for (auto const& [item, who] : snap.done[Account::KIND_GEAR])
-                for (Account::Done const& d : who)
-                {
-                    auto& [date, pieces] = first[d.guid];
-                    if (!pieces || d.date < date)
-                        date = d.date, pieces = 0;
-                    pieces += d.date == date ? 1 : 0;
-                }
-            auto keep = [](Dates& dates, uint32 piece, uint32 at) { dates[piece] = std::max(dates[piece], at); };
-            for (auto const& [item, who] : snap.done[Account::KIND_GEAR])
-                for (Account::Done const& d : who)
-                {
-                    bool const horde = snap.InView(d.guid, Account::View::HORDE);
-                    owned.account.insert(item);
-                    (horde ? owned.horde : owned.alliance).insert(item);
-                    auto const& [date, pieces] = first[d.guid];
-                    if (!d.date || (d.date == date && pieces > 1))
-                        continue;
-                    keep(horde ? owned.hordeDates : owned.allianceDates, item, d.date);
-                    if (d.guid == snap.viewer)
-                        keep(owned.viewerDates, item, d.date);
-                }
-            done(viewer, owned);
-        });
+        return sSharing.count(item) != 0;
     }
 
-    // The variant with the most collected slots: how many, and of how many.
-    std::pair<uint32, uint32> Best(Card const& c, Items const& have)
+    Slots::Store sSlots{ "mod_forever_journal_tofu_gear_slot", HasSlot, "Armory slot" };
+
+    // Where an item's slot is: with the trophy slots when it has one there.
+    Slots::Store& StoreOf(uint32 item)
     {
+        return Slots::Trophies().accepts(item) ? Slots::Trophies() : sSlots;
+    }
+
+    // Every piece in a slot of the account.
+    Keeps InSlots(Player* player)
+    {
+        uint32 const account = player->GetSession()->GetAccountId();
+        Keeps out = Slots::Filled(sSlots, account);
+        for (auto const& [item, kept] : Slots::Filled(Slots::Trophies(), account))
+            if (HasSlot(item))
+                out.emplace(item, kept);
+        return out;
+    }
+
+    Items Entries(Keeps const& keeps)
+    {
+        Items out;
+        for (auto const& [item, kept] : keeps)
+            out.insert(item);
+        return out;
+    }
+
+    // The item that fills the slot this one fits, or 0.
+    uint32 Occupant(Keeps const& keeps, uint32 item)
+    {
+        if (auto const itr = sSharing.find(item); itr != sSharing.end())
+            for (uint32 other : itr->second)
+                if (keeps.count(other))
+                    return other;
+        return 0;
+    }
+
+    // Where the character has each piece now: worn, or what can be put in from the bags and the bank.
+    std::map<uint32, char> Carried(Player* player)
+    {
+        std::map<uint32, char> out;
+        for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+            if (Item* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot); item && HasSlot(item->GetEntry()))
+                out[item->GetEntry()] = 'E';
+        for (Slots::Store* store : { &sSlots, &Slots::Trophies() })
+            for (auto const& [item, place] : Slots::Missing(player, *store))
+                if (HasSlot(item))
+                    out[item] = Player::IsBankPos(place.bag, place.slot) ? 'K' : 'B';
+        return out;
+    }
+
+    // The variant with the most filled slots.
+    std::size_t Best(Card const& c, Items const& have)
+    {
+        std::size_t best = 0;
         uint32 bestHave = 0;
-        uint32 bestSlots = 0;
-        for (Variant const& v : c.variants)
+        for (std::size_t i = 0; i < c.variants.size(); ++i)
         {
-            uint32 got = HaveSlots(v, have);
-            uint32 slots = uint32(v.slots.size());
-            if (bestSlots == 0 || got > bestHave || (got == bestHave && got == slots && slots > bestSlots))
+            Variant const& v = c.variants[i];
+            uint32 const got = HaveSlots(v, have);
+            if (i == 0 || got > bestHave || (got == bestHave && got == v.slots.size() && v.slots.size() > c.variants[best].slots.size()))
             {
+                best = i;
                 bestHave = got;
-                bestSlots = slots;
             }
         }
-        return { bestSlots, bestHave };
+        return best;
     }
 
     void HandleCatalog(Player* player, std::string const& req)
     {
-        LoadOwned(player, [req](Player* viewer, Owned const& owned)
+        Collected(player); // for "had before"
+        Keeps const keeps = InSlots(player);
+        Items const have = Entries(keeps);
+        std::vector<std::string> rows;
+        std::vector<std::string> more;
+        uint32 complete = 0;
+        rows.reserve(sCards.size());
+        for (Card const& c : sCards)
         {
-            std::vector<std::string> rows;
-            uint32 complete = 0;
-            rows.reserve(sCards.size());
-            for (Card const& c : sCards)
-            {
-                auto const [slots, have] = Best(c, owned.viewer);
-                auto const [accountSlots, accountHave] = Best(c, owned.account);
-                auto const [hordeSlots, hordeHave] = Best(c, owned.horde);
-                auto const [allianceSlots, allianceHave] = Best(c, owned.alliance);
-                if (slots && have == slots)
-                    ++complete;
-                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
-                    slots, have, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48), accountSlots, accountHave, hordeSlots, hordeHave, allianceSlots, allianceHave, c.quality, c.kinds));
-            }
-            auto newest = [&rows](char view, Dates const& dates)
-            {
-                if (dates.empty())
-                    return;
-                for (Card const& c : sCards)
-                {
-                    uint32 item = 0;
-                    uint32 at = 0;
-                    for (Variant const& v : c.variants)
-                        for (Piece const& p : v.pieces)
-                            if (auto itr = dates.find(p.item); itr != dates.end() && itr->second > at)
-                                item = p.item, at = itr->second;
-                    if (item)
-                        rows.push_back(Acore::StringFormat("N,{},{},{},{}", view, c.id, item, at));
-                }
-            };
-            newest('C', owned.viewerDates);
-            newest('H', owned.hordeDates);
-            newest('A', owned.allianceDates);
-            Send(viewer, Acore::StringFormat("GEARR:{}:{}:{}", req, rows.size(), complete));
-            SendRows(viewer, "GEARD:" + req, rows);
-            Send(viewer, "GEARE:" + req);
-        });
+            std::size_t const best = Best(c, have);
+            Variant const& shown = c.variants[best];
+            uint32 const slots = uint32(shown.slots.size());
+            uint32 const got = HaveSlots(shown, have);
+            if (slots && got == slots)
+                ++complete;
+            rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
+                slots, got, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48), slots, got, slots, got, slots, got, c.quality, c.kinds, c.variants[0].pieces[0].item));
+            std::string in;
+            for (Piece const& p : shown.pieces)
+                if (have.count(p.item))
+                    in += (in.empty() ? "" : ".") + std::to_string(p.item);
+            if (!in.empty())
+                more.push_back(Acore::StringFormat("S,{},{},{}", c.id, best, in));
+            uint32 newest = 0;
+            uint32 at = 0;
+            for (Variant const& v : c.variants)
+                for (Piece const& p : v.pieces)
+                    if (auto const itr = keeps.find(p.item); itr != keeps.end() && itr->second.at > at)
+                    {
+                        newest = p.item;
+                        at = itr->second.at;
+                    }
+            if (newest)
+                more.push_back(Acore::StringFormat("N,E,{},{},{}", c.id, newest, at));
+        }
+        rows.insert(rows.end(), more.begin(), more.end());
+        Send(player, Acore::StringFormat("GEARR:{}:{}:{}", req, rows.size(), complete));
+        SendRows(player, "GEARD:" + req, rows);
+        Send(player, "GEARE:" + req);
     }
 
     void HandleCard(Player* player, std::string const& req, std::vector<std::string_view> const& args)
@@ -908,9 +928,21 @@ namespace
             SendError(player, req, "card");
             return;
         }
-        LoadOwned(player, [req, id](Player* viewer, Owned const& owned)
+        Account::Load(player, { { Account::KIND_GEAR, {} } }, [req, id](Player* viewer, Account::Snapshot const& snap)
         {
+            // Who has had each piece.
+            Items const mine = Collected(viewer);
+            uint32 const side = viewer->GetTeamId(true) == TEAM_HORDE ? 2 : 4;
+            std::unordered_map<uint32, uint32> had;
+            for (uint32 item : mine)
+                had[item] |= 1 | side;
+            for (auto const& [item, who] : snap.done[Account::KIND_GEAR])
+                for (Account::Done const& d : who)
+                    had[item] |= snap.InView(d.guid, Account::View::HORDE) ? 2 : 4;
+
             Card const& c = sCards[id - 1];
+            Keeps const keeps = InSlots(viewer);
+            std::map<uint32, char> const carried = Carried(viewer);
             std::vector<std::string> rows;
             for (std::size_t vi = 0; vi < c.variants.size(); ++vi)
             {
@@ -923,8 +955,12 @@ namespace
                     if (t != sTokens.end())
                         for (uint32 token : t->second)
                             tokens += (tokens.empty() ? "" : "/") + std::to_string(token);
-                    rows.push_back(Acore::StringFormat("P,{},{},{},{},{},{},{},{},{}", vi, p.slot, p.item, owned.viewer.count(p.item) ? 1 : 0, p.era, p.bits,
-                        p.classMask, tokens.empty() ? "-" : tokens, (owned.viewer.count(p.item) ? 1 : 0) | (owned.horde.count(p.item) ? 2 : 0) | (owned.alliance.count(p.item) ? 4 : 0)));
+                    auto const place = carried.find(p.item);
+                    auto const kept = keeps.find(p.item);
+                    rows.push_back(Acore::StringFormat("P,{},{},{},{},{},{},{},{},{},{}", vi, p.slot, p.item, kept != keeps.end() ? 1 : 0, p.era, p.bits,
+                        p.classMask, tokens.empty() ? "-" : tokens, had[p.item], place != carried.end() ? place->second : '-'));
+                    if (kept != keeps.end())
+                        rows.push_back(Acore::StringFormat("K,{},{},{}", p.item, Escape(kept->second.name, 24), kept->second.at));
                 }
             }
             if (!c.reason.empty())
@@ -947,6 +983,92 @@ namespace
         });
     }
 
+    void HandlePutIn(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        uint32 item = 0;
+        uint32 bag = 0;
+        uint32 slot = 0;
+        bool const placed = args.size() >= 6;
+        if (args.size() < 3 || !ParseUInt(args[2], item) || (placed && (args[3].size() != 1 || !ParseUInt(args[4], bag) || !ParseUInt(args[5], slot))))
+        {
+            SendError(player, req, "bad");
+            return;
+        }
+        if (!HasSlot(item))
+        {
+            Slots::Reply(player, command, req, false, "That item has no slot in the Armory.");
+            return;
+        }
+        if (uint32 const other = Occupant(InSlots(player), item))
+        {
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(other);
+            Slots::Reply(player, command, req, false, other == item || !proto ? std::string("Its slot already holds one.") : "Its slot already holds " + proto->Name1 + ".");
+            return;
+        }
+        Slots::Store& store = StoreOf(item);
+        if (placed)
+        {
+            Slots::PutInFrom(player, store, command, req, item, args[3][0], bag, slot);
+            return;
+        }
+        if (!Slots::PutIn(player, store, { item }).empty())
+        {
+            Slots::Reply(player, command, req, true, "");
+            return;
+        }
+        for (uint8 worn = EQUIPMENT_SLOT_START; worn < EQUIPMENT_SLOT_END; ++worn)
+            if (Item* found = player->GetItemByPos(INVENTORY_SLOT_BAG_0, worn); found && found->GetEntry() == item)
+            {
+                Slots::PutInFrom(player, store, command, req, item, 'E', 0, uint32(worn) + 1);
+                return;
+            }
+        Slots::Reply(player, command, req, false, "You don't have one that can be put in right now.");
+    }
+
+    void HandlePutInAll(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        uint32 id = 0;
+        uint32 variant = 0;
+        if (args.size() < 4 || !ParseUInt(args[2], id) || !ParseUInt(args[3], variant) || id == 0 || id > sCards.size() || variant >= sCards[id - 1].variants.size())
+        {
+            SendError(player, req, "bad");
+            return;
+        }
+        Keeps const keeps = InSlots(player);
+        std::map<uint32, char> const carried = Carried(player);
+        // One piece for each empty slot, one the character's class can use before another.
+        std::map<uint8, Piece const*> picked;
+        for (Piece const& p : sCards[id - 1].variants[variant].pieces)
+        {
+            auto const place = carried.find(p.item);
+            if (place == carried.end() || place->second == 'E' || Occupant(keeps, p.item))
+                continue;
+            Piece const*& best = picked[p.slot];
+            bool const fits = !p.classMask || (p.classMask & player->getClassMask());
+            if (!best || (fits && best->classMask && !(best->classMask & player->getClassMask())))
+                best = &p;
+        }
+        std::vector<uint32> armory;
+        std::vector<uint32> trophies;
+        for (auto const& [slot, p] : picked)
+            (&StoreOf(p->item) == &sSlots ? armory : trophies).push_back(p->item);
+        std::size_t done = 0;
+        if (!armory.empty())
+            done += Slots::PutIn(player, sSlots, armory).size();
+        if (!trophies.empty())
+            done += Slots::PutIn(player, Slots::Trophies(), trophies).size();
+        Slots::Reply(player, command, req, done != 0, done ? std::to_string(done) : "You have nothing for the empty slots in your bags or bank.");
+    }
+
+    void HandleTakeOut(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        uint32 item = 0;
+        if (args.size() < 3 || !ParseUInt(args[2], item))
+            SendError(player, req, "bad");
+        else
+            Slots::TakeOut(player, StoreOf(item), command, req, item);
+    }
+
     void HandleCommand(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         if (!GetConfig().collections || !Sources::Ready())
@@ -959,6 +1081,12 @@ namespace
             HandleCatalog(player, req);
         else if (command == "GEARC")
             HandleCard(player, req, args);
+        else if (command == "GEARP")
+            HandlePutIn(player, command, req, args);
+        else if (command == "GEARA")
+            HandlePutInAll(player, command, req, args);
+        else if (command == "GEART")
+            HandleTakeOut(player, command, req, args);
         else
             SendError(player, req, "unknown");
     }
@@ -1035,6 +1163,7 @@ namespace
         void OnStartup() override
         {
             // Rows of characters deleted with plain SQL (random bot accounts), before their GUIDs are reused.
+            LOG_INFO("server.loading", ">> mod-forever-journal: {} items in Armory slots", Slots::Purge(sSlots));
             CharacterDatabase.Execute("DELETE g FROM `mod_forever_journal_tofu_gear_seen` g LEFT JOIN `characters` c ON c.`guid` = g.`guid` WHERE c.`guid` IS NULL");
         }
     };

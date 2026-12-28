@@ -347,6 +347,35 @@ end
 -- head.Set(label, done, total) draws it; total nil: a plain number. head.height: how far down the list starts.
 local RECENT, TILE = 5, 28
 
+-- A slot that holds a real item (the Library's letters, the Armory's pieces): b.icon, and b:Set(texture, state, r, g, b2): state "in" (in its slot; the frame in the color given), "have" (can be put in: a gold frame), or anything else (still to find).
+function J.CreateItemSlot(parent, size)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(size, size)
+	local under = b:CreateTexture(nil, "BACKGROUND")
+	under:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
+	under:SetSize(size * 5 / 3, size * 5 / 3)
+	under:SetPoint("CENTER", b, "CENTER", 0, 0)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+	b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+	b.glow = b:CreateTexture(nil, "OVERLAY")
+	b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+	b.glow:SetBlendMode("ADD")
+	b.glow:SetSize(size * 1.75, size * 1.75)
+	b.glow:SetPoint("CENTER", b, "CENTER", 0, 0)
+	b.glow:Hide()
+	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	function b:Set(texture, state, red, green, blue)
+		self.icon:SetTexture(texture)
+		self.icon:SetDesaturated(state ~= "in")
+		self.icon:SetAlpha(state == "in" and 1 or state == "have" and 0.75 or 0.3)
+		J.SetShown(self.glow, state == "in" or state == "have")
+		if state == "have" then red, green, blue = 1, 0.82, 0 end
+		self.glow:SetVertexColor(red or 0.4, green or 1, blue or 0.4, 0.8)
+	end
+	return b
+end
+
 function J.CreateListHead(host, opts)
 	local head = {}
 	local SORTS = { { nil, opts.name or "Name", opts.name or "Name" }, { "newest", "Newest first", "Newest" }, { "oldest", "Oldest first", "Oldest" } }

@@ -1,4 +1,4 @@
--- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: Final Boss Weapons and Famous Weapons with the reason each is collected, Organize, the Kind filter, a weapon made from others, a saved group that is gone, and a server without the new fields. Runs addon_smoke_test.lua with its own server answers (field order as src/JournalTofuGear.cpp sends them) and steps. Run: lua tools/armory_test.lua addon/Journal (Lua 5.3 or later); expected: armory test OK.
+-- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), the hall of stands and what they wear, the stand, the rack, the reason each card is collected, Organize, the Kind filter, a weapon made from others, a saved group that is gone, and a server without the new fields. Runs addon_smoke_test.lua with its own server answers (field order as src/JournalTofuGear.cpp sends them) and steps. Run: lua tools/armory_test.lua addon/Journal (Lua 5.3 or later); expected: armory test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -8,7 +8,7 @@ local function put(old, new)
 	assert(a, "addon_smoke_test.lua no longer has: " .. old)
 	source = source:sub(1, a - 1) .. new .. source:sub(b + 1)
 end
-put('\telseif cmd == "GEAR" then', '\telseif cmd == "GEAR" or cmd == "GEARC" then\n\t\tARMORY(cmd, req, args, list)\n\telseif cmd == "GEAR" then')
+put('\telseif cmd == "GEAR" then', '\telseif cmd:sub(1, 4) == "GEAR" then\n\t\tARMORY(cmd, req, args, list)\n\telseif cmd == "GEAR" then')
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. [==[
 CHECK({ step = step, tick = tick, find = find, findAll = findAll, textShown = textShown, buttonShown = buttonShown, clickRail = clickRail, fire = fire, menu = function () return lastMenu end, tip = function () return tipLines end, errors = function () return errors end })
@@ -16,31 +16,41 @@ CHECK({ step = step, tick = tick, find = find, findAll = findAll, textShown = te
 
 date = date or os.date
 
--- C,id,group,sort,faction,classes,era,slots,have,variants,tier,name, then slots and have for the account, the Horde, and the Alliance, quality, kinds
+-- C,id,group,sort,faction,classes,era,slots,have,variants,tier,name, then slots and have three times more, quality, kinds, item
 local CARDS = {
-	"C,1,R,1,0,1,0,8,8,1,Tier 1,Battlegear of Might,8,8,8,0,8,8,4,1",
-	"C,2,L,1,0,0,0,1,0,1,Classic,Thunderfury,1,0,1,0,1,0,5,2",
-	"C,3,B,1,0,0,0,1,1,1,Molten Core,Perdition's Blade,1,1,1,1,1,0,4,16",
-	"C,4,B,23,0,0,16,1,0,4,Icecrown Citadel,Heaven's Fall%2C Kryss of a Thousand Lies,1,0,1,0,1,0,4,16",
-	"C,5,F,1,0,0,0,1,0,1,Quests,Benediction and Anathema,1,0,1,0,1,0,4,128",
-	"C,6,F,3,0,0,0,1,0,1,Classic Dungeons,Smite's Mighty Hammer,1,0,1,0,1,0,3,8",
-	"C,7,B,22,2,0,15,1,0,1,Argent Crusade Tribute Chest,A Horde Sword,1,0,1,0,1,0,4,2",
-	"C,8,H,1,0,0,13,1,0,1,Weapons,Bloodied Arcanite Reaper,1,0,1,0,1,0,7,4",
+	"C,1,R,1,0,1,0,3,1,1,Tier 1,Battlegear of Might,3,1,3,1,3,1,4,1,16866",
+	"C,2,L,1,0,0,0,1,0,1,Classic,Thunderfury,1,0,1,0,1,0,5,2,19019",
+	"C,3,B,1,0,0,0,1,1,1,Molten Core,Perdition's Blade,1,1,1,1,1,1,4,16,18816",
+	"C,4,B,23,0,0,16,1,0,4,Icecrown Citadel,Heaven's Fall%2C Kryss of a Thousand Lies,1,0,1,0,1,0,4,16,50736",
+	"C,5,F,1,0,0,0,1,0,1,Quests,Benediction and Anathema,1,0,1,0,1,0,4,128,18608",
+	"C,6,F,3,0,0,0,1,0,1,Classic Dungeons,Smite's Mighty Hammer,1,0,1,0,1,0,3,8,7230",
+	"C,7,B,22,2,0,15,1,0,1,Argent Crusade Tribute Chest,A Horde Sword,1,0,1,0,1,0,4,2,48693",
+	"C,8,H,1,0,0,13,1,0,1,Weapons,Bloodied Arcanite Reaper,1,0,1,0,1,0,7,4,42943",
+	"C,9,R,1,0,64,0,3,0,1,Tier 1,The Earthfury,3,0,3,0,3,0,4,1,16842",
 }
 local OLD = {}
-for i, row in ipairs(CARDS) do OLD[i] = row:match("^(.*),%d+,%d+$") end
--- N,view,card,item,date: the newest piece of a card the viewer (C), the Horde, or the Alliance has
-for _, row in ipairs({ "N,C,1,16866,1766000000", "N,H,3,18816,1766100000", "N,A,1,16866,1766000000" }) do table.insert(CARDS, row) end
+for i, row in ipairs(CARDS) do OLD[i] = row:match("^(.*),%d+,%d+,%d+$") end
+-- N,E,card,item,date: the piece of a card put in last
+for _, row in ipairs({ "S,1,0,16866", "S,3,0,18816", "N,E,1,16866,1766000000", "N,E,3,18816,1766100000" }) do table.insert(CARDS, row) end
 
+-- Card 1: the head in its slot, two makes of the chest (one carried), and the legs had before.
+local chest, asked = false, {}
 function ARMORY(cmd, req, args, list)
+	asked[cmd] = table.concat(args, ":", 3)
 	if cmd == "GEAR" then list(cmd, req, #CARDS .. ":1", OLDSERVER and OLD or CARDS) return end
+	if cmd == "GEARP" or cmd == "GEART" or cmd == "GEARA" then
+		if REFUSE then list(cmd, req, "0:err:Your bags are full.", {}) return end
+		chest = cmd ~= "GEART"
+		list(cmd, req, "0:ok:" .. (cmd == "GEARA" and "1" or "-"), {})
+		return
+	end
 	local id = args[3]
 	if id == "5" then
-		list(cmd, req, id .. ":1", { "V,0,75,4,-", "P,0,17,18608,0,0,0,0,18659.18665,0", "W,The priest's epic quest staff%2C and back." })
+		list(cmd, req, id .. ":1", { "V,0,75,4,-", "P,0,17,18608,0,0,0,0,18659.18665,0,-", "W,The priest's epic quest staff%2C and back." })
 	elseif id == "3" and not OLDSERVER then
-		list(cmd, req, id .. ":1", { "V,0,66,4,Level 60", "P,0,13,18816,1,0,2,0,-,7", "W,Dropped by Ragnaros the Firelord." })
+		list(cmd, req, id .. ":1", { "V,0,66,4,Level 60", "P,0,13,18816,1,0,2,0,-,7,-", "K,18816,Zhaal,1766100000", "W,Dropped by Ragnaros the Firelord." })
 	else
-		list(cmd, req, id .. ":1", { "V,0,66,4,-", "P,0,1,16866,1,0,2,1,-,7" })
+		list(cmd, req, id .. ":1", { "V,0,66,4,-", "P,0,1,16866,1,0,2,1,-,7,-", "K,16866,Zhaal,1766000000", "P,0,5,16864,0,0,2,1,-,0,-", "P,0,5,16865," .. (chest and 1 or 0) .. ",0,2,1,-,1," .. (chest and "-" or "B"), "P,0,7,16867,0,0,2,1,-,2,-" })
 	end
 end
 
@@ -56,21 +66,65 @@ function CHECK(t)
 		for _, o in ipairs(t.menu()) do if o.text == name then o.func() tick(1) return true end end
 		return false
 	end
-	t.step("the new groups, and why each card is collected", function ()
+	local function button(text) return assert(t.buttonShown(text), "no button " .. text) end
+	local function slot(item) return assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "piece")) == "table" and f.piece.item == item and f:IsVisible() end), "no slot for " .. item) end
+	local function click(b, which) b.__scripts.OnClick(b, which or "LeftButton") tick(1) end
+	local wore = {}
+	local function dressed(kind) return find(function (f) return f.__kind == "DressUpModel" and f:IsVisible() and (rawget(f, "worn") or ""):find(kind) end) end
+	t.step("the new groups, the hall, and why each card is collected", function ()
 		JournalCharDB.tofuGear = { group = "W", tiers = { W = "Epics" } } -- saved before Showpiece Weapons went
 		J.SetMasterView("E")
 		J.OpenSection("gear", true) tick(2)
 		assert(card("Battlegear of Might") and row("R:Tier 1"), "a saved group that is gone doesn't open Raid Tiers")
-		assert(row("B") and row("F") and not row("W") and textShown("^Raid Tiers$") and textShown("The armor each class earned"), "the groups, or the group's words with nothing picked")
+		assert(row("B") and row("F") and not row("W") and textShown("^Raid Tiers: Tier 1$") and textShown("The armor each class earned"), "the groups, or the group's words over the hall")
+		assert(dressed("^1=:16866") and dressed("^9=$") and textShown("^1 / 3$"), "the stands don't wear what is in their slots")
 		open("Battlegear of Might")
 		assert(textShown("^Why it's collected$") and textShown("The armor each class earned"), "no reason on a set")
+		assert(not card("The Earthfury") and dressed("^1=:16866"), "the stand isn't open, or wears something else")
 		pick("B") assert(row("B:Molten Core"), "the group didn't open")
 		pick("B:Molten Core")
 		assert(textShown("^Final Boss Weapons$") and textShown("proof that the raid was finished"), "the boss group's words")
 		assert(textShown("^Dagger$"), "no kind on a card")
 		open("Perdition's Blade")
-		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("Collected 1 of 1   item level 66   Level 60"), "the reason or the version")
+		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("^Item level 66   Level 60$") and textShown("^In its slot$") and dressed("^3%+:18816"), "the reason or the version")
 		assert(not textShown("proof that the raid was finished"), "the group's words over the card's")
+	end)
+	t.step("a set's slots", function ()
+		pick("R") pick("R:Tier 1")
+		open("Battlegear of Might")
+		assert(textShown("^Head$") and textShown("^In your bags$") and textShown("^Had before$") and textShown("1 / 3 in their slots"), "the states of the slots")
+		REFUSE = true click(slot(16865)) REFUSE = nil
+		assert(textShown("1 / 3 in their slots"), "a refusal changed a slot")
+		click(slot(16865))
+		assert(asked.GEARP == "16865" and textShown("2 / 3 in their slots") and dressed("^1=:16866%??:16865"), "putting in, or the character didn't put it on")
+		click(slot(16865), "RightButton")
+		assert(chest, "a right-click took it out")
+		click(slot(16865))
+		assert(asked.GEART == "16865" and textShown("1 / 3 in their slots"), "taking out")
+		click(slot(16867))
+		assert(asked.GEARP == "16865", "something not found was put in")
+		click(button("Show the full set"))
+		assert(dressed("^1=:16866%??:16865%??:16867"), "the full set")
+		click(button("Show what is in"))
+		-- everything carried, after a question
+		local shown, old = nil, StaticPopup_Show
+		StaticPopup_Show = function (which, names, _, data) shown = { which, names, data } end
+		click(button("Put in what I carry"))
+		assert(shown and shown[1] == "JOURNAL_ARMORY_ALL" and not asked.GEARA, "no question")
+		StaticPopupDialogs.JOURNAL_ARMORY_ALL.OnAccept(nil, shown[3]) tick(1)
+		assert(asked.GEARA == "1:0" and textShown("2 / 3 in their slots"), "all at once")
+		shown = nil click(button("Put in what I carry"))
+		assert(not shown, "a question with nothing to put in")
+		StaticPopup_Show = old
+		-- dropped from the bags on a slot
+		local cursor = GetCursorInfo
+		GetCursorInfo = function () return "item", 16867 end
+		PickupContainerItem(1, 4)
+		slot(16867).__scripts.OnReceiveDrag(slot(16867)) tick(1)
+		GetCursorInfo = cursor
+		assert(asked.GEARP == "16867:P:1:4", "the place it was dropped from: " .. tostring(asked.GEARP))
+		click(button("All stands"))
+		assert(card("The Earthfury") and card("Battlegear of Might"), "back to the hall")
 	end)
 	t.step("the newest pieces, Sort by, and every group in one list", function ()
 		J.SetMasterView("E")
@@ -78,11 +132,9 @@ function CHECK(t)
 		local function tiles() return t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "recent")) == "table" and f:IsVisible() end) end
 		assert(textShown("^Recent pieces$"), "no Recent pieces")
 		local all = tiles()
-		assert(#all == 2 and all[1].recent.name == "Perdition's Blade" and all[2].recent.name == "Battlegear of Might", "the newest of both factions: " .. #all)
-		J.SetMasterView("A") tick(1)
-		assert(#tiles() == 1 and tiles()[1].recent.name == "Battlegear of Might", "the Alliance's newest")
-		J.SetMasterView("E") tick(1)
+		assert(#all == 2 and all[1].recent.name == "Perdition's Blade" and all[2].recent.name == "Battlegear of Might", "the newest: " .. #all)
 		pick("all")
+		assert(card("Battlegear of Might") and card("Thunderfury") and not textShown("^Raid Tiers: "), "Everything is a list")
 		local function first() return find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f:IsVisible() end).entry.name end
 		J.SetCollectionSort("gear", "newest") tick(1)
 		assert(first() == "Perdition's Blade", "newest first: " .. first())
@@ -104,7 +156,7 @@ function CHECK(t)
 		assert(card("Benediction and Anathema") and not card("Smite's Mighty Hammer") and textShown("^The priest's epic"), "the cards under it, or the picked card was dropped")
 		pick("q3") pick("q3/F") pick("q3/F:Classic Dungeons")
 		assert(card("Smite's Mighty Hammer") and not card("Benediction and Anathema"), "the rare weapons")
-		assert(textShown("^Famous Weapons$") and textShown("A hundred weapons"), "the group's words when organized by rarity")
+		assert(textShown("^Famous Weapons$") and textShown("Weapons that players remember"), "the group's words when organized by rarity")
 		if organize("By expansion") then
 			assert(row("e1") and row("e3") and not row("e2"), "the expansions")
 			pick("e3") pick("e3/B") pick("e3/B:Icecrown Citadel")

@@ -412,6 +412,41 @@ local function sendDeposit(item, from, done)
 	end)
 end
 
+-- Takes the item off the cursor and tells the place it was picked up from, as TRPD wants it: done({ where, bag, slot }). One from the guild bank goes to the bags first. Says why when there is no such place.
+function J.CursorPlace(item, done)
+	local from = cursorFrom
+	if not from then
+		UIErrorsFrame:AddMessage("Drag it from your bags, bank, character, or guild bank.", 1, 0.1, 0.1)
+		ClearCursor()
+		return
+	end
+	ClearCursor()
+	if not from.guild then
+		done(from)
+		return
+	end
+	-- The guild bank: the stock withdrawal into the bags first (rank permissions, daily limits and
+	-- the guild bank log apply), then from the bags.
+	if not AutoStoreGuildBankItem or not (GuildBankFrame and GuildBankFrame:IsShown()) then
+		UIErrorsFrame:AddMessage("Open the guild bank first.", 1, 0.1, 0.1)
+		return
+	end
+	AutoStoreGuildBankItem(from.tab, from.slot)
+	local tries = 0
+	local function look()
+		tries = tries + 1
+		local bag, slot = J.FindInBags(item)
+		if bag then
+			done({ "P", bag, slot })
+		elseif tries < 10 then
+			J.After(0.5, look)
+		else
+			UIErrorsFrame:AddMessage("It didn't come out of the guild bank (permissions, today's limit, or full bags).", 1, 0.1, 0.1)
+		end
+	end
+	J.After(0.5, look)
+end
+
 -- Puts the item on the cursor in the entry's slot, from the place it was picked up.
 function J.TrophyDeposit(kind, e)
 	local item = J.CursorItem()
@@ -431,37 +466,7 @@ function J.TrophyDeposit(kind, e)
 		ClearCursor()
 		return
 	end
-	local from = cursorFrom
-	if not from then
-		UIErrorsFrame:AddMessage("Drag it from your bags, bank, character, or guild bank.", 1, 0.1, 0.1)
-		ClearCursor()
-		return
-	end
-	ClearCursor()
-	if not from.guild then
-		sendDeposit(e.id, from)
-		return
-	end
-	-- The guild bank: the stock withdrawal into the bags first (rank permissions, daily limits and
-	-- the guild bank log apply), then from the bags.
-	if not AutoStoreGuildBankItem or not (GuildBankFrame and GuildBankFrame:IsShown()) then
-		UIErrorsFrame:AddMessage("Open the guild bank first.", 1, 0.1, 0.1)
-		return
-	end
-	AutoStoreGuildBankItem(from.tab, from.slot)
-	local tries = 0
-	local function look()
-		tries = tries + 1
-		local bag, slot = J.FindInBags(e.id)
-		if bag then
-			sendDeposit(e.id, { "P", bag, slot })
-		elseif tries < 10 then
-			J.After(0.5, look)
-		else
-			UIErrorsFrame:AddMessage("It didn't come out of the guild bank (permissions, today's limit, or full bags).", 1, 0.1, 0.1)
-		end
-	end
-	J.After(0.5, look)
+	J.CursorPlace(e.id, function (from) sendDeposit(e.id, from) end)
 end
 
 -- Takes the entry's item out of its slot into this character's bags.

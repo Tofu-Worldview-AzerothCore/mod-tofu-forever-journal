@@ -17,9 +17,10 @@
 --   list                  { width, make(row, page), draw(row, entry, page), sort(list), head = J.CreateListHead's opts with label }; rows are J.CreateEntryRow's unless make says otherwise
 --   detail                { model, kind, build(d, page), draw(d, entry, extra, page), load(entry, done(extra)), start(extra, page), intro(item) -> title, text, steady }
 --       load                  asks for more about the entry picked; draw gets nil until it is here. steady: it doesn't change when the data is asked for again
+--   scene                 a view of the page's own in place of the list, the panel, or both: { build(frame, page), mode(page) -> "under" (beneath the list's head), "full" (all that is right of the sidebar), or nil (the list and the panel), draw(mode, page) }
 --   target(data)          an item another page asked this one to open on, once, or nil
 --   itemInfo              true: draws again when the client learns an item
--- page: .picked, .extra, .data, .org, .search, .detail; page.View(), page.Draw(), page.DrawList(), page.DrawDetail(), page.Select(entry), page.ShowEntry(entry) (whatever was searched, filtered, or picked), page.OpenRow(id), page.OpenAt(order, id), page.Refresh()
+-- page: .picked, .extra, .data, .org, .search, .detail; page.View(), page.Draw(), page.DrawList(), page.DrawDetail(), page.Select(entry), page.ShowEntry(entry) (whatever was searched, filtered, or picked), page.OpenRow(id), page.OpenAt(order, id), page.Refresh(), page.Close() (nothing picked), page.Reload() (asks again about the entry picked); .entries, what the list has after the Filter, and .all, before it
 
 local J = Journal
 
@@ -113,6 +114,27 @@ function J.CreateCatalogPage(panel, spec)
 	page.detail = detail
 	if detailSpec.build then detailSpec.build(detail, page) end
 
+	local scene = spec.scene and CreateFrame("Frame", nil, body)
+	if scene then
+		scene:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+		scene:Hide()
+		page.scene = scene
+		spec.scene.build(scene, page)
+	end
+	-- Shows the page's own view when it has one for what is open; true when it took the place of the panel.
+	local function drawScene()
+		local mode = scene and page.data and spec.scene.mode(page) or nil
+		if scene then
+			J.SetShown(column, mode ~= "full")
+			J.SetShown(pane, mode == nil)
+			J.SetShown(detail.frame, mode == nil)
+			if mode then scene:SetPoint("TOPLEFT", side, "TOPRIGHT", 6, mode == "under" and head and -head.height or 0) end
+			J.SetShown(scene, mode ~= nil)
+			if mode then spec.scene.draw(mode, page) end
+		end
+		return mode ~= nil
+	end
+
 	-----------------------------------------
 	-- drawing
 
@@ -143,6 +165,7 @@ function J.CreateCatalogPage(panel, spec)
 			if passes(e, v) and (not words or spec.search.ask or spec.search.match(e, words)) then table.insert(entries, e) end
 		end
 		if listSpec.sort then listSpec.sort(entries) end
+		page.all, page.entries = all or {}, entries
 		if head then
 			local done, total = 0, 0
 			for _, e in ipairs(all or {}) do
@@ -151,6 +174,7 @@ function J.CreateCatalogPage(panel, spec)
 			end
 			head.Set(listSpec.head.label, done, total)
 		end
+		if drawScene() then return end
 		local count, offset = rows.Begin()
 		for i = 1, count do
 			local b, e = rows.rows[i], entries[offset + i]
@@ -172,6 +196,7 @@ function J.CreateCatalogPage(panel, spec)
 	end, page.DrawList)
 
 	function page.DrawDetail()
+		if drawScene() then return end
 		local e = page.picked
 		if e then
 			detail.Begin()
@@ -237,6 +262,15 @@ function J.CreateCatalogPage(panel, spec)
 		end)
 	end
 
+	function page.Close()
+		drop()
+		page.DrawList()
+		page.DrawDetail()
+	end
+	function page.Reload()
+		if page.picked and detailSpec.load then loadExtra(page.picked) end
+	end
+
 	function page.OpenRow(id)
 		words, found, back = nil, nil, nil
 		search:Clear()
@@ -271,6 +305,7 @@ function J.CreateCatalogPage(panel, spec)
 
 	search.onText = function (text)
 		words, found = text ~= "" and text:lower() or nil, nil
+		if words and scene then drop() end
 		drawSide()
 		if words and spec.search.ask then
 			local v = view()

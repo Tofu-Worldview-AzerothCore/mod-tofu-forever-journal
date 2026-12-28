@@ -1,5 +1,5 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: slots that hold a real item for a whole account, one per item, shared by the trophy slots (Collections) and the Compendium (Professions). Code: JournalTofuCollectTrophy.cpp, whose header says how an item goes in and comes out.
+ * mod-forever-journal, Tofu Worldview fork: slots that hold a real item for a whole account, one per item, shared by the trophy slots (Collections), the Armory (Collections), the Library's letters (World), and the Compendium (Professions). Code: JournalTofuCollectTrophy.cpp, whose header says how an item goes in and comes out.
  *
  * Each kind of slot is a Store: its own table and its own list of items it takes. Every function runs on the world thread (command handlers).
  *
@@ -51,6 +51,12 @@ namespace Journal::Slots
 
     // Puts one of each item in its slot, from the places Missing finds, in one transaction. Returns the items that went in; none for a bot.
     std::vector<uint32> PutIn(Player* player, Store& store, std::vector<uint32> const& items);
+
+    // Puts one item in its slot from the place the client names (an addon can't see the core's numbering): where is P (backpack and bags), K (bank), N (bank bags), or E (worn), with the client's bag and slot. Answers the command.
+    void PutInFrom(Player* player, Store& store, std::string_view command, std::string const& req, uint32 entry, char where, uint32 bag, uint32 slot);
+
+    // The trophy slots' own store, for a page whose item may have its slot there.
+    Store& Trophies();
 
     // Answers a command with "<CMD>R:<req>:0:<ok|err>:<message>" and "<CMD>E:<req>".
     void Reply(Player* player, std::string_view command, std::string const& req, bool ok, std::string const& message);

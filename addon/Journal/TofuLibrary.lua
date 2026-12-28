@@ -305,19 +305,7 @@ local function build(panel)
 		end)
 	end
 	local function makeSlot(parent)
-		local b = CreateFrame("Button", nil, parent)
-		b:SetSize(36, 36)
-		local under = b:CreateTexture(nil, "BACKGROUND")
-		under:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
-		under:SetSize(60, 60)
-		under:SetPoint("CENTER", b, "CENTER", 0, 0)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
-		b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
-		local shine = b:CreateTexture(nil, "HIGHLIGHT")
-		shine:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
-		shine:SetBlendMode("ADD")
-		shine:SetAllPoints(b)
+		local b = J.CreateItemSlot(parent, 36)
 		b:SetScript("OnClick", function (self) if self.letter then moveLetter(self.letter) end end)
 		J.SetTooltip(b, function (tip, self)
 			local l = self.letter
@@ -337,9 +325,7 @@ local function build(panel)
 		end)
 		function b:SetLetter(l)
 			self.letter = l
-			self.icon:SetTexture(J.ItemIcon(l.item))
-			self.icon:SetDesaturated(not l.kept)
-			self.icon:SetAlpha(l.kept and 1 or l.carried and 0.75 or 0.3)
+			self:Set(J.ItemIcon(l.item), l.kept and "in" or l.carried and "have")
 		end
 		return b
 	end

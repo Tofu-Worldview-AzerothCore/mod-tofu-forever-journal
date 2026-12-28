@@ -141,6 +141,7 @@ J.MODEL_KINDS = {
 	item = { keepBackdrop = true },          -- a page that shows an icon in its place for what has no model
 	card = { wheel = false, raise = 20 },    -- over a card of a page that scrolls
 	scene = { backdrop = false },            -- before a picture of the page's own
+	stand = { wheel = false, still = true }, -- one of many on a page: only looked at, a click and the wheel go to what it stands on
 }
 
 function J.CreateModelView(parent, opts)
@@ -154,6 +155,7 @@ function J.CreateModelView(parent, opts)
 	end)
 	ModelViewLib.Wire(model, VIEW_FACING)
 	if opts.wheel == false then model:EnableMouseWheel(false) end
+	if opts.still then model:EnableMouse(false) end
 
 	if opts.backdrop ~= false then
 		local host = parent
@@ -249,3 +251,23 @@ function J.ShowCreature(model, entry, locked)
 		modelLoader:Show()
 	end
 end
+
+-- An armor stand: J.CreateStand(parent, kind) makes one, J.MakeStand(model) makes one of a detail panel's viewer. model.Wear(key, items, own) shows the player's character in the items (a list of IDs) and nothing else, or over its own gear with own. key names what it stands for: another one starts the view over. Items the client doesn't know yet are asked for; call it again at ITEM_INFO.
+function J.MakeStand(model)
+	function model.Wear(key, items, own)
+		local worn = key .. (own and "+" or "=")
+		for _, id in ipairs(items) do
+			local known = GetItemInfo(id)
+			if not known then J.QueryItem(id) end
+			worn = worn .. ":" .. id .. (known and "" or "?")
+		end
+		if model.worn == worn and model.playerKey then return end
+		model.worn = worn
+		J.ShowPlayer(model, "stand:" .. key, function (m)
+			if not own then m:Undress() end
+			for _, id in ipairs(items) do m:TryOn("item:" .. id) end
+		end)
+	end
+	return model
+end
+function J.CreateStand(parent, kind) return J.MakeStand(J.CreateModelView(parent, kind)) end

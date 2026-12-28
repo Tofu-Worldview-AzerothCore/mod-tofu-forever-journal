@@ -107,6 +107,7 @@ function CHECK(t)
 		J.OpenSection("gear", true) t.tick(1)
 		local row = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f.card and f.card.name:find("The Earthfury") end) or t.find(function (f) return f.__kind == "FontString" and f:IsVisible() and tostring(f.__text or ""):find("The Earthfury") end).__parent
 		row.__scripts.OnClick(row) t.tick(1)
+		OTHERS[3][3] = "^The Earthfury$" -- its stand is open now, in place of the tier's
 		J.OpenSection("services", true) t.tick(31)
 		for _, p in ipairs(OTHERS) do
 			local at = #t.sent
@@ -123,7 +124,7 @@ function CHECK(t)
 		J.OpenSection("gear", true) t.tick(1)
 		local count = 0
 		t.find(function (f) if f.__kind == "FontString" and f:IsVisible() and tostring(f.__text or ""):find("The Earthfury") then count = count + 1 end end)
-		assert(count >= 2, "the picked set is no longer in the detail")
+		assert(count >= 1 and not shown("^Battlegear of Might$"), "the picked set is no longer open")
 	end)
 	t.step("a creature picked while its list is asked for again keeps its places", function ()
 		local function pick(name) local row = t.find(function (f) return f.__kind == "FontString" and f:IsVisible() and f.__text == name end).__parent row.__scripts.OnClick(row) end

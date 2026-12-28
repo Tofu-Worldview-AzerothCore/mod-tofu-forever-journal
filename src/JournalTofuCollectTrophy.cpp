@@ -206,56 +206,7 @@ namespace
             SendError(player, req, "bad");
             return;
         }
-        if (Shared::PlayedByBot(player))
-        {
-            Reply(player, command, req, false, "Bots can't use trophy slots.");
-            return;
-        }
-        if (!Collections::TofuIsTrophyItem(entry))
-        {
-            Reply(player, command, req, false, "That item has no trophy slot.");
-            return;
-        }
-        uint8 b = 0, s = 0;
-        Item* item = ServerPosition(args[3][0], bag, slot, b, s) ? player->GetItemByPos(b, s) : nullptr;
-        if (!item || item->GetEntry() != entry)
-        {
-            Reply(player, command, req, false, "That item isn't where it was picked up from. Try again.");
-            return;
-        }
-        if (!CanMove(item))
-        {
-            Reply(player, command, req, false, "That item can't be put in right now.");
-            return;
-        }
-        uint16 const pos = uint16(b) << 8 | s;
-        if (Player::IsEquipmentPos(b, s))
-        {
-            InventoryResult msg = player->CanUnequipItem(pos, false);
-            if (msg != EQUIP_ERR_OK)
-            {
-                player->SendEquipError(msg, item);
-                Reply(player, command, req, false, "You can't take that off right now.");
-                return;
-            }
-        }
-
-        std::lock_guard<std::mutex> guard(sTrophies.lock);
-        std::map<uint32, Kept>& list = AccountSlots(sTrophies, player->GetSession()->GetAccountId());
-        if (list.count(entry))
-        {
-            Reply(player, command, req, false, "Its slot already holds one.");
-            return;
-        }
-        CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
-        if (!Keep(player, sTrophies, list, { b, s, item }, trans))
-        {
-            Reply(player, command, req, false, "That item can't be put in right now.");
-            return;
-        }
-        player->SaveInventoryAndGoldToDB(trans);
-        CharacterDatabase.CommitTransaction(trans);
-        Reply(player, command, req, true, "");
+        PutInFrom(player, sTrophies, command, req, entry, args[3][0], bag, slot);
     }
 
     void HandleWithdraw(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
@@ -338,6 +289,65 @@ namespace Journal::Slots
         lookIn(INVENTORY_SLOT_ITEM_START, INVENTORY_SLOT_ITEM_END, INVENTORY_SLOT_BAG_START, INVENTORY_SLOT_BAG_END);
         lookIn(BANK_SLOT_ITEM_START, BANK_SLOT_ITEM_END, BANK_SLOT_BAG_START, BANK_SLOT_BAG_END);
         return out;
+    }
+
+    void PutInFrom(Player* player, Store& store, std::string_view command, std::string const& req, uint32 entry, char where, uint32 bag, uint32 slot)
+    {
+        if (Shared::PlayedByBot(player))
+        {
+            Reply(player, command, req, false, "Bots can't use these slots.");
+            return;
+        }
+        if (!store.accepts(entry))
+        {
+            Reply(player, command, req, false, "That item has no slot here.");
+            return;
+        }
+        uint8 b = 0, s = 0;
+        Item* item = ServerPosition(where, bag, slot, b, s) ? player->GetItemByPos(b, s) : nullptr;
+        if (!item || item->GetEntry() != entry)
+        {
+            Reply(player, command, req, false, "That item isn't where it was picked up from. Try again.");
+            return;
+        }
+        if (!CanMove(item))
+        {
+            Reply(player, command, req, false, "That item can't be put in right now.");
+            return;
+        }
+        uint16 const pos = uint16(b) << 8 | s;
+        if (Player::IsEquipmentPos(b, s))
+        {
+            InventoryResult msg = player->CanUnequipItem(pos, false);
+            if (msg != EQUIP_ERR_OK)
+            {
+                player->SendEquipError(msg, item);
+                Reply(player, command, req, false, "You can't take that off right now.");
+                return;
+            }
+        }
+
+        std::lock_guard<std::mutex> guard(store.lock);
+        std::map<uint32, Kept>& list = AccountSlots(store, player->GetSession()->GetAccountId());
+        if (list.count(entry))
+        {
+            Reply(player, command, req, false, "Its slot already holds one.");
+            return;
+        }
+        CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+        if (!Keep(player, store, list, { b, s, item }, trans))
+        {
+            Reply(player, command, req, false, "That item can't be put in right now.");
+            return;
+        }
+        player->SaveInventoryAndGoldToDB(trans);
+        CharacterDatabase.CommitTransaction(trans);
+        Reply(player, command, req, true, "");
+    }
+
+    Store& Trophies()
+    {
+        return sTrophies;
     }
 
     std::vector<uint32> PutIn(Player* player, Store& store, std::vector<uint32> const& items)
