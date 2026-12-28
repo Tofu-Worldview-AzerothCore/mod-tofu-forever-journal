@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: Professions' Compendium (key profcatalog; Chris, 2026-12-26; claude/cj/professions.md): one of every trade good, each the real item in a slot of its own, on a map of how materials turn into each other. Server prefix CMP (src/JournalTofuCompendium.cpp, whose header has every message); the slots are the account's.
 --
--- Left: a search box, Organize, and core's sidebar, by material or by level. Right: a card per expansion (by level: per material) that folds, with a bar for each range of levels, and under it that range's map, read left to right: a slot, an arrow, and what it is made into. The small icons over an arrow are what else goes in; an arrow with nothing before it starts with something of lower levels. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page. The levels are those of the gear made from an item (SetLevels in the rules).
+-- Left: a search box, Organize, and core's sidebar, by material or by level. Right: a card per expansion (by level: per material), and one for what was never released, that folds, with a bar for each range of levels, and under it that range's map, read left to right: a slot, an arrow, and what it is made into. The small icons over an arrow are what else goes in; an arrow with nothing before it starts with something of lower levels. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page. The levels are those of the gear made from an item (SetLevels in the rules).
 --
 -- A slot: in color when filled; gold when it is empty and this character has one (a click puts it in, from the bags or the bank); gray when it is missing. A click on any other slot, and a right click on every slot, opens its card: who put it in, Take out, what it is made from and into, and where to get it. An item dropped anywhere on the page goes into its own slot. Put in all does it for everything the character has, after a question that names the items.
 
@@ -38,7 +38,9 @@ local BANDS = {
 	{ id = 8, name = "Levels 68 to 80", icon = 36916 },
 	{ id = 0, name = "Any Level", icon = 814 },
 }
-local EXPANSIONS = { "Classic", "The Burning Crusade", "Wrath of the Lich King" }
+-- The last is no expansion: trade goods Blizzard made and never released (NEVER_RELEASED in the rules), a card of their own at the end of a page, outside every count.
+local EXPANSIONS = { "Classic", "The Burning Crusade", "Wrath of the Lich King", "|cffc08cffNever Released|r" }
+local UNRELEASED = 4
 local SKILLS = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting", [755] = "Jewelcrafting", [773] = "Inscription", [776] = "Runeforging" }
 -- What a corpse is worked with, by skill line, and what that is called.
 local CORPSE = { [393] = "Skinned from", [182] = "Picked from the corpses of", [186] = "Mined from the corpses of", [202] = "Salvaged from the remains of" }
@@ -113,7 +115,7 @@ end
 local function count(page)
 	local done, total = 0, 0
 	for _, e in ipairs(D and D.list or {}) do
-		if on(e, page) then
+		if e.expansion ~= UNRELEASED and on(e, page) then
 			total = total + 1
 			if S.filled[e.id] then done = done + 1 end
 		end
@@ -353,6 +355,7 @@ local function slotTooltip(owner, e)
 		GameTooltip:AddLine("Missing." .. (S.holders[e.id] and (" " .. S.holders[e.id] .. " has one.") or ""), GOLD[1], GOLD[2], GOLD[3], true)
 		GameTooltip:AddLine("Click to see where to get it.", 0.7, 0.7, 0.7, true)
 	end
+	if e.expansion == UNRELEASED then GameTooltip:AddLine("Never released. It doesn't count toward the Compendium's total.", 0.75, 0.55, 1, true) end
 	if levelText(e) then GameTooltip:AddLine("Used at " .. levelText(e) .. ".", 1, 1, 1, true) end
 	J.AddLockLine(GameTooltip, e.era)
 	GameTooltip:Show()
@@ -366,6 +369,8 @@ local function itemTooltip(tip)
 	if not id or not D.byId[id] then return end
 	if S.filled[id] then
 		tip:AddLine("Compendium: in its slot", GREEN[1], GREEN[2], GREEN[3])
+	elseif D.byId[id].expansion == UNRELEASED then
+		tip:AddLine("Compendium: never released", 0.75, 0.55, 1)
 	else
 		tip:AddLine("Compendium: missing", GOLD[1], GOLD[2], GOLD[3])
 	end
@@ -496,7 +501,7 @@ local function build(panel)
 		page, picked, query = byLevel() and BAND + e.band or e.page, e, ""
 		local closed = JournalCharDB.compendiumClosed
 		if closed and byLevel() then
-			closed["page" .. e.page] = nil
+			closed[e.expansion == UNRELEASED and "expansion" .. UNRELEASED or "page" .. e.page] = nil
 		elseif closed then
 			closed["expansion" .. e.expansion] = nil
 			closed["expansion" .. e.expansion .. "-band" .. e.band] = nil
@@ -860,6 +865,7 @@ local function build(panel)
 		else
 			state = "|cffffd200Missing.|r" .. (S.holders[e.id] and (" " .. S.holders[e.id] .. " has one.") or "")
 		end
+		if e.expansion == UNRELEASED then state = state .. " |cffc08cffNever released.|r" end
 		if levelText(e) then state = state .. " Used at " .. levelText(e) .. "." end
 		if J.StageLocked(e.era) then state = state .. " |cffff4040" .. J.EraName(e.era) .. "|r" end
 		cardState:SetText(state)
@@ -921,7 +927,7 @@ local function build(panel)
 					end
 				end
 			end
-			if not any then line((D.madeBy[e.id] or D.givenBy[e.id]) and "Only as above." or "No source found.") end
+			if not any then line((D.madeBy[e.id] or D.givenBy[e.id]) and "Only as above." or e.expansion == UNRELEASED and "Blizzard made it and never released it. No creature, vendor, quest, or recipe gives it." or "No source found.") end
 			cardArea:SetContentHeight(cardY)
 		end
 		J.LoadItemSources(e.id, function (list) sources = list or {} show() end)
@@ -985,15 +991,19 @@ local function build(panel)
 			if page >= BAND then
 				for _, p in ipairs(PAGES) do
 					local list = {}
-					for _, e in ipairs(D.list) do if e.page == p.id and on(e, page) then table.insert(list, e) end end
+					for _, e in ipairs(D.list) do if e.page == p.id and on(e, page) and e.expansion ~= UNRELEASED then table.insert(list, e) end end
 					if #list > 0 then y = box("page" .. p.id, p.name, list, y, function (top) return section(list, top, width) end) end
 				end
+				local list = {}
+				for _, e in ipairs(D.list) do if on(e, page) and e.expansion == UNRELEASED then table.insert(list, e) end end
+				if #list > 0 then y = box("expansion" .. UNRELEASED, EXPANSIONS[UNRELEASED], list, y, function (top) return grid(list, 0, top, width) end) end
 			else
 				for expansion, name in ipairs(EXPANSIONS) do
 					local list = {}
 					for _, e in ipairs(D.list) do if e.page == page and e.expansion == expansion then table.insert(list, e) end end
 					if #list > 0 then
 						y = box("expansion" .. expansion, name, list, y, function (top)
+							if expansion == UNRELEASED then return grid(list, 0, top, width) end
 							for _, b in ipairs(BANDS) do
 								local inBand = {}
 								for _, e in ipairs(list) do if e.band == b.id then table.insert(inBand, e) end end

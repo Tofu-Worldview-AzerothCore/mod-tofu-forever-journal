@@ -1,5 +1,5 @@
 // The Compendium's rules (src/JournalTofuCompendiumRules.h) on data exported from the world database: prints every page as the addon lays it out, and checks a few rows. Build and run: g++ -std=gnu++20 -Isrc -o /tmp/crt tools/compendium_rules_test.cpp && /tmp/crt <folder> [print|rows]
-// <folder> holds three tab-separated files: items.tsv (id, name, class, subclass, item level, quality, gem properties, required level; only items something gives), ways.tsv (via, skill, item made, how many, <item>*<count> joined by /), and loots.tsv (M or P, item milled or prospected, results joined by /). Expected last line: compendium rules test OK.
+// <folder> holds three tab-separated files: items.tsv (id, name, class, subclass, item level, quality, gem properties, required level; only items something gives), unreleased.tsv (the same for NEVER_RELEASED), ways.tsv (via, skill, item made, how many, <item>*<count> joined by /), and loots.tsv (M or P, item milled or prospected, results joined by /). Expected last line: compendium rules test OK.
 #include "JournalTofuCompendiumRules.h"
 #include <cstdio>
 #include <fstream>
@@ -27,7 +27,8 @@ int main(int argc, char** argv)
     std::set<std::uint32_t> in;
     std::map<std::uint32_t, Product> products;
     std::string line;
-    for (std::ifstream f(folder + "/items.tsv"); std::getline(f, line);)
+    for (char const* file : { "/items.tsv", "/unreleased.tsv" })
+    for (std::ifstream f(folder + file); std::getline(f, line);)
     {
         auto const v = Split(line, '\t');
         Material m{ std::uint32_t(std::stoul(v[0])), v[1], std::uint32_t(std::stoul(v[2])), std::uint32_t(std::stoul(v[3])), std::uint32_t(std::stoul(v[4])), std::uint32_t(std::stoul(v[5])), std::uint32_t(std::stoul(v[6])) };
@@ -35,7 +36,7 @@ int main(int argc, char** argv)
         std::tie(m.page, m.group) = PageOf(m);
         if (m.page == NO_PAGE)
             continue;
-        m.expansion = ExpansionOf(m);
+        m.expansion = file[1] == 'u' ? UNRELEASED : ExpansionOf(m);
         in.insert(m.id);
         all.push_back(m);
     }
@@ -153,6 +154,13 @@ int main(int argc, char** argv)
         if (m.page == HERBS && m.set && byId.count(m.set) && m.band != byId[m.set]->band)
         {
             printf("wrong: %s is not in its pigment's band\n", m.name.c_str());
+            ++errors;
+        }
+    level(40248, LEVELS_68);    // Eternal Might, never released: by its item level
+    for (Unreleased const& u : NEVER_RELEASED)
+        if (!byId.count(u.id) || byId[u.id]->expansion != UNRELEASED || byId[u.id]->page != u.page || byId[u.id]->low || byId[u.id]->parent || byId[u.id]->set)
+        {
+            printf("wrong: %u isn't on its page as never released\n", u.id);
             ++errors;
         }
     for (Material const& m : all)

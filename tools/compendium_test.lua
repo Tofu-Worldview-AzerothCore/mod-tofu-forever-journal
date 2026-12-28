@@ -15,7 +15,7 @@ CHECK({ step = step, tick = tick, find = find, textShown = textShown, buttonShow
 date = date or os.date
 
 local ITEMS = COMPENDIUM_ROWS or {
-	"I,2770,1,1,0,1,0,0,0,0,5,13,1,Copper Ore", "I,2771,1,1,0,1,0,0,0,0,17,21,2,Tin Ore", "I,2840,1,1,0,1,0,35,2770,0,5,13,1,Copper Bar", "I,3576,1,1,0,1,0,0,2771,0,17,21,2,Tin Bar", "I,2841,1,1,0,1,0,36,3576,0,17,21,2,Bronze Bar", "I,3857,1,1,0,1,0,0,0,0,32,35,4,Coal", "I,3575,1,1,0,1,0,9,0,0,26,30,3,Iron Bar", "I,3859,1,1,0,1,0,9,3575,0,32,35,4,Steel Bar", "I,814,11,1,0,1,0,1,0,0,0,0,0,Flask of Oil", "I,23424,1,2,0,1,8,0,0,0,61,70,7,Fel Iron Ore",
+	"I,2770,1,1,0,1,0,0,0,0,5,13,1,Copper Ore", "I,2771,1,1,0,1,0,0,0,0,17,21,2,Tin Ore", "I,2840,1,1,0,1,0,35,2770,0,5,13,1,Copper Bar", "I,3576,1,1,0,1,0,0,2771,0,17,21,2,Tin Bar", "I,2841,1,1,0,1,0,36,3576,0,17,21,2,Bronze Bar", "I,3857,1,1,0,1,0,0,0,0,32,35,4,Coal", "I,3575,1,1,0,1,0,9,0,0,26,30,3,Iron Bar", "I,3859,1,1,0,1,0,9,3575,0,32,35,4,Steel Bar", "I,814,11,1,0,1,0,1,0,0,0,0,0,Flask of Oil", "I,36914,1,4,0,1,0,0,0,0,0,0,8,Azurite Bar", "I,40248,9,4,0,3,0,0,0,0,0,0,8,Eternal Might", "I,23424,1,2,0,1,8,0,0,0,61,70,7,Fel Iron Ore",
 	"I,765,3,1,0,1,0,3,0,39151,1,2,1,Silverleaf", "I,2447,3,1,0,1,0,3,0,39151,1,5,1,Peacebloom", "I,39151,3,1,0,1,0,0,0,39151,1,1,1,Alabaster Pigment", "I,39469,3,1,0,1,0,5,39151,0,1,1,1,Moonglow Ink", "I,3371,3,1,10,1,0,9,0,0,2,10,1,Empty Vial",
 	"I,774,6,1,0,2,0,7,0,2770,10,15,2,Malachite", "I,818,6,1,0,2,0,7,0,2770,13,15,2,Tigerseye",
 	"W,S,186,2840,1,2770*1", "W,S,186,3576,1,2771*1", "W,S,186,2841,2,2840*1/3576*1", "W,S,773,39469,1,39151*1", "W,S,186,3859,1,3575*1/3857*1", "L,M,765,39151", "L,M,2447,39151", "L,P,2770,774/818",
@@ -70,6 +70,13 @@ function CHECK(t)
 		for _, name in ipairs({ "Levels 1 to 10", "Levels 11 to 20", "Levels 21 to 30", "Levels 31 to 40", "Levels 58 to 70" }) do assert(textShown("^" .. name .. "$"), "no bar " .. name) end
 		assert(not textShown("^Levels 41 to 50$") and slot("Tin Bar").name.__text:find("17 to 21", 1, true), "an empty bar, or no levels on a slot")
 		assert(find(function (f) return rawget(f, "parts") and rawget(f, "point") and f:IsVisible() and f.text:find("Steel Bar", 1, true) and f.__point[4] == 10 end), "Steel Bar's row doesn't start with an arrow")
+		-- What was never released: a card of its own on its page, in no count.
+		assert(slot("Azurite Bar") and textShown("Never Released") and textShown("1 / 9") and not slot("Eternal Might"), "Never Released on Ore and Bars")
+		assert(slot("Azurite Bar").name.__text == "Azurite Bar", "it shows levels")
+		slot("Azurite Bar").__scripts.OnClick(slot("Azurite Bar"), "LeftButton")
+		tick(1)
+		assert(textShown("Never released"), "its card")
+		slot("Azurite Bar").__scripts.OnClick(slot("Azurite Bar"), "LeftButton")
 		-- A card folds and opens again.
 		local function head(key) return find(function (f) return rawget(f, "key") == key and rawget(f, "caret") and f:IsVisible() end) end
 		head("expansion1").__scripts.OnClick(head("expansion1"))
@@ -145,6 +152,9 @@ function CHECK(t)
 		t.clickRail(100)
 		tick(1)
 		assert(slot("Flask of Oil"), "Any Level")
+		t.clickRail(107)
+		tick(1)
+		assert(slot("Fel Iron Ore") and not slot("Azurite Bar"), "Levels 58 to 70")
 		held[2771] = { 4, "B" }
 		J.Fire("BAGS")
 		tick(3)

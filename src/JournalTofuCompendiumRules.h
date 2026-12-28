@@ -26,7 +26,8 @@ namespace Journal::Compendium
     // What stands together under one heading of a page; NO_GROUP has none. The addon has the same numbers (GROUPS).
     enum Group : std::uint8_t { NO_GROUP = 0, DUSTS = 1, ESSENCES = 2, SHARDS = 3, RODS = 4, HIDES = 5, SCALES = 6, CREATURE_PARTS = 7, THREADS = 8, DYES = 9, VIALS = 10, PARCHMENT = 11, PEARLS = 12, CLAMS = 13, SPICES = 14, ORBS = 15, POWDERS = 16, SETTINGS = 17, FLUXES = 18 };
 
-    enum Expansion : std::uint8_t { VANILLA = 1, OUTLAND = 2, NORTHREND = 3 };
+    // UNRELEASED: no expansion, but a card of its own after them on each page (NEVER_RELEASED). The addon has the same numbers (EXPANSIONS).
+    enum Expansion : std::uint8_t { VANILLA = 1, OUTLAND = 2, NORTHREND = 3, UNRELEASED = 4 };
 
     // The stages of a character's leveling, tens in Classic and one for each of the others; ANY_LEVEL for what nothing tells. The addon has the same numbers (BANDS).
     enum Band : std::uint8_t { ANY_LEVEL = 0, LEVELS_1 = 1, LEVELS_11 = 2, LEVELS_21 = 3, LEVELS_31 = 4, LEVELS_41 = 5, LEVELS_51 = 6, LEVELS_58 = 7, LEVELS_68 = 8 };
@@ -96,6 +97,24 @@ namespace Journal::Compendium
         { 4470, PARTS, NO_GROUP }, { 11291, PARTS, NO_GROUP }, { 7071, PARTS, NO_GROUP }, { 20816, PARTS, SETTINGS }, { 20817, PARTS, SETTINGS }, { 20963, PARTS, SETTINGS }, { 21752, PARTS, SETTINGS }, { 31079, PARTS, SETTINGS },
     };
 
+    // Trade goods Blizzard finished and never released (Chris, 2026-12-27), on the page they belong to. One that something gives here stands among the others, on the same page. No placeholders, deprecated, or test items.
+    struct Unreleased { std::uint32_t id; Page page; };
+    inline constexpr Unreleased NEVER_RELEASED[] =
+    {
+        { 3861, ORE }, { 36914, ORE }, { 36915, ORE }, { 37706, ORE },                                  // Blacksteel, Azurite, Froststeel, and Hardened Saronite Bar
+        { 34645, HERBS }, { 37100, HERBS }, { 34647, HERBS }, { 34663, HERBS },                         // Earthen and Silver Ink, Rough Parchment, Silver Quill
+        { 2929, HERBS }, { 2932, HERBS },                                                               // Tomb Rot and Torment Vine, for the rogues' poisons
+        { 43557, HERBS }, { 43558, HERBS }, { 43559, HERBS }, { 43560, HERBS }, { 43561, HERBS }, { 43562, HERBS }, { 43563, HERBS },   // the rare finds of milling, Poisonous Ivy Berries to Frozen Beetle Husk
+        { 23854, CLOTH }, { 23855, CLOTH },                                                             // Shadoweave and Spellfire Cloth
+        { 17967, LEATHER }, { 17968, LEATHER }, { 49334, LEATHER },                                     // Refined and Charged Scale of Onyxia, Scale of Onyxia 2.0
+        { 45054, GEMS }, { 34142, GEMS }, { 34143, GEMS },                                              // Prismatic Black Diamond, Infinite and Chromatic Sphere
+        { 38625, FISH }, { 39526, FISH }, { 39527, FISH }, { 41804, FISH }, { 41811, FISH },
+        { 2693, MEAT }, { 38270, MEAT }, { 38271, MEAT }, { 38272, MEAT },                              // Stormwind Seasoning Salts, Slab of Blubber, Lean Flank, Bloody Giblets
+        { 40248, ELEMENTALS },                                                                          // Eternal Might
+        { 41741, ENCHANTING }, { 44451, ENCHANTING }, { 6216, ENCHANTING }, { 6374, ENCHANTING },       // Cobalt Rod and its runed one, Mystical and Enchanted Powder
+        { 42170, PARTS }, { 42171, PARTS },                                                             // Silver and Emerald Brooch
+    };
+
     // Trade goods that are no material: half-eaten fish, quest pieces, tools, trinkets, containers, and Darkmoon cards. Explosives and devices are left out by their subclass.
     inline constexpr std::uint32_t LEFT_OUT[] = { 45907, 37588, 23055, 39505, 46888, 20815, 9719, 17204, 13503, 35748, 35749, 35750, 35751, 44322, 44323, 44324, 27511, 27513, 44475, 37145, 37147, 37159, 37160, 37164, 19727, 20824 };
 
@@ -116,12 +135,23 @@ namespace Journal::Compendium
     inline bool Has(std::string_view text, std::string_view part) { return text.find(part) != std::string_view::npos; }
     inline bool Starts(std::string_view text, std::string_view part) { return text.substr(0, part.size()) == part; }
 
+    // The page of a trade good that was never released, NO_PAGE for every other item.
+    inline Page UnreleasedPage(std::uint32_t id)
+    {
+        for (Unreleased const& u : NEVER_RELEASED)
+            if (u.id == id)
+                return u.page;
+        return NO_PAGE;
+    }
+
     // The page and group of an item, before anyone asks whether something gives it; NO_PAGE for one that is no material.
     inline std::pair<Page, Group> PageOf(Material const& m)
     {
         for (std::uint32_t id : LEFT_OUT)
             if (id == m.id)
                 return { NO_PAGE, NO_GROUP };
+        if (Page const page = UnreleasedPage(m.id))
+            return { page, NO_GROUP };
         std::string_view const n = m.name;
         if (Has(n, "NPC Equip") || Has(n, "Deprecated") || Has(n, "OLD") || Has(n, "[PH]") || Has(n, "Test "))
             return { NO_PAGE, NO_GROUP };
@@ -351,6 +381,12 @@ namespace Journal::Compendium
         };
         for (Material& m : materials)
         {
+            // Nothing is made from it: no levels to show, and its own level only says on which page of the order by level it stands.
+            if (m.expansion == UNRELEASED)
+            {
+                m.band = bandOf(ExpansionOf(m), m.itemLevel > 1 ? m.itemLevel : 0);
+                continue;
+            }
             std::vector<std::uint32_t> path;
             std::vector<std::uint32_t> all = levels(levels, m.id, true, path);
             if (all.size() < MIN_PRODUCTS)

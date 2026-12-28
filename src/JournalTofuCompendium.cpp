@@ -4,7 +4,7 @@
  * Everything is worked out at startup from the server's own data: the items something gives (the collections' source lookup, and here skinning, disenchanting, prospecting, and milling, which that lookup doesn't read), the recipes somebody can learn (JournalTofuProfessions.h), the items that combine on use, and the prospecting and milling loot.
  *
  *   CMPI:<req>              -> CMPIR:<req>:<rows>:<stamp>, CMPID rows, CMPIE    what is in it; the addon keeps it until the stamp changes
- *       I,<item>,<page>,<expansion>,<group>,<quality>,<era>,<uses>,<parent>,<set>,<low>,<high>,<band>,<name>   in the order of the pages; page, expansion, group, parent, set, the levels it is used at (0 when unknown), and their band as in the rules; uses: the recipes for finished goods that take it; era: mod-individual-progression's state it opens at
+ *       I,<item>,<page>,<expansion>,<group>,<quality>,<era>,<uses>,<parent>,<set>,<low>,<high>,<band>,<name>   in the order of the pages; page, expansion, group, parent, set, the levels it is used at (0 when unknown), and their band as in the rules (expansion 4: never released, outside every count); uses: the recipes for finished goods that take it; era: mod-individual-progression's state it opens at
  *       W,<via>,<skill>,<item made>,<how many>,<item>*<count>[/...]   a recipe (S), transmute (T), or combine (U) between materials
  *       L,<via>,<item>,<item>[/...]   what milling (M) or prospecting (P) the first can give
  *   CMPL:<req>              -> CMPLR:<req>:<rows>:<stamp>, CMPLD rows, CMPLE    the account's slots, and what this character could put in
@@ -277,11 +277,20 @@ namespace
             given.insert(w.out);
 
         std::vector<Material> materials;
+        uint32 unreleased = 0;
         for (auto const& [id, item] : *sObjectMgr->GetItemTemplateStore())
         {
             Material m = MaterialOf(item);
+            if (m.page == NO_PAGE)
+                continue;
             // allWays has the crafts.
-            if (m.page != NO_PAGE && (given.count(id) || (Sources::SourceBits(Sources::KIND_ITEM, id) & ~SRC_CRAFTED)))
+            bool const has = given.count(id) || (Sources::SourceBits(Sources::KIND_ITEM, id) & ~SRC_CRAFTED);
+            if (!has && UnreleasedPage(id) != NO_PAGE)
+            {
+                m.expansion = UNRELEASED;
+                ++unreleased;
+            }
+            if (has || m.expansion == UNRELEASED)
             {
                 sPages.emplace(id, Where{ m.page, ANY_LEVEL });     // the band once it is known
                 materials.push_back(std::move(m));
@@ -340,7 +349,7 @@ namespace
                 h = (h ^ uint8(c)) * 16777619u;
         sStamp = std::to_string(h);
 
-        LOG_INFO("module", "mod-forever-journal: Compendium: {} items, {} ways between them, and {} filled slots", sItems.size(), ways.size(), Slots::Purge(sStore));
+        LOG_INFO("module", "mod-forever-journal: Compendium: {} items, {} of them never released, {} ways between them, and {} filled slots", sItems.size(), unreleased, ways.size(), Slots::Purge(sStore));
     }
 
     void HandleItems(Player* player, std::string const& req)
