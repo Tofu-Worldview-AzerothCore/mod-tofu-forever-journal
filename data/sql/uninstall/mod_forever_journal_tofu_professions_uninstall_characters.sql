@@ -5,3 +5,4 @@ DROP TABLE IF EXISTS `mod_forever_journal_tofu_professions_compendium`;
 -- When recipes were learned, and the crafts still to be credited.
 DROP TABLE IF EXISTS `mod_forever_journal_tofu_professions_learned`;
 DROP TABLE IF EXISTS `mod_forever_journal_tofu_professions_credit`;
+DROP TABLE IF EXISTS `mod_forever_journal_tofu_professions_points`;

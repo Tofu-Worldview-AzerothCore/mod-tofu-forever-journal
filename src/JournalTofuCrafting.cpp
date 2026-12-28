@@ -3,7 +3,13 @@
  *
  * Crafting: the server casts the recipe for the character with Player::CastSpell, not triggered, so the core checks the crafting station, the tools, the reagents in the bags, and the room for what is made as for any cast. Only the test that the character has the spell is missing there (it is in the packet handler), and that is the point: a recipe any character of the account knows will do, but in the character view. Refused: a recipe past the character's progression stage, runes, and research. A character on a challenge may borrow too; what it makes carries its own name, so Self-Made lets it be worn.
  *
- * Credit: a borrowed craft counts for the character that learned the recipe first, not for the one that cast it. While a borrowed cast runs, the caster's own progress on the profession achievements and on criteria for casting that spell is refused; the owner then gets the core's crafting hook and those criteria instead, on the world thread between two map updates, or at its next login from the credit table when it is offline. Nothing it could discover is taught to the caster. A socket enchant runs no crafting hook in the core, so it counts for nobody's crafting.
+ * Credit: a craft counts for one character of the view that knows the recipe, the asking one included. Which one is the player's choice, one of three:
+ *   s, most skill-ups: whoever the recipe is orange or yellow for, then whoever it is green for, then everyone else; one at its skill cap is among everyone else.
+ *   i, most items: whoever has the specialization that makes more of it or a perfect one; with nobody like that, as for s.
+ *   f, first to learn.
+ * Ties go to the character that learned the recipe first. A borrowed craft is as if that character had made it: its specialization is rolled for what goes into the caster's bags, it may win the skill point and discover something, and its achievements count it, while the caster's own progress on the profession achievements and on criteria for casting that spell is refused. The caster's own specialization still works, and then the other one isn't rolled as well. The crafter is offline as a rule (one account), so its skill point is rolled when the craft is made, waits in the points table, and counts at once when the next crafter is chosen; the point, a discovery, and the achievements come at its next login. An online one gets all of it on the world thread between two map updates. Nothing it could discover is taught to the caster. A socket enchant runs no crafting hook in the core, so it counts for nobody's crafting.
+ *
+ * Runes: only a character that knows the rune itself, so a Death Knight that was taught it; never borrowed.
  *
  * Enchants that ask for a profession's skill (rings, sockets, tinkers, embroideries, fur linings, a scribe's inscriptions) are refused on a character without it: the core would take the materials and the old enchant, and the new one would do nothing.
  *
@@ -11,9 +17,12 @@
  *
  * Poisons: rogues made them until Wrath took the skill out, and the client's spell data no longer has the recipes. So the server takes the materials and gives the poison itself, by the recipes of the original game before stage 8 and The Burning Crusade's from there (MATERIALS, from the spell data of those two versions). From stage 13 on, and for everyone outside Progression, a poison costs its vendor price instead. A character of any class can do it once a rogue of the view has the poison's level.
  *
- *   CRF:<req>:<spell>:<view>[:<where>:<bag>:<slot>]   -> CRFR:<req>:<ok or err>:<text>, CRFE, sent when the cast has ended
+ *   CRF:<req>:<spell>:<view>[<credit>][:<where>:<bag>:<slot>]   -> CRFR:<req>:<ok or err>:<text>:<extra>, CRFE, sent when the cast has ended
+ *       credit: s, i, or f as above; s without one. Character view has the asking character alone.
  *       where P: the item to enchant is in the backpack (bag 0) or a bag (1 to 4), slot from 1; E: it is worn, slot as the client counts, 1 to 19. A vellum is enchanted the same way.
- *       text: for ok the character that gets the credit, or - for the caster itself; for err why not
+ *       text: for ok the character that gets the credit, or - for the caster itself; for err why not. extra: how many more its specialization made, 1 for a perfect gem
+ *   CRFW:<req>:<spell>:<view>[<credit>]   -> CRFWR:<req>:<ok or err>:<name or why not>:<1 for the asking character>:<why>:<skill>:<max skill>:<specialization spell or 0>, CRFWE   who a craft would count for now
+ *       why: i its specialization, o orange or yellow, g green, f it learned the recipe first
  *   CRFP:<req>:<item>:<count>:<view>                   -> CRFPR:<req>:<ok or err>:<text>, CRFPE   makes or buys poisons
  *   CRFO:<req>                                         -> CRFOR:<req>:<rows>:<primary professions a character can have>:<seconds to the daily reset>, CRFOD rows, CRFOE
  *       C,<guid>,<name>,<class>,<team A/H>,<level>       a character of the account, the asking one first; the rows after count these from 1
@@ -40,6 +49,7 @@
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuProfessions.h"
 #include "Bag.h"
+#include "Config.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GameTime.h"
@@ -50,7 +60,9 @@
 #include "Player.h"
 #include "PlayerScript.h"
 #include "QuestDef.h"
+#include "Random.h"
 #include "ScriptMgr.h"
+#include "SkillDiscovery.h"
 #include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -62,6 +74,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <string>
@@ -74,6 +87,7 @@ namespace
 
     constexpr char const* LEARNED = "`mod_forever_journal_tofu_professions_learned`";
     constexpr char const* CREDIT = "`mod_forever_journal_tofu_professions_credit`";
+    constexpr char const* POINTS = "`mod_forever_journal_tofu_professions_points`";
     constexpr Milliseconds WATCH = 250ms;           // how often a craft under way is looked at
     constexpr uint32 MAX_POISONS = 100;             // of one request
 
@@ -136,19 +150,39 @@ namespace
     // -------------------------------------------------------------------------
     // a craft under way
 
+    // Who a craft counts for.
+    struct Crafter
+    {
+        uint32 guid = 0;        // 0 for the caster itself
+        std::string name;
+        uint32 skill = 0;       // SkillLine.dbc
+        uint32 value = 0;       // with the points that wait for its login
+        uint32 max = 0;
+        uint32 learned = 0;     // 0: before the table existed
+        bool extra = false;     // has the specialization that makes more of it
+        bool perfect = false;   // has the one that makes a perfect gem of it
+    };
+
     struct Craft
     {
         std::string req;
         uint32 spell = 0;
-        uint32 owner = 0;       // who knows the recipe, 0 for the caster itself
-        std::string ownerName;
+        Crafter by;
         uint32 serial = 0;
         bool made = false;      // the core's crafting hook has run for it
+        uint32 item = 0;        // what the core made, and how many
+        uint32 count = 0;
     };
+
+    // A specialization's extra items (skill_extra_item_template) and perfect gems (skill_perfect_item_template). The core keeps its copies to itself and asks the caster's spells. Written at startup.
+    struct Extra { uint32 needs; float chance; int32 most; };
+    struct Perfect { uint32 needs; float chance; uint32 item; };
+    std::unordered_map<uint32, Extra> sExtras;
+    std::unordered_map<uint32, Perfect> sPerfects;
 
     struct Owed
     {
-        uint32 owner;
+        Crafter by;
         uint32 spell;
         bool crafted;           // with the crafting hook, which a socket enchant never runs
     };
@@ -160,9 +194,9 @@ namespace
     std::atomic<uint32> sOwing = 0;
     uint32 sSerial = 0;
 
-    void Answer(Player* player, std::string const& req, bool ok, std::string const& text)
+    void Answer(Player* player, std::string const& req, bool ok, std::string const& text, uint32 extra = 0)
     {
-        Send(player, "CRFR:" + req + ":" + (ok ? "ok" : "err") + ":" + Escape(text, 160));
+        Send(player, "CRFR:" + req + ":" + (ok ? "ok" : "err") + ":" + Escape(text, 160) + ":" + std::to_string(extra));
         Send(player, "CRFE:" + req);
     }
 
@@ -186,7 +220,7 @@ namespace
             return false;
         std::lock_guard<std::mutex> guard(sLock);
         auto const itr = sCrafts.find(player->GetGUID().GetCounter());
-        if (itr == sCrafts.end() || !itr->second.owner)
+        if (itr == sCrafts.end() || !itr->second.by.guid)
             return false;
         spell = itr->second.spell;
         if (made)
@@ -289,7 +323,7 @@ namespace
         }, WATCH);
     }
 
-    void Start(Player* player, std::string const& req, uint32 spell, Target const& target, uint32 owner, std::string const& ownerName)
+    void Start(Player* player, std::string const& req, uint32 spell, Target const& target, Crafter const& by)
     {
         SpellInfo const* info = sSpellMgr->GetSpellInfo(spell);
         if (!info)
@@ -331,7 +365,7 @@ namespace
             if (added)
             {
                 serial = ++sSerial;
-                itr->second = { req, spell, owner, ownerName, serial, false };
+                itr->second = { req, spell, by, serial, false, 0, 0 };
                 ++sUnderWay;
             }
         }
@@ -356,98 +390,268 @@ namespace
         Watch(player, guid, serial, spell);
     }
 
+    // How likely a skill point is: 2 for orange and yellow, 1 for green, 0 for gray and at the cap. The bands of core patch 0002.
+    int Colour(Crafter const& c, Recipes::Recipe const& r)
+    {
+        if (c.value >= c.max || c.value >= r.gray)
+            return 0;
+        return c.value < (r.yellow + r.gray) / 2 ? 2 : 1;
+    }
+
+    // The chance of a skill point in tenths of a percent, as Player::UpdateCraftSkill works it out.
+    int32 PointChance(uint32 value, uint32 yellow, uint32 gray)
+    {
+        int32 const best = sWorld->getIntConfig(CONFIG_SKILL_CHANCE_ORANGE) * 10, worst = sWorld->getIntConfig(CONFIG_SKILL_CHANCE_GREY) * 10;
+        if (value >= gray)
+            return worst;
+        if (sConfigMgr->GetOption<bool>("Tofu.Crafting.FourBandSkillChance", false, false))
+            return value >= (gray + yellow) / 2 ? sWorld->getIntConfig(CONFIG_SKILL_CHANCE_GREEN) * 10 : value >= yellow ? sWorld->getIntConfig(CONFIG_SKILL_CHANCE_YELLOW) * 10 : best;
+        if (gray <= yellow || value <= yellow)
+            return best;
+        return worst + int32(int64(gray - value) * (best - worst) / (gray - yellow));
+    }
+
+    // The credit choices, by their letter on the wire.
+    constexpr char MOST_SKILL = 's';
+    constexpr char MOST_ITEMS = 'i';
+    constexpr char FIRST = 'f';
+
+    // Whether a should have the craft rather than b.
+    bool Before(char credit, Recipes::Recipe const& r, Crafter const& a, Crafter const& b)
+    {
+        if (credit == MOST_ITEMS && (a.extra || a.perfect) != (b.extra || b.perfect))
+            return a.extra || a.perfect;
+        if (credit != FIRST)
+            if (int const x = Colour(a, r), y = Colour(b, r); x != y)
+                return x > y;
+        if (a.learned != b.learned)
+            return a.learned < b.learned;
+        return a.value != b.value ? a.value > b.value : a.guid < b.guid;
+    }
+
+    // Finds who a craft would count for, and hands it on with the player, or with why nobody can make it. The guid is the asking character's own when it is that one. Not called when the player is gone.
+    using Chosen = std::function<void(Player*, Crafter const&, std::string const&)>;
+    void Choose(Player* player, uint32 spell, std::string_view how, Chosen done)
+    {
+        Recipes::Recipe const* recipe = Recipes::Find(spell);
+        SpellInfo const* info = sSpellMgr->GetSpellInfo(spell);
+        if (!recipe || !info)
+            return done(player, {}, "The server doesn't know that recipe.");
+        Account::View const view = Account::ViewFromLetter(how.empty() ? 'C' : how[0], Account::View::CHARACTER);
+        char const credit = how.size() > 1 && (how[1] == MOST_ITEMS || how[1] == FIRST) ? how[1] : MOST_SKILL;
+        uint32 skill = 0;
+        SkillLineAbilityMapBounds const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spell);
+        for (auto itr = bounds.first; itr != bounds.second; ++itr)
+            skill = itr->second->SkillLine;
+        std::string alone;  // why no other character can make it
+        if (view == Account::View::CHARACTER)
+            alone = "This character doesn't know that recipe. Switch the view to Account to use another character's.";
+        else if (skill == Recipes::RUNEFORGING)
+            alone = "Only a Death Knight who knows that rune can engrave it.";
+        else if (!recipe->item && !Enchants(info))
+            alone = "Only recipes that make an item or an enchant can be used by another character.";
+        else if (Era::Locked(player, recipe->era))
+            alone = "Your progression has not reached that recipe yet.";
+
+        auto const extra = sExtras.find(spell);
+        auto const perfect = sPerfects.find(spell);
+        uint32 const extraNeeds = extra == sExtras.end() ? 0 : extra->second.needs, perfectNeeds = perfect == sPerfects.end() ? 0 : perfect->second.needs;
+        Crafter self;
+        self.guid = player->GetGUID().GetCounter();
+        self.name = player->GetName();
+        self.skill = skill;
+        self.value = player->GetPureSkillValue(skill);
+        self.max = player->GetPureMaxSkillValue(skill);
+        self.extra = extraNeeds && player->HasSpell(extraNeeds);
+        self.perfect = perfectNeeds && player->HasSpell(perfectNeeds);
+        bool const knows = player->HasActiveSpell(spell);
+        if (!alone.empty())
+            return knows ? done(player, self, "") : done(player, {}, alone);
+
+        std::vector<uint32> wanted = { spell };
+        for (uint32 needs : { extraNeeds, perfectNeeds })
+            if (needs)
+                wanted.push_back(needs);
+        Account::Load(player, { { Account::KIND_SPELL, wanted } }, [=](Player* viewer, Account::Snapshot const& snap)
+        {
+            if (!viewer)
+                return;
+            auto has = [&snap](uint32 id, uint32 guid)
+            {
+                std::vector<Account::Done> const* who = id ? snap.Who(Account::KIND_SPELL, id) : nullptr;
+                return who && std::any_of(who->begin(), who->end(), [guid](Account::Done const& d) { return d.guid == guid; });
+            };
+            std::map<uint32, Crafter> who;
+            std::string guids;
+            for (Account::Character const& ch : snap.characters)
+                if (ch.guid == self.guid ? knows : snap.InView(ch.guid, view) && has(spell, ch.guid))
+                {
+                    Crafter c = self;
+                    if (ch.guid != self.guid)
+                    {
+                        c = {};
+                        c.guid = ch.guid;
+                        c.name = ch.name;
+                        c.skill = skill;
+                        c.extra = has(extraNeeds, ch.guid);
+                        c.perfect = has(perfectNeeds, ch.guid);
+                    }
+                    who[ch.guid] = c;
+                    guids += (guids.empty() ? "" : ",") + std::to_string(ch.guid);
+                }
+            if (who.empty())
+                return done(viewer, {}, "Nobody in this view knows that recipe.");
+            WorldSession* session = viewer->GetSession();
+            ObjectGuid const asked = viewer->GetGUID();
+            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(c.`guid` AS UNSIGNED), CAST(COALESCE(l.`learned`, 0) AS UNSIGNED), CAST(COALESCE(s.`value`, 0) AS UNSIGNED), CAST(COALESCE(s.`max`, 0) AS UNSIGNED), CAST(COALESCE(p.`points`, 0) AS UNSIGNED) FROM `characters` c LEFT JOIN {} l ON l.`guid` = c.`guid` AND l.`spell` = {} LEFT JOIN `character_skills` s ON s.`guid` = c.`guid` AND s.`skill` = {} LEFT JOIN {} p ON p.`guid` = c.`guid` AND p.`skill` = {} WHERE c.`guid` IN ({})", LEARNED, spell, skill, POINTS, skill, guids))
+                .WithCallback([=](QueryResult result) mutable
+                {
+                    Player* current = session->GetPlayer();
+                    if (!current || current->GetGUID() != asked)
+                        return;
+                    if (result)
+                        do
+                        {
+                            Field* f = result->Fetch();
+                            auto const itr = who.find(uint32(f[0].Get<uint64>()));
+                            if (itr == who.end())
+                                continue;
+                            Crafter& c = itr->second;
+                            c.learned = uint32(f[1].Get<uint64>());
+                            if (c.guid == self.guid)
+                                continue;
+                            c.max = uint32(f[3].Get<uint64>());
+                            c.value = std::min(c.max, uint32(f[2].Get<uint64>()) + uint32(f[4].Get<uint64>()) * sWorld->getIntConfig(CONFIG_SKILL_GAIN_CRAFTING));
+                        } while (result->NextRow());
+                    Crafter const* best = nullptr;
+                    for (auto const& [guid, c] : who)
+                        if (!best || Before(credit, *recipe, c, *best))
+                            best = &c;
+                    done(current, *best, "");
+                }));
+        });
+    }
+
     void HandleCraft(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         uint32 spell = 0;
         Target target;
-        if (args.size() < 4 || !ParseUInt(args[2], spell) || args[3].size() != 1 || (args.size() > 4 && (args.size() < 7 || args[4].size() != 1 || !ParseUInt(args[5], target.bag) || !ParseUInt(args[6], target.slot))))
+        if (args.size() < 4 || !ParseUInt(args[2], spell) || args[3].empty() || args[3].size() > 2 || (args.size() > 4 && (args.size() < 7 || args[4].size() != 1 || !ParseUInt(args[5], target.bag) || !ParseUInt(args[6], target.slot))))
         {
             SendError(player, req, "bad");
             return;
         }
         if (args.size() > 4)
             target.where = args[4][0];
-        Recipes::Recipe const* recipe = Recipes::Find(spell);
-        SpellInfo const* info = sSpellMgr->GetSpellInfo(spell);
-        if (!recipe || !info)
+        Choose(player, spell, args[3], [req, spell, target](Player* current, Crafter const& c, std::string const& refused)
         {
-            Answer(player, req, false, "The server doesn't know that recipe.");
-            return;
-        }
-        if (player->HasActiveSpell(spell))
-        {
-            Start(player, req, spell, target, 0, "");
-            return;
-        }
-        Account::View const view = Account::ViewFromLetter(args[3][0], Account::View::CHARACTER);
-        uint32 skill = 0;
-        SkillLineAbilityMapBounds const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spell);
-        for (auto itr = bounds.first; itr != bounds.second; ++itr)
-            skill = itr->second->SkillLine;
-        std::string refused;
-        if (view == Account::View::CHARACTER)
-            refused = "This character doesn't know that recipe. Switch the view to Account to borrow it.";
-        else if (skill == Recipes::RUNEFORGING)
-            refused = "Runes can't be borrowed.";
-        else if (!recipe->item && !Enchants(info))
-            refused = "Only recipes that make an item or an enchant can be borrowed.";
-        else if (Era::Locked(player, recipe->era))
-            refused = "Your progression has not reached that recipe yet.";
-        if (!refused.empty())
-        {
-            Answer(player, req, false, refused);
-            return;
-        }
-        Account::Load(player, { { Account::KIND_SPELL, { spell } } }, [req, spell, skill, target, view](Player* viewer, Account::Snapshot const& snap)
-        {
-            if (!viewer)
-                return;
-            std::map<uint32, std::string> names;
-            std::string guids;
-            if (std::vector<Account::Done> const* who = snap.Who(Account::KIND_SPELL, spell))
-                for (Account::Done const& d : *who)
-                    if (Account::Character const* ch = snap.Find(d.guid))
-                    {
-                        names[d.guid] = ch->name;
-                        guids += (guids.empty() ? "" : ",") + std::to_string(d.guid);
-                    }
-            if (guids.empty() || !snap.Has(Account::KIND_SPELL, spell, view))
-            {
-                Answer(viewer, req, false, "Nobody in this view knows that recipe.");
-                return;
-            }
-            WorldSession* session = viewer->GetSession();
-            ObjectGuid const asked = viewer->GetGUID();
-            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(c.`guid` AS UNSIGNED) FROM `characters` c LEFT JOIN {} l ON l.`guid` = c.`guid` AND l.`spell` = {} LEFT JOIN `character_skills` s ON s.`guid` = c.`guid` AND s.`skill` = {} WHERE c.`guid` IN ({}) ORDER BY COALESCE(l.`learned`, 0), COALESCE(s.`value`, 0) DESC, c.`guid` LIMIT 1", LEARNED, spell, skill, guids))
-                .WithCallback([session, asked, req, spell, target, names](QueryResult result)
-                {
-                    Player* current = session->GetPlayer();
-                    if (!current || current->GetGUID() != asked)
-                        return;
-                    uint32 const owner = result ? uint32((*result)[0].Get<uint64>()) : names.begin()->first;
-                    auto const itr = names.find(owner);
-                    Start(current, req, spell, target, owner, itr != names.end() ? itr->second : "");
-                }));
+            if (!refused.empty())
+                return Answer(current, req, false, refused);
+            Start(current, req, spell, target, c.guid == current->GetGUID().GetCounter() ? Crafter() : c);
         });
+    }
+
+    void HandleWho(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        uint32 spell = 0;
+        if (args.size() < 4 || !ParseUInt(args[2], spell) || args[3].empty() || args[3].size() > 2)
+        {
+            SendError(player, req, "bad");
+            return;
+        }
+        bool const items = args[3].size() > 1 && args[3][1] == MOST_ITEMS, first = args[3].size() > 1 && args[3][1] == FIRST;
+        Choose(player, spell, args[3], [req, spell, items, first](Player* current, Crafter const& c, std::string const& refused)
+        {
+            if (!refused.empty())
+                Send(current, "CRFWR:" + req + ":err:" + Escape(refused, 160) + ":0:-:0:0:0");
+            else
+            {
+                Recipes::Recipe const* recipe = Recipes::Find(spell);
+                int const colour = recipe ? Colour(c, *recipe) : 0;
+                bool const special = c.extra || c.perfect;
+                char const why = items && special ? 'i' : first || !colour ? 'f' : colour == 2 ? 'o' : 'g';
+                uint32 const needs = c.extra ? sExtras.at(spell).needs : c.perfect ? sPerfects.at(spell).needs : 0;
+                Send(current, "CRFWR:" + req + ":ok:" + Escape(c.name, 24) + ":" + (c.guid == current->GetGUID().GetCounter() ? "1" : "0") + ":" + why + ":" + std::to_string(c.value) + ":" + std::to_string(c.max) + ":" + std::to_string(needs));
+            }
+            Send(current, "CRFWE:" + req);
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // a crafter's specialization
+
+    // Puts count more of an item into the bags, as Spell::DoCreateItem does; how many had room.
+    uint32 Store(Player* player, uint32 item, uint32 count)
+    {
+        ItemPosCountVec dest;
+        uint32 left = 0;
+        InventoryResult const result = player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, item, count, &left);
+        if (result != EQUIP_ERR_OK)
+        {
+            if (result != EQUIP_ERR_INVENTORY_FULL && result != EQUIP_ERR_CANT_CARRY_MORE_OF_THIS)
+                return 0;
+            count -= std::min(count, left);
+        }
+        Item* made = count && !dest.empty() ? player->StoreNewItem(dest, item, true) : nullptr;
+        if (!made)
+            return 0;
+        if (made->GetTemplate()->HasSignature())
+            made->SetGuidValue(ITEM_FIELD_CREATOR, player->GetGUID());
+        player->SendNewItem(made, count, true, true);
+        sScriptMgr->OnPlayerCreateItem(player, made, count);
+        return count;
+    }
+
+    // What the crafter's specialization adds to a borrowed craft. The core has rolled for the caster's own, so that one is left alone. The craft is out of sCrafts by now.
+    uint32 Specialize(Player* player, Craft const& craft)
+    {
+        if (!craft.by.guid || !craft.item || !craft.count)
+            return 0;
+        if (auto const itr = sPerfects.find(craft.spell); craft.by.perfect && itr != sPerfects.end() && !player->HasSpell(itr->second.needs) && player->HasItemCount(craft.item, craft.count) && roll_chance_f(itr->second.chance))
+        {
+            player->DestroyItemCount(craft.item, craft.count, true);
+            if (uint32 const stored = Store(player, itr->second.item, craft.count))
+                return stored;
+            Store(player, craft.item, craft.count);
+            return 0;
+        }
+        if (auto const itr = sExtras.find(craft.spell); craft.by.extra && itr != sExtras.end() && !player->HasSpell(itr->second.needs))
+        {
+            int32 times = 0;
+            while (times < itr->second.most && roll_chance_f(itr->second.chance))
+                ++times;
+            return times ? Store(player, craft.item, craft.count * uint32(times)) : 0;
+        }
+        return 0;
     }
 
     // -------------------------------------------------------------------------
     // credit
 
-    void GiveCredit(Player* owner, uint32 spell, uint32 count, bool crafted)
+    // The achievements of crafts made with a character's recipe, and what they discover. Its skill points are apart, because they are rolled when the craft is made.
+    void GiveCredit(Player* owner, uint32 spell, uint32 count)
     {
         SkillLineAbilityMapBounds const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spell);
-        if (bounds.first == bounds.second)
+        SpellInfo const* info = sSpellMgr->GetSpellInfo(spell);
+        if (bounds.first == bounds.second || !info)
             return;
         SkillLineAbilityEntry const* ability = bounds.first->second;
         for (uint32 i = 0; i < count; ++i)
         {
+            if (info->Mechanic == MECHANIC_DISCOVERY)
+                if (uint32 const found = GetSkillDiscoverySpell(ability->SkillLine, spell, owner))
+                    owner->learnSpell(found);
             uint32 gain = 0;    // the hook may change it; no skill point comes of it
-            if (crafted)
-                sScriptMgr->OnPlayerUpdateCraftingSkill(owner, ability, owner->GetPureSkillValue(ability->SkillLine), gain);
+            sScriptMgr->OnPlayerUpdateCraftingSkill(owner, ability, owner->GetPureSkillValue(ability->SkillLine), gain);
             owner->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_CAST_SPELL, spell);
             owner->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_CAST_SPELL2, spell);
         }
+    }
+
+    void GivePoints(Player* owner, uint32 skill, uint32 points)
+    {
+        for (uint32 i = 0; i < points; ++i)
+            owner->UpdateSkillPro(uint16(skill), 1000, sWorld->getIntConfig(CONFIG_SKILL_GAIN_CRAFTING));
     }
 
     void Settle()
@@ -460,7 +664,7 @@ namespace
         }
         for (Owed const& o : owed)
         {
-            Player* owner = ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(o.owner));
+            Player* owner = ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(o.by.guid));
             // Its own borrowed craft would refuse the progress: next time.
             if (uint32 busy = 0; owner && Borrowing(owner, busy))
             {
@@ -469,10 +673,28 @@ namespace
                 ++sOwing;
                 continue;
             }
-            if (owner && owner->IsInWorld())
-                GiveCredit(owner, o.spell, 1, o.crafted);
-            else if (o.crafted)
-                CharacterDatabase.Execute(Acore::StringFormat("INSERT INTO {} (`guid`, `spell`, `count`) VALUES ({}, {}, 1) ON DUPLICATE KEY UPDATE `count` = `count` + 1", CREDIT, o.owner, o.spell));
+            bool const here = owner && owner->IsInWorld();
+            if (!o.crafted)
+            {
+                if (here)
+                {
+                    owner->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_CAST_SPELL, o.spell);
+                    owner->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_CAST_SPELL2, o.spell);
+                }
+                continue;
+            }
+            Recipes::Recipe const* recipe = Recipes::Find(o.spell);
+            uint32 const value = here ? owner->GetPureSkillValue(o.by.skill) : o.by.value, max = here ? owner->GetPureMaxSkillValue(o.by.skill) : o.by.max;
+            bool const point = recipe && value && value < max && irand(1, 1000) <= PointChance(value, recipe->yellow, recipe->gray);
+            if (here)
+            {
+                GiveCredit(owner, o.spell, 1);
+                GivePoints(owner, o.by.skill, point);
+                continue;
+            }
+            CharacterDatabase.Execute(Acore::StringFormat("INSERT INTO {} (`guid`, `spell`, `count`) VALUES ({}, {}, 1) ON DUPLICATE KEY UPDATE `count` = `count` + 1", CREDIT, o.by.guid, o.spell));
+            if (point)
+                CharacterDatabase.Execute(Acore::StringFormat("INSERT INTO {} (`guid`, `skill`, `points`) VALUES ({}, {}, 1) ON DUPLICATE KEY UPDATE `points` = `points` + 1", POINTS, o.by.guid, o.by.skill));
         }
     }
 
@@ -480,25 +702,34 @@ namespace
     {
         WorldSession* session = player->GetSession();
         ObjectGuid const asked = player->GetGUID();
-        session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(`spell` AS UNSIGNED), CAST(`count` AS UNSIGNED) FROM {} WHERE `guid` = {}", CREDIT, asked.GetCounter()))
+        session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(1 AS UNSIGNED), CAST(`spell` AS UNSIGNED), CAST(`count` AS UNSIGNED) FROM {} WHERE `guid` = {} UNION ALL SELECT CAST(2 AS UNSIGNED), CAST(`skill` AS UNSIGNED), CAST(`points` AS UNSIGNED) FROM {} WHERE `guid` = {}", CREDIT, asked.GetCounter(), POINTS, asked.GetCounter()))
             .WithCallback([session, asked](QueryResult result)
             {
                 Player* current = session->GetPlayer();
                 if (!result || !current || current->GetGUID() != asked)
                     return;
-                uint32 total = 0;
+                uint32 total = 0, won = 0;
                 do
                 {
-                    uint32 const spell = uint32((*result)[0].Get<uint64>()), count = uint32((*result)[1].Get<uint64>());
+                    bool const points = (*result)[0].Get<uint64>() == 2;
+                    uint32 const id = uint32((*result)[1].Get<uint64>()), count = uint32((*result)[2].Get<uint64>());
+                    char const* table = points ? POINTS : CREDIT;
+                    char const* key = points ? "`skill`" : "`spell`";
+                    char const* amount = points ? "`points`" : "`count`";
                     // Less what is paid here: another craft may have been added since it was read.
                     CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
-                    trans->Append(Acore::StringFormat("UPDATE {} SET `count` = `count` - {} WHERE `guid` = {} AND `spell` = {} AND `count` >= {}", CREDIT, count, asked.GetCounter(), spell, count));
-                    trans->Append(Acore::StringFormat("DELETE FROM {} WHERE `guid` = {} AND `spell` = {} AND `count` = 0", CREDIT, asked.GetCounter(), spell));
+                    trans->Append(Acore::StringFormat("UPDATE {0} SET {1} = {1} - {2} WHERE `guid` = {3} AND {4} = {5} AND {1} >= {2}", table, amount, count, asked.GetCounter(), key, id));
+                    trans->Append(Acore::StringFormat("DELETE FROM {} WHERE `guid` = {} AND {} = {} AND {} = 0", table, asked.GetCounter(), key, id, amount));
                     CharacterDatabase.CommitTransaction(trans);
-                    GiveCredit(current, spell, count, true);
-                    total += count;
+                    if (points)
+                        GivePoints(current, id, count);
+                    else
+                        GiveCredit(current, id, count);
+                    (points ? won : total) += count;
                 } while (result->NextRow());
-                LOG_INFO("module", "mod-forever-journal: {} got credit for {} crafts other characters made with its recipes", current->GetName(), total);
+                // The tables no longer have it, so a crash before the next save would lose it.
+                current->SaveToDB(false, false);
+                LOG_INFO("module", "mod-forever-journal: {} got credit for {} crafts other characters made with its recipes, and {} skill points", current->GetName(), total, won);
             }));
     }
 
@@ -789,6 +1020,8 @@ namespace
     {
         if (command == "CRF")
             HandleCraft(player, req, args);
+        else if (command == "CRFW")
+            HandleWho(player, req, args);
         else if (command == "CRFP")
             HandlePoison(player, req, args);
         else if (command == "CRFO")
@@ -803,7 +1036,7 @@ namespace
     class JournalTofuCraftingPlayer : public PlayerScript
     {
     public:
-        JournalTofuCraftingPlayer() : PlayerScript("JournalTofuCraftingPlayer", { PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_ON_LEARN_SPELL, PLAYERHOOK_ON_FORGOT_SPELL, PLAYERHOOK_CAN_LEARN_SPELL, PLAYERHOOK_ON_UPDATE_CRAFTING_SKILL, PLAYERHOOK_ON_BEFORE_CRITERIA_PROGRESS }) { }
+        JournalTofuCraftingPlayer() : PlayerScript("JournalTofuCraftingPlayer", { PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_ON_LEARN_SPELL, PLAYERHOOK_ON_FORGOT_SPELL, PLAYERHOOK_CAN_LEARN_SPELL, PLAYERHOOK_ON_UPDATE_CRAFTING_SKILL, PLAYERHOOK_ON_CREATE_ITEM, PLAYERHOOK_ON_CAN_UPDATE_SKILL, PLAYERHOOK_ON_BEFORE_CRITERIA_PROGRESS }) { }
 
         void OnPlayerLogin(Player* player) override
         {
@@ -852,6 +1085,29 @@ namespace
                 itr->second.made = true;
         }
 
+        // The skill point of a borrowed craft is the crafter's, also when the caster has the profession.
+        bool OnPlayerCanUpdateSkill(Player* player, uint32 /*skill*/) override
+        {
+            uint32 spell = 0;
+            return !Borrowing(player, spell);
+        }
+
+        // What a borrowed craft made, for the crafter's specialization. A cast makes one kind of item.
+        void OnPlayerCreateItem(Player* player, Item* item, uint32 count) override
+        {
+            if (!sUnderWay || !item)
+                return;
+            std::lock_guard<std::mutex> guard(sLock);
+            auto const itr = sCrafts.find(player->GetGUID().GetCounter());
+            if (itr == sCrafts.end() || !itr->second.by.guid)
+                return;
+            Recipes::Recipe const* recipe = Recipes::Find(itr->second.spell);
+            if (!recipe || recipe->item != item->GetEntry())
+                return;
+            itr->second.item = item->GetEntry();
+            itr->second.count += count;
+        }
+
         bool OnPlayerBeforeCriteriaProgress(Player* player, AchievementCriteriaEntry const* criteria) override
         {
             if (!sUnderWay || !criteria)
@@ -876,13 +1132,14 @@ namespace
             Player* player = Take(caster, info, craft);
             if (!player)
                 return;
-            if (craft.owner)
+            uint32 const extra = Specialize(player, craft);
+            if (craft.by.guid)
             {
                 std::lock_guard<std::mutex> guard(sLock);
-                sOwed.push_back({ craft.owner, craft.spell, craft.made });
+                sOwed.push_back({ craft.by, craft.spell, craft.made });
                 ++sOwing;
             }
-            Answer(player, craft.req, true, craft.ownerName);
+            Answer(player, craft.req, true, craft.by.name, extra);
         }
 
         void OnSpellCastCancel(Spell* /*spell*/, Unit* caster, SpellInfo const* info, bool /*bySelf*/) override
@@ -921,8 +1178,16 @@ namespace
         {
             if (!GetConfig().enabled)
                 return;
-            for (char const* table : { LEARNED, CREDIT })
+            for (char const* table : { LEARNED, CREDIT, POINTS })
                 CharacterDatabase.Execute(Acore::StringFormat("DELETE t FROM {} t LEFT JOIN `characters` c ON c.`guid` = t.`guid` WHERE c.`guid` IS NULL", table));
+            if (QueryResult result = WorldDatabase.Query("SELECT CAST(`spellId` AS UNSIGNED), CAST(`requiredSpecialization` AS UNSIGNED), `additionalCreateChance`, CAST(`additionalMaxNum` AS SIGNED) FROM `skill_extra_item_template`"))
+                do
+                    sExtras[uint32((*result)[0].Get<uint64>())] = { uint32((*result)[1].Get<uint64>()), (*result)[2].Get<float>(), int32((*result)[3].Get<int64>()) };
+                while (result->NextRow());
+            if (QueryResult result = WorldDatabase.Query("SELECT CAST(`spellId` AS UNSIGNED), CAST(`requiredSpecialization` AS UNSIGNED), `perfectCreateChance`, CAST(`perfectItemType` AS UNSIGNED) FROM `skill_perfect_item_template`"))
+                do
+                    sPerfects[uint32((*result)[0].Get<uint64>())] = { uint32((*result)[1].Get<uint64>()), (*result)[2].Get<float>(), uint32((*result)[3].Get<uint64>()) };
+                while (result->NextRow());
         }
 
         void OnUpdate(uint32 /*diff*/) override
