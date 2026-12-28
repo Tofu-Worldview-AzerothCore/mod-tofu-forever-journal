@@ -98,7 +98,7 @@ FLOORS = {
     601: {0: 3, 1: 2},
     602: {1: 2, 2: 2, 3: 2},
     603: {0: 0, 1: 0, 2: 0, 3: 0, 6: 2, 7: 2, 8: 2, 9: 2, 10: 4, 11: 3, 12: 3},
-    631: {2: 2, 3: 3, 4: 5, 5: 5, 6: 5, 7: 5, 8: 6, 9: 5, 10: 4, 11: 7},
+    631: {2: 2, 3: 3, 4: 5, 5: 5, 6: 5, 7: 5, 8: 6, 9: 5, 10: 4, 11: 7, 12: 5},
     649: {4: 2},
 }
 WAY_IN = {533: 5, 575: 2, 601: 3, 603: 0}
@@ -297,7 +297,7 @@ def from_models(tris, box, step=0.45):
     return c[~bad], z[~bad], k[~bad]
 
 
-# Where a boss without a spawn of its own is fought: (map, encounter bit): x, y, z, and where that comes from.
+# Where a boss without a spawn of its own is fought, and one that only mod_forever_journal_tofu_dungeon_boss lists: (map, boss key): x, y, z, and where that comes from.
 HAND = {
     (36, 1): (-289.45, -513.01, 49.68, "spawn of Sneed's Shredder, 642"),
     (43, 7): (115.41, 240.02, -94.02, 'spawn of Naralex, 3679, whose waking brings it'),
@@ -325,6 +325,8 @@ HAND = {
     (534, 3): (5450.54, -2723.97, 1485.59, 'the same'),
     (543, 2): (-1378.46, 1698.25, 104.07, 'spawn of Vazruden the Herald, 17307'),
     (552, 3): (445.80, -169.01, 43.64, 'spawn of Warden Mellichar, 20904'),
+    (556, 1): (-87.61, 287.84, 26.5, 'smart_scripts 2185100, the summon of Anzu'),
+    (557, 2): (-235.563, -13.4403, 17.066, "object 185522, Shaffar's Stasis Chamber, which Yor comes out of"),
     (560, 0): (2640.49, 696.15, 64.31, 'old_hillsbrad.cpp, the summon of the Epoch Hunter'),
     (560, 1): (1995.78, 277.46, 66.64, 'old_hillsbrad.cpp, the summon of Captain Skarloc'),
     (564, 5): (497.77, 184.17, 94.60, 'spawn of Reliquary of the Lost, 22856'),
@@ -369,6 +371,12 @@ HAND = {
     (309, 6): (-11698.10, -1771.50, 12.56, "object 180366, Battered Tackle Box, where it is fished up"),
     (209, 5): (1881.06, 1199.70, 8.9, 'instance_zulfarrak.cpp, pyramidSpawns'),
     (209, 6): (1886.30, 1199.65, 8.9, 'instance_zulfarrak.cpp, pyramidSpawns'),
+    (604, 3): (1624.70, 891.43, 95.08, 'instance_gundrak.cpp, the summon of Eck'),
+    (608, 3): (1942.04, 749.523, 30.9523, 'spawn of Ichoron, 29313'),
+    (608, 4): (1908.42, 845.85, 38.7195, 'spawn of Xevozz, 29266'),
+    (608, 5): (1844.56, 748.708, 38.742, 'spawn of Lavanthor, 29312'),
+    (608, 6): (1934.15, 860.946, 47.295, 'spawn of Zuramat the Obliterator, 29314'),
+    (631, 12): (4356.71, 2484.33, 371.531, 'spawn of Sister Svalna, 37126'),
 }
 
 
@@ -407,13 +415,15 @@ CREDIT = [(int(q['entry']), int(q['creditType']), int(q['creditEntry'])) for q i
 
 
 def points(m):
-    """Where the encounters (by bit) and the rares (by creature) of a map are."""
+    """Where the bosses (by key) and the rares (by creature) of a map are."""
     P = {}
+    heroic = {c: ENC[i][2] for i, t, c in CREDIT if i in ENC and ENC[i][:2] == (m, 1) and t == 0}
     for i, t, c in CREDIT:
-        if i in ENC and ENC[i][0] == m and t == 0 and ENC[i][2] not in P:
+        if i in ENC and ENC[i][0] == m and t == 0:
+            key = heroic.get(c, ENC[i][2])  # Index::KeyOf in src/JournalIndex.cpp
             for s in SPAWN.get(c, []):
-                if s[0] == m:
-                    P[ENC[i][2]] = s[1:]
+                if s[0] == m and key not in P:
+                    P[key] = s[1:]
                     break
     for (k, b), h in HAND.items():
         if k == m:

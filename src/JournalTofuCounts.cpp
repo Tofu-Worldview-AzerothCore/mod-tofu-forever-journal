@@ -63,7 +63,7 @@ namespace
 
     // Built at startup and only read after, from map threads too.
     std::vector<Index::BossRef> sBosses;
-    std::unordered_map<uint32, uint32> sEither; // creature of an encounter that any one of several ends -> boss id
+    std::unordered_map<uint32, uint32> sEither; // creature whose death is a kill that the core credits nobody for -> boss id
 
     // Everyone in the instance, on the map's own thread.
     void Defeated(Map* map, uint32 boss)
@@ -96,6 +96,9 @@ namespace
                 }
 
         sEither[KOLURG] = Counts::BossId(THE_NEXUS, 0);
+        for (Index::BossRef const& b : sBosses)
+            for (uint32 creature : b.uncredited)
+                sEither[creature] = Counts::BossId(b.map, b.key);
 
         std::unordered_map<uint32, uint32> maps; // instance -> map
         for (Index::BossRef const& b : sBosses)
@@ -232,7 +235,7 @@ namespace
         }
     };
 
-    // The Edge of Madness of Zul'Gurub: one of four bosses comes, and the core credits only one of them. Commander Kolurg of the Nexus isn't credited either.
+    // The Edge of Madness of Zul'Gurub: one of four bosses comes, and the core credits only one of them. Commander Kolurg of the Nexus isn't credited either, nor are the bosses that its encounter list lacks (mod_forever_journal_tofu_dungeon_boss).
     class JournalTofuCountsDeath : public UnitScript
     {
     public:
@@ -240,10 +243,9 @@ namespace
 
         void OnUnitDeath(Unit* unit, Unit* /*killer*/) override
         {
-            uint32 const entry = unit->GetEntry();
-            if ((entry != KOLURG && (entry < Dungeons::EITHER[0].creature || entry > std::rbegin(Dungeons::EITHER)->creature)) || !unit->IsCreature())
+            if (!unit->IsCreature())
                 return;
-            auto itr = sEither.find(entry);
+            auto itr = sEither.find(unit->GetEntry());
             if (itr != sEither.end() && itr->second / 100 == unit->GetMapId())
                 Defeated(unit->GetMap(), itr->second);
         }

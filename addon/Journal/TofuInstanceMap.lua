@@ -2,7 +2,7 @@
 --
 -- Two kinds of maps. Wrath's instances use the client's own (Interface\WorldMap). 3.3.5a has none of the Classic and Burning Crusade ones, so those are pictures of ours in Art\Instances, drawn by tools/build_instance_maps.py: models of the instance's levels, seen from above at an angle. The same tool writes InstanceMapData.lua, by map ID:
 --   pages = how many pictures there are, Art\Instances\<map>_<page>; or folder and floors: the client's map folder and its floors, one a page (0: the map without floors)
---   bosses, rares = { [encounter bit or creature] = { page, x, y } }, on a page of 1002 x 668
+--   bosses, rares = { [boss key or creature] = { page, x, y } }, on a page of 1002 x 668
 --   ways = { { page, x, y } }: where players come in
 --   ends = { { page, x, y, the page it goes on at, pair } }: a way from one page to another, once at each end. Ways inside one page are the dashed lines of the picture
 --   levels: for the player's place. x on the page = ox + ux * X + uy * Y, y on it = oy + vx * X + vy * Y - vz * Z, with X, Y, Z in the world. floor: the level's height in cells of 8 yards from gx, gy, w a row, west to east and south to north; "." no floor, else low + step * the place in ABC; "~" and two letters a run of ".".

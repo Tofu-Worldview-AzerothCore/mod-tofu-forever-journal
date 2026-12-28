@@ -107,6 +107,8 @@ namespace Journal::Index
         struct Boss
         {
             uint32 key = 0;                 // encounter bit on heroic (KeyOf), or RARE_KEY_BASE + n
+            uint32 order = 0;               // Tofu: its place in the list
+            std::vector<uint32> uncredited; // Tofu: BossRef::uncredited
             uint8 wing = 0;
             std::string name;
             uint8 difficulties = 0;         // map difficulties the encounter has
@@ -602,11 +604,63 @@ namespace Journal::Index
                     }
         }
 
+        struct ListedBoss
+        {
+            uint32 key = 0;
+            uint32 entry = 0;
+            int32 before = -1;
+            std::string name;
+        };
+
+        // Tofu: the bosses that the encounter list lacks, by map (mod_forever_journal_tofu_dungeon_boss).
+        std::unordered_map<uint32, std::vector<ListedBoss>> ReadListedBosses()
+        {
+            std::unordered_map<uint32, std::vector<ListedBoss>> out;
+            if (QueryResult result = WorldDatabase.Query("SELECT MapID, Boss, Entry, `Before`, Name FROM mod_forever_journal_tofu_dungeon_boss ORDER BY MapID, Boss, Entry"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    out[f[0].Get<uint32>()].push_back({ f[1].Get<uint8>(), f[2].Get<uint32>(), f[3].IsNull() ? -1 : int32(f[3].Get<uint8>()), f[4].IsNull() ? std::string() : f[4].Get<std::string>() });
+                } while (result->NextRow());
+            return out;
+        }
+
+        void AddListedBosses(std::map<uint32, Boss>& bosses, std::vector<ListedBoss> const& listed)
+        {
+            uint8 difficulties = 0;
+            for (auto const& [key, boss] : bosses)
+                difficulties |= boss.difficulties;
+            for (ListedBoss const& l : listed)
+            {
+                CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(l.entry);
+                if (!creature || l.key >= 32)
+                {
+                    LOG_ERROR("module", "mod-forever-journal: mod_forever_journal_tofu_dungeon_boss: creature {} doesn't exist, or its boss {} isn't below 32", l.entry, l.key);
+                    continue;
+                }
+                auto [itr, added] = bosses.try_emplace(l.key);
+                Boss& boss = itr->second;
+                if (added)
+                {
+                    boss.key = l.key;
+                    boss.difficulties = difficulties;
+                    boss.name = creature->Name;
+                    boss.order = l.before >= 0 ? uint32(l.before) * 100 - 50 + l.key : l.key * 100;
+                }
+                if (added || !boss.uncredited.empty())
+                    boss.uncredited.push_back(l.entry);
+                if (!l.name.empty())
+                    boss.name = l.name;
+                AddCreature(boss, l.entry, false);
+            }
+        }
+
         void BuildBosses(std::map<std::pair<uint32, uint32>, std::vector<SeedExtra>> const& extras)
         {
             // Encounters per map, merged across difficulties by key (Tofu: KeyOf).
             std::unordered_map<uint32, std::map<uint32, Boss>> byMap;
             std::unordered_map<uint32, std::map<uint32, uint32>> wingEnds; // map -> lastBit -> lfg id
+            auto const listed = ReadListedBosses(); // Tofu
 
             for (Instance const& inst : sData.instances)
                 for (Wing const& w : inst.wings)
@@ -626,6 +680,7 @@ namespace Journal::Index
                         uint32 const key = Index::KeyOf(mapId, d, enc->dbcEntry->encounterIndex);
                         Boss& boss = bosses[key];
                         boss.key = key;
+                        boss.order = key * 100;
                         boss.difficulties |= uint8(1 << d);
                         if (boss.name.empty())
                             boss.name = DbcString(enc->dbcEntry->encounterName);
@@ -633,6 +688,9 @@ namespace Journal::Index
                             AddCreature(boss, enc->creditEntry, false);
                     }
                 }
+
+                if (auto itr = listed.find(mapId); itr != listed.end())
+                    AddListedBosses(bosses, itr->second);
 
                 for (auto& [bit, boss] : bosses)
                 {
@@ -660,7 +718,7 @@ namespace Journal::Index
                 std::map<uint32, uint32> const& ends = wingEnds[inst.map];
                 for (auto const& [bit, boss] : mapItr->second)
                 {
-                    auto end = ends.lower_bound(bit);
+                    auto end = ends.lower_bound((boss.order + 50) / 100); // Tofu: one that the encounter list lacks is in the wing of the boss after it
                     uint32 lfg = end != ends.end() ? end->second : ends.rbegin()->second;
                     for (std::size_t w = 0; w < inst.wings.size(); ++w)
                         if (inst.wings[w].lfgId == lfg)
@@ -671,6 +729,7 @@ namespace Journal::Index
                             break;
                         }
                 }
+                std::stable_sort(inst.bosses.begin(), inst.bosses.end(), [](Boss const& a, Boss const& b) { return a.order < b.order; });
             }
         }
 
@@ -1937,7 +1996,7 @@ namespace Journal::Index
                     continue;
                 CreatureTemplate const* main = b.creatures.empty() ? nullptr : sObjectMgr->GetCreatureTemplate(b.creatures.front());
                 bool const rare = main && (main->rank == CREATURE_ELITE_RARE || main->rank == CREATURE_ELITE_RAREELITE);
-                out.push_back({ inst.id, inst.map, b.key, rare, b.creatures });
+                out.push_back({ inst.id, inst.map, b.key, rare, b.creatures, b.uncredited });
             }
         return out;
     }

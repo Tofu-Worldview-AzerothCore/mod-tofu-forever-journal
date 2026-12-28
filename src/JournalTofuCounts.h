@@ -22,6 +22,7 @@ namespace Journal
             uint32 key = 0;                // Index::KeyOf
             bool rare = false;             // an encounter that is a rare by rank, such as Lorgus Jett: a rare, not a boss
             std::vector<uint32> creatures; // base entries
+            std::vector<uint32> uncredited; // those of them whose death is the kill, because the core credits nobody for this boss
         };
 
         std::vector<BossRef> Bosses();
