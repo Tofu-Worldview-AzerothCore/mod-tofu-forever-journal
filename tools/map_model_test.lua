@@ -1,13 +1,25 @@
--- The 3D maps of instances (CoreMapModel.lua, InstanceModelData.lua, and the 3D view, the legend, the arrow, and the page Outside of the Map tab in TofuInstanceMap.lua), on the smoke test's stand-in for the game: every map's data, pins on their places, pins that would cover each other, kinds hidden, floors apart, the player, and a client without the files.
+-- The 3D maps of instances (CoreMapModel.lua, InstanceModelData.lua, and the 3D view, the legend, the arrow, and the page Outside of the Map tab in TofuInstanceMap.lua), on the smoke test's stand-in for the game: every map's data, pins on their places, pins that would cover each other, kinds hidden, floors apart, the player, the points from the server (TofuInstancePoints.lua) and a rare's places, flat and in 3D, and a client without the files.
 -- Run like the smoke test (claude/cj/core.md, Testing). Expected: map model test OK. It cuts the smoke test at its step "the Map tab": keep it.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local file = assert(io.open("tools/addon_smoke_test.lua"))
 local source = file:read("*a")
 file:close()
+-- points in the Deadmines, by Rhahk'Zor and by Captain Greenskin; what isn't for this difficulty or stage, and a door, aren't shown
+local none = '\telseif cmd == "INSP" or cmd == "INST" then\n\t\tlist(cmd, req, "0", {})'
+local from, to = source:find(none, 1, true)
+assert(from, "addon_smoke_test.lua no longer has: " .. none)
+source = source:sub(1, from - 1) .. [==[
+	elseif cmd == "INSP" then
+		list("INSP", req, "36:14", { "P,q,C,234,1,-192.4,-448.9,54.4,1000,0,255,0,Old Miner", "Q,C,234,166/9999,166", "P,v,C,777,1,-192.4,-448.9,54.4,1000,0,255,1,Peddler",
+			"P,c,G,10,1,-192.4,-448.9,54.4,250,0,255,0,Iron Chest", "P,c,G,10,1,-192.8,-448.9,54.4,250,0,255,0,Iron Chest", "P,c,G,11,1,-59.6,-820.1,41.9,1000,0,255,1,Big%2C Chest", "L,10,5519,100,Big Key",
+			"P,c,G,12,2,-192.4,-448.9,54.4,1000,0,255,0,Heroic Chest", "P,c,G,13,1,-192.4,-448.9,54.4,1000,200,255,0,Late Chest", "P,d,G,14,1,-192.4,-448.9,54.4,1000,0,255,0,Door", "L,14,5519,0,Big Key",
+			"S,100,596,1,-192.4,-448.9,54.4,150,0,255,622,Goblin Engineer", "S,100,596,1,-59.6,-820.1,41.9,850,0,255,0,-", "S,100,596,2,-240.0,-500.0,49.4,1000,0,255,0,-" })
+	elseif cmd == "INST" then
+		list(cmd, req, "0", {})]==] .. source:sub(to + 1)
 local first = assert(source:find('\nstep("the Map tab', 1, true), "addon_smoke_test.lua no longer has its Map tab step")
 source = source:sub(1, first) .. [==[
-CHECK({ step = step, tick = tick, methods = methods, find = find, errors = function () return errors end })
+CHECK({ step = step, tick = tick, methods = methods, find = find, tip = function () return table.concat(tipLines, "\n") end, errors = function () return errors end })
 ]==]
 date = os.date
 
@@ -220,6 +232,75 @@ function CHECK(t)
 		assert(not theModel() and pin("2"), "a picked boss didn't lead inside")
 		J.Show({ boss = false, tab = "map" })
 		t.tick(1)
+	end)
+
+	local function icons(what)
+		local list = {}
+		while true do
+			local b = t.find(function (f)
+				for _, seen in ipairs(list) do if seen == f then return false end end
+				return f.__kind == "Button" and rawget(f, "tip") and rawget(f, "ring") and f:IsVisible() and f.icon:IsShown() and f.icon.__texture:find(what, 1, true)
+			end)
+			if not b then return list end
+			table.insert(list, b)
+		end
+	end
+	local function hover(b) b.__scripts.OnEnter(b) return t.tip() end
+
+	t.step("quest givers, vendors, and chests, flat and in 3D", function ()
+		JournalDB.mapHidden = nil
+		for _, way in ipairs({ "flat", "3D" }) do
+			if way == "3D" then press("3D") else J.Show({ boss = false, tab = "map" }) t.tick(1) end
+			assert((theModel() ~= nil) == (way == "3D"), "not " .. way)
+			assert(chip("Quests") and chip("Vendors") and chip("Chests"), way .. ": kinds are missing in the legend")
+			assert(#icons("AvailableQuestIcon") == 1 and #icons("VendorGossipIcon") == 0 and #icons("INV_Box_02") == 0, way .. ": not quest givers alone at first")
+			local said = hover(icons("AvailableQuestIcon")[1])
+			assert(said:find("The Defias Brotherhood", 1, true) and said:find("1 more quest not", 1, true), way .. ": the giver says " .. said)
+			for _, k in ipairs({ "Vendors", "Chests" }) do chip(k).__scripts.OnClick(chip(k)) end
+			t.tick(0.1)
+			local vendors, chests = icons("VendorGossipIcon"), icons("INV_Box_02")
+			assert(#vendors == 1 and hover(vendors[1]):find("repairs"), way .. ": the vendor")
+			assert(#chests == 2, way .. ": " .. #chests .. " pins for three chests, two of them together")
+			local stack, alone = chests[1], chests[2]
+			if not stack.others then stack, alone = alone, stack end
+			assert(#stack.others == 1 and tostring(stack.count.__text) == "2" and hover(stack):find("Iron Chest x2", 1, true), way .. ": the pin for two says " .. hover(stack))
+			assert(not alone.others and hover(alone):find("Holds a boss's loot", 1, true), way .. ": the boss's chest says " .. hover(alone))
+			for _, k in ipairs({ "Vendors", "Chests" }) do chip(k).__scripts.OnClick(chip(k)) end
+			assert(#icons("INV_Box_02") == 0 and JournalDB.mapHidden.chest, way .. ": not hidden again")
+		end
+		local b = icons("AvailableQuestIcon")[1]
+		b.__scripts.OnClick(b)
+		t.tick(1)
+		assert(J.view.tab == "quests", "a click on a quest giver didn't open the quests")
+		J.Show({ boss = false, tab = "overview" })
+		t.tick(1)
+	end)
+
+	t.step("every place of a picked rare", function ()
+		for _, way in ipairs({ "3D", "flat" }) do
+			if way == "flat" then press("Flat") end
+			J.Show({ boss = 100, tab = "map" })
+			t.tick(1)
+			local skulls = icons("Skull")
+			assert(#skulls == 2 and skulls[1].ring:IsShown() and skulls[2].ring:IsShown(), way .. ": " .. #skulls .. " pins for two places")
+			local said = hover(skulls[1]) .. hover(skulls[2])
+			assert(said:find("In this place 15% of the time", 1, true) and said:find("In this place 85% of the time", 1, true) and said:find("Otherwise Goblin Engineer", 1, true), way .. ": the places say " .. said)
+			J.Show({ boss = false, tab = "map" })
+			t.tick(1)
+			assert(#icons("Skull") == 0, way .. ": a rare the map's own data doesn't know keeps its pins")
+		end
+	end)
+
+	t.step("floors: a place of a level's lift, and on the client's own maps the floor of the nearest boss", function ()
+		assert(J.LiftInMapModel(230, 0, 0, 9999) == 0 and models[230].levels, "Blackrock Depths' levels")
+		local m = models[230]
+		for _, key in ipairs({ 0, 3, 4 }) do
+			local p = m.bosses[key]
+			assert(math.abs(J.LiftInMapModel(230, p[1] / m.scale + m.x, p[2] / m.scale + m.y, p[3] / m.scale + m.z) - (p[4] or 0)) < 1e-6, "boss " .. key .. " isn't lifted as in the data")
+		end
+		assert(J.PlaceOnFlatMap(631, -490, 2172, 539) == 3, "Deathbringer's Cache isn't on Deathbringer's Rise")
+		assert(J.PlaceOnFlatMap(631, -57, 2195, 28) == 1, "Ormus isn't in the Lower Citadel")
+		assert(J.PlaceOnFlatMap(595, 9999, 9999, 0) == nil, "a place off the picture")
 	end)
 
 	t.step("a client without the file", function ()

@@ -1119,7 +1119,7 @@ def tga(name, img):
 
 
 def pins():
-    """pins.tga, eight cells of 32: boss, boss killed, rare, way in, a way to another page, and the ring; and arrow.tga, the player."""
+    """pins.tga, eight cells of 32: boss, boss killed, rare, way in, a way to another page, a point (an icon goes on it), and the ring; and arrow.tga, the player."""
     k = 8
     out = np.zeros((32, 256, 4), np.uint8)
 
@@ -1139,13 +1139,13 @@ def pins():
         return np.dstack([np.where(w[..., None] > 0, col, shapes[-1][1]).clip(0, 255), w]).astype(np.uint8)
 
     disc = lambda r, t=-1, y=0: (lambda m: cv2.circle(m, (16 * k, 16 * k + y), int(r * k), 255, t if t < 0 else int(t * k)))
-    for i, c in enumerate(((150, 24, 20), (96, 92, 88), (74, 60, 120), (36, 110, 60), (38, 92, 120))):
+    for i, c in enumerate(((150, 24, 20), (96, 92, 88), (74, 60, 120), (36, 110, 60), (38, 92, 120), (44, 38, 32))):
         light = [min(255, int(v * 1.35 + 18)) for v in c]
         out[:, i * 32 : i * 32 + 32] = cell(
             i,
             [
                 (disc(15.5), (24, 14, 6)),
-                (disc(14.6), (255, 214, 90) if i != 1 else (170, 164, 150)),
+                (disc(14.6), (255, 214, 90) if i not in (1, 5) else (170, 164, 150)),
                 (disc(12.2), c),
                 (lambda m: cv2.ellipse(m, (16 * k, 12 * k), (8 * k, 5 * k), 0, 0, 360, 255, -1), light),
                 (lambda m: cv2.ellipse(m, (16 * k, int(14.5 * k)), (10 * k, int(6.5 * k)), 0, 0, 360, 255, -1), c),
@@ -1263,10 +1263,13 @@ def painted():
         if not floors or m == 603:
             floors = [0] + floors
 
-        def pin(p, f):
+        def span(f):
             # WorldMapArea holds y1, y2, x1, x2 from the top left; DungeonMap the lowest first
-            b = [box[1], box[0], box[3], box[2]] if f == 0 else fl[m][f]
-            y0, y1, x0, x1 = min(b[:2]), max(b[:2]), min(b[2:]), max(b[2:])
+            b = box if f == 0 else fl[m][f]
+            return min(b[:2]), max(b[:2]), min(b[2:]), max(b[2:])
+
+        def pin(p, f):
+            y0, y1, x0, x1 = span(f)
             X, Y = (y1 - p[1]) / (y1 - y0) * 1002, (x1 - p[0]) / (x1 - x0) * 668
             if not (-1 < X < 1003 and -1 < Y < 669):
                 print(m, 'off the map', p, f, round(X), round(Y))
@@ -1282,6 +1285,7 @@ def painted():
                 [
                     '\t[%d] = {' % m,
                     '\t\tfolder = "%s", floors = { %s },' % (folder, ', '.join(map(str, floors))),
+                    '\t\tboxes = { %s },' % ', '.join('{ %.1f, %.1f, %.1f, %.1f }' % span(f) for f in floors),
                     row('bosses', {b: pin(p, only(b)) for b, p in B.items()}),
                     row('rares', {}),
                     '\t\tways = { %s },' % ', '.join('{ %d, %d, %d }' % w for w in ways),

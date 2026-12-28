@@ -46,6 +46,7 @@ Loot.lua
 Quests.lua
 InstanceMapData.lua
 InstanceModelData.lua
+TofuInstancePoints.lua
 TofuInstanceMap.lua
 TofuQuestMap.lua
 TofuQuestLog.lua

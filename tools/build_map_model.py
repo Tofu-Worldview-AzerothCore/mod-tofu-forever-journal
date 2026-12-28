@@ -551,6 +551,7 @@ def make(m, apart):
         A = W + np.outer(np.array(up)[which] * lift, (0, 0, 1))
         write('a.m2', m2(name, A + (0, 0, MIDDLE), N, T))
         write('a00.skin', skin(A, F))
+    heights = ['{ lift = %.4f, gx = %d, gy = %d, w = %d, low = %s, step = %s, floor = "%s" }' % ((up[first[i] + l] * lift,) + B['grid'](d, l)) for i, d in enumerate(ds) for l in range(d['lv'].max() + 1)] if apart and not place else []
 
     def pin(p):
         hits = []
@@ -592,6 +593,8 @@ def make(m, apart):
         if rares:
             out += '\t\trares = { %s },\n\t\tnames = { %s },\n' % (listed(rares), ', '.join('[%d] = "%s"' % (e, CALLED[e].replace('"', '\\"')) for e in sorted(rares)))
         return out + '\t\tdoors = { %s },\n\t\tways = { %s } },\n' % (', '.join(said(v, 'map = %d' % to, label(t)) for v, to, t in doors), ', '.join(said(v, label(t)) for v, t in ways))
+    if heights:
+        out += '\t\tlevels = { %s },\n' % ', '.join(heights)
     return out + '\t\tbosses = { %s },\n%s\t\tways = { %s } },\n' % (listed(bosses), '\t\trares = { %s },\n' % listed(rares) if listed(rares) else '', ', '.join(map(text, ways)))
 
 
@@ -611,7 +614,7 @@ def main():
     text = """-- Written by tools/build_map_model.py; do not edit. Every instance as a 3D model.
 -- file, apart: the model, and the one with its floors apart, if it has one. facing, zoom: the view it starts from.
 -- A place of the world is one of the model by cuts, then (place - x, y, z) * scale, measured from the model's middle. cuts = for x, y, and z: { from here on, how far it moves }, the empty stretches that were taken out; the last one that applies counts.
--- bosses by encounter bit and rares (if any) by creature, as in InstanceMapData.lua, and ways: { x, y, z, and how far it is lifted in the model with floors apart }.
+-- bosses by encounter bit and rares (if any) by creature, as in InstanceMapData.lua, and ways: { x, y, z, and how far it is lifted in the model with floors apart }. levels, in a map with floors apart: each level's lift and floor, for J.LiftInMapModel; the floor is written as in InstanceMapData.lua.
 -- From 10001 on a place of the world that leads to instances: name, its map (world) and the boxes it lies in there (x from, to, y from, to, z from, to, or a round one: x, y, radius, z from, to), doors = { x, y, z, lift, map = the instance's, text = what the door is called }, rares with their names, and ways with the zone they come from. INSTANCE_OUTSIDE: by an instance's map, the place outside of it.
 -- fit and camera are what ModelView.lua reckons with.
 
