@@ -17,6 +17,10 @@ put('\telseif cmd == "L" then', [==[
 			for n = 1, 10 do rows[n] = n .. "," .. n * 200 .. "," .. n * 200 .. "," .. n * 200 end
 			list("INSG", req, PLAYERS .. ":0:5:10:1", rows)
 		end
+	elseif cmd == "INSF" and not NO_NUMBERS then
+		list("INSF", req, "9", args[4] == "3" and { "M,639,66,-", "M,639,33,5145" } or args[4] ~= "6" and {} or { "T,639,5145,10000,12000,15000,20000", "T,639,7777,0,0,0,0", "M,639,50,7777", "H,639,1,100,The Deck,5145,-", "H,639,2,50,Allies%20Arrive,7777,Two guards join him" })
+	elseif cmd:match("^INS[NGF]$") then
+		reply("ERR:" .. req .. ":unknown")
 	elseif cmd == "INSP" then
 		list("INSP", req, "36:3", { "S,100,596,1,-100,-200,50,150,0,255,622,Goblin Engineer", "S,100,596,1,-110,-210,50,850,0,255,0,-", "S,100,596,2,-120,-220,50,1000,0,255,0,-", "S,100,596,1,-130,-230,50,1000,13,255,0,-" })
 	elseif cmd == "INST" then
@@ -86,8 +90,28 @@ function CHECK(t)
 		assert(rawget(model(), "shownEntry") == 646, "a click on an add didn't show its model")
 	end)
 
+	t.step("timers, phases, and marks", function ()
+		J.OpenInstance(6, { boss = 6 })
+		tick(1)
+		assert(textShown("First after 10 to 12 sec, then every 15 to 20 sec") and textShown("At the start, only once") and textShown("At 50%% health"), "the timers")
+		assert(textShown("^1. The Deck$") and textShown("^2. Allies Arrive$") and textShown("^from 50%%$"), "the strip")
+		local p = t.find(function (f) return rawget(f, "phase") and f:IsVisible() and f.phase.number == 2 end)
+		assert(hover(p):find("Two guards join him", 1, true), t.tip())
+		p.__scripts.OnClick(p)
+		tick(1)
+		assert(textShown("^Phase 2: Allies Arrive$") and textShown("^Berserk$") and not textShown("^Arcane Explosion$") and textShown("^Add: Defias Companion"), "the picked phase")
+		p.__scripts.OnClick(p)
+		tick(1)
+		assert(textShown("^Arcane Explosion$") and not textShown("^Phase 2"), "the whole fight")
+		pick("Mr. Smite")
+		assert(textShown("^The fight, along its health$") and textShown("^66%%$") and textShown("^33%%$") and not textShown("^1. The Deck$"), "the marks of a boss without phases")
+		pick("About the dungeon")
+		assert(not textShown("^The fight, along its health$"), "the strip stays without a boss")
+	end)
+
 	t.step("the mode button and the pop-up", function ()
 		PLAYERS = 2
+		pick("Edwin VanCleef")
 		newScale()
 		press("5-10M")
 		assert(textShown("^Made for$") and textShown("^5 players$") and textShown("^1 to 10 players$") and textShown("^2 players$") and textShown("40%%|r"), "the pop-up's lines")

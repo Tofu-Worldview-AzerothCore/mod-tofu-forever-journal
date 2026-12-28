@@ -522,6 +522,39 @@ function J.LoadFight(cmd, fields, done)
 	end)
 end
 
+-- When a fight's creatures do what, by creature: { timers = { [spell] = { first, firstTo, again, againTo } } (milliseconds; nil: unknown; again 0: only once), marks = { { health, spells = { spell, ... } } } from high to low, phases = { { creature, number, health (nil: something else starts it), name, spells, note } } }. cmd "INSF" with { instance, boss, variant }, or "INSW" with { creature }.
+local function parseTimes(result)
+	local out = {}
+	local function spells(text)
+		local list = {}
+		for id in tostring(text or "-"):gmatch("%d+") do table.insert(list, tonumber(id)) end
+		return list
+	end
+	for _, r in ipairs(result.rows) do
+		local t = out[r[2]] or { timers = {}, marks = {}, phases = {} }
+		out[r[2]] = t
+		if r[1] == "T" then
+			t.timers[r[3]] = { first = tonumber(r[4]), firstTo = tonumber(r[5]), again = tonumber(r[6]), againTo = tonumber(r[7]) }
+		elseif r[1] == "M" then
+			table.insert(t.marks, { health = r[3], spells = spells(r[4]) })
+		elseif r[1] == "H" then
+			table.insert(t.phases, { creature = r[2], number = r[3], health = tonumber(r[4]), name = Unescape(tostring(r[5])), spells = spells(r[6]), note = J.NonEmpty(Unescape(tostring(r[7] or "-"))) })
+		end
+	end
+	return out
+end
+
+local times = {}
+function J.LoadFightTimes(cmd, fields, done)
+	for i, v in ipairs(fields) do fields[i] = tostring(v) end
+	local key = cmd .. table.concat(fields, ":")
+	if times[key] then done(times[key]) return end
+	fetch(key, cmd, fields, parseTimes, function (value)
+		if value then times[key] = value end
+		done(value)
+	end)
+end
+
 -- What the number of players does in a mode: { now, inside, madeFor, most, rows = { [players] = { health, damage, mana } } }, with rows only where it does something. Asked again after a few seconds, because the group changes.
 local scales, scalesAt = {}, {}
 function J.LoadScale(inst, variant, done)
@@ -620,7 +653,7 @@ function J.LoadTrash(inst, variant, done)
 	end)
 end
 
-J.On("CACHE_RESET", function () loot = {} ; abilities = {} ; fights, places, trash, scales = {}, {}, {}, {} end)
+J.On("CACHE_RESET", function () loot = {} ; abilities = {} ; fights, times, places, trash, scales = {}, {}, {}, {}, {} end)
 
 -----------------------------------------
 -- tokens: what one turns into (this session)

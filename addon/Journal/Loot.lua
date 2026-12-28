@@ -209,8 +209,7 @@ J.SetTooltip(hideOtherCheck, function (tip)
 end, "ANCHOR_TOP")
 
 local countText = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-countText:SetPoint("LEFT", hideOtherCheck, "RIGHT", hideOtherCheck.label:GetStringWidth() + 14, 0)
-countText:SetPoint("RIGHT", pane, "RIGHT", -4, 0)
+countText:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -4, -29)
 countText:SetJustifyH("RIGHT")
 
 -----------------------------------------

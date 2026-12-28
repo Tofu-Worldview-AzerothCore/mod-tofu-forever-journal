@@ -1,7 +1,7 @@
--- An instance's page, in three parts. Left: a way back to the list, the instance's art with its name, levels, count, and the button for its mode, over what can be picked: About, the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Trash drops. Middle: the stage, with the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, and a button that swaps them; over the map the model is a small one in the corner. Right: About, Fight, or Where (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), whose list takes the stage's room too.
+-- An instance's page, in three parts. Left: a way back to the list, the instance's art with its name, levels, count, and the button for its mode, over what can be picked: About, the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Trash drops. Middle: the stage, with the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, and a button that swaps them; over the map the model is a small one in the corner. Under it a strip with the fight's phases. Right: About, Fight, or Where (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), whose list takes the stage's room too.
 --
 -- J.view.tab is what the right side shows: "overview", "loot", or "quests". "map" and "abilities" are asked for by pins and links, and mean the map on the stage and "overview". J.view.trash = true: Trash drops is picked. JournalCharDB.instanceStage = "model" while the player prefers the model on the stage.
--- J.ctx, for the panes: inst, variant, locked, bosses, boss, trash, status = { inst, value }, scale (J.LoadScale's, or nil).
+-- J.ctx, for the panes: inst, variant, locked, bosses, boss, trash, status = { inst, value }, scale (J.LoadScale's, or nil), unit (the creature whose model is shown, when it isn't the boss's own), phase (the one picked under the stage).
 
 local J = Journal
 local setShown = J.SetShown
@@ -210,10 +210,22 @@ J.paneArea = paneArea
 -----------------------------------------
 -- middle: the stage
 
-local stage = CreateFrame("Frame", nil, page)
-stage:SetPoint("TOPLEFT", page, "TOPLEFT", LEFT_WIDTH + 8, 0)
-stage:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -RIGHT_WIDTH - 8, 0)
-J.instanceStage = stage
+local stageArea = CreateFrame("Frame", nil, page)
+stageArea:SetPoint("TOPLEFT", page, "TOPLEFT", LEFT_WIDTH + 8, 0)
+stageArea:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -RIGHT_WIDTH - 8, 0)
+
+-- What the stage shows, over the strip with the fight's phases when there is one.
+local stage = CreateFrame("Frame", nil, stageArea)
+stage:SetPoint("TOPLEFT", stageArea, "TOPLEFT", 0, 0)
+stage:SetPoint("BOTTOMRIGHT", stageArea, "BOTTOMRIGHT", 0, 0)
+local phaseBar = J.CreatePhaseBar(stageArea, function (phase)
+	J.ctx.phase = phase
+	J.ctx.unit = phase and phase.creature or nil
+	if phase and J.view.tab ~= "overview" then J.Show({ tab = "overview" }) else page:Refresh() end
+end)
+phaseBar:SetPoint("BOTTOMLEFT", stageArea, "BOTTOMLEFT", 0, 0)
+phaseBar:SetPoint("BOTTOMRIGHT", stageArea, "BOTTOMRIGHT", 0, 0)
+phaseBar:Hide()
 
 local SMALL_WIDTH, SMALL_HEIGHT = 132, 150
 local big = J.CreateBossModel(stage, "panel")
@@ -369,7 +381,23 @@ end
 local ctx = {}
 J.ctx = ctx
 
+-- The strip under the stage, once the boss's abilities and times are there.
+local function refreshPhases()
+	local inst, variant, boss = ctx.inst, ctx.variant, ctx.boss
+	local units, times
+	local function draw()
+		if ctx.boss ~= boss or ctx.variant ~= variant then return end
+		local any = boss and units and times and phaseBar.Set(times, units, ctx.phase) or false
+		setShown(phaseBar, any)
+		stage:SetPoint("BOTTOMRIGHT", stageArea, "BOTTOMRIGHT", 0, any and J.PHASE_BAR_HEIGHT or 0)
+	end
+	if not boss then return draw() end
+	J.LoadFightTimes("INSF", { inst.id, boss.key, variant.id }, function (value) times = value draw() end)
+	J.LoadAbilities(inst, boss, variant, function (value) units = value draw() end)
+end
+
 local function refreshStage()
+	refreshPhases()
 	local boss, inst = ctx.boss, ctx.inst
 	local model = boss and (boss.display or 0) > 0
 	local hasMap = J.HasInstanceMap(inst)
@@ -405,7 +433,7 @@ local function refreshPane()
 	local v = J.view
 	-- The quest list needs the room of the stage too.
 	local wide = v.tab == "quests"
-	setShown(stage, not wide)
+	setShown(stageArea, not wide)
 	right:SetWidth(wide and math.max(RIGHT_WIDTH, page:GetWidth() - LEFT_WIDTH - 8) or RIGHT_WIDTH)
 	if not wide then refreshStage() end
 	for key, pane in pairs(panes) do
@@ -441,7 +469,7 @@ function page:Refresh()
 	setShown(header.lock, locked)
 	header.art:SetDesaturated(locked)
 
-	if ctx.inst ~= inst or ctx.variant ~= variant then ctx.scale, trashCount = nil, nil end
+	if ctx.inst ~= inst or ctx.variant ~= variant then ctx.scale, ctx.phase, trashCount = nil, nil, nil end
 	ctx.inst, ctx.variant, ctx.locked, ctx.trash = inst, variant, locked, v.trash and true or nil
 	local function current() return J.view.instance == inst.id and ctx.variant == variant end
 	J.LoadBosses(inst, function (bosses)
@@ -454,7 +482,7 @@ function page:Refresh()
 			if b.key == v.boss then ctx.boss = b end
 		end
 		if v.boss and not ctx.boss then v.boss = nil end
-		if ctx.boss ~= before then ctx.unit = nil end
+		if ctx.boss ~= before then ctx.unit, ctx.phase = nil, nil end
 		showTabs(ctx.trash and TABS_TRASH or not ctx.boss and TABS_ABOUT or ctx.boss.rare and TABS_RARE or TABS_BOSS)
 		local function rows() ctx.killed, ctx.total = layoutBosses(inst, bosses, variant, ctx.status and ctx.status.inst == inst.id and ctx.status.value or nil) end
 		rows()

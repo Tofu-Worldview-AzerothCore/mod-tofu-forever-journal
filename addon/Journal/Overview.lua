@@ -242,13 +242,14 @@ end
 
 local function bossFight(ctx)
 	local inst, boss, variant, mine = ctx.inst, ctx.boss, ctx.variant, serial
-	local spec = { key = inst.id .. ":" .. boss.key .. ":" .. variant.id, title = boss.name, notes = {}, scale = J.ScaleNow(ctx.scale), pick = (boss.display or 0) > 0 and J.PickUnit or nil, picked = ctx.unit or boss.display }
+	local spec = { key = inst.id .. ":" .. boss.key .. ":" .. variant.id, title = boss.name, notes = {}, scale = J.ScaleNow(ctx.scale), pick = (boss.display or 0) > 0 and J.PickUnit or nil, picked = ctx.unit or boss.display, phase = ctx.phase }
 	if boss.rare then table.insert(spec.notes, { "A rare: it isn't there every run.", { 0.75, 0.75, 1 } })
 	elseif J.Killed(statusOf(ctx), variant, boss) then table.insert(spec.notes, { "Defeated this lockout (" .. J.ModeLabel(inst, variant) .. ")", GREEN }) end
 	-- The abilities are drawn when they come, and again with each other answer: an older server never sends those.
 	local ready = false
 	local function draw() if ready and mine == serial then fight.Show(spec) end end
 	J.LoadFight("INSN", { inst.id, boss.key, variant.id }, function (numbers) spec.fight = numbers draw() end)
+	J.LoadFightTimes("INSF", { inst.id, boss.key, variant.id }, function (times) spec.times = times draw() end)
 	if boss.rare then J.LoadRarePlaces(inst, boss, variant, function (places) spec.before = placesOf(places) draw() end) end
 	J.LoadAbilities(inst, boss, variant, function (units)
 		spec.units, spec.failed = units, not units
