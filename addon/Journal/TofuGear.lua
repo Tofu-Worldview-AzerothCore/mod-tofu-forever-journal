@@ -637,7 +637,12 @@ local function drawPanel(d, c, x, page)
 	d.model:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
 	d.model:SetPoint("RIGHT", host, "RIGHT", 0, 0)
 	d.model:SetHeight(tall)
-	d.model.Wear(c.id, v and worn or { c.item })
+	-- By itself when the client has a model for that (WeaponModels.lua), else in the hand of the bare character.
+	local alone = not v and c.item or #worn == 1 and worn[1]
+	if not (alone and J.ShowWeapon(d.model, alone)) then
+		d.model.shownWeapon = nil
+		d.model.Wear(c.id, v and worn or { c.item })
+	end
 	y = d.rules:Put("Why it's collected", y + tall, width)
 	d.area:ClearAllPoints()
 	d.area:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)

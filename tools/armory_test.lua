@@ -11,6 +11,7 @@ end
 put('\telseif cmd == "GEAR" then', '\telseif cmd:sub(1, 4) == "GEAR" then\n\t\tARMORY(cmd, req, args, list)\n\telseif cmd == "GEAR" then')
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. [==[
+METHODS = methods
 CHECK({ step = step, tick = tick, find = find, findAll = findAll, textShown = textShown, buttonShown = buttonShown, clickRail = clickRail, fire = fire, menu = function () return lastMenu end, tip = function () return tipLines end, errors = function () return errors end })
 ]==]
 
@@ -56,6 +57,7 @@ function ARMORY(cmd, req, args, list)
 end
 
 function CHECK(t)
+	local methods = METHODS
 	local J, tick, find, textShown = Journal, t.tick, t.find, t.textShown
 	local function card(name) return find(function (f) return f.__kind == "Button" and rawget(f, "entry") and type(f.entry) == "table" and f.entry.name == name and f:IsVisible() end) end
 	local function row(id) return find(function (f) return f.__kind == "Button" and rawget(f, "category") and f.category.id == id and f:IsVisible() end) end
@@ -91,7 +93,7 @@ function CHECK(t)
 		pick("B") assert(row("B:Molten Core"), "the group didn't open")
 		pick("B:Molten Core")
 		assert(card("Perdition's Blade") and textShown("^Why it's collected$") and not class(1), "the shelves, or no weapon is picked by itself")
-		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("Item level 66   Level 60") and textShown("^In its slot$") and dressed("^3=:18816"), "the reason, the version, or the bare character")
+		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("Item level 66   Level 60") and textShown("^In its slot$"), "the reason or the version")
 		assert(not textShown("proof that the raid was finished"), "the group's words over the card's")
 	end)
 	t.step("a set's slots", function ()
@@ -151,6 +153,26 @@ function CHECK(t)
 		assert(not row("pinned") and next(JournalDB.pins.gear) == nil, "unpinned")
 		tiles()[1].__scripts.OnClick(tiles()[1], "LeftButton") tick(1)
 		assert(textShown("^Dropped by Ragnaros the Firelord%.$"), "a click on a new piece doesn't show its card")
+	end)
+	t.step("a weapon by itself, and in the hand where the client has no model of it", function ()
+		local shown, tries = nil, 0
+		methods.SetModel = function (self, name) tries = tries + 1 if NOFILE then error("Invalid model file: " .. name) end shown = name self.__model = name self.__creature = nil end
+		local get = methods.GetModel
+		methods.GetModel = function (self) return rawget(self, "__model") or get(self) end
+		Journal.OpenGear("F", "Quests") tick(1)
+		assert(shown == "Interface\\TofuWeapons\\18608.m2" and not dressed("18608"), "Benediction isn't by itself: " .. tostring(shown))
+		local model = find(function (f) return f.__kind == "DressUpModel" and rawget(f, "shownWeapon") and f:IsVisible() end)
+		J.OpenSection("mounts", true) tick(1)
+		model.__scripts.OnHide(model) -- the client runs it
+		shown = nil
+		J.OpenSection("gear", true) tick(1)
+		assert(shown, "it isn't loaded again after another page")
+		J.OpenSection("mounts", true) tick(1)
+		model.__scripts.OnHide(model)
+		NOFILE, tries = true, 0
+		J.OpenSection("gear", true) tick(1)
+		assert(dressed("^5=:18608") and tries == 1, "without the file it isn't in the hand: " .. tries)
+		methods.SetModel, methods.GetModel, NOFILE = nil, get, nil
 	end)
 	t.step("a weapon made from others", function ()
 		Journal.OpenGear("F", "Quests") tick(1)

@@ -8,6 +8,7 @@ local J = Journal
 local setShown = J.SetShown
 
 local KEY = "stable"
+local PET_PINS = "stablePets" -- pinned pets, by number; pinned looks are under KEY
 local PET_ROW, LOOK_ROW = 24, 36 -- a look's as high as the eagle around its icon
 local LIST_WIDTH = 290
 local FREE_SLOT = 5 -- STBT: the first free stable slot
@@ -240,10 +241,11 @@ J.RegisterFilter(KEY, {
 -----------------------------------------
 -- categories: a sidebar row's id and what it lists
 
--- "f<family>", "g<talent tree>", "x<stage>" and "x<stage>:<family>", "none" for looks nothing in the world has; anything else lists all.
+-- "pinned", "f<family>", "g<talent tree>", "x<stage>" and "x<stage>:<family>", "none" for looks nothing in the world has; anything else lists all.
 local function categoryTest(id)
 	local kind, rest = id:sub(1, 1), id:sub(2)
 	if id == "none" then return function (e) return #e.places == 0 end end
+	if id == "pinned" then return function (e) return J.IsPinned(KEY, e.id) end end
 	if kind == "f" and tonumber(rest) then local f = tonumber(rest) return function (e) return e.family == f end end
 	if kind == "g" then local g = tonumber(rest) return function (e) return family(e.family).tree == g end end
 	if kind == "x" then
@@ -301,7 +303,7 @@ local function build(panel)
 	if not db.view then db.view = hunter and "mine" or "looks" end
 
 	-- picks: the category picked in each order of the Bestiary. open: the kinds the player opened or closed (true, false), by e.kind; found: the same during a search. query: what the search box holds, lower case, or nil.
-	local state = { group = "all", picks = {}, open = {}, found = {}, query = nil, pet = nil, look = nil, where = nil, rows = {}, busy = false, note = nil }
+	local state = { group = "", picks = {}, open = {}, found = {}, query = nil, pet = nil, look = nil, where = nil, rows = {}, busy = false, note = nil }
 
 	local shell = J.CreatePageBody(panel)
 	local body = shell.body
@@ -336,7 +338,17 @@ local function build(panel)
 		for _, o in ipairs(ORDERS) do if db.view == "looks" and o.key == db.order and offered(o) then return o end end
 		return ORDERS[1]
 	end
-	local function picked() return state.picks[order().key] or "all" end
+	local function picked() return state.picks[order().key] or "" end
+	-- The row that lists a pet, or a look.
+	local function rowOfPet(p)
+		if not own() then return p.owner and "h" .. p.owner.guid or "" end
+		for _, h in ipairs(HOMES) do if inHome(h, p) then return h.key end end
+		return ""
+	end
+	local function rowOfLook(e)
+		if order().key ~= "expansion" then return "f" .. e.family end
+		return #e.places == 0 and "none" or "x" .. J.ExpansionStage(e.era) .. ":" .. e.family
+	end
 
 	-- left: the two views, search, Organize, and the categories
 
@@ -425,8 +437,8 @@ local function build(panel)
 			local look = looks and looks.byId[p.look]
 			J.RememberPlace(KEY)
 			clearSearch()
-			if db.view == "mine" then state.group = "all" choose({ pet = p }) elseif look then state.picks[order().key] = "all" state.open[look.kind] = true choose({ look = look }) end
-			renderRail()
+			if db.view == "mine" then state.group = rowOfPet(p) choose({ pet = p }) elseif look then state.picks[order().key] = rowOfLook(look) state.open[look.kind] = true choose({ look = look }) end
+			renderRail(true)
 			renderList(true)
 			reveal()
 		end,
@@ -489,7 +501,12 @@ local function build(panel)
 	right:SetPoint("TOPLEFT", column, "TOPRIGHT", 6, 0)
 	right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
 	local title = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	title:SetPoint("RIGHT", right, "RIGHT", -12, 0)
+	local pins = { mine = J.CreatePinButton(right, PET_PINS), looks = J.CreatePinButton(right, KEY) }
+	for _, b in pairs(pins) do
+		b:SetHeight(22)
+		b:SetPoint("TOPRIGHT", right, "TOPRIGHT", -8, -7)
+	end
+	title:SetPoint("RIGHT", right, "RIGHT", -68, 0)
 	title:SetHeight(18)
 	title:SetJustifyH("LEFT")
 	-- As on a row of the list, and with the same hover.
@@ -619,6 +636,7 @@ local function build(panel)
 	-- drawing
 
 	local function groupOf(id)
+		if id == "pinned" then return function (p) return J.IsPinned(PET_PINS, p.number) end end
 		for _, h in ipairs(HOMES) do if h.key == id then return function (p) return inHome(h, p) end end end
 		if id:match("^h%d+$") then return function (p) return p.owner and "h" .. p.owner.guid == id end end
 		return categoryTest(id)
@@ -634,7 +652,8 @@ local function build(panel)
 		if db.view == "mine" then
 			local pets = petsShown()
 			local function count(test) local n = 0 for _, p in ipairs(pets) do if test(p) then n = n + 1 end end return n end
-			table.insert(tree, { id = "all", name = "Everything", icon = "Interface\\Icons\\Ability_Hunter_BeastSoothe", note = tostring(#pets), tip = "Every pet of the hunters shown." })
+			local pinned = count(groupOf("pinned"))
+			if pinned > 0 then table.insert(tree, { id = "pinned", name = J.PINNED.name, icon = J.PINNED.icon, note = tostring(pinned), tip = J.PINNED.tip }) end
 			if not own() then
 				for _, h in ipairs(huntersShown()) do table.insert(tree, { id = "h" .. h.guid, name = h.name, icon = "Interface\\Icons\\INV_Weapon_Bow_07", note = tostring(#h.pets), tip = "Level " .. h.level .. (h.team == "A" and " Alliance" or " Horde") .. " hunter" }) end
 			end
@@ -651,7 +670,13 @@ local function build(panel)
 				for _, f in ipairs(families) do if family(f).tree == g.tree then table.insert(row.children, familyRow(f)) end end
 				if #row.children > 0 then table.insert(tree, row) end
 			end
-			if not inTree(tree, state.group) then state.group = "all" end
+			if not inTree(tree, state.group) then
+				-- The first place that has a pet.
+				local first = J.FirstCategory(tree)
+				state.group = first and first.id or ""
+				for _, h in ipairs(own() and HOMES or {}) do if inTree(tree, h.key) and count(groupOf(h.key)) > 0 then state.group = h.key break end end
+				reveal = true
+			end
 			rail:Set(tree, not state.query and state.group or nil, reveal)
 			return
 		end
@@ -678,8 +703,7 @@ local function build(panel)
 			return out
 		end
 		local by = order().key
-		local icon = "Interface\\Icons\\Ability_Hunter_BeastSoothe"
-		table.insert(tree, row("all", "Everything", icon) or { id = "all", name = "Everything", icon = icon, done = 0, total = 0 })
+		table.insert(tree, row("pinned", J.PINNED.name, J.PINNED.icon, J.PINNED.tip))
 		if by == "expansion" then
 			for _, x in ipairs(J.EXPANSIONS) do
 				local id = "x" .. x.stage
@@ -692,7 +716,10 @@ local function build(panel)
 				table.insert(tree, row(id, J.PET_TALENTS[g.tree].name, g.icon, nil, familyRows({}, "f", categoryTest(id))))
 			end
 		end
-		if looks and not inTree(tree, picked()) then state.picks[by] = "all" end
+		if looks and not inTree(tree, picked()) then
+			local first = J.FirstCategory(tree)
+			state.picks[by], reveal = first and first.id or "", true
+		end
 		rail:Set(tree, not state.query and picked() or nil, reveal)
 	end
 
@@ -723,10 +750,9 @@ local function build(panel)
 			end
 			if not own() then
 				for _, h in ipairs(huntersShown()) do
-					local all = not state.query and state.group == "all"
 					local first = #out + 1
 					for _, p in ipairs(h.pets) do if test(p) then table.insert(out, petRow(p)) end end
-					if #out >= first or all or state.group == "h" .. h.guid and not state.query then
+					if #out >= first or state.group == "h" .. h.guid and not state.query then
 						table.insert(out, first, { head = h.name .. ", level " .. h.level .. (#h.pets == 0 and " |cff808080(no pets)|r" or "") })
 					end
 				end
@@ -994,10 +1020,15 @@ local function build(panel)
 			badge.icon:SetTexture(family((pet or look).family).icon)
 			drawEagle(badge.eagle, badge.scarce)
 			setShown(badge.exotic, badge.isExotic)
+			setShown(pins.mine, pet ~= nil)
+			setShown(pins.looks, look ~= nil)
+			if pet then pins.mine:SetEntry(pet.number) else pins.looks:SetEntry(look.id) end
 			title:SetPoint("TOPLEFT", right, "TOPLEFT", 26 + (badge.isExotic and NAME_X or ICON + 16), -10)
 		end
 		if pet then drawPet(pet) return end
 		if look then drawLook(look) return end
+		pins.mine:Hide()
+		pins.looks:Hide()
 		J.ShowCreature(model, nil)
 		title:SetText("")
 		info:SetText("")
@@ -1056,6 +1087,10 @@ local function build(panel)
 		loadMine(function (m)
 			if not m then return end
 			state.pet = state.pet and m.byNumber[state.pet.number] or nil
+			-- A pet that was moved is followed to its new place.
+			if state.pet and own() then
+				for _, h in ipairs(HOMES) do if h.key == state.group and not inHome(h, state.pet) then state.group = rowOfPet(state.pet) break end end
+			end
 			if db.view == "mine" and panel:IsVisible() then
 				renderRail()
 				renderList(not keep)
@@ -1092,6 +1127,7 @@ local function build(panel)
 	end)
 	panel:HookScript("OnHide", function () StaticPopup_Hide("JOURNAL_STABLE_NOT_HUNTER") end)
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY and panel:IsVisible() then renderRail() renderList(true) end end)
+	J.On("COLLECTION_PINS", function (key) if (key == KEY or key == PET_PINS) and panel:IsVisible() then renderRail() renderList() renderDetail() end end)
 	J.On("COLLECTION_SORT", function (key) if key == KEY and panel:IsVisible() then renderList(true) end end)
 	J.On("CACHE_RESET", function ()
 		mine, looks = nil, nil
