@@ -203,7 +203,7 @@ namespace
             double const share = factor * std::clamp(chance / 100.0, 0.0, 1.0);
             if (r.reference)
             {
-                if (!Loot::IsWorldDropTable(r.reference))
+                if (!Journal::Loot::IsWorldDropTable(r.reference))
                     for (uint32 i = 0; i < std::max<uint32>(1, r.most); ++i)
                         AddDrops(out, "reference_loot_template", r.reference, share, depth + 1);
             }

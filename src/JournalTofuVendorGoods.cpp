@@ -384,7 +384,7 @@ namespace
             for (std::size_t index : g.vendors) // not a dot between them: the addon would read 1.10 as a number
                 sellersOf += (sellersOf.empty() ? "" : "/") + std::to_string(index);
             std::string row = "G";
-            for (uint32 value : { item, id, uint32(proto->Quality), uint32(proto->Class), uint32(proto->SubClass), uint32(proto->InventoryType), uint32(proto->ItemLevel), uint32(proto->RequiredLevel), Loot::ClassesOf(item, false), races == BOTH_RACES ? 0u : races, uint32(side), uint32(g.stage) })
+            for (uint32 value : { item, id, uint32(proto->Quality), uint32(proto->Class), uint32(proto->SubClass), uint32(proto->InventoryType), uint32(proto->ItemLevel), uint32(proto->RequiredLevel), Journal::Loot::ClassesOf(item, false), races == BOTH_RACES ? 0u : races, uint32(side), uint32(g.stage) })
                 row += "," + std::to_string(value);
             row += "," + (cost ? Index::ItemList(cost->reqitem, cost->reqitemcount, MAX_ITEM_EXTENDED_COST_REQUIREMENTS) : std::string("-"));
             for (uint32 value : { cost ? cost->reqhonorpoints : 0u, cost ? cost->reqarenapoints : 0u, copper, g.need ? g.need->faction : 0u, g.need ? uint32(g.need->rank) : 0u })

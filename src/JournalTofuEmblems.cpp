@@ -102,9 +102,9 @@ namespace
                 return w->second;
             return Window();
         };
-        auto add = [&](Loot::Store store, uint32 source, uint32 table, auto&& find)
+        auto add = [&](Journal::Loot::Store store, uint32 source, uint32 table, auto&& find)
         {
-            for (Loot::Drop const& d : Loot::For(store, table))
+            for (Journal::Loot::Drop const& d : Journal::Loot::For(store, table))
             {
                 Index::Place place;
                 if (d.item != token || !find(place) || !place.boss)
@@ -120,10 +120,10 @@ namespace
         };
         for (auto const& [entry, t] : *sObjectMgr->GetCreatureTemplates())
             if (t.lootid)
-                add(Loot::Store::Creature, CONDITION_SOURCE_TYPE_CREATURE_LOOT_TEMPLATE, t.lootid, [&, id = entry](Index::Place& place) { return Index::FindBossOf(id, place); });
+                add(Journal::Loot::Store::Creature, CONDITION_SOURCE_TYPE_CREATURE_LOOT_TEMPLATE, t.lootid, [&, id = entry](Index::Place& place) { return Index::FindBossOf(id, place); });
         for (auto const& [entry, t] : *sObjectMgr->GetGameObjectTemplates())
             if (uint32 const table = t.GetLootId())
-                add(Loot::Store::GameObject, CONDITION_SOURCE_TYPE_GAMEOBJECT_LOOT_TEMPLATE, table, [&, id = entry](Index::Place& place) { return Index::FindBossOfChest(id, place); });
+                add(Journal::Loot::Store::GameObject, CONDITION_SOURCE_TYPE_GAMEOBJECT_LOOT_TEMPLATE, table, [&, id = entry](Index::Place& place) { return Index::FindBossOfChest(id, place); });
         return out;
     }
 
