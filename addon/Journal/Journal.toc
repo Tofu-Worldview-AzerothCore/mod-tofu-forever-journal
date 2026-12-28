@@ -28,6 +28,7 @@ Data.lua
 CollectionData.lua
 CollectionTypes.lua
 CollectionTree.lua
+CollectionChains.lua
 Companions.lua
 Frame.lua
 TofuHistory.lua
@@ -45,6 +46,7 @@ QuestTab.lua
 DirectoryTab.lua
 Lore.lua
 Collections.lua
+TofuCabinet.lua
 GoalTracker.lua
 TooltipHints.lua
 Minimap.lua

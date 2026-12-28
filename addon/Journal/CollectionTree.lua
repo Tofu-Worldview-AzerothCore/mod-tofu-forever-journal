@@ -1,9 +1,11 @@
--- Tofu: the sidebar of the Collections pages (Mounts, Pets, Toys, Consumables, Wardrobe, Curiosities, Treasures): the three ways its Organize button sorts a page (claude/cj/collections.md, Categories), and what kind of thing each entry is, for the Filter. Every entry is in one place of each order. Where it stands by source, its main theme, comes with the catalog (JournalTofuHomes.h on the server), and so do the names of the headings; its kind is a key of CollectionTypes.lua. The list at the left is core's sidebar (J.CreateRail).
+-- Tofu: the sidebar of the Collections pages: the three ways the Organize button of Mounts and Pets sorts them, and the orders of the item pages (claude/cj/collections.md, Categories), and what kind of thing each entry is, for the Filter. Every entry is in one place of each order. Where it stands by source, its main theme, comes with the catalog (JournalTofuHomes.h on the server), and so do the names of the headings; its kind is a key of CollectionTypes.lua. The list at the left is core's sidebar (J.CreateRail).
 --
 --   J.COLLECTION_ORDERS                       { { key, name, tip } }: S by source, R by rarity, E by expansion
 --   J.CollectionOrder(kind)                   the order the character picked for a page
 --   J.CollectionTree(kind, order, catalog)    the sidebar's tree for the view shown, and its rows by id; only what has entries is in it
---   J.InCategory(kind, id, entry)             whether a category (a row's id) lists an entry; "all" lists every one
+--   J.InCategory(kind, id, entry)             whether a category (a row's id) lists an entry; "all" lists every one, "pinned" what the player pinned
+--   J.IsPinned(kind, id), J.TogglePin(kind, id)   what the player keeps in the row Pinned, for the whole account; event COLLECTION_PINS (kind)
+--   J.CollectionOrdersOf(kind, catalog)       the item pages' orders for core's organizer (TofuCabinet.lua): by effect, then the three above; catalog() gives the page's
 --   J.CategoryHome(kind, order, entry)        the id of the category that lists an entry
 --   J.HomeText(catalog, entry)                "PvP: Honor", what an entry's row says under its name
 -- A heading with one category under it gives way to it and keeps its own name. The bars count the view, whatever the Filter hides.
@@ -73,7 +75,23 @@ local function idOf(order, e)
 	return "S:" .. theme .. "-" .. sub
 end
 
+-- Kept for the account, not the character.
+function J.IsPinned(kind, id)
+	local pins = JournalDB and JournalDB.pins and JournalDB.pins[kind]
+	return pins ~= nil and pins[id] == true
+end
+
+function J.TogglePin(kind, id)
+	JournalDB.pins = JournalDB.pins or {}
+	JournalDB.pins[kind] = JournalDB.pins[kind] or {}
+	JournalDB.pins[kind][id] = not JournalDB.pins[kind][id] or nil
+	J.Fire("COLLECTION_PINS", kind)
+end
+
+J.PINNED = { name = "Pinned", icon = ICONS .. "INV_Misc_Note_01", tip = "What you pinned, on any character. Each is in its own category too." }
+
 function J.InCategory(kind, id, e)
+	if id == "pinned" then return J.IsPinned(kind, e.id) end
 	return not id or id == "all" or idOf(id:sub(1, 1), e) == id
 end
 
@@ -118,13 +136,13 @@ end
 local EXPANSION_TIP = "By the progression stage that opens it here, which can be later or earlier than the item's own expansion."
 
 function J.CollectionTree(kind, order, catalog)
-	local counts, all = {}, { done = 0, total = 0 }
+	local counts, all, pins = {}, { done = 0, total = 0 }, { done = 0, total = 0 }
 	local subs = {} -- [theme] = { [subcategory] = true }
 	J.EachListed(kind, catalog, function (e, mine)
 		local id = idOf(order, e)
 		local c = counts[id] or { done = 0, total = 0 }
 		counts[id] = c
-		for _, t in ipairs({ all, c }) do t.done, t.total = t.done + (mine and 1 or 0), t.total + 1 end
+		for _, t in ipairs({ all, c, J.IsPinned(kind, e.id) and pins or nil }) do t.done, t.total = t.done + (mine and 1 or 0), t.total + 1 end
 		local theme, sub = homeOf(e)
 		subs[theme] = subs[theme] or {}
 		subs[theme][sub] = true
@@ -132,6 +150,10 @@ function J.CollectionTree(kind, order, catalog)
 	local byId = {}
 	local tree = { { id = "all", name = "All " .. J.KINDS[kind].name, icon = ICONS .. "INV_Misc_Book_11", done = all.done, total = all.total } }
 	byId.all = tree[1]
+	if pins.total > 0 then
+		byId.pinned = J.Derive(J.PINNED, { id = "pinned", done = pins.done, total = pins.total })
+		table.insert(tree, 1, byId.pinned)
+	end
 	local tip = order == "E" and EXPANSION_TIP or nil
 
 	local function leaf(id, name, icon, coords, color)
@@ -221,6 +243,78 @@ function J.CollectionTree(kind, order, catalog)
 	end
 	table.insert(tree, leaf("S:none", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
 	return tree, byId
+end
+
+-----------------------------------------
+-- the item pages' orders, for core's organizer
+
+local THEME_ORDER = {}
+for i, src in ipairs(J.SOURCE) do THEME_ORDER[src.bit] = i end
+local NO_SOURCE = { id = "S:none", name = "No Known Source", icon = ICONS .. "INV_Misc_QuestionMark", order = 99 }
+
+-- What each theme of a catalog holds: its subcategories, and the expansions its factions are of.
+local function themesOf(catalog)
+	if catalog.themes then return catalog.themes end
+	local themes, places = {}, {}
+	for i, h in ipairs(catalog.headings and catalog.headings.list or {}) do places[h.theme .. "-" .. h.sub] = i end
+	for _, e in ipairs(catalog.list) do
+		local theme, sub = homeOf(e)
+		local t = themes[theme] or { subs = 0, stages = 0, sub = {}, stage = {} }
+		themes[theme] = t
+		if not t.sub[sub] then
+			local h = catalog.headings and catalog.headings[theme .. "-" .. sub]
+			t.subs, t.sub[sub] = t.subs + 1, { order = places[theme .. "-" .. sub] or 1000, name = theme == ACHIEVEMENT and select(2, topCategory(sub)) or h and h.name ~= "" and h.name or nil, stage = theme == REPUTATION and h and h.group or nil }
+			local stage = t.sub[sub].stage
+			if stage and not t.stage[stage] then t.stages, t.stage[stage] = t.stages + 1, true end
+		end
+	end
+	catalog.themes = themes
+	return themes
+end
+
+local function themeNode(e, id)
+	local theme = homeOf(e)
+	local src = sourceOf(theme)
+	return src and { id = id or "s" .. theme, name = src.name, icon = ICONS .. SOURCE_ICONS[theme], order = THEME_ORDER[theme] } or J.Derive(NO_SOURCE, { id = id or "s0" })
+end
+
+local function sourceNodes(catalog, e)
+	local theme, sub = homeOf(e)
+	if theme == 0 then return { NO_SOURCE } end
+	local id, t = "S:" .. theme .. "-" .. sub, themesOf(catalog)[theme]
+	-- A theme with one subcategory is that one.
+	if t.subs == 1 then return { themeNode(e, id) } end
+	local mine = t.sub[sub]
+	local own, coords = SUB_ICONS[theme .. "-" .. sub], nil
+	if own then own = ICONS .. own elseif theme == CONTAINER and sub > 1 then own = J.ItemIcon(sub) elseif mine.name then own, coords = J.NameIcon(mine.name) end
+	local path = { themeNode(e, "S:g" .. theme) }
+	if mine.stage and t.stages > 1 then
+		for _, x in ipairs(J.EXPANSIONS) do if x.stage == mine.stage then table.insert(path, { id = "S:" .. theme .. "-g" .. x.stage, name = x.name, icon = x.icon, order = x.order }) end end
+	end
+	table.insert(path, { id = id, name = mine.name or "Other", icon = own, coords = coords, order = mine.order })
+	return path
+end
+
+local typeNodes = {} -- [kind] = { [category key] = its nodes }
+for kind, groups in pairs(J.COLLECTION_TYPES) do
+	typeNodes[kind] = {}
+	for i, g in ipairs(groups) do
+		local top = { id = "T:" .. g[1], name = g[2], icon = ICONS .. g[3], order = i }
+		if not g[4] then typeNodes[kind][g[1]] = { top } end
+		for n, c in ipairs(g[4] or {}) do typeNodes[kind][c[1]] = { top, { id = "T:" .. c[1], name = c[2], icon = ICONS .. c[3], order = n } } end
+	end
+end
+
+function J.CollectionOrdersOf(kind, catalog)
+	local look = kind == "appearance" or kind == "fish"
+	local nodes = typeNodes[kind]
+	local function theme(e) return { themeNode(e) } end
+	return {
+		{ key = "type", name = look and "By kind" or "By effect", tip = look and "What kind of thing each one is." or "What each one does.", path = function (e) return nodes[e.category or ""] or nodes.other end },
+		{ key = "source", name = J.COLLECTION_ORDERS[1].name, tip = J.COLLECTION_ORDERS[1].tip, path = function (e) return sourceNodes(catalog(), e) end },
+		J.OrderBy(J.FACETS.rarity, theme),
+		J.OrderBy(J.FACETS.expansion, theme),
+	}
 end
 
 -----------------------------------------

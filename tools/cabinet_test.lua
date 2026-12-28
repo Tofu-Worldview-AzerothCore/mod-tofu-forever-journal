@@ -1,0 +1,162 @@
+-- The item pages of Collections (TofuCabinet.lua, CollectionChains.lua) on the smoke test's stand-in for the game: the lists of chains against tools/item_pages.tsv, By effect first and no row for everything, a chain as one place that is collected once every slot is, its slots in the panel, a drop on it, Pinned, the search and the Filter through a chain, a link to one of a chain, by source, a consumable, and clothes on the bare character. Run: lua tools/cabinet_test.lua addon/Journal (Lua 5.3 or later); expected: cabinet test OK.
+local dir = arg and arg[1] or "addon/Journal"
+arg = { dir }
+local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
+
+-- The chains: every item is on an item page, all of a chain on the same one, and none in two.
+Journal = {}
+assert(loadfile(dir .. "/CollectionChains.lua"))()
+local pages, seen = {}, {}
+for page, item in read(dir .. "/../../tools/item_pages.tsv"):gmatch("([%a]+)\t[%w%-]+\t(%d+)\t") do pages[tonumber(item)] = page end
+for _, c in ipairs(Journal.COLLECTION_CHAINS) do
+	local page, n
+	for id in c[2]:gmatch("%d+") do
+		id = tonumber(id)
+		assert(pages[id], c[1] .. ": " .. id .. " is on no page")
+		assert(not page or page == pages[id], c[1] .. ": on two pages")
+		assert(not seen[id], id .. " is in two chains")
+		page, seen[id], n = pages[id], true, (n or 0) + 1
+	end
+	assert(n > 1, c[1] .. " has one item")
+end
+Journal = nil
+
+local source = read("tools/addon_smoke_test.lua")
+local function put(old, new)
+	local a, b = source:find(old, 1, true)
+	assert(a, "addon_smoke_test.lua no longer has: " .. old)
+	source = source:sub(1, a - 1) .. new .. source:sub(b + 1)
+end
+-- Five runes with the third in its slot and the second in the bags, one faction's callers, an item alone, a drink, and two shirts, one in its slot.
+put('\telseif cmd == "C" then', [==[
+	elseif cmd == "C" then
+		local rows = {
+			U = { "46081,0,46081,3,0,0,1,0,ward,-,1-1", "46082,0,46082,3,0,0,1,0,ward,-,1-1", "46083,0,46083,3,0,0,1,0,ward,-,1-1", "46084,0,46084,3,0,0,1,0,ward,-,1-1", "46085,0,46085,3,0,0,1,0,ward,-,1-1",
+				"14022,0,14022,3,2,0,4,0,summon,-,4-1", "14023,0,14023,3,1,0,4,0,summon,-,4-1", "1973,0,1973,3,0,0,2,0,movement,-,2-1" },
+			K = { "159,0,159,1,0,0,1,0,water,-,1-1", "2593,0,2593,1,0,0,1,0,alcohol,-,1-1" },
+			A = { "45,0,45,1,0,0,1,0,shirt-city,-,1-1", "53,0,53,1,0,0,1,0,shirt-city,-,1-1" },
+		}
+		local out = { "N,1-1,0,Other Vendors", "N,2-1,0,Raids", "N,4-1,0,Quest Chains" }
+		for _, r in ipairs(rows[args[3]] or {}) do
+			local head, home = r:match("^(.*),%-,([%d%-]+)$")
+			table.insert(out, head .. "," .. home)
+		end
+		list("C", req, args[3] .. ":" .. #out, out)
+	elseif cmd == "TRPL" then
+		local out = { "46083,12,Altchar,1700000000,0", "53,12,Altchar,1700000000,0" }
+		for item in pairs(PUT or {}) do table.insert(out, item .. ",11,Tester,1700000100,1") end
+		list("TRPL", req, tostring(#out), out)
+	elseif cmd == "TRPD" then
+		PUT = PUT or {}
+		PUT[tonumber(args[3])] = true
+		list("TRPD", req, "0:ok:", {})
+	elseif cmd == "C-old" then]==])
+put('function GetContainerItemLink(bag, slot)', 'function GetContainerItemLink(bag, slot) if bag == 0 and slot == 2 then return "|Hitem:46082:0|h[Rune]|h" end')
+put('function PickupContainerItem(bag, slot)', 'function PickupContainerItem(bag, slot) if slot == 2 then cursorItem = 46082 return end')
+local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
+source = source:sub(1, first) .. [==[
+local function cell(id) return find(function (f) return f.__kind == "Button" and rawget(f, "pips") and type(rawget(f, "entry")) == "table" and f.entry.id == id and f:IsVisible() end) end
+local function click(b) b.__scripts.OnClick(b) tick(0.3) end
+local function minis() return findAll(function (f) return f.__kind == "Button" and rawget(f, "mark") and f:IsVisible() end) end
+
+step("Curiosities: by effect, no row for everything, and a chain as one place", function ()
+	J.OpenSection("curiosities", true) tick(4)
+	assert(not railRow("all") and railRow("T:g-bottle"), "the first row lists everything, or it isn't by effect")
+	if not railRow("T:ward") then click(railRow("T:g-bottle")) end
+	assert(railRow("T:ward") and railRow("T:summon"), "the sidebar isn't by effect, or lists everything")
+	assert(railRow("T:ward").category.total == 1 and railRow("T:ward").category.done == 0, "the runes aren't one place")
+	assert(railRow("T:summon").category.total == 1, "the two callers aren't one place")
+	click(railRow("T:ward"))
+	assert(textShown("Collected: |cffffffff0 / 1|r"), "a chain with one of five counts")
+	local runes = cell(46081)
+	assert(runes and not cell(46082) and runes.name:GetText() == "Titan-Forged Runes", "the place of the chain")
+	assert(#runes.pips == 5, "a pip for each slot: " .. #runes.pips)
+	click(runes)
+	assert(#minis() == 5 and textShown("^Titan%-Forged Runes: .*1.*5"), "the slots in the panel: " .. #minis())
+	-- It opens on the one in the bags.
+	assert(textShown("in your bags: drag it to its trophy slot"), "the slot to fill next isn't shown")
+end)
+
+step("a drop on the chain goes in the slot that takes it", function ()
+	PickupContainerItem(0, 2)
+	local b = cell(46081)
+	b.__scripts.OnReceiveDrag(b)
+	tick(1.5)
+	assert(PUT and PUT[46082] and not PUT[46081], "the drop went elsewhere")
+	assert(cell(46081).entry.have == 2, "the chain's count: " .. cell(46081).entry.have)
+	for _, id in ipairs({ 46081, 46084, 46085 }) do PUT[id] = true end
+	tick(4)
+	J.RefreshTrophies(nil, true) tick(1)
+	assert(railRow("T:ward").category.done == 1 and textShown("Collected: |cffffffff1 / 1|r"), "five of five isn't collected")
+	PUT = {}
+	J.RefreshTrophies(nil, true) tick(1)
+end)
+
+step("Pinned: on top, beside its own category, and gone when nothing is in it", function ()
+	assert(not railRow("pinned"), "an empty Pinned shows")
+	click(buttonShown("Pin"))
+	assert(railRow("pinned") and railRow("pinned").category.total == 1 and railRow("T:ward").category.total == 1 and JournalDB.pins.curiosities[46081], "the pin")
+	click(railRow("pinned"))
+	assert(cell(46081) and textShown("Collected: |cffffffff0 / 1|r"), "Pinned doesn't list it")
+	click(cell(46081))
+	click(buttonShown("Unpin"))
+	assert(not railRow("pinned") and next(JournalDB.pins.curiosities) == nil, "unpinned")
+end)
+
+step("the Filter, a link, and the other faction's half", function ()
+	click(railRow("T:ward"))
+	J.SetFilterShown("curiosities", "missing", false) tick(0.5)
+	assert(cell(46081), "a chain with one collected isn't among the collected")
+	J.SetFilterShown("curiosities", "missing", true)
+	J.SetFilterShown("curiosities", "collected", false) tick(0.5)
+	assert(cell(46081), "a chain with four missing isn't among the missing")
+	J.SetFilterShown("curiosities", "collected", true)
+	Journal.ShowCollection("curiosities", 14022) tick(1)
+	assert(cell(14023) and #minis() == 2 and textShown("Horde only"), "a link to one of a chain")
+	J.SetMasterView("A") tick(0.5)
+	assert(railRow("T:summon").category.total == 1, "the Alliance's view lacks its caller")
+	click(railRow("T:summon"))
+	assert(#minis() == 0 and not textShown("Horde only"), "the Alliance's view shows the Horde's slot")
+	J.SetMasterView("E") tick(0.5)
+end)
+
+step("by source", function ()
+	JournalCharDB.cabinet.curiosities.organize = "source"
+	J.OpenSection("toys", true) tick(1)
+	J.OpenSection("curiosities", true) tick(1)
+	assert(railRow("S:1-1").category.name == "Vendor" and railRow("S:1-1").category.total == 1 and railRow("S:4-1").category.name == "Quest", "a theme with one subcategory is that one")
+	for _, order in ipairs({ "rarity", "expansion" }) do
+		JournalCharDB.cabinet.curiosities.organize = order
+		J.OpenSection("toys", true) tick(1)
+		J.OpenSection("curiosities", true) tick(1)
+		assert(not railRow("S:1-1"), "the order " .. order)
+	end
+end)
+
+step("Consumables: once used, with no slot", function ()
+	J.OpenSection("consumables", true) tick(4)
+	if not railRow("T:water") then click(railRow("T:g-cuisine")) end
+	click(railRow("T:water"))
+	click(cell(159))
+	assert(textShown("Not consumed") and not textShown("here to collect it"), "a drink has a slot")
+	assert(not buttonShown("Set as goal"), "a drink as a goal")
+end)
+
+step("Wardrobe: the bare character, and in a shirt once it is in its slot", function ()
+	local info, wore = GetItemInfo, {}
+	function GetItemInfo(item) return "Shirt " .. item, "item:" .. item, 1, 1, 1, "Armor", "Miscellaneous", 1, "INVTYPE_BODY", "Interface\\Icons\\X", 100 end
+	methods.SetUnit = function (self) self.__creature = nil end
+	methods.Undress = function () wore = { "undressed" } end
+	methods.TryOn = function (_, link) table.insert(wore, link) end
+	J.OpenSection("appearance", true) tick(4)
+	if not railRow("T:shirt-city") then click(railRow("T:g-shirt")) end
+	click(railRow("T:shirt-city"))
+	click(cell(45))
+	assert(#wore == 1 and wore[1] == "undressed", "clothes that aren't collected are worn: " .. table.concat(wore, " "))
+	click(cell(53))
+	assert(#wore == 2 and wore[2] == "item:53", "collected clothes aren't worn, or something else is too: " .. table.concat(wore, " "))
+	GetItemInfo, methods.SetUnit, methods.Undress, methods.TryOn = info, nil, nil, nil
+end)
+print(errors == 0 and "cabinet test OK" or errors .. " error(s)")
+]==]
+assert(load(source, "@cabinet_test"))()

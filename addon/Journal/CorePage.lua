@@ -17,9 +17,10 @@
 --   list                  { width, make(row, page), draw(row, entry, page), sort(list), head = J.CreateListHead's opts with label }; rows are J.CreateEntryRow's unless make says otherwise
 --   detail                { model, kind, build(d, page), draw(d, entry, extra, page), load(entry, done(extra)), start(extra, page), intro(item) -> title, text, steady }
 --       load                  asks for more about the entry picked; draw gets nil until it is here. steady: it doesn't change when the data is asked for again
---   scene                 a view of the page's own in place of the list, the panel, or both: { build(frame, page), mode(page) -> "under" (beneath the list's head), "full" (all that is right of the sidebar), or nil (the list and the panel), draw(mode, page) }
+--   scene                 a view of the page's own in place of the list, the panel, or both: { build(frame, page), mode(page) -> "list" (in place of the list's rows, beside the panel; page.entries, and page.message when there are none), "under" (beneath the list's head), "full" (all that is right of the sidebar), or nil (the list and the panel), draw(mode, page) }
 --   target(data)          an item another page asked this one to open on, once, or nil
 --   itemInfo              true: draws again when the client learns an item
+--   passes()              for a page whose entries stand for several things: a function (entry, view) in place of the Filter's own test
 -- page: .picked, .extra, .data, .org, .search, .detail; page.View(), page.Draw(), page.DrawList(), page.DrawDetail(), page.Select(entry), page.ShowEntry(entry) (whatever was searched, filtered, or picked), page.OpenRow(id), page.OpenAt(order, id), page.Refresh(), page.Close() (nothing picked), page.Reload() (asks again about the entry picked); .entries, what the list has after the Filter, and .all, before it
 
 local J = Journal
@@ -71,13 +72,15 @@ function J.CreateCatalogPage(panel, spec)
 	local loading, revealed = false, false
 	local back -- the entry Back asked for, until its list is here
 
+	local function filterTest() return spec.passes and spec.passes() or J.FilterTest(KEY) end
+
 	local shell = J.CreatePageBody(panel, { loading = spec.loading })
 	local body = shell.body
 	function page.View() return J.ViewFor(KEY) end
 	local view = page.View
 
 	local org = J.CreateOrganizer(J.Derive(spec.organize, { saved = spec.saved, filter = spec.organize.filter or function ()
-		local passes, v = J.FilterTest(KEY), view()
+		local passes, v = filterTest(), view()
 		return function (item) return passes(item, v) end
 	end }))
 	page.org = org
@@ -116,23 +119,28 @@ function J.CreateCatalogPage(panel, spec)
 
 	local scene = spec.scene and CreateFrame("Frame", nil, body)
 	if scene then
-		scene:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
 		scene:Hide()
 		page.scene = scene
 		spec.scene.build(scene, page)
 	end
-	-- Shows the page's own view when it has one for what is open; true when it took the place of the panel.
-	local function drawScene()
+	-- Shows the page's own view when it has one for what is open; true when it took the place of the rows (part "list") or of the panel.
+	local function drawScene(part)
 		local mode = scene and page.data and spec.scene.mode(page) or nil
 		if scene then
 			J.SetShown(column, mode ~= "full")
 			J.SetShown(pane, mode == nil)
-			J.SetShown(detail.frame, mode == nil)
-			if mode then scene:SetPoint("TOPLEFT", side, "TOPRIGHT", 6, mode == "under" and head and -head.height or 0) end
+			J.SetShown(detail.frame, mode == nil or mode == "list")
+			scene:ClearAllPoints()
+			if mode == "list" then
+				scene:SetAllPoints(pane)
+			else
+				scene:SetPoint("TOPLEFT", side, "TOPRIGHT", 6, mode == "under" and head and -head.height or 0)
+				scene:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+			end
 			J.SetShown(scene, mode ~= nil)
-			if mode then spec.scene.draw(mode, page) end
+			if mode and (part == "list" or mode ~= "list") then spec.scene.draw(mode, page) end
 		end
-		return mode ~= nil
+		return mode ~= nil and (part == "list" or mode ~= "list")
 	end
 
 	-----------------------------------------
@@ -160,7 +168,7 @@ function J.CreateCatalogPage(panel, spec)
 	local rows
 	function page.DrawList()
 		local all, v, entries = unfiltered(), view(), {}
-		local passes = J.FilterTest(KEY)
+		local passes = filterTest()
 		for _, e in ipairs(all or {}) do
 			if passes(e, v) and (not words or spec.search.ask or spec.search.match(e, words)) then table.insert(entries, e) end
 		end
@@ -174,7 +182,8 @@ function J.CreateCatalogPage(panel, spec)
 			end
 			head.Set(listSpec.head.label, done, total)
 		end
-		if drawScene() then return end
+		page.message = message(all, #entries)
+		if drawScene("list") then return end
 		local count, offset = rows.Begin()
 		for i = 1, count do
 			local b, e = rows.rows[i], entries[offset + i]
@@ -185,7 +194,7 @@ function J.CreateCatalogPage(panel, spec)
 				J.SetShown(b.selectedBg, page.picked == e)
 			end
 		end
-		rows.Update(#entries, message(all, #entries))
+		rows.Update(#entries, page.message)
 	end
 	rows = J.CreateList(pane, ENTRY_ROW, function (b)
 		J.CreateEntryRow(b)
@@ -196,7 +205,7 @@ function J.CreateCatalogPage(panel, spec)
 	end, page.DrawList)
 
 	function page.DrawDetail()
-		if drawScene() then return end
+		if drawScene("panel") then return end
 		local e = page.picked
 		if e then
 			detail.Begin()
@@ -287,7 +296,7 @@ function J.CreateCatalogPage(panel, spec)
 	function page.ShowEntry(e)
 		words, found, revealed = nil, nil, false
 		search:Clear()
-		if not J.FilterTest(KEY)(e, view()) then J.ShowAll(KEY) end
+		if not filterTest()(e, view()) then J.ShowAll(KEY) end
 		org.PickFor(e)
 		page.Draw()
 		page.Select(e)
@@ -321,7 +330,7 @@ function J.CreateCatalogPage(panel, spec)
 		end
 		rows.Top()
 		page.DrawList()
-		if not page.picked then page.DrawDetail() end
+		page.DrawDetail()
 		needRow()
 	end
 
@@ -418,7 +427,7 @@ function J.CreateCatalogPage(panel, spec)
 		if data.perView and page.shownView ~= view() then page.Open() return end
 		if not page.data then return end
 		local e = page.picked
-		if e and not ((not spec.organize.keep or data.loadRow or spec.organize.keep(e, view())) and J.FilterTest(KEY)(e, view())) then drop() end
+		if e and not ((not spec.organize.keep or data.loadRow or spec.organize.keep(e, view())) and filterTest()(e, view())) then drop() end
 		rows.Top()
 		page.Draw()
 	end

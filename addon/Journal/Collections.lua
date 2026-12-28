@@ -1,7 +1,4 @@
--- The Mounts, Pets, Toys, Consumables, Wardrobe, Curiosities, and Treasures tabs. Tofu: at the left a search box, the
--- Organize button, and core's sidebar with the page's categories (CollectionTree.lua); in the middle the
--- category's list with its count and order; at the right the selected one's model, a Summon or Use button,
--- and where it comes from. Data from CollectionData.lua.
+-- The Mounts and Pets tabs, and what every Collections page shares: what a source row says and opens, and the Source button. Tofu: at the left a search box, the Organize button, and core's sidebar with the page's categories (CollectionTree.lua); in the middle the category's list with its count and order; at the right the selected one's model, a Summon button, and Source. The item pages (Toys, Consumables, Wardrobe, Curiosities, Treasures) are in TofuCabinet.lua. Data from CollectionData.lua.
 
 local J = Journal
 local setShown = J.SetShown
@@ -62,36 +59,6 @@ autoEvents:SetScript("OnEvent", function (_, _, prefix, message, _, sender)
 	J.Fire("AUTO_SUMMON")
 end)
 J.On("LOGIN", function () J.After(3, function () sendAutoSummon("G") end) end)
-
--- Tofu: how an item shows as a 3D model. What can be seen when worn is put on the player's character; one that summons or turns you into a creature shows that creature (item:creature, the first one its spells name in the server's Spell.dbc; the ones the client draws nothing for are left out); the rest has only its icon.
-local WORN = {}
-for loc in ("HEAD SHOULDER BODY CHEST ROBE WAIST LEGS FEET WRIST HAND CLOAK WEAPON 2HWEAPON WEAPONMAINHAND WEAPONOFFHAND HOLDABLE SHIELD RANGED RANGEDRIGHT TABARD"):gmatch("%S+") do WORN["INVTYPE_" .. loc] = true end
-local ITEM_CREATURES = {}
-for item, creature in ("1187:10656 3456:6867 4366:2673 4388:1211 4391:2676 4396:2678 5218:3570 5332:3619 9197:7863 10455:8506 10576:8615 10719:2675 13382:11199 13508:4277 14022:11637 14023:11636 15778:12257 16022:12473 16023:12426 17712:13636 18297:14362 18606:14465 18607:14466 18645:14434 19045:14752 19046:14751 20410:1554 20411:531 20414:3681 20503:15304 20534:1860 21039:11811 21325:15721 21326:15720 21579:15901 21748:15919 21756:15923 21758:15926 21760:15927 21763:15935 21769:15944 21777:15948 21784:15955 21789:15959 22261:16111 22728:19405 23379:17003 23767:17299 24124:17706 24125:17707 24126:17708 24127:17709 24128:17710 25498:18372 25880:18734 25881:18735 25882:18736 25883:18737 25884:18738 28455:19644 31122:21981 31337:441 31518:22226 31666:19405 32694:23320 32695:23320 32782:23423 32864:23320 34029:24529 34686:25305 34850:25518 35693:26242 35694:26238 35700:26243 35702:26244 35703:26240 37254:1108 37464:27434 37490:27866 37492:27870 37494:27908 37495:27958 37497:27867 37900:27866 37902:27870 37904:27908 37905:27958 37907:27867 37925:27865 38291:27998 38294:28000 40110:29238 40492:29337 40593:29401 40601:29443 42341:34279 42395:30191 42413:30192 42418:30568 43499:29370 44481:32345 44482:32233 44599:32247 44601:32248 44719:32584 44792:14886 44812:32820 44817:16372 44844:32956 45047:33357 45057:33404 46029:34068 46780:34632 48933:35646 49040:35642 49116:36024 49118:36021 49704:17258 52201:39089 52253:39048 54212:40246 54343:40281"):gmatch("(%d+):(%d+)") do ITEM_CREATURES[tonumber(item)] = tonumber(creature) end
--- What would hide it, by inventory slot: the chest and tabard over a shirt, the tabard over a chest piece.
-local OVER = { INVTYPE_BODY = { [5] = true, [19] = true }, INVTYPE_CHEST = { [19] = true }, INVTYPE_ROBE = { [19] = true } }
-
--- "worn" and the item's slot, "creature" and its entry, or nil for an icon alone.
-local function itemModel(e)
-	local name, _, _, _, _, _, _, _, loc = GetItemInfo(e.id)
-	if not name then J.QueryItem(e.id) end -- ITEM_INFO draws the page again
-	if WORN[loc or ""] then return "worn", loc end
-	if ITEM_CREATURES[e.id] then return "creature", ITEM_CREATURES[e.id] end
-end
-
-local function wear(item, loc)
-	return function (model)
-		local over = OVER[loc]
-		if over then
-			model:Undress()
-			for slot = 1, 19 do
-				local link = not over[slot] and GetInventoryItemLink("player", slot)
-				if link then model:TryOn(link) end
-			end
-		end
-		model:TryOn("item:" .. item)
-	end
-end
 
 -- "12 [icon] 2 [icon]" for an extended cost's "id*count/id*count".
 local function itemCosts(text)
@@ -361,6 +328,71 @@ function J.OpenSource(kind, e, s, say)
 	end
 end
 
+-- Tofu: the Source button of a Collections page: the hover lists every source, and a click goes to the likeliest one. b:SetEntry(entry) asks for its sources, once an entry.
+function J.CreateSourceButton(parent, kind)
+	local b = J.CreateButton(parent, "Source", 80, 24)
+	local of = {} -- { entry =, list =, live = }, list nil until the answer is in and false when there was none
+	b:SetScript("OnClick", function () if of.list then J.OpenSource(kind, of.entry, (J.LikeliestSource(of.list))) end end)
+	J.SetTooltip(b, function (tip)
+		tip:SetText("Where to get it", 1, 1, 1)
+		local list = of.list
+		if not list or #list == 0 then
+			tip:AddLine(list and "Nothing on this realm gives it." or list == nil and "Loading..." or "Couldn't ask the server.", 0.6, 0.6, 0.6, true)
+			return
+		end
+		for _, s in ipairs(list) do
+			local t, detail, icon = describe(s, of.live)
+			tip:AddLine((icon and "|T" .. icon .. ":16:16:0:0|t " or "") .. (t or ""), 1, 0.82, 0, true)
+			-- The percentage is enough here.
+			if detail and detail ~= "" then tip:AddLine((detail:gsub(" %(about 1 in [^)]*%)", "")), 1, 1, 1, true) end
+		end
+		local _, does = J.LikeliestSource(list)
+		if does then
+			tip:AddLine(" ")
+			tip:AddLine(does, 0.1, 1, 0.1, true)
+		end
+	end, "ANCHOR_TOP")
+	-- An answer that comes in while the button is hovered shows at once.
+	local function changed() if GameTooltip:IsOwned(b) then b:GetScript("OnEnter")(b) end end
+	function b:SetEntry(e)
+		if of.entry == e then return end
+		local mine = { entry = e }
+		of = mine
+		changed()
+		if not e then return end
+		J.LoadSources(kind, e, function (list)
+			mine.list = list or false
+			local function answered() if of == mine then changed() end end
+			answered()
+			if not list then return end
+			J.LoadOrigins(list, answered)
+			for _, s in ipairs(list) do
+				if s.kind == "S" or s.kind == "B" then
+					J.LoadLive(kind, e, function (live) mine.live = live or mine.live answered() end)
+					break
+				end
+			end
+		end)
+	end
+	return b
+end
+
+-- Tofu: the Pin button of a Collections page: keeps the one shown in the sidebar's row Pinned, for the whole account. b:SetEntry(id).
+function J.CreatePinButton(parent, kind)
+	local b = J.CreateButton(parent, "Pin", 54, 24)
+	b:SetScript("OnClick", function (self) if self.id then J.TogglePin(kind, self.id) end end)
+	J.SetTooltip(b, function (tip)
+		local pinned = b.id and J.IsPinned(kind, b.id)
+		tip:SetText(pinned and "Unpin" or "Pin", 1, 1, 1)
+		tip:AddLine(pinned and "Takes it out of Pinned." or "Keeps it in Pinned, the first category of this page, for all your characters.", 1, 0.82, 0, true)
+	end, "ANCHOR_TOP")
+	function b:SetEntry(id)
+		self.id = id
+		self:SetText(J.IsPinned(kind, id) and "Unpin" or "Pin")
+	end
+	return b
+end
+
 -- DragonUI's Mounts and Pets window, when it's there: its art for the rows and the selected one,
 -- and its favourites, so a star set here shows there and the other way round.
 local function dragonCollections()
@@ -375,7 +407,7 @@ end
 -- one tab
 
 -- Tofu: the sub-tab's label. The trophy kinds are the account's: a filled slot counts for both factions, unless the item is one faction's.
-local function reportProgress(kind, have, total)
+function J.ReportCollection(kind, have, total)
 	local info = J.KINDS[kind]
 	J.ReportProgress(kind, J.ViewFor(kind), have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "curiosities" and ", or used up" or kind == "fish" and "; a key once one of you has had it" or "") .. ". Both factions share the slots." or " by the characters of the view shown."))
 end
@@ -388,8 +420,9 @@ local function provideProgress(kind)
 		J.LoadCatalog(kind, function (catalog)
 			if not catalog then return end
 			local function count()
-				local have, total = J.CollectionCount(kind, catalog)
-				reportProgress(kind, have, total)
+				local have, total
+				if info.item then have, total = J.PlaceCount(kind, catalog) else have, total = J.CollectionCount(kind, catalog) end
+				J.ReportCollection(kind, have, total)
 			end
 			if not fresh then count() return end
 			if info.trophy then
@@ -404,11 +437,12 @@ local function provideProgress(kind)
 	end)
 end
 
+-- Mounts, and Pets.
 local function buildTab(kind, panel)
 	local info = J.KINDS[kind]
 	local state = { selected = nil, entries = {}, catalog = nil }
 	local CO = dragonCollections()
-	-- Favourites are DragonUI's, per companion kind; toys have none.
+	-- Favourites are DragonUI's, per companion kind.
 	local favKind = CO and info.companion
 	local rowHeight = CO and DUI_ROW_HEIGHT or ROW_HEIGHT
 
@@ -459,15 +493,14 @@ local function buildTab(kind, panel)
 	local randomRow = favKind and CO.SummonRandomFavorite
 	local head = J.CreateListHead(left, {
 		key = kind, title = info.recent or "Recent " .. info.name:lower(), gap = randomRow and 22 or 0,
-		none = info.consumable and "The next one you use shows here." or nil,
-		tip = info.trophy and "By when it went into its slot." or "By when you first had it. The Journal starts counting the first time it sees your collection: what you had before then is the oldest, in name order.",
+		tip = "By when you first had it. The Journal starts counting the first time it sees your collection: what you had before then is the oldest, in name order.",
 		newest = function (n) return J.RecentEntries(kind, state.catalog, n) end,
 		icon = function (e) return J.EntryIcon(kind, e) end,
-		click = function (e) if info.companion then J.SummonCompanion(kind, e) else Journal.ShowCollection(kind, e.id) end end,
+		click = function (e) J.SummonCompanion(kind, e) end,
 		tooltip = function (tip, e)
-			tip:SetHyperlink((info.item and "item:" or "spell:") .. e.id)
-			tip:AddLine((info.have or "Collected") .. " on " .. J.FormatDate(J.AcquiredAt(kind, e)) .. ".", 1, 1, 1)
-			tip:AddLine(info.companion and "Click to summon it." or "Click to show it.", 0.6, 0.8, 1)
+			tip:SetHyperlink("spell:" .. e.id)
+			tip:AddLine("Collected on " .. J.FormatDate(J.AcquiredAt(kind, e)) .. ".", 1, 1, 1)
+			tip:AddLine("Click to summon it.", 0.6, 0.8, 1)
 		end,
 	})
 
@@ -510,29 +543,10 @@ local function buildTab(kind, panel)
 	listInset:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -head.height)
 	listInset:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", 0, 0)
 
-	-- Dragged onto an action bar like the stock companion buttons: one you own, by the index
-	-- the client lists it at right now; a toy as its item.
+	-- Dragged onto an action bar like the stock companion buttons: one you own, by the index the client lists it at right now.
 	local function pickup(e)
-		if not e then return end
-		-- A consumable is dragged whenever it's carried, used before or not.
-		if info.consumable then
-			if J.ItemInBags(kind, e) then PickupItem(e.id) end
-			return
-		end
-		-- Tofu (C8): an item of a page with trophy slots in the bags is picked up from its bag slot, so it can be
-		-- dropped on its trophy slot (the server is told where it came from).
-		if info.trophy then
-			local bag, slot = J.FindInBags(e.id)
-			if bag then PickupContainerItem(bag, slot) end
-			return
-		end
-		if not e.here then return end
-		if info.item then
-			PickupItem(e.id)
-		else
-			local c = J.CompanionNow(kind, e)
-			if c then PickupCompanion(info.companion, c.index) end
-		end
+		local c = e and e.here and J.CompanionNow(kind, e)
+		if c then PickupCompanion(info.companion, c.index) end
 	end
 
 	-- One the catalog leaves out but the character has sits in its extras (CollectionData.lua).
@@ -596,23 +610,17 @@ local function buildTab(kind, panel)
 			b.selectedBg = J.CreateSelected(b)
 			J.CreateHighlight(b)
 		end
-		if info.companion then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		b:SetScript("OnClick", function (self, button)
 			local e = self.entry
 			if not e then return end
 			-- Tofu: a right-click summons it.
-			if button == "RightButton" and info.companion then
+			if button == "RightButton" then
 				J.SummonCompanion(kind, e)
 				return
 			end
-			-- Tofu (C8): an item dropped on a toy's or tabard's row goes in its trophy slot.
-			if info.trophy and J.CursorItem() then
-				J.TrophyDeposit(kind, e)
-				return
-			end
 			if IsModifiedClick("CHATLINK") then
-				local link = info.item and J.ItemLink(e.id, J.EntryName(kind, e), e.quality)
-					or (GetSpellLink and GetSpellLink(e.id))
+				local link = GetSpellLink and GetSpellLink(e.id)
 				if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
 				return
 			end
@@ -620,19 +628,16 @@ local function buildTab(kind, panel)
 		end)
 		b:RegisterForDrag("LeftButton")
 		b:SetScript("OnDragStart", function (self) pickup(self.entry) end)
-		if info.trophy then
-			b:SetScript("OnReceiveDrag", function (self) if self.entry then J.TrophyDeposit(kind, self.entry) end end)
-		end
 		b:SetScript("OnEnter", function (self)
 			local e = self.entry
 			if not e then return end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetHyperlink(info.item and ("item:" .. e.id) or ("spell:" .. e.id))
+			GameTooltip:SetHyperlink("spell:" .. e.id)
 			if J.LeaveNote(e.ends) then
 				local c = J.PROGRESSION_COLOR
 				GameTooltip:AddLine(J.LeaveNote(e.ends), c[1], c[2], c[3], true)
 			end
-			if info.companion and e.here then GameTooltip:AddLine("Right-click to summon it.", 0.6, 0.8, 1) end
+			if e.here then GameTooltip:AddLine("Right-click to summon it.", 0.6, 0.8, 1) end
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -747,17 +752,13 @@ local function buildTab(kind, panel)
 	J.SetTooltip(iconDrag, function (tip)
 		local e = state.selected
 		if not e then return end
-		tip:SetHyperlink(info.item and ("item:" .. e.id) or ("spell:" .. e.id))
+		tip:SetHyperlink("spell:" .. e.id)
 		if e.here then tip:AddLine("Drag to place it on an action bar.", 0.6, 0.8, 1, true) end
 	end, "ANCHOR_RIGHT")
 	local subtitle = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
 	subtitle:SetPoint("RIGHT", right, "RIGHT", -12, 0)
 	subtitle:SetJustifyH("LEFT")
-
-	local SOURCES_HEIGHT = 190
-	-- Tofu: Mounts and Pets give that room to the model, and a Source button says where to get one.
-	local compact = not info.item
 
 	-- Pets (mod-companion-auras): the aura it gives while it's out, one line under the subtitle.
 	-- Hover for the spell's tooltip.
@@ -786,84 +787,18 @@ local function buildTab(kind, panel)
 		auraLine:Hide()
 	end
 
-	-- Tofu: the space under the heading (down to "Where to get it" for items), which the model fills; items leave a strip under theirs for the trophy slot and the buttons, and one above for what using them does.
+	-- The space under the heading, which the model fills.
 	local stage = CreateFrame("Frame", nil, right)
 	-- Below the gold ornament's flourishes with DragonUI (and below the pets' aura line).
 	stage:SetPoint("TOPLEFT", right, "TOPLEFT", 8, CO and -86 or (kind == "pets" and -76 or -60))
-	local STRIP = info.trophy and 54 or 36
+	stage:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -8, 8)
 
-	-- DragonUI's backdrop already runs behind the whole pane. An item without a model shows its icon on it.
+	-- DragonUI's backdrop already runs behind the whole pane.
 	local model = J.CreateModelView(right, J.Derive(J.MODEL_KINDS.item, { backdrop = not CO }))
-	local function placeModel(top, bottom)
-		model:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -top)
-		model:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, bottom)
-	end
-	placeModel(0, 0)
+	model:SetAllPoints(stage)
 
-	local toyIcon = right:CreateTexture(nil, "ARTWORK")
-	toyIcon:SetSize(96, 96)
-	toyIcon:SetPoint("CENTER", stage, "CENTER", 0, 30)
-	local toyText = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	toyText:SetWidth(380)
+	local sourceButton = J.CreateSourceButton(right, kind)
 
-	-- Tofu (C8): the trophy slot. Drop the item on it (from the bags, bank, character or guild bank)
-	-- to put it in for the whole account; click it to take it out into this character's bags.
-	local trophySlot, trophyLabel
-	if info.trophy then
-		trophySlot = CreateFrame("Button", nil, right)
-		trophySlot:SetSize(40, 40)
-		trophySlot:SetPoint("BOTTOMLEFT", stage, "BOTTOMLEFT", 8, 8)
-		trophySlot:RegisterForClicks("LeftButtonUp")
-		local bg = trophySlot:CreateTexture(nil, "BACKGROUND")
-		bg:SetAllPoints(trophySlot)
-		bg:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
-		bg:SetTexCoord(0.15, 0.85, 0.15, 0.85)
-		trophySlot.icon = trophySlot:CreateTexture(nil, "ARTWORK")
-		trophySlot.icon:SetPoint("TOPLEFT", trophySlot, "TOPLEFT", 2, -2)
-		trophySlot.icon:SetPoint("BOTTOMRIGHT", trophySlot, "BOTTOMRIGHT", -2, 2)
-		local border = trophySlot:CreateTexture(nil, "OVERLAY")
-		border:SetTexture("Interface\\Buttons\\UI-Quickslot2")
-		border:SetPoint("CENTER", trophySlot, "CENTER")
-		border:SetSize(66, 66)
-		local hl = trophySlot:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints(trophySlot)
-		hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
-		hl:SetBlendMode("ADD")
-		trophyLabel = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		trophyLabel:SetPoint("LEFT", trophySlot, "RIGHT", 8, 0)
-		trophyLabel:SetWidth(230)
-		trophyLabel:SetJustifyH("LEFT")
-		trophySlot:SetScript("OnReceiveDrag", function ()
-			if state.selected then J.TrophyDeposit(kind, state.selected) end
-		end)
-		trophySlot:SetScript("OnClick", function ()
-			local e = state.selected
-			if not e then return end
-			if J.CursorItem() then
-				J.TrophyDeposit(kind, e)
-			elseif J.Trophy(e) then
-				J.TrophyWithdraw(kind, e)
-			end
-		end)
-		J.SetTooltip(trophySlot, function (tip)
-			local e = state.selected
-			if not e then return end
-			local t = J.Trophy(e)
-			if t then
-				tip:SetHyperlink("item:" .. e.id)
-				tip:AddLine(" ")
-				tip:AddLine("In its trophy slot: collected for the whole account.", 0.4, 1, 0.4, true)
-				tip:AddLine("Put in by " .. (t.by ~= "" and t.by or "a character") .. (t.at > 0 and (" on " .. J.FormatDate(t.at)) or "") .. ".", 1, 1, 1, true)
-				tip:AddLine("Click to take it out into your bags (it stops counting as collected).", 0.6, 0.8, 1, true)
-			else
-				tip:SetText("Trophy slot", 1, 0.82, 0)
-				tip:AddLine("Drag your " .. (J.EntryName(kind, e) or "item") .. " here from your bags, bank, character, or the guild bank to collect it. "
-					.. "It leaves your bags and stays here for the whole account; any of your characters that can use it can take it out.", 1, 1, 1, true)
-			end
-		end, "ANCHOR_RIGHT")
-	end
-
-	-- Summon (mounts, pets) or Use (toys, a secure button so the item can be used).
 	local action = J.CreateButton(right, kind == "mounts" and "Mount" or "Summon", 110, 24)
 	action:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6)
 	-- The model takes the mouse (drag to turn) and in the client it ends up above this button,
@@ -903,50 +838,20 @@ local function buildTab(kind, panel)
 	local function syncGoal()
 		local e = state.selected
 		goalButton:SetFrameLevel(model:GetFrameLevel() + 1)
-		if sourceButton then sourceButton:SetFrameLevel(model:GetFrameLevel() + 1) end
-		-- (Not for consumables: their Use button sits where this one does.)
-		local can = e and not info.consumable and not e.here and band(e.flags, J.ENTRY.UNOBTAINABLE) == 0 and J.Usable(e)
+		sourceButton:SetFrameLevel(model:GetFrameLevel() + 1)
+		local can = e and not e.here and band(e.flags, J.ENTRY.UNOBTAINABLE) == 0 and J.Usable(e)
 		setShown(goalButton, can)
 		if can then goalButton:SetText(J.GoalIs(kind, e) and "Stop tracking" or "Set as goal") end
 		-- In the corner when neither button is there.
-		if sourceButton then
-			sourceButton:ClearAllPoints()
-			if can or action:IsShown() then sourceButton:SetPoint("RIGHT", action, "LEFT", -4, 0) else sourceButton:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6) end
-		end
+		sourceButton:ClearAllPoints()
+		if can or action:IsShown() then sourceButton:SetPoint("RIGHT", action, "LEFT", -4, 0) else sourceButton:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6) end
 	end
 
-	-- Tofu: where to get it, for mounts and pets: the hover lists every source, and a click goes to the likeliest one.
-	local sourceButton, sourcesOf = nil, {} -- sourcesOf: { entry =, list =, live = }, list nil until the answer is in and false when there was none
-	if compact then
-		sourceButton = J.CreateButton(right, "Source", 80, 24)
-		sourceButton:SetPoint("RIGHT", action, "LEFT", -4, 0)
-		sourceButton:SetScript("OnClick", function ()
-			local e = state.selected
-			if e and sourcesOf.entry == e and sourcesOf.list then J.OpenSource(kind, e, (J.LikeliestSource(sourcesOf.list))) end
-		end)
-		J.SetTooltip(sourceButton, function (tip)
-			tip:SetText("Where to get it", 1, 1, 1)
-			local list = sourcesOf.entry == state.selected and sourcesOf.list
-			if not list or #list == 0 then
-				tip:AddLine(list and "Nothing on this realm gives it." or list == nil and "Loading..." or "Couldn't ask the server.", 0.6, 0.6, 0.6, true)
-				return
-			end
-			for _, s in ipairs(list) do
-				local t, detail, icon = describe(s, sourcesOf.live)
-				tip:AddLine((icon and "|T" .. icon .. ":16:16:0:0|t " or "") .. (t or ""), 1, 0.82, 0, true)
-				-- The percentage is enough here.
-				if detail and detail ~= "" then tip:AddLine((detail:gsub(" %(about 1 in [^)]*%)", "")), 1, 1, 1, true) end
-			end
-			local _, does = J.LikeliestSource(list)
-			if does then
-				tip:AddLine(" ")
-				tip:AddLine(does, 0.1, 1, 0.1, true)
-			end
-		end, "ANCHOR_TOP")
-	end
-	-- An answer that comes in while the button is hovered shows at once.
-	local function sourcesChanged()
-		if sourceButton and GameTooltip:IsOwned(sourceButton) then sourceButton:GetScript("OnEnter")(sourceButton) end
+	-- Tofu: what is pinned stands in the sidebar's first row. DragonUI's window has its star for that.
+	local pin = not CO and J.CreatePinButton(right, kind) or nil
+	if pin then
+		pin:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -10)
+		title:SetPoint("RIGHT", pin, "LEFT", -8, 0)
 	end
 
 	-- Pets (mod-companion-auras): name one you have, or give it its normal name back.
@@ -1003,206 +908,6 @@ local function buildTab(kind, panel)
 		raiseAction()
 	end
 
-	-- A secure button makes every frame it sits in protected, and the journal would then be
-	-- blocked from closing or switching tabs in combat. So it sits on UIParent, over the
-	-- model, and is only moved, shown or hidden out of combat; in combat it isn't there.
-	local use
-	local function syncUse()
-		if not use or InCombatLockdown() then return end
-		local e = state.selected
-		if e and (e.here or info.consumable or info.trophy) and J.ItemInBags(kind, e) and panel:IsVisible() and right:IsVisible() and not J.NoticeShown() then
-			use:SetAttribute("item", "item:" .. e.id)
-			-- A trinket (Orb of Deception) is put on first: using it from the bags equips it.
-			local equip = IsEquippableItem and IsEquippableItem(e.id) and not (IsEquippedItem and IsEquippedItem(e.id))
-			use:SetText(equip and "Equip" or "Use")
-			use:ClearAllPoints()
-			use:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6)
-			use:Show()
-		else
-			use:Hide()
-			use:ClearAllPoints()
-		end
-	end
-	if info.item then
-		use = CreateFrame("Button", J.UniqueName("ToyUse"), UIParent, "SecureActionButtonTemplate,UIPanelButtonTemplate")
-		use:SetSize(110, 24)
-		use:SetText("Use")
-		use:SetFrameStrata("DIALOG")
-		use:SetAttribute("type", "item")
-		do local D = J.Dragon() if D then D.SkinRedButton(use) end end
-		use:Hide()
-		local combat = CreateFrame("Frame")
-		combat:RegisterEvent("PLAYER_REGEN_DISABLED")
-		combat:RegisterEvent("PLAYER_REGEN_ENABLED")
-		combat:SetScript("OnEvent", function (self, event)
-			-- REGEN_DISABLED comes just before the lockdown starts: the last chance to hide it,
-			-- and to let go of the stage, so the journal never has a protected frame anchored
-			-- to it while in combat.
-			if event == "PLAYER_REGEN_DISABLED" then
-				use:Hide()
-				use:ClearAllPoints()
-			else
-				syncUse()
-			end
-		end)
-		panel:HookScript("OnHide", syncUse)
-		J.frame:HookScript("OnHide", syncUse)
-		-- It draws above the window, so it waits for the Work in Progress notice to close.
-		J.On("NOTICE_CLOSED", syncUse)
-	end
-
-	local sourcesTitle = right:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	sourcesTitle:SetPoint("TOPLEFT", stage, "BOTTOMLEFT", 4, -8)
-	sourcesTitle:SetText("Where to get it")
-	local mapNote = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	mapNote:SetPoint("LEFT", sourcesTitle, "RIGHT", 12, 0)
-	mapNote:SetPoint("RIGHT", right, "RIGHT", -12, 0)
-	mapNote:SetJustifyH("LEFT")
-
-	local sourceScroll = J.CreateScrollArea(right)
-	sourceScroll:SetPoint("TOPLEFT", sourcesTitle, "BOTTOMLEFT", -4, -6)
-	sourceScroll:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 8)
-	sourceScroll:SetScript("OnMouseWheel", function (self, delta)
-		local max = math.max(0, self.content:GetHeight() - self:GetHeight())
-		self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - delta * 40)))
-	end)
-
-	stage:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -8, compact and 8 or SOURCES_HEIGHT + 8)
-	setShown(sourcesTitle, not compact)
-	setShown(sourceScroll, not compact)
-
-	local function makeSourceRow()
-		local b = CreateFrame("Button", nil, sourceScroll.content)
-		b:SetHeight(34)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(22, 22)
-		b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -4)
-		b.title = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		b.title:SetPoint("TOPLEFT", b, "TOPLEFT", 30, -3)
-		b.title:SetPoint("RIGHT", b, "RIGHT", -4, 0)
-		b.title:SetJustifyH("LEFT")
-		b.detail = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.detail:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -2)
-		b.detail:SetPoint("RIGHT", b, "RIGHT", -4, 0)
-		b.detail:SetJustifyH("LEFT")
-		J.CreateHighlight(b, 0.4)
-		b:SetScript("OnClick", function (self)
-			local s, e = self.source, state.selected
-			if not s or not e then return end
-			if s.kind == "I" then
-				J.HandleItemClick(s.item)
-				return
-			end
-			J.OpenSource(kind, e, s, function (text) if state.selected == e then mapNote:SetText(text) end end)
-		end)
-		b:SetScript("OnEnter", function (self)
-			local s = self.source
-			if not s then return end
-			if s.kind == "I" then
-				J.ShowItemTooltip(self, s.item)
-			elseif s.kind == "C" then
-				if s.recipe then
-					J.ShowItemTooltip(self, s.recipe)
-				else
-					GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-					GameTooltip:SetHyperlink("spell:" .. s.spell)
-					GameTooltip:Show()
-				end
-			elseif s.kind == "S" then
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:SetText("Coin Shop", 1, 1, 1)
-				GameTooltip:AddLine("Open the Shop tab in the realm's launcher and buy it there with Tarnished Undermine "
-					.. "Reals. Bosses of high-level dungeons and raids give them, and you get a couple each day "
-					.. "for logging in.", 1, 0.82, 0, true)
-				GameTooltip:Show()
-			elseif s.placed or (s.instance and s.instance > 0) then
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:SetText(self.title:GetText() or "")
-				GameTooltip:AddLine(s.instance and s.instance > 0 and "Click to open it in the dungeon journal."
-					or "Click to flag it on your map.", 0.8, 0.8, 0.8)
-				GameTooltip:Show()
-			end
-		end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		return b
-	end
-	local sourceRows = J.CreatePool(makeSourceRow)
-	local sourcesEmpty = sourceScroll.content:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	sourcesEmpty:SetPoint("TOPLEFT", sourceScroll.content, "TOPLEFT", 4, -4)
-
-	local function renderSources(e)
-		if compact then
-			local mine = { entry = e }
-			sourcesOf = mine
-			sourcesChanged()
-			J.LoadSources(kind, e, function (list)
-				mine.list = list or false
-				local function answered() if sourcesOf == mine then sourcesChanged() end end
-				answered()
-				if not list then return end
-				J.LoadOrigins(list, answered)
-				for _, s in ipairs(list) do
-					if s.kind == "S" or s.kind == "B" then
-						J.LoadLive(kind, e, function (live) mine.live = live or mine.live answered() end)
-						break
-					end
-				end
-			end)
-			return
-		end
-		sourceRows:Reset()
-		mapNote:SetText("")
-		sourcesEmpty:SetText("Loading...")
-		sourcesEmpty:Show()
-		J.LoadSources(kind, e, function (list)
-			if state.selected ~= e then return end
-			sourceRows:Reset()
-			if not list or #list == 0 then
-				sourcesEmpty:SetText(list and "Nothing on this realm gives it" or "Couldn't ask the server")
-				sourcesEmpty:Show()
-				sourceScroll:SetContentHeight(20)
-				return
-			end
-			sourcesEmpty:Hide()
-			local live
-			local function layout(now)
-				live = now or live
-				sourceRows:Reset()
-				local y = 0
-				for _, s in ipairs(list) do
-					local b = sourceRows:Get()
-					b.source = s
-					local t, detail, icon = describe(s, live)
-					b.title:SetText(t)
-					b.detail:SetText(detail or "")
-					b.icon:SetTexture(icon)
-					setShown(b.icon, icon ~= nil)
-					b:ClearAllPoints()
-					b:SetPoint("TOPLEFT", sourceScroll.content, "TOPLEFT", 0, -y)
-					b:SetPoint("RIGHT", sourceScroll.content, "RIGHT", 0, 0)
-					-- Tofu: as tall as its text, which can go over several lines.
-					local h = 22
-					if detail and detail ~= "" then h = math.max(34, 20 + (b.detail:GetStringHeight() or 0) + 4) end
-					b:SetHeight(h)
-					y = y + h + 2
-				end
-				sourceScroll:SetContentHeight(y)
-			end
-			layout(nil)
-			-- Tofu: where the containers come from, as the answers arrive.
-			J.LoadOrigins(list, function () if state.selected == e and state.sourcesFor == e then layout(nil) end end)
-			-- The coin shop and Black Market rows fill in what you have and what's up for bid.
-			for _, s in ipairs(list) do
-				if s.kind == "S" or s.kind == "B" then
-					J.LoadLive(kind, e, function (live)
-						if live and state.selected == e and state.sourcesFor == e then layout(live) end
-					end)
-					break
-				end
-			end
-		end)
-	end
-
 	-- Tofu (C1): the names of the view's characters that have an entry, asked once; nil until they are here, and then the page is drawn again.
 	local held = {}
 	J.On("COLLECTION_OWNED", function (k) if k == kind then held = {} end end)
@@ -1211,7 +916,7 @@ local function buildTab(kind, panel)
 		local key = view .. e.id
 		if held[key] == nil then
 			held[key] = false
-			J.Account.Who(info.consumable and "U" or "S", e.id, function (list)
+			J.Account.Who("S", e.id, function (list)
 				local names = {}
 				for i, w in ipairs(list or {}) do if i <= 3 and w.name then table.insert(names, w.name) end end
 				if #names == 0 then return end
@@ -1225,7 +930,7 @@ local function buildTab(kind, panel)
 	local function renderDetail()
 		local e = state.selected
 		setShown(right, e ~= nil)
-		if not e then syncUse() return end
+		if not e then return end
 		local name = J.EntryName(kind, e) or ("item " .. e.id)
 		local custom = kind == "pets" and J.CompanionCustomName(e)
 		bigIcon:SetTexture(J.EntryIcon(kind, e))
@@ -1247,34 +952,9 @@ local function buildTab(kind, panel)
 			end
 			if #names > 0 then table.insert(bits, table.concat(names, ", ") .. " only") end
 		end
-		if info.trophy and J.HadKind(e) then
-			table.insert(bits, e.mine and "|cff66ff66Collected|r (one of your characters has had it)" or "|cff9d9d9dNot collected|r (get one on any character)")
-		elseif info.trophy then
-			-- Tofu (C8): collected while it sits in its trophy slot; where the account holds one otherwise.
-			local t = J.Trophy(e)
-			if t then
-				table.insert(bits, "|cff66ff66Collected|r (in its trophy slot" .. (t.by ~= "" and (", put in by " .. t.by) or "") .. ")")
-			else
-				local held, owner
-				if info.held and not J.HadKind(e) then held, owner = J.ToyState(e)
-				elseif (GetItemCount(e.id) or 0) > 0 then held = 1
-				elseif (GetItemCount(e.id, true) or 0) > 0 then held = 0 end
-				if held == 1 then
-					table.insert(bits, "|cff9d9d9dNot collected|r (in your bags: drag it to its trophy slot)")
-				elseif held == 0 then
-					table.insert(bits, "|cff9d9d9dNot collected|r (in your bank: drag it to its trophy slot)")
-				elseif held == 2 then
-					table.insert(bits, "|cff9d9d9dNot collected|r (" .. (owner or "another character") .. " has one)")
-				else
-					table.insert(bits, "|cff9d9d9dNot collected|r")
-				end
-			end
-		else
-			-- Tofu (C1): by whom, when it isn't this character.
-			local who = e.mine and not e.here and holders(e)
-			table.insert(bits, e.mine and ("|cff66ff66" .. (info.have or "Collected") .. "|r" .. (who and (" (" .. who .. ")") or ""))
-				or ("|cff9d9d9d" .. (info.missing or "Not collected") .. "|r"))
-		end
+		-- Tofu (C1): by whom, when it isn't this character.
+		local who = e.mine and not e.here and holders(e)
+		table.insert(bits, e.mine and ("|cff66ff66Collected|r" .. (who and (" (" .. who .. ")") or "")) or "|cff9d9d9dNot collected|r")
 		if kind == "pets" and J.autoSummon == e.id then table.insert(bits, "|cff66ccffAuto-summoned|r") end
 		if J.EntryLocked(e) then table.insert(bits, J.StageTag(e.reqState)) end
 		if J.LeaveTag(e.ends, e.mine) then table.insert(bits, J.LeaveTag(e.ends, e.mine)) end
@@ -1296,73 +976,25 @@ local function buildTab(kind, panel)
 			end
 		end
 
-		if trophySlot then
-			local t = J.Trophy(e)
-			setShown(trophySlot, not J.HadKind(e))
-			setShown(trophyLabel, not J.HadKind(e))
-			trophySlot.icon:SetTexture(J.ItemIcon(e.id))
-			trophySlot.icon:SetDesaturated(t == nil)
-			trophySlot.icon:SetAlpha(t and 1 or 0.3)
-			trophySlot:SetFrameLevel(model:GetFrameLevel() + 2)
-			if t then
-				trophyLabel:SetText("|cff66ff66In its trophy slot.|r Click to take it out.")
-			else
-				trophyLabel:SetText("Drag your " .. (J.EntryName(kind, e) or "item") .. " here to collect it.")
-			end
+		-- One you haven't collected still shows, dimmed and with a padlock.
+		J.ShowCreature(model, e.creature, not e.mine)
+		local c = J.Companion(kind, e)
+		raiseAction()
+		setShown(action, c ~= nil)
+		if auto then
+			setShown(auto, c ~= nil and J.autoSummon ~= nil)
+			auto:SetChecked(J.autoSummon == e.id)
 		end
-		if info.item then
-			local how, what = itemModel(e)
-			local text = J.ItemUseText and J.ItemUseText(e.id) or ""
-			toyText:SetText(text)
-			toyText:Show()
-			toyText:ClearAllPoints()
-			setShown(toyIcon, not how)
-			if how then
-				-- The icon is beside the name.
-				toyText:SetPoint("TOP", stage, "TOP", 0, -2)
-				placeModel(text ~= "" and (toyText:GetStringHeight() or 0) + 8 or 0, STRIP)
-				model:Show()
-			else
-				toyIcon:SetTexture(J.ItemIcon(e.id))
-				toyText:SetPoint("TOP", toyIcon, "BOTTOM", 0, -14)
-				model:Hide()
-				placeModel(0, 0)
-			end
-			if how == "creature" then
-				J.ShowCreature(model, what)
-			elseif how == "worn" then
-				-- Drawn again for every bag change: the character is only loaded for another item, or after it was hidden.
-				local key = "item:" .. e.id
-				if model.playerKey ~= key or not model.mvEntry then J.ShowPlayer(model, key, wear(e.id, what), what == "INVTYPE_CLOAK" and 0.5 + math.pi or nil) end
-			end
-			action:Hide()
-			syncUse()
-		else
-			toyIcon:Hide()
-			toyText:Hide()
-			model:Show()
-			-- One you haven't collected still shows, dimmed and with a padlock.
-			J.ShowCreature(model, e.creature, not e.mine)
-			local c = J.Companion(kind, e)
-			raiseAction()
-			setShown(action, c ~= nil)
-			if auto then
-				setShown(auto, c ~= nil and J.autoSummon ~= nil)
-				auto:SetChecked(J.autoSummon == e.id)
-			end
-			if star then
-				setShown(star, c ~= nil and c.creature ~= nil)
-				local fav = isFavorite(e)
-				star.tex:SetDesaturated(not fav)
-				star.tex:SetAlpha(fav and 1 or 0.75)
-			end
+		if star then
+			setShown(star, c ~= nil and c.creature ~= nil)
+			local fav = isFavorite(e)
+			star.tex:SetDesaturated(not fav)
+			star.tex:SetAlpha(fav and 1 or 0.75)
 		end
 		syncGoal()
 		syncRename()
-		if state.sourcesFor ~= e then
-			state.sourcesFor = e
-			renderSources(e)
-		end
+		sourceButton:SetEntry(e)
+		if pin then pin:SetEntry(e.id) end
 	end
 
 	render = function ()
@@ -1390,8 +1022,8 @@ local function buildTab(kind, panel)
 			for _, e in ipairs(rest) do table.insert(favs, e) end
 			state.entries = favs
 		end
-		head.Set(info.have or "Collected", category.done, category.total)
-		reportProgress(kind, have, total)
+		head.Set("Collected", category.done, category.total)
+		J.ReportCollection(kind, have, total)
 		if not state.selected and JournalCharDB.collectionSelected then
 			state.selected = entryById(JournalCharDB.collectionSelected[kind] or -1)
 		end
@@ -1412,8 +1044,6 @@ local function buildTab(kind, panel)
 	local function load()
 		if J.ServerStatus() or not J.Has(J.HELLO_COLLECTIONS) then render() return end
 		J.Fire("COMPANIONS")
-		if info.item then J.RefreshToys() end
-		if info.trophy then J.RefreshTrophies() end
 		J.RefreshOwners(kind)
 		if kind == "pets" and J.autoSummon == nil then sendAutoSummon("G") end
 		if kind == "pets" and not J.HasCompanionAuras() then J.SyncCompanions() end
@@ -1460,10 +1090,12 @@ local function buildTab(kind, panel)
 	J.On("FILTER_CHANGED", function (scope) if scope == kind then relist() end end)
 	J.On("MASTER_VIEW", relist)
 	J.On("COLLECTION_OWNED", function (k) if k == kind and shown() then render() end end)
+	J.On("COLLECTION_PINS", function (k) if k == kind and shown() then render() end end)
 	J.On("ITEM_INFO", function () if shown() then render() end end)
 	J.On("SECTION_SERVER", function () if shown() then load() end end)
 	J.On("CACHE_RESET", function ()
-		state.catalog, state.selected, state.sourcesFor = nil, nil, nil
+		state.catalog, state.selected = nil, nil
+		sourceButton:SetEntry(nil)
 		if shown() then load() end
 	end)
 	J.On("LOCKOUTS_CHANGED", function () if shown() then render() end end)
@@ -1484,8 +1116,7 @@ local function buildTab(kind, panel)
 		search:Clear()
 		-- A view or a filter that would hide it gives way. Owned read from the client's list now: the toast can beat the COMPANIONS refresh.
 		local e, view = state.selected, J.ViewFor(kind)
-		local mine
-		if info.item then mine = J.Owned(kind, { id = id }) else mine = J.CompanionNow(kind, { id = id }) ~= nil end
+		local mine = J.CompanionNow(kind, { id = id }) ~= nil
 		if e and not J.InView(e, view) and not (mine and view == "C") then J.SetMasterView("E") end
 		J.SetFilterShown(kind, mine and "collected" or "missing", true)
 		if e and not mine and band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 then J.SetFilterShown(kind, "unobtainable", true) end
@@ -1510,24 +1141,6 @@ local function buildTab(kind, panel)
 	})
 
 	return load
-end
-
--- What an item does when used: the green "Use:" lines of its tooltip.
-local scanTip = CreateFrame("GameTooltip", "JournalToyScanTooltip", nil, "GameTooltipTemplate")
-function J.ItemUseText(item)
-	scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
-	scanTip:ClearLines()
-	scanTip:SetHyperlink("item:" .. item)
-	local parts = {}
-	for i = 2, scanTip:NumLines() do
-		local line = _G["JournalToyScanTooltipTextLeft" .. i]
-		local text = line and line:GetText()
-		if text and text ~= "" then
-			local r, g, b = line:GetTextColor()
-			if g and g > 0.9 and r < 0.2 and b < 0.2 then table.insert(parts, text) end
-		end
-	end
-	return #parts > 0 and table.concat(parts, "\n") or nil
 end
 
 -- For other addons (LearnedAlert's New Mount and New Pet toasts): opens the tab on one entry, by
@@ -1558,7 +1171,7 @@ for _, def in ipairs({
 	local load
 	J.AddSection({
 		key = def.key, name = J.KINDS[def.key].name, order = def.order, icon = def.icon,
-		build = function (panel) load = buildTab(def.key, panel) end,
+		build = function (panel) load = (J.KINDS[def.key].item and J.CreateCabinet or buildTab)(def.key, panel) end,
 		onShow = function () if load then load() end end,
 	})
 	provideProgress(def.key)

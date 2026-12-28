@@ -110,6 +110,7 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 end)
 
 step("a key: collected by having had it, with no slot", function ()
+	JournalCharDB.cabinet = { fish = { organize = "source", at = { source = "S:2-2" } } } -- Treasures opens by kind
 	J.OpenSection("fish", true)
 	tick(4)
 	local b = find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f.entry.id == 7146 and f:IsVisible() end)

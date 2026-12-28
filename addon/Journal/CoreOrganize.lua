@@ -8,6 +8,7 @@
 --       count(item)   its done and total
 --       filter()      a function (item) -> whether the Filter leaves anything of it, asked for once a build: a row the Filter empties leaves the sidebar, and the bars go on counting everything
 --       all           { name, icon, tip } for a first row that lists everything, or nil
+--       pinned        { name, icon, tip, is(item) } for a first row ("pinned") with what the player pinned, there while it lists something; each item stays under its own row too
 --   A node is a facet's (CoreFacets.lua). Its id is unique in the tree. Under a facet J.OrderBy puts the facet's value before a text id ("q4/F"); a number stays as it is, the same row in every order.
 --   org.Order(), org.SetOrder(key)     the order now
 --   org.Build(items)                   the tree for the sidebar (rail:Set). When the row picked is gone, the next best one is picked: the first beside it, else the first of all
@@ -68,18 +69,21 @@ function J.CreateOrganizer(spec)
 	end
 	function org.Lists(item)
 		local row = org.Row()
+		if row == "pinned" and spec.pinned then return spec.pinned.is(item) end
 		return row == "all" and spec.all ~= nil or row ~= nil and org.RowOf(item) == row
 	end
 
 	function org.Build(items)
 		local tree, byId, leaves, pathOf = {}, {}, {}, order().path
 		local passes = spec.filter and spec.filter()
+		local pinned = spec.pinned and { id = "pinned", name = spec.pinned.name, icon = spec.pinned.icon, done = 0, total = 0, tip = function (tip) tip:AddLine(spec.pinned.tip, 1, 1, 1, true) end }
 		for _, item in ipairs(items) do
 			local path = (not spec.keep or spec.keep(item)) and pathOf(item)
 			local list, done, total, shown = tree, 0, 0, false
 			if path then
 				done, total = spec.count(item)
 				shown = not passes or passes(item)
+				if pinned and spec.pinned.is(item) then pinned.done, pinned.total = pinned.done + done, pinned.total + total end
 			end
 			for depth, node in ipairs(path or {}) do
 				local id = node.id
@@ -122,7 +126,8 @@ function J.CreateOrganizer(spec)
 			for _, row in ipairs(tree) do all.done, all.total = all.done + row.done, all.total + row.total end
 			table.insert(tree, 1, all)
 		end
-		if picked == "all" and spec.all or picked and tops[picked] then return tree end
+		if pinned and pinned.total > 0 then table.insert(tree, 1, pinned) end
+		if picked == "all" and spec.all or picked == "pinned" and pinned and pinned.total > 0 or picked and tops[picked] then return tree end
 		-- One saved long ago, or asked for by its group alone, says its top row itself.
 		if not top and type(picked) == "string" then top = picked:match("^[^:/]+") end
 		local best
