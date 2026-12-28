@@ -5,7 +5,8 @@
 --   ModelViewLib.Wire(model, facing)      once, after the model's own OnHide is set
 --   ModelViewLib.AddHint(model, inset)    the line that says how, inset leaving room on the right
 --   ModelViewLib.BeforeLoad(model)        before SetCreature or ClearModel
---   ModelViewLib.Frame(model, entry, facing)      once the creature has drawn; entry is what LoadFits lists it under, facing its start angle when not Wire's
+--   ModelViewLib.Frame(model, entry, facing)      once the creature has drawn; entry is what LoadFits lists it under, facing its start angle when not Wire's; own is a table for a model that isn't in the list: fit (a row as in the list), and the tilt (in steps) and zoom it starts from
+--   ModelViewLib.Place(model, x, y, z, camera)      where a point of the model is in the frame, from its middle to the right and up, and how far from a camera of 2 * HALF_ANGLE that stands camera yards away at the height of the model's middle; the point is measured from that middle
 --   ModelViewLib.Turn(model, radians), .Zoom(model, steps), .Reset(model)      the same view changes, for buttons
 --   ModelViewLib.LoadFits(rows, players)  the sizes, at the end of this file
 --
@@ -19,7 +20,7 @@
 -- - A model only turns about its vertical axis. The launcher's change to Wow.exe (wow-tofuworld-patches, tofu-patcher.ps1, "tilting models") tilts it towards the viewer by TILT_STEP for every whole turn in its facing; without that change whole turns do nothing.
 -- - GetPosition reads the value from before a reload, so the view is kept here, and it is set again for a moment after a load (both measured by DragonUI).
 
-local VERSION = 5
+local VERSION = 6
 
 local M = _G.ModelViewLib
 if M and M.version >= VERSION then return end
@@ -109,7 +110,8 @@ local function apply(model)
 end
 
 local function start(model)
-	model.mvView = { zoom = 1, x = 0, y = 0, tilt = 0, facing = model.mvStart or model.mvFacing }
+	local own = model.mvOwn
+	model.mvView = { zoom = own and own.zoom or 1, x = 0, y = 0, tilt = own and own.tilt or 0, facing = model.mvStart or model.mvFacing }
 end
 
 local function neutral(model)
@@ -169,6 +171,23 @@ function M.Zoom(model, steps)
 	view.zoom = clamp(view.zoom * ZOOM_STEP ^ steps, ZOOM_MIN, ZOOM_MAX)
 	clampMove(model)
 	apply(model)
+end
+
+function M.Place(model, x, y, z, camera)
+	local view = model.mvView
+	if not view then return end
+	local width, height = frameSize(model)
+	local shape = width / height
+	local scale = measure(model) * view.zoom
+	local c, s = math.cos(view.facing), math.sin(view.facing)
+	x, y, z = scale * (x * c - y * s), scale * (x * s + y * c), scale * z
+	local tilt = math.floor(view.tilt + 0.5) * TILT_STEP
+	c, s = math.cos(tilt), math.sin(tilt)
+	x, z = x * c + z * s, z * c - x * s
+	local away = camera - x
+	if away < 0.1 then return end
+	local f = height / 2 / math.tan(HALF_ANGLE / math.sqrt(1 + shape * shape)) / away
+	return (y + view.x) * f, (z + view.y) * f, away
 end
 
 function M.Reset(model)
@@ -255,9 +274,9 @@ function M.BeforeLoad(model)
 	neutral(model)
 end
 
-function M.Frame(model, entry, facing)
+function M.Frame(model, entry, facing, own)
 	if model.mvEntry ~= entry or not model.mvView then
-		model.mvEntry, model.mvFit, model.mvStart = entry, fitOf(entry), facing
+		model.mvEntry, model.mvFit, model.mvStart, model.mvOwn = entry, own and own.fit or fitOf(entry), facing, own
 		start(model)
 	end
 	local settle = model.mvSettle

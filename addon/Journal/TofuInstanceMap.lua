@@ -6,6 +6,7 @@
 --   ways = { { page, x, y } }: where players come in
 --   ends = { { page, x, y, the page it goes on at, pair } }: a way from one page to another, once at each end. Ways inside one page are the dashed lines of the picture
 --   levels: for the player's place. x on the page = ox + ux * X + uy * Y, y on it = oy + vx * X + vy * Y - vz * Z, with X, Y, Z in the world. floor: the level's height in cells of 8 yards from gx, gy, w a row, west to east and south to north; "." no floor, else low + step * the place in ABC; "~" and two letters a run of ".".
+-- An instance with a 3D model (InstanceModelData.lua, CoreMapModel.lua) also has a button that shows it in place of the picture.
 -- The player's place comes from the client on its own maps, and from the server (DMP, src/JournalTofuInstanceMap.cpp) on ours, because GetPlayerMapPosition knows only places with a map.
 
 local J = Journal
@@ -120,8 +121,8 @@ end
 
 local turnTo
 
-local pins = J.CreatePool(function ()
-	local b = CreateFrame("Button", nil, top)
+local function newPin(parent, wheel)
+	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(PIN, PIN)
 	b.back = b:CreateTexture(nil, "ARTWORK")
 	b.back:SetTexture(ART .. "pins")
@@ -150,9 +151,16 @@ local pins = J.CreatePool(function ()
 	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 	b:SetScript("OnClick", function (self) if self.click then GameTooltip:Hide() self.click() end end)
 	b:EnableMouseWheel(true)
-	b:SetScript("OnMouseWheel", function (_, delta) view:GetScript("OnMouseWheel")(view, delta) end)
+	b:SetScript("OnMouseWheel", function (_, delta) wheel(delta) end)
 	return b
-end)
+end
+local pins = J.CreatePool(function () return newPin(top, function (delta) view:GetScript("OnMouseWheel")(view, delta) end) end)
+
+-- The 3D model lies where the picture is, with pins of its own.
+local solid = J.CreateMapModel(pane)
+solid:SetAllPoints(view)
+solid:Hide()
+local solidPins = J.CreatePool(function () return newPin(solid.over, function (delta) ModelViewLib.Zoom(solid, delta) end) end)
 
 local arrow = CreateFrame("Frame", nil, top)
 arrow:SetSize(26, 26)
@@ -227,7 +235,11 @@ after:SetPoint("LEFT", menu, "RIGHT", 3, 0)
 after:SetScript("OnClick", function () turnTo(state.page + 1) end)
 local hint = bar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 hint:SetPoint("RIGHT", bar, "RIGHT", -4, 1)
-hint:SetText("Mouse wheel zooms, drag to move")
+local FLAT_HINT = "Mouse wheel zooms, drag to move"
+hint:SetText(FLAT_HINT)
+local toSolid = J.CreateButton(bar, "3D", 44, 22)
+toSolid:SetPoint("RIGHT", bar, "RIGHT", -2, 1)
+J.SetTooltip(toSolid, "Switch between the flat map and the 3D map.\nThe 3D map is a trial: Ragefire Chasm has the only one.")
 
 -----------------------------------------
 -- drawing
@@ -271,8 +283,16 @@ local function drawPicture()
 	end
 end
 
+local function look(b, picked, kind, text)
+	pinCoords(b.back, kind)
+	setShown(b.icon, kind == RARE)
+	setShown(b.ring, picked)
+	b.text:SetText(text or "")
+	b.click = nil
+end
+
 -- Puts a pin at a place of the page, beside those already there.
-local function pinAt(taken, x, y, picked, look, text)
+local function pinAt(taken, x, y, picked, kind, text)
 	local b, s = pins:Get(), scale()
 	x, y = x * s, y * s
 	local free
@@ -288,11 +308,7 @@ local function pinAt(taken, x, y, picked, look, text)
 	b:ClearAllPoints()
 	b:SetPoint("CENTER", sheet, "TOPLEFT", x, -y)
 	b:SetFrameLevel(top:GetFrameLevel() + (picked and 6 or 3))
-	pinCoords(b.back, look)
-	setShown(b.icon, look == RARE)
-	setShown(b.ring, picked)
-	b.text:SetText(text or "")
-	b.click = nil
+	look(b, picked, kind, text)
 	return b
 end
 
@@ -308,10 +324,26 @@ local function bossTip(ctx, boss, killed)
 	end
 end
 
-local function drawPins()
-	local ctx, map, taken = J.ctx, state.map, {}
-	pins:Reset()
+-- fn(boss, number, killed) for every boss of the page's difficulty, numbered as in the list beside the map; a rare has no number.
+local function eachBoss(fn)
+	local ctx, number = J.ctx, 0
 	local st = ctx.status and ctx.status.inst == ctx.inst.id and ctx.status.value or nil
+	for _, boss in ipairs(ctx.bosses or {}) do
+		if J.BossOnVariant(boss, ctx.variant) then
+			if not boss.rare then number = number + 1 end
+			fn(boss, not boss.rare and number or nil, J.Killed(st, ctx.variant, boss))
+		end
+	end
+end
+
+local function dressBoss(b, boss, killed)
+	b.tip = function () bossTip(J.ctx, boss, killed) end
+	b.click = function () J.Show({ boss = boss.key, tab = "map" }) end
+end
+
+local function drawPins()
+	local map, taken = state.map, {}
+	pins:Reset()
 	for _, p in ipairs(map.ways) do
 		if p[1] == state.page then
 			pinAt(taken, p[2], p[3], false, WAY, "E").tip = function () GameTooltip:SetText("Entrance") end
@@ -327,20 +359,31 @@ local function drawPins()
 			b.click = function () turnTo(p[4]) end
 		end
 	end
-	-- numbered as in the list beside the map, which leaves out bosses of other difficulties
-	local number = 0
-	for _, boss in ipairs(ctx.bosses or {}) do
-		if J.BossOnVariant(boss, ctx.variant) then
-			if not boss.rare then number = number + 1 end
-			local p = placeOf(map, boss)
-			if p and p[1] == state.page then
-				local killed = J.Killed(st, ctx.variant, boss)
-				local b = pinAt(taken, p[2], p[3], J.view.boss == boss.key, killed and DEAD or boss.rare and RARE or BOSS, not boss.rare and number or nil)
-				b.tip = function () bossTip(ctx, boss, killed) end
-				b.click = function () J.Show({ boss = boss.key, tab = "map" }) end
-			end
+	eachBoss(function (boss, number, killed)
+		local p = placeOf(map, boss)
+		if p and p[1] == state.page then
+			dressBoss(pinAt(taken, p[2], p[3], J.view.boss == boss.key, killed and DEAD or boss.rare and RARE or BOSS, number), boss, killed)
 		end
+	end)
+end
+
+local function drawSolid(model)
+	local list = {}
+	solidPins:Reset()
+	local function put(p, picked, kind, text)
+		local b = solidPins:Get()
+		look(b, picked, kind, text)
+		table.insert(list, { b, p, picked })
+		return b
 	end
+	for _, p in ipairs(model.ways) do
+		put(p, false, WAY, "E").tip = function () GameTooltip:SetText("Entrance") end
+	end
+	eachBoss(function (boss, number, killed)
+		local p = not boss.rare and model.bosses[boss.key]
+		if p then dressBoss(put(p, J.view.boss == boss.key, killed and DEAD or BOSS, number), boss, killed) end
+	end)
+	solid.ShowMap(state.id, list)
 end
 
 local function drawArrow()
@@ -363,7 +406,15 @@ local function draw()
 	if wide < 50 then return end
 	state.wide = wide
 	view:SetSize(wide, wide * HEIGHT / WIDTH)
-	local count = pagesOf(map)
+	local model = J.INSTANCE_MODELS[state.id]
+	local inSolid = model and state.solid
+	setShown(toSolid, model)
+	toSolid:SetText(inSolid and "Flat" or "3D")
+	hint:SetPoint("RIGHT", bar, "RIGHT", model and -54 or -4, 1)
+	hint:SetText(inSolid and ModelViewLib.HINT or FLAT_HINT)
+	setShown(view, not inSolid)
+	setShown(solid, inSolid)
+	local count = inSolid and 1 or pagesOf(map)
 	setShown(menu, count > 1)
 	setShown(before, count > 1)
 	setShown(after, count > 1)
@@ -372,6 +423,7 @@ local function draw()
 		J.SetEnabled(before, state.page > 1)
 		J.SetEnabled(after, state.page < count)
 	end
+	if inSolid then return drawSolid(model) end
 	drawPicture()
 	drawPins()
 	drawArrow()
@@ -385,6 +437,11 @@ turnTo = function (page)
 	state.page = page
 	draw()
 end
+
+toSolid:SetScript("OnClick", function ()
+	state.solid = not state.solid
+	draw()
+end)
 
 -----------------------------------------
 -- zoom and drag
