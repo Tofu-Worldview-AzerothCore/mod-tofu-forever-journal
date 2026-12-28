@@ -25,7 +25,7 @@ J.TOP_TABS = {
 	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
 	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
 	{ key = "professions", name = "Professions", subs = { "professions" }, shared = true },
-	{ key = "info", name = "Server", subs = { "services", "stats", "server", "patches", "directory" } },
+	{ key = "info", name = "Server", subs = { "services", "stats", "trygear", "server", "patches", "directory" } },
 }
 J.TOP_TAB_DEFAULT = "info"
 
@@ -59,6 +59,7 @@ J.TOFU_TABS = {
 	lfd = { name = "Dungeon Finder", order = 85, prefixes = { "LFD" }, file = "TofuLfd.lua" },
 	services = { name = "Character Services", order = 89, prefixes = { "SVC" }, file = "TofuServices.lua" },
 	stats = { name = "Character Stats", order = 89, prefixes = { "CST" }, file = "TofuStats.lua" },
+	trygear = { name = "Try Gear", order = 89, prefixes = { "CST" }, file = "TofuTryGear.lua" },
 	patches = { name = "Patch Notes", order = 89, prefixes = { "PNT" }, file = "TofuPatches.lua" },
 	server = { name = "Wiki", order = 90, prefixes = { "SRV" }, file = "TofuServer.lua" },
 }

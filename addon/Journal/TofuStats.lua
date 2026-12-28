@@ -371,6 +371,7 @@ local function loadAbilities()
 				return a.id < b.id
 			end)
 		end
+		J.Fire("STATS_ABILITIES")
 	end)
 end
 
@@ -681,6 +682,10 @@ local GROUPS = { { key = "weapon", name = "Melee", hands = { 1, 2 } }, { key = "
 -- content: the frame the cards stand on. Returns draw(d, width), which gives the height they take.
 local function buildCards(content)
 	local damage, health = createCard(content, "Damage"), createCard(content, "Effective Health")
+	local try = J.CreateButton(damage, "Try Gear", 84, 20)
+	try:SetPoint("TOPLEFT", damage, "TOPLEFT", 10, -30)
+	try:SetScript("OnClick", function () J.OpenTab("trygear") end)
+	J.SetTooltip(try, "Try weapons and armor from your bags and your bank without equipping them, and find your best set.")
 	health.big = text(health, "GameFontHighlightLarge")
 	health.big:SetPoint("TOPLEFT", health, "TOPLEFT", 12, -72)
 	health.note = text(health, "GameFontDisableSmall")
@@ -1562,7 +1567,7 @@ local cats = {
 	{ key = "hidden", text = "Stats the game hides", section = "Show", test = function (e) return e.r.hidden end },
 }
 for i, g in ipairs(LIST) do table.insert(cats, { key = "group" .. i, text = g.group, section = "Sections", test = function (e) return e.group == g end }) end
-J.RegisterFilter("stats", cats)
+J.UseFilter("stats", cats)
 
 -- parent: the frame the list's card stands on. Returns draw(width, top), which gives where the card ends.
 local function buildList(parent)
@@ -1853,6 +1858,45 @@ end
 -----------------------------------------
 -- the page
 
+-- The menu of what the numbers are worked out against, and from which side. changed(): something else was picked.
+local function targetMenu(changed)
+	local s = saved()
+	local items = { { text = "Against", isTitle = true, notCheckable = true } }
+	for _, t in ipairs(TARGETS) do
+		table.insert(items, { text = t.text, checked = s.target == t.key, tooltipTitle = t.text, tooltipText = t.tip, func = function ()
+			s.target = t.key
+			CloseDropDownMenus()
+			changed()
+		end })
+	end
+	table.insert(items, { text = "Attacking From", isTitle = true, notCheckable = true })
+	for _, side in ipairs({ { true, "Behind", "Nothing can parry or block, and players can't dodge." }, { false, "Front", "Creatures and players can also parry and block." } }) do
+		table.insert(items, { text = side[2], checked = s.behind == side[1], tooltipTitle = side[2], tooltipText = side[3], func = function ()
+			s.behind = side[1]
+			CloseDropDownMenus()
+			changed()
+		end })
+	end
+	return items
+end
+local function targetText()
+	local s, name = saved(), ""
+	for _, t in ipairs(TARGETS) do if t.key == s.target then name = t.text end end
+	return "Against: " .. name .. ", " .. (s.behind and "Behind" or "Front")
+end
+
+-- What the Try Gear page (TofuTryGear.lua) shares with this one: the target, the abilities, and how a stat is written.
+local statByKey = {}
+for _, g in ipairs(LIST) do for _, r in ipairs(g.rows) do statByKey[r.key] = r end end
+J.StatsShared = {
+	saved = saved, targetFields = targetFields, targetMenu = targetMenu, targetText = targetText, caps = CAPS, num = num, pct = pct,
+	abilities = function () return state.abilities end, -- nil until loadAbilities is answered
+	loadAbilities = loadAbilities, -- fires STATS_ABILITIES
+	forgetAbilities = function () state.abilities = nil end,
+	stat = function (key) return statByKey[key] end,
+	show = function (r, value) return SHOW[r.kind](r, { value }) end,
+}
+
 local function build(p)
 	panel = p
 	local body = CreateFrame("Frame", nil, p)
@@ -1878,26 +1922,7 @@ local function build(p)
 		renderAll()
 	end
 	-- What the cards and the caps are worked out against, and from which side.
-	local against = J.CreateDropdown(body, 240, function ()
-		local s = saved()
-		local items = { { text = "Against", isTitle = true, notCheckable = true } }
-		for _, t in ipairs(TARGETS) do
-			table.insert(items, { text = t.text, checked = s.target == t.key, tooltipTitle = t.text, tooltipText = t.tip, func = function ()
-				s.target = t.key
-				CloseDropDownMenus()
-				changed()
-			end })
-		end
-		table.insert(items, { text = "Attacking From", isTitle = true, notCheckable = true })
-		for _, side in ipairs({ { true, "Behind", "Nothing can parry or block, and players can't dodge." }, { false, "Front", "Creatures and players can also parry and block." } }) do
-			table.insert(items, { text = side[2], checked = s.behind == side[1], tooltipTitle = side[2], tooltipText = side[3], func = function ()
-				s.behind = side[1]
-				CloseDropDownMenus()
-				changed()
-			end })
-		end
-		return items
-	end)
+	local against = J.CreateDropdown(body, 240, function () return targetMenu(changed) end)
 	against:SetPoint("TOPRIGHT", body, "TOPRIGHT", -4, -4)
 	local raid = J.CreateCheck(body, "Assume Raid Buffs")
 	raid:SetPoint("RIGHT", against, "LEFT", -118, 0)
@@ -1953,9 +1978,7 @@ local function build(p)
 		-- A long title gives way to the scores and the controls at the right.
 		who:SetWidth(0)
 		who:SetWidth(math.min((who:GetStringWidth() or 0) + 2, math.max(80, body:GetWidth() - gear:GetWidth() - (s.target == "P" and 510 or 420))))
-		local name = ""
-		for _, t in ipairs(TARGETS) do if t.key == s.target then name = t.text end end
-		against:SetText("Against: " .. name .. ", " .. (s.behind and "Behind" or "Front"))
+		against:SetText(targetText())
 		J.SetShown(raid, s.target ~= "P")
 		raid:SetChecked(s.raid)
 		for _, b in ipairs(boxes) do

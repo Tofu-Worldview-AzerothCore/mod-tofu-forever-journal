@@ -40,7 +40,7 @@ local STOCK = {
 	mounts = companions("MOUNT", 3, "Mounts"),
 	pets = companions("CRITTER", 2, "Companions"),
 }
-local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "character" }
+local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "character", trygear = "character" }
 -- Pages whose stock window only the player can open, and how.
 local NO_STOCK = {}
 for _, key in ipairs({ "professions", "profsecondary", "profother" }) do NO_STOCK[key] = "The game lets only a special button open a profession: the Open button on this page." end

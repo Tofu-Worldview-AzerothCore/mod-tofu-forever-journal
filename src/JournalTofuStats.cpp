@@ -17,6 +17,16 @@
  *   CSTB:<req>:<spell>:<D or H>:<target>:<behind>:<armor>:<resilience> -> CSTBD rows <key>,<value>    one ability against a target
  *   CSTP:<req>              -> CSTPR, CSTPE    the character has a stat pinned; the addon keeps which
  *
+ * Try Gear (addon/Journal/TofuTryGear.lua). The figures come from a character dressed in the tried gear for the length of the request (JournalTofuDressing.h); nothing is equipped. Refused in combat and the like: error combat, dead, later (casting, trading, and so on), or off (Journal.TryGear.Enable, or a character that came out different). Other errors: gone when an item isn't there any more, together when the set can't be worn at once.
+ *   CSTI:<req>              -> CSTID rows <=ID>,<entry>,<slots>,<where>,<bag>,<bound 0, 1, or 2>,<enchant>,<gem>,<gem>,<gem>,<suffix>,<seed>,<alone>    everything the character could wear, worn or not. The ID is the item's number in base 36. Slots: a bit for each slot it fits, by equipment slot. Where: E worn, B bags, K bank. Bag: for a worn item its slot; else 0 for the backpack or the bank itself, or the bag's place. Bound: 1 soulbound or bound to the account, 2 binds when equipped. The enchant to the seed are as in an item link. Alone: 1 when nothing fits in the off hand beside it
+ *   CSTG:<req>:<=set>:<target>:<behind>:<armor>:<resilience>:<spell or 0>:<D or H> -> CSTGD rows    worn gear against the set
+ *       g_<goal>,<worn>,<tried>    goal: M melee, R ranged, A the ability per second, U one use of it, P, S, B effective health (physical, the lowest school, half and half), and mh, oh, avoid
+ *       s_<key>,<worn>,<tried>     each stat of CSTS that differs
+ *       c_<cap>,<worn>,<tried>     each cap reached in only one of them: the rating missing
+ *       ammo,<entry>               what the tried bow, crossbow, or gun shoots, 0 for nothing
+ *   CSTM:<req>:<goal>:<keep caps 0 or 1>:<locked slots>:<at>:<idle>:<=set>:<target>:<behind>:<armor>:<resilience>:<spell or 0>:<D or H> -> CSTMD rows more,<0 or 1>; at,<n>; idle,<n>; value,<n>; set,<=set>    looks for a better set for a short while. While more is 1 the addon asks again with what came back
+ *   <=set>: "=" and the slots that differ from what is worn, with "." between: a letter (A is slot 0) and the item's ID, or 0 for empty.
+ *
  * <target>: S a creature of the same level, D a dungeon boss (2 levels up), R a raid boss (3 levels up), P a player of the same level with the armor and resilience sent, T the character's target.
  *
  * What it rests on (core 020e207): the attack table and hit rules of Unit.cpp and Object.cpp (JournalTofuStatsMath.h), and for abilities the core's own SpellDamageBonusDone, SpellHealingBonusDone, SpellDoneCritChance, and CalcCastTime, with the extra rules of Spell::EffectSchoolDMG, Spell::EffectWeaponDmg, and the class scripts repeated in ExtraDamage, WeaponPercent, and Follow. Check those three after a core update that changes class spells.
@@ -26,10 +36,12 @@
 
 #include "ArenaTeam.h"
 #include "ArenaTeamMgr.h"
+#include "Config.h"
 #include "DBCStores.h"
 #include "Item.h"
 #include "Journal.h"
 #include "JournalTofu.h"
+#include "JournalTofuDressing.h"
 #include "JournalTofuServiceGoals.h"
 #include "JournalTofuStatsMath.h"
 #include "ObjectAccessor.h"
@@ -45,11 +57,15 @@
 #include "WorldSession.h"
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
 #include <initializer_list>
 #include <map>
+#include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -1316,22 +1332,9 @@ namespace
         add("maxAvoid", { limit.dodge, player->CanParry() ? limit.parry : 0.0, 16.0 });
     }
 
-    void HandleTarget(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    // The swings of every weapon against a target, as rows mh, oh, rw, and <hand>Hit. Returns the main hand's crit chance at which a white swing has no normal hits left.
+    double AddSwings(Player* player, Target const& t, AddRow const& add)
     {
-        Target t;
-        if (!ReadTarget(player, args, 2, t))
-            return SendError(player, req, "none");
-        std::vector<std::string> rows;
-        auto add = [&rows](std::string const& key, std::initializer_list<double> values)
-        {
-            std::string row = key;
-            for (double value : values)
-                row += "," + Num(value);
-            rows.push_back(row);
-        };
-        add("target", { double(t.level), t.armor, t.player ? 1.0 : 0.0, t.cut * 100.0 });
-
-        // The main hand's crit chance at which a white swing has no normal hits left.
         double whiteCrit = 0.0;
         // White swings: miss, dodge, parry, block, glancing, crit, hit, the average hit, seconds, on paper per second, per second.
         float const through = ThroughArmor(player, t, nullptr);
@@ -1381,8 +1384,12 @@ namespace
             add(hand.key, { s.miss, s.dodge, s.parry, s.block, s.glance, s.crit, s.hit, paper, seconds, paper / seconds, average / seconds, (1.0f - passes) * 100.0f });
         }
 
-        AddCaps(player, t, args.size() > 6 ? args[6] : std::string_view(), whiteCrit, add);
+        return whiteCrit;
+    }
 
+    // What spells come to against a target, as the row spell.
+    void AddSpells(Player* player, Target const& t, AddRow const& add)
+    {
         // Spells of no school in particular: the miss, the best school's crit, what resistance stops, and what 100 damage comes to.
         uint8 best = SPELL_SCHOOL_HOLY;
         for (uint8 i = SPELL_SCHOOL_HOLY; i < MAX_SPELL_SCHOOL; ++i)
@@ -1396,6 +1403,11 @@ namespace
         float const spellFactor = 1.5f * player->GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_CRIT_DAMAGE_BONUS, 1 << best);
         add("spell", { spellMiss, spellCrit, (1.0f - worst) * 100.0f, (1.0f - spellMiss / 100.0f) * worst * WithCrit(100.0f, spellCrit, spellFactor, t.critCut, t.cut), spellFactor * (1.0f - t.critCut) });
 
+    }
+
+    // Rows ehp_<school> and avoid.
+    void AddHealth(Player* player, Target const& t, AddRow const& add)
+    {
         // Effective health: how much damage of a school it takes to kill the character. Resilience counts against players.
         double const health = player->GetMaxHealth();
         float const own = t.player ? 1.0f - std::min(player->GetMeleeCritChanceReduction() * 2.0f, 100.0f) / 100.0f : 1.0f;
@@ -1412,6 +1424,26 @@ namespace
         int32 const worse = t.level * 5 - int32(player->GetLevel()) * 5;
         float const slip = worse * 0.04f;
         add("avoid", { std::max(0.0f, player->GetUnitMissChance(BASE_ATTACK) - slip), std::max(0.0f, player->GetUnitDodgeChance() - slip), std::max(0.0f, player->GetUnitParryChance() - slip), std::max(0.0f, player->GetUnitBlockChance() - slip) });
+    }
+
+    void HandleTarget(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        Target t;
+        if (!ReadTarget(player, args, 2, t))
+            return SendError(player, req, "none");
+        std::vector<std::string> rows;
+        auto add = [&rows](std::string const& key, std::initializer_list<double> values)
+        {
+            std::string row = key;
+            for (double value : values)
+                row += "," + Num(value);
+            rows.push_back(row);
+        };
+        add("target", { double(t.level), t.armor, t.player ? 1.0 : 0.0, t.cut * 100.0 });
+        double const whiteCrit = AddSwings(player, t, add);
+        AddCaps(player, t, args.size() > 6 ? args[6] : std::string_view(), whiteCrit, add);
+        AddSpells(player, t, add);
+        AddHealth(player, t, add);
         Answer(player, "CSTD", req, "", rows);
     }
 
@@ -2078,6 +2110,49 @@ namespace
         Answer(player, "CSTL", req, "", rows);
     }
 
+    struct Pace
+    {
+        double cast = 0.0;      // ms, as are the next three
+        int32 cooldown = 0;
+        double every = 0.0;     // between two uses
+        double holds = 0.0;     // of the over time part
+        double perSecond = 0.0;
+    };
+
+    Pace PaceOf(Player* player, SpellInfo const* spell, Work const& work)
+    {
+        Pace pace;
+        // How often it can be used: the cast or channel, the global cooldown, and the cooldown, whichever is longest.
+        double& cast = pace.cast;
+        cast = spell->CalcCastTime(player);
+        if (spell->IsChanneled())
+        {
+            double length = DurationOf(player, spell);
+            if (spell->HasAttribute(SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC))
+                length *= player->GetFloatValue(UNIT_MOD_CAST_SPEED);
+            cast = std::max(cast, length);
+        }
+        int32 global = spell->StartRecoveryTime;
+        if (global >= 1000 && global <= 1500)
+        {
+            player->ApplySpellMod(spell->Id, SPELLMOD_GLOBAL_COOLDOWN, global);
+            if (spell->StartRecoveryTime == 1500 && !UsesWeapon(spell) && !spell->HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT) && !spell->HasAttribute(SPELL_ATTR0_IS_ABILITY))
+                global = int32(global * player->GetFloatValue(UNIT_MOD_CAST_SPEED));
+            global = std::clamp(global, 1000, 1500);
+        }
+        int32& cooldown = pace.cooldown;
+        cooldown = std::max(spell->RecoveryTime, spell->CategoryRecoveryTime);
+        if (cooldown > 0)
+            player->ApplySpellMod(spell->Id, SPELLMOD_COOLDOWN, cooldown);
+        cooldown = std::max(cooldown, 0);
+        if (work.notes & NOTE_SWING)
+            global = int32(SwingSeconds(player, BASE_ATTACK) * 1000.0f);
+        pace.every = std::max({ cast, double(global), double(cooldown), 100.0 });
+        pace.holds = work.duration && !spell->IsChanneled() ? work.duration : 0.0;
+        pace.perSecond = PerSecond(float(work.direct), float(work.overTime), float(pace.every / 1000.0), float(pace.holds / 1000.0));
+        return pace;
+    }
+
     void HandleAbility(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         uint32 id = 0;
@@ -2097,31 +2172,9 @@ namespace
         }
         Work const work = WorkOut(player, spell, t, healing);
 
-        // How often it can be used: the cast or channel, the global cooldown, and the cooldown, whichever is longest.
-        double cast = spell->CalcCastTime(player);
-        if (spell->IsChanneled())
-        {
-            double length = DurationOf(player, spell);
-            if (spell->HasAttribute(SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC))
-                length *= player->GetFloatValue(UNIT_MOD_CAST_SPEED);
-            cast = std::max(cast, length);
-        }
-        int32 global = spell->StartRecoveryTime;
-        if (global >= 1000 && global <= 1500)
-        {
-            player->ApplySpellMod(spell->Id, SPELLMOD_GLOBAL_COOLDOWN, global);
-            if (spell->StartRecoveryTime == 1500 && !UsesWeapon(spell) && !spell->HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT) && !spell->HasAttribute(SPELL_ATTR0_IS_ABILITY))
-                global = int32(global * player->GetFloatValue(UNIT_MOD_CAST_SPEED));
-            global = std::clamp(global, 1000, 1500);
-        }
-        int32 cooldown = std::max(spell->RecoveryTime, spell->CategoryRecoveryTime);
-        if (cooldown > 0)
-            player->ApplySpellMod(spell->Id, SPELLMOD_COOLDOWN, cooldown);
-        cooldown = std::max(cooldown, 0);
-        if (work.notes & NOTE_SWING)
-            global = int32(SwingSeconds(player, BASE_ATTACK) * 1000.0f);
-        double const every = std::max({ cast, double(global), double(cooldown), 100.0 });
-        double const holds = work.duration && !spell->IsChanneled() ? work.duration : 0.0;
+        Pace const pace = PaceOf(player, spell, work);
+        double const cast = pace.cast, every = pace.every;
+        int32 const cooldown = pace.cooldown;
 
         std::vector<std::string> rows;
         auto add = [&rows](char const* key, double value) { rows.push_back(std::string(key) + "," + Num(value)); };
@@ -2141,7 +2194,7 @@ namespace
         add("cast", cast / 1000.0);
         add("cooldown", cooldown / 1000.0);
         add("every", every / 1000.0);
-        add("perSecond", PerSecond(float(work.direct), float(work.overTime), float(every / 1000.0), float(holds / 1000.0)));
+        add("perSecond", pace.perSecond);
         add("notes", work.notes);
         // One use that lands: the least and most it does, the same for a crit, a crit's average, and how many times a normal hit a crit does.
         if (work.hit > 0.0)
@@ -2159,6 +2212,566 @@ namespace
         Answer(player, "CSTB", req, "", rows);
     }
 
+    // ---- Try Gear ------------------------------------------------------------------------------
+
+    using Dressing::Dressed;
+    using Dressing::Set;
+
+    constexpr uint8 GEAR_SLOTS[] = { EQUIPMENT_SLOT_HEAD, EQUIPMENT_SLOT_NECK, EQUIPMENT_SLOT_SHOULDERS, EQUIPMENT_SLOT_CHEST, EQUIPMENT_SLOT_WAIST, EQUIPMENT_SLOT_LEGS, EQUIPMENT_SLOT_FEET, EQUIPMENT_SLOT_WRISTS, EQUIPMENT_SLOT_HANDS, EQUIPMENT_SLOT_FINGER1, EQUIPMENT_SLOT_FINGER2, EQUIPMENT_SLOT_TRINKET1, EQUIPMENT_SLOT_TRINKET2, EQUIPMENT_SLOT_BACK, EQUIPMENT_SLOT_MAINHAND, EQUIPMENT_SLOT_OFFHAND, EQUIPMENT_SLOT_RANGED };
+    constexpr std::pair<uint8, uint8> GEAR_PAIRS[] = { { EQUIPMENT_SLOT_MAINHAND, EQUIPMENT_SLOT_OFFHAND }, { EQUIPMENT_SLOT_FINGER1, EQUIPMENT_SLOT_FINGER2 }, { EQUIPMENT_SLOT_TRINKET1, EQUIPMENT_SLOT_TRINKET2 } };
+    constexpr uint32 SEARCH_STEPS = std::size(GEAR_SLOTS) + std::size(GEAR_PAIRS);
+    constexpr std::size_t PAIR_BEST = 8;                             // of each slot of a pair, how many are tried together
+    constexpr std::chrono::milliseconds SEARCH_TIME{ 20 };           // for one request; the step it is in is finished
+
+    constexpr std::chrono::milliseconds SEARCH_REST{ 100 };          // between two requests, whoever sends them
+
+    // A weapon that leaves no room for anything in the off hand, Titan's Grip or not.
+    bool NeedsBothHands(ItemTemplate const* proto)
+    {
+        return proto->Class == ITEM_CLASS_WEAPON && (proto->SubClass == ITEM_SUBCLASS_WEAPON_POLEARM || proto->SubClass == ITEM_SUBCLASS_WEAPON_STAFF || proto->SubClass == ITEM_SUBCLASS_WEAPON_FISHING_POLE);
+    }
+
+    bool BlocksOffHand(Player* player, ItemTemplate const* proto)
+    {
+        return NeedsBothHands(proto) || (proto->InventoryType == INVTYPE_2HWEAPON && !player->CanTitanGrip());
+    }
+
+    // The slots an item can go in, a bit each (Player::FindEquipSlot and Player::CanEquipItem).
+    uint32 SlotsOf(Player* player, ItemTemplate const* proto)
+    {
+        auto bit = [](uint8 slot) { return 1u << slot; };
+        switch (proto->InventoryType)
+        {
+            case INVTYPE_HEAD: return bit(EQUIPMENT_SLOT_HEAD);
+            case INVTYPE_NECK: return bit(EQUIPMENT_SLOT_NECK);
+            case INVTYPE_SHOULDERS: return bit(EQUIPMENT_SLOT_SHOULDERS);
+            case INVTYPE_CHEST:
+            case INVTYPE_ROBE: return bit(EQUIPMENT_SLOT_CHEST);
+            case INVTYPE_WAIST: return bit(EQUIPMENT_SLOT_WAIST);
+            case INVTYPE_LEGS: return bit(EQUIPMENT_SLOT_LEGS);
+            case INVTYPE_FEET: return bit(EQUIPMENT_SLOT_FEET);
+            case INVTYPE_WRISTS: return bit(EQUIPMENT_SLOT_WRISTS);
+            case INVTYPE_HANDS: return bit(EQUIPMENT_SLOT_HANDS);
+            case INVTYPE_FINGER: return bit(EQUIPMENT_SLOT_FINGER1) | bit(EQUIPMENT_SLOT_FINGER2);
+            case INVTYPE_TRINKET: return bit(EQUIPMENT_SLOT_TRINKET1) | bit(EQUIPMENT_SLOT_TRINKET2);
+            case INVTYPE_CLOAK: return bit(EQUIPMENT_SLOT_BACK);
+            case INVTYPE_WEAPONMAINHAND: return bit(EQUIPMENT_SLOT_MAINHAND);
+            case INVTYPE_WEAPON: return bit(EQUIPMENT_SLOT_MAINHAND) | (player->CanDualWield() && !NeedsBothHands(proto) ? bit(EQUIPMENT_SLOT_OFFHAND) : 0);
+            case INVTYPE_2HWEAPON: return bit(EQUIPMENT_SLOT_MAINHAND) | (player->CanDualWield() && player->CanTitanGrip() && !NeedsBothHands(proto) ? bit(EQUIPMENT_SLOT_OFFHAND) : 0);
+            case INVTYPE_WEAPONOFFHAND: return player->CanDualWield() ? bit(EQUIPMENT_SLOT_OFFHAND) : 0;
+            case INVTYPE_SHIELD:
+            case INVTYPE_HOLDABLE: return bit(EQUIPMENT_SLOT_OFFHAND);
+            case INVTYPE_RANGED:
+            case INVTYPE_RANGEDRIGHT:
+            case INVTYPE_THROWN:
+            case INVTYPE_RELIC: return player->FindEquipSlot(proto, EQUIPMENT_SLOT_RANGED, true) == EQUIPMENT_SLOT_RANGED ? bit(EQUIPMENT_SLOT_RANGED) : 0;
+            default: return 0;
+        }
+    }
+
+    struct Piece
+    {
+        Item* item = nullptr;
+        uint32 slots = 0;
+        char where = 'E';
+        uint8 bag = 0;           // for a worn item, its slot
+    };
+
+    struct Wardrobe
+    {
+        std::vector<Piece> pieces;
+        std::vector<ItemTemplate const*> ammo;   // in the bags, the best first
+
+        Item* Find(ObjectGuid::LowType id, uint8 slot) const
+        {
+            for (Piece const& piece : pieces)
+                if (piece.item->GetGUID().GetCounter() == id)
+                    return piece.slots & (1u << slot) ? piece.item : nullptr;
+            return nullptr;
+        }
+    };
+
+    // Everything the character could wear: what it wears, and what is in its bags and its bank.
+    Wardrobe Gather(Player* player)
+    {
+        Wardrobe out;
+        auto take = [&](Item* item, char where, uint8 bag)
+        {
+            if (!item)
+                return;
+            ItemTemplate const* proto = item->GetTemplate();
+            if (where == 'B' && proto->Class == ITEM_CLASS_PROJECTILE && player->CanUseItem(proto) == EQUIP_ERR_OK)
+                out.ammo.push_back(proto);
+            uint32 const slots = SlotsOf(player, proto);
+            if (!slots)
+                return;
+            if (where != 'E')
+            {
+                if (player->CanUseItem(item) != EQUIP_ERR_OK)
+                    return;
+                if (ScalingStatDistributionEntry const* scaling = proto->ScalingStatDistribution ? sScalingStatDistributionStore.LookupEntry(proto->ScalingStatDistribution) : nullptr; scaling && scaling->MaxLevel < DEFAULT_MAX_LEVEL && scaling->MaxLevel < player->GetLevel())
+                    return;
+                // A game mode can forbid it.
+                uint16 dest = 0;
+                if (!sScriptMgr->OnPlayerCanEquipItem(player, NULL_SLOT, dest, item, true, true))
+                    return;
+            }
+            out.pieces.push_back({ item, slots, where, bag });
+        };
+        for (uint8 slot : GEAR_SLOTS)
+            take(player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot), 'E', slot);
+        auto range = [&](uint8 first, uint8 end, char where)
+        {
+            for (uint8 slot = first; slot < end; ++slot)
+                take(player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot), where, 0);
+        };
+        auto bags = [&](uint8 first, uint8 end, char where)
+        {
+            for (uint8 slot = first; slot < end; ++slot)
+                if (Bag* bag = player->GetBagByPos(slot))
+                    for (uint32 i = 0; i < bag->GetBagSize(); ++i)
+                        take(bag->GetItemByPos(uint8(i)), where, uint8(slot - first + 1));
+        };
+        range(INVENTORY_SLOT_ITEM_START, INVENTORY_SLOT_ITEM_END, 'B');
+        bags(INVENTORY_SLOT_BAG_START, INVENTORY_SLOT_BAG_END, 'B');
+        range(BANK_SLOT_ITEM_START, BANK_SLOT_ITEM_END, 'K');
+        bags(BANK_SLOT_BAG_START, BANK_SLOT_BAG_END, 'K');
+        std::stable_sort(out.ammo.begin(), out.ammo.end(), [](ItemTemplate const* a, ItemTemplate const* b) { return a->Damage[0].DamageMin + a->Damage[0].DamageMax > b->Damage[0].DamageMin + b->Damage[0].DamageMax; });
+        return out;
+    }
+
+    bool NeedsAmmo(Item const* weapon)
+    {
+        ItemTemplate const* proto = weapon ? weapon->GetTemplate() : nullptr;
+        return proto && proto->Class == ITEM_CLASS_WEAPON && (proto->SubClass == ITEM_SUBCLASS_WEAPON_BOW || proto->SubClass == ITEM_SUBCLASS_WEAPON_CROSSBOW || proto->SubClass == ITEM_SUBCLASS_WEAPON_GUN);
+    }
+
+    // What a set's ranged weapon shoots: what is loaded (the character's own, read before it is dressed) when it fits, else the best that does from the bags. 0 when there is none.
+    uint32 AmmoFor(uint32 loaded, Wardrobe const& wardrobe, Set const& set)
+    {
+        Item const* weapon = set[EQUIPMENT_SLOT_RANGED];
+        if (!NeedsAmmo(weapon))
+            return loaded;
+        uint32 const wants = weapon->GetTemplate()->SubClass == ITEM_SUBCLASS_WEAPON_GUN ? ITEM_SUBCLASS_BULLET : ITEM_SUBCLASS_ARROW;
+        if (ItemTemplate const* now = loaded ? sObjectMgr->GetItemTemplate(loaded) : nullptr; now && now->SubClass == wants)
+            return loaded;
+        for (ItemTemplate const* ammo : wardrobe.ammo)
+            if (ammo->SubClass == wants)
+                return ammo->ItemId;
+        return 0;
+    }
+
+    // Whether all of a set can be worn at once: the hands, and what may be worn only once (Player::CanEquipUniqueItem).
+    bool CanWearTogether(Player* player, Set const& set)
+    {
+        if (set[EQUIPMENT_SLOT_OFFHAND] && set[EQUIPMENT_SLOT_MAINHAND])
+        {
+            if (BlocksOffHand(player, set[EQUIPMENT_SLOT_MAINHAND]->GetTemplate()))
+                return false;
+        }
+        std::set<Item const*> items;
+        std::set<uint32> once;
+        std::map<uint32, uint32> limited;
+        auto count = [&](ItemTemplate const* proto)
+        {
+            if (proto->HasFlag(ITEM_FLAG_UNIQUE_EQUIPPABLE) && !once.insert(proto->ItemId).second)
+                return false;
+            if (proto->ItemLimitCategory)
+            {
+                ItemLimitCategoryEntry const* limit = sItemLimitCategoryStore.LookupEntry(proto->ItemLimitCategory);
+                if (!limit || ++limited[proto->ItemLimitCategory] > limit->maxCount)
+                    return false;
+            }
+            return true;
+        };
+        for (uint8 slot : GEAR_SLOTS)
+        {
+            Item const* item = set[slot];
+            if (!item)
+                continue;
+            if (!items.insert(item).second || !count(item->GetTemplate()))
+                return false;
+            for (uint32 i = SOCK_ENCHANTMENT_SLOT; i <= PRISMATIC_ENCHANTMENT_SLOT; ++i)
+                if (i != BONUS_ENCHANTMENT_SLOT)
+                    if (SpellItemEnchantmentEntry const* enchant = sSpellItemEnchantmentStore.LookupEntry(item->GetEnchantmentId(EnchantmentSlot(i))))
+                        if (ItemTemplate const* gem = sObjectMgr->GetItemTemplate(enchant->GemID))
+                            if (!count(gem))
+                                return false;
+        }
+        return true;
+    }
+
+    std::string Base36(uint32 value)
+    {
+        char text[16];
+        return std::string(text, std::to_chars(text, text + sizeof(text), value, 36).ptr);
+    }
+
+    std::string WriteSet(Set const& worn, Set const& set)
+    {
+        std::string out = "=";
+        for (uint8 slot : GEAR_SLOTS)
+            if (set[slot] != worn[slot])
+                out += (out.size() > 1 ? "." : "") + std::string(1, char('A' + slot)) + (set[slot] ? Base36(set[slot]->GetGUID().GetCounter()) : "0");
+        return out;
+    }
+
+    // Fills set, which holds what is worn. Returns the error, or nothing.
+    std::string_view ReadSet(Player* player, Wardrobe const& wardrobe, std::string_view text, Set& set)
+    {
+        if (text.empty() || text[0] != '=')
+            return "gone";
+        text.remove_prefix(1);
+        while (!text.empty())
+        {
+            std::string_view const part = text.substr(0, text.find('.'));
+            text.remove_prefix(std::min(text.size(), part.size() + 1));
+            uint8 const slot = part.empty() ? uint8(EQUIPMENT_SLOT_END) : uint8(part[0] - 'A');
+            if (std::find(std::begin(GEAR_SLOTS), std::end(GEAR_SLOTS), slot) == std::end(GEAR_SLOTS))
+                return "gone";
+            uint32 id = 0;
+            auto const read = std::from_chars(part.data() + 1, part.data() + part.size(), id, 36);
+            if (read.ec != std::errc() || read.ptr != part.data() + part.size())
+                return "gone";
+            set[slot] = id ? wardrobe.Find(id, slot) : nullptr;
+            if (id && !set[slot]) // sold, banked away, or never the character's
+                return "gone";
+        }
+        return set == Dressing::WornBy(player) || CanWearTogether(player, set) ? std::string_view() : "together";
+    }
+
+    // Why a character can't be dressed now, or nothing. The world thread runs this, as for every message of the Journal.
+    std::string_view CannotDress(Player* player)
+    {
+        if (Dressing::Broken() || !sConfigMgr->GetOption<bool>("Journal.TryGear.Enable", true, false))
+            return "off";
+        if (!player->IsAlive())
+            return "dead";
+        if (player->IsInCombat() || player->InArena())
+            return "combat";
+        if (!player->IsInWorld() || player->IsBeingTeleported() || player->IsNonMeleeSpellCast(false) || player->GetVehicle() || player->HasUnitState(UNIT_STATE_STUNNED) || player->GetTradeData() || player->duel)
+            return "later";
+        // Charges that the game takes away with the item that gathers them: Lightning and Thunder Capacitor, the Trial of the Crusader caster trinkets, Tiny Abomination in a Jar, and Shadowmourne.
+        for (uint32 charges : { 37658, 54842, 67713, 67759, 71432, 71905 })
+            if (player->HasAura(charges))
+                return "later";
+        for (WeaponAttackType type : { BASE_ATTACK, OFF_ATTACK, RANGED_ATTACK })
+            if (!player->IsInFeralForm() && !player->CanUseAttackType(type))
+                return "later";
+        return {};
+    }
+
+    struct Goal
+    {
+        char kind = 'M';
+        Target target;
+        SpellInfo const* spell = nullptr;
+        std::string spellId;
+        bool healing = false;
+    };
+
+    // The target, the ability, and D or H, from args[at] on.
+    bool ReadGoal(Player* player, std::vector<std::string_view> const& args, std::size_t at, Goal& goal, std::string_view& error)
+    {
+        if (!ReadTarget(player, args, at, goal.target))
+        {
+            error = "none";
+            return false;
+        }
+        uint32 id = 0;
+        if (args.size() > at + 5 && ParseUInt(args[at + 4], id) && id)
+        {
+            goal.spell = sSpellMgr->GetSpellInfo(id);
+            goal.healing = args[at + 5] == "H";
+            if (!Offered(player, id, goal.spell) || CannotWorkOut(goal.spell))
+            {
+                error = "unknown";
+                return false;
+            }
+        }
+        goal.spellId = std::to_string(id);
+        return true;
+    }
+
+    // Each number Try Gear compares, for the gear the character has on now.
+    void AddGoals(Player* player, Goal const& goal, std::map<std::string, double>& out)
+    {
+        std::map<std::string, std::vector<double>> rows;
+        AddRow const add = [&rows](std::string const& key, std::initializer_list<double> values) { rows[key] = values; };
+        AddSwings(player, goal.target, add);
+        AddHealth(player, goal.target, add);
+        auto swing = [&](char const* key) { return rows.contains(key) ? rows[key][10] : 0.0; };
+        out["mh"] = swing("mh");
+        out["oh"] = swing("oh");
+        out["M"] = out["mh"] + out["oh"];
+        out["R"] = swing("rw");
+        double const physical = rows[std::string("ehp_") + SCHOOL_KEY[0]][0];
+        double magic = 0.0;
+        for (uint8 i = SPELL_SCHOOL_HOLY; i < MAX_SPELL_SCHOOL; ++i)
+            if (double const value = rows[std::string("ehp_") + SCHOOL_KEY[i]][0]; value > 0.0 && (magic == 0.0 || value < magic))
+                magic = value;
+        out["P"] = physical;
+        out["S"] = magic;
+        // Damage that is half physical and half of that school.
+        out["B"] = physical > 0.0 && magic > 0.0 ? 2.0 / (1.0 / physical + 1.0 / magic) : std::max(physical, magic);
+        std::vector<double> const& avoid = rows["avoid"];
+        out["avoid"] = std::min(100.0, avoid[0] + avoid[1] + avoid[2]);
+        out["A"] = out["U"] = 0.0;
+        if (goal.spell)
+        {
+            Work const work = WorkOut(player, goal.spell, goal.target, goal.healing);
+            out["U"] = work.direct + work.overTime;
+            out["A"] = PaceOf(player, goal.spell, work).perSecond;
+        }
+    }
+
+    // Only the number the search is after.
+    double ValueOf(Player* player, Goal const& goal)
+    {
+        if (goal.kind == 'A')
+        {
+            Work const work = WorkOut(player, goal.spell, goal.target, goal.healing);
+            return PaceOf(player, goal.spell, work).perSecond;
+        }
+        std::map<std::string, double> all;
+        Goal plain = goal;
+        plain.spell = nullptr;
+        AddGoals(player, plain, all);
+        return all[std::string(1, goal.kind)];
+    }
+
+    // The rating each cap worth reaching still misses; 0 or less when it is reached.
+    std::map<std::string, double> CapsNow(Player* player, Goal const& goal)
+    {
+        std::map<std::string, double> out;
+        AddCaps(player, goal.target, goal.spellId, 0.0, [&out](std::string const& key, std::initializer_list<double> values)
+        {
+            if (key.starts_with("cap") && values.size() > 2)
+                out[key] = values.begin()[2];
+        });
+        return out;
+    }
+
+    void HandleGear(Player* player, std::string const& req)
+    {
+        Wardrobe const wardrobe = Gather(player);
+        std::vector<std::string> rows;
+        for (Piece const& piece : wardrobe.pieces)
+        {
+            Item const* item = piece.item;
+            ItemTemplate const* proto = item->GetTemplate();
+            uint32 const bound = item->IsSoulBound() || item->IsBoundAccountWide() ? 1 : proto->Bonding == BIND_WHEN_EQUIPPED ? 2 : 0;
+            std::string row = "=" + Base36(item->GetGUID().GetCounter()) + "," + std::to_string(proto->ItemId) + "," + std::to_string(piece.slots) + "," + piece.where + "," + std::to_string(piece.bag) + "," + std::to_string(bound);
+            for (EnchantmentSlot slot : { PERM_ENCHANTMENT_SLOT, SOCK_ENCHANTMENT_SLOT, SOCK_ENCHANTMENT_SLOT_2, SOCK_ENCHANTMENT_SLOT_3 })
+                row += "," + std::to_string(item->GetEnchantmentId(slot));
+            row += "," + std::to_string(item->GetItemRandomPropertyId()) + "," + std::to_string(item->GetItemSuffixFactor()) + "," + (BlocksOffHand(player, proto) ? "1" : "0");
+            rows.push_back(row);
+        }
+        Answer(player, "CSTI", req, "", rows);
+    }
+
+    void HandleTried(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        Goal goal;
+        std::string_view error;
+        if (args.size() < 9 || !ReadGoal(player, args, 3, goal, error))
+            return SendError(player, req, error.empty() ? "bad" : error);
+        error = CannotDress(player);
+        if (!error.empty())
+            return SendError(player, req, error);
+        Wardrobe const wardrobe = Gather(player);
+        Set const worn = Dressing::WornBy(player);
+        Set tried = worn;
+        error = ReadSet(player, wardrobe, args[2], tried);
+        if (!error.empty())
+            return SendError(player, req, error);
+
+        struct Figures
+        {
+            std::map<std::string, double> goals;
+            std::map<std::string, double> caps;
+            std::map<std::string, double> stats;
+        };
+        auto look = [&]
+        {
+            Figures f;
+            AddGoals(player, goal, f.goals);
+            f.caps = CapsNow(player, goal);
+            for (std::string const& row : Collect(player))
+                if (std::size_t const comma = row.find(','); comma != std::string::npos && !row.substr(0, comma).ends_with("Dmg"))
+                    f.stats[row.substr(0, comma)] = std::strtod(row.c_str() + comma + 1, nullptr);
+            return f;
+        };
+        Figures const before = look();
+        Figures after;
+        uint32 const ammo = AmmoFor(player->GetUInt32Value(PLAYER_AMMO_ID), wardrobe, tried);
+        if (tried == worn)
+            after = before;
+        else
+        {
+            Dressed dressed(player);
+            dressed.Wear(tried, ammo);
+            after = look();
+        }
+
+        std::vector<std::string> rows;
+        for (auto const& [key, value] : before.goals)
+            rows.push_back("g_" + key + "," + Num(value) + "," + Num(after.goals[key]));
+        for (auto const& [key, value] : before.stats)
+            if (std::fabs(value - after.stats[key]) >= 0.005)
+                rows.push_back("s_" + key + "," + Num(value) + "," + Num(after.stats[key]));
+        for (auto const& [key, missing] : before.caps)
+            if (after.caps.contains(key) && (missing <= 0.0) != (after.caps[key] <= 0.0))
+                rows.push_back("c_" + key + "," + Num(missing) + "," + Num(after.caps[key]));
+        if (NeedsAmmo(tried[EQUIPMENT_SLOT_RANGED]))
+            rows.push_back("ammo," + std::to_string(ammo));
+        Answer(player, "CSTG", req, "", rows);
+    }
+
+    // Looks for a better set one slot at a time, and two at a time for weapons, rings, and trinkets, until a whole round finds nothing. A part of the round is done with each request.
+    void HandleBest(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        Goal goal;
+        std::string_view error;
+        uint32 locked = 0, at = 0, idle = 0;
+        if (args.size() < 14 || args[2].size() != 1 || std::string_view("MRAPSB").find(args[2][0]) == std::string_view::npos || !ParseUInt(args[4], locked) || !ParseUInt(args[5], at) || !ParseUInt(args[6], idle) || !ReadGoal(player, args, 8, goal, error))
+            return SendError(player, req, error.empty() ? "bad" : error);
+        goal.kind = args[2][0];
+        if (goal.kind == 'A' && !goal.spell)
+            return SendError(player, req, "unknown");
+        bool const keep = args[3] != "0";
+        error = CannotDress(player);
+        if (!error.empty())
+            return SendError(player, req, error);
+        // One search at a time on the whole server; the addon asks again by itself after "busy".
+        static std::chrono::steady_clock::time_point last;
+        if (std::chrono::steady_clock::now() - last < SEARCH_REST)
+            return SendError(player, req, "busy");
+        last = std::chrono::steady_clock::now();
+        Wardrobe const wardrobe = Gather(player);
+        Set const worn = Dressing::WornBy(player);
+        Set best = worn;
+        error = ReadSet(player, wardrobe, args[7], best);
+        if (!error.empty())
+            return SendError(player, req, error);
+
+        std::vector<std::string> met; // the caps the worn gear reaches
+        if (keep)
+            for (auto const& [key, missing] : CapsNow(player, goal))
+                if (missing <= 0.0)
+                    met.push_back(key);
+
+        auto const stop = std::chrono::steady_clock::now() + SEARCH_TIME;
+        double value = 0.0;
+        uint32 const loaded = player->GetUInt32Value(PLAYER_AMMO_ID);
+        {
+            Dressed dressed(player);
+            auto wear = [&](Set const& set)
+            {
+                dressed.Wear(set, AmmoFor(loaded, wardrobe, set));
+                return ValueOf(player, goal);
+            };
+            // How many of the caps are lost with what is on now.
+            auto lost = [&]
+            {
+                if (met.empty())
+                    return 0;
+                std::map<std::string, double> const caps = CapsNow(player, goal);
+                return int32(std::count_if(met.begin(), met.end(), [&caps](std::string const& key) { auto const it = caps.find(key); return it != caps.end() && it->second > 0.0; }));
+            };
+            value = wear(best);
+            int32 bestLost = lost();
+            // Takes a set when it keeps more caps, or as many and is better.
+            auto offer = [&](Set const& set)
+            {
+                if (set == best || !CanWearTogether(player, set))
+                    return false;
+                double const now = wear(set);
+                bool const better = now > value * 1.00001 + 0.001;
+                if (!better && !bestLost)
+                    return false;
+                int32 const nowLost = lost();
+                if (nowLost > bestLost || (nowLost == bestLost && !better))
+                    return false;
+                best = set;
+                value = now;
+                bestLost = nowLost;
+                return true;
+            };
+            auto choices = [&](uint8 slot)
+            {
+                std::vector<Item*> out;
+                if (locked & (1u << slot))
+                    out.push_back(best[slot]);
+                else
+                    for (Piece const& piece : wardrobe.pieces)
+                        if (piece.slots & (1u << slot))
+                            out.push_back(piece.item);
+                return out;
+            };
+
+            at %= SEARCH_STEPS;
+            auto const start = stop - SEARCH_TIME;
+            bool first = true;
+            for (; idle < SEARCH_STEPS && std::chrono::steady_clock::now() < stop; at = (at + 1) % SEARCH_STEPS)
+            {
+                // A step for two slots takes long: it waits for the next request unless there is time.
+                if (!first && at >= std::size(GEAR_SLOTS) && std::chrono::steady_clock::now() - start > SEARCH_TIME / 3)
+                    break;
+                first = false;
+                bool found = false;
+                if (at < std::size(GEAR_SLOTS))
+                {
+                    uint8 const slot = GEAR_SLOTS[at];
+                    if (!(locked & (1u << slot)))
+                        for (Item* item : choices(slot))
+                        {
+                            Set set = best;
+                            set[slot] = item;
+                            // A two-handed weapon empties the off hand.
+                            if (slot == EQUIPMENT_SLOT_MAINHAND && set[EQUIPMENT_SLOT_OFFHAND] && !(locked & (1u << EQUIPMENT_SLOT_OFFHAND)) && !CanWearTogether(player, set))
+                                set[EQUIPMENT_SLOT_OFFHAND] = nullptr;
+                            found = offer(set) || found;
+                        }
+                }
+                else
+                {
+                    auto const [one, two] = GEAR_PAIRS[at - std::size(GEAR_SLOTS)];
+                    if ((locked & (1u << one)) == 0 || (locked & (1u << two)) == 0)
+                    {
+                        // The best few of each slot on their own, then all of those together.
+                        auto few = [&](uint8 slot, uint8 other)
+                        {
+                            std::vector<std::pair<double, Item*>> rated;
+                            for (Item* item : choices(slot))
+                            {
+                                Set set = best;
+                                set[slot] = item;
+                                set[other] = nullptr;
+                                rated.emplace_back(CanWearTogether(player, set) ? wear(set) : 0.0, item);
+                            }
+                            std::stable_sort(rated.begin(), rated.end(), [](auto const& a, auto const& b) { return a.first > b.first; });
+                            if (rated.size() > PAIR_BEST)
+                                rated.resize(PAIR_BEST);
+                            return rated;
+                        };
+                        auto const left = few(one, two), right = few(two, one);
+                        for (auto const& [a, mine] : left)
+                            for (auto const& [b, other] : right)
+                            {
+                                Set set = best;
+                                set[one] = mine;
+                                set[two] = other;
+                                found = offer(set) || found;
+                            }
+                    }
+                }
+                idle = found ? 0 : idle + 1;
+            }
+        }
+        Answer(player, "CSTM", req, "", { std::string("more,") + (idle < SEARCH_STEPS ? "1" : "0"), "at," + std::to_string(at), "idle," + std::to_string(idle), "value," + Num(value), "set," + WriteSet(worn, best) });
+    }
+
     void HandleCharacterStats(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         if (command == "CSTS")
@@ -2171,6 +2784,12 @@ namespace
             HandleList(player, req);
         else if (command == "CSTB")
             HandleAbility(player, req, args);
+        else if (command == "CSTI")
+            HandleGear(player, req);
+        else if (command == "CSTG")
+            HandleTried(player, req, args);
+        else if (command == "CSTM")
+            HandleBest(player, req, args);
         else if (command == "CSTP")
         {
             ServiceGoals::OnStatPinned(player);

@@ -47,7 +47,7 @@ RULES = [
 # (what a page must not do itself, the core's way, the pages still to move). The core itself, and the shared files of a page family, may.
 FAMILIES = {"TofuAccomplish.lua", "TofuPvp.lua"}
 MASTERS = [
-    (r"J\.RegisterFilter\(", "J.UseFilter with the options of J.Filters", {"TofuCollectStable.lua", "TofuStats.lua"}),
+    (r"J\.RegisterFilter\(", "J.UseFilter with the options of J.Filters", {"TofuCollectStable.lua"}),
     (r'section = "(Progress|Progression|Availability)"', "J.Filters.Progress, .Locked, or .Unobtainable", {"TofuCollectStable.lua"}),
     (r"J\.CreateOrganize\(", "J.CreateOrganizer, or J.CreateCatalogPage", {"Collections.lua", "QuestTab.lua", "TofuCollectStable.lua", "TofuCompendium.lua", "TofuProfessions.lua"}),
     (r"J\.CreateRail\(", "J.CreateCatalogPage", {"Collections.lua", "DirectoryTab.lua", "QuestTab.lua", "TofuCollectStable.lua", "TofuCompendium.lua", "TofuExplore.lua", "TofuLibrary.lua", "TofuProfessions.lua", "TofuServer.lua"}),

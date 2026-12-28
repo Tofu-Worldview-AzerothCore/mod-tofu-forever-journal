@@ -86,6 +86,7 @@ TofuServices.lua
 TofuGearScore.lua
 TofuInspect.lua
 TofuStats.lua
+TofuTryGear.lua
 TofuServer.lua
 TofuPatches.lua
 TofuRedirect.lua

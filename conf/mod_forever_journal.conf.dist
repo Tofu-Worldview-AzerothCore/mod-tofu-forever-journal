@@ -243,3 +243,14 @@ Journal.PvpRank.KillRequirement.Rank14 = 45000
 #
 
 Journal.StockToggle.Show = 0
+
+#
+#    Journal.TryGear.Enable
+#        Description: The Try Gear page (Server tab). To work out gear a character is not wearing, the
+#                     server counts it as worn for the moment of the request, and puts everything
+#                     back. Nothing is equipped or saved. With 0 the page says that it is off.
+#                     .reload config reads it.
+#        Default:     1
+#
+
+Journal.TryGear.Enable = 1
