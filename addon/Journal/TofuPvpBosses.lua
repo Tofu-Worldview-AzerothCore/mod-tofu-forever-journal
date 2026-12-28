@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the PvP top tab's Cities sub-tab (key pvpbosses; Chris, 2026-12-24; Faction Bosses before). Shared code: TofuPvp.lua. Server: PVPL (the bosses), PVPA (achievement boxes LEADERS and CITIES), PVPY bosses (Sync), and BTYM (the map flag, J.FlagSpot in TofuBounty.lua). Docs: claude/cj/pvp.md, Cities.
+-- Tofu Worldview fork: the PvP top tab's Cities sub-tab (key pvpbosses; Chris, 2026-12-24; Faction Bosses before). Shared code: TofuPvp.lua. Server: PVPL (the bosses), PVPA (achievement boxes LEADERS and CITIES), PVPY bosses (Sync), and BTYW (where a boss stands, J.OpenCreatureSpot in TofuBounty.lua). Docs: claude/cj/pvp.md, Cities.
 --
 -- Views (the master view): Account, Horde, and Alliance. A card per enemy faction, the Horde's targets first on the account view: its five city leaders side by side, each led by its race's symbol and its name, then its model and the Info and Map buttons, then the achievements for killing them. Whether, when, and by whom it was killed and its city are in the card's hover. Info opens a row of icons under that leader, one at a time: its auto attack with the damage of a swing, then the spells it casts in combat, each with the spell's own tooltip. Last, City Raids and Defense: the achievements for fighting in the cities. A boss counts once a character of the faction killed it; killed ones are green.
 -- Kills are never synced; the Sync row copies the achievements.
@@ -19,6 +19,8 @@ local CARD_HEIGHT = HEAD_HEIGHT + MODEL_HEIGHT + FOOT_HEIGHT
 -- the icons Info opens
 local ICON = 24
 local ICON_GAP = 4
+-- what marks a leader on its city's map
+local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 
 -- The tint of a killed leader's card: the green of an earned achievement (A.CreateCell in TofuAccomplish.lua).
 local KILLED = { 0.25, 0.8, 0.25, 0.12 }
@@ -162,7 +164,9 @@ local function build(panel)
 			pg:SetOpened(infoKey(b), not pg:IsOpened(infoKey(b)))
 			render()
 		end, melee and string.format("Level %d, %s health. Click to %s its abilities.", melee.level, J.Number(melee.health), pg:IsOpened(infoKey(b)) and "hide" or "show") or "No abilities listed.", melee ~= nil)
-		pg:Button("Map", x + w - 8 - bw, by, bw, function () J.FlagSpot(b.entry, b.name, 0, 0) end, "Flags " .. b.name .. " on your map, when you are on the same continent.")
+		pg:Button("Map", x + w - 8 - bw, by, bw, function ()
+			J.OpenCreatureSpot(b.entry, b.name, SKULL, function () return Journal.IsTabShown(KEY) end)
+		end, "Shows where " .. b.name .. " stands on the map of " .. b.zone .. ", in Exploration.")
 	end
 
 	-- What a faction hunts.

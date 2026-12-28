@@ -31,6 +31,8 @@ local PINS = {
 -- the capitals' cells on icons.tga, 64 across, in this order (tools/build_world_art.py)
 local CITY_ICONS = { 1519, 1537, 1657, 3557, 1637, 1638, 1497, 3487, 3703, 4395 }
 local RING, DOT = 11, 12
+-- how much unexplored ground is covered while a spot with an icon is shown (J.OpenExploreSpot)
+local SPOT_COVER = 0.3
 local CITY_ICON = {}
 for i, zone in ipairs(CITY_ICONS) do CITY_ICON[zone] = i end
 local SANCTUARY = { [3703] = true, [4395] = true }
@@ -785,7 +787,7 @@ local function build(panel)
 		return b
 	end)
 
-	-- The spot another page sent the player to (J.OpenExploreSpot): a ring with its name.
+	-- The spot another page sent the player to (J.OpenExploreSpot): a ring with its name, around an icon when it has one.
 	local spotMark = CreateFrame("Frame", nil, map.top)
 	spotMark:SetSize(40, 40)
 	spotMark.ring = spotMark:CreateTexture(nil, "OVERLAY")
@@ -793,10 +795,21 @@ local function build(panel)
 	spotMark.ring:SetTexCoord(iconCoords(RING))
 	spotMark.ring:SetVertexColor(1, 0.25, 0.15)
 	spotMark.ring:SetAllPoints(spotMark)
+	spotMark.icon = spotMark:CreateTexture(nil, "ARTWORK")
+	spotMark.icon:SetSize(22, 22)
+	spotMark.icon:SetPoint("CENTER", spotMark, "CENTER", 0, 0)
+	spotMark:SetScript("OnEnter", function (self)
+		local spot = state.spot
+		if not spot then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(spot.name or "", 1, 0.82, 0)
+		if spot.place then GameTooltip:AddLine(spot.place, 1, 1, 1) end
+		GameTooltip:Show()
+	end)
+	spotMark:SetScript("OnLeave", function () GameTooltip:Hide() end)
 	spotMark.name = spotMark:CreateFontString(nil, "OVERLAY")
 	spotMark.name:SetFont(STANDARD_TEXT_FONT, 13, "OUTLINE")
 	spotMark.name:SetTextColor(1, 0.9, 0.5)
-	spotMark.name:SetPoint("BOTTOM", spotMark, "TOP", 0, -2)
 	spotMark:Hide()
 
 	local function placeState(p) return p and p.found and EXPLORED or UNEXPLORED end
@@ -899,6 +912,13 @@ local function build(panel)
 			spotMark:SetPoint("CENTER", map, "TOPLEFT", spot.x * MAP_WIDTH * map.scale, -spot.y * MAP_HEIGHT * map.scale)
 			spotMark:SetFrameLevel(map.top:GetFrameLevel() + 6)
 			spotMark.name:SetText(spot.name or "")
+			-- near the map's side the name grows inward, so that it stays on the map
+			local side = spot.x > 0.7 and "RIGHT" or spot.x < 0.3 and "LEFT" or ""
+			spotMark.name:ClearAllPoints()
+			spotMark.name:SetPoint("BOTTOM" .. side, spotMark, "TOP" .. side, 0, -2)
+			setShown(spotMark.icon, spot.icon ~= nil)
+			if spot.icon then spotMark.icon:SetTexture(spot.icon) end
+			spotMark:EnableMouse(spot.icon ~= nil)
 		end
 		local found = state.zone
 		if not found then return end
@@ -908,7 +928,7 @@ local function build(panel)
 			if p and showsState(s) then
 				local picked = state.pick and state.pick.area == place
 				local path, x, y, cw, ch, u1, u2, v1, v2 = placeCell(state.page, place)
-				map:Cell(path, picked and { 1, 0.95, 0.6 } or STATE[s].cell, s == UNEXPLORED and 0.85 or 1, x, y, cw, ch, u1, u2, v1, v2)
+				map:Cell(path, picked and { 1, 0.95, 0.6 } or STATE[s].cell, s == UNEXPLORED and (spot and spot.icon and SPOT_COVER or 0.85) or 1, x, y, cw, ch, u1, u2, v1, v2)
 			end
 		end
 		for place, at in pairs(z.marks or {}) do
@@ -1257,7 +1277,7 @@ local function build(panel)
 
 	panel.Load = load
 	-- for tools/addon_smoke_test.lua
-	panel.Explore = { state = state, maps = maps, map = map, strip = strip, rows = rows, open = open, pins = pins, marks = marks, card = function () return card end, title = title, text = text }
+	panel.Explore = { state = state, maps = maps, map = map, strip = strip, rows = rows, open = open, pins = pins, marks = marks, spotMark = spotMark, card = function () return card end, title = title, text = text }
 end
 
 Journal.TofuTab(KEY, {

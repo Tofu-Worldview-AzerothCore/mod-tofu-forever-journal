@@ -335,7 +335,7 @@ function J.OpenLore(zone, entry)
 	J.Fire("EXPLORE_TARGET")
 end
 
--- Tofu: the same with a spot marked: spot = { area, x, y (0 to 1 of the zone's map), name }. The subzone is picked when the map has it.
+-- Tofu: the same with a spot marked: spot = { area, x, y (0 to 1 of the zone's map), name, icon, place }. The subzone is picked when the map has it. With an icon, that stands in the ring with a hover of name and place, and unexplored ground is lighter so that the map around it can be read.
 function J.OpenExploreSpot(zone, spot)
 	J.RememberPlace("explore")
 	J.exploreTarget = { zone = zone, spot = spot }

@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: World's Rares, Critters, and World Bosses tabs (keys rares, critters, and bosses; one tab, bounty, until 2026-12-26). Server prefix BTY (src/JournalTofuBounty.cpp).
 --
--- Three checklists on the same page layout: every rare players can reach, every critter, and every world boss, each creature entry its own row. The faction leaders are on PvP's Cities (TofuPvpBosses.lua), which flags them on the map through J.FlagSpot below. Each list is grouped by where the creatures live: open world by continent and zone, dungeons and raids by instance. Each creature shows who of the view killed it (and, for critters, gave it a /love), counting from install plus what the achievements already prove, and every spawn with its zone map coordinates and a Map button.
+-- Three checklists on the same page layout: every rare players can reach, every critter, and every world boss, each creature entry its own row. The faction leaders are on PvP's Cities (TofuPvpBosses.lua), which shows them on Exploration through J.OpenCreatureSpot below. Each list is grouped by where the creatures live: open world by continent and zone, dungeons and raids by instance. Each creature shows who of the view killed it (and, for critters, gave it a /love), counting from install plus what the achievements already prove, and every spawn with its zone map coordinates and a Map button.
 --
 -- Counted: every entry once for the account, whichever faction did it (Chris, 2026-12-26).
 
@@ -164,6 +164,26 @@ function J.FlagSpot(entry, name, group, index)
 		else
 			J.Print(name .. ": that spot is on another map. Travel there to see the flag.")
 		end
+	end)
+end
+
+-- Opens Exploration on the map a creature stands on, with icon in a ring on its first spawn there. wanted(), when given, is asked once the server has answered: false when the player has gone elsewhere meanwhile. Without a map of ours it is flagged on the game's own.
+function J.OpenCreatureSpot(entry, name, icon, wanted)
+	loadWhere(entry, 0, function (where)
+		if wanted and not wanted() then return end
+		if not where then J.Print(name .. ": its place couldn't be loaded. Try again in a moment.") return end
+		for _, s in ipairs(where.spots) do
+			if s.x >= 0 and s.y >= 0 then
+				for zone, z in pairs(J.WORLD_ZONES) do
+					if z.name == s.zone then
+						-- the server sends tenths of a percent
+						J.OpenExploreSpot(zone, { x = s.x / 1000, y = s.y / 1000, name = name, place = s.area ~= "" and s.area or s.zone, icon = icon })
+						return
+					end
+				end
+			end
+		end
+		J.FlagSpot(entry, name, 0, 0)
 	end)
 end
 
