@@ -253,9 +253,11 @@ namespace Journal::Quests
         // Tofu: started by an item nothing gives: 14352 has replaced An Unholy Alliance's.
         constexpr uint32 ITEM_NEVER_FOUND[] = { 6522 };
 
-        // Tofu: quests only one faction can do, because of the item or the earlier quest they need, where no rule sees it (OneFaction finds the ones after a quest of one faction).
-        constexpr uint32 ONLY_ALLIANCE[] = { 927, 968, 8496, 8497, 8540, 8541, 8779, 8782, 8783, 9278, 14082, 14085, 24428 };
-        constexpr uint32 ONLY_HORDE[] = { 770, 8804, 8805, 8806, 8807, 8808, 8809, 8810, 14086, 14087, 14088, 24429 };
+        // Tofu: quests only one faction can do, because of the item or the earlier quest they need, where no rule sees it (OneFaction finds the ones after a quest of one faction). The last lines are one faction's by where they are given, though the data lets both take them: Securing the Ramparts, Northrend's Candy Buckets in a town of one faction, and the Darkmoon Faire's in Orgrimmar (Chris, 2026-12-28).
+        constexpr uint32 ONLY_ALLIANCE[] = { 927, 968, 8496, 8497, 8540, 8541, 8779, 8782, 8783, 9278, 14082, 14085, 24428,
+            24871, 24876, 12946, 12947, 13433, 13434, 13435, 13436, 13437, 13438, 13439, 13448, 13452 };
+        constexpr uint32 ONLY_HORDE[] = { 770, 8804, 8805, 8806, 8807, 8808, 8809, 8810, 14086, 14087, 14088, 24429,
+            24870, 24877, 12944, 12945, 13466, 13467, 13468, 13469, 13470, 13471, 13472, 13473, 13474, 13501, 13548, 7926 };
 
         template <std::size_t N>
         bool In(uint32 const (&list)[N], uint32 id)
@@ -1036,7 +1038,7 @@ namespace Journal::Quests
                 bool instance = map && map->Instanceable();
                 if (h.zone && !instance)
                     return h.zone;
-                if (h.id == DUNGEON_FINDER || h.group == 'W')
+                if (h.id == DUNGEON_FINDER)
                     return 0;
                 // Naxxramas was in the Eastern Plaguelands before Northrend: its quests go where their givers are.
                 if (instance && !(h.map == NAXXRAMAS && e.spot.placed && e.spot.zone && e.spot.map == 0))
@@ -2131,6 +2133,12 @@ namespace Journal::Quests
 
     std::vector<uint32> OfZone(uint32 zoneId, uint8 team, uint8& era)
     {
+        // A world event's quest is listed under its giver's zone, but no zone asks for it: it can be done only while the event is on.
+        auto ofEvent = [](Entry const& e)
+        {
+            auto h = sData.byId.find(e.heading);
+            return h != sData.byId.end() && sData.headings[h->second].group == 'W';
+        };
         std::vector<uint32> out;
         era = 0;
         auto itr = sData.zoneById.find(zoneId);
@@ -2139,7 +2147,7 @@ namespace Journal::Quests
         for (uint32 questId : sData.zones[itr->second].quests)
         {
             auto entry = sData.entries.find(questId);
-            if (entry == sData.entries.end() || (entry->second.team != -1 && entry->second.team != int8(team)))
+            if (entry == sData.entries.end() || (entry->second.team != -1 && entry->second.team != int8(team)) || ofEvent(entry->second))
                 continue;
             out.push_back(questId);
             era = std::max(era, entry->second.era);
