@@ -104,6 +104,7 @@ end
 J.UseFilter(KEY, {
 	J.Filters.Progress(J.DoneIn, { "earned", "Earned" }, { "notStarted", "Not started" }, { "progress", "In progress", started, locked = true }),
 	J.Filters.Locked(function (e, view) return J.DoneIn(e, view) or started(e, view) end),
+	J.Filters.Unobtainable(J.DoneIn, function (e) return A.Uncounted(e) end),
 })
 
 -- The sub-tab's label, and with it the window title: each achievement once, a PvP one that both factions can earn once for each on the account view.
@@ -880,7 +881,7 @@ local function build(panel)
 		local v = view()
 		local shown = {}
 		for _, e in ipairs(J.FilterEntries(A.entries, KEY, nil, v)) do shown[e.id] = true end
-		local top, byId, home = A.AchievementTree(v)
+		local top, byId, home = A.AchievementTree(v, not J.FilterShown(KEY, "unobtainable") and function (e) return not A.Uncounted(e) or J.DoneIn(e, v) end or nil)
 		A.SplitCounts(byId, v)
 		local selected = home[db.category or 0] or top[1] and top[1].id
 		db.category = selected

@@ -129,6 +129,10 @@ local function report()
 	Journal.SetTabProgress(KEY, done, total, "Trade goods in their slots. The slots are the account's: a trade good counts while one is in its slot, whoever put it in.")
 end
 
+-- What was never released stands under the filter every page has for what nobody can get.
+local function neverReleased(e) return e.expansion == UNRELEASED end
+J.UseFilter(KEY, { J.Filters.Unobtainable(function (e) return S.filled[e.id] and true or false end, neverReleased) })
+
 local waiters
 -- Asks for the account's slots, and for the items when the server's list is another one than the one kept; done(ok). Answers of the last seconds do, unless forced.
 local function refresh(done, force)
@@ -960,6 +964,7 @@ local function build(panel)
 		if not D then return end
 		slots:Reset() arrows:Reset() boxes:Reset() bars:Reset()
 		local searching = #query >= 2
+		local passes = J.FilterTest(KEY)
 		rail:Set(railTree(), not searching and page or nil)
 		spares:SetChecked(onlySpares())
 		local ready = #candidates(page)
@@ -975,7 +980,7 @@ local function build(panel)
 			for _, p in ipairs(PAGES) do
 				local list = {}
 				for _, e in ipairs(D.list) do
-					if e.page == p.id and ((searching and e.name:lower():find(query, 1, true)) or (not searching and S.held[e.id])) then table.insert(list, e) end
+					if e.page == p.id and passes(e) and ((searching and e.name:lower():find(query, 1, true)) or (not searching and S.held[e.id])) then table.insert(list, e) end
 				end
 				if #list > 0 then
 					found = found + #list
@@ -995,12 +1000,12 @@ local function build(panel)
 					if #list > 0 then y = box("page" .. p.id, p.name, list, y, function (top) return section(list, top, width) end) end
 				end
 				local list = {}
-				for _, e in ipairs(D.list) do if on(e, page) and e.expansion == UNRELEASED then table.insert(list, e) end end
+				for _, e in ipairs(D.list) do if on(e, page) and e.expansion == UNRELEASED and passes(e) then table.insert(list, e) end end
 				if #list > 0 then y = box("expansion" .. UNRELEASED, EXPANSIONS[UNRELEASED], list, y, function (top) return grid(list, 0, top, width) end) end
 			else
 				for expansion, name in ipairs(EXPANSIONS) do
 					local list = {}
-					for _, e in ipairs(D.list) do if e.page == page and e.expansion == expansion then table.insert(list, e) end end
+					for _, e in ipairs(D.list) do if e.page == page and e.expansion == expansion and passes(e) then table.insert(list, e) end end
 					if #list > 0 then
 						y = box("expansion" .. expansion, name, list, y, function (top)
 							if expansion == UNRELEASED then return grid(list, 0, top, width) end
@@ -1047,6 +1052,7 @@ local function build(panel)
 		end)
 	end
 
+	J.On("FILTER_CHANGED", function (scope) if scope == KEY and panel:IsVisible() then draw() end end)
 	J.On("TOFU_COMPENDIUM", function ()
 		if not panel:IsVisible() then return end
 		shell.Show()

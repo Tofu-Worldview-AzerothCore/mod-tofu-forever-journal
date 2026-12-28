@@ -221,6 +221,12 @@ function CHECK(t)
 		assert(textShown("^Tongues$") and textShown("^Mystic Sun$") and textShown("^2 recipes, not counted$") and textShown("^Work in Progress$"), "Unobtainable and its notice")
 		buttonShown("Okay").__scripts.OnClick()
 		assert(not textShown("^Work in Progress$"), "its notice stayed")
+		J.SetFilterShown("profother", "unobtainable", false) tick(0.5)
+		assert(not textShown("^2 recipes, not counted$"), "Unobtainable unticked")
+		for _, c in ipairs(J.FilterOf("professions")) do assert(c.key ~= "unobtainable", "a filter for nothing") end
+		J.SetFilterShown("profother", "unobtainable", true) tick(0.5)
+		clickRail(0) tick(0.5)
+		buttonShown("Okay").__scripts.OnClick()
 		press("Tongues")
 		assert(textShown("it does nothing") and textShown("No trainer, item, or quest"), "why it can't be learned")
 		-- The queue: a known recipe goes in, and the button counts it.

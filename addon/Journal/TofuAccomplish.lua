@@ -457,6 +457,12 @@ local function isCounted(e)
 	return not A.Has(e.flags, A.FLAG_FEAT)
 end
 
+-- What stands in a category outside every total: nobody can earn it here.
+function A.Uncounted(e)
+	local c = categories and categories.byId[A.CategoryOf(e) or 0]
+	return c ~= nil and c ~= false and not c.counted
+end
+
 function A.Counted()
 	local out = {}
 	for _, e in ipairs(A.entries or {}) do
@@ -1333,7 +1339,7 @@ local function orderOf(id)
 	return clientOrder[id] or 100000 + id
 end
 
-function A.AchievementTree(view)
+function A.AchievementTree(view, keep)
 	local top
 	if categories then
 		local byId = {}
@@ -1358,7 +1364,7 @@ function A.AchievementTree(view)
 		top = A.Tree(false, function () return true end)
 	end
 	return J.BuildCategories(top, {
-		keep = function (e) return select(2, J.CountIn(e, view)) > 0 end,
+		keep = function (e) return select(2, J.CountIn(e, view)) > 0 and (not keep or keep(e)) end,
 		count = function (list) return A.Count(list, view) end,
 		unit = function (e) return e.twin and math.min(e.id, e.twin.id) or e.id end,
 	})

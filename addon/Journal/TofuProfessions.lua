@@ -91,7 +91,8 @@ local SOURCES = {
 
 local skillUp -- which skill-up a recipe gives this character: set further down, where the professions are known
 
-local function filters()
+-- gone: with the filter of the recipes nobody can learn, for the page that lists them.
+local function filters(gone)
 	local colors, sources = {}, {}
 	for _, c in ipairs({ { "orange", "Orange" }, { "yellow", "Yellow" }, { "green", "Green" }, { "gray", "Gray" } }) do
 		table.insert(colors, { c[1], c[2], function (r) return skillUp(r) == c[1] end })
@@ -99,6 +100,7 @@ local function filters()
 	for _, s in ipairs(SOURCES) do table.insert(sources, { s.key, s.name, s.test }) end
 	return {
 		J.Filters.Progress(function (r, view) return knownIn(r, view or "E") end, { "known", "Known" }, { "notKnown", "Not known" }),
+		gone and J.Filters.Unobtainable(function () return false end, function (r) return r.skill == GONE end) or {},
 		J.Filters.Choices("Materials in your bags", { { "haveMats", "Have them all", function (r) return makeable(r) > 0 end }, { "lackMats", "Missing some", function (r) return makeable(r) == 0 end } }),
 		J.Filters.Choices("Skill-up for this character", colors, true),
 		J.Filters.Choices("Source", sources, true),
@@ -109,7 +111,7 @@ end
 
 -- The Filter button's categories (title bar). A recipe past the character's stage is never hidden for that, so there is no locked category (Chris).
 for _, page in ipairs(PAGES) do
-	J.UseFilter(page.key, filters())
+	J.UseFilter(page.key, filters(page.group == OTHER))
 	J.RegisterViews(page.key, { E = true, H = true, A = true, C = true })
 end
 
@@ -880,7 +882,7 @@ local function build(panel, page)
 	local body = shell.body
 
 	local needPage
-	local render, renderRail, renderMiddle, renderList, renderDetail, renderQueue
+	local goneShown, render, renderRail, renderMiddle, renderList, renderDetail, renderQueue
 	local listing
 
 	local function view() return J.ViewFor(page.key) end
@@ -1333,6 +1335,9 @@ local function build(panel, page)
 		end
 	end
 
+	-- The recipes nobody can learn have a row on the Other page, unless the filter hides them.
+	goneShown = function () return page.group == OTHER and P.gone > 0 and J.FilterShown(page.key, "unobtainable") end
+
 	renderRail = function (reveal)
 		local tree, v = {}, view()
 		for _, s in ipairs(shownSkills()) do
@@ -1354,7 +1359,7 @@ local function build(panel, page)
 				end
 			end })
 		end
-		if page.group == OTHER and P.gone > 0 then
+		if goneShown() then
 			table.insert(tree, { id = GONE, name = "Unobtainable", icon = ROW_ICONS[GONE], tip = P.gone .. " recipes that nobody can learn yet. Not counted in any total." })
 		end
 		rail:Set(tree, state.search == "" and (state.cat or state.skill) or nil, reveal)
@@ -1889,14 +1894,14 @@ local function build(panel, page)
 	-- The profession picked before, else the first one this character has, else the first.
 	local function choose()
 		local list = shownSkills()
-		if state.skill == GONE and page.group == OTHER and P.gone > 0 then return end
+		if state.skill == GONE and goneShown() then return end
 		local own, first
 		for _, s in ipairs(list) do
 			if s.id == state.skill then return end
 			first = first or s.id
 			if s.value > 0 and not NO_RECIPES[s.id] then own = own or s.id end
 		end
-		state.skill, state.cat, state.selected = own or first or (page.group == OTHER and P.gone > 0 and GONE) or nil, nil
+		state.skill, state.cat, state.selected = own or first or (goneShown() and GONE) or nil, nil
 		if state.skill == GONE then panel.ShowGoneNotice() end
 	end
 
@@ -1946,6 +1951,7 @@ local function build(panel, page)
 	J.On("FILTER_CHANGED", function (scope)
 		if scope ~= page.key or not panel:IsVisible() or not P.skills then return end
 		listing.Top()
+		if state.skill == GONE and not goneShown() then state.selected = nil draw() return end
 		renderRail()
 		renderList()
 	end)

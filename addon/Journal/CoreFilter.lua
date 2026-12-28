@@ -97,9 +97,9 @@ function J.Filters.Leaves(is)
 	}
 end
 
--- What nothing on this realm gives. Unticked by default; what is had always shows.
+-- What nobody can get or do on this realm. The same entry on every page that lists such things, shown until the player unticks it (Chris, 2026-12-28); what is had always shows, and none of it counts in a total.
 function J.Filters.Unobtainable(is, isGone, changes)
-	return with({ key = "unobtainable", section = "Availability", text = "Unobtainable", default = false, tip = "The ones nothing on this realm gives yet.", test = function (e, view) return isGone(e) and not is(e, view) end }, changes)
+	return with({ key = "unobtainable", section = "Availability", text = "Unobtainable", tip = "What nobody can get or do on this realm: never released, turned off, or with nothing that gives it. It counts in no total.", test = function (e, view) return isGone(e) and not is(e, view) end }, changes)
 end
 
 -- Who did it: this character, another one, or nobody.

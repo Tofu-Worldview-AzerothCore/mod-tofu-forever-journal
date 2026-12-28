@@ -86,7 +86,8 @@ local function report()
 	return A.ReportList(KEY, counted, view, "Obtainable titles held.")
 end
 
-J.UseFilter(KEY, { J.Filters.ByWhom(), J.Filters.Locked(J.DoneIn) })
+local function gone(t) return t.group == "X" end
+J.UseFilter(KEY, { J.Filters.ByWhom(), J.Filters.Locked(J.DoneIn), J.Filters.Unobtainable(J.DoneIn, gone) })
 
 J.ProvideProgress(KEY, function (fresh)
 	if data and not fresh then report() return end
@@ -326,7 +327,8 @@ local function build(panel)
 			for _, leaf in ipairs(g.children or {}) do table.insert(node.children, { id = leaf.id, name = leaf.name, icon = leaf.icon, tip = leaf.tip, list = byGroup[leaf.id] }) end
 			table.insert(nodes, node)
 		end
-		local tree, byId, home = J.BuildCategories(nodes, { keep = function (t) return select(2, J.CountIn(t, v)) > 0 end, count = function (some) return A.Count(some, v) end })
+		local showGone = J.FilterShown(KEY, "unobtainable")
+		local tree, byId, home = J.BuildCategories(nodes, { keep = function (t) return select(2, J.CountIn(t, v)) > 0 and (showGone or not gone(t) or J.DoneIn(t, v)) end, count = function (some) return A.Count(some, v) end })
 		A.SplitCounts(byId, v)
 		local selected = byId[home[db.group or ""] or ""] or tree[1]
 		local pool, bars = {}, nil

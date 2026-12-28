@@ -699,21 +699,20 @@ local function withOwned(kind, catalog)
 	return list or catalog.list
 end
 
--- Whether an entry is on the page, before the filters and the search, and whether it is collected.
+-- Whether an entry is on the page, before the filters and the search, whether it is collected, and whether it counts: what nothing gives counts once it is had.
 local function onPage(kind, e, view, showUnobtainable)
 	local mine = J.OwnedIn(kind, e, view)
-	-- Nothing gives it and the character hasn't got it: left out of the list and the count unless asked for, so a new player sees what they can go and get.
-	if not mine and not showUnobtainable and band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 then return false, mine end
+	local counts = mine or band(e.flags, J.ENTRY.UNOBTAINABLE) == 0
+	if not counts and not showUnobtainable then return false, mine, false end
 	-- What this character has shows in its own view even when its faction or class can't use it.
-	return J.InView(e, view) or (view == "C" and mine), mine
+	return J.InView(e, view) or (view == "C" and mine), mine, counts
 end
 
--- Tofu: runs fn(entry, mine) for every entry of the view (the page's own unless given), whatever the filters hide, without asking the client for the item names.
+-- Tofu: runs fn(entry, mine) for every entry that counts, of the view (the page's own unless given), whatever the filters hide, without asking the client for the item names.
 function J.EachListed(kind, catalog, fn, view)
-	local showUnobtainable = J.FilterShown(kind, "unobtainable")
 	view = view or J.ViewFor(kind)
 	for _, e in ipairs(withOwned(kind, catalog)) do
-		local listed, mine = onPage(kind, e, view, showUnobtainable)
+		local listed, mine = onPage(kind, e, view, false)
 		if listed and (J.KINDS[kind].item or J.EntryName(kind, e)) then fn(e, mine) end
 	end
 end
@@ -740,9 +739,9 @@ function J.FilteredEntries(kind, catalog, text, category)
 	text = text and text ~= "" and text:lower() or nil
 	for _, e in ipairs(withOwned(kind, catalog)) do
 		local name = J.EntryName(kind, e)
-		local listed, mine = onPage(kind, e, view, showUnobtainable)
+		local listed, mine, counts = onPage(kind, e, view, showUnobtainable)
 		if (name or J.KINDS[kind].item) and listed then
-			total = total + 1
+			if counts then total = total + 1 end
 			if mine then have = have + 1 end
 			local ok = passes(e) and J.InCategory(kind, category, e)
 			-- A pet's own name (mod-companion-auras) is searched too, and is what it's listed by.
