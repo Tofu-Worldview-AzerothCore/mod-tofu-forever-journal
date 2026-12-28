@@ -252,7 +252,7 @@ namespace Journal::Quests
 
         // Tofu: quests only one faction can do, because of the item or the earlier quest they need, where no rule sees it (OneFaction finds the ones after a quest of one faction).
         constexpr uint32 ONLY_ALLIANCE[] = { 927, 968, 8496, 8497, 8540, 8541, 8779, 8782, 8783, 9278, 14082, 14085, 24428 };
-        constexpr uint32 ONLY_HORDE[] = { 770, 8805, 8806, 8807, 8808, 8809, 8810, 14086, 14087, 14088, 24429 };
+        constexpr uint32 ONLY_HORDE[] = { 770, 8804, 8805, 8806, 8807, 8808, 8809, 8810, 14086, 14087, 14088, 24429 };
 
         template <std::size_t N>
         bool In(uint32 const (&list)[N], uint32 id)
@@ -1536,11 +1536,17 @@ namespace Journal::Quests
                 objectGivers[uint32(f[0].Get<uint64>())].push_back(uint32(f[1].Get<uint64>()));
             } while (result->NextRow());
         std::unordered_set<uint32> itemGivers;
+        std::unordered_map<uint32, uint8> itemSides; // Tofu: who can use the items that start a quest: 1 the Alliance, 2 the Horde, 3 both
         for (auto const& [entry, proto] : *sObjectMgr->GetItemTemplateStore())
             if (proto.StartQuest)
             {
                 giver.emplace(proto.StartQuest, std::make_pair('I', entry));
                 itemGivers.insert(proto.StartQuest);
+                uint8& sides = itemSides[proto.StartQuest];
+                if (!proto.HasFlag2(ITEM_FLAG2_FACTION_HORDE) && (proto.AllowableRace & RACES_ALLIANCE))
+                    sides |= 1;
+                if (!proto.HasFlag2(ITEM_FLAG2_FACTION_ALLIANCE) && (proto.AllowableRace & RACES_HORDE))
+                    sides |= 2;
             }
 
         // Quests something else hands out: a spell, a SmartAI script, the Dungeon Finder's reward
@@ -1794,6 +1800,28 @@ namespace Journal::Quests
                         team = -1;
                 e.team = team;
             }
+            else if (e.giverKind == 'I' && creatureGivers[questId].empty() && objectGivers[questId].empty())
+                if (uint8 sides = itemSides[questId]; sides == 1 || sides == 2)
+                    e.team = sides == 1 ? TEAM_ALLIANCE : TEAM_HORDE;
+        }
+
+        // Tofu: a quest anyone can start is still one faction's when only that faction's creatures take it back (the Gifts of Love is in the Air).
+        {
+            std::unordered_map<uint32, std::pair<int8, bool>> takers; // quest -> whose they are, and whether they are all of one faction
+            for (auto const& [creature, questId] : *sObjectMgr->GetCreatureQuestInvolvedRelationMap())
+            {
+                CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(creature);
+                int8 team = t ? TeamOfFaction(t->faction) : int8(-1);
+                auto [itr, first] = takers.try_emplace(questId, team, team != -1);
+                if (!first && itr->second.first != team)
+                    itr->second.second = false;
+            }
+            for (auto const& [object, questId] : *sObjectMgr->GetGOQuestInvolvedRelationMap())
+                takers[questId].second = false;
+            for (Quest const* q : quests)
+                if (Entry& e = sData.entries[q->GetQuestId()]; e.team == -1)
+                    if (auto itr = takers.find(q->GetQuestId()); itr != takers.end() && itr->second.second)
+                        e.team = itr->second.first;
         }
 
         OneFaction(quests);

@@ -3293,6 +3293,14 @@ namespace Journal::Collections
     // Tofu: an entry ends when its last source does. Quests, achievements, and the containers of other things say here when they end; whatever says nothing (crafts, trainers, notes, world drops, the auction house) stays.
     void BuildEnds()
     {
+        // Tofu: a quest that names no races can still be one faction's, by who gives it or by the quests before it, which Quests has worked out by now.
+        if (GetConfig().quests)
+            for (auto& list : sData.entries)
+                for (Entry& e : list)
+                    for (Source& s : e.list)
+                        if (uint32 zone = 0; s.kind == 'Q' && !s.b)
+                            if (int8 team = -1; Quests::PlaceOf(s.id, zone, team) && team != -1)
+                                s.b = team == TEAM_ALLIANCE ? 1 : 2;
         if (!GetConfig().progressionEnabled || !GetConfig().eraLocks)
             return;
         for (auto& list : sData.entries)
@@ -3932,14 +3940,9 @@ namespace Journal::Sources
         uint8 team = 0;
         for (Source const& s : e->list)
         {
-            // A quest that names no races can still be one faction's by who gives it, which Quests knows.
-            uint32 side = s.b, zone = 0;
-            int8 listed = -1;
-            if (s.kind == 'Q' && Journal::Quests::PlaceOf(s.id, zone, listed) && listed != -1)
-                side = listed == TEAM_ALLIANCE ? 1 : 2;
-            if (s.kind != 'Q' || !side || (team && team != side))
+            if (s.kind != 'Q' || !s.b || (team && team != s.b))
                 return 0;
-            team = uint8(side);
+            team = uint8(s.b);
         }
         return team;
     }
