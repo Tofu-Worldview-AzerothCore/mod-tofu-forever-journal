@@ -91,11 +91,11 @@ local function painted(score)
 	return string.format("|cff%02x%02x%02x%s|r", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5), J.Number(score))
 end
 
--- "GearScore 5,612   Item Level 248.3", or on two lines.
+-- "GS 5,612   iLvl 248.3", or on two lines. The hover (J.GearScoreTooltip) has the full names.
 function J.GearScoreText(unit, lines)
 	local score, level, known = J.GearScore(unit)
 	local wait = known and "" or "|cff9d9d9d...|r"
-	return "|cffffd200GearScore|r " .. painted(score) .. wait .. (lines and "\n" or "   ") .. "|cffffd200Item Level|r " .. string.format("%.1f", level) .. wait
+	return "|cffffd200GS|r " .. painted(score) .. wait .. (lines and "\n" or "   ") .. "|cffffd200iLvl|r " .. string.format("%.1f", level) .. wait
 end
 
 function J.GearScoreTooltip(tooltip)

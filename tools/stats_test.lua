@@ -315,7 +315,7 @@ function CHECK(t)
 		assert(score == GEAR_EXPECT and known, "GearScore " .. score .. ", not " .. GEAR_EXPECT)
 		assert(math.abs(level - (264 + 251 + 80 + 277) / 4) < 0.01, "item level " .. level)
 		local plain = J.GearScoreText("player"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-		assert(plain == "GearScore " .. J.Number(score) .. "   Item Level 218.0", plain)
+		assert(plain == "GS " .. J.Number(score) .. "   iLvl 218.0", plain)
 	end)
 	t.step("the menu has Inspect for an enemy, in its place", function ()
 		local function top(b) return b.__at[5] end
