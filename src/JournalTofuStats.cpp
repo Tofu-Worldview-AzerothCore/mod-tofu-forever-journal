@@ -5,11 +5,14 @@
  *
  *   CSTS:<req>              -> CSTSR:<req>:<rows>, CSTSD rows, CSTSE
  *       <key>,<total>[,<rating>,<percent from rating>,<percent from everything else>]    every stat of the character
- *   CSTH:<req>:<key>        -> CSTHD rows <spell>,<amount>,<p for a percent that multiplies, else f>,<T, I, or S>,<ID>,<rank>    what is behind a stat: T a talent (its Talent.dbc ID and its rank from 0), I a worn item (its entry), S any other spell (0, 0); spell 0 is what this server gives everyone
+ *   CSTH:<req>:<key>        -> CSTHD rows <spell>,<amount>,<how>,<T, I, or S>,<ID>,<rank>,<group>,<slot>,<part>,<text>    what is behind a stat
+ *       how: f adds the amount, p multiplies by a percent, r adds that much of the stat's rating. T is a talent (its Talent.dbc ID and its rank from 0), I an item (its entry), S any other spell (0, 0); spell 0 is what this server gives everyone.
+ *       group (enum Group): 1 gear, 2 talents, racials, and other passives, 3 buffs, 4 debuffs on the character, 6 what everyone has. For gear, slot is the client's inventory slot (0 for a set) and part (enum Part) what of the piece it is; text is an enchant's, suffix's, or set's name, else -.
  *   CSTD:<req>:<target>:<behind 0 or 1>:<armor>:<resilience>:<spell or 0> -> CSTDD rows <key>,<value>[,<value>...]    caps, swings, and effective health against a target. The spell is the one whose own talents count for the spell hit cap; with 0 the one they help most (row hitSpell says which)
  *       cap..., maxDual, maxParry, maxHaste: <have>,<need>,<rating missing, negative when over>,<what raid buffs would add>,<rating missing with them>
- *       by_<cap>_<n>: <spell>,<amount>,<kind>,<ID>,<rank>,<class>,<tree>,<flags>    what a cap's part besides rating comes from. Kind: 0 a spell, 1 a talent, 2 a worn item, 3 the defense skill, 4 resilience. Flags: 1 CSTH does not list it for the stat, 2 somebody else's buff
- *       as_<cap>_<line>_<n>: the same up to <tree>    a raid buff that is missing now; those of one line do not add up
+ *       by_<cap>_<n>: <spell>,<amount>,<kind>,<ID>,<rank>,<class>,<tree>,<flags>,<group>    what a cap's part besides rating comes from. Kind: 0 a spell, 1 a talent, 2 a worn item, 3 the defense skill, 4 resilience. Flags: 1 CSTH does not list it for the stat, 2 somebody else's buff. Then its group, 5 for a debuff on the target
+ *       gr_<cap>: <gear>,<talents>,<buffs>,<debuffs>    how much of the cap's rating comes from each group
+ *       as_<cap>_<line>_<n>: the same up to <tree>, then <group>    a raid buff that is missing now; those of one line do not add up
  *   CSTL:<req>              -> CSTLD rows <spell>,<W, R, or S>,<D, H, or U>    the abilities for the slots: W with a melee weapon, R with a ranged one, S a spell; D damage, H healing, U one that can't be worked out
  *   CSTB:<req>:<spell>:<D or H>:<target>:<behind>:<armor>:<resilience> -> CSTBD rows <key>,<value>    one ability against a target
  *   CSTP:<req>              -> CSTPR, CSTPE    the character has a stat pinned; the addon keeps which
@@ -233,7 +236,7 @@ namespace
             {
                 { "hp", SPELL_AURA_MOD_INCREASE_HEALTH }, { "hp", SPELL_AURA_MOD_BASE_HEALTH_PCT, true }, { "hp", SPELL_AURA_MOD_INCREASE_HEALTH_2 }, { "hp", SPELL_AURA_MOD_INCREASE_HEALTH_PERCENT, true },
                 { "ap", SPELL_AURA_MOD_ATTACK_POWER }, { "ap", SPELL_AURA_MOD_ATTACK_POWER_OF_STAT_PERCENT }, { "ap", SPELL_AURA_MOD_ATTACK_POWER_OF_ARMOR }, { "ap", SPELL_AURA_MOD_ATTACK_POWER_PCT, true },
-                { "rap", SPELL_AURA_MOD_RANGED_ATTACK_POWER }, { "rap", SPELL_AURA_MOD_RANGED_ATTACK_POWER_PCT, true },
+                { "rap", SPELL_AURA_MOD_RANGED_ATTACK_POWER }, { "rap", SPELL_AURA_MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT }, { "rap", SPELL_AURA_MOD_RANGED_ATTACK_POWER_PCT, true },
                 { "mhDmg", SPELL_AURA_MOD_DAMAGE_DONE, false, Misc::MASK, SPELL_SCHOOL_MASK_NORMAL }, { "mhDmg", SPELL_AURA_MOD_DAMAGE_PERCENT_DONE, true, Misc::MASK, SPELL_SCHOOL_MASK_NORMAL },
                 { "ohDmg", SPELL_AURA_MOD_OFFHAND_DAMAGE_PCT, true },
                 { "mhit", SPELL_AURA_MOD_HIT_CHANCE }, { "rhit", SPELL_AURA_MOD_HIT_CHANCE }, { "shit", SPELL_AURA_MOD_SPELL_HIT_CHANCE },
@@ -464,43 +467,306 @@ namespace
         Answer(player, "CSTS", req, "", Collect(player));
     }
 
-    // What a hover shows for a source: the talent it is, the worn item it comes from, or the spell alone.
-    std::string OriginOf(Player* player, AuraEffect const* effect)
+    // ---- where a stat comes from ---------------------------------------------------------------
+
+    enum Group : uint8 { GROUP_GEAR = 1, GROUP_TALENTS, GROUP_BUFFS, GROUP_DEBUFFS, GROUP_TARGET, GROUP_BASE };
+    enum Part : uint8 { PART_ITEM, PART_ENCHANT, PART_TEMPORARY, PART_GEM, PART_SOCKETS, PART_SUFFIX, PART_EFFECT, PART_SET };
+
+    // What item stats don't have a number for, past the last ITEM_MOD_*.
+    enum : uint32 { GEAR_ARMOR = 100, GEAR_FERAL_POWER = 101, GEAR_RESISTANCE = 110 /* + the school */ };
+
+    struct Origin
     {
-        if (TalentSpellPos const* talent = GetTalentSpellPos(effect->GetId()))
-            return ",T," + std::to_string(talent->talent_id) + "," + std::to_string(uint32(talent->rank));
-        if (ObjectGuid const guid = effect->GetBase()->GetCastItemGUID())
+        uint8 group = GROUP_BUFFS;
+        uint8 slot = 0;
+        uint8 part = PART_ITEM;
+        uint32 item = 0; // a gem's or a piece's entry
+        std::string text;
+        auto operator<=>(Origin const&) const = default;
+    };
+
+    Part PartOf(uint8 enchantSlot)
+    {
+        switch (enchantSlot)
+        {
+            case TEMP_ENCHANTMENT_SLOT: return PART_TEMPORARY;
+            case SOCK_ENCHANTMENT_SLOT:
+            case SOCK_ENCHANTMENT_SLOT_2:
+            case SOCK_ENCHANTMENT_SLOT_3: return PART_GEM;
+            case BONUS_ENCHANTMENT_SLOT: return PART_SOCKETS;
+            case PERM_ENCHANTMENT_SLOT:
+            case PRISMATIC_ENCHANTMENT_SLOT: return PART_ENCHANT;
+            default: return PART_SUFFIX;
+        }
+    }
+
+    // The enchantment in a slot of a worn item, null when it does nothing now (Player::ApplyEnchantment's own tests).
+    SpellItemEnchantmentEntry const* WorkingEnchant(Player* player, Item const* item, uint8 slot)
+    {
+        auto skilled = [player](SpellItemEnchantmentEntry const* e) { return !e->requiredSkill || e->requiredSkillValue <= player->GetSkillValue(e->requiredSkill); };
+        SpellItemEnchantmentEntry const* e = sSpellItemEnchantmentStore.LookupEntry(item->GetEnchantmentId(EnchantmentSlot(slot)));
+        if (!e || e->requiredLevel > player->GetLevel() || !skilled(e) || (e->EnchantmentCondition && !player->EnchantmentFitsRequirements(e->EnchantmentCondition, -1)))
+            return nullptr;
+        if (PartOf(slot) == PART_GEM && !item->GetTemplate()->Socket[slot - SOCK_ENCHANTMENT_SLOT].Color)
+        {
+            SpellItemEnchantmentEntry const* socket = sSpellItemEnchantmentStore.LookupEntry(item->GetEnchantmentId(PRISMATIC_ENCHANTMENT_SLOT));
+            if (!socket || !skilled(socket))
+                return nullptr;
+        }
+        return e;
+    }
+
+    Origin EnchantOrigin(Item const* item, uint8 slot, SpellItemEnchantmentEntry const* e)
+    {
+        Origin o{ GROUP_GEAR, uint8(item->GetSlot() + 1), uint8(PartOf(slot)), item->GetEntry(), "" };
+        if (o.part == PART_GEM && e->GemID)
+            o.item = e->GemID;
+        else if (o.part != PART_SOCKETS)
+            o.text = DbcString(e->description);
+        return o;
+    }
+
+    // Everything the worn items give without an aura: visit(<where from>, <ITEM_MOD_* or GEAR_*>, <amount>). As Player::_ApplyItemBonuses and Player::ApplyEnchantment add it.
+    void VisitGear(Player* player, std::function<void(Origin const&, uint32, double)> const& visit)
+    {
+        for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+        {
+            Item const* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+            if (!item || item->IsBroken())
+                continue;
+            ItemTemplate const* proto = item->GetTemplate();
+            Origin const own{ GROUP_GEAR, uint8(slot + 1), PART_ITEM, item->GetEntry(), "" };
+            auto give = [&](uint32 type, double amount) { if (amount) visit(own, type, amount); };
+
+            // An heirloom's stats follow the character's level.
+            ScalingStatDistributionEntry const* ssd = proto->ScalingStatDistribution ? sScalingStatDistributionStore.LookupEntry(proto->ScalingStatDistribution) : nullptr;
+            ScalingStatValuesEntry const* ssv = proto->ScalingStatValue ? sScalingStatValuesStore.LookupEntry(ssd ? std::min<uint32>(player->GetLevel(), ssd->MaxLevel) : player->GetLevel()) : nullptr;
+            for (uint32 i = 0; i < MAX_ITEM_PROTO_STATS; ++i)
+            {
+                if (ssv && ssd)
+                {
+                    if (ssd->StatMod[i] >= 0)
+                        give(ssd->StatMod[i], int32(ssv->getssdMultiplier(proto->ScalingStatValue) * ssd->Modifier[i] / 10000));
+                }
+                else if (!ssv && i < proto->StatsCount)
+                    give(proto->ItemStat[i].ItemStatType, proto->ItemStat[i].ItemStatValue);
+            }
+            double armor = proto->Armor;
+            if (ssv)
+            {
+                give(ITEM_MOD_SPELL_POWER, ssv->getSpellBonus(proto->ScalingStatValue));
+                if (uint32 const scaled = ssv->getArmorMod(proto->ScalingStatValue))
+                    armor = scaled;
+                if (player->getClass() == CLASS_DRUID)
+                    give(GEAR_FERAL_POWER, ssv->getFeralBonus(proto->ScalingStatValue) + proto->getFeralBonus(ssv->getDPSMod(proto->ScalingStatValue)));
+            }
+            else if (player->getClass() == CLASS_DRUID)
+                give(GEAR_FERAL_POWER, proto->getFeralBonus());
+            give(GEAR_ARMOR, armor);
+            give(ITEM_MOD_BLOCK_VALUE, proto->Block);
+            int32 const resist[MAX_SPELL_SCHOOL] = { 0, int32(proto->HolyRes), int32(proto->FireRes), int32(proto->NatureRes), int32(proto->FrostRes), int32(proto->ShadowRes), int32(proto->ArcaneRes) };
+            for (uint32 i = SPELL_SCHOOL_HOLY; i < MAX_SPELL_SCHOOL; ++i)
+                give(GEAR_RESISTANCE + i, resist[i]);
+
+            ItemRandomSuffixEntry const* suffix = item->GetItemRandomPropertyId() < 0 ? sItemRandomSuffixStore.LookupEntry(uint32(-item->GetItemRandomPropertyId())) : nullptr;
+            for (uint8 e = 0; e < MAX_ENCHANTMENT_SLOT; ++e)
+                if (SpellItemEnchantmentEntry const* enchant = WorkingEnchant(player, item, e))
+                    for (uint8 k = 0; k < MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS; ++k)
+                    {
+                        if (enchant->type[k] != ITEM_ENCHANTMENT_TYPE_STAT && enchant->type[k] != ITEM_ENCHANTMENT_TYPE_RESISTANCE)
+                            continue;
+                        uint32 amount = enchant->amount[k];
+                        for (uint8 n = 0; !amount && suffix && n < MAX_ITEM_ENCHANTMENT_EFFECTS; ++n)
+                            if (suffix->Enchantment[n] == enchant->ID)
+                                amount = uint32(suffix->AllocationPct[n] * item->GetItemSuffixFactor() / 10000);
+                        uint32 type = enchant->spellid[k];
+                        if (enchant->type[k] == ITEM_ENCHANTMENT_TYPE_RESISTANCE)
+                            type = type ? GEAR_RESISTANCE + type : uint32(GEAR_ARMOR);
+                        if (amount)
+                            visit(EnchantOrigin(item, e, enchant), type, amount);
+                    }
+        }
+    }
+
+    // How an item's stat counts for one of the page's: by how much (0 not at all), and whether as rating.
+    struct GearUse { double factor = 0.0; bool rating = false; };
+
+    GearUse UseOf(Player* player, std::string_view key, uint32 type)
+    {
+        auto any = [type](std::initializer_list<uint32> types) { return std::find(types.begin(), types.end(), type) != types.end(); };
+        struct Rated { char const* key; std::initializer_list<uint32> types; };
+        static Rated const RATED[] =
+        {
+            { "mhit", { ITEM_MOD_HIT_MELEE_RATING, ITEM_MOD_HIT_RATING } }, { "rhit", { ITEM_MOD_HIT_RANGED_RATING, ITEM_MOD_HIT_RATING } }, { "shit", { ITEM_MOD_HIT_SPELL_RATING, ITEM_MOD_HIT_RATING } },
+            { "mcrit", { ITEM_MOD_CRIT_MELEE_RATING, ITEM_MOD_CRIT_RATING } }, { "rcrit", { ITEM_MOD_CRIT_RANGED_RATING, ITEM_MOD_CRIT_RATING } },
+            { "mhaste", { ITEM_MOD_HASTE_MELEE_RATING, ITEM_MOD_HASTE_RATING } }, { "rhaste", { ITEM_MOD_HASTE_RANGED_RATING, ITEM_MOD_HASTE_RATING } }, { "shaste", { ITEM_MOD_HASTE_SPELL_RATING, ITEM_MOD_HASTE_RATING } },
+            { "expMh", { ITEM_MOD_EXPERTISE_RATING } }, { "expOh", { ITEM_MOD_EXPERTISE_RATING } }, { "arp", { ITEM_MOD_ARMOR_PENETRATION_RATING } },
+            { "dodge", { ITEM_MOD_DODGE_RATING } }, { "parry", { ITEM_MOD_PARRY_RATING } }, { "block", { ITEM_MOD_BLOCK_RATING } }, { "defense", { ITEM_MOD_DEFENSE_SKILL_RATING } },
+        };
+        for (Rated const& r : RATED)
+            if (key == r.key)
+                return { any(r.types) ? 1.0 : 0.0, true };
+        if (key.starts_with("scrit_"))
+            return { any({ ITEM_MOD_CRIT_SPELL_RATING, ITEM_MOD_CRIT_RATING }) ? 1.0 : 0.0, true };
+        struct Flat { char const* key; std::initializer_list<uint32> types; };
+        static Flat const FLAT[] =
+        {
+            { "str", { ITEM_MOD_STRENGTH } }, { "agi", { ITEM_MOD_AGILITY } }, { "sta", { ITEM_MOD_STAMINA } }, { "int", { ITEM_MOD_INTELLECT } }, { "spi", { ITEM_MOD_SPIRIT } },
+            { "hp", { ITEM_MOD_HEALTH } }, { "ap", { ITEM_MOD_ATTACK_POWER, GEAR_FERAL_POWER } }, { "rap", { ITEM_MOD_ATTACK_POWER, ITEM_MOD_RANGED_ATTACK_POWER } },
+            { "heal", { ITEM_MOD_SPELL_POWER, ITEM_MOD_SPELL_HEALING_DONE } }, { "mana5", { ITEM_MOD_MANA_REGENERATION } }, { "mana5c", { ITEM_MOD_MANA_REGENERATION } },
+            { "spen", { ITEM_MOD_SPELL_PENETRATION } }, { "blockValue", { ITEM_MOD_BLOCK_VALUE } }, { "armor", { GEAR_ARMOR } }, { "resilience", { ITEM_MOD_RESILIENCE_RATING, ITEM_MOD_CRIT_TAKEN_RATING, ITEM_MOD_CRIT_TAKEN_MELEE_RATING } },
+        };
+        for (Flat const& f : FLAT)
+            if (key == f.key)
+                return { any(f.types) ? 1.0 : 0.0 };
+        if (key == "power")
+            return { type == ITEM_MOD_MANA && player->getPowerType() == POWER_MANA ? 1.0 : 0.0 };
+        if (key.starts_with("sp_"))
+            return { any({ ITEM_MOD_SPELL_POWER, ITEM_MOD_SPELL_DAMAGE_DONE }) ? 1.0 : 0.0 };
+        if (key.starts_with("res_"))
+            return { type > GEAR_RESISTANCE && type < GEAR_RESISTANCE + MAX_SPELL_SCHOOL && key.substr(4) == SCHOOL_KEY[type - GEAR_RESISTANCE] ? 1.0 : 0.0 };
+        return { };
+    }
+
+    // The rating behind a stat, MAX_COMBAT_RATING for one without.
+    CombatRating RatingOf(std::string_view key)
+    {
+        static std::map<std::string, CombatRating, std::less<>> const list =
+        {
+            { "mhit", CR_HIT_MELEE }, { "rhit", CR_HIT_RANGED }, { "shit", CR_HIT_SPELL }, { "mcrit", CR_CRIT_MELEE }, { "rcrit", CR_CRIT_RANGED }, { "mhaste", CR_HASTE_MELEE }, { "rhaste", CR_HASTE_RANGED }, { "shaste", CR_HASTE_SPELL },
+            { "expMh", CR_EXPERTISE }, { "expOh", CR_EXPERTISE }, { "arp", CR_ARMOR_PENETRATION }, { "dodge", CR_DODGE }, { "parry", CR_PARRY }, { "block", CR_BLOCK }, { "defense", CR_DEFENSE_SKILL }, { "resilience", CR_CRIT_TAKEN_MELEE },
+        };
+        if (key.starts_with("scrit_"))
+            return CR_CRIT_SPELL;
+        auto const found = list.find(key);
+        return found == list.end() ? CombatRating(MAX_COMBAT_RATING) : found->second;
+    }
+
+    // Where an aura on the character belongs. Whatever lasts for a time is a buff, also one a trinket or a talent set off.
+    Origin OriginOf(Player* player, AuraEffect const* effect)
+    {
+        Aura const* aura = effect->GetBase();
+        if (GetTalentSpellPos(effect->GetId()))
+            return { GROUP_TALENTS, 0, PART_ITEM, 0, "" };
+        bool const lasting = aura->IsPassive() || aura->IsPermanent();
+        if (ObjectGuid const guid = aura->GetCastItemGUID(); guid && lasting)
             if (Item const* item = player->GetItemByGuid(guid))
                 if (item->IsEquipped())
-                    return ",I," + std::to_string(item->GetEntry()) + ",0";
-        return ",S,0,0";
+                {
+                    for (uint8 e = 0; e < MAX_ENCHANTMENT_SLOT; ++e)
+                        if (SpellItemEnchantmentEntry const* enchant = WorkingEnchant(player, item, e))
+                            for (uint8 k = 0; k < MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS; ++k)
+                                if (enchant->type[k] == ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL && enchant->spellid[k] == effect->GetId())
+                                    return EnchantOrigin(item, e, enchant);
+                    return { GROUP_GEAR, uint8(item->GetSlot() + 1), PART_EFFECT, item->GetEntry(), "" };
+                }
+        if (lasting)
+            for (ItemSetEffect const* set : player->ItemSetEff)
+                if (set)
+                    for (SpellInfo const* spell : set->spells)
+                        if (spell && spell->Id == effect->GetId())
+                        {
+                            ItemSetEntry const* entry = sItemSetStore.LookupEntry(set->setid);
+                            return { GROUP_GEAR, 0, PART_SET, 0, entry ? DbcString(entry->name) : "" };
+                        }
+        if (aura->IsPassive() && effect->GetCasterGUID() == player->GetGUID())
+            return { GROUP_TALENTS, 0, PART_ITEM, 0, "" };
+        AuraApplication const* applied = aura->GetApplicationOfTarget(player->GetGUID());
+        return { uint8(applied && !applied->IsPositive() ? GROUP_DEBUFFS : GROUP_BUFFS), 0, PART_ITEM, 0, "" };
+    }
+
+    // Whether an aura that asks for a weapon counts for the stat with the ones worn.
+    bool Fits(Player* player, std::string_view key, SpellInfo const* spell)
+    {
+        if (spell->EquippedItemClass == -1)
+            return true;
+        if (key == "arp")
+            return player->HasItemFitToSpellRequirements(spell);
+        if (key != "expMh" && key != "expOh" && key != "mcrit" && key != "rcrit")
+            return true;
+        Item const* weapon = player->GetWeaponForAttack(key == "expOh" ? OFF_ATTACK : key == "rcrit" ? RANGED_ATTACK : BASE_ATTACK, true);
+        return weapon && weapon->IsFitToSpellRequirements(spell);
+    }
+
+    // What an aura adds. Some give a share of another stat.
+    double AmountOf(Player* player, AuraEffect const* effect)
+    {
+        double const amount = effect->GetAmount();
+        auto share = [&](int32 stat) { return stat >= 0 && stat < MAX_STATS ? player->GetStat(Stats(stat)) * amount / 100.0 : 0.0; };
+        switch (effect->GetAuraType())
+        {
+            case SPELL_AURA_MOD_ATTACK_POWER_OF_STAT_PERCENT:
+            case SPELL_AURA_MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT:
+            case SPELL_AURA_MOD_MANA_REGEN_FROM_STAT: return share(effect->GetMiscValue());
+            case SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT: return share(effect->GetMiscValueB());
+            case SPELL_AURA_MOD_SPELL_HEALING_OF_STAT_PERCENT: return share(effect->GetSpellInfo()->Effects[effect->GetEffIndex()].MiscValue);
+            case SPELL_AURA_MOD_SPELL_DAMAGE_OF_ATTACK_POWER:
+            case SPELL_AURA_MOD_SPELL_HEALING_OF_ATTACK_POWER: return player->GetTotalAttackPowerValue(BASE_ATTACK) * amount / 100.0;
+            case SPELL_AURA_MOD_ATTACK_POWER_OF_ARMOR: return amount ? player->GetArmor() / amount : 0.0;
+            case SPELL_AURA_MOD_TARGET_RESISTANCE: return -amount;
+            case SPELL_AURA_MOD_RATING_FROM_STAT: return int32(share(effect->GetMiscValueB()));
+            default: return amount;
+        }
+    }
+
+    // How much of a rating each group gives.
+    std::array<double, GROUP_DEBUFFS + 1> RatingByGroup(Player* player, std::string_view key)
+    {
+        std::array<double, GROUP_DEBUFFS + 1> sum = { };
+        VisitGear(player, [&](Origin const& from, uint32 type, double amount) { sum[from.group] += UseOf(player, key, type).factor * amount; });
+        CombatRating const rating = RatingOf(key);
+        for (AuraType type : { SPELL_AURA_MOD_RATING, SPELL_AURA_MOD_RATING_FROM_STAT })
+            for (AuraEffect const* effect : player->GetAuraEffectsByType(type))
+                if (effect->GetMiscValue() & (1 << rating))
+                    sum[OriginOf(player, effect).group] += AmountOf(player, effect);
+        return sum;
     }
 
     void HandleSources(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         if (args.size() < 3)
             return SendError(player, req, "none");
+        std::string_view const key = args[2];
         struct Source
         {
-            uint32 spell;
-            bool multiplies;
-            std::string origin;
+            Origin from;
+            uint32 spell = 0;
+            char how = 'f';
             auto operator<=>(Source const&) const = default;
         };
-        std::map<Source, int32> amounts;
+        std::map<Source, double> amounts;
+        VisitGear(player, [&](Origin const& from, uint32 type, double amount)
+        {
+            if (GearUse const use = UseOf(player, key, type); use.factor)
+                amounts[{ from, 0, use.rating ? 'r' : 'f' }] += amount * use.factor;
+        });
         for (std::vector<AuraStat> const* list : { &PureStats(), &PartStats() })
             for (AuraStat const& stat : *list)
-                if (args[2] == stat.key)
+                if (key == stat.key)
                     for (AuraEffect const* effect : player->GetAuraEffectsByType(stat.type))
-                        if (Counts(stat, effect) && effect->GetAmount())
-                            amounts[{ effect->GetId(), stat.multiplies, OriginOf(player, effect) }] += effect->GetAmount();
+                        if (Counts(stat, effect) && effect->GetAmount() && Fits(player, key, effect->GetSpellInfo()))
+                            amounts[{ OriginOf(player, effect), effect->GetId(), stat.multiplies ? 'p' : 'f' }] += AmountOf(player, effect);
+        if (CombatRating const rating = RatingOf(key); rating != MAX_COMBAT_RATING)
+            for (AuraType type : { SPELL_AURA_MOD_RATING, SPELL_AURA_MOD_RATING_FROM_STAT })
+                for (AuraEffect const* effect : player->GetAuraEffectsByType(type))
+                    if (effect->GetMiscValue() & (1 << rating))
+                        amounts[{ OriginOf(player, effect), effect->GetId(), key == "resilience" ? 'f' : 'r' }] += AmountOf(player, effect);
         std::vector<std::string> rows;
         // Rate.MoveSpeed.Player speeds up every way of moving and comes from no aura, so it has a row of its own.
-        if (args[2] == "run" || args[2] == "swim" || args[2] == "fly")
+        if (key == "run" || key == "swim" || key == "fly")
             if (int32 const everyone = int32(std::lround((sWorld->getRate(RATE_MOVESPEED_PLAYER) - 1.0f) * 100.0f)))
-                rows.push_back("0," + std::to_string(everyone) + ",p,S,0,0");
+                rows.push_back("0," + std::to_string(everyone) + ",p,S,0,0," + std::to_string(GROUP_BASE) + ",0,0,-");
         for (auto const& [what, amount] : amounts)
-            rows.push_back(std::to_string(what.spell) + "," + std::to_string(amount) + (what.multiplies ? ",p" : ",f") + what.origin);
+        {
+            if (std::fabs(amount) < 0.005)
+                continue;
+            std::string kind = ",S,0,0,";
+            if (TalentSpellPos const* talent = what.spell ? GetTalentSpellPos(what.spell) : nullptr)
+                kind = ",T," + std::to_string(talent->talent_id) + "," + std::to_string(uint32(talent->rank)) + ",";
+            else if (what.from.item)
+                kind = ",I," + std::to_string(what.from.item) + ",0,";
+            rows.push_back(std::to_string(what.spell) + "," + Num(amount) + "," + what.how + kind + std::to_string(what.from.group) + "," + std::to_string(what.from.slot) + "," + std::to_string(what.from.part) + "," + Escape(what.from.text));
+        }
         Answer(player, "CSTH", req, "", rows);
     }
 
@@ -729,6 +995,7 @@ namespace
         int32 playerClass = 0; // of a talent or a raid buff
         int32 tree = -1;
         uint8 flags = 0;
+        uint8 group = GROUP_BUFFS;
         auto operator<=>(CapSource const&) const = default;
     };
 
@@ -742,6 +1009,7 @@ namespace
         if (TalentSpellPos const* pos = GetTalentSpellPos(spell))
         {
             s.kind = SOURCE_TALENT;
+            s.group = GROUP_TALENTS;
             s.id = pos->talent_id;
             s.rank = pos->rank;
             if (TalentEntry const* talent = sTalentStore.LookupEntry(pos->talent_id))
@@ -759,14 +1027,13 @@ namespace
     CapSource SourceOf(Player* player, AuraEffect const* effect, uint8 flags = 0)
     {
         CapSource s = TalentSource(effect->GetId());
-        if (s.kind != SOURCE_TALENT)
-            if (ObjectGuid const guid = effect->GetBase()->GetCastItemGUID())
-                if (Item const* item = player->GetItemByGuid(guid))
-                    if (item->IsEquipped())
-                    {
-                        s.kind = SOURCE_ITEM;
-                        s.id = item->GetEntry();
-                    }
+        Origin const from = OriginOf(player, effect);
+        s.group = from.group;
+        if (s.kind != SOURCE_TALENT && from.item)
+        {
+            s.kind = SOURCE_ITEM;
+            s.id = from.item;
+        }
         s.flags = flags | (effect->GetCasterGUID() != player->GetGUID() ? SOURCE_OTHERS : 0);
         return s;
     }
@@ -847,18 +1114,21 @@ namespace
             };
             add(key, { have, need, double(missing(false)), assumed, double(missing(true)) });
         };
-        auto sources = [&](std::string const& key, std::map<CapSource, double> const& list)
+        // stat: the page's key of the stat the cap belongs to.
+        auto sources = [&](std::string const& key, std::string_view stat, std::map<CapSource, double> const& list)
         {
+            auto const rating = RatingByGroup(player, stat);
+            add("gr_" + key, { rating[GROUP_GEAR], rating[GROUP_TALENTS], rating[GROUP_BUFFS], rating[GROUP_DEBUFFS] });
             int32 n = 0;
             for (auto const& [s, amount] : list)
                 if (std::fabs(amount) >= 0.005)
-                    add("by_" + key + "_" + std::to_string(++n), { double(s.spell), amount, double(s.kind), double(s.id), double(s.rank), double(s.playerClass), double(s.tree), double(s.flags) });
+                    add("by_" + key + "_" + std::to_string(++n), { double(s.spell), amount, double(s.kind), double(s.id), double(s.rank), double(s.playerClass), double(s.tree), double(s.flags), double(s.group) });
         };
-        auto assume = [&](std::string const& key, int32 line, double amount, std::initializer_list<CapSource> buffs)
+        auto assume = [&](std::string const& key, int32 line, double amount, Group group, std::initializer_list<CapSource> buffs)
         {
             int32 n = 0;
             for (CapSource const& s : buffs)
-                add("as_" + key + "_" + std::to_string(line) + "_" + std::to_string(++n), { double(s.spell), amount, double(s.kind), double(s.id), double(s.rank), double(s.playerClass), double(s.tree) });
+                add("as_" + key + "_" + std::to_string(line) + "_" + std::to_string(++n), { double(s.spell), amount, double(s.kind), double(s.id), double(s.rank), double(s.playerClass), double(s.tree), double(group) });
         };
         auto auras = [&](std::map<CapSource, double>& list, AuraType type, uint8 flags = 0)
         {
@@ -873,7 +1143,7 @@ namespace
         auras(hit, SPELL_AURA_MOD_HIT_CHANCE);
         float const flatMelee = player->m_modMeleeHitChance - player->GetRatingBonusValue(CR_HIT_MELEE);
         cap("capMelee", player->m_modMeleeHitChance, baseMiss, CR_HIT_MELEE, [&](float worth, bool) { return NeverMisses(baseMiss, flatMelee + worth); });
-        sources("capMelee", hit);
+        sources("capMelee", "mhit", hit);
         if (player->HasOffhandWeaponForAttack())
             cap("maxDual", player->m_modMeleeHitChance, baseMiss + 19.0f, CR_HIT_MELEE, [&](float worth, bool) { return NeverMisses(baseMiss + 19.0f, flatMelee + worth); });
         if (HasWeapon(player, RANGED_ATTACK))
@@ -881,7 +1151,7 @@ namespace
             float const miss = t.missRanged + SkillMiss(player->GetWeaponSkillValue(RANGED_ATTACK, t.unit) - t.level * 5, t.player);
             float const flat = player->m_modRangedHitChance - player->GetRatingBonusValue(CR_HIT_RANGED);
             cap("capRanged", player->m_modRangedHitChance, miss, CR_HIT_RANGED, [&](float worth, bool) { return NeverMisses(miss, flat + worth); });
-            sources("capRanged", hit);
+            sources("capRanged", "rhit", hit);
         }
 
         // Spell hit. The cap is what the levels ask for; talents for some spells only and debuffs on the target count toward it, as the character window leaves them out.
@@ -911,6 +1181,7 @@ namespace
                         {
                             CapSource s = TalentSource(other);
                             s.flags = SOURCE_EXTRA | SOURCE_OTHERS;
+                            s.group = GROUP_TARGET;
                             list.erase(s);
                             if (other == talent)
                                 list[s] = debuff;
@@ -922,9 +1193,9 @@ namespace
             float const flat = player->m_modSpellHitChance - player->GetRatingBonusValue(CR_HIT_SPELL);
             cap("capSpell", player->m_modSpellHitChance + talents + debuff, std::max(0.0f, miss - itself), CR_HIT_SPELL,
                 [&](float worth, bool raid) { return SpellNeverMisses(chance + talents + int32(t.spellHit) + (raid ? int32(assumed) : 0), flat + worth); }, assumed);
-            sources("capSpell", list);
+            sources("capSpell", "shit", list);
             if (assumed > 0.0f)
-                assume("capSpell", 1, assumed, { TalentSource(MISERY), TalentSource(IMPROVED_FAERIE_FIRE) });
+                assume("capSpell", 1, assumed, GROUP_TARGET, { TalentSource(MISERY), TalentSource(IMPROVED_FAERIE_FIRE) });
             if (talents)
                 add("hitSpell", { double(spell->Id) });
         }
@@ -955,7 +1226,7 @@ namespace
                 for (AuraEffect const* effect : player->GetAuraEffectsByType(SPELL_AURA_MOD_ENEMY_DODGE))
                     dodge[SourceOf(player, effect, SOURCE_EXTRA)] -= (full + less) * effect->GetAmount() / 100.0 * 4.0;
                 cap("capDodge" + off, expertise + (full - (full + less) * factor) * 4.0f, full * 4.0f, CR_EXPERTISE, [&](float worth, bool) { return NeverAvoids(t.dodge, diff, less, factor, std::max(0.0f, flat + worth)); });
-                sources("capDodge" + off, dodge);
+                sources("capDodge" + off, "expMh", dodge);
             }
             // A creature's parry is shown from behind too: it is the most expertise can do.
             float const parry = t.kind == 'R' ? 13.4f : t.parry;
@@ -971,7 +1242,7 @@ namespace
                 if (effect->GetSpellInfo()->EquippedItemClass == -1 || player->HasItemFitToSpellRequirements(effect->GetSpellInfo()))
                     list[SourceOf(player, effect)] += effect->GetAmount();
             cap("capArp", passive + player->GetRatingBonusValue(CR_ARMOR_PENETRATION), 100.0, CR_ARMOR_PENETRATION, [&](float worth, bool) { return passive + worth >= 100.0f; });
-            sources("capArp", list);
+            sources("capArp", "arp", list);
             add("maxArp", { t.armor - ArmorAfterPenetration(t.armor, float(t.level), 100.0f), t.armor });
         }
 
@@ -983,6 +1254,7 @@ namespace
             std::map<CapSource, double> list;
             CapSource plain;
             plain.kind = SOURCE_SKILL;
+            plain.group = GROUP_BASE;
             list[plain] = base;
             plain.kind = SOURCE_RESILIENCE;
             list[plain] = player->GetMeleeCritChanceReduction() / 0.04;
@@ -990,7 +1262,7 @@ namespace
                 for (AuraEffect const* effect : player->GetAuraEffectsByType(type))
                     list[SourceOf(player, effect, SOURCE_EXTRA)] -= effect->GetAmount() / 0.04;
             cap("capDefense", player->GetDefenseSkillValue() - taken / 0.04, t.level * 5 + 125, CR_DEFENSE_SKILL, [&](float worth, bool) { return NeverCrits(base + int32(worth), t.level, taken); });
-            sources("capDefense", list);
+            sources("capDefense", "defense", list);
         }
 
         // Spell haste: at 50% the global cooldown is as short as it gets.
@@ -1011,17 +1283,17 @@ namespace
             bool const needsTotem = !t.player && totem < RAID_WRATH_OF_AIR, needsAura = !t.player && aura < RAID_HASTE;
             float const raid = (needsTotem ? (100.0f + RAID_WRATH_OF_AIR) / (100.0f + totem) : 1.0f) * (needsAura ? (100.0f + RAID_HASTE) / (100.0f + aura) : 1.0f);
             cap("maxHaste", (factor - 1.0f) * 100.0f, 50.0, CR_HASTE_SPELL, [&](float worth, bool with) { return ShortestCooldown(others * (1.0f + worth / 100.0f) * (with ? raid : 1.0f)); }, factor * (raid - 1.0f) * 100.0f);
-            sources("maxHaste", list);
+            sources("maxHaste", "shaste", list);
             int32 line = 0;
             if (needsTotem)
             {
                 CapSource s;
                 s.spell = WRATH_OF_AIR;
                 s.playerClass = CLASS_SHAMAN;
-                assume("maxHaste", ++line, RAID_WRATH_OF_AIR - totem, { s });
+                assume("maxHaste", ++line, RAID_WRATH_OF_AIR - totem, GROUP_BUFFS, { s });
             }
             if (needsAura)
-                assume("maxHaste", ++line, RAID_HASTE - aura, { TalentSource(SWIFT_RETRIBUTION), TalentSource(IMPROVED_MOONKIN) });
+                assume("maxHaste", ++line, RAID_HASTE - aura, GROUP_BUFFS, { TalentSource(SWIFT_RETRIBUTION), TalentSource(IMPROVED_MOONKIN) });
         }
 
         // The most the other stats can do.

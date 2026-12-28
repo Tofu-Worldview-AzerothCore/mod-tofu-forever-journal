@@ -224,8 +224,8 @@ J.StatsList, J.StatsHas = LIST, has -- tools/stats_test.lua
 -----------------------------------------
 -- state and requests
 
--- sources: by stat, for the hovers, asked again after every change. opened: the stats whose sources stand under their row. listed: what stands there now, kept until the new answer is in.
-local state = { stats = nil, target = nil, abilities = nil, work = {}, sources = {}, opened = {}, listed = {} }
+-- sources: by stat, for the hovers, asked again after every change. opened: the stats whose sources stand under their row. listed: what stands there now, kept until the new answer is in. unfolded: the groups and pieces of gear that are open in them, as "<stat>/<group>[/<slot>]".
+local state = { stats = nil, target = nil, abilities = nil, work = {}, sources = {}, opened = {}, listed = {}, unfolded = {} }
 local panel, renderAll
 
 -- The player's choices, kept per character.
@@ -461,25 +461,33 @@ local function createCard(parent, title)
 	return card
 end
 
--- A cap's bar: a part for the rating, one for talents and buffs, and one for the raid buffs the page assumes. Each part answers the mouse over the whole height of its cell. showParts(part) opens what it is made of; click is the row's own.
-local PARTS = { { "rating", 0.9, 0.7, 0.1 }, { "own", 0.3, 0.55, 0.9 }, { "raid", 0.65, 0.45, 0.95 } }
+-- Where a stat comes from, in the order of the list and of a cap's bar. id: the server's enum Group.
+local FROM = {
+	{ id = 1, name = "Gear", rgb = { 0.9, 0.7, 0.1 } },
+	{ id = 2, name = "Talents and racials", rgb = { 0.3, 0.55, 0.9 } },
+	{ id = 3, name = "Buffs on you", rgb = { 0.18, 0.71, 0.6 } },
+	{ id = 4, name = "Debuffs on you", rgb = { 0.85, 0.3, 0.25 } },
+	{ id = 5, name = "Debuffs on target", rgb = { 0.65, 0.45, 0.95 } },
+	{ id = 6, name = "Base and attributes", rgb = { 0.55, 0.55, 0.55 }, tip = "What your class and level start with, and what your attributes add. For dodge and parry, also what is lost because each point adds less than the one before." },
+}
+
+-- A cap's bar: a part for each group that fills it. Only the colored part itself answers the mouse. showParts(part) opens what it is made of; click is the row's own.
+local BAR_HEIGHT = 7
 local showParts
 local function createBar(parent, click)
 	local bar = CreateFrame("Frame", nil, parent)
-	bar:SetHeight(6)
+	bar:SetHeight(BAR_HEIGHT)
 	local bg = bar:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints(bar)
 	bg:SetTexture(0.15, 0.15, 0.15, 1)
 	bar.parts = {}
-	for i, part in ipairs(PARTS) do
+	for i, group in ipairs(FROM) do
 		local b = CreateFrame("Button", nil, bar)
-		b.part, b.bar = part[1], bar
+		b.part, b.bar = group.id, bar
 		b.fill = b:CreateTexture(nil, "ARTWORK")
-		b.fill:SetTexture(part[2], part[3], part[4], 1)
-		b.fill:SetHeight(6)
-		b.fill:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -4)
-		b.fill:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, -4)
-		b:SetHeight(26)
+		b.fill:SetTexture(group.rgb[1], group.rgb[2], group.rgb[3], 1)
+		b.fill:SetAllPoints(b)
+		b:SetHeight(BAR_HEIGHT)
 		b:RegisterForClicks(click)
 		b:SetScript("OnEnter", function (self)
 			parent:LockHighlight()
@@ -991,9 +999,9 @@ end
 -----------------------------------------
 -- the list of every stat, with the caps
 
-local COLUMNS = { 0, 0.31, 0.47, 0.62, 0.72 }
-local SOURCE_HEIGHT = 17
-local PIN_WIDTH = 24 -- the check box before a stat's name
+local COLUMNS = { 0, 0.44, 0.66 }
+local SOURCE_HEIGHT = 18
+local NAME_AT = 42 -- where a stat's name begins, after its check box and its arrow
 
 -- The cap of a stat that is worth reaching: the server's key, the unit, what is so once it is reached, and whether only those who gather the stat see it.
 local CAPS = {
@@ -1018,11 +1026,12 @@ local function outOf(unit, have, need)
 	return num(have, n) .. unit .. " / " .. num(need, n) .. unit
 end
 
--- A cap in words, and whether it is reached. The server says so, by the rolls the game makes: 7.99% of 8% can be enough.
+-- A cap in words, and whether it is reached. The server says so, by the rolls the game makes: 7.99% of 8% can be enough. Gray is short of it, green within a few points of rating, red more than it needs.
+local CLOSE = 5
 local function capText(c, nums)
 	local have, need, missing = capNumbers(nums)
-	if missing > 0 then return color(GRAY, outOf(c[2], have, need) .. " (" .. num(missing) .. " more rating)"), false end
-	return color(GREEN, "Capped: " .. outOf(c[2], have, need)) .. (missing < 0 and color(GRAY, " (" .. num(-missing) .. " rating over)") or ""), true
+	local tint = math.abs(missing) <= CLOSE and GREEN or missing > 0 and GRAY or RED
+	return color(tint, outOf(c[2], have, need) .. (missing ~= 0 and " (" .. (missing > 0 and "-" or "+") .. num(math.abs(missing)) .. " rating)" or "")), missing <= 0
 end
 J.StatsCapText = capText -- tools/stats_test.lua
 
@@ -1133,22 +1142,26 @@ end
 -- What the parts of a cap come from. A line is { its sources (one or more that do the same), or a plain text, the amount }.
 local KIND = { [0] = "S", "T", "I" }
 local function sourceRow(n, unit) return { n[1], n[2], unit == "%" and "p" or "f", KIND[n[3]], n[4], n[5], n[6], n[7] } end
-local function ownLines(key, unit)
+local function groupOf(n) return n[9] or n[3] == 1 and 2 or n[3] == 2 and 1 or 3 end
+-- group: only what belongs to it, or nil for all.
+local function ownLines(key, unit, group)
 	local lines = {}
-	for i = 1, 40 do
+	for i = 1, 60 do
 		local n = state.target["by_" .. key .. "_" .. i]
 		if not n then break end
 		local amount = (n[2] > 0 and "+" or "") .. num(n[2], 2) .. unit
-		if n[3] > 2 then
-			table.insert(lines, { n[3] == 3 and "Defense skill" or "Resilience", amount })
+		if group and groupOf(n) ~= group then
+			-- another part's
+		elseif n[3] > 2 then
+			table.insert(lines, { n[3] == 3 and "Defense skill" or "Resilience", amount, value = n[2], extra = n[3] == 4, group = groupOf(n) })
 		else
-			table.insert(lines, { { sourceOf(sourceRow(n, unit)) }, amount, extra = n[8] % 2 == 1, others = n[8] >= 2 })
+			table.insert(lines, { { sourceOf(sourceRow(n, unit)) }, amount, value = n[2], extra = n[8] % 2 == 1, others = n[8] >= 2, group = groupOf(n) })
 		end
 	end
 	return lines
 end
 -- The raid buffs that are assumed, none while the box is not ticked. A line has every buff that would do.
-local function raidLines(key, unit)
+local function raidLines(key, unit, group)
 	local lines = {}
 	if not saved().raid or saved().target == "P" or not state.target then return lines end
 	for i = 1, 4 do
@@ -1156,11 +1169,11 @@ local function raidLines(key, unit)
 		for k = 1, 4 do
 			local n = state.target["as_" .. key .. "_" .. i .. "_" .. k]
 			if not n then break end
-			line = line or { {}, "+" .. num(n[2], 2) .. unit }
+			line = line or { {}, "+" .. num(n[2], 2) .. unit, value = n[2], assumed = true, group = n[8] or 3 }
 			table.insert(line[1], sourceOf(sourceRow(n, unit)))
 		end
 		if not line then break end
-		table.insert(lines, line)
+		if not group or line.group == group then table.insert(lines, line) end
 	end
 	return lines
 end
@@ -1231,7 +1244,7 @@ local function openParts(owner, lines)
 				x = x + 20 + (b.name:GetStringWidth() or 0)
 			end
 		end
-		x = word(x + 10, y, line[2] .. (line.others and color(GRAY, " active now") or ""))
+		x = word(x + 10, y, line[2] .. (line.assumed and color(GRAY, " assumed") or line.others and color(GRAY, " active now") or ""))
 		wide = math.max(wide, x)
 	end
 	f:SetSize(wide + 12, 12 + #lines * 18)
@@ -1241,32 +1254,152 @@ local function openParts(owner, lines)
 	f:Show()
 end
 
+-- How much of a cap each group fills, by its id, with the raid buffs that are assumed; what no group explains is the base. Also the rating of each group and what a point of it is worth.
+local function capShares(cap)
+	local key, unit, v = cap[1][1], cap[1][2], cap[3]
+	local worth = (v[2] or 0) > 0 and (v[3] or 0) / v[2] or 0
+	local rating = state.target["gr_" .. key] or { v[2] or 0 }
+	local shares, sum = {}, 0
+	for _, g in ipairs(FROM) do shares[g.id] = (rating[g.id] or 0) * worth end
+	for _, lines in ipairs({ ownLines(key, unit), raidLines(key, unit) }) do
+		for _, line in ipairs(lines) do shares[line.group] = shares[line.group] + line.value end
+	end
+	for _, share in pairs(shares) do sum = sum + share end
+	shares[6] = shares[6] + math.max(0, (capNumbers(cap[2])) - sum)
+	return shares, rating, worth
+end
+
 function showParts(b)
 	local cap = b.bar.cap
-	if not cap then return end
+	if not cap or not state.target then return end
 	GameTooltip:Hide()
 	local key, unit = cap[1][1], cap[1][2]
-	local lines
-	if b.part == "rating" then
-		lines = { { num(cap[3][2]) .. " rating", "+" .. num(cap[3][3], 2) .. unit } }
-	elseif b.part == "raid" then
-		lines = raidLines(key, unit)
-	else
-		lines = ownLines(key, unit)
+	local shares, rating, worth = capShares(cap)
+	local lines, points = {}, rating[b.part] or 0
+	if points > 0 then table.insert(lines, { num(points) .. " rating", "+" .. num(points * worth, 2) .. unit }) end
+	for _, more in ipairs({ ownLines(key, unit, b.part), raidLines(key, unit, b.part) }) do
+		for _, line in ipairs(more) do table.insert(lines, line) end
 	end
-	if #lines > 0 then openParts(b, lines) end
+	if #lines == 0 then lines = { { "Base and attributes", "+" .. num(shares[b.part], 2) .. unit } } end
+	openParts(b, lines)
 end
+
+-- What a stat comes from, sorted into the groups of FROM. Each group, piece of gear, and line is a sum { flat, rating, times }: what is added, how much rating, and what percents multiply by.
+local function newSum(t) t.flat, t.rating, t.times = 0, 0, 1 return t end
+local function addTo(sum, s)
+	if s[3] == "p" then sum.times = sum.times * (1 + s[2] / 100) elseif s[3] == "r" then sum.rating = sum.rating + s[2] else sum.flat = sum.flat + s[2] end
+end
+
+-- The stats whose parts add up to the total (times the percents), so that what is left over is the base.
+local ADDS_UP = {}
+for _, key in ipairs({ "str", "agi", "sta", "int", "spi", "hp", "power", "ap", "rap", "mhit", "rhit", "shit", "mcrit", "rcrit", "expMh", "expOh", "arp", "spen", "heal", "dodge", "parry", "block", "blockValue", "defense", "armor", "resilience", "mana5", "mana5c" }) do ADDS_UP[key] = true end
+for _, school in ipairs(SCHOOLS) do for _, head in ipairs({ "sp_", "res_", "scrit_" }) do ADDS_UP[head .. school] = true end end
+
+local ENCHANT_ICON = ICONS .. "Trade_Engraving"
+-- The words of the parts of a piece, by the server's enum Part; its item stats, gems, and equip effects have their own.
+local PART_NAME = { [1] = "Enchant: ", [2] = "Temporary: ", [5] = "Suffix: ", [7] = "Set bonus: " }
+local function partOf(s)
+	local spell, id, part, words = s[1], s[5], s[9] or 0, s[10] and J.Unescape(tostring(s[10])) or "-"
+	if part == 0 and s[7] == 1 then return { name = "On the item itself" } end
+	if part == 4 then return { name = "Socket bonus" } end
+	if part == 3 then return sourceOf({ 0, s[2], s[3], "I", id, 0 }) end
+	local from = spell ~= 0 and sourceOf({ spell, s[2], s[3], "S", 0, 0 }) or { icon = part == 1 and ENCHANT_ICON or nil }
+	if part == 6 then from.name = "Equip: " .. from.name else from.name = PART_NAME[part] .. (words ~= "-" and words or from.name or "") end
+	return from
+end
+
+-- The piece worn in a slot, as sourceOf gives a source.
+local function pieceOf(slot, item)
+	local from = sourceOf({ 0, 0, "f", "I", item, 0 })
+	local link = GetInventoryItemLink("player", slot)
+	from.icon = GetInventoryItemTexture("player", slot) or from.icon
+	from.tip = function (owner)
+		GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+		GameTooltip:SetInventoryItem("player", slot)
+		GameTooltip:Show()
+	end
+	from.click = function () if link and IsModifiedClick() then HandleModifiedItemClick(link) end end
+	return from
+end
+
+-- list: the server's rows. Returns the groups that have something, in order, and text(sum) for an amount.
+local function breakdown(r, v, list)
+	local rated = r.rating and #v >= 4
+	local unit = (rated and not r.points or r.kind == "p") and "%" or ""
+	local worth = rated and v[2] > 0 and v[3] / v[2] or 0
+	local groups, whole = {}, newSum({})
+	local function group(id)
+		groups[id] = groups[id] or newSum({ id = id, lines = {}, pieces = {} })
+		return groups[id]
+	end
+	for _, s in ipairs(list) do
+		local id = s[7] or s[4] == "T" and 2 or s[4] == "I" and 1 or 3
+		local g, slot = group(id), s[8] or 0
+		local line = newSum({ from = (id == 1 and s[7]) and partOf(s) or sourceOf({ s[1], s[2], s[3], s[4], s[5], s[6] }), itself = (s[9] or 0) == 0 })
+		addTo(line, s) addTo(g, s) addTo(whole, s)
+		if slot > 0 then
+			local piece = g.pieces[slot]
+			if not piece then
+				piece = newSum({ slot = slot, lines = {} })
+				g.pieces[slot] = piece
+			end
+			if s[9] ~= 3 then piece.item = s[5] end
+			addTo(piece, s)
+			table.insert(piece.lines, line)
+		else
+			table.insert(g.lines, line)
+		end
+	end
+	if ADDS_UP[r.key] then
+		local left = v[1] / math.max(0.01, whole.times) - whole.flat - whole.rating * worth
+		if math.abs(left) >= math.max(unit == "%" and 0.05 or 0.5, math.abs(v[1]) * 0.002) then
+			local g = group(6)
+			g.flat = g.flat + left
+		end
+	end
+	-- What counts for the cap alone, and the raid buffs that are assumed.
+	local cap = capOf(r, v)
+	local key = cap and cap[1][1] or r.key == "shaste" and "maxHaste"
+	if key and state.target then
+		local capUnit = cap and cap[1][2] or "%"
+		for _, more in ipairs({ cap and ownLines(key, capUnit) or {}, raidLines(key, capUnit) }) do
+			for _, line in ipairs(more) do
+				if line.extra or line.assumed then
+					local g = group(line.group)
+					g.toward = (g.toward or 0) + line.value
+					line.unit = capUnit
+					table.insert(g.lines, line)
+				end
+			end
+		end
+	end
+	local out = {}
+	for _, f in ipairs(FROM) do
+		local g = groups[f.id]
+		if g then
+			g.is, g.sorted = f, {}
+			for _, piece in pairs(g.pieces) do table.insert(g.sorted, piece) end
+			local function size(p) return p.flat + p.rating * (worth > 0 and worth or 1) + (p.times - 1) * 100 end
+			table.sort(g.sorted, function (a, b) if size(a) ~= size(b) then return size(a) > size(b) end return a.slot < b.slot end)
+			table.insert(out, g)
+		end
+	end
+	return out, function (sum)
+		local words, added = {}, sum.flat + sum.rating * worth
+		if math.abs(added) >= 0.005 then table.insert(words, (added > 0 and "+" or "") .. num(added, 2) .. unit) end
+		local percent = (sum.times - 1) * 100
+		if math.abs(percent) >= 0.005 then table.insert(words, (percent > 0 and "+" or "") .. num(percent, 2) .. "%") end
+		if sum.toward then table.insert(words, (sum.toward > 0 and "+" or "") .. num(sum.toward, 2) .. (cap and cap[1][2] or "%") .. color(GRAY, " toward the cap")) end
+		return table.concat(words, ", ")
+	end
+end
+J.StatsBreakdown = breakdown -- tools/stats_test.lua
 
 local function statTooltip(row, r, v)
 	GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
 	GameTooltip:SetText(r.title and r.title(state.stats) or r.name, 1, 0.82, 0)
 	GameTooltip:AddLine(r.tip, 1, 1, 1, 1)
 	GameTooltip:AddDoubleLine("Total", SHOW[r.kind](r, v), 0.8, 0.8, 0.8, 1, 1, 1)
-	if r.rating and #v >= 4 then
-		local unit = r.points and "" or "%"
-		GameTooltip:AddDoubleLine("From " .. num(v[2]) .. " rating", num(v[3], 2) .. unit, 0.8, 0.8, 0.8, 1, 1, 1)
-		GameTooltip:AddDoubleLine("From everything else", num(v[4], 2) .. unit, 0.8, 0.8, 0.8, 1, 1, 1)
-	end
 	local cap = capOf(r, v)
 	if cap then
 		local _, done = capText(cap[1], cap[2])
@@ -1283,13 +1416,11 @@ local function statTooltip(row, r, v)
 		end
 	end
 	local list = state.sources[r.key]
-	if type(list) == "table" and #list > 0 then
-		GameTooltip:AddLine(" ")
-		GameTooltip:AddLine("Where it comes from", 1, 0.82, 0)
-		for i, s in ipairs(list) do
-			if i > 14 then GameTooltip:AddLine("and " .. (#list - 14) .. " more", 0.6, 0.6, 0.6) break end
-			local from = sourceOf(s)
-			GameTooltip:AddDoubleLine(string.format("|T%s:14:14:0:0:64:64:5:59:5:59|t ", from.icon) .. from.name, from.amount, 1, 1, 1, 1, 1, 1)
+	if type(list) == "table" then
+		local groups, amount = breakdown(r, v, list)
+		if #groups > 0 then GameTooltip:AddLine(" ") end
+		for _, g in ipairs(groups) do
+			GameTooltip:AddDoubleLine(g.is.name, amount(g), g.is.rgb[1], g.is.rgb[2], g.is.rgb[3], 1, 1, 1)
 		end
 	end
 	GameTooltip:Show()
@@ -1298,15 +1429,15 @@ end
 -- Fills a bar of that width and gives its words. A cap that is passed fills the whole bar, with its parts in proportion.
 local function showCap(bar, cap, width)
 	bar.cap = cap
-	local have, need, _, raid = capNumbers(cap[2])
-	local rating = math.max(0, math.min(cap[3][3] or 0, have))
-	local values = { rating, math.max(0, have - raid - rating), raid }
-	local full, x = math.max(have, need, 0.01), 0
+	local _, need = capNumbers(cap[2])
+	local shares, sum = capShares(cap), 0
+	for _, g in ipairs(FROM) do sum = sum + math.max(0, shares[g.id]) end
+	local full, x = math.max(sum, need, 0.01), 0
 	for i, b in ipairs(bar.parts) do
-		local w = values[i] / full * width
+		local w = math.max(0, shares[b.part]) / full * width
 		J.SetShown(b, w >= 0.5)
 		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, 4)
+		b:SetPoint("TOPLEFT", bar, "TOPLEFT", x, 0)
 		b:SetWidth(math.max(1, w))
 		x = x + w
 	end
@@ -1432,12 +1563,12 @@ local function buildList(parent)
 		renderAll()
 	end)
 	local titles = {}
-	for i, label in ipairs({ "Stat", "Total", "Rating", "Other", "Cap" }) do
+	for i, label in ipairs({ "Stat", "Total", "Cap" }) do
 		titles[i] = text(content, "GameFontNormalSmall")
 		titles[i]:SetText(label)
 	end
 	local legend = text(content, "GameFontDisableSmall")
-	legend:SetText(color(GOLD, "*") .. " not in the game's own character window. Tick a stat to pin it above. Click it to list the talents, items, and buffs it comes from. A gray Max is a limit, not a goal.")
+	legend:SetText(color(GOLD, "*") .. " not in the game's own character window. Tick a stat to pin it above. Click it for what it comes from. A gray Max is a limit, not a goal.")
 
 	local heads = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, content)
@@ -1460,7 +1591,10 @@ local function buildList(parent)
 	local rows = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, content)
 		b.cells = {}
-		for i = 1, 5 do b.cells[i] = text(b) end
+		for i = 1, 3 do b.cells[i] = text(b) end
+		b.caret = b:CreateTexture(nil, "ARTWORK")
+		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		b.caret:SetPoint("LEFT", b, "LEFT", 25, 0)
 		b.bar = createBar(b, "LeftButtonUp")
 		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 		b:SetScript("OnEnter", function (self) hoverStat(self, state.opened[self.r.key] and "Click to close what it comes from." or "Click to list what it comes from.") end)
@@ -1472,18 +1606,6 @@ local function buildList(parent)
 			loadOpened()
 			renderAll()
 		end)
-		-- Over a gray Max: the raid buffs that are assumed for it, else the stat's own hover.
-		b.limit = CreateFrame("Button", nil, b)
-		b.limit:SetScript("OnEnter", function (self)
-			b:LockHighlight()
-			local lines = b.r.key == "shaste" and raidLines("maxHaste", "%") or {}
-			if #lines > 0 then openParts(self, lines) else b:GetScript("OnEnter")(b) end
-		end)
-		b.limit:SetScript("OnLeave", function ()
-			b:UnlockHighlight()
-			GameTooltip:Hide()
-		end)
-		b.limit:SetScript("OnClick", function () b:GetScript("OnClick")(b, "LeftButton") end)
 		b.pin = J.CreateCheck(b)
 		b.pin:SetSize(20, 20)
 		b.pin:SetPoint("LEFT", b, "LEFT", 2, 0)
@@ -1498,72 +1620,111 @@ local function buildList(parent)
 		return b
 	end)
 
-	-- What an opened stat comes from, a line each under its row: icon, name, and amount, with the hover of the talent, item, or spell itself.
-	local sources = J.CreatePool(function ()
+	-- What an opened stat comes from: a line for each group, and under an opened one its pieces of gear, talents, and buffs, each with the hover of the real thing.
+	local lines = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, content)
 		b:SetHeight(SOURCE_HEIGHT)
+		b.rule = b:CreateTexture(nil, "BACKGROUND")
+		b.rule:SetTexture(0.75, 0.62, 0.35, 0.3)
+		b.rule:SetHeight(1)
+		b.rule:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+		b.rule:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, 0)
+		b.caret = b:CreateTexture(nil, "ARTWORK")
+		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		b.caret:SetPoint("LEFT", b, "LEFT", 2, 0)
+		b.swatch = b:CreateTexture(nil, "ARTWORK")
+		b.swatch:SetSize(8, 8)
+		b.swatch:SetPoint("LEFT", b, "LEFT", 19, 0)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(14, 14)
-		b.icon:SetPoint("LEFT", b, "LEFT", 4, 0)
+		b.icon:SetPoint("LEFT", b, "LEFT", 18, 0)
 		b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		b.name = text(b)
 		b.name:SetHeight(12)
 		b.amount = text(b)
-		b.amount:SetPoint("LEFT", b.name, "RIGHT", 8, 0)
+		b.amount:SetHeight(12)
 		b.glow = J.CreateHighlight(b)
-		b:SetScript("OnEnter", function (self) if self.from then self.from.tip(self) end end)
+		b:SetScript("OnEnter", function (self) if self.tip then self.tip(self) end end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function (self) if self.from then self.from.click() end end)
+		b:SetScript("OnClick", function (self)
+			if self.fold and not IsModifiedClick() then
+				PlaySound("igMainMenuOptionCheckBoxOn")
+				state.unfolded[self.fold] = not state.unfolded[self.fold] or nil
+				GameTooltip:Hide()
+				renderAll()
+			elseif self.click then
+				self.click()
+			end
+		end)
 		return b
 	end)
-	local function drawSource(width, y, name, amount, from)
-		local b = sources:Get()
-		b.from = from
+	-- l: { name, amount, indent, fold = its key in state.unfolded, rgb = a group's color, icon, tip, click, rule }.
+	local function drawLine(width, y, l)
+		local b = lines:Get()
+		b.fold, b.tip, b.click = l.fold, l.tip, l.click
+		local x = NAME_AT + (l.indent or 0) * 18
 		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", content, "TOPLEFT", PIN_WIDTH + 12, -y)
-		J.SetShown(b.icon, from ~= nil)
-		if from then b.icon:SetTexture(from.icon) end
+		b:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+		b:SetWidth(width - x)
+		J.SetShown(b.rule, l.rule)
+		J.SetShown(b.caret, l.fold ~= nil)
+		if l.fold then J.SetCaret(b.caret, state.unfolded[l.fold]) end
+		J.SetShown(b.swatch, l.rgb ~= nil)
+		if l.rgb then b.swatch:SetTexture(l.rgb[1], l.rgb[2], l.rgb[3], 1) end
+		J.SetShown(b.icon, l.icon ~= nil)
+		if l.icon then b.icon:SetTexture(l.icon) end
+		local at, amount = l.rgb and 33 or l.icon and 37 or 19, 6 + COLUMNS[2] * width - x
 		b.name:ClearAllPoints()
-		b.name:SetPoint("LEFT", b, "LEFT", from and 24 or 4, 0)
-		b.name:SetWidth(0)
-		b.name:SetText(name)
-		b.amount:SetText(amount)
-		local most = width - PIN_WIDTH - 60 - (b.amount:GetStringWidth() or 0)
-		local wide = math.min(most, (b.name:GetStringWidth() or 0) + 2)
-		b.name:SetWidth(wide)
-		b:SetWidth((from and 24 or 4) + wide + 16 + (b.amount:GetStringWidth() or 0))
-		J.SetShown(b.glow, from ~= nil)
-		b:EnableMouse(from ~= nil)
+		b.name:SetPoint("LEFT", b, "LEFT", at, 0)
+		b.name:SetWidth(amount - at - 8)
+		b.name:SetText(l.name)
+		b.amount:ClearAllPoints()
+		b.amount:SetPoint("LEFT", b, "LEFT", amount, 0)
+		b.amount:SetWidth(width - x - amount - 4)
+		b.amount:SetText(l.amount or "")
+		local live = l.fold ~= nil or l.tip ~= nil
+		J.SetShown(b.glow, live)
+		b:EnableMouse(live)
 		return y + SOURCE_HEIGHT
 	end
+	-- A talent, a buff, or a part of a piece; a line of the caps can name several buffs of which one is enough.
+	local function drawSource(width, y, indent, line, amount)
+		if line.from then
+			local from = line.from
+			return drawLine(width, y, { name = from.name .. (line.rating > 0 and color(GRAY, "  " .. num(line.rating) .. " rating") or ""), amount = amount(line), indent = indent, icon = from.icon, tip = from.tip, click = from.click })
+		end
+		if type(line[1]) == "string" then return drawLine(width, y, { name = line[1], amount = line[2] .. color(GRAY, " toward the cap"), indent = indent }) end
+		for k, from in ipairs(line[1]) do
+			y = drawLine(width, y, { name = from.name, amount = k > 1 and color(GRAY, "or this instead") or line[2] .. color(GRAY, line.assumed and " assumed" or line.others and " active now" or " toward the cap"), indent = indent, icon = from.icon, tip = from.tip, click = from.click })
+		end
+		return y
+	end
 	local function drawSources(width, y, r, v)
-		local unit = r.points and "" or "%"
-		local rated = r.rating and #v >= 4 and v[2] > 0
-		if rated then y = drawSource(width, y, "From " .. num(v[2]) .. " rating", "+" .. num(v[3], 2) .. unit) end
 		local list = state.listed[r.key]
-		if not list then return drawSource(width, y, color(GRAY, "Loading..."), "") + 4 end
-		for _, s in ipairs(list) do
-			local from = sourceOf(s)
-			y = drawSource(width, y, from.name, from.amount, from)
-		end
-		-- What counts for the cap alone, and the raid buffs that are assumed.
-		local cap = capOf(r, v)
-		local key, more = cap and cap[1][1] or r.key == "shaste" and "maxHaste", 0
-		if key and state.target then
-			for _, line in ipairs(cap and ownLines(key, unit) or {}) do
-				if line.extra then
-					more = more + 1
-					y = drawSource(width, y, line[1][1].name, line[2] .. color(GRAY, line.others and " toward the cap, active now" or " toward the cap"), line[1][1])
+		if not list then return drawLine(width, y, { name = color(GRAY, "Loading...") }) + 4 end
+		local groups, amount = breakdown(r, v, list)
+		for _, g in ipairs(groups) do
+			local key = r.key .. "/" .. g.id
+			local more = #g.lines + #g.sorted > 0
+			y = drawLine(width, y, { name = g.is.name .. (g.rating > 0 and color(GRAY, "  " .. num(g.rating) .. " rating") or ""), amount = amount(g), fold = more and key or nil, rgb = g.is.rgb, rule = true, tip = g.is.tip and function (owner)
+				GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+				GameTooltip:SetText(g.is.name, 1, 0.82, 0)
+				GameTooltip:AddLine(g.is.tip, 1, 1, 1, 1)
+				GameTooltip:Show()
+			end })
+			if more and state.unfolded[key] then
+				for _, piece in ipairs(g.sorted) do
+					local from, inside = pieceOf(piece.slot, piece.item), key .. "/" .. piece.slot
+					local parts = #piece.lines > 1 or not piece.lines[1].itself
+					y = drawLine(width, y, { name = from.name .. (piece.rating > 0 and color(GRAY, "  " .. num(piece.rating) .. " rating") or ""), amount = amount(piece), indent = 1, fold = parts and inside or nil, icon = from.icon, tip = from.tip, click = from.click })
+					if parts and state.unfolded[inside] then
+						for _, line in ipairs(piece.lines) do y = drawSource(width, y, 2, line, amount) end
+					end
 				end
-			end
-			for _, line in ipairs(raidLines(key, unit)) do
-				for k, from in ipairs(line[1]) do
-					more = more + 1
-					y = drawSource(width, y, from.name, k == 1 and line[2] .. color(GRAY, " assumed") or color(GRAY, "or this instead"), from)
-				end
+				for _, line in ipairs(g.lines) do y = drawSource(width, y, 1, line, amount) end
 			end
 		end
-		if #list == 0 and more == 0 then y = drawSource(width, y, color(GRAY, "No talent, buff, or bonus of an item adds to it."), "") end
+		if #groups == 0 then y = drawLine(width, y, { name = color(GRAY, "Nothing adds to it.") }) end
 		return y + 4
 	end
 
@@ -1575,33 +1736,28 @@ local function buildList(parent)
 		b:ClearAllPoints()
 		b:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
 		b:SetWidth(width)
-		local rated = r.rating and #v >= 4
-		local unit = r.points and "" or "%"
 		local name = r.title and r.title(state.stats) or r.name
-		local cells = { name .. (r.hidden and color(GOLD, " *") or ""), SHOW[r.kind](r, v), rated and num(v[2]) .. " (" .. num(v[3], 2) .. unit .. ")" or "", rated and num(v[4], 2) .. unit or "" }
+		local cells = { name .. (r.hidden and color(GOLD, " *") or ""), SHOW[r.kind](r, v) }
 		local bar = b.bar
 		J.SetShown(bar, cap ~= nil)
 		b.pin:SetChecked(saved().pins[r.key] and true or false)
 		local tall = cap and 28 or 18
 		b:SetHeight(tall)
 		if cap then
-			cells[5] = showCap(bar, cap, width - 14 - COLUMNS[5] * width)
+			cells[3] = showCap(bar, cap, width - 14 - COLUMNS[3] * width)
 			bar:ClearAllPoints()
-			bar:SetPoint("TOPLEFT", b, "TOPLEFT", 6 + COLUMNS[5] * width, -4)
+			bar:SetPoint("TOPLEFT", b, "TOPLEFT", 6 + COLUMNS[3] * width, -4)
 			bar:SetPoint("RIGHT", b, "RIGHT", -8, 0)
 		else
 			local most = maximumOf(r, v)
-			cells[5] = most and color(GRAY, most) or nil
+			cells[3] = most and color(GRAY, most) or nil
 		end
-		J.SetShown(b.limit, cells[5] ~= nil and not cap)
-		b.limit:ClearAllPoints()
-		b.limit:SetPoint("TOPLEFT", b, "TOPLEFT", 6 + COLUMNS[5] * width, 0)
-		b.limit:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+		J.SetCaret(b.caret, state.opened[r.key])
 		local lit = has(r, v)
 		for i, cell in ipairs(b.cells) do
 			cell:ClearAllPoints()
-			if i == 5 then cell:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6 + COLUMNS[5] * width, 2) else cell:SetPoint("LEFT", b, "LEFT", (i == 1 and PIN_WIDTH or 6) + COLUMNS[i] * width, 0) end
-			cell:SetWidth(((COLUMNS[i + 1] or 1) - COLUMNS[i]) * width - (i == 1 and PIN_WIDTH or i == 5 and 14 or 6))
+			if i == 3 then cell:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6 + COLUMNS[3] * width, 2) else cell:SetPoint("LEFT", b, "LEFT", (i == 1 and NAME_AT or 6) + COLUMNS[i] * width, 0) end
+			cell:SetWidth(((COLUMNS[i + 1] or 1) - COLUMNS[i]) * width - (i == 1 and NAME_AT or i == 3 and 14 or 6))
 			cell:SetHeight(12)
 			cell:SetText(cells[i] or "")
 			if lit then cell:SetTextColor(1, 1, 1) else cell:SetTextColor(0.5, 0.5, 0.5) end
@@ -1613,7 +1769,7 @@ local function buildList(parent)
 		local width, y = outer - 16, 0
 		heads:Reset()
 		rows:Reset()
-		sources:Reset()
+		lines:Reset()
 		title:ClearAllPoints()
 		title:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -(y + 5))
 		fold:ClearAllPoints()
@@ -1624,7 +1780,7 @@ local function buildList(parent)
 		y = y + 30
 		for i, t in ipairs(titles) do
 			t:ClearAllPoints()
-			t:SetPoint("TOPLEFT", content, "TOPLEFT", (i == 1 and PIN_WIDTH or 6) + COLUMNS[i] * width, -y)
+			t:SetPoint("TOPLEFT", content, "TOPLEFT", (i == 1 and NAME_AT or 6) + COLUMNS[i] * width, -y)
 		end
 		y = y + 16
 		local shown, total = 0, 0

@@ -28,8 +28,8 @@ CST = {
 	CSTD = function (args)
 		if args[3] == "T" and not HAS_TARGET then return "none" end
 		return "", { "target,83,10643,0,0", "mh,0,6.5,0,0,24,20,49.5,1250,2.5,500,300,43", "oh,0,6.5,0,0,24,20,49.5,600,2.5,240,140,43", "rw,8,0,0,0,0,20,72,400,2,200,110,43", "mhHit,600,900,420,720,1200,1800,1500,2", "ohHit,300,450,210,360,600,900,750,2", "rwHit,500,700,0,0,1000,1400,1200,2",
-			"capMelee,8,8,0,0,0", "by_capMelee_1,48263,3,0,0,0,0,-1,0", "maxDual,8,27,624,0,624", "capSpell,11,17,158,3,79", "by_capSpell_1,15328,3,1,463,2,5,2,1", "as_capSpell_1_1,33193,3,1,1816,2,5,2", "as_capSpell_1_2,33602,3,1,1785,2,11,0", "hitSpell,8092",
-			"capDodge,28,25.8,-18,0,-18", "by_capDodge_1,20505,8,1,134,1,1,0,1", "maxParry,20,56,296,0,296", "capArp,2.43,100,1366,0,1366", "maxArp,9092.67,10643", "maxHaste,10,50,1200,8.97,860", "as_maxHaste_1_1,3738,5,0,0,0,7,-1", "as_maxHaste_2_1,53648,3,1,2148,2,2,2", "as_maxHaste_2_2,48396,3,1,1912,2,11,0",
+			"capMelee,8,8,0,0,0", "by_capMelee_1,48263,3,0,0,0,0,-1,0,3", "gr_capMelee,164,0,0,0", "maxDual,8,27,624,0,624", "capSpell,11,17,158,3,79", "by_capSpell_1,15328,3,1,463,2,5,2,1,2", "gr_capSpell,170,0,40,0", "as_capSpell_1_1,33193,3,1,1816,2,5,2,5", "as_capSpell_1_2,33602,3,1,1785,2,11,0,5", "hitSpell,8092",
+			"capDodge,28,25.8,-18,0,-18", "by_capDodge_1,20505,8,1,134,1,1,0,1,2", "maxParry,20,56,296,0,296", "capArp,2.43,100,1366,0,1366", "maxArp,9092.67,10643", "maxHaste,10,50,1200,8.97,860", "as_maxHaste_1_1,3738,5,0,0,0,7,-1,3", "as_maxHaste_2_1,53648,3,1,2148,2,2,2,3", "as_maxHaste_2_2,48396,3,1,1912,2,11,0,3",
 			"maxArmor,49905", "maxResist,1519.5", "maxCrit,61.8,104.8", "maxCritRanged,104.8", "maxCritSpell,102.1", "maxResilience,1415,4714", "maxAvoid,88.13,47,16", "spell,9,10,5,95,1.5", "avoid,5,10,5,0",
 			"ehp_phys,60000,50", "ehp_holy,30000,0", "ehp_fire,31000,3", "ehp_nature,30000,0", "ehp_frost,40000,25", "ehp_shadow,30000,0", "ehp_arcane,30000,0" }
 	end,
@@ -38,7 +38,14 @@ CST = {
 		local area = args[3] == "49909" and 1 or 0
 		return "", { "direct,1000", "over,0", "paperDirect,1500", "paperOver,0", "miss,8", "crit,20", "stopped,0", "area," .. area, "sharesDirect," .. area, "sharesOver,0", "most," .. (area == 1 and 0 or 1), "chain,1", "duration,0", "cast,0", "cooldown,0", "every,2", "perSecond,500", "notes,2", "hitLeast,900", "hitMost,1100", "critLeast,1350", "critMost,1650", "critAverage,1500", "critTimes,1.5" }
 	end,
-	CSTH = function (args) return "", args[3] == "run" and { "0,30,p,S,0,0", "48263,10,f" } or args[3] == "shit" and {} or { "48263,10,p,S,0,0", "12345,3,f,T,1862,2", "777,2,f,I,1973,0" } end,
+	CSTH = function (args)
+		if args[3] == "run" then return "", { "0,30,p,S,0,0,6,0,0,-", "48263,10,f,S,0,0,3,0,0,-" } end
+		if args[3] == "shit" then return "", {} end
+		-- 71 on the gloves: their own 36, a gem, and an enchant; 52 on a ring; a talent; a buff
+		if args[3] == "expMh" then return "", { "0,36,r,I,50675,0,1,10,0,-", "0,20,r,I,40118,0,1,10,3,-", "0,15,r,I,50675,0,1,10,1,+15 Expertise Rating", "0,52,r,I,50657,0,1,11,0,-", "12345,3,f,T,1862,2,2,0,0,-", "48263,2,f,S,0,0,3,0,0,-" } end
+		if args[3] == "str" then return "", { "0,900,f,I,50675,0,1,10,0,-", "64938,30,f,S,0,0,1,0,7,Scourgelord's Battlegear", "20217,10,p,S,0,0,3,0,0,-" } end
+		return "", { "48263,10,p,S,0,0,3,0,0,-", "12345,3,f,T,1862,2,2,0,0,-" }
+	end,
 }
 
 date = date or os.date
@@ -93,10 +100,13 @@ function CHECK(t)
 		button("Against: Raid Boss, Behind")
 	end)
 	t.step("caps, the Filter, and folding", function ()
-		shows("11% / 17% (158 more rating)") shows("Capped: 8% / 8%") shows("Capped: 28 / 25.8 (18 rating over)") shows("2.43% / 100% (1,366 more rating)") shows("34 (2.43%)")
-		assert(J.StatsCapText({ "capDodge", "" }, { 31.74, 25.8, -48, 0, -48 }):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "Capped: 31.7 / 25.8 (48 rating over)", "over the cap")
+		shows("11% / 17% (-158 rating)") shows("8% / 8%") shows("28 / 25.8 (+18 rating)") shows("2.43% / 100% (-1,366 rating)") hides("Rating") hides("Other")
+for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (+6 rating)" }, { -5, "ff40ff40", " (+5 rating)" }, { 0, "ff40ff40", "" }, { 5, "ff40ff40", " (-5 rating)" }, { 53, "ff9d9d9d", " (-53 rating)" } }) do
+			local words = J.StatsCapText({ "capDodge", "" }, { 31.74, 25.8, c[1], 0, c[1] })
+			assert(words == "|c" .. c[2] .. "31.7 / 25.8" .. c[3] .. "|r", words)
+		end
 		shows("Max: 50%") shows("Max: 49,905") hides("With Two Weapons, White Swings") hides("Against Parry")
-		shows("Strength") shows("Runic Power") shows("164 (5%)") shows("130%, 9.1 yd/sec") hides("Off Hand Damage")
+		shows("Strength") shows("Runic Power") shows("130%, 9.1 yd/sec") hides("Off Hand Damage")
 		J.SetFilterShown("stats", "zero", true) t.tick(0.5)
 		shows("Off Hand Damage") shows("Water Breathing *")
 		J.SetFilterShown("stats", "hidden", false) t.tick(0.5)
@@ -136,12 +146,12 @@ function CHECK(t)
 		local row = t.find(function (f) return f.r and f.r.key == "mhit" and f:IsVisible() end)
 		row.__scripts.OnEnter(row) t.tick(1)
 		local tip = table.concat(t.tips(), "\n")
-		assert(tip:find("From 164 rating | 5%%") and tip:find("Spell 48263 | %+10%%"), tip)
-		assert(tip:find("At 8%, your abilities never miss.", 1, true) and tip:find("|TInterface\\Icons\\S:14:14:0:0:64:64:5:59:5:59|t |cff4e96f7Spell 12345|r | +3", 1, true), tip)
+		assert(tip:find("Talents and racials | +3%", 1, true) and tip:find("Buffs on you | +10%", 1, true), tip)
+		assert(tip:find("At 8%, your abilities never miss.", 1, true), tip)
 		row = t.find(function (f) return f.r and f.r.key == "run" and f:IsVisible() end)
 		row.__scripts.OnEnter(row) t.tick(1)
 		tip = table.concat(t.tips(), "\n")
-		assert(tip:find("Tofu Worldview (everyone) | +30%", 1, true) and not tip:find("Spell 0", 1, true), tip)
+		assert(tip:find("Base and attributes | +30%", 1, true), tip)
 	end)
 	t.step("the maximum in the hover", function ()
 		local function hover(key)
@@ -171,16 +181,17 @@ function CHECK(t)
 			return table.concat(out, ";")
 		end
 		local function over(b) b.__scripts.OnEnter(b) return panel() end
-		assert(not part("capSpell", "raid"), "raid buffs without the tick")
-		assert(over(part("capSpell", "own")):find("Spell 15328", 1, true), "no own talent: " .. panel())
-		assert(over(part("capDodge", "own")):find("+8", 1, true), panel())
-		assert(over(part("capSpell", "rating")) == "+8%;210 rating", panel())
+		assert(not part("capSpell", 5), "raid buffs without the tick")
+		assert(over(part("capSpell", 2)):find("Spell 15328", 1, true), "no own talent: " .. panel())
+		assert(over(part("capDodge", 2)):find("+8", 1, true), panel())
+		assert(over(part("capSpell", 1)) == "+6.48%;170 rating", panel())
+		assert(over(part("capSpell", 3)) == "+1.52%;40 rating", panel())
 		local box = t.find(function (f) return f.__kind == "CheckButton" and f.label and f:IsVisible() and f.label:GetText() == "Assume Raid Buffs" end)
 		box:SetChecked(true) box.__scripts.OnClick(box) t.tick(0.5)
 		assert(JournalCharDB.stats.raid == true)
-		shows("14% / 17% (79 more rating)") shows("Capped: 8% / 8%")
-		local words = over(part("capSpell", "raid"))
-		assert(words == "+3%;/;Spell 33193;Spell 33602", words)
+		shows("14% / 17% (-79 rating)") shows("8% / 8%")
+		local words = over(part("capSpell", 5))
+		assert(words == "+3% assumed;/;Spell 33193;Spell 33602", words)
 		local link, added
 		GameTooltip.SetHyperlink = function (_, what) link = what end
 		local add = GameTooltip.AddLine
@@ -189,33 +200,57 @@ function CHECK(t)
 		misery.__scripts.OnEnter(misery)
 		assert(link == "talent:1816:2" and added == "Priest talent, Shadow", tostring(link) .. ", " .. tostring(added))
 		GameTooltip.AddLine = nil
-		local limit = t.find(function (f) return f.limit and f.r and f.r.key == "shaste" and f:IsVisible() end).limit
-		words = over(limit)
-		assert(words == "+3%;+5%;/;Spell 3738;Spell 48396;Spell 53648", words)
 		box:SetChecked(false) box.__scripts.OnClick(box) t.tick(0.5)
 		assert(not JournalStatsParts:IsVisible())
-		shows("11% / 17% (158 more rating)")
+		shows("11% / 17% (-158 rating)")
+	end)
+	t.step("only the color of a bar answers the mouse", function ()
+		local part = t.find(function (f) return f.part == 1 and f.bar and f.bar.cap and f:IsVisible() end)
+		assert(part.__height == part.bar.__height and part.__height < 9, "the bar's hover is taller than the bar: " .. tostring(part.__height))
 	end)
 	t.step("a stat's sources open under it", function ()
 		local function row(key) return t.find(function (f) return f.pin and f.r and f.r.key == key and f.pin:IsVisible() end) end
-		local function source(kind, id) return t.find(function (f) return f.from and f:IsVisible() and f.name:GetText():find(id, 1, true) end) end
-		local function open(key) local b = row(key) b.__scripts.OnClick(b, "LeftButton") t.tick(1) end
-		open("mhit")
-		shows("From 164 rating") shows("+5%") shows("+10%") shows("Spell 12345") shows("Spell 48263")
-		local link
+		local function press(b) b.__scripts.OnClick(b, "LeftButton") t.tick(1) end
+		local function line(fold) return assert(t.find(function (f) return f.fold == fold and f:IsVisible() end), "no line " .. fold) end
+		local function named(what) return assert(t.find(function (f) return f.amount and f:IsVisible() and f.name:GetText():find(what, 1, true) end), "no line named " .. what) end
+		local function amount(b) return (b.amount:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+		press(row("expMh"))
+		-- 20 in all: 123 rating worth 15, 3 of a talent, and 2 of a buff leave nothing for the base.
+		assert(amount(line("expMh/1")) == "+15" and amount(line("expMh/2")) == "+3, +8 toward the cap" and amount(line("expMh/3")) == "+2", amount(line("expMh/1")))
+		hides("Base and attributes")
+		shows("Gear  123 rating") hides("On the item itself  36 rating") hides("Spell 12345")
+		press(line("expMh/1"))
+		assert(amount(line("expMh/1/10")) == "+8.66", amount(line("expMh/1/10")))
+		assert(not t.find(function (f) return f.fold == "expMh/1/11" and f:IsVisible() end), "a ring with nothing inside opens")
+		press(line("expMh/1/10"))
+		shows("On the item itself  36 rating") shows("Enchant: +15 Expertise Rating  15 rating") shows("+1.83")
+		local link, worn
 		GameTooltip.SetHyperlink = function (_, what) link = what end
-		local talent, item = source("T", "Spell 12345"), t.find(function (f) return f.from and f:IsVisible() and f.amount:GetText() == "+2" end)
-		talent.__scripts.OnEnter(talent)
+		GameTooltip.SetInventoryItem = function (_, _, slot) worn = slot end
+		local gem = t.find(function (f) return f.amount and f:IsVisible() and amount(f) == "+2.44" end)
+		gem.__scripts.OnEnter(gem)
+		assert(link == "item:40118", "not the gem: " .. tostring(link))
+		local gloves = line("expMh/1/10") gloves.__scripts.OnEnter(gloves)
+		assert(worn == 10, "not the worn gloves")
+		press(line("expMh/2"))
+		local talent = named("Spell 12345") talent.__scripts.OnEnter(talent)
 		assert(link == "talent:1862:2" and talent.name:GetText():find("|cff4e96f7", 1, true), "not the talent: " .. tostring(link))
-		item.__scripts.OnEnter(item)
-		assert(link == "item:1973", "not the item: " .. tostring(link))
 		t.fire("UNIT_AURA", "player") t.tick(2)
 		shows("Spell 12345") -- asked again and still open
-		open("shit") shows("Spell 15328") shows("+3% toward the cap") hides("Spell 33602")
+		press(row("expMh")) hides("Spell 12345")
+		-- (930 + base) * 1.1 = 1,200
+		press(row("str"))
+		assert(amount(line("str/1")) == "+930" and amount(line("str/3")) == "+10%" and amount(named("Base and attributes")) == "+160.91", amount(named("Base and attributes")))
+		press(line("str/1")) shows("Set bonus: Scourgelord's Battlegear")
+		press(row("str"))
+		press(row("shit"))
+		assert(amount(line("shit/2")) == "+3% toward the cap", amount(line("shit/2")))
+		hides("Debuffs on target")
 		JournalCharDB.stats.raid = true t.fire("UNIT_AURA", "player") t.tick(2)
+		press(line("shit/5"))
 		shows("Spell 33193") shows("+3% assumed") shows("Spell 33602") shows("or this instead")
 		JournalCharDB.stats.raid = false
-		open("shit") open("mhit") hides("Spell 12345") hides("From 164 rating")
+		press(row("shit"))
 	end)
 end
 
