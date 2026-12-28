@@ -23,6 +23,7 @@
  */
 
 #include "Journal.h"
+#include "JournalTofuInstance.h"
 #include "CreatureData.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
@@ -779,6 +780,12 @@ namespace Journal::Abilities
         {
             return difficulty < MAX_DIFFICULTY ? uint8(1 << difficulty) : ALL_DIFFICULTIES;
         }
+    }
+
+    // Tofu (JournalTofuInstance.h).
+    bool HarmsOnlyCaster(SpellEffectInfo const& effect)
+    {
+        return IsSelfHarm(effect);
     }
 
     bool IsListable(SpellInfo const* spell)

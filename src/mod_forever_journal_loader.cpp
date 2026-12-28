@@ -14,6 +14,7 @@
 #include "JournalTofuPaths.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
+#include "JournalTofuInstance.h"
 #include "JournalTofuIsland.h"
 #include "JournalTofuPvpRank.h"
 #include "JournalTofuServiceGoals.h"
@@ -70,6 +71,8 @@ void Addmod_forever_journalScripts()
     AddJournalTofuCounts();
     // Tofu: where the player is, for the instance maps.
     AddJournalTofuInstanceMap();
+    // Tofu: the numbers of a fight and what the group makes of them.
+    AddJournalTofuInstance();
     // Tofu: Fish caught counts only fish.
     AddJournalTofuFishing();
 }

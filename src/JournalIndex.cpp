@@ -23,7 +23,9 @@
  */
 
 #include "Journal.h"
+#include "JournalShared.h"
 #include "JournalTofuCounts.h"
+#include "JournalTofuInstance.h"
 #include "Creature.h"
 #include "CreatureData.h"
 #include "DBCStores.h"
@@ -210,6 +212,7 @@ namespace Journal::Index
             std::unordered_map<uint32, uint32> baseOf;           // difficulty entry -> base entry
             std::unordered_set<uint32> learnable;                // base entries whose casts are remembered
             std::unordered_set<uint32> journalMaps;
+            std::unordered_set<uint32> worldBosses;              // Tofu: creatures of that rank with a spawn on an open map
             std::vector<SearchItem> search;
             std::unordered_set<uint32> summonable;               // filled on first IsSummonable
             bool summonableRead = false;
@@ -1371,6 +1374,52 @@ namespace Journal::Index
             uint32 boss = 0;
         };
 
+        // A row of L, for an item IsListedItem let through.
+        std::string LootRow(Loot::Drop const& drop, uint32 boss)
+        {
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(drop.item);
+            // A drop only there for a quest is that quest's objective, not a token to trade in.
+            bool token = !(drop.flags & LOOT_QUEST) && Loot::IsToken(drop.item);
+            uint32 flags = drop.flags | (token ? uint32(LOOT_TOKEN) : 0u);
+            return Acore::StringFormat("{},{},{},{},{},{},{},{},{},{},{},{},{},{}", drop.item,
+                uint32(std::lround(drop.chance * 100.0f)), flags, drop.minCount, drop.maxCount, proto->Quality,
+                proto->Class, proto->SubClass, proto->InventoryType, proto->ItemLevel, proto->RequiredLevel, boss,
+                Escape(proto->Name1, 60), Loot::ClassesOf(drop.item, token));
+        }
+
+        // Tofu: a boss's creatures on a difficulty, then what they summon.
+        std::vector<Fighter> FightersOf(std::vector<uint32> const& mains, uint8 difficulty, bool raid)
+        {
+            std::vector<Fighter> out;
+            std::unordered_set<uint32> seen;
+            auto take = [&](uint32 base, bool add) -> bool
+            {
+                if (!seen.insert(base).second)
+                    return false;
+                CreatureTemplate const* t = TemplateFor(base, difficulty, raid);
+                if (!t || (add && Abilities::For(base, difficulty).empty()))
+                    return false;
+                out.push_back({ base, t, add });
+                return true;
+            };
+            for (uint32 c : mains)
+                take(c, false);
+            uint32 adds = 0;
+            for (uint32 c : mains)
+                for (uint32 s : Abilities::Summons(c))
+                    if (adds < MAX_SUMMONS_SHOWN && take(BaseEntry(s), true))
+                        ++adds;
+            return out;
+        }
+
+        std::vector<Fighter> FightersOf(Instance const& inst, Boss const& boss, Variant const& v)
+        {
+            std::vector<uint32> mains;
+            for (uint32 c : boss.creatures)
+                mains.push_back(SwapOf(v, c));
+            return FightersOf(mains, v.difficulty, IsRaidMap(inst.map));
+        }
+
         // What a boss (or, with all, every boss but the rares) drops on a tab: its creatures' loot
         // and its chests', each item once at its best chance.
         std::vector<Pick> GatherLoot(Instance const& inst, bool all, uint32 bossKey, Variant const& v)
@@ -1750,6 +1799,20 @@ namespace Journal::Index
                             objectLoot.insert(loot);
             }
 
+        // Tofu: world bosses too, for INSA and INSL (JournalTofuInstance.cpp).
+        for (auto const& [spawnId, data] : sObjectMgr->GetAllCreatureData())
+        {
+            if (!Shared::IsOpenMap(data.mapid) || sData.worldBosses.count(data.id))
+                continue;
+            CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(data.id);
+            if (!t || t->rank != CREATURE_ELITE_WORLDBOSS)
+                continue;
+            sData.worldBosses.insert(data.id);
+            bases.insert(data.id);
+            if (t->lootid)
+                creatureLoot.insert(t->lootid);
+        }
+
         // Summoned adds are shown (and learned) too.
         Abilities::Load(std::vector<uint32>(bases.begin(), bases.end()));
         std::unordered_set<uint32> adds;
@@ -1820,8 +1883,8 @@ namespace Journal::Index
             bosses += inst.bosses.size();
             quests += inst.quests.size();
         }
-        LOG_INFO("server.loading", ">> mod-forever-journal: {} instances, {} bosses, {} quests in {} ms",
-            sData.instances.size(), bosses, quests, GetMSTimeDiffToNow(start));
+        LOG_INFO("server.loading", ">> mod-forever-journal: {} instances, {} bosses, {} world bosses, {} quests in {} ms",
+            sData.instances.size(), bosses, sData.worldBosses.size(), quests, GetMSTimeDiffToNow(start));
     }
 
     uint32 QuestMap(uint32 questId)
@@ -1849,6 +1912,72 @@ namespace Journal::Index
     uint32 Stamp()
     {
         return GetConfig().collections ? sData.stamp ^ Collections::EndsHash() : sData.stamp;
+    }
+
+    // Tofu (JournalTofuInstance.h).
+    bool FindMode(std::vector<std::string_view> const& args, std::size_t at, std::size_t variantAt, Mode& out)
+    {
+        Instance const* inst = FindInstance(args, at);
+        Variant const* v = inst && args.size() > variantAt ? FindVariant(*inst, args[variantAt]) : nullptr;
+        if (!v)
+            return false;
+        out = { inst->map, v->difficulty, v->maxPlayers, IsRaidMap(inst->map) };
+        return true;
+    }
+
+    bool FindFight(std::vector<std::string_view> const& args, std::size_t at, Mode& mode, std::vector<Fighter>& out)
+    {
+        if (!FindMode(args, at, at + 2, mode))
+            return false;
+        Instance const* inst = FindInstance(args, at);
+        Boss const* boss = FindBoss(*inst, args[at + 1]);
+        if (!boss)
+            return false;
+        out = FightersOf(*inst, *boss, *FindVariant(*inst, args[at + 2]));
+        return true;
+    }
+
+    bool FindWorldBoss(uint32 entry, std::vector<Fighter>& out)
+    {
+        if (!sData.worldBosses.count(entry))
+            return false;
+        out = FightersOf({ entry }, REGULAR_DIFFICULTY, false);
+        return !out.empty();
+    }
+
+    std::vector<std::string> AbilityRows(std::vector<Fighter> const& fighters, uint8 difficulty)
+    {
+        std::vector<std::string> rows;
+        for (Fighter const& f : fighters)
+        {
+            CreatureTemplate const* t = f.creature;
+            uint32 health = 0;
+            if (CreatureBaseStats const* stats = sObjectMgr->GetCreatureBaseStats(t->maxlevel, uint8(t->unit_class)))
+                health = stats->GenerateHealth(t);
+            rows.push_back(Acore::StringFormat("U,{},{},{},{},{},{}", f.base, t->maxlevel, t->rank, health, f.add ? 1 : 0, Escape(t->Name, 60)));
+            uint32 enrageSpell = 0;
+            uint32 enrageSeconds = 0;
+            if (Abilities::EnrageOf(f.base, difficulty, enrageSpell, enrageSeconds))
+                rows.push_back(Acore::StringFormat("E,{},{},{}", f.base, enrageSpell, enrageSeconds));
+            for (Abilities::Ability const& a : Abilities::For(f.base, difficulty))
+            {
+                std::string row = Acore::StringFormat("S,{},{},{},{}", f.base, a.spell, a.tags, a.castMs);
+                rows.push_back(a.text.empty() ? row : RowWithText(row + ",", a.text));
+                if (!a.note.empty())
+                    rows.push_back(RowWithText(Acore::StringFormat("N,{},{},", f.base, a.spell), a.note));
+            }
+        }
+        return rows;
+    }
+
+    std::vector<std::string> LootRows(CreatureTemplate const* creature)
+    {
+        std::vector<std::string> rows;
+        if (creature->lootid)
+            for (Loot::Drop const& d : Loot::For(Loot::Store::Creature, creature->lootid))
+                if (IsListedItem(sObjectMgr->GetItemTemplate(d.item), d.flags))
+                    rows.push_back(LootRow(d, 0));
+        return rows;
     }
 
     // ---- D: the instance list -------------------------------------------------------------------
@@ -2217,46 +2346,7 @@ namespace Journal::Index
             return;
         }
 
-        std::vector<std::string> rows;
-        std::unordered_set<uint32> shown;
-        auto unit = [&](uint32 base, bool add) -> bool
-        {
-            if (!shown.insert(base).second)
-                return false;
-            CreatureTemplate const* t = TemplateFor(base, v->difficulty, IsRaidMap(inst->map));
-            if (!t)
-                return false;
-            std::vector<Abilities::Ability> abilities = Abilities::For(base, v->difficulty);
-            if (add && abilities.empty())
-                return false;
-            uint32 health = 0;
-            if (CreatureBaseStats const* stats = sObjectMgr->GetCreatureBaseStats(t->maxlevel, uint8(t->unit_class)))
-                health = stats->GenerateHealth(t);
-            rows.push_back(Acore::StringFormat("U,{},{},{},{},{},{}", base, t->maxlevel, t->rank, health, add ? 1 : 0, Escape(t->Name, 60)));
-            uint32 enrageSpell = 0;
-            uint32 enrageSeconds = 0;
-            if (Abilities::EnrageOf(base, v->difficulty, enrageSpell, enrageSeconds))
-                rows.push_back(Acore::StringFormat("E,{},{},{}", base, enrageSpell, enrageSeconds));
-            for (Abilities::Ability const& a : abilities)
-            {
-                std::string row = Acore::StringFormat("S,{},{},{},{}", base, a.spell, a.tags, a.castMs);
-                rows.push_back(a.text.empty() ? row : RowWithText(row + ",", a.text));
-                if (!a.note.empty())
-                    rows.push_back(RowWithText(Acore::StringFormat("N,{},{},", base, a.spell), a.note));
-            }
-            return true;
-        };
-
-        std::vector<uint32> mains;
-        for (uint32 c : boss->creatures)
-            mains.push_back(SwapOf(*v, c));
-        for (uint32 c : mains)
-            unit(c, false);
-        uint32 adds = 0;
-        for (uint32 c : mains)
-            for (uint32 s : Abilities::Summons(c))
-                if (adds < MAX_SUMMONS_SHOWN && unit(BaseEntry(s), true))
-                    ++adds;
+        std::vector<std::string> rows = AbilityRows(FightersOf(*inst, *boss, *v), v->difficulty);
         for (Reward const& r : boss->rewards)
             if (r.difficulty == DIFFICULTY_ANY || r.difficulty == v->difficulty)
                 rows.push_back(RowWithText("R,", r.text));
@@ -2288,16 +2378,7 @@ namespace Journal::Index
         std::vector<std::string> rows;
         rows.reserve(picks.size());
         for (Pick const& p : picks)
-        {
-            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(p.drop.item);
-            // A drop only there for a quest is that quest's objective, not a token to trade in.
-            bool token = !(p.drop.flags & LOOT_QUEST) && Loot::IsToken(p.drop.item);
-            uint32 flags = p.drop.flags | (token ? uint32(LOOT_TOKEN) : 0u);
-            rows.push_back(Acore::StringFormat("{},{},{},{},{},{},{},{},{},{},{},{},{},{}", p.drop.item,
-                uint32(std::lround(p.drop.chance * 100.0f)), flags, p.drop.minCount, p.drop.maxCount, proto->Quality,
-                proto->Class, proto->SubClass, proto->InventoryType, proto->ItemLevel, proto->RequiredLevel, p.boss,
-                Escape(proto->Name1, 60), Loot::ClassesOf(p.drop.item, token)));
-        }
+            rows.push_back(LootRow(p.drop, p.boss));
         Send(player, Acore::StringFormat("LR:{}:{}:{}:{}:{}", req, inst->id, all ? std::string("all") : std::to_string(bossKey), v->id, rows.size()));
         SendRows(player, "LD:" + req, rows);
         Send(player, "LE:" + req);
@@ -2589,7 +2670,7 @@ namespace Journal::Index
     void OnCreatureCast(Unit* caster, SpellInfo const* spell)
     {
         Creature* creature = caster->ToCreature();
-        if (!creature || !creature->IsInWorld() || !sData.journalMaps.count(creature->GetMapId()))
+        if (!creature || !creature->IsInWorld() || (!sData.journalMaps.count(creature->GetMapId()) && !sData.worldBosses.count(creature->GetEntry())))
             return;
         // A boss under a player's control casts what the player picks.
         if (creature->GetCharmerOrOwnerGUID().IsPlayer())
