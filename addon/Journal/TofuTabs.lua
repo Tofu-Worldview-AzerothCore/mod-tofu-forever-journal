@@ -16,7 +16,7 @@ local J = Journal
 -- The window's two levels (Shell S1): seven top tabs along the bottom, and each top tab's sub-tabs in a row under the window title. Every section (built-in, Tofu, or another addon's) keeps its own key and registers as before; this map alone places it. subs lists the sub-tabs in the order they show; a sub-tab that is not registered (its file disabled or not written yet) is skipped, and a top tab with none is hidden. A key with no row here goes to Server (key info), after Server's own sub-tabs, with a log line.
 --
 -- This file loads before Frame.lua (Journal.toc), so the map is in place when Frame.lua adds the upstream tabs.
--- notice: the text of the Work in Progress notice that covers the page each time one of the top tab's sub-tabs opens (Chris, 2026-12-25; showNotice in Frame.lua). A finished tab loses it.
+-- notice: the text of the Work in Progress notice that covers the page each time one of the top tab's sub-tabs opens (Chris, 2026-12-25; showNotice in Frame.lua). A finished tab loses it. A row of J.TOFU_TABS can have one too, for that sub-tab alone.
 -- shared: Horde and Alliance characters add to one progress there, so its labels and title are never split by faction, except on the sub-tabs in split (Chris, 2026-12-26; Frame.lua, isShared).
 J.TOP_TABS = {
 	{ key = "achievements", name = "Accomplishments", subs = { "achievements", "titles", "challenges", "progression", "statistics" } },
@@ -24,7 +24,7 @@ J.TOP_TABS = {
 	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "raids", "lfd" }, shared = true, notice = "Dungeons & Raids is still being built. You can look around and use it, but some things may be missing or wrong." },
 	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
 	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
-	{ key = "professions", name = "Professions", subs = { "professions" }, shared = true, notice = "Professions is still being built. You can look around and use it, but some things may be missing or wrong." },
+	{ key = "professions", name = "Professions", subs = { "professions" }, shared = true },
 	{ key = "info", name = "Server", subs = { "services", "stats", "server", "patches", "directory" } },
 }
 J.TOP_TAB_DEFAULT = "info"

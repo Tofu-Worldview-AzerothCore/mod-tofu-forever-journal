@@ -1963,6 +1963,7 @@ do
 		J.TOFU_TABS[tab[1]] = { name = tab[2], order = 70 + i, prefixes = tab[3] or {}, file = tab[4] or "TofuProfessions.lua" }
 		J.TAB_GROUP[tab[1]] = { top = "professions", rank = rank + i }
 	end
+	J.TOFU_TABS.profpath.notice = "Leveling Path is still being built. None of it works yet; the page says what it will do."
 end
 
 for _, page in ipairs(PAGES) do

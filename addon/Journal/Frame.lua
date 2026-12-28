@@ -978,11 +978,12 @@ function fitSubs(top)
 	layoutSubs(top)
 end
 
--- The Work in Progress notice of a top tab with a notice text (J.TOP_TABS): over the page each time a sub-tab opens, until Okay. NOTICE_CLOSED fires after Okay, for what draws above the window and hides while J.NoticeShown().
+-- The Work in Progress notice of a sub-tab (J.TOFU_TABS) or a whole top tab (J.TOP_TABS) with a notice text: over the page each time a sub-tab opens, until Okay. NOTICE_CLOSED fires after Okay, for what draws above the window and hides while J.NoticeShown().
 local notice
-local function showNotice(topKey)
-	local text
-	for _, def in ipairs(J.TOP_TABS) do if def.key == topKey then text = def.notice end end
+local function showNotice(s)
+	local own = J.TOFU_TABS[s.key]
+	local text = own and own.notice
+	for _, def in ipairs(J.TOP_TABS) do if def.key == s.top then text = text or def.notice end end
 	if not text then
 		if notice then notice:Hide() end
 		return
@@ -1017,7 +1018,7 @@ local function showSection()
 		if shownSection.onHide then pcall(shownSection.onHide, shownSection.panel) end
 	end
 	-- Before the page is built and shown, so that it already knows it is covered.
-	if shownSection ~= s then showNotice(s.top) end
+	if shownSection ~= s then showNotice(s) end
 	local top = topByKey[s.top]
 	frame:SetTitleText(titleText(s))
 	if top then
