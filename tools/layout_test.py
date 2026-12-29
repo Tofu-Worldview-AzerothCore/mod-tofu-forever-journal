@@ -21,6 +21,7 @@ KNOWN = {
     ("PAST", "TofuChallenges.lua", "Northrend"): "the same",
     ("LONG", "TofuExplore.lua", "Westfall"): "zone names on the map are fixed, and f:Label fits each into its room",
     ("LONG", "button |cffffd200Westfall", ""): "the zone buttons over a quest's map are as wide as their names",
+    ("OVER", "TofuWorldCalendar.lua", "Naxxramas"): "a day of the calendar gives a name two lines, and the client cuts it there, as in the game's own calendar",
     ("LONG", "button |cffffd200Orgrimmar", ""): "the same over a faction's map",
     ("LONG", "button |cffb0b0b0Icecrown", ""): "the same",
 }

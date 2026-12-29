@@ -1,4 +1,4 @@
--- World Events (TofuWorldEvents.lua) on the smoke test's stand-in for the game: the dates and their order, the two ways to sort, the card with its bosses, loot, quests, hand-ins, goods, and achievements, the views, the Filter, the search by an item, stages, and no answer. Run: lua tools/world_events_test.lua addon/Journal (Lua 5.3 or later); expected: world events test OK.
+-- World Events (TofuWorldEvents.lua, TofuWorldCalendar.lua) on the smoke test's stand-in for the game: the month with its names and pictures, what the game's own calendar has, the list, the arrows, a day, the card with its bosses, loot, quests, hand-ins, goods, and achievements, the views, the Filter, the search by an item, stages, the ways in and out, and no answer. Run: lua tools/world_events_test.lua addon/Journal (Lua 5.3 or later); expected: world events test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -12,16 +12,20 @@ date = date or os.date
 local DAY = 86400
 local NOW = os.time({ year = 2026, month = 12, day = 28, hour = 12 })
 local function at_(y, m, d, h) return os.time({ year = y, month = m, day = d, hour = h or 0 }) end
-local function row(id, on, ...) return table.concat({ id, on, 0, ... }, ",") end
+-- One that is on at these times and no others, and one that comes back every period.
+local function row(id, on, ...) return table.concat({ id, on, 0, 0, 0, ... }, ",") end
+local function comes(id, period, start, stop) return table.concat({ id, 0, 0, period, at_(2030, 12, 31), start, stop }, ",") end
 -- As src/JournalTofuWorldEvents.cpp sends them.
 local DATES = {
-	row(2, 1, at_(2026, 12, 15), at_(2027, 1, 2), at_(2027, 12, 16), at_(2028, 1, 3)),
+	row(2, 1, at_(2025, 12, 16), at_(2026, 1, 3), at_(2026, 12, 15), at_(2027, 1, 2, 6)), row(2, 1, at_(2027, 12, 16), at_(2028, 1, 3)),
 	row(52, 1, at_(2026, 12, 25), at_(2027, 1, 2)),
-	row(12, 0, at_(2027, 10, 18), at_(2027, 10, 31, 23)),
+	row(12, 0, at_(2026, 10, 18), at_(2026, 11, 1), at_(2027, 10, 18), at_(2027, 11, 1)),
 	row(4, 0, at_(2027, 3, 7), at_(2027, 3, 14)), row(5, 0, at_(2027, 1, 3), at_(2027, 1, 10)), row(3, 0, at_(2027, 2, 7), at_(2027, 2, 14)),
-	row(15, 0, at_(2027, 1, 3, 14), at_(2027, 1, 3, 16)),
-	row(28, 1, at_(2026, 12, 20), at_(2027, 1, 4)), row(29, 0, at_(2027, 1, 4), at_(2027, 1, 19)),
-	"7,1,1",
+	comes(15, 7 * DAY, at_(2026, 11, 1, 14), at_(2026, 11, 1, 16)),
+	comes(16, 3 * 3600, at_(2020, 1, 1, 14), at_(2020, 1, 1, 16)),
+	comes(20, 42 * DAY, at_(2026, 12, 18, 17), at_(2026, 12, 22, 17)),
+	comes(28, 60 * DAY, at_(2026, 12, 20), at_(2027, 1, 4)), comes(29, 60 * DAY, at_(2027, 1, 4), at_(2027, 1, 19)),
+	"7,1,1,0,0",
 }
 local CARDS = {
 	["12"] = { "B,0,23682,12,80,80,13,285,189,0,-1,-1,Scarlet Monastery,Headless Horseman", "L,0,0,49121,3333,4,0,Ring of Ghoulish Glee", "L,0,1,37012,100,4,0,The Horseman's Reins", "L,0,1,33292,800,3,0,Hallowed Helm",
@@ -48,6 +52,23 @@ function EVENTS(cmd, req, args, list)
 	else local g = GOODS[args[4]] or {} list(cmd, req, #g, g) end
 end
 
+-- The game's own calendar: one month at a time, with a holiday, which is not ours to show, a guild event, an invitation, and a raid reset.
+CALENDAR_INVITESTATUS_INVITED, CALENDAR_INVITESTATUS_ACCEPTED = 1, 2
+local OWN = {
+	["2026/12/30"] = { { "Winter Veil", 0, 0, "HOLIDAY" }, { "Naxxramas with everyone who has the evening free", 19, 30, "GUILD_EVENT", status = 2, by = "Grimtusk" } },
+	["2027/1/2"] = { { "Dinner", 20, 0, "PLAYER", status = 1, by = "Zhaal" } },
+	["2027/1/5"] = { { "Icecrown Citadel", 4, 0, "RAID_RESET" } },
+}
+local shownMonth, sets, opened, stock = { 5, 2020 }, 0, nil, 0
+local function monthAt(offset) local at = os.date("*t", os.time({ year = shownMonth[2], month = shownMonth[1] + (offset or 0), day = 1, hour = 12 })) return at.month, at.year end
+function CalendarGetMonth(offset) local m, y = monthAt(offset) return m, y, os.date("*t", os.time({ year = y, month = m + 1, day = 0, hour = 12 })).day, 1 end
+function CalendarSetAbsMonth(m, y) sets, shownMonth = sets + 1, { m, y } end
+local function dayOf(offset, day) local m, y = monthAt(offset) return OWN[y .. "/" .. m .. "/" .. day] or {} end
+function CalendarGetNumDayEvents(offset, day) return #dayOf(offset, day) end
+function CalendarGetDayEvent(offset, day, i) local e = dayOf(offset, day)[i] return e[1], e[2], e[3], e[4], "", 0, "", "", e.status, e.by end
+function CalendarOpenEvent(offset, day, i) opened = table.concat({ shownMonth[2], shownMonth[1], day, i }, "/") end
+function OpenCalendar() end
+
 function CHECK(t)
 	time = function (when) return when and os.time(when) or NOW end
 	UnitRace = function () return "Orc", "Orc" end
@@ -56,45 +77,93 @@ function CHECK(t)
 	GetAchievementCategory = function (id) return category[id] or 92 end
 	local J, tick, find, textShown = Journal, t.tick, t.find, t.textShown
 	local function page() return find(function (f) return type(rawget(f, "Page")) == "table" and f.Page.key == "events" end).Page end
-	local function names() local out = {} for _, e in ipairs(page().entries) do table.insert(out, e.name) end return table.concat(out, "; ") end
-	local function open(id) for _, e in ipairs(page().entries) do if e.id == id then page().Select(e) tick(1) return e end end error("no event " .. id .. " in " .. names()) end
 	local function eq(got, want) assert(got == want, "got: " .. tostring(got) .. "\nwant: " .. tostring(want)) end
-	local function rowOf(id) return find(function (f) return rawget(f, "entry") and f.entry.id == id and rawget(f, "figure") and f:IsVisible() end) end
+	local function strip(s) return (tostring(s):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 	local function line(text) return find(function (f) return rawget(f, "line") and f:IsVisible() and tostring(f.name:GetText()):find(text, 1, true) end) end
+	local function names() local out = {} local rows = page().detail.rows for i = 1, rows.used do out[i] = rows.items[i].line.name end return table.concat(out, "; ") end
+	local function click(text) local b = assert(line(text), "no row " .. text) b.__scripts.OnClick(b) tick(1) end
 	local function fold(key) local b = find(function (f) return rawget(f, "fold") == key and f:IsVisible() end) assert(b, "no section " .. key) b.__scripts.OnClick(b) tick(1) end
 	local function figure(key) return find(function (f) return rawget(f, "fold") == key and f:IsVisible() end).figure:GetText() end
+	local function day(m, d) for _, c in ipairs(page().grid.cells) do if c.cell.month == m and c.cell.day == d then return c end end error("no day " .. m .. "/" .. d) end
+	local function labels(m, d) local c, out = day(m, d), {} for i = 1, c.shown do out[i] = strip(c.labels[i].text:GetText()) end return table.concat(out, "; ") end
+	local function pickLabel(m, d, i) local b = day(m, d).labels[i] b.__scripts.OnClick(b) tick(1) end
+	local function button(text) local b = find(function (f) return f.__kind == "Button" and f.__text == text and f:IsVisible() end) assert(b, "no button " .. text) b.__scripts.OnClick(b) tick(1) end
+	local function back() if page().picked or page().day then button("Back to the list") end end
 
-	t.step("the dates: what is on first, then what comes next", function ()
+	t.step("the month: names on the first and last day, pictures, and what the game's calendar has", function ()
 		J.state = 18
 		J.SetMasterView("E")
 		J.OpenSection("events", true)
 		tick(1)
-		page().OpenRow("all")
-		tick(1)
-		eq(#page().entries, 20)
-		assert(names():find("^Lunar Festival; Winter Veil; Edge of Madness; Darkmoon Faire; Stranglethorn Fishing Extravaganza; Hallow's End; "), names())
-		assert(rowOf("lunar").desc:GetText():find("until further notice"), rowOf("lunar").desc:GetText())
-		assert(rowOf("veil").desc:GetText():find("until Jan 2, 2027"), rowOf("veil").desc:GetText())
-		eq(rowOf("faire").desc:GetText(), "Jan 3, 2027 to Jan 10, 2027, Mulgore")
-		eq(rowOf("faire").figure:GetText(), "in 5 days")
-		eq(rowOf("stranglethorn").desc:GetText(), "Sun Jan 3, 2027, 14:00 to 16:00")
-		assert(rowOf("madness").desc:GetText():find("Hazza'rah"), "which of the four")
+		eq(page().grid.title:GetText(), "December 2026")
+		eq(asked.WEV:match("%.18%.") and asked.WEV:match("%.54$") and "asked", "asked")
+		eq(labels(12, 15), "Winter Veil Begins")
+		eq(day(12, 15).art.__texture, "Interface\\Calendar\\Holidays\\Calendar_WinterVeilStart")
+		eq(labels(12, 16), "")
+		eq(day(12, 16).overlay.__texture, "Interface\\Calendar\\Holidays\\Calendar_WinterVeilOngoing")
+		assert(not day(12, 16).art:IsShown() and day(12, 16).overlay:IsShown() and not day(12, 9).overlay:IsShown(), "the pictures of a day between")
+		eq(labels(1, 2), "Winter Veil Ends; Dinner")
+		eq(day(1, 2).art.__texture, "Interface\\Calendar\\Holidays\\Calendar_WinterVeilEnd")
+		eq(labels(12, 25), "Presents under the trees")
+		eq(labels(12, 27), "Stranglethorn Fishing")
+		eq(labels(12, 20), "Stranglethorn Fishing; Edge of Madness")
+		eq(labels(12, 18), "Call to Arms Begins")
+		eq(labels(12, 30), "Naxxramas with everyone who has the evening free")
+		eq(labels(1, 5), "Icecrown Citadel Resets")
+		assert(day(1, 2).dark:IsShown() and not day(12, 2).dark:IsShown(), "the next month isn't dark")
+		assert(page().grid.ring:IsShown(), "no ring around today")
+		eq(sets, 1)
+		local tip = {}
+		local add, double = rawget(GameTooltip, "AddLine"), rawget(GameTooltip, "AddDoubleLine")
+		GameTooltip.AddLine = function (_, s) table.insert(tip, s) end
+		GameTooltip.AddDoubleLine = function (_, a, b) table.insert(tip, a .. " " .. b) end
+		day(12, 20).__scripts.OnEnter(day(12, 20))
+		GameTooltip.AddLine, GameTooltip.AddDoubleLine = add, double
+		local all = table.concat(tip, "\n")
+		assert(all:find("Sunday, December 20", 1, true) and all:find("Winter Veil Dec 15 to Jan 2, 2027", 1, true) and all:find("Arathi Basin", 1, true) and not all:find("Gurubashi", 1, true), all)
 	end)
-	t.step("by month", function ()
-		page().OpenAt("month", "now")
-		tick(1)
-		eq(names(), "Lunar Festival; Winter Veil; Edge of Madness")
-		page().OpenRow("month10")
-		eq(names(), "Hallow's End")
-		page().OpenAt("kind", "fishing")
-		tick(1)
-		eq(#page().entries, 2)
-		eq(rowOf("kaluak").desc:GetText(), "The server has no date for it")
-		page().OpenRow("holiday")
-		eq(#page().entries, 14)
+	t.step("the list: on now, then what comes next", function ()
+		assert(names():find("^Gurubashi Arena Booty Run; ") or names():find("^Lunar Festival; "), names())
+		assert(strip(line("Lunar Festival").desc:GetText()) == "On now, until further notice", "Lunar Festival")
+		assert(strip(line("Winter Veil").desc:GetText()):find("^On now, until Jan 2, 2027"), line("Winter Veil").desc:GetText())
+		eq(line("Darkmoon Faire").desc:GetText(), "Jan 3, 2027 to Jan 9, 2027, Mulgore")
+		eq(line("Darkmoon Faire").figure:GetText(), "in 5 days")
+		eq(line("Edge of Madness").desc:GetText():match("Hazza'rah"), "Hazza'rah")
+		eq(line("Stranglethorn Fishing").desc:GetText(), "Sun Jan 3, 2027, 14:00 to 16:00")
+		eq(line("Kalu'ak").desc:GetText(), "The server has no date for it")
+		eq(figure("own"), "3")
+		assert(line("Dinner").desc:GetText():find("20:00", 1, true), line("Dinner").desc:GetText())
 	end)
-	t.step("a holiday with a boss of the Dungeon Finder", function ()
-		open("hallow")
+	t.step("the arrows, a year each way, and Today", function ()
+		for _ = 1, 20 do if page().grid.after:IsEnabled() then page().grid.after.__scripts.OnClick(page().grid.after) end end
+		eq(page().grid.title:GetText(), "December 2027")
+		eq(labels(12, 16), "Winter Veil Begins")
+		for _ = 1, 40 do if page().grid.before:IsEnabled() then page().grid.before.__scripts.OnClick(page().grid.before) end end
+		eq(page().grid.title:GetText(), "December 2025")
+		eq(labels(12, 16), "Winter Veil Begins")
+		button("Today")
+		eq(page().grid.title:GetText(), "December 2026")
+	end)
+	t.step("a click on a day", function ()
+		day(12, 20).__scripts.OnClick(day(12, 20))
+		tick(1)
+		assert(textShown("Sunday, December 20") and day(12, 20).on:IsShown(), "the day")
+		eq(names(), "Winter Veil; Stranglethorn Fishing Extravaganza; Edge of Madness; Call to Arms: Arathi Basin")
+		click("Call to Arms: Arathi Basin")
+		assert(textShown("pays the Call to Arms bonus") and textShown("over"), "the Call to Arms card")
+		asked.WEVI = nil
+		button("Open Battlegrounds")
+		eq(J.view.section, "pvpbg")
+		eq(asked.WEVI, nil)
+		J.OpenSection("events", true)
+		tick(1)
+		back()
+	end)
+	t.step("a holiday with a boss of the Dungeon Finder, from the list: the calendar turns to it", function ()
+		click("Hallow's End")
+		eq(page().grid.title:GetText(), "October 2027")
+		assert(day(10, 18).labels[1].on:IsShown(), "its name isn't lit")
+		assert(labels(10, 31):find("Hallow's End Ends", 1, true), labels(10, 31))
 		eq(asked.WEVI, "12")
 		eq(asked.VND, "E:12")
 		assert(line("Headless Horseman").figure:GetText() == "level 80" and t.buttonShown("Dungeon Finder") and t.buttonShown("Open dungeon page"), "the boss")
@@ -116,11 +185,12 @@ function CHECK(t)
 		J.SetMasterView("E") tick(1)
 	end)
 	t.step("the Darkmoon Faire: places, decks, tickets, and one row for a good of every town", function ()
-		page().OpenRow("faire")
-		open("faire")
+		back()
+		click("Darkmoon Faire")
+		eq(page().grid.title:GetText(), "January 2027")
+		eq(day(1, 3).art.__texture, "Interface\\Calendar\\Holidays\\Calendar_DarkmoonFaireMulgoreStart")
+		eq(labels(1, 9), "Darkmoon Faire Ends")
 		assert(textShown("Mulgore") and textShown("Terokkar Forest") and textShown("Elwynn Forest"), "the places")
-		eq(#page().extra.goods, 2)
-		eq(#page().extra.goods[1].vendors + #page().extra.goods[2].vendors, 3)
 		assert(line("Darkmoon Card: Greatness").desc:GetText() == "Nobles Deck, 2 to choose from", line("Darkmoon Card: Greatness").desc:GetText())
 		assert(line("Amulet of the Darkmoon").figure:GetText():find("1,200"), "the tickets")
 		assert(line("Darkmoon Storage Box") and not line("Cheap Beer"), "food starts closed")
@@ -134,23 +204,52 @@ function CHECK(t)
 		map.__scripts.OnClick(map)
 		tick(1)
 		eq(J.view.section, "explore")
-		J.OpenSection("events", true)
+		Journal.Back()
 		tick(1)
+		assert(J.view.section == "events" and page().picked and page().picked.id == "faire", "Back doesn't come back to the fair")
 	end)
 	t.step("several bosses: the one that is there now, and another at a click", function ()
-		page().OpenRow("round")
-		open("madness")
+		button("Today")
+		pickLabel(12, 20, 2)
 		eq(page().detail.model.shownEntry, 15083)
 		assert(line("Thoughtblighter") and not line("Gri'lek's Blood"), "the loot")
-		line("Gri'lek").__scripts.OnClick(line("Gri'lek"))
-		tick(1)
+		click("Gri'lek")
 		eq(page().detail.model.shownEntry, 15082)
 		assert(line("Gri'lek's Blood"), "the other's loot")
 	end)
 	t.step("a boss of the open world", function ()
-		page().OpenRow("holiday")
-		open("veil")
+		pickLabel(12, 15, 1)
 		assert(textShown("Presents under the trees") and line("Stolen Treats").desc:GetText() == "Only with its quest", "Winter Veil")
+	end)
+	t.step("a guild event opens in the game's calendar, and New Guild Event says it is still being built", function ()
+		pickLabel(12, 30, 1)
+		assert(textShown("Invited by Grimtusk") and textShown("Your answer: Accepted"), "the guild event")
+		CalendarFrame = CreateFrame("Frame")
+		CalendarFrame:Hide()
+		Calendar_LoadUI, CalendarFrame_Update = function () end, function () end
+		Calendar_Show = function () stock, shownMonth = stock + 1, { 1, 2027 } end
+		button("Open in the game's calendar")
+		assert(stock == 1 and not J.frame:IsShown() and opened == "2026/12/30/2", "opened " .. tostring(opened))
+		J.OpenSection("events", true)
+		tick(1)
+		button("New Guild Event")
+		assert(textShown("Work in Progress") and textShown("still being built"), "no notice")
+		button("Okay")
+		assert(not textShown("still being built"), "the notice stays")
+		J.stockButton.__scripts.OnClick(J.stockButton)
+		assert(stock == 2 and not J.frame:IsShown(), "Stock")
+	end)
+	t.step("the calendar button at the minimap and /calendar", function ()
+		GameTimeFrame.flashInvite = true
+		J.OpenSection("mounts", true) J.frame:Hide()
+		GameTimeFrame.__scripts.OnClick(GameTimeFrame)
+		tick(1)
+		assert(J.frame:IsShown() and J.view.section == "events" and not GameTimeFrame.flashInvite, "the button")
+		GameTimeFrame.__scripts.OnClick(GameTimeFrame)
+		assert(not J.frame:IsShown(), "the button again")
+		SlashCmdList.CALENDAR("")
+		tick(1)
+		assert(J.frame:IsShown() and J.view.section == "events", "/calendar")
 	end)
 	t.step("the search finds an event by an item, and by its name", function ()
 		page().search:Fill("reins")
@@ -165,26 +264,31 @@ function CHECK(t)
 		page().search:Clear()
 	end)
 	t.step("the Filter, and stages", function ()
-		page().OpenRow("all")
-		J.SetFilterShown("events", "coming", false)
+		J.SetFilterShown("events", "holiday", false)
+		J.SetFilterShown("events", "own", false)
 		tick(1)
-		eq(names(), "Lunar Festival; Winter Veil; Edge of Madness")
+		eq(labels(12, 15), "")
+		eq(labels(12, 30), "")
+		eq(labels(1, 5), "Icecrown Citadel Resets")
+		assert(not line("Winter Veil"), names())
 		J.ResetFilters("events")
 		local has = J.Has
 		J.Has = function (flag) return flag == J.HELLO_PROGRESSION or has(flag) end
 		J.state = 0
-		page().OpenRow("holiday")
-		open("hallow")
+		click("Hallow's End")
 		assert(line("Headless Horseman").lock:IsShown(), "no padlock")
 		J.Has, J.state = has, 18
 	end)
 	t.step("an answer that doesn't come", function ()
 		REFUSE = true
-		open("noble")
+		back()
+		click("Noblegarden")
 		tick(40)
 		assert(textShown("did not answer"), "no word of it")
 		REFUSE = nil
 	end)
 	print(t.errors() == 0 and "world events test OK" or "world events test FAILED")
 end
+GAMETIME = [[GameTimeFrame = newObject("Button", "GameTimeFrame") GameTimeFrame.__scripts.OnClick = function () end GameTimeCalendarInvitesTexture, GameTimeCalendarInvitesGlow = newObject("Texture"), newObject("Texture")]]
+source = source:gsub('\nCharacterMicroButton = newObject', function (s) return "\n" .. GAMETIME .. s end, 1)
 assert(load(source, "addon_smoke_test.lua"))()

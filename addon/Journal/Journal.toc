@@ -92,6 +92,7 @@ TofuPvpBosses.lua
 TofuLfd.lua
 TofuEmblems.lua
 TofuReputations.lua
+TofuWorldCalendar.lua
 TofuWorldEvents.lua
 TofuServices.lua
 TofuGearScore.lua

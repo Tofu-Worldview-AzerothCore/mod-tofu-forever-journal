@@ -1,82 +1,96 @@
--- Tofu Worldview fork: World's World Events sub-tab: every holiday and fair with when it is on, its bosses and their loot, its quests, what its vendors sell, and its achievements. Nothing here has a count: Quests and Accomplishments count the same things. Core's catalog page (CorePage.lua) with core's goods (CoreVendorGoods.lua, kind E). Server side: src/JournalTofuWorldEvents.cpp (WEV, WEVI, WEVF).
+-- Tofu Worldview fork: World's World Events sub-tab: a calendar in the look of the game's own, with every holiday, fair, contest, and Call to Arms, and what the game's calendar has of this character's (guild events, invitations, raid resets). A click on one gives its card: when it is on, its bosses and their loot, its quests, what its vendors sell, and its achievements. The calendar button at the minimap opens it (TofuRedirect.lua). Nothing here has a count: Quests and Accomplishments count the same things. The month is drawn by TofuWorldCalendar.lua, the card by core's detail panel (CoreDetail.lua) with core's goods (CoreVendorGoods.lua, kind E). Server side: src/JournalTofuWorldEvents.cpp (WEV, WEVI, WEVF).
 --
--- An entry is core's (era) with { id, name, group, icon, about, events (its game_event IDs, the ones its dates are read from first), dated (how many of them those are, 1 when nil), labels (what each of them is, by ID), feast (its plain consumables are drinks), category or achievements (the client's category, or IDs), windows = { { start, stop, event } } in the client's clock, on, endless }.
+-- An entry is core's (era) with { id, name, short (in a day, when the name is too long there), group, icon, about, events (its game_event IDs, the ones its dates are read from first), dated (how many of them those are, 1 when nil), labels (what each of them is, by ID), art (its picture in the game's calendar, by event when there are several), once (true, or by event: only its first day has it), often (it comes every few hours: on no day), plain (no card on the server), feast (its plain consumables are drinks), category or achievements (the client's category, or IDs), windows = { { start, stop, event } } in the client's clock, a year back and ahead, endless }.
+-- What the game's calendar has is an entry too, with own = true and { year, month, day, hour, minute, kind (its calendarType), title, status, by }.
 
 local J = Journal
 local KEY = "events"
 local ICONS = "Interface\\Icons\\"
-
-local GROUPS = {
-	holiday = { id = "holiday", order = 1, name = "Holidays", icon = ICONS .. "INV_Holiday_Christmas_Present_01" },
-	faire = { id = "faire", order = 2, name = "Darkmoon Faire", icon = ICONS .. "INV_Misc_Ticket_Tarot_Maelstrom_01" },
-	fishing = { id = "fishing", order = 3, name = "Fishing contests", icon = ICONS .. "INV_Fishingpole_02" },
-	round = { id = "round", order = 4, name = "Always coming around", icon = ICONS .. "INV_Misc_PocketWatch_01", tip = "What comes back every month, every two weeks, or every few hours." },
-}
+local HOLIDAYS = "Interface\\Calendar\\Holidays\\Calendar_"
 
 local TICKET = 19182
-local MONTHS = {}
-for i, name in ipairs({ "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }) do MONTHS[i] = _G["MONTH_" .. name:upper()] or name end
+local DAY = 86400
+local MONTHS_AWAY = 12 -- how far the calendar goes, both ways
+local FRESH = 60
 
 local list = {
-	{ id = "newyear", name = "New Year's Eve", group = "holiday", events = { 6 }, icon = "INV_Drink_04", about = "Fireworks and free drinks in the great cities, for the last night of the year." },
-	{ id = "lunar", name = "Lunar Festival", group = "holiday", events = { 7 }, category = 160, icon = "Achievement_WorldEvent_Lunar", about = "The druids of Moonglade honor their elders. Each elder in the world gives a Coin of Ancestry." },
-	{ id = "love", name = "Love is in the Air", group = "holiday", events = { 8 }, category = 187, icon = "Achievement_WorldEvent_Valentine", about = "Gifts, chocolates, and love tokens, and the Crown Chemical Company with a poison of its own." },
-	{ id = "noble", name = "Noblegarden", group = "holiday", events = { 9 }, category = 159, icon = "Achievement_Noblegarden_Chocolate_Egg", about = "The hunt for painted eggs in the starting towns. Each holds chocolate, and sometimes more." },
-	{ id = "children", name = "Children's Week", group = "holiday", events = { 10 }, category = 163, icon = "Ability_Hunter_BeastCall", about = "Show an orphan the world, and keep one of the orphan's pets." },
-	{ id = "midsummer", name = "Midsummer Fire Festival", group = "holiday", events = { 1 }, category = 161, icon = "INV_SummerFest_Symbol_High", about = "Honor your own side's bonfires, put out the other's, and stop the Frost Lord Ahune." },
-	{ id = "fireworks", name = "Fireworks Spectacular", group = "holiday", events = { 72 }, icon = "INV_Misc_MissileSmall_Red", about = "One night of fireworks over the great cities." },
-	{ id = "harvest", name = "Harvest Festival", group = "holiday", events = { 11 }, icon = "INV_Misc_Food_12", about = "A feast at the gates of Ironforge and Orgrimmar for the heroes who fell." },
-	{ id = "pirates", name = "Pirates' Day", group = "holiday", events = { 50 }, achievements = { 3457 }, icon = "INV_Helmet_66", about = "The Dread Captain DeMeza calls for a crew in Booty Bay." },
-	{ id = "brewfest", name = "Brewfest", group = "holiday", events = { 24, 70, 91 }, feast = true, category = 162, icon = "INV_Holiday_BrewfestBuff_01", about = "Ram races, beer, and the Dark Iron dwarves outside Ironforge and Orgrimmar. Its tokens buy the brewers' wares." },
-	{ id = "hallow", name = "Hallow's End", group = "holiday", events = { 12 }, category = 158, icon = "INV_Misc_Food_59", about = "Candy at every inn, fires to put out, and the Headless Horseman in his grave." },
-	{ id = "dead", name = "Day of the Dead", group = "holiday", events = { 51 }, achievements = { 3456 }, icon = "INV_Misc_Bone_HumanSkull_01", about = "Dance with Catrina and cook for the dead in the graveyards of the great cities." },
-	{ id = "pilgrim", name = "Pilgrim's Bounty", group = "holiday", events = { 26 }, category = 14981, icon = "Achievement_WorldEvent_Thanksgiving", about = "Laid tables outside the cities. Its cooks take a beginner to the top of Classic cooking." },
-	{ id = "veil", name = "Winter Veil", group = "holiday", events = { 2, 52 }, dated = 2, labels = { [52] = "Presents under the trees" }, category = 156, icon = "Achievement_WorldEvent_Merrymaker", about = "Greatfather Winter's feast in Ironforge and Orgrimmar." },
+	{ id = "newyear", art = "DefaultHoliday", name = "New Year's Eve", group = "holiday", events = { 6 }, icon = "INV_Drink_04", about = "Fireworks and free drinks in the great cities, for the last night of the year." },
+	{ id = "lunar", art = "LunarFestival", name = "Lunar Festival", group = "holiday", events = { 7 }, category = 160, icon = "Achievement_WorldEvent_Lunar", about = "The druids of Moonglade honor their elders. Each elder in the world gives a Coin of Ancestry." },
+	{ id = "love", art = "LoveInTheAir", name = "Love is in the Air", group = "holiday", events = { 8 }, category = 187, icon = "Achievement_WorldEvent_Valentine", about = "Gifts, chocolates, and love tokens, and the Crown Chemical Company with a poison of its own." },
+	{ id = "noble", art = "Noblegarden", name = "Noblegarden", group = "holiday", events = { 9 }, category = 159, icon = "Achievement_Noblegarden_Chocolate_Egg", about = "The hunt for painted eggs in the starting towns. Each holds chocolate, and sometimes more." },
+	{ id = "children", art = "ChildrensWeek", name = "Children's Week", group = "holiday", events = { 10 }, category = 163, icon = "Ability_Hunter_BeastCall", about = "Show an orphan the world, and keep one of the orphan's pets." },
+	{ id = "midsummer", art = "Midsummer", name = "Midsummer Fire Festival", group = "holiday", events = { 1 }, category = 161, icon = "INV_SummerFest_Symbol_High", about = "Honor your own side's bonfires, put out the other's, and stop the Frost Lord Ahune." },
+	{ id = "fireworks", art = "DefaultHoliday", name = "Fireworks Spectacular", group = "holiday", events = { 72 }, icon = "INV_Misc_MissileSmall_Red", about = "One night of fireworks over the great cities." },
+	{ id = "harvest", art = "HarvestFestival", name = "Harvest Festival", group = "holiday", events = { 11 }, icon = "INV_Misc_Food_12", about = "A feast at the gates of Ironforge and Orgrimmar for the heroes who fell." },
+	{ id = "pirates", art = "PiratesDay", name = "Pirates' Day", group = "holiday", events = { 50 }, achievements = { 3457 }, icon = "INV_Helmet_66", about = "The Dread Captain DeMeza calls for a crew in Booty Bay." },
+	{ id = "brewfest", art = "Brewfest", name = "Brewfest", group = "holiday", events = { 24, 70, 91 }, feast = true, category = 162, icon = "INV_Holiday_BrewfestBuff_01", about = "Ram races, beer, and the Dark Iron dwarves outside Ironforge and Orgrimmar. Its tokens buy the brewers' wares." },
+	{ id = "hallow", art = "HallowsEnd", name = "Hallow's End", group = "holiday", events = { 12 }, category = 158, icon = "INV_Misc_Food_59", about = "Candy at every inn, fires to put out, and the Headless Horseman in his grave." },
+	{ id = "dead", art = "DayOfTheDead", name = "Day of the Dead", group = "holiday", events = { 51 }, achievements = { 3456 }, icon = "INV_Misc_Bone_HumanSkull_01", about = "Dance with Catrina and cook for the dead in the graveyards of the great cities." },
+	{ id = "pilgrim", art = "HarvestFestival", name = "Pilgrim's Bounty", group = "holiday", events = { 26 }, category = 14981, icon = "Achievement_WorldEvent_Thanksgiving", about = "Laid tables outside the cities. Its cooks take a beginner to the top of Classic cooking." },
+	{ id = "veil", art = "WinterVeil", name = "Winter Veil", group = "holiday", events = { 2, 52 }, dated = 2, labels = { [52] = "Presents under the trees" }, once = { [52] = true }, category = 156, icon = "Achievement_WorldEvent_Merrymaker", about = "Greatfather Winter's feast in Ironforge and Orgrimmar." },
 
-	{ id = "faire", name = "Darkmoon Faire", group = "faire", events = { 4, 5, 3 }, dated = 3, labels = { [4] = "Elwynn Forest", [5] = "Mulgore", [3] = "Terokkar Forest" }, feast = true, icon = "INV_Misc_Ticket_Tarot_Maelstrom_01", about = "Silas Darkmoon's traveling fair, for a week of every month." },
+	{ id = "faire", art = { [4] = "DarkmoonFaireElwynn", [5] = "DarkmoonFaireMulgore", [3] = "DarkmoonFaireTerokkar" }, name = "Darkmoon Faire", group = "faire", events = { 4, 5, 3 }, dated = 3, labels = { [4] = "Elwynn Forest", [5] = "Mulgore", [3] = "Terokkar Forest" }, feast = true, icon = "INV_Misc_Ticket_Tarot_Maelstrom_01", about = "Silas Darkmoon's traveling fair, for a week of every month." },
 
-	{ id = "stranglethorn", name = "Stranglethorn Fishing Extravaganza", group = "fishing", events = { 15, 14, 62, 90 }, achievements = { 306 }, icon = "INV_Fishingpole_02", about = "The first to bring 40 Speckled Tastyfish from the coast of Stranglethorn to Booty Bay wins." },
-	{ id = "kaluak", name = "Kalu'ak Fishing Derby", group = "fishing", events = { 64, 63 }, icon = "INV_Misc_Fish_31", about = "The first to bring a Blacktip Shark to Elder Clearwater in Dalaran wins." },
+	{ id = "stranglethorn", short = "Stranglethorn Fishing", art = "FishingExtravaganza", name = "Stranglethorn Fishing Extravaganza", group = "fishing", events = { 15, 14, 62, 90 }, achievements = { 306 }, icon = "INV_Fishingpole_02", about = "The first to bring 40 Speckled Tastyfish from the coast of Stranglethorn to Booty Bay wins." },
+	{ id = "kaluak", art = "FishingExtravaganza", name = "Kalu'ak Fishing Derby", group = "fishing", events = { 64, 63 }, icon = "INV_Misc_Fish_31", about = "The first to bring a Blacktip Shark to Elder Clearwater in Dalaran wins." },
 
-	{ id = "brews", name = "Brew of the Month", group = "round", events = { 37, 38, 39, 40, 41, 42, 43, 44, 45, 34, 35, 36 }, dated = 12, labels = {}, icon = "INV_Drink_05", about = "The Brew of the Month Club's vendors in Ironforge and Orgrimmar have another brew every month." },
-	{ id = "booty", name = "Gurubashi Arena Booty Run", group = "round", events = { 16 }, icon = "INV_Box_01", about = "Short John Mithril puts a chest in the middle of the Gurubashi Arena, where everyone may fight everyone for it." },
-	{ id = "madness", name = "Edge of Madness", group = "round", events = { 27, 28, 29, 30 }, dated = 4, labels = { [27] = "Gri'lek", [28] = "Hazza'rah", [29] = "Renataki", [30] = "Wushoolay" }, icon = "INV_Misc_Idol_02", about = "The Brazier of Madness in Zul'Gurub calls one of four trolls, another one every two weeks." },
+	{ id = "brews", once = true, name = "Brew of the Month", group = "round", events = { 37, 38, 39, 40, 41, 42, 43, 44, 45, 34, 35, 36 }, dated = 12, labels = {}, icon = "INV_Drink_05", about = "The Brew of the Month Club's vendors in Ironforge and Orgrimmar have another brew every month." },
+	{ id = "booty", often = true, name = "Gurubashi Arena Booty Run", group = "round", events = { 16 }, icon = "INV_Box_01", about = "Short John Mithril puts a chest in the middle of the Gurubashi Arena, where everyone may fight everyone for it." },
+	{ id = "madness", once = true, name = "Edge of Madness", group = "round", events = { 27, 28, 29, 30 }, dated = 4, labels = { [27] = "Gri'lek", [28] = "Hazza'rah", [29] = "Renataki", [30] = "Wushoolay" }, icon = "INV_Misc_Idol_02", about = "The Brazier of Madness in Zul'Gurub calls one of four trolls, another one every two weeks." },
+
+	{ id = "ctaav", name = "Call to Arms: Alterac Valley", group = "arms", events = { 18 }, plain = true, icon = "Ability_Mount_WhiteDireWolf" },
+	{ id = "ctawg", name = "Call to Arms: Warsong Gulch", group = "arms", events = { 19 }, plain = true, icon = "INV_Misc_Rune_07" },
+	{ id = "ctaab", name = "Call to Arms: Arathi Basin", group = "arms", events = { 20 }, plain = true, icon = "INV_Jewelry_Amulet_07" },
+	{ id = "ctaeye", name = "Call to Arms: Eye of the Storm", group = "arms", events = { 21 }, plain = true, icon = "Spell_Nature_EyeOfTheStorm" },
+	{ id = "ctasota", name = "Call to Arms: Strand of the Ancients", group = "arms", events = { 53 }, plain = true, icon = "INV_Jewelry_Amulet_01" },
+	{ id = "ctaioc", name = "Call to Arms: Isle of Conquest", group = "arms", events = { 54 }, plain = true, icon = "INV_Jewelry_Necklace_22" },
 }
 local byEvent, asked = {}, {}
 for i, e in ipairs(list) do
 	e.order, e.era, e.windows, e.icon = i, 0, {}, ICONS .. e.icon
+	if e.group == "arms" then e.short, e.art, e.about = "Call to Arms", "DefaultHoliday", "Winning this battleground pays the Call to Arms bonus while it lasts." end
 	for _, id in ipairs(e.events) do byEvent[id] = e end
 	for n = 1, e.dated or 1 do table.insert(asked, e.events[n]) end
-	if e.id == "brews" then for month, id in ipairs(e.events) do e.labels[id] = MONTHS[month] end end
+	if e.id == "brews" then for month, id in ipairs(e.events) do e.labels[id] = J.MONTHS[month] end end
 end
 
 local function saved()
-	-- Food and drink starts closed: every feast sells the same.
+	-- Food and drink starts closed: every feast sells the same. ahead: the server's clock against this one.
 	JournalCharDB.tofuEvents = JournalCharDB.tofuEvents or { folds = { food = true } }
 	return JournalCharDB.tofuEvents
 end
 
 J.RegisterViews(KEY, { E = true, A = true, H = true, C = true })
-J.UseFilter(KEY, { J.Filters.Choices("Availability", {
-	{ "running", "On now", function (e) return e.on == true end },
-	{ "coming", "Still to come", function (e) return not e.on end },
+local function kind(group, name, tip) return { group, name, function (e) return e.group == group end, nil, tip } end
+J.UseFilter(KEY, { J.Filters.Choices("On the calendar", {
+	kind("holiday", "Holidays"), kind("faire", "Darkmoon Faire"), kind("fishing", "Fishing contests"), kind("arms", "Call to Arms"),
+	kind("round", "Always coming around", "What comes back every month, every two weeks, or every few hours."),
+	kind("raid", "Raid resets"), kind("own", "Guild events and invitations"),
 }) })
 
 -----------------------------------------
 -- times, in the player's own
 
-local DAY = 86400
-
--- "Oct 18", with the year when it is another one; a contest of a few hours has its weekday and hours.
-local function dayText(t, now)
-	local text = date("%b ", t) .. tonumber(date("%d", t)) -- own: a day to come, as "Oct 18", and no record
-	return date("%Y", t) ~= date("%Y", now) and text .. ", " .. date("%Y", t) or text -- own: the same
+local function clock(hour, minute)
+	return GameTime_GetFormattedTime and GameTime_GetFormattedTime(hour, minute, true) or ("%d:%02d"):format(hour, minute)
 end
+local function clockOf(t)
+	local at = date("*t", t)
+	return clock(at.hour, at.min)
+end
+-- "Oct 18", with the year when it is another one.
+local function dayText(t, now)
+	local at = date("*t", t)
+	local text = J.MONTHS[at.month]:sub(1, 3) .. " " .. at.day
+	return at.year ~= date("*t", now).year and text .. ", " .. at.year or text
+end
+local function weekday(t) return J.WEEKDAYS[date("*t", t).wday] end
+local function isShort(w) return w.stop - w.start < DAY / 2 end
+-- A window that ends at midnight ends on the day before.
 local function windowText(w, now)
-	if w.stop - w.start < DAY / 2 then
-		return date("%a ", w.start) .. dayText(w.start, now) .. ", " .. date("%H:%M", w.start) .. " to " .. date("%H:%M", w.stop) -- own: the same
-	end
-	return dayText(w.start, now) .. " to " .. dayText(w.stop, now)
+	if isShort(w) then return weekday(w.start):sub(1, 3) .. " " .. dayText(w.start, now) .. ", " .. clockOf(w.start) .. " to " .. clockOf(w.stop) end
+	local first, last = dayText(w.start, now), dayText(w.stop - 1, now)
+	return first == last and first or first .. " to " .. last
 end
 local function inText(seconds)
 	if seconds >= DAY then
@@ -85,9 +99,7 @@ local function inText(seconds)
 	end
 	return "in " .. J.Duration(math.max(60, seconds))
 end
-local function leftText(seconds)
-	return (inText(seconds):gsub("^in ", "")) .. " left"
-end
+local function leftText(seconds) return (inText(seconds):gsub("^in ", "")) .. " left" end
 
 -- The window that runs, or the next one, by the clock now.
 local function current(e)
@@ -99,18 +111,31 @@ end
 -- the data
 
 local known
-local FRESH = 60
 
 local function take(result)
-	-- The server's clock against this one.
-	local ahead = (tonumber(result.meta[2]) or time()) - time()
-	for _, e in ipairs(list) do e.windows, e.on, e.endless = {}, false, false end
+	local now, db = time(), saved()
+	-- An answer kept from before says what time it was then.
+	if not J.IsKept() then db.ahead = (tonumber(result.meta[2]) or now) - now end
+	local ahead = db.ahead or 0
+	local first, last = now - (MONTHS_AWAY + 2) * 31 * DAY, now + (MONTHS_AWAY + 2) * 31 * DAY
+	for _, e in ipairs(list) do e.windows, e.endless = {}, false end
 	for _, r in ipairs(result.rows) do
-		local e = byEvent[tonumber(r[1]) or 0]
+		local event = tonumber(r[1]) or 0
+		local e, period, last_ = byEvent[event], tonumber(r[4]) or 0, tonumber(r[5]) or 0
 		if e then
-			if tonumber(r[2]) == 1 then e.on = true end
 			if tonumber(r[3]) == 1 then e.endless = true end
-			for i = 4, #r - 1, 2 do table.insert(e.windows, { start = tonumber(r[i]) - ahead, stop = tonumber(r[i + 1]) - ahead, event = tonumber(r[1]) }) end
+			local function add(start, stop) if stop > first and start < last then table.insert(e.windows, { start = start, stop = stop, event = event }) end end
+			local start, stop = (tonumber(r[6]) or 0) - ahead, (tonumber(r[7]) or 0) - ahead
+			if period > 0 and r[7] then
+				local from, till = e.often and now - DAY or first, math.min(e.often and now + DAY or last, last_ - ahead)
+				local n = math.max(0, math.floor((from - start) / period))
+				while start + n * period < till do
+					add(start + n * period, math.min(stop + n * period, last_ - ahead))
+					n = n + 1
+				end
+			else
+				for i = 6, #r - 1, 2 do add(tonumber(r[i]) - ahead, tonumber(r[i + 1]) - ahead) end
+			end
 		end
 	end
 	for _, e in ipairs(list) do
@@ -119,18 +144,11 @@ local function take(result)
 			return a.event < b.event
 		end)
 	end
-	known = { list = list, at = J.Now() }
+	known = { at = J.Now() }
 end
 
-local function load(_, done)
-	J.Request("WEV", { table.concat(asked, ".") }, function (result)
-		if result then take(result) end
-		done(result and known or nil)
-	end)
-end
-
-local goodsOf = {}
-J.On("CACHE_RESET", function () known, goodsOf = nil, {} end)
+local goodsOf, cards = {}, {}
+J.On("CACHE_RESET", function () known, goodsOf, cards = nil, {}, {} end)
 
 local SIDES = { "A", "H" }
 local function parseEvent(result)
@@ -203,6 +221,7 @@ local function mergeGoods(e, goods)
 end
 
 local function loadEvent(e, done)
+	if e.plain then done({ plain = true }) return end
 	local out, waiting = nil, 3
 	local function ready()
 		waiting = waiting - 1
@@ -240,21 +259,84 @@ local function achievementsOf(e)
 end
 
 -----------------------------------------
--- the list's rows
+-- what the game's own calendar has: guild events, invitations, raid resets
 
-local function drawRow(b, e)
-	local w, on = current(e)
+-- By day (year * 10000 + month * 100 + day), for the month shown and its two neighbors. The client answers for one month at a time, the same one its own window shows.
+local ownDays = {}
+local STATUS = {}
+for _, name in ipairs({ "INVITED", "ACCEPTED", "DECLINED", "CONFIRMED", "OUT", "STANDBY", "SIGNEDUP", "NOT_SIGNEDUP", "TENTATIVE" }) do
+	local id = _G["CALENDAR_INVITESTATUS_" .. name]
+	if id then STATUS[id] = _G["CALENDAR_STATUS_" .. name] or name:sub(1, 1) .. name:sub(2):lower() end
+end
+local RAID = { RAID_LOCKOUT = CALENDAR_EVENTNAME_FORMAT_RAID_LOCKOUT or "%s Unlocks", RAID_RESET = CALENDAR_EVENTNAME_FORMAT_RAID_RESET or "%s Resets" }
+
+local function ownEvent(offset, year, month, day, index)
+	local title, hour, minute, what, _, _, _, _, status, by, _, _, _, _, mode = CalendarGetDayEvent(offset, day, index)
+	if not title or what == "HOLIDAY" then return nil end
+	local raid = RAID[what]
+	local name = raid and raid:format(GetDungeonNameWithDifficulty and GetDungeonNameWithDifficulty(title, mode) or title) or title
+	return {
+		id = table.concat({ what, year, month, day, hour, minute, name }, "/"), own = true, name = name, group = raid and "raid" or "own", era = 0, windows = {},
+		year = year, month = month, day = day, hour = hour, minute = minute, kind = what, title = title, status = STATUS[status or 0], invited = status ~= nil and status == CALENDAR_INVITESTATUS_INVITED, by = by ~= "" and by or nil,
+		icon = ICONS .. (raid and "INV_Misc_PocketWatch_01" or "INV_Misc_Note_01"),
+	}
+end
+
+local function readOwn(year, month)
+	ownDays = {}
+	if not CalendarGetNumDayEvents then return end
+	local m, y = CalendarGetMonth()
+	-- Only when it is another month: the client may say the list changed, and this would be asked again.
+	if m ~= month or y ~= year then CalendarSetAbsMonth(month, year) end
+	for offset = -1, 1 do
+		local of, at, days = CalendarGetMonth(offset)
+		for day = 1, days or 0 do
+			for i = 1, CalendarGetNumDayEvents(offset, day) or 0 do
+				local e = ownEvent(offset, at, of, day, i)
+				if e then
+					local key = at * 10000 + of * 100 + day
+					ownDays[key] = ownDays[key] or {}
+					table.insert(ownDays[key], e)
+				end
+			end
+		end
+	end
+end
+local function ownOn(cell) return ownDays[cell.year * 10000 + cell.month * 100 + cell.day] or {} end
+local function ownTime(e) return J.DayStart(e.year, e.month, e.day) + (e.hour or 0) * 3600 + (e.minute or 0) * 60 end
+
+-- Opens the game's calendar on one of its events.
+local function openInGame(e)
+	if not Journal.TofuStockWindow("calendar") or not (e and CalendarFrame and CalendarOpenEvent) then return end
+	CalendarSetAbsMonth(e.month, e.year)
+	CalendarFrame_Update()
+	for i = 1, CalendarGetNumDayEvents(0, e.day) or 0 do
+		local there = ownEvent(0, e.year, e.month, e.day, i)
+		if there and there.id == e.id then CalendarOpenEvent(0, e.day, i) return end
+	end
+end
+
+-----------------------------------------
+-- the lists at the right
+
+-- A row's fields for one time an event is on; without one, for its next.
+local function rowFields(e, w)
+	if e.own then
+		local t = ownTime(e)
+		return { icon = e.icon, name = e.name, figure = t > time() and inText(t - time()) or "", desc = dayText(t, time()) .. ", " .. clock(e.hour, e.minute) .. (e.status and ", " .. e.status or "") }
+	end
+	local now = time()
+	w = w or current(e)
 	local desc, figure = "The server has no date for it", ""
 	if e.endless then
 		desc = "|cff66ff66On now, until further notice|r"
-	elseif w and on then
-		desc = "|cff66ff66On now|r" .. (w.stop - w.start < DAY / 2 and ", until " .. date("%H:%M", w.stop) or ", until " .. dayText(w.stop, time())) -- own: an hour to come
+	elseif w and w.start <= now and w.stop > now then
+		desc = "|cff66ff66On now|r, until " .. (isShort(w) and clockOf(w.stop) or dayText(w.stop - 1, now))
 	elseif w then
-		desc, figure = windowText(w, time()), inText(w.start - time())
+		desc, figure = windowText(w, now), w.start > now and inText(w.start - now) or ""
 	end
 	local label = w and e.labels and e.labels[w.event]
-	if label and e.group ~= "holiday" then desc = desc .. ", " .. label end
-	b:Fill({ icon = e.icon, name = e.name, figure = figure, desc = desc })
+	return { icon = e.icon, name = e.name, figure = figure, desc = label and desc .. ", " .. label or desc }
 end
 
 -----------------------------------------
@@ -351,26 +433,32 @@ local function openSpot(zone, spot, name, icon)
 end
 local function hasMap(spot) return spot and J.WORLD_ZONES[spot.zone] and spot.x >= 0 and spot.y >= 0 end
 
-local function drawDates(d, e, x)
-	local now = time()
+local function drawDates(d, e, x, picked)
+	local now, shown = time(), 0
 	if e.endless then d.Line("On now, until further notice.", 0.4, 1, 0.4) return end
-	if #e.windows == 0 then d.Note("The server has no date for it.") end
-	for i, w in ipairs(e.windows) do
-		if i > (e.dated and 4 or 3) then break end
-		if w.stop > now then
-			local label = e.labels and e.labels[w.event]
-			local on = w.start <= now
-			local text = windowText(w, now) .. (label and ": " .. label or "")
-			d.Line(text .. "  |cff" .. (on and "66ff66" .. leftText(w.stop - now) or "b0b0b0" .. inText(w.start - now)) .. "|r")
-			local spot = x and x.places and x.places[w.event]
-			if hasMap(spot) then d.Buttons({ { "Map", 44, function () openSpot(spot.zone, spot, e.name, e.icon) end } }) end
+	local function line(w)
+		local label = e.labels and e.labels[w.event]
+		local on = w.start <= now
+		d.Line(windowText(w, now) .. (label and ": " .. label or "") .. "  |cff" .. (w.stop <= now and "b0b0b0over" or on and "66ff66" .. leftText(w.stop - now) or "b0b0b0" .. inText(w.start - now)) .. "|r")
+		local spot = x and x.places and x.places[w.event]
+		if hasMap(spot) then d.Buttons({ { "Map", 44, function () openSpot(spot.zone, spot, e.name, e.icon) end } }) end
+	end
+	-- The time that was clicked, when it isn't one of the next.
+	if picked and picked.stop <= now then line(picked) end
+	for _, w in ipairs(e.windows) do
+		if w.stop > now and shown < (e.dated and 4 or 3) then
+			line(w)
+			shown = shown + 1
+			if picked == w then picked = nil end
 		end
 	end
+	if picked and picked.stop > now then line(picked) end
+	if #e.windows == 0 then d.Note("The server has no date for it.") end
 	d.Note("In your own time zone.")
 end
 
-local function bossOf(e, x)
-	local w = current(e)
+local function bossOf(e, x, w)
+	w = w or current(e)
 	local first
 	for _, b in ipairs(x and x.bosses or {}) do
 		if b.creature > 0 then
@@ -500,14 +588,35 @@ local function drawGoods(d, goods)
 	end
 end
 
-local function drawDetail(d, e, x)
+local function drawOwn(d, e)
+	d.NoModel()
+	d.Line(e.name, 1, 0.82, 0, "GameFontNormalLarge")
+	d.Line(weekday(ownTime(e)) .. ", " .. dayText(ownTime(e), time()) .. ", " .. clock(e.hour, e.minute) .. ", realm time")
+	if e.kind == "RAID_RESET" or e.kind == "RAID_LOCKOUT" then
+		d.Line("From then on you can enter it anew.", 0.9, 0.9, 0.9)
+	else
+		if e.by then d.Line("Invited by " .. e.by, 0.9, 0.9, 0.9) end
+		if e.status then d.Line("Your answer: " .. e.status, 0.9, 0.9, 0.9) end
+		d.Gap(4)
+		d.Note("Who comes, your answer, and changes are in the game's own calendar.")
+	end
+	d.Gap(6)
+	d.Buttons({ { "Open in the game's calendar", 190, function () openInGame(e) end } })
+end
+
+local function drawDetail(d, e, x, window)
 	local view = J.ViewFor(KEY)
-	local shown = bossOf(e, x)
+	local shown = bossOf(e, x, window)
 	if shown then J.ShowCreature(d.model, shown.creature, J.StageLocked(shown.era)) else d.NoModel() end
 	d.Line(e.name, 1, 0.82, 0, "GameFontNormalLarge")
 	d.Line(e.about, 0.9, 0.9, 0.9)
 
-	if d.Fold("dates", e.group == "faire" and "Dates and place" or "Dates") then drawDates(d, e, x) end
+	if d.Fold("dates", e.group == "faire" and "Dates and place" or "Dates") then drawDates(d, e, x, window) end
+	if e.plain then
+		d.Gap(6)
+		d.Buttons({ { "Open Battlegrounds", 140, function () J.OpenSection("pvpbg") end } })
+		return
+	end
 	if not x or x.failed then
 		d.Gap(6)
 		d.Note(x and "The server did not answer. Pick the event again to retry." or "Loading...")
@@ -545,71 +654,350 @@ local function drawDetail(d, e, x)
 end
 
 -----------------------------------------
+-- a day of the calendar
+
+local BEGINS, ENDS = CALENDAR_EVENTNAME_FORMAT_START or "%s Begins", CALENDAR_EVENTNAME_FORMAT_END or "%s Ends"
+local COLORS = { holiday = { 1, 1, 1 }, faire = { 1, 1, 1 }, fishing = { 1, 1, 1 }, arms = { 1, 0.82, 0 }, round = { 0.75, 0.75, 0.75 }, raid = { 0.75, 0.75, 0.75 }, own = { 0.54, 0.75, 1 } }
+
+local function isOnce(e, w) return e.once == true or type(e.once) == "table" and e.once[w.event] or false end
+local function artOf(e, w)
+	if isOnce(e, w) then return nil end
+	return type(e.art) == "table" and e.art[w.event] or type(e.art) == "string" and e.art or nil
+end
+
+-- Every time an event of ours is on during a day: { e, w }.
+local function during(cell, passes, view)
+	local out = {}
+	for _, e in ipairs(list) do
+		if not e.often and passes(e, view) then
+			for _, w in ipairs(e.windows) do
+				if w.start >= cell.to then break end
+				if w.stop > cell.from then table.insert(out, { e = e, w = w }) end
+			end
+		end
+	end
+	return out
+end
+
+-- What stands on the day, or nil on the days between its first and last, as in the game's calendar.
+local function labelText(e, w, cell)
+	local starts, ends = w.start >= cell.from, w.stop <= cell.to
+	local name = e.short or e.name
+	if isOnce(e, w) then return starts and (type(e.once) == "table" and e.labels[w.event] or name) or nil end
+	if starts and ends then return name end
+	return starts and BEGINS:format(name) or ends and ENDS:format(name) or nil
+end
+
+-----------------------------------------
 -- the page
 
--- What is on first, then what comes next.
-local function sort(entries)
-	local now, at = time(), {}
-	for _, e in ipairs(entries) do
-		local w, on = current(e)
-		at[e] = (e.endless or on) and 0 or w and w.start or math.huge
-		if e.endless then at[e] = -1 end
-		if at[e] == 0 then at[e] = (w.stop - now) / 1e10 end
-	end
-	table.sort(entries, function (a, b)
-		if at[a] ~= at[b] then return at[a] < at[b] end
-		return a.order < b.order
-	end)
-end
-
-local NOW = { id = "now", order = 0, name = "On now", icon = ICONS .. "INV_Misc_PocketWatch_01" }
-local function monthPath(e)
-	local w, on = current(e)
-	if e.endless or on then return { NOW } end
-	if not w then return { { id = "never", order = 99, name = "No date", icon = ICONS .. "INV_Misc_QuestionMark" } } end
-	local month, year = tonumber(date("%m", w.start)), tonumber(date("%Y", w.start)) -- own: the month's number, not a date to read
-	local ahead = (year - tonumber(date("%Y", time()))) * 12 + month - tonumber(date("%m", time())) -- own: the same
-	return { { id = "month" .. month, order = 1 + ahead, name = MONTHS[month], icon = ICONS .. "INV_Misc_Note_01" } }
-end
-
-local function find(text, _, done)
-	local words, out, has = text:lower(), {}, {}
-	J.Request("WEVF", { (text:gsub("[:;,|%%]", " ")) }, function (result)
-		for _, r in ipairs(result and result.rows or {}) do
-			local e = byEvent[tonumber(r[1]) or 0]
-			if e then has[e] = true end
-		end
-		for _, e in ipairs(list) do if has[e] or e.name:lower():find(words, 1, true) then table.insert(out, e) end end
-		done(out)
-	end)
-end
+local GRID_WIDTH = 672
 
 local function build(panel)
-	J.CreateCatalogPage(panel, {
-		key = KEY, saved = saved, loading = "Loading the dates...", itemInfo = true,
-		data = {
-			peek = function () return known and { list = list } or nil end,
-			load = function (view, done) load(view, function (data) done(data and { list = list } or nil) end) end,
-			outdated = function () return not known or GetTime() - known.at >= FRESH end,
-			items = function (data) return data.list end,
-			report = function () end,
-		},
-		organize = {
-			all = { name = "All", icon = ICONS .. "INV_Misc_Ticket_Tarot_Stack_01", tip = "Every event, what is on now first." },
-			orders = {
-				{ key = "kind", name = "By kind", tip = "Holidays, the Darkmoon Faire, fishing contests, and what always comes around.", path = function (e) return { GROUPS[e.group] } end },
-				{ key = "month", name = "By month", tip = "What is on now, then the month each one comes next.", path = monthPath },
-			},
-			count = function () return 0, 0 end,
-		},
-		search = { hint = "Search events and items", least = 2, delay = 0.4, ask = find },
-		list = { width = 330, draw = drawRow, sort = sort },
-		detail = {
-			model = 190, kind = "panel", build = buildDetail, draw = drawDetail, load = loadEvent,
-			intro = function () return "World Events", "Pick an event to see when it is on, its bosses and their loot, its quests, and what its vendors sell." end,
-		},
+	local body = J.CreatePageBody(panel, { loading = "Loading the dates..." })
+	local page = { key = KEY }
+	panel.Page = page
+	local today = date("*t", time())
+	local year, month = today.year, today.month
+	local here = year * 12 + month
+	local extra, words, found, turn, asks = nil, nil, nil, 0, 0
+	local grid, d, search
+
+	local function away() return year * 12 + month - here end
+	local function showMonth(t)
+		local at = date("*t", t)
+		local n = math.max(-MONTHS_AWAY, math.min(MONTHS_AWAY, at.year * 12 + at.month - here))
+		year, month = math.floor((here + n - 1) / 12), (here + n - 1) % 12 + 1
+	end
+	local function tests() return J.FilterTest(KEY), J.ViewFor(KEY) end
+
+	local function fill(cell)
+		local passes, view = tests()
+		local out = { labels = {}, picked = page.day ~= nil and page.day.from == cell.from }
+		local all = during(cell, passes, view)
+		local function label(text, e, w)
+			local c = COLORS[e.group]
+			table.insert(out.labels, { text = text, r = c[1], g = c[2], b = c[3], picked = page.picked ~= nil and page.picked.id == e.id, e = e, w = w })
+		end
+		for _, o in ipairs(all) do
+			local text, art = labelText(o.e, o.w, cell), artOf(o.e, o.w)
+			if text then
+				label(text, o.e, o.w)
+				if art and not out.art then out.art = HOLIDAYS .. art .. (art == "DefaultHoliday" and "" or o.w.stop <= cell.to and o.w.start < cell.from and "End" or "Start") end
+			end
+			-- The game's calendar runs a ribbon through what lasts longer than two days.
+			if art and art ~= "DefaultHoliday" and not out.overlay and o.w.stop - o.w.start > 2 * DAY then out.overlay = HOLIDAYS .. art .. "Ongoing" end
+		end
+		for _, e in ipairs(ownOn(cell)) do
+			if passes(e, view) then
+				table.insert(all, { e = e })
+				label(e.invited and "|cff40ff40" .. e.name .. "|r" or e.name, e)
+			end
+		end
+		if #all > 0 then
+			out.tip = function (tip)
+				tip:AddLine(weekday(cell.from) .. ", " .. J.MONTHS[cell.month] .. " " .. cell.day, 1, 0.82, 0)
+				for _, o in ipairs(all) do
+					local w = o.w
+					tip:AddDoubleLine(o.e.name, o.e.own and clock(o.e.hour, o.e.minute) or isShort(w) and clockOf(w.start) or windowText(w, time()), 1, 1, 1, 0.7, 0.7, 0.7)
+				end
+			end
+		end
+		return out
+	end
+
+	-----------------------------------------
+	-- the right side
+
+	local function back() page.Close() end
+	local function row(e, w)
+		local o = rowFields(e, w)
+		o.click = function () page.Select(e, w, true) end
+		o.tip = function (tip) tip:AddLine("Click for its dates, and what there is to do and get.", 0.1, 1, 0.1) end
+		d.Row(o)
+	end
+	local function drawOverview(passes, view)
+		local on, coming, never, own = {}, {}, {}, {}
+		for _, e in ipairs(list) do
+			if passes(e, view) then
+				local w, runs = current(e)
+				table.insert((e.endless or runs) and on or w and coming or never, { e = e, w = w, at = w and (runs and w.stop or w.start) or 0 })
+			end
+		end
+		for _, day in pairs(ownDays) do
+			for _, e in ipairs(day) do if passes(e, view) and ownTime(e) >= time() then table.insert(own, { e = e, at = ownTime(e) }) end end
+		end
+		local function section(key, name, all)
+			if #all == 0 then return end
+			table.sort(all, function (a, b)
+				if a.at ~= b.at then return a.at < b.at end
+				return (a.e.order or 0) < (b.e.order or 0) or a.e.order == b.e.order and a.e.id < b.e.id
+			end)
+			if d.Fold(key, name, J.Number(#all)) then for _, o in ipairs(all) do row(o.e, o.w) end end
+		end
+		section("on", "On now", on)
+		section("own", "Yours, around " .. J.MONTHS[month], own)
+		section("coming", "Coming up", coming)
+		section("never", "No date", never)
+		if d.y == 0 then d.Note("Nothing here matches the filter.") end
+	end
+
+	function page.DrawDetail()
+		local passes, view = tests()
+		d.Begin()
+		if page.picked then
+			-- Under the model there is no room for it, so the way back stands first in the text.
+			d.Buttons({ { "Back to the list", 120, back } })
+			if page.picked.own then drawOwn(d, page.picked) else drawDetail(d, page.picked, extra, page.window) end
+			d.End()
+			return
+		end
+		d.NoModel()
+		if page.day then
+			d.Buttons({ { "Back to the list", 120, back } })
+			d.Line(weekday(page.day.from) .. ", " .. J.MONTHS[page.day.month] .. " " .. page.day.day, 1, 0.82, 0, "GameFontNormalLarge")
+			local all = during(page.day, passes, view)
+			for _, o in ipairs(all) do row(o.e, o.w) end
+			for _, e in ipairs(ownOn(page.day)) do if passes(e, view) then row(e) table.insert(all, e) end end
+			if #all == 0 then d.Note("Nothing on this day.") end
+		elseif words then
+			d.Line("Search: " .. words, 1, 0.82, 0, "GameFontNormalLarge")
+			local shown = 0
+			for _, e in ipairs(found or {}) do
+				if passes(e, view) then
+					row(e)
+					shown = shown + 1
+				end
+			end
+			if not found then d.Note("Loading...") elseif shown == 0 then d.Note("Nothing matches the search.") end
+		else
+			drawOverview(passes, view)
+		end
+		d.End()
+	end
+
+	function page.Draw()
+		if not known then return end
+		body.Show()
+		readOwn(year, month)
+		-- One of the game's own may have gone or changed.
+		if page.picked and page.picked.own then
+			local now
+			for _, e in ipairs(ownDays[page.picked.year * 10000 + page.picked.month * 100 + page.picked.day] or {}) do if e.id == page.picked.id then now = e end end
+			page.picked = now
+		end
+		grid:Draw(year, month)
+		page.DrawDetail()
+	end
+
+	-----------------------------------------
+	-- picking
+
+	-- e, and the time meant. go: the calendar turns to it.
+	function page.Select(e, w, go)
+		page.picked, page.window, page.day = e, w, nil
+		if go and not e.own then
+			local at = w or current(e)
+			if at then showMonth(math.max(at.start, at.stop > time() and time() or at.start)) end
+		end
+		extra = not e.own and cards[e.id] or nil
+		turn = turn + 1
+		local mine = turn
+		page.Draw()
+		d.area:ScrollToTop()
+		if e.own then return end
+		loadEvent(e, function (x)
+			if x.failed and cards[e.id] then return end
+			if not x.failed then cards[e.id] = x end
+			if mine ~= turn then return end
+			extra = x
+			if panel:IsVisible() then page.DrawDetail() end
+		end)
+	end
+	function page.Close()
+		page.picked, page.window, page.day = nil, nil, nil
+		turn = turn + 1
+		page.Draw()
+		d.area:ScrollToTop()
+	end
+	function page.PickDay(cell)
+		page.picked, page.window = nil, nil
+		page.day = not (page.day and page.day.from == cell.from) and cell or nil
+		turn = turn + 1
+		page.Draw()
+		d.area:ScrollToTop()
+	end
+	function page.Go(y, m)
+		year, month = y, m
+		page.Draw()
+	end
+	function page.Month() return year, month end
+
+	-----------------------------------------
+	-- the frame
+
+	local left = CreateFrame("Frame", nil, body.body)
+	left:SetPoint("TOPLEFT", body.body, "TOPLEFT", 0, 0)
+	left:SetPoint("BOTTOMLEFT", body.body, "BOTTOMLEFT", 0, 0)
+	left:SetWidth(GRID_WIDTH)
+	grid = J.CreateMonthGrid(left, GRID_WIDTH, math.max(480, J.content:GetHeight() or 0), {
+		fill = fill, pickDay = page.PickDay,
+		pickLabel = function (label) page.Select(label.e, label.w) end,
+		step = function (n)
+			year, month = math.floor((year * 12 + month + n - 1) / 12), (month + n - 1) % 12 + 1
+			page.Draw()
+		end,
+		limits = function () return away() > -MONTHS_AWAY, away() < MONTHS_AWAY end,
 	})
-	J.OnPurse(function () if panel:IsVisible() and panel.Page.picked then panel.Page.DrawDetail() end end)
+	grid:SetPoint("TOPLEFT", left, "TOPLEFT", 0, 0)
+	page.grid = grid
+
+	search = J.CreateSearch(left, 170, { hint = "Search events and items", least = 2, delay = 0.4 })
+	search:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -7)
+	page.search = search
+	search.onText = function (text)
+		page.picked, page.window, page.day = nil, nil, nil
+		words, found = text ~= "" and text or nil, nil
+		turn, asks = turn + 1, asks + 1
+		local mine = asks
+		page.Draw()
+		if not words then return end
+		J.Request("WEVF", { (text:gsub("[:;,|%%]", " ")) }, function (result)
+			if mine ~= asks then return end
+			local has = {}
+			for _, r in ipairs(result and result.rows or {}) do has[byEvent[tonumber(r[1]) or 0] or false] = true end
+			found = {}
+			for _, e in ipairs(list) do if has[e] or e.name:lower():find(text:lower(), 1, true) then table.insert(found, e) end end
+			if panel:IsVisible() then page.DrawDetail() end
+		end)
+	end
+
+	-- Making guild events here is still to be built (Chris, 2026-12-29); the game's own calendar does it.
+	local make = J.CreateButton(left, "New Guild Event", 118, 20)
+	make:SetPoint("TOPRIGHT", grid, "TOPRIGHT", -4, -7)
+	J.SetTooltip(make, function (tip)
+		tip:AddLine("New Guild Event")
+		tip:AddLine("Work in progress. For now, press Stock and make it in the game's own calendar.", 1, 1, 1, true)
+	end)
+	local notice
+	make:SetScript("OnClick", function ()
+		notice = notice or J.CreateWorkNotice(body.body, "Making guild events in the Journal is still being built. For now, press Stock and make them in the game's own calendar. They show up here.")
+		notice:Show()
+	end)
+	local now = J.CreateButton(left, "Today", 60, 20)
+	now:SetPoint("RIGHT", make, "LEFT", -4, 0)
+	now:SetScript("OnClick", function ()
+		showMonth(time())
+		page.Close()
+	end)
+
+	d = J.CreateDetailPanel(body.body, { model = 190, kind = "panel", left = left, folds = function ()
+		local db = saved()
+		db.folds = db.folds or {}
+		return db.folds
+	end, redraw = function () page.DrawDetail() end })
+	page.detail = d
+	buildDetail(d, page)
+
+	-----------------------------------------
+	-- opening it
+
+	function page.Open()
+		if notice then notice:Hide() end
+		if not body.Ready() then return end
+		-- Another day since: a year and month from now are other ones.
+		local at = date("*t", time())
+		here = at.year * 12 + at.month
+		if CalendarFrame and CalendarFrame:IsShown() then HideUIPanel(CalendarFrame) end
+		if OpenCalendar then OpenCalendar() end
+		if known then page.Draw() end
+		if known and J.Now() - known.at < FRESH then return end
+		if not known then body.Wait() end
+		J.Request("WEV", { table.concat(asked, ".") }, function (result)
+			if result then take(result) end
+			if not panel:IsVisible() then return end
+			if known then
+				-- The time picked is one of the new ones now.
+				if page.window then
+					local old = page.window
+					for _, w in ipairs(page.picked.windows) do if w.event == old.event and math.abs(w.start - old.start) < 3600 then page.window = w end end
+				end
+				page.Draw()
+			else
+				body.Say("The server did not answer.", "Open another page and come back to try again.")
+			end
+		end)
+	end
+
+	local function redraw() if panel:IsVisible() then page.Draw() end end
+	J.On("MASTER_VIEW", redraw)
+	J.On("FILTER_CHANGED", function (scope) if scope == KEY then redraw() end end)
+	J.On("SECTION_SERVER", function () if panel:IsVisible() then page.Open() end end)
+	J.On("ITEM_INFO", function () if panel:IsVisible() and known then page.DrawDetail() end end)
+	J.OnPurse(function () if panel:IsVisible() and page.picked then page.DrawDetail() end end)
+	local listener = CreateFrame("Frame")
+	listener:RegisterEvent("CALENDAR_UPDATE_EVENT_LIST")
+	listener:SetScript("OnEvent", function () J.Debounce("tofuEventsOwn", 0.2, redraw) end)
+
+	J.RegisterPlace(KEY, {
+		get = function ()
+			local p, w = page.picked, page.window
+			return { year = year, month = month, id = p and not p.own and p.id or nil, start = w and w.start or nil, name = p and p.name or nil }
+		end,
+		set = function (p)
+			year, month = p.year, p.month
+			for _, e in ipairs(list) do
+				if e.id == p.id then
+					local window
+					for _, w in ipairs(e.windows) do if w.start == p.start then window = w end end
+					page.Select(e, window)
+					return
+				end
+			end
+			page.Close()
+		end,
+	})
+	page.Open()
 end
 
 Journal.TofuTab(KEY, {

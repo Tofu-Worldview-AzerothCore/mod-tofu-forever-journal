@@ -2,7 +2,7 @@
  * mod-forever-journal, Tofu Worldview fork: World Events (PvE: World), server side: when each holiday and fair is on, its bosses with their loot, and its quests. What its vendors sell is core's (JournalTofuVendorGoods.cpp, kind E). Addon side: TofuWorldEvents.lua, which has the list of events; <events> is one or more of their game_event IDs with a dot between them.
  *
  *   WEV:<req>:<events>             -> WEVR:<req>:<rows>:<now>, WEVD rows, WEVE
- *       <event>,<1 it is on>,<1 until further notice>,<start>,<end>,...       up to WINDOWS times it is on, the running one first; all times are unix time
+ *       <event>,<1 it is on>,<1 until further notice>,<period>,<until>,<start>,<end>,...       when it is on; all times are unix time. With a period, in seconds, there is one start and end, and it comes back every period until <until>. With the period 0 it is on at the times listed and no others; an event with many has several rows
  *   WEVI:<req>:<events>            -> WEVIR:<req>:<rows>, WEVID rows, WEVIE
  *       P,<event>,<zone>,<x x10>,<y x10>       where the event stands, for one that travels; x, y in percent of the zone's map, -1 when unknown
  *       B,<n>,<creature, 0 for a chest alone>,<event>,<least level>,<highest>,<stage>,<Dungeon Finder ID, or 0>,<journal instance>,<zone>,<x x10>,<y x10>,<where>,<name>
@@ -11,7 +11,7 @@
  *       X,<quest>,<item handed in>,<how many>,<T prize tickets, D a card deck>,<stage>,<reward>,<its quality>,<1 a choice>,<reward's name>,<item's name>       a hand-in, a row for each reward; such a quest has no Q row
  *   WEVF:<req>:<text>              -> WEVFR:<req>:<rows>, WEVFD rows, WEVFE: <event>       whose vendors, bosses, or quests give an item with this in its name
  *
- * The times are the core's own schedule (GameEventMgr), read at each request, so mod-holiday-control's changes show; the years to come of a holiday are its dates in Holidays.dbc as the core set them at startup.
+ * The times are the core's own schedule (GameEventMgr), read at each request, so mod-holiday-control's changes show; the other years of a holiday are its dates in Holidays.dbc as the core set them at startup, the last year's to the one after next.
  *
  * Released under the MIT License.
  */
@@ -32,9 +32,11 @@
 #include "Player.h"
 #include "QuestDef.h"
 #include "StringFormat.h"
+#include "Timer.h"
 #include "World.h"
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <map>
 #include <set>
 #include <unordered_map>
@@ -45,7 +47,7 @@ namespace
     using namespace Journal;
 
     constexpr std::size_t MAX_EVENTS = 48;
-    constexpr std::size_t WINDOWS = 3;
+    constexpr std::size_t ROW_WINDOWS = 8;
     constexpr uint32 PRIZE_TICKET = 19182;
     constexpr uint32 FAIRE_HOST = 14828; // Gelvas Grimegate, who stands at the Darkmoon Faire wherever it is
     constexpr uint32 FAIRES[] = { 3, 4, 5 };
@@ -69,8 +71,8 @@ namespace
 
     struct Window { time_t start = 0; time_t end = 0; };
 
-    // The starts a holiday has in Holidays.dbc for the event's stage of it.
-    std::vector<time_t> HolidayStarts(GameEventData const& event)
+    // The starts a holiday has in Holidays.dbc for the event's stage of it. One without a year in its date is on every year: the last, this, and the next two, as many as the core works out for the others.
+    std::vector<time_t> HolidayStarts(GameEventData const& event, time_t now)
     {
         std::vector<time_t> out;
         HolidaysEntry const* holiday = event.HolidayStage && event.HolidayStage <= MAX_HOLIDAY_DURATIONS ? sHolidaysStore.LookupEntry(event.HolidayId) : nullptr;
@@ -82,39 +84,55 @@ namespace
         for (uint32 date : holiday->Date)
         {
             constexpr uint32 EVERY_YEAR = 31;
-            if (!date || ((date >> 24) & 0x1F) == EVERY_YEAR)
+            if (!date)
                 continue;
-            out.push_back(HolidayDateCalculator::FindStartTimeForStage(&date, 1, offset, event.Length, 0)); // the core's own reading of a date, to the second
+            if (((date >> 24) & 0x1F) != EVERY_YEAR)
+            {
+                out.push_back(HolidayDateCalculator::FindStartTimeForStage(&date, 1, offset, event.Length, 0)); // the core's own reading of a date, to the second
+                continue;
+            }
+            for (int year = -1; year <= 2; ++year)
+            {
+                // As GameEventMgr::SetHolidayEventTime reads it.
+                tm at = Acore::Time::TimeBreakdown(now);
+                at.tm_year += year;
+                at.tm_mon = (date >> 20) & 0xF;
+                at.tm_mday = ((date >> 14) & 0x3F) + 1;
+                at.tm_hour = (date >> 6) & 0x1F;
+                at.tm_min = date & 0x3F;
+                at.tm_sec = 0;
+                at.tm_isdst = -1;
+                out.push_back(mktime(&at) + offset);
+            }
         }
+        std::sort(out.begin(), out.end());
         return out;
     }
 
-    // The running window and the next ones. An event of the core's own dates follows them, because a year of 365 days misses most holidays; one that mod-holiday-control moved starts elsewhere, and repeats as it says.
-    std::vector<Window> WindowsOf(GameEventData const& event, time_t now)
+    // An event of the core's own dates follows them, because a year of 365 days misses most holidays; one that mod-holiday-control moved starts elsewhere, and repeats as it says.
+    void AddTimes(std::vector<std::string>& rows, uint32 id, GameEventData const& event, bool on, time_t now)
     {
-        std::vector<Window> out;
         time_t const length = time_t(event.Length) * MINUTE, period = time_t(event.Occurence) * MINUTE;
-        if (!length || period < length || event.State != GAMEEVENT_NORMAL)
-            return out;
-        std::vector<time_t> const starts = HolidayStarts(event);
-        if (std::find(starts.begin(), starts.end(), event.Start) != starts.end() && event.End > now)
+        bool const endless = on && length >= YEAR;
+        std::string const head = Acore::StringFormat("{},{},{}", id, on ? 1 : 0, endless ? 1 : 0);
+        if (endless || !length || period < length || event.State != GAMEEVENT_NORMAL)
         {
-            for (time_t start : starts)
-                if (start + length > now)
-                    out.push_back({ start, start + length });
-            std::sort(out.begin(), out.end(), [](Window const& a, Window const& b) { return a.start < b.start; });
+            rows.push_back(head + ",0,0");
+            return;
         }
-        else
+        std::vector<time_t> const starts = HolidayStarts(event, now);
+        if (event.End <= now || std::find(starts.begin(), starts.end(), event.Start) == starts.end())
         {
-            time_t start = event.Start > now ? event.Start : event.Start + (now - event.Start) / period * period;
-            if (start + length <= now)
-                start += period;
-            for (; out.size() < WINDOWS && start < event.End; start += period)
-                out.push_back({ start, std::min(start + length, event.End) });
+            rows.push_back(head + Acore::StringFormat(",{},{},{},{}", int64(period), int64(event.End), int64(event.Start), int64(event.Start + length)));
+            return;
         }
-        if (out.size() > WINDOWS)
-            out.resize(WINDOWS);
-        return out;
+        for (std::size_t i = 0; i < starts.size(); i += ROW_WINDOWS)
+        {
+            std::string row = head + ",0,0";
+            for (std::size_t n = i; n < std::min(i + ROW_WINDOWS, starts.size()); ++n)
+                row += Acore::StringFormat(",{},{}", int64(starts[n]), int64(starts[n] + length));
+            rows.push_back(row);
+        }
     }
 
     void HandleDates(Player* player, std::string const& req, std::vector<uint32> const& events)
@@ -123,17 +141,8 @@ namespace
         GameEventMgr::GameEventDataMap const& all = sGameEventMgr->GetEventMap();
         std::vector<std::string> rows;
         for (uint32 id : events)
-        {
-            if (id >= all.size() || !all[id].isValid())
-                continue;
-            bool const on = sGameEventMgr->IsActiveEvent(uint16(id));
-            bool const endless = on && time_t(all[id].Length) * MINUTE >= YEAR;
-            std::string row = Acore::StringFormat("{},{},{}", id, on ? 1 : 0, endless ? 1 : 0);
-            if (!endless)
-                for (Window const& w : WindowsOf(all[id], now))
-                    row += Acore::StringFormat(",{},{}", int64(w.start), int64(w.end));
-            rows.push_back(row);
-        }
+            if (id < all.size() && all[id].isValid())
+                AddTimes(rows, id, all[id], sGameEventMgr->IsActiveEvent(uint16(id)), now);
         Send(player, Acore::StringFormat("WEVR:{}:{}:{}", req, rows.size(), int64(now)));
         SendRows(player, "WEVD:" + req, rows);
         Send(player, "WEVE:" + req);

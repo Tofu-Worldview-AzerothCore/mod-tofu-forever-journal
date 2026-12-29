@@ -186,7 +186,8 @@ function GetCursorPosition() return cursorX, 0 end
 function IsMouseButtonDown(button) return buttonsDown[button] end
 local mouseFocus
 function GetMouseFocus() return mouseFocus end
-function time() return math.floor(now or 0) end
+function time(when) return when and os.time(when) or math.floor(now or 0) end
+date = date or os.date
 function GetQuestDifficultyColor() return { r = 1, g = 1, b = 0 } end
 function PanelTemplates_TabResize() end
 function PanelTemplates_SelectTab(t) t.__selected = true end
@@ -1016,7 +1017,7 @@ local function serve(msg)
 	elseif cmd == "REPI" then
 		list("REPI", req, "3:5", { "V,17904,8,0,3521,790,638,0,Zangarmarsh,Fedryen Swiftspear,Cenarion Expedition Quartermaster", "K,1,250,7,12,8,Heroic,The Steamvault", "Q,9802,250,R,8,0,4,0,Plants of Zangarmarsh" })
 	elseif cmd == "WEV" then -- Winter Veil runs, Hallow's End comes next
-		list("WEV", req, "2:" .. time(), { "2,1,0," .. time() - 86400 .. "," .. time() + 86400 * 5, "12,0,0," .. time() + 86400 * 290 .. "," .. time() + 86400 * 304 })
+		list("WEV", req, "2:" .. time(), { "2,1,0,0,0," .. time() - 86400 .. "," .. time() + 86400 * 5, "12,0,0,0,0," .. time() + 86400 * 290 .. "," .. time() + 86400 * 304 })
 	elseif cmd == "WEVI" then
 		list("WEVI", req, "3", { "B,5,13602,2,36,36,0,0,0,36,430,390,Alterac Mountains,The Abominable Greench", "L,5,0,17662,10000,1,1,Stolen Treats", "Q,7043,1,0,D,0,0,0,1,60,You're a Mean One..." })
 	-- the numbers, times, places, and trash drops of an instance (src/JournalTofuInstance.cpp); tools/instance_page_test.lua has its own
@@ -4057,8 +4058,8 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 end)
 
 step("the redirected keys open one page each", function ()
-	for key, page in pairs({ achievements = "achievements", pvp = "pvpcombat", lfd = "lfd", help = "services", reputation = "reputations", social = "guild", raid = "group", who = "who", spells = "spells", talents = "talents" }) do
-		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "emblems", help = "server", reputation = "rares", social = "who", raid = "guild", who = "rares", spells = "talents", talents = "rares" })[key]
+	for key, page in pairs({ achievements = "achievements", pvp = "pvpcombat", lfd = "lfd", help = "services", reputation = "reputations", social = "guild", raid = "group", who = "who", spells = "spells", talents = "talents", calendar = "events" }) do
+		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "emblems", help = "server", reputation = "rares", social = "who", raid = "guild", who = "rares", spells = "talents", talents = "rares", calendar = "rares" })[key]
 		J.OpenSection(other, true)
 		tick(0.3)
 		local press = _G["JournalTofuRedirect_" .. key].__scripts.OnClick
@@ -4239,7 +4240,12 @@ step("Badges and Emblems, Reputations, World Events, and the Compendium open wit
 	open("emblems", { "c47241/s11", "Bloodshed Band", "Arcanist Miluria" })
 	JournalCharDB.tofuReputations = { sections = true, folds = {} } -- its sections start closed
 	open("reputations", { "world/e2", "Cenarion Expedition", "Fedryen Swiftspear" })
-	open("events", { "all", "Winter Veil", "The Abominable Greench" })
+	open("events")
+	local events = find(function (f) return type(rawget(f, "Page")) == "table" and f.Page.key == "events" end).Page
+	local veil = assert(find(function (f) return type(rawget(f, "line")) == "table" and f.line.name == "Winter Veil" and f:IsVisible() end), "the calendar's list has no Winter Veil")
+	veil.__scripts.OnClick(veil)
+	tick(1)
+	assert(events.picked.id == "veil" and plainShown("The Abominable Greench"), "Winter Veil's boss isn't on its card")
 	open("profcatalog")
 	assert(find(function (f) return f.__kind == "Button" and rawget(f, "compendium") and rawget(f, "entry") and f.entry.name == "Copper Bar" and f:IsVisible() end), "no slot for Copper Bar")
 	J.OpenSection("dungeons", true)

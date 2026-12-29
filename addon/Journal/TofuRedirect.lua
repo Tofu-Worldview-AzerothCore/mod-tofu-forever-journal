@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Spellbook (P) and Talents (N) keys and buttons, the Character ones (C; the Character tab, on the page last shown there), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spells, Talents, and Character Services. A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
+-- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Spellbook (P) and Talents (N) keys and buttons, the Character ones (C; the Character tab, on the page last shown there), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spells, Talents, and Character Services. The calendar button at the minimap and /calendar open World Events (Chris, 2026-12-29). A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
 --
 -- Keys: override bindings (SetOverrideBinding) on whatever keys the player bound to the stock actions, pointed at hidden buttons, so the player's own key set and Bindings.xml are untouched. Micro buttons: their scripts are wrapped. The pop-up of an earned achievement opens it in the Journal too. The stock Toggle functions are never replaced, so the Stock button and every other way into the stock windows (achievement links, the minimap eye, gossip) open them as before.
 --
@@ -23,10 +23,15 @@ local WINDOWS = {
 	talents = { binding = "TOGGLETALENTS", also = { "TOGGLEINSCRIPTION" }, label = "Talents", stock = "ToggleTalentFrame" },
 	-- tab: the key opens this top tab on the page last shown there (Chris, 2026-12-29).
 	character = { binding = "TOGGLECHARACTER0", label = "Character", tab = "character", stock = function () ToggleCharacter("PaperDollFrame") end },
+	-- No key: the 3.3.5a client has none for its calendar, only the button at the minimap and /calendar.
+	calendar = { label = "Calendar", section = "events", stock = function ()
+		Calendar_LoadUI()
+		if Calendar_Show then Calendar_Show() end
+	end },
 	-- No key: the crafting windows, which the client opens with TRADE_SKILL_SHOW (below).
 	crafting = { label = "crafting" },
 }
-local ORDER = { "achievements", "pvp", "lfd", "reputation", "social", "raid", "who", "spells", "talents", "character", "help", "crafting" }
+local ORDER = { "achievements", "pvp", "lfd", "reputation", "social", "raid", "who", "spells", "talents", "character", "calendar", "help", "crafting" }
 
 -- The master Stock button: which of the game's own windows it opens on each page. A page without a row here has WINDOWS' of its top tab, or none (the button is gray, and says so). A page's window is one of these by name:
 --   label      in "Opens the game's own <label> window."
@@ -277,7 +282,8 @@ end
 local shownKey
 
 local function keyText(key)
-	local k = GetBindingKey and GetBindingKey(WINDOWS[key].binding or "JOURNAL_SERVICES")
+	local name = WINDOWS[key].binding or key == "help" and "JOURNAL_SERVICES"
+	local k = name and GetBindingKey and GetBindingKey(name)
 	if k and GetBindingText then return GetBindingText(k, "KEY_") end
 	return k
 end
@@ -430,6 +436,18 @@ J.On("LOGIN", function ()
 	wrapClick("HelpMicroButton", "help")
 	wrapClick("SocialsMicroButton", "social")
 	wrapClick("TalentMicroButton", "talents")
+	wrapClick("GameTimeFrame", "calendar")
+	if GameTimeFrame then
+		-- As the game does at a click: the blinking for a new invitation ends.
+		GameTimeFrame:HookScript("OnClick", function (self)
+			if not isOn("calendar") or not self.flashInvite then return end
+			self.flashInvite = false
+			GameTimeCalendarInvitesTexture:Hide()
+			GameTimeCalendarInvitesGlow:Hide()
+		end)
+	end
+	local slash = SlashCmdList.CALENDAR
+	SlashCmdList.CALENDAR = function (...) if isOn("calendar") then openKey("calendar") elseif slash then slash(...) end end
 	wrapMouse(PVPMicroButton, "pvp", PVPMicroButton_SetPushed, PVPMicroButton_SetNormal)
 	wrapMouse(CharacterMicroButton, "character", CharacterMicroButton_SetPushed, CharacterMicroButton_SetNormal)
 	applyBindings()
