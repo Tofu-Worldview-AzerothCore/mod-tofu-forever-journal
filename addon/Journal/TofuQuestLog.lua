@@ -267,6 +267,8 @@ end
 -----------------------------------------
 -- the pane of the quest picked
 
+local MOST_NOTES = 5 -- lines of who did it beside the map; one more line opens the rest
+
 local function createPane(host, list)
 	local pane = { data = {} }
 	local scroll = J.CreateScrollArea(host)
@@ -334,17 +336,27 @@ local function createPane(host, list)
 		return b
 	end)
 
-	-- Under the map: the quest's source and its turn-in, each opened on Exploration with a ring on it.
-	local function goButton(label)
-		local b = J.CreateButton(c, label, 110, 22)
-		if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
-		b:SetScript("OnClick", function (self) if self.row then pane:OpenSpot(self.row) end end)
-		J.SetTooltip(b, function (tip, self)
-			tip:SetText(self.row and (self.row.name or self.row.title) or label, 1, 0.82, 0)
-			tip:AddLine(self.why or "Opens Exploration with a circle on it. Back returns here.", 1, 1, 1, true)
-		end)
-		return b
-	end
+	-- For a quest done inside an instance, in place of the map: its picture, and a click opens its own map.
+	local dungeon = CreateFrame("Button", nil, c)
+	dungeon.edge = J.CreateInset(dungeon)
+	dungeon.edge:SetAllPoints(dungeon)
+	dungeon.art = dungeon:CreateTexture(nil, "BACKGROUND")
+	dungeon.art:SetPoint("TOPLEFT", dungeon, "TOPLEFT", 3, -3)
+	dungeon.art:SetPoint("BOTTOMRIGHT", dungeon, "BOTTOMRIGHT", -3, 3)
+	dungeon.shade = dungeon:CreateTexture(nil, "BORDER")
+	dungeon.shade:SetTexture(0, 0, 0, 0.65)
+	dungeon.shade:SetPoint("BOTTOMLEFT", dungeon.art, "BOTTOMLEFT", 0, 0)
+	dungeon.shade:SetPoint("BOTTOMRIGHT", dungeon.art, "BOTTOMRIGHT", 0, 0)
+	dungeon.shade:SetHeight(40)
+	dungeon.name = text(dungeon, "GameFontNormal")
+	dungeon.name:SetPoint("BOTTOMLEFT", dungeon, "BOTTOMLEFT", 9, 22)
+	dungeon.name:SetPoint("BOTTOMRIGHT", dungeon, "BOTTOMRIGHT", -9, 22)
+	dungeon.hint = text(dungeon, "GameFontHighlightSmall")
+	dungeon.hint:SetPoint("BOTTOMLEFT", dungeon, "BOTTOMLEFT", 9, 8)
+	quietHighlight(dungeon)
+	dungeon:SetScript("OnClick", function (self) pane:OpenDungeon(self.inst, self.what) end)
+	pane.dungeon = dungeon
+
 	-- A quest that progression swaps for another one: a button for each version, in the order of the stages.
 	local versions = J.CreatePool(function ()
 		local b = J.CreateButton(c, "", 110, 22)
@@ -382,10 +394,7 @@ local function createPane(host, list)
 		return y + math.ceil(#q.versions / across) * 24 + 4
 	end
 
-	local toSource, toEnd = goButton("Source"), goButton("Turn in")
-	pane.toSource, pane.toEnd = toSource, toEnd
-
-	-- The sources: { icon, title, detail, item, zone, area, x, y, here, placed, drop = index }
+	-- The sources: { icon, title, detail, item, map, zone, area, x, y, here, placed, drop = index }
 	local function sourceList()
 		local q, d, out = pane.quest, pane.data, {}
 		local src = d.src
@@ -412,7 +421,7 @@ local function createPane(host, list)
 			if g.where ~= "" and g.where ~= where then where = where and (where .. ", " .. g.where) or g.where end
 			-- one of several who give it, each in some stages only
 			local stages = #src.givers > 1 and (g.era > 0 or g.ends > 0) and J.Has(J.HELLO_PROGRESSION) and L.stagesText(g.era, g.ends) or nil
-			table.insert(out, { icon = g.kind == "G" and OBJECT or TALK, title = g.name, detail = (where or "It has no fixed place: it appears during play.") .. (stages and "\n|cffc299ff" .. stages .. "|r" or ""), zone = g.zone ~= 0 and g.zone or nil, area = g.area, x = g.x, y = g.y,
+			table.insert(out, { icon = g.kind == "G" and OBJECT or TALK, title = g.name, detail = (where or "It has no fixed place: it appears during play.") .. (stages and "\n|cffc299ff" .. stages .. "|r" or ""), map = g.map, zone = g.zone ~= 0 and g.zone or nil, area = g.area, x = g.x, y = g.y,
 				here = g.here, placed = g.where ~= "", name = g.name })
 		end
 		if src.note then table.insert(out, { icon = ELSE, title = (q.type or 0) >= 1001 and L.giverText(q) or src.note }) end
@@ -425,31 +434,39 @@ local function createPane(host, list)
 		if onMap(s) then J.OpenExploreSpot(s.zone, { area = s.area, x = s.x, y = s.y, name = s.name or s.title }) end
 	end
 
-	-- What a button opens: the first on the player's continent, else the first on a map.
-	local function bestOf(list_)
-		local best
-		for _, s in ipairs(list_) do
-			if onMap(s) and (not best or s.here and not best.here) then best = s end
-		end
-		return best
+	-- The instance with a name or a map ID, or nil. The list may still be on its way: then the pane is drawn again when it is here.
+	local function instanceOf(key)
+		local found, waiting = nil, true
+		J.LoadInstances(function (_, all)
+			for _, inst in ipairs(all or {}) do if not found and (inst.name == key or inst.map == key) then found = inst end end
+			if not waiting and found then pane:Draw() end
+		end)
+		waiting = false
+		return found
 	end
 
-	-- The zone picked, with the areas of what is to do; for a quest without any, who takes it back, else what starts it.
-	local function drawMap(list_, steps, ends, width, y)
-		noMap:Hide()
-		if not J.CreateMapCanvas or not J.WORLD_ZONES then return y end
-		if not questMap then
-			questMap = J.CreateQuestMap(c)
-			pane.questMap = questMap
-		end
-		local function note(str)
-			noMap:SetText(str)
-			noMap:ClearAllPoints()
-			noMap:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
-			noMap:SetWidth(width)
-			noMap:Show()
-			y = y + noMap:GetStringHeight() + 8
-		end
+	-- Opens an instance on its map; what is an objective ("K<creature>"): a boss is picked there.
+	function pane:OpenDungeon(inst, what)
+		local creature = what and tonumber(what:match("^K(%d+)$"))
+		local function open(boss) J.OpenInstance(inst.id, { tab = "map", boss = boss or false }) end
+		if not creature then open() return end
+		J.LoadBosses(inst, function (bosses)
+			local boss
+			for _, b in ipairs(bosses or {}) do if b.display == creature then boss = b.key end end
+			open(boss)
+		end)
+	end
+
+	-- What a click on a source, a turn-in, or an objective opens: its text and function, or nil for a place on no map.
+	local function linkOf(s)
+		if onMap(s) then return "Click to see it on Exploration.", function () pane:OpenSpot(s) end end
+		local inst = s.inside and instanceOf(s.inside) or s.group ~= "do" and s.placed and s.map and instanceOf(s.map)
+		if inst then return J.HasInstanceMap(inst) and "Click to open the map of " .. inst.name .. "." or "Click to open the page of " .. inst.name .. ".", function () pane:OpenDungeon(inst, s.what) end end
+	end
+
+	-- What the map shows (J.CreateQuestMap's spec), with a note for under it; or nil and why there is none, once that is known.
+	local function mapOf(list_, steps, ends)
+		if not J.CreateMapCanvas or not J.WORLD_ZONES then return nil end
 		local d = pane.data
 		local areas, count, best = {}, {}, nil
 		for _, a in ipairs(d.places and d.places.areas or {}) do
@@ -459,39 +476,48 @@ local function createPane(host, list)
 				if not best or count[a.zone] > count[best] then best = a.zone end
 			end
 		end
-		local settled = d.places or d.placesFailed
+		-- a quest without any: who takes it back, else what starts it
 		local pins, what = {}, nil
-		if #areas == 0 and settled then
+		if #areas == 0 and (d.places or d.placesFailed) then
 			for i, group in ipairs({ ends, list_ }) do
 				if #pins == 0 then
 					for _, s in ipairs(group) do if onMap(s) then table.insert(pins, s) what = i == 1 and "who takes it back" or "where it starts" end end
 				end
 			end
 		end
-		local spec = { quest = pane.quest.id, steps = steps, areas = areas, clicked = d.places and d.places.clicked, pins = pins, onPin = function (row) pane:OpenSpot(row) end, onZone = function (zone) pane.zone = zone pane:Draw() end, onScroll = function (delta) local wheel = scroll:GetScript("OnMouseWheel") if wheel then wheel(scroll, delta) end end }
-		local has = false
-		for _, z in ipairs(questMap.ZonesOf(spec)) do if z == pane.zone then has = true end end
-		if has then
-			spec.zone = pane.zone -- the player's choice
-		else
-			-- the zone of what is left to do, else where most of the work is
+		local spec = { quest = pane.quest.id, steps = steps, areas = areas, clicked = d.places and d.places.clicked, pins = pins, onPin = function (row) pane:OpenSpot(row) end, onZone = function (zone) pane.zone = zone pane:Draw() end, onSize = function () pane:SetLarge(not pane.large) end }
+		for _, z in ipairs(J.QuestMapZones(spec)) do if z == pane.zone then spec.zone = z end end -- the player's choice
+		if not spec.zone then
+			-- the zone of what is left to do, else where most of the work is; of pins the first on the player's continent
 			local step = J.QuestNextStep(pane.quest, steps)
-			local first = bestOf(pins)
+			local first
+			for _, s in ipairs(pins) do if not first or s.here and not first.here then first = s end end
 			spec.zone = step and J.WORLD_ZONES[step.zone] and step.zone or best or first and first.zone
 		end
-		if not spec.zone then
-			questMap:Hide()
-			if settled and d.src then note("No map of a zone to show: this one isn't at a place in the open world.") end
-			return y
+		if not spec.zone then return nil, (d.places or d.placesFailed) and d.src and "No map of a zone to show: this one isn't at a place in the open world." or nil end
+		local inside, work
+		for _, s in ipairs(steps) do if s.group == "do" then work = true inside = inside or s.inside end end
+		return spec, what and (inside and "The work is inside " .. inside .. ". The map shows " .. what .. "." or work and "The game has no area for this one's work. The map shows " .. what .. ".") or nil
+	end
+
+	-- The instance a quest is wholly done in, and its one target there, or nil.
+	local function dungeonOf(steps)
+		local name, what, count = nil, nil, 0
+		for _, s in ipairs(steps) do
+			if s.group == "do" then
+				if not s.inside then return nil end
+				name, what, count = name or s.inside, s.what, count + 1
+			end
 		end
-		y = questMap:Draw(spec, width, y)
-		if what then
-			local inside, work
-			for _, s in ipairs(steps) do if s.group == "do" then work = true inside = inside or s.inside end end
-			if inside then note("The work is inside " .. inside .. ". The map shows " .. what .. ".")
-			elseif work then note("The game has no area for this one's work. The map shows " .. what .. ".") end
-		end
-		return y
+		return name and instanceOf(name), count == 1 and what or nil
+	end
+
+	-- The large map takes the whole pane, so that nothing is left to scroll; back at the quest the pane stands where it was.
+	function pane:SetLarge(large)
+		if large then self.scrolled = scroll:GetVerticalScroll() end
+		self.large = large and true or nil
+		self:Draw()
+		if large then scroll:ScrollToTop() elseif self.scrolled then scroll:SetVerticalScroll(self.scrolled) end
 	end
 
 	function pane:Draw()
@@ -500,18 +526,19 @@ local function createPane(host, list)
 		setShown(scroll, q ~= nil)
 		if not q then return end
 		local d = self.data
-		local width = math.max(200, scroll:GetWidth() - 6)
+		local full = math.max(200, scroll:GetWidth() - 6)
+		local width, from = full, 0 -- of the column being drawn, and where it starts
 		heads:Reset()
 		lines:Reset()
 		rows:Reset()
 		local y = 0
 		local function put(fs, gap, x)
 			fs:ClearAllPoints()
-			fs:SetPoint("TOPLEFT", c, "TOPLEFT", x or 0, -y)
+			fs:SetPoint("TOPLEFT", c, "TOPLEFT", from + (x or 0), -y)
 			fs:SetWidth(width - (x or 0))
 			y = y + (fs:GetStringHeight() or 12) + (gap or 3)
 		end
-		local function head(str) y = heads:Put(str, y, width) end
+		local function head(str) y = heads:Put(str, y, width, from) end
 		local function line(str) local fs = lines:Get() fs:SetText(str) put(fs, 3) end
 		-- a line with an icon: spec = { icon, title, columns (a quest's two icons, L.columnsOf, in place of icon), detail, item, choice, what, lit, click, tip }; what: the step of the map it lights up
 		local function row(spec)
@@ -531,7 +558,7 @@ local function createPane(host, list)
 			b.detail:SetWidth(width - 30 - left)
 			b.band:SetTexture(1, 0.82, 0, spec.lit and 0.14 or 0)
 			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
+			b:SetPoint("TOPLEFT", c, "TOPLEFT", from, -y)
 			local h = math.max(22, 7 + (b.title:GetStringHeight() or 12) + ((spec.detail or "") ~= "" and ((b.detail:GetStringHeight() or 10) + 1) or 0))
 			b:SetSize(width, h)
 			y = y + h + 1
@@ -540,6 +567,20 @@ local function createPane(host, list)
 		local function member(m)
 			row({ columns = { L.columnsOf(m) }, title = (m.id == q.id and "|cffffd200" or "|cffe0e0e0") .. m.name .. "|r", lit = m.id == q.id, click = function () list:Pick(m.id) end })
 		end
+
+		local list_, ends = sourceList(), {}
+		self.sources = list_
+		local steps = J.QuestSteps(q, d.detail, d.places)
+		for _, s in ipairs(steps) do if s.group == "end" then table.insert(ends, s) end end
+		local inst, target = dungeonOf(steps)
+		local spec, note
+		if not inst then spec, note = mapOf(list_, steps, ends) end
+		if not spec then self.large = nil end
+		local large = self.large
+		-- the quest at the left, its map at the right; the whole width where there is none, once that is known
+		local beside = not large and (inst or spec or not (d.places or d.placesFailed)) and true or false
+		local half = math.floor(full * 0.54) -- the left column, at the top and further down
+		if beside then width = half end
 
 		title:SetText(q.name)
 		title:SetTextColor(L.nameColor(q))
@@ -560,54 +601,12 @@ local function createPane(host, list)
 		sub:SetTextColor(0.8, 0.74, 0.6)
 		put(sub, 4, 44)
 		y = math.max(y, 42)
-		local status, color = L.statusOf(q, list.view)
-		state:SetText(status)
-		state:SetTextColor(color[1], color[2], color[3])
-		put(state, 3)
-		local why = d.src and (d.src.unobtainable or d.src.why)
-		if why and why ~= status and not (q.reset and q.reset.cover) then line("|cffff8060" .. why .. ".|r") end
-		y = drawVersions(q, width, y)
-
-		-- where to do it, with a way to who starts it and who takes it back
-		local list_, ends = sourceList(), {}
-		self.sources = list_
-		local steps = J.QuestSteps(q, d.detail, d.places)
-		for _, s in ipairs(steps) do if s.group == "end" then table.insert(ends, s) end end
-		head("WHERE")
-		y = drawMap(list_, steps, ends, width, y)
-
-		local function go(b, group, x, known, missing)
-			b.row, b.why = bestOf(group), nil
-			if not b.row then
-				b.why = known and missing or "Loading..."
-				for _, s in ipairs(group) do
-					if s.detail and not s.item then b.why = s.placed and s.detail .. ". Exploration has no map of it." or s.detail break end
-				end
-			end
-			J.SetEnabled(b, b.row ~= nil)
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", c, "TOPLEFT", x, -y)
-			b:Show()
-		end
-		go(toSource, list_, 0, d.src, "What starts it isn't at a place on a zone's map.")
-		go(toEnd, ends, 116, d.places or d.placesFailed, "Who takes it back isn't at a place on a zone's map.")
-		y = y + 28
-
-		-- a source or a turn-in: a click opens it on Exploration
-		local function spot(s)
-			local there = onMap(s)
-			row({ icon = s.icon, title = s.title, detail = s.detail, item = s.item, tip = there and "Click to see it on Exploration." or nil, click = there and function () self:OpenSpot(s) end or nil })
-		end
-		head(#list_ > 1 and "SOURCES" or "SOURCE")
-		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
-		for _, s in ipairs(list_) do spot(s) end
-		head("OBJECTIVES")
-		if not d.detail then
-			line(d.detailFailed and "The objectives couldn't be loaded." or "|cff9d9d9dLoading...|r")
-		else
+		local function objectives()
+			head("OBJECTIVES")
+			if not d.detail then line(d.detailFailed and "The objectives couldn't be loaded." or "|cff9d9d9dLoading...|r") return end
 			if d.detail.objectives ~= "" then line(d.detail.objectives) end
 			local any = false
-			-- a target with a page of its own opens it, and so does what one boss alone drops
+			-- a target with a page of its own opens it, and so does what one boss alone drops; any other work inside an instance opens the instance's map
 			local pages = {}
 			for _, k in ipairs(d.detail.kills) do pages["K" .. k.target] = k end
 			for _, it in ipairs(d.detail.items) do pages["I" .. it.item] = it end
@@ -620,14 +619,107 @@ local function createPane(host, list)
 					if page and s.item then
 						detail = "Dropped by " .. LINK .. target.giver .. "|r" .. (detail and (". " .. detail) or "")
 					elseif page then
-						local from, to = title:find(target.name, 1, true)
-						if from then title = title:sub(1, from - 1) .. LINK .. target.name .. "|r" .. title:sub(to + 1) end
+						local first, last = title:find(target.name, 1, true)
+						if first then title = title:sub(1, first - 1) .. LINK .. target.name .. "|r" .. title:sub(last + 1) end
 					end
-					row({ icon = s.icon, title = title, detail = detail, item = s.item, what = s.placed and s.what or nil, tip = page and page.tip, click = page and page.open })
+					local tip, click = page and page.tip, page and page.open
+					if not page and s.inside then tip, click = linkOf(s) end
+					row({ icon = s.icon, title = title, detail = detail, item = s.item, what = s.placed and s.what or nil, tip = tip, click = click })
 				end
 			end
 			if not any and d.detail.objectives == "" then line("|cff9d9d9dNone: turning it in is enough.|r") end
 		end
+		setShown(state, not large)
+		setShown(dungeon, inst and not large)
+		noMap:Hide()
+		if questMap and not spec then questMap:Hide() end
+		if spec and not questMap then
+			questMap = J.CreateQuestMap(c)
+			self.questMap = questMap
+		end
+		if large then
+			versions:Reset()
+			-- as wide as leaves room for the objectives, so that nothing scrolls
+			local top, wide = y + 4, full
+			for pass = 1, 2 do
+				spec.left = math.floor((full - wide) / 2)
+				y = questMap:Draw(spec, wide, top)
+				objectives()
+				local over = y + 8 - scroll:GetHeight()
+				if pass == 2 or over <= 0 then break end
+				wide = math.max(340, full - math.ceil(over * 1.5))
+				heads:Reset()
+				lines:Reset()
+				rows:Reset()
+			end
+			scroll:SetContentHeight(y + 8)
+			return
+		end
+
+		local status, color = L.statusOf(q, list.view)
+		state:SetText(status)
+		state:SetTextColor(color[1], color[2], color[3])
+		put(state, 3)
+		local why = d.src and (d.src.unobtainable or d.src.why)
+		if why and why ~= status and not (q.reset and q.reset.cover) then line("|cffff8060" .. why .. ".|r") end
+		-- who has it, and what else to know
+		local function some(name, all)
+			if #all == 0 then return end
+			head(name)
+			local most = beside and not self.allNotes and #all > MOST_NOTES + 1 and MOST_NOTES or #all
+			for i = 1, most do line(all[i]) end
+			if most < #all then row({ title = "|cffffd200+" .. (#all - most) .. " more|r", click = function () self.allNotes = true self:Draw() end }) end
+		end
+		if q.reset and not q.reset.own then some(q.reset.weekly and "THIS WEEK" or "TODAY", L.resetLines(q)) end
+		some("PROGRESS", L.notesOf(q, list.view))
+
+		if beside then
+			local left, below = half + 12, 0
+			local wide = full - left
+			if inst then
+				local high = math.floor(wide * 2 / 3)
+				dungeon.inst, dungeon.what = inst, target
+				dungeon:ClearAllPoints()
+				dungeon:SetPoint("TOPLEFT", c, "TOPLEFT", left, 0)
+				dungeon:SetSize(wide, high)
+				J.SetInstanceArt(dungeon.art, inst, wide, high)
+				dungeon.name:SetText(inst.name)
+				dungeon.hint:SetText(J.HasInstanceMap(inst) and "Click to open its map" or "Click to open its page")
+				below = high + 6
+			elseif spec then
+				spec.small, spec.left, spec.full = true, left, full
+				below = questMap:Draw(spec, wide, 0)
+				local zones = J.QuestMapZones(spec)
+				local caption = "|cffd8c890" .. J.WORLD_ZONES[spec.zone].name .. (#zones > 1 and ", and " .. (#zones - 1) .. " more zone" .. (#zones > 2 and "s" or "") or "") .. "|r" .. (note and "\n" .. note or "")
+				noMap:SetText(caption)
+				noMap:ClearAllPoints()
+				noMap:SetPoint("TOPLEFT", c, "TOPLEFT", left, -(below - 4))
+				noMap:SetWidth(wide)
+				noMap:Show()
+				below = below + noMap:GetStringHeight()
+			end
+			y, width = math.max(y, below), full
+		elseif note then
+			noMap:SetText(note)
+			put(noMap, 5)
+			noMap:Show()
+		end
+		y = drawVersions(q, width, y + 2)
+
+		-- a source or a turn-in: a click opens it on Exploration, or on the map of the instance it is in
+		local function spot(s)
+			local tip, click = linkOf(s)
+			row({ icon = s.icon, title = s.title, detail = s.detail, item = s.item, tip = tip or not s.item and s.placed and "It isn't at a place on a map." or nil, click = click })
+		end
+		-- two columns: what starts it and what to do, and beside them who takes it back and what it gives
+		local top = y
+		width = half
+		head(#list_ > 1 and "SOURCES" or "SOURCE")
+		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
+		for _, s in ipairs(list_) do spot(s) end
+		objectives()
+		local bottom = y
+		y, from, width = top, half + 12, full - half - 12
 		if #ends > 0 then
 			head("TURN IN")
 			for _, s in ipairs(ends) do spot(s) end
@@ -650,6 +742,8 @@ local function createPane(host, list)
 			for _, it in ipairs(q.choices) do reward(it, #q.choices > 1) end
 		end
 
+		y, from, width = math.max(y, bottom), 0, full
+
 		-- its rotation, and its chain
 		if q.reset and q.reset.set then
 			head("ROTATION")
@@ -671,16 +765,6 @@ local function createPane(host, list)
 			for _, m in ipairs(#members > 1 and members or {}) do member(m) end
 		end
 
-		-- who has it, and what else to know
-		if q.reset and not q.reset.own then
-			head(q.reset.weekly and "THIS WEEK" or "TODAY")
-			for _, str in ipairs(L.resetLines(q)) do line(str) end
-		end
-		local notes = L.notesOf(q, list.view)
-		if #notes > 0 then
-			head("PROGRESS")
-			for _, str in ipairs(notes) do line(str) end
-		end
 		scroll:SetContentHeight(y + 8)
 	end
 
@@ -694,7 +778,7 @@ local function createPane(host, list)
 		local again = self.quest and self.quest.id == q.id
 		self.quest = q
 		if not again then
-			self.data, self.zone = {}, nil
+			self.data, self.zone, self.large, self.scrolled, self.allNotes = {}, nil, nil, nil, nil
 			scroll:ScrollToTop()
 		end
 		local d = self.data

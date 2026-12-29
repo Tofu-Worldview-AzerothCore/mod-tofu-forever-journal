@@ -117,10 +117,8 @@ end
 for _ = 1, 9 do map.map.OnMouseWheel(map.map, 1) end
 assert(v.zoom == 4, "zoomed past the end")
 map:Draw(spec, W, 0) assert(v.zoom == 4, "a redraw of the same quest loses the zoom")
-local scrolled
-spec.onScroll = function (d) scrolled = d end
 for _ = 1, 9 do map.map.OnMouseWheel(map.map, -1) end
-assert(v.zoom == 1 and v.x == 0 and v.y == 0 and scrolled == -1, "zoomed out: the whole map, then the page scrolls")
+assert(v.zoom == 1 and v.x == 0 and v.y == 0, "zoomed out: the whole map")
 assert(map.lines.used == edges and map.under.used == edges, "outlines of another zoom are left")
 local out = arg and arg[2] and io.open(arg[2], "w")
 if out then
@@ -182,4 +180,20 @@ map.legend.chips.items[1].OnClick(map.legend.chips.items[1])
 assert(map.marks.used == 1 and math.abs(map.marks.items[1].x - 360) < 0.01, "what is killed stays")
 map:Draw(both, W, 0) assert(map.marks.used == 1, "a redraw brings it back")
 both.quest = 6 map:Draw(both, W, 0) assert(map.marks.used == 2, "another quest starts with both")
+-- the small map: it stands still, shows what the large one does, and a click or Expand opens it; a right click on the whole large one closes it
+both.quest = 7 map:Draw(both, W, 0)
+local flips = 0
+both.onSize = function () flips = flips + 1 end
+both.small, both.full, both.left = true, W, 300
+assert(map:Draw(both, W / 3, 0) == math.floor(W / 3 * 668 / 1002) + 8 and not map.legend.shown and map.zones.used == 0, "the small map has more than the map")
+assert(map.map.still and map.marks.used == 2 and math.abs(map.marks.items[1].x - 0.2 * W / 3) < 0.01 and map.marks.items[1].w == 22, "the small map's marks")
+mouse = { 501, 334 }
+map.map.click(501, 334) map.size.OnClick(map.size)
+assert(flips == 2, "neither a click nor Expand opens it")
+map.map.onUp() assert(flips == 2, "a right click on the small map")
+both.small, both.left = nil, nil
+map:Draw(both, W, 0)
+assert(not map.map.still and map.legend.shown, "the large map stands still")
+map.map.click(501, 334) assert(flips == 2, "a click on the large map closes it")
+map.map.onUp() assert(flips == 3, "a right click on the whole zone doesn't close it")
 print("quest map test OK")

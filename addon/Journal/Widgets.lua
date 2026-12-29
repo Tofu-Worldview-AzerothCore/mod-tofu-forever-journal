@@ -490,7 +490,7 @@ function J.CreateSyncBar(parent, spec)
 	return bar
 end
 
--- The headings that divide a detail panel, small gold capitals over a thin rule: the achievement panel's (TofuAccomplish.lua) and the quest pane's (TofuQuestLog.lua). J.CreateDividers(parent): d:Reset(), then d:Put(text, y, width) places one y below parent's top and returns the y under it.
+-- The headings that divide a detail panel, small gold capitals over a thin rule: the achievement panel's (TofuAccomplish.lua) and the quest pane's (TofuQuestLog.lua). J.CreateDividers(parent): d:Reset(), then d:Put(text, y, width, x) places one y below parent's top (x from its left, 0 when left out) and returns the y under it.
 function J.CreateDividers(parent)
 	local d = {}
 	local pool = J.CreatePool(function ()
@@ -507,11 +507,11 @@ function J.CreateDividers(parent)
 		return h
 	end)
 	function d:Reset() pool:Reset() end
-	function d:Put(text, y, width)
+	function d:Put(text, y, width, x)
 		local h = pool:Get()
 		y = y + 6
 		h:ClearAllPoints()
-		h:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
+		h:SetPoint("TOPLEFT", parent, "TOPLEFT", x or 0, -y)
 		h.text:SetWidth(width)
 		h.text:SetText(text)
 		local height = (h.text:GetStringHeight() or 10) + 3

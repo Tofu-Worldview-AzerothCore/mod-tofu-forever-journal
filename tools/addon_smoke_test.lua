@@ -650,7 +650,7 @@ local function serve(msg)
 		if args[3] == "167" then
 			reply("QARR:" .. req .. ":167:6")
 			reply("QARD:" .. req .. ":E,0,C,234,0,40,108,563,475,1,Gryan Stoutmantle,Sentinel Hill,Westfall;A,K639,0,40,1,100_100_300_100_300_300_100_300;A,K639,0,40,1,600_600_700_600_650_700;A,I3637,0,40,1,500_200")
-			reply("QARD:" .. req .. ":A,I3637,0,12,1,100_100_200_100_200_200;N,O,The Deadmines")
+			reply("QARD:" .. req .. ":A,I3637,0,12,1,100_100_200_100_200_200;N,O,Deadmines")
 			reply("QARE:" .. req)
 		else
 			reply("QARR:" .. req .. ":" .. args[3] .. ":0")
@@ -2116,25 +2116,40 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 	assert(textShown("^SOURCES$") and textShown("^Gryan Stoutmantle$") and textShown("^Sentinel Hill, The tower$") and textShown("^Wanted Poster$"), "sources missing")
 	assert(not buttonShown("Set waypoint") and not buttonShown("Open in Exploration"), "the old buttons are still there")
 	local function paneRow(what, detail) return find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "detail") and f:IsVisible() and (f.title:GetText() or ""):find(what, 1, true) and (not detail or f.detail:GetText() == detail) end) end
-	assert(textShown("^TURN IN$") and paneRow("Slay Edwin VanCleef") and paneRow("Head of VanCleef") and textShown("^Inside The Deadmines$"), "what to do isn't listed")
-	assert(not rawget(paneRow("Slay Edwin VanCleef"), "click"), "an objective can be clicked")
+	assert(textShown("^TURN IN$") and paneRow("Slay Edwin VanCleef") and paneRow("Head of VanCleef") and textShown("^Inside Deadmines$"), "what to do isn't listed")
 	paneRow("Slay Edwin VanCleef").__scripts.OnEnter(paneRow("Slay Edwin VanCleef"))
 	paneRow("Slay Edwin VanCleef").__scripts.OnLeave(paneRow("Slay Edwin VanCleef"))
-	-- the map has the work's areas alone
-	local pane = find(function (f) return rawget(f, "row") and f.GetText and f:GetText() == "Source" and f:IsVisible() end)
-	assert(pane and pane.row.name == "Gryan Stoutmantle", "Source doesn't open the first one on this continent")
-	-- each button, and a source by its line, opens Exploration on the spot, and Back returns
+	assert(not buttonShown("Source") and not buttonShown("Turn in"), "the Source and Turn in buttons are still there")
+	-- a source and the turn-in by their lines open Exploration on the spot, and Back returns
 	local function opens(button, name, page)
 		button.__scripts.OnClick(button)
 		tick(0.5)
 		assert(J.view.section == "explore" and JournalCharDB.tofuExplore.page == page and textShown("^" .. name .. "$"), name .. " isn't marked on Exploration")
 		Journal.Back()
 		tick(0.5)
-		assert(J.view.section == "quests" and buttonShown("Turn in"), "Back doesn't return to the quest")
+		assert(J.view.section == "quests" and textShown("^TURN IN$"), "Back doesn't return to the quest")
 	end
-	opens(buttonShown("Source"), "Gryan Stoutmantle", 40)
-	opens(buttonShown("Turn in"), "Gryan Stoutmantle", 40)
+	opens(paneRow("Gryan Stoutmantle"), "Gryan Stoutmantle", 40)
 	opens(paneRow("Wanted Poster"), "Wanted Poster", 17)
+	-- Expand gives the map the whole pane, Shrink gives it back; another quest starts small
+	local function press(name) local b = assert(buttonShown(name), "no button " .. name) b.__scripts.OnClick(b) tick(0.5) end
+	press("Expand")
+	assert(not textShown("^SOURCES$") and not textShown("^PROGRESS$") and textShown("^OBJECTIVES$") and buttonShown("|cffb0b0b0Elwynn Forest|r"), "the large map leaves more than the objectives")
+	press("Shrink")
+	assert(textShown("^SOURCES$") and textShown("^PROGRESS$") and buttonShown("Expand"), "Shrink doesn't bring the quest back")
+	press("Expand")
+	questLine(7778).__scripts.OnClick(questLine(7778))
+	tick(0.5)
+	questLine(167).__scripts.OnClick(questLine(167))
+	tick(0.5)
+	assert(textShown("^SOURCES$") and textShown("^PROGRESS$"), "another quest keeps the large map")
+	-- work inside an instance: its line opens the instance's map, and Back returns
+	paneRow("Other places to go").__scripts.OnClick(paneRow("Other places to go"))
+	tick(1)
+	assert(J.view.page == "instance" and J.view.instance == 6 and JournalCharDB.instanceStage ~= "model", "the dungeon's map isn't opened")
+	Journal.Back()
+	tick(0.5)
+	assert(J.view.section == "quests" and textShown("^SOURCES$"), "Back doesn't return from the dungeon")
 	assert(not wasSent("^QSTM") and not wasSent("^QARM"), "a flag was asked for")
 	J.OpenSection("explore")
 	tick(0.5)

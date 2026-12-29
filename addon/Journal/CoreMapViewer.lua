@@ -164,7 +164,7 @@ function J.CreateMapCanvas(parent)
 	return f
 end
 
--- A canvas that zooms and moves: the mouse wheel or the buttons at its bottom left (shown while the mouse is over it, as the model viewer's are) zoom, a drag moves it, and a right click shows it whole again; on a map that is whole a right click runs v.onUp(), and the wheel turned back v.onScroll(delta).
+-- A canvas that zooms and moves: the mouse wheel or the buttons at its bottom left (shown while the mouse is over it, as the model viewer's are) zoom, a drag moves it, and a right click shows it whole again; on a map that is whole a right click runs v.onUp(); the wheel does nothing past either end.
 -- v.width and v.height are the caller's, as a canvas's. v:SetMap(map, key): map is Begin's, with the part that is the whole view; another key starts it whole. v.paint(v) draws the page's own things after each change of the view, by v:Spot(x, y). v:Redraw() after the page's data changed.
 local VIEW_BUTTON = 20
 local VIEW_BUTTONS = {
@@ -219,12 +219,16 @@ function J.CreateMapViewer(parent)
 		if self.onMove then self:onMove() end
 	end
 
+	-- A viewer that stands still: the wheel goes to what is behind it, no buttons, and a click is v.click's. For a small picture of a map that a click opens.
+	function v:SetStill(still)
+		self.still = still and true or nil
+		self:EnableMouseWheel(not still)
+		if still then view.zoom = 1 end
+	end
+
 	v:EnableMouseWheel(true)
 	v:SetScript("OnMouseWheel", function (self, delta)
-		if delta < 0 and view.zoom == 1 then
-			if self.onScroll then self.onScroll(delta) end
-			return
-		end
+		if delta < 0 and view.zoom == 1 then return end
 		local x, y = self:Mouse()
 		if x then self:Zoom(view.zoom * (delta > 0 and 1.3 or 1 / 1.3), x, y) end
 	end)
@@ -285,7 +289,7 @@ function J.CreateMapViewer(parent)
 	bar:Hide()
 	-- Asked every frame, because the icons and the buttons lie over the map and take its OnLeave.
 	v.top:SetScript("OnUpdate", function (self)
-		local over = v:IsMouseOver() and true or false
+		local over = not v.still and v:IsMouseOver() and true or false
 		if over ~= (bar:IsShown() and true or false) then
 			J.SetShown(bar, over)
 			bar:SetFrameLevel(self:GetFrameLevel() + 7) -- over the icons

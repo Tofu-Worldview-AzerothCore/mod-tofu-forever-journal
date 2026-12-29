@@ -33,7 +33,7 @@ local function cornersOf(text)
 	return out
 end
 
--- { enders = { { index, kind, entry, zone, area, x, y (0 to 1, nil off the map), here, name, place, where } }, areas = { { what, zone, here, corners = { { x, y } }, spawn } }, inside = { [what] = the instance's name }, clicked = { [an item's what] = true: it is picked up, nothing killed drops it } }, or nil from a server without it. what: K<creature, or -object>, I<item>, or O.
+-- { enders = { { index, kind, entry, map, zone, area, x, y (0 to 1, nil off the map), here, name, place, where } }, areas = { { what, zone, here, corners = { { x, y } }, spawn } }, inside = { [what] = the instance's name }, clicked = { [an item's what] = true: it is picked up, nothing killed drops it } }, or nil from a server without it. what: K<creature, or -object>, I<item>, or O.
 function J.LoadQuestPlaces(id, done)
 	if places[id] and GetTime() - placesAt[id] < 60 then done(places[id]) return end
 	J.Fetch("QAR" .. id, "QAR", { tostring(id) }, function (result)
@@ -41,7 +41,7 @@ function J.LoadQuestPlaces(id, done)
 		local function at(v) v = tonumber(v) or -1 return v >= 0 and v / 1000 or nil end
 		for _, r in ipairs(result.rows) do
 			if r[1] == "E" then
-				table.insert(out.enders, { index = r[2], kind = r[3], entry = r[4], zone = r[6], area = r[7], x = at(r[8]), y = at(r[9]), here = r[10] == 1,
+				table.insert(out.enders, { index = r[2], kind = r[3], entry = r[4], map = r[5], zone = r[6], area = r[7], x = at(r[8]), y = at(r[9]), here = r[10] == 1,
 					name = Unescape(tostring(r[11] or "-")), place = Unescape(tostring(r[12] or "-")), where = Unescape(tostring(r[13] or "-")) })
 			elseif r[1] == "A" or r[1] == "S" then
 				local corners = cornersOf(r[6])
@@ -121,7 +121,7 @@ function J.QuestSteps(q, detail, found)
 		local where = e.place ~= "" and e.place or nil
 		if e.where ~= "" and e.where ~= where then where = where and (where .. ", " .. e.where) or e.where end
 		table.insert(out, { group = "end", what = "E" .. e.index, icon = e.kind == "G" and ICONS .. "INV_Misc_Note_01" or "Interface\\GossipFrame\\GossipGossipIcon", title = e.name, name = e.name,
-			detail = where or "It has no fixed place: it appears during play.", zone = e.zone ~= 0 and e.zone or nil, area = e.area, x = e.x, y = e.y, here = e.here, placed = e.where ~= "" })
+			detail = where or "It has no fixed place: it appears during play.", map = e.map, map = e.map, zone = e.zone ~= 0 and e.zone or nil, area = e.area, x = e.x, y = e.y, here = e.here, placed = e.where ~= "" })
 	end
 	return out
 end
@@ -248,7 +248,16 @@ local function drawLine(t, frame, x1, y1, x2, y2, thick)
 	t:SetSize(bw * 2, bh * 2)
 end
 
--- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). The map is core's viewer (CoreMapViewer.lua); a button turns it gray (kept in JournalCharDB.questTab.grayMap), and a quest with both what is killed and what is clicked or reached has a legend that hides either. spec = { quest, zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any, onPin = fn(row), onZone = fn(zone), onScroll = fn(delta), the wheel when there is nothing to zoom out of }. The zones with something in them get a button each when there are several.
+-- The zones a map's spec (J.CreateQuestMap) has something in: an area, or a pin where there is none.
+function J.QuestMapZones(spec)
+	local list, has = {}, {}
+	local function add(zone) if zone and not has[zone] and J.WORLD_ZONES[zone] then has[zone] = true table.insert(list, zone) end end
+	for _, a in ipairs(spec.areas) do add(a.zone) end
+	for _, s in ipairs(spec.pins) do add(s.zone) end
+	return list
+end
+
+-- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). The map is core's viewer (CoreMapViewer.lua); a button turns it gray (kept in JournalCharDB.questTab.grayMap), and a quest with both what is killed and what is clicked or reached has a legend that hides either. spec = { quest, zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any, onPin = fn(row), onZone = fn(zone), small = true for the picture beside a quest's title, which stands still and has no buttons but Expand, left = where it starts, full = the width of the whole map, whose spots and regions the small one shows too, onSize = fn(), Expand, Shrink, a click on the small one, and a right click on the whole zone }. The zones with something in them get a button each when there are several.
 function J.CreateQuestMap(parent)
 	local qm = {}
 	local map = J.CreateMapViewer(parent)
@@ -289,11 +298,11 @@ function J.CreateQuestMap(parent)
 			GameTooltip:SetText(self.row.name or self.row.title, 1, 0.82, 0)
 			GameTooltip:AddLine(self.row.group == "end" and "Takes it back" or "Starts it", 1, 1, 1)
 			if self.row.detail then GameTooltip:AddLine(self.row.detail, 0.75, 0.75, 0.75, true) end
-			GameTooltip:AddLine("Click to see it on Exploration.", 0.5, 0.8, 0.5)
+			if not qm.spec.small then GameTooltip:AddLine("Click to see it on Exploration.", 0.5, 0.8, 0.5) end
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function (self) qm.spec.onPin(self.row) end)
+		b:SetScript("OnClick", function (self) if qm.spec.small then qm.spec.onSize() else qm.spec.onPin(self.row) end end)
 		return b
 	end)
 	qm.pins = pins
@@ -308,9 +317,11 @@ function J.CreateQuestMap(parent)
 		for _, s in ipairs(qm.spec.steps) do if s.what == what then return s end end
 	end
 
+	local function sizeOf(n) return qm.spec.small and math.floor(n * 0.7 + 0.5) or n end -- marks on the small map
+
 	-- What the map shows of the spec's zone: regions { what, corners } and spots { what, x, y, big, click, one }. The game's own areas are regions; one too small to see is a spot. Of the server's spawns, those close together are one spot, many near each other are a region around them, and the rest are a spot each. Up to FEW spots of a target are large, in a red circle; more are small ones without it. w and h are the whole zone's size without zoom, so that zooming in changes no group; an area of the game's own turns from a spot into its shape once it is large enough.
 	local function layout(spec, w, h)
-		local out, byWhat, order = { regions = {}, spots = {} }, {}, {}
+		local out, byWhat, order = { regions = {}, spots = {}, w = w, h = h }, {}, {}
 		for _, a in ipairs(spec.areas) do
 			if a.zone == spec.zone and not hidden[kindOf(a.what)] then
 				local x1, x2, y1, y2 = 1, 0, 1, 0
@@ -407,7 +418,7 @@ function J.CreateQuestMap(parent)
 			for n = 1, #at do
 				local x1, y1, x2, y2 = clip(at[j][1], at[j][2], at[n][1], at[n][2], w, h)
 				if x1 then
-					for _, k in ipairs({ { under, DARK, 4.5 }, { lines, RED, 2.5 } }) do
+					for _, k in ipairs({ { under, DARK, qm.spec.small and 3.5 or 4.5 }, { lines, RED, qm.spec.small and 1.8 or 2.5 } }) do
 						local t = k[1]:Get()
 						t:SetVertexColor(k[2][1], k[2][2], k[2][3], on and 1 or 0.3)
 						drawLine(t, map, x1, y1, x2, y2, k[3])
@@ -417,12 +428,13 @@ function J.CreateQuestMap(parent)
 			end
 		end)
 		each(shapes.spots, function (s) return math.floor(s.x / 4) .. ":" .. math.floor(s.y / 4) end, function (s, on)
-			local x, y = px(s.x / w), py(s.y / h)
+			local x, y = px(s.x / shapes.w), py(s.y / shapes.h)
 			if x < 0 or x > w or y < 0 or y > h then return end
 			local m = marks:Get()
-			m:SetSize(s.big and RING_SIZE or TINY, s.big and RING_SIZE or TINY)
+			local ring, icon = sizeOf(s.big and RING_SIZE or TINY), sizeOf(s.big and BIG or TINY)
+			m:SetSize(ring, ring)
 			m.icon:SetTexture(s.click and DIAMOND or SKULL)
-			m.icon:SetSize(s.big and BIG or TINY, s.big and BIG or TINY)
+			m.icon:SetSize(icon, icon)
 			J.SetShown(m.ring, s.big)
 			m:SetAlpha(on and 1 or 0.4)
 			m:ClearAllPoints()
@@ -440,8 +452,8 @@ function J.CreateQuestMap(parent)
 	local function areaAt(x, y)
 		x, y = x / MAP_WIDTH, y / MAP_HEIGHT
 		for _, s in ipairs(qm.shapes.spots) do
-			local reach = s.big and RING_SIZE / 2 or 6
-			if math.abs(px(s.x / map.width) - px(x)) < reach and math.abs(py(s.y / map.height) - py(y)) < reach then return s end
+			local reach = s.big and sizeOf(RING_SIZE) / 2 or 6
+			if math.abs(px(s.x / qm.shapes.w) - px(x)) < reach and math.abs(py(s.y / qm.shapes.h) - py(y)) < reach then return s end
 		end
 		for _, a in ipairs(qm.shapes.regions) do if inside(a.corners, x, y) then return a end end
 	end
@@ -484,11 +496,22 @@ function J.CreateQuestMap(parent)
 			t:SetDesaturated(on)
 			if on then t:SetVertexColor(0.6, 0.6, 0.6) else t:SetVertexColor(1, 1, 1) end
 		end
-		qm.shapes = layout(qm.spec, map.width, map.height)
+		local full = qm.spec.small and qm.spec.full or map.width
+		qm.shapes = layout(qm.spec, full, full * MAP_HEIGHT / MAP_WIDTH)
 		paint()
 		drawPins()
 	end
-	map.onScroll = function (delta) if qm.spec and qm.spec.onScroll then qm.spec.onScroll(delta) end end
+	-- Expand and Shrink. The wheel does one thing in each size: it scrolls the page over the small map, and zooms the large one, where it stops at the whole zone.
+	local size = J.CreateButton(map.top, "Expand", 62, 20)
+	size:SetPoint("TOPRIGHT", map, "TOPRIGHT", -5, -5)
+	size:SetScript("OnClick", function () PlaySound("igMainMenuOptionCheckBoxOn") qm.spec.onSize() end)
+	J.SetTooltip(size, function (tip)
+		tip:SetText(qm.spec.small and "Expand" or "Shrink", 1, 0.82, 0)
+		tip:AddLine(qm.spec.small and "Opens the map large, where the mouse wheel zooms and a drag moves it." or "Back to the quest. So does a right click on the whole zone.", 1, 1, 1, true)
+	end)
+	qm.size = size
+	map.click = function () if qm.spec.small then qm.spec.onSize() end end
+	map.onUp = function () if not qm.spec.small and qm.spec.onSize then qm.spec.onSize() end end
 
 	local gray = J.CreateButton(map.bar, "Gray", 44, 20)
 	gray:SetPoint("LEFT", map.bar, "RIGHT", 2, 0)
@@ -502,15 +525,6 @@ function J.CreateQuestMap(parent)
 	map.buttons.gray = gray
 	qm.controls = map.buttons
 
-	-- The zones with an area, or with a pin where there is none.
-	function qm.ZonesOf(spec)
-		local list, has = {}, {}
-		local function add(zone) if zone and not has[zone] and J.WORLD_ZONES[zone] then has[zone] = true table.insert(list, zone) end end
-		for _, a in ipairs(spec.areas) do add(a.zone) end
-		for _, s in ipairs(spec.pins) do add(s.zone) end
-		return list
-	end
-
 	function qm:Hide()
 		map:Hide()
 		legend:Hide()
@@ -522,8 +536,8 @@ function J.CreateQuestMap(parent)
 		zones:Reset()
 		local look = spec.zone and J.WORLD_ZONES[spec.zone]
 		if not look then self:Hide() return y end
-		local list = qm.ZonesOf(spec)
-		if #list > 1 then
+		local list = J.QuestMapZones(spec)
+		if #list > 1 and not spec.small then
 			local x = 0
 			for i = 1, math.min(#list, 12) do
 				local b = zones:Get()
@@ -541,7 +555,7 @@ function J.CreateQuestMap(parent)
 		if qm.quest ~= spec.quest then hidden = {} end
 		local has = {}
 		for _, a in ipairs(spec.areas) do if a.zone == spec.zone then has[kindOf(a.what)] = true end end
-		local both = has.kill and has.use and true or false
+		local both = not spec.small and has.kill and has.use and true or false
 		J.SetShown(legend, both)
 		if both then
 			legend:ClearAllPoints()
@@ -551,10 +565,14 @@ function J.CreateQuestMap(parent)
 		end
 		local h = math.floor(width * MAP_HEIGHT / MAP_WIDTH)
 		map:ClearAllPoints()
-		map:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
+		map:SetPoint("TOPLEFT", parent, "TOPLEFT", spec.left or 0, -y)
 		map:Show()
+		map:SetStill(spec.small)
+		size:SetText(spec.small and "Expand" or "Shrink")
+		J.SetShown(size, spec.onSize ~= nil)
+		size:SetFrameLevel(map.top:GetFrameLevel() + 8) -- over the pins
 		qm.quest, map.width, map.height = spec.quest, width, h
-		map:SetMap({ folder = look.map, tile = look.tile, overlays = look.overlays, x = 0, y = 0, w = MAP_WIDTH }, (spec.quest or "") .. ":" .. spec.zone)
+		map:SetMap({ folder = look.map, tile = look.tile, overlays = look.overlays, x = 0, y = 0, w = MAP_WIDTH }, (spec.quest or "") .. ":" .. spec.zone .. (spec.small and ":small" or ""))
 		return y + h + 8
 	end
 
