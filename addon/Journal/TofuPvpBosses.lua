@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the PvP top tab's Cities sub-tab (key pvpbosses; Chris, 2026-12-24; Faction Bosses before). Shared code: TofuPvp.lua. Server: PVPL (the bosses), PVPA (achievement boxes LEADERS and CITIES), PVPY bosses (Sync), and BTYW (where a boss stands, J.OpenCreatureSpot in TofuBounty.lua). Docs: claude/cj/pvp.md, Cities.
 --
--- Views (the master view): Account, Horde, and Alliance. A card per enemy faction, the Horde's targets first on the account view: its five city leaders side by side, each led by its race's symbol and its name, then its model and the Info and Map buttons, then the achievements for killing them. Whether, when, and by whom it was killed and its city are in the card's hover. Info opens a row of icons under that leader, one at a time: its auto attack with the damage of a swing, then the spells it casts in combat, each with the spell's own tooltip. Last, City Raids and Defense: the achievements for fighting in the cities. A boss counts once a character of the faction killed it; killed ones are green.
+-- Views (the master view): Account, Horde, and Alliance. A card per enemy faction, the Horde's targets first on the account view: its five city leaders side by side, each led by its race's symbol and its name, then its model and the Info and Map buttons, then the achievements for killing them. Whether, when, and by whom it was killed and its city are in the card's hover. Info opens a row of icons under that leader, one at a time: its auto attack with the damage of a swing, then the spells it casts in combat, each with the spell's own tooltip. Then City Raids and Defense: the achievements for fighting in the cities. Last, a to-do card for the bot raids still to come. A boss counts once a character of the faction killed it; killed ones are green.
 -- Kills are never synced; the Sync row copies the achievements.
 
 local J = Journal
@@ -239,6 +239,10 @@ local function build(panel)
 			bosses, ach = { H = P.Held("bosses:H"), A = P.Held("bosses:A") }, P.HeldAchievements(view())
 			for _, f in ipairs(factions()) do targets(f) end
 			raids()
+			pg:WorkCard("cities", "City Raids to Come", "cities", {
+				"Bot raids that march on the enemy capitals and go for their leaders.",
+				"Enemy bots that raid your own cities, for you to drive back.",
+			}, "City raids aren't running yet. Bot armies that attack and defend the capitals are still being built.")
 		end,
 	})
 	render = page.Render
