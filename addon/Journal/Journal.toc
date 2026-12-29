@@ -50,6 +50,7 @@ TofuInstancePoints.lua
 TofuInstanceMap.lua
 TofuQuestMap.lua
 TofuQuestLog.lua
+TofuQuestResets.lua
 QuestTab.lua
 DirectoryTab.lua
 Lore.lua

@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the right side of World's Quests page (key quests; the page itself is QuestTab.lua): a compact list of a heading's quests, and beside it a pane for the quest picked, with a map of where it is done. Its source and turn-in open on Exploration. The states, icons, colors, tags, and chains are Quests.lua's (J.QuestLook), which draws the instance page's list.
 --
--- The sections (Chains, a subzone, a rotation of Weekly Progress) fold as the chains do; the arrow alone decides, and a quest asked for (list.reveal) opens what it stands in once.
+-- The sections (Chains, a subzone) fold as the chains do; the arrow alone decides, and a quest asked for (list.reveal) opens what it stands in once.
 --
 -- One line a quest: its state, level, name, who it is limited to, what kind it is, and what it comes from. Chains come first, a line each with a square per quest, and open on a click; the rest stands under the subzone it comes from. Everything else about a quest is in the pane.
 --
@@ -13,7 +13,6 @@ local Unescape = J.Unescape
 local setShown = J.SetShown
 
 local ROW, GAP = 24, 2
-local TALL = 38 -- a row with the names of who did it since the reset under the quest's
 local ICONS = "Interface\\Icons\\"
 local TALK = "Interface\\GossipFrame\\GossipGossipIcon"
 local SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
@@ -99,10 +98,6 @@ local function text(parent, font, justify)
 	return fs
 end
 
-local function linkOf(q)
-	return string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", q.id, q.level or 0, q.name)
-end
-
 local function makeRow(c, list)
 	local r = CreateFrame("Button", nil, c)
 	r:SetHeight(ROW)
@@ -118,24 +113,15 @@ local function makeRow(c, list)
 	r.name:SetHeight(14)
 	r.source = r:CreateTexture(nil, "ARTWORK")
 	r.source:SetSize(15, 15)
-	r.who = text(r, "GameFontHighlightSmall")
-	r.who:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", NAME_X, 5)
-	r.who:SetHeight(12)
-	-- How far the quest's own line stands above the row's middle.
-	function r:SetLift(lift)
-		if self.lift == lift then return end
-		self.lift = lift
-		self.check:SetPoint("LEFT", self, "LEFT", DONE_X, lift)
-		self.icon:SetPoint("LEFT", self, "LEFT", NOW_X, lift)
-		self.level:SetPoint("LEFT", self, "LEFT", LEVEL_X, lift)
-		self.name:SetPoint("LEFT", self, "LEFT", NAME_X, lift)
-		self.source:SetPoint("RIGHT", self, "RIGHT", -5, lift)
-	end
-	r:SetLift(0)
+	r.check:SetPoint("LEFT", r, "LEFT", DONE_X, 0)
+	r.icon:SetPoint("LEFT", r, "LEFT", NOW_X, 0)
+	r.level:SetPoint("LEFT", r, "LEFT", LEVEL_X, 0)
+	r.name:SetPoint("LEFT", r, "LEFT", NAME_X, 0)
+	r.source:SetPoint("RIGHT", r, "RIGHT", -5, 0)
 	r.side = text(r, "GameFontHighlightSmall", "RIGHT")
 	r.marks = {} -- { icon, slash } from the left
 	-- Who the quest is limited to, right before the given distance from the row's right edge; returns the distance left of them. q nil: none.
-	function r:SetMarks(q, right, lift)
+	function r:SetMarks(q, right)
 		local marks = q and L.marksOf(q) or {}
 		for i = 1, math.max(#marks, #self.marks) do
 			local m = self.marks[i]
@@ -147,7 +133,7 @@ local function makeRow(c, list)
 					self.marks[i] = m
 				end
 				m.icon:ClearAllPoints()
-				m.icon:SetPoint("RIGHT", self, "RIGHT", -right - (#marks - i) * (MARK + 1), lift)
+				m.icon:SetPoint("RIGHT", self, "RIGHT", -right - (#marks - i) * (MARK + 1), 0)
 				L.paintMark(m.icon, m.slash, marks[i])
 			elseif m then
 				m.icon:Hide()
@@ -159,10 +145,7 @@ local function makeRow(c, list)
 	quietHighlight(r)
 	r:SetScript("OnClick", function (self)
 		local q = self.quest
-		if IsModifiedClick("CHATLINK") then
-			if not ChatEdit_InsertLink(linkOf(q)) then ChatFrame_OpenChat(linkOf(q)) end
-			return
-		end
+		if L.linkClick(q) then return end
 		PlaySound("igMainMenuOptionCheckBoxOn")
 		if self.crumb then
 			Journal.OpenQuest(q.id) -- a breadcrumb of another heading: go there
@@ -179,19 +162,7 @@ local function makeRow(c, list)
 			GameTooltip:AddLine(st.text, st.color[1], st.color[2], st.color[3])
 			GameTooltip:AddLine("A breadcrumb: an optional quest that sends you to this chain. It counts as a quest, and it is missed once you take the quest it leads to. Click to go to it.", 1, 1, 1, true)
 		else
-			local status, color = L.statusOf(q, list.view)
-			GameTooltip:AddLine(status, color[1], color[2], color[3])
-			local tags = L.tagsOf(q)
-			if #tags > 0 then GameTooltip:AddLine(table.concat(tags, ", "), 0.94, 0.86, 0.66) end
-			local who = L.whoOf(q)
-			if who then GameTooltip:AddLine(who, 1, 1, 1, true) end
-			local from = L.giverText(q)
-			if from ~= "" then GameTooltip:AddLine(from, 0.75, 0.75, 0.75, true) end
-			if q.reset and q.reset.set then GameTooltip:AddLine(L.oneOf(q) .. ".", 0.75, 0.75, 0.75) end
-			if q.reset and not q.reset.own then
-				GameTooltip:AddLine(" ")
-				for _, str in ipairs(L.resetLines(q)) do GameTooltip:AddLine(str, 1, 1, 1) end
-			end
+			L.hoverOf(GameTooltip, q, list.view)
 		end
 		GameTooltip:Show()
 	end)
@@ -269,7 +240,8 @@ end
 
 local MOST_NOTES = 5 -- lines of who did it beside the map; one more line opens the rest
 
-local function createPane(host, list)
+-- J.CreateQuestPane(host, list): the pane of the quest picked, for both records: pane:Show(q or nil). list is the list beside it: list.all (the quests its chain and rotation are looked up in), list.view, list.heading ("search" during one), list:Pick(id), list:PickVersion(id), and list.ToZone(q), what "Show in" does (Journal.OpenQuest without it).
+function J.CreateQuestPane(host, list)
 	local pane = { data = {} }
 	local scroll = J.CreateScrollArea(host)
 	scroll:SetPoint("TOPLEFT", host, "TOPLEFT", 10, -10)
@@ -343,7 +315,7 @@ local function createPane(host, list)
 	local toZone = J.CreateButton(c, "", 110, 22)
 	toZone:SetScript("OnClick", function ()
 		PlaySound("igMainMenuOptionCheckBoxOn")
-		Journal.OpenQuest(pane.quest.id)
+		if list.ToZone then list.ToZone(pane.quest) else Journal.OpenQuest(pane.quest.id) end
 	end)
 	J.SetTooltip(toZone, "Ends the search and opens this quest among the others of its heading.")
 	pane.toZone = toZone
@@ -676,6 +648,10 @@ local function createPane(host, list)
 		state:SetText(status)
 		state:SetTextColor(color[1], color[2], color[3])
 		put(state, 3)
+		if q.reset then
+			local cap = not q.reset.weekly and GetDailyQuestsCompleted and GetMaxDailyQuests and (GetDailyQuestsCompleted() or 0) .. " of " .. (GetMaxDailyQuests() or 25) .. " daily quests done today"
+			line("|cffc8c8c8Resets in " .. J.Duration(math.max(0, q.reset.at - GetTime())) .. (cap and ". " .. cap or "") .. ".|r")
+		end
 		if home then
 			toZone:SetText("Show in " .. home)
 			toZone:SetWidth(math.min(width, 230))
@@ -860,14 +836,12 @@ function J.CreateQuestLog(listHost, paneHost)
 		self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - delta * 60)))
 	end)
 	list.scroll = scroll
-	list.pane = createPane(paneHost, list)
+	list.pane = J.CreateQuestPane(paneHost, list)
 	local c = scroll.content
 	local rows = J.CreatePool(function () return makeRow(c, list) end)
 	local groups = J.CreatePool(function () return makeGroup(c, list) end)
 	local hubs = J.CreatePool(function () return makeHub(c, list) end)
 	list.rows = rows
-	local measure = text(c, "GameFontHighlightSmall")
-	measure:Hide()
 
 	local function paint(r)
 		local id = r.quest.id
@@ -939,17 +913,6 @@ function J.CreateQuestLog(listHost, paneHost)
 			self.rowY[q.id] = self.rowY[q.id] or y
 			paint(r)
 			local side, right = "", 24
-			local who = q.reset and not q.reset.own and L.whoDid(q, width - NAME_X - 6, measure) or ""
-			local lift = who ~= "" and 7 or 0
-			r:SetHeight(who ~= "" and TALL or ROW)
-			r:SetLift(lift)
-			if q.reset and q.reset.cover then
-				who, lift = "|cff7fae7fCovered by " .. q.reset.cover .. "|r", 7
-				r:SetHeight(TALL)
-				r:SetLift(lift)
-			end
-			r.who:SetText(who)
-			r.who:SetWidth(width - NAME_X - 6)
 			if crumb then
 				L.paintColumns(r.check, r.icon, L.crumbColumns(q))
 				r.level:SetText("")
@@ -964,19 +927,17 @@ function J.CreateQuestLog(listHost, paneHost)
 				r.level:SetText(level > 0 and level or "")
 				r.level:SetTextColor(color.r, color.g, color.b)
 				r.name:SetText(q.name)
-				local gray = L.memberDone(q)
-				if q.reset then gray = q.state == Q.DONE or q.reset.cover ~= nil end -- another character's doing leaves it to do here
-				if gray then r.name:SetTextColor(0.55, 0.55, 0.55) else r.name:SetTextColor(L.nameColor(q)) end
+				if L.memberDone(q) then r.name:SetTextColor(0.55, 0.55, 0.55) else r.name:SetTextColor(L.nameColor(q)) end
 				r.source:SetTexture(kindIcon(q))
 				side = L.sideText(q)
 			end
 			r.side:SetText(side)
 			r.side:ClearAllPoints()
-			r.side:SetPoint("RIGHT", r, "RIGHT", -right, lift)
+			r.side:SetPoint("RIGHT", r, "RIGHT", -right, 0)
 			if side ~= "" then right = right + (r.side:GetStringWidth() or 0) + 5 end
-			right = r:SetMarks(not crumb and q or nil, right, lift)
+			right = r:SetMarks(not crumb and q or nil, right)
 			r.name:SetWidth(math.max(40, width - NAME_X - right))
-			y = y + (who ~= "" and TALL or ROW) + GAP
+			y = y + ROW + GAP
 		end
 
 		local function hub(key, name, note)
@@ -1043,28 +1004,14 @@ function J.CreateQuestLog(listHost, paneHost)
 			end
 		end
 
-		-- the sections: Chains, then a rotation with two or more quests here, or the place a quest comes from
-		local inSet, givers = {}, {}
-		for _, q in ipairs(self.all) do
-			local set = q.reset and q.reset.set
-			if set then
-				inSet[set] = (inSet[set] or 0) + 1
-				if givers[set] == nil then givers[set] = q.giver or "" elseif givers[set] ~= q.giver then givers[set] = "" end
-			end
-		end
-		local function sectionOf(q)
-			local set = q.reset and q.reset.set
-			if not set or inSet[set] < 2 then return hubOf(q), hubOf(q) end
-			local name = L.oneOf(q)
-			return "set " .. set, givers[set] ~= "" and (givers[set] .. ": " .. name:sub(1, 1):lower() .. name:sub(2)) or name, true
-		end
+		-- the sections: Chains, then the place a quest comes from
 		local function keyOf(section) return tostring(self.heading or 0) .. ":" .. section end
 		local chains, sections, order = {}, {}, {}
 		for _, item in ipairs(L.buildItems(self.quests, self.all)) do
 			if item.quest then
-				local section, name, rotation = sectionOf(item.quest)
+				local section = hubOf(item.quest)
 				if not sections[section] then
-					sections[section] = { name = name, rotation = rotation, quests = {}, at = #order }
+					sections[section] = { quests = {}, at = #order }
 					table.insert(order, section)
 				end
 				table.insert(sections[section].quests, item.quest)
@@ -1100,9 +1047,7 @@ function J.CreateQuestLog(listHost, paneHost)
 		for _, section in ipairs(order) do
 			local s, done = sections[section], 0
 			for _, q in ipairs(s.quests) do if L.memberDone(q) then done = done + 1 end end
-			local note = done .. "/" .. #s.quests
-			if s.rotation then note = done > 0 and "|cff40ff40Done|r" or "" end
-			if hub(keyOf(section), s.name, note) then
+			if hub(keyOf(section), section, done .. "/" .. #s.quests) then
 				for _, q in ipairs(s.quests) do place(q, 0) end
 			end
 		end

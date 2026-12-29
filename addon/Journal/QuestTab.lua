@@ -8,8 +8,8 @@
 -- The Organize button picks how the left side is sorted: by zone (continents and zones, then
 -- Miscellaneous) or by source (the world, dungeons, raids, PvP, classes, ...). The left side is core's
 -- sidebar, and the Filter button is the title bar's (J.RegisterFilter below).
--- Tofu: the switch over the sidebar picks the record: Quest Record, what was ever done (the default), or Weekly Progress, which lists only the daily and weekly quests and shows who did them since the last reset (J.LoadQuestResets, J.QuestsSinceReset).
--- Tofu: Journal.OpenDailyQuests opens the page in it. A server that can't tell has no switch.
+-- Tofu: the switch under the search picks the record: Quest Record, what was ever done (the default), which is this file's page, or Weekly Progress, a page of core's template (TofuQuestResets.lua). This file holds what they share: the orders, the look of a heading, the Filter, the sub-tab's label, the switch, and Back.
+-- Tofu: Journal.OpenDailyQuests opens Weekly Progress. A server that can't tell has no switch.
 
 local J = Journal
 local setShown = J.SetShown
@@ -17,7 +17,6 @@ local Q = J.QUEST
 
 local LIST_WIDTH = J.RAIL_WIDE
 local BANNER = 62        -- Tofu: the band over the list and the pane
-local RESET_LINE = 16    -- Tofu: how much higher the band is in Weekly Progress, for the line about the resets
 local QUESTS_WIDTH = 356 -- Tofu: the list; the pane has the rest
 local UNOBTAINABLE = 400000 -- Tofu: the heading of what nobody can do (JournalQuests.cpp)
 
@@ -147,6 +146,20 @@ local function headingColor(h)
 	return nil
 end
 
+-- A heading's name, icon, color, and levels, for the sidebar of either record; and what its hover says of the place.
+local function headingLook(h)
+	local r, g, b = headingColor(h)
+	local icon, coords = J.NameIcon(h.name)
+	return { name = h.name, icon = icon, coords = coords, note = levelText(h), color = r and { r = r, g = g, b = b } or nil }
+end
+local function headingTip(tip, h)
+	if isZone(h) then
+		local c = h.territory and J.QUEST_TEAM_COLOR[h.territory] or { 1, 1, 1 }
+		tip:AddLine(territoryOf(h) .. (SANCTUARY[h.id] and "" or " territory"), c[1], c[2], c[3])
+	end
+	if levelText(h) ~= "" then tip:AddLine("Level " .. levelText(h), 1, 1, 1) end
+end
+
 -- "The Barrens (10-25, Horde)"
 local function headingTitle(h)
 	local bits = {}
@@ -158,7 +171,6 @@ end
 -- Journal.OpenQuest's quest, until the tab has picked its heading: { id, heading, name, done }.
 local pendingOpen
 local pendingBack -- Tofu: what the Back button reopens: { heading, clear = whether a search gives way }
-local pendingToday -- Tofu: Journal.OpenDailyQuests: a search gives way
 
 -- Tofu: which record the page shows, "ever" or "reset", and whether the server said it can't tell the second.
 local refused = false
@@ -171,7 +183,7 @@ local function setRecord(record)
 end
 J.On("READY", function () refused = false end)
 
-local function build(panel)
+local function buildRecord(panel, switchSpec)
 	local db = JournalCharDB.questTab or {}
 	JournalCharDB.questTab = db
 	if not ORDERS[db.order] then db.order = "Z" end
@@ -182,8 +194,7 @@ local function build(panel)
 
 	-- keep: the quest Journal.OpenQuest opened, shown whatever the filters; focus: that quest, to
 	-- scroll to once its heading's quests are in.
-	-- Tofu: record: the one the headings are of; base: the server's own headings, of what was ever done; resets: J.LoadQuestResets' answer.
-	local state = { headings = nil, selected = nil, keep = nil, focus = nil, record = "ever", base = nil, resets = nil }
+	local state = { headings = nil, selected = nil, keep = nil, focus = nil }
 
 	local shell = J.CreatePageBody(panel, { loading = "Loading quests..." })
 	local body = shell.body
@@ -192,7 +203,7 @@ local function build(panel)
 
 	local left = J.CreateSide(body, LIST_WIDTH)
 
-	local search = J.CreateSearch(left, LIST_WIDTH - 110, { hint = "Search quests", delay = 0.4 })
+	local search = J.CreateSearch(left, LIST_WIDTH - 110, { delay = 0.4 })
 	search:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
 
 	local renderList, renderRight, load
@@ -208,36 +219,21 @@ local function build(panel)
 	})
 	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -3)
 
-	-- Tofu: the record's switch.
-	local everButton = J.CreateButton(left, "Quest Record", 104, 22)
-	everButton:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -29)
-	local resetButton = J.CreateButton(left, "Weekly Progress", LIST_WIDTH - 107, 22)
-	resetButton:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -29)
-	J.SetTooltip(everButton, "Every quest, and whether it was ever done.")
-	J.SetTooltip(resetButton, "The daily and weekly quests, and who did them since the last reset. Where only one of a set can be done, one of them completes the set.")
-	local function pickRecord(record)
-		if recordNow() == record then return end
-		PlaySound("igMainMenuOptionCheckBoxOn")
-		setRecord(record)
-		load()
-	end
-	everButton:SetScript("OnClick", function () pickRecord("ever") end)
-	resetButton:SetScript("OnClick", function () pickRecord("reset") end)
+	local switch = J.CreateSwitch(left, switchSpec.pick)
+	switch:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -J.SWITCH_TOP)
 
 	local selectHeading
 	local rail = J.CreateRail(left, function (id)
 		local h = state.headings and state.headings.byId[id]
 		if h then selectHeading(h) end
-	end, { top = 56, width = LIST_WIDTH, folders = true })
-	-- Tofu: the record picked is lit; without the switch the sidebar takes its place.
+	end, { top = J.SWITCH_RAIL, width = LIST_WIDTH, folders = true })
+	-- Tofu: without the switch the sidebar takes its place.
 	local function paintSwitch()
-		local reset = recordNow() == "reset"
-		if reset then resetButton:LockHighlight() everButton:UnlockHighlight() else everButton:LockHighlight() resetButton:UnlockHighlight() end
-		setShown(everButton, not refused)
-		setShown(resetButton, not refused)
-		rail:SetPoint("TOPLEFT", left, "TOPLEFT", 0, refused and -30 or -56)
+		local now = switchSpec.now()
+		setShown(switch, now ~= nil)
+		if now then switch:Set(switchSpec.choices, now) end
+		rail:SetPoint("TOPLEFT", left, "TOPLEFT", 0, now and -J.SWITCH_RAIL or -30)
 	end
-	paintSwitch()
 
 	-- right: the heading's quests
 
@@ -272,7 +268,7 @@ local function build(panel)
 				art:SetPoint("TOPLEFT", band, "TOPLEFT", 4, -4)
 				art:EnableMouse(false)
 			end
-			local width, height = math.floor(right:GetWidth() or 0) - 8, BANNER - 8 + (state.record == "reset" and RESET_LINE or 0)
+			local width, height = math.floor(right:GetWidth() or 0) - 8, BANNER - 8
 			if width > 100 and (art.zone ~= zone or art.width ~= width or art.height ~= height) then
 				art.zone, art.width, art.height = zone, width, height
 				art:Begin({ folder = look.map, tile = look.tile, x = 0, y = 290, w = 1002, overlays = look.overlays, muted = true })
@@ -301,46 +297,14 @@ local function build(panel)
 	subtitle:SetPoint("RIGHT", right, "RIGHT", -12, 0)
 	subtitle:SetJustifyH("LEFT")
 
-	-- Tofu: today's count and the time to the resets, in Weekly Progress.
-	local resetText = front:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	resetText:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", 0, -4)
-	resetText:SetPoint("RIGHT", right, "RIGHT", -12, 0)
-	resetText:SetJustifyH("LEFT")
-	resetText:SetTextColor(0.94, 0.86, 0.66)
-	local function writeResets()
-		if state.record ~= "reset" or not state.resets then return end
-		local bits = {}
-		if GetDailyQuestsCompleted and GetMaxDailyQuests then
-			table.insert(bits, "Daily quests today: " .. (GetDailyQuestsCompleted() or 0) .. " / " .. (GetMaxDailyQuests() or 25))
-		end
-		local function left(at) return J.Duration(math.max(0, at - GetTime())) end
-		table.insert(bits, "Daily: resets in " .. left(state.resets.dailyAt))
-		table.insert(bits, "Weekly: resets in " .. left(state.resets.weeklyAt))
-		local str = table.concat(bits, "   -   ")
-		if resetText:GetText() ~= str then resetText:SetText(str) end
-	end
-
-	-- Weekly Progress has sections and no chains.
-	local fold = J.CreateFoldButton(front, function ()
-		if state.record == "reset" then return JournalCharDB.questSectionsOpen end
-		return JournalCharDB.questGroupsOpen
-	end, function (open)
-		if state.record == "reset" then J.SetAllQuestSections(open) else J.SetAllQuestGroups(open) end
+	local fold = J.CreateFoldButton(front, function () return JournalCharDB.questGroupsOpen end, function (open)
+		J.SetAllQuestGroups(open)
 		renderRight()
 	end)
 	fold:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -9)
 	J.SetTooltip(fold, "Opens or closes every section and quest chain on this page.")
 
 	local list = J.CreateQuestLog(listHost, paneHost) -- Tofu
-
-	-- Tofu: what differs between the two records besides the lists.
-	local function paintRecord()
-		local reset = state.record == "reset"
-		band:SetHeight(BANNER + (reset and RESET_LINE or 0))
-		setShown(resetText, reset)
-		fold:Update()
-		writeResets()
-	end
 
 	local empty = listHost:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 	empty:SetPoint("TOP", listHost, "TOP", 0, -80)
@@ -349,14 +313,11 @@ local function build(panel)
 	-----------------------------------------
 	-- the headings
 
-	-- Tofu: each record remembers its own heading.
-	local function headingKey() return state.record == "reset" and "resetHeading" or "heading" end
-
 	selectHeading = function (h)
 		if state.selected ~= h then list:Reset() end
 		state.keep, state.focus = nil, nil
 		state.selected = h
-		db[headingKey()] = h and h.id or nil
+		db.heading = h and h.id or nil
 		search:Clear()
 		renderList()
 		renderRight()
@@ -367,30 +328,18 @@ local function build(panel)
 	end
 
 	local function headingRow(h)
-		local r, g, b = headingColor(h)
-		local icon, coords = J.NameIcon(h.name)
-		if h.id == UNOBTAINABLE then
-			return { id = h.id, name = h.name, icon = ICONS .. "INV_Misc_QuestionMark", tip = function (tip)
-				tip:AddLine(h.total .. " quests nobody can do: turned off in this version, broken, or never given out.", 1, 1, 1, true)
-				tip:AddLine("They count in no total. One that gets fixed goes back to its zone.", 0.6, 0.6, 0.6, true)
-			end }
+		local row = J.Derive(headingLook(h), { id = h.id, done = h.done, total = h.countable, locked = locked(h) })
+		row.tip = function (tip)
+			headingTip(tip, h)
+			-- Tofu: repeatables count once turned in, and missed quests count as not done.
+			tip:AddLine("Repeatable quests count once they've been turned in. A quest missed for good still counts as not done.", 0.6, 0.6, 0.6, true)
+			if locked(h) then tip:AddLine(J.StageLine(h.era), 1, 0.33, 0.33) end
 		end
-		return { id = h.id, name = h.name, icon = icon, coords = coords, done = h.done, total = h.countable, note = levelText(h), locked = locked(h),
-			color = r and { r = r, g = g, b = b } or nil, tip = function (tip)
-				if isZone(h) then
-					local c = h.territory and J.QUEST_TEAM_COLOR[h.territory] or { 1, 1, 1 }
-					tip:AddLine(territoryOf(h) .. (SANCTUARY[h.id] and "" or " territory"), c[1], c[2], c[3])
-				end
-				if levelText(h) ~= "" then tip:AddLine("Level " .. levelText(h), 1, 1, 1) end
-				if state.record == "reset" then
-					tip:AddLine(state.view == "C" and "Daily and weekly quests this character did since the last reset." or "Daily and weekly quests done since the last reset by at least one character of the view.", 0.6, 0.6, 0.6, true)
-					if locked(h) then tip:AddLine(J.StageLine(h.era), 1, 0.33, 0.33) end
-					return
-				end
-				-- Tofu: repeatables count once turned in, and missed quests count as not done.
-				tip:AddLine("Repeatable quests count once they've been turned in. A quest missed for good still counts as not done.", 0.6, 0.6, 0.6, true)
-				if locked(h) then tip:AddLine(J.StageLine(h.era), 1, 0.33, 0.33) end
-			end }
+		if h.id ~= UNOBTAINABLE then return row end
+		return { id = h.id, name = h.name, icon = ICONS .. "INV_Misc_QuestionMark", tip = function (tip)
+			tip:AddLine(h.total .. " quests nobody can do: turned off in this version, broken, or never given out.", 1, 1, 1, true)
+			tip:AddLine("They count in no total. One that gets fixed goes back to its zone.", 0.6, 0.6, 0.6, true)
+		end }
 	end
 
 	-- Tofu: a tree of any depth: groups hold headings, or groups (By source: World holds the continents). A group with nothing in it is left out.
@@ -432,7 +381,7 @@ local function build(panel)
 
 	renderList = function (reveal)
 		if not state.headings then return end
-		report(state.base, state.order) -- the sub-tab's label counts what was ever done in both records
+		report(state.headings, state.order)
 		local searching = #(search:GetText() or "") >= 3
 		rail:Set(buildTree(), not searching and state.selected and state.selected.id or nil, reveal)
 	end
@@ -456,7 +405,6 @@ local function build(panel)
 			empty:Show()
 			return
 		end
-		if state.record == "reset" then quests = J.QuestsSinceReset(quests, state.resets, state.view) end
 		local shown = filtered(quests)
 		list.reveal = state.focus and state.focus.id or list.reveal -- Tofu: opens what the focused quest stands in, once
 		list.view = state.view -- Tofu
@@ -489,23 +437,22 @@ local function build(panel)
 	renderRight = function ()
 		serial = serial + 1
 		local mine = serial
-		local reset = state.record == "reset"
-		paintRecord()
+		fold:Update()
 		local text = (search:GetText() or ""):match("^%s*(.-)%s*$")
 		if #text >= 3 then
 			showArt(nil)
 			showBar(0, 0)
 			title:SetText("Search: " .. text)
 			title:SetTextColor(1, 0.82, 0)
-			subtitle:SetText((reset and "Daily and weekly quests" or "Quests") .. " whose name has \"" .. text .. "\" in it (at most 50)")
+			subtitle:SetText("Quests whose name has \"" .. text .. "\" in it (at most 50)")
 			J.SearchQuests(text, function (quests)
 				if mine ~= serial then return end
 				for _, q in ipairs(quests or {}) do
 					local h = state.headings and state.headings.byId[q.heading]
 					q.note = h and h.name or nil
 				end
-				show(quests, reset and "No daily or weekly quest has that in its name." or "No quest has that in its name.")
-			end, state.view, state.order, reset)
+				show(quests, "No quest has that in its name.")
+			end, state.view, state.order)
 			return
 		end
 		local h = state.selected
@@ -515,7 +462,7 @@ local function build(panel)
 			title:SetText("")
 			subtitle:SetText("")
 			list:Render({})
-			empty:SetText(reset and #state.headings.list == 0 and "No daily or weekly quests here for you." or "Pick a zone or a heading on the left.")
+			empty:SetText("Pick a zone or a heading on the left.")
 			empty:Show()
 			return
 		end
@@ -538,31 +485,14 @@ local function build(panel)
 				subtitle:SetText(subtitle:GetText() .. " - |cffff8020showing the first " .. #quests .. "; search for the rest|r")
 			end
 			show(quests, "No quests here for you.")
-		end, nil, state.view, state.order, reset)
+		end, nil, state.view, state.order)
 	end
 
 	-----------------------------------------
 	-- loading
 
-	-- Tofu: the headings that have daily or weekly quests, counted since the last reset: a quest is done once a character of the view did it, or another of its rotation.
-	local function sinceReset(out, resets)
-		local fresh = { list = {}, byId = {}, here = out.here }
-		for _, h in ipairs(out.list) do
-			local quests = resets.headings[h.id]
-			if quests then
-				local copy = {}
-				for k, v in pairs(h) do copy[k] = v end
-				copy.total, copy.countable, copy.done = #quests, #quests, 0
-				for _, id in ipairs(quests) do if resets.done[id] or J.QuestDoneInstead(resets, id) then copy.done = copy.done + 1 end end
-				table.insert(fresh.list, copy)
-				fresh.byId[copy.id] = copy
-			end
-		end
-		return fresh
-	end
-
 	load = function (force)
-		local view, order, record = viewNow(), db.order, recordNow()
+		local view, order = viewNow(), db.order
 		paintSwitch()
 		local problem, sub = J.ServerStatus()
 		if not problem and not J.Has(J.HELLO_QUESTS) then
@@ -571,27 +501,20 @@ local function build(panel)
 		end
 		if problem then shell.Say(problem, sub) return end
 		if not state.headings then shell.Wait() end
-		local function got(out, resets)
-			-- Tofu: another view, order, or record was picked meanwhile; its own answer is on the way.
-			if view ~= viewNow() or order ~= db.order or record ~= recordNow() then return end
+		local function got(out)
+			-- Tofu: another view or order was picked meanwhile; its own answer is on the way.
+			if view ~= viewNow() or order ~= db.order then return end
 			if not out then
 				if not state.headings then shell.Say("The quests couldn't be loaded", "Try again in a moment with /journal refresh.") end
 				return
 			end
-			state.base, state.resets = out, resets
-			if resets then out = sinceReset(out, resets) end
 			shell.Show()
 			local first, reordered = not state.headings, state.order ~= order
-			if state.record ~= record then
-				-- The other record: a heading it has stays picked on the way to Weekly Progress, and the page as it was comes back on the way from it.
-				if record == "ever" then state.selected = nil end
-				list:Reset()
-				reordered = true
-			end
-			state.headings, state.view, state.order, state.record = out, view, order, record
+			if not first and state.view ~= view then list:Reset() end
+			state.headings, state.view, state.order = out, view, order
 			-- Where you are, when that changed since you last looked; else what you had open.
 			local pick
-			if record == "ever" and out.here ~= 0 and out.here ~= db.lastHere and out.byId[out.here] then
+			if out.here ~= 0 and out.here ~= db.lastHere and out.byId[out.here] then
 				pick = out.byId[out.here]
 				db.lastHere = out.here
 			end
@@ -601,11 +524,7 @@ local function build(panel)
 				search:Clear()
 			end
 			J.questHeading = nil
-			if pendingToday then
-				pendingToday = nil
-				search:Clear()
-			end
-			pick = pick or (state.selected and out.byId[state.selected.id]) or out.byId[db[headingKey()] or -1]
+			pick = pick or (state.selected and out.byId[state.selected.id]) or out.byId[db.heading or -1]
 				or out.byId[out.here] or out.list[1]
 			-- Tofu: the Back button's heading, and the quest that was open there.
 			local back = pendingBack
@@ -626,7 +545,7 @@ local function build(panel)
 			if open then pick = out.byId[open.heading] end
 			if pick and state.selected and pick.id ~= state.selected.id then list:Reset() end
 			state.selected = pick
-			db[headingKey()] = pick and pick.id or nil
+			db.heading = pick and pick.id or nil
 			if open then
 				list:Reset()
 				list.open, list.highlight = open.id, open.id
@@ -636,39 +555,8 @@ local function build(panel)
 			renderList(first or reordered or open ~= nil)
 			renderRight()
 		end
-		J.LoadQuestHeadings(function (out)
-			if not out or record == "ever" then got(out) return end
-			J.LoadQuestResets(function (resets, err)
-				if resets then got(out, resets) return end
-				if view ~= viewNow() or order ~= db.order or record ~= recordNow() then return end
-				if err == "bad" or err == "unknown" then
-					refused = true
-					J.Print("this realm's Journal can't show today's and this week's quests yet.")
-				elseif state.record == "reset" and state.resets then
-					return -- what is shown stays
-				else
-					setRecord("ever")
-					J.Print("today's and this week's quests couldn't be loaded. Try again in a moment.")
-				end
-				load()
-			end, force, view, order)
-		end, force, view, order)
+		J.LoadQuestHeadings(got, force, view, order)
 	end
-
-	-- Tofu: the times count down, and once a reset has passed the record is asked again: a little after it, and no sooner than every 20 seconds in case the server is late.
-	local ticker, waited, askedAt = CreateFrame("Frame", nil, right), 0, 0
-	ticker:SetScript("OnUpdate", function (_, elapsed)
-		waited = waited + elapsed
-		if waited < 1 then return end
-		waited = 0
-		if state.record ~= "reset" or not state.resets then return end
-		writeResets()
-		local now = GetTime()
-		if now > math.min(state.resets.dailyAt, state.resets.weeklyAt) + 3 and now - askedAt > 20 then
-			askedAt = now
-			load(true)
-		end
-	end)
 
 	search.onText = function ()
 		list:Reset()
@@ -676,21 +564,20 @@ local function build(panel)
 		renderRight()
 	end
 
-	-- Tofu: the Back button. A quest is opened again as Journal.OpenQuest does, without its search by name when the filter hides it now.
-	J.RegisterPlace("quests", {
+	-- Tofu: for the Back button. A quest is opened again as Journal.OpenQuest does, without its search by name when the filter hides it now.
+	local place = {
 		get = function ()
 			local h = state.selected
-			return h and { heading = h.id, quest = list.open or nil, name = h.name, record = state.record == "reset" and "reset" or nil } or nil
+			return h and { heading = h.id, quest = list.open or nil, name = h.name } or nil
 		end,
 		set = function (p)
-			setRecord(p.record or "ever")
 			-- Asked for even when it still stands: a list on its way may pick the zone the character is in now.
-			local stands = state.selected and state.selected.id == p.heading and (list.open or nil) == p.quest and state.record == (p.record or "ever")
+			local stands = state.selected and state.selected.id == p.heading and (list.open or nil) == p.quest
 			pendingBack = { heading = p.heading, clear = not stands }
 			if p.quest and not stands then pendingOpen = { id = p.quest, heading = p.heading, name = "", done = function () end } end
 			load()
 		end,
-	})
+	}
 
 	local function shown() return panel:IsVisible() end
 	-- Quest log changes come often (every kill of a quest's creature): asked again a little later.
@@ -701,16 +588,75 @@ local function build(panel)
 		renderList()
 		renderRight()
 	end)
-	J.On("MASTER_VIEW", function () if shown() then list:Reset() load() end end) -- Tofu
+	J.On("MASTER_VIEW", function () if shown() then load() end end) -- Tofu
 
-	return load
+	return { Open = load, place = place }
 end
 
-local load
+-----------------------------------------
+-- Tofu: the two records, a frame each on the sub-tab's panel
+
+local function build(panel)
+	local hosts, pages = {}, {}
+	for _, record in ipairs({ "ever", "reset" }) do
+		hosts[record] = CreateFrame("Frame", nil, panel)
+		hosts[record]:SetAllPoints(panel)
+		hosts[record]:Hide()
+	end
+	local both = {}
+	local switch = {
+		choices = {
+			{ "ever", "Quest Record", "Every quest, and whether it was ever done." },
+			{ "reset", "Weekly Progress", "The daily and weekly quests, and who did them since the last reset. A rotation, of which only one quest can be done, is one line and counts once." },
+		},
+		now = function () if refused then return nil end return recordNow() end,
+		pick = function (record)
+			if recordNow() == record then return end
+			setRecord(record)
+			both.Open()
+		end,
+	}
+	pages.ever = buildRecord(hosts.ever, switch)
+
+	-- Shows the record picked, as it was left. What keeps the tab from showing quests at all is said by Quest Record.
+	function both.Open(again)
+		local record = J.ServerStatus() == nil and J.Has(J.HELLO_QUESTS) and recordNow() or "ever"
+		for key, host in pairs(hosts) do setShown(host, key == record) end
+		if record == "reset" and not pages.reset then
+			pages.reset = J.CreateQuestResets(hosts.reset, { orders = { ORDERS.Z, ORDERS.S }, look = headingLook, tip = headingTip, report = report, switch = switch, refuse = function ()
+				refused = true
+				J.Print("this realm's Journal can't show today's and this week's quests yet.")
+				both.Open()
+			end })
+			return
+		end
+		pages[record].Open(again)
+	end
+	function both.EndSearch()
+		if pages.reset and pages.reset.Searching() then pages.reset.OpenRow(pages.reset.org.Row()) end
+	end
+
+	J.RegisterPlace("quests", {
+		get = function ()
+			local record = hosts.reset:IsShown() and "reset" or "ever"
+			local p = pages[record].place.get()
+			if p then p.record = record end
+			return p
+		end,
+		set = function (p)
+			setRecord(p.record or "ever")
+			both.Open()
+			pages[recordNow()].place.set(p)
+		end,
+	})
+	return both
+end
+
+local tab
 J.AddSection({
 	key = "quests", name = "Quests", order = 25, icon = "Interface\\Icons\\INV_Misc_Book_08",
-	build = function (panel) load = build(panel) end,
-	onShow = function () if load then load() end end,
+	build = function (panel) tab = build(panel) end,
+	onShow = function () if tab then tab.Open() end end,
 })
 
 -- Tofu: opens the tab on a zone, sorted by zone.
@@ -728,10 +674,10 @@ function Journal.OpenDailyQuests()
 	J.RememberPlace("quests")
 	local wasShown = Journal.IsTabShown("quests")
 	setRecord("reset")
-	pendingToday = true
+	if tab then tab.EndSearch() end
 	J.OpenSection("quests")
 	-- Already on the tab, its onShow doesn't run again.
-	if wasShown and load then load() end
+	if wasShown and tab then tab.Open() end
 	return true
 end
 
@@ -754,7 +700,7 @@ function Journal.OpenQuest(questId, done)
 		local wasShown = Journal.IsTabShown("quests")
 		J.OpenSection("quests")
 		-- Already on the tab, its onShow doesn't run again.
-		if wasShown and load then load() end
+		if wasShown and tab then tab.Open() end
 	end, viewNow(), (JournalCharDB.questTab and ORDERS[JournalCharDB.questTab.order] and JournalCharDB.questTab.order) or "Z")
 	return true
 end

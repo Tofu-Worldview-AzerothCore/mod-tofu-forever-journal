@@ -83,9 +83,8 @@ function J.SetAllQuestGroups(open)
 	J.SetAllQuestSections(open)
 end
 
--- Tofu: a quest or breadcrumb that counts as done in its group. Since the last reset: once any character of the view did it, or another quest of its rotation.
+-- Tofu: a quest or breadcrumb that counts as done in its group.
 local function memberDone(m)
-	if m.reset then return #m.reset.did > 0 or m.reset.cover ~= nil end
 	return m.state == Q.DONE and not m.half or doneBefore(m)
 end
 J.QUEST_STATES = STATE
@@ -640,7 +639,6 @@ end
 -- A breadcrumb that's in the list itself goes into its chain's group, first. all: every quest of
 -- the heading, filtered or not, for the groups' done counts.
 local function groupKey(q)
-	if q.reset then return nil end -- a line each, so that everyone who did it is seen
 	if q.group then return q.group end
 	if q.breadcrumbs and #q.breadcrumbs > 0 then return q.id end
 	return nil
@@ -808,7 +806,6 @@ end
 -- The short word at the right of a line of the Quests page (TofuQuestLog.lua): which faction still has it to do, else its kind.
 local SHORT = { ["World event"] = "Event", ["Dungeon Finder"] = "Finder" }
 local function sideText(q)
-	if q.reset then return "|cffb8a77c" .. (q.reset.weekly and "Weekly" or "Daily") .. "|r" end
 	if q.half and q.state == Q.DONE then
 		local other = q.half == "A" and "H" or "A"
 		local c = TEAM[other].color
@@ -822,7 +819,7 @@ local function sideText(q)
 end
 
 -----------------------------------------
--- Tofu: Weekly Progress (the Quests page's other record, QuestTab.lua)
+-- Tofu: Weekly Progress (the Quests page's other record, TofuQuestResets.lua)
 
 local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12:0:0|t"
 local CROSS = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:12:12:0:0|t"
@@ -851,7 +848,7 @@ function J.QuestDoneInstead(record, id, guid)
 	return nil
 end
 
--- The quests of a list that the record (J.LoadQuestResets) has, as copies: their state is this character's own since the last reset, and q.reset = { own = the character's own view, weekly, did = the characters that did it, instead = { character, quest name } for those that did another of its rotation, notDone = those that can and didn't, never = those that can't, set = the first set it is in, size = that set's quests, cover = the name of the quest that was done in its place, when nobody did this one }.
+-- The quests of a list that the record (J.LoadQuestResets) has, as copies: their state is this character's own since the last reset, and q.reset = { own = the character's own view, weekly, did = the characters that did it, instead = { character, quest name } for those that did another of its rotation, notDone = those that can and didn't, never = those that can't, set = the first set it is in, size = that set's quests, cover = the name of the quest that was done in its place, when nobody did this one, at = GetTime() of the next reset }.
 function J.QuestsSinceReset(quests, record, view)
 	local out = {}
 	for _, q in ipairs(quests or {}) do
@@ -873,6 +870,7 @@ function J.QuestsSinceReset(quests, record, view)
 			end
 			reset.set = (record.setsOf[q.id] or {})[1]
 			reset.size = reset.set and #record.sets[reset.set]
+			reset.at = reset.weekly and record.weeklyAt or record.dailyAt
 			local other = #reset.did == 0 and J.QuestDoneInstead(record, q.id)
 			reset.cover = other and nameOf(other) or nil
 			copy.reset = reset
@@ -911,8 +909,36 @@ local function oneOf(q)
 	return "One of " .. q.reset.size .. " each " .. (q.reset.weekly and "week" or "day")
 end
 
--- What the Quests page's own list and pane share with this one.
+local function linkOf(q)
+	return string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", q.id, q.level or 0, q.name)
+end
+-- Puts a quest's link in the chat box when the click asks for one; whether it did.
+local function linkClick(q)
+	if not IsModifiedClick("CHATLINK") then return false end
+	if not ChatEdit_InsertLink(linkOf(q)) then ChatFrame_OpenChat(linkOf(q)) end
+	return true
+end
+
+-- What hovering a quest's row says under its name.
+local function hoverOf(tip, q, view)
+	local status, color = statusOf(q, view)
+	tip:AddLine(status, color[1], color[2], color[3])
+	local tags = tagsOf(q)
+	if #tags > 0 then tip:AddLine(table.concat(tags, ", "), 0.94, 0.86, 0.66) end
+	local who = whoOf(q)
+	if who then tip:AddLine(who, 1, 1, 1, true) end
+	local from = giverText(q)
+	if from ~= "" then tip:AddLine(from, 0.75, 0.75, 0.75, true) end
+	if q.reset and q.reset.set then tip:AddLine(oneOf(q) .. ".", 0.75, 0.75, 0.75) end
+	if q.reset and not q.reset.own then
+		tip:AddLine(" ")
+		for _, str in ipairs(resetLines(q)) do tip:AddLine(str, 1, 1, 1) end
+	end
+end
+
+-- What the Quests page's own lists and pane share with this one.
 J.QuestLook = {
+	hoverOf = hoverOf, linkClick = linkClick,
 	statusOf = statusOf, iconOf = iconOf, columnsOf = columnsOf, crumbColumns = crumbColumns, chainColumns = chainColumns, paintColumns = paintColumns, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf, objectivesOf = objectivesOf,
 	sideText = sideText, marksOf = marksOf, paintMark = paintMark, sectionOpen = sectionOpen, setSectionOpen = setSectionOpen,
 	doneBefore = doneBefore, memberDone = memberDone, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,

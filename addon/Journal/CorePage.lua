@@ -7,26 +7,31 @@
 --       peek(view)            what is known for a view, or nil
 --       load(view, done)      asks for it; done(data), or done(nil) without an answer
 --       outdated(view)        whether what is known is to be asked for again
---       perView               true when each view has data of its own
+--       perView, perOrder     true when each view, or each order of Organize, has data of its own; peek, load, outdated, and loadRow get the order after their other arguments
+--       is(entry, id)         whether an entry is the one with an ID, for a page whose entries can stand for several things (entry.id == id without it)
 --       items(data)           what the sidebar is built from: the entries themselves, or groups of them (with loadRow)
 --       loadRow(row, view, done)   for a page whose entries come one row at a time: done(list of entries)
 --       groupOf(entry, data)       and the item (group) an entry is in
 --       report(data)          the sub-tab's label; at every draw
 --   organize              the organizer's orders, keep, count, tops, all, and, when the items are groups, filter (CoreOrganize.lua)
 --   search                { hint, least, delay, match(entry, text) } or, when the server searches, { ..., ask(text, view, done) }
---   list                  { width, make(row, page), draw(row, entry, page), sort(list), head = J.CreateListHead's opts with label }; rows are J.CreateEntryRow's unless make says otherwise
+--   list                  { width, make(row, page), draw(row, entry, page), sort(list), head = J.CreateListHead's opts with label, click(entry) (true: the click was for something else than picking it) }; rows are J.CreateEntryRow's unless make says otherwise
 --   detail                { model, kind, build(d, page), draw(d, entry, extra, page), load(entry, done(extra)), start(extra, page), intro(item) -> title, text, steady, default(page) }
 --       default               the entry shown while none is picked (page.all, page.entries, and page.Searching()), or nil
 --       load                  asks for more about the entry picked; draw gets nil until it is here. steady: it doesn't change when the data is asked for again
+--       panel(frame, page)    makes the page's own panel in the frame core places, in place of core's (for one that another list shares, the quest pane); returns it, and panel.Show(entry or nil, page) draws it. Of the rest of detail only default is used then
+--   switch                a page that shows one of several lists: { choices = J.CreateSwitch's list, now() -> key or nil (no switch), pick(key) }, under the search
+--   part                  true: one of several lists of a sub-tab, which answers the Back button itself, with page.place
 --   scene                 a view of the page's own in place of the list, the panel, or both: { build(frame, page), mode(page) -> "list" (in place of the list's rows, beside the panel; page.entries, and page.message when there are none), "under" (beneath the list's head), "full" (all that is right of the sidebar), or nil (the list and the panel), draw(mode, page) }
 --   target(data)          an item another page asked this one to open on, once, or nil
 --   itemInfo              true: draws again when the client learns an item
 --   passes()              for a page whose entries stand for several things: a function (entry, view) in place of the Filter's own test
--- page: .picked, .extra, .data, .org, .search, .detail; page.View(), page.Draw(), page.DrawList(), page.DrawDetail(), page.Select(entry), page.ShowEntry(entry) (whatever was searched, filtered, or picked), page.OpenRow(id), page.OpenAt(order, id), page.Refresh(), page.Close() (nothing picked), page.Reload() (asks again about the entry picked); .entries, what the list has after the Filter, and .all, before it
+-- page: .panel (detail.panel's), .picked, .extra, .data, .org, .search, .detail; page.View(), page.Draw(), page.DrawList(), page.DrawDetail(), page.Select(entry), page.ShowEntry(entry) (whatever was searched, filtered, or picked), page.OpenRow(id, entry's ID or nil), page.OpenAt(order, id), page.Refresh(), page.Close() (nothing picked), page.Reload() (asks again about the entry picked); .entries, what the list has after the Filter, and .all, before it
 
 local J = Journal
 
 local ENTRY_ROW = 36
+J.SWITCH_TOP, J.SWITCH_RAIL = 29, 56 -- the switch under a search box, and the sidebar under it
 local READY, NOT_READY = "Interface\\RaidFrame\\ReadyCheck-Ready", "Interface\\RaidFrame\\ReadyCheck-NotReady"
 
 -- The one look of a list's row: a check mark, the name, a figure at the right with the padlock beside it, and under them a line of details with the restriction marks. b:Fill({ done, bright (the check mark's, 0 to 1, when a thing half done is to stand out), icon (a picture in place of the check mark, for what is not done or missing), name, color = { r, g, b }, figure, locked, desc, marks = entry, tags = { words in frames after the name, as on Quests } }).
@@ -104,6 +109,9 @@ function J.CreateCatalogPage(panel, spec)
 	local body = shell.body
 	function page.View() return J.ViewFor(KEY) end
 	local view = page.View
+	-- What the data on screen belongs to.
+	local function dataKey() return (data.perView and view() or "") .. "/" .. (data.perOrder and page.org.Order() or "") end
+	local function isEntry(e, id) if data.is then return data.is(e, id) end return e.id == id end
 
 	local org = J.CreateOrganizer(J.Derive(spec.organize, { saved = spec.saved, filter = spec.organize.filter or function ()
 		local passes, v = filterTest(), view()
@@ -122,13 +130,15 @@ function J.CreateCatalogPage(panel, spec)
 		if item then org.PickFor(item) end
 		words, found, revealed = nil, nil, false
 		search:Clear()
-		page.Draw()
+		if data.perOrder then page.Open() else page.Draw() end
 	end)
 	if organize then organize:SetPoint("TOPRIGHT", side, "TOPRIGHT", 0, -3) end
 	search = J.CreateSearch(side, J.RAIL_WIDE - (organize and 114 or 16), spec.search)
 	search:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -4)
 	page.search = search
-	local rail = J.CreateRail(side, function (id) page.OpenRow(id) end, { top = 30, width = J.RAIL_WIDE, folders = not spec.organize.tops })
+	local switch = spec.switch and J.CreateSwitch(side, spec.switch.pick)
+	if switch then switch:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -J.SWITCH_TOP) end
+	local rail = J.CreateRail(side, function (id) page.OpenRow(id) end, { top = switch and J.SWITCH_RAIL or 30, width = J.RAIL_WIDE, folders = not spec.organize.tops })
 
 	local column = CreateFrame("Frame", nil, body)
 	column:SetPoint("TOPLEFT", side, "TOPRIGHT", 6, 0)
@@ -139,12 +149,19 @@ function J.CreateCatalogPage(panel, spec)
 	pane:SetPoint("TOPLEFT", column, "TOPLEFT", 0, head and -head.height or 0)
 	pane:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
 
-	local detail = J.CreateDetailPanel(body, J.Derive(detailSpec, { left = column, folds = function ()
+	local own
+	local detail = detailSpec.panel and { frame = J.CreateInset(body) } or J.CreateDetailPanel(body, J.Derive(detailSpec, { left = column, folds = function ()
 		local db = spec.saved()
 		db.folds = db.folds or {}
 		return db.folds
 	end, redraw = function () page.DrawDetail() end }))
 	page.detail = detail
+	if detailSpec.panel then
+		detail.frame:SetPoint("TOPLEFT", column, "TOPRIGHT", 6, 0)
+		detail.frame:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+		own = detailSpec.panel(detail.frame, page)
+		page.panel = own
+	end
 	if detailSpec.build then detailSpec.build(detail, page) end
 
 	local scene = spec.scene and CreateFrame("Frame", nil, body)
@@ -240,12 +257,15 @@ function J.CreateCatalogPage(panel, spec)
 		if listSpec.make then listSpec.make(b, page) end
 		b.selectedBg = J.CreateSelected(b)
 		J.CreateHighlight(b)
-		b:SetScript("OnClick", function (self) if self.entry then page.Select(self.entry) end end)
+		b:SetScript("OnClick", function (self)
+			if self.entry and not (listSpec.click and listSpec.click(self.entry)) then page.Select(self.entry) end
+		end)
 	end, page.DrawList)
 
 	function page.DrawDetail()
 		if drawScene("panel") then return end
 		local e = page.picked
+		if own then own.Show(e, page) return end
 		if e then
 			detail.Begin()
 			detailSpec.draw(detail, e, page.extra, page)
@@ -260,6 +280,7 @@ function J.CreateCatalogPage(panel, spec)
 	end
 
 	local function drawSide(reveal)
+		if switch then switch:Set(spec.switch.choices, spec.switch.now()) end
 		if page.data then rail:Set(page.tree or {}, not words and org.Row() or nil, reveal) end
 	end
 
@@ -283,12 +304,12 @@ function J.CreateCatalogPage(panel, spec)
 		if detailSpec.start then detailSpec.start(page.extra, page) end
 		page.DrawList()
 		page.DrawDetail()
-		detail.area:ScrollToTop()
+		if detail.area then detail.area:ScrollToTop() end
 		if detailSpec.load and not page.extra then loadExtra(e, true) end
 	end
 
 	find = function (id)
-		for _, e in ipairs(unfiltered() or {}) do if e.id == id then return e end end
+		for _, e in ipairs(unfiltered() or {}) do if isEntry(e, id) then return e end end
 	end
 	local function goBack()
 		local e = back and find(back)
@@ -298,16 +319,17 @@ function J.CreateCatalogPage(panel, spec)
 
 	-- Asks for the picked row's entries when they aren't known.
 	local function needRow()
-		local row, v = org.Row(), view()
+		local row, v, key = org.Row(), view(), dataKey()
 		if not data.loadRow or not row or lists[row] or words then return end
 		data.loadRow(row, v, function (entries)
-			if v ~= view() then return end
+			if v ~= view() or key ~= dataKey() then return end
 			lists[row] = entries or {}
 			if org.Row() == row and not words then
 				page.DrawList()
+				if own then page.DrawDetail() end
 				goBack()
 			end
-		end)
+		end, org.Order())
 	end
 
 	function page.Close()
@@ -319,8 +341,8 @@ function J.CreateCatalogPage(panel, spec)
 		if page.picked and detailSpec.load then loadExtra(page.picked) end
 	end
 
-	function page.OpenRow(id)
-		words, found, back = nil, nil, nil
+	function page.OpenRow(id, entry)
+		words, found, back = nil, nil, entry
 		search:Clear()
 		org.Pick(id)
 		drop()
@@ -348,6 +370,7 @@ function J.CreateCatalogPage(panel, spec)
 		org.SetOrder(order)
 		org.Pick(id)
 		drop()
+		if data.perOrder then if panel:IsVisible() then page.Open() end return end
 		if page.data and panel:IsVisible() then page.Draw() end
 	end
 
@@ -396,7 +419,7 @@ function J.CreateCatalogPage(panel, spec)
 	function page.Draw()
 		if not shell.Ready() then return end
 		if not page.data then
-			page.data = data.peek(view())
+			page.data = data.peek(view(), org.Order())
 			if not page.data then
 				shell.Wait()
 				page.Refresh()
@@ -425,45 +448,45 @@ function J.CreateCatalogPage(panel, spec)
 	function page.Refresh()
 		if loading then return end
 		loading = true
-		local v = view()
+		local v, key, order = view(), dataKey(), org.Order()
 		data.load(v, function (new)
 			loading = false
-			if v ~= view() and data.perView then page.Refresh() return end -- another view was picked meanwhile
+			if key ~= dataKey() then page.Refresh() return end -- another view or order was picked meanwhile
 			if not new then
 				if not page.data then shell.Say("The server did not answer. Open the tab again to retry.") end
 				return
 			end
 			local row = org.Row()
 			local function show(entries)
-				if data.perView and v ~= view() then return end
+				if key ~= dataKey() then return end
 				take(new, row, entries)
 				if panel:IsVisible() then page.Draw() end
 			end
-			if data.loadRow and page.data and row then data.loadRow(row, v, show) else show() end
-		end)
+			if data.loadRow and page.data and row then data.loadRow(row, v, show, order) else show() end
+		end, order)
 	end
 
 	-- Draws what is known, and asks again when that is old: things change while the tab is closed.
 	function page.Open()
 		local v = view()
-		if data.perView and page.shownView ~= v then
-			page.data, lists, found = data.peek(v), {}, nil
+		if page.shownKey and page.shownKey ~= dataKey() then
+			page.data, lists, found = data.peek(v, org.Order()), {}, nil
 			drop()
 			if words and spec.search.ask then
 				words = nil
 				search:Clear()
 			end
 		end
-		page.shownView = v
+		page.shownKey = dataKey()
 		page.Draw()
-		if J.serverReady and page.data and data.outdated(v) then page.Refresh() end
+		if J.serverReady and page.data and data.outdated(v, org.Order()) then page.Refresh() end
 	end
 	panel.Page = page
 
 	-- The view, the Filter, or the order changed: what the list no longer has is no longer picked.
 	local function relist()
 		if not panel:IsVisible() then return end
-		if data.perView and page.shownView ~= view() then page.Open() return end
+		if page.shownKey ~= dataKey() then page.Open() return end
 		if not page.data then return end
 		local e = page.picked
 		if e and not ((not spec.organize.keep or data.loadRow or spec.organize.keep(e, view())) and filterTest()(e, view())) then drop() end
@@ -478,7 +501,7 @@ function J.CreateCatalogPage(panel, spec)
 	J.On("CACHE_RESET", function () page.data, lists, extras = nil, {}, {} end)
 
 	-- The Back button.
-	J.RegisterPlace(KEY, {
+	page.place = {
 		get = function () return { organize = org.Order(), row = org.Row(), entry = page.picked and page.picked.id, name = page.picked and page.picked.name or nil } end,
 		set = function (p)
 			if org.Order() == p.organize and org.Row() == p.row and (page.picked and page.picked.id) == p.entry then return end
@@ -488,9 +511,10 @@ function J.CreateCatalogPage(panel, spec)
 			org.Pick(p.row)
 			drop()
 			back = p.entry
-			if page.data then page.Draw() end
+			if page.shownKey ~= dataKey() then page.Open() elseif page.data then page.Draw() end
 		end,
-	})
+	}
+	if not spec.part then J.RegisterPlace(KEY, page.place) end
 	page.Open()
 	return page
 end
