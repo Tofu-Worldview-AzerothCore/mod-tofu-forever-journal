@@ -3,7 +3,7 @@
 -- across the top (Home > tier > instance > boss) with a search box, and below it either the
 -- instance list (InstanceList.lua) or an instance's page (Instance.lua). Mounts, Pets and Toys
 -- are Collections.lua's; other addons can add tabs of their own (Journal.RegisterTab, below).
--- A stock Blizzard dialog frame, skinned by DragonUI when it's loaded. Drag it by the title bar;
+-- A stock Blizzard dialog frame. Drag it by the title bar;
 -- it remembers where it was put.
 
 local J = Journal
@@ -49,7 +49,7 @@ J.On("RESET_POSITION", function ()
 end)
 
 -- No portrait: the title and the tabs already say which window this is.
-local dragon, contentTop = J.DressWindow(frame, {
+local contentTop = J.DressWindow(frame, {
 	closeName = "JournalFrameCloseButton",
 	onMoved = function ()
 		local point, _, relativePoint, x, y = frame:GetPoint(1)
@@ -57,20 +57,19 @@ local dragon, contentTop = J.DressWindow(frame, {
 	end,
 })
 frame:SetTitleText("Journal")
-J.dragon = dragon
 
 -- Tofu (Shell, PvP silo build 1): a slot at the left end of the title bar. The Back button (TofuHistory.lua), the master view's button, and the Filter button sit in it; a tab puts nothing of its own there. Stock and "Open with" sit at the right end (TofuRedirect.lua).
-local titleLeft = CreateFrame("Frame", nil, frame.chrome or frame)
-titleLeft:SetSize(dragon and 330 or 280, 22)
-titleLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", dragon and 8 or 14, dragon and -1 or -8)
+local titleLeft = CreateFrame("Frame", nil, frame)
+titleLeft:SetSize(280, 22)
+titleLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -8)
 titleLeft:SetFrameLevel(frame:GetFrameLevel() + 40)
 J.titleLeft = titleLeft
 
 -- Tofu (Shell S1): the sub-tab row sits where the content area used to start, and the content area starts one row lower, for every tab alike, so no tab's layout changes size when it moves between top tabs.
 local SUBBAR_H = 28
 local subBar = CreateFrame("Frame", nil, frame)
-subBar:SetPoint("TOPLEFT", frame, "TOPLEFT", dragon and 10 or 16, contentTop - (dragon and 8 or 0))
-subBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", dragon and -10 or -16, contentTop - (dragon and 8 or 0))
+subBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, contentTop)
+subBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -16, contentTop)
 subBar:SetHeight(SUBBAR_H)
 -- Above the pane, so the sub-tabs sit on its top edge.
 subBar:SetFrameLevel(frame:GetFrameLevel() + 3)
@@ -85,15 +84,15 @@ local function setSubRows(rows)
 	subRows = rows
 	local height = SUBBAR_H + (rows - 1) * SUB_ROW
 	subBar:SetHeight(height)
-	pane:SetPoint("TOPLEFT", frame, "TOPLEFT", dragon and 10 or 16, contentTop - (dragon and 8 or 0) - height + (dragon and 0 or 2))
+	pane:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, contentTop - height + 2)
 end
 setSubRows(1)
-pane:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", dragon and -10 or -16, dragon and 10 or 16)
+pane:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -16, 16)
 pane:SetFrameLevel(frame:GetFrameLevel() + 1)
 J.pane = pane
 
 -- The content area: inside the pane's border, so no tab draws over it.
-local PANE_INSET = dragon and 4 or 6
+local PANE_INSET = 6
 local content = CreateFrame("Frame", nil, frame)
 content:SetPoint("TOPLEFT", pane, "TOPLEFT", PANE_INSET, -PANE_INSET)
 content:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -PANE_INSET, PANE_INSET)
@@ -351,7 +350,7 @@ J.dungeonPanel = dungeonPanel
 
 -----------------------------------------
 -- view state: which window tab (section), and in Dungeons and Raids which page, tier (the expansion an instance is shown for), instance,
--- boss, tab and difficulty; collection = the last of Mounts and Pets shown
+-- boss, tab and difficulty
 
 J.view = { section = "dungeons", page = "home", tier = 0, instance = nil, boss = nil, variant = nil,
 	tab = "overview" }
@@ -360,7 +359,7 @@ local function saveView()
 	if JournalCharDB then
 		local v = J.view
 		JournalCharDB.view = { section = v.section, page = v.page, tier = v.tier, instance = v.instance,
-			boss = v.boss, variant = v.variant, tab = v.tab, collection = v.collection, lastSub = v.lastSub }
+			boss = v.boss, variant = v.variant, tab = v.tab, lastSub = v.lastSub }
 	end
 end
 
@@ -377,7 +376,6 @@ function J.Show(changes)
 	if changes.boss then v.trash = nil end
 	for k, val in pairs(changes) do v[k] = val end
 	if changes.boss == false then v.boss = nil end
-	if v.section == "mounts" or v.section == "pets" then v.collection = v.section end
 	saveView()
 	J.Fire("VIEW")
 end
@@ -503,9 +501,9 @@ local function layoutTabs()
 		t.tab:ClearAllPoints()
 		if #t.subs > 0 then
 			if prev then
-				t.tab:SetPoint("TOPLEFT", prev.tab, "TOPRIGHT", dragon and 1 or -15, 0)
+				t.tab:SetPoint("TOPLEFT", prev.tab, "TOPRIGHT", -15, 0)
 			else
-				t.tab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 11, dragon and 2 or 4)
+				t.tab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 11, 4)
 			end
 			t.tab:Show()
 			prev = t
@@ -516,8 +514,8 @@ local function layoutTabs()
 end
 
 -- The sub-tabs of the shown top tab, in as many rows as the window's width needs (one, unless another addon adds tabs): the last one sits on the pane's edge. A top tab with one section still shows it, so every tab's content area is the same size.
-local SUB_GAP = dragon and 4 or -8
-local SUB_ROOM = WIDTH - 2 * (dragon and 10 or 16) - 4
+local SUB_GAP = -8
+local SUB_ROOM = WIDTH - 2 * 16 - 4
 -- Whether a top tab's sub-tabs fit in one row as they are labeled now.
 local function subsFit(top)
 	local used = -SUB_GAP
@@ -550,7 +548,7 @@ local function layoutSubs(top)
 			if j > 1 then
 				s.subTab:SetPoint("LEFT", row[j - 1].subTab, "RIGHT", SUB_GAP, 0)
 			else
-				s.subTab:SetPoint("BOTTOMLEFT", subBar, "BOTTOMLEFT", 2, (dragon and 4 or 0) + (#rows - i) * SUB_ROW)
+				s.subTab:SetPoint("BOTTOMLEFT", subBar, "BOTTOMLEFT", 2, (#rows - i) * SUB_ROW)
 			end
 			s.subTab:Show()
 		end
@@ -566,12 +564,7 @@ local function paintTab(tab, complete)
 	local r, g, b = 1, 1, 1
 	if complete then r, g, b = 0.45, 1, 0.45 end
 	local name = tab:GetName()
-	if not (name and _G[name .. "Middle"]) then -- DragonUI's sub-tabs are plain buttons
-		for _, region in ipairs({ tab:GetRegions() }) do
-			if region:GetObjectType() == "Texture" then region:SetVertexColor(r, g, b) end
-		end
-		return
-	end
+	if not name then return end
 	tab.glow = tab.glow or {}
 	for _, slice in ipairs(TAB_SLICES) do
 		local art = _G[name .. slice]
@@ -615,17 +608,6 @@ local function makeTopTab(def)
 	tab:SetID(tabCount)
 	tab:SetText(def.name)
 	PanelTemplates_TabResize(tab, 0)
-	local _, CP = J.Dragon()
-	if CP and CP.ReskinTab then
-		pcall(CP.ReskinTab, tab)
-		-- Every tab's OnShow runs PanelTemplates_TabResize, which sizes for Blizzard's 20px caps,
-		-- not DragonUI's 35px ones: each tab grew by 30px and the strip ran past the window's
-		-- edge. DragonUI's resize hook calls this to size and chain a strip that isn't its own.
-		tab._duiRelayout = function ()
-			for _, o in ipairs(tops) do pcall(CP.ReskinTab, o.tab) end
-			layoutTabs()
-		end
-	end
 	local t = { key = def.key, name = def.name, tab = tab, subs = {} }
 	tab:SetScript("OnClick", function ()
 		PlaySound("igCharacterInfoTab")
@@ -725,11 +707,7 @@ end
 
 local function setTabText(tab, text)
 	tab:SetText(text)
-	if dragon then
-		tab:SetWidth(math.max(70, tab:GetFontString():GetStringWidth() + 24))
-	elseif PanelTemplates_TabResize then
-		PanelTemplates_TabResize(tab, 4)
-	end
+	PanelTemplates_TabResize(tab, 4)
 end
 
 -- A sub-tab's label. Shown: "Name (done/total, pct%)", others: "Name (pct%)". Counts that differ by faction (p.sides) are in the faction's color, on the account view Horde's then Alliance's, "(done/total, pct% | done/total, pct%)" and "(pct% | pct%)"; every other count is white. short: the shown one without its percentages, "(done/total | done/total)", which its hover has. The name turns green once complete, and so does the tab (paintTab).
@@ -980,23 +958,6 @@ end
 function J.ToggleTop(topKey)
 	if frame:IsShown() and J.TopTabOf(J.view.section) == topKey then frame:Hide() return end
 	J.OpenTop(topKey)
-end
-
--- DragonUI's Pets & Mounts micro button, key binding and slash command call this retail global
--- when it exists instead of opening DragonUI's own window. Retail's tab numbers: 1 mounts, 2 pets.
--- Without one it opens on whichever of the two was shown last.
-if not ToggleCollectionsJournal then
-	function ToggleCollectionsJournal(tab)
-		local key = (tab == 1 and "mounts") or (tab == 2 and "pets") or nil
-		if not key then
-			if frame:IsShown() and (J.view.section == "mounts" or J.view.section == "pets") then
-				frame:Hide()
-				return
-			end
-			key = J.view.collection or "mounts"
-		end
-		J.ToggleSection(key)
-	end
 end
 
 J.On("ZONE", function () openedHere = false end)

@@ -7,10 +7,6 @@ local band = bit.band
 local RAIL_WIDTH = J.RAIL_WIDE
 local LIST_WIDTH = 256
 local ROW_HEIGHT = 40
--- With DragonUI: its Mounts window's 46px row plate (the height the art is cut at).
-local DUI_ROW_HEIGHT = 46
-local DUI_ROW_ICON = 38
-local DUI_INFO_ICON = 40
 
 local SOURCE_ICONS = {
 	V = "Interface\\GossipFrame\\VendorGossipIcon",
@@ -393,16 +389,6 @@ function J.CreatePinButton(parent, kind)
 	return b
 end
 
--- DragonUI's Mounts and Pets window, when it's there: its art for the rows and the selected one,
--- and its favourites, so a star set here shows there and the other way round.
-local function dragonCollections()
-	if not J.Dragon() then return nil end
-	local CO = _G.DragonUI and _G.DragonUI.Collections
-	if CO and CO.TEX and CO.ROW_COORDS and CO.FAV_COORD and CO.MODEL_BG_COORD and CO.IsFavorite and CO.ToggleFavorite then
-		return CO
-	end
-end
-
 -----------------------------------------
 -- one tab
 
@@ -443,21 +429,6 @@ end
 local function buildTab(kind, panel)
 	local info = J.KINDS[kind]
 	local state = { selected = nil, entries = {}, catalog = nil }
-	local CO = dragonCollections()
-	-- Favourites are DragonUI's, per companion kind.
-	local favKind = CO and info.companion
-	local rowHeight = CO and DUI_ROW_HEIGHT or ROW_HEIGHT
-
-	-- Keyed by the creature the client lists the companion with, as DragonUI's window does; only
-	-- one you own can be a favourite.
-	local function favoriteId(e)
-		local c = favKind and J.Companion(kind, e)
-		return c and c.creature
-	end
-	local function isFavorite(e)
-		local id = favoriteId(e)
-		return id ~= nil and CO.IsFavorite(favKind, id)
-	end
 
 	local shell = J.CreatePageBody(panel)
 	local body = shell.body
@@ -493,9 +464,8 @@ local function buildTab(kind, panel)
 	left:SetWidth(LIST_WIDTH)
 
 	-- Every page has the newest five over its list (core's J.CreateListHead), with the column heads; a click summons a mount or a pet, and shows anything else.
-	local randomRow = favKind and CO.SummonRandomFavorite
 	local head = J.CreateListHead(left, {
-		key = kind, title = info.recent or "Recent " .. info.name:lower(), gap = randomRow and 22 or 0,
+		key = kind, title = info.recent or "Recent " .. info.name:lower(),
 		tip = "By when you first had it. The Journal starts counting the first time it sees your collection: what you had before then is the oldest, in name order.",
 		newest = function (n) return J.RecentEntries(kind, state.catalog, n) end,
 		icon = function (e) return J.EntryIcon(kind, e) end,
@@ -506,41 +476,6 @@ local function buildTab(kind, panel)
 			tip:AddLine("Click to summon it.", 0.6, 0.8, 1)
 		end,
 	})
-
-	-- DragonUI's Random Favorite, from its window's top band: the same picker, and dragged it is
-	-- the same macro.
-	if randomRow then
-		local random = CreateFrame("Button", nil, left)
-		random:SetSize(20, 20)
-		random:SetPoint("TOPRIGHT", left, "TOPRIGHT", -6, -29)
-		local icon = random:CreateTexture(nil, "ARTWORK")
-		icon:SetAllPoints(random)
-		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		icon:SetTexture(CO.RandomIcon and CO.RandomIcon[favKind] or "Interface\\Icons\\INV_Misc_Dice_01")
-		random:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
-		random:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-		local caption = left:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		caption:SetPoint("RIGHT", random, "LEFT", -5, 0)
-		caption:SetText("Random favorite")
-		random:SetScript("OnClick", function ()
-			CO.SummonRandomFavorite(favKind)
-			J.Debounce("collection-companions", 0.5, function () J.Fire("COMPANIONS") end)
-		end)
-		if CO.EnsureRandomMacro then
-			random:RegisterForDrag("LeftButton")
-			random:SetScript("OnDragStart", function ()
-				local index = CO.EnsureRandomMacro(favKind)
-				if index then PickupMacro(index) end
-			end)
-		end
-		J.SetTooltip(random, function (tip)
-			tip:SetText(kind == "mounts" and "Summon Random Favorite Mount" or "Summon Random Favorite Pet", 1, 1, 1)
-			tip:AddLine(kind == "mounts" and "Summons and dismisses a favorite mount that is usable in the current area."
-				or "Summons and dismisses a favorite pet.", 1, 0.82, 0, true)
-			tip:AddLine("With no favorites it picks from your whole collection.", 1, 0.82, 0, true)
-			if CO.EnsureRandomMacro then tip:AddLine("Drag to place it on an action bar.", 0.6, 0.8, 1, true) end
-		end, "ANCHOR_LEFT")
-	end
 
 	local listInset = J.CreateInset(left)
 	listInset:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -head.height)
@@ -566,39 +501,14 @@ local function buildTab(kind, panel)
 	end
 
 	local function makeRow(b)
-		if CO then
-			-- DragonUI's row: plate, gold selected plate over the icon, its hover, a favourite star on
-			-- the icon's corner.
-			local function plate(layer, coords, sublevel)
-				local t = b:CreateTexture(nil, layer, nil, sublevel)
-				t:SetTexture(CO.TEX.rows)
-				t:SetTexCoord(unpack(coords))
-				t:SetAllPoints(b)
-				return t
-			end
-			plate("BACKGROUND", CO.ROW_COORDS.background)
-			b.selectedBg = plate("ARTWORK", CO.ROW_COORDS.selected, 1)
-			plate("HIGHLIGHT", CO.ROW_COORDS.highlight)
-			b.icon = b:CreateTexture(nil, "BORDER")
-			b.icon:SetSize(DUI_ROW_ICON, DUI_ROW_ICON)
-			b.icon:SetPoint("LEFT", b, "LEFT", 8, 0)
-			b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-			b.star = b:CreateTexture(nil, "OVERLAY")
-			b.star:SetSize(20, 20)
-			b.star:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -7, 7)
-			b.star:SetTexture(CO.TEX.favorite)
-			b.star:SetTexCoord(unpack(CO.FAV_COORD))
-			b.star:Hide()
-		else
-			b.icon = b:CreateTexture(nil, "ARTWORK")
-			b.icon:SetSize(32, 32)
-			b.icon:SetPoint("LEFT", b, "LEFT", 2, 0)
-		end
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetSize(32, 32)
+		b.icon:SetPoint("LEFT", b, "LEFT", 2, 0)
 		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", CO and 10 or 8, CO and -4 or -2)
+		b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 8, -2)
 		-- What it is limited to, left of the padlock.
 		b.marks = J.CreateMarks(b, 16)
-		b.marks:SetPoint("RIGHT", b, "RIGHT", CO and -32 or -20, 0)
+		b.marks:SetPoint("RIGHT", b, "RIGHT", -20, 0)
 		b.name:SetPoint("RIGHT", b.marks, "LEFT", -2, 0)
 		b.name:SetJustifyH("LEFT")
 		b.name:SetHeight(14) -- one line, ending in dots when it does not fit
@@ -608,11 +518,9 @@ local function buildTab(kind, panel)
 		b.sub:SetJustifyH("LEFT")
 		b.sub:SetHeight(12)
 		b.lock = J.CreateLock(b, 16)
-		b.lock:SetPoint("RIGHT", b, "RIGHT", CO and -14 or -2, 0)
-		if not CO then
-			b.selectedBg = J.CreateSelected(b)
-			J.CreateHighlight(b)
-		end
+		b.lock:SetPoint("RIGHT", b, "RIGHT", -2, 0)
+		b.selectedBg = J.CreateSelected(b)
+		J.CreateHighlight(b)
 		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		b:SetScript("OnClick", function (self, button)
 			local e = self.entry
@@ -657,7 +565,6 @@ local function buildTab(kind, panel)
 		b.entry = e
 		b.icon:SetTexture(J.EntryIcon(kind, e))
 		b.icon:SetDesaturated(not e.mine)
-		if CO then b.icon:SetAlpha(e.mine and 1 or 0.35) end
 		-- A pet's own name (mod-companion-auras); the row's tooltip still names the pet.
 		b.name:SetText((kind == "pets" and J.CompanionCustomName(e)) or J.EntryName(kind, e) or ("item " .. e.id))
 		if e.mine then
@@ -670,7 +577,6 @@ local function buildTab(kind, panel)
 		b.sub:SetText(locked and J.StageTag(e.reqState) or summary(e))
 		setShown(b.lock, locked)
 		setShown(b.selectedBg, state.selected == e)
-		if b.star then setShown(b.star, isFavorite(e)) end
 		b.marks:SetEntry(e)
 		b:Show()
 	end
@@ -686,7 +592,7 @@ local function buildTab(kind, panel)
 		end
 		list.Update(#state.entries, #state.entries == 0 and state.none or nil)
 	end
-	list = J.CreateList(listInset, rowHeight, makeRow, renderList)
+	list = J.CreateList(listInset, ROW_HEIGHT, makeRow, renderList)
 
 	-- Tofu: Best Mounts (Chris, 2026-12-28), in place of the categories and the list: two cards that open and close, sections in them that do too, and the list's own rows (CollectionRides.lua)
 
@@ -714,7 +620,7 @@ local function buildTab(kind, panel)
 				f.label:SetFontObject(r.card and GameFontNormalLarge or GameFontNormal)
 				f.label:SetText(r.name)
 				f.value:SetText(r.value or "")
-				for _, part in ipairs({ b.lock, b.selectedBg, b.marks, b.star }) do part:Hide() end
+				for _, part in ipairs({ b.lock, b.selectedBg, b.marks }) do part:Hide() end
 				b.name:SetText("")
 				b.sub:SetText("")
 				f:Show()
@@ -740,7 +646,7 @@ local function buildTab(kind, panel)
 		bestPane:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -30 - top)
 		bestPane:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", 0, 0)
 		bestPane:Hide()
-		bestList = J.CreateList(bestPane, rowHeight, function (b)
+		bestList = J.CreateList(bestPane, ROW_HEIGHT, function (b)
 			makeRow(b)
 			local f = CreateFrame("Button", nil, b)
 			f:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 1)
@@ -809,56 +715,9 @@ local function buildTab(kind, panel)
 	bigIcon:SetSize(40, 40)
 	local title = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetJustifyH("LEFT")
-	local star
-	if CO then
-		-- DragonUI's pane: the red and gold backdrop behind all of it, the icon in its gold ornament
-		-- (where DragonUI pins it: 6px in, the icon hung off the ornament's opening) and the star.
-		local backdrop = right:CreateTexture(nil, "BACKGROUND", nil, -4)
-		backdrop:SetPoint("TOPLEFT", right, "TOPLEFT", 4, -4)
-		backdrop:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -4, 4)
-		backdrop:SetTexture(CO.TEX.modelBg)
-		backdrop:SetTexCoord(unpack(CO.MODEL_BG_COORD))
-		bigIcon:SetPoint("TOPLEFT", right, "TOPLEFT", 24, -21)
-		bigIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		local layout = _G.DragonUI.LayoutGoldIconFrame
-		if layout and _G.DragonUI.GOLD_ICON_FRAME then
-			layout(right:CreateTexture(nil, "OVERLAY"), bigIcon, DUI_INFO_ICON)
-		end
-		title:SetPoint("LEFT", bigIcon, "RIGHT", 14, 8)
-		if favKind then
-			star = CreateFrame("Button", nil, right)
-			star:SetSize(24, 24)
-			star:SetPoint("TOPRIGHT", right, "TOPRIGHT", -14, -14)
-			star.tex = star:CreateTexture(nil, "ARTWORK")
-			star.tex:SetAllPoints(star)
-			star.tex:SetTexture(CO.TEX.favorite)
-			star.tex:SetTexCoord(unpack(CO.FAV_COORD))
-			local glow = star:CreateTexture(nil, "HIGHLIGHT")
-			glow:SetAllPoints(star)
-			glow:SetTexture(CO.TEX.favorite)
-			glow:SetTexCoord(unpack(CO.FAV_COORD))
-			glow:SetBlendMode("ADD")
-			glow:SetAlpha(0.4)
-			J.SetTooltip(star, function (tip)
-				tip:SetText("Favorite", 1, 0.82, 0)
-				tip:AddLine("Keeps it at the top of the list, here and in DragonUI's window.", 1, 1, 1, true)
-			end, "ANCHOR_LEFT")
-			title:SetPoint("RIGHT", star, "LEFT", -8, 0)
-			star:SetScript("OnClick", function ()
-				local id = state.selected and favoriteId(state.selected)
-				if not id then return end
-				CO.ToggleFavorite(favKind, id)
-				PlaySound("igMainMenuOptionCheckBoxOn")
-				render()
-			end)
-		else
-			title:SetPoint("RIGHT", right, "RIGHT", -12, 0)
-		end
-	else
-		bigIcon:SetPoint("TOPLEFT", right, "TOPLEFT", 12, -12)
-		title:SetPoint("TOPLEFT", bigIcon, "TOPRIGHT", 10, -2)
-		title:SetPoint("RIGHT", right, "RIGHT", -12, 0)
-	end
+	bigIcon:SetPoint("TOPLEFT", right, "TOPLEFT", 12, -12)
+	title:SetPoint("TOPLEFT", bigIcon, "TOPRIGHT", 10, -2)
+	title:SetPoint("RIGHT", right, "RIGHT", -12, 0)
 	-- The big icon drags onto an action bar too, as the list's rows do.
 	local iconDrag = CreateFrame("Button", nil, right)
 	iconDrag:SetAllPoints(bigIcon)
@@ -904,12 +763,11 @@ local function buildTab(kind, panel)
 
 	-- The space under the heading, which the model fills.
 	local stage = CreateFrame("Frame", nil, right)
-	-- Below the gold ornament's flourishes with DragonUI (and below the pets' aura line).
-	stage:SetPoint("TOPLEFT", right, "TOPLEFT", 8, CO and -86 or (kind == "pets" and -76 or -60))
+	-- Below the pets' aura line.
+	stage:SetPoint("TOPLEFT", right, "TOPLEFT", 8, kind == "pets" and -76 or -60)
 	stage:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -8, 8)
 
-	-- DragonUI's backdrop already runs behind the whole pane.
-	local model = J.CreateModelView(right, J.Derive(J.MODEL_KINDS.item, { backdrop = not CO }))
+	local model = J.CreateModelView(right, "item")
 	model:SetAllPoints(stage)
 
 	local sourceButton = J.CreateSourceButton(right, kind)
@@ -962,12 +820,10 @@ local function buildTab(kind, panel)
 		if can or action:IsShown() then sourceButton:SetPoint("RIGHT", action, "LEFT", -4, 0) else sourceButton:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6) end
 	end
 
-	-- Tofu: what is pinned stands in the sidebar's first row. DragonUI's window has its star for that.
-	local pin = not CO and J.CreatePinButton(right, kind) or nil
-	if pin then
-		pin:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -10)
-		title:SetPoint("RIGHT", pin, "LEFT", -8, 0)
-	end
+	-- Tofu: what is pinned stands in the sidebar's first row.
+	local pin = J.CreatePinButton(right, kind)
+	pin:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -10)
+	title:SetPoint("RIGHT", pin, "LEFT", -8, 0)
 
 	-- Pets (mod-companion-auras): name one you have, or give it its normal name back.
 	local rename, resetName
@@ -1099,16 +955,10 @@ local function buildTab(kind, panel)
 			setShown(auto, c ~= nil and J.autoSummon ~= nil)
 			auto:SetChecked(J.autoSummon == e.id)
 		end
-		if star then
-			setShown(star, c ~= nil and c.creature ~= nil)
-			local fav = isFavorite(e)
-			star.tex:SetDesaturated(not fav)
-			star.tex:SetAlpha(fav and 1 or 0.75)
-		end
 		syncGoal()
 		syncRename()
 		sourceButton:SetEntry(e)
-		if pin then pin:SetEntry(e.id) end
+		pin:SetEntry(e.id)
 	end
 
 	render = function ()
@@ -1143,14 +993,6 @@ local function buildTab(kind, panel)
 		local have, total
 		state.entries, have, total = J.FilteredEntries(kind, state.catalog, search:GetText(), not best and category.id or nil)
 		if best then state.best, state.entries = bestRows(state.entries) end
-		if favKind and not best and not J.CollectionDated(kind) then
-			-- Favourites first, the rest in the order they came: DragonUI's window sorts the same way.
-			-- Not when sorting by when they were had, which is asked for to see that order.
-			local favs, rest = {}, {}
-			for _, e in ipairs(state.entries) do table.insert(isFavorite(e) and favs or rest, e) end
-			for _, e in ipairs(rest) do table.insert(favs, e) end
-			state.entries = favs
-		end
 		head.Set("Collected", category.done, category.total)
 		J.ReportCollection(kind, have, total)
 		if not state.selected and JournalCharDB.collectionSelected then

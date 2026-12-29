@@ -1,6 +1,5 @@
 -- Journal widgets (from RetailProfessions): buttons, inputs, panes, tabs, dropdowns, scroll
--- areas and item buttons. Stock Blizzard frames, dressed in DragonUI's retail art when DragonUI is
--- loaded.
+-- areas and item buttons, all of them stock Blizzard frames.
 
 local J = Journal
 
@@ -17,39 +16,9 @@ function J.Derive(base, changes)
 end
 
 -----------------------------------------
--- DragonUI, if it's there and new enough to carry the helpers we borrow
-
--- DragonUI's nine-slice helper: DragonUI_NineSlice since DragonUI's 2026 rewrite, NineSliceUtils
--- before it.
-local NineSliceUtils = _G.DragonUI_NineSlice or _G.NineSliceUtils
-
-function J.Dragon()
-	local D = _G.DragonUI
-	if D and D._dir and D.atlasinfo and D.SafeSetAtlas and D.SkinRedButton and NineSliceUtils
-			and D.CharacterPanel and D.CharacterPanel.ReskinTab then
-		return D, D.CharacterPanel
-	end
-end
-
-local function solid(host, layer, r, g, b, a, sublevel)
-	local tex = host:CreateTexture(nil, layer, nil, sublevel)
-	tex:SetTexture(r, g, b, a)
-	return tex
-end
-
-local function tiled(host, layer, sublevel, file)
-	local tex = host:CreateTexture(nil, layer, nil, sublevel)
-	tex:SetTexture(file, "REPEAT", "REPEAT")
-	tex:SetHorizTile(true)
-	tex:SetVertTile(true)
-	return tex
-end
-
------------------------------------------
 -- window chrome and panes
 
--- Without DragonUI every window is a stock Blizzard dialog frame: the dialog-box border and
--- background with the gold header plate for its title.
+-- Every window is a stock Blizzard dialog frame: the dialog-box border and background with the gold header plate for its title.
 local DIALOG_BACKDROP = {
 	bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
 	edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
@@ -57,17 +26,12 @@ local DIALOG_BACKDROP = {
 	insets = { left = 11, right = 12, top = 12, bottom = 11 },
 }
 
--- Dresses a window and gives it a title (frame.title), a close button (frame.closeButton) and a
--- title bar to drag it by. DragonUI's metal frame on rock when DragonUI is loaded, otherwise the
--- stock dialog frame. opts = { portrait = round portrait top-left (frame.portrait, DragonUI only;
--- set it with J.SetPortrait), closeName = global name for the close button, onMoved = fn }.
--- Returns true with DragonUI, and the y offset content starts at.
+-- Dresses a window and gives it a title (frame.title), a close button (frame.closeButton), and a title bar to drag it by. opts = { closeName = global name for the close button, onMoved = fn }. Returns the y offset content starts at.
 -- The stock header plaque (UI-DialogBox-Header, 256 x 64): the outer HEADER_EDGE of its width on each side is clear, the end caps are HEADER_CAP wide, and HEADER_MIN and HEADER_PAD are the plaque's least inner width and the room either side of the title, in UI units.
 local HEADER_SCALE, HEADER_EDGE, HEADER_CAP, HEADER_MIN, HEADER_PAD = 1.2, 0.235, 0.3, 190, 26
 
 function J.DressWindow(frame, opts)
 	opts = opts or {}
-	local D, CP = J.Dragon()
 	local close = CreateFrame("Button", opts.closeName, frame, "UIPanelCloseButton")
 	frame.closeButton = close
 
@@ -76,90 +40,45 @@ function J.DressWindow(frame, opts)
 	base:SetTexture(0.06, 0.05, 0.04, 1)
 	frame.opaqueBase = base
 
-	if D then
-		base:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -21)
-		base:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
-		local rock = tiled(frame, "BACKGROUND", -7, D._dir .. "UI\\ui-background-rock")
-		rock:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -21)
-		rock:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
-
-		local streaks = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
-		if D:SafeSetAtlas(streaks, "_UI-Frame-TopTileStreaks") then
-			streaks:SetHorizTile(true)
-			streaks:SetHeight(43)
-			streaks:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -21)
-			streaks:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -21)
-		else
-			streaks:Hide()
-		end
-
-		-- On its own frame above the content, so no child panel draws over the metal.
-		local chrome = CreateFrame("Frame", nil, frame)
-		chrome:SetAllPoints(frame)
-		chrome:SetFrameLevel(frame:GetFrameLevel() + 30)
-		chrome:EnableMouse(false)
-		local layout = opts.portrait and NineSliceUtils.GetLayout("PortraitFrameTemplate")
-			or NineSliceUtils.GetLayout("NoPortraitFrameTemplate") or NineSliceUtils.GetLayout("PortraitFrameTemplate")
-		NineSliceUtils.ApplyLayout(chrome, layout)
-		frame.chrome = chrome
-		if opts.portrait then
-			-- Where DragonUI's spellbook puts its portrait, under the frame's ring.
-			frame.portrait = chrome:CreateTexture(nil, "ARTWORK")
-			frame.portrait:SetSize(58, 58)
-			frame.portrait:SetPoint("TOPLEFT", frame, "TOPLEFT", -2, 6)
-		end
-
-		frame.title = chrome:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		frame.title:SetPoint("TOP", frame, "TOP", 0, -5)
-		close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 2, 2)
-		if CP.ModernizeCloseButton then
-			CP.ModernizeCloseButton(close, chrome, 1, 0)
-			close:SetFrameLevel(chrome:GetFrameLevel() + 5)
-		end
-	else
-		base:SetPoint("TOPLEFT", frame, "TOPLEFT", 11, -12)
-		base:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 11)
-		frame:SetBackdrop(DIALOG_BACKDROP)
-		frame.chrome = frame
-		-- Tofu (Shell): the stock header plaque in three slices, its ends at the art's own proportions and its middle stretched, so it grows with the title instead of the title running past it (Chris, 2026-12-21). HEADER_SCALE makes it a little larger than stock.
-		local header = CreateFrame("Frame", nil, frame)
-		header:SetHeight(64 * HEADER_SCALE)
-		header:SetPoint("TOP", frame, "TOP", 0, 14)
-		local file = "Interface\\DialogFrame\\UI-DialogBox-Header"
-		local capW = 256 * HEADER_CAP * HEADER_SCALE
-		local left = header:CreateTexture(nil, "ARTWORK")
-		left:SetTexture(file)
-		left:SetTexCoord(0, HEADER_CAP, 0, 1)
-		left:SetPoint("TOPLEFT") left:SetPoint("BOTTOMLEFT")
-		left:SetWidth(capW)
-		local right = header:CreateTexture(nil, "ARTWORK")
-		right:SetTexture(file)
-		right:SetTexCoord(1 - HEADER_CAP, 1, 0, 1)
-		right:SetPoint("TOPRIGHT") right:SetPoint("BOTTOMRIGHT")
-		right:SetWidth(capW)
-		local middle = header:CreateTexture(nil, "ARTWORK")
-		middle:SetTexture(file)
-		middle:SetTexCoord(HEADER_CAP, 1 - HEADER_CAP, 0, 1)
-		middle:SetPoint("TOPLEFT", left, "TOPRIGHT") middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
-		frame.header = header
-		frame.title = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		frame.title:SetPoint("TOP", header, "TOP", 0, -17)
-		close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
-	end
+	base:SetPoint("TOPLEFT", frame, "TOPLEFT", 11, -12)
+	base:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 11)
+	frame:SetBackdrop(DIALOG_BACKDROP)
+	-- Tofu (Shell): the stock header plaque in three slices, its ends at the art's own proportions and its middle stretched, so it grows with the title instead of the title running past it (Chris, 2026-12-21). HEADER_SCALE makes it a little larger than stock.
+	local header = CreateFrame("Frame", nil, frame)
+	header:SetHeight(64 * HEADER_SCALE)
+	header:SetPoint("TOP", frame, "TOP", 0, 14)
+	local file = "Interface\\DialogFrame\\UI-DialogBox-Header"
+	local capW = 256 * HEADER_CAP * HEADER_SCALE
+	local left = header:CreateTexture(nil, "ARTWORK")
+	left:SetTexture(file)
+	left:SetTexCoord(0, HEADER_CAP, 0, 1)
+	left:SetPoint("TOPLEFT") left:SetPoint("BOTTOMLEFT")
+	left:SetWidth(capW)
+	local right = header:CreateTexture(nil, "ARTWORK")
+	right:SetTexture(file)
+	right:SetTexCoord(1 - HEADER_CAP, 1, 0, 1)
+	right:SetPoint("TOPRIGHT") right:SetPoint("BOTTOMRIGHT")
+	right:SetWidth(capW)
+	local middle = header:CreateTexture(nil, "ARTWORK")
+	middle:SetTexture(file)
+	middle:SetTexCoord(HEADER_CAP, 1 - HEADER_CAP, 0, 1)
+	middle:SetPoint("TOPLEFT", left, "TOPRIGHT") middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
+	frame.header = header
+	frame.title = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	frame.title:SetPoint("TOP", header, "TOP", 0, -17)
+	close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
 
 	-- frame:SetTitleText(text): the title, with the stock plaque sized to it.
 	function frame:SetTitleText(text)
 		self.title:SetText(text or "")
-		if self.header then
-			local inside = math.max(HEADER_MIN, math.ceil(self.title:GetStringWidth() or 0) + 2 * HEADER_PAD)
-			self.header:SetWidth(inside + 2 * 256 * HEADER_EDGE * HEADER_SCALE)
-		end
+		local inside = math.max(HEADER_MIN, math.ceil(self.title:GetStringWidth() or 0) + 2 * HEADER_PAD)
+		self.header:SetWidth(inside + 2 * 256 * HEADER_EDGE * HEADER_SCALE)
 	end
 
 	local dragBar = CreateFrame("Frame", nil, frame)
-	dragBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, D and 0 or 12)
+	dragBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 12)
 	dragBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, 0)
-	dragBar:SetHeight(D and 24 or 36)
+	dragBar:SetHeight(36)
 	dragBar:EnableMouse(true)
 	dragBar:RegisterForDrag("LeftButton")
 	dragBar:SetScript("OnDragStart", function () frame:StartMoving() end)
@@ -168,7 +87,7 @@ function J.DressWindow(frame, opts)
 		if opts.onMoved then opts.onMoved() end
 	end)
 
-	return D and true or false, D and -28 or -32
+	return -32
 end
 
 -- A round picture of an icon, as portraits and retail's recipe icons are drawn.
@@ -191,29 +110,16 @@ local OPTIONS_BOX_BACKDROP = {
 	insets = { left = 5, right = 5, top = 5, bottom = 5 },
 }
 
--- A recessed pane: retail's InsetFrameTemplate's gold trim with DragonUI, the stock tooltip border without. Either way it is the outline only, with no fill, so the window shows through: a filled pane (DragonUI's marble, or the stock 0.1 gray) made every page look grayed out (Chris, 2026-12-22).
+-- A recessed pane: the stock tooltip border as an outline only, with no fill, so the window shows through: a filled pane made every page look grayed out (Chris, 2026-12-22).
 function J.CreateInset(parent)
 	local pane = CreateFrame("Frame", nil, parent)
-	local D = J.Dragon()
-	if D then
-		NineSliceUtils.ApplyLayout(pane, NineSliceUtils.GetLayout("InsetFrameTemplate"))
-		J.LevelInset(pane, pane:GetFrameLevel())
-	else
-		pane:SetBackdrop(OPTIONS_BOX_BACKDROP)
-		pane:SetBackdropColor(0, 0, 0, 0)
-		pane:SetBackdropBorderColor(0.4, 0.4, 0.4, 1)
-	end
+	pane:SetBackdrop(OPTIONS_BOX_BACKDROP)
+	pane:SetBackdropColor(0, 0, 0, 0)
+	pane:SetBackdropBorderColor(0.4, 0.4, 0.4, 1)
 	return pane
 end
 
--- Sets an inset's frame level and every child frame's (DragonUI's border pieces) to that same level, so its border never draws above frames placed one level higher (a page's text over its cards).
-function J.LevelInset(pane, level)
-	pane:SetFrameLevel(level)
-	for _, child in ipairs({ pane:GetChildren() }) do child:SetFrameLevel(level) end
-end
-
--- The stock category bar (the Currency tab's headers) behind a header row, for the look without
--- DragonUI.
+-- The stock category bar (the Currency tab's headers) behind a header row.
 function J.CreateHeaderBand(host)
 	local file = "Interface\\TokenFrame\\UI-TokenFrame-CategoryButton"
 	local right = host:CreateTexture(nil, "BACKGROUND")
@@ -231,22 +137,6 @@ function J.CreateHeaderBand(host)
 	return left, right
 end
 
--- A FauxScrollFrame's bar: DragonUI's thin one, or the stock one.
-function J.SkinScrollBar(scroll, scrollName)
-	local bar = _G[scrollName .. "ScrollBar"]
-	if not bar then return end
-	local _, CP = J.Dragon()
-	if CP and CP.ReskinScrollBar then
-		pcall(CP.ReskinScrollBar, scroll, scroll, -7, 18, -7, true)
-		-- DragonUI moves its grip from a hook on the scroll frame's OnVerticalScroll, which our lists
-		-- replace with SetScript afterwards; the slider's own value change still reaches it.
-		if CP.SyncScrollThumb then
-			bar:HookScript("OnValueChanged", function () CP.SyncScrollThumb(scroll) end)
-		end
-	end
-	-- Otherwise the stock scroll bar stays as it is.
-end
-
 -----------------------------------------
 -- controls
 
@@ -258,8 +148,6 @@ function J.CreateButton(parent, text, width, height)
 	local btn = CreateFrame("Button", uniqueName("Button"), parent, "UIPanelButtonTemplate")
 	btn:SetSize(width or 100, height or 22)
 	btn:SetText(text or "")
-	local D = J.Dragon()
-	if D then D.SkinRedButton(btn) end
 	return btn
 end
 
@@ -284,21 +172,6 @@ function J.CreateWorkNotice(host, text, small)
 	return cover
 end
 
-local function skinInput(eb)
-	local D = J.Dragon()
-	if not D then return end
-	local regions = { eb:GetRegions() }
-	for i = 1, #regions do
-		local r = regions[i]
-		if r:GetObjectType() == "Texture" then
-			local path = r:GetTexture()
-			if type(path) == "string" and path:lower():find("common%-input%-border") then
-				r:SetTexture(0, 0, 0, 0.55)
-			end
-		end
-	end
-end
-
 function J.CreateEditBox(parent, width, numeric)
 	local eb = CreateFrame("EditBox", uniqueName("EditBox"), parent, "InputBoxTemplate")
 	eb:SetSize(width or 120, 20)
@@ -308,7 +181,6 @@ function J.CreateEditBox(parent, width, numeric)
 	if numeric then eb:SetNumeric(true) end
 	eb:SetScript("OnEscapePressed", function (self) self:ClearFocus() end)
 	eb:SetScript("OnEnterPressed", function (self) self:ClearFocus() end)
-	skinInput(eb)
 	return eb
 end
 
@@ -320,8 +192,6 @@ function J.CreateCheck(parent, label)
 	text:SetText(label or "")
 	text:SetFontObject(GameFontHighlightSmall)
 	cb.label = text
-	local _, CP = J.Dragon()
-	if CP and CP.SkinCheckbox then CP.SkinCheckbox(cb) end
 	return cb
 end
 
@@ -362,30 +232,13 @@ end
 -----------------------------------------
 -- journal widgets
 
--- A tab along the top of a pane. The stock top tab (TabButtonTemplate) without DragonUI, a red
--- DragonUI button with a gold edge for the selected one with it.
+-- A tab along the top of a pane. The stock top tab (TabButtonTemplate).
 function J.CreateTab(parent, text, onClick)
-	local D = J.Dragon()
-	local tab
-	if D then
-		tab = J.CreateButton(parent, text, 80, 22)
-		tab:SetWidth(math.max(70, tab:GetFontString():GetStringWidth() + 24))
-		tab.edge = CreateFrame("Frame", nil, tab)
-		tab.edge:SetPoint("TOPLEFT", tab, "TOPLEFT", -3, 3)
-		tab.edge:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 3, -3)
-		tab.edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
-		tab.edge:SetBackdropBorderColor(1, 0.82, 0, 1)
-		tab.edge:Hide()
-		function tab:SetSelected(selected)
-			if selected then self.edge:Show() else self.edge:Hide() end
-		end
-	else
-		tab = CreateFrame("Button", uniqueName("Tab"), parent, "TabButtonTemplate")
-		tab:SetText(text)
-		PanelTemplates_TabResize(tab, 4)
-		function tab:SetSelected(selected)
-			if selected then PanelTemplates_SelectTab(self) else PanelTemplates_DeselectTab(self) end
-		end
+	local tab = CreateFrame("Button", uniqueName("Tab"), parent, "TabButtonTemplate")
+	tab:SetText(text)
+	PanelTemplates_TabResize(tab, 4)
+	function tab:SetSelected(selected)
+		if selected then PanelTemplates_SelectTab(self) else PanelTemplates_DeselectTab(self) end
 	end
 	tab:SetScript("OnClick", function (self)
 		PlaySound("igCharacterInfoTab")
@@ -546,15 +399,8 @@ function J.CreateScrollArea(parent)
 	scroll:SetScript("OnSizeChanged", function (self, w)
 		content:SetWidth(math.max(10, (w or self:GetWidth()) - 4))
 	end)
-	local _, CP = J.Dragon()
-	if CP and CP.ReskinScrollBar then pcall(CP.ReskinScrollBar, scroll, scroll, -7, 18, -7, true) end
-	-- The scroll child always draws at full brightness and above the scroll bar and any skin art: whatever a skin does to the scroll frame's alpha or levels, the page is never dimmed (Chris's screenshot, 2026-12-21: every page in the scroll area at about a third of its brightness under DragonUI). A fade asked of the scroll frame goes to its scroll bar.
+	-- The scroll child draws above the scroll bar.
 	local bar = _G[name .. "ScrollBar"]
-	local setAlpha = scroll.SetAlpha
-	setAlpha(scroll, 1)
-	content:SetAlpha(1)
-	scroll.SetAlpha = function (_, a) if bar then bar:SetAlpha(a) end end
-	content.SetAlpha = function () end
 	if bar then bar:SetFrameLevel(scroll:GetFrameLevel() + 1) end
 	content:SetFrameLevel(scroll:GetFrameLevel() + 3)
 

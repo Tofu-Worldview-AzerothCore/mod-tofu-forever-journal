@@ -32,7 +32,7 @@ function CreateFrame() return stub() end
 UIParent, GameTooltip = stub(), stub()
 StaticPopupDialogs = {}
 JournalCharDB, JournalDB = {}, {}
-Journal = { Fire = function () end, On = function () end, After = function () end, Has = function () return true end, Dragon = function () return nil end, SetShown = function (f, on) if on then f:Show() else f:Hide() end end }
+Journal = { Fire = function () end, On = function () end, After = function () end, Has = function () return true end, SetShown = function (f, on) if on then f:Show() else f:Hide() end end }
 local J = Journal
 for _, name in ipairs({ "Widgets", "CoreEntries", "CoreFilter", "CoreSidebar", "CoreModelViewer", "CoreAchievementBox" }) do assert(loadfile(dir .. "/" .. name .. ".lua"))() end
 assert(loadfile(dir .. "/Parts.lua"))()

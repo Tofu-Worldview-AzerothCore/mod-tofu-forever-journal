@@ -204,9 +204,9 @@ end
 -- the title bar: Stock and "Open with <key>"
 
 -- At the right end of the title bar, beside the close button (Chris, 2026-12-20): "Open with <key>" (only while the server reveals it), then Stock (Chris, 2026-12-21).
-local bar = CreateFrame("Frame", nil, J.frame.chrome or J.frame)
+local bar = CreateFrame("Frame", nil, J.frame)
 bar:SetSize(250, 22)
-bar:SetPoint("TOPRIGHT", J.frame, "TOPRIGHT", J.dragon and -30 or -36, J.dragon and -1 or -8)
+bar:SetPoint("TOPRIGHT", J.frame, "TOPRIGHT", -36, -8)
 bar:SetFrameLevel(J.frame:GetFrameLevel() + 40)
 bar:Hide()
 

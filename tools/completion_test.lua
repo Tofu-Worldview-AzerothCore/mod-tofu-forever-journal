@@ -28,7 +28,6 @@ Journal = {
 	On = function () end, After = function () end,
 	Unescape = function (s) return s end,
 	Request = function (cmd, _, done) done(answers[cmd] and { rows = answers[cmd] } or nil) end,
-	Dragon = function () return nil end,
 }
 local J = Journal
 for _, name in ipairs({ "Widgets", "CoreEntries", "CoreFilter", "CoreSidebar", "CoreModelViewer", "CoreAchievementBox" }) do assert(loadfile(dir .. "/" .. name .. ".lua"))() end

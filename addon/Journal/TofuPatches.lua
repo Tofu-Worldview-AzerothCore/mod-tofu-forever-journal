@@ -215,7 +215,7 @@ local function createPopup()
 	f:SetClampedToScreen(true)
 	f:EnableMouse(true)
 	f:Hide()
-	local _, top = J.DressWindow(f, { closeName = "JournalPatchNotesFrameCloseButton" })
+	local top = J.DressWindow(f, { closeName = "JournalPatchNotesFrameCloseButton" })
 	f:SetTitleText("Patch Notes")
 	table.insert(UISpecialFrames, "JournalPatchNotesFrame")
 	f.top = -top + 10

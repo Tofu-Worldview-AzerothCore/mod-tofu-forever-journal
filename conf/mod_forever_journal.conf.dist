@@ -115,7 +115,7 @@ Journal.Quests.Enable = 1
 #
 #    Journal.QuestDrops.Enable
 #        Description: Work out, for every creature that drops an item a quest asks for, the chance
-#                     one kill drops it, so addons (DragonUI's creature tooltips) can show it. Read
+#                     one kill drops it, so addons (creature tooltips) can show it. Read
 #                     once at startup with the rest of the loot; nothing is sent unless an addon
 #                     asks about a creature.
 #        Default:     1

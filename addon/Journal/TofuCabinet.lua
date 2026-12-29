@@ -327,7 +327,6 @@ local function createUse(kind, panel, host)
 	use:SetSize(94, 24)
 	use:SetFrameStrata("DIALOG")
 	use:SetAttribute("type", "item")
-	do local D = J.Dragon() if D then D.SkinRedButton(use) end end
 	use:Hide()
 	local e
 	local function hide()

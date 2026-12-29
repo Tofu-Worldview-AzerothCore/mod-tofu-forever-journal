@@ -2,7 +2,6 @@
 -- loads the addon in .toc order and answers its requests with a fake mod-forever-journal server,
 -- then walks every page and tab.
 -- Usage (any Lua 5.3+): lua tools/addon_smoke_test.lua addon/Journal
--- DRAGON=1 runs it again with a DragonUI stand-in, for the skinned branches.
 
 local dir = arg[1] or "addon/Journal"
 -- Run by itself (tools/layout_test.py included), and not cut into another test: a command the fake server doesn't know is then an error.
@@ -313,42 +312,6 @@ function CreateFrame(kind, name, parent, template)
 		function f:NumLines() return self.__n or 0 end
 	end
 	return f
-end
-
--- With DRAGON=1, a DragonUI stand-in, so the skinned branches run too.
-if os.getenv("DRAGON") == "1" then
-	DragonUI_NineSlice = { GetLayout = function () return {} end, ApplyLayout = function () end }
-	DragonUI = {
-		_dir = "Interface\\AddOns\\DragonUI\\Textures\\", atlasinfo = {}, Fonts = { PRIMARY = "Fonts\\FRIZQT__.TTF" },
-		SafeSetAtlas = function () return true end, SkinRedButton = function () end,
-		-- ReskinTab sizes the tab to its label, as DragonUI's does; its PanelTemplates_TabResize
-		-- hook then calls the tab's _duiRelayout.
-		CharacterPanel = { ReskinTab = function (t)
-				t.__reskinned = (rawget(t, "__reskinned") or 0) + 1
-				t:SetWidth(math.max(62, 6 * #(t.__text or "") + 30))
-			end, ModernizeCloseButton = function () end,
-			SkinCheckbox = function () end, ReskinScrollBar = function () end,
-			SyncScrollThumb = function (scroll) scroll.__thumbSynced = (rawget(scroll, "__thumbSynced") or 0) + 1 end },
-		-- Its Mounts and Pets window: the art, and favourites per kind keyed by creature.
-		GOLD_ICON_FRAME = { texture = "DUI\\IconFrameGold", open = 0.4922, cx = 0.4727, cy = 0.4336 },
-		LayoutGoldIconFrame = function (tex, icon) tex:SetTexture("DUI\\IconFrameGold") end,
-		Collections = {
-			TEX = { rows = "DUI\\ListButtons", favorite = "DUI\\FavoritesIcon", modelBg = "DUI\\MountJournal-BG",
-				faction = "DUI\\MountJournalIcons" },
-			ROW_COORDS = { background = { 0, 1, 0, 0.2 }, highlight = { 0, 1, 0.2, 0.4 }, selected = { 0, 1, 0.4, 0.6 } },
-			FAV_COORD = { 0, 1, 0, 1 }, MODEL_BG_COORD = { 0, 0.8, 0, 1 },
-			FACTION_COORDS = { [0] = { 0.4, 0.8, 0, 0.75 }, [1] = { 0, 0.4, 0, 0.75 } },
-			RandomIcon = { MOUNT = "Interface\\Icons\\RandomMount", CRITTER = "Interface\\Icons\\RandomPet" },
-			favorites = { MOUNT = {}, CRITTER = {} },
-			IsFavorite = function (kind, id) return DragonUI.Collections.favorites[kind][id] == true end,
-			ToggleFavorite = function (kind, id)
-				local t = DragonUI.Collections.favorites[kind]
-				t[id] = (not t[id]) or nil
-				return t[id] == true
-			end,
-			SummonRandomFavorite = function (kind) DragonUI.Collections.randomCalled = kind end,
-		},
-	}
 end
 
 -----------------------------------------
@@ -1167,16 +1130,6 @@ step("open the journal: classic dungeons", function ()
 		and f:IsVisible() end), "Deadmines tile has no Dungeon Finder icon")
 	assert(find(function (f) return f.__kind == "Texture" and f.__texture == "Interface\\LFGFrame\\UI-LFG-BACKGROUND-DEADMINES"
 		and f:IsVisible() end), "Deadmines tile has no Dungeon Finder art")
-	if DragonUI then
-		-- DragonUI's resize hook hands a strip that isn't the character panel's to _duiRelayout,
-		-- which has to resize every tab and keep the strip inside the window.
-		local tab = JournalFrameTab1
-		assert(type(tab._duiRelayout) == "function", "journal tabs have no DragonUI relayout")
-		local before1, before2 = JournalFrameTab1.__reskinned, JournalFrameTab2.__reskinned
-		tab._duiRelayout()
-		assert(JournalFrameTab1.__reskinned > before1 and JournalFrameTab2.__reskinned > before2,
-			"relayout didn't resize every tab")
-	end
 end)
 
 -- The Source button of Mounts and Pets, and all its hover says.
@@ -1525,15 +1478,6 @@ step("mounts tab: catalog, collected first, owned count", function ()
 	assert(textShown("^Black Stallion$") and textShown("^Brown Horse$") and textShown("^Blue Wind Rider$"), "mount rows missing")
 	assert(textShown("Opens at progression stage 8"), "era lock on the wind rider missing")
 	assert(select(3, sourceHover())("Vendor: Katie Hunter"), "sources of the first (collected) mount not shown")
-	if DragonUI then
-		-- DragonUI's grip follows the slider, not the OnVerticalScroll the list sets after skinning it.
-		local bar = find(function (f) return f.__kind == "Slider" and f:IsVisible()
-			and (rawget(f, "__parent").__name or ""):find("List") end)
-		assert(bar, "no collection scroll bar")
-		local before = rawget(bar.__parent, "__thumbSynced") or 0
-		bar:SetValue(40)
-		assert((rawget(bar.__parent, "__thumbSynced") or 0) > before, "DragonUI scroll grip not moved by scrolling")
-	end
 end)
 
 step("mount sources: cost, boss link, quest, achievement, trainer, note, more", function ()
@@ -1738,65 +1682,6 @@ step("mounts: sort by newest and oldest, open on a new one", function ()
 	fire("COMPANION_LEARNED")
 	tick(1)
 end)
-
-if DragonUI then
-	step("mounts with DragonUI: its row plates, backdrop, favourites, random favourite", function ()
-		local CO = DragonUI.Collections
-		-- A second mount owned for this step, so favourites have something to jump ahead of.
-		companions.MOUNT[2] = { 284, "Brown Horse", 458, "Interface\\Icons\\H", false }
-		J.Fire("COMPANIONS")
-		J.OpenSection("mounts")
-		tick(0.5)
-		local function row(id)
-			return find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f.entry.id == id and f:IsVisible() end)
-		end
-		local function firstRow()
-			return findAll(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f:IsVisible()
-				and rawget(f, "star") ~= nil end)[1]
-		end
-		everyMount() -- the page opens on one category
-		assert(find(function (f) return f.__kind == "Texture" and f.__texture == CO.TEX.rows and f:IsVisible() end),
-			"list rows don't wear DragonUI's plates")
-		assert(find(function (f) return f.__kind == "Texture" and f.__texture == CO.TEX.modelBg and f:IsVisible() end),
-			"no DragonUI backdrop behind the selected mount")
-		assert(not find(function (f) return f.__kind == "Texture" and f.__texture == "Interface\\LFGFrame\\UI-LFG-BACKGROUND-QUESTPAPER"
-			and f:IsVisible() end), "the stock model backdrop still shows")
-		assert(firstRow().entry.id == 470, "Black Stallion should lead before any favourite")
-		local horse = row(458)
-		horse.__scripts.OnClick(horse)
-		tick(0.2)
-		local star = find(function (f) return f.__kind == "Button" and type(rawget(f, "tex")) == "table"
-			and f.tex.__texture == CO.TEX.favorite and f:IsVisible() end)
-		assert(star, "no favourite star for a collected mount")
-		assert(not horse.star:IsVisible(), "row starred before it was a favourite")
-		star.__scripts.OnClick(star)
-		tick(0.2)
-		assert(CO.favorites.MOUNT[284], "the star didn't set DragonUI's favourite (keyed by the companion's creature)")
-		assert(firstRow().entry.id == 458 and firstRow().star:IsVisible(), "the favourite isn't first with a star")
-		local rider = row(32244)
-		rider.__scripts.OnClick(rider)
-		tick(0.2)
-		assert(not star:IsVisible(), "an uncollected mount offers the favourite star")
-		local caption = find(function (f) return f.__kind == "FontString" and f.__text == "Random favorite" and f:IsVisible() end)
-		assert(caption, "no Random favorite button")
-		local random = caption.__point[2]
-		random.__scripts.OnClick(random)
-		assert(CO.randomCalled == "MOUNT", "Random favorite didn't call DragonUI's picker")
-		everyMount(false)
-		J.OpenSection("pets")
-		tick(0.5)
-		random = find(function (f) return f.__kind == "FontString" and f.__text == "Random favorite" and f:IsVisible() end).__point[2]
-		random.__scripts.OnClick(random)
-		assert(CO.randomCalled == "CRITTER", "pets' Random favorite didn't summon a pet")
-		J.OpenSection("toys")
-		tick(0.5)
-		assert(not textShown("^Random favorite$"), "toys offer a random favourite")
-		-- Back to how the next steps expect it.
-		CO.favorites.MOUNT[284] = nil
-		companions.MOUNT[2] = nil
-		J.Fire("COMPANIONS")
-	end)
-end
 
 step("pets and toys tabs", function ()
 	J.OpenSection("pets")
@@ -2676,12 +2561,7 @@ step("exploration: the world, a zone, lore, the discovery banner", function ()
 	reply("LN:0:12010:12:2:Marshal Dughan")
 	tick(0.2)
 	assert(JournalLoreBanner:IsShown() and textShown("^Marshal Dughan$"), "discovery banner not shown")
-	-- with DragonUI, its level-up card (no backdrop, the icon ringed) instead of the dialog box
-	if DragonUI then
-		assert(not rawget(JournalLoreBanner, "__backdrop") and JournalLoreBanner.iconBack, "banner not in DragonUI's look")
-	else
-		assert(rawget(JournalLoreBanner, "__backdrop"), "banner lost the stock dialog box")
-	end
+	assert(rawget(JournalLoreBanner, "__backdrop"), "banner lost the stock dialog box")
 	JournalLoreBanner.__scripts.OnClick(JournalLoreBanner, "LeftButton")
 	tick(1)
 	assert(J.view.section == "explore" and x.state.page == 12 and x.title.__text == "Marshal Dughan", "the banner didn't open its entry")
@@ -3894,25 +3774,6 @@ step("every label fills in after login without a click, and the last ones show a
 	backgroundProgress = false
 	J.FillProgress(false, 0)
 	tick(90)
-end)
-
-step("DragonUI's Pets & Mounts button opens the journal", function ()
-	assert(type(ToggleCollectionsJournal) == "function", "ToggleCollectionsJournal not defined")
-	JournalFrame:Hide()
-	ToggleCollectionsJournal()
-	tick(1)
-	assert(JournalFrame:IsShown() and (J.view.section == "mounts" or J.view.section == "pets"),
-		"the button didn't open Mounts or Pets: " .. tostring(J.view.section))
-	ToggleCollectionsJournal()
-	assert(not JournalFrame:IsShown(), "a second click didn't close the journal")
-	ToggleCollectionsJournal(2)
-	tick(1)
-	assert(JournalFrame:IsShown() and J.view.section == "pets", "tab 2 didn't open Pets")
-	J.OpenSection("dungeons")
-	ToggleCollectionsJournal()
-	tick(1)
-	assert(J.view.section == "pets", "from Dungeons the button didn't go back to Pets")
-	JournalFrame:Hide()
 end)
 
 -- Tofu (Shell S1, S5): eight top tabs along the bottom, each top tab's sections as sub-tabs under the title, the last sub-tab remembered per top tab; and the shared lock helpers.

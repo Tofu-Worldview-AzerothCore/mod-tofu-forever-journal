@@ -321,7 +321,6 @@ function J.CreateList(host, rowHeight, makeRow, draw, opts)
 	local scroll = CreateFrame("ScrollFrame", name, host, "FauxScrollFrameTemplate")
 	scroll:SetPoint("TOPLEFT", host, "TOPLEFT", area[1], area[2])
 	scroll:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", area[3], area[4])
-	J.SkinScrollBar(scroll, name)
 	list.scroll = scroll
 	list.empty = host:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 	list.empty:SetPoint("TOP", host, "TOP", 0, -54 - y)

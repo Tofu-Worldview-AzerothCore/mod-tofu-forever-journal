@@ -61,7 +61,6 @@ Journal = {
 	Fire = function () end, On = function () end, After = function () end,
 	Unescape = function (s) return s end,
 	Request = function (_, _, done) done(nil) end,
-	Dragon = function () return nil end,
 	OpenAchievement = function (id) opened = id end,
 }
 local J = Journal
