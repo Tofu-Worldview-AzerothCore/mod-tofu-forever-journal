@@ -1348,10 +1348,13 @@ local function pieceOf(slot, item)
 	return from
 end
 
+-- The kinds of stat whose total is a percent, so that everything they come from is one too.
+local PERCENT = { p = true, s = true, less = true, speed = true }
+
 -- list: the server's rows. Returns the groups that have something, in order, and text(sum) for an amount.
 local function breakdown(r, v, list)
 	local rated = r.rating and #v >= 4
-	local unit = (rated and not r.points or r.kind == "p") and "%" or ""
+	local unit = PERCENT[r.kind] and "%" or r.unit or ""
 	local worth = rated and v[2] > 0 and v[3] / v[2] or 0
 	local groups, whole = {}, newSum({})
 	local function group(id)

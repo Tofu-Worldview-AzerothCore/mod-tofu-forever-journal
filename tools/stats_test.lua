@@ -208,6 +208,17 @@ for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (
 		local part = t.find(function (f) return f.part == 1 and f.bar and f.bar.cap and f:IsVisible() end)
 		assert(part.__height == part.bar.__height and part.__height < 9, "the bar's hover is taller than the bar: " .. tostring(part.__height))
 	end)
+	t.step("sources have the unit of their stat's total", function ()
+		local percent = { p = true, s = true, less = true, speed = true }
+		for _, g in ipairs(J.StatsList) do
+			for _, r in ipairs(g.rows) do
+				local groups, amount = J.StatsBreakdown(r, { 2, 2 }, { { 20579, 2, "f", "S", 0, 0, 2, 0, 0, "-" } })
+				local text
+				for _, found in ipairs(groups) do if found.is.id == 2 then text = amount(found):match("^[^,]+") end end
+				assert(text == "+2" .. (percent[r.kind] and "%" or r.unit or ""), r.key .. " reads " .. tostring(text))
+			end
+		end
+	end)
 	t.step("a stat's sources open under it", function ()
 		local function row(key) return t.find(function (f) return f.pin and f.r and f.r.key == key and f.pin:IsVisible() end) end
 		local function press(b) b.__scripts.OnClick(b, "LeftButton") t.tick(1) end

@@ -357,6 +357,13 @@ namespace
         return std::max(0.1f, unit->GetFloatValue(static_cast<uint16>(UNIT_FIELD_BASEATTACKTIME) + type) / 1000.0f);
     }
 
+    // The health that spirit gives back every 2 seconds out of combat (Player::RegenerateHealth).
+    double SpiritHealth(Player* player)
+    {
+        double const boost = sWorld->getBoolConfig(CONFIG_LOW_LEVEL_REGEN_BOOST) && player->GetLevel() < 15 ? 2.066 - player->GetLevel() * 0.066 : 1.0;
+        return player->OCTRegenHPPerSpirit() * sWorld->getRate(RATE_HEALTH) * boost * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_HEALTH_REGEN_PERCENT);
+    }
+
     std::vector<std::string> Collect(Player* player)
     {
         std::vector<std::string> rows;
@@ -446,8 +453,7 @@ namespace
         add("thorns", thorns);
 
         // Regeneration, per second (Player::RegenerateHealth runs every 2 seconds).
-        double const boost = sWorld->getBoolConfig(CONFIG_LOW_LEVEL_REGEN_BOOST) && player->GetLevel() < 15 ? 2.066 - player->GetLevel() * 0.066 : 1.0;
-        double const spirit = player->OCTRegenHPPerSpirit() * sWorld->getRate(RATE_HEALTH) * boost * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_HEALTH_REGEN_PERCENT);
+        double const spirit = SpiritHealth(player);
         // The core keeps the gear's health regeneration to itself, so it is read from the items (an enchant's is not counted).
         int32 gear = 0;
         for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
@@ -704,8 +710,8 @@ namespace
         return weapon && weapon->IsFitToSpellRequirements(spell);
     }
 
-    // What an aura adds. Some give a share of another stat.
-    double AmountOf(Player* player, AuraEffect const* effect)
+    // What an aura adds to the stat, with the sign and in the unit of the stat's total. Some give a share of another stat.
+    double AmountOf(Player* player, std::string_view key, AuraEffect const* effect)
     {
         double const amount = effect->GetAmount();
         auto share = [&](int32 stat) { return stat >= 0 && stat < MAX_STATS ? player->GetStat(Stats(stat)) * amount / 100.0 : 0.0; };
@@ -720,6 +726,19 @@ namespace
             case SPELL_AURA_MOD_SPELL_HEALING_OF_ATTACK_POWER: return player->GetTotalAttackPowerValue(BASE_ATTACK) * amount / 100.0;
             case SPELL_AURA_MOD_ATTACK_POWER_OF_ARMOR: return amount ? player->GetArmor() / amount : 0.0;
             case SPELL_AURA_MOD_TARGET_RESISTANCE: return -amount;
+            // The core takes these off the enemy's hit; the page shows what they add to its miss.
+            case SPELL_AURA_MOD_ATTACKER_MELEE_HIT_CHANCE:
+            case SPELL_AURA_MOD_ATTACKER_RANGED_HIT_CHANCE:
+            case SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE: return -amount;
+            // The page counts health regeneration per second.
+            case SPELL_AURA_MOD_REGEN: return amount * 0.2;
+            case SPELL_AURA_MOD_HEALTH_REGEN_IN_COMBAT: return amount * 0.5;
+            case SPELL_AURA_MOD_REGEN_DURING_COMBAT: return key == "hpRegenCombat" ? SpiritHealth(player) * amount / 200.0 : amount;
+            // A share of the mana from spirit, all of it at 100% (Player::UpdateManaRegen).
+            case SPELL_AURA_MOD_MANA_REGEN_INTERRUPT:
+                if (key != "mana5c")
+                    return amount;
+                return std::sqrt(player->GetStat(STAT_INTELLECT)) * player->OCTRegenMPPerSpirit() * player->GetTotalAuraMultiplierByMiscValue(SPELL_AURA_MOD_POWER_REGEN_PERCENT, POWER_MANA) * 5.0 * amount / std::max(100, player->GetTotalAuraModifier(SPELL_AURA_MOD_MANA_REGEN_INTERRUPT));
             case SPELL_AURA_MOD_RATING_FROM_STAT: return int32(share(effect->GetMiscValueB()));
             default: return amount;
         }
@@ -734,7 +753,7 @@ namespace
         for (AuraType type : { SPELL_AURA_MOD_RATING, SPELL_AURA_MOD_RATING_FROM_STAT })
             for (AuraEffect const* effect : player->GetAuraEffectsByType(type))
                 if (effect->GetMiscValue() & (1 << rating))
-                    sum[OriginOf(player, effect).group] += AmountOf(player, effect);
+                    sum[OriginOf(player, effect).group] += AmountOf(player, key, effect);
         return sum;
     }
 
@@ -761,12 +780,12 @@ namespace
                 if (key == stat.key)
                     for (AuraEffect const* effect : player->GetAuraEffectsByType(stat.type))
                         if (Counts(stat, effect) && effect->GetAmount() && Fits(player, key, effect->GetSpellInfo()))
-                            amounts[{ OriginOf(player, effect), effect->GetId(), stat.multiplies ? 'p' : 'f' }] += AmountOf(player, effect);
+                            amounts[{ OriginOf(player, effect), effect->GetId(), stat.multiplies ? 'p' : 'f' }] += AmountOf(player, key, effect);
         if (CombatRating const rating = RatingOf(key); rating != MAX_COMBAT_RATING)
             for (AuraType type : { SPELL_AURA_MOD_RATING, SPELL_AURA_MOD_RATING_FROM_STAT })
                 for (AuraEffect const* effect : player->GetAuraEffectsByType(type))
                     if (effect->GetMiscValue() & (1 << rating))
-                        amounts[{ OriginOf(player, effect), effect->GetId(), key == "resilience" ? 'f' : 'r' }] += AmountOf(player, effect);
+                        amounts[{ OriginOf(player, effect), effect->GetId(), key == "resilience" ? 'f' : 'r' }] += AmountOf(player, key, effect);
         std::vector<std::string> rows;
         // Rate.MoveSpeed.Player speeds up every way of moving and comes from no aura, so it has a row of its own.
         if (key == "run" || key == "swim" || key == "fly")
