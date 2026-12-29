@@ -805,16 +805,24 @@ local function showSection()
 		J.view.lastSub = J.view.lastSub or {}
 		J.view.lastSub[top.key] = s.key
 	end
-	if s.build then
-		local build = s.build
-		s.build = nil
-		local ok, err = pcall(build, s.panel)
-		if not ok then J.Print("the " .. s.name .. " tab failed to load: " .. tostring(err)) end
-	end
 	local was = shownSection == s and s.panel:IsShown()
-	shownSection = s
-	s.panel:Show()
-	if s.onShow and not was then pcall(s.onShow, s.panel) end
+	-- Its first answers after a login come from disk (J.OpenFromKept in Core.lua); it opens a second time when the server's differ.
+	local function open(second)
+		J.OpenFromKept(s.key, function ()
+			if s.build then
+				local build = s.build
+				s.build = nil
+				local ok, err = pcall(build, s.panel)
+				if not ok then J.Print("the " .. s.name .. " tab failed to load: " .. tostring(err)) end
+			end
+			shownSection = s
+			s.panel:Show()
+			if s.onShow and not was then s.onShow(s.panel) end
+		end, function ()
+			if shownSection == s and s.panel:IsVisible() then open(true) end
+		end, second)
+	end
+	open()
 	J.RefreshTitleSync()
 	updateTabs()
 	askProgress(s.top)

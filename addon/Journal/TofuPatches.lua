@@ -183,7 +183,7 @@ local function build(panel)
 				return
 			end
 			local patches, generation = readRows(result.rows), tonumber(result.meta[2])
-			state.at = GetTime()
+			state.at = J.Now()
 			if state.patches and state.generation == generation and #state.patches == #patches then return end
 			state.patches, state.generation, state.selected = patches, generation, 1
 			if panel:IsVisible() then draw() end

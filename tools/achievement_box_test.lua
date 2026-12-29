@@ -56,6 +56,7 @@ function GetAchievementInfo(id) if names[id] then return id, names[id], 10, fals
 JournalCharDB, JournalDB = {}, {}
 local opened
 Journal = {
+	IsKept = function () return false end,
 	state = 3, HELLO_PROGRESSION = 4,
 	Has = function () return true end,
 	Fire = function () end, On = function () end, After = function () end,

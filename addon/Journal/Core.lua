@@ -297,12 +297,19 @@ end
 -- handler(result, err): result is { rows = {...}, meta = {...} } for list answers and the array of
 -- fields for single ones; err is set when the server refused ("busy", "bad", "none"). raw: each
 -- row is kept as one string ({ text }), never split on ',' or read as a number (text in pieces).
+-- Tofu: while a page opens it may get a kept answer instead (Kept answers, below).
+local keptAnswer
 function J.Request(cmd, fields, handler, raw)
+	if keptAnswer(cmd, fields, handler, raw) then return end
+	return J.AskServer(cmd, fields, handler, raw)
+end
+
+function J.AskServer(cmd, fields, handler, raw)
 	nextReq = nextReq + 1
 	local req = tostring(nextReq)
 	local msg = cmd .. ":" .. req
 	if fields and #fields > 0 then msg = msg .. ":" .. table.concat(fields, ":") end
-	pending[req] = { req = req, cmd = cmd, handler = handler, rows = {}, msg = msg, tries = 0, at = GetTime(), raw = raw }
+	pending[req] = { req = req, cmd = cmd, fields = fields, handler = handler, rows = {}, parts = {}, msg = msg, tries = 0, at = GetTime(), raw = raw }
 	send(msg)
 	return req
 end
@@ -336,10 +343,141 @@ local function parseRows(text, into)
 end
 J.ParseRows = parseRows
 
+-- Rows of a list answer: into p, as text too.
+local function addRows(p, text)
+	table.insert(p.parts, text)
+	if p.raw then
+		for row in text:gmatch("[^;]+") do table.insert(p.rows, { row }) end
+	else
+		parseRows(text, p.rows)
+	end
+end
+
+-----------------------------------------
+-- Tofu: kept answers (Chris, 2026-12-29: pages open fast). What a page asks for when it opens is kept on disk, per character, as the text the server sent (JournalCharDB.kept). The first time a page opens after a login it gets those answers at once, so it draws without waiting; unless they came less than 30 seconds ago, the same questions go to the server meanwhile, and when an answer differs the page opens once more from the new ones, in place. Everything else asks the server as ever.
+--
+-- A handler that gets a kept answer stamps its data with J.Now(), which is then as old as the answer, so the page's own rule for old data holds. One that notes when it asked, before the answer, takes the note back when J.IsKept().
+
+-- The questions a page asks when it opens, none of which changes anything.
+local KEEP = {}
+for cmd in ("ACCT ACHA ACHF ACHG ACHI ACHN ACHP ACHR ACHT BTY BTYB BTYG CHL CMPH CMPL CRFO EXP EXPT G GEAR LIB LIBL LIBS O OWN PNTL PROF PROFL PVP PVPA PVPB PVPG PVPK PVPL PVPM PVPT QSTR REP STAT STATJ STB STBL TRPL TTL U W WEV Y Z"):gmatch("%u+") do KEEP[cmd] = true end
+-- Of these, what pages ask once a session: a new answer starts every page over.
+local ONCE = {}
+for cmd in ("ACHF ACHG ACHI ACHN ACHT EXPT LIB"):gmatch("%u+") do ONCE[cmd] = true end
+local KEPT_MOST = 2000000 -- letters of all kept answers together; the oldest go first
+local FRESH = 30 -- seconds an answer counts as new, as on the pages
+
+local opening -- the opening under way: { left = answers still to come, changed, startOver, again, open }
+local age = 0
+-- given: by page and question, whether it had its kept answer this session. By question: the openings that wait for the server's own; the answer that last came in, { text, meta, came }.
+local given, asking, latest = {}, {}, {}
+
+function J.Now() return GetTime() - age end
+function J.IsKept() return age > 0 end
+
+local function keptAnswers()
+	local kept = JournalCharDB.kept
+	if not kept or kept.key ~= JournalDB.cacheKey then
+		kept = { key = JournalDB.cacheKey, answers = {} }
+		JournalCharDB.kept = kept
+	end
+	return kept.answers
+end
+
+local function keep(question, meta, text)
+	local answers = keptAnswers()
+	local old = answers[question]
+	local changed = not old or old.text ~= text or old.meta ~= meta
+	answers[question] = { at = time(), meta = meta, text = text }
+	latest[question] = { meta = meta, text = text, came = GetTime() }
+	local size, list = 0, {}
+	for q, a in pairs(answers) do
+		size = size + #a.text
+		table.insert(list, q)
+	end
+	if size > KEPT_MOST then
+		table.sort(list, function (a, b) return answers[a].at < answers[b].at end)
+		for _, q in ipairs(list) do
+			if size <= KEPT_MOST then break end
+			size = size - #answers[q].text
+			answers[q] = nil
+		end
+	end
+	return changed
+end
+
+local function give(answer, handler, raw, seconds)
+	local p = { rows = {}, parts = {}, raw = raw }
+	addRows(p, answer.text)
+	local before = age
+	age = seconds
+	local ok, err = pcall(handler, { rows = p.rows, meta = splitFields(answer.meta) })
+	age = before
+	if not ok then error(err, 0) end
+end
+
+local function questionOf(cmd, fields) return KEEP[cmd] and cmd .. ":" .. table.concat(fields or {}, ":") or nil end
+
+local function answered(mine)
+	if mine.left > 0 or not mine.over or not mine.changed then return end
+	mine.changed = false
+	if mine.startOver then J.Fire("CACHE_RESET") end
+	mine.again()
+end
+
+keptAnswer = function (cmd, fields, handler, raw)
+	local question = opening and handler and J.serverReady and questionOf(cmd, fields)
+	if not question then return false end
+	local mark = opening.page .. " " .. question
+	local waiting, new, old = asking[question], latest[question], keptAnswers()[question]
+	if given[mark] and not opening.second and not waiting then return false end
+	given[mark] = true
+	if new and GetTime() - new.came < FRESH then
+		give(new, handler, raw, GetTime() - new.came)
+		return true
+	end
+	if not old then return false end
+	if not waiting then
+		waiting = {}
+		asking[question] = waiting
+		J.AskServer(cmd, fields, function (result)
+			asking[question] = nil
+			for mine in pairs(waiting) do
+				mine.left = mine.left - 1
+				if result and result.changed then
+					mine.changed = true
+					mine.startOver = mine.startOver or ONCE[cmd]
+				end
+				answered(mine)
+			end
+		end, raw)
+	end
+	if not waiting[opening] then
+		waiting[opening] = true
+		opening.left = opening.left + 1
+	end
+	give(old, handler, raw, math.max(60, time() - old.at))
+	return true
+end
+
+-- page: its key. Runs open(), which draws it and asks what it needs, on kept answers where there are any. again() is called once if the server's own turn out to differ: it opens the page once more when it is still shown, with second = true.
+function J.OpenFromKept(page, open, again, second)
+	local before = opening
+	local mine = { page = page, left = 0, again = again, second = second }
+	opening = mine
+	local ok, err = pcall(open)
+	opening = before
+	mine.over = true
+	answered(mine)
+	return ok, err
+end
+
 local function finish(req, result, err)
 	local p = pending[req]
 	if not p then return end
 	pending[req] = nil
+	local question = result and result.rows and questionOf(p.cmd, p.fields)
+	if question and JournalCharDB then result.changed = keep(question, p.metaText or "", table.concat(p.parts, ";")) end
 	if p.handler then p.handler(result, err) end
 end
 
@@ -417,11 +555,9 @@ local function onAddonMessage(message)
 	if #code == 2 and LISTS[kind] and (part == "R" or part == "D" or part == "E") then
 		if not p then return end
 		if part == "R" then
-			p.meta = splitFields(rest)
-		elseif part == "D" and p.raw then
-			for row in rest:gmatch("[^;]+") do table.insert(p.rows, { row }) end
+			p.meta, p.metaText = splitFields(rest), rest
 		elseif part == "D" then
-			parseRows(rest, p.rows)
+			addRows(p, rest)
 		else
 			finish(req, { rows = p.rows, meta = p.meta or {} })
 		end
@@ -432,14 +568,10 @@ local function onAddonMessage(message)
 	if p and #code > 2 and code:sub(1, -2) == p.cmd then
 		part = code:sub(-1)
 		if part == "R" then
-			p.meta = splitFields(rest)
+			p.meta, p.metaText = splitFields(rest), rest
 			return
 		elseif part == "D" then
-			if p.raw then
-				for row in rest:gmatch("[^;]+") do table.insert(p.rows, { row }) end
-			else
-				parseRows(rest, p.rows)
-			end
+			addRows(p, rest)
 			return
 		elseif part == "E" then
 			finish(req, { rows = p.rows, meta = p.meta or {} })

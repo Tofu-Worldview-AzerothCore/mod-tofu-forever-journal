@@ -36,8 +36,9 @@ local function parseRoster(result)
 	return out
 end
 
+local old -- the roster is a kept answer, so the next one who wants it asks again
 function Account.Roster(done)
-	if roster then
+	if roster and not old then
 		if done then done(roster) end
 		return
 	end
@@ -47,7 +48,7 @@ function Account.Roster(done)
 	end
 	waiting = { done }
 	J.Request("ACCT", nil, function (result)
-		roster = parseRoster(result)
+		roster, old = parseRoster(result), J.IsKept()
 		local callbacks = waiting
 		waiting = nil
 		for _, cb in ipairs(callbacks) do cb(roster) end

@@ -272,6 +272,7 @@ for _, name in ipairs({ "GetCVarBool", "HasPetSpells", "RegisterStateDriver", "S
 GetCVar = GetCVar or function () return "0" end
 SetCVar = SetCVar or function () end
 SpellbookMicroButton = newObject("Button", "SpellbookMicroButton")
+CharacterMicroButton = newObject("Button", "CharacterMicroButton")
 UnitIsDeadOrGhost = UnitIsDeadOrGhost or function () end
 WorldFrame = newObject("Frame", "WorldFrame")
 Minimap = newObject("Frame", "Minimap")
@@ -4110,6 +4111,28 @@ step("the Journal's own key opens the page last shown, in an instance too, and e
 		assert(known and _G["BINDING_NAME_JOURNAL_" .. name], "the key " .. name .. " has no page or no name")
 	end
 	file:close()
+end)
+
+step("the Character key and menu button open the Character tab where it was left, and Stock the game's window", function ()
+	local pushed, stock, over, enabled = nil, nil, true, 1
+	local b, saved = CharacterMicroButton, { ToggleCharacter, CharacterFrame }
+	b.IsMouseOver = function () return over end
+	b.IsEnabled = function () return enabled end
+	ToggleCharacter = function (tab) stock = tab end
+	CharacterFrame = { IsShown = function () return false end }
+	local function press() b.__scripts.OnMouseDown(b) b.__scripts.OnMouseUp(b) tick(0.3) end
+	J.OpenSection("talents", true) tick(0.3)
+	J.OpenSection("library", true) tick(0.3)
+	press()
+	assert(J.frame:IsShown() and J.view.section == "talents" and not stock, "the button opened " .. J.view.section .. ", " .. tostring(stock))
+	press()
+	assert(not J.frame:IsShown(), "the button again")
+	over = false press() over = true
+	assert(not J.frame:IsShown(), "let go beside the button")
+	J.TofuRedirectOpen("character") tick(0.3)
+	assert(J.view.section == "talents", "the key")
+	assert(Journal.TofuStockWindow("character") and stock == "PaperDollFrame" and not J.frame:IsShown(), "Stock")
+	ToggleCharacter, CharacterFrame = unpack(saved)
 end)
 
 step("a crafting window opens its profession in the Journal, and the stock one where it should", function ()

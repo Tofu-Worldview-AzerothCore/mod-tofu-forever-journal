@@ -72,7 +72,7 @@ function J.LoadBooksRead(view, done, force)
 		end
 		return out
 	end, function (out)
-		if out then reads[view], readsAt[view] = out, GetTime() end
+		if out then reads[view], readsAt[view] = out, J.Now() end
 		done(out)
 	end)
 end

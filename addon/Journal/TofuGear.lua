@@ -152,7 +152,7 @@ function J.LoadGearCatalog(done)
 	J.Request("GEAR", nil, function (result)
 		if result then
 			catalog = parseCatalog(result)
-			catalog.at = GetTime()
+			catalog.at = J.Now()
 		end
 		done(result and catalog or nil)
 	end)

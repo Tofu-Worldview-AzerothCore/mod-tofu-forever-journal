@@ -820,7 +820,7 @@ function J.LoadQuestHeadings(done, force, view, order)
 		end
 		return out
 	end, function (out)
-		if out then headings[key], headingsAt[key] = out, GetTime() end
+		if out then headings[key], headingsAt[key] = out, J.Now() end
 		done(out)
 	end)
 end
@@ -839,7 +839,7 @@ function J.LoadHeadingQuests(id, done, force, view, order, resets)
 		list.total = tonumber(result.meta[3]) or #list
 		return list
 	end, function (list)
-		if list then headingQuests[key], headingQuestsAt[key] = list, GetTime() end
+		if list then headingQuests[key], headingQuestsAt[key] = list, J.Now() end
 		done(list)
 	end)
 end
@@ -877,8 +877,8 @@ function J.LoadQuestResets(done, force, view, order)
 	if not force and resets[key] and GetTime() - resetsAt[key] < 5 then done(resets[key]) return end
 	fetch("QSTR" .. key, "QSTR", fields, function (result)
 		local out = { characters = {}, me = tonumber(result.meta[4]) or 0, headings = {}, state = {}, done = {}, sets = {}, setsOf = {}, names = {} }
-		out.weeklyAt = GetTime() + (tonumber(result.meta[2]) or 0)
-		out.dailyAt = GetTime() + (tonumber(result.meta[3]) or 0)
+		out.weeklyAt = J.Now() + (tonumber(result.meta[2]) or 0)
+		out.dailyAt = J.Now() + (tonumber(result.meta[3]) or 0)
 		for _, r in ipairs(result.rows) do
 			if r[1] == "C" then
 				table.insert(out.characters, { guid = r[2], name = Unescape(tostring(r[3])), class = tonumber(r[4]) or 0, race = tonumber(r[5]) or 0, team = r[6] == "H" and "H" or "A" })
@@ -911,7 +911,7 @@ function J.LoadQuestResets(done, force, view, order)
 		end
 		return out
 	end, function (out, err)
-		if out then resets[key], resetsAt[key] = out, GetTime() end
+		if out then resets[key], resetsAt[key] = out, J.Now() end
 		done(out, err)
 	end)
 end

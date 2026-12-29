@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Spellbook (P) and Talents (N) keys and buttons, and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spells, Talents, and Character Services. A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
+-- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Spellbook (P) and Talents (N) keys and buttons, the Character ones (C; the Character tab, on the page last shown there), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spells, Talents, and Character Services. A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
 --
 -- Keys: override bindings (SetOverrideBinding) on whatever keys the player bound to the stock actions, pointed at hidden buttons, so the player's own key set and Bindings.xml are untouched. Micro buttons: their scripts are wrapped. The pop-up of an earned achievement opens it in the Journal too. The stock Toggle functions are never replaced, so the Stock button and every other way into the stock windows (achievement links, the minimap eye, gossip) open them as before.
 --
@@ -21,10 +21,12 @@ local WINDOWS = {
 	-- Its key and menu button work in combat too, and Stock needs a secure click: TofuSpells.lua.
 	spells = { binding = "TOGGLESPELLBOOK", also = { "TOGGLEPETBOOK" }, label = "Spellbook" },
 	talents = { binding = "TOGGLETALENTS", also = { "TOGGLEINSCRIPTION" }, label = "Talents", stock = "ToggleTalentFrame" },
+	-- tab: the key opens this top tab on the page last shown there (Chris, 2026-12-29).
+	character = { binding = "TOGGLECHARACTER0", label = "Character", tab = "character", stock = function () ToggleCharacter("PaperDollFrame") end },
 	-- No key: the crafting windows, which the client opens with TRADE_SKILL_SHOW (below).
 	crafting = { label = "crafting" },
 }
-local ORDER = { "achievements", "pvp", "lfd", "reputation", "social", "raid", "who", "spells", "talents", "help", "crafting" }
+local ORDER = { "achievements", "pvp", "lfd", "reputation", "social", "raid", "who", "spells", "talents", "character", "help", "crafting" }
 
 -- The master Stock button: which of the game's own windows it opens on each page. A page without a row here has WINDOWS' of its top tab, or none (the button is gray, and says so). A page's window is one of these by name:
 --   label      in "Opens the game's own <label> window."
@@ -82,6 +84,7 @@ end
 -- What the key and the micro button do: the sub-tab, or the Journal closes when it already shows it (as the stock keys toggle). One that is not registered falls back to the stock window.
 local function openKey(key)
 	if not isOn(key) then openStock(key) return end
+	if WINDOWS[key].tab then J.ToggleTop(WINDOWS[key].tab) return end
 	local section = WINDOWS[key].section or key
 	if J.frame:IsShown() and J.view.section == section then
 		J.frame:Hide()
@@ -224,21 +227,20 @@ local function wrapClick(buttonName, key)
 	end)
 end
 
--- The PvP micro button opens its window from OnMouseDown and OnMouseUp, not OnClick.
-local function wrapPvp()
-	local b = PVPMicroButton
+-- The PvP and Character micro buttons open their window from OnMouseDown and OnMouseUp, not OnClick; pushed and normal: their own looks.
+local function wrapMouse(b, key, pushed, normal)
 	if not b then return end
 	local down, up = b:GetScript("OnMouseDown"), b:GetScript("OnMouseUp")
 	b:SetScript("OnMouseDown", function (self, ...)
-		if not isOn("pvp") then if down then down(self, ...) end return end
-		if self:IsEnabled() ~= 0 and PVPMicroButton_SetPushed then PVPMicroButton_SetPushed() end
+		if not isOn(key) then if down then down(self, ...) end return end
+		if self:IsEnabled() ~= 0 and pushed then pushed() end
 	end)
 	b:SetScript("OnMouseUp", function (self, ...)
-		if not isOn("pvp") then if up then up(self, ...) end return end
+		if not isOn(key) then if up then up(self, ...) end return end
 		if self:IsEnabled() == 0 then return end
 		self.down = nil
-		if PVPMicroButton_SetNormal then PVPMicroButton_SetNormal() end
-		if self:IsMouseOver() then openKey("pvp") end
+		if normal then normal() end
+		if self:IsMouseOver() then openKey(key) end
 	end)
 end
 
@@ -428,7 +430,8 @@ J.On("LOGIN", function ()
 	wrapClick("HelpMicroButton", "help")
 	wrapClick("SocialsMicroButton", "social")
 	wrapClick("TalentMicroButton", "talents")
-	wrapPvp()
+	wrapMouse(PVPMicroButton, "pvp", PVPMicroButton_SetPushed, PVPMicroButton_SetNormal)
+	wrapMouse(CharacterMicroButton, "character", CharacterMicroButton_SetPushed, CharacterMicroButton_SetNormal)
 	applyBindings()
 end)
 

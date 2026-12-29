@@ -119,7 +119,7 @@ local function take(result)
 			return a.event < b.event
 		end)
 	end
-	known = { list = list, at = GetTime() }
+	known = { list = list, at = J.Now() }
 end
 
 local function load(_, done)

@@ -253,7 +253,7 @@ local function loadSkills(done)
 			end
 			for _, list in pairs(levels) do table.sort(list, function (a, b) if a.value ~= b.value then return a.value > b.value end return a.char.name < b.char.name end) end
 			table.sort(skills, function (a, b) return a.name < b.name end)
-			P.skills, P.chars, P.levels, P.specs, P.lists, P.bySpell, P.producers, P.age = skills, chars, levels, specs, {}, {}, nil, GetTime()
+			P.skills, P.chars, P.levels, P.specs, P.lists, P.bySpell, P.producers, P.age = skills, chars, levels, specs, {}, {}, nil, J.Now()
 			for id in pairs(NO_RECIPES) do P.lists[id] = {} end
 			report()
 		else

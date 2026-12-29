@@ -2,6 +2,7 @@
 local dir = arg and arg[1] or "addon/Journal"
 local own, rows = "H", {}
 Journal = {
+	IsKept = function () return false end,
 	OwnFaction = function () return own end,
 	Fire = function () end,
 	On = function () end,

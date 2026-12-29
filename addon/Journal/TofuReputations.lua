@@ -212,7 +212,7 @@ local function take(result)
 			return a.character.name < b.character.name
 		end)
 	end
-	known = { list = list, characters = characters, at = GetTime() }
+	known = { list = list, characters = characters, at = J.Now() }
 end
 
 local wanted -- the faction another page asked for, until the page has loaded

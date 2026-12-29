@@ -153,7 +153,7 @@ local function refresh(done, force)
 		local list = waiters
 		waiters = nil
 		if ok then
-			S.at = GetTime()
+			S.at = J.Now()
 			report()
 			J.Fire("TOFU_COMPENDIUM")
 		end
@@ -198,6 +198,7 @@ local function refreshHolders()
 	if S.holdersAt and GetTime() - S.holdersAt < 60 then return end
 	S.holdersAt = GetTime()
 	J.Request("CMPH", nil, function (result)
+		if J.IsKept() then S.holdersAt = nil end
 		if not result then S.holdersAt = nil return end
 		S.holders = {}
 		for _, r in ipairs(result.rows) do S.holders[tonumber(r[2])] = Unescape(tostring(r[3] or "-")) end

@@ -100,7 +100,7 @@ local function loadWorld(view, done, force)
 		end
 		return out
 	end, function (out)
-		if out then worlds[view], worldsAt[view] = out, GetTime() end
+		if out then worlds[view], worldsAt[view] = out, J.Now() end
 		done(out)
 	end)
 end

@@ -99,7 +99,7 @@ function P.Get(name, done)
 				old.value.at = value.at
 				value = old.value
 			end
-			kept[name] = { value = value, at = GetTime(), stale = mine.stale }
+			kept[name] = { value = value, at = J.Now(), stale = mine.stale }
 		elseif old then
 			old.stale = true
 		end
@@ -138,7 +138,7 @@ end
 P.ASK.pvp = function (_, done)
 	J.Request("PVP", nil, function (result)
 		if not result then done(nil) return end
-		local out = { at = GetTime(), team = tostring(result.meta[2] or "A"), teams = {}, bySlot = {}, battlegrounds = {}, zones = {}, currencies = {}, callToArms = {}, maxGroup = {}, arena = { locked = false, era = 0 } }
+		local out = { at = J.Now(), team = tostring(result.meta[2] or "A"), teams = {}, bySlot = {}, battlegrounds = {}, zones = {}, currencies = {}, callToArms = {}, maxGroup = {}, arena = { locked = false, era = 0 } }
 		for _, r in ipairs(result.rows) do
 			local kind = r[1]
 			if kind == "S" then

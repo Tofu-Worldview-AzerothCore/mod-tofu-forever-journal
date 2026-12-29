@@ -75,7 +75,7 @@ function J.LoadBounty(view, done, force)
 		if result then
 			local m = result.meta
 			out = {
-				view = view, at = GetTime(), groups = {}, byId = {},
+				view = view, at = J.Now(), groups = {}, byId = {},
 				totals = {
 					R = { total = tonumber(m[2]) or 0, killed = tonumber(m[3]) or 0 },
 					C = { total = tonumber(m[6]) or 0, loved = tonumber(m[7]) or 0, killed = tonumber(m[8]) or 0 },
@@ -450,7 +450,7 @@ do
 			if not overview then done(nil) return end
 			J.Request("BTYB", { view }, function (result)
 				if not result then done(nil) return end
-				local out = { view = view, at = GetTime(), entries = {}, overview = overview, byId = overview.byId }
+				local out = { view = view, at = J.Now(), entries = {}, overview = overview, byId = overview.byId }
 				for _, r in ipairs(result.rows) do
 					local e = parseEntry(r, "W", view)
 					local g = overview.byId[e.group]

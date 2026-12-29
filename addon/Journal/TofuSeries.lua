@@ -87,8 +87,10 @@ end
 -----------------------------------------
 -- progress by view (src/JournalTofuProgress.cpp): { [achievement id] = { kind, need, of, best = { C, A, H, E }, who = { A, H, E } (guid of that best character), together = { C, A, H, E }, needs = { A, H } } }. needs only where each faction is asked for another number (every bounty target there is now). kind W: a PvP number that a faction's characters reach together (src/JournalTofuWarEffort.h); its best is the side's sum, and E's the side further along, never the two added up. Best is otherwise the furthest single character, the only one that can complete it; together the union of what the view's characters have (mounts, quests, a list's criteria), a counter's best for a counter.
 
+local asked
 function S.LoadAmounts(done)
 	J.Request("ACHP", nil, function (result)
+		if J.IsKept() then asked = nil end
 		if result then
 			local out = {}
 			for _, r in ipairs(result.rows) do
@@ -105,7 +107,6 @@ function S.LoadAmounts(done)
 	end)
 end
 
-local asked
 function S.WantAmounts()
 	local now = GetTime()
 	if asked and now - asked < AMOUNTS_FRESH then return end

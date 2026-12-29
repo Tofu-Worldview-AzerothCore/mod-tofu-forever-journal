@@ -51,7 +51,7 @@ local function numbers(text)
 end
 
 local function parse(result)
-	local d = { chars = {}, slots = tonumber(result.meta[2]) or 2, reset = tonumber(result.meta[3]) or 0, at = GetTime(), choices = {} }
+	local d = { chars = {}, slots = tonumber(result.meta[2]) or 2, reset = tonumber(result.meta[3]) or 0, at = J.Now(), choices = {} }
 	local titles = {}
 	for _, r in ipairs(result.rows) do
 		local c = d.chars[tonumber(r[2]) or 0]

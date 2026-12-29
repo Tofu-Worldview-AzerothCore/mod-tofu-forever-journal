@@ -230,6 +230,7 @@ function J.RefreshOwners(kind, done)
 	if not OWNER_KINDS[kind] or not J.Has(J.HELLO_COLLECTIONS) or (ownersAt[kind] and GetTime() - ownersAt[kind] < 5) then if done then done() end return end
 	ownersAt[kind] = GetTime()
 	J.Request("OWN", { J.KINDS[kind].letter }, function (result)
+		if J.IsKept() then ownersAt[kind] = nil end
 		if result then
 			local list = {}
 			for _, r in ipairs(result.rows) do if r[1] == "R" then riding = tonumber(r[2]) elseif tonumber(r[1]) then list[tonumber(r[1])] = tonumber(r[2]) or 0 end end
@@ -361,6 +362,7 @@ function J.RefreshTrophies(done, force)
 	if not force and trophiesAt and GetTime() - trophiesAt < 3 then if done then done() end return end
 	trophiesAt = GetTime()
 	J.Request("TRPL", nil, function (result)
+		if J.IsKept() then trophiesAt = nil end
 		if result then
 			local list = {}
 			-- "<item>,<depositor guid>,<name>,<time>,<mine>"
@@ -511,6 +513,7 @@ function J.RefreshToys(done)
 	if ownedToysAt and GetTime() - ownedToysAt < 3 then if done then done() end return end
 	ownedToysAt = GetTime()
 	J.Request("O", nil, function (result)
+		if J.IsKept() then ownedToysAt = nil end
 		if result then
 			local have, used, owners, gone = {}, {}, {}, {}
 			-- "<item>,<state>[,<character>]" (HandleOwnedToys in JournalCollections.cpp); a server

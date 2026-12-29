@@ -48,7 +48,7 @@ function J.LoadLoreZones(done, view, force)
 		end
 		return out
 	end, function (out)
-		if out then zones[view], zonesAt[view] = out, GetTime() end
+		if out then zones[view], zonesAt[view] = out, J.Now() end
 		done(out)
 	end)
 end
@@ -72,7 +72,7 @@ function J.LoadLoreZone(id, done, view, force)
 		end
 		return list
 	end, function (list)
-		if list then zoneEntries[key], zoneEntriesAt[key] = list, GetTime() end
+		if list then zoneEntries[key], zoneEntriesAt[key] = list, J.Now() end
 		done(list)
 	end)
 end
