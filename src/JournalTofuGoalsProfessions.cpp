@@ -378,7 +378,7 @@ namespace Journal::ProfessionGoals
             return 0;
         Goal const& goal = Of(achievement);
         if (goal.what == FLYING)
-            return Era::WOTLK;
+            return achievement == COLD_WEATHER_FLYING ? Era::WOTLK : 0;
         if (goal.what == SKILL)
             return Era::Skill(goal.count);
         if (!IsRecipes(goal.what))

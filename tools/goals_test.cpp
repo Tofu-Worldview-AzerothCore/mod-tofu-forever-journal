@@ -194,7 +194,7 @@ static void CheckTables(char const* achievements, char const* criteria)
             if (g.what == Journal::ProfessionGoals::FISH)
                 CHECK(type == 42 && n < FISH_COUNT && asset && next[of]++ == n);
             else if (g.what == FLYING)
-                CHECK(type == 34 && asset == 54197 && id == Journal::ProfessionGoals::CriterionOf(of));
+                CHECK(type == 34 && asset == (of == COLD_WEATHER_FLYING ? 54197 : 900100) && id == Journal::ProfessionGoals::CriterionOf(of));
             else
                 CHECK(goal == "PROF" && type == 0 && id == Journal::ProfessionGoals::CriterionOf(of) && asset == MadeUpAsset(id) && r[7] == "0" && quantity == (IsRecipes(g.what) ? 1 : g.count));
         }

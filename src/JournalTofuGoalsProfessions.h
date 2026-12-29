@@ -1,5 +1,5 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: the profession achievements, 60600 to 60749 (Chris, 2026-12-26; claude/cj/achievements.md, Profession achievements). GOALS is the one table of them, by ID; the internal repo's tools/tofu-achievements/{achievements,criteria}/professions.tsv has the same ones, which tools/goals_test.cpp checks.
+ * mod-forever-journal, Tofu Worldview fork: the profession achievements, 60600 to 60750 (Chris, 2026-12-26; claude/cj/achievements.md, Profession achievements). GOALS is the one table of them, by ID; the internal repo's tools/tofu-achievements/{achievements,criteria}/professions.tsv has the same ones, which tools/goals_test.cpp checks.
  *
  * Two kinds:
  *   Recipes (STEP to BOOK)   counted over every character of the account, both factions, from what they know at that moment (Journal::Recipes, Journal::Account). One made-up kill criterion of 1, completed by JournalTofuGoalsProfessions.cpp. How many "every" is comes from the server's recipes at each start, so no text names it.
@@ -214,6 +214,7 @@ namespace Journal::ProfessionGoals
         { ONE_SIDE, TAILORING, 0 }, // 60747 Red Thread, Blue Thread
         { NEUTRAL, COOKING, 0 }, // 60748 Open Kitchen
         { ONE_SIDE, COOKING, 0 }, // 60749 Two Tables, One Feast
+        { FLYING, RIDING, 1 }, // 60750 Above the Beaten Path
     };
     constexpr uint32 GOAL_COUNT = sizeof(GOALS) / sizeof(GOALS[0]);
 
@@ -223,7 +224,8 @@ namespace Journal::ProfessionGoals
     constexpr uint32 FIRST_FISH_CRITERION = 61400;
     constexpr uint32 FISH_COUNT = 10;
     constexpr uint32 UNLEARN_AT = 450;
-    static_assert(LAST == 60749);
+    constexpr uint32 COLD_WEATHER_FLYING = 60731;       // the FLYING of Northrend; the other, Homeland Flying, opens at level 60
+    static_assert(LAST == 60750);
 
     // The eight recipes of each SET, by profession.
     struct RecipeSet { uint32 skill; uint32 spells[8]; };
