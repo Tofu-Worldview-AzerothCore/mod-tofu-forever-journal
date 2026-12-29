@@ -271,3 +271,27 @@ function J.MakeStand(model)
 	return model
 end
 function J.CreateStand(parent, kind) return J.MakeStand(J.CreateModelView(parent, kind)) end
+
+-- The dressing room's picture of the player's race behind a frame, 4 px in from its edges: four pieces of one 318 by 384 picture, stretched to the frame at every change of its size. For a viewer of the kind "scene". Returns the function that lays it out, for a frame that got its size before.
+function J.CreateDressingRoom(host)
+	local pieces = {}
+	for i = 1, 4 do pieces[i] = host:CreateTexture(nil, "BORDER") end
+	pieces[1]:SetPoint("TOPLEFT", host, "TOPLEFT", 4, -4)
+	pieces[2]:SetPoint("TOPLEFT", pieces[1], "TOPRIGHT", 0, 0)
+	pieces[3]:SetPoint("TOPLEFT", pieces[1], "BOTTOMLEFT", 0, 0)
+	pieces[4]:SetPoint("TOPLEFT", pieces[1], "BOTTOMRIGHT", 0, 0)
+	pieces[2]:SetTexCoord(0, 62 / 64, 0, 1)
+	pieces[4]:SetTexCoord(0, 62 / 64, 0, 1)
+	local function layout(_, w, h)
+		w, h = math.max(10, (w or host:GetWidth() or 0) - 8), math.max(10, (h or host:GetHeight() or 0) - 8)
+		local a, b = w * 256 / 318, h * 256 / 384
+		pieces[1]:SetSize(a, b)
+		pieces[2]:SetSize(w - a, b)
+		pieces[3]:SetSize(a, h - b)
+		pieces[4]:SetSize(w - a, h - b)
+	end
+	host:SetScript("OnSizeChanged", layout)
+	local path = DressUpTexturePath and DressUpTexturePath() or "Interface\\DressUpFrame\\DressUpBackground-Orc"
+	for i = 1, 4 do pieces[i]:SetTexture(path .. i) end
+	return layout
+end

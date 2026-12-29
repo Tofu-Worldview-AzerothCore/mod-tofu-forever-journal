@@ -356,31 +356,10 @@ local function buildRail(p)
 	head:SetPoint("TOPLEFT", commands, "TOPLEFT", 12, -11)
 	head:SetText("Character Commands")
 
-	-- The character. The dressing room's backdrop is four pieces of one 318 by 384 picture.
 	local who = card(rail)
 	who:SetPoint("TOPLEFT", rail, "TOPLEFT", 0, 0)
 	who:SetPoint("BOTTOMRIGHT", commands, "TOPRIGHT", 0, 7)
-	local pieces = {}
-	for i = 1, 4 do pieces[i] = who:CreateTexture(nil, "BORDER") end
-	pieces[1]:SetPoint("TOPLEFT", who, "TOPLEFT", 4, -4)
-	pieces[2]:SetPoint("TOPLEFT", pieces[1], "TOPRIGHT", 0, 0)
-	pieces[3]:SetPoint("TOPLEFT", pieces[1], "BOTTOMLEFT", 0, 0)
-	pieces[4]:SetPoint("TOPLEFT", pieces[1], "BOTTOMRIGHT", 0, 0)
-	local function layoutBackdrop(_, w, h)
-		w, h = math.max(10, (w or who:GetWidth()) - 8), math.max(10, (h or who:GetHeight()) - 8)
-		local a, b = w * 256 / 318, h * 256 / 384
-		pieces[1]:SetSize(a, b)
-		pieces[2]:SetSize(w * 64 / 318, b)
-		pieces[3]:SetSize(a, h - b)
-		pieces[4]:SetSize(w * 64 / 318, h - b)
-		pieces[2]:SetTexCoord(0, 62 / 64, 0, 1)
-		pieces[4]:SetTexCoord(0, 62 / 64, 0, 1)
-		pieces[2]:SetWidth(w - a)
-		pieces[4]:SetWidth(w - a)
-	end
-	who:SetScript("OnSizeChanged", layoutBackdrop)
-	local path = DressUpTexturePath and DressUpTexturePath() or "Interface\\DressUpFrame\\DressUpBackground-Orc"
-	for i = 1, 4 do pieces[i]:SetTexture(path .. i) end
+	J.CreateDressingRoom(who)
 
 	local model = J.CreateModelView(who, "scene")
 	model:SetPoint("TOPLEFT", who, "TOPLEFT", 6, -6)

@@ -18,13 +18,14 @@
  *   CSTP:<req>              -> CSTPR, CSTPE    the character has a stat pinned; the addon keeps which
  *
  * Try Gear (addon/Journal/TofuTryGear.lua). The figures come from a character dressed in the tried gear for the length of the request (JournalTofuDressing.h); nothing is equipped. Refused in combat and the like: error combat, dead, later (casting, trading, and so on), or off (Journal.TryGear.Enable, or a character that came out different). Other errors: gone when an item isn't there any more, together when the set can't be worn at once.
- *   CSTI:<req>              -> CSTID rows <=ID>,<entry>,<slots>,<where>,<bag>,<bound 0, 1, or 2>,<enchant>,<gem>,<gem>,<gem>,<suffix>,<seed>,<alone>    everything the character could wear, worn or not. The ID is the item's number in base 36. Slots: a bit for each slot it fits, by equipment slot. Where: E worn, B bags, K bank. Bag: for a worn item its slot; else 0 for the backpack or the bank itself, or the bag's place. Bound: 1 soulbound or bound to the account, 2 binds when equipped. The enchant to the seed are as in an item link. Alone: 1 when nothing fits in the off hand beside it
+ *   CSTI:<req>              -> CSTID rows <=ID>,<entry>,<slots>,<where>,<bag>,<bound 0, 1, or 2>,<enchant>,<gem>,<gem>,<gem>,<suffix>,<seed>,<alone>    everything the character could wear, worn or not. The ID is the item's number in base 36. Slots: a bit for each slot it fits, by equipment slot. Where: E worn, B bags, K bank. Bag: for a worn item its slot; else 0 for the backpack or the bank itself, or the bag's place. Bound: 1 soulbound or bound to the account, 2 would bind if it were equipped (also what binds when picked up and came from a GM command, which the core leaves unbound). The enchant to the seed are as in an item link. Alone: 1 when nothing fits in the off hand beside it
  *   CSTG:<req>:<=set>:<target>:<behind>:<armor>:<resilience>:<spell or 0>:<D or H> -> CSTGD rows    worn gear against the set
  *       g_<goal>,<worn>,<tried>    goal: M melee, R ranged, A the ability per second, U one use of it, P, S, B effective health (physical, the lowest school, half and half), and mh, oh, avoid
  *       s_<key>,<worn>,<tried>     each stat of CSTS that differs
  *       c_<cap>,<worn>,<tried>     each cap reached in only one of them: the rating missing
  *       ammo,<entry>               what the tried bow, crossbow, or gun shoots, 0 for nothing
  *   CSTM:<req>:<goal>:<keep caps 0 or 1>:<locked slots>:<at>:<idle>:<=set>:<target>:<behind>:<armor>:<resilience>:<spell or 0>:<D or H> -> CSTMD rows more,<0 or 1>; at,<n>; idle,<n>; value,<n>; set,<=set>    looks for a better set for a short while. While more is 1 the addon asks again with what came back
+ *   CSTO:<req>:<goal>:<slot>:<=set>:<target>:<behind>:<armor>:<resilience>:<spell or 0>:<D or H> -> CSTOD rows now,<value>, then <=ID>,<value or ->,<caps lost>    what the goal comes to with each item that fits a slot, the rest of the set as it is. "-": it can't be worn with the rest. Caps lost: how many caps the worn gear reaches are not reached with it
  *   <=set>: "=" and the slots that differ from what is worn, with "." between: a letter (A is slot 0) and the item's ID, or 0 for empty.
  *
  * <target>: S a creature of the same level, D a dungeon boss (2 levels up), R a raid boss (3 levels up), P a player of the same level with the armor and resilience sent, T the character's target.
@@ -2571,6 +2572,41 @@ namespace
         return out;
     }
 
+    // The caps the gear that is on reaches.
+    std::vector<std::string> CapsMet(Player* player, Goal const& goal)
+    {
+        std::vector<std::string> met;
+        for (auto const& [key, missing] : CapsNow(player, goal))
+            if (missing <= 0.0)
+                met.push_back(key);
+        return met;
+    }
+
+    // How many of those are lost with what is on now.
+    int32 CapsLost(Player* player, Goal const& goal, std::vector<std::string> const& met)
+    {
+        if (met.empty())
+            return 0;
+        std::map<std::string, double> const caps = CapsNow(player, goal);
+        return int32(std::count_if(met.begin(), met.end(), [&caps](std::string const& key) { auto const it = caps.find(key); return it != caps.end() && it->second > 0.0; }));
+    }
+
+    bool IsGoal(std::string_view text)
+    {
+        return text.size() == 1 && std::string_view("MRAPSB").find(text[0]) != std::string_view::npos;
+    }
+
+    // One piece of work with tried gear at a time on the whole server, so that nobody can hold the world up. The addon asks again by itself after "busy".
+    bool TakeTurn()
+    {
+        static std::chrono::steady_clock::time_point last;
+        auto const now = std::chrono::steady_clock::now();
+        if (now - last < SEARCH_REST)
+            return false;
+        last = now;
+        return true;
+    }
+
     void HandleGear(Player* player, std::string const& req)
     {
         Wardrobe const wardrobe = Gather(player);
@@ -2579,7 +2615,7 @@ namespace
         {
             Item const* item = piece.item;
             ItemTemplate const* proto = item->GetTemplate();
-            uint32 const bound = item->IsSoulBound() || item->IsBoundAccountWide() ? 1 : proto->Bonding == BIND_WHEN_EQUIPPED ? 2 : 0;
+            uint32 const bound = item->IsSoulBound() || item->IsBoundAccountWide() ? 1 : proto->Bonding == BIND_WHEN_EQUIPPED || proto->Bonding == BIND_WHEN_PICKED_UP || proto->Bonding == BIND_QUEST_ITEM ? 2 : 0; // as Player::VisualizeItem
             std::string row = "=" + Base36(item->GetGUID().GetCounter()) + "," + std::to_string(proto->ItemId) + "," + std::to_string(piece.slots) + "," + piece.where + "," + std::to_string(piece.bag) + "," + std::to_string(bound);
             for (EnchantmentSlot slot : { PERM_ENCHANTMENT_SLOT, SOCK_ENCHANTMENT_SLOT, SOCK_ENCHANTMENT_SLOT_2, SOCK_ENCHANTMENT_SLOT_3 })
                 row += "," + std::to_string(item->GetEnchantmentId(slot));
@@ -2647,13 +2683,87 @@ namespace
         Answer(player, "CSTG", req, "", rows);
     }
 
+    // Puts an item in a slot of a set as the page does (try in TofuTryGear.lua): from another slot the two change places, and the hands give way.
+    void PutIn(Player* player, Set const& worn, Set& set, uint8 slot, Item* item)
+    {
+        Item* const before = set[slot];
+        for (uint8 other : GEAR_SLOTS)
+            if (other != slot && set[other] == item)
+                set[other] = before && (SlotsOf(player, before->GetTemplate()) & (1u << other)) ? before : worn[other] && worn[other] != item ? worn[other] : nullptr;
+        set[slot] = item;
+        Item*& main = set[EQUIPMENT_SLOT_MAINHAND];
+        if (main && set[EQUIPMENT_SLOT_OFFHAND] && BlocksOffHand(player, main->GetTemplate()))
+        {
+            if (slot == EQUIPMENT_SLOT_MAINHAND)
+                set[EQUIPMENT_SLOT_OFFHAND] = nullptr;
+            else
+            {
+                Item* const own = worn[EQUIPMENT_SLOT_MAINHAND];
+                main = own && own != item && !BlocksOffHand(player, own->GetTemplate()) ? own : nullptr;
+            }
+        }
+    }
+
+    // What the goal comes to with everything that fits one slot.
+    void HandleOptions(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        Goal goal;
+        std::string_view error;
+        uint32 slot = 0;
+        if (args.size() < 11 || !IsGoal(args[2]) || !ParseUInt(args[3], slot) || std::find(std::begin(GEAR_SLOTS), std::end(GEAR_SLOTS), slot) == std::end(GEAR_SLOTS) || !ReadGoal(player, args, 5, goal, error))
+            return SendError(player, req, error.empty() ? "bad" : error);
+        goal.kind = args[2][0];
+        if (goal.kind == 'A' && !goal.spell)
+            return SendError(player, req, "unknown");
+        error = CannotDress(player);
+        if (!error.empty())
+            return SendError(player, req, error);
+        if (!TakeTurn())
+            return SendError(player, req, "busy");
+        Wardrobe const wardrobe = Gather(player);
+        Set const worn = Dressing::WornBy(player);
+        Set now = worn;
+        error = ReadSet(player, wardrobe, args[4], now);
+        if (!error.empty())
+            return SendError(player, req, error);
+
+        std::vector<std::string> const met = CapsMet(player, goal);
+        uint32 const loaded = player->GetUInt32Value(PLAYER_AMMO_ID);
+        std::vector<std::string> rows;
+        {
+            Dressed dressed(player);
+            auto wear = [&](Set const& set)
+            {
+                dressed.Wear(set, AmmoFor(loaded, wardrobe, set));
+                return ValueOf(player, goal);
+            };
+            rows.push_back("now," + Num(wear(now)));
+            for (Piece const& piece : wardrobe.pieces)
+            {
+                if (!(piece.slots & (1u << slot)))
+                    continue;
+                Set set = now;
+                PutIn(player, worn, set, uint8(slot), piece.item);
+                std::string const id = "=" + Base36(piece.item->GetGUID().GetCounter());
+                if (!CanWearTogether(player, set))
+                {
+                    rows.push_back(id + ",-,0");
+                    continue;
+                }
+                std::string const value = Num(wear(set));
+                rows.push_back(id + "," + value + "," + std::to_string(CapsLost(player, goal, met)));
+            }
+        }
+        Answer(player, "CSTO", req, "", rows);
+    }
+
     // Looks for a better set one slot at a time, and two at a time for weapons, rings, and trinkets, until a whole round finds nothing. A part of the round is done with each request.
     void HandleBest(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         Goal goal;
         std::string_view error;
         uint32 locked = 0, at = 0, idle = 0;
-        if (args.size() < 14 || args[2].size() != 1 || std::string_view("MRAPSB").find(args[2][0]) == std::string_view::npos || !ParseUInt(args[4], locked) || !ParseUInt(args[5], at) || !ParseUInt(args[6], idle) || !ReadGoal(player, args, 8, goal, error))
+        if (args.size() < 14 || !IsGoal(args[2]) || !ParseUInt(args[4], locked) || !ParseUInt(args[5], at) || !ParseUInt(args[6], idle) || !ReadGoal(player, args, 8, goal, error))
             return SendError(player, req, error.empty() ? "bad" : error);
         goal.kind = args[2][0];
         if (goal.kind == 'A' && !goal.spell)
@@ -2662,11 +2772,8 @@ namespace
         error = CannotDress(player);
         if (!error.empty())
             return SendError(player, req, error);
-        // One search at a time on the whole server; the addon asks again by itself after "busy".
-        static std::chrono::steady_clock::time_point last;
-        if (std::chrono::steady_clock::now() - last < SEARCH_REST)
+        if (!TakeTurn())
             return SendError(player, req, "busy");
-        last = std::chrono::steady_clock::now();
         Wardrobe const wardrobe = Gather(player);
         Set const worn = Dressing::WornBy(player);
         Set best = worn;
@@ -2674,11 +2781,7 @@ namespace
         if (!error.empty())
             return SendError(player, req, error);
 
-        std::vector<std::string> met; // the caps the worn gear reaches
-        if (keep)
-            for (auto const& [key, missing] : CapsNow(player, goal))
-                if (missing <= 0.0)
-                    met.push_back(key);
+        std::vector<std::string> const met = keep ? CapsMet(player, goal) : std::vector<std::string>();
 
         auto const stop = std::chrono::steady_clock::now() + SEARCH_TIME;
         double value = 0.0;
@@ -2690,14 +2793,7 @@ namespace
                 dressed.Wear(set, AmmoFor(loaded, wardrobe, set));
                 return ValueOf(player, goal);
             };
-            // How many of the caps are lost with what is on now.
-            auto lost = [&]
-            {
-                if (met.empty())
-                    return 0;
-                std::map<std::string, double> const caps = CapsNow(player, goal);
-                return int32(std::count_if(met.begin(), met.end(), [&caps](std::string const& key) { auto const it = caps.find(key); return it != caps.end() && it->second > 0.0; }));
-            };
+            auto lost = [&] { return CapsLost(player, goal, met); };
             value = wear(best);
             int32 bestLost = lost();
             // Takes a set when it keeps more caps, or as many and is better.
@@ -2809,6 +2905,8 @@ namespace
             HandleTried(player, req, args);
         else if (command == "CSTM")
             HandleBest(player, req, args);
+        else if (command == "CSTO")
+            HandleOptions(player, req, args);
         else if (command == "CSTP")
         {
             ServiceGoals::OnStatPinned(player);

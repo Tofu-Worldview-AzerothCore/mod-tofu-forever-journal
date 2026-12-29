@@ -1,4 +1,4 @@
--- The Try Gear page (TofuTryGear.lua) on the smoke test's stand-in for the game: what is worn is in color and what is tried in gray, the list at a slot says where each item is and whether it is bound, the hands give way to each other, the search goes on until the server is done, locks and caps are sent, a refusal is undone, and nothing on the page can equip anything. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/try_gear_test.lua addon/Journal (Lua 5.3 or later); expected: try gear test OK.
+-- The Try Gear page (TofuTryGear.lua) on the smoke test's stand-in for the game: what is worn is in color and what is tried in gray, the character wears what is tried, the list of a slot has the best first and says where each item is and whether it is bound, the hands give way to each other, the search goes on until the server is done, the goal, locks, and caps are sent, a refusal is undone, and nothing on the page can equip anything. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/try_gear_test.lua addon/Journal (Lua 5.3 or later); expected: try gear test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -41,6 +41,13 @@ CST = {
 		SEARCHES = (SEARCHES or 0) + 1
 		return "", { "more," .. (SEARCHES < 3 and 1 or 0), "at," .. SEARCHES * 5, "idle,2", "value,512.5", "set,=P1e5.Qc.Linf" }
 	end,
+	CSTO = function (args)
+		table.insert(ASKED, args)
+		if args[4] == "16" then return "", { "now,500", "=1e5,620.4,1", "=c,480,0" } end
+		if args[4] == "17" then return "", { "now,500", "=f,-,0" } end
+		if args[4] == "10" then return "", { "now,500", "=d,500,0", "=inf,512,0" } end
+		return "", { "now,500", "=a,500,0", "=1e5,450,0" }
+	end,
 	CSTL = function () return "", { "49909,S,D", "49930,W,D", "48505,S,U" } end,
 }
 
@@ -58,12 +65,22 @@ function CHECK(t)
 		return "\n" .. table.concat(out, "\n") .. "\n"
 	end
 	local function shows(what) local all = texts() assert(all:find("\n" .. what .. "\n", 1, true), "not on the page: " .. what .. "\n" .. all) end
+	local function has(what) local all = texts() assert(all:find(what, 1, true), "not on the page: " .. what .. "\n" .. all) end
 	local function hides(what) assert(not texts():find("\n" .. what .. "\n", 1, true), "still on the page: " .. what) end
 	local function press(label) local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f:GetText() == label end), "no button " .. label) b.__scripts.OnClick(b, "LeftButton") t.tick(1) end
 	local function slot(id) for _, b in ipairs(J.TryGear.slots) do if b.slot.id == id then return b end end end
 	local function click(id, button) local b = slot(id) b.__scripts.OnClick(b, button or "LeftButton") t.tick(1) end
+	local function open(id) if J.TryGear.state.open ~= id then click(id) end end
 	local function pick(name) local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f.pickRow and f.name:GetText():find(name, 1, true) end), "not in the list: " .. name) b.__scripts.OnClick(b) t.tick(1) end
 	local function set() return J.TryGear.writeSet(J.TryGear.state.tried) end
+	local function last(cmd) for i = #ASKED, 1, -1 do if ASKED[i][1] == cmd then return ASKED[i] end end end
+	local menu
+	EasyMenu = function (items) menu = items end
+	local function aim(name)
+		J.TryGear.pickGoal.__scripts.OnClick(J.TryGear.pickGoal)
+		for _, m in ipairs(menu) do if m.text == name then m.func() t.tick(1) return end end
+		error("not in the Goal menu: " .. name)
+	end
 
 	t.step("nothing on the page can equip an item", function ()
 		for _, call in ipairs({ "EquipItemByName", "PickupInventoryItem", "PickupContainerItem", "UseContainerItem", "UseInventoryItem", "AutoEquipCursorItem", "EquipCursorItem", "EquipPendingItem", "UseEquipmentSet" }) do assert(not PAGE:find(call, 1, true), call) end
@@ -75,61 +92,70 @@ function CHECK(t)
 		for _, b in ipairs(J.TryGear.slots) do b.icon.SetDesaturated = function (self, v) self.__desaturated = v end end
 		J.Fire("ITEM_INFO") t.tick(1)
 		assert(set() == "=" and slot(15).icon.__desaturated == false, "not worn in color")
-		shows("Your worn gear") shows("Big Sword") shows("Melee") shows("500") shows("-50") shows("Lost")
-		shows("Lost") shows("12 short")
+		assert(J.TryGear.pickGoal:GetText() == "Melee Damage") shows("Melee Damage") shows("Big Sword") has("450") has("-50 (10%)") shows("Lost") shows("12 short") has("What you wear now.")
+		assert(J.TryGear.model.worn:find(":101", 1, true), "the character doesn't wear the sword: " .. tostring(J.TryGear.model.worn))
 	end)
-	t.step("the list says where an item is and whether it is bound", function ()
-		click(16)
-		shows("Off Hand") shows("Shield") shows("iLvl 303   In your bank") shows("iLvl 302   In your bags") hides("iLvl 301   Worn")
+	t.step("a slot's list: the best first, where it is, whether it is bound", function ()
+		open(16)
+		shows("Off Hand") shows("What fits this slot") has("In your bank   iLvl 303") has("In your bags   iLvl 302   loses a cap") shows("+120") shows("-20")
+		assert(last("CSTO")[3] == "M" and last("CSTO")[4] == "16" and #last("CSTO") == 11, table.concat(last("CSTO"), ":"))
 		pick("Shield")
 		assert(set() == "=P0.Qc", "a two-handed weapon stays with a shield: " .. set())
 		assert(slot(16).icon.__desaturated == true, "tried is not gray")
-		shows("In your bank") shows("Left empty") shows("1 item tried")
-		click(15) pick("Small Sword")
-		assert(set() == "=P1e5.Qc", set())
-		assert(ASKED[#ASKED][3] == "=P1e5.Qc", "asked for " .. ASKED[#ASKED][3])
-		click(15) pick("Big Sword")
+		shows("In your bank") shows("Left empty") shows("On")
+		assert(J.TryGear.model.worn:find(":103", 1, true) and not J.TryGear.model.worn:find(":101", 1, true), "the character doesn't change")
+		open(15) pick("Small Sword")
+		assert(set() == "=P1e5.Qc" and last("CSTG")[3] == "=P1e5.Qc", set())
+		pick("Big Sword")
 		assert(set() == "=Q0" or set() == "=", "the two-handed weapon leaves the shield: " .. set())
-		click(10) pick("Loose Band")
-		shows("1 item tried, 1 not bound yet") shows("BoE")
-		click(11) pick("Loose Band")
+		open(10) pick("Loose Band") has("BoE")
+		open(11) pick("Loose Band")
 		assert(set() == "=Linf", "a ring in both slots: " .. set())
-		click(17) pick("Bow")
-		shows("You have no ammunition for this weapon in your bags, so its damage is counted without any.")
+		open(17) shows("Can't join") pick("Bow")
+		press("Done")
+		has("No ammunition in your bags fits this weapon") hides("Damage per Second") has("2 items change") has("2 not bound yet") shows("Take from Your Bags") shows("Take from Your Bank")
 		assert(J.TryGear.state.items.f.link:find("^item:106:0:0:0:0:0:%-12:4294967295:"), J.TryGear.state.items.f.link)
+		assert(not J.TryGear.model.worn:find(":106", 1, true), "the bow takes the sword's place on the character")
+		aim("Ranged Damage")
+		assert(J.TryGear.model.worn:find(":106", 1, true), "the bow doesn't show for a ranged goal")
+		aim("Melee Damage")
 		click(17, "RightButton")
 		assert(set() == "=Linf", "a right-click doesn't take it off")
 	end)
 	t.step("what can't be worn together is taken back", function ()
 		REFUSE = "together"
-		click(17) pick("Bow")
+		open(17) pick("Bow") press("Done")
 		assert(set() == "=Linf", set())
-		shows("Those can't be worn at the same time.")
 	end)
 	t.step("the search", function ()
 		press("Back to Worn")
 		assert(set() == "=")
 		J.TryGear.state.locked[10] = true
-		press("Melee") t.tick(2)
+		press("Find Best") t.tick(2)
 		assert(SEARCHES == 3, "asked " .. tostring(SEARCHES) .. " times")
-		local a
-		for i = #ASKED, 1, -1 do if ASKED[i][1] == "CSTM" then a = ASKED[i] break end end
+		local a = last("CSTM")
 		assert(a[3] == "M" and a[4] == "1" and a[5] == "1024" and a[6] == "10" and a[8] == "=P1e5.Qc.Linf" and a[9] == "R" and #a == 14, table.concat(a, ":"))
 		assert(set() == "=Linf.P1e5.Qc", set())
-		shows("Best found for melee damage per second.")
+		has("Best found.") has("3 items change") has(", locked")
 		assert(#table.concat(a, ":") < 240)
 	end)
-	t.step("the ability", function ()
-		press("Ability")
+	t.step("an ability as the goal", function ()
+		aim("An Ability")
 		shows("Spell 49909") hides("Spell 48505")
 		pick("Spell 49909") t.tick(2)
-		shows("Best found for the ability.") shows("Spell 49909")
-		assert(ASKED[#ASKED][8] == "49909", table.concat(ASKED[#ASKED], ":"))
+		has("Spell 49909") has("+50")
+		press("Find Best") t.tick(2)
+		assert(last("CSTM")[3] == "A" and last("CSTM")[13] == "49909", table.concat(last("CSTM"), ":"))
+		aim("Another Ability...") shows("Spell 49930")
 	end)
-	t.step("in combat", function ()
+	t.step("in combat, and an answer that never comes", function ()
 		REFUSE = "combat"
 		press("Back to Worn")
-		shows("Not in combat or in an arena.")
+		has("Not in combat or in an arena.") press("Try Again") hides("Try Again")
+		REFUSE = "timeout"
+		aim("Physical Survival")
+		has("The server took too long to answer.")
+		press("Try Again") has("26,000")
 	end)
 	t.step("the server takes every message", function ()
 		local seen = {}
@@ -137,7 +163,7 @@ function CHECK(t)
 			seen[a[1]] = true
 			assert(#a <= MAX_FIELDS, a[1] .. " has " .. #a .. " fields, and the server takes " .. MAX_FIELDS)
 		end
-		assert(seen.CSTG and seen.CSTM, "not every message was seen")
+		assert(seen.CSTG and seen.CSTM and seen.CSTO, "not every message was seen")
 	end)
 	t.step("Character Stats leads here", function ()
 		J.OpenTab("stats") t.tick(1)
