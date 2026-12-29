@@ -336,6 +336,15 @@ local function createPane(host, list)
 		return b
 	end)
 
+	-- In a search: to the quest in the list it belongs to.
+	local toZone = J.CreateButton(c, "", 110, 22)
+	toZone:SetScript("OnClick", function ()
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		Journal.OpenQuest(pane.quest.id)
+	end)
+	J.SetTooltip(toZone, "Ends the search and opens this quest among the others of its heading.")
+	pane.toZone = toZone
+
 	-- For a quest done inside an instance, in place of the map: its picture, and a click opens its own map.
 	local dungeon = CreateFrame("Button", nil, c)
 	dungeon.edge = J.CreateInset(dungeon)
@@ -631,6 +640,8 @@ local function createPane(host, list)
 		end
 		setShown(state, not large)
 		setShown(dungeon, inst and not large)
+		local home = list.heading == "search" and q.note or nil
+		setShown(toZone, home ~= nil and not large)
 		noMap:Hide()
 		if questMap and not spec then questMap:Hide() end
 		if spec and not questMap then
@@ -660,6 +671,13 @@ local function createPane(host, list)
 		state:SetText(status)
 		state:SetTextColor(color[1], color[2], color[3])
 		put(state, 3)
+		if home then
+			toZone:SetText("Show in " .. home)
+			toZone:SetWidth(math.min(width, 230))
+			toZone:ClearAllPoints()
+			toZone:SetPoint("TOPLEFT", c, "TOPLEFT", from, -y - 1)
+			y = y + 27
+		end
 		local why = d.src and (d.src.unobtainable or d.src.why)
 		if why and why ~= status and not (q.reset and q.reset.cover) then line("|cffff8060" .. why .. ".|r") end
 		-- who has it, and what else to know

@@ -1,4 +1,4 @@
--- Exploration's maps on core's viewer (addon/Journal/CoreMapViewer.lua, TofuExplore.lua): what stands on them from the server's EXPT rows, zooming, dragging, the legend, the lines between stops, whose boats a view shows, and what a click opens. On the smoke test's stand-in for the game with the real places of tools/layout_geometry.lua. Run: lua tools/map_viewer_test.lua addon/Journal (Lua 5.3 or later); expected: map viewer test OK.
+-- Exploration's maps on core's viewer (addon/Journal/CoreMapViewer.lua, TofuExplore.lua): what stands on them from the server's EXPT rows, zooming, dragging, the legend, the lines between stops, the panel beside the maps, whose boats a view shows, what a click opens, and a searched quest's button to its zone. On the smoke test's stand-in for the game with the real places of tools/layout_geometry.lua. Run: lua tools/map_viewer_test.lua addon/Journal (Lua 5.3 or later); expected: map viewer test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -15,7 +15,7 @@ if not source:find('cmd == "EXPT"', 1, true) then put('\telseif cmd == "EXPZ" th
 TRAVEL = {
 	"I,6,D,0,-11209,1685,40,0,The Deadmines",
 	"I,18,D,0,-7180,-928,51,0,Blackrock Depths", "I,159,R,0,-7511,-1036,51,0,Molten Core",
-	"T,B,N,1,0,1,-1006,-3842,17,0,-14278,583,33,The Maiden's Fancy,Ratchet%2C The Barrens,Booty Bay%2C Stranglethorn Vale",
+	"T,B,N,1,0,1,-1006,-3842,17,0,-14278,583,33,The Maiden's Fancy,Ratchet%2C The Barrens,Booty Bay%2C Stranglethorn Vale,75,120,315",
 	"T,B,A,1,0,1,8534,1018,141,1,6595,770,148,The Moonspray,Rut'theran Village%2C Teldrassil,Auberdine%2C Darkshore",
 	"T,Z,H,1,0,0,-12464,232,33,1,1361,-4631,14,The Iron Eagle,Grom'gol Base Camp%2C Stranglethorn Vale,Orgrimmar%2C Durotar",
 	"T,B,A,1,13,0,-8289,1425,1519,571,2218,5120,3537,The Kraken,Stormwind Harbor,Valiance Keep%2C Borean Tundra",
@@ -67,16 +67,24 @@ function CHECK(t)
 			end
 		end
 	end)
-	t.step("the lines: from map to map, off with their kind, whose with the view", function ()
-		local all = x.lines.used
-		assert(all > 100, "no lines: " .. all)
+	t.step("the lines: only of what is pointed at, off with their kind, whose with the view", function ()
+		assert(x.lines.used == 0 and x.maps.ek.hot.used == 0, "lines without a hover")
+		local function chip(kind) return t.find(function (f) return rawget(f, "pinKind") == kind and f:IsVisible() end) end
+		local function all(kind)
+			local b = chip(kind)
+			b.__scripts.OnEnter(b)
+			local dots, rings = x.lines.used, x.lines.rings.used
+			b.__scripts.OnLeave(b)
+			assert(x.lines.used == 0 and x.lines.rings.used == 0, "lines stay after the legend")
+			return dots, rings
+		end
+		local boats, rings = all("B")
+		assert(boats > 50 and rings == 3, "Boats: " .. boats .. " dots, " .. rings .. " rings")
+		assert(all("Z") > 0 and all("T") > 0 and all("C") == 0, "the legend's lines")
 		J.SetFilterShown("explore", "boats", false)
-		local fewer = x.lines.used
-		assert(fewer < all and not trips(x.maps.ek)["The Maiden's Fancy"], "Boats unticked keeps boats or lines")
-		J.SetFilterShown("explore", "zeppelins", false) J.SetFilterShown("explore", "tram", false)
-		assert(x.lines.used == 0, "lines without their kinds")
+		assert(all("B") == 0 and not trips(x.maps.ek)["The Maiden's Fancy"], "Boats unticked keeps boats or lines")
 		J.ResetFilters("explore")
-		assert(x.lines.used == all, "the lines don't come back")
+		assert(all("B") == boats, "the lines don't come back")
 		J.SetMasterView("A") t.tick(1)
 		local ek = trips(x.maps.ek)
 		assert(not ek["The Iron Eagle"] and ek["The Maiden's Fancy"] and ek["Deeprun Tram"], "Alliance shows the Horde's zeppelin")
@@ -84,6 +92,51 @@ function CHECK(t)
 		ek = trips(x.maps.ek)
 		assert(ek["The Iron Eagle"] and ek["The Maiden's Fancy"] and not ek["Deeprun Tram"], "Horde shows the tram")
 		J.SetMasterView("E") t.tick(1)
+	end)
+	t.step("the panel: beside the maps, about what the mouse is over", function ()
+		local function said(str) return t.find(function (f) return f.__kind == "FontString" and f.__text == str and f:IsVisible() end) ~= nil end
+		assert(x.idle:IsShown() and not x.card():IsShown() and said("Point at the map to read more.") and said("Closest to explored"), "the panel while nothing is pointed at")
+		for _, m in pairs(x.maps) do assert(m.left + m.width <= x.idle:GetParent():GetWidth() - x.idle.w, "a map under the panel") end
+		local function over(b) b.__scripts.OnEnter(b) t.tick(0.5) end
+		local b = trips(x.maps.ek)["The Maiden's Fancy"]
+		over(b)
+		assert(not x.idle:IsShown() and said("The Maiden's Fancy") and said("Boat, both factions") and said("Ratchet, The Barrens"), "the boat's ends")
+		assert(said("2 min") and said("5 min 15 s"), "its ride from Booty Bay and how often it leaves")
+		assert(x.maps.ek.hot.used > 0 and x.maps.ek.hot.rings.used == 1, "its line and the ring at its other end")
+		b.__scripts.OnLeave(b)
+		assert(x.idle:IsShown() and not x.card():IsShown() and x.maps.ek.hot.used == 0 and x.maps.ek.hot.rings.used == 0, "the boat stays")
+		b = trips(x.maps.kal)["The Maiden's Fancy"]
+		over(b)
+		assert(said("1 min 15 s"), "its ride from Ratchet")
+		b.__scripts.OnLeave(b)
+		b = trips(x.maps.ek).Portal
+		over(b)
+		assert(said("Way back") and said("No portal"), "the way back from a portal")
+		b.__scripts.OnLeave(b)
+		b = trips(x.maps.ek)["Molten Core"]
+		over(b)
+		assert(said("2 instances") and said("Molten Core") and said("Blackrock Depths") and said("Click to pick one."), "two in one place")
+		b.__scripts.OnLeave(b)
+		b = trips(x.maps.ek)["The Deadmines"]
+		over(b)
+		assert(said("The Deadmines") and said("Dungeon") and said("Level") and said("Players") and said("Click to open its page."), "a dungeon")
+		b.__scripts.OnLeave(b)
+	end)
+	t.step("the magnifying glass opens a continent", function ()
+		local open = x.maps.ek.buttons.open
+		assert(open:IsShown() and not x.maps.ek.up:IsShown(), "no magnifying glass, or a way back on the world")
+		open.__scripts.OnClick(open)
+		t.tick(1)
+		assert(x.state.page == "ek" and not open:IsShown() and x.maps.ek.up:IsShown() and not x.idle:IsShown(), "the Eastern Kingdoms' page")
+		x.maps.ek.up.__scripts.OnClick(x.maps.ek.up)
+		t.tick(1)
+		assert(x.state.page == "world" and open:IsShown() and x.idle:IsShown(), "back to Azeroth")
+	end)
+	t.step("painted beside its place: the icons go along", function ()
+		local z = J.WORLD_ZONES[4080]
+		assert(z.moved_by and z.moved_by[2] > 0, "Quel'Danas isn't moved")
+		local e, c = trips(x.maps.ek).Portal.list[1].e, J.WORLD_ZONES[3487].cell
+		assert(e.cx > c[1] and e.cx < c[1] + c[3] and e.cy > c[2] and e.cy < c[2] + c[4], "Silvermoon's portal isn't in Silvermoon")
 	end)
 	t.step("the legend", function ()
 		local chip = t.find(function (f) return rawget(f, "pinKind") == "B" and f:IsVisible() end)
@@ -106,7 +159,11 @@ function CHECK(t)
 		local ax, ay = m:Spot(mx, my)
 		near(ax, bx, 0.5, "the place under the mouse") near(ay, by, 0.5, "the place under the mouse")
 		for i = 1, m.trips.used do local px, py = middle(m.trips.items[i]) assert(px >= -20 and py >= -20 and px <= m.width + 20 and py <= m.height + 20, "an icon outside the map") end
+		local boats = t.find(function (f) return rawget(f, "pinKind") == "B" and f:IsVisible() end)
+		boats.__scripts.OnEnter(boats)
+		assert(x.lines.used > 0, "no lines on a zoomed map")
 		for i = 1, x.lines.used do local _, _, _, px, py = x.lines.items[i]:GetPoint() assert(px > m.left and px < m.left + m.width and -py > m.under and -py < m.under + m.height, "a dot outside the map") end
+		boats.__scripts.OnLeave(boats)
 		-- a drag moves the map and opens nothing
 		local was, scale = m.view.x, m.scale
 		m.Mouse = nil
@@ -144,7 +201,7 @@ function CHECK(t)
 		t.tick(1)
 		assert(x.state.page == 17 and x.spotMark:IsVisible() and x.spotMark.name:GetText() == "The Maiden's Fancy", "the boat's other end isn't in the Barrens")
 		near(x.state.spot.x, 0.636, 0.01, "Ratchet's dock")
-		assert(trips(x.map)["The Maiden's Fancy"] and x.map.lines.used > 0, "no boat or line on the Barrens' map")
+		assert(trips(x.map)["The Maiden's Fancy"], "no boat on the Barrens' map")
 		Journal.Back() t.tick(1)
 		assert(x.state.page == "ek", "Back doesn't return")
 	end)
@@ -161,6 +218,26 @@ function CHECK(t)
 		b.__scripts.OnClick(b)
 		t.tick(1)
 		assert(J.view.section == "dungeons" and J.view.instance == 6, "the Deadmines didn't open")
+	end)
+	t.step("a searched quest opens in its own zone's list", function ()
+		J.OpenSection("quests", true)
+		t.tick(1)
+		local box = t.find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint:GetText() == "Search quests" end)
+		box:SetText("defias")
+		box.__scripts.OnTextChanged(box)
+		t.tick(1)
+		local row = t.find(function (f) return f.__kind == "Button" and type(rawget(f, "quest")) == "table" and f.quest.note and f:IsVisible() end)
+		local id = row.quest.id
+		row.__scripts.OnClick(row)
+		t.tick(1)
+		local b = t.find(function (f) return f.__kind == "Button" and f.__text == "Show in Westfall" and f:IsVisible() end)
+		assert(b, "no button to the quest's zone")
+		b.__scripts.OnClick(b)
+		t.tick(1)
+		-- what Journal.OpenQuest does with it is the smoke test's
+		local asked
+		for _, m in ipairs(t.sent) do asked = asked or m:match("^I:%d+:" .. id .. ":") end
+		assert(asked, "the button doesn't ask for the quest")
 	end)
 	assert(t.errors() == 0, t.errors() .. " error(s)")
 	print("map viewer test OK")
