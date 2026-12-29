@@ -3975,13 +3975,13 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.ResetFilters("critters")
 	J.OpenSection("bosses", true)
 	tick(0.5)
-	assert(railRow("W:Kalimdor").category.done == 2 and railRow("W:Kalimdor").category.total == 2 and railRow(6109) and railRow(6110), "World Bosses' sidebar")
+	assert(railRow("e1").category.done == 2 and railRow("e1").category.total == 2 and railRow(6109) and railRow(6110), "World Bosses' sidebar")
 	J.SetFilterShown("bosses", "killed", false)
 	assert(not textShown("^Azuregos$") and not textShown("^Twice Slain$"), "a boss killed by either faction is Killed")
 	J.ResetFilters("bosses")
 	railRow(6109).__scripts.OnClick(railRow(6109))
 	tick(0.5)
-	assert(textShown("Killed|r by Hordechar") and not textShown("Still to kill"), "a killed boss's page")
+	assert(textShown("^By Hordechar") and buttonShown("Overview"), "a killed boss's page")
 	-- Professions: a recipe from several sources shows while one is ticked; a locked one the view doesn't know can be hidden.
 	local spellInfo = GetSpellInfo
 	GetSpellInfo = function (id) local names = { [2330] = "Minor Healing", [2337] = "Lesser Healing", [28590] = "Fel Mana" } if names[id] then return names[id], "", "Interface\\Icons\\X" end return spellInfo(id) end

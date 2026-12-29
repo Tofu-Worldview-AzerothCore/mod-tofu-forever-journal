@@ -29,7 +29,7 @@ for letter, s in pairs(SECTIONS) do
 	local function isKilled(e) return killed(e.state) end
 	local function isLoved(e) return loved(e.state) end
 	local love = letter == "C" and J.Filters.Choices("Love", { { "loved", "Loved", isLoved }, { "notLoved", "Not loved", function (e) return not isLoved(e) end } }) or {}
-	J.UseFilter(s.key, { J.Filters.Progress(isKilled, { "killed", "Killed" }, { "notKilled", "Not killed" }), love, J.Filters.Locked(isKilled) })
+	J.UseFilter(s.key, { J.Filters.Progress(isKilled, { "killed", "Killed" }, { "notKilled", "Not killed" }), love, J.Filters.Locked(isKilled), letter == "W" and J.Filters.Leaves(isKilled) or {} })
 	J.RegisterViews(s.key, { E = true, A = true, H = true, C = true })
 end
 
@@ -423,19 +423,31 @@ for _, letter in ipairs({ "R", "C" }) do
 end
 
 -----------------------------------------
--- World Bosses (key bosses): a dungeon boss's page for the bosses out in the world. Left: every world boss with loot, by continent or expansion. Middle: the model with its zone's map in the corner, or the map with the model there. Right: Fight (core's boss view), Loot (the instance page's list, Loot.lua), and Where. The list is server command BTYB (src/JournalTofuBounty.cpp), the fight and the loot INSC, INSA, INSW, and INSL (src/JournalTofuInstance.cpp).
+-- World Bosses (key bosses): laid out as a dungeon's page. Left: every world boss with loot, by expansion, progression stage, or continent. Middle: the zone's map with a skull where the boss stands, or its model, large; under it the strip with its health marks, and a card with a small model, a sentence of lore, and tips. Right: Overview (when it is there and where, whether it is up, and core's boss view) and Loot (the instance page's list, Loot.lua). The list is server command BTYB (src/JournalTofuBounty.cpp), the fight and the loot INSC, INSA, INSW, and INSL (src/JournalTofuInstance.cpp).
 --
--- JournalCharDB.tofuCreatures.bosses keeps tab (what the right side shows) and stage = "map" while the player prefers the map in the middle.
+-- JournalCharDB.tofuCreatures.bosses keeps tab ("loot") and stage = "model" while the player prefers the model large, as JournalCharDB.instanceStage does for a dungeon.
 
 do
 	local KEY = SECTIONS.W.key
 
-	local RIGHT_WIDTH = 346
-	local SMALL_MAP = 156 -- how wide the map in the corner is
+	local RIGHT_WIDTH, GAP, MODEL_WIDTH = 386, 6, 160 -- as Instance.lua's
 	local RING, SKULL = "Interface\\AddOns\\Journal\\Art\\World\\icons", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
-	local TABS = { { "fight", "fight" }, { "loot", "loot" }, { "where", "where" } }
+	local TABS = { { "overview", "overview" }, { "loot", "loot" } }
 	local GREY, UP, DOWN = { 0.62, 0.62, 0.62 }, { 0.4, 1, 0.4 }, { 1, 0.4, 0.4 }
-	local ASK_AGAIN = 20 -- seconds until Where asks again whether the boss is up
+	local ASK_AGAIN = 20 -- seconds until Overview asks again whether the boss is up
+
+	-- Each boss's icon, its place in the lore (zone, entry), and the card's texts. By hand, 2026-12-29, from data/lore and the boss scripts and spells at core 020e207.
+	local BOSSES = {
+		[6109] = { icon = "INV_Misc_Head_Dragon_Blue", zone = 16, entry = 16304, lore = "A great dragon of the blue flight, who ranges the south of Azshara and guards the secrets of the arcane.", bring = "a magic dispel for Chill.", watch = "for Reflection: hold your spells while it is up. Whoever dies to him is marked, and stunned if they come back to the fight." },
+		[12397] = { icon = "Spell_Shadow_SummonFelGuard", zone = 4, entry = 4009, lore = "A demon lord driven back to the Tainted Scar after the Legion's defeat in the Third War, until the Dark Portal opened again.", bring = "curse removal for Mark of Kazzak, and a magic dispel for Twisted Reflection, which heals him.", watch = "for your mana: Mark of Kazzak drains it, and whoever has none left explodes." },
+		[14887] = { icon = "INV_Misc_Head_Dragon_Green", zone = 331, entry = 331037, lore = "One of Ysera's chief servants, who comes out of the Emerald Dream at Bough Shadow twisted by the Nightmare.", watch = "for the druid spirits she calls at 75, 50, and 25% health, and the green fog, which puts you to sleep." },
+		[14888] = { icon = "INV_Misc_Head_Dragon_Green", zone = 47, entry = 47010, lore = "Once a lieutenant of Ysera, he has returned from the Dream at Seradane twisted by the Nightmare.", watch = "for the spirits he draws out of you at 75, 50, and 25% health: they heal him if they reach him. The green fog puts you to sleep." },
+		[14889] = { icon = "INV_Misc_Head_Dragon_Green", zone = 357, entry = 357009, lore = "A huge green dragon twisted by the Nightmare, seen at Dream Bough, where the waking world touches the Dream.", bring = "a disease cure for Volatile Infection.", watch = "for Corruption of the Earth at 75, 50, and 25% health, which takes a share of everyone's health, and the green fog, which puts you to sleep." },
+		[14890] = { icon = "INV_Misc_Head_Dragon_Green", zone = 10, entry = 10015, lore = "A green dragon lost to the Nightmare, who rages in the Twilight Grove that peace is a fleeting thing.", watch = "for his shades: at 75, 50, and 25% health he leaves the fight to three of them. He fears, and the green fog puts you to sleep." },
+		[17711] = { icon = "Spell_Shadow_SummonInfernal", zone = 3520, lore = "A war machine of the Burning Legion that walks the ground before the Black Temple.", watch = "for Earthquake, which hits everyone, and Crush Armor on the tank. Whoever he kills is marked, and dies again if they come back to the fight." },
+		[18728] = { icon = "Spell_Shadow_SummonFelGuard", zone = 3483, entry = 3483304, lore = "The doom lord who reopened the Dark Portal and commands the Burning Legion in Outland from the Throne of Kil'jaeden.", bring = "a magic dispel for Twisted Reflection, which heals him.", watch = "for your mana: Mark of Kazzak drains it, and whoever has none left explodes. Every death heals him." },
+	}
+	local TIPS = { { "bring", "Bring", "80d67a" }, { "watch", "Watch", "ff997a" } }
 
 	local function kept() return saved(KEY) end
 
@@ -450,11 +462,13 @@ do
 			if not overview then done(nil) return end
 			J.Request("BTYB", { view }, function (result)
 				if not result then done(nil) return end
-				local out = { view = view, at = J.Now(), entries = {}, overview = overview, byId = overview.byId }
+				local out = { view = view, at = GetTime(), entries = {}, overview = overview, byId = overview.byId }
 				for _, r in ipairs(result.rows) do
 					local e = parseEntry(r, "W", view)
 					local g = overview.byId[e.group]
 					e.zone, e.zoneName, e.parent = g and g.zone, g and g.label or "", g and g.parent or "Elsewhere"
+					-- the stages it is there for; a server without them knows only its zone's
+					e.era, e.ends = tonumber(r[20]) or e.era, tonumber(r[21]) or 0
 					table.insert(out.entries, e)
 				end
 				known[view] = out
@@ -464,19 +478,35 @@ do
 	end
 
 	-----------------------------------------
-	-- the stage and the tabs
+	-- progression
 
-	-- A zone's whole map in a frame, with a skull where the boss stands.
-	local function setMap(map, zone, spot)
-		local z = J.WORLD_ZONES[zone]
-		map.spot = spot and spot.x >= 0 and spot.y >= 0 and { spot.x / 1000 * J.MAP_WIDTH, spot.y / 1000 * J.MAP_HEIGHT } or nil
-		map:SetMap({ folder = z.map, tile = z.tile, overlays = z.overlays, x = 0, y = 0, w = J.MAP_WIDTH }, zone)
+	local function gone(e) return J.LeaveState(e.ends) == "gone" end
+
+	-- The stages in a few words, for the sidebar: "stage 8+", "before stage 8"; nil without any.
+	local function stagesShort(e)
+		if not J.Has(J.HELLO_PROGRESSION) then return nil end
+		if e.ends > 0 then return "|cff" .. (gone(e) and "ff5555" or "c299ff") .. "before stage " .. e.ends .. "|r" end
+		return e.era > 0 and "stage " .. e.era .. "+" or nil
 	end
 
+	-- For Overview: a text and its color.
+	local function stagesLong(e)
+		if e.ends > 0 then return "Only before stage " .. e.ends .. (gone(e) and ": gone for this character" or ""), gone(e) and DOWN or J.PROGRESSION_COLOR end
+		if e.era == 0 then return "At every stage" end
+		local how = J.STAGE_OPENED_BY[e.era]
+		return "From stage " .. e.era .. " on (" .. (J.TIER_NAMES[e.era] or J.EraName(e.era)) .. ")" .. (J.StageLocked(e.era) and how and ": " .. how:sub(1, 1):lower() .. how:sub(2) or ""), J.StageLocked(e.era) and DOWN or nil
+	end
+
+	-----------------------------------------
+	-- the stage, the card, and the tabs
+
+	-- The zone's whole map, with a skull where the boss stands.
 	local function createMap(parent, size)
 		local map = J.CreateMapViewer(parent)
 		local pin = CreateFrame("Frame", nil, map.top)
 		pin:SetSize(size, size)
+		pin:EnableMouse(true)
+		J.SetTooltip(pin, function (tip) if map.tip then map.tip(tip) end end)
 		local ring, skull = pin:CreateTexture(nil, "BORDER"), pin:CreateTexture(nil, "ARTWORK")
 		ring:SetTexture(RING)
 		ring:SetTexCoord(0.5, 0.75, 0.5, 0.75)
@@ -491,6 +521,11 @@ do
 			J.SetShown(pin, shown or false)
 			if shown then pin:SetPoint("CENTER", v, "TOPLEFT", x, -y) end
 		end
+		function map.Draw(zone, spot)
+			local z = J.WORLD_ZONES[zone]
+			map.spot = spot and spot.x >= 0 and spot.y >= 0 and { spot.x / 1000 * J.MAP_WIDTH, spot.y / 1000 * J.MAP_HEIGHT } or nil
+			map:SetMap({ folder = z.map, tile = z.tile, overlays = z.overlays, x = 0, y = 0, w = J.MAP_WIDTH }, zone)
+		end
 		return map
 	end
 
@@ -502,43 +537,63 @@ do
 		local area = J.CreateInset(right)
 		area:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -30)
 		area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, 0)
-		local middle = CreateFrame("Frame", nil, frame)
-		middle:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-		middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", -8, 0)
+		local pickedName = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		pickedName:SetPoint("TOPRIGHT", right, "TOPRIGHT", -6, -9)
+		pickedName:SetSize(RIGHT_WIDTH - 180, 14)
+		pickedName:SetJustifyH("RIGHT")
 
 		local function redraw() page.DrawDetail() end
-		local function open(tab)
-			kept().tab = tab
+		local tabs = J.CreateBossTabs(right, { overview = "Overview", loot = "Loot" }, function (tab)
+			kept().tab = tab == "loot" and tab or nil
 			redraw()
-		end
-		local tabs = J.CreateBossTabs(right, { fight = "Fight", loot = "Loot", where = "Where" }, open)
+		end)
+
+		-- The map keeps the shape of the game's own; what is left under it is the strip's and the card's.
+		local middle, top, under = CreateFrame("Frame", nil, frame), nil, nil
+		middle:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+		middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", -GAP, 0)
+		top, under = CreateFrame("Frame", nil, middle), CreateFrame("Frame", nil, middle)
+		top:SetPoint("TOPLEFT", middle, "TOPLEFT", 0, 0)
+		top:SetPoint("TOPRIGHT", middle, "TOPRIGHT", 0, 0)
+		top:SetHeight(376)
+		under:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -GAP)
+		under:SetPoint("BOTTOMRIGHT", middle, "BOTTOMRIGHT", 0, 0)
+		local card = J.CreateCard(under)
+		card:SetPoint("TOPLEFT", under, "TOPLEFT", 0, 0)
+		card:SetPoint("BOTTOMRIGHT", under, "BOTTOMRIGHT", 0, 0)
+		local model, texts = CreateFrame("Frame", nil, card), CreateFrame("Frame", nil, card)
+		model:SetPoint("TOPLEFT", card, "TOPLEFT", 0, 0)
+		model:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 0, 0)
+		model:SetWidth(MODEL_WIDTH)
+		texts:SetPoint("TOPLEFT", model, "TOPRIGHT", 4, 0)
+		texts:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", 0, 0)
+		local notes = J.CreateDetailPanel(texts)
+		local links = notes.Pool(function () return J.CreateButton(notes.content, "Read its lore", 110, 20) end)
 
 		-- what is looked at in the fight: a creature of it, or one of its phases; gone with the boss
 		local boss, unit, phase
-		local corner = CreateFrame("Frame", nil, middle)
-		local function swap()
-			kept().stage = kept().stage ~= "map" and "map" or nil
-			redraw()
-		end
-		local stage = J.CreateBossStage(middle, { small = corner, swap = swap, pick = function (p)
-			phase, unit = p, p and p.creature or nil
-			if p then kept().tab = "fight" end
-			redraw()
-		end })
-		corner:SetParent(stage.host)
-		corner:SetFrameLevel(stage.host:GetFrameLevel() + 40)
-		corner:SetSize(SMALL_MAP, SMALL_MAP * J.MAP_HEIGHT / J.MAP_WIDTH)
-		corner:SetPoint("BOTTOMRIGHT", stage.host, "BOTTOMRIGHT", -4, 4)
-		local smallMap = J.CreateMapCanvas(corner)
-		smallMap.click = swap
-		local largeMap = createMap(stage.host, 34)
-		smallMap:SetPoint("TOPLEFT", corner, "TOPLEFT", 0, 0)
-		largeMap:SetPoint("TOPLEFT", stage.host, "TOPLEFT", 0, 0)
-		middle:SetScript("OnSizeChanged", function () if page.picked and frame:IsVisible() then redraw() end end)
+		local stage = J.CreateBossStage(top, {
+			card = model, under = under,
+			laid = function (any) card:SetPoint("TOPLEFT", under, "TOPLEFT", 0, any and -J.PHASE_BAR_HEIGHT - 4 or 0) end,
+			swap = function ()
+				kept().stage = kept().stage ~= "model" and "model" or nil
+				redraw()
+			end,
+			pick = function (p)
+				phase, unit = p, p and p.creature or nil
+				if p then kept().tab = nil end
+				redraw()
+			end,
+		})
+		local map = createMap(stage.host, 34)
+		map:SetPoint("TOPLEFT", stage.host, "TOPLEFT", 0, 0)
+		middle:SetScript("OnSizeChanged", function (_, width, height)
+			if not width or width < 100 then return end
+			top:SetHeight(math.min(width * J.MAP_HEIGHT / J.MAP_WIDTH, math.max(200, (height or 555) - 130)))
+			if page.picked and frame:IsVisible() then redraw() end
+		end)
 
-		local fight = J.CreateBossView(area)
-		local where = J.CreateDetailPanel(area)
-		buildDetail(where)
+		local overview = J.CreateBossView(area)
 		local loot = J.CreateLootPane(function ()
 			local e = page.picked
 			return e and { key = "W" .. e.entry, load = function (done) J.LoadBossLoot(e.entry, done) end, nothing = "This boss drops nothing the Journal lists." } or nil
@@ -547,74 +602,93 @@ do
 		loot:SetPoint("TOPLEFT", area, "TOPLEFT", 6, -6)
 		loot:SetPoint("BOTTOMRIGHT", area, "BOTTOMRIGHT", -6, 6)
 		J.On("ITEM_INFO", function () if loot:IsVisible() then loot:Refresh() end end)
-		page.stage, page.maps = stage, { small = smallMap, large = largeMap }
+		page.stage, page.map = stage, map
 
-		local function drawWhere(e, places)
-			local d = where
-			d.Begin()
-			d.Line(e.name, 1, 0.82, 0, "GameFontNormalLarge")
-			if not places then
-				d.Note("Loading...")
-				return d.End()
+		-- When it is there, where, whether it is up, and who killed it.
+		local function facts(e, places)
+			local fact = overview.Fact
+			if J.Has(J.HELLO_PROGRESSION) then
+				local text, color = stagesLong(e)
+				fact("Stage", text, function (tip) tip:AddLine("You are at progression stage " .. (J.state or 0) .. "/18. A character outside of its stages can't see it.", 1, 1, 1, true) end, color) -- own: a sentence
 			end
-			if #places.spots == 0 then d.Note("The Journal knows no place for it.") end
-			for _, s in ipairs(places.spots) do
-				d.Line(s.area ~= "" and s.area .. ", " .. s.zone or s.zone, 1, 1, 1)
-				if s.x >= 0 then d.Line(string.format("%.1f, %.1f", s.x / 10, s.y / 10), unpack(GREY)) end
-				d.Gap(4)
-				local b = d.mapButtons:Get()
-				b.entry, b.index = e, s.index
-				d.Put(b, 0, 26)
-				d.Heading("Up now?")
+			local s = places and places.spots[1]
+			if not s then
+				fact("Location", places and e.zoneName or "...")
+			else
+				local place = s.area ~= "" and s.area .. ", " .. s.zone or s.zone
+				fact("Location", place, function (tip) tip:AddLine("Click to see it on Exploration's map.", 1, 1, 1) end, nil, function ()
+					if J.WORLD_ZONES[e.zone or 0] and s.x >= 0 then J.OpenExploreSpot(e.zone, { x = s.x / 1000, y = s.y / 1000, name = e.name, place = place }) else J.FlagSpot(e.entry, e.name, 0, s.index) end
+				end)
 				local left = s.back and s.back - (GetTime() - places.at)
+				local hidden = J.StageLocked(e.era) or gone(e)
 				if not left then
-					d.Note("Nobody can tell now.")
+					fact("Right now", "Nobody can tell")
 				elseif left <= 0 then
-					d.Line("Yes, it is up.", unpack(UP))
-					if J.StageLocked(e.era) then d.Line("You can't see it yet: " .. J.LockLine(e.era), unpack(J.LOCK_LINE_COLOR)) end
+					fact("Right now", hidden and "Up, but not for this character" or "Up", nil, hidden and GREY or UP)
 				else
-					d.Line("No, it was killed. It is back in " .. J.Duration(left) .. ".", unpack(DOWN))
+					fact("Right now", "Killed. Back in " .. J.Duration(left), nil, DOWN)
 				end
-				if s.delay then d.Line("After a kill it takes " .. J.Duration(s.delay) .. " to come back.", unpack(GREY)) end
+				if s.delay then fact("Comes back", J.Duration(s.delay) .. " after a kill") end
 			end
-			d.End()
+			local lines = killLines(e)
+			fact("Killed", killed(e.state) and (byWhom(e.killedBy, e.killedAt):gsub("^ ", ""):gsub("^%l", string.upper)) or "Not yet", function (tip) for _, l in ipairs(lines) do tip:AddLine(l[1], 1, 1, 1, true) end end, killed(e.state) and UP or DOWN)
+		end
+
+		local function drawNotes(e)
+			local about, n = BOSSES[e.entry] or {}, notes
+			if n.about ~= e.entry then
+				n.about = e.entry
+				n.area:ScrollToTop()
+			end
+			n.Begin()
+			n.Line(e.name, 1, 0.82, 0)
+			if about.lore then n.Line(about.lore, 1, 1, 1, "GameFontHighlightSmall") end
+			for _, t in ipairs(TIPS) do
+				if about[t[1]] then
+					n.Gap(3)
+					n.Line("|cff" .. t[3] .. t[2] .. "|r " .. about[t[1]], 1, 1, 1, "GameFontHighlightSmall")
+				end
+			end
+			if about.zone then
+				n.Gap(4)
+				local b = links:Get()
+				b:SetScript("OnClick", function () J.OpenLore(about.zone, about.entry) end)
+				n.Put(b, 0, 22)
+			end
+			n.End()
 		end
 
 		return function (e, places)
-			if boss ~= e.entry then
-				boss, unit, phase = e.entry, nil, nil
-				fight.panel.area:ScrollToTop()
-			end
+			if boss ~= e.entry then boss, unit, phase = e.entry, nil, nil end
 			local db = kept()
-			local tab = db.tab == "loot" and "loot" or db.tab == "where" and "where" or "fight"
+			local tab = db.tab == "loot" and "loot" or "overview"
 			tabs.Set(TABS, tab)
+			pickedName:SetText(e.name)
+			drawNotes(e)
 
-			-- The zone's map, as wide as the middle; the small one is a button that brings it.
-			local width = math.floor(middle:GetWidth() or 0)
-			local spot, hasMap = places and places.spots[1], J.WORLD_ZONES[e.zone or 0] ~= nil and width > 60
-			local onMap = stage.Show({ name = e.name, creature = unit or e.entry, locked = J.StageLocked(e.era), map = hasMap, model = db.stage ~= "map" })
-			J.SetShown(largeMap, onMap)
+			local width, spot = math.floor(middle:GetWidth() or 0), places and places.spots[1]
+			local hidden = J.StageLocked(e.era) or gone(e)
+			local onMap = stage.Show({ name = e.name, creature = unit or e.entry, locked = hidden, map = J.WORLD_ZONES[e.zone or 0] ~= nil and width > 60, model = db.stage == "model" })
+			J.SetShown(map, onMap)
 			if onMap then
-				largeMap.width, largeMap.height = width, math.floor(width * J.MAP_HEIGHT / J.MAP_WIDTH)
-				setMap(largeMap, e.zone, spot)
-			elseif hasMap then
-				local z = J.WORLD_ZONES[e.zone]
-				smallMap.width, smallMap.height = corner:GetWidth(), corner:GetHeight()
-				smallMap:Begin({ folder = z.map, tile = z.tile, overlays = z.overlays, x = 0, y = 0, w = J.MAP_WIDTH })
+				map.width, map.height = width, math.floor(math.min(width * J.MAP_HEIGHT / J.MAP_WIDTH, top:GetHeight() or 376))
+				map.tip = function (tip)
+					tip:SetText(e.name, 1, 0.82, 0)
+					tip:AddLine((spot.area ~= "" and spot.area .. ", " or "") .. spot.zone, 1, 1, 1)
+				end
+				map.Draw(e.zone, spot)
 			end
 
-			local spec = { key = "W" .. e.entry, title = e.name, notes = {}, phase = phase, picked = unit or e.entry, pick = function (creature)
+			local spec = { key = "W" .. e.entry, title = e.name, before = function () facts(e, places) end, phase = phase, picked = unit or e.entry, pick = function (creature)
 				unit = creature
 				redraw()
 			end }
-			if J.StageLocked(e.era) then table.insert(spec.notes, { J.LockLine(e.era), J.LOCK_LINE_COLOR }) end
-			for _, l in ipairs(killLines(e)) do table.insert(spec.notes, l) end
 			-- Drawn when each answer comes, as on an instance's page.
 			local ready = false
 			local function draw()
 				if not ready or page.picked ~= e then return end
 				stage.Phases(spec.times, spec.units, phase)
-				if tab == "fight" then fight.Show(spec) end
+				if tab == "overview" then overview.Show(spec) end
 			end
 			J.LoadFight("INSC", { e.entry }, function (numbers) spec.fight = numbers draw() end)
 			J.LoadFightTimes("INSW", { e.entry }, function (times) spec.times = times draw() end)
@@ -623,14 +697,13 @@ do
 				draw()
 			end)
 			ready = true
-			J.SetShown(fight.panel.frame, tab == "fight")
-			J.SetShown(where.frame, tab == "where")
+			J.SetShown(overview.panel.frame, tab == "overview")
 			J.SetShown(loot, tab == "loot")
 			draw()
 			if tab == "loot" then loot:Refresh() end
-			if tab == "where" then
-				drawWhere(e, places)
-				if places and GetTime() - places.at > ASK_AGAIN then page.Reload() end
+			if places and GetTime() - places.at > ASK_AGAIN and page.askedAt ~= places.at then
+				page.askedAt = places.at -- once for each answer
+				page.Reload()
 			end
 		end
 	end
@@ -641,7 +714,16 @@ do
 	local function create(panel)
 		local draw
 		local function bossNode(e)
-			return { id = e.entry, name = e.name, icon = J.NameIcon(e.name), tip = function (tip) tip:AddLine(e.zoneName .. ", level " .. levelText(e), 1, 1, 1) end }
+			local about = BOSSES[e.entry]
+			return { id = e.entry, name = e.name, icon = about and "Interface\\Icons\\" .. about.icon or J.NameIcon(e.name), note = stagesShort(e), tip = function (tip)
+				tip:AddLine(e.zoneName .. ", level " .. levelText(e), 1, 1, 1)
+				local note = J.LeaveNote(e.ends)
+				if note then tip:AddLine("Progression: here only for a character before stage " .. e.ends .. "/18.", J.PROGRESSION_COLOR[1], J.PROGRESSION_COLOR[2], J.PROGRESSION_COLOR[3], true) end
+			end }
+		end
+		local function stageNode(e)
+			local from = e.ends > 0 and 0 or e.era
+			return { id = "stage" .. from, name = from == 0 and "From the start" or "Stage " .. from .. ": " .. (J.TIER_NAMES[from] or J.EraName(from)), order = from, icon = "Interface\\Icons\\INV_Misc_Book_09", tip = "Killed" }
 		end
 		J.CreateCatalogPage(panel, {
 			key = KEY, saved = kept, loading = "Loading the world bosses...",
@@ -660,10 +742,11 @@ do
 			end,
 			organize = {
 				orders = {
+					J.OrderBy(J.FACETS.expansion, function (e) return { bossNode(e) } end, { tip = "Which part of the progression opens each one on this server.", when = false }),
+					{ key = "stage", name = "By progression stage", tip = "The stage each one is there from.", when = function () return J.Has(J.HELLO_PROGRESSION) end, path = function (e) return { stageNode(e), bossNode(e) } end },
 					{ key = "place", name = "By place", tip = "The continents they are on.", path = function (e)
 						return { { id = "W:" .. e.parent, name = e.parent, order = ORDER[e.parent] or 5, icon = J.NameIcon(e.parent), tip = "Killed" }, bossNode(e) }
 					end },
-					J.OrderBy(J.FACETS.expansion, function (e) return { bossNode(e) } end, { tip = "Which part of the progression opens each one on this server." }),
 				},
 				count = function (e) return killed(e.state) and 1 or 0, 1 end,
 			},
