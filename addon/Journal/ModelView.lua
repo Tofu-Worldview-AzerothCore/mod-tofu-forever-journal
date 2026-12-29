@@ -18,9 +18,10 @@
 -- - GetWidth and GetHeight of a model frame whose size comes from its anchors give the loaded model's size, not the frame's. Its edges are right (frameSize).
 -- - SetModelScale scales from the feet and SetPosition moves in yards, so a model at scale s whose middle is at m yards has it at s * m, and moving it by aim - s * m puts it where the camera looks.
 -- - A model only turns about its vertical axis. The launcher's change to Wow.exe (wow-tofuworld-patches, tofu-patcher.ps1, "tilting models") tilts it towards the viewer by TILT_STEP for every whole turn in its facing; without that change whole turns do nothing.
+-- - Seen from the fixed point, a tall model is looked at from below, and made small enough to fit it keeps its glow and flames at full size, as if they were its own size. So one that is FAR times what that camera shows isn't made smaller but set back along the line of sight, and leans forward by the camera's angle, so that it is seen upright (apply). The fixed camera shows things as far as 5000 yards away.
 -- - GetPosition reads the value from before a reload, so the view is kept here, and it is set again for a moment after a load (both measured by DragonUI).
 
-local VERSION = 6
+local VERSION = 7
 
 local M = _G.ModelViewLib
 if M and M.version >= VERSION then return end
@@ -41,6 +42,8 @@ local TURN_SPEED = 0.012
 local TILT_STEP, TILT_MAX = 0.01, 157 -- radians, and steps: straight up or down
 local TURN = 2 * math.pi
 local SETTLE_SECONDS = 1
+local EYE_X, EYE_Z = 5.5556, 2.4167 -- where the fixed camera is, in yards before and over the feet
+local FAR = 3
 local DEFAULT_FACING = 0.5
 
 local function clamp(value, low, high)
@@ -92,18 +95,37 @@ local function measure(model)
 		-- Its camera isn't known: what its maker framed in a square stays in the frame.
 		scale = tall * math.min(1, shape)
 	end
-	return scale, fit[1] * SEEN * tall, h
+	-- A model is about twice as tall as its middle is high, and its share says how much of the view that is.
+	return scale, fit[3] and 2 * fit[1] / fit[3] * tall or fit[1] * SEEN * tall, h
+end
+
+-- For a model that is set back: the angle the fixed camera looks up at, and how far from it the middle of what it shows is. Else nil.
+local function farView(model)
+	local fit = model.mvFit
+	if model.mvOwn or not fit[6] or not fit[3] or math.max(fit[3], fit[4]) < FAR then return nil end
+	return math.atan((fit[2] - EYE_Z) / EYE_X), math.sqrt(EYE_X ^ 2 + (fit[2] - EYE_Z) ^ 2)
 end
 
 local function apply(model)
 	local view, fit = model.mvView, model.mvFit
 	local scale = measure(model) * view.zoom
 	local yard = fit[6] and plainYards(model) or 1
+	local steps = math.floor(view.tilt + 0.5)
+	local tilt = steps * TILT_STEP
+	-- Where the middle of the model goes: where the camera looks, or, set back, farther along the same line.
+	local forward, right, up = 0, view.x, view.y + (fit[2] or fit[1])
+	local angle, near = farView(model)
+	if angle then
+		local back = 1 / math.min(1, scale)
+		scale = math.max(1, scale)
+		local across = view.y * back
+		forward = EYE_X - near * back * math.cos(angle) + across * math.sin(angle)
+		right, up = view.x * back, EYE_Z + near * back * math.sin(angle) + across * math.cos(angle)
+	end
 	pcall(model.SetModelScale, model, scale / yard)
 	-- The model turns and tilts about its feet; its middle stays where it is.
-	local steps = math.floor(view.tilt + 0.5)
-	local tilt, middle = steps * TILT_STEP, scale * fit[1]
-	pcall(model.SetPosition, model, -middle * math.sin(tilt) / yard, view.x / yard, (view.y + (fit[2] or fit[1]) - middle * math.cos(tilt)) / yard)
+	local middle = scale * fit[1]
+	pcall(model.SetPosition, model, (forward - middle * math.sin(tilt)) / yard, right / yard, (up - middle * math.cos(tilt)) / yard)
 	-- Within half a turn, so that the whole turns are the tilt's alone.
 	local facing = (view.facing + math.pi) % TURN - math.pi
 	pcall(model.SetFacing, model, steps * TURN + (facing ~= 0 and facing or 0.0001))
@@ -111,7 +133,7 @@ end
 
 local function start(model)
 	local own = model.mvOwn
-	model.mvView = { zoom = own and own.zoom or 1, x = 0, y = 0, tilt = own and own.tilt or 0, facing = model.mvStart or model.mvFacing }
+	model.mvView = { zoom = own and own.zoom or 1, x = 0, y = 0, tilt = own and own.tilt or (farView(model) or 0) / TILT_STEP, facing = model.mvStart or model.mvFacing }
 end
 
 local function neutral(model)

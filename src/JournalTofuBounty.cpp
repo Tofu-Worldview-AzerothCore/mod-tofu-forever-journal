@@ -26,7 +26,7 @@
  *            kills, last kill, first love: the player's own character's; who was first ("-", 0 when unknown) is not sent for the view C
  *            summoned 1 when it has no spawn of its own in this group (it is summoned there)
  *            areas    the subzones it spawns in here, most spawns first, or how it is summoned
- *   BTYB:<req>[:<view>]              -> BTYBR:<req>:<rows>, BTYBD rows as BTYG's, BTYBE      every world boss
+ *   BTYB:<req>[:<view>]              -> BTYBR:<req>:<rows>, BTYBD rows as BTYG's with ,<stage it is there from>,<stage it is gone at, 0 for never> at the end, BTYBE      every world boss
  *   BTYW:<req>:<entry>:<group>       -> BTYWR:<req>:<entry>:<rows>:<how it is summoned>, BTYWD rows, BTYWE    its spots in the group (0: all), at most 60
  *       row  <index>,<map>,<x x10>,<y x10>,<zone>,<area>    (x, y: zone map coordinates, -1 when unknown)
  *            for a world boss also ,<seconds it takes to come back>,<seconds until it is back, 0 when it is up, - when nobody knows>
@@ -40,6 +40,7 @@
 #include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "JournalTofuSpawnEras.h"
 #include "JournalTofuWorld.h"
 #include "JournalTofuPvpBosses.h"
 #include "AchievementMgr.h"
@@ -1141,6 +1142,23 @@ namespace
         });
     }
 
+    // The progression stages a world boss is there for: from the first until the second, 0 for good. Its zone's, narrowed by its script and by the phase it stands in.
+    std::pair<uint32, uint32> Stages(Entry const& e)
+    {
+        uint32 from = sGroups[e.placements.front().group - 1].era, until = 255;
+        for (Spot const& s : e.spots)
+            if (CreatureData const* data = sObjectMgr->GetCreatureData(s.spawn))
+            {
+                CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(e.entry);
+                for (auto const& [first, last] : { Quests::SpawnEras(data->ScriptId ? data->ScriptId : t ? t->ScriptID : 0), Quests::PhaseEras(data->phaseMask, s.zone) })
+                {
+                    from = std::max<uint32>(from, first);
+                    until = std::min<uint32>(until, last);
+                }
+            }
+        return { from, until == 255 ? 0 : until };
+    }
+
     void HandleWorldBosses(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         WithView(player, args, 2, [req](Player* viewer, View const& v)
@@ -1148,7 +1166,10 @@ namespace
             std::vector<std::string> rows;
             for (uint32 i = 0; i < sEntries.size(); ++i)
                 if (sEntries[i].section == SECTION_WORLD_BOSS && Weight(v, viewer, sEntries[i]) && !sEntries[i].placements.empty())
-                    rows.push_back(EntryRow(v, i, sEntries[i].placements.front()));
+                {
+                    auto const [from, until] = Stages(sEntries[i]);
+                    rows.push_back(Acore::StringFormat("{},{},{}", EntryRow(v, i, sEntries[i].placements.front()), from, until));
+                }
             Send(viewer, Acore::StringFormat("BTYBR:{}:{}", req, rows.size()));
             SendRows(viewer, "BTYBD:" + req, rows);
             Send(viewer, "BTYBE:" + req);

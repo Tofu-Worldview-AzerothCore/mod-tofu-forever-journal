@@ -3,7 +3,7 @@
 -- J.CreateBossView(parent) fills parent with a detail panel (CoreDetail.lua). view.Show(spec) draws it:
 --   key       what it is about: another one starts at the top
 --   title (or nil), notes = { { text, color }, ... }     over everything
---   before(d)  draws more of the page's own under the notes, with the panel's calls
+--   before(d)  draws more of the page's own under the notes, with the panel's calls and view.Fact(name, value, tip(tooltip), color, go()): a row as Health and Armor have, gold and with a click when go is given
 --   units     what J.LoadAbilities gave, or nil while it loads; failed = true: it couldn't be loaded
 --   fight     what J.LoadFight gave, or nil without numbers
 --   times     what J.LoadFightTimes gave, or nil
@@ -151,6 +151,7 @@ function J.CreateBossView(parent)
 	local stats = d.Pool(function ()
 		local r = CreateFrame("Frame", nil, d.content)
 		r:EnableMouse(true)
+		r:SetScript("OnMouseUp", function (self) if self.go then self.go() end end)
 		r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		r.label:SetPoint("TOPLEFT", r, "TOPLEFT", 4, -2)
 		r.label:SetWidth(LABEL - 6)
@@ -162,13 +163,14 @@ function J.CreateBossView(parent)
 		J.CreateHighlight(r, 0.1)
 		J.SetTooltip(r, function (tip, self)
 			tip:SetText(self.name, 1, 0.82, 0)
-			self.tip(tip)
+			if self.tip then self.tip(tip) end
 		end)
 		return r
 	end)
-	local function stat(name, value, tip)
+	local function stat(name, value, tip, color, go)
 		local r = stats:Get()
-		r.name, r.tip = name, tip
+		r.name, r.tip, r.go = name, tip, go
+		r.value:SetTextColor(unpack(color or go and GOLD or { 1, 1, 1 }))
 		r:SetWidth(d.width)
 		r.label:SetText(name)
 		r.value:SetWidth(d.width - LABEL - 4)
@@ -176,6 +178,8 @@ function J.CreateBossView(parent)
 		r:SetHeight(r.value:GetStringHeight() + 5)
 		d.Put(r, 0, r:GetHeight())
 	end
+
+	view.Fact = stat
 
 	local rows = d.Pool(function ()
 		local r = CreateFrame("Button", nil, d.content)
@@ -616,7 +620,7 @@ function J.CreateBossTabs(parent, names, open)
 			local b = buttons[t[1]]
 			b.opens = t[2]
 			b:ClearAllPoints()
-			if last then b:SetPoint("LEFT", last, "RIGHT", -14, 0) else b:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -2) end
+			if last then b:SetPoint("LEFT", last, "RIGHT", -2, 0) else b:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -2) end
 			b:SetSelected(t[2] == selected)
 			b:Show()
 			last = b

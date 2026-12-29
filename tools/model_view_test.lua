@@ -202,6 +202,51 @@ function CHECK(t)
 		assert(middle("gear") == 1.11 and m.mvFit[3], "the character's own height: " .. middle("gear"))
 	end)
 
+	t.step("a giant seen from the fixed camera: set back, not made small, and upright", function ()
+		local m = CreateModelView(host)
+		ModelViewLib.LoadFits({ { 5.871, 4.661, 5.871, 10.868, "18728", true } }, {})
+		function m:GetEffectiveScale() return 0.9 end
+		local yard = 0.9 / (0.6 * math.sqrt(1 + (1024 / 768) ^ 2))
+		local forward, right, up
+		function m:SetPosition(d, x, y) forward, right, up = d * yard, x * yard, y * yard self.__y = y end
+		-- Where a height of the model is in the frame, in pixels from its middle to the right and up, through the client's own camera: at (5.5556, 0, 2.4167), looking at (0, 0, 4.661), with half an angle of 0.25 / sqrt(2) in a square frame.
+		local function seen(height)
+			local scale, tilt = m.__scale * yard, math.floor(m.__facing / (2 * math.pi) + 0.5) * 0.01
+			local x, z = forward + scale * height * math.sin(tilt) - 5.5556, up + scale * height * math.cos(tilt) - 2.4167
+			local angle = math.atan((4.661 - 2.4167) / 5.5556)
+			local away = -x * math.cos(angle) + z * math.sin(angle)
+			local pixels = 150 / math.tan(0.25 / math.sqrt(2)) / away
+			return right * pixels, (x * math.sin(angle) + z * math.cos(angle)) * pixels, away
+		end
+		m:SetWidth(300) m:SetHeight(300)
+		ModelViewLib.BeforeLoad(m)
+		ModelViewLib.Frame(m, 18728)
+		local x, y, away = seen(5.871)
+		assert(math.abs(m.__scale * yard - 1) < 1e-6, "it is made smaller: " .. m.__scale * yard)
+		assert(math.abs(x) < 0.01 and math.abs(y) < 0.6 and away > 60 and away < 80, "its middle isn't in the middle: " .. x .. ", " .. y .. ", " .. away)
+		local _, top = seen(11.742)
+		local _, feet = seen(0)
+		assert(top > 50 and top < 150 and feet < -50 and feet > -150 and math.abs(top + feet) < 3, "head and feet: " .. top .. ", " .. feet)
+		for _ = 1, 5 do run(m, "OnMouseWheel", 1) end
+		local _, closer = seen(11.742)
+		assert(math.abs(closer / top - 1.15 ^ 5) < 0.05, "the wheel: " .. closer / top)
+		for _ = 1, 40 do run(m, "OnMouseWheel", 1) end
+		assert(m.__scale * yard < 1.0001 and select(3, seen(5.871)) > 6, "zoomed in, the camera is in it")
+		run(m, "OnMouseDown", "MiddleButton")
+		-- A right drag moves it about as far as the mouse goes.
+		local cx, cy = 0, 0
+		local cursor = GetCursorPosition
+		function GetCursorPosition() return cx, cy end
+		run(m, "OnMouseDown", "RightButton")
+		t.down.RightButton = true
+		cx, cy = 36, 27 -- pixels of the screen, 40 and 30 of the frame
+		t.tick(0.1)
+		t.down.RightButton = nil
+		GetCursorPosition = cursor
+		x, y = seen(5.871)
+		assert(x > 32 and x < 48 and y > 24 and y < 37, "a right drag of 40, 30 moves it by " .. x .. ", " .. y)
+	end)
+
 	t.step("the options", function ()
 		local m = CreateModelView(host, { wheel = false, raise = 20 })
 		assert(m:GetFrameLevel() == host:GetFrameLevel() + 21 and m.backdrop:GetFrameLevel() == host:GetFrameLevel() + 20, "raise")
