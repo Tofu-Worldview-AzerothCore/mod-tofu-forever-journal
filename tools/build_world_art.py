@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Tofu Worldview fork: draws the World pages' own art, all of it original: the ring, the round pin, and the boats, zeppelins, and tram of the Exploration map, and the Library's shelves, books, and book titles.
+"""Tofu Worldview fork: draws the World pages' own art, all of it original: the ring, the round pin, and the dot of the Exploration map's lines, and the Library's shelves, books, and book titles.
 
     python3 tools/build_world_art.py        (needs cairosvg, numpy, opencv-python, and Pillow)
 
 Writes into addon/Journal/:
     Art/World/icons.tga       256 x 256 in cells of 64: the ring (tinted by the addon) in the 11th and the round pin in the 12th
-    Art/World/travel.tga      128 x 64 in cells of 32: a boat for the Alliance, the Horde, and both, the tram, a zeppelin for each of the three, and the dot of a line
+    Art/World/dot.tga         32 x 32: the dot of a line between two stops
     Art/Library/books.tga     256 x 128: eight strips of 32: four spines, a stone slab, a scroll, the gap of a missing book, and the shine of a hover. Gray, tinted by the addon
     Art/Library/wood.blp      the back of the case; Art/Library/shelf.blp: a board
     Art/Library/titles<n>.blp the titles written down a spine: the 3.3.5a client can't turn text
@@ -24,11 +24,6 @@ from build_world_map import dxt5, lua_text
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JOURNAL = os.path.join(HERE, 'addon', 'Journal')
 
-# What the client has no picture of: a boat, a zeppelin, and the tram, each in the color of who may board it (Alliance, Horde, both), and the dot of the lines between their stops.
-TEAMS = ('#3f86ff', '#ff4433', '#ffc84a')
-BOAT = '<path d="M2 20h28l-5 9H8z"/><path d="M15 2v15H4C6 10 9 5 15 2z" fill="#fff4d6"/><path d="M18.500 5v12H28C27 11 24 7.500 18.500 5z" fill="#fff4d6"/>'
-ZEPPELIN = '<path d="M25 6l6-3.500v17L25 16z"/><ellipse cx="14.500" cy="11" rx="13" ry="8"/><path d="M8 22.500h13l-2 7h-9z" fill="#fff4d6"/>'
-TRAM = '<rect x="4" y="3" width="24" height="21" rx="3"/><rect x="7.500" y="7" width="7.500" height="8" fill="#fff4d6"/><rect x="17" y="7" width="7.500" height="8" fill="#fff4d6"/><circle cx="10" cy="27" r="3"/><circle cx="22" cy="27" r="3"/>'
 DOT = '<circle cx="16" cy="16" r="12.5" fill="#fff" stroke-width="4"/>'
 
 
@@ -69,13 +64,8 @@ def icons():
     save_tga('World/icons', sheet)
 
 
-def travel():
-    sheet = np.zeros((64, 128, 4), np.uint8)
-    cells = [(BOAT, c) for c in TEAMS] + [(TRAM, TEAMS[0])] + [(ZEPPELIN, c) for c in TEAMS] + [(DOT, '#fff')]
-    for i, (body, color) in enumerate(cells):
-        y, x = i // 4 * 32, i % 4 * 32
-        sheet[y:y + 32, x:x + 32] = fill_clear(svg('<g fill="%s" stroke="#120a04" stroke-width="2.200" stroke-linejoin="round">%s</g>' % (color, body), 32, 32, '-1 -1 34 34'))
-    save_tga('World/travel', sheet)
+def dot():
+    save_tga('World/dot', fill_clear(svg('<g stroke="#120a04">%s</g>' % DOT, 32, 32, '-1 -1 34 34')))
 
 
 def grain(h, w, seed, along):
@@ -198,7 +188,7 @@ def titles():
 
 if __name__ == '__main__':
     icons()
-    travel()
+    dot()
     shelves()
     books()
     titles()

@@ -164,8 +164,8 @@ function J.CreateMapCanvas(parent)
 	return f
 end
 
--- A canvas that zooms and moves: the mouse wheel or the buttons at its bottom left (shown while the mouse is over it, as the model viewer's are) zoom, a drag moves it, and a right click shows it whole again; on a map that is whole a right click runs v.onUp(); the wheel does nothing past either end.
--- v.width and v.height are the caller's, as a canvas's. v:SetMap(map, key): map is Begin's, with the part that is the whole view; another key starts it whole. v.paint(v) draws the page's own things after each change of the view, by v:Spot(x, y). v:Redraw() after the page's data changed.
+-- A canvas that zooms and moves: the mouse wheel or the buttons at its bottom left (v:PlaceButtons(corner) moves them; shown while the mouse is over it, as the model viewer's are) zoom, a drag moves it, and a right click shows it whole again; on a map that is whole a right click runs v.onUp(); the wheel does nothing past either end.
+-- v.width and v.height are the caller's, as a canvas's. v:SetMap(map, key): map is Begin's, with the part that is the whole view; another key starts it whole. v.paint(v) draws the page's own things after each change of the view, by v:Spot(x, y). v:Redraw() after the page's data changed. v:AddButton(key, icon, tip, click) puts a button of the page's own beside those, as v.buttons[key].
 local VIEW_BUTTON = 20
 local VIEW_BUTTONS = {
 	{ key = "less", tip = "Zoom out", art = "Interface\\Buttons\\UI-MinusButton-" },
@@ -268,23 +268,45 @@ function J.CreateMapViewer(parent)
 	end)
 
 	local bar = CreateFrame("Frame", nil, v.top)
-	bar:SetSize(#VIEW_BUTTONS * (VIEW_BUTTON + 2), VIEW_BUTTON)
-	bar:SetPoint("BOTTOMLEFT", v, "BOTTOMLEFT", 6, 6)
+	bar:SetSize(1, VIEW_BUTTON)
 	v.bar, v.buttons = bar, {}
-	for i, spec in ipairs(VIEW_BUTTONS) do
+	function v:PlaceButtons(corner)
+		bar:ClearAllPoints()
+		bar:SetPoint(corner, v, corner, corner:find("LEFT") and 6 or -6, corner:find("TOP") and -6 or 6)
+	end
+	v:PlaceButtons("BOTTOMLEFT")
+	local count = 0
+	local function add(key, tip, click)
 		local b = CreateFrame("Button", nil, bar)
 		b:SetSize(VIEW_BUTTON, VIEW_BUTTON)
-		b:SetPoint("LEFT", bar, "LEFT", (i - 1) * (VIEW_BUTTON + 2), 0)
+		b:SetPoint("LEFT", bar, "LEFT", count * (VIEW_BUTTON + 2), 0)
+		b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+		J.SetTooltip(b, tip, "ANCHOR_TOP")
+		b:SetScript("OnClick", click)
+		count = count + 1
+		bar:SetWidth(count * (VIEW_BUTTON + 2))
+		v.buttons[key] = b
+		return b
+	end
+	for _, spec in ipairs(VIEW_BUTTONS) do
+		local b = add(spec.key, spec.tip, function ()
+			v:Zoom(spec.key == "whole" and 1 or view.zoom * (spec.key == "more" and 1.5 or 1 / 1.5))
+		end)
 		b:SetNormalTexture(spec.icon or spec.art .. "Up")
 		b:SetPushedTexture(spec.icon or spec.art .. "Down")
 		b:SetDisabledTexture(spec.icon or spec.art .. "Disabled")
-		b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 		if spec.icon and b:GetDisabledTexture() then b:GetDisabledTexture():SetDesaturated(true) end
-		J.SetTooltip(b, spec.tip)
-		b:SetScript("OnClick", function ()
-			v:Zoom(spec.key == "whole" and 1 or view.zoom * (spec.key == "more" and 1.5 or 1 / 1.5))
-		end)
-		v.buttons[spec.key] = b
+	end
+	function v:AddButton(key, icon, tip, click)
+		local b = add(key, tip, click)
+		b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 8, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
+		b:SetBackdropColor(0.3, 0.05, 0.03, 0.95)
+		b:SetBackdropBorderColor(1, 0.82, 0.3, 1)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetTexture(icon)
+		b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -4)
+		b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -3, 3)
+		return b
 	end
 	bar:Hide()
 	-- Asked every frame, because the icons and the buttons lie over the map and take its OnLeave.
@@ -299,13 +321,13 @@ function J.CreateMapViewer(parent)
 	return v
 end
 
--- The legend: a row of the kinds of things on a map, each a button that shows or hides it. o = { isOn = fn(key), toggle = fn(key) }. legend:Set(kinds, room, right) lays out kinds = { { key, text, icon, coords = { left, right, top, bottom } } } in room pixels from the frame's left (or up to its right end) and returns the width used; where the names don't fit, the icons stand alone. legend:Refresh() after a choice changed elsewhere.
+-- The legend: a row of the kinds of things on a map, each a button that shows or hides it. o = { isOn = fn(key), toggle = fn(key), enter = fn(key), leave = fn() }: the last two, when given, as the mouse goes over a button and off it. legend:Set(kinds, room, right) lays out kinds = { { key, text, icon, coords = { left, right, top, bottom } } } in room pixels from the frame's left (or up to its right end) and returns the width used; where the names don't fit, the icons stand alone. legend:Refresh() after a choice changed elsewhere.
 J.MAP_LEGEND_HEIGHT = 22
 function J.CreateMapLegend(parent, o)
 	local legend = CreateFrame("Frame", nil, parent)
 	legend:SetHeight(J.MAP_LEGEND_HEIGHT)
 	local function tip(b)
-		GameTooltip:SetOwner(b, "ANCHOR_BOTTOMLEFT")
+		GameTooltip:SetOwner(b, "ANCHOR_TOP") -- off the map
 		GameTooltip:SetText(b.kind.text, 1, 0.82, 0)
 		GameTooltip:AddLine(o.isOn(b.kind.key) and "Click to hide them on the map." or "Click to show them on the map.", 1, 1, 1)
 		GameTooltip:Show()
@@ -320,8 +342,14 @@ function J.CreateMapLegend(parent, o)
 		b.icon:SetPoint("LEFT", b, "LEFT", 5, 0)
 		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.text:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
-		b:SetScript("OnEnter", tip)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		b:SetScript("OnEnter", function (self)
+			tip(self)
+			if o.enter then o.enter(self.kind.key) end
+		end)
+		b:SetScript("OnLeave", function ()
+			GameTooltip:Hide()
+			if o.leave then o.leave() end
+		end)
 		b:SetScript("OnClick", function (self)
 			PlaySound("igMainMenuOptionCheckBoxOn")
 			o.toggle(self.kind.key)
@@ -374,13 +402,12 @@ function J.CreateMapLegend(parent, o)
 end
 
 -- Dotted lines on parent, in pixels from its top left. lines:Reset(), then lines:Draw(x1, y1, x2, y2, color, alpha, area): a line slightly bent, so that two between the same places don't hide each other's way, of which the dots inside area = { left, top, right, bottom } are drawn. Its ends stay clear of what stands there.
-local DOT = "Interface\\AddOns\\Journal\\Art\\World\\travel" -- the 8th of 4 by 2 cells
+local DOT = "Interface\\AddOns\\Journal\\Art\\World\\dot"
 local DOT_SIZE, DOT_STEP, DOT_CLEAR, BEND = 5, 9, 9, 0.07
 function J.CreateDottedLines(parent)
 	local lines = J.CreatePool(function ()
 		local t = parent:CreateTexture(nil, "ARTWORK")
 		t:SetTexture(DOT)
-		t:SetTexCoord(0.75, 1, 0.5, 1)
 		t:SetSize(DOT_SIZE, DOT_SIZE)
 		return t
 	end)

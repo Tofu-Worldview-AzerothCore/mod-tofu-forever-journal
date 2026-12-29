@@ -50,16 +50,20 @@ local function check(ok, str, optional)
 end
 
 -- One line of "To enter": what it is, then where to get it and buttons that take you there.
-local function requirement(r)
+-- What a requirement of J.LoadStatus asks for, in words.
+function J.RequirementText(r)
 	local what
 	if r.kind == "L" then what = "Level " .. r.id
 	elseif r.kind == "I" then what = "Carry " .. (GetItemInfo(r.id) or r.name)
 	elseif r.kind == "Q" then what = "Complete the quest " .. r.name
 	elseif r.kind == "A" then what = "Achievement: " .. r.name end
+	if what and r.optional then what = "Optional shortcut: " .. what:sub(1, 1):lower() .. what:sub(2) .. (r.note ~= "" and (" - " .. r.note) or "") end
+	return what
+end
+
+local function requirement(r)
+	local what = J.RequirementText(r)
 	if not what then return end
-	if r.optional then
-		what = "Optional shortcut: " .. what:sub(1, 1):lower() .. what:sub(2) .. (r.note ~= "" and (" - " .. r.note) or "")
-	end
 	check(r.have, what, r.optional)
 
 	local line

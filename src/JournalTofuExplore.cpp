@@ -12,8 +12,8 @@
  *       N,<Q quest giver, I inn, F flight master>,<entry>,<x x10>,<y x10>,<quests left>,<quests>,<name>        x, y: on the zone's map
  *   EXPT:<req>                -> EXPTR:<req>:<rows>, EXPTD rows, EXPTE: how to get about, the same for everyone; the addon asks once a session
  *       I,<journal instance>,<D dungeon, R raid>,<map>,<x>,<y>,<zone>,<era>,<name>                              an instance's way in
- *       T,<B boat, Z zeppelin, T tram, P portal>,<A, H, or N for both factions>,<1 it goes both ways>,<era>,<map>,<x>,<y>,<zone>,<map>,<x>,<y>,<zone>,<name>,<place>,<place>
- *       map, x, y: in the world, whole yards; the second map is -1 when only the zone it leads to is known. era: the later of its two ends'
+ *       T,<B boat, Z zeppelin, T tram, P portal>,<A, H, or N for both factions>,<1 it goes both ways>,<era>,<map>,<x>,<y>,<zone>,<map>,<x>,<y>,<zone>,<name>,<place>,<place>,<there>,<back>,<round>
+ *       map, x, y: in the world, whole yards; the second map is -1 when only the zone it leads to is known. era: the later of its two ends'. there, back, round: a boat's or zeppelin's ride from the first place to the second, the one back, and the time until it leaves the same place again, in seconds; 0 for the rest
  *   view: C the character, A and H the account's characters of that faction, E the whole account
  *
  * Released under the MIT License.
@@ -41,6 +41,7 @@
 #include "StringConvert.h"
 #include "StringFormat.h"
 #include "Tokenize.h"
+#include "TransportMgr.h"
 #include "WorldSession.h"
 #include <algorithm>
 #include <array>
@@ -191,10 +192,35 @@ namespace
         return zone ? Era::Zone(zone->mapid, e.zone) : 0;
     }
 
-    void AddRoute(char kind, char team, bool both, uint8 era, End const& from, End const& to, std::string const& name)
+    struct Ride
     {
-        sTravel.push_back(Acore::StringFormat("T,{},{},{},{},{},{},{},{},{}", kind, team, both ? 1 : 0, uint32(std::max({ era, EraOf(from), EraOf(to) })), EndText(from), EndText(to),
-            Escape(name, 40), Escape(from.place, 45), Escape(to.place, 45)));
+        uint32 there = 0;
+        uint32 back = 0;
+        uint32 round = 0;
+    };
+
+    // The sailing times between a transport's two stops, by the timetable the core moves it on; all 0 when it has none.
+    Ride RideOf(uint32 entry, std::array<TaxiPathNodeEntry const*, 2> const& stops)
+    {
+        TransportTemplate const* transport = sTransportMgr->GetTransportTemplate(entry);
+        if (!transport || !transport->pathTime)
+            return {};
+        std::array<KeyFrame const*, 2> at{};
+        for (KeyFrame const& frame : transport->keyFrames)
+            for (std::size_t i = 0; i < 2; ++i)
+                if (frame.Node == stops[i])
+                    at[i] = &frame;
+        if (!at[0] || !at[1])
+            return {};
+        uint32 const round = transport->pathTime;
+        auto sail = [round](KeyFrame const* from, KeyFrame const* to) { return (to->ArriveTime + round - from->DepartureTime % round) % round / IN_MILLISECONDS; };
+        return { sail(at[0], at[1]), sail(at[1], at[0]), round / IN_MILLISECONDS };
+    }
+
+    void AddRoute(char kind, char team, bool both, uint8 era, End const& from, End const& to, std::string const& name, Ride const& ride = {})
+    {
+        sTravel.push_back(Acore::StringFormat("T,{},{},{},{},{},{},{},{},{},{},{},{}", kind, team, both ? 1 : 0, uint32(std::max({ era, EraOf(from), EraOf(to) })), EndText(from), EndText(to),
+            Escape(name, 40), Escape(from.place, 45), Escape(to.place, 45), ride.there, ride.back, ride.round));
     }
 
     // Reads terrain: only at startup.
@@ -282,9 +308,13 @@ namespace
             if (!go || go->type != GAMEOBJECT_TYPE_MO_TRANSPORT || go->moTransport.taxiPathId >= sTaxiPathNodesByPath.size() || middle == std::string::npos || bracket == std::string::npos || middle > bracket)
                 continue;
             std::vector<End> stops;
+            std::vector<TaxiPathNodeEntry const*> nodes;
             for (TaxiPathNodeEntry const* node : sTaxiPathNodesByPath[go->moTransport.taxiPathId])
                 if (node && node->actionFlag == 2 && node->delay >= 30)
+                {
                     stops.push_back(EndAt(node->mapid, node->x, node->y, node->z));
+                    nodes.push_back(node);
+                }
             if (stops.size() != 2 || (stops[0].map == stops[1].map && std::hypot(stops[0].x - stops[1].x, stops[0].y - stops[1].y) < 100.0f))
                 continue;
             std::string const places[2] = { text.substr(0, middle), text.substr(middle + 5, bracket - middle - 5) };
@@ -302,7 +332,7 @@ namespace
             std::string const about = text.substr(bracket);
             std::size_t const quote = about.find('"'), end = about.rfind('"');
             char const team = about.find("Alliance") != std::string::npos ? 'A' : about.find("Horde") != std::string::npos ? 'H' : 'N';
-            AddRoute(about.find("Zeppelin") != std::string::npos ? 'Z' : 'B', team, true, 0, stops[0], stops[1], quote < end ? about.substr(quote + 1, end - quote - 1) : go->name);
+            AddRoute(about.find("Zeppelin") != std::string::npos ? 'Z' : 'B', team, true, 0, stops[0], stops[1], quote < end ? about.substr(quote + 1, end - quote - 1) : go->name, RideOf(go->entry, { nodes[0], nodes[1] }));
             ++count;
         } while (result->NextRow());
         return count;
