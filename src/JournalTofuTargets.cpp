@@ -27,7 +27,7 @@
 namespace
 {
     using namespace Journal;
-    using Targets::Page;
+    using Journal::Targets::Page;
 
     // Enough of a creature's spawns, spread over all of them, to tell whether it lives in one instance.
     constexpr std::size_t SPAWNS_READ = 25;
@@ -100,7 +100,7 @@ namespace
         // Journal::Loot has the tables of every creature that drops one of them.
         for (auto const& [entry, t] : *sObjectMgr->GetCreatureTemplates())
             if (t.lootid)
-                for (Loot::Drop const& d : Loot::For(Loot::Store::Creature, t.lootid))
+                for (Journal::Loot::Drop const& d : Journal::Loot::For(Journal::Loot::Store::Creature, t.lootid))
                     if (items.count(d.item))
                         out[d.item].Add(BossPage(entry), t.Name);
 
@@ -108,7 +108,7 @@ namespace
         std::unordered_set<uint32> chests;
         for (auto const& [entry, t] : *sObjectMgr->GetGameObjectTemplates())
             if (uint32 const loot = t.GetLootId())
-                for (Loot::Drop const& d : Loot::For(Loot::Store::GameObject, loot))
+                for (Journal::Loot::Drop const& d : Journal::Loot::For(Journal::Loot::Store::GameObject, loot))
                     if (items.count(d.item))
                     {
                         chests.insert(loot);

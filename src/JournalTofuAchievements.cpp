@@ -697,7 +697,7 @@ namespace
     // One ACHWD row, shortened until it fits a message.
     std::string HowToRow(AchievementCriteriaEntry const* c, uint32 type, char kind, uint32 id, uint32 count, bool pin, std::string const& name, std::string const& where, std::string const& conditions, uint32 group, uint32 flags, std::size_t budget)
     {
-        std::string const tail = "," + std::to_string(group) + "," + std::to_string(flags) + "," + Targets::Fields(kind == 'U' ? Targets::OfCreature(id) : Targets::Page());
+        std::string const tail = "," + std::to_string(group) + "," + std::to_string(flags) + "," + Journal::Targets::Fields(kind == 'U' ? Journal::Targets::OfCreature(id) : Journal::Targets::Page());
         std::string head = std::to_string(c->ID) + "," + std::to_string(type) + "," + kind + "," + std::to_string(id) + "," + std::to_string(count) + "," + (pin ? "1" : "0") + ",";
         for (std::size_t cap : { std::size_t(100), std::size_t(60), std::size_t(40), std::size_t(24), std::size_t(12) })
         {

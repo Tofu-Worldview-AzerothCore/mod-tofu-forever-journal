@@ -424,10 +424,10 @@ namespace
                 int32 const amount = t ? Gain(player, REPUTATION_SOURCE_KILL, k->level, k->value, faction) : 0;
                 if (amount <= 0)
                     continue;
-                Targets::Page page = Targets::OfCreature(entry);
+                Journal::Targets::Page page = Journal::Targets::OfCreature(entry);
                 if (!page)
                     page.instance = instance;
-                found.push_back(Acore::StringFormat("M,{},{},{},{},{},{}", index, entry, amount, uint32(k->until), Targets::Fields(page), Escape(t->Name, 60)));
+                found.push_back(Acore::StringFormat("M,{},{},{},{},{},{}", index, entry, amount, uint32(k->until), Journal::Targets::Fields(page), Escape(t->Name, 60)));
             }
             if (found.empty())
                 continue;
