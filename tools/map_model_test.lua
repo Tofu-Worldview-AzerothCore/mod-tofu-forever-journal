@@ -1,4 +1,4 @@
--- The 3D maps of instances (CoreMapModel.lua, InstanceModelData.lua, and the 3D view, the legend, the arrow, and the page Outside of the Map tab in TofuInstanceMap.lua), on the smoke test's stand-in for the game: every map's data, pins on their places, pins that would cover each other, kinds hidden, floors apart, the player, the points from the server (TofuInstancePoints.lua) and a rare's places, flat and in 3D, and a client without the files.
+-- The 3D maps of instances (CoreMapModel.lua, InstanceModelData.lua, and the 3D view, the legend, the arrow, and the place outside, flat and in 3D, in TofuInstanceMap.lua), on the smoke test's stand-in for the game: every map's data, pins on their places, pins that would cover each other, kinds hidden, floors apart, the player, the points from the server (TofuInstancePoints.lua) and a rare's places, flat and in 3D, and a client without the files.
 -- Run like the smoke test (claude/cj/core.md, Testing). Expected: map model test OK. It cuts the smoke test at its step "the Map tab": keep it.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
@@ -34,7 +34,7 @@ function CHECK(t)
 	function t.methods:GetRight() return 580 end
 	function t.methods:GetTop() return 360 end
 	local function button(text)
-		return t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f.__text == text or (rawget(f, "__fs") and f.__fs.__text == text)) end)
+		return t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f.__text == text or (rawget(f, "__fs") and f.__fs.__text == text) or (rawget(f, "key") and rawget(f, "text") and f.text.__text == text)) end)
 	end
 	local function pin(text)
 		return t.find(function (f) return f.__kind == "Button" and rawget(f, "tip") and rawget(f, "ring") and f:IsVisible() and f.text.__text == text end)
@@ -143,6 +143,7 @@ function CHECK(t)
 
 	t.step("floors apart, where there is such a model, with the same view", function ()
 		press("3D")
+		assert(button("Reset") and button("+") and button("-"), "no zoom buttons on the map")
 		assert(not button("Floors apart"), "a button for a model that isn't there")
 		models[36].apart = "Interface\\TofuMaps\\Map36a.m2"
 		models[36].bosses[6][4] = 0.2
@@ -186,18 +187,39 @@ function CHECK(t)
 			for _, door in ipairs(m.doors) do own = own or door.map == map end
 			assert(own or map == 469, "map " .. map .. " has no door in " .. m.name)
 			for entry in pairs(m.rares or {}) do assert(m.names[entry], "a rare without a name") end
+			-- its flat map has the same pins, on the picture, and places the player as the pins are placed
+			local flat = assert(J.OUTSIDE_MAPS[id], "no flat map of " .. m.name)
+			assert(#flat.doors == #m.doors and #flat.ways == #m.ways, m.name .. ": the flat map has other doors or ways")
+			for name, list in pairs({ doors = m.doors, ways = m.ways, rares = m.rares or {} }) do
+				for key, there in pairs(list) do
+					local on, w = assert(flat[name][key], m.name .. ": no spot for " .. name .. " " .. key), flat.whole
+					assert(on[1] == 1 and on[2] > 10 and on[2] < 992 and on[3] > 10 and on[3] < 658, m.name .. ": a pin off its picture")
+					local x, y = w.ox + w.ux * there[1] + w.uy * there[2], w.oy + w.vx * there[1] + w.vy * there[2] - w.vz * there[3]
+					assert(math.abs(x - on[2]) < 1.5 and math.abs(y - on[3]) < 1.5, m.name .. ": the player's place and the pins disagree")
+				end
+			end
+			local picture = assert(io.open(dir .. "/Art/Instances/" .. id .. "_1.blp", "rb"), "no picture of " .. m.name)
+			picture:close()
 		end
 		assert(count == 30, count .. " instances have a place outside")
 	end)
 
-	t.step("the page Outside: its pins, its legend, the arrow, and back inside", function ()
+	t.step("the place outside, flat and in 3D: its pins, its legend, the arrow, and back inside", function ()
 		press("Flat")
 		local inst = J.ctx.inst
-		assert(inst.map == 36 and J.InstanceOutside(inst) == "The Deadmines" and not button("Floors apart"), "not the Deadmines")
-		press(">")
+		assert(inst.map == 36 and not button("Floors apart"), "not the Deadmines")
+		press("Map")
+		local function picture() return t.find(function (f) return f.__kind == "Texture" and f:IsVisible() and type(f.__texture) == "string" and f.__texture:find("Instances\\10008_1$") end) end
+		assert(picture() and not theModel(), "the flat place outside isn't shown")
+		assert(button("3D") and button("Flat") and not button(">") and pin("D") and pin("W") and not pin("1"), "the wrong buttons or pins")
+		press("3D")
 		local model = theModel()
-		assert(model and model.__model == "Interface\\TofuMaps\\Map10008.m2" and not JournalDB.mapSolid, "the place outside isn't shown")
-		assert(button("Outside: The Deadmines") and not button("3D") and not button("Flat") and pin("D") and pin("W") and not pin("1"), "the wrong page name, buttons, or pins")
+		assert(model and model.__model == "Interface\\TofuMaps\\Map10008.m2" and not picture(), "the place outside isn't shown in 3D")
+		press("Flat")
+		assert(picture(), "back to flat, still outside")
+		press("Map")
+		assert(not picture() and pin("1"), "Map again didn't lead inside")
+		press("Map")
 		assert(chip("Dungeons and Raids") and chip("Ways In") and chip("Rares") and not chip("Bosses"), "the wrong legend")
 		chip("Ways In").__scripts.OnClick(chip("Ways In"))
 		assert(not pin("W") and pin("D"), "the ways in aren't hidden")
@@ -214,7 +236,11 @@ function CHECK(t)
 		models[10008].world, models[10008].boxes[2] = 36, { -9999, 9999, -9999, 9999, -9999, 9999 }
 		t.tick(3)
 		t.tick(1)
-		assert(arrow(), "no arrow outside")
+		assert(arrow(), "no arrow outside on the flat map")
+		press("3D")
+		t.tick(3)
+		t.tick(1)
+		assert(arrow() and theModel(), "no arrow outside in 3D")
 		models[10008].boxes[2] = { 0, 1, 0, 1, 9000, 9001 }
 		t.tick(3)
 		t.tick(1)
@@ -223,13 +249,13 @@ function CHECK(t)
 		models[10008].x, models[10008].y, models[10008].z = wx, wy, wz
 		pin("D").__scripts.OnClick(pin("D"))
 		t.tick(1)
-		assert(not theModel() and pin("1") and button("3D"), "the own door didn't lead inside")
-		J.OpenInstanceOutside(inst)
-		t.tick(1)
-		assert(theModel() and theModel().__model:find("Map10008"), "the link didn't open the page")
+		assert(theModel().__model:find("Map36") and pin("1"), "the own door didn't lead inside")
+		press("Map")
+		assert(theModel().__model:find("Map10008"), "outside in 3D, as the inside was")
 		J.Show({ boss = 6, tab = "map" })
 		t.tick(1)
-		assert(not theModel() and pin("2"), "a picked boss didn't lead inside")
+		assert(theModel().__model:find("Map36") and pin("2"), "a picked boss didn't lead inside")
+		press("Flat")
 		J.Show({ boss = false, tab = "map" })
 		t.tick(1)
 	end)

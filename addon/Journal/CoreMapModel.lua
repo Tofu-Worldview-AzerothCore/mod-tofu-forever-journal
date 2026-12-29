@@ -3,6 +3,7 @@
 local J = Journal
 
 local TILT = 85   -- the view it starts from, in ModelView's steps; the facing and the zoom are the map's own
+local LOADS = { 0.1, 0.4, 1.2 } -- seconds after a map was set until it is set again (J.CreateMapModel)
 local SPREAD = 19 -- two pins are at least this far apart
 
 -- Where a place of the world is in a model (by the instance's map, or from 10001 on a place outside): { x, y, z }, and with facing (0 north, a quarter turn west) a second place, a step ahead.
@@ -156,9 +157,11 @@ end
 --   model.ShowMap(id, pins, apart)   pins: { frame, { x, y, z, lift }, true to lie over the others, group }. Pins of J.CreateMapPin with the same group that would cover each other become one, with their number on it (pin.Stack). A frame is put where that point of the model is and stays there while the model is turned, tilted, moved, and zoomed. apart: the model with its floors apart, where every point is higher by its lift. Changing apart keeps the view.
 --   model.ShowPlayer(frame, place, ahead, turn)   the player's own mark, with the two places of J.PlaceInMapModel; turn(angle) points it, a quarter turn is to the left. No place: none.
 -- Parent the frames to the viewer's over.
+-- The client loads a model file behind the page's back, and copies its camera when that is done, with whatever scale and place the model has then. So a map is set again a few times shortly after the first: by then the file is there, the copy happens at once, and the model is at rest for it (LOADS). Creatures don't need it: they are framed only once they have loaded.
 function J.CreateMapModel(parent)
-	local model = J.CreateModelView(parent)
+	local model = J.CreateModelView(parent, "map")
 	local pins, seen, lifted, player = {}, {}, false, nil
+	local again -- { file, how long ago it was set, the next of LOADS }
 
 	local function spotOf(p)
 		return ModelViewLib.Place(model, p[1], p[2], p[3] + (lifted and p[4] or 0), J.INSTANCE_MODELS.camera)
@@ -214,6 +217,16 @@ function J.CreateMapModel(parent)
 		end
 	end
 
+	-- Frames the map that is loaded: from its own start, or as it was.
+	local function frame(was)
+		local map = J.INSTANCE_MODELS[model.shownId]
+		ModelViewLib.Frame(model, "map:" .. model.shownId, map.facing, { fit = J.INSTANCE_MODELS.fit, tilt = TILT, zoom = map.zoom })
+		if was then
+			for key, value in pairs(was) do model.mvView[key] = value end
+			ModelViewLib.Turn(model, 0)
+		end
+	end
+
 	function model.ShowPlayer(frame, at, ahead, turn)
 		player = at and { frame = frame, place = at, ahead = ahead, turn = turn } or nil
 		if not at then frame:Hide() end
@@ -240,16 +253,26 @@ function J.CreateMapModel(parent)
 				return
 			end
 			model.status:SetText("")
-			ModelViewLib.Frame(model, "map:" .. id, map.facing, { fit = J.INSTANCE_MODELS.fit, tilt = TILT, zoom = map.zoom })
-			if was then
-				for key, value in pairs(was) do model.mvView[key] = value end
-				ModelViewLib.Turn(model, 0)
-			end
+			frame(was)
+			again = { file = file, since = 0, next = 1 }
 		end
 		place()
 	end
 
-	model:HookScript("OnHide", function () model.shownMap = nil end)
-	model.over:HookScript("OnUpdate", place)
+	model:HookScript("OnHide", function () model.shownMap, again = nil, nil end)
+	model.over:HookScript("OnUpdate", function (_, elapsed)
+		if again and model.shownMap == again.file then
+			again.since = again.since + (elapsed or 0)
+			if again.since >= LOADS[again.next] and not IsMouseButtonDown("LeftButton") and not IsMouseButtonDown("RightButton") then
+				local view = model.mvView
+				again.next = again.next + 1
+				if not LOADS[again.next] then again = nil end
+				ModelViewLib.BeforeLoad(model)
+				pcall(model.SetModel, model, model.shownMap)
+				frame(view)
+			end
+		end
+		place()
+	end)
 	return model
 end

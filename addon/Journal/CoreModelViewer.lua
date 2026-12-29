@@ -86,7 +86,7 @@ end
 
 -- The one model viewer of the Journal: every page that shows a 3D model makes it here, places it itself, and fills it with J.ShowCreature or J.ShowPlayer. A DressUpModel, because the 3.3.5 client draws a creature built from a player race's body white in a PlayerModel.
 -- Drag turns, right-drag moves, the wheel zooms, a middle click resets (ModelView.lua); the same as buttons at the bottom left while the mouse is over it. Every model shown starts whole in its frame, whatever was done to the one before. Never put one inside a scroll frame: the client draws it in the wrong place.
--- opts: a kind of J.MODEL_KINDS by its name, or a table: wheel = false leaves the wheel to the page; backdrop = false for a page with a background of its own; keepBackdrop = true leaves it up while the model is hidden, for a page that shows something else there; raise = n puts it n levels above parent, with its backdrop, for a model that lies over cards.
+-- opts: a kind of J.MODEL_KINDS by its name, or a table: wheel = false leaves the wheel to the page; backdrop = false for a page with a background of its own; keepBackdrop = true leaves it up while the model is hidden, for a page that shows something else there; buttons = false: none over it; raise = n puts it n levels above parent, with its backdrop, for a model that lies over cards.
 local VIEW_FACING = 0.5
 local VIEW_TURN = 2.5 -- radians a second, while a turn button is held
 local VIEW_BUTTON = 20
@@ -140,6 +140,7 @@ J.MODEL_KINDS = {
 	panel = {},                              -- at the top of a detail panel
 	item = { keepBackdrop = true },          -- a page that shows an icon in its place for what has no model
 	card = { wheel = false, raise = 20 },    -- over a card of a page that scrolls
+	map = { buttons = false },               -- a page with buttons of its own for turning and zooming
 	scene = { backdrop = false },            -- before a picture of the page's own
 	stand = { wheel = false, still = true }, -- one of many on a page: only looked at, a click and the wheel go to what it stands on
 }
@@ -184,7 +185,7 @@ function J.CreateModelView(parent, opts)
 
 	-- Asked, not told by OnEnter, which a page may use for a tooltip of its own.
 	over:SetScript("OnUpdate", function (self)
-		if model.bar:IsShown() or not model.mvEntry or GetMouseFocus() ~= model then return end
+		if opts.buttons == false or model.bar:IsShown() or not model.mvEntry or GetMouseFocus() ~= model then return end
 		self:SetFrameLevel(model:GetFrameLevel() + 1)
 		model.bar:Show()
 	end)

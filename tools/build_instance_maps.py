@@ -1314,5 +1314,9 @@ if __name__ == '__main__':
     if ARGS.only:
         sys.exit(0)
     text = '-- Written by tools/build_instance_maps.py; do not edit. What the fields mean is at the top of TofuInstanceMap.lua.\n\nJournal.INSTANCE_MAPS = {\n' + '\n'.join(drawn + painted()) + '\n}\n'
-    open(os.path.join(JOURNAL, 'InstanceMapData.lua'), 'w', newline='\n').write(text)
+    path = os.path.join(JOURNAL, 'InstanceMapData.lua')
+    outside = '\n-- The places outside of instances, written by tools/build_outside_maps.py.'
+    old = open(path).read() if os.path.exists(path) else ''
+    text += outside + old.split(outside)[1] if outside in old else ''
+    open(path, 'w', newline='\n').write(text)
     print(len(text) // 1024, 'KB of Lua')
