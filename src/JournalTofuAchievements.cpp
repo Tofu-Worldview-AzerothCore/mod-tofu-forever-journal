@@ -22,7 +22,7 @@
  *            buff    the permanent buff of mod-challenge-modes that finishing it brings, 0 for none
  *            more items   what the letter also carries, "item"x"count" joined with +, - for none (Goals::LetterItems; for the master achievement ChallengeModes.Master.ItemRewards)
  *   ACHR:<req>                  -> ACHRR:<req>:<rows>, ACHRD rows, ACHRE   what the notes of some achievements say
- *       row  F,<achievement>,<minutes the original Realm First took>,<seconds a character may have played>,<W first of the world | R of a realm>   each Realm First, while mod-realm-first-titles has a time limit
+ *       row  T,<achievement>,<seconds a character may have played>,<seconds a death knight may have>,<when: L at level 80, S at 450 skill, V at the four reputations, R when the raid is done>   each Realm First that has a time limit (mod-realm-first-titles); 0 seconds: no limit
  *       row  P,<achievement>   the viewer's own Path of the <class>, while it is not done (Journal::Paths::OpenPath); the specializations come with its criteria (ACHC)
  *   ACHW:<req>:<achievement>    -> ACHWR:<req>:<achievement>:<rows>:<need>:<gone>, ACHWD rows, ACHWE   how to do each criterion; need: how many of them are enough, 0 for all; gone: the progression stage at which it goes away for good, 0 for never (Journal::Criteria::GoneAt)
  *       row  <criterion>,<type>,<kind>,<id>,<count>,<pin>,<name>,<where>,<conditions>,<group>,<flags>,<page>
@@ -1114,7 +1114,7 @@ namespace
 #ifdef TOFU_JOURNAL_HAS_REALM_FIRST_TITLES
         for (uint32 id = 0; id < sAchievementStore.GetNumRows(); ++id)
             if (std::optional<RealmFirstTitles::TimeLimit> const limit = RealmFirstTitles::TimeLimitOf(id))
-                rows.push_back("F," + std::to_string(id) + "," + std::to_string(limit->originalMinutes) + "," + std::to_string(limit->limitSeconds) + "," + (limit->worldFirst ? "W" : "R"));
+                rows.push_back("T," + std::to_string(id) + "," + std::to_string(limit->seconds) + "," + std::to_string(limit->deathKnightSeconds) + "," + limit->need);
 #endif
         if (uint32 const path = Paths::OpenPath(player))
             rows.push_back("P," + std::to_string(path));

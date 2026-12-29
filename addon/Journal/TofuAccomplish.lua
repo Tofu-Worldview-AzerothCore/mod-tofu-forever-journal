@@ -249,8 +249,8 @@ function A.LoadNotes(done)
 			notes = {}
 			for _, r in ipairs(result.rows) do
 				local id = tonumber(r[2]) or 0
-				if r[1] == "F" then
-					notes[id] = { original = tonumber(r[3]) or 0, limit = tonumber(r[4]) or 0, world = r[5] == "W" }
+				if r[1] == "T" then
+					notes[id] = { limit = tonumber(r[3]) or 0, deathKnight = tonumber(r[4]) or 0, need = r[5] }
 				elseif r[1] == "P" then
 					notes[id] = { path = true }
 				end
@@ -262,7 +262,15 @@ function A.LoadNotes(done)
 	end)
 end
 
--- "65 hours 30 minutes"
+-- What a Realm First's time is taken up to, and which other characters of the account Sync gives it to.
+local REALM_FIRST_NEED = {
+	L = { "to level 80", "are level 80, and of its class or race if it names one" },
+	S = { "to 450 skill", "have 450 in the profession" },
+	V = { "to the last of the four reputations", "have the four reputations" },
+	R = { "to the raid kill", "have killed the same boss in a 25-player raid" },
+}
+
+-- "7 hours 30 minutes"
 local function hoursText(minutes)
 	local h, m = math.floor(minutes / 60), math.floor(minutes % 60)
 	return J.Number(h) .. (h == 1 and " hour" or " hours") .. (m > 0 and (" " .. m .. (m == 1 and " minute" or " minutes")) or "")
@@ -271,8 +279,11 @@ end
 function A.SpecialNotes(id)
 	local n = notes and notes[id]
 	if not n then return nil end
-	if n.original then
-		return { "Time limit: " .. hoursText(n.limit / 60) .. " played since this character's first login, at any experience rate. It is counted from the original Realm First, which took " .. hoursText(n.original) .. (n.world and " (the first in the world)." or " (the first on a realm).") }
+	if n.need then
+		local need = REALM_FIRST_NEED[n.need] or REALM_FIRST_NEED.R
+		local limit = n.limit > 0 and hoursText(n.limit / 60) .. " played" or "none"
+		if n.deathKnight ~= n.limit then limit = limit .. " (death knights: " .. (n.deathKnight > 0 and hoursText(n.deathKnight / 60) or "none") .. ")" end
+		return { "Time limit: " .. limit .. ", from the character's first login " .. need[1] .. ", at any experience rate.", "Once one character makes it, Sync gives it to the others on the account that " .. need[2] .. ", however long they took." }
 	end
 	return { "One character has to do every part, each in a different talent specialization: the one it has at that moment." }
 end
@@ -1317,7 +1328,7 @@ function A.AddNotes(tip, e)
 end
 
 A.NOTE_COLOR = { 0.7, 0.7, 0.7 }
-A.REALM_FIRST_NOTE = "Every character that meets this earns it, not only the first on the realm, so that early players have no advantage."
+A.REALM_FIRST_NOTE = "Every character that is fast enough earns it, not only the first on the realm, so that early players have no advantage."
 
 -- The place of every achievement in the client's own order: its categories' as listed, and within one the client's.
 local function orderOf(id)

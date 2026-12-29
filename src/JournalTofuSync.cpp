@@ -40,6 +40,10 @@
 #include "ChallengeModes.h"
 #define TOFU_SYNC_HAS_CHALLENGES 1
 #endif
+#if __has_include("RealmFirstTitles.h")
+#include "RealmFirstTitles.h"
+#define TOFU_SYNC_HAS_REALM_FIRSTS 1
+#endif
 
 namespace
 {
@@ -52,6 +56,7 @@ namespace
 
     // The session a grant is running for, on this thread; the packets it sends out are filtered while it is set.
     thread_local WorldSession const* sGranting = nullptr;
+    thread_local uint32 sGrantingId = 0; // the achievement it was asked for
     thread_local uint32 sGranted = 0; // achievements it completed, the ones made of others included
 
     // What says something about one character alone: a challenge or stage it did, or the Path of its class. Grant refuses these from any caller.
@@ -60,10 +65,15 @@ namespace
         return Goals::IsChallenge(achievement) || Paths::IsPersonal(achievement);
     }
 
+    bool IsRealmFirst(AchievementEntry const* ach)
+    {
+        return ach->flags & (ACHIEVEMENT_FLAG_REALM_FIRST_REACH | ACHIEVEMENT_FLAG_REALM_FIRST_KILL);
+    }
+
     // Whether an achievement is ever copied, whoever asks.
     bool Copyable(AchievementEntry const* ach)
     {
-        if (!ach || IsPersonal(ach->ID) || (ach->flags & (ACHIEVEMENT_FLAG_COUNTER | ACHIEVEMENT_FLAG_HIDDEN | ACHIEVEMENT_FLAG_REALM_FIRST_REACH | ACHIEVEMENT_FLAG_REALM_FIRST_KILL)))
+        if (!ach || IsPersonal(ach->ID) || (ach->flags & (ACHIEVEMENT_FLAG_COUNTER | ACHIEVEMENT_FLAG_HIDDEN)))
             return false;
         if (AchievementCriteriaEntryList const* criteria = sAchievementMgr->GetAchievementCriteriaByAchievement(ach->refAchievement ? ach->refAchievement : ach->ID))
             for (AchievementCriteriaEntry const* c : *criteria)
@@ -96,9 +106,17 @@ namespace
         return (!classes || (classes & player->getClassMask())) && (!races || (races & player->getRaceMask()));
     }
 
-    // Whether this character could earn it, its progression stage aside.
+    // Whether this character could earn it, its progression stage aside. A Realm First is a race against time played, which a character runs only once, so one that did the same too slowly gets it from the one that was in time, and one that has not done it yet gets nothing (Chris, 2026-12-29).
     bool CanEarn(Player* player, AchievementEntry const* ach)
     {
+        if (IsRealmFirst(ach))
+        {
+#ifdef TOFU_SYNC_HAS_REALM_FIRSTS
+            return RealmFirstTitles::MayShare(player, ach->ID);
+#else
+            return false;
+#endif
+        }
         // Achievement.dbc's faction: 0 Horde, 1 Alliance, -1 both (DBCStructure.h).
         if (ach->requiredFaction >= 0 && ach->requiredFaction != (player->GetTeamId(true) == TEAM_HORDE ? 0 : 1))
             return false;
@@ -224,7 +242,7 @@ namespace
             SendError(player, req, "bad request");
     }
 
-    // While a grant runs, everything it completes is a copy, the achievements made of the copied ones included, and no Realm First comes of it (Northrend Vanguard is made of four reputations).
+    // While a grant runs, everything it completes is a copy, the achievements made of the copied ones included, and no Realm First comes of it (Northrend Vanguard is made of four reputations) but the one it was asked for.
     class JournalTofuSyncPlayer : public PlayerScript
     {
     public:
@@ -238,7 +256,7 @@ namespace
 
         bool OnPlayerBeforeAchievementComplete(Player* /*player*/, AchievementEntry const* ach) override
         {
-            return !sGranting || !(ach->flags & (ACHIEVEMENT_FLAG_REALM_FIRST_REACH | ACHIEVEMENT_FLAG_REALM_FIRST_KILL));
+            return !sGranting || ach->ID == sGrantingId || !IsRealmFirst(ach);
         }
 
         void OnPlayerAchievementComplete(Player* player, AchievementEntry const* ach) override
@@ -250,7 +268,7 @@ namespace
         }
     };
 
-    // While a grant runs, nobody reads "<name> has earned the achievement" and nobody but the player's own client hears of it.
+    // While a grant runs, nobody reads "<name> has earned the achievement" or a Realm First's announcement, and nobody but the player's own client hears of it.
     class JournalTofuSyncServer : public ServerScript
     {
     public:
@@ -260,6 +278,8 @@ namespace
         {
             if (!sGranting)
                 return true;
+            if (packet.GetOpcode() == SMSG_SERVER_FIRST_ACHIEVEMENT)
+                return false;
             if (packet.GetOpcode() == SMSG_ACHIEVEMENT_EARNED)
                 return session == sGranting;
             if (packet.GetOpcode() == SMSG_MESSAGECHAT && packet.size())
@@ -291,8 +311,10 @@ bool Journal::Sync::Grant(Player* player, AchievementEntry const* ach)
     if (!player || !ach || player->HasAchieved(ach->ID) || IsPersonal(ach->ID) || Closed(player))
         return false;
     sGranting = player->GetSession();
+    sGrantingId = ach->ID;
     player->CompletedAchievement(ach);
     sGranting = nullptr;
+    sGrantingId = 0;
     return player->HasAchieved(ach->ID);
 }
 
