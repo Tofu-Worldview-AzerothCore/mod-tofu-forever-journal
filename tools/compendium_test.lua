@@ -18,7 +18,7 @@ local ITEMS = COMPENDIUM_ROWS or {
 	"I,2770,1,1,0,1,0,0,0,0,5,13,1,Copper Ore", "I,2771,1,1,0,1,0,0,0,0,17,21,2,Tin Ore", "I,2840,1,1,0,1,0,35,2770,0,5,13,1,Copper Bar", "I,3576,1,1,0,1,0,0,2771,0,17,21,2,Tin Bar", "I,2841,1,1,0,1,0,36,3576,0,17,21,2,Bronze Bar", "I,3857,1,1,0,1,0,0,0,0,32,35,4,Coal", "I,3575,1,1,0,1,0,9,0,0,26,30,3,Iron Bar", "I,3859,1,1,0,1,0,9,3575,0,32,35,4,Steel Bar", "I,814,11,1,0,1,0,1,0,0,0,0,0,Flask of Oil", "I,36914,1,4,0,1,0,0,0,0,0,0,8,Azurite Bar", "I,40248,9,4,0,3,0,0,0,0,0,0,8,Eternal Might", "I,23424,1,2,0,1,8,0,0,0,61,70,7,Fel Iron Ore",
 	"I,765,3,1,0,1,0,3,0,39151,1,2,1,Silverleaf", "I,2447,3,1,0,1,0,3,0,39151,1,5,1,Peacebloom", "I,39151,3,1,0,1,0,0,0,39151,1,1,1,Alabaster Pigment", "I,39469,3,1,0,1,0,5,39151,0,1,1,1,Moonglow Ink", "I,3371,3,1,10,1,0,9,0,0,2,10,1,Empty Vial",
 	"I,774,6,1,0,2,0,7,0,2770,10,15,2,Malachite", "I,818,6,1,0,2,0,7,0,2770,13,15,2,Tigerseye",
-	"W,S,186,2840,1,2770*1", "W,S,186,3576,1,2771*1", "W,S,186,2841,2,2840*1/3576*1,2659", "W,S,773,39469,1,39151*1", "W,S,186,3859,1,3575*1/3857*1", "L,M,765,39151", "L,M,2447,39151", "L,P,2770,774/818",
+	"W,S,186,2840,1,2770*1", "W,S,186,3576,1,2771*1", "W,S,186,2841,2,2840*1/3576*1,2659", "W,S,773,39469,1,39151*1", "W,S,186,3859,1,3575*1/3857*1,3569,3575", "L,M,765,39151", "L,M,2447,39151", "L,P,2770,774/818",
 }
 local filled = { [2770] = "Zhaal" }
 local held = { [2840] = { 1, "B" }, [2841] = { 20, "K" }, [774] = { 3, "B" } }
@@ -37,7 +37,7 @@ function COMPENDIUM(cmd, req, args, list)
 	elseif cmd == "CMPH" then
 		list(cmd, req, "1", { "H,3857,Selwyn" })
 	elseif cmd == "CMPU" then
-		list(cmd, req, "3", { "U,202,3922,4359,1,30", "U,164,2741,2870,6,20", "U,164,2663,2853,2,1" })
+		list(cmd, req, "3", { "U,202,3922,4359,1,30,-", "U,164,2741,2870,6,20,Zhaal/Selwyn", "U,164,2663,2853,2,1,-" })
 	elseif cmd == "CMPS" then
 		list(cmd, req, "2", { "K,393,12,10,20,Wolf%2C Bear", "D,2,16,20" })
 	else
@@ -72,10 +72,23 @@ function CHECK(t)
 		assert(asked.CMPI == 1 and JournalDB.tofuCompendium.stamp == "77", "the items weren't asked once and kept")
 		for _, name in ipairs({ "Copper Ore", "Copper Bar", "Tin Ore", "Tin Bar", "Bronze Bar", "Coal", "Fel Iron Ore" }) do assert(slot(name), "no slot for " .. name) end
 		assert(not slot("Silverleaf") and textShown("^Classic$") and textShown("^The Burning Crusade$") and textShown("^Ore and Bars"), "the page's headings")
-		for _, name in ipairs({ "Levels 1 to 10", "Levels 11 to 20", "Levels 21 to 30", "Levels 31 to 40", "Levels 58 to 70" }) do assert(textShown("^" .. name .. "$"), "no bar " .. name) end
-		assert(not textShown("^Levels 41 to 50$"), "an empty bar")
+		assert(not textShown("^Levels 1 to 10$"), "the bars of levels are still there")
 		assert(not textShown("Ready to Put In") and not textShown("Only spares"), "what is gone is still there")
-		assert(find(function (f) return rawget(f, "parts") and rawget(f, "point") and f:IsVisible() and f.text:find("Steel Bar", 1, true) and f.__point[4] == 10 end), "Steel Bar's row doesn't start with an arrow")
+		-- Every ingredient in a slot of its own, on the line of what it goes into, with an arrow that leads to the recipe; the levels under the names.
+		local function at(name, y) return find(function (f) return f.__kind == "Button" and rawget(f, "compendium") and rawget(f, "entry") and f.entry.name == name and f:IsVisible() and (not y or f.__point[5] == y) end) end
+		local function arrowTo(name) return find(function (f) return rawget(f, "point") and type(rawget(f, "text")) == "string" and f:IsVisible() and f.text:find("= %d+ " .. name) end) end
+		local steel = at("Steel Bar").__point
+		local coal = assert(at("Coal", steel[5]), "no slot for Coal beside Steel Bar").__point
+		local iron = assert(at("Iron Bar", steel[5]), "no slot for Iron Bar beside Steel Bar").__point
+		assert(iron[4] < coal[4] and coal[4] < steel[4], "Steel Bar's line")
+		assert(at("Steel Bar").name.__text:find("Steel Bar\n", 1, true) and at("Copper Ore").name.__text:find("(5-13)", 1, true), "the levels under a name: " .. tostring(at("Copper Ore").name.__text))
+		local opened
+		local open = Journal.OpenRecipe
+		Journal.OpenRecipe = function (skill, spell) opened = skill .. ":" .. tostring(spell) end
+		local arrow = assert(arrowTo("Steel Bar"), "no arrow to Steel Bar")
+		arrow.__scripts.OnClick(arrow)
+		assert(opened == "186:3569", "an arrow's recipe: " .. tostring(opened))
+		Journal.OpenRecipe = open
 		-- What was never released: a card of its own on its page, in no count.
 		assert(slot("Azurite Bar") and textShown("Never Released") and textShown("1 / 9") and not slot("Eternal Might"), "Never Released on Ore and Bars")
 		J.SetFilterShown("profcatalog", "unobtainable", false)
@@ -91,19 +104,21 @@ function CHECK(t)
 		assert(not slot("Copper Ore") and slot("Fel Iron Ore") and JournalCharDB.compendiumClosed.expansion1, "the card didn't fold")
 		head("expansion1").__scripts.OnClick(head("expansion1"))
 		assert(slot("Copper Ore"), "the card didn't open again")
-		-- So does a bar of levels; a link to an item under it opens it.
-		local function levels(key) return find(function (f) return rawget(f, "bar") == key and f:IsVisible() end) end
-		levels("expansion1-band2").__scripts.OnClick(levels("expansion1-band2"))
-		assert(not slot("Tin Bar") and slot("Copper Bar") and slot("Steel Bar") and textShown("^Levels 11 to 20$"), "the bar didn't fold")
-		slot("Copper Bar").__scripts.OnClick(slot("Copper Bar"), "RightButton")
+		-- A link to an item in a folded card opens it.
+		slot("Copper Bar").__scripts.OnClick(slot("Copper Bar"), "LeftButton")
 		tick(1)
-		local link = assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == "Bronze Bar" and f.side.__text == "" and f:IsVisible() end), "no link to Bronze Bar")
+		head("expansion1").__scripts.OnClick(head("expansion1"))
+		assert(not slot("Tin Bar"), "the card didn't fold")
+		local link = assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == "Bronze Bar" and type(rawget(f, "side")) == "table" and f.side.__text == "" and f:IsVisible() end), "no link to Bronze Bar")
 		link.__scripts.OnClick(link)
 		tick(1)
-		assert(slot("Tin Bar"), "a link didn't open the folded bar")
-		slot("Bronze Bar").__scripts.OnClick(slot("Bronze Bar"), "RightButton")
-		local arrow = assert(find(function (f) return rawget(f, "parts") and rawget(f, "point") and f:IsVisible() and f.text:find("Bronze Bar", 1, true) end), "no arrow to Bronze Bar")
+		assert(slot("Tin Bar"), "a link didn't open the folded card")
+		arrow = assert(arrowTo("Bronze Bar"), "no arrow to Bronze Bar")
 		assert(arrow.text == "Mining: 1 Copper Bar + 1 Tin Bar = 2 Bronze Bar", arrow.text)
+		-- Coal goes into Steel Bar and doesn't turn into it.
+		slot("Coal").__scripts.OnClick(slot("Coal"), "LeftButton")
+		tick(1)
+		assert(not textShown("^TURNS INTO$"), "Coal turns into Steel Bar")
 		-- A click picks an item and never puts it in; dragged onto its slot at the right it goes in, and a click there takes it out.
 		slot("Copper Bar").__scripts.OnClick(slot("Copper Bar"), "LeftButton")
 		tick(1)
@@ -116,16 +131,16 @@ function CHECK(t)
 		GetCursorInfo = function () return nil end
 		tick(1)
 		assert(asked.CMPP == 1 and filled[2840] and textShown("2 / 9"), "dragging onto the slot didn't put it in")
-		assert(textShown("In its slot") and textShown("^Made from$") and textShown("^Turns into$") and textShown("^Reagent for$") and textShown("^35 recipes$") and textShown("Skinned from 12 kinds of creature, level 10 to 20, such as Wolf, Bear"), "the panel")
+		assert(textShown("In its slot") and textShown("^WHERE TO GET IT$") and textShown("^MADE FROM$") and textShown("^TURNS INTO$") and textShown("^REAGENT FOR .*1 / 3") and textShown("Skinned from 12 kinds of creature, level 10 to 20, such as Wolf, Bear"), "the panel")
 		-- Reagent for: closed by profession, the one with the most first; it opens into recipes that lead to their page.
 		local function row(text) return find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == text and f:IsVisible() end) end
-		local opened
-		local open = Journal.OpenRecipe
 		Journal.OpenRecipe = function (skill, spell) opened = skill .. ":" .. tostring(spell) end
-		assert(row("Blacksmithing").side.__text == "2 recipes" and row("Engineering").side.__text == "1 recipe" and not textShown("^x6$"), "the professions it is a reagent for")
+		assert(row("Blacksmithing").side.__text == "1 / 2" and row("Engineering").side.__text == "0 / 1" and not textShown("^x6$"), "the professions it is a reagent for")
 		row("Blacksmithing").__scripts.OnClick(row("Blacksmithing"))
 		assert(textShown("^x6$") and textShown("^x2$") and not textShown("^x1$"), "Blacksmithing didn't open")
 		local first = find(function (f) return rawget(f, "side") and type(f.side) == "table" and f.side.__text == "x6" and f:IsVisible() end)
+		local other = find(function (f) return rawget(f, "side") and type(f.side) == "table" and f.side.__text == "x2" and f:IsVisible() end)
+		assert(select(3, first.text:GetTextColor()) == 1 and select(3, other.text:GetTextColor()) ~= 1, "a known recipe is blue, an unknown one gray")
 		first.__scripts.OnClick(first)
 		assert(opened == "164:2741", "a recipe's link: " .. tostring(opened))
 		row("Blacksmithing").__scripts.OnClick(row("Blacksmithing"))

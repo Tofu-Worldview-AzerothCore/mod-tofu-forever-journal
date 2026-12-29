@@ -5,7 +5,7 @@
  *
  *   CMPI:<req>              -> CMPIR:<req>:<rows>:<stamp>, CMPID rows, CMPIE    what is in it; the addon keeps it until the stamp changes
  *       I,<item>,<page>,<expansion>,<group>,<quality>,<era>,<uses>,<parent>,<set>,<low>,<high>,<band>,<name>   in the order of the pages; page, expansion, group, parent, set, the levels it is used at (0 when unknown), and their band as in the rules (expansion 4: never released, outside every count); uses: how many rows CMPU has for it; era: mod-individual-progression's state it opens at
- *       W,<via>,<skill>,<item made>,<how many>,<item>*<count>[/...],<recipe>   a recipe (S), transmute (T), or combine (U, recipe 0) between materials
+ *       W,<via>,<skill>,<item made>,<how many>,<item>*<count>[/...],<recipe>,<item>[/...]   a recipe (S), transmute (T), or combine (U, recipe 0) between materials; the last: which of them turn into it (- for none), the others only go along
  *       L,<via>,<item>,<item>[/...]   what milling (M) or prospecting (P) the first can give
  *   CMPL:<req>              -> CMPLR:<req>:<rows>:<stamp>, CMPLD rows, CMPLE    the account's slots, and what this character could put in
  *       F,<item>,<guid>,<name>,<unix time>   a filled slot, and who filled it
@@ -17,8 +17,8 @@
  *   CMPS:<req>:<item>       -> CMPSR:<req>:<rows>, CMPSD rows, CMPSE    sources the W command doesn't know
  *       K,<skill>,<kinds of creature>,<lowest level>,<highest level>,<a few names>   skinned, or picked, mined, or salvaged from a corpse, by skill line
  *       D,<quality>,<lowest item level>,<highest>    disenchanted from armor and weapons
- *   CMPU:<req>:<item>       -> CMPUR:<req>:<rows>, CMPUD rows, CMPUE    what it is a reagent for: every recipe that takes it but the W rows' ones, the highest skill first
- *       U,<skill>,<recipe>,<item made, 0 for an enchant or rune>,<how many of it>,<learned at>
+ *   CMPU:<req>:<item>       -> CMPUR:<req>:<rows>, CMPUD rows, CMPUE    what it is a reagent for: every recipe that takes it but the ones that turn it into another material (W), the highest skill first
+ *       U,<skill>,<recipe>,<item made, 0 for an enchant or rune>,<how many of it>,<learned at>,<name>[/...]   the characters of the account that know it, at most 5, - for nobody
  *
  * Released under the MIT License.
  */
@@ -42,6 +42,7 @@
 #include "SpellMgr.h"
 #include "WorldScript.h"
 #include "WorldSession.h"
+#include <algorithm>
 #include <map>
 #include <set>
 #include <string>
@@ -56,6 +57,7 @@ namespace
     using namespace Journal::Compendium;
 
     constexpr uint32 SRC_CRAFTED = 0x10;            // Journal::Sources::SourceBits
+    constexpr std::size_t MAX_KNOWN_NAMES = 5;      // of who knows a recipe
     constexpr std::size_t MAX_CREATURE_NAMES = 5;   // of one item's skinning source
 
     // Skinned, or picked, mined, or salvaged from the corpse.
@@ -253,8 +255,9 @@ namespace
         return ways;
     }
 
-    // Every recipe somebody can learn, enchants and runes too, by what it takes; not the ones between trade goods (the W rows), which the item turns into. The highest skill first.
-    void ReadUses()
+    // Every recipe somebody can learn, enchants and runes too, by what it takes; not for an item that the recipe turns into another one (TurnsInto). The highest skill first.
+    // turned: recipe -> those items.
+    void ReadUses(std::map<uint32, std::vector<uint32>> const& turned)
     {
         for (Recipes::Profession const& p : Recipes::PROFESSIONS)
             for (Recipes::Recipe const& r : Recipes::Of(p.skill))
@@ -262,11 +265,10 @@ namespace
                 SpellInfo const* info = r.missing == Recipes::Missing::NOT ? sSpellMgr->GetSpellInfo(r.spell) : nullptr;
                 if (!info)
                     continue;
-                bool between = HasSlot(r.item);
-                for (uint8 i = 0; between && i < MAX_SPELL_REAGENTS; ++i)
-                    between = info->Reagent[i] <= 0 || !info->ReagentCount[i] || HasSlot(uint32(info->Reagent[i]));
-                for (uint8 i = 0; !between && i < MAX_SPELL_REAGENTS; ++i)
-                    if (info->Reagent[i] > 0 && info->ReagentCount[i] && HasSlot(uint32(info->Reagent[i])))
+                auto const itr = turned.find(r.spell);
+                auto const turns = [&](uint32 id) { return itr != turned.end() && std::find(itr->second.begin(), itr->second.end(), id) != itr->second.end(); };
+                for (uint8 i = 0; i < MAX_SPELL_REAGENTS; ++i)
+                    if (info->Reagent[i] > 0 && info->ReagentCount[i] && HasSlot(uint32(info->Reagent[i])) && !turns(uint32(info->Reagent[i])))
                         sUses[uint32(info->Reagent[i])].push_back({ p.skill, r.spell, r.item, info->ReagentCount[i], r.learnAt });
             }
         for (auto& [item, uses] : sUses)
@@ -324,11 +326,19 @@ namespace
             }
         }
 
-        ReadUses();
+        std::map<uint32, std::pair<Page, Compendium::Group>> places;
+        for (Material const& m : materials)
+            places[m.id] = { m.page, m.group };
         std::vector<Way> ways;
+        std::map<uint32, std::vector<uint32>> turned;
         for (Way const& w : allWays)
             if (HasSlot(w.out) && std::all_of(w.in.begin(), w.in.end(), [](auto const& in) { return HasSlot(in.first); }))
+            {
                 ways.push_back(w);
+                if (w.spell)
+                    turned[w.spell] = TurnsInto(w, places);
+            }
+        ReadUses(turned);
         Arrange(materials, ways, yields);
         std::map<uint32, Product> products;
         for (Way const& w : allWays)
@@ -350,7 +360,10 @@ namespace
             std::vector<std::string> in;
             for (auto const& [item, count] : w.in)
                 in.push_back(std::to_string(item) + "*" + std::to_string(count));
-            sRows.push_back(std::string("W,") + char(w.via) + comma + std::to_string(w.skill) + comma + std::to_string(w.out) + comma + std::to_string(w.count) + comma + Join(in) + comma + std::to_string(w.spell));
+            std::vector<std::string> turns;
+            for (uint32 item : TurnsInto(w, places))
+                turns.push_back(std::to_string(item));
+            sRows.push_back(std::string("W,") + char(w.via) + comma + std::to_string(w.skill) + comma + std::to_string(w.out) + comma + std::to_string(w.count) + comma + Join(in) + comma + std::to_string(w.spell) + comma + (turns.empty() ? "-" : Join(turns)));
         }
         for (Yield const& l : yields)
         {
@@ -473,14 +486,34 @@ namespace
 
     void HandleUses(Player* player, std::string const& req, uint32 item)
     {
-        std::vector<std::string> rows;
-        if (auto const itr = sUses.find(item); itr != sUses.end())
-            for (Use const& u : itr->second)
-                rows.push_back("U," + std::to_string(u.skill) + "," + std::to_string(u.spell) + "," + std::to_string(u.made) + "," + std::to_string(u.count) + "," + std::to_string(u.learnAt));
-        Send(player, "CMPUR:" + req + ":" + std::to_string(rows.size()));
-        if (!rows.empty())
-            SendRows(player, "CMPUD:" + req, rows);
-        Send(player, "CMPUE:" + req);
+        auto const itr = sUses.find(item);
+        if (itr == sUses.end())
+        {
+            Send(player, "CMPUR:" + req + ":0");
+            Send(player, "CMPUE:" + req);
+            return;
+        }
+        std::vector<uint32> spells;
+        for (Use const& u : itr->second)
+            spells.push_back(u.spell);
+        Account::Load(player, { { Account::KIND_SPELL, spells } }, [req, item](Player* viewer, Account::Snapshot const& snap)
+        {
+            if (!viewer)
+                return;
+            std::vector<std::string> rows;
+            for (Use const& u : sUses.at(item))
+            {
+                std::vector<std::string> names;
+                if (std::vector<Account::Done> const* who = snap.Who(Account::KIND_SPELL, u.spell))
+                    for (Account::Done const& d : *who)
+                        if (Account::Character const* ch = names.size() < MAX_KNOWN_NAMES ? snap.Find(d.guid) : nullptr)
+                            names.push_back(Escape(ch->name, 24));
+                rows.push_back("U," + std::to_string(u.skill) + "," + std::to_string(u.spell) + "," + std::to_string(u.made) + "," + std::to_string(u.count) + "," + std::to_string(u.learnAt) + "," + (names.empty() ? "-" : Join(names)));
+            }
+            Send(viewer, "CMPUR:" + req + ":" + std::to_string(rows.size()));
+            SendRows(viewer, "CMPUD:" + req, rows);
+            Send(viewer, "CMPUE:" + req);
+        });
     }
 
     void HandleCompendium(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)

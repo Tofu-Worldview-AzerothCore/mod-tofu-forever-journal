@@ -1,8 +1,8 @@
 -- Tofu Worldview fork: Professions' Compendium (key profcatalog; Chris, 2026-12-26; claude/cj/professions.md): one of every trade good, each the real item in a slot of its own, on a map of how materials turn into each other. Server prefix CMP (src/JournalTofuCompendium.cpp, whose header has every message); the slots are the account's.
 --
--- Left: a search box, Organize, and core's sidebar, by material or by level. Middle: a card per expansion (by level: per material), and one for what was never released, that folds, with a bar for each range of levels, and under it that range's map, read left to right: a slot, an arrow, and what it is made into. The small icons over an arrow are what else goes in; an arrow with nothing before it starts with something of lower levels. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page. The levels are those of the gear made from an item (SetLevels in the rules).
+-- Left: a search box, Organize, and core's sidebar, by material or by level. Middle: a card per expansion (by level: per material), and one for what was never released, that folds. In it the map, read left to right, from low levels to high: everything that goes in, each in a slot of its own, an arrow, and what it is made into (Chris, 2026-12-29). An arrow shows its recipe and opens it. An item can stand in several places: all its slots are the same one, and it counts once. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page. The levels under a name are those of the gear made from it (SetLevels in the rules).
 --
--- Right: the item picked, with its slot as on the Collections pages (Chris, 2026-12-28): an item dragged onto it, or anywhere on the page, goes into its own slot, and a click on the filled slot takes it out. Under it, with links to the recipes: what it is made from, what it turns into as another trade good, what it is a reagent for by profession (each opens into its recipes), and where to get it. Deposit spares puts in one of everything the page misses and the character has two of.
+-- Right: the item picked, with its slot as on the Collections pages (Chris, 2026-12-28): an item dragged onto it, or anywhere on the page, goes into its own slot, and a click on the filled slot takes it out. Under it, divided as the quest pane is (Chris, 2026-12-29): where to get it (CoreSources.lua), what it is made from, what it turns into (the server's TurnsInto says what does), and what it is a reagent for by profession, with how many of those recipes the account knows. Deposit spares puts in one of everything the page misses and the character has two of.
 
 local J = Journal
 local setShown = J.SetShown
@@ -45,10 +45,9 @@ local SKILLS = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherw
 -- What a corpse is worked with, by skill line, and what that is called.
 local CORPSE = { [393] = "Skinned from", [182] = "Picked from the corpses of", [186] = "Mined from the corpses of", [202] = "Salvaged from the remains of" }
 
-local SLOT_W, SLOT_H = 80, 86 -- a place of J.CreateShelfCell
+local SLOT_W, SLOT_H = 80, 98 -- a place of J.CreateShelfCell, with a line more for the levels
 local INSET = 10 -- from a card's side to its slots
 local ARROW_W = 40
-local COLUMNS = 5 -- the longest line of a row; what follows goes on in the next line
 local CARD_W = 290
 local MINI = 16
 local GOLD, GREEN = { 1, 0.82, 0 }, { 0.3, 1, 0.3 }
@@ -75,10 +74,16 @@ local function parse(rows)
 			table.insert(d.list, e)
 			d.byId[e.id] = e
 		elseif f[1] == "W" then
-			local w = { via = f[2], skill = tonumber(f[3]), out = tonumber(f[4]), count = tonumber(f[5]), spell = tonumber(f[7]) or 0, parts = {} }
+			local w = { via = f[2], skill = tonumber(f[3]), out = tonumber(f[4]), count = tonumber(f[5]), spell = tonumber(f[7]) or 0, parts = {}, turns = {} }
 			for id, count in f[6]:gmatch("(%d+)%*(%d+)") do table.insert(w.parts, { id = tonumber(id), count = tonumber(count) }) end
 			add(d.madeBy, w.out, w)
-			for _, p in ipairs(w.parts) do add(d.into, p.id, w) end
+			-- Which of them turn into it; the others only go along, and list it under Reagent for.
+			if f[8] then
+				for id in f[8]:gmatch("%d+") do w.turns[tonumber(id)] = true end
+			else
+				for _, p in ipairs(w.parts) do w.turns[p.id] = true end
+			end
+			for _, p in ipairs(w.parts) do if w.turns[p.id] then add(d.into, p.id, w) end end
 		elseif f[1] == "L" then
 			local l = { via = f[2], from = tonumber(f[3]), out = {} }
 			for id in f[4]:gmatch("%d+") do
@@ -88,13 +93,11 @@ local function parse(rows)
 			d.gives[l.from] = l
 		end
 	end
-	-- A row goes on within a range of levels; what is for later levels starts a row of its own there, with an arrow from the item it is made from.
+	-- Rows go on through all levels by material. By level each range has a page: what is for other levels starts a row of its own there.
 	for _, e in ipairs(d.list) do
 		local parent = e.parent > 0 and d.byId[e.parent]
-		if parent and parent.band == e.band then
+		if parent then
 			add(d.children, parent.id, e)
-			e.behind = true
-		elseif parent then
 			e.from = parent
 		end
 	end
@@ -112,6 +115,8 @@ local function levelText(e)
 	if e.low == 0 then return nil end
 	return e.low == e.high and ("level " .. e.low) or ("levels " .. e.low .. " to " .. e.high)
 end
+
+local function levelsUnder(e) return e.low > 0 and ("\n|cffb0b0b0(" .. (e.low == e.high and e.low or e.low .. "-" .. e.high) .. ")|r") or "" end
 
 local function count(page)
 	local done, total = 0, 0
@@ -454,6 +459,8 @@ local function build(panel)
 		local b = J.CreateShelfCell(content)
 		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		b.compendium = true
+		b:SetSize(SLOT_W - 4, SLOT_H - 4)
+		b.name:SetHeight(34)
 		b:SetScript("OnEnter", function (self) if self.entry then slotTooltip(self, self.entry, self.leads and "Click to open its own page." or "Click to show it at the right.") end end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		b:SetScript("OnReceiveDrag", drop)
@@ -477,7 +484,6 @@ local function build(panel)
 			closed[e.expansion == UNRELEASED and "expansion" .. UNRELEASED or "page" .. e.page] = nil
 		elseif closed then
 			closed["expansion" .. e.expansion] = nil
-			closed["expansion" .. e.expansion .. "-band" .. e.band] = nil
 		end
 		JournalCharDB.compendiumPage = page
 		search:SetText("")
@@ -485,11 +491,10 @@ local function build(panel)
 		draw()
 	end
 
-	-- A line with a point, and over it what else goes in.
+	-- A line with a point: how what is before it becomes what is behind it. A click opens the recipe.
 	local arrows = J.CreatePool(function ()
-		local f = CreateFrame("Frame", nil, content)
+		local f = CreateFrame("Button", nil, content)
 		f:SetSize(ARROW_W, 54) -- its middle is that of the slots beside it
-		f:EnableMouse(true)
 		f.line = f:CreateTexture(nil, "ARTWORK")
 		f.line:SetTexture(1, 0.82, 0, 0.6)
 		f.line:SetHeight(2)
@@ -499,19 +504,27 @@ local function build(panel)
 		f.point:SetSize(J.CARET_SIZE, J.CARET_SIZE)
 		f.point:SetPoint("RIGHT", f, "RIGHT", -3, 0)
 		J.SetCaret(f.point, false)
-		f.parts = {}
-		for i = 1, 3 do
-			local t = f:CreateTexture(nil, "OVERLAY")
-			t:SetSize(12, 12)
-			t:SetPoint("BOTTOMLEFT", f.line, "TOPLEFT", (i - 1) * 13, 2)
-			t:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-			f.parts[i] = t
-		end
-		J.SetTooltip(f, function (tip) tip:SetText(f.text or "", 1, 1, 1, 1, true) end)
+		J.CreateHighlight(f, 0.3)
+		J.SetTooltip(f, function (tip)
+			local w = f.way
+			if not w or w.spell == 0 then tip:SetText(f.text or "", 1, 1, 1, 1, true) return end
+			tip:SetHyperlink("enchant:" .. w.spell)
+			tip:AddLine("Click to open the recipe.", 0.6, 0.8, 1)
+		end)
+		f:SetScript("OnClick", function (self) if self.way and self.way.spell > 0 then Journal.OpenRecipe(self.way.skill, self.way.spell) end end)
+		return f
+	end)
+	-- Between two slots that go in together.
+	local pluses = J.CreatePool(function ()
+		local f = CreateFrame("Frame", nil, content)
+		f:SetSize(12, 14)
+		f.plus = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+		f.plus:SetPoint("CENTER", f, "CENTER", 0, 0)
+		f.plus:SetText("+")
 		return f
 	end)
 
-	-- What is folded, by key: cards ("expansion1", "page1") and the level bars in them ("expansion1-band2", the same on every page).
+	-- Which cards are folded, by key ("expansion1", "page1").
 	local function isOpen(key) return not (key and JournalCharDB.compendiumClosed and JournalCharDB.compendiumClosed[key]) end
 	local function fold(key)
 		PlaySound("igMainMenuOptionCheckBoxOn")
@@ -547,24 +560,6 @@ local function build(panel)
 		return f
 	end)
 
-	-- A range of levels in a card: how much of it is in its slots; a click folds it.
-	local bars = J.CreatePool(function ()
-		local f = J.CreateBar(content, 18)
-		f.caret = f:CreateTexture(nil, "OVERLAY")
-		f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		f.caret:SetPoint("LEFT", f, "LEFT", 5, 0)
-		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.text:SetPoint("LEFT", f, "LEFT", 9 + J.CARET_SIZE, 0)
-		f.click = CreateFrame("Button", nil, f)
-		f.click:SetAllPoints(f)
-		J.CreateHighlight(f.click)
-		f.click:SetScript("OnReceiveDrag", drop)
-		f.click:SetScript("OnClick", function (self) if not drop() then fold(self.bar) end end)
-		f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.count:SetPoint("RIGHT", f, "RIGHT", -8, 0)
-		return f
-	end)
-
 	local function filledOf(list)
 		local n = 0
 		for _, e in ipairs(list) do if S.filled[e.id] then n = n + 1 end end
@@ -592,23 +587,6 @@ local function build(panel)
 		return bottom + 8
 	end
 
-	-- Returns the y under the bar, and whether what is under it shows.
-	local function bar(key, name, list, y)
-		local f = bars:Get()
-		f:ClearAllPoints()
-		f:SetPoint("TOPLEFT", content, "TOPLEFT", INSET, -y)
-		f:SetPoint("RIGHT", content, "RIGHT", -INSET, 0)
-		f:SetFrameLevel(content:GetFrameLevel() + 2)
-		f.click:SetFrameLevel(content:GetFrameLevel() + 3)
-		f.click.bar = key
-		J.SetCaret(f.caret, isOpen(key))
-		local done = filledOf(list)
-		f:SetCount(done, #list)
-		f.text:SetText(name)
-		f.count:SetText(J.Count(done, #list))
-		return y + 22, isOpen(key)
-	end
-
 	-- leads: the item belongs to another page and only starts a row here.
 	local function slot(e, x, y, leads)
 		local b = slots:Get()
@@ -617,45 +595,62 @@ local function build(panel)
 		b:SetFrameLevel(content:GetFrameLevel() + 3)
 		b.entry, b.leads = e, leads
 		local filled, held = S.filled[e.id], S.held[e.id]
-		b:Look({ icon = J.ItemIcon(e.id), state = filled and "in" or held and not leads and "have" or nil, name = e.name, quality = e.quality, bright = filled ~= nil, locked = not filled and J.StageLocked(e.era), picked = picked == e and not leads })
+		b:Look({ icon = J.ItemIcon(e.id), state = filled and "in" or held and "have" or nil, name = e.name .. levelsUnder(e), quality = e.quality, bright = filled ~= nil, locked = not filled and J.StageLocked(e.era), picked = picked == e and not leads })
 	end
 
-	local function arrow(x, y, text, parts)
+	-- way: the recipe it stands for; text: what its hover says when it stands for none.
+	local function arrow(x, y, text, way)
 		local f = arrows:Get()
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", content, "TOPLEFT", INSET + x, -y)
 		f:SetFrameLevel(content:GetFrameLevel() + 3)
-		f.text = text
-		for i, t in ipairs(f.parts) do
-			setShown(t, parts and parts[i])
-			if parts and parts[i] then t:SetTexture(J.ItemIcon(parts[i])) end
-		end
+		f.text, f.way = text, way
 	end
 
-	-- starts: nothing stands before the arrow, so it shows what it comes from too.
-	local function arrowBetween(from, to, x, y, starts)
-		local w = wayBetween(from.id, to.id)
-		local others = starts and { from.id } or {}
-		for _, p in ipairs(w and w.parts or {}) do if p.id ~= from.id then table.insert(others, p.id) end end
-		arrow(x, y, w and wayText(w) or "", others)
-	end
-
-	-- An item with everything behind it; returns the y under them.
-	local function chain(e, column, x, y)
-		slot(e, x, y)
-		local kids = D.children[e.id]
-		if not kids then return y + SLOT_H end
-		if column < COLUMNS then
-			for _, kid in ipairs(kids) do
-				arrowBetween(e, kid, x + SLOT_W, y)
-				y = chain(kid, column + 1, x + SLOT_W + ARROW_W, y)
+	-- What goes into an item, each in a slot of its own, from x on: first the one the row comes from, drawn already when there. In several lines where one has no room. Returns the x and y the arrow stands at.
+	local right = 0 -- how far a line may go
+	local function inputs(from, w, x, y, there)
+		local start, at = x, x
+		local function put(e)
+			if at > start and at + SLOT_W + ARROW_W + SLOT_W > right then at, y = start, y + SLOT_H end
+			if e ~= from or not there then slot(e, at, y, not on(e, page)) end
+			if e ~= from then
+				local plus = pluses:Get()
+				plus:ClearAllPoints()
+				plus:SetPoint("TOPLEFT", content, "TOPLEFT", INSET + at - 8, -(y + 20))
+				plus:SetFrameLevel(content:GetFrameLevel() + 5)
 			end
-			return y
+			at = at + SLOT_W
 		end
-		y = y + SLOT_H
+		put(from)
+		for _, p in ipairs(w and w.parts or {}) do if p.id ~= from.id and D.byId[p.id] then put(D.byId[p.id]) end end
+		return at, y
+	end
+
+	-- What a row goes on to: by level only what is for the same levels.
+	local function behind(e)
+		local out = {}
+		for _, kid in ipairs(D.children[e.id] or {}) do if not byLevel() or kid.band == e.band then table.insert(out, kid) end end
+		return out
+	end
+
+	-- An item with everything behind it; returns the y under them. Each thing made from it has a line: all that goes in, an arrow, and what comes out. A line with no room goes on in the next, from the left.
+	local function chain(e, x, y)
+		slot(e, x, y)
+		local kids = behind(e)
+		if #kids == 0 then return y + SLOT_H end
+		local first = true
 		for _, kid in ipairs(kids) do
-			arrowBetween(e, kid, 0, y)
-			y = chain(kid, 2, ARROW_W, y)
+			local w = wayBetween(e.id, kid.id)
+			local from, there = x, first
+			if x + (w and #w.parts or 1) * SLOT_W + ARROW_W + SLOT_W > right then
+				from, there = 0, first and x == 0
+				if first and x > 0 then y = y + SLOT_H end
+			end
+			local ax, ay = inputs(e, w, from, y, there)
+			arrow(ax, ay, w and wayText(w) or "", w)
+			y = chain(kid, ax + ARROW_W, ay)
+			first = false
 		end
 		return y
 	end
@@ -666,14 +661,19 @@ local function build(panel)
 		return y + math.ceil(#list / n) * SLOT_H
 	end
 
-	-- What starts rows here: the ones with something behind them as rows, the others together.
+	-- What starts rows here, from low levels to high: the ones with something behind them as rows, the others together.
 	local function rows(list, column, x, y, n)
-		local loose = {}
-		for _, e in ipairs(list) do
+		local loose, order = {}, {}
+		for i, e in ipairs(list) do order[i] = { e = e, at = i, low = e.low > 0 and e.low or 999 } end
+		table.sort(order, function (a, b) if a.low ~= b.low then return a.low < b.low end return a.at < b.at end)
+		for _, o in ipairs(order) do
+			local e = o.e
 			if e.from and column == 1 then
-				arrowBetween(e.from, e, x, y, true)
-				y = chain(e, 2, x + ARROW_W, y)
-			elseif D.children[e.id] then y = chain(e, column, x, y) else table.insert(loose, e) end
+				local w = wayBetween(e.from.id, e.id)
+				local ax, ay = inputs(e.from, w, x, y)
+				arrow(ax, ay, w and wayText(w) or "", w)
+				y = chain(e, ax + ARROW_W, ay)
+			elseif #behind(e) > 0 then y = chain(e, x, y) else table.insert(loose, e) end
 		end
 		return grid(loose, x, y, n)
 	end
@@ -696,9 +696,10 @@ local function build(panel)
 	end
 
 	local function section(list, y, wide)
+		right = wide * SLOT_W
 		local sets, order, rest = {}, {}, {}
 		for _, e in ipairs(list) do
-			if e.behind then -- its row draws it
+			if e.from and (not byLevel() or e.from.band == e.band) then -- its row draws it
 			elseif e.set > 0 then
 				if not sets[e.set] then
 					sets[e.set] = {}
@@ -747,6 +748,7 @@ local function build(panel)
 	nothing:SetSpacing(3)
 	nothing:SetText("One of every trade good, each in a slot of its own.\n\nClick an item to see its slot, the recipes it belongs to, and where to get it. Drag an item anywhere onto this page to put it in.")
 	local cardArea = J.CreateScrollArea(head)
+	local dividers = J.CreateDividers(cardArea.content)
 	cardArea:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", -20, 0)
 	local lines = J.CreatePool(function ()
 		local f = CreateFrame("Button", nil, cardArea.content)
@@ -764,7 +766,9 @@ local function build(panel)
 	end)
 	local cardY = 0
 	local LINE_W = CARD_W - 52
-	-- opts: title, gap, icon, indent, side (at the right), fold (true or false: open or not), link (blue, a click goes somewhere), click, tip (a text, or a function that fills the hover)
+	-- The heading of a division, as the quest pane has them.
+	local function divide(text) cardY = dividers:Put(text, cardY, LINE_W) end
+	-- opts: gap, icon, indent, side (at the right), fold (true or false: open or not), link (blue, a click goes somewhere), gray, click, tip (a text, or a function that fills the hover)
 	local function line(text, opts)
 		opts = opts or {}
 		local f = lines:Get()
@@ -772,17 +776,19 @@ local function build(panel)
 		cardY = cardY + (opts.gap or 0)
 		f:SetPoint("TOPLEFT", cardArea.content, "TOPLEFT", 0, -cardY)
 		local at = opts.indent or 0
-		local x = at + (opts.icon and MINI + 6 or opts.fold ~= nil and J.CARET_SIZE + 6 or opts.title and 0 or 4)
+		local caret = opts.fold ~= nil and J.CARET_SIZE + 4 or 0
+		local x = at + (opts.icon and caret + MINI + 6 or caret > 0 and caret + 2 or 4)
 		f.icon:SetTexture(opts.icon)
-		f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", at + 2, -1)
+		f.icon:SetDesaturated(opts.gray or false)
+		f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", at + caret + 2, -1)
 		setShown(f.icon, opts.icon ~= nil)
 		setShown(f.caret, opts.fold ~= nil)
 		if opts.fold ~= nil then J.SetCaret(f.caret, opts.fold) end
 		f.side:SetText(opts.side or "")
 		f.text:ClearAllPoints()
 		f.text:SetPoint("TOPLEFT", f, "TOPLEFT", x, -2)
-		f.text:SetFontObject(opts.title and GameFontNormal or GameFontHighlightSmall)
-		if opts.link then f.text:SetTextColor(0.5, 0.75, 1) elseif opts.title then f.text:SetTextColor(1, 0.82, 0) else f.text:SetTextColor(1, 1, 1) end
+		if opts.gray then f.text:SetTextColor(0.55, 0.55, 0.55) elseif opts.link then f.text:SetTextColor(0.5, 0.75, 1) else f.text:SetTextColor(1, 1, 1) end
+		f.side:SetTextColor(opts.gray and 0.55 or 1, opts.gray and 0.55 or 1, opts.gray and 0.55 or 1)
 		f.text:SetWidth(LINE_W - x - (opts.side and (f.side:GetStringWidth() or 0) + 6 or 0))
 		f.text:SetText(text)
 		local h = math.max(opts.icon and 19 or 0, (f.text:GetStringHeight() or 12) + 4)
@@ -813,6 +819,11 @@ local function build(panel)
 		opts.link = true
 		opts.tip = function (tip)
 			tip:SetHyperlink("enchant:" .. spell)
+			if opts.known then
+				tip:AddLine("Known by " .. opts.known .. ".", GREEN[1], GREEN[2], GREEN[3], true)
+			elseif opts.gray then
+				tip:AddLine("None of your characters knows it.", 0.7, 0.7, 0.7, true)
+			end
 			tip:AddLine("Click to open the recipe.", 0.6, 0.8, 1)
 		end
 		opts.click = function () Journal.OpenRecipe(skill, spell) end
@@ -827,40 +838,51 @@ local function build(panel)
 		if w.out ~= of then link(w.out, nil, MINI + 6) end
 	end
 
-	-- What an item is a reagent for, by profession: the one with the most recipes first. Each opens into its recipes; what is open stays open for the next item.
-	local usesOf, openUses = {}, {} -- item -> the CMPU rows, for the session; skill -> true
+	-- What an item is a reagent for, by profession: the one with the most recipes first, with how many of them the account knows. Each opens into its recipes; what is open stays open for the next item.
+	local usesOf, openUses = {}, {} -- item -> { at, rows }, the CMPU rows; skill -> true
+	local function knownBy(r)
+		local names = Unescape(tostring(r[7] or "-"))
+		return names ~= "" and (names:gsub("/", ", ")) or nil
+	end
 	local function reagentFor(e, redraw)
-		local list = usesOf[e.id]
-		line("Reagent for", { title = true, gap = cardY > 0 and 8 or 0, side = J.Number(e.uses) .. (e.uses == 1 and " recipe" or " recipes") })
+		local list = usesOf[e.id] and usesOf[e.id].rows
 		if not list then
+			divide("REAGENT FOR")
 			line("Loading...")
 			return
 		end
-		local bySkill, order = {}, {}
+		local bySkill, order, all = {}, {}, 0
 		for _, r in ipairs(list) do
 			local skill = tonumber(r[2]) or 0
 			if not bySkill[skill] then
-				bySkill[skill] = {}
+				bySkill[skill] = { known = 0 }
 				table.insert(order, skill)
 			end
 			table.insert(bySkill[skill], r)
+			if knownBy(r) then
+				bySkill[skill].known = bySkill[skill].known + 1
+				all = all + 1
+			end
 		end
+		divide("REAGENT FOR   |cffffffff" .. J.Count(all, #list) .. "|r")
 		table.sort(order, function (a, b) if #bySkill[a] ~= #bySkill[b] then return #bySkill[a] > #bySkill[b] end return a < b end)
 		for _, skill in ipairs(order) do
-			local n = #bySkill[skill]
-			line(SKILLS[skill] or "Other", { fold = openUses[skill] == true, side = n .. (n == 1 and " recipe" or " recipes"), click = function ()
+			line(SKILLS[skill] or "Other", { fold = openUses[skill] == true, side = J.Count(bySkill[skill].known, #bySkill[skill]), tip = "How many of these recipes the characters of your account know, all of them together.", click = function ()
 				PlaySound("igMainMenuOptionCheckBoxOn")
 				openUses[skill] = not openUses[skill] or nil
 				redraw()
 			end })
 			if openUses[skill] then
-				for _, r in ipairs(bySkill[skill]) do recipe(skill, tonumber(r[3]) or 0, tonumber(r[4]) or 0, { indent = 14, side = "x" .. (tonumber(r[5]) or 1) }) end
+				for _, r in ipairs(bySkill[skill]) do
+					local known = knownBy(r)
+					recipe(skill, tonumber(r[3]) or 0, tonumber(r[4]) or 0, { indent = 14, side = "x" .. (tonumber(r[5]) or 1), known = known, gray = not known })
+				end
 			end
 		end
 	end
 
 	local cardFor, cardShows = 0, nil
-	local otherSources = {} -- item -> the CMPS rows, for the session
+	local otherSources, nearOf, folds = {}, {}, {} -- item -> the CMPS rows, for the session; item -> its sources as last heard; what is open under Where to get it
 	drawCard = function ()
 		local e = picked
 		setShown(head, e)
@@ -888,38 +910,14 @@ local function build(panel)
 		cardArea:ClearAllPoints()
 		cardArea:SetPoint("TOPLEFT", head, "TOPLEFT", 0, -math.max(54, (cardName:GetStringHeight() or 0) + (cardState:GetStringHeight() or 0) + 12))
 		cardArea:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", -20, 0)
+		if cardShows ~= e.id then folds.all = nil end
 
+		local sources, extra = nearOf[e.id], otherSources[e.id]
+		local made, by, into, gives = D.madeBy[e.id], D.givenBy[e.id], D.into[e.id], D.gives[e.id]
 		local redraw
-		local function base()
-			lines:Reset()
-			cardY = 0
-			local made, by, into, gives = D.madeBy[e.id], D.givenBy[e.id], D.into[e.id], D.gives[e.id]
-			if made or by then
-				line("Made from", { title = true })
-				for _, w in ipairs(made or {}) do way(w, e.id) end
-				for _, l in ipairs(by or {}) do link(l.from, (l.via == "M" and "Milling: " or "Prospecting: ") .. itemName(l.from)) end
-			end
-			if into or gives then
-				line("Turns into", { title = true, gap = cardY > 0 and 8 or 0 })
-				for _, w in ipairs(into or {}) do way(w, e.id) end
-				for _, id in ipairs(gives and gives.out or {}) do link(id, (gives.via == "M" and "Milling: " or "Prospecting: ") .. itemName(id)) end
-			end
-			if e.uses > 0 then reagentFor(e, function () redraw() end) end
-			line("Where to get it", { title = true, gap = cardY > 0 and 8 or 0 })
-		end
-		local sources, extra
-		redraw = function ()
-			base()
-			line("Loading...")
-			cardArea:SetContentHeight(cardY)
-		end
-		redraw()
-		if cardShows ~= e.id then cardArea:ScrollToTop() end
-		cardShows = e.id
-
-		local function show()
-			if token ~= cardFor or not sources or not extra then return end
-			base()
+		local function whereFrom()
+			divide("WHERE TO GET IT")
+			if not sources or not extra then line("Loading...") return end
 			local any = false
 			for _, r in ipairs(extra) do
 				any = true
@@ -931,42 +929,61 @@ local function build(panel)
 					line("Disenchant " .. (_G["ITEM_QUALITY" .. quality .. "_DESC"] or "") .. " armor and weapons, item level " .. (r[3] == r[4] and r[3] or (r[3] .. " to " .. r[4])) .. ".", { icon = "Interface\\Icons\\INV_Enchant_Disenchant" })
 				end
 			end
-			for _, src in ipairs(sources) do
-				if src.kind ~= "C" then -- the recipes are under Made from
-					any = true
-					local name, detail, icon = J.DescribeSource(src)
-					local text = (name or "?") .. (detail and detail ~= "" and ("\n|cffb0b0b0" .. detail .. "|r") or "")
-					if src.kind == "+" or src.kind == "N" or src.kind == "R" then
-						line(text, { icon = icon })
-					else
-						line(text, { icon = icon, tip = "Click to flag it on your map.", click = function ()
-							J.Request("M", { "S", "I", tostring(e.id), tostring(src.index) }, function (result, err)
-								local where = result and result[2] and Unescape(result[2])
-								if where and where ~= "" then J.Print("flagged on your map: " .. where) elseif err then J.Print("no map flag for that one.") end
-							end)
-						end })
-					end
+			local list = {}
+			for _, src in ipairs(sources) do if src.kind ~= "C" then table.insert(list, src) end end -- the recipes are under Made from
+			for _, l in ipairs(J.SourceLines(J.GroupSources(list, "I", e.id), folds, redraw)) do
+				any = true
+				if l.head then
+					line(l.text, { icon = l.icon, side = l.side, fold = l.fold, click = l.click })
+				elseif l.more then
+					line("|cffffd200" .. l.text .. "|r", { indent = 14, click = l.click })
+				else
+					line(l.text .. (l.detail and ("\n|cffb0b0b0" .. l.detail .. "|r") or ""), { icon = l.loose and l.icon or nil, indent = not l.loose and 14 or nil, side = l.side, link = l.click ~= nil, tip = l.tip, click = l.click })
 				end
 			end
-			if not any then line((D.madeBy[e.id] or D.givenBy[e.id]) and "Only as above." or e.expansion == UNRELEASED and "Blizzard made it and never released it. No creature, vendor, quest, or recipe gives it." or "No source found.") end
-			cardArea:SetContentHeight(cardY)
-			redraw = show
+			if not any then line((made or by) and "Only as below." or e.expansion == UNRELEASED and "Blizzard made it and never released it. No creature, vendor, quest, or recipe gives it." or "No source found.") end
 		end
-		if e.uses > 0 and not usesOf[e.id] then
+		redraw = function ()
+			if token ~= cardFor then return end
+			lines:Reset()
+			dividers:Reset()
+			cardY = 0
+			whereFrom()
+			if made or by then
+				divide("MADE FROM")
+				for _, w in ipairs(made or {}) do way(w, e.id) end
+				for _, l in ipairs(by or {}) do link(l.from, (l.via == "M" and "Milling: " or "Prospecting: ") .. itemName(l.from)) end
+			end
+			if into or gives then
+				divide("TURNS INTO")
+				for _, w in ipairs(into or {}) do way(w, e.id) end
+				for _, id in ipairs(gives and gives.out or {}) do link(id, (gives.via == "M" and "Milling: " or "Prospecting: ") .. itemName(id)) end
+			end
+			if e.uses > 0 then reagentFor(e, function () redraw() end) end
+			cardArea:SetContentHeight(cardY)
+		end
+		redraw()
+		if cardShows ~= e.id then cardArea:ScrollToTop() end
+		cardShows = e.id
+
+		-- Who knows a recipe changes: asked again after a while, with the last answer shown until then.
+		if e.uses > 0 and (not usesOf[e.id] or GetTime() - usesOf[e.id].at > 30) then
 			J.Request("CMPU", { tostring(e.id) }, function (result)
-				if result then usesOf[e.id] = result.rows end
-				if result and token == cardFor then redraw() end
+				if not result then return end
+				usesOf[e.id] = { at = GetTime(), rows = result.rows }
+				redraw()
 			end)
 		end
-		J.LoadItemSources(e.id, function (list) sources = list or {} show() end)
-		if otherSources[e.id] then
-			extra = otherSources[e.id]
-			show()
-		else
+		J.LoadSourcesNear("I", e.id, function (list)
+			sources = list or sources or {}
+			nearOf[e.id] = list or nearOf[e.id]
+			redraw()
+		end)
+		if not extra then
 			J.Request("CMPS", { tostring(e.id) }, function (result)
 				if result then otherSources[e.id] = result.rows end
 				extra = result and result.rows or {}
-				show()
+				redraw()
 			end)
 		end
 	end
@@ -983,7 +1000,7 @@ local function build(panel)
 
 	draw = function ()
 		if not D then return end
-		slots:Reset() arrows:Reset() boxes:Reset() bars:Reset()
+		slots:Reset() arrows:Reset() pluses:Reset() boxes:Reset()
 		local searching = #query >= 2
 		local passes = J.FilterTest(KEY)
 		rail:Set(railTree(), not searching and page or nil)
@@ -1028,15 +1045,7 @@ local function build(panel)
 					if #list > 0 then
 						y = box("expansion" .. expansion, name, list, y, function (top)
 							if expansion == UNRELEASED then return grid(list, 0, top, width) end
-							for _, b in ipairs(BANDS) do
-								local inBand = {}
-								for _, e in ipairs(list) do if e.band == b.id then table.insert(inBand, e) end end
-								if #inBand > 0 then
-									local under, open = bar("expansion" .. expansion .. "-band" .. b.id, b.name, inBand, top)
-									top = open and section(inBand, under, width) + 6 or under + 2
-								end
-							end
-							return top
+							return section(list, top, width)
 						end)
 					end
 				end

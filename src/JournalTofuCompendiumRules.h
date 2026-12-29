@@ -321,6 +321,45 @@ namespace Journal::Compendium
                 gem.set = ore->id;
     }
 
+    // What goes along with an ingredient and never turns into anything itself: Coal, Elemental Flux, and the salts.
+    inline constexpr std::uint32_t ALONG[] = { 3857, 18567, 4289, 8150, 15409 };
+
+    // The ingredients that turn into what a way makes (Chris, 2026-12-29): the main one, or each part of an alloy. Empty for a way that is no direct conversion: its item is one more thing its ingredients are reagents for, as it is for the ones left out here.
+    // In: smelting, cloth, leather, and hides; pigments to inks; fish to oil; stones to grinding stones; essences, shards, motes, crystallized ones, and every transmute. Out: rods, engineering and jeweler's parts, powders, vellums, and dyes.
+    // places: the page and group of every material.
+    inline std::vector<std::uint32_t> TurnsInto(Way const& w, std::map<std::uint32_t, std::pair<Page, Group>> const& places)
+    {
+        std::vector<std::uint32_t> out;
+        auto const place = [&places](std::uint32_t id)
+        {
+            auto const itr = places.find(id);
+            return itr == places.end() ? std::pair{ NO_PAGE, NO_GROUP } : itr->second;
+        };
+        auto const [page, group] = place(w.out);
+        if (w.via == CRAFT)
+        {
+            switch (w.skill)
+            {
+                case 165: case 186: case 197: break;                            // Leatherworking, Mining, Tailoring
+                case 164: if (page != STONE) return out; break;                 // Blacksmithing: grinding stones
+                case 171: if (page != FISH) return out; break;                  // Alchemy: oils
+                case 333: if (group == RODS) return out; break;                 // Enchanting: shards, thorium, and leather
+                case 773: if (group == PARCHMENT) return out; break;            // Inscription: inks
+                default: return out;
+            }
+        }
+        for (auto const& [in, count] : w.in)
+            if (std::find(std::begin(MAIN_INPUT), std::end(MAIN_INPUT), std::pair{ w.out, in }) != std::end(MAIN_INPUT))
+                return { in };
+        for (auto const& [in, count] : w.in)
+            if (place(in).first == page && std::find(std::begin(ALONG), std::end(ALONG), in) == std::end(ALONG))
+                out.push_back(in);
+        if (out.empty())
+            for (auto const& [in, count] : w.in)
+                out.push_back(in);
+        return out;
+    }
+
     // What a recipe or combine makes, as far as the levels ask.
     struct Product
     {

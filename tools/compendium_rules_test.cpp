@@ -75,10 +75,12 @@ int main(int argc, char** argv)
 
     std::map<std::uint32_t, Material const*> byId;
     std::map<int, int> count;
+    std::map<std::uint32_t, std::pair<Page, Group>> places;
     for (Material const& m : all)
     {
         byId[m.id] = &m;
         ++count[m.page];
+        places[m.id] = { m.page, m.group };
     }
     // rows: the CMPI answer without eras and uses, for looking at the layout with tools/compendium_test.lua (its global COMPENDIUM_ROWS).
     if (argc > 2 && std::string(argv[2]) == "rows")
@@ -90,7 +92,11 @@ int main(int argc, char** argv)
             printf("W,%c,%u,%u,%u,", w.via, w.skill, w.out, w.count);
             for (std::size_t i = 0; i < w.in.size(); ++i)
                 printf("%s%u*%u", i ? "/" : "", w.in[i].first, w.in[i].second);
-            printf("\n");
+            printf(",%u,", w.via == COMBINE ? 0 : 900000 + w.out);     // no recipe ids here: a made-up one
+            std::vector<std::uint32_t> const turns = TurnsInto(w, places);
+            for (std::size_t i = 0; i < turns.size(); ++i)
+                printf("%s%u", i ? "/" : "", turns[i]);
+            printf(turns.empty() ? "-\n" : "\n");
         }
         for (Yield const& l : loots)
         {
@@ -140,6 +146,31 @@ int main(int argc, char** argv)
             ++errors;
         }
     };
+    auto turns = [&](std::uint32_t out, std::vector<std::uint32_t> const& wanted)
+    {
+        for (Way const& w : ways)
+            if (w.out == out && TurnsInto(w, places) != wanted)
+            {
+                printf("wrong: what turns into %u\n", out);
+                ++errors;
+            }
+    };
+    turns(2840, { 2770 });              // Copper Bar
+    turns(2841, { 2840, 3576 });        // Bronze Bar: both
+    turns(3859, { 3575 });              // Steel Bar: not the coal
+    turns(17771, { 18562 });            // Elementium Bar: only its ore
+    turns(37663, { 41163 });            // Titansteel Bar
+    turns(12655, { 12359 });            // Enchanted Thorium Bar, by both professions
+    turns(4236, { 4235 });              // Cured Heavy Hide: not the salt
+    turns(24271, { 21842 });            // Spellcloth
+    turns(21844, { 21840 });            // Bolt of Soulcloth
+    turns(36919, { 36918 });            // Cardinal Ruby: not the fire
+    turns(12360, { 12359 });            // Arcanite Bar
+    turns(12644, { 12365 });            // Dense Grinding Stone
+    turns(43126, { 39343 });            // Ink of the Sea
+    turns(6371, { 6359 });              // Fire Oil
+    for (std::uint32_t none : { 9210u, 43145u, 11128u, 11130u, 4359u, 4357u, 20816u, 7071u })
+        turns(none, {});                // Ghost Dye, a vellum, both rods, bolts, powder, wire, and a buckle
     level(2770, LEVELS_1);      // Copper Ore, by its bar's gear
     level(2841, LEVELS_11);     // Bronze Bar
     level(3575, LEVELS_21);     // Iron Bar
