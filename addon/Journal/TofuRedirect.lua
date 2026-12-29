@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, and Character Services. A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
+-- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Spellbook (P) and Talents (N) keys and buttons, and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spells, Talents, and Character Services. A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
 --
 -- Keys: override bindings (SetOverrideBinding) on whatever keys the player bound to the stock actions, pointed at hidden buttons, so the player's own key set and Bindings.xml are untouched. Micro buttons: their scripts are wrapped. The pop-up of an earned achievement opens it in the Journal too. The stock Toggle functions are never replaced, so the Stock button and every other way into the stock windows (achievement links, the minimap eye, gossip) open them as before.
 --
@@ -18,10 +18,13 @@ local WINDOWS = {
 	social = { binding = "TOGGLESOCIAL", also = { "TOGGLEGUILDTAB", "TOGGLEFRIENDSTAB" }, label = "Social", section = "guild", stock = function () ToggleFriendsFrame(J.StockSocialTab and J.StockSocialTab() or 1) end },
 	raid = { binding = "TOGGLERAIDTAB", label = "Raid", section = "group", stock = function () ToggleFriendsFrame(5) end },
 	who = { binding = "TOGGLEWHOTAB", label = "Who List", section = "who", stock = function () ToggleFriendsFrame(2) end },
+	-- Its key and menu button work in combat too, and Stock needs a secure click: TofuSpells.lua.
+	spells = { binding = "TOGGLESPELLBOOK", also = { "TOGGLEPETBOOK" }, label = "Spellbook" },
+	talents = { binding = "TOGGLETALENTS", also = { "TOGGLEINSCRIPTION" }, label = "Talents", stock = "ToggleTalentFrame" },
 	-- No key: the crafting windows, which the client opens with TRADE_SKILL_SHOW (below).
 	crafting = { label = "crafting" },
 }
-local ORDER = { "achievements", "pvp", "lfd", "reputation", "social", "raid", "who", "help", "crafting" }
+local ORDER = { "achievements", "pvp", "lfd", "reputation", "social", "raid", "who", "spells", "talents", "help", "crafting" }
 
 -- The master Stock button: which of the game's own windows it opens on each page. A page without a row here has WINDOWS' of its top tab, or none (the button is gray, and says so). A page's window is one of these by name:
 --   label      in "Opens the game's own <label> window."
@@ -47,8 +50,10 @@ local STOCK = {
 	character = { label = "Character", open = showCharacter("PaperDollFrame") },
 	mounts = companions("MOUNT", 3, "Mounts"),
 	pets = companions("CRITTER", 2, "Companions"),
+	-- A button of the page's own lies over Stock and opens it (TofuSpells.lua).
+	spells = { label = "Spellbook", open = function () ToggleSpellBook(BOOKTYPE_SPELL) end, blocked = function () if not J.SpellsRoot:IsShown() then return "Show your spells first, with your spellbook key." end end },
 }
-local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "character", trygear = "character" }
+local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "character", trygear = "character", spells = "spells" }
 
 -- A page whose stock window only the player's own click can open (a profession's: CastSpellByName is protected). what() returns the window's name and the spell that opens it, or nil and why there is none now. The page fires STOCK_CHANGED when the answer changes.
 local bySpell = {}
@@ -64,6 +69,8 @@ local function isOn(key)
 	local s = JournalDB and JournalDB.tofuRedirect
 	return not (s and s[key] == false)
 end
+
+J.RedirectIsOn = isOn
 
 -- Opens a redirected window; looked up at call time, so another addon's hook on it still runs.
 local function openStock(key)
@@ -100,9 +107,12 @@ end
 
 local owner = CreateFrame("Frame", "JournalTofuRedirectOwner", UIParent)
 for _, key in ipairs(ORDER) do
-	local b = CreateFrame("Button", "JournalTofuRedirect_" .. key, UIParent)
+	-- Secure, so that in combat the spell buttons show for their own key and go away for the others (TofuSpells.lua).
+	local b = CreateFrame("Button", "JournalTofuRedirect_" .. key, UIParent, "SecureHandlerClickTemplate")
 	b:Hide()
-	b:SetScript("OnClick", function () openKey(key) end)
+	b:SetAttribute("_onclick", key == "spells" and J.SPELLS_TOGGLE or J.SPELLS_HIDE)
+	SecureHandlerSetFrameRef(b, "root", J.SpellsRoot)
+	b:HookScript("OnClick", function () if key == "spells" then J.PressSpells() else openKey(key) end end)
 end
 
 local stockCraft -- when the Stock button was pressed for a profession's own window
@@ -211,6 +221,7 @@ bar:SetFrameLevel(J.frame:GetFrameLevel() + 40)
 bar:Hide()
 
 local stockButton = J.CreateButton(bar, "Stock", 70, 20)
+J.stockButton = stockButton
 stockButton:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
 local openWith = J.CreateCheck(bar, "")
 openWith:SetPoint("RIGHT", stockButton, "LEFT", -80, 0)
@@ -384,6 +395,7 @@ J.On("LOGIN", function ()
 	wrapClick("LFDMicroButton", "lfd")
 	wrapClick("HelpMicroButton", "help")
 	wrapClick("SocialsMicroButton", "social")
+	wrapClick("TalentMicroButton", "talents")
 	wrapPvp()
 	applyBindings()
 end)

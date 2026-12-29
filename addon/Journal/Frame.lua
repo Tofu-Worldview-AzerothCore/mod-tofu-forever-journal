@@ -51,6 +51,8 @@ end)
 -- No portrait: the title and the tabs already say which window this is.
 local contentTop = J.DressWindow(frame, {
 	closeName = "JournalFrameCloseButton",
+	-- The spell buttons over the Spells page can't follow in combat (TofuSpells.lua).
+	canMove = function () return not (InCombatLockdown() and J.SpellsRoot and J.SpellsRoot:IsShown()) end,
 	onMoved = function ()
 		local point, _, relativePoint, x, y = frame:GetPoint(1)
 		JournalDB.position = { point, relativePoint, x, y }
@@ -600,6 +602,19 @@ local function updateTabs()
 		end
 	end
 	for _, t in ipairs(tops) do paintTab(t.tab, t.complete) end
+end
+
+-- For the covers of the Spells page (TofuSpells.lua): the first and the last tab along the bottom, and a click on whichever tab or sub-tab is under the mouse.
+function J.TopTabEnds()
+	local first, last
+	for _, t in ipairs(tops) do if t.tab:IsShown() then first, last = first or t.tab, t.tab end end
+	return first, last
+end
+function J.ClickTabUnderMouse()
+	for _, t in ipairs(tops) do
+		if t.tab:IsVisible() and t.tab:IsMouseOver() then t.tab:Click() return end
+		for _, s in ipairs(t.subs) do if s.subTab:IsVisible() and s.subTab:IsMouseOver() then s.subTab:Click() return end end
+	end
 end
 
 local function makeTopTab(def)

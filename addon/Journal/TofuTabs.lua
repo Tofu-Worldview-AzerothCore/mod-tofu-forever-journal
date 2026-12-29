@@ -25,7 +25,7 @@ J.TOP_TABS = {
 	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
 	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
 	{ key = "professions", name = "Professions", subs = { "profoverview", "professions", "profsecondary", "profother", "profpath", "profcatalog" }, shared = true },
-	{ key = "character", name = "Character", subs = { "stats", "trygear", "guild", "group", "who" } },
+	{ key = "character", name = "Character", subs = { "stats", "trygear", "spells", "talents", "guild", "group", "who" } },
 	{ key = "info", name = "Server", subs = { "services", "server", "patches", "directory" } },
 }
 J.TOP_TAB_DEFAULT = "info"
@@ -71,7 +71,9 @@ J.TOFU_TABS = {
 	services = { name = "Character Services", order = 89, prefixes = { "SVC" }, file = "TofuServices.lua" },
 	stats = { name = "Character Stats", order = 89, prefixes = { "CST" }, file = "TofuStats.lua" },
 	trygear = { name = "Try Gear", order = 89, prefixes = { "CST" }, file = "TofuTryGear.lua" },
-	guild = { name = "Guild", order = 89, prefixes = {}, file = "TofuGuild.lua" }, -- this and the next two have no server side; shared code: TofuPeople.lua
+	spells = { name = "Spells", order = 89, prefixes = {}, file = "TofuSpells.lua" }, -- no server side, as the four after it
+	talents = { name = "Talents", order = 89, prefixes = {}, file = "TofuTalents.lua" },
+	guild = { name = "Guild", order = 89, prefixes = {}, file = "TofuGuild.lua" }, -- shared by these three: TofuPeople.lua
 	group = { name = "Group", order = 89, prefixes = {}, file = "TofuGroup.lua" },
 	who = { name = "Who", order = 89, prefixes = {}, file = "TofuWho.lua" },
 	patches = { name = "Patch Notes", order = 89, prefixes = { "PNT" }, file = "TofuPatches.lua" },

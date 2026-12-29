@@ -97,6 +97,8 @@ TofuGearScore.lua
 TofuInspect.lua
 TofuStats.lua
 TofuTryGear.lua
+TofuSpells.lua
+TofuTalents.lua
 TofuPeople.lua
 TofuGuild.lua
 TofuGroup.lua

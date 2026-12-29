@@ -26,7 +26,7 @@ local DIALOG_BACKDROP = {
 	insets = { left = 11, right = 12, top = 12, bottom = 11 },
 }
 
--- Dresses a window and gives it a title (frame.title), a close button (frame.closeButton), and a title bar to drag it by. opts = { closeName = global name for the close button, onMoved = fn }. Returns the y offset content starts at.
+-- Dresses a window and gives it a title (frame.title), a close button (frame.closeButton), and a title bar to drag it by. opts = { closeName = global name for the close button, onMoved = fn, canMove = fn }. Returns the y offset content starts at.
 -- The stock header plaque (UI-DialogBox-Header, 256 x 64): the outer HEADER_EDGE of its width on each side is clear, the end caps are HEADER_CAP wide, and HEADER_MIN and HEADER_PAD are the plaque's least inner width and the room either side of the title, in UI units.
 local HEADER_SCALE, HEADER_EDGE, HEADER_CAP, HEADER_MIN, HEADER_PAD = 1.2, 0.235, 0.3, 190, 26
 
@@ -81,7 +81,7 @@ function J.DressWindow(frame, opts)
 	dragBar:SetHeight(36)
 	dragBar:EnableMouse(true)
 	dragBar:RegisterForDrag("LeftButton")
-	dragBar:SetScript("OnDragStart", function () frame:StartMoving() end)
+	dragBar:SetScript("OnDragStart", function () if not opts.canMove or opts.canMove() then frame:StartMoving() end end)
 	dragBar:SetScript("OnDragStop", function ()
 		frame:StopMovingOrSizing()
 		if opts.onMoved then opts.onMoved() end
