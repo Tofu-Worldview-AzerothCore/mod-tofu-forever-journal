@@ -150,7 +150,7 @@ step("what leaves at a stage", function ()
 	tick(1)
 end)
 
-step("mounts by function, and Best Mounts", function ()
+step("mounts by function and by best", function ()
 	RIDES = { [458] = "60-0-0-0-8", [470] = "100-0-0-1-0", [32244] = "100-280-0-2-0", [90615] = "100-280-0-0-0", [99999] = "130-310-280-31-0" }
 	J.Fire("CACHE_RESET")
 	J.Cache().collections = nil
@@ -158,69 +158,60 @@ step("mounts by function, and Best Mounts", function ()
 	J.OpenSection("mounts", true)
 	tick(3)
 	assert(J.HasRides(), "the speeds weren't read")
-	local tree = JournalCharDB.collectionTree.mounts
-	tree.order = "F"
-	J.Fire("COLLECTION_OWNED", "mounts")
-	tick(0.2)
+	local choice = JournalCharDB.collectionTree.mounts
+	local function redraw() J.Fire("COLLECTION_OWNED", "mounts") tick(0.2) end
+	choice.order = "F"
+	redraw()
 	assert(railRow("F:gground") and not railRow("F:gswimming") and not railRow("S:g1"), "by function")
-	tree.order = nil
-	local button = assert(find(function (f) return f.__kind == "Button" and f.__text == "Best Mounts" and f:IsVisible() end), "no Best Mounts button")
-	local function press() button.__scripts.OnClick(button) tick(0.3) end
-	local function fold(name) return find(function (f) return f.__kind == "Button" and type(rawget(f, "label")) == "table" and rawget(f, "value") and f.label:GetText() == name and f:IsVisible() end) end
+	assert(not find(function (f) return f.__text == "Best Mounts" and f:IsVisible() end), "the Best Mounts button is still there")
+	choice.order = "B"
+	redraw()
 	local function rows()
 		local out = {}
 		for _, f in ipairs(findAll(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and rawget(f, "marks") and f:IsVisible() end)) do table.insert(out, f.entry.id) end
 		return out
 	end
-	local function said(name) return (fold(name).value:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
-	press()
-	assert(not railRow("S:g1") and not find(function (f) return f.__kind == "Button" and f.__text == "Organize" and f:IsVisible() end), "the sidebar stayed")
-	assert(fold("Fastest Speeds") and find(function (f) return f.__text == "Source" and f:IsVisible() end), "the cards, or the model's pane")
-	assert(said("Ground"):find("^%+100%%") and said("Flying"):find("^%+280%%") and said("Swimming") == "None", "the headings: " .. said("Ground") .. "; " .. said("Flying"))
-	local all = #rows()
-	assert(all >= 5, "rows: " .. all)
-	-- A section, then its card, closes and opens.
-	local function click(name) local f = fold(name) f.__scripts.OnClick(f) tick(0.1) end
-	click("Ground")
-	assert(#rows() < all and fold("Ground"), "a closed section")
-	click("Ground")
-	click("Fastest Speeds")
-	assert(not fold("Ground") and fold("Special Abilities") and fold("Water Walking") and said("Slow Fall") == "None" and fold("Leaves a Trail"), "a closed card")
-	click("Fastest Speeds")
-	assert(#rows() == all, "opened again")
-	-- What any character can learn. The rows above are closed, so that it fits the pane.
-	click("Fastest Speeds")
-	click("Special Abilities")
-	assert(fold("No Riding Skill Needed") and fold("On Land") and said("In the Water") == "None" and #rows() == 1 and rows()[1] == 458, "no riding skill")
-	click("Fastest Speeds")
-	click("Special Abilities")
+	local function open(id) local r = railRow(id) if r and not railRow((id:gsub("^B:g", "B:")) .. "-" .. (id == "B:gnoskill" and "land" or id == "B:gabilities" and "waterwalk" or "ground")) then r.__scripts.OnClick(r) tick(0.2) end end
+	local function go(id) open((id:gsub("^B:(%a+)-.*$", "B:g%1"))) local r = assert(railRow(id), "no category " .. id) r.__scripts.OnClick(r) tick(0.2) end
+	local function named(id) return railRow(id) and railRow(id).category.name end
+	go("B:speeds-ground")
+	assert(railRow("B:gspeeds") and railRow("B:gabilities") and railRow("B:gnoskill") and not railRow("S:g1"), "by best: the folders")
+	assert(named("B:speeds-ground") == "Ground +100%" and named("B:speeds-flight") == "Flying +280%" and not railRow("B:speeds-swim"), "the speeds: " .. tostring(named("B:speeds-ground")))
+	assert(#rows() == 3, "every tie on the ground: " .. #rows())
+	assert(find(function (f) return f.__text == "Source" and f:IsVisible() end) and find(function (f) return f.__kind == "Button" and f.__text == "Organize" and f:IsVisible() end), "the usual page")
+	go("B:speeds-flight")
+	assert(#rows() == 2, "the fastest in the air: " .. #rows())
+	go("B:noskill-land")
+	assert(#rows() == 1 and rows()[1] == 458 and not railRow("B:noskill-water"), "no riding skill")
 	-- The Filter comes before the best is picked, and the view decides whose.
+	go("B:speeds-ground")
 	J.SetFilterShown("mounts", "missing", false)
 	tick(0.2)
-	assert(said("Ground") == "+100%   1 / 1" and said("Flying") == "None", "only collected: " .. said("Ground"))
+	assert(#rows() == 1 and named("B:speeds-ground") == "Ground +100%" and not railRow("B:speeds-flight"), "only collected")
 	J.SetFilterShown("mounts", "missing", true)
 	J.SetMasterView("C")
 	tick(0.3)
-	assert(said("Ground") == "+100%   1" and said("Flying") == "None yet" and said("Water Walking") == "1" and #rows() == 2, "this character's: " .. said("Ground"))
+	assert(#rows() == 1 and not railRow("B:speeds-flight"), "this character's")
 	J.SetFilterShown("mounts", "collected", false)
 	tick(0.2)
-	assert(said("Flying"):find("^%+280%%"), "what this character lacks")
+	assert(railRow("B:speeds-flight"), "what this character lacks")
 	J.SetFilterShown("mounts", "collected", true)
 	J.SetMasterView("E")
 	tick(0.3)
-	-- A row picks its mount, and a link goes to the list.
+	-- A row picks its mount; a link to one that isn't listed goes to its source, and Back returns.
+	go("B:speeds-flight")
 	local row = find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and rawget(f, "marks") and f.entry.id == 32244 and f:IsVisible() end)
 	row.__scripts.OnClick(row, "LeftButton")
 	tick(0.3)
-	assert(textShown("Flying mount") and fold("Ground"), "a click on a row")
+	assert(textShown("Flying mount") and railRow("B:gspeeds"), "a click on a row")
 	Journal.ShowCollection("mounts", 458)
 	tick(0.5)
-	assert(railRow("S:g1") and not fold("Ground") and textShown("Ground mount"), "a link stayed on Best Mounts")
+	assert(railRow("S:g1") and textShown("Ground mount"), "a link stayed in the order by best")
 	Journal.Back()
 	tick(0.5)
-	assert(fold("Ground") and textShown("Flying mount"), "Back didn't return to Best Mounts")
-	press()
-	assert(railRow("S:g1") and not fold("Ground"), "the button didn't bring the list back")
+	assert(railRow("B:gspeeds") and textShown("Flying mount"), "Back didn't return to the order by best")
+	choice.order = nil
+	redraw()
 	RIDES = nil
 	J.OpenSection("fish", true)
 	tick(1)
@@ -233,7 +224,7 @@ step("a server without homes", function ()
 	J.OpenSection("mounts", true)
 	tick(3)
 	everyMount(false)
-	assert(not find(function (f) return f.__text == "Best Mounts" and f:IsVisible() end), "Best Mounts without speeds")
+	for _, o in ipairs(J.CollectionOrders("mounts")) do assert(o.key ~= "B" and o.key ~= "F", "an order by speed without speeds") end
 	assert(railRow("S:1-0") and railRow("S:1-0").category.name == "Vendor", "the sources stand in for the homes")
 end)
 print(errors == 0 and "collections page test OK" or errors .. " error(s)")

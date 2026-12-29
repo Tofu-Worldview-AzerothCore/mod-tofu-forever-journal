@@ -1,6 +1,6 @@
 -- Tofu: the sidebar of the Collections pages: the ways the Organize button of Mounts and Pets sorts them, and the orders of the item pages (claude/cj/collections.md, Categories), and what kind of thing each entry is, for the Filter. Every entry is in one place of each order. Where it stands by source, its main theme, comes with the catalog (JournalTofuHomes.h on the server), and so do the names of the headings; its kind is a key of CollectionTypes.lua. The list at the left is core's sidebar (J.CreateRail).
 --
---   J.COLLECTION_ORDERS                       { { key, name, tip } }: S by source, F by function (mounts alone; CollectionRides.lua), R by rarity, E by expansion
+--   J.COLLECTION_ORDERS                       { { key, name, tip } }: S by source, F by function and B by best (mounts alone; CollectionRides.lua), R by rarity, E by expansion
 --   J.CollectionOrders(kind)                  the ones a page offers
 --   J.CollectionOrder(kind)                   the order the character picked for a page
 --   J.CollectionTree(kind, order, catalog)    the sidebar's tree for the view shown, its rows by id, and the count of them all; only what has entries is in it. No row lists the whole page (Chris, 2026-12-28)
@@ -19,6 +19,7 @@ local ICONS = "Interface\\Icons\\"
 J.COLLECTION_ORDERS = {
 	{ key = "S", name = "By source", tip = "What each one is about: a holiday, a raid, a profession. Each is in one place; its page lists every way to get it." },
 	{ key = "F", name = "By function", tip = "What each mount is most used for: flying, riding, swimming, or its looks. Then by source." },
+	{ key = "B", name = "By best", tip = "The fastest mounts on the ground, in the air, and in the water, the ones with a special ability, and the ones any character can learn without riding skill. A mount can be in several of these. On your character, the best it has; on the other views, the best there are." },
 	{ key = "R", name = "By rarity", tip = "The color of its name, then by source." },
 	{ key = "E", name = "By expansion", tip = "Which part of the progression opens each one on this server, then by source." },
 }
@@ -69,8 +70,9 @@ local function homeOf(e)
 	return e.homeTheme, e.homeSub
 end
 
--- The id of the one category of an order that lists the entry.
+-- The id of the one category of an order that lists the entry; nil by best, where it can be in several or in none (J.BestTree).
 local function idOf(order, e)
+	if order == "B" then return nil end
 	local theme, sub = homeOf(e)
 	if order == "R" then return "R:" .. (e.quality or 1) .. "-" .. theme end
 	if order == "F" then return "F:" .. J.MountFunction(e) .. "-" .. theme end
@@ -125,10 +127,10 @@ function J.CollectionChoice(kind)
 	return JournalCharDB.collectionTree[kind]
 end
 
--- By expansion only on a server that sends progression, by function only for mounts whose speeds the server sends.
+-- By expansion only on a server that sends progression, by function and by best only for mounts whose speeds the server sends.
 local function offered(kind, order)
 	if order == "E" then return J.Has(J.HELLO_PROGRESSION) end
-	if order == "F" then return kind == "mounts" and J.HasRides() end
+	if order == "F" or order == "B" then return kind == "mounts" and J.HasRides() end
 	return order == "S" or order == "R"
 end
 
@@ -148,6 +150,29 @@ function J.FirstCategory(tree)
 		if row.children then return J.FirstCategory(row.children) end
 		if row.id ~= "pinned" then return row end
 	end
+end
+
+-- The sidebar of the order by best: a folder for each card of J.BestMounts and a category for each of its sections that has a mount, whose list the page shows as it is. Pins and what the counts count are J.CollectionTree's.
+function J.BestTree(kind, catalog, cards)
+	local _, plain, all = J.CollectionTree(kind, "S", catalog)
+	local tree, byId = {}, {}
+	if plain.pinned then
+		byId.pinned = plain.pinned
+		table.insert(tree, plain.pinned)
+	end
+	for _, card in ipairs(cards) do
+		local folder = { id = "B:g" .. card.key, name = card.name, icon = ICONS .. card.icon, done = 0, total = 0, children = {} }
+		for _, s in ipairs(card.sections) do
+			if #s.list > 0 then
+				local row = { id = "B:" .. card.key .. "-" .. s.key, name = s.speed and s.name .. " +" .. s.speed .. "%" or s.name, icon = s.icon, done = s.have, total = s.total, list = s.list, tip = s.speed and "Every mount that adds " .. s.speed .. "%, the most there is." or nil }
+				byId[row.id] = row
+				table.insert(folder.children, row)
+				folder.done, folder.total = folder.done + s.have, folder.total + s.total
+			end
+		end
+		if #folder.children > 0 then table.insert(tree, folder) end
+	end
+	return tree, byId, all
 end
 
 local EXPANSION_TIP = "By the progression stage that opens it here, which can be later or earlier than the item's own expansion."

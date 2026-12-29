@@ -30,7 +30,7 @@
 --   J.CreateOrganize(host, width, opts)   the Organize button: see there
 --   J.Confirm(text, accept, run)      asks first: run() after the button named accept
 --   J.AskText(text, accept, value, maxLetters, run, empty)   asks for a text, value filled in: run(text); an empty one counts only with empty
---   J.CreateListHead(host, opts)      what stands above a collection's list: its count, the newest five, and the column heads: see there
+--   J.CreateListHead(host, opts)      what stands above a collection's list: the newest five, its count, and the column heads: see there
 
 local J = Journal
 
@@ -432,13 +432,12 @@ end
 -----------------------------------------
 -- above the list of a collection
 
--- Every sub-tab of Collections has the same head over its list (Chris, 2026-12-27): "Collected: 19 / 1,575", a card with the five newest, and two column heads that sort (Chris, 2026-12-28; CoreColumns.lua).
+-- Every sub-tab of Collections has the same head over its list (Chris, 2026-12-27): a card with the five newest, "Collected: 19 / 1,575" under it (Chris, 2026-12-29), and two column heads that sort (Chris, 2026-12-28; CoreColumns.lua).
 --   opts.key         the sub-tab's key: J.CollectionSort(key) keeps the order, and COLLECTION_SORT (key) fires when it changes
 --   opts.title       "Recent mounts"; opts.none what the card says when it is empty
 --   opts.name        the first column ("Name"), and opts.had the second ("Collected"); opts.tip more about the second
 --   opts.newest(n)   the newest n, newest first
 --   opts.icon(e), opts.tooltip(tip, e), opts.click(e)
---   opts.gap         room between the count and the card, for what a page puts there
 -- head.Set(label, done, total) draws it; total nil: a plain number. head.height: how far down the list starts.
 local RECENT, TILE = 5, 28
 
@@ -489,18 +488,17 @@ function J.CreateListHead(host, opts)
 	local heads = J.CreateColumnHeads(host, order, function () end) -- COLLECTION_SORT draws the list
 	head.heads = heads
 	head.count = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	head.count:SetPoint("TOPLEFT", host, "TOPLEFT", 6, -9)
-	head.count:SetPoint("RIGHT", host, "RIGHT", -6, 0)
 	head.count:SetJustifyH("LEFT")
 
-	local top = 30 + (opts.gap or 0)
 	local card = J.CreateInset(host)
-	card:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -top)
+	card:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
 	card:SetPoint("RIGHT", host, "RIGHT", 0, 0)
 	card:SetHeight(58)
-	heads:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -2)
+	head.count:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 6, -7)
+	head.count:SetPoint("RIGHT", host, "RIGHT", -6, 0)
+	heads:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -24)
 	heads:SetPoint("RIGHT", host, "RIGHT", 0, 0)
-	head.height = top + 58 + 2 + J.COLUMN_HEAD
+	head.height = 58 + 24 + J.COLUMN_HEAD
 	local caption = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	caption:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -7)
 	head.caption = caption

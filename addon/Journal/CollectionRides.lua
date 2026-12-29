@@ -1,10 +1,10 @@
--- Tofu: what each mount is good for (claude/cj/collections.md, Mounts by function, and Best Mounts): its speeds and abilities from the catalog, the one function it is filed under, and the page of the best ones that Collections.lua draws.
+-- Tofu: what each mount is good for (claude/cj/collections.md, Mounts by function and by best): its speeds and abilities from the catalog, the one function it is filed under, and the best ones, for the order by best (J.BestTree in CollectionTree.lua).
 --
 --   J.ParseRide(text)                 the catalog's "<ground>-<flight>-<swim>-<abilities>-<scales>" as { ground, flight, swim, abilities, scales }, or nil
 --   J.MountFunction(e)                "flying", "ground", "swimming", or "vanity": what it is most used for
 --   J.MOUNT_FUNCTIONS                 { { key, name, icon, tip } }, in the order shown
 --   J.RideSpeed(e, way, riding, fast) the percent it adds "ground", "flight", or "swim"; riding: the rider's skill, nil for the most it can do; fast: the rider knows a mount that always flies at +310%
---   J.BestMounts(entries, spec)       the page's cards: { { key, name, sections = { { key, name, icon, speed, list, have, total } } } }. entries: what the view, the Filter, and the search let through, collected ones first by name. The cards are Fastest Speeds, Special Abilities, and No Riding Skill Needed; a mount can be in several. spec: riding and fast as above, and abilities = { { bit, icon, name } }, a section each, as the server lists them (mod_forever_journal_tofu_mount_ability)
+--   J.BestMounts(entries, spec)       the folders of the order by best: { { key, name, icon, sections = { { key, name, icon, speed, list, have, total } } } }. entries: what the view, the Filter, and the search let through, collected ones first by name. The cards are Fastest Speeds, Special Abilities, and No Riding Skill Needed; a mount can be in several. spec: riding and fast as above, and abilities = { { bit, icon, name } }, a section each, as the server lists them (mod_forever_journal_tofu_mount_ability)
 
 local J = Journal
 local band = bit.band
@@ -74,11 +74,11 @@ function J.BestMounts(entries, spec)
 	local cards = {}
 	local abilities = {}
 	for _, a in ipairs(spec.abilities or {}) do table.insert(abilities, { key = "a" .. a.bit, name = a.name, icon = a.icon, test = function (e) return band(e.ride.abilities, a.bit) ~= 0 end }) end
-	local wanted = { { key = "speeds", name = "Fastest Speeds", sections = SPEEDS } }
-	if #abilities > 0 then table.insert(wanted, { key = "abilities", name = "Special Abilities", sections = abilities }) end
-	table.insert(wanted, { key = "noskill", name = "No Riding Skill Needed", sections = NO_SKILL })
+	local wanted = { { key = "speeds", name = "Fastest Speeds", icon = "Ability_Rogue_Sprint", sections = SPEEDS } }
+	if #abilities > 0 then table.insert(wanted, { key = "abilities", name = "Special Abilities", icon = "INV_Misc_Orb_02", sections = abilities }) end
+	table.insert(wanted, { key = "noskill", name = "No Riding Skill Needed", icon = "INV_Misc_Book_09", sections = NO_SKILL })
 	for _, c in ipairs(wanted) do
-		local card = { key = c.key, name = c.name, sections = {} }
+		local card = { key = c.key, name = c.name, icon = c.icon, sections = {} }
 		for _, s in ipairs(c.sections) do
 			local out = { key = s.key, name = s.name, icon = ICONS .. s.icon, list = {}, have = 0, total = 0 }
 			if s.way then

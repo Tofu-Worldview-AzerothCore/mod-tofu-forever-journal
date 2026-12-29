@@ -455,8 +455,7 @@ local function buildTab(kind, panel)
 	local choice = J.CollectionChoice(kind)
 
 	local search = J.CreateSearch(side, RAIL_WIDTH - 110, { hint = "Search " .. info.name:lower() })
-	local top = kind == "mounts" and 28 or 0
-	search:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -4 - top)
+	search:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -4)
 
 	local organize = J.CreateOrganize(side, 96, {
 		orders = function () return J.CollectionOrders(kind) end,
@@ -466,9 +465,9 @@ local function buildTab(kind, panel)
 			pickCategory(choice[key])
 		end,
 	})
-	organize:SetPoint("TOPRIGHT", side, "TOPRIGHT", 0, -3 - top)
+	organize:SetPoint("TOPRIGHT", side, "TOPRIGHT", 0, -3)
 
-	local rail = J.CreateRail(side, function (id) pickCategory(id) end, { top = 30 + top, width = RAIL_WIDTH, folders = true })
+	local rail = J.CreateRail(side, function (id) pickCategory(id) end, { top = 30, width = RAIL_WIDTH, folders = true })
 
 	-- middle: count, order, list
 
@@ -608,90 +607,9 @@ local function buildTab(kind, panel)
 	end
 	list = J.CreateList(listInset, ROW_HEIGHT, makeRow, renderList)
 
-	-- Tofu: Best Mounts (Chris, 2026-12-28), in place of the categories and the list: two cards that open and close, sections in them that do too, and the list's own rows (CollectionRides.lua)
-
-	local bestButton, bestPane, bestList
-	local closed = {} -- what the player closed, until logout, by a card's or a section's key
-	local function renderBest()
-		local rowCount, offset = bestList.Begin()
-		for i = 1, rowCount do
-			local b, r = bestList.rows[i], state.best[offset + i]
-			b.entry = nil
-			if not r then
-				b:Hide()
-			elseif r.entry then
-				b.fold:Hide()
-				drawRow(b, r.entry)
-			else
-				local f = b.fold
-				f.key = r.key
-				f:SetPoint("TOPLEFT", b, "TOPLEFT", r.card and 0 or 12, -1)
-				if r.card then f.bg:SetTexture(0.27, 0.19, 0.07, 1) else f.bg:SetTexture(0.13, 0.11, 0.08, 1) end
-				J.SetCaret(f.caret, not closed[r.key])
-				f.icon:SetTexture(r.icon)
-				setShown(f.icon, r.icon ~= nil)
-				f.label:SetPoint("LEFT", f, "LEFT", r.icon and 52 or 26, 0)
-				f.label:SetFontObject(r.card and GameFontNormalLarge or GameFontNormal)
-				f.label:SetText(r.name)
-				f.value:SetText(r.value or "")
-				for _, part in ipairs({ b.lock, b.selectedBg, b.marks }) do part:Hide() end
-				b.name:SetText("")
-				b.sub:SetText("")
-				f:Show()
-				b:Show()
-			end
-		end
-		bestList.Update(#state.best)
-	end
-	if kind == "mounts" then
-		bestButton = J.CreateButton(side, "Best Mounts", RAIL_WIDTH, 24)
-		bestButton:SetPoint("TOPLEFT", side, "TOPLEFT", 0, 0)
-		bestButton:SetScript("OnClick", function ()
-			state.showBest = not state.showBest
-			bestList.Top()
-			render()
-		end)
-		J.SetTooltip(bestButton, function (tip)
-			tip:SetText("Best Mounts", 1, 0.82, 0)
-			tip:AddLine("The fastest mounts on the ground, in the air, and in the water, the ones with a special ability, and the ones any character can learn without riding skill. A mount can be in several places. On your character, the best it has; on the other views, the best there are. The Filter counts here too.", 1, 1, 1, true)
-			tip:AddLine(state.showBest and "Click for the categories and the list." or "Click to show them.", 0.6, 0.8, 1)
-		end)
-		bestPane = J.CreateInset(body)
-		bestPane:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -30 - top)
-		bestPane:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", 0, 0)
-		bestPane:Hide()
-		bestList = J.CreateList(bestPane, ROW_HEIGHT, function (b)
-			makeRow(b)
-			local f = CreateFrame("Button", nil, b)
-			f:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 1)
-			f.bg = f:CreateTexture(nil, "BACKGROUND")
-			f.bg:SetAllPoints(f)
-			J.CreateHighlight(f)
-			f.caret = f:CreateTexture(nil, "ARTWORK")
-			f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-			f.caret:SetPoint("LEFT", f, "LEFT", 8, 0)
-			f.icon = f:CreateTexture(nil, "ARTWORK")
-			f.icon:SetSize(20, 20)
-			f.icon:SetPoint("LEFT", f, "LEFT", 26, 0)
-			f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-			f.value = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			f.value:SetPoint("RIGHT", f, "RIGHT", -10, 0)
-			f.value:SetJustifyH("RIGHT")
-			f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-			f.label:SetPoint("RIGHT", f.value, "LEFT", -6, 0)
-			f.label:SetJustifyH("LEFT")
-			f.label:SetHeight(16)
-			f:SetScript("OnClick", function (self)
-				closed[self.key] = not closed[self.key] or nil
-				render()
-			end)
-			b.fold = f
-		end, renderBest)
-	end
-
-	-- The page's rows, and its mounts in the order listed.
-	local function bestRows(entries)
-		local view = J.ViewFor(kind)
+	-- Tofu: the best of what the view, the Filter, and the search let through, for the order by best (CollectionRides.lua).
+	local function bestCards()
+		local entries, view = J.FilteredEntries(kind, state.catalog, search:GetText()), J.ViewFor(kind)
 		local spec = { riding = view == "C" and J.RidingSkill() or nil, abilities = state.catalog.abilities }
 		if view == "C" then
 			for _, e in ipairs(state.catalog.list) do spec.fast = spec.fast or J.AlwaysFastest(e) and J.Owned(kind, e) end
@@ -702,21 +620,7 @@ local function buildTab(kind, panel)
 				entries = own
 			end
 		end
-		local rows, mounts = {}, {}
-		for _, card in ipairs(J.BestMounts(entries, spec)) do
-			table.insert(rows, { card = true, key = card.key, name = card.name })
-			for _, s in ipairs(card.sections) do
-				local count = #s.list == 0 and (view == "C" and "None yet" or "None") or view == "C" and tostring(#s.list) or J.Count(s.have, s.total)
-				if not closed[card.key] then
-					table.insert(rows, { key = card.key .. "-" .. s.key, name = s.name, icon = s.icon, value = (s.speed and "|cffffd200+" .. s.speed .. "%|r   " or "") .. count })
-				end
-				for _, e in ipairs(s.list) do
-					table.insert(mounts, e)
-					if not closed[card.key] and not closed[card.key .. "-" .. s.key] then table.insert(rows, { entry = e }) end
-				end
-			end
-		end
-		return rows, mounts
+		return J.BestMounts(entries, spec)
 	end
 
 	-- right: the selected one
@@ -984,16 +888,10 @@ local function buildTab(kind, panel)
 		if problem then shell.Say(problem, sub) return end
 		if not state.catalog then shell.Say("Loading " .. info.name:lower() .. "...") return end
 		shell.Show()
-		local best = kind == "mounts" and state.showBest and J.HasRides() or false
-		if bestButton then
-			setShown(bestButton, J.HasRides())
-			if best then bestButton:LockHighlight() else bestButton:UnlockHighlight() end
-			for _, part in ipairs({ organize, rail, left }) do setShown(part, not best) end
-			setShown(bestPane, best)
-		end
 		-- Tofu: a search looks through every category, and one with nothing in the view gives way to the first that has something.
 		local order, searching = J.CollectionOrder(kind), (search:GetText() or "") ~= ""
-		local tree, byId, all = J.CollectionTree(kind, order, state.catalog)
+		local tree, byId, all
+		if order == "B" then tree, byId, all = J.BestTree(kind, state.catalog, bestCards()) else tree, byId, all = J.CollectionTree(kind, order, state.catalog) end
 		local category = all
 		if not searching then
 			category = byId[choice[order] or 0]
@@ -1005,8 +903,8 @@ local function buildTab(kind, panel)
 		rail:Set(tree, not searching and category.id or nil, state.revealCategory)
 		state.revealCategory = nil
 		local have, total
-		state.entries, have, total = J.FilteredEntries(kind, state.catalog, search:GetText(), not best and category.id or nil)
-		if best then state.best, state.entries = bestRows(state.entries) end
+		state.entries, have, total = J.FilteredEntries(kind, state.catalog, search:GetText(), not category.list and category.id or nil)
+		state.entries = category.list or state.entries
 		head.Set("Collected", category.done, category.total)
 		J.ReportCollection(kind, have, total)
 		if not state.selected and JournalCharDB.collectionSelected then
@@ -1019,10 +917,10 @@ local function buildTab(kind, panel)
 		local revealAt = state.reveal and listed
 		state.reveal = nil
 		state.none = total == 0 and ("No " .. info.name:lower() .. " on this realm") or "Nothing matches the filters"
-		if best then renderBest() else renderList() end
+		renderList()
 		-- Opened on one entry: scroll the list to it when it's out of view. Through the scroll bar,
 		-- after renderList has set its range, so the bar and the rows agree.
-		if revealAt and not best then list.Reveal(revealAt, #state.entries) end
+		if revealAt then list.Reveal(revealAt, #state.entries) end
 		renderDetail()
 	end
 
@@ -1056,13 +954,18 @@ local function buildTab(kind, panel)
 	local function showCategoryOf(e)
 		local order = J.CollectionOrder(kind)
 		if not e or J.InCategory(kind, choice[order], e) then return end
+		-- By best lists only some: one it doesn't show is found by source.
+		if order == "B" then
+			for _, x in ipairs(state.entries) do if x == e then return end end
+			choice.order, order = "S", "S"
+			if J.InCategory(kind, choice[order], e) then return end
+		end
 		choice[order] = J.CategoryHome(kind, order, e)
 		state.revealCategory = true
 	end
 
 	search.onText = function ()
 		list.Top()
-		if bestList then bestList.Top() end
 		render()
 	end
 
@@ -1070,7 +973,6 @@ local function buildTab(kind, panel)
 	local function relist()
 		if not shown() then return end
 		list.Top()
-		if bestList then bestList.Top() end
 		render()
 	end
 	J.On("COLLECTION_SORT", function (k) if k == kind then relist() end end)
@@ -1098,7 +1000,7 @@ local function buildTab(kind, panel)
 		JournalCharDB.collectionSelected = JournalCharDB.collectionSelected or {}
 		JournalCharDB.collectionSelected[kind] = id
 		state.selected = entryById(id)
-		state.reveal, state.showBest = true, nil
+		state.reveal = true
 		showCategoryOf(state.selected)
 		search:Clear()
 		-- A view or a filter that would hide it gives way. Owned read from the client's list now: the toast can beat the COMPANIONS refresh.
@@ -1117,12 +1019,13 @@ local function buildTab(kind, panel)
 
 	-- Tofu: the Back button.
 	J.RegisterPlace(kind, {
-		get = function () return state.selected and { id = state.selected.id, name = J.EntryName(kind, state.selected), best = state.showBest } or nil end,
+		get = function () return state.selected and { id = state.selected.id, name = J.EntryName(kind, state.selected), best = J.CollectionOrder(kind) == "B" and choice.B or nil } or nil end,
 		set = function (p)
 			local e = entryById(p.id)
-			if not e or e == state.selected and p.best == state.showBest then return end
-			state.reveal, state.showBest = true, p.best
-			showCategoryOf(e)
+			local best = J.CollectionOrder(kind) == "B" and choice.B or nil
+			if not e or e == state.selected and p.best == best then return end
+			state.reveal = true
+			if p.best then choice.order, choice.B, state.revealCategory = "B", p.best, true else showCategoryOf(e) end
 			select(e)
 		end,
 	})

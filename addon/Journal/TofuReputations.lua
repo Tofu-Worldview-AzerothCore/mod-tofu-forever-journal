@@ -215,6 +215,9 @@ local function take(result)
 	known = { list = list, characters = characters, at = GetTime() }
 end
 
+local wanted -- the faction another page asked for, until the page has loaded
+local reveal -- shows it, set below
+
 local function report()
 	local view, done, total = J.ViewFor(KEY), 0, 0
 	for _, e in ipairs(list) do
@@ -222,6 +225,12 @@ local function report()
 		done, total = done + have, total + of
 	end
 	J.ReportProgress(KEY, view, done, total, "Factions a character of the view is Exalted with.")
+	-- A faction another page asked for, now that the standings are here.
+	if wanted then
+		local e = byId[wanted]
+		wanted = nil
+		J.After(0, function () reveal(e) end)
+	end
 end
 
 local function load(_, done)
@@ -790,9 +799,27 @@ local function build(panel)
 	end)
 end
 
-Journal.TofuTab(KEY, {
+local tab = Journal.TofuTab(KEY, {
 	enabled = true,
 	icon = "Interface\\Icons\\Achievement_Reputation_01",
 	build = build,
 	onShow = function (panel) if panel.Page then panel.Page.Open() end end,
 })
+
+function reveal(e)
+	-- A view that would hide it gives way; the Filter does in page.ShowEntry.
+	if not J.InView(e, J.ViewFor(KEY)) then J.SetMasterView("E") end
+	tab.Page.ShowEntry(e)
+end
+
+-- Journal.OpenReputation(faction ID): the page on that faction, for links from other pages; false when it isn't one of its own.
+function Journal.OpenReputation(id)
+	if not (tab and byId[id]) then return false end
+	J.RememberPlace(KEY)
+	wanted = not (known and tab.Page) and id or nil
+	Journal.OpenTab(KEY)
+	if not wanted and known and tab.Page then reveal(byId[id]) end
+	return true
+end
+
+function J.IsReputation(id) return byId[id] ~= nil end

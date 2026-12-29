@@ -567,7 +567,7 @@ local function build(panel)
 		local row = { kind = "row", text = text, done = done, sub = sub, order = text }
 		local kind = h and h.id > 0 and h.kind
 		local page = kind == "U" and h.page
-		if not page and kind ~= "I" and kind ~= "Q" and kind ~= "A" then return row end
+		if not page and kind ~= "I" and kind ~= "Q" and kind ~= "A" and kind ~= "F" then return row end
 		local action, target = text:match("^(.-: )(.+)$")
 		if not action then action, target = "", text end
 		if kind == "I" then
@@ -585,6 +585,10 @@ local function build(panel)
 			row.text = action .. LINK .. target .. "|r"
 			row.tip = "Click to open this quest."
 			row.click = function () Journal.OpenQuest(h.id) end
+		elseif kind == "F" and J.IsReputation and J.IsReputation(h.id) then
+			row.text = action .. LINK .. target .. "|r"
+			row.tip = "Click to open this faction on Reputations."
+			row.click = function () Journal.OpenReputation(h.id) end
 		elseif page then
 			row.text = action .. LINK .. target .. "|r"
 			row.tip = page.tip
