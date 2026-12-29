@@ -1139,7 +1139,6 @@ local function build(panel)
 		if not shell.Ready() then return end
 		shell.Show()
 		tabMine:SetText((db.view == "mine" and "|cffffffff" or "|cffb0b0b0") .. "Stables|r")
-		search:SetHint(db.view == "mine" and "Search pets" or "Search bestiary")
 		setShown(organize, db.view == "looks")
 		tabLooks:SetText((db.view == "looks" and "|cffffffff" or "|cffb0b0b0") .. "Bestiary|r")
 		if looks then report() end

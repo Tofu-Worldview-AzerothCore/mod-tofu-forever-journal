@@ -454,7 +454,7 @@ local function buildTab(kind, panel)
 	local render, pickCategory
 	local choice = J.CollectionChoice(kind)
 
-	local search = J.CreateSearch(side, RAIL_WIDTH - 110, { hint = "Search " .. info.name:lower() })
+	local search = J.CreateSearch(side, RAIL_WIDTH - 110, {})
 	search:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -4)
 
 	local organize = J.CreateOrganize(side, 96, {

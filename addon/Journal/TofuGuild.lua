@@ -297,7 +297,7 @@ local function build(p)
 		v.host:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
 		views[v.key] = v.build(v.host)
 	end
-	local search = J.CreateSearch(p, 200, { hint = "Search names, zones, and notes" })
+	local search = J.CreateSearch(p, 200, {})
 	search:SetPoint("TOPRIGHT", p, "TOPRIGHT", -8, -4)
 	search.onText = function (text)
 		state.search = text:lower()

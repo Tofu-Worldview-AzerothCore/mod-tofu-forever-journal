@@ -938,7 +938,7 @@ local function build(panel)
 			keep = function (c) return J.InView(c, J.ViewFor(KEY)) end,
 			count = function (c) return complete(c) and 1 or 0, 1 end,
 		},
-		search = { hint = "Search set name", least = 2, delay = 0, match = function (c, text) return c.name:lower():find(text, 1, true) ~= nil end },
+		search = { least = 2, delay = 0, match = function (c, text) return c.name:lower():find(text, 1, true) ~= nil end },
 		list = {
 			width = J.SHELF_WIDTH, sort = sortCards,
 			head = {

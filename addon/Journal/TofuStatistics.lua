@@ -195,7 +195,7 @@ local function build(panel)
 	bar:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
 	bar:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
 	bar:SetHeight(A.TOP)
-	local search = J.CreateSearch(bar, 140, { hint = "Search" })
+	local search = J.CreateSearch(bar, 140, {})
 	search.onText = function () if panel:IsVisible() then render() end end
 	search:SetPoint("TOPLEFT", bar, "TOPLEFT", 12, -5)
 

@@ -95,7 +95,7 @@ function CHECK(t)
 		J.ResetFilters("rares") tick(1)
 	end)
 	t.step("the search the server answers", function ()
-		local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint.__text == "Search name or ID" and f:IsVisible() end)
+		local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint.__text == "Search" and f:IsVisible() end)
 		local function type_(text) box:SetText(text) box.__scripts.OnTextChanged(box) tick(1) end
 		type_("lupos")
 		assert(entry("Lupos") and textShown("Duskwood: "), "the result, with its place")

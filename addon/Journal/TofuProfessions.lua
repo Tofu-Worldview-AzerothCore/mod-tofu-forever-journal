@@ -1529,7 +1529,7 @@ local function build(panel, page)
 	-- left: the professions
 
 	local left = J.CreateSide(body, J.RAIL_WIDTH)
-	local searchBox = J.CreateSearch(left, J.RAIL_WIDTH - 110, { hint = "Search", delay = 0 })
+	local searchBox = J.CreateSearch(left, J.RAIL_WIDTH - 110, { delay = 0 })
 	searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
 	J.SetTooltip(searchBox, "Finds a recipe, what it makes, or a reagent in every profession of this page.")
 	searchBox.onText = function (text)

@@ -152,7 +152,7 @@ local function build(panel)
 
 	local left = J.CreateSide(body, J.RAIL_WIDE)
 
-	local search = J.CreateSearch(left, J.RAIL_WIDE - 16, { hint = "Search name, title, or zone", delay = 0.4 })
+	local search = J.CreateSearch(left, J.RAIL_WIDE - 16, { delay = 0.4 })
 	search:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
 
 	-----------------------------------------

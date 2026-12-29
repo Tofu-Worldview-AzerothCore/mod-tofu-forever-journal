@@ -636,7 +636,7 @@ function J.CreateCabinet(kind, panel)
 			pinned = J.Derive(J.PINNED, { is = function (p) return J.IsPinned(kind, p.id) end }),
 		},
 		search = {
-			hint = "Search " .. info.name:lower(), least = 1, delay = 0,
+			least = 1, delay = 0,
 			match = function (p, text)
 				if p.name:lower():find(text, 1, true) then return true end
 				for _, e in ipairs(p.slots) do if (J.EntryName(kind, e) or ""):lower():find(text, 1, true) then return true end end

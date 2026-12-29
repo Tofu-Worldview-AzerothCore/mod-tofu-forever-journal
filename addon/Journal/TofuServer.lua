@@ -251,7 +251,7 @@ local function build(panel)
 	-----------------------------------------
 	-- left: search and the categories
 
-	local searchBox = J.CreateSearch(body, RAIL_WIDTH - 20, { hint = "Search the Wiki", least = 2, delay = 0.4 })
+	local searchBox = J.CreateSearch(body, RAIL_WIDTH - 20, { least = 2, delay = 0.4 })
 	searchBox:SetPoint("TOPLEFT", body, "TOPLEFT", 12, -4)
 
 	local rail = J.CreateRail(body, function (id) select(id) end, { top = 30, width = RAIL_WIDTH })

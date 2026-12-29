@@ -1009,7 +1009,7 @@ local function build(panel)
 			keep = function (e, view) return J.InView(e, view or J.ViewFor(KEY)) end,
 			count = function (e) return count(e) end,
 		},
-		search = { hint = "Search factions and rewards", least = 2, delay = 0.4, ask = find },
+		search = { least = 2, delay = 0.4, ask = find },
 		list = { width = 300, draw = drawRow, sort = function (entries) table.sort(entries, function (a, b) return a.order < b.order end) end },
 		detail = {
 			build = buildDetail, draw = drawDetail, load = loadFaction,

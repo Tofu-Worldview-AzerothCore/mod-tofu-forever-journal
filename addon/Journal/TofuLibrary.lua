@@ -193,7 +193,7 @@ local function build(panel)
 
 	-- left: the search and the places
 	local left = J.CreateSide(body, J.RAIL_WIDE)
-	local searchBox = J.CreateSearch(left, J.RAIL_WIDE - 16, { hint = "Search titles", least = 2 })
+	local searchBox = J.CreateSearch(left, J.RAIL_WIDE - 16, { least = 2 })
 	searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
 	local rail = J.CreateRail(left, function (id)
 		state.shelf, db.shelf, state.book = id, id, nil

@@ -1097,6 +1097,8 @@ local function subLabel(name)
 	return f and f.__text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or "not shown"
 end
 
+-- The search box on screen: every one says "Search".
+local function isSearch(f) return f.__kind == "EditBox" and type(rawget(f, "hint")) == "table" and f.hint.__text == "Search" and f:IsVisible() end
 local function findAll(pred)
 	local out = {}
 	for _, f in ipairs(allFrames) do if pred(f) then table.insert(out, f) end end
@@ -1149,7 +1151,7 @@ end)
 -- The Source button of Mounts and Pets, and all its hover says.
 -- Mounts lists one category at a time, and a search looks through all: a space is in every name.
 local function everyMount(on)
-	local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint:GetText() == "Search mounts" end)
+	local box = find(isSearch)
 	box:SetText(on == false and "" or " ")
 	tick(0.5)
 end
@@ -1171,7 +1173,7 @@ step("raids tab: 40 player Naxxramas under classic, locked by era", function ()
 	assert(textShown("^Naxxramas$"), "Naxxramas missing under Wrath, whose row lists all under it")
 	assert(textShown("Opens at progression stage 13"), "Wrath era lock not shown")
 	-- the other orders, acronyms, and the Filter
-	local page = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint:GetText() == "Search, or UBRS, SFK" end)
+	local page = find(isSearch)
 	assert(page == J.searchBox, "the list's search box")
 	local choose = buttonShown("Organize")
 	choose.__scripts.OnClick(choose)
@@ -2085,7 +2087,7 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 	assert(not questLine(9999), "Locked by a later stage")
 	J.ResetFilters("quests")
 	-- search
-	local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint:GetText() == "Search quests" end)
+	local box = find(isSearch)
 	box:SetText("defias")
 	box.__scripts.OnTextChanged(box)
 	tick(1)
@@ -2260,7 +2262,7 @@ step("directory tab: class trainer, professions, search, map flag, Town Guide", 
 	clickRail("more")
 	assert(textShown("^Barber$"), "More group didn't open")
 	-- search
-	local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint:GetText() == "Search name, title, or zone" end)
+	local box = find(isSearch)
 	box:SetText("aldwin")
 	tick(1)
 	assert(sent[#sent]:match("^N:%d+:S:aldwin$"), "search not asked: " .. sent[#sent])
@@ -2420,7 +2422,7 @@ step("wiki: categories, a page's markup, links, search, and a reload", function 
 	assert(button("|cffffd200>|r  Pet Box") and not button("|cffffd200>|r  No Such Page"), "See Also")
 	click("|cffffd200>|r  Challenge Rewards")
 	assert(textShown("^Leveling$"), "a link to another category")
-	local box = find(function (f) return f.__kind == "EditBox" and type(rawget(f, "hint")) == "table" and f.hint.__text == "Search the Wiki" end)
+	local box = find(isSearch)
 	box:SetText("box")
 	tick(1)
 	assert(button("Pet Box") and button("Landro's Gift Box") and not button("Leveling"), "the search results")
@@ -2623,7 +2625,7 @@ step("library: the shelves, reading, the banner", function ()
 	J.SetMasterView("E")
 	tick(1)
 	assert(spine(4004), "the Horde's own book on Account")
-	local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint.__text == "Search titles" end)
+	local box = find(isSearch)
 	box:SetText("ledger")
 	tick(0.5)
 	assert(spine(5005) and not spine(1001), "the search")
@@ -3937,7 +3939,7 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.SetFilterShown("gear", "complete", false)
 	assert(not textShown("^Battlegear of Might$") and railRow("R").category.total == 2 and textShown("^Tier 2$") and not textShown("^Tier 1$"), "the Armory's Complete")
 	J.SetMasterView("E")
-	local gearBox = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint:GetText() == "Search set name" end)
+	local gearBox = find(isSearch)
 	gearBox:SetText("wrath")
 	tick(0.5)
 	assert(textShown("^Battlegear of Wrath$"), "a search doesn't look through every group")

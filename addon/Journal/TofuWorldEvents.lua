@@ -892,7 +892,7 @@ local function build(panel)
 	grid:SetPoint("TOPLEFT", left, "TOPLEFT", 0, 0)
 	page.grid = grid
 
-	search = J.CreateSearch(left, 170, { hint = "Search events and items", least = 2, delay = 0.4 })
+	search = J.CreateSearch(left, 170, { least = 2, delay = 0.4 })
 	search:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -7)
 	page.search = search
 	search.onText = function (text)

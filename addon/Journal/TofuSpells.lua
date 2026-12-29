@@ -452,7 +452,7 @@ end
 
 local function build(p)
 	panel = p
-	search = J.CreateSearch(p, RAIL - 16, { hint = "Search spells" })
+	search = J.CreateSearch(p, RAIL - 16, {})
 	search:SetPoint("TOPLEFT", p, "TOPLEFT", 14, -6)
 	search.onText = showFound
 	ranks = J.CreateCheck(p, "Every rank")

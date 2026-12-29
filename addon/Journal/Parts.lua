@@ -21,7 +21,7 @@
 --   J.CreateSelected(host)            the gold bar behind the picked row
 --   J.CreateLock(host, height)        the padlock; the page places, shows, and hides it
 --   J.CreateBar(host, height, edged, texture)  a progress bar on a dark track; edged: with the border of the achievement bars, gold until full; texture: another art than the flat one. bar:SetCount(done, total) fills it, brighter once full; bar:SetTint(r, g, b) gives it a color of its own
---   J.CreateSearch(host, width, opts) a search box with its hint. opts: hint, inset (left of the text), least (letters a search needs), delay (seconds, 0: at once). The page sets box.onText = function (text) ... end, called with "" below least letters. box:SetHint(text); box:Text() what is searched for; box:Fill(text) and box:Clear() change it without a call
+--   J.CreateSearch(host, width, opts) a search box, which says "Search" on every page (Chris, 2026-12-29). opts: inset (left of the text), least (letters a search needs), delay (seconds, 0: at once). The page sets box.onText = function (text) ... end, called with "" below least letters. box:Text() what is searched for; box:Fill(text) and box:Clear() change it without a call
 --   J.CreateCard(host, solid)         a box with a thin border for one thing of a page; solid: darker, for the one with the buttons
 --   J.CreateCover(host, width, height, y, small)   darkens host under a box: see there
 --   J.CreateSide(host, width)         the frame at the left of a page
@@ -225,10 +225,9 @@ function J.CreateSearch(host, width, opts)
 	local last = ""
 	box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	box.hint:SetPoint("LEFT", box, "LEFT", opts.inset or 2, 0)
-	box.hint:SetText(opts.hint or "Search")
+	box.hint:SetText("Search")
 	box.hint:SetTextColor(0.6, 0.6, 0.6)
 	local function showHint() J.SetShown(box.hint, (box:GetText() or "") == "" and not box:HasFocus()) end
-	function box:SetHint(text) self.hint:SetText(text) end
 	function box:Text()
 		local text = self:GetText() or ""
 		return #text >= (opts.least or 1) and text or ""

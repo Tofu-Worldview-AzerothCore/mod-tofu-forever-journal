@@ -394,7 +394,7 @@ local function build(panel, SECTION)
 				end
 			end,
 		},
-		search = { hint = "Search name or ID", least = 2, delay = 0.4, ask = function (value, view, done) search(value, SECTION, view, done) end },
+		search = { least = 2, delay = 0.4, ask = function (value, view, done) search(value, SECTION, view, done) end },
 		list = {
 			width = LIST_WIDTH, draw = drawRow,
 			make = loves and function (b)
@@ -667,7 +667,7 @@ do
 				},
 				count = function (e) return killed(e.state) and 1 or 0, 1 end,
 			},
-			search = { hint = "Search name, zone, or ID", match = function (e, words)
+			search = { match = function (e, words)
 				return e.name:lower():find(words, 1, true) ~= nil or e.zoneName:lower():find(words, 1, true) ~= nil or tostring(e.entry) == words
 			end },
 			list = { width = 330, draw = drawRow },

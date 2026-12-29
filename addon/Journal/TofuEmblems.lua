@@ -177,7 +177,7 @@ local function build(panel)
 			keep = function (e, view) return J.InView(e, view or J.ViewFor(KEY)) end,
 			count = function () return 0, 0 end,
 		},
-		search = { hint = "Search items", least = 2, delay = 0.2, match = function (e, words) return e.name:lower():find(words, 1, true) ~= nil end },
+		search = { least = 2, delay = 0.2, match = function (e, words) return e.name:lower():find(words, 1, true) ~= nil end },
 		list = { width = 400, draw = drawRow, sort = sort, make = function (b)
 			b:SetScript("OnEnter", function (self) if self.entry and self.entry.item then J.ShowItemTooltip(self, self.entry.item) end end)
 			b:SetScript("OnLeave", function () GameTooltip:Hide() end)
