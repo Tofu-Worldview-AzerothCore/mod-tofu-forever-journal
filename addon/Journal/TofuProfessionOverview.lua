@@ -1,8 +1,8 @@
 -- Tofu Worldview fork: two subtabs of Professions (Chris, 2026-12-26; claude/cj/professions/overview.md). Server prefix CRF, command CRFO (src/JournalTofuCrafting.cpp).
 --
--- Overview (profoverview): left, the characters of the view in a table whose column heads sort it (CoreColumns.lua): name, level, bonuses, and a mark for each profession daily, with the primary professions under the name: a green check when that character did it since the last reset, a blue ! when it has the profession and didn't. Right, the character picked: its professions with their skill, whether every bonus only its professions give is in use, and today's profession dailies. The Character view has no list and uses the whole page for this character (Chris, 2026-12-28). Another character's gear is that of its last save.
+-- Overview (profoverview): left, the characters of the view in a wide table whose column heads sort it (CoreColumns.lua): faction, race, class, name, level, the primary professions with their skill, and a mark for each profession daily: a green check when that character did it since the last reset, a blue ! when it has the profession and didn't. A profession's icon is gray while the character uses nothing only that profession gives (Chris, 2026-12-28). Right, narrow, the character picked: its primary and secondary professions, and a card for each bonus with whether it is in full use and everything there is to choose from. The Character view has the picked one alone over the whole page, with its dailies.
 --
--- A bonus is one or more sets: so many of any of these (three Dragon's Eyes, two ring enchants), or one for each place (a socket in the bracers, one in the gloves). Each set opens into what there is to choose from, linked to the recipes; the server works the choices out from its own recipes.
+-- A bonus is one or more sets: so many of any of these (three Dragon's Eyes, two ring enchants), or one for each place (a socket in the bracers, one in the gloves). Each set shows what there is to choose from, linked to the recipes; the server works the choices out from its own recipes.
 --
 -- Leveling Path (profpath): not built; the page says what it is for.
 
@@ -11,8 +11,9 @@ local setShown = J.SetShown
 local Unescape = J.Unescape
 
 local KEY = "profoverview"
-local LIST_WIDTH = 330
-local ROW = 52
+local PANEL_WIDTH = 322
+local ROW = 32
+local PRIMARIES = 4 -- columns for them
 local TICK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local TODO = "Interface\\GossipFrame\\DailyQuestIcon"
 
@@ -23,7 +24,7 @@ local DAILIES = { { skill = 755, value = 375, level = 65 }, { skill = 185, value
 
 local SLOTS = { "head", "neck", "shoulders", "shirt", "chest", "belt", "legs", "boots", "bracers", "gloves", "first ring", "second ring", "first trinket", "second trinket", "cloak" }
 
--- By the server's numbers (enum Bonus in JournalTofuCrafting.cpp). sets: the equipment slots each one looks at, numbered as SLOTS; of: how many of it there can be, for one no slot holds. ranks: the spell of each rank, which grows with the skill by itself; spell: one without ranks.
+-- By the server's numbers (enum Bonus in JournalTofuCrafting.cpp). any: everyone can have it, so it says nothing about the profession. sets: the equipment slots each one looks at, numbered as SLOTS; of: how many of it there can be, for one no slot holds. ranks: the spell of each rank, which grows with the skill by itself; spell: one without ranks.
 local BONUSES = {
 	{ skill = 755, tip = "Jewelcrafters can wear up to three gems of their own, cut from Dragon's Eyes and stronger than any other.", sets = { { name = "Dragon's Eyes", of = 3 } } },
 	{ skill = 164, tip = "Blacksmiths can add a socket to their bracers and another to their gloves.", sets = { { name = "Bracer socket", slots = { 9 } }, { name = "Glove socket", slots = { 10 } } } },
@@ -31,7 +32,7 @@ local BONUSES = {
 	{ skill = 202, tip = "Engineers can build gadgets into their cloak, gloves, belt, and boots. A tinker takes the place of an enchant, so a full set is not always the best choice.", sets = { { name = "Cloak tinker", slots = { 15 } }, { name = "Glove tinker", slots = { 10 } }, { name = "Belt tinker", slots = { 6 } }, { name = "Boot tinker", slots = { 8 } } } },
 	{ skill = 773, tip = "Scribes have shoulder inscriptions of their own, stronger than those of the Sons of Hodir.", sets = { { name = "Master's inscription", slots = { 3 } } } },
 	{ skill = 165, tip = "Leatherworkers can line their own bracers with fur, stronger than any bracer enchant.", sets = { { name = "Fur lining", slots = { 9 } } } },
-	{ skill = 165, tip = "Leg armor of any kind counts. The leatherworker's own is no stronger than the one everyone can buy, only cheaper.", sets = { { name = "Leg armor", slots = { 7 } } } },
+	{ skill = 165, any = true, tip = "Leg armor of any kind counts. The leatherworker's own is no stronger than the one everyone can buy, only cheaper.", sets = { { name = "Leg armor", slots = { 7 } } } },
 	{ skill = 197, tip = "Tailors can embroider their own cloak.", sets = { { name = "Cloak embroidery", slots = { 15 } } } },
 	{ skill = 171, name = "Mixology", spell = 53042 },
 	{ skill = 186, name = "Toughness", ranks = { 53120, 53121, 53122, 53123, 53124, 53040 } },
@@ -55,7 +56,7 @@ local function parse(result)
 	for _, r in ipairs(result.rows) do
 		local c = d.chars[tonumber(r[2]) or 0]
 		if r[1] == "C" then
-			table.insert(d.chars, { guid = tonumber(r[2]) or 0, name = Unescape(tostring(r[3])), class = tonumber(r[4]) or 0, team = tostring(r[5]), level = tonumber(r[6]) or 0, me = #d.chars == 0, skills = {}, primary = {}, bonuses = {}, dailies = {} })
+			table.insert(d.chars, { guid = tonumber(r[2]) or 0, name = Unescape(tostring(r[3])), class = tonumber(r[4]) or 0, team = tostring(r[5]), level = tonumber(r[6]) or 0, race = tonumber(r[7]) or 0, gender = tonumber(r[8]) or 0, me = #d.chars == 0, skills = {}, primary = {}, bonuses = {}, dailies = {} })
 		elseif r[1] == "P" and c then
 			local p = { id = tonumber(r[3]) or 0, value = tonumber(r[4]) or 0, max = tonumber(r[5]) or 0 }
 			c.skills[p.id] = p
@@ -96,19 +97,13 @@ local function setCount(c, b, set)
 	return have, #set.slots, ready
 end
 
--- Sets in full use and all of them; one the skill is too low for doesn't count, nor what is always on.
-local function bonusCount(c)
-	local have, of = 0, 0
+-- Whether the character uses anything only this profession gives: the color of the profession's icon.
+local function usesBonus(c, skill)
 	for _, b in ipairs(c.bonuses) do
-		for _, set in ipairs(BONUSES[b.id] and BONUSES[b.id].sets or {}) do
-			local n, all, ready = setCount(c, b, set)
-			if ready then
-				of = of + 1
-				if n >= all then have = have + 1 end
-			end
-		end
+		local def = BONUSES[b.id]
+		if def and def.skill == skill and not def.any and (def.sets and #b.used > 0 or not def.sets and b.have > 0) then return true end
 	end
-	return have, of
+	return false
 end
 
 -- "done", "todo", or nil for a daily the character can't take yet.
@@ -128,7 +123,6 @@ local function build(panel)
 	local body = shell.body
 
 	local picked, render -- picked: a character's guid
-	local open = {} -- the sets that show their choices, for every character alike
 	local function view() return J.ViewFor(KEY) end
 
 	local function shown()
@@ -142,81 +136,100 @@ local function build(panel)
 	-- left: the characters
 	local left = J.CreateInset(body)
 	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	left:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
-	left:SetWidth(LIST_WIDTH)
+	left:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -PANEL_WIDTH - 6, 0)
 	local list = J.CreateScrollArea(left)
-	list:SetPoint("TOPLEFT", left, "TOPLEFT", 6, -6 - J.COLUMN_HEAD)
+	list:SetPoint("TOPLEFT", left, "TOPLEFT", 6, -8 - J.COLUMN_HEAD)
+	list:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -28, 6)
 
-	-- The rows' own places, from the right end of the row; the heads are 28 px wider for the scroll bar.
-	local BONUS_AT = 14 + #DAILIES * 27
+	-- From the table's left edge; a row starts 6 px in.
+	local NAME_AT, LEVEL_AT, SKILL_AT, SKILL_WIDTH = 150, 262, 310, 92
+	local DAILY_AT = SKILL_AT + PRIMARIES * SKILL_WIDTH + 6
 	local columns = {
-		{ key = "name", name = "Character", left = 12, width = 104, value = function (c) return c.name end },
-		{ key = "level", name = "Level", first = "down", left = 128, width = 48, value = function (c) return c.level end },
-		{ key = "bonus", name = "Bonuses", title = "Profession bonuses in full use", first = "down", right = 28 + BONUS_AT, width = 62, value = function (c)
-			local have, of = bonusCount(c)
-			return of > 0 and have / of or nil
-		end },
+		{ key = "team", name = "Faction", left = 8, width = 48, center = true, value = function (c) return c.team end },
+		{ key = "race", name = "Race", left = 58, width = 40, center = true, value = function (c) return J.RACE_NAME[c.race] end },
+		{ key = "class", name = "Class", left = 100, width = 40, center = true, value = function (c) return J.ClassName(c.class) end },
+		{ key = "name", name = "Character", left = NAME_AT, width = 104, value = function (c) return c.name end },
+		{ key = "level", name = "Level", first = "down", left = LEVEL_AT, width = 40, center = true, value = function (c) return c.level end },
 	}
+	for i = 1, PRIMARIES do
+		table.insert(columns, { key = "primary" .. i, name = "Primary " .. i, tip = "By profession, then by skill. A gray icon: the character uses nothing that only this profession gives.", left = SKILL_AT + (i - 1) * SKILL_WIDTH, width = SKILL_WIDTH - 6, value = function (c)
+			local p = c.primary[i]
+			return p and (NAMES[p.id] or "?") .. string.format("%05d", p.value) or nil
+		end })
+	end
 	for i, daily in ipairs(DAILIES) do
-		table.insert(columns, { key = "daily" .. daily.skill, name = NAMES[daily.skill] .. " daily", tip = "The first click puts the ones still to do on top.", icon = J.NameIcon(NAMES[daily.skill]), right = 28 + 8 + (#DAILIES - i) * 27 - 2, width = 24, value = function (c)
+		table.insert(columns, { key = "daily" .. daily.skill, name = NAMES[daily.skill] .. " daily", tip = "The first click puts the ones still to do on top.", icon = J.NameIcon(NAMES[daily.skill]), left = DAILY_AT + (i - 1) * 36, width = 30, value = function (c)
 			local state = dailyState(c, daily)
 			return state == "todo" and 1 or state == "done" and 2 or nil
 		end })
 	end
 	local order = J.CreateOrder(columns)
 	local heads = J.CreateColumnHeads(left, order, function () render() end)
-	heads:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -5)
+	heads:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -6)
 	heads:SetPoint("RIGHT", left, "RIGHT", 0, 0)
-	list:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -28, 6)
-
-	local function icon(parent, size)
-		local b = CreateFrame("Button", nil, parent)
-		b:SetSize(size, size)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetAllPoints(b)
-		b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.mark = b:CreateTexture(nil, "OVERLAY")
-		b.mark:SetSize(14, 14)
-		b.mark:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 5, -4)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function () parent:GetScript("OnClick")(parent) end)
-		return b
-	end
 
 	local function mark(texture, state)
 		setShown(texture, state ~= nil)
 		if state then texture:SetTexture(state == "done" and TICK or TODO) end
 	end
 
+	-- A profession's icon, gray while nothing only it gives is in use.
+	local function skillIcon(texture, c, id)
+		local lit = SECONDARY[id] and c.skills[id] ~= nil or usesBonus(c, id)
+		texture:SetTexture(J.NameIcon(NAMES[id] or "") or "Interface\\Icons\\INV_Misc_QuestionMark")
+		texture:SetDesaturated(not lit)
+		texture:SetAlpha(lit and 1 or 0.6)
+		return lit
+	end
+
 	local rows = J.CreatePool(function ()
 		local f = CreateFrame("Button", nil, list.content)
 		f:SetHeight(ROW)
-		f.chosen = f:CreateTexture(nil, "BACKGROUND")
-		f.chosen:SetAllPoints(f)
-		f.chosen:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-		f.chosen:SetBlendMode("ADD")
-		f.chosen:SetVertexColor(1, 0.82, 0, 0.4)
+		f.chosen = J.CreateSelected(f)
 		J.CreateHighlight(f)
+		local function cell(left_, width, click)
+			local b = CreateFrame("Button", nil, f)
+			b:SetSize(width, ROW)
+			b:SetPoint("LEFT", f, "LEFT", left_ - 6, 0)
+			b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+			b:SetScript("OnClick", click or function () f:GetScript("OnClick")(f) end)
+			return b
+		end
+		local function texture(b, size, at)
+			local t = b:CreateTexture(nil, "ARTWORK")
+			t:SetSize(size, size)
+			t:SetPoint(at and "LEFT" or "CENTER", b, at and "LEFT" or "CENTER", at or 0, 0)
+			return t
+		end
+		f.team = cell(8, 48)
+		f.team.icon = texture(f.team, 20)
+		f.race = cell(58, 40)
+		f.race.icon = texture(f.race, 20)
+		f.race.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		f.class = cell(100, 40)
+		f.class.icon = texture(f.class, 20)
 		f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		f.name:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -4)
-		f.bonus = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.bonus:SetPoint("TOPRIGHT", f, "TOPRIGHT", -BONUS_AT, -6)
-		f.level = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		f.level:SetPoint("TOPLEFT", f, "TOPLEFT", 122, -4)
-		f.name:SetPoint("RIGHT", f.level, "LEFT", -4, 0)
-		f.name:SetHeight(14)
+		f.name:SetPoint("LEFT", f, "LEFT", NAME_AT - 6, 0)
+		f.name:SetSize(LEVEL_AT - NAME_AT - 4, 14)
 		f.name:SetJustifyH("LEFT")
+		f.level = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		f.level:SetPoint("CENTER", f, "LEFT", LEVEL_AT - 6 + 20, 0)
 		f.skills, f.dailies = {}, {}
-		for i = 1, 5 do
-			f.skills[i] = icon(f, 20)
-			f.skills[i]:SetPoint("TOPLEFT", f, "TOPLEFT", 6 + (i - 1) * 42, -24)
-			f.skills[i].text:SetPoint("LEFT", f.skills[i], "RIGHT", 2, 0)
-			f.skills[i].mark:Hide()
+		for i = 1, PRIMARIES do
+			local b = cell(SKILL_AT + (i - 1) * SKILL_WIDTH, SKILL_WIDTH - 4, function (self) Journal.OpenRecipe(self.skill) end)
+			b.icon = texture(b, 22, 0)
+			b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+			b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+			b.text:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+			f.skills[i] = b
 		end
 		for i in ipairs(DAILIES) do
-			f.dailies[i] = icon(f, 20)
-			f.dailies[i]:SetPoint("RIGHT", f, "RIGHT", -8 - (#DAILIES - i) * 27, 0)
+			local b = cell(DAILY_AT + (i - 1) * 36, 30)
+			b.mark = texture(b, 18)
+			b.none = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+			b.none:SetPoint("CENTER", b, "CENTER", 0, 0)
+			b.none:SetText("-")
+			f.dailies[i] = b
 		end
 		f:SetScript("OnClick", function (self)
 			picked = self.guid
@@ -227,197 +240,210 @@ local function build(panel)
 
 	-- right: the character picked
 	local right = J.CreateInset(body)
-	right:SetPoint("TOPLEFT", left, "TOPRIGHT", 6, 0)
-	right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
 	local area = J.CreateScrollArea(right)
-	area:SetPoint("TOPLEFT", right, "TOPLEFT", 12, -10)
-	area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -30, 8)
+	area:SetPoint("TOPLEFT", right, "TOPLEFT", 10, -10)
+	area:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -28, 8)
+	local content = area.content
 
+	local y, column = 0, nil -- column: 1 or 2 in the Character view, nil for the whole width
+	local function width()
+		local w = area:GetWidth() or 0
+		if w < 100 then w = PANEL_WIDTH - 38 end
+		return column and w / 2 - 10 or w
+	end
+	local function place(f, height)
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", content, column == 2 and "TOP" or "TOPLEFT", column == 2 and 10 or 0, -y)
+		f:SetPoint("TOPRIGHT", content, column == 1 and "TOP" or "TOPRIGHT", column == 1 and -10 or 0, -y)
+		f:SetHeight(height)
+	end
+
+	-- A line: an icon, a name, a figure at the right, and a bar under both when it has one.
 	local lines = J.CreatePool(function ()
-		local f = CreateFrame("Button", nil, area.content)
+		local f = CreateFrame("Button", nil, content)
 		f.icon = f:CreateTexture(nil, "ARTWORK")
-		f.icon:SetSize(20, 20)
+		f.icon:SetSize(22, 22)
 		f.icon:SetPoint("LEFT", f, "LEFT", 0, 0)
 		f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		f.value = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		f.value:SetJustifyH("RIGHT")
 		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		f.text:SetJustifyH("LEFT")
-		f.value = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		f.value:SetPoint("RIGHT", f, "RIGHT", -2, 0)
-		f.value:SetJustifyH("RIGHT")
+		f.text:SetHeight(16)
 		f.mark = f:CreateTexture(nil, "OVERLAY")
 		f.mark:SetSize(16, 16)
 		f.mark:SetPoint("RIGHT", f.value, "LEFT", -4, 0)
-		f.caret = f:CreateTexture(nil, "ARTWORK")
-		f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		f.bar = J.CreateBar(f, 5)
+		f.bar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 29, 3)
+		f.bar:SetPoint("RIGHT", f, "RIGHT", 0, 0)
 		J.CreateHighlight(f, 0.3)
 		f:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		return f
 	end)
-
-	local y, column = 0, nil -- column: 1 or 2 in the Character view, nil for the whole width
-	-- opts: icon, value, mark (dailyState's answer), tip (a text, or a function that fills the hover), font, click, indent, fold (true or false: open or not)
+	-- opts: icon (a texture, or a function that fills it), value, count { value, max }, mark (dailyState's answer), tip, font, click
 	local function addLine(text, opts)
 		opts = opts or {}
-		local f = lines:Get()
-		f:ClearAllPoints()
-		f:SetPoint("TOPLEFT", area.content, column == 2 and "TOP" or "TOPLEFT", column == 2 and 14 or 0, -y)
-		f:SetPoint("TOPRIGHT", area.content, column == 1 and "TOP" or "TOPRIGHT", column == 1 and -14 or 0, -y)
-		local x = opts.indent or 0
-		setShown(f.caret, opts.fold ~= nil)
-		if opts.fold ~= nil then
-			J.SetCaret(f.caret, opts.fold)
-			f.caret:SetPoint("LEFT", f, "LEFT", x, 0)
-			x = x + J.CARET_SIZE + 5
-		end
-		f.icon:SetPoint("LEFT", f, "LEFT", x, 0)
-		f.text:SetFontObject(opts.font or GameFontHighlight)
-		f.text:ClearAllPoints()
-		f.text:SetPoint("LEFT", f, "LEFT", x + (opts.icon and 26 or 0), 0)
-		f.text:SetPoint("RIGHT", f.value, "LEFT", -22, 0)
-		f.text:SetHeight(18)
-		f.text:SetText(text)
-		f.value:SetText(opts.value or "")
+		local f, up = lines:Get(), opts.count and 5 or 0
+		place(f, opts.font and 24 or 28)
 		setShown(f.icon, opts.icon ~= nil)
-		if opts.icon then f.icon:SetTexture(opts.icon) end
+		f.icon:SetDesaturated(false)
+		f.icon:SetAlpha(1)
+		if type(opts.icon) == "function" then opts.icon(f.icon) elseif opts.icon then f.icon:SetTexture(opts.icon) end
+		f.value:SetPoint("RIGHT", f, "RIGHT", 0, up)
+		f.value:SetText(opts.value or "")
+		f.text:SetFontObject(opts.font or GameFontHighlight)
+		f.text:SetPoint("LEFT", f, "LEFT", opts.icon and 29 or 0, up)
+		f.text:SetPoint("RIGHT", f.value, "LEFT", opts.mark and -24 or -6, 0)
+		f.text:SetText(text)
 		mark(f.mark, opts.mark)
+		setShown(f.bar, opts.count ~= nil)
+		if opts.count then f.bar:SetCount(opts.count[1], opts.count[2]) end
 		if opts.tip then J.SetTooltip(f, opts.tip) else f:SetScript("OnEnter", nil) end
 		f:SetScript("OnClick", opts.click)
 		f:EnableMouse(opts.click ~= nil or opts.tip ~= nil)
-		f:SetHeight(opts.font and 26 or 24)
-		y = y + (opts.font and 26 or 24)
+		y = y + (opts.font and 24 or 30)
+	end
+
+	local function professionLine(c, id)
+		local p = c.skills[id]
+		addLine(p and NAMES[id] or "|cff999999" .. NAMES[id] .. "|r", { icon = function (t) skillIcon(t, c, id) end, value = p and J.Count(p.value, p.max) or "|cff999999not trained|r", count = { p and p.value or 0, p and p.max or 1 }, tip = "Click to open it.", click = function () Journal.OpenRecipe(id) end })
+	end
+
+	-- The bonuses, a card each: all of the same make, so that everything in them stands in line.
+	local cards = J.CreatePool(function ()
+		local f = J.CreateCard(content)
+		f.icon = f:CreateTexture(nil, "ARTWORK")
+		f.icon:SetSize(22, 22)
+		f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -8)
+		f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		f.state = f:CreateTexture(nil, "OVERLAY")
+		f.state:SetSize(18, 18)
+		f.state:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -10)
+		f.value = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		f.value:SetPoint("RIGHT", f.state, "LEFT", -5, 0)
+		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		f.text:SetPoint("LEFT", f.icon, "RIGHT", 7, 0)
+		f.text:SetPoint("RIGHT", f.value, "LEFT", -6, 0)
+		f.text:SetHeight(16)
+		f.text:SetJustifyH("LEFT")
+		f:EnableMouse(true)
+		f:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		return f
+	end)
+	local choices = J.CreatePool(function () return J.CreateItemSlot(content, 28) end)
+
+	local function addCard(c, def, name, value, full, tip)
+		local f = cards:Get()
+		place(f, 38)
+		f.text:SetText(name)
+		f.value:SetText(value)
+		f.state:SetTexture(full and TICK or "Interface\\RaidFrame\\ReadyCheck-NotReady")
+		skillIcon(f.icon, c, def.skill)
+		J.SetTooltip(f, tip)
+		f:SetScript("OnMouseUp", nil)
 		return f
 	end
 
-	-- A profession's name, which opens its recipes.
-	local function professionLine(id, value, dim)
-		addLine(dim and "|cff999999" .. NAMES[id] .. "|r" or NAMES[id] or "?", { icon = J.NameIcon(NAMES[id] or ""), value = value, tip = "Click to open it.", click = function () Journal.OpenRecipe(id) end })
-	end
-
 	-- What the profession itself gives: the spell, as the game shows it.
-	local function spellLine(c, b, def)
-		local rank = math.max(1, b.have)
-		local spell = def.ranks and def.ranks[rank] or def.spell
+	local function spellCard(c, b, def)
+		local spell = def.ranks and def.ranks[math.max(1, b.have)] or def.spell
 		local on = b.have > 0
-		addLine(NAMES[def.skill] .. ": " .. def.name, {
-			icon = select(3, GetSpellInfo(spell)) or J.NameIcon(NAMES[def.skill]),
-			value = not on and "|cff999999from skill " .. b.needs .. "|r" or "|cff66ff66" .. (def.ranks and "rank " .. J.Count(b.have, b.of) or "always on") .. "|r",
-			tip = function (tip)
-				tip:SetHyperlink("spell:" .. spell)
-				tip:AddLine("Click to keep it open, shift-click to link it in chat.", 0.6, 0.8, 1, true)
-			end,
-			click = function ()
-				local link = GetSpellLink and GetSpellLink(spell)
-				if IsModifiedClick("CHATLINK") then
-					if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
-				elseif SetItemRef then
-					SetItemRef("spell:" .. spell, link or "", "LeftButton")
-				end
-			end,
-		})
+		local f = addCard(c, def, def.name, not on and "|cff999999from skill " .. b.needs .. "|r" or "|cff66ff66" .. (def.ranks and "rank " .. J.Count(b.have, b.of) or "always on") .. "|r", on, function (tip)
+			tip:SetHyperlink("spell:" .. spell)
+			tip:AddLine("Click to keep it open, shift-click to link it in chat.", 0.6, 0.8, 1, true)
+		end)
+		f.icon:SetTexture(select(3, GetSpellInfo(spell)) or J.NameIcon(NAMES[def.skill]))
+		f:SetScript("OnMouseUp", function ()
+			local link = GetSpellLink and GetSpellLink(spell)
+			if IsModifiedClick("CHATLINK") then
+				if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+			elseif SetItemRef then
+				SetItemRef("spell:" .. spell, link or "", "LeftButton")
+			end
+		end)
+		y = y + 42
 	end
 
-	-- One set of a bonus with its count, and when open what there is to choose from.
-	local function setLines(c, b, def, at)
-		local set = def.sets[at]
+	-- One set of a bonus with its count and everything there is to choose from; the ones in use are lit.
+	local function setCard(c, b, def, set)
 		local n, all, ready = setCount(c, b, set)
-		local key = b.id .. "-" .. at
 		local bare = {}
 		if #(set.slots or {}) > 1 then
 			for _, slot in ipairs(b.without) do table.insert(bare, SLOTS[slot] or "?") end
 		end
-		addLine(NAMES[def.skill] .. ": " .. set.name, {
-			icon = J.NameIcon(NAMES[def.skill]), fold = open[key] == true,
-			value = not ready and "|cff999999from skill " .. b.needs .. "|r" or (n >= all and "|cff66ff66" or "|cffff9933") .. J.Count(n, all) .. (#bare == 1 and ": no " .. bare[1] or "") .. "|r",
-			tip = def.tip .. "\n\nClick to see " .. (all > 1 and "what you can choose from." or "what there is."),
-			click = function ()
-				PlaySound("igMainMenuOptionCheckBoxOn")
-				open[key] = not open[key] or nil
-				render()
-			end,
-		})
-		if not open[key] then return end
-		local any = false
+		local f = addCard(c, def, set.name, not ready and "|cff999999from skill " .. b.needs .. "|r" or (n >= all and "|cff66ff66" or "|cffff9933") .. J.Count(n, all) .. "|r", ready and n >= all, function (tip)
+			tip:AddLine(NAMES[def.skill] .. ": " .. set.name)
+			tip:AddLine(def.tip, 1, 1, 1, true)
+			if #bare > 0 and ready then tip:AddLine("Without: " .. table.concat(bare, ", "), 1, 0.6, 0.2) end
+		end)
+		local per, i = math.max(1, math.floor((width() - 40) / 31)), 0
 		for _, o in ipairs(D.choices[b.id] or {}) do
 			if o.slot == (set.slots and set.slots[1] or 0) then
-				any = true
 				local worn = 0
 				for _, enchant in ipairs(b.used) do if enchant == o.enchant then worn = worn + 1 end end
-				addLine(GetSpellInfo(o.spell) or ("Recipe " .. o.spell), {
-					indent = 26, icon = o.item > 0 and J.ItemIcon(o.item) or select(3, GetSpellInfo(o.spell)), mark = worn > 0 and "done" or nil,
-					value = (worn > 1 and "|cff66ff66x" .. worn .. "|r  " or "") .. (o.does ~= "-" and o.does or ""),
-					tip = function (tip)
-						tip:SetHyperlink("enchant:" .. o.spell)
-						if worn > 0 then tip:AddLine("In use.", 0.4, 1, 0.4) end
-						tip:AddLine("Learned at " .. o.learnAt .. ". Click to open the recipe.", 0.6, 0.8, 1)
-					end,
-					click = function () Journal.OpenRecipe(def.skill, o.spell) end,
-				})
+				local s = choices:Get()
+				s:ClearAllPoints()
+				s:SetPoint("TOPLEFT", f, "TOPLEFT", 36 + (i % per) * 31, -36 - math.floor(i / per) * 31)
+				s:SetFrameLevel(f:GetFrameLevel() + 2)
+				s.choice = o
+				s:Set(o.item > 0 and J.ItemIcon(o.item) or select(3, GetSpellInfo(o.spell)) or J.NameIcon(NAMES[def.skill]), worn > 0 and "in" or nil)
+				if worn == 0 then s.icon:SetAlpha(0.55) end
+				J.SetTooltip(s, function (tip)
+					tip:SetHyperlink("enchant:" .. o.spell)
+					if o.does ~= "-" then tip:AddLine(o.does, 0.4, 1, 0.4, true) end
+					if worn > 0 then tip:AddLine(worn > 1 and "In use " .. worn .. " times." or "In use.", 0.4, 1, 0.4) end
+					tip:AddLine("Learned at " .. o.learnAt .. ". Click to open the recipe.", 0.6, 0.8, 1)
+				end)
+				s:SetScript("OnClick", function () Journal.OpenRecipe(def.skill, o.spell) end)
+				i = i + 1
 			end
 		end
-		if not any then addLine("|cff999999Nothing found on this server.|r", { indent = 26 }) end
-		y = y + 4
+		local height = i > 0 and 42 + math.ceil(i / per) * 31 or 38
+		f:SetHeight(height)
+		y = y + height + 4
 	end
 
 	local function renderCharacter(c, whole)
 		lines:Reset()
+		cards:Reset()
+		choices:Reset()
 		y, column = 0, nil
 		if not c then
 			addLine("No character in this view.")
 			area:SetContentHeight(y)
 			return
 		end
-		addLine(J.ClassColored(c.name, c.class) .. "  |cffffffff" .. "level " .. c.level .. "|r", { font = GameFontNormalLarge })
+		addLine(J.ClassColored(c.name, c.class) .. "  |cffffffff" .. c.level .. "|r", { font = GameFontNormalLarge })
 		y = y + 4
 		local top = y
 		if whole then column = 1 end
 		addLine("Primary professions: " .. #c.primary .. " of " .. D.slots, { font = GameFontNormal })
-		for _, p in ipairs(c.primary) do professionLine(p.id, J.Count(p.value, p.max)) end
-		if #c.primary < D.slots then addLine("|cff999999Room for " .. (D.slots - #c.primary) .. " more|r") end
-		y = y + 8
+		for _, p in ipairs(c.primary) do professionLine(c, p.id) end
+		y = y + 6
 		addLine("Secondary professions", { font = GameFontNormal })
-		for _, id in ipairs({ 185, 129, 356 }) do
-			local p = c.skills[id]
-			professionLine(id, p and J.Count(p.value, p.max) or "|cff999999not trained|r", not p)
-		end
-		y = y + 8
-
-		local function bonuses()
-			local have, of = bonusCount(c)
-			addLine("Profession bonuses" .. (of > 0 and ": " .. have .. " of " .. of .. " in full use" or ""), { font = GameFontNormal })
-			for _, b in ipairs(c.bonuses) do
-				local def = BONUSES[b.id]
-				if def and def.sets then
-					for at in ipairs(def.sets) do setLines(c, b, def, at) end
-				elseif def then
-					spellLine(c, b, def)
-				end
-			end
-			if #c.bonuses == 0 then addLine("|cff999999None: no primary profession trained.|r") end
-			y = y + 8
-		end
-		if not whole then bonuses() end
-
-		local left_ = math.max(0, D.reset - (GetTime() - D.at))
-		addLine("Profession dailies, new ones in " .. duration(left_), { font = GameFontNormal })
-		for _, daily in ipairs(DAILIES) do
-			local state, name = dailyState(c, daily), NAMES[daily.skill]
-			local names = {}
-			for _, q in ipairs(c.dailies[daily.skill] or {}) do table.insert(names, q.name) end
-			local first = c.dailies[daily.skill] and c.dailies[daily.skill][1]
-			addLine(name .. (#names > 0 and ": " .. table.concat(names, ", ") or ""), { icon = J.NameIcon(name), mark = state, value = state == "done" and "|cff66ff66done today|r" or state == "todo" and "to do" or "|cff999999from skill " .. daily.value .. ", level " .. daily.level .. "|r",
-				click = first and Journal.OpenQuest and function () Journal.OpenQuest(first.id) end or nil, tip = first and "Click to open it in Quests." or nil })
-		end
-		if not c.me then
-			y = y + 6
-			addLine("|cff999999Gear and dailies as of this character's last save.|r")
-		end
+		for _, id in ipairs({ 185, 129, 356 }) do professionLine(c, id) end
+		y = y + 6
 		if whole then
-			local under = y
-			y, column = top, 2
-			bonuses()
-			y = math.max(y, under)
+			addLine("Profession dailies, new ones in " .. duration(math.max(0, D.reset - (GetTime() - D.at))), { font = GameFontNormal })
+			for _, daily in ipairs(DAILIES) do
+				local state, name, names = dailyState(c, daily), NAMES[daily.skill], {}
+				for _, q in ipairs(c.dailies[daily.skill] or {}) do table.insert(names, q.name) end
+				local first = c.dailies[daily.skill] and c.dailies[daily.skill][1]
+				addLine(name .. (#names > 0 and ": " .. table.concat(names, ", ") or ""), { icon = J.NameIcon(name), mark = state, value = state == "done" and "|cff66ff66done today|r" or state == "todo" and "to do" or "|cff999999from skill " .. daily.value .. ", level " .. daily.level .. "|r",
+					click = first and Journal.OpenQuest and function () Journal.OpenQuest(first.id) end or nil, tip = first and "Click to open it in Quests." or nil })
+			end
 		end
-		area:SetContentHeight(y)
+		local under = y
+		if whole then y, column = top, 2 end
+		addLine("Profession bonuses", { font = GameFontNormal })
+		for _, b in ipairs(c.bonuses) do
+			local def = BONUSES[b.id]
+			for _, set in ipairs(def and def.sets or {}) do setCard(c, b, def, set) end
+			if def and not def.sets then spellCard(c, b, def) end
+		end
+		if #c.bonuses == 0 then addLine("|cff999999None: no primary profession trained.|r") end
+		if not c.me then addLine("|cff999999Gear and dailies as of the last save.|r") end
+		area:SetContentHeight(math.max(y, under))
 	end
 
 	render = function ()
@@ -435,27 +461,49 @@ local function build(panel)
 			f:ClearAllPoints()
 			f:SetPoint("TOPLEFT", list.content, "TOPLEFT", 0, -(i - 1) * (ROW + 2))
 			f:SetPoint("RIGHT", list.content, "RIGHT", 0, 0)
+			setShown(f.chosen, c == chosen)
+			f.team.icon:SetTexture(J.FACTION_CREST[c.team])
+			f.team.icon:SetTexCoord(unpack(J.FACTION_CREST_COORDS))
+			J.SetTooltip(f.team, J.FACTION_NAME[c.team] or "?")
+			setShown(f.race, J.RACE_ICON[c.race] ~= nil)
+			if J.RACE_ICON[c.race] then
+				f.race.icon:SetTexture(J.RaceIconPath(c.race, c.gender))
+				J.SetTooltip(f.race, J.RACE_NAME[c.race])
+			end
+			local coords = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[J.CLASS_FILE[c.class] or ""]
+			setShown(f.class, coords ~= nil)
+			if coords then
+				f.class.icon:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
+				f.class.icon:SetTexCoord(unpack(coords))
+				J.SetTooltip(f.class, J.ClassName(c.class) or "?")
+			end
 			f.name:SetText(J.ClassColored(c.name, c.class))
 			f.level:SetText(c.level)
-			local have, of = bonusCount(c)
-			f.bonus:SetText(of > 0 and (have == of and "|cff66ff66" or "|cffff9933") .. J.Count(have, of) .. "|r" or "")
-			setShown(f.chosen, c == chosen)
 			for n, b in ipairs(f.skills) do
 				local p = c.primary[n]
 				setShown(b, p ~= nil)
 				if p then
-					b.icon:SetTexture(J.NameIcon(NAMES[p.id] or "") or "Interface\\Icons\\INV_Misc_QuestionMark")
+					b.skill = p.id
+					b.lit = skillIcon(b.icon, c, p.id)
 					b.text:SetText(p.value)
-					J.SetTooltip(b, (NAMES[p.id] or "?") .. " " .. J.Count(p.value, p.max))
+					J.SetTooltip(b, function (tip)
+						tip:AddLine((NAMES[p.id] or "?") .. " " .. J.Count(p.value, p.max))
+						if not usesBonus(c, p.id) then tip:AddLine("Uses nothing that only this profession gives.", 1, 0.6, 0.2, true) end
+						tip:AddLine("Click to open it.", 0.6, 0.8, 1)
+					end)
 				end
 			end
 			for n, b in ipairs(f.dailies) do
 				local daily = DAILIES[n]
 				local state = dailyState(c, daily)
-				setShown(b, state ~= nil)
-				b.icon:SetTexture(J.NameIcon(NAMES[daily.skill]))
 				mark(b.mark, state)
-				J.SetTooltip(b, NAMES[daily.skill] .. " daily: " .. (state == "done" and "done today" or "to do"))
+				setShown(b.none, state == nil)
+				J.SetTooltip(b, function (tip)
+					tip:AddLine(NAMES[daily.skill] .. " daily")
+					tip:AddLine(state == "done" and "Done today:" or state == "todo" and "To do" or "From skill " .. daily.value .. " and level " .. daily.level, 1, 1, 1)
+					for _, q in ipairs(c.dailies[daily.skill] or {}) do tip:AddLine(q.name, 0.4, 1, 0.4) end
+					tip:AddLine("New ones in " .. duration(math.max(0, D.reset - (GetTime() - D.at))), 0.8, 0.8, 0.8)
+				end)
 			end
 		end
 		list:SetContentHeight(#all * (ROW + 2))
@@ -463,8 +511,8 @@ local function build(panel)
 		local whole = view() == "C"
 		setShown(left, not whole)
 		right:ClearAllPoints()
-		right:SetPoint("TOPLEFT", whole and body or left, whole and "TOPLEFT" or "TOPRIGHT", whole and 0 or 6, 0)
 		right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+		if whole then right:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0) else right:SetPoint("TOPLEFT", body, "TOPRIGHT", -PANEL_WIDTH, 0) end
 		renderCharacter(chosen, whole)
 	end
 

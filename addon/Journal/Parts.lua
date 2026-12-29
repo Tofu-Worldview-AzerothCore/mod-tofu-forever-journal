@@ -22,6 +22,7 @@
 --   J.CreateLock(host, height)        the padlock; the page places, shows, and hides it
 --   J.CreateBar(host, height, edged, texture)  a progress bar on a dark track; edged: with the border of the achievement bars, gold until full; texture: another art than the flat one. bar:SetCount(done, total) fills it, brighter once full; bar:SetTint(r, g, b) gives it a color of its own
 --   J.CreateSearch(host, width, opts) a search box with its hint. opts: hint, inset (left of the text), least (letters a search needs), delay (seconds, 0: at once). The page sets box.onText = function (text) ... end, called with "" below least letters. box:SetHint(text); box:Text() what is searched for; box:Fill(text) and box:Clear() change it without a call
+--   J.CreateCard(host, solid)         a box with a thin border for one thing of a page; solid: darker, for the one with the buttons
 --   J.CreateCover(host, width, height, y, small)   darkens host under a box: see there
 --   J.CreateSide(host, width)         the frame at the left of a page
 --   J.CreateList(host, rowHeight, makeRow, draw, opts)   a list that scrolls by rows, as many as fit: see there
@@ -185,6 +186,14 @@ function J.CreateBar(host, height, edged, texture)
 		self:SetStatusBarColor(c[1], c[2], c[3])
 	end
 	return bar
+end
+
+function J.CreateCard(host, solid)
+	local card = CreateFrame("Frame", nil, host)
+	card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
+	if solid then card:SetBackdropColor(0.13, 0.11, 0.07, 0.95) else card:SetBackdropColor(0.09, 0.08, 0.06, 0.8) end
+	card:SetBackdropBorderColor(0.42, 0.36, 0.26, 1)
+	return card
 end
 
 -- Darkens host and keeps clicks from it, for a box over it: cover, and cover.box (width by height, in the middle, y above it). small: the thin border, and the mouse wheel still scrolls what is under it.

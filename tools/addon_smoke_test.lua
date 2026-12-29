@@ -151,6 +151,9 @@ function CreateFrame(kind, name, parent, template)
 end
 
 math.atan2 = math.atan2 or math.atan -- the client's Lua 5.1 has it
+UnitCastingInfo = UnitCastingInfo or function () end
+ClearOverrideBindings = ClearOverrideBindings or function () end
+SetOverrideBindingClick = SetOverrideBindingClick or function () end
 function InCombatLockdown() return false end
 function UnitAffectingCombat() return nil end
 local played

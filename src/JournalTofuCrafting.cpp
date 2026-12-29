@@ -23,9 +23,10 @@
  *       text: for ok the character that gets the credit, or - for the caster itself; for err why not. extra: how many more its specialization made, 1 for a perfect gem
  *   CRFW:<req>:<spell>:<view>[<credit>]   -> CRFWR:<req>:<ok or err>:<name or why not>:<1 for the asking character>:<why>:<skill>:<max skill>:<specialization spell or 0>, CRFWE   who a craft would count for now
  *       why: p the player's pick, i its specialization, o orange or yellow, g green, f it learned the recipe first
+ *   CRFX:<req>                                         -> CRFXR:<req>:ok, CRFXE   breaks off the craft under way, as the client does for Escape; that craft's own answer says so
  *   CRFP:<req>:<item>:<count>:<view>                   -> CRFPR:<req>:<ok or err>:<text>, CRFPE   makes or buys poisons
  *   CRFO:<req>                                         -> CRFOR:<req>:<rows>:<primary professions a character can have>:<seconds to the daily reset>, CRFOD rows, CRFOE
- *       C,<guid>,<name>,<class>,<team A/H>,<level>       a character of the account, the asking one first; the rows after count these from 1
+ *       C,<guid>,<name>,<class>,<team A/H>,<level>,<race>,<gender>       a character of the account, the asking one first; the rows after count these from 1
  *       P,<character>,<skill>,<value>,<max>
  *       B,<character>,<bonus>,<have>,<of>,<skill needed>,<equipment slots without it joined by '/', or ->,<enchantments in use that only the profession can have, joined by '/', or ->    bonus: enum Bonus
  *       O,<bonus>,<equipment slot, or 0 for any>,<recipe>,<item it makes, 0 for an enchant>,<enchantment>,<learned at>,<what it does>    one of the choices for a bonus: every recipe somebody can learn whose enchantment asks for the profession's skill
@@ -1042,7 +1043,7 @@ namespace
                 for (std::size_t i = 0; i < characters.size(); ++i)
                 {
                     Account::Character const& ch = characters[i];
-                    rows.push_back("C," + std::to_string(ch.guid) + "," + Escape(ch.name, 24) + "," + std::to_string(uint32(ch.cls)) + "," + (ch.team == TEAM_HORDE ? "H" : "A") + "," + std::to_string(uint32(ch.level)));
+                    rows.push_back("C," + std::to_string(ch.guid) + "," + Escape(ch.name, 24) + "," + std::to_string(uint32(ch.cls)) + "," + (ch.team == TEAM_HORDE ? "H" : "A") + "," + std::to_string(uint32(ch.level)) + "," + std::to_string(uint32(ch.race)) + "," + std::to_string(uint32(ch.gender)));
                 }
                 for (std::size_t i = 0; i < characters.size(); ++i)
                 {
@@ -1076,6 +1077,21 @@ namespace
         });
     }
 
+    // Only a craft this file started: another cast is the client's to cancel.
+    void HandleStop(Player* player, std::string const& req)
+    {
+        uint32 spell = 0;
+        {
+            std::lock_guard<std::mutex> guard(sLock);
+            if (auto const itr = sCrafts.find(player->GetGUID().GetCounter()); itr != sCrafts.end())
+                spell = itr->second.spell;
+        }
+        if (spell)
+            player->InterruptNonMeleeSpells(false, spell, false, true);
+        Send(player, "CRFXR:" + req + ":ok");
+        Send(player, "CRFXE:" + req);
+    }
+
     void HandleCrafting(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         if (command == "CRF")
@@ -1086,6 +1102,8 @@ namespace
             HandlePoison(player, req, args);
         else if (command == "CRFO")
             HandleOverview(player, req);
+        else if (command == "CRFX")
+            HandleStop(player, req);
         else
             SendError(player, req, "unknown");
     }

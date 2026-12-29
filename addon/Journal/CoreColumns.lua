@@ -10,7 +10,7 @@
   order.Sort(rows, before)  sorts rows in place; before(a, b) settles equal ones, and is the whole order without a column
   order.Hover(tip, column)  the hover of a heading
 
-  J.CreateColumnHeads(host, order, redraw)   a strip J.COLUMN_HEAD high with the headings; the caller places it. A column also has left (px from the strip's left) or right (px from its right), width, icon (in place of its name).
+  J.CreateColumnHeads(host, order, redraw)   a strip J.COLUMN_HEAD high with the headings; the caller places it. A column also has left (px from the strip's left) or right (px from its right), width, center = true for a name in the middle, icon (in place of its name).
       heads.Draw()          shows which column is on and which way
 
 The PvP pages draw their headings on their own scrolling page (pg:SortHeads in TofuPvp.lua) with J.CreateOrder and J.SortArrow.
@@ -100,6 +100,9 @@ function J.CreateColumnHeads(host, order, redraw)
 			b.icon:SetSize(14, 14)
 			b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
 			b.arrow:SetPoint("LEFT", b.icon, "RIGHT", 1, 0)
+		elseif c.center then
+			b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+			b.arrow:SetPoint("LEFT", b.text, "RIGHT", 1, 0)
 		elseif c.right then
 			b.text:SetPoint("RIGHT", b, "RIGHT", 0, 0)
 			b.arrow:SetPoint("RIGHT", b.text, "LEFT", -2, 0)
