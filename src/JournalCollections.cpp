@@ -318,7 +318,7 @@ namespace Journal::Collections
         constexpr uint32 LANDRO_PET_BOX = 50301;
         bool IsSoldBox(uint32 item)
         {
-            return item == LANDRO_GIFT_BOX || item == LANDRO_PET_BOX || (item >= 900082 && item <= 900091) || item == 900297;
+            return item == LANDRO_GIFT_BOX || item == LANDRO_PET_BOX || (item >= 900082 && item <= 900091) || (item >= 900297 && item <= 900299);
         }
 
         // Spawns looked at per creature on Outland's map, where the zone decides the era.
@@ -726,14 +726,14 @@ namespace Journal::Collections
             return out;
         }
 
-        // Tofu: the abilities Best Mounts lists, in their order.
+        // Tofu: the abilities Organize, By best lists, in their order.
         void ReadMountAbilities()
         {
             sMountAbilities.clear();
             QueryResult result = WorldDatabase.Query("SELECT ID, Name, Icon, Scripts, Auras, Vehicle, Spells FROM mod_forever_journal_tofu_mount_ability WHERE ID BETWEEN 1 AND 31 ORDER BY Sort, ID");
             if (!result)
             {
-                LOG_ERROR("server.loading", "mod-forever-journal: mod_forever_journal_tofu_mount_ability is empty or missing; Best Mounts lists no special abilities");
+                LOG_ERROR("server.loading", "mod-forever-journal: mod_forever_journal_tofu_mount_ability is empty or missing; By best lists no special abilities");
                 return;
             }
             do
