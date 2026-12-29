@@ -26,6 +26,7 @@
 #include "JournalShared.h"
 #include "JournalTofuCounts.h"
 #include "JournalTofuInstance.h"
+#include "JournalTofuTargets.h"
 #include "Creature.h"
 #include "CreatureData.h"
 #include "DBCStores.h"
@@ -2586,8 +2587,9 @@ namespace Journal::Index
     //
     // TR:<req>:<quest>, then TD rows:
     //   O,<part of the objectives text>          (in order; joined by the addon)
-    //   K,<creature, or -gameobject>,<count>,<name>
-    //   I,<item>,<count>,<name>
+    //   K,<creature, or -gameobject>,<count>,<name>,<page>
+    //   I,<item>,<count>,<name>,<the one boss that gives it, or ->,<page>
+    //   <page>: Targets::Fields, the Journal page of the creature or boss, zeros for none
     //   P,<previous quest>,<done 0/1>,<name>
     void HandleQuestDetail(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
@@ -2624,12 +2626,16 @@ namespace Journal::Index
             }
             else if (GameObjectTemplate const* t = sObjectMgr->GetGameObjectTemplate(uint32(-target)))
                 name = t->name;
-            rows.push_back(Acore::StringFormat("K,{},{},{}", target, q->RequiredNpcOrGoCount[i], Escape(name, 50)));
+            rows.push_back(Acore::StringFormat("K,{},{},{},{}", target, q->RequiredNpcOrGoCount[i], Escape(name, 50), Targets::Fields(target > 0 ? Targets::OfCreature(uint32(target)) : Targets::Page())));
         }
         for (uint8 i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; ++i)
             if (uint32 item = q->RequiredItemId[i])
                 if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item))
-                    rows.push_back(Acore::StringFormat("I,{},{},{}", item, q->RequiredItemCount[i], Escape(proto->Name1, 50)));
+                {
+                    std::string giver;
+                    std::string const page = Targets::Fields(Targets::OfItem(item, giver));
+                    rows.push_back(Acore::StringFormat("I,{},{},{},{},{}", item, q->RequiredItemCount[i], Escape(proto->Name1, 50), giver.empty() ? "-" : Escape(giver, 50), page));
+                }
         if (q->GetPrevQuestId() > 0)
             if (Quest const* prev = sObjectMgr->GetQuestTemplate(uint32(q->GetPrevQuestId())))
                 rows.push_back(Acore::StringFormat("P,{},{},{}", prev->GetQuestId(), player->IsQuestRewarded(prev->GetQuestId()) ? 1 : 0,

@@ -40,6 +40,7 @@
 #include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "JournalTofuWorld.h"
 #include "JournalTofuPvpBosses.h"
 #include "AchievementMgr.h"
 #include "Creature.h"
@@ -1456,6 +1457,19 @@ namespace
             LoadCandidates();
         }
     };
+}
+
+namespace Journal::Bounty
+{
+    uint32 WorldBossOf(uint32 entry)
+    {
+        Ensure();
+        auto itr = sEntryIndex.find(BaseOf(entry));
+        if (itr == sEntryIndex.end())
+            return 0;
+        Entry const& e = sEntries[itr->second];
+        return e.section == SECTION_WORLD_BOSS && !e.placements.empty() ? e.entry : 0;
+    }
 }
 
 namespace Journal::PvpBosses

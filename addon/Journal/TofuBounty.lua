@@ -208,16 +208,17 @@ local function provide()
 end
 for _, s in pairs(SECTIONS) do J.ProvideProgress(s.key, provide) end
 
--- Opens a page on a zone's group; without one, as it was.
+-- Opens a page on a zone's group, World Bosses on a boss too; without one, as it was.
 local wanted = {}
-function J.OpenBounty(section, zone)
-	wanted[section] = zone
+function J.OpenBounty(section, zone, boss)
+	wanted[section], wanted.boss = zone, boss
 	local key = SECTIONS[section].key
 	J.RememberPlace(key)
 	local wasShown = Journal.IsTabShown(key)
 	J.OpenSection(key)
 	if wasShown then J.Fire("BOUNTY_TARGET", section) end
 end
+function J.OpenWorldBoss(entry) J.OpenBounty("W", nil, entry) end
 
 local ORDER = { ["Eastern Kingdoms"] = 1, ["Kalimdor"] = 2, ["Outland"] = 3, ["Northrend"] = 4, ["Dungeons and raids"] = 6, ["Summoned"] = 7 }
 local GREEN, RED = "|cff66ff66", "|cffff6666"
@@ -653,9 +654,9 @@ do
 				report = function (data) report(data.overview) end,
 			},
 			target = function (data)
-				local zone = wanted.W
-				wanted.W = nil
-				for _, e in ipairs(zone and data.entries or {}) do if e.zone == zone then return e end end
+				local zone, boss = wanted.W, wanted.boss
+				wanted.W, wanted.boss = nil, nil
+				for _, e in ipairs((zone or boss) and data.entries or {}) do if boss and e.entry == boss or zone and e.zone == zone then return e end end
 			end,
 			organize = {
 				orders = {

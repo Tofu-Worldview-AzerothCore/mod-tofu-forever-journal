@@ -36,6 +36,12 @@ namespace Journal::Quests
     bool PlaceOf(uint32 questId, uint32& zone, int8& team);
 }
 
+namespace Journal::Bounty
+{
+    // The base entry of the boss that World Bosses lists for a creature, 0 for any other creature.
+    uint32 WorldBossOf(uint32 entry);
+}
+
 namespace Journal::Lore
 {
     // The first page a readable object shows (a book, plaque, or gravestone), 0 for any other object.

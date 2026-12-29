@@ -21,6 +21,7 @@ local OBJECT = ICONS .. "INV_Misc_Note_01"
 local ELSE = ICONS .. "INV_Misc_Map_01"
 local MAX_PIPS = 14
 local MARK = 14
+local LINK = "|cffffd100" -- what a click opens
 -- A line's columns: what was done, what can be done now, the level, and the name.
 local DONE_X, NOW_X, LEVEL_X, NAME_X = 4, 21, 40, 65
 local INDENT = 14 -- a chain's quests under its line, whose arrow takes this room
@@ -323,6 +324,7 @@ local function createPane(host, list)
 			if not self.item then return end
 			J.ShowItemTooltip(self, self.item)
 			if self.choice then GameTooltip:AddLine("One of these rewards, your choice.", 0.8, 0.8, 0.8) end
+			if self.tip then GameTooltip:AddLine(self.tip, 0.5, 0.8, 0.5) end
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function (self)
@@ -605,7 +607,25 @@ local function createPane(host, list)
 		else
 			if d.detail.objectives ~= "" then line(d.detail.objectives) end
 			local any = false
-			for _, s in ipairs(steps) do if s.group == "do" then any = true row({ icon = s.icon, title = s.title, detail = s.detail, item = s.item, what = s.placed and s.what or nil }) end end
+			-- a target with a page of its own opens it, and so does what one boss alone drops
+			local pages = {}
+			for _, k in ipairs(d.detail.kills) do pages["K" .. k.target] = k end
+			for _, it in ipairs(d.detail.items) do pages["I" .. it.item] = it end
+			for _, s in ipairs(steps) do
+				if s.group == "do" then
+					any = true
+					local target = pages[s.what]
+					local page = target and target.page
+					local title, detail = s.title, s.detail
+					if page and s.item then
+						detail = "Dropped by " .. LINK .. target.giver .. "|r" .. (detail and (". " .. detail) or "")
+					elseif page then
+						local from, to = title:find(target.name, 1, true)
+						if from then title = title:sub(1, from - 1) .. LINK .. target.name .. "|r" .. title:sub(to + 1) end
+					end
+					row({ icon = s.icon, title = title, detail = detail, item = s.item, what = s.placed and s.what or nil, tip = page and page.tip, click = page and page.open })
+				end
+			end
 			if not any and d.detail.objectives == "" then line("|cff9d9d9dNone: turning it in is enough.|r") end
 		end
 		if #ends > 0 then

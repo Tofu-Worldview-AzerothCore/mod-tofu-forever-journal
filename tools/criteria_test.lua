@@ -22,7 +22,7 @@ CHECK({ step = step, tick = tick, find = find, errors = function () return error
 
 -- 4784 and 4785 are each faction's version of one achievement, 547 is Alliance only; guid 1 is the player (Alliance), 2 Zhaal (Horde).
 local HOW = {
-	[684] = { 1, 0, { "1,0,U,10184,1,0,Kill: Onyxia,Onyxia's Lair,-,1,0", "2,42,I,17068,1,0,Loot: Deathbringer,Drop,-,2,0", "3,27,Q,7495,0,0,Complete the quest: Victory for the Alliance,-,-,3,0" } },
+	[684] = { 1, 0, { "1,0,U,10184,1,0,Kill: Onyxia,Onyxia's Lair,-,1,0,159,1,0,0", "2,42,I,17068,1,0,Loot: Deathbringer,Drop,-,2,0", "3,27,Q,7495,0,0,Complete the quest: Victory for the Alliance,-,-,3,0" } },
 	[1436] = { 1, 0, { "11,34,S,49322,0,0,Learn: Swift Zhevra,-,-,11,0", "12,36,I,37719,1,0,Own: Swift Zhevra,No source,-,11,0" } },
 	[621] = { 1, 0, { "21,57,I,1,1,0,Equip: Good Tabard,Vendor,-,21,0", "22,57,I,2,1,0,Equip: Lost Tabard,No source,-,22,2", "23,57,I,3,1,0,Equip: Lost but Owned,No source,-,23,2" } },
 	[429] = { 0, 0, { "31,36,I,5,1,0,Own: Left Half,Drop,-,31,0", "32,36,I,6,1,0,Own: Left Half,Drop,-,31,0", "33,36,I,7,3,0,Own: Dust,Drop,-,33,0" } },
@@ -81,7 +81,12 @@ function CHECK(t)
 		assert(row("Loot: Deathbringer").block.item == 17068 and row("Loot: Deathbringer").block.click, "an item has its tooltip and its clicks")
 		assert(row("Loot: Deathbringer").block.text:find("|t |cff", 1, true), "the name in its rarity color")
 		assert(row("Complete the quest: Victory for the Alliance").block.tip == "Click to open this quest.", "a quest opens its page")
-		assert(not row("Kill: Onyxia").block.click and not row("Kill: Onyxia").block.tip, "a creature is text")
+		local boss, OpenInstance = row("Kill: Onyxia").block, J.OpenInstance
+		local at, extra
+		J.OpenInstance = function (id, e) at, extra = id, e end
+		boss.click()
+		J.OpenInstance = OpenInstance
+		assert(boss.tip == "Click to open this boss." and at == 159 and extra.boss == 0 and extra.variant == nil, "a boss opens its page, the first one of an instance too")
 		open(1436)
 		hides("Any one of these") hides("proves it") -- an item and the spell it teaches are one thing
 		shows("Own: [icon] Swift Zhevra")

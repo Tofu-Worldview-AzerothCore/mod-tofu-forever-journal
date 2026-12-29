@@ -31,7 +31,7 @@ local function loadHowTo(id, done)
 			local row = {
 				criterion = tonumber(r[1]) or 0, type = tonumber(r[2]) or 0, kind = tostring(r[3] or "-"), id = tonumber(r[4]) or 0, count = tonumber(r[5]) or 0, pin = tonumber(r[6]) == 1,
 				name = J.Unescape(tostring(r[7] or "-")), where = J.Unescape(tostring(r[8] or "-")), conditions = J.Unescape(tostring(r[9] or "-")),
-				group = tonumber(r[10]) or tonumber(r[1]) or 0, label = A.Has(tonumber(r[11]), 0x01), noSource = A.Has(tonumber(r[11]), 0x02),
+				group = tonumber(r[10]) or tonumber(r[1]) or 0, label = A.Has(tonumber(r[11]), 0x01), noSource = A.Has(tonumber(r[11]), 0x02), page = J.TargetPage(r, 12),
 			}
 			if row.kind == "U" and row.id >= MADE_UP_CREATURE then row.kind, row.id, row.pin, row.name, row.where = "-", 0, false, described[row.criterion] or "", "" end
 			out[row.criterion] = row
@@ -562,11 +562,12 @@ local function build(panel)
 		return out
 	end
 
-	-- One criterion as a row: "Action: target", as the server writes it. A quest and an achievement open their page, an item is the game's own item link (tooltip on hover, Shift-click to chat, Ctrl-click to try on), and a creature is text.
+	-- One criterion as a row: "Action: target", as the server writes it. A quest and an achievement open their page, an item is the game's own item link (tooltip on hover, Shift-click to chat, Ctrl-click to try on), and a creature opens its boss's or its dungeon's page, else it is text.
 	local function criterionRow(h, text, done, sub)
 		local row = { kind = "row", text = text, done = done, sub = sub, order = text }
 		local kind = h and h.id > 0 and h.kind
-		if kind ~= "I" and kind ~= "Q" and kind ~= "A" then return row end
+		local page = kind == "U" and h.page
+		if not page and kind ~= "I" and kind ~= "Q" and kind ~= "A" then return row end
 		local action, target = text:match("^(.-: )(.+)$")
 		if not action then action, target = "", text end
 		if kind == "I" then
@@ -584,6 +585,10 @@ local function build(panel)
 			row.text = action .. LINK .. target .. "|r"
 			row.tip = "Click to open this quest."
 			row.click = function () Journal.OpenQuest(h.id) end
+		elseif page then
+			row.text = action .. LINK .. target .. "|r"
+			row.tip = page.tip
+			row.click = page.open
 		end
 		return row
 	end

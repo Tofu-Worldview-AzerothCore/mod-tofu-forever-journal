@@ -25,7 +25,7 @@
  *       row  F,<achievement>,<minutes the original Realm First took>,<seconds a character may have played>,<W first of the world | R of a realm>   each Realm First, while mod-realm-first-titles has a time limit
  *       row  P,<achievement>   the viewer's own Path of the <class>, while it is not done (Journal::Paths::OpenPath); the specializations come with its criteria (ACHC)
  *   ACHW:<req>:<achievement>    -> ACHWR:<req>:<achievement>:<rows>:<need>:<gone>, ACHWD rows, ACHWE   how to do each criterion; need: how many of them are enough, 0 for all; gone: the progression stage at which it goes away for good, 0 for never (Journal::Criteria::GoneAt)
- *       row  <criterion>,<type>,<kind>,<id>,<count>,<pin>,<name>,<where>,<conditions>,<group>,<flags>
+ *       row  <criterion>,<type>,<kind>,<id>,<count>,<pin>,<name>,<where>,<conditions>,<group>,<flags>,<page>
  *            kind    U creature, O game object, I item, Q quest, A achievement, S spell, Z zone or area, F faction, K skill, M map, - nothing to point at (the client's criterion text says it all)
  *            id      the creature, object, item, quest, achievement, spell, area, faction, skill or map
  *            count   how many the criterion asks for (0 when it doesn't say)
@@ -33,6 +33,7 @@
  *            name    the thing's name, or the criterion's own text when that says more (a spell credit, a count of the module's own on a made-up creature), or our own where the data is wrong (Journal::Criteria), never empty; where: where it is (dungeon boss, nearest spawn, zone, how to get an item); conditions: the server's extra requirements (difficulty, class, race, holiday, scripted)
  *            group   the criterion this one is the same thing as (an item and the spell it teaches, normal and heroic), else itself
  *            flags   1 the name is ours and wins over the client's text, 2 one of several ways, without a source on this server
+ *            page    a creature's page in the Journal (Journal::Targets::Fields), zeros for none
  *            a criterion that table disables turns off has no row, unless all of them are off
  *   ACHM:<req>:<criterion>      -> ACHMR:<req>:<ok|none>:<where>, ACHME   flags the criterion's creature or object on the map
  *   TTL:<req>                   -> TTLR:<req>:<rows>:<lifetime honorable kills>, TTLD rows, TTLE   every title
@@ -64,6 +65,7 @@
 #include "JournalTofuPvpProgress.h"
 #include "JournalTofuPvpRank.h"
 #include "JournalTofuSeries.h"
+#include "JournalTofuTargets.h"
 #include "JournalTofuWarEffort.h"
 #include "AchievementMgr.h"
 #include "DBCStores.h"
@@ -695,7 +697,7 @@ namespace
     // One ACHWD row, shortened until it fits a message.
     std::string HowToRow(AchievementCriteriaEntry const* c, uint32 type, char kind, uint32 id, uint32 count, bool pin, std::string const& name, std::string const& where, std::string const& conditions, uint32 group, uint32 flags, std::size_t budget)
     {
-        std::string const tail = "," + std::to_string(group) + "," + std::to_string(flags);
+        std::string const tail = "," + std::to_string(group) + "," + std::to_string(flags) + "," + Targets::Fields(kind == 'U' ? Targets::OfCreature(id) : Targets::Page());
         std::string head = std::to_string(c->ID) + "," + std::to_string(type) + "," + kind + "," + std::to_string(id) + "," + std::to_string(count) + "," + (pin ? "1" : "0") + ",";
         for (std::size_t cap : { std::size_t(100), std::size_t(60), std::size_t(40), std::size_t(24), std::size_t(12) })
         {

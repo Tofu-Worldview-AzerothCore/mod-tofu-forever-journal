@@ -10,6 +10,14 @@ source = source:sub(1, a) .. [==[
 		if meta then list("QSTR", req, meta, rows) else reply("ERR:" .. req .. ":" .. rows) end
 	elseif (cmd == "Z" or cmd == "X") and args[6] == "R" then
 		list(cmd, req, cmd == "Z" and args[3] .. ":3:3" or "2", SERVER.quests(cmd, args))]==] .. source:sub(a)
+-- The targets of every quest: a boss with a page, and an item that he alone drops.
+local function swap(from, to)
+	local x, y = source:find(from, 1, true)
+	assert(x, "addon_smoke_test.lua no longer has: " .. from)
+	source = source:sub(1, x - 1) .. to .. source:sub(y + 1)
+end
+swap('"K,639,1,Edwin VanCleef"', '"K,639,1,Edwin VanCleef,6,7,0,0", "K,641,10,Goblin Woodcarver,6,0,0,0", "K,99,1,Morgaine,0,0,0,0"')
+swap('"I,3637,1,Head of VanCleef"', '"I,3637,1,Head of VanCleef,Edwin VanCleef,6,7,0,0"')
 -- The login and the opening of the window stay; this test's own steps replace the rest.
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. [==[
@@ -106,6 +114,40 @@ function CHECK(t)
 		end
 		assert(buttonShown("Quest Record"):GetWidth() + buttonShown("Weekly Progress"):GetWidth() < J.RAIL_WIDE, "the switch is wider than the sidebar")
 		assert(not textShown("resets in"), "the resets in Ever done")
+	end)
+	t.step("a chain's line: the check, then the next step", function ()
+		local L, Q = J.QuestLook, J.QUEST
+		local function m(state, again, half) return { id = 1, state = state, flags = again and 132 or 0, half = half } end
+		local function look(done, total, quests, crumbs) local a, _, b, grey = L.chainColumns({ quests = quests, crumbs = crumbs or {}, done = done, total = total }) return (a or "-"):match("[^\\]+$") .. " " .. (b or "-"):match("[^\\]+$") .. (grey and " gray" or "") end
+		local function is(want, ...) local got = look(...) assert(got == want, got .. " in place of " .. want) end
+		is("ReadyCheck-Ready -", 2, 2, { m(Q.DONE), m(Q.DONE) })
+		is("ReadyCheck-Ready DailyActiveQuestIcon", 2, 2, { m(Q.DONE), m(Q.AVAILABLE, true) })
+		is("- AvailableQuestIcon", 1, 2, { m(Q.AVAILABLE, true), m(Q.AVAILABLE) })
+		is("- AvailableQuestIcon gray", 1, 2, { m(Q.DONE), m(Q.PREREQ) })
+		is("ReadyCheck-Waiting -", 0, 1, { m(Q.DONE, false, "A") })
+		is("- ReadyCheck-NotReady", 1, 2, { m(Q.DONE) }, { { crumb = { state = Q.MISSED } } })
+		local g = find(function (f) return f.__kind == "Button" and rawget(f, "pips") and f:IsVisible() end)
+		if g then assert(select(4, g.check:GetPoint()) < select(4, g.icon:GetPoint()), "the check isn't left of the icon") end
+	end)
+	t.step("a quest's boss opens its page", function ()
+		pick(7778)
+		local function paneRow(what) return find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "detail") and f:IsVisible() and (f.title:GetText() or ""):find(what, 1, true) end) end
+		local boss, trash, plain, item = paneRow("Slay |cffffd100Edwin VanCleef|r"), paneRow("Slay |cffffd100Goblin Woodcarver|r x10"), paneRow("Slay Morgaine"), paneRow("Head of VanCleef")
+		assert(boss and trash and plain and item, "the targets' names")
+		assert(boss.tip == "Click to open this boss." and trash.tip:find("dungeon or raid") and not plain.click and not plain.tip, "what a click opens")
+		assert(item.detail:GetText():find("Dropped by |cffffd100Edwin VanCleef|r", 1, true) and item.tip == boss.tip and item.item == 3637, "who drops it")
+		item.__scripts.OnEnter(item)
+		item.__scripts.OnLeave(item)
+		boss.__scripts.OnClick(boss)
+		tick(1)
+		assert(J.view.page == "instance" and J.view.instance == 6 and J.view.boss == 6, "the boss's page")
+		J.TargetPage({ 6, 0, 0, 0 }, 1).open()
+		tick(1)
+		assert(J.view.instance == 6 and J.view.boss == nil, "a dungeon's own page keeps the boss that was open")
+		Journal.Back()
+		tick(1)
+		if J.view.section ~= "quests" then Journal.Back() tick(1) end
+		assert(J.view.section == "quests" and paneRow("Slay |cffffd100Edwin"), "Back doesn't return to the quest")
 	end)
 	t.step("Account: every character's own check", function ()
 		press("Weekly Progress")

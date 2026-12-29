@@ -912,6 +912,17 @@ J.On("QUESTS_CHANGED", function ()
 	J.Fire("QUESTS_STALE")
 end)
 
+-- The page of a target, from the four fields the server writes for it (JournalTofuTargets.h) from r[at] on: { open = fn, tip }, nil without one. An older server sends none.
+function J.TargetPage(r, at)
+	local instance, boss, variant, world = tonumber(r[at]) or 0, tonumber(r[at + 1]) or 0, tonumber(r[at + 2]) or 0, tonumber(r[at + 3]) or 0
+	if world > 0 then
+		return { tip = "Click to open this world boss.", open = function () J.OpenWorldBoss(world) end }
+	elseif instance > 0 then
+		return { tip = boss > 0 and "Click to open this boss." or "Click to open the dungeon or raid it is in.",
+			open = function () J.OpenInstance(instance, { boss = boss > 0 and boss - 1 or false, variant = variant > 0 and variant or nil }) end }
+	end
+end
+
 local questDetail = {}
 function J.LoadQuestDetail(quest, done)
 	if questDetail[quest] then done(questDetail[quest]) return end
@@ -921,9 +932,9 @@ function J.LoadQuestDetail(quest, done)
 			if r[1] == "O" then
 				table.insert(d.text, Unescape(tostring(r[2] or "")))
 			elseif r[1] == "K" then
-				table.insert(d.kills, { target = r[2], count = r[3], name = Unescape(tostring(r[4] or "-")) })
+				table.insert(d.kills, { target = r[2], count = r[3], name = Unescape(tostring(r[4] or "-")), page = J.TargetPage(r, 5) })
 			elseif r[1] == "I" then
-				table.insert(d.items, { item = r[2], count = r[3], name = Unescape(tostring(r[4] or "-")) })
+				table.insert(d.items, { item = r[2], count = r[3], name = Unescape(tostring(r[4] or "-")), giver = Unescape(tostring(r[5] or "-")), page = J.TargetPage(r, 6) })
 			elseif r[1] == "P" then
 				d.prev = { id = r[2], done = r[3] == 1, name = Unescape(tostring(r[4] or "-")) }
 			end

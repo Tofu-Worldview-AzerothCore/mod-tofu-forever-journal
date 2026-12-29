@@ -18,6 +18,7 @@
 #include "JournalTofuIsland.h"
 #include "JournalTofuPvpRank.h"
 #include "JournalTofuServiceGoals.h"
+#include "JournalTofuTargets.h"
 #include "JournalTofuVendorGoods.h"
 #include "JournalTofuWarEffort.h"
 #include "JournalTofuWorld.h"
@@ -42,6 +43,7 @@ void Addmod_forever_journalScripts()
     AddJournalTofuExplore();
     AddJournalTofuQuests();
     AddJournalTofuQuestPlaces();
+    AddJournalTofuTargets();
     AddJournalTofuLibrary();
     AddJournalTofuBounty();
     AddJournalTofuPvp();
