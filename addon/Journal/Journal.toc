@@ -30,6 +30,7 @@ TofuAccount.lua
 TofuSync.lua
 Data.lua
 CollectionData.lua
+CoreSources.lua
 CollectionTypes.lua
 CollectionRides.lua
 CollectionTree.lua

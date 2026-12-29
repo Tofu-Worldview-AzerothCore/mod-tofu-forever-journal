@@ -106,6 +106,13 @@ function CHECK(t)
 		press("Lesser Healing")
 		tick(0.5)
 		assert(textShown("^Materials$") and textShown("^Learned from$") and textShown("^Skill%-up chance$") and not textShown("^Known by$"), "the cards of a recipe")
+		-- Learned from: a drop-down for each kind of source (CoreSources.lua).
+		local function learned(text) return find(function (f) return f.__kind == "Button" and rawget(f, "sub") and rawget(f, "value") and type(rawget(f, "text")) == "table" and f.text.__text == text and f:IsVisible() end) end
+		assert(learned("Vendors") and learned("Vendors").value.__text == "1" and not learned("Katie Hunter"), "Learned from isn't grouped")
+		learned("Vendors").__scripts.OnClick(learned("Vendors"))
+		assert(learned("Katie Hunter") and learned("Katie Hunter").sub.__text:find("Elwynn Forest", 1, true), "the vendors didn't open")
+		learned("Vendors").__scripts.OnClick(learned("Vendors"))
+		assert(not learned("Katie Hunter"), "the vendors didn't close")
 		-- Every profession in every view, and one without recipes.
 		J.SetMasterView("C")
 		tick(0.5)

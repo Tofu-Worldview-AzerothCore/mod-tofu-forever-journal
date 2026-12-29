@@ -67,6 +67,22 @@ namespace Journal::Shared
         return zone;
     }
 
+    bool ZonePercent(uint32 zone, float x, float y, float& zx, float& zy)
+    {
+        zx = x;
+        zy = y;
+        if (zone == 4395) // Dalaran has no box in WorldMapArea.dbc: its streets' is DungeonMap.dbc 27's
+        {
+            zx = (1052.51f - y) / (1052.51f - 222.495f) * 100.0f;
+            zy = (6066.67f - x) / (6066.67f - 5513.33f) * 100.0f;
+            return true;
+        }
+        if (!zone)
+            return false;
+        Map2ZoneCoordinates(zx, zy, zone);
+        return zx != x || zy != y; // unchanged: the zone has no map
+    }
+
     bool IsMarked(std::string const& name, std::initializer_list<char const*> anywhere, std::initializer_list<char const*> atStart)
     {
         std::string const lower = Lower(name);

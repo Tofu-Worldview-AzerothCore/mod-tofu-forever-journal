@@ -36,6 +36,9 @@ namespace Journal::Shared
     // The zone of a place on an open map in the normal phase, 0 in an instance. Startup only: it reads the map files, and keeps the freeze detector quiet meanwhile.
     uint32 ZoneAt(uint32 map, float x, float y, float z, uint32* areaOut = nullptr);
 
+    // A spot in percent of its zone's map, which it may lie off; false for a zone without a map.
+    bool ZonePercent(uint32 zone, float x, float y, float& zx, float& zy);
+
     // Whether a name, in any case, has one of these in it or at its start, or is empty: how the database marks what nobody is meant to see. Each list has its own marks.
     bool IsMarked(std::string const& name, std::initializer_list<char const*> anywhere, std::initializer_list<char const*> atStart);
 

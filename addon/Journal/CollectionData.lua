@@ -841,6 +841,7 @@ local function buildSources(rows)
 			s.variant, s.tabs = r[11] ~= 255 and r[11] or nil, Unescape(tostring(r[12] or "-"))
 			more(s, r[13], r[14], r[15], r[16])
 			s.school = r[17] == 1 or nil
+			s.gather = (r[17] or 0) > 1 and r[17] or nil -- 2 a vein, 3 a herb
 		elseif kind == "P" then
 			s.creature, s.chance, s.reqState, s.placed = r[3], r[4], r[5], r[6] == 1
 			s.name, s.where, s.base = Unescape(tostring(r[7])), Unescape(tostring(r[8] or "-")), r[9]
@@ -852,6 +853,8 @@ local function buildSources(rows)
 			-- how: 0 opened, 1 used to make it, 2 becomes it when its time runs out.
 			s.item, s.chance, s.how = r[3], r[4], r[6] or 0
 			more(s, r[5], nil, nil, r[7])
+			s.boxName = r[8] and Unescape(tostring(r[8])) or nil
+			if s.boxName == "" or s.boxName == "-" then s.boxName = nil end
 		elseif kind == "R" then
 			-- mod-companion-auras' world drop: 1 in this many kills of any creature (0: a loot table).
 			s.oneIn = tonumber(r[3]) or 0
@@ -921,6 +924,8 @@ local function mergeQuestVersions(list)
 	end
 	return out
 end
+
+J.MergeQuestVersions = mergeQuestVersions
 
 -- Calls done(sources) with the entry's sources, in the server's order.
 function J.LoadSources(kind, e, done)

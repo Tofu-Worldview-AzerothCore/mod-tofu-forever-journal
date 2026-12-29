@@ -104,7 +104,7 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 	local function says(...) for _, t in ipairs({ ... }) do assert(said:find(t), t .. " is not in:\n" .. said) end end
 	says("Exalted with Stormpike Guard", "PvP rank 11", "only before progression stage 2")
 	says("under 0.01%%", "only on the hard version", "Dungeon Finder: Coren Direbrew\n", "once a day, |cff66ccffDuring Brewfest")
-	says("Fishing: Highland Mixed School\n", "Auction House\n", "0.45%%\n|cffc0c0c0To get that:|r Vendor: Meezlo Coinwhistle %- GM Island")
+	says("Fishing: Highland Mixed School", "Auction House\n", "0.45%%\n|cffc0c0c0To get that:|r Vendor: Meezlo Coinwhistle %- GM Island")
 	assert(not said:find("about 1 in"), "a chance is a percentage alone")
 	local best, does = J.LikeliestSource({ { kind = "H" }, { kind = "D", placed = true, name = "Somebody", ppm = 20000 }, { kind = "D", placed = true, name = "Another", ppm = 50000 } })
 	assert(best.name == "Another" and does == "Click to flag Another on your map.", "the likeliest drop")

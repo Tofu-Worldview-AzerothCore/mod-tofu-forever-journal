@@ -45,7 +45,6 @@ namespace
 
     constexpr std::size_t MAX_ENDERS = 4;
     constexpr std::size_t MAX_SPAWNS = 25; // of one target
-    constexpr uint32 DALARAN = 4395;
 
     struct Spot
     {
@@ -252,23 +251,6 @@ namespace
                 sClicked.erase(item);
     }
 
-    // A spot in percent of its zone's map, which it may lie off; false for a zone without a map.
-    bool ZonePercent(uint32 zone, float x, float y, float& zx, float& zy)
-    {
-        zx = x;
-        zy = y;
-        if (zone == DALARAN) // no box in WorldMapArea.dbc: its streets' is DungeonMap.dbc 27's
-        {
-            zx = (1052.51f - y) / (1052.51f - 222.495f) * 100.0f;
-            zy = (6066.67f - x) / (6066.67f - 5513.33f) * 100.0f;
-            return true;
-        }
-        if (!zone)
-            return false;
-        Map2ZoneCoordinates(zx, zy, zone);
-        return zx != x || zy != y; // unchanged: the zone has no map
-    }
-
     std::vector<Work> WorkOf(Quest const* q)
     {
         std::vector<Work> out;
@@ -341,7 +323,7 @@ namespace
             {
                 Ender const& e = itr->second[i];
                 float zx = 0.0f, zy = 0.0f;
-                bool const on = e.spot.placed && ZonePercent(e.spot.zone, e.spot.x, e.spot.y, zx, zy) && zx >= 0.0f && zx <= 100.0f && zy >= 0.0f && zy <= 100.0f;
+                bool const on = e.spot.placed && Shared::ZonePercent(e.spot.zone, e.spot.x, e.spot.y, zx, zy) && zx >= 0.0f && zx <= 100.0f && zy >= 0.0f && zy <= 100.0f;
                 rows.push_back(Acore::StringFormat("E,{},{},{},{},{},{},{},{},{},{},{},{}", i, e.kind, e.entry, e.spot.map, e.spot.zone, e.spot.area, on ? tenths(zx) : -1, on ? tenths(zy) : -1,
                     e.spot.placed && e.spot.map == player->GetMapId() ? 1 : 0, Escape(e.name, 40),
                     Escape(e.spot.area && e.spot.area != e.spot.zone ? Index::AreaName(e.spot.area) : std::string(), 40), Escape(e.spot.placed ? PlaceName(e.spot.map, e.spot.zone) : std::string(), 40)));
@@ -366,7 +348,7 @@ namespace
             for (auto const& [cx, cy] : w.corners)
             {
                 float zx = 0.0f, zy = 0.0f;
-                if (!ZonePercent(w.zone, cx, cy, zx, zy))
+                if (!Shared::ZonePercent(w.zone, cx, cy, zx, zy))
                     break;
                 corners += Acore::StringFormat("{}{}_{}", corners.empty() ? "" : "_", tenths(std::clamp(zx, 0.0f, 100.0f)), tenths(std::clamp(zy, 0.0f, 100.0f)));
             }

@@ -61,6 +61,11 @@
  *       coins: the account's coin wallet (-1 without a coin shop); bid: the entry's Black Market
  *       auction's current bid (its starting bid while <bids> is 0), 0 when it isn't up for bid
  *
+ *   NEAR:<req>:<kind>:<id> -> NEARR:<req>:<rows>, NEARD rows, NEARE    (Tofu) every source, and where each stands: the WD rows without the + ones, whose index M takes too, and
+ *       Z,<i>,<zone>,<map>,<places there>,<yards to the nearest, -1 on another map>,<zones in all>    where a source on open maps is, the nearest zone first; every zone of an object, the three nearest of a creature
+ *       X,<i>    everyone who gives it there is hostile to this character
+ *   NEARP:<req>:<kind>:<id>:<zone>:<i>[.<i>...] -> NEARPR:<req>:<rows>, NEARPD rows, NEARPE    <x x10>,<y x10> in percent of the zone's map: where these sources stand in it, at most 150
+ *
  * WD rows, each with the source's index <i> second (for M):
  *   V,<i>,<npc>,<copper>,<honor>,<arena>,<items>,<era>,<placed>,<name>,<where>,<event>
  *   D,<i>,<creature>,<chance x100>,<instance>,<boss>,<era>,<placed>,<rare>,<name>,<where>,<variant>,<tabs>,<base>
@@ -70,7 +75,7 @@
  *       (a heroic or 25 player template's normal entry, which is what its kills show)
  *   P,<i>,<creature>,<chance x100>,<era>,<placed>,<name>,<where>,<base>
  *   F,<i>,<area>,<chance x100>,<era>,<zone>
- *   I,<i>,<container item>,<chance x100>
+ *   I,<i>,<container item>,<chance x100>,...,<its name>
  *   R,<i>,<1 in this many kills: mod-companion-auras' world drop, 0 a world drop table>
  *   Q,<i>,<quest>,<level>,<era>,<placed>,<faction 0/1 Alliance/2 Horde>,<title>,<giver>,<where>
  *   A,<i>,<achievement>
@@ -95,6 +100,7 @@
 #include "JournalSources.h"
 #include "JournalAccount.h"
 #include "JournalShared.h"
+#include "JournalTofu.h"
 #include "JournalTofuWorld.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
@@ -261,6 +267,9 @@ namespace Journal::Collections
 
         // Sources of one kind sent per entry; the rest are counted in a '+' row.
         constexpr std::size_t MAX_PER_KIND = 8;
+        constexpr std::size_t MAX_NEAR_DROPS = 40;
+        constexpr std::size_t MAX_NEAR_ZONES = 3;    // of a creature
+        constexpr std::size_t MAX_NEAR_SPOTS = 150;
 
         // Tofu: part of the hash, so that clients drop the catalogs they keep when the rows change shape.
         constexpr uint32 CATALOG_FORMAT = 2;
@@ -394,6 +403,7 @@ namespace Journal::Collections
             float x = 0.0f;
             float y = 0.0f;
             float z = 0.0f;
+            uint32 zone = 0; // Tofu: of what a source names, on open maps (ReadZones)
         };
 
         struct Source
@@ -432,6 +442,7 @@ namespace Journal::Collections
             uint8 how = 0;         // I/Q
             uint8 repeats = 0;     // Q: 1 daily, 2 weekly
             bool school = false;   // G: a school of fish
+            uint8 gather = 0;      // G: 2 a vein, 3 a herb
             uint32 map = 0;        // D/G: the instance's, when the spot can't tell
             uint32 theme = 0;      // V: set while its price is known. N: where it belongs
             uint32 sub = 0;
@@ -461,6 +472,7 @@ namespace Journal::Collections
             uint32 scales = 0;     // RideScale
             std::vector<Source> list;
             std::map<char, uint32> more; // kind -> sources left out
+            std::vector<Source> rest;    // Tofu: those sources, for NEAR; of drops the MAX_NEAR_DROPS likeliest. Their indexes go on after the list's.
         };
 
         struct Ref
@@ -517,6 +529,23 @@ namespace Journal::Collections
 
         // The creature a difficulty entry (a heroic or 25 player boss) is a version of; only the
         // base creature has spawns.
+        void ReadZones(); // Tofu: below, with NEAR
+
+        // Tofu: 2 a vein, 3 a herb, 0 anything else, by what its lock asks for.
+        uint8 GatherOf(uint32 lockId)
+        {
+            if (LockEntry const* lock = lockId ? sLockStore.LookupEntry(lockId) : nullptr)
+                for (uint8 i = 0; i < MAX_LOCK_CASE; ++i)
+                    if (lock->Type[i] == LOCK_KEY_SKILL)
+                    {
+                        if (lock->Index[i] == LOCKTYPE_MINING)
+                            return 2;
+                        if (lock->Index[i] == LOCKTYPE_HERBALISM)
+                            return 3;
+                    }
+            return 0;
+        }
+
         uint32 BaseOf(uint32 entry)
         {
             auto itr = sBaseOf.find(entry);
@@ -2110,6 +2139,7 @@ namespace Journal::Collections
                         src.chance = chance;
                         src.only = only;
                         src.school = t->type == GAMEOBJECT_TYPE_FISHINGHOLE;
+                        src.gather = GatherOf(t->GetLockId());
                         src.name = t->name;
                         Index::Place place;
                         if (Index::FindBossOfChest(entry, place))
@@ -3296,17 +3326,23 @@ namespace Journal::Collections
                 {
                     ++e.more[s.kind];
                     e.stays |= !s.until;
+                    e.rest.push_back(std::move(s));
                     continue;
                 }
                 if (++perKind[s.kind] > MAX_PER_KIND)
                 {
                     ++e.more[s.kind];
                     e.stays |= !s.until;
+                    e.rest.push_back(std::move(s));
                     continue;
                 }
                 kept.push_back(std::move(s));
             }
             e.list = std::move(kept);
+            std::stable_sort(e.rest.begin(), e.rest.end(), [](Source const& a, Source const& b) { return a.chance > b.chance; });
+            std::map<char, std::size_t> drops;
+            std::erase_if(e.rest, [&drops](Source const& s) { return (s.kind == 'D' || s.kind == 'P') && ++drops[s.kind] > MAX_NEAR_DROPS; });
+            e.rest.shrink_to_fit();
 
             // Containers and world drops carry no era of their own: they only open an entry when
             // it has no other source to go by. (Achievements carry theirs: AchievementEra.)
@@ -3519,6 +3555,7 @@ namespace Journal::Collections
         sRefsOf.clear();
         sData.hash = Fnv(Fnv(h, uint32(GetConfig().showUnobtainable)), CATALOG_FORMAT);
 
+        ReadZones();
         sBuilt = true;
 
         LOG_INFO("server.loading", ">> mod-forever-journal: {} mounts, {} pets, {} toys, {} consumables, {} of the wardrobe, {} curiosities and {} treasures, and sources of {} items and {} spells for the Tofu tabs, in {} ms",
@@ -3660,7 +3697,7 @@ namespace Journal::Collections
                 case 'G':
                     return Acore::StringFormat("G,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.reqState, placed,
                         Escape(s.name, 40), Escape(s.where, 40), s.variant, Escape(s.extra, 40),
-                        Ppm(s), uint32(s.only), uint32(s.until), HolidayText(s), s.school ? 1 : 0);
+                        Ppm(s), uint32(s.only), uint32(s.until), HolidayText(s), s.school ? 1 : uint32(s.gather));
                 case 'P':
                     return Acore::StringFormat("P,{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, placed, Escape(s.name, 40),
                         Escape(s.where, 40), BaseOf(s.id),
@@ -3669,8 +3706,11 @@ namespace Journal::Collections
                     return Acore::StringFormat("F,{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, Escape(s.name, 40),
                         Ppm(s), HolidayText(s));
                 case 'I':
-                    return Acore::StringFormat("I,{},{},{},{},{},{}", i, s.id, s.a,
-                        Ppm(s), uint32(s.how), HolidayText(s));
+                {
+                    ItemTemplate const* box = sObjectMgr->GetItemTemplate(s.id);
+                    return Acore::StringFormat("I,{},{},{},{},{},{},{}", i, s.id, s.a,
+                        Ppm(s), uint32(s.how), HolidayText(s), box ? Escape(box->Name1, 48) : "-");
+                }
                 case 'R':
                     return Acore::StringFormat("R,{},{}", i, s.a);
                 case 'Q':
@@ -3965,17 +4005,29 @@ namespace Journal::Collections
             }));
     }
 
+    namespace
+    {
+        // Tofu: a source by the index of its row: the list's, then the rest's.
+        Source const* SourceAt(Entry const& e, std::size_t index)
+        {
+            if (index < e.list.size())
+                return &e.list[index];
+            index -= e.list.size();
+            return index < e.rest.size() ? &e.rest[index] : nullptr;
+        }
+    }
+
     void HandleMapPin(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         uint8 kind = 0;
         uint32 index = 0;
         Entry const* e = FindEntry(args, 3, kind);
-        if (!e || args.size() < 6 || !ParseUInt(args[5], index) || index >= e->list.size())
+        if (!e || args.size() < 6 || !ParseUInt(args[5], index) || !SourceAt(*e, index))
         {
             SendError(player, req, "none");
             return;
         }
-        Source const& s = e->list[index];
+        Source const& s = *SourceAt(*e, index);
         if (!s.spot.placed)
         {
             SendError(player, req, "none");
@@ -4038,6 +4090,164 @@ namespace Journal::Collections
         Index::SendPoi(player, spot.map, spot.x, spot.y, name);
         Send(player, "M:" + req + ":ok:" + Escape(Index::WhereText(player, spot.map, spot.x, spot.y, spot.zone), 120));
     }
+
+    // ---- Tofu: every source and where it stands (NEAR) --------------------------------------------
+
+    namespace
+    {
+        // Calls fn(spawn) for each place of whoever a source names.
+        template <typename Fn>
+        void ForEachSpawn(Source const& s, Fn const& fn)
+        {
+            auto const all = [&fn](std::unordered_map<uint32, std::vector<Spawn>> const& from, uint32 entry)
+            {
+                if (auto const itr = from.find(entry); itr != from.end())
+                    for (Spawn const& sp : itr->second)
+                        fn(sp);
+            };
+            switch (s.kind)
+            {
+                case 'V': case 'D': case 'P':
+                    all(sData.creatureSpawns, s.id);
+                    if (uint32 const base = BaseOf(s.id); base != s.id)
+                        all(sData.creatureSpawns, base);
+                    break;
+                case 'G': all(sData.objectSpawns, s.id); break;
+                case 'T': case 'U': case 'B':
+                    for (uint32 creature : s.trainers)
+                        all(sData.creatureSpawns, creature);
+                    break;
+                case 'Q':
+                    if (s.at)
+                        all(s.atObject ? sData.objectSpawns : sData.creatureSpawns, s.at);
+                    break;
+                default: break;
+            }
+        }
+
+        // Whether nobody of a source deals with the player: vendors, trainers, and quest givers of the other side.
+        bool IsHostile(Source const& s, Player* player)
+        {
+            std::vector<uint32> creatures;
+            if (s.kind == 'V')
+                creatures = { s.id };
+            else if (s.kind == 'T' || s.kind == 'U' || s.kind == 'B')
+                creatures = s.trainers;
+            else if (s.kind == 'Q' && s.at && !s.atObject)
+                creatures = { s.at };
+            FactionTemplateEntry const* mine = player->GetFactionTemplateEntry();
+            return mine && !creatures.empty() && std::all_of(creatures.begin(), creatures.end(), [mine](uint32 entry)
+            {
+                CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
+                FactionTemplateEntry const* theirs = t ? sFactionTemplateStore.LookupEntry(t->faction) : nullptr;
+                return theirs && theirs->IsHostileTo(*mine);
+            });
+        }
+
+        // The zone of every place a source names. The map files tell areas in squares of a 16th of a grid, so each square is asked once, by its height too: Dalaran and the Undercity share theirs with the land under and over them.
+        void ReadZones()
+        {
+            constexpr float SQUARE = SIZE_OF_GRIDS / 16.0f;
+            constexpr float FLOOR = 20.0f;
+            uint32 const start = getMSTime();
+            std::map<std::tuple<uint32, int32, int32, int32>, uint32> known;
+            std::size_t places = 0;
+            auto const read = [&](Spawn const& spawn)
+            {
+                Spawn& sp = const_cast<Spawn&>(spawn); // ours: sData's
+                if (sp.zone || !Shared::IsOpenMap(sp.map))
+                    return;
+                ++places;
+                auto const [itr, added] = known.try_emplace({ sp.map, int32(std::floor(sp.x / SQUARE)), int32(std::floor(sp.y / SQUARE)), int32(std::floor(sp.z / FLOOR)) }, 0);
+                if (added)
+                    itr->second = Shared::TopZone(Shared::ZoneAt(sp.map, sp.x, sp.y, sp.z));
+                sp.zone = itr->second;
+            };
+            for (auto const& entries : sData.entries)
+                for (Entry const& e : entries)
+                    for (auto const* list : { &e.list, &e.rest })
+                        for (Source const& s : *list)
+                            ForEachSpawn(s, read);
+            LOG_INFO("server.loading", ">> mod-forever-journal: {} places of sources put in their zones in {} ms", places, GetMSTimeDiffToNow(start));
+        }
+
+        void HandleNear(Player* player, std::string const& req, Entry const& e)
+        {
+            std::vector<std::string> rows;
+            std::size_t const count = e.list.size() + e.rest.size();
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                Source const& s = *SourceAt(e, i);
+                rows.push_back(Row(s, i));
+                struct Place { uint32 map = 0; uint32 count = 0; float yards = -1.0f; };
+                std::map<uint32, Place> zones;
+                ForEachSpawn(s, [&](Spawn const& sp)
+                {
+                    if (!sp.zone)
+                        return;
+                    Place& p = zones[sp.zone];
+                    p.map = sp.map;
+                    ++p.count;
+                    if (sp.map == player->GetMapId())
+                        if (float const yards = player->GetExactDist2d(sp.x, sp.y); p.yards < 0.0f || yards < p.yards)
+                            p.yards = yards;
+                });
+                std::vector<std::pair<uint32, Place>> order(zones.begin(), zones.end());
+                std::stable_sort(order.begin(), order.end(), [](auto const& a, auto const& b)
+                {
+                    if ((a.second.yards < 0.0f) != (b.second.yards < 0.0f))
+                        return b.second.yards < 0.0f;
+                    return a.second.yards >= 0.0f ? a.second.yards < b.second.yards : a.second.count > b.second.count;
+                });
+                for (std::size_t z = 0; z < order.size() && (s.kind == 'G' || z < MAX_NEAR_ZONES); ++z)
+                    rows.push_back(Acore::StringFormat("Z,{},{},{},{},{},{}", i, order[z].first, order[z].second.map, order[z].second.count, std::lround(order[z].second.yards), order.size()));
+                if (IsHostile(s, player))
+                    rows.push_back(Acore::StringFormat("X,{}", i));
+            }
+            Send(player, "NEARR:" + req + ":" + std::to_string(rows.size()));
+            if (!rows.empty())
+                SendRows(player, "NEARD:" + req, rows);
+            Send(player, "NEARE:" + req);
+        }
+
+        void HandleNearSpots(Player* player, std::string const& req, Entry const& e, uint32 zone, std::string_view indexes)
+        {
+            std::set<std::pair<long, long>> spots;
+            for (std::string_view text : Acore::Tokenize(indexes, '.', false))
+                if (uint32 index = 0; ParseUInt(text, index))
+                    if (Source const* s = SourceAt(e, index))
+                        ForEachSpawn(*s, [&](Spawn const& sp)
+                        {
+                            float x = 0.0f, y = 0.0f;
+                            if (sp.zone == zone && spots.size() < MAX_NEAR_SPOTS && Shared::ZonePercent(zone, sp.x, sp.y, x, y))
+                                spots.emplace(std::lround(x * 10.0f), std::lround(y * 10.0f));
+                        });
+            std::vector<std::string> rows;
+            for (auto const& [x, y] : spots)
+                rows.push_back(Acore::StringFormat("{},{}", x, y));
+            Send(player, "NEARPR:" + req + ":" + std::to_string(rows.size()));
+            if (!rows.empty())
+                SendRows(player, "NEARPD:" + req, rows);
+            Send(player, "NEARPE:" + req);
+        }
+
+        void HandleNearCommand(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
+        {
+            uint8 kind = 0;
+            uint32 zone = 0;
+            Entry const* e = sBuilt && GetConfig().enabled ? FindEntry(args, 2, kind) : nullptr;
+            if (!e)
+                SendError(player, req, "none");
+            else if (command == "NEAR")
+                HandleNear(player, req, *e);
+            else if (command == "NEARP" && args.size() > 5 && ParseUInt(args[4], zone))
+                HandleNearSpots(player, req, *e, zone, args[5]);
+            else
+                SendError(player, req, "bad");
+        }
+    }
+
+    void AddNearCommand() { RegisterCommand("NEAR", HandleNearCommand, 2.0f); }
 
     void HandleLive(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
@@ -4325,5 +4535,6 @@ void AddJournalTofuCollectTrophy(); // JournalTofuCollectTrophy.cpp (C8)
 void AddJournalTofuCollections()
 {
     new JournalTofuCollectionsPlayerScript();
+    Journal::Collections::AddNearCommand();
     AddJournalTofuCollectTrophy();
 }

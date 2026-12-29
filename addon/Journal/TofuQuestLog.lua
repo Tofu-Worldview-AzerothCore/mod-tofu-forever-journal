@@ -310,6 +310,9 @@ local function createPane(host, list)
 		b.check = b:CreateTexture(nil, "ARTWORK")
 		b.check:SetSize(16, 16)
 		b.check:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -4)
+		b.caret = b:CreateTexture(nil, "ARTWORK")
+		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		b.caret:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -5)
 		b.title = text(b, "GameFontHighlight")
 		b.detail = text(b, "GameFontHighlightSmall")
 		b.detail:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -1)
@@ -320,7 +323,7 @@ local function createPane(host, list)
 			if self.what and questMap then questMap:Light(self.what) end
 			if self.tip then
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+				if type(self.tip) == "function" then self.tip(GameTooltip) else GameTooltip:SetText(self.tip, 1, 1, 1, 1, true) end
 				GameTooltip:Show()
 			end
 			if not self.item then return end
@@ -549,11 +552,13 @@ local function createPane(host, list)
 		end
 		local function head(str) y = heads:Put(str, y, width, from) end
 		local function line(str) local fs = lines:Get() fs:SetText(str) put(fs, 3) end
-		-- a line with an icon: spec = { icon, title, columns (a quest's two icons, L.columnsOf, in place of icon), detail, item, choice, what, lit, click, tip }; what: the step of the map it lights up
+		-- a line with an icon: spec = { icon, title, columns (a quest's two icons, L.columnsOf, in place of icon), detail, item, choice, what, lit, click, tip, fold, indent }; what: the step of the map it lights up; fold: a drop-down, open or not; tip: a text, or a function that fills the hover
 		local function row(spec)
 			local b = rows:Get()
 			b.item, b.choice, b.what, b.click, b.tip = spec.item, spec.choice, spec.what, spec.click, spec.tip
-			local left = spec.columns and 19 or 0
+			local left = spec.columns and 19 or spec.fold ~= nil and 13 or 0
+			setShown(b.caret, spec.fold ~= nil)
+			if spec.fold ~= nil then J.SetCaret(b.caret, spec.fold) end
 			if spec.columns then
 				L.paintColumns(b.check, b.icon, unpack(spec.columns, 1, 4))
 			else
@@ -734,7 +739,24 @@ local function createPane(host, list)
 		width = half
 		head(#list_ > 1 and "SOURCES" or "SOURCE")
 		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
-		for _, s in ipairs(list_) do spot(s) end
+		-- what gives the item that starts it: grouped, as everywhere (CoreSources.lua)
+		local grouped = d.src and d.src.item and d.near and #d.near > 0
+		local function groups()
+			self.folds = self.folds or {}
+			for _, l in ipairs(J.SourceLines(J.GroupSources(d.near, "I", d.src.item), self.folds, function () self:Draw() end)) do
+				if l.head then
+					row({ icon = l.icon, title = l.text .. "  |cffb0b0b0" .. l.side .. "|r", fold = l.fold, click = l.click })
+				elseif l.more then
+					row({ title = "|cffffd200" .. l.text .. "|r", click = l.click })
+				else
+					row({ icon = l.icon, title = l.text, detail = l.detail and l.side and l.detail .. " - " .. l.side or l.detail or l.side, tip = l.tip, click = l.click })
+				end
+			end
+			grouped = false
+		end
+		for _, s in ipairs(list_) do
+			if not s.drop then spot(s) elseif grouped then groups() elseif not d.near or #d.near == 0 then spot(s) end
+		end
 		objectives()
 		local bottom = y
 		y, from, width = top, half + 12, full - half - 12
@@ -797,6 +819,7 @@ local function createPane(host, list)
 		self.quest = q
 		if not again then
 			self.data, self.zone, self.large, self.scrolled, self.allNotes = {}, nil, nil, nil, nil
+			if self.folds then self.folds.all = nil end
 			scroll:ScrollToTop()
 		end
 		local d = self.data
@@ -814,6 +837,7 @@ local function createPane(host, list)
 			got("src", "failed")(src)
 			if src and src.item and not d.drops and self.data == d then
 				J.LoadItemSources(src.item, got("drops", "dropsFailed"))
+				J.LoadSourcesNear("I", src.item, got("near", "nearFailed"))
 			end
 		end)
 	end

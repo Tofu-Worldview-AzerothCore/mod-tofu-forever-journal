@@ -118,12 +118,12 @@ local function joined(...)
 end
 
 -- The title, the line under it and the icon of a source row. Tofu: a container's has a second line once J.LoadOrigins knows where it comes from. live: J.LoadLive's answer, once it
--- is in, for the coin shop and Black Market rows.
+-- is in, for the coin shop and Black Market rows. bare: without the chance, which stands elsewhere.
 local describe
-function describe(s, live)
+function describe(s, live, bare)
 	local title, detail, icon = "", nil, SOURCE_ICONS[s.kind]
 	local PER = { D = "kills", G = "chests", P = "pockets", F = "catches", I = "" }
-	local chance = chanceOf(s, s.school and "catches" or PER[s.kind])
+	local chance = not bare and chanceOf(s, s.school and "catches" or PER[s.kind]) or nil
 	if s.kind == "V" then
 		title = "Vendor: " .. s.name
 		local bits = {}
@@ -159,7 +159,7 @@ function describe(s, live)
 	elseif s.kind == "I" then
 		local name = GetItemInfo(s.item)
 		if not name then J.QueryItem(s.item) end
-		title = (s.how == 1 and "Made with: " or s.how == 2 and "From: " or "Contained in: ") .. (name or ("item " .. s.item))
+		title = (s.how == 1 and "Made with: " or s.how == 2 and "From: " or "Contained in: ") .. (name or s.boxName or ("item " .. s.item))
 		local bits = joined(s.how == 1 and "use it to get one" or s.how == 2 and "when its time runs out" or chance, s.how == 1 and s.ppm and s.ppm < 1000000 and chance or nil)
 		addLimits(bits, s)
 		detail = table.concat(bits, " - ")
@@ -324,7 +324,7 @@ function J.OpenSource(kind, e, s, say)
 	end
 end
 
--- Tofu: the Source button of a Collections page: the hover lists every source, and a click goes to the likeliest one. b:SetEntry(entry) asks for its sources, once an entry. kind "item": for items that are no entries, { id = item, title = what the hover says at its top, none = what it says without a source }.
+-- Tofu: the Source button of a Collections page: the hover has a heading for each kind of source with the nearest or likeliest of it named and the rest counted (CoreSources.lua), and a click goes to the likeliest one. b:SetEntry(entry) asks for its sources, once an entry. kind "item": for items that are no entries, { id = item, title = what the hover says at its top, none = what it says without a source }.
 function J.CreateSourceButton(parent, kind)
 	local b = J.CreateButton(parent, "Source", 80, 24)
 	local of = {} -- { entry =, list =, live = }, list nil until the answer is in and false when there was none
@@ -336,11 +336,20 @@ function J.CreateSourceButton(parent, kind)
 			tip:AddLine(list and (of.entry.none or "Nothing on this realm gives it.") or list == nil and "Loading..." or "Couldn't ask the server.", 0.6, 0.6, 0.6, true)
 			return
 		end
-		for _, s in ipairs(list) do
-			local t, detail, icon = describe(s, of.live)
-			tip:AddLine((icon and "|T" .. icon .. ":16:16:0:0|t " or "") .. (t or ""), 1, 0.82, 0, true)
-			-- The percentage is enough here.
-			if detail and detail ~= "" then tip:AddLine((detail:gsub(" %(about 1 in [^)]*%)", "")), 1, 1, 1, true) end
+		local letter = kind == "item" and "I" or J.KINDS[kind].letter
+		for _, g in ipairs(J.GroupSources(of.near or list, letter, of.entry.id, of.live)) do
+			local first = g.rows[1]
+			local function named(icon, text) return (icon and "|T" .. icon .. ":16:16:0:0|t " or "") .. text end
+			if g.loose then
+				tip:AddLine(named(g.icon, g.name), 1, 0.82, 0, true)
+				if g.detail and g.detail ~= "" then tip:AddLine(g.detail, 1, 1, 1, true) end
+			elseif first then
+				tip:AddLine(named(g.icon, g.name), 1, 0.82, 0, true)
+				tip:AddLine(first.text .. (first.side and " - " .. first.side or ""), 1, 1, 1, true)
+				if first.detail then tip:AddLine(first.detail, 0.75, 0.75, 0.75, true) end
+				local rest = #g.rows - 1
+				if rest > 0 then tip:AddLine("and " .. J.Number(rest) .. " more", 0.6, 0.6, 0.6) end
+			end
 		end
 		local _, does = J.LikeliestSource(list)
 		if does then
@@ -362,6 +371,11 @@ function J.CreateSourceButton(parent, kind)
 			answered()
 			if not list then return end
 			J.LoadOrigins(list, answered)
+			-- Every one of them, and where they stand.
+			if not e.extra then J.LoadSourcesNear(kind == "item" and "I" or J.KINDS[kind].letter, e.id, function (near)
+				if near and #near > 0 then mine.near = near end
+				answered()
+			end) end
 			for _, s in ipairs(list) do
 				if s.kind == "S" or s.kind == "B" then
 					J.LoadLive(kind, e, function (live) mine.live = live or mine.live answered() end)

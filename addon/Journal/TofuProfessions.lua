@@ -389,24 +389,6 @@ local function difficultyColor(r)
 end
 
 -----------------------------------------
--- a recipe's sources (the upstream W command, kind S; rows J.ParseSources reads them)
-
-local sourceCache = {}
-
--- kind S: a recipe's spell; I: an item (a poison).
-local function loadSources(kind, id, done)
-	local key = kind .. id
-	if sourceCache[key] then done(sourceCache[key]) return end
-	if not J.Has(J.HELLO_COLLECTIONS) then done({}) return end
-	J.Request("W", { kind, tostring(id) }, function (result)
-		if result then sourceCache[key] = J.ParseSources(result.rows) end
-		done(sourceCache[key] or {})
-	end)
-end
-
-J.On("CACHE_RESET", function () sourceCache = {} end)
-
------------------------------------------
 -- the queue: one list for this character, whatever the profession, made one entry after the other (Chris, 2026-12-28)
 
 -- line holds the entries: { skill, spell, item, count, view, pick (the crafter picked by name), poison, target (what to enchant), targetItem }. The line outlives a logout and then waits for Resume.
@@ -909,6 +891,9 @@ function kit.recipePanel(right, ctx)
 	local function makeTile(parent)
 		local f = CreateFrame("Button", nil, parent)
 		f.edge = f:CreateTexture(nil, "BORDER")
+		f.caret = f:CreateTexture(nil, "ARTWORK")
+		f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		f.caret:SetPoint("LEFT", f, "LEFT", 4, 0)
 		f.icon = f:CreateTexture(nil, "ARTWORK")
 		f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 		f.edge:SetPoint("TOPLEFT", f.icon, "TOPLEFT", -1, 1)
@@ -923,19 +908,22 @@ function kit.recipePanel(right, ctx)
 		f:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		return f
 	end
-	-- opts: icon, size, text, font, sub, value, edge { r, g, b }, tip (fn of the tile), click
+	-- opts: icon, size, text, font, sub, value, edge { r, g, b }, fold (a drop-down, open or not), indent, tip (fn of the tile), click
 	local function fillTile(f, opts)
 		local size = opts.size or TILE - 6
 		f:SetHeight(size + 6)
 		f.icon:ClearAllPoints()
-		f.icon:SetPoint("LEFT", f, "LEFT", 4, 0)
+		local from = 4 + (opts.indent or 0) + (opts.fold ~= nil and J.CARET_SIZE + 5 or 0)
+		setShown(f.caret, opts.fold ~= nil)
+		if opts.fold ~= nil then J.SetCaret(f.caret, opts.fold) end
+		f.icon:SetPoint("LEFT", f, "LEFT", from, 0)
 		f.icon:SetSize(size, size)
 		f.icon:SetTexture(opts.icon)
 		setShown(f.icon, opts.icon ~= nil)
 		setShown(f.edge, opts.icon ~= nil)
 		local e = opts.edge or { 0.42, 0.35, 0.24 }
 		f.edge:SetTexture(e[1], e[2], e[3], 1)
-		local x, two = opts.icon and size + 12 or 4, opts.sub ~= nil and opts.sub ~= ""
+		local x, two = from + (opts.icon and size + 8 or 0), opts.sub ~= nil and opts.sub ~= ""
 		f.text:SetFontObject(opts.font or GameFontHighlight)
 		f.value:SetText(opts.value or "")
 		for _, fs in ipairs({ f.text, f.sub }) do
@@ -1159,6 +1147,7 @@ function kit.recipePanel(right, ctx)
 		close()
 	end
 
+	local folds = {} -- what is open under Learned from
 	local function drawSources(r)
 		open("Learned from")
 		local start = y
@@ -1173,28 +1162,27 @@ function kit.recipePanel(right, ctx)
 		y = y + 16
 		close()
 		local kind, id = r.poison and "I" or "S", r.poison and r.item or r.spell
-		local turn = out.turn
-		loadSources(kind, id, function (list)
-			if turn ~= out.turn then return end
+		local turn, answered = out.turn, false
+		if folds.of ~= r then folds.of, folds.all = r, nil end
+		J.LoadSourcesNear(kind, id, function (list)
+			if turn ~= out.turn or shown ~= r then return end
+			if answered then out.Show(r) return end -- where a container comes from
+			answered = true
 			wait:SetText("")
 			card, y, top = mine, at, before
-			for _, src in ipairs(list) do
-				local stitle, sdetail, sicon = J.DescribeSource(src)
-				local marks_ = src.kind ~= "+" and src.kind ~= "N" and src.kind ~= "R"
-				tile({ icon = sicon or "Interface\\Icons\\INV_Misc_QuestionMark", text = stitle or "?", sub = sdetail, value = marks_ and "|TInterface\\Icons\\INV_Misc_Map_01:16:16|t" or "",
-					tip = function (self)
-						GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-						GameTooltip:AddLine(stitle or "?")
-						if sdetail then GameTooltip:AddLine(sdetail, 1, 1, 1, true) end
-						if marks_ then GameTooltip:AddLine("Click to flag it on your map.", 0.6, 0.8, 1) end
-						GameTooltip:Show()
-					end,
-					click = marks_ and function ()
-						J.Request("M", { "S", kind, tostring(id), tostring(src.index) }, function (result, err)
-							local where = result and result[2] and Unescape(result[2])
-							if where and where ~= "" then J.Print("flagged on your map: " .. where) elseif err then J.Print("no map flag for that one.") end
-						end)
-					end or nil })
+			for _, l in ipairs(J.SourceLines(J.GroupSources(list or {}, kind, id), folds, function () out.Show(r) end)) do
+				local tip = l.tip and function (self)
+					GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+					l.tip(GameTooltip)
+					GameTooltip:Show()
+				end or nil
+				if l.head then
+					tile({ icon = l.icon, size = 18, text = l.text, value = l.side, fold = l.fold, click = l.click })
+				elseif l.more then
+					tile({ size = 14, text = "|cffffd200" .. l.text .. "|r", indent = 14, click = l.click })
+				else
+					tile({ icon = l.loose and (l.icon or "Interface\\Icons\\INV_Misc_QuestionMark") or nil, size = l.detail and TILE - 6 or 14, text = l.text, sub = l.detail, value = l.side, indent = not l.loose and 14 or nil, tip = tip, click = l.click })
+				end
 			end
 			if y == start then text("No source found on this server.", GameFontDisableSmall) end
 			close()

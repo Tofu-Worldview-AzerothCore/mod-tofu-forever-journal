@@ -1,0 +1,335 @@
+-- Where a thing comes from, grouped and sorted (Chris, 2026-12-29): every source by kind (veins and herbs by their name, vendors, trainers, quests, drops, and so on), each kind a drop-down, the nearest to the character first and drops by their chance.
+-- The Compendium's Where to get it, a recipe's Learned from (TofuProfessions.lua), the item that starts a quest (TofuQuestLog.lua), and the hover of the Source button (Collections.lua) draw what this file works out, each in its own rows. Server: NEAR and NEARP (src/JournalCollections.cpp).
+--   J.LoadSourcesNear(letter, id, done)   done(list): J.ParseSources' sources with s.zones = { { zone, map, count, yards }, ... }, the nearest first (yards nil on another continent), s.zoneCount, and s.hostile; nil when it failed. done runs again when it is known where a container comes from.
+--   J.GroupSources(list, letter, id, live) the groups: { key, name, icon, unit, rows }; a row: { text, detail, side, tip(tooltip), click }. live: J.LoadLive's answer, for the coin shop and the Black Market. Those, world drops, notes, and the auction house have no place: { loose, name, detail, icon }.
+--   J.SourceLines(groups, state, redraw)  what to draw now: { head, text, icon, side, fold, click }, { text, detail, side, tip, click }, or { more, text, click }. state: the page's own table, which holds what is open; redraw() runs after a click.
+--   J.ZoneArea(zone)                      about how much land a zone has, in square kilometers, or nil.
+
+local J = Journal
+
+local MARK = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_2" -- the circle
+local FIRST = 10       -- rows before Show all
+local KEEP = 20        -- seconds an answer is used again: the character moves
+local MOST_BOXES = 8   -- containers whose own source is asked for
+local MOST_INDEXES = 30 -- sources of one spot request
+
+-----------------------------------------
+-- how big a zone is
+
+-- The map's lookup (WorldMapData.lua) says which zone each square of a continent is in; a square is a fixed piece of land.
+local areas
+function J.ZoneArea(zone)
+	if not areas then
+		areas = {}
+		for _, c in ipairs(J.WORLD_CONTINENTS or {}) do
+			local look, world = c.look, c.world
+			local across, down = look.w * math.abs(world[1] - world[2]) / 1002, look.h * math.abs(world[3] - world[4]) / 668 -- yards
+			local square = across * down * 0.9144 * 0.9144 / 1000000
+			for _, row in ipairs(look.rows) do
+				for i = 1, #row - 1, 2 do
+					local a, b = row:byte(i, i + 1)
+					local id = look.ids[a > 92 and a - 36 or a - 35]
+					if id then areas[id] = (areas[id] or 0) + (b > 92 and b - 36 or b - 35) * square end
+				end
+			end
+		end
+	end
+	return areas[zone]
+end
+
+local function rounded(n) return n >= 10 and J.Number(math.floor(n + 0.5)) or ("%.1f"):format(n) end
+local function density(place)
+	local size = J.ZoneArea(place.zone)
+	return size and size > 0 and place.count / size or nil
+end
+
+-----------------------------------------
+-- asking
+
+local answers = {} -- key -> { at, list }
+J.On("CACHE_RESET", function () answers = {} end)
+
+function J.LoadSourcesNear(letter, id, done)
+	local key = letter .. id
+	local kept = answers[key]
+	if kept and GetTime() - kept.at < KEEP then done(kept.list) return end
+	if not J.Has(J.HELLO_COLLECTIONS) then done({}) return end
+	local function finish(rows, places)
+		local list, byIndex = J.MergeQuestVersions(J.ParseSources(rows)), {}
+		for _, s in ipairs(list) do byIndex[s.index] = s end
+		for _, r in ipairs(places or {}) do
+			local s = byIndex[r[2]]
+			if s and r[1] == "Z" then
+				s.zones = s.zones or {}
+				table.insert(s.zones, { zone = r[3], map = r[4], count = r[5], yards = r[6] >= 0 and r[6] or nil })
+				s.zoneCount = r[7]
+			elseif s and r[1] == "X" then
+				s.hostile = true
+			end
+		end
+		answers[key] = { at = GetTime(), list = list }
+		done(list)
+		local boxes = {}
+		for _, s in ipairs(list) do if s.kind == "I" and #boxes < MOST_BOXES then table.insert(boxes, s) end end
+		J.LoadOrigins(boxes, function () done(list) end)
+	end
+	J.Request("NEAR", { letter, tostring(id) }, function (result, err)
+		if result then
+			local rows, places = {}, {}
+			for _, r in ipairs(result.rows) do table.insert((r[1] == "Z" or r[1] == "X") and places or rows, r) end
+			finish(rows, places)
+		elseif err == "none" then
+			finish({})
+		else -- a server from before NEAR
+			J.Request("W", { letter, tostring(id) }, function (old, why)
+				if old then finish(old.rows) elseif why == "none" then finish({}) else done(nil) end
+			end)
+		end
+	end)
+end
+
+-----------------------------------------
+-- where a click goes
+
+-- Opens Exploration on what the sources with these indexes have in a zone: a single place in a red ring with the circle on it, several circled.
+local function openSpots(letter, id, zone, indexes, name)
+	local list = {}
+	for i = 1, math.min(#indexes, MOST_INDEXES) do list[i] = tostring(indexes[i]) end
+	J.Request("NEARP", { letter, tostring(id), tostring(zone), table.concat(list, ".") }, function (result)
+		local spots = {}
+		for _, r in ipairs(result and result.rows or {}) do table.insert(spots, { (tonumber(r[1]) or 0) / 1000, (tonumber(r[2]) or 0) / 1000 }) end
+		if #spots == 0 then
+			J.Print("the map has no place for " .. name .. ".")
+		elseif #spots == 1 then
+			J.OpenExploreSpot(zone, { x = spots[1][1], y = spots[1][2], name = name, icon = MARK, place = J.WORLD_ZONES[zone].name })
+		else
+			J.OpenExploreSpot(zone, { name = name, ground = spots })
+		end
+	end)
+end
+
+local function hasMap(zone) return zone and J.WORLD_ZONES and J.WORLD_ZONES[zone] and J.OpenExploreSpot and true or false end
+
+-- What a click on a source does: the hover's line and the function, or nil.
+local function clickOf(s, letter, id, name)
+	if (s.kind == "D" or s.kind == "G") and (s.instance or 0) > 0 then return "Click to open it in the dungeon journal.", function () J.OpenSource(nil, nil, s) end end
+	local place = s.zones and s.zones[1]
+	if place and hasMap(place.zone) then return "Click to see it on Exploration.", function () openSpots(letter, id, place.zone, { s.index }, name) end end
+	if s.kind == "A" then return "Click to open the achievement.", function () J.OpenSource(nil, nil, s) end end
+	if s.kind == "F" and hasMap(s.area) then return "Click to open the zone on Exploration.", function () J.OpenLore(s.area) end end
+	if s.kind == "I" then
+		local link = J.CollectionLink and J.CollectionLink(s.item)
+		if link then return link.tip, link.open end
+	end
+	if s.placed then
+		return "Click to flag it on your map.", function ()
+			J.Request("M", { "S", letter, tostring(id), tostring(s.index) }, function (result, err)
+				local where = result and result[2] and J.Unescape(result[2])
+				if where and where ~= "" then J.Print("flagged on your map: " .. where) elseif err then J.Print("no map flag for that one.") end
+			end)
+		end
+	end
+end
+
+-----------------------------------------
+-- the groups
+
+-- In the order they stand in; the veins and herbs come first, each a group of its own.
+local KINDS = {
+	{ key = "T", name = "Trainers", icon = "Interface\\GossipFrame\\TrainerGossipIcon" },
+	{ key = "V", name = "Vendors", icon = "Interface\\GossipFrame\\VendorGossipIcon" },
+	{ key = "U", name = "Guild Vendors", icon = "Interface\\GossipFrame\\TabardGossipIcon" },
+	{ key = "Q", name = "Quests", icon = "Interface\\GossipFrame\\AvailableQuestIcon" },
+	{ key = "A", name = "Achievements", icon = "Interface\\AchievementFrame\\UI-Achievement-TinyShield" },
+	{ key = "C", name = "Professions", icon = "Interface\\Icons\\Trade_Engineering" },
+	{ key = "F", name = "Fishing", icon = "Interface\\Icons\\Trade_Fishing" },
+	{ key = "G", name = "Chests", icon = "Interface\\Icons\\INV_Box_02" },
+	{ key = "D", name = "Drops", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
+	{ key = "P", name = "Pickpocketing", icon = "Interface\\Icons\\INV_Misc_Bag_11" },
+	{ key = "I", name = "Containers", icon = "Interface\\Icons\\INV_Misc_Bag_10" },
+	{ key = "DI", name = "Dungeons and Raids", icon = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" },
+}
+-- A line of their own, under everything that has a place.
+local LOOSE = { S = true, B = true, H = true, R = true, N = true, ["+"] = true }
+local GATHER = { [2] = { "Mining: ", "Interface\\Icons\\Trade_Mining" }, [3] = { "Herbalism: ", "Interface\\Icons\\Spell_Nature_NatureTouchGrow" } }
+local BY_CHANCE = { D = true, DI = true, P = true, G = true, F = true, I = true }
+
+local function chanceOf(s) return s.ppm or (s.chance or 0) * 100 end
+local function short(ppm)
+	if ppm <= 0 or ppm >= 995000 then return nil end
+	return ppm < 100 and "under 0.01%" or J.ChanceText(ppm / 100)
+end
+
+-- How far, for sorting: on this continent, on another, nowhere on one, and last who won't deal with the character.
+local function farOf(s)
+	local place = s.zones and s.zones[1]
+	return (place and (place.yards or 1000000) or 2000000) + (s.hostile and 10000000 or 0)
+end
+
+local function sorted(rows, chance)
+	for i, r in ipairs(rows) do r.at = i end
+	table.sort(rows, function (a, b)
+		if chance and a.chance ~= b.chance then return a.chance > b.chance end
+		if a.far ~= b.far then return a.far < b.far end
+		return a.at < b.at
+	end)
+	return rows
+end
+
+local function zoneName(zone) return J.WORLD_ZONES and J.WORLD_ZONES[zone] and J.WORLD_ZONES[zone].name end
+
+local function awayLine(tip, yards)
+	if yards then tip:AddLine(yards < 30 and "The nearest is right beside you." or ("The nearest is about " .. J.Number(yards) .. " yards from you."), 0.7, 0.7, 0.7, true) end
+end
+
+-- How thickly a zone is strewn with something, and what that is worked out from.
+local function densityLines(tip, name, place)
+	local size, per = J.ZoneArea(place.zone), density(place)
+	if not per then return end
+	tip:AddDoubleLine("Size of the zone", ("about %.1f sq km"):format(size), 0.8, 0.8, 0.8, 1, 1, 1)
+	tip:AddDoubleLine(name .. " there", J.Number(place.count), 0.8, 0.8, 0.8, 1, 1, 1)
+	tip:AddDoubleLine("Density", rounded(per) .. " per sq km", 0.8, 0.8, 0.8, 1, 0.82, 0)
+end
+
+-- One group for each name a vein, herb, or school has: a row for each zone, with how many there are for its size.
+local function gathered(name, prefix, icon, list, letter, id)
+	local zones, rows, best = {}, {}, 0
+	-- What it asks for, such as a quest or a stage, without the place.
+	local _, note = J.DescribeSource(list[1], nil, true)
+	note = note or ""
+	if note:sub(1, #list[1].where) == list[1].where then note = note:sub(#list[1].where + 1):gsub("^ %- ", "") end
+	note = note ~= "" and note or nil
+	for _, s in ipairs(list) do
+		best = math.max(best, chanceOf(s))
+		for _, p in ipairs(s.zones or {}) do
+			local z = zones[p.zone]
+			if not z then
+				z = { zone = p.zone, count = 0, indexes = {} }
+				zones[p.zone] = z
+				table.insert(rows, z)
+			end
+			z.count = z.count + p.count
+			if p.yards and (not z.yards or p.yards < z.yards) then z.yards = p.yards end
+			table.insert(z.indexes, s.index)
+		end
+	end
+	for _, z in ipairs(rows) do
+		local per = density(z)
+		z.text, z.detail = zoneName(z.zone) or "Another zone", note
+		z.side = per and rounded(per) .. " per sq km" or J.Number(z.count)
+		z.far, z.chance = z.yards or 1000000 - math.min(z.count, 90000), 0
+		local click = hasMap(z.zone) and function () openSpots(letter, id, z.zone, z.indexes, name) end or nil
+		z.click = click
+		z.tip = function (tip)
+			tip:SetText(name .. ", " .. z.text, 1, 0.82, 0)
+			densityLines(tip, name, z)
+			tip:AddLine("Not all of them are up at the same time.", 0.7, 0.7, 0.7, true)
+			awayLine(tip, z.yards)
+			if click then tip:AddLine("Click to see them on Exploration.", 0.6, 0.8, 1, true) end
+		end
+	end
+	-- One inside instances only, or a server that tells no places.
+	for _, s in ipairs(list) do
+		if not s.zones then
+			local hint, click = clickOf(s, letter, id, name)
+			table.insert(rows, { text = s.where ~= "" and s.where or name, detail = note, far = 2000000, chance = 0, click = click, tip = hint and function (tip) tip:SetText(name, 1, 0.82, 0) tip:AddLine(hint, 0.6, 0.8, 1, true) end or nil })
+		end
+	end
+	sorted(rows)
+	local chance = short(best)
+	return { key = prefix .. name, name = prefix .. name .. (chance and " |cffc0c0c0(" .. chance .. ")|r" or ""), icon = icon, unit = "zone", rows = rows, far = rows[1] and rows[1].far or 3000000 }
+end
+
+local function rowOf(s, kind, letter, id)
+	local chance = BY_CHANCE[kind] and short(chanceOf(s)) or nil -- it stands at the right
+	local place = s.zones and s.zones[1]
+	local near = place and zoneName(place.zone) -- the zone it is nearest in
+	local function described(bare)
+		local title, detail = J.DescribeSource(s, nil, bare)
+		detail = detail or ""
+		if near and s.where and s.where ~= "" and near ~= s.where then
+			local from, to = detail:find(s.where, 1, true)
+			if from then detail = detail:sub(1, from - 1) .. near .. detail:sub(to + 1) end
+		end
+		return title or "?", detail
+	end
+	local title, full = described(false)
+	local _, detail = described(chance ~= nil)
+	detail = detail:gsub("^\n", "")
+	if (s.how or 0) == 0 then title = title:gsub("^[^:]+: ", "", 1) end -- the group says what it is
+	local name = s.name and s.name ~= "" and s.name or title
+	if s.hostile then detail = detail .. (detail ~= "" and " - " or "") .. "|cffff5555won't deal with you|r" end
+	local hint, click = clickOf(s, letter, id, name)
+	return {
+		text = title, detail = detail ~= "" and detail or nil, side = chance, click = click,
+		chance = chanceOf(s), far = farOf(s),
+		tip = function (tip)
+			tip:SetText(title, 1, 0.82, 0, 1, true)
+			if full ~= "" then tip:AddLine(full, 1, 1, 1, true) end
+			if place and place.count > 1 then densityLines(tip, "Places in " .. (near or "the zone"), place) end
+			if (s.zoneCount or 0) > 1 then tip:AddLine("Also in " .. (s.zoneCount - 1) .. " other zone" .. (s.zoneCount > 2 and "s" or "") .. ".", 0.7, 0.7, 0.7, true) end
+			if place then awayLine(tip, place.yards) end
+			if hint then tip:AddLine(hint, 0.6, 0.8, 1, true) end
+		end,
+	}
+end
+
+function J.GroupSources(list, letter, id, live)
+	local groups, byKind, names, order, loose = {}, {}, {}, {}, {}
+	for _, s in ipairs(list) do
+		local gather = s.kind == "G" and (s.instance or 0) == 0 and (GATHER[s.gather] or s.school and { "Fishing: ", "Interface\\Icons\\Trade_Fishing" })
+		if gather then
+			local key = gather[1] .. s.name
+			if not names[key] then
+				names[key] = { gather = gather, name = s.name, list = {} }
+				table.insert(order, names[key])
+			end
+			table.insert(names[key].list, s)
+		elseif LOOSE[s.kind] then
+			local title, detail, icon = J.DescribeSource(s, live)
+			table.insert(loose, { key = "loose", loose = true, name = title or "?", detail = detail, icon = icon, rows = {} })
+		else
+			local kind = s.kind == "D" and (s.instance or 0) > 0 and "DI" or s.kind
+			byKind[kind] = byKind[kind] or {}
+			table.insert(byKind[kind], rowOf(s, kind, letter, id))
+		end
+	end
+	for _, n in ipairs(order) do table.insert(groups, gathered(n.name, n.gather[1], n.gather[2], n.list, letter, id)) end
+	for i, g in ipairs(groups) do g.at = i end
+	table.sort(groups, function (a, b) if a.far ~= b.far then return a.far < b.far end return a.at < b.at end)
+	for _, k in ipairs(KINDS) do
+		if byKind[k.key] then table.insert(groups, { key = k.key, name = k.name, icon = k.icon, rows = sorted(byKind[k.key], BY_CHANCE[k.key]) }) end
+	end
+	for _, l in ipairs(loose) do table.insert(groups, l) end
+	return groups
+end
+
+-- A lone group stands open until it is closed.
+function J.SourceLines(groups, state, redraw)
+	local out, folds = {}, 0
+	for _, g in ipairs(groups) do if not g.loose then folds = folds + 1 end end
+	state.open, state.all = state.open or {}, state.all or {}
+	local function click(change)
+		return function ()
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			change()
+			redraw()
+		end
+	end
+	for _, g in ipairs(groups) do
+		if g.loose then
+			table.insert(out, { loose = true, text = g.name, detail = g.detail, icon = g.icon })
+		else
+			local open = state.open[g.key]
+			if open == nil then open = folds == 1 end
+			local n = #g.rows
+			table.insert(out, { head = true, text = g.name, icon = g.icon, side = J.Number(n) .. (g.unit and " " .. g.unit .. (n == 1 and "" or "s") or ""), fold = open, click = click(function () state.open[g.key] = not open end) })
+			if open then
+				local shown = (state.all[g.key] or n <= FIRST + 1) and n or FIRST
+				for i = 1, shown do table.insert(out, g.rows[i]) end
+				if shown < n then table.insert(out, { more = true, text = "Show all " .. J.Number(n), click = click(function () state.all[g.key] = true end) }) end
+			end
+		end
+	end
+	return out
+end
