@@ -475,10 +475,13 @@ namespace Journal
             Send(player, "R:" + req + ":" + std::to_string(sent));
         }
 
+        // The most fields a message may have, its command and request ID counted. Anything longer gets no answer. Tofu: 16 instead of 8, for Try Gear (tools/try_gear_test.lua reads this line).
+        constexpr std::size_t MAX_FIELDS = 16;
+
         void Dispatch(Player* player, std::string_view message)
         {
             std::vector<std::string_view> args = Split(message, ':');
-            if (args.size() < 2 || args.size() > 8)
+            if (args.size() < 2 || args.size() > MAX_FIELDS)
                 return;
 
             std::string_view command = args[0];

@@ -3,6 +3,8 @@ local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
 PAGE = read("addon/Journal/TofuTryGear.lua")
+-- The server drops a message with more fields than this without an answer.
+MAX_FIELDS = assert(tonumber(read("src/Journal.cpp"):match("MAX_FIELDS = (%d+)")), "Journal.cpp no longer has MAX_FIELDS")
 local source = read("tools/addon_smoke_test.lua")
 local function swap(find, with)
 	local a, b = source:find(find, 1, true)
@@ -128,6 +130,14 @@ function CHECK(t)
 		REFUSE = "combat"
 		press("Back to Worn")
 		shows("Not in combat or in an arena.")
+	end)
+	t.step("the server takes every message", function ()
+		local seen = {}
+		for _, a in ipairs(ASKED) do
+			seen[a[1]] = true
+			assert(#a <= MAX_FIELDS, a[1] .. " has " .. #a .. " fields, and the server takes " .. MAX_FIELDS)
+		end
+		assert(seen.CSTG and seen.CSTM, "not every message was seen")
 	end)
 	t.step("Character Stats leads here", function ()
 		J.OpenTab("stats") t.tick(1)
