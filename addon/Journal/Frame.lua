@@ -460,7 +460,7 @@ end
 --       available = function () end,     -- false hides the tab; asked again when the server answers (optional)
 --   })
 --
--- Tofu Worldview fork (Shell S1): two levels. The top tabs hang along the bottom of the window (J.TOP_TABS in TofuTabs.lua: Achievements, World, PvE, PvP, Collections, Professions, Info); the shown top tab's sections are a row of sub-tabs under the window title. J.TAB_GROUP places each section key; a key with no row goes under Info, after Info's own, ordered by order. A top tab shows while one of its sections is registered and opens the one last shown under it (per character, J.view.lastSub), else its first. J.view.section stays the section's key, so Journal.OpenTab, J.OpenSection, and every slash command open the right top tab by themselves.
+-- Tofu Worldview fork (Shell S1): two levels. The top tabs hang along the bottom of the window (J.TOP_TABS in TofuTabs.lua: Achievements, World, PvE, PvP, Collections, Professions, Character, Info); the shown top tab's sections are a row of sub-tabs under the window title. J.TAB_GROUP places each section key; a key with no row goes under Info, after Info's own, ordered by order. A top tab shows while one of its sections is registered and opens the one last shown under it (per character, J.view.lastSub), else its first. J.view.section stays the section's key, so Journal.OpenTab, J.OpenSection, and every slash command open the right top tab by themselves.
 --
 -- panel fills the window's content area. Journal.API tells registrants which version of this
 -- interface they talk to: 2 adds Journal.OpenQuest (QuestTab.lua), 3 Journal.InstanceLevels and
@@ -974,6 +974,12 @@ end
 function J.ToggleSection(key)
 	if frame:IsShown() and J.view.section == key then frame:Hide() return end
 	J.OpenSection(key)
+end
+
+-- For the key bindings of the tabs along the bottom: opens one on the page last shown there, or closes the journal while any page of it is shown.
+function J.ToggleTop(topKey)
+	if frame:IsShown() and J.TopTabOf(J.view.section) == topKey then frame:Hide() return end
+	J.OpenTop(topKey)
 end
 
 -- DragonUI's Pets & Mounts micro button, key binding and slash command call this retail global

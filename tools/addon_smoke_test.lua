@@ -3910,7 +3910,7 @@ step("DragonUI's Pets & Mounts button opens the journal", function ()
 	JournalFrame:Hide()
 end)
 
--- Tofu (Shell S1, S5): seven top tabs along the bottom, each top tab's sections as sub-tabs under the title, the last sub-tab remembered per top tab; and the shared lock helpers.
+-- Tofu (Shell S1, S5): eight top tabs along the bottom, each top tab's sections as sub-tabs under the title, the last sub-tab remembered per top tab; and the shared lock helpers.
 step("two-level tabs", function ()
 	local tops = {}
 	for _, t in ipairs(J.TopTabs()) do tops[t.key] = t end
@@ -3918,6 +3918,7 @@ step("two-level tabs", function ()
 	assert(tops.achievements and tops.achievements.name == "Accomplishments" and table.concat(tops.achievements.subs, ",") == "achievements,titles,challenges,statistics", "Accomplishments' sub-tabs")
 	assert(tops.world and table.concat(tops.world.subs, ",") == "explore,quests,rares,critters,bosses,library,reputations,events", "World's sub-tabs")
 	assert(tops.collections and tops.collections.subs[1] == "mounts" and tops.collections.subs[3] == "stable" and tops.collections.subs[4] == "toys", "Collections doesn't hold Mounts, Pets, Stable, Toys")
+	assert(tops.character and tops.character.name == "Character" and table.concat(tops.character.subs, ",") == "stats,trygear", "Character's sub-tabs")
 	local infoSubs = table.concat(tops.info and tops.info.subs or {}, ",")
 	assert(infoSubs:match("directory,beasts$"), "an unmapped tab didn't land last under Info: " .. infoSubs)
 	assert(J.tabLog and J.tabLog[1]:match("beasts"), "no log line for the unmapped tab")
@@ -4187,8 +4188,8 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 end)
 
 step("the redirected keys open one page each", function ()
-	for key, page in pairs({ achievements = "achievements", pvp = "pvpcombat", lfd = "lfd", help = "services" }) do
-		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "emblems", help = "server" })[key]
+	for key, page in pairs({ achievements = "achievements", pvp = "pvpcombat", lfd = "lfd", help = "services", reputation = "reputations" }) do
+		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "emblems", help = "server", reputation = "rares" })[key]
 		J.OpenSection(other, true)
 		tick(0.3)
 		local press = _G["JournalTofuRedirect_" .. key].__scripts.OnClick
@@ -4201,6 +4202,70 @@ step("the redirected keys open one page each", function ()
 		assert(J.frame:IsShown() and J.view.section == page, key .. " with the journal closed")
 		tick(0.3)
 	end
+end)
+
+step("a key for each tab along the bottom, on the page last shown there", function ()
+	local file = assert(io.open(dir .. "/Bindings.xml"))
+	local xml = file:read("*a")
+	file:close()
+	for _, top in ipairs(J.TOP_TABS) do
+		local name = "JOURNAL_TAB_" .. top.key:upper()
+		assert(_G["BINDING_NAME_" .. name] == "Tab: " .. top.name, "no name for the key of " .. top.key)
+		local body = assert(xml:match('<Binding name="' .. name .. '">(.-)</Binding>'), "no key for " .. top.key)
+		assert(J.OpenSection(top.subs[2], true), top.subs[2] .. " didn't open")
+		tick(0.3)
+		local page = J.view.section
+		J.OpenSection(top.key == "pvp" and "mounts" or "pvpbg", true)
+		tick(0.3)
+		assert(load(body))()
+		assert(J.frame:IsShown() and J.view.section == page, top.key .. "'s key opened " .. J.view.section)
+		assert(load(body))()
+		assert(not J.frame:IsShown(), top.key .. "'s key again didn't close the journal")
+	end
+end)
+
+step("a crafting window opens its profession in the Journal, and the stock one where it should", function ()
+	local names = { "GetTradeSkillLine", "IsTradeSkillLinked", "CloseTradeSkill", "TradeSkillFrame_LoadUI", "TradeSkillFrame_Show", "GetSpellInfo" }
+	local saved = {}
+	for _, n in ipairs(names) do saved[n] = rawget(_G, n) or false end
+	local line, linked, stock, closed = nil, nil, 0, 0
+	GetTradeSkillLine = function () return line, 1, 75 end
+	IsTradeSkillLinked = function () return linked end
+	CloseTradeSkill = function () closed = closed + 1 end
+	TradeSkillFrame_LoadUI = function () end
+	TradeSkillFrame_Show = function () stock = stock + 1 end
+	local spells = { [2656] = "Smelting", [2575] = "Mining", [25229] = "Jewelcrafting", [2550] = "Cooking", [53428] = "Runeforging" }
+	GetSpellInfo = function (id) return spells[id] or saved.GetSpellInfo and saved.GetSpellInfo(id) end
+	local bad
+	local function show(name, page)
+		line = name
+		local before, ended = stock, closed
+		fire("TRADE_SKILL_SHOW")
+		tick(1)
+		local mine = J.frame:IsShown() and J.view.section == page
+		if page and not (mine and stock == before and closed == ended + 1) then bad = bad or name .. " didn't open " .. page end
+		if not page and not (stock == before + 1 and closed == ended) then bad = bad or tostring(name) .. " didn't open the stock window" end
+	end
+	J.frame:Hide()
+	show("Jewelcrafting", "professions")
+	show("Mining", "professions")
+	show("Cooking", "profsecondary")
+	show("Runeforging", "profother")
+	show("Basket Weaving")
+	linked = 1
+	show("Cooking")
+	linked = nil
+	J.OpenSection("professions", true)
+	tick(1)
+	JournalTofuStockSpell.__scripts.PreClick(JournalTofuStockSpell)
+	show("Jewelcrafting")
+	show("Jewelcrafting", "professions")
+	local ready = J.serverReady
+	J.serverReady = false
+	show("Jewelcrafting")
+	J.serverReady = ready
+	for _, n in ipairs(names) do _G[n] = saved[n] or nil end
+	assert(not bad, bad)
 end)
 
 step("the Stock button on every kind of page, and no Open with", function ()

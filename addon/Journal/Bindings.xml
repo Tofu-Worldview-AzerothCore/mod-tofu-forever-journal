@@ -5,6 +5,30 @@
 	<Binding name="JOURNAL_BACK">
 		Journal.Back()
 	</Binding>
+	<Binding name="JOURNAL_TAB_ACHIEVEMENTS">
+		Journal.ToggleTop("achievements")
+	</Binding>
+	<Binding name="JOURNAL_TAB_WORLD">
+		Journal.ToggleTop("world")
+	</Binding>
+	<Binding name="JOURNAL_TAB_PVE">
+		Journal.ToggleTop("pve")
+	</Binding>
+	<Binding name="JOURNAL_TAB_PVP">
+		Journal.ToggleTop("pvp")
+	</Binding>
+	<Binding name="JOURNAL_TAB_COLLECTIONS">
+		Journal.ToggleTop("collections")
+	</Binding>
+	<Binding name="JOURNAL_TAB_PROFESSIONS">
+		Journal.ToggleTop("professions")
+	</Binding>
+	<Binding name="JOURNAL_TAB_CHARACTER">
+		Journal.ToggleTop("character")
+	</Binding>
+	<Binding name="JOURNAL_TAB_INFO">
+		Journal.ToggleTop("info")
+	</Binding>
 	<Binding name="JOURNAL_SERVICES">
 		Journal.ToggleSection("services")
 	</Binding>

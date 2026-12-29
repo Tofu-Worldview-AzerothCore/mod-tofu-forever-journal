@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, and Character Services. Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
+-- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Reputation key (U), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Reputations, and Character Services. A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
 --
 -- Keys: override bindings (SetOverrideBinding) on whatever keys the player bound to the stock actions, pointed at hidden buttons, so the player's own key set and Bindings.xml are untouched. Micro buttons: their scripts are wrapped. The pop-up of an earned achievement opens it in the Journal too. The stock Toggle functions are never replaced, so the Stock button and every other way into the stock windows (achievement links, the minimap eye, gossip) open them as before.
 --
@@ -13,8 +13,11 @@ local WINDOWS = {
 	lfd = { binding = "TOGGLELFGPARENT", label = "Dungeon Finder", stock = "ToggleLFDParentFrame" },
 	-- The 3.3.5a client has no key binding for the Help window, so its key is the journal's own JOURNAL_SERVICES (Bindings.xml), which players bind themselves and which needs no override.
 	help = { label = "Help Request", stock = "ToggleHelpFrame", section = "services" },
+	reputation = { binding = "TOGGLECHARACTER2", label = "Reputation", section = "reputations" }, -- stock is set below, with the other panes of the character window
+	-- No key: the crafting windows, which the client opens with TRADE_SKILL_SHOW (below).
+	crafting = { label = "crafting" },
 }
-local ORDER = { "achievements", "pvp", "lfd", "help" }
+local ORDER = { "achievements", "pvp", "lfd", "reputation", "help", "crafting" }
 
 -- The master Stock button: which of the game's own windows it opens on each page. A page without a row here has WINDOWS' of its top tab, or none (the button is gray, and says so). A page's window is one of these by name:
 --   label      in "Opens the game's own <label> window."
@@ -26,6 +29,7 @@ local function showCharacter(tab, more)
 		if more then more() end
 	end
 end
+WINDOWS.reputation.stock = showCharacter("ReputationFrame")
 local function companions(kind, page, what)
 	return {
 		label = what, open = showCharacter("PetPaperDollFrame", function () PetPaperDollFrame_SetTab(page) end),
@@ -59,7 +63,8 @@ end
 
 -- Opens a redirected window; looked up at call time, so another addon's hook on it still runs.
 local function openStock(key)
-	local fn = _G[WINDOWS[key].stock]
+	local fn = WINDOWS[key].stock
+	if type(fn) == "string" then fn = _G[fn] end
 	if type(fn) == "function" then fn() end
 end
 
@@ -78,7 +83,7 @@ J.TofuRedirectOpen = openKey
 -- Journal.TofuStockWindow(key): closes the journal and opens a stock window, of WINDOWS or STOCK (the Stock button). False when there is none, or it can't open now.
 function Journal.TofuStockWindow(key)
 	local window = STOCK[key]
-	if not (WINDOWS[key] or window) then return false end
+	if not (window or WINDOWS[key] and WINDOWS[key].stock) then return false end
 	local why = window and window.blocked and window.blocked()
 	if why then J.Print(why) return false end
 	J.frame:Hide()
@@ -96,6 +101,7 @@ for _, key in ipairs(ORDER) do
 	b:SetScript("OnClick", function () openKey(key) end)
 end
 
+local stockCraft -- when the Stock button was pressed for a profession's own window
 local pendingBindings = false
 local lastApplied = 0
 
@@ -138,6 +144,27 @@ if type(stockAlertClick) == "function" then
 		return stockAlertClick(self, ...)
 	end
 end
+
+-----------------------------------------
+-- crafting windows
+
+-- The client says TRADE_SKILL_SHOW when a profession's spell opens its window (Smelting, Jewelcrafting, Runeforging, ...). UIParent no longer hears it: this frame does, and either opens the profession on the Professions tab and ends the client's own session, so that the same spell says it again, or shows the stock window as UIParent would have. Finding, gathering, and fishing spells have no such window.
+-- The stock window stays for the Stock button, another player's linked profession, a profession the tab doesn't know, and a server that doesn't answer.
+local STOCK_WAIT = 5 -- seconds a press of Stock has to bring its window
+local crafting = CreateFrame("Frame")
+if UIParent.UnregisterEvent then UIParent:UnregisterEvent("TRADE_SKILL_SHOW") end
+crafting:RegisterEvent("TRADE_SKILL_SHOW")
+crafting:SetScript("OnEvent", function ()
+	local asked = stockCraft and GetTime() - stockCraft < STOCK_WAIT
+	stockCraft = nil
+	local linked = IsTradeSkillLinked and IsTradeSkillLinked()
+	if not asked and not linked and J.serverReady and isOn("crafting") and J.ToggleProfession and J.ToggleProfession((GetTradeSkillLine())) then
+		CloseTradeSkill()
+		return
+	end
+	TradeSkillFrame_LoadUI()
+	if TradeSkillFrame_Show then TradeSkillFrame_Show() end
+end)
 
 -----------------------------------------
 -- micro buttons
@@ -257,6 +284,7 @@ caster:SetScript("OnLeave", function ()
 	stockButton:UnlockHighlight()
 	GameTooltip:Hide()
 end)
+caster:SetScript("PreClick", function () stockCraft = GetTime() end)
 caster:SetScript("PostClick", function () if not InCombatLockdown() then J.frame:Hide() end end)
 
 local function updateBar()
@@ -360,7 +388,7 @@ local function status()
 	for _, key in ipairs(ORDER) do
 		table.insert(parts, key .. " " .. (isOn(key) and "on" or "off"))
 	end
-	J.Print("the keys and menu bar buttons open the Journal for: " .. table.concat(parts, ", ") .. ". |cffffd200/jredirect <achievements|pvp|lfd|help|all> <on|off>|r changes it.")
+	J.Print("the keys and menu bar buttons open the Journal for: " .. table.concat(parts, ", ") .. ". |cffffd200/jredirect <" .. table.concat(ORDER, "|") .. "|all> <on|off>|r changes it.")
 end
 
 SLASH_JOURNALREDIRECT1 = "/jredirect"

@@ -13,7 +13,7 @@
 
 local J = Journal
 
--- The window's two levels (Shell S1): seven top tabs along the bottom, and each top tab's sub-tabs in a row under the window title. Every section (built-in, Tofu, or another addon's) keeps its own key and registers as before; this map alone places it. subs lists the sub-tabs in the order they show; a sub-tab that is not registered (its file disabled or not written yet) is skipped, and a top tab with none is hidden. A key with no row here goes to Server (key info), after Server's own sub-tabs, with a log line.
+-- The window's two levels (Shell S1): eight top tabs along the bottom, and each top tab's sub-tabs in a row under the window title. Every section (built-in, Tofu, or another addon's) keeps its own key and registers as before; this map alone places it. subs lists the sub-tabs in the order they show; a sub-tab that is not registered (its file disabled or not written yet) is skipped, and a top tab with none is hidden. A key with no row here goes to Server (key info), after Server's own sub-tabs, with a log line.
 --
 -- This file loads before Frame.lua (Journal.toc), so the map is in place when Frame.lua adds the upstream tabs.
 -- notice: the text of the Work in Progress notice that covers the page each time one of the top tab's sub-tabs opens (Chris, 2026-12-25; showNotice in Frame.lua). A finished tab loses it. A row of J.TOFU_TABS can have one too, for that sub-tab alone.
@@ -25,7 +25,8 @@ J.TOP_TABS = {
 	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
 	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
 	{ key = "professions", name = "Professions", subs = { "profoverview", "professions", "profsecondary", "profother", "profpath", "profcatalog" }, shared = true },
-	{ key = "info", name = "Server", subs = { "services", "stats", "trygear", "server", "patches", "directory" } },
+	{ key = "character", name = "Character", subs = { "stats", "trygear" } },
+	{ key = "info", name = "Server", subs = { "services", "server", "patches", "directory" } },
 }
 J.TOP_TAB_DEFAULT = "info"
 
@@ -33,6 +34,8 @@ J.TOP_TAB_DEFAULT = "info"
 J.TAB_GROUP = {}
 for _, top in ipairs(J.TOP_TABS) do
 	for rank, key in ipairs(top.subs) do J.TAB_GROUP[key] = { top = top.key, rank = rank } end
+	-- Its line in the Key Bindings window; Bindings.xml has a JOURNAL_TAB_<KEY> for each.
+	_G["BINDING_NAME_JOURNAL_TAB_" .. top.key:upper()] = "Tab: " .. top.name
 end
 
 J.TOFU_TABS = {

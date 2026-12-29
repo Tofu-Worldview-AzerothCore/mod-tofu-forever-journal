@@ -863,7 +863,7 @@ local WHY = { "No trainer, item, or quest teaches it.", "The item that teaches i
 local PRODUCT = { nil, "What it makes is a name and a picture so far: it does nothing.", "It is mixed up: it points at something other than its name says." }
 
 -- What the page takes from above, in one table: Lua 5.1 lets a function use 60 outer names at most. enchantMenu is made at the first enchant.
-local kit = { groups = Groups, treeOf = treeOf, ownTooltip = ownTooltip, credits = CREDITS, creditNow = creditNow, askCrafter = askCrafter, crafterPick = crafterPick, stations = STATIONS, toolText = toolText, specTooltip = specTooltip, enchantTargets = enchantTargets, craft = craft, resume = resume, stopLine = stopLine, dropEntry = dropEntry, recipeOf = recipeOf }
+local kit = { groups = Groups, treeOf = treeOf, ownTooltip = ownTooltip, credits = CREDITS, creditNow = creditNow, askCrafter = askCrafter, crafterPick = crafterPick, stations = STATIONS, toolText = toolText, specTooltip = specTooltip, enchantTargets = enchantTargets, craft = craft, resume = resume, stopLine = stopLine, dropEntry = dropEntry, recipeOf = recipeOf, shown = {} }
 function kit.line() return line end
 function kit.job() return job end
 function kit.running() return running end
@@ -1746,6 +1746,10 @@ local function build(panel, page)
 		if not spell then return nil, "The game has no window of its own for this page." end
 		return s.name, spell
 	end)
+	kit.shown[page.key] = function ()
+		local s = P.skills and profession()
+		return s and s.id
+	end
 	local detail = kit.recipePanel(right, { view = view, profession = profession })
 
 	-----------------------------------------
@@ -2204,6 +2208,23 @@ function Journal.OpenRecipe(skill, spell)
 	J.RememberPlace(key)
 	J.OpenSection(key)
 	return true
+end
+
+-- For TofuRedirect.lua: opens the profession whose crafting window the client was about to show, by the name GetTradeSkillLine gives it, or closes the journal while it shows that profession. Returns false for a name it doesn't know.
+local MINING_SKILL = 2575 -- the spell Mining: the window that Smelting opens carries its name
+function J.ToggleProfession(name)
+	local skill
+	for id, spell in pairs(OPEN_SPELL) do
+		if name and name ~= "" and GetSpellInfo(id == 186 and MINING_SKILL or spell) == name then skill = id end
+	end
+	if not skill then return false end
+	local key = PAGES[SIDE_SKILLS[skill] or PRIMARY].key
+	local shown = kit.shown[key]
+	if J.frame:IsShown() and J.view.section == key and shown and shown() == skill then
+		J.frame:Hide()
+		return true
+	end
+	return Journal.OpenRecipe(skill)
 end
 
 for _, page in ipairs(PAGES) do
