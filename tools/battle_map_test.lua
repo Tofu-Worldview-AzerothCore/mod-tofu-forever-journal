@@ -20,7 +20,19 @@ function CHECK(t)
 	local function near(a, b, by, what) assert(math.abs(a - b) <= (by or 1), (what or "place") .. ": " .. tostring(a) .. ", not " .. b) end
 	local function click(b, ...) b.__scripts.OnClick(b, ...) end
 	local function shown(list, name)
-		for i = 1, list.used do if list.items[i].spot[2] == name then return list.items[i] end end
+		for i = 1, list.used do
+			local s = list.items[i].spot
+			if s and s[2] == name then return list.items[i] end
+		end
+	end
+	local function head(key) -- the row that opens a group
+		for i = 1, m.rows.used do if m.rows.items[i].key == key then return m.rows.items[i] end end
+	end
+	local function says(pattern) return t.find(function (f) return tostring(rawget(f, "__text")):find(pattern) and f:IsVisible() end) end
+	local function lit()
+		local n = 0
+		for i = 1, m.pins.used do if m.pins.items[i].ring:IsShown() then n = n + 1 end end
+		return n
 	end
 	local function buttonWith(text) return t.find(function (f) return rawget(f, "__text") == text and f.__scripts and f.__scripts.OnClick and f:IsVisible() end) end
 
@@ -37,6 +49,17 @@ function CHECK(t)
 					assert(x > 100 and x < 900 and y > 20 and y < 660, map.name .. ": " .. s[2] .. " at " .. x .. ", " .. y)
 				end
 			end
+			assert(#map.objective > 0 and #map.details > 0 and #map.features > 1, map.name .. ": no objective, details, or features")
+			local groups, before = {}, nil
+			for _, s in ipairs(map.spots) do
+				if s.group then
+					assert(s.group == before or not groups[s.group], map.name .. ": " .. s.group .. " is in two parts")
+					groups[s.group] = (groups[s.group] or 0) + 1
+				end
+				before = s.group
+			end
+			for name, n in pairs(groups) do assert(n > 1, map.name .. ": " .. name .. " has one spot") end
+			for name in pairs(map.shared or {}) do assert(groups[name], map.name .. ": no group " .. name) end
 			for _, row in ipairs(map.figures or {}) do assert(#row == #map.figures[1], map.name .. ": a short row of figures") end
 		end
 		assert(maps == 7, maps .. " maps")
@@ -58,7 +81,7 @@ function CHECK(t)
 		m.Open(1) t.tick(1)
 		near(m.map.width / m.map.height, 1.5, 0.01, "the map's shape")
 		assert(m.map.width > 650, "a small map: " .. m.map.width)
-		assert(shown(m.pins, "Vanndar Stormpike") and shown(m.pins, "Drek'Thar") and shown(m.rows, "Irondeep Mine"), "something is missing")
+		assert(shown(m.pins, "Vanndar Stormpike") and shown(m.pins, "Drek'Thar") and head("Mines") and not shown(m.rows, "Irondeep Mine"), "something is missing")
 		-- the page's own data coming in again leaves the map open
 		panel.Render() t.tick(1)
 		assert(m.root:IsVisible() and not panel.pg.area:IsShown(), "a refresh brings the cards back")
@@ -92,7 +115,7 @@ function CHECK(t)
 	t.step("the legend hides a kind on the map and in the list, and keeps it", function ()
 		local chip = t.find(function (f) return rawget(f, "pinKind") == "tower" and f:IsVisible() end)
 		click(chip)
-		assert(not shown(m.pins, "Tower Point") and not shown(m.rows, "Tower Point") and shown(m.pins, "Snowfall Graveyard"), "Towers stay")
+		assert(not shown(m.pins, "Tower Point") and not head("Horde Towers") and head("Graveyards") and shown(m.pins, "Snowfall Graveyard"), "Towers stay")
 		m.Open(7)
 		assert(not shown(m.pins, "Mage Tower"), "another map forgets it")
 		click(t.find(function (f) return rawget(f, "pinKind") == "tower" and f:IsVisible() end))
@@ -100,7 +123,18 @@ function CHECK(t)
 	end)
 	t.step("the list: a row lights its icon, a click opens its text and goes there", function ()
 		m.Open(1)
-		local row = shown(m.rows, "Tower Point")
+		assert(says("^Kill the enemy general") and says("^Armor scraps$") and not says("^Each side starts with 600"), "the objective or the features are missing, or the details open by themselves")
+		click(head("details"))
+		assert(says("^Each side starts with 600") and says("^Reinforcements$"), "Details doesn't open")
+		click(head("details"))
+		assert(not says("^Each side starts with 600"), "Details doesn't close")
+		local group = head("Horde Towers")
+		group.__scripts.OnEnter(group)
+		assert(lit() == 4, lit() .. " towers lit by their group")
+		group.__scripts.OnLeave(group)
+		click(group)
+		local row = assert(shown(m.rows, "Tower Point"), "the group doesn't open")
+		assert(says("^Burns down 4 minutes"), "the group doesn't say what its towers do")
 		row.__scripts.OnEnter(row)
 		local pin = shown(m.pins, "Tower Point")
 		assert(pin.ring:IsShown() and not shown(m.pins, "Iceblood Tower").ring:IsShown(), "the wrong icon is lit")
@@ -110,27 +144,38 @@ function CHECK(t)
 		local x, y = m.map:Spot(P.BattleMapSpot(J.BATTLE_MAPS[1], -768.9, -363.7))
 		assert(m.map.view.zoom == 2, "no closer look")
 		near(x, m.map.width / 2, 2, "the middle") near(y, m.map.height / 2, 2, "the middle")
-		assert(t.find(function (f) return tostring(rawget(f, "__text")):find("^Burns down 4 minutes") and f:IsVisible() end), "no text")
 		assert(shown(m.pins, "Tower Point").ring:IsShown(), "the picked one isn't marked")
 		click(shown(m.rows, "Tower Point"))
-		assert(not shown(m.pins, "Tower Point").ring:IsShown(), "it can't be closed")
+		assert(not shown(m.pins, "Tower Point").ring:IsShown(), "it can't be dropped")
+		click(head("Horde Towers"))
+		assert(not shown(m.rows, "Tower Point"), "the group doesn't close")
+		click(head("Graveyards"))
+		click(shown(m.rows, "Snowfall Graveyard"))
+		assert(says("^Nobody's at first"), "no text")
 		-- one with several places shows them all
 		m.Open(9)
-		click(shown(m.rows, "Cannon"))
-		local lit = 0
-		for i = 1, m.pins.used do if m.pins.items[i].ring:IsShown() then lit = lit + 1 end end
-		assert(lit == 10 and m.map.view.zoom == 1, lit .. " cannons lit")
+		click(shown(m.rows, "Cannons"))
+		assert(lit() == 10 and m.map.view.zoom == 1, lit() .. " cannons lit")
 		local gate = shown(m.pins, "Gate of the Red Sun")
 		gate.__scripts.OnEnter(gate) gate.__scripts.OnLeave(gate)
 		click(gate)
 		assert(shown(m.pins, "Gate of the Red Sun").ring:IsShown(), "a click on an icon does nothing")
+		assert(shown(m.rows, "Gate of the Red Sun"), "a click on an icon doesn't open its group")
 	end)
 	t.step("every map draws", function ()
 		for _, key in ipairs({ 2, 3, 1, 7, 9, 30, "WG" }) do
 			m.Open(key) t.tick(1)
-			local places = 0
-			for _, s in ipairs(J.BATTLE_MAPS[key].spots) do places = places + #s - 4 end
-			assert(m.pins.used == places and m.rows.used == #J.BATTLE_MAPS[key].spots, J.BATTLE_MAPS[key].name .. ": " .. m.pins.used .. " of " .. places)
+			local places, rows, groups = 0, 1, {} -- 1: Details
+			for _, s in ipairs(J.BATTLE_MAPS[key].spots) do
+				places = places + #s - 4
+				if not s.group or not groups[s.group] then rows = rows + 1 end
+				if s.group then groups[s.group] = true end
+			end
+			assert(m.pins.used == places and m.rows.used == rows, J.BATTLE_MAPS[key].name .. ": " .. m.pins.used .. " of " .. places .. ", " .. m.rows.used .. " rows of " .. rows)
+			local content, room = m.area.content:GetHeight(), m.area:GetHeight()
+			print(("%s: %d of %d high"):format(J.BATTLE_MAPS[key].name, content, room))
+			for name in pairs(groups) do click(head(name)) end
+			assert(m.rows.used == 1 + #J.BATTLE_MAPS[key].spots + (function () local n = 0 for _ in pairs(groups) do n = n + 1 end return n end)(), "not every group opens")
 		end
 	end)
 	t.step("Back, the page's and the Journal's", function ()

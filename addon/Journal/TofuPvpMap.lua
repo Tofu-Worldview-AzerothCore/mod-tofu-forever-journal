@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the map page of a battleground or Wintergrasp, opened by Map on its card on PvP's Battlegrounds (TofuPvpBattlegrounds.lua). What is on the maps: PvpMapData.lua. The map is core's viewer (CoreMapViewer.lua), so it zooms and moves as Exploration's do.
 --
--- On top Back and every map's name; at the left the legend over the map; at the right Join, how to win, and everything on the map as a list. The mouse on an icon or a row lights the other; a click opens the row's text and goes to its place.
+-- On top Back and every map's name; at the left the legend over the map; at the right Join, the objective, and under it side by side what is special to the map and everything on it, in groups that open. The mouse on an icon, a row, or a group's row lights the others; a click on a place goes to it and opens its text.
 
 local J = Journal
 local P = J.Pvp
@@ -10,6 +10,7 @@ local RING = "Interface\\AddOns\\Journal\\Art\\World\\icons" -- 4 by 4 cells, th
 local SIZE, SMALL, LIT = 20, 14, 1.5
 local GAP, TOP, SIDE = 10, 30, 360
 local CLOSE_UP = 2 -- how far a click on a row zooms in
+local COLUMNS, BETWEEN = 330, 14 -- the least width for features and places side by side, and the room between them
 
 local KIND = {}
 for _, k in ipairs(J.BATTLE_MAP_KINDS) do KIND[k.key] = k end
@@ -35,6 +36,7 @@ end
 -- The map page over panel. o = { key = the sub-tab, joins = fn(map key) -> the buttons { text, width, click, tip, enabled }, onChange = fn(open) }. m.Open(map key), m.Close(), m.IsOpen(), and m.Refresh() after what joins gives changed.
 function P.CreateBattleMap(panel, o)
 	local m, current, pick = {}, nil, nil
+	local open = {} -- the groups that are open, and "details"
 	local root = CreateFrame("Frame", nil, panel)
 	root:SetAllPoints(panel)
 	root:Hide()
@@ -82,22 +84,29 @@ function P.CreateBattleMap(panel, o)
 	end)
 
 	local rows, pins
-	-- Lights a thing's row and every place of it on the map; nil lights none.
-	local function light(spot)
+	-- Lights the rows of the spots given and every place of them on the map; nil lights only the picked one. The row of a closed group lights for each of its spots.
+	local function light(spots)
+		local on = {}
+		for _, s in ipairs(spots or {}) do on[s] = true end
 		for i = 1, rows.used do
 			local r = rows.items[i]
-			if spot and r.spot == spot then r:LockHighlight() else r:UnlockHighlight() end
+			local lit = spots and r.spots == spots
+			if not lit and r.spots and not (r.key and open[r.key]) then
+				for _, s in ipairs(r.spots) do lit = lit or on[s] end
+			end
+			if lit then r:LockHighlight() else r:UnlockHighlight() end
 		end
 		for i = 1, pins.used do
 			local b = pins.items[i]
-			local on = (spot or pick) == b.spot
-			b:SetSize(b.size * (on and LIT or 1), b.size * (on and LIT or 1))
-			J.SetShown(b.ring, on)
+			local lit = on[b.spot] or not spots and pick == b.spot
+			b:SetSize(b.size * (lit and LIT or 1), b.size * (lit and LIT or 1))
+			J.SetShown(b.ring, lit)
 		end
 	end
-	-- Opens a thing's text, or closes it when it is open; with go the map goes to its place, or shows all of them.
+	-- Picks a thing, which opens its group and its text, or drops it when it is picked; with go the map goes to its place, or shows all of them.
 	local function choose(spot, go)
 		pick = pick ~= spot and spot or nil
+		if pick and pick.group then open[pick.group] = true end
 		PlaySound("igMainMenuOptionCheckBoxOn")
 		if pick and go then
 			local view = map.view
@@ -111,22 +120,33 @@ function P.CreateBattleMap(panel, o)
 		end
 		render(pick)
 	end
+	local function toggle(key)
+		open[key] = not open[key] or nil
+		if pick and pick.group == key then pick = nil end
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		render(key)
+		-- the rows have moved under the mouse
+		for i = 1, rows.used do
+			local r = rows.items[i]
+			if r.spots and r:IsMouseOver() then light(r.spots) end
+		end
+	end
 
+	-- A row: key = what it opens and closes (it has the arrow then), or spot = the thing it stands for; spots = what lights up under the mouse.
 	rows = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, content)
-		b:SetHeight(20)
+		b.caret = b:CreateTexture(nil, "ARTWORK")
+		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(16, 16)
-		b.icon:SetPoint("LEFT", b, "LEFT", 3, 0)
+		b.count = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		b.count:SetPoint("TOPRIGHT", b, "TOPRIGHT", -3, -4)
 		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.text:SetPoint("LEFT", b.icon, "RIGHT", 7, 0)
-		b.text:SetPoint("RIGHT", b, "RIGHT", -2, 0)
-		b.text:SetHeight(12)
 		b.text:SetJustifyH("LEFT")
 		J.CreateHighlight(b)
-		b:SetScript("OnEnter", function (self) light(self.spot) end)
+		b:SetScript("OnEnter", function (self) if self.spots then light(self.spots) end end)
 		b:SetScript("OnLeave", function () light(nil) end)
-		b:SetScript("OnClick", function (self) choose(self.spot, true) end)
+		b:SetScript("OnClick", function (self) if self.key then toggle(self.key) else choose(self.spot, true) end end)
 		return b
 	end)
 	pins = J.CreatePool(function ()
@@ -140,7 +160,7 @@ function P.CreateBattleMap(panel, o)
 		b.ring:SetPoint("TOPLEFT", b, "TOPLEFT", -6, 6)
 		b.ring:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 6, -6)
 		b:SetScript("OnEnter", function (self)
-			light(self.spot)
+			light({ self.spot })
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText(self.spot[2], 1, 0.82, 0)
 			GameTooltip:AddLine(self.spot[4], 1, 1, 1, true)
@@ -170,6 +190,36 @@ function P.CreateBattleMap(panel, o)
 			end
 		end
 		light(nil)
+	end
+
+	-- One row at x, y: r = { key or spot, spots, text, icon, count, indent }. A long name takes more lines. Returns the y under it.
+	local function row(r, x, y, w)
+		local b, at = rows:Get(), r.indent or 0
+		b.key, b.spot, b.spots = r.key, r.spot, r.spots
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+		J.SetShown(b.caret, r.key)
+		if r.key then
+			J.SetCaret(b.caret, open[r.key])
+			b.caret:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -(20 - J.CARET_SIZE) / 2)
+		end
+		if not r.indent then at = J.CARET_SIZE + 4 end
+		J.SetShown(b.icon, r.icon)
+		if r.icon then
+			setIcon(b.icon, r.icon)
+			b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", at, -2)
+			at = at + 21
+		end
+		local count = r.count and r.count > 1 and r.count or ""
+		b.count:SetText(count)
+		b.text:ClearAllPoints()
+		b.text:SetPoint("TOPLEFT", b, "TOPLEFT", at, -4)
+		b.text:SetWidth(w - at - (count == "" and 2 or 22))
+		b.text:SetText(r.text)
+		if r.spot and r.spot == pick then b.text:SetTextColor(1, 0.82, 0) else b.text:SetTextColor(1, 1, 1) end
+		local high = math.max(20, math.ceil(b.text:GetStringHeight() or 12) + 8)
+		b:SetSize(w, high)
+		return y + high
 	end
 
 	local function text(str, x, y, w, r, g, b, align)
@@ -202,7 +252,7 @@ function P.CreateBattleMap(panel, o)
 		end
 	end
 
-	-- show: a thing whose row has to be in sight afterwards.
+	-- show: a thing, or the key of a group, whose row has to be in sight afterwards.
 	function render(show)
 		if not current or not root:IsShown() then return end
 		local w, h = panel:GetWidth() or 0, panel:GetHeight() or 0
@@ -227,35 +277,75 @@ function P.CreateBattleMap(panel, o)
 
 		local cw = w - wide - GAP - 14 - 44
 		heads:Reset() texts:Reset() rows:Reset()
-		local y = heads:Put("HOW TO WIN", -4, cw)
-		for _, line in ipairs(current.win) do y = text(line, 0, y, cw, 1, 1, 1) + 4 end
-		for _, row in ipairs(current.figures or {}) do
-			local first, low = 92, y
-			local each = math.floor((cw - first) / (#row - 1))
-			for i, cell in ipairs(row) do
-				local under = text(cell, i == 1 and 0 or first + (i - 2) * each, y + 2, i == 1 and first or each - 4, i == 1 and 1 or 0.95, i == 1 and 0.82 or 0.95, i == 1 and 0 or 0.95, i > 1 and "CENTER" or nil)
-				low = math.max(low, under)
-			end
-			y = low + 2
-		end
-		y = heads:Put("ON THE MAP", y + 4, cw)
 		local from, to
-		for _, spot in ipairs(current.spots) do
-			if not off()[spot[1]] then
-				local r = rows:Get()
-				r.spot = spot
-				r:SetWidth(cw)
-				r:ClearAllPoints()
-				r:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-				setIcon(r.icon, spot[3])
-				r.text:SetText(#spot > 5 and spot[2] .. " (" .. #spot - 4 .. ")" or spot[2])
-				if spot == pick then r.text:SetTextColor(1, 0.82, 0) else r.text:SetTextColor(1, 1, 1) end
-				if spot == show then from = y end
-				y = y + 20
-				if spot == pick then y = text(spot[4], 26, y + 1, cw - 28, 0.8, 0.78, 0.7) + 6 end
-				if spot == show then to = y end
+		local y = heads:Put("OBJECTIVE", -4, cw)
+		for _, line in ipairs(current.objective) do
+			if type(line) == "table" then line = "|cffffd100" .. line[1] .. ":|r " .. line[2] end
+			y = text(line, 0, y, cw, 1, 1, 1) + 4
+		end
+		y = row({ key = "details", text = "Details" }, 0, y, cw)
+		if open.details then
+			local x = J.CARET_SIZE + 4
+			for _, line in ipairs(current.details) do y = text(line, x, y + 1, cw - x, 0.85, 0.81, 0.7) + 4 end
+			for _, cells in ipairs(current.figures or {}) do
+				local first, low = 92, y
+				local each = math.floor((cw - x - first) / (#cells - 1))
+				for i, cell in ipairs(cells) do
+					local under = text(cell, i == 1 and x or x + first + (i - 2) * each, y + 2, i == 1 and first or each - 4, i == 1 and 1 or 0.95, i == 1 and 0.82 or 0.95, i == 1 and 0 or 0.95, i > 1 and "CENTER" or nil)
+					low = math.max(low, under)
+				end
+				y = low + 2
 			end
 		end
+
+		-- features at the left and the places at the right, or below each other in a narrow window
+		local both = cw >= COLUMNS
+		local colw = both and math.floor((cw - BETWEEN) / 2) or cw
+		local left = heads:Put("FEATURES", y + 2, colw)
+		for _, f in ipairs(current.features) do
+			left = text(f[1], 0, left, colw, 1, 0.82, 0) + 1
+			left = text(f[2], 0, left, colw, 0.85, 0.81, 0.7) + 7
+		end
+		local rx = both and colw + BETWEEN or 0
+		local ry = heads:Put("ON THE MAP", (both and y or left) + 2, colw, rx)
+		local function place(spot, indent, told)
+			if spot == show then from = ry end
+			ry = row({ spot = spot, spots = { spot }, text = spot[2], icon = spot[3], count = #spot - 4, indent = indent }, rx, ry, colw)
+			if spot == pick and not told then
+				local x = (indent or J.CARET_SIZE + 4) + 21
+				ry = text(spot[4], rx + x, ry + 1, colw - x, 0.85, 0.81, 0.7) + 6
+			end
+			if spot == show then to = ry end
+		end
+		local done = {}
+		for _, spot in ipairs(current.spots) do
+			local name = spot.group
+			if off()[spot[1]] then -- hidden by the legend
+			elseif not name then
+				place(spot)
+			elseif not done[name] then
+				done[name] = true
+				local list, count, told, icon = {}, 0, spot[4], spot[3]
+				for _, s in ipairs(current.spots) do
+					if s.group == name then
+						table.insert(list, s)
+						count = count + #s - 4
+						if s[4] ~= spot[4] then told = nil end
+						if s[3] ~= spot[3] then icon = KIND[spot[1]].icon end
+					end
+				end
+				if name == show then from = ry end
+				ry = row({ key = name, spots = list, text = name, icon = icon, count = count }, rx, ry, colw)
+				if open[name] then
+					local x = J.CARET_SIZE + 4
+					-- what is the same for all of them is said once
+					if told then ry = text(current.shared and current.shared[name] or told, rx + x, ry + 1, colw - x, 0.85, 0.81, 0.7) + 4 end
+					for _, s in ipairs(list) do place(s, x + 6, told) end
+				end
+				if name == show then to = ry end
+			end
+		end
+		y = math.max(left, ry)
 		area:SetContentHeight(y + 6)
 		if from then
 			local at, room = area:GetVerticalScroll() or 0, area:GetHeight() or 0
@@ -270,7 +360,7 @@ function P.CreateBattleMap(panel, o)
 		if not J.BATTLE_MAPS[key] or key == m.key then return end
 		J.RememberPlace(o.key)
 		local was = current
-		current, m.key, pick = J.BATTLE_MAPS[key], key, nil
+		current, m.key, pick, open = J.BATTLE_MAPS[key], key, nil, {}
 		root:Show()
 		area:ScrollToTop()
 		if not was then o.onChange(true) end
