@@ -3,8 +3,11 @@
 
 Run it after a change to data/world_map/places.json (which places a zone has) or to the look of the cells. It needs the server's extracted dbc and maps folders:
 
-    python3 tools/build_world_map.py --dbc <Data/dbc> --maps <Data/maps>
+    python3 tools/build_world_map.py --dbc <Data/dbc> --maps <Data/maps> --painted <Interface/WorldMap>
     python3 tools/build_world_map.py --dbc <Data/dbc> --boxes      only where the maps lie (add_boxes); a full run does it too
+    python3 tools/build_world_map.py --painted <Interface/WorldMap> --fit      only the cut to the painted maps (fit_painted); a full run does it too
+
+--painted: the folders Azeroth, Kalimdor, and Expansion01 of Interface\\WorldMap from the client's locale-enUS.MPQ and expansion-locale-enUS.MPQ (client-patches/tools/mpqread.py of the internal repo reads them).
 
 Writes:
     addon/Journal/WorldMapData.lua           the tables: continents, zones, their overlays, cells, and hover rows
@@ -323,6 +326,9 @@ def add_boxes(folder):
             a, b, c, e = DALARAN_BOX if z == 4395 else boxes[zones[z]]
             a, b, c, e = a - column * CHUNK, b - column * CHUNK, c - row * CHUNK, e - row * CHUNK
             on = ((left - a) / (left - right) * MAP_W, (up - c) / (up - down) * MAP_H, (a - b) / (left - right) * MAP_W, (c - e) / (up - down) * MAP_H)
+            if 'moved_by' in line:
+                dx, dy = BESIDE[z]
+                on = on[0] + dx, on[1] + dy, on[2], on[3]
             line = re.sub(r' on = \{.*?\},', '', line)
             line = line[:zone.end()] + ' on = { %.2f, %.2f, %.3f, %.3f },' % on + line[zone.end():]
             count += 1
@@ -331,18 +337,179 @@ def add_boxes(folder):
     print('where', count, 'maps lie')
 
 
+# ---- the painted maps -------------------------------------------------------------------------------
+
+# The artists drew these lands beside their place in the world: how far, in map pixels. Their icons move along (moved_by in WorldMapData.lua).
+BESIDE = {3430: (-1.3, 6), 3433: (-1.3, 6), 3487: (-1.3, 6), 4080: (-2.7, 7)}
+FITTED = {'ek': (22, 3), 'kal': (6, 3), 'out': (7, 14)}  # how far from the cells painted land is looked for, and the narrowest spit of it that counts, in map pixels. Northrend's cells lie on its painted land as they are, and so does Netherstorm's.
+AS_IT_IS = {3523}
+SQ = 4                 # squares per map pixel
+
+
+def fit_painted(folder):
+    """Cuts the cells of WorldMapData.lua to the land of the game's painted continents (folder: the client's Interface/WorldMap, extracted). Painted land with no zone goes to the nearest one, and borders follow the painted ones where those are close. Reads the cells as they are, so it runs after a full run or on its own."""
+    from PIL import Image
+    path = os.path.join(HERE, 'addon', 'Journal', 'WorldMapData.lua')
+    art = os.path.join(HERE, 'addon', 'Journal', 'Art', 'World')
+    lines = open(path, encoding='utf-8').read().split('\n')
+    f1 = lambda v: ('%.1f' % v).rstrip('0').rstrip('.')
+    numbers = lambda text: [float(v) for v in re.findall(r'-?[\d.]+', text)]
+    wide, high = MAP_W * SQ, MAP_H * SQ
+    files = {f.lower(): os.path.join(at, f) for at, _, fs in os.walk(folder) for f in fs}
+
+    # the cells: (name of the texture, line of WorldMapData.lua, continent, zone, or minus its place among the closed)
+    cells, key, closed = [], None, 0
+    for n, line in enumerate(lines):
+        land = re.match(r'\t\{ key = "(\w+)", ', line)
+        zone = re.match(r'\t\[(\d+)\] = \{ name = .*? continent = "(\w+)",', line)
+        if land:
+            key, closed = land.group(1), 0
+        shut = re.match(r'\t\t\t\{ name = .*? art = "(n\d+)", cell', line)
+        if shut:
+            closed += 1
+            cells.append((shut.group(1), n, key, -closed))
+        if zone and lines[n + 1].startswith('\t\tcell = '):
+            cells.append(('z' + zone.group(1), n + 1, zone.group(2), int(zone.group(1))))
+
+    for key, (reach, spit) in FITTED.items():
+        start = next(n for n, line in enumerate(lines) if line.startswith('\t{ key = "%s"' % key))
+        name = re.search(r' map = "(\w+)"', lines[start]).group(1)
+        picture = Image.new('RGB', (1024, 768))
+        for i in range(12):
+            picture.paste(Image.open(files['%s%d.blp' % (name.lower(), i + 1)]).convert('RGB'), (i % 4 * 256, i // 4 * 256))
+        picture = np.array(picture.crop((0, 0, MAP_W, MAP_H)).resize((wide, high), Image.LANCZOS))
+        round_ = lambda d: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d))
+        mine = [c for c in cells if c[2] == key]
+        was = np.zeros((high, wide), np.int32)
+        cities, masks = [], []
+        for i, (tag, n, _, zone) in enumerate(mine):
+            x, y, w, h, u, v = numbers(re.search(r'cell = \{(.*?)\}', lines[n]).group(1))[:6]
+            dx, dy = BESIDE.get(zone, (0, 0)) if 'moved_by' not in lines[n - 1] else (0, 0)
+            a = np.array(Image.open(os.path.join(art, tag + '.blp')).convert('RGBA'))[..., 3]
+            a = a[:round(a.shape[0] * v), :round(a.shape[1] * u)]
+            to = np.float32([[w * SQ / a.shape[1], 0, (x + dx) * SQ], [0, h * SQ / a.shape[0], (y + dy) * SQ]])
+            m = cv2.warpAffine(a, to, (wide, high), flags=cv2.INTER_LINEAR) > 50
+            masks.append(m)
+            if zone in CITIES:
+                cities.append(i)
+            else:
+                was[m] = i + 1
+        edges = cv2.cvtColor(cv2.bilateralFilter(picture, 9, 40, 7), cv2.COLOR_RGB2BGR)
+        off = cv2.distanceTransform((was == 0).astype(np.uint8), cv2.DIST_L2, 5) / SQ
+        # land or sea: what a pixel's color is nearer to, the land's or the sea's around it
+        deep = cv2.distanceTransform((was > 0).astype(np.uint8), cv2.DIST_L2, 5) / SQ
+        color = cv2.cvtColor(picture, cv2.COLOR_RGB2HSV)[..., 1:].astype(np.float32)
+        color = cv2.GaussianBlur(color, (0, 0), 1.2 * SQ)
+        around = lambda m: cv2.GaussianBlur(color * m[..., None], (0, 0), 18 * SQ) / (cv2.GaussianBlur(m.astype(np.float32), (0, 0), 18 * SQ)[..., None] + 1e-6)
+        ground, sea = around(deep > 4), around((off > reach) & (off < reach + 40))
+        land = ((np.square(color - ground).sum(2) < np.square(color - sea).sum(2)) & (off < reach) | (deep > reach)).astype(np.uint8)
+        land = cv2.morphologyEx(land, cv2.MORPH_OPEN, round_(spit * SQ + 1))
+        land = cv2.morphologyEx(land, cv2.MORPH_CLOSE, round_(8 * SQ + 1))
+        count, parts, stats, _ = cv2.connectedComponentsWithStats(land)
+        for u in range(1, count):
+            here = parts == u
+            if stats[u, 4] < 20 * SQ * SQ or (was[here] > 0).mean() < .25:
+                land[here] = 0
+        for i, c in enumerate(mine):
+            if c[3] in AS_IT_IS:
+                land[(nearest(was, was == 0) == i + 1) & (off < reach)] = 0
+                land[was == i + 1] = 1
+        _, parts = cv2.connectedComponents(1 - land)  # its lakes are land
+        land = (land > 0) | (parts != parts[0, 0])
+        # sure of a cell: its middle, and land far from every cell
+        seed = np.zeros_like(was)
+        for i in range(len(mine)):
+            seed[cv2.erode((was == i + 1).astype(np.uint8), round_(7 * SQ + 1)) > 0] = i + 1
+        for i in range(len(mine)):  # one too small for that
+            if i not in cities and not (seed == i + 1).any():
+                seed[cv2.erode((was == i + 1).astype(np.uint8), round_(SQ + 1)) > 0] = i + 1
+        far = cv2.distanceTransform((was == 0).astype(np.uint8), cv2.DIST_L2, 5) > 4 * SQ
+        seed = np.where(far & land, nearest(was, far), seed) * land
+        markers = np.where(land, np.where(seed > 0, seed + 1, 0), 1).astype(np.int32)
+        cut = cv2.watershed(edges, markers.copy())
+        cut = nearest(np.maximum(cut - 1, 0).astype(np.int32), land) * land
+        # smooth, and no scraps: a piece cut off from its zone goes to the zone around it
+        best, look = np.zeros((high, wide), np.float32), np.zeros_like(cut)
+        for i in range(len(mine)):
+            soft = cv2.GaussianBlur((cut == i + 1).astype(np.float32), (0, 0), 1.2 * SQ)
+            look = np.where(soft > best, i + 1, look)
+            best = np.maximum(best, soft)
+        look = look * land
+        scraps = np.zeros((high, wide), bool)
+        for i in range(len(mine)):
+            whole = (look == i + 1).astype(np.uint8)
+            thick = cv2.dilate(cv2.morphologyEx(whole, cv2.MORPH_OPEN, round_(5 * SQ + 1)), round_(2 * SQ + 1))
+            if thick.any():
+                scraps |= (whole > 0) & (thick == 0)
+        look = nearest(np.where(scraps, 0, look).astype(np.int32), scraps)
+        scraps[:] = False
+        for i in range(len(mine)):
+            count, parts, stats, _ = cv2.connectedComponentsWithStats((look == i + 1).astype(np.uint8))
+            for u in range(1, count):
+                x, y, w, h, size = stats[u]
+                if size < 60 * SQ * SQ and size < stats[1:, 4].max():
+                    ring = cv2.dilate((parts == u).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+                    if (look[ring & (parts != u)] > 0).any():
+                        scraps |= parts == u
+        look = nearest(np.where(scraps, 0, look).astype(np.int32), scraps)
+        for i in cities:
+            look[masks[i] & land] = i + 1
+
+        for i, (tag, n, _, zone) in enumerate(mine):
+            mask = look == i + 1
+            a, b, l, r = bounds(mask, 2 * SQ)
+            side = max(b - a, r - l) / SQ
+            texels = 1.7 if side < 75 else 1.33
+            img = cell_art(mask[a:b, l:r], texels / SQ, 1.0)
+            h, w = img.shape[:2]
+            sheet = np.zeros((pow2(h), pow2(w), 4), np.uint8)
+            sheet[..., :3] = 34, 22, 12
+            sheet[:h, :w] = img
+            open(os.path.join(art, tag + '.blp'), 'wb').write(dxt5(sheet))
+            x, y, room = middle(mask[a:b, l:r])
+            box = 'cell = { %s, %s, %s, %s, %.4f, %.4f }, at = { %s, %s, %s }' % (f1(l / SQ), f1(a / SQ), f1((r - l) / SQ), f1((b - a) / SQ), w / sheet.shape[1], h / sheet.shape[0], f1((x + l) / SQ), f1((y + a) / SQ), f1(room / SQ))
+            lines[n] = re.sub(r'cell = \{.*?\}, at = \{.*?\}', box, lines[n])
+            if zone in BESIDE and 'moved_by' not in lines[n - 1]:
+                dx, dy = BESIDE[zone]
+                name = re.sub(r' on = \{ ([\d.-]+), ([\d.-]+),', lambda m: ' on = { %.2f, %.2f,' % (float(m.group(1)) + dx, float(m.group(2)) + dy), lines[n - 1])
+                lines[n - 1] = re.sub(r'( continent = "\w+",)', r'\1 moved_by = { %s, %s },' % (f1(dx), f1(dy)), name, count=1)
+
+        # the hover rows, on the squares they have
+        at = next(n for n in range(start, len(lines)) if lines[n].startswith('\t\tlook = '))
+        x, y, w, h = numbers(re.search(r'x = .*?ids', lines[at]).group(0))[:4]
+        ids = [int(v) for v in numbers(re.search(r'ids = \{(.*?)\}', lines[at]).group(1))]
+        order = np.array([0] + [ids.index(c[3]) + 1 for c in mine])
+        end = next(n for n in range(at, len(lines)) if lines[n].startswith('\t\t} },'))
+        columns = 0
+        row = lines[at + 1].split('"')[1]
+        for i in range(1, len(row), 2):
+            columns += ord(row[i]) - (36 if ord(row[i]) > 92 else 35)
+        px = np.clip(((x + (np.arange(columns) + .5) * w) * SQ).astype(int), 0, wide - 1)
+        py = np.clip(((y + (np.arange(end - at - 1) + .5) * h) * SQ).astype(int), 0, high - 1)
+        grid = order[look[np.ix_(py, px)]]
+        inside = np.zeros_like(land)
+        inside[int(y * SQ):int((y + h * (end - at - 1)) * SQ), max(0, int(x * SQ)):int((x + w * columns) * SQ)] = True
+        lines[at + 1:end] = ['\t\t\t"%s",' % rle(line).replace('"', '') for line in grid]
+        print(name, len(mine), 'cells cut to', land.sum() // SQ // SQ, 'pixels of painted land,', (look > 0)[~inside].sum() // SQ // SQ, 'of them past the hover rows')
+    open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--dbc', required=True)
+    p.add_argument('--dbc')
     p.add_argument('--maps')
     p.add_argument('--boxes', action='store_true')
+    p.add_argument('--painted')
+    p.add_argument('--fit', action='store_true')
     p.add_argument('--sql', default='mod_forever_journal_tofu_world_2026_12_26_00.sql')
     p.add_argument('--preview', help='a folder for pictures of the cells')
     args = p.parse_args()
     if args.boxes:
         return add_boxes(args.dbc)
-    if not args.maps:
-        p.error('--maps is needed for a full run')
+    if args.fit:
+        return fit_painted(args.painted)
+    if not args.maps or not args.painted:
+        p.error('--maps and --painted are needed for a full run')
 
     d = Dbc(args.dbc, 'AreaTable.dbc')
     area = {r[0]: {'map': r[1], 'parent': r[2], 'name': d.text(r[11]), 'team': r[28]} for r in d.rows}
@@ -452,6 +619,7 @@ def main():
     open(out, 'w', newline='\n').write('\n'.join(lua))
     print(out, os.path.getsize(out), 'textures', sum(os.path.getsize(f) for f in glob.glob(art + '/*.blp')))
 
+    fit_painted(args.painted)
     add_boxes(args.dbc)
 
     rows = sorted((a, z) for z, l in places.items() for a in l)
