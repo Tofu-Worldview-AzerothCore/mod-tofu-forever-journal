@@ -272,7 +272,7 @@ local function progress(ctx, mine)
 	local function now(fn) return function (...) if mine == serial then fn(...) end end end
 	heading("Your progress")
 	placed = 0
-	card("Bosses", "Bosses defeated at least once, on any difficulty.")(J.BossCount(inst, view))
+	card("Bosses", "Bosses defeated at least once, on any difficulty.")(J.BossCount(inst, view, "bosses"))
 	local quests = card("Quests", "Click to list them.", function () J.Show({ tab = "quests" }) end)
 	J.LoadQuests(inst, now(function (list)
 		list = list and J.QuestsForTier(inst, J.view.tier, list)

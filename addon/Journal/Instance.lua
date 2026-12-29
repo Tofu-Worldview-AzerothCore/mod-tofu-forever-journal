@@ -537,12 +537,13 @@ function page:Refresh()
 		header.name:SetTextColor(1, 0.82, 0)
 	end
 	local done, total = J.BossCount(inst, J.ViewFor("dungeons"))
-	header.count:SetText(done and J.Count(done, total) .. " bosses" or "")
+	header.count:SetText(done and J.Count(done, total) .. " " .. J.BossCountName(inst):lower() or "")
 	setShown(header.bar, done ~= nil)
 	header.bar:SetCount(done, total)
 	if v.boss or v.trash then header.edge:SetBackdropBorderColor(0.7, 0.6, 0.35, 1) else header.edge:SetBackdropBorderColor(1, 0.82, 0, 1) end
 	J.LoadBossKills(function () end, true)
-	local locked = J.IsLocked(variant)
+	-- Gray and padlocked for the character that is looked at alone, as in the list.
+	local locked = J.ViewFor("dungeons") == "C" and J.IsLocked(variant)
 	setShown(header.lock, locked)
 	header.art:SetDesaturated(locked)
 

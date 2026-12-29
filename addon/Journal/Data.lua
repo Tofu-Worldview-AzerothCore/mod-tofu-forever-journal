@@ -385,19 +385,32 @@ function J.Killed(st, variant, boss)
 end
 
 -----------------------------------------
--- Tofu: bosses defeated at least once, on any difficulty (DNG, src/JournalTofuCounts.cpp)
+-- Tofu: bosses and rares defeated at least once, on any difficulty (DNG, src/JournalTofuCounts.cpp). Rares count like bosses (Chris, 2026-12-29).
 
 local VIEW_FIELD = { C = "viewer", H = "horde", A = "alliance" }
+local RARE_KEYS = 100 -- a rare's boss key less this is its bit
 J.RegisterViews("dungeons", { E = true, H = true, A = true, C = true })
 
 local kills, killsAt
--- Calls done(kills) with { [instance] = { counted, viewer, horde, alliance, both } }, bit masks by boss key (both: a boss with a version for each faction), or nil from a server without it. fresh asks again, at most every few seconds; else the last answer will do.
+-- Calls done(kills) with { [instance] = { bosses = masks, rares = masks, rareEncounters, madeFor = { [variant] = players } } }, or nil from a server without it. masks: { counted, viewer, horde, alliance, both }, bits by boss key, a rare's less 100 (both: a boss with a version for each faction). fresh asks again, at most every few seconds; else the last answer will do.
 function J.LoadBossKills(done, fresh)
 	if kills and (not fresh or GetTime() - killsAt < 5) then done(kills) return end
 	fetch("DNG", "DNG", nil, function (result)
 		local out = {}
+		local function masks(r, at, both)
+			local function n(i) return tonumber(r[i]) or 0 end
+			return { counted = n(at), viewer = n(at + 1), horde = n(at + 2), alliance = n(at + 3), both = both }
+		end
 		for _, r in ipairs(result.rows) do
-			out[tonumber(r[1]) or 0] = { counted = tonumber(r[2]) or 0, viewer = tonumber(r[3]) or 0, horde = tonumber(r[4]) or 0, alliance = tonumber(r[5]) or 0, both = tonumber(r[6]) or 0 }
+			if r[1] ~= "S" then
+				local encounters = tonumber(r[11]) or 0
+				local k = { bosses = masks(r, 2, tonumber(r[6]) or 0), rares = masks(r, 7, 0), rareEncounters = encounters, madeFor = {} }
+				k.bosses.counted = bit.bor(k.bosses.counted, encounters)
+				out[tonumber(r[1]) or 0] = k
+			end
+		end
+		for _, r in ipairs(result.rows) do
+			if r[1] == "S" and out[r[2]] then out[r[2]].madeFor[r[3]] = r[4] end
 		end
 		return out
 	end, function (value)
@@ -418,17 +431,33 @@ local function defeated(k, view)
 	return k[VIEW_FIELD[view]]
 end
 
--- Whether a boss has a Horde and an Alliance version.
-function J.BossTwoSided(inst, boss)
+-- A boss's masks and its bit in them.
+local function placeOf(inst, boss)
 	local k = kills and kills[inst.id]
-	return k ~= nil and boss.key < 32 and bit.band(k.both, 2 ^ boss.key) ~= 0
+	if not k then return nil end
+	if boss.key < 32 then return k.bosses, 2 ^ boss.key end
+	local at = boss.key - RARE_KEYS
+	if at < 0 or at > 31 then return nil end
+	return k.rares, 2 ^ at
 end
 
--- Whether a view's characters have defeated a boss; nil while unknown.
+-- Whether a boss has a Horde and an Alliance version.
+function J.BossTwoSided(inst, boss)
+	local k, mask = placeOf(inst, boss)
+	return k ~= nil and bit.band(k.both, mask) ~= 0
+end
+
+-- Whether a view's characters have defeated a boss or a rare; nil while unknown.
 function J.BossDefeated(inst, boss, view)
+	local k, mask = placeOf(inst, boss)
+	if not k or bit.band(k.counted, mask) == 0 then return nil end
+	return bit.band(defeated(k, view), mask) ~= 0
+end
+
+-- A rare of the list, or an encounter that is a rare by rank, such as Lorgus Jett.
+function J.IsRareBoss(inst, boss)
 	local k = kills and kills[inst.id]
-	if not k or boss.key >= 32 then return nil end
-	return bit.band(defeated(k, view), 2 ^ boss.key) ~= 0
+	return boss.rare or k ~= nil and boss.key < 32 and bit.band(k.rareEncounters, 2 ^ boss.key) ~= 0
 end
 
 local function bitsIn(mask)
@@ -437,11 +466,21 @@ local function bitsIn(mask)
 	return n
 end
 
--- Bosses defeated and in all, of one instance in a view. nil while unknown.
-function J.BossCount(inst, view)
+-- Bosses and rares defeated and in all, of one instance in a view; only = "bosses" leaves the rares out. nil while unknown.
+function J.BossCount(inst, view, only)
 	local k = kills and kills[inst.id]
 	if not k then return nil end
-	return bitsIn(bit.band(defeated(k, view), k.counted)), bitsIn(k.counted)
+	local counted = k.bosses.counted
+	if only then counted = counted - bit.band(counted, k.rareEncounters) end
+	local done, total = bitsIn(bit.band(defeated(k.bosses, view), counted)), bitsIn(counted)
+	if not only then done, total = done + bitsIn(bit.band(defeated(k.rares, view), k.rares.counted)), total + bitsIn(k.rares.counted) end
+	return done, total
+end
+
+-- What that count is of: "Bosses", or "Bosses and rares" where there are any.
+function J.BossCountName(inst)
+	local k = kills and kills[inst.id]
+	return k and (k.rares.counted ~= 0 or k.rareEncounters ~= 0) and "Bosses and rares" or "Bosses"
 end
 
 -- The same as text, "4/6", a faction's in its color, and whether it is full; nil while unknown or with no boss that counts.
@@ -451,6 +490,13 @@ function J.BossCountText(inst, view)
 	return "|cff" .. (J.FACTION_COLOR[view] or "ffffff") .. done .. "/" .. total .. "|r", done >= total
 end
 
+-- How many players a mode is made for: "1-10M (5M stock)", without the second part where it is as many as it lets in.
+function J.ModeSizeText(inst, variant)
+	local k = kills and kills[inst.id]
+	local stock = k and k.madeFor[variant.id]
+	return "1-" .. variant.players .. "M" .. (stock and stock ~= variant.players and " (" .. stock .. "M stock)" or "")
+end
+
 -- The sub-tab's label.
 local function reportBosses(list)
 	local view, done, total = J.ViewFor("dungeons"), 0, 0
@@ -458,7 +504,7 @@ local function reportBosses(list)
 		local d, t = J.BossCount(inst, view)
 		done, total = done + (d or 0), total + (t or 0)
 	end
-	if total > 0 then J.ReportProgress("dungeons", view, done, total, "Bosses defeated at least once, on any difficulty. A fight that differs for Horde and Alliance needs both on the Account view. Rares don't count.") end
+	if total > 0 then J.ReportProgress("dungeons", view, done, total, "Bosses and rares defeated at least once, on any difficulty. A fight that differs for Horde and Alliance needs both on the Account view.") end
 end
 J.On("BOSS_KILLS", function () J.LoadInstances(function (_, list) if list then reportBosses(list) end end) end)
 J.On("MASTER_VIEW", function () if kills then J.LoadInstances(function (_, list) if list then reportBosses(list) end end) end end)

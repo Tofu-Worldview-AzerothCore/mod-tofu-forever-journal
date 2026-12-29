@@ -849,7 +849,7 @@ local function build(panel)
 		table.insert(rows, { "Level", low == high and tostring(low) or low .. "-" .. high })
 		if #sizes > 0 then table.insert(rows, { "Players", table.concat(sizes, " or ") }) end
 		local bosses = J.BossCountText(inst, J.ViewFor(KEY))
-		if bosses then table.insert(rows, { "Bosses defeated", bosses, 1, 1, 1 }) end
+		if bosses then table.insert(rows, { J.BossCountName(inst) .. " defeated", bosses, 1, 1, 1 }) end
 		counted(rows, "Quests done", more.quests[t.instance])
 		local z = J.WORLD_ZONES[t.a.zone]
 		if z then table.insert(rows, { "Zone", z.name }) end

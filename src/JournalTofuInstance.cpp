@@ -547,22 +547,14 @@ namespace
         bool inside = false;
         uint32 const now = PlayersNow(player, mode.map, inside);
         std::vector<std::string> rows;
-        uint32 madeFor = mode.players;
-        float nearest = 0.0f;
         for (uint32 n = 1; n <= mode.players; ++n)
         {
             Factors f;
             if (!ScaleOf(mode, n, f))
                 break;
-            float const off = std::fabs(f.health - 1.0f);
-            if (n == 1 || off < nearest)
-            {
-                nearest = off;
-                madeFor = n;
-            }
             rows.push_back(Acore::StringFormat("{},{},{},{}", n, std::lround(f.health * 1000.0f), std::lround(f.damage * 1000.0f), std::lround(f.mana * 1000.0f)));
         }
-        Answer(player, "INSG", req, Acore::StringFormat("{}:{}:{}:{}:{}", now, inside ? 1 : 0, madeFor, mode.players, rows.empty() ? 0 : 1), rows);
+        Answer(player, "INSG", req, Acore::StringFormat("{}:{}:{}:{}:{}", now, inside ? 1 : 0, Index::MadeFor(mode), mode.players, rows.empty() ? 0 : 1), rows);
     }
 
     void HandleInstance(Player* player, std::string_view command, std::string const& req, Args const& args)
@@ -612,6 +604,25 @@ namespace
         Answer(player, std::string(command), req, std::to_string(rows.size()), rows);
     }
 }
+}
+
+uint32 Journal::Index::MadeFor(Mode const& mode)
+{
+    uint32 madeFor = mode.players;
+    float nearest = 0.0f;
+    for (uint32 n = 1; n <= mode.players; ++n)
+    {
+        Factors f;
+        if (!ScaleOf(mode, n, f))
+            break;
+        float const off = std::fabs(f.health - 1.0f);
+        if (n == 1 || off < nearest)
+        {
+            nearest = off;
+            madeFor = n;
+        }
+    }
+    return madeFor;
 }
 
 void AddJournalTofuInstance()

@@ -2019,6 +2019,15 @@ namespace Journal::Index
         return true;
     }
 
+    std::vector<ModeRef> Modes()
+    {
+        std::vector<ModeRef> out;
+        for (Instance const& inst : sData.instances)
+            for (Variant const& v : inst.variants)
+                out.push_back({ inst.id, v.id, { inst.map, v.difficulty, v.maxPlayers, IsRaidMap(inst.map) } });
+        return out;
+    }
+
     bool FindFight(std::vector<std::string_view> const& args, std::size_t at, Mode& mode, std::vector<Fighter>& out)
     {
         if (!FindMode(args, at, at + 2, mode))

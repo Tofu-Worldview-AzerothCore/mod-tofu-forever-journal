@@ -30,8 +30,10 @@ for _, r in ipairs({
 	{ 243, 603, 1, 2, 80, 80, 0, 14, "Ulduar", "The Storm Peaks", 14, 0 }, { 279, 631, 1, 2, 80, 80, 0, 16, "Icecrown Citadel", "Icecrown", 12, 0 }, { 293, 724, 1, 2, 80, 80, 0, 17, "The Ruby Sanctum", "Dragonblight", 4, 0 },
 }) do
 	table.insert(INSTANCES, table.concat({ "I", r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[1], r[9], r[10] }, ","))
-	table.insert(INSTANCES, table.concat({ "V", r[1], 0, 0, r[4], r[3] == 1 and 25 or 5, r[5], r[8], "Normal" }, ","))
-	table.insert(KILLS, table.concat({ r[1], 2 ^ r[11] - 1 | 0, 2 ^ r[12] - 1 | 0, 2 ^ r[12] - 1 | 0, 0, 0 }, ","))
+	table.insert(INSTANCES, table.concat({ "V", r[1], 0, 0, r[4], r[3] == 1 and 25 or 10, r[5], r[8], "Normal" }, ","))
+	local done = r[1] == 6 and 9 or 2 ^ r[12] - 1 | 0 -- Mr. Smite is boss 3 of the Deadmines
+	table.insert(KILLS, table.concat({ r[1], 2 ^ r[11] - 1 | 0, done, done, 0, 0, r[1] == 6 and "1,1,1,0,0" or "0,0,0,0,0" }, ","))
+	if r[3] == 0 then table.insert(KILLS, "S," .. r[1] .. ",0,5") end
 end
 table.insert(INSTANCES, "V,159,101,0,0,40,60,6,40 Player")
 
@@ -70,6 +72,7 @@ function CHECK(t)
 	end)
 
 	t.step("every order", function ()
+		J.SetMasterView("C") tick(0.5)
 		organize("By expansion")
 		clickRail("e2")
 		eq(names(), "Hellfire Ramparts; Hyjal Summit; Black Temple; Magisters' Terrace; Zul'Aman; Sunwell Plateau")
@@ -94,6 +97,30 @@ function CHECK(t)
 		organize("By expansion")
 	end)
 
+	t.step("how far each is: the border, and gray for what is locked, on the Character view alone", function ()
+		local function borders()
+			local out = {}
+			t.find(function (f)
+				if f.__kind == "Button" and rawget(f, "entry") and rawget(f, "border") then f.border.SetBackdropBorderColor = function (_, red, green, blue) f.border.rgb = red .. " " .. green .. " " .. blue end end
+			end)
+			page().Draw() tick(0.2)
+			t.find(function (f) if f.__kind == "Button" and rawget(f, "entry") and rawget(f, "border") and f:IsVisible() then out[f.entry.id] = rawget(f.border, "rgb") end end)
+			return out
+		end
+		local GREEN, YELLOW, WHITE, GRAY = "0.25 1 0.25", "1 0.82 0", "1 1 1", "0.4 0.4 0.4"
+		clickRail("e1")
+		local b = borders()
+		assert(b[40] == GREEN and b[60] == YELLOW and b[180] == WHITE, "cleared, in progress, not started")
+		clickRail("e2")
+		b = borders()
+		assert(b[1951] == YELLOW and b[1991] == GRAY, "locked for the character")
+		J.SetMasterView("E") tick(0.5)
+		b = borders()
+		assert(b[1951] == YELLOW and b[1991] == WHITE and not textShown("Opens at progression stage"), "nothing is locked for the account")
+		assert(textShown("^Your raid tier, stage 10$") and textShown("^Your tier$"), "the raid tiers on the account's view")
+		J.SetMasterView("C") tick(0.5)
+	end)
+
 	t.step("search", function ()
 		type_("ubrs") eq(names(), "Upper Blackrock Spire")
 		type_("dm") eq(names(), "Deadmines; Dire Maul")
@@ -115,7 +142,8 @@ function CHECK(t)
 		clickRail("e1/D")
 		local tile = t.find(function (f) return f.__kind == "Button" and rawget(f, "entry") and f.entry.name == "Deadmines" and f:IsVisible() end)
 		tile.__scripts.OnEnter(tile)
-		assert(t.tip():find("Also called DM, VC", 1, true), t.tip())
+		for _, want in ipairs({ "Dungeon, 1-10M (5M stock)", "Bosses and rares defeated | |cffffffff3/8|r", "Mr. Smite | |T", "Edwin VanCleef |  ", "Miner Johnson (rare) | |T" }) do assert(t.tip():find(want, 1, true), want .. " in\n" .. t.tip()) end
+		for _, gone in ipairs({ "Also called", "Normal", "Entrance", "best" }) do assert(not t.tip():find(gone, 1, true), gone) end
 		tile.__scripts.OnClick(tile) tick(1)
 		assert(J.view.page == "instance" and J.view.instance == 6 and J.view.tier == 0, "the tile's page")
 		Journal.Back() tick(1)

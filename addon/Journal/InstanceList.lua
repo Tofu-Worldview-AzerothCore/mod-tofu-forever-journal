@@ -1,6 +1,6 @@
 -- Dungeons & Raids: the list. Core's catalog page (CorePage.lua) with a wall of tiles in place of its rows and panel: each instance with its Dungeon Finder art, name, levels, and bosses defeated. Over the tiles, for a character that is still progressing, the raid tier that is open now, the next one with what opens it, and the one after. A search also finds instances by their acronyms, and bosses and loot, which the server looks for (F).
 --
--- Entries: an instance for each expansion it has a version in, so 40 player Onyxia and Naxxramas stand beside the ones of Wrath. { id, inst, tier (0 Classic, 1 The Burning Crusade, 2 Wrath of the Lich King), name, era (the stage it opens at), low, high, best (levels), short (acronyms) }.
+-- Entries: an instance for each expansion it has a version in, so 40 player Onyxia and Naxxramas stand beside the ones of Wrath. { id, inst, tier (0 Classic, 1 The Burning Crusade, 2 Wrath of the Lich King), name, stage (the one it opens at), era (the same on the Character view, 0 on every other: only there is anything locked, gray, or behind the Filter's "Locked by a later stage"; Chris, 2026-12-29), low, high, best (levels), short (acronyms) }.
 
 local J = Journal
 local setShown = J.SetShown
@@ -129,6 +129,11 @@ home:SetAllPoints(J.pageArea)
 
 local entries
 
+local function lockByView()
+	for _, e in ipairs(entries or {}) do e.era = J.ViewFor(KEY) == "C" and e.stage or 0 end
+end
+J.On("MASTER_VIEW", lockByView) -- before the page's own, which draws
+
 local function buildEntries(list)
 	local out = {}
 	for _, inst in ipairs(list) do
@@ -140,11 +145,11 @@ local function buildEntries(list)
 			local short = inst.map == BLACKROCK_SPIRE and (inst.raid and "UBRS" or "LBRS") or ACRONYMS[inst.map]
 			local words = { inst.name:lower() }
 			for word in (short or ""):gmatch("[^, ]+") do table.insert(words, word:lower()) end
-			table.insert(out, { id = inst.id * 10 + tier, inst = inst, tier = tier, name = inst.name, era = J.Has(J.HELLO_PROGRESSION) and era or 0, low = low, high = high, best = best, short = short, words = words })
+			table.insert(out, { id = inst.id * 10 + tier, inst = inst, tier = tier, name = inst.name, stage = J.Has(J.HELLO_PROGRESSION) and era or 0, low = low, high = high, best = best, short = short, words = words })
 		end
 	end
 	table.sort(out, function (a, b)
-		if a.era ~= b.era then return a.era < b.era end
+		if a.stage ~= b.stage then return a.stage < b.stage end
 		if a.inst.raid ~= b.inst.raid then return not a.inst.raid end
 		local x, y = a.inst.raid and raidRank[a.inst.map] or a.best, b.inst.raid and raidRank[b.inst.map] or b.best
 		if (x or 99) ~= (y or 99) then return (x or 99) < (y or 99) end
@@ -171,7 +176,7 @@ local function matches(e, text)
 end
 
 J.UseFilter(KEY, {
-	J.Filters.Progress(cleared, { "cleared", "All bosses defeated" }, { "untouched", "No boss defeated" }, { "started", "Some bosses defeated", started }),
+	J.Filters.Progress(cleared, { "cleared", "Fully cleared" }, { "untouched", "Not started" }, { "started", "In progress", started }),
 	J.Filters.Locked(cleared),
 })
 
@@ -202,7 +207,7 @@ local function levelNode(e)
 	for i, l in ipairs(LEVELS) do if e.best < l[1] then return { id = "l" .. i, order = i, name = l[2], icon = ICONS .. "Achievement_Level_" .. l[3] } end end
 end
 local function stageNode(e)
-	return { id = "s" .. e.era, order = e.era, name = "Stage " .. e.era, icon = J.FACETS.expansion:of(e).icon, tip = J.TIER_NAMES[e.era] }
+	return { id = "s" .. e.stage, order = e.stage, name = "Stage " .. e.stage, icon = J.FACETS.expansion:of(e).icon, tip = J.TIER_NAMES[e.stage] }
 end
 
 local ORDERS = {
@@ -224,16 +229,16 @@ local function raidTiers()
 	local byStage, out = {}, {}
 	for _, e in ipairs(entries) do
 		if e.inst.raid and e.inst.map ~= BLACKROCK_SPIRE then
-			local t = byStage[e.era]
+			local t = byStage[e.stage]
 			if not t then
-				t = { stage = e.era, raids = {}, also = {} }
-				byStage[e.era] = t
+				t = { stage = e.stage, raids = {}, also = {} }
+				byStage[e.stage] = t
 				table.insert(out, t)
 			end
 			table.insert(t.raids, e)
 		end
 	end
-	for _, e in ipairs(entries) do if not e.inst.raid and byStage[e.era] then table.insert(byStage[e.era].also, e.name) end end
+	for _, e in ipairs(entries) do if not e.inst.raid and byStage[e.stage] then table.insert(byStage[e.stage].also, e.name) end end
 	table.sort(out, function (a, b) return a.stage < b.stage end)
 	return out
 end
@@ -341,28 +346,51 @@ end
 
 local function levelsText(e) return e.low == e.high and "Level " .. e.low or "Level " .. e.low .. "-" .. e.high end
 
+-- "1-10M (5M stock)", or each size of a raid that has several.
+local function playersText(e)
+	local list, seen = {}, {}
+	for _, v in ipairs(J.VariantsFor(e.inst, e.tier)) do
+		local text = J.ModeSizeText(e.inst, v)
+		if not seen[text] then
+			seen[text] = true
+			table.insert(list, { v.players, text })
+		end
+	end
+	table.sort(list, function (a, b) return a[1] < b[1] end)
+	for i, l in ipairs(list) do list[i] = l[2] end
+	return table.concat(list, " or ")
+end
+
+local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
+
 local function tileTip(self)
 	local e = self.entry
 	if not e then return end
 	local inst, view = e.inst, J.ViewFor(KEY)
-	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:SetText(e.name)
-	GameTooltip:AddLine((inst.raid and "Raid" or "Dungeon") .. ", " .. J.LevelText(inst, e.tier):lower(), 1, 1, 1)
-	if e.short then GameTooltip:AddLine("Also called " .. e.short, 0.8, 0.8, 0.8) end
-	for _, v in ipairs(J.VariantsFor(inst, e.tier)) do
-		local locked = J.IsLocked(v)
-		GameTooltip:AddDoubleLine(v.label, locked and J.StageName(v.reqState) or v.players .. " players", 1, 0.82, 0, locked and 1 or 0.8, locked and 0.3 or 0.8, locked and 0.3 or 0.8)
+	local function draw(bosses)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(e.name .. " |cffffffff(" .. (e.low == e.high and e.low or e.low .. "-" .. e.high) .. ")|r")
+		GameTooltip:AddLine((inst.raid and "Raid, " or "Dungeon, ") .. playersText(e), 1, 1, 1)
+		local text = J.BossCountText(inst, view)
+		if text then GameTooltip:AddDoubleLine(J.BossCountName(inst) .. " defeated", text, 1, 0.82, 0, 1, 1, 1) end
+		-- the rares last, as in the instance's own list
+		for _, rare in ipairs({ false, true }) do
+			for _, b in ipairs(text and bosses or {}) do
+				local done = J.BossDefeated(inst, b, view)
+				if done ~= nil and J.IsRareBoss(inst, b) == rare then
+					GameTooltip:AddDoubleLine(b.name .. (rare and " (rare)" or ""), done and CHECK or " ", done and 0.25 or 0.6, done and 1 or 0.6, done and 0.25 or 0.6, 1, 1, 1)
+				end
+			end
+		end
+		J.AddLockLine(GameTooltip, e.era)
+		GameTooltip:Show()
 	end
-	if #inst.wings > 0 then
-		local names = {}
-		for _, w in ipairs(inst.wings) do table.insert(names, w.name) end
-		GameTooltip:AddLine("Wings: " .. table.concat(names, ", "), 0.8, 0.8, 0.8, true)
-	end
-	local text = J.BossCountText(inst, view)
-	if text then GameTooltip:AddDoubleLine((J.FACTION_NAME[view] or view == "E" and "Your account" or "This character") .. ": bosses defeated", text, 1, 0.82, 0, 1, 1, 1) end
-	if inst.zone ~= "" then GameTooltip:AddLine("Entrance: " .. inst.zone, 0.8, 0.8, 0.8) end
-	J.AddLockLine(GameTooltip, e.era)
-	GameTooltip:Show()
+	local answered = false
+	J.LoadBosses(inst, function (bosses)
+		answered = true
+		if self.entry == e and self.hovered then draw(bosses) end
+	end)
+	if not answered then draw() end
 end
 
 local function makeTile(parent)
@@ -391,7 +419,6 @@ local function makeTile(parent)
 	t.sub:SetPoint("RIGHT", t.bosses, "LEFT", -4, 0)
 	t.sub:SetHeight(12)
 	t.sub:SetJustifyH("LEFT")
-	t.sub:SetTextColor(0.83, 0.78, 0.66)
 	t.lock = J.CreateLock(t, 22)
 	t.lock:SetPoint("TOPRIGHT", t, "TOPRIGHT", -8, -8)
 	t.opens = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -407,18 +434,22 @@ local function makeTile(parent)
 	t.border:SetAllPoints(t)
 	t.border:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 })
 	t.border:EnableMouse(false)
-	function t:PaintBorder(hover)
-		if hover then self.border:SetBackdropBorderColor(1, 0.82, 0, 1)
-		elseif self.complete then self.border:SetBackdropBorderColor(0.25, 1, 0.25, 1)
-		else self.border:SetBackdropBorderColor(1, 1, 1, 1) end
-	end
-	t:SetScript("OnEnter", function (self) self:PaintBorder(true) tileTip(self) end)
-	t:SetScript("OnLeave", function (self) self:PaintBorder() GameTooltip:Hide() end)
+	-- The border says how far it is; the pointer brightens the tile.
+	J.CreateHighlight(t, 0.35)
+	t:SetScript("OnEnter", function (self) self.hovered = true tileTip(self) end)
+	t:SetScript("OnLeave", function (self) self.hovered = nil GameTooltip:Hide() end)
 	t:SetScript("OnClick", function (self)
 		if self.entry then J.OpenInstance(self.entry.inst.id, { tier = self.entry.tier }) end
 	end)
 	return t
 end
+
+-- How far an instance is: the colors of a tile's border and name.
+local SUB_COLOR = { 0.83, 0.78, 0.66 }
+local CLEARED = { border = { 0.25, 1, 0.25, 1 }, name = { 0.25, 1, 0.25 } }
+local STARTED = { border = { 1, 0.82, 0, 1 }, name = { 1, 0.82, 0 } }
+local UNTOUCHED = { border = { 1, 1, 1, 1 }, name = { 1, 0.82, 0 } }
+local LOCKED = { border = { 0.4, 0.4, 0.4, 1 }, name = { 0.6, 0.6, 0.6 }, sub = { 0.6, 0.6, 0.6 } }
 
 local function drawTile(t, e, width, yours)
 	t.entry = e
@@ -433,6 +464,7 @@ local function drawTile(t, e, width, yours)
 	end
 	local locked = J.StageLocked(e.era)
 	t.art:SetDesaturated(locked)
+	t.icon:SetDesaturated(locked)
 	setShown(t.lock, locked)
 	t.opens:SetText(locked and J.StageTag(e.era) or "")
 	setShown(t.yours, yours and not locked)
@@ -440,9 +472,10 @@ local function drawTile(t, e, width, yours)
 	t.sub:SetText(levelsText(e))
 	local text, complete = J.BossCountText(e.inst, J.ViewFor(KEY))
 	t.bosses:SetText(text or "")
-	t.complete = text ~= nil and complete
-	if t.complete then t.name:SetTextColor(0.25, 1, 0.25) elseif locked then t.name:SetTextColor(0.6, 0.6, 0.6) else t.name:SetTextColor(1, 0.82, 0) end
-	t:PaintBorder()
+	local state = locked and LOCKED or complete and CLEARED or (count(e) or 0) > 0 and STARTED or UNTOUCHED
+	t.name:SetTextColor(unpack(state.name))
+	t.sub:SetTextColor(unpack(state.sub or SUB_COLOR))
+	t.border:SetBackdropBorderColor(unpack(state.border))
 end
 
 -----------------------------------------
@@ -564,7 +597,7 @@ local function drawWall(_, page)
 		local column, row = (i - 1) % COLUMNS, math.floor((i - 1) / COLUMNS)
 		t:ClearAllPoints()
 		t:SetPoint("TOPLEFT", content, "TOPLEFT", column * (each + GAP), -row * (TILE_HEIGHT + GAP))
-		drawTile(t, e, each, open and e.inst.raid and e.inst.map ~= BLACKROCK_SPIRE and e.era == open.stage)
+		drawTile(t, e, each, open and e.inst.raid and e.inst.map ~= BLACKROCK_SPIRE and e.stage == open.stage)
 		y = (row + 1) * (TILE_HEIGHT + GAP)
 	end
 	local found = 0
@@ -623,6 +656,7 @@ local function build()
 				J.LoadInstances(function (_, list)
 					if not list then done(nil) return end
 					entries = entries or buildEntries(list)
+					lockByView()
 					J.LoadBossKills(function () done(entries) end, true)
 				end)
 			end,
@@ -637,7 +671,7 @@ local function build()
 				return done or 0, total or 0
 			end,
 		},
-		search = { hint = "Search, or UBRS, SFK", least = 2, delay = 0.35, match = matches },
+		search = { least = 2, delay = 0.35, match = matches },
 		list = { width = 10 },
 		detail = {},
 		scene = { build = buildWall, mode = function () return "full" end, draw = drawWall },
@@ -658,7 +692,7 @@ end
 
 function home:Refresh()
 	if not page then
-		J.LoadInstances(function (_, list) entries = list and buildEntries(list) or nil end)
+		J.LoadInstances(function (_, list) entries = list and buildEntries(list) or nil lockByView() end)
 		build()
 		J.LoadBossKills(function () end, true)
 	else

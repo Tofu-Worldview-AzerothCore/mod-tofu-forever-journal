@@ -4,7 +4,8 @@
  * A boss counts once it was defeated on any difficulty. Everyone in the instance when the core credits the encounter gets it (Account::KIND_BOSS), so a boss that surrenders or an event counts as the core counts it. Kills from before this record come from what else the character database keeps (Account::SetBossProofs): boss kill statistics, unfinished achievements, and earned achievements that a kill of the boss is needed for.
  *
  *   DNG:<req>         -> DNGR:<req>:<rows>, DNGD rows, DNGE
- *       <instance>,<bosses>,<viewer>,<Horde>,<Alliance>,<both>   bit masks by boss key; bosses: the ones that count (an encounter that is a rare by rank does not); both: the ones with a Horde and an Alliance version, done for the account only once each faction has defeated its own
+ *       <instance>,<bosses>,<viewer>,<Horde>,<Alliance>,<both>,<rares>,<viewer>,<Horde>,<Alliance>,<rare encounters>   bit masks by boss key; bosses: the encounters that are no rares; both: the ones with a Horde and an Alliance version, done for the account only once each faction has defeated its own; rares and the three after it: by boss key less 100, killed as the Rares page counts it (Account::KIND_KILL); rare encounters: the encounters that are a rare by rank, by boss key
+ *       S,<instance>,<variant>,<players>                         the players a mode is made for, where that isn't how many it lets in (mod-dynamic-scaling)
  *   OWN:<req>:<kind>  -> OWNR:<req>:<kind>:<rows>, OWND rows, OWNE
  *       <id>,<who>    kind M mounts, P pets, K consumables; who: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; only what someone has. Of mounts also R,<skill>: the viewer's riding skill, for the speed of mounts that go by it
  *
@@ -17,6 +18,8 @@
 #include "JournalTofu.h"
 #include "JournalTofuDungeons.h"
 #include "JournalTofuGoals.h"
+#include "JournalTofuInstance.h"
+#include "JournalTofuPvpBosses.h"
 #include "AchievementMgr.h"
 #include "DBCStores.h"
 #include "GlobalScript.h"
@@ -158,28 +161,67 @@ namespace
         return who;
     }
 
+    // A rare of the journal's lists, beside the encounters.
+    struct RareRef { uint32 instance; uint32 bit; uint32 entry; };
+    constexpr uint32 RARE_KEYS = 100;
+    std::vector<RareRef> sRares; // built at startup, only read after
+
+    void ReadRares()
+    {
+        sRares.clear();
+        for (Index::Roster const& roster : Index::Rosters())
+            for (Index::Roster::Member const& member : roster.bosses)
+                if (member.key >= RARE_KEYS && member.key < RARE_KEYS + 32 && !member.creatures.empty())
+                    sRares.push_back({ roster.instance, member.key - RARE_KEYS, member.creatures.front() });
+    }
+
     void HandleBosses(Player* player, std::string const& req)
     {
-        Account::Load(player, { { Account::KIND_BOSS, {} } }, [req](Player* viewer, Account::Snapshot const& snap)
+        Account::Request request = { { Account::KIND_BOSS, {} } };
+        std::vector<uint32> entries;
+        for (RareRef const& r : sRares)
+            entries.push_back(r.entry);
+        if (!entries.empty())
+            request.push_back({ Account::KIND_KILL, entries });
+        Account::Load(player, request, [req](Player* viewer, Account::Snapshot const& snap)
         {
-            struct Masks { uint32 bosses = 0, viewer = 0, horde = 0, alliance = 0, both = 0; };
+            struct Done
+            {
+                uint32 viewer = 0, horde = 0, alliance = 0;
+                void Add(uint32 who, uint32 bit)
+                {
+                    viewer |= who & WHO_VIEWER ? bit : 0;
+                    horde |= who & WHO_HORDE ? bit : 0;
+                    alliance |= who & WHO_ALLIANCE ? bit : 0;
+                }
+            };
+            struct Masks { uint32 bosses = 0, both = 0, rares = 0, rareEncounters = 0; Done boss, rare; };
             std::map<uint32, Masks> byInstance;
             for (Index::BossRef const& b : sBosses)
             {
                 uint32 const bit = 1u << b.key;
                 Masks& m = byInstance[b.instance];
-                if (!b.rare)
-                    m.bosses |= bit;
+                (b.rare ? m.rareEncounters : m.bosses) |= bit;
                 if (IsTwoSided(b.map, b.key))
                     m.both |= bit;
-                uint32 const who = WhoHas(snap, Account::KIND_BOSS, Counts::BossId(b.map, b.key));
-                m.viewer |= who & WHO_VIEWER ? bit : 0;
-                m.horde |= who & WHO_HORDE ? bit : 0;
-                m.alliance |= who & WHO_ALLIANCE ? bit : 0;
+                m.boss.Add(WhoHas(snap, Account::KIND_BOSS, Counts::BossId(b.map, b.key)), bit);
+            }
+            for (RareRef const& r : sRares)
+            {
+                // Bounty records the kills of the creatures it found a spawn for at startup; another could never be done.
+                uint32 map = 0, zone = 0;
+                if (!PvpBosses::HomeOf(r.entry, map, zone))
+                    continue;
+                Masks& m = byInstance[r.instance];
+                m.rares |= 1u << r.bit;
+                m.rare.Add(WhoHas(snap, Account::KIND_KILL, r.entry), 1u << r.bit);
             }
             std::vector<std::string> rows;
             for (auto const& [instance, m] : byInstance)
-                rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", instance, m.bosses, m.viewer, m.horde, m.alliance, m.both));
+                rows.push_back(Acore::StringFormat("{},{},{},{},{},{},{},{},{},{},{}", instance, m.bosses, m.boss.viewer, m.boss.horde, m.boss.alliance, m.both, m.rares, m.rare.viewer, m.rare.horde, m.rare.alliance, m.rareEncounters));
+            for (Index::ModeRef const& r : Index::Modes())
+                if (uint32 const madeFor = Index::MadeFor(r.mode); madeFor != r.mode.players)
+                    rows.push_back(Acore::StringFormat("S,{},{},{}", r.instance, r.variant, madeFor));
             Send(viewer, "DNGR:" + req + ":" + std::to_string(rows.size()));
             SendRows(viewer, "DNGD:" + req, rows);
             Send(viewer, "DNGE:" + req);
@@ -262,6 +304,7 @@ namespace
             if (!GetConfig().enabled)
                 return;
             sBosses = Index::Bosses();
+            ReadRares();
             ReadProofs();
         }
     };

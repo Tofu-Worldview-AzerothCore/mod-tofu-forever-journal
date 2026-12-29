@@ -37,6 +37,19 @@ namespace Journal
             bool raid = false;
         };
 
+        struct ModeRef
+        {
+            uint32 instance = 0;
+            uint32 variant = 0;                 // the tab's id
+            Mode mode;
+        };
+
+        // Every tab of every instance.
+        std::vector<ModeRef> Modes();
+
+        // The number of players a mode is as strong as the game made it for: with mod-dynamic-scaling the one whose multiplier is nearest to 1, else how many it lets in (JournalTofuInstance.cpp).
+        uint32 MadeFor(Mode const& mode);
+
         // The mode the fields name: args[at] the instance, args[variantAt] its tab.
         bool FindMode(std::vector<std::string_view> const& args, std::size_t at, std::size_t variantAt, Mode& out);
 
