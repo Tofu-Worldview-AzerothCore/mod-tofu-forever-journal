@@ -492,9 +492,11 @@ def m2(name, V, N, T):
     put(152, 1, struct.pack('<h', -1))
     out[160:188] = box
     out[188:216] = box
-    zero = track(bytes(36))
+    # A track each, never one used twice: the client moves every track's pointers into place where it finds them, so shared ones would be moved twice and lead anywhere, which crashes it.
+    place = track(bytes(36))
+    target = track(bytes(36))
     roll = track(bytes(12))
-    put(272, 1, struct.pack('<I3f', 1, 2 * HALF_ANGLE, 60, 0.1) + zero + struct.pack('<3f', CAMERA, 0, MIDDLE) + zero + struct.pack('<3f', 0, 0, MIDDLE) + roll)
+    put(272, 1, struct.pack('<I3f', 1, 2 * HALF_ANGLE, 60, 0.1) + place + struct.pack('<3f', CAMERA, 0, MIDDLE) + target + struct.pack('<3f', 0, 0, MIDDLE) + roll)
     put(280, 2, struct.pack('<2h', -1, 0))  # looked up by kind: 0 a face, 1 the whole body
     return bytes(out)
 
