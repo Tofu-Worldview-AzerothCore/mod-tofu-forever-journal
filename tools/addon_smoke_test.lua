@@ -259,6 +259,11 @@ INVTYPE_CHEST, INVTYPE_HEAD, INVTYPE_WEAPON = "Chest", "Head", "One-Hand"
 LOCALIZED_CLASS_NAMES_MALE = { WARRIOR = "Warrior", MAGE = "Mage" }
 RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.41, g = 0.8, b = 0.94 } }
 UIParent = newObject("Frame", "UIParent")
+-- Nobody else around: no guild, friends, or group. tools/people_test.lua has its own.
+for _, name in ipairs({ "GetNumFriends", "GetNumIgnores", "GetNumGuildMembers", "GetNumPartyMembers", "GetNumRaidMembers", "GetNumWhoResults" }) do _G[name] = _G[name] or function () return 0 end end
+for _, name in ipairs({ "IsInGuild", "GetFriendInfo", "GetIgnoreName", "ShowFriends", "GuildRoster", "IsPartyLeader", "IsRaidLeader", "IsRaidOfficer", "HasLFGRestrictions", "SetWhoToUI", "ToggleFriendsFrame", "UnitIsPartyLeader", "GetPartyMember", "GetGuildRosterMOTD", "CanEditMOTD", "CanGuildInvite", "GetGuildRosterShowOffline" }) do _G[name] = _G[name] or function () end end
+UnitIsConnected = UnitIsConnected or function () return 1 end
+UnitIsDeadOrGhost = UnitIsDeadOrGhost or function () end
 WorldFrame = newObject("Frame", "WorldFrame")
 Minimap = newObject("Frame", "Minimap")
 GameTooltip = newObject("GameTooltip", "GameTooltip")
@@ -2468,7 +2473,7 @@ step("character services: Unstuck is gray only on cooldown or while it is off", 
 	local reset, pause = xpCard(5, "-", 0, "-")
 	assert(reset:IsEnabled() and pause:IsEnabled(), "the rate card is gray on a free character")
 	pause.__scripts.OnClick(pause)
-	assert(popup and popup.which == "JOURNAL_SERVICE_CONFIRM", "Pause doesn't ask first")
+	assert(popup and popup.which == "JOURNAL_CONFIRM", "Pause doesn't ask first")
 	popup.data.run()
 	tick(0.5)
 	assert(find(function (f) return f == pause end) and (function () for _, m in ipairs(sent) do if m:find("^SVCX:%d+:xppause:1") then return true end end end)(), "Pause not sent")
@@ -3918,7 +3923,7 @@ step("two-level tabs", function ()
 	assert(tops.achievements and tops.achievements.name == "Accomplishments" and table.concat(tops.achievements.subs, ",") == "achievements,titles,challenges,statistics", "Accomplishments' sub-tabs")
 	assert(tops.world and table.concat(tops.world.subs, ",") == "explore,quests,rares,critters,bosses,library,reputations,events", "World's sub-tabs")
 	assert(tops.collections and tops.collections.subs[1] == "mounts" and tops.collections.subs[3] == "stable" and tops.collections.subs[4] == "toys", "Collections doesn't hold Mounts, Pets, Stable, Toys")
-	assert(tops.character and tops.character.name == "Character" and table.concat(tops.character.subs, ",") == "stats,trygear", "Character's sub-tabs")
+	assert(tops.character and tops.character.name == "Character" and table.concat(tops.character.subs, ",") == "stats,trygear,guild,group,who", "Character's sub-tabs")
 	local infoSubs = table.concat(tops.info and tops.info.subs or {}, ",")
 	assert(infoSubs:match("directory,beasts$"), "an unmapped tab didn't land last under Info: " .. infoSubs)
 	assert(J.tabLog and J.tabLog[1]:match("beasts"), "no log line for the unmapped tab")
@@ -4188,8 +4193,8 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 end)
 
 step("the redirected keys open one page each", function ()
-	for key, page in pairs({ achievements = "achievements", pvp = "pvpcombat", lfd = "lfd", help = "services", reputation = "reputations" }) do
-		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "emblems", help = "server", reputation = "rares" })[key]
+	for key, page in pairs({ achievements = "achievements", pvp = "pvpcombat", lfd = "lfd", help = "services", reputation = "reputations", social = "guild", raid = "group", who = "who" }) do
+		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "emblems", help = "server", reputation = "rares", social = "who", raid = "guild", who = "rares" })[key]
 		J.OpenSection(other, true)
 		tick(0.3)
 		local press = _G["JournalTofuRedirect_" .. key].__scripts.OnClick

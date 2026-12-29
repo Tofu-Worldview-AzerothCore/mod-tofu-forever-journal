@@ -32,6 +32,15 @@
 	<Binding name="JOURNAL_SERVICES">
 		Journal.ToggleSection("services")
 	</Binding>
+	<Binding name="JOURNAL_GUILD">
+		Journal.ToggleSection("guild")
+	</Binding>
+	<Binding name="JOURNAL_GROUP">
+		Journal.ToggleSection("group")
+	</Binding>
+	<Binding name="JOURNAL_WHO">
+		Journal.ToggleSection("who")
+	</Binding>
 	<Binding name="JOURNAL_QUESTS">
 		Journal.ToggleSection("quests")
 	</Binding>

@@ -41,6 +41,7 @@ local function stub(kind)
 end
 function CreateFrame(kind) return stub(kind) end
 UIParent = stub("Frame")
+StaticPopupDialogs = {}
 local tip = { lines = {} }
 GameTooltip = setmetatable(tip, { __index = function (t, k)
 	if k == "AddLine" then return function (self, s) table.insert(self.lines, s) end end

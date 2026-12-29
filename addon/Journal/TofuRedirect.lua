@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Reputation key (U), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Reputations, and Character Services. A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
+-- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, and Character Services. A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
 --
 -- Keys: override bindings (SetOverrideBinding) on whatever keys the player bound to the stock actions, pointed at hidden buttons, so the player's own key set and Bindings.xml are untouched. Micro buttons: their scripts are wrapped. The pop-up of an earned achievement opens it in the Journal too. The stock Toggle functions are never replaced, so the Stock button and every other way into the stock windows (achievement links, the minimap eye, gossip) open them as before.
 --
@@ -14,10 +14,14 @@ local WINDOWS = {
 	-- The 3.3.5a client has no key binding for the Help window, so its key is the journal's own JOURNAL_SERVICES (Bindings.xml), which players bind themselves and which needs no override.
 	help = { label = "Help Request", stock = "ToggleHelpFrame", section = "services" },
 	reputation = { binding = "TOGGLECHARACTER2", label = "Reputation", section = "reputations" }, -- stock is set below, with the other panes of the character window
+	-- also: more of the game's keys that lead to the same page.
+	social = { binding = "TOGGLESOCIAL", also = { "TOGGLEGUILDTAB", "TOGGLEFRIENDSTAB" }, label = "Social", section = "guild", stock = function () ToggleFriendsFrame(J.StockSocialTab and J.StockSocialTab() or 1) end },
+	raid = { binding = "TOGGLERAIDTAB", label = "Raid", section = "group", stock = function () ToggleFriendsFrame(5) end },
+	who = { binding = "TOGGLEWHOTAB", label = "Who List", section = "who", stock = function () ToggleFriendsFrame(2) end },
 	-- No key: the crafting windows, which the client opens with TRADE_SKILL_SHOW (below).
 	crafting = { label = "crafting" },
 }
-local ORDER = { "achievements", "pvp", "lfd", "reputation", "help", "crafting" }
+local ORDER = { "achievements", "pvp", "lfd", "reputation", "social", "raid", "who", "help", "crafting" }
 
 -- The master Stock button: which of the game's own windows it opens on each page. A page without a row here has WINDOWS' of its top tab, or none (the button is gray, and says so). A page's window is one of these by name:
 --   label      in "Opens the game's own <label> window."
@@ -113,8 +117,8 @@ local function applyBindings()
 	lastApplied = GetTime()
 	ClearOverrideBindings(owner)
 	for _, key in ipairs(ORDER) do
-		if isOn(key) and WINDOWS[key].binding then
-			for _, k in ipairs({ GetBindingKey(WINDOWS[key].binding) }) do
+		for _, action in ipairs(isOn(key) and WINDOWS[key].binding and { WINDOWS[key].binding, unpack(WINDOWS[key].also or {}) } or {}) do
+			for _, k in ipairs({ GetBindingKey(action) }) do
 				SetOverrideBinding(owner, false, k, "CLICK JournalTofuRedirect_" .. key .. ":LeftButton")
 			end
 		end
@@ -379,6 +383,7 @@ J.On("LOGIN", function ()
 	wrapClick("AchievementMicroButton", "achievements")
 	wrapClick("LFDMicroButton", "lfd")
 	wrapClick("HelpMicroButton", "help")
+	wrapClick("SocialsMicroButton", "social")
 	wrapPvp()
 	applyBindings()
 end)

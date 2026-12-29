@@ -98,6 +98,10 @@ TofuGearScore.lua
 TofuInspect.lua
 TofuStats.lua
 TofuTryGear.lua
+TofuPeople.lua
+TofuGuild.lua
+TofuGroup.lua
+TofuWho.lua
 TofuServer.lua
 TofuPatches.lua
 TofuRedirect.lua

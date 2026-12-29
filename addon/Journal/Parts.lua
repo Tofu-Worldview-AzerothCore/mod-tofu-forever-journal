@@ -28,6 +28,8 @@
 --   J.CreateList(host, rowHeight, makeRow, draw, opts)   a list that scrolls by rows, as many as fit: see there
 --   J.CreatePageBody(panel, opts)     a page and what it says while it has nothing to show: see there
 --   J.CreateOrganize(host, width, opts)   the Organize button: see there
+--   J.Confirm(text, accept, run)      asks first: run() after the button named accept
+--   J.AskText(text, accept, value, maxLetters, run, empty)   asks for a text, value filled in: run(text); an empty one counts only with empty
 --   J.CreateListHead(host, opts)      what stands above a collection's list: its count, the newest five, and the column heads: see there
 
 local J = Journal
@@ -256,6 +258,50 @@ function J.CreateSearch(host, width, opts)
 		self:ClearFocus()
 	end)
 	return box
+end
+
+StaticPopupDialogs["JOURNAL_CONFIRM"] = {
+	text = "%s",
+	button2 = CANCEL,
+	OnAccept = function (self, data) if data and data.run then data.run() end end,
+	timeout = 0,
+	whileDead = 1,
+	hideOnEscape = 1,
+}
+StaticPopupDialogs["JOURNAL_TEXT"] = {
+	text = "%s",
+	button2 = CANCEL,
+	hasEditBox = 1,
+	OnShow = function (self, data)
+		local box = _G[self:GetName() .. "EditBox"]
+		box:SetText(data and data.value or "")
+		box:HighlightText()
+		box:SetFocus()
+	end,
+	OnAccept = function (self, data)
+		local text = (_G[self:GetName() .. "EditBox"]:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+		if data and (text ~= "" or data.empty) then data.run(text) end
+	end,
+	EditBoxOnEnterPressed = function (self)
+		local parent = self:GetParent()
+		StaticPopupDialogs["JOURNAL_TEXT"].OnAccept(parent, parent.data)
+		parent:Hide()
+	end,
+	EditBoxOnEscapePressed = function (self) self:GetParent():Hide() end,
+	timeout = 0,
+	whileDead = 1,
+	hideOnEscape = 1,
+}
+
+function J.Confirm(text, accept, run)
+	StaticPopupDialogs["JOURNAL_CONFIRM"].button1 = accept
+	StaticPopup_Show("JOURNAL_CONFIRM", text, nil, { run = run })
+end
+
+function J.AskText(text, accept, value, maxLetters, run, empty)
+	local t = StaticPopupDialogs["JOURNAL_TEXT"]
+	t.button1, t.maxLetters = accept, maxLetters
+	StaticPopup_Show("JOURNAL_TEXT", text, nil, { run = run, value = value, empty = empty })
 end
 
 function J.CreateSide(host, width, foot)
