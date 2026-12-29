@@ -23,6 +23,7 @@ local MAX_PIPS = 14
 local MARK = 14
 -- A line's columns: what was done, what can be done now, the level, and the name.
 local DONE_X, NOW_X, LEVEL_X, NAME_X = 4, 21, 40, 65
+local INDENT = 14 -- a chain's quests under its line, whose arrow takes this room
 
 -- Why nobody can do a quest, as the list's headings: enum Unobtainable of JournalQuests.cpp.
 local UNOBTAINABLE = {
@@ -208,7 +209,10 @@ local function makeGroup(c, list)
 	g.toggle:SetPoint("LEFT", g, "LEFT", DONE_X + 1, 0)
 	g.icon = g:CreateTexture(nil, "ARTWORK")
 	g.icon:SetSize(16, 16)
-	g.icon:SetPoint("LEFT", g, "LEFT", NOW_X, 0)
+	g.icon:SetPoint("LEFT", g, "LEFT", INDENT + NOW_X, 0)
+	g.check = g:CreateTexture(nil, "ARTWORK")
+	g.check:SetSize(15, 15)
+	g.check:SetPoint("LEFT", g, "LEFT", INDENT + DONE_X, 0)
 	g.name = text(g, "GameFontNormal")
 	g.name:SetPoint("LEFT", g, "LEFT", NAME_X, 0)
 	g.name:SetHeight(14)
@@ -849,14 +853,6 @@ function J.CreateQuestLog(listHost, paneHost)
 			for _, m in ipairs(item.crumbs) do table.insert(members, m) end
 			for _, m in ipairs(item.quests) do table.insert(members, m) end
 			local open = L.groupOpen(item.group)
-			local nextMember
-			for _, m in ipairs(members) do
-				local st = m.crumb and m.crumb.state or m.state
-				if not nextMember and (st == Q.AVAILABLE or st == Q.ACTIVE or st == Q.COMPLETE) then nextMember = m end
-			end
-			for _, m in ipairs(members) do
-				if not nextMember and not (m.crumb and m.crumb.state == Q.DONE) and not (not m.crumb and L.memberDone(m)) then nextMember = m end
-			end
 			local g = groups:Get()
 			g.key, g.open, g.chain, g.done, g.total = item.group, open, first.chainName or first.name, item.done, item.total
 			local startHere = false
@@ -866,15 +862,7 @@ function J.CreateQuestLog(listHost, paneHost)
 			g:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
 			g:SetWidth(full)
 			J.SetCaret(g.toggle, open)
-			if nextMember and not nextMember.crumb then
-				local icon, grey = L.iconOf(nextMember)
-				g.icon:SetTexture(icon)
-				g.icon:SetDesaturated(grey)
-			else
-				local st = J.QUEST_STATES[nextMember and nextMember.crumb.state or Q.DONE] or J.QUEST_STATES[Q.LOCKED]
-				g.icon:SetTexture(st.icon)
-				g.icon:SetDesaturated(st.grey and true or false)
-			end
+			L.paintColumns(g.check, g.icon, L.chainColumns(item))
 			-- a square per quest, or the numbers for a long chain
 			local pips, right = item.total <= MAX_PIPS, 6
 			for i = 1, math.max(#g.pips, pips and item.total or 0) do
@@ -905,7 +893,7 @@ function J.CreateQuestLog(listHost, paneHost)
 			g.name:SetWidth(math.max(40, full - NAME_X - right))
 			y = y + ROW + GAP
 			if open then
-				for _, m in ipairs(members) do if m.crumb then place(m.crumb, 14, true) else place(m, 14) end end
+				for _, m in ipairs(members) do if m.crumb then place(m.crumb, INDENT, true) else place(m, INDENT) end end
 			end
 		end
 

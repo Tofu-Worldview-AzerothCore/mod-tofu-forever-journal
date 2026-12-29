@@ -604,7 +604,10 @@ local function makeGroupRow(c, list)
 	g.toggle:SetPoint("TOPLEFT", g, "TOPLEFT", 5, -7)
 	g.icon = g:CreateTexture(nil, "ARTWORK")
 	g.icon:SetSize(16, 16)
-	g.icon:SetPoint("LEFT", g.toggle, "RIGHT", 7, 0)
+	g.icon:SetPoint("LEFT", g.toggle, "RIGHT", 22, 0)
+	g.check = g:CreateTexture(nil, "ARTWORK")
+	g.check:SetSize(16, 16)
+	g.check:SetPoint("LEFT", g.toggle, "RIGHT", 3, 0)
 	g.name = g:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	g.name:SetPoint("LEFT", g.icon, "RIGHT", 6, 0)
 	g.name:SetJustifyH("LEFT")
@@ -612,7 +615,7 @@ local function makeGroupRow(c, list)
 	g.count:SetPoint("TOPRIGHT", g, "TOPRIGHT", -6, -7)
 	g.count:SetJustifyH("RIGHT")
 	g.start = g:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	g.start:SetPoint("TOPLEFT", g, "TOPLEFT", TEXT_X, -24)
+	g.start:SetPoint("TOPLEFT", g, "TOPLEFT", TEXT_X + 16, -24)
 	g.start:SetJustifyH("LEFT")
 	g.start:SetTextColor(0.75, 0.75, 0.75)
 	g.band = g:CreateTexture(nil, "BACKGROUND")
@@ -699,6 +702,24 @@ local function buildItems(quests, all)
 		if item.quest or #item.quests > 0 then table.insert(out, item) end
 	end
 	return out
+end
+
+-- A chain's two icons, as columnsOf's: a check once all of it was done, and its next step: the first quest left to do that can be done now, else a repeatable that can be done again, else the first one left.
+local function chainColumns(item)
+	local best, rank
+	for _, list in ipairs({ item.crumbs, item.quests }) do
+		for _, m in ipairs(list) do
+			local st = m.crumb and m.crumb.state or m.state
+			local did = m.crumb and st == Q.DONE or not m.crumb and memberDone(m)
+			local open = st == Q.AVAILABLE or st == Q.ACTIVE or st == Q.COMPLETE
+			local r = open and (did and 2 or 1) or not did and 3 or nil
+			if r and (not rank or r < rank) then best, rank = m, r end
+		end
+	end
+	local done, dim, now, grey
+	if best and best.crumb then done, dim, now, grey = crumbColumns(best.crumb) elseif best then done, dim, now, grey = columnsOf(best) end
+	if item.done >= item.total then done = STATE[Q.DONE].icon elseif done ~= HALF then done = nil end
+	return done, dim, now, grey
 end
 
 local function payText(q)
@@ -887,7 +908,7 @@ end
 
 -- What the Quests page's own list and pane share with this one.
 J.QuestLook = {
-	statusOf = statusOf, iconOf = iconOf, columnsOf = columnsOf, crumbColumns = crumbColumns, paintColumns = paintColumns, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf, objectivesOf = objectivesOf,
+	statusOf = statusOf, iconOf = iconOf, columnsOf = columnsOf, crumbColumns = crumbColumns, chainColumns = chainColumns, paintColumns = paintColumns, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf, objectivesOf = objectivesOf,
 	sideText = sideText, marksOf = marksOf, paintMark = paintMark, sectionOpen = sectionOpen, setSectionOpen = setSectionOpen,
 	doneBefore = doneBefore, memberDone = memberDone, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
 	whoDid = whoDid, resetLines = resetLines, oneOf = oneOf,
@@ -1048,11 +1069,8 @@ function J.CreateQuestList(parent, lazyItems)
 			for _, m in ipairs(item.crumbs) do table.insert(members, m) end
 			for _, m in ipairs(item.quests) do table.insert(members, m) end
 			local open = groupOpen(item.group)
-			-- the next step: the first one you can do now, else the first not done
-			local nextState, nextMember, low, high
+			local low, high
 			for _, m in ipairs(members) do
-				local st = m.crumb and m.crumb.state or m.state
-				if not nextState and (st == Q.AVAILABLE or st == Q.ACTIVE or st == Q.COMPLETE) then nextState, nextMember = st, m end
 				if not m.crumb then
 					local level = m.level and m.level > 0 and m.level or m.minLevel or 0
 					if level > 0 then
@@ -1061,30 +1079,16 @@ function J.CreateQuestList(parent, lazyItems)
 					end
 				end
 			end
-			if not nextState then
-				for _, m in ipairs(members) do
-					local st = m.crumb and m.crumb.state or m.state
-					if (st ~= Q.DONE or m.half) and not (not m.crumb and doneBefore(m)) then nextState, nextMember = st, m break end
-				end
-			end
 			local g = groupRows:Get()
 			g.key, g.open = item.group, open
 			g:ClearAllPoints()
 			g:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
 			g:SetWidth(full)
 			J.SetCaret(g.toggle, open)
-			local st = STATE[nextState or Q.DONE] or STATE[Q.LOCKED]
-			if nextMember and not nextMember.crumb then
-				local icon, grey = iconOf(nextMember)
-				g.icon:SetTexture(icon)
-				g.icon:SetDesaturated(grey)
-			else
-				g.icon:SetTexture(st.icon)
-				g.icon:SetDesaturated(st.grey and true or false)
-			end
+			paintColumns(g.check, g.icon, chainColumns(item))
 			local levels = low and (low == high and (" [" .. low .. "]") or (" [" .. low .. "-" .. high .. "]")) or ""
 			g.name:SetText((first.chainName or first.name) .. "|cff9d9d9d" .. levels .. "|r")
-			g.name:SetWidth(full - 170)
+			g.name:SetWidth(full - 185)
 			local text = item.done .. "/" .. item.total .. " done"
 			g.count:SetText(item.done >= item.total and ("|cff40ff40" .. text .. "|r") or text)
 			-- where the chain starts, when its first quest isn't in this group
