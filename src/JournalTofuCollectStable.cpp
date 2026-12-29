@@ -29,8 +29,9 @@
  *       O,<look>,<owner guid>,<team A or H>,<owner name>,<pet name>
  *       Z,<continent>,<zone, or map of an instance>,<name>,<look>/<look>...     where looks can be tamed; continent: E Eastern Kingdoms, K Kalimdor, O Outland, N Northrend, I an instance. A place with many looks has several rows
  *   STBW:<look>                 -> STBWR:<req>:<look>:<rows>: where to tame it
- *       C,<index>,<creature>,<level from>,<level to>,<rank>,<era>,<name>,<place>,<inside an instance 0/1>
- *   STBM:<look>:<index>         -> STBMR:<req>:0:<ok or none>:<where>: puts the map flag on that creature's nearest spawn in that place
+ *       C,<index>,<creature>,<level from>,<level to>,<rank>,<era>,<name>,<place>,<inside an instance 0/1>,<zone, or the Journal's id of the instance>,<spawns there>
+ *   STBP:<look>:<index>         -> STBPR:<req>:<look>:<rows>: the spots of that creature in that zone, for Exploration's map; nothing inside an instance
+ *       <x>_<y>_<x>_<y>...      in tenths of a percent of the zone's map; spots close together are one
  *   STBS:<pet>                  -> put a pet in the Journal stable
  *   STBT:<pet>:<slot>           -> take one out, whichever hunter of the account stored it: slot 0 to go with the hunter, 5 for the first free stable slot
  *   STBX:<stored pet>:<pet>     -> swap a stored pet with one of the other five
@@ -65,6 +66,8 @@
 #include "WorldSession.h"
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <memory>
@@ -892,6 +895,12 @@ namespace
         return Index::FindInstanceOnMap(haunt.map, place) ? place.name : Index::MapName(haunt.map);
     }
 
+    uint32 InstanceOf(Haunt const& haunt)
+    {
+        Index::Place place;
+        return Index::FindInstanceOnMap(haunt.map, place) ? place.instance : 0;
+    }
+
     char ContinentOf(Haunt const& haunt)
     {
         switch (haunt.zone)
@@ -996,31 +1005,41 @@ namespace
             {
                 Haunt const& haunt = itr->second.haunts[i];
                 CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(haunt.creature);
-                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{}", i, haunt.creature, creature->minlevel, creature->maxlevel, creature->rank, haunt.era, Escape(creature->Name, 48), Escape(PlaceOf(haunt), 48), haunt.zone ? 0 : 1));
+                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{}", i, haunt.creature, creature->minlevel, creature->maxlevel, creature->rank, haunt.era, Escape(creature->Name, 48), Escape(PlaceOf(haunt), 48), haunt.zone ? 0 : 1, haunt.zone ? haunt.zone : InstanceOf(haunt), haunt.spots.size()));
             }
         Send(player, Acore::StringFormat("STBWR:{}:{}:{}", req, id, rows.size()));
         SendRows(player, "STBWD:" + req, rows);
         Send(player, "STBWE:" + req);
     }
 
-    void HandleMapFlag(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    void HandleSpots(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         uint32 id = 0, index = 0;
         auto itr = args.size() >= 4 && ParseUInt(args[2], id) && ParseUInt(args[3], index) ? sLooks.find(id) : sLooks.end();
-        std::string answer = "none:-";
+        std::vector<std::pair<int32, int32>> spots;
         if (itr != sLooks.end() && index < itr->second.haunts.size() && itr->second.haunts[index].zone)
+            for (Spot const& spot : itr->second.haunts[index].spots)
+            {
+                float x = spot.x, y = spot.y;
+                Map2ZoneCoordinates(x, y, spot.zone);
+                if ((x == spot.x && y == spot.y) || x < 0.0f || x > 100.0f || y < 0.0f || y > 100.0f) // unchanged: the zone has no map
+                    continue;
+                std::pair<int32, int32> const at(int32(std::lround(x * 10.0f)), int32(std::lround(y * 10.0f)));
+                constexpr int32 CLOSE = 12;
+                if (std::none_of(spots.begin(), spots.end(), [&](auto const& o) { return std::abs(o.first - at.first) < CLOSE && std::abs(o.second - at.second) < CLOSE; }))
+                    spots.push_back(at);
+            }
+        constexpr std::size_t PER_ROW = 14; // of at most 10 characters each: well under a message
+        std::vector<std::string> rows;
+        for (std::size_t i = 0; i < spots.size(); ++i)
         {
-            Haunt const& haunt = itr->second.haunts[index];
-            Spot const* best = &haunt.spots.front();
-            if (player->GetMapId() == haunt.map)
-                for (Spot const& spot : haunt.spots)
-                    if (player->GetExactDist2d(spot.x, spot.y) < player->GetExactDist2d(best->x, best->y))
-                        best = &spot;
-            Index::SendPoi(player, best->map, best->x, best->y, sObjectMgr->GetCreatureTemplate(haunt.creature)->Name);
-            answer = "ok:" + Escape(Index::WhereText(player, best->map, best->x, best->y, best->zone), 120);
+            if (i % PER_ROW == 0)
+                rows.emplace_back();
+            rows.back() += Acore::StringFormat("{}{}_{}", rows.back().empty() ? "" : "_", spots[i].first, spots[i].second);
         }
-        Send(player, "STBMR:" + req + ":0:" + answer);
-        Send(player, "STBME:" + req);
+        Send(player, Acore::StringFormat("STBPR:{}:{}:{}", req, id, rows.size()));
+        SendRows(player, "STBPD:" + req, rows);
+        Send(player, "STBPE:" + req);
     }
 
     void HandleCommand(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
@@ -1031,8 +1050,8 @@ namespace
             HandleLooks(player, req);
         else if (command == "STBW")
             HandleWhere(player, req, args);
-        else if (command == "STBM")
-            HandleMapFlag(player, req, args);
+        else if (command == "STBP")
+            HandleSpots(player, req, args);
         else if (command == "STBS" || command == "STBT" || command == "STBX")
             HandleMove(player, command, req, args);
         else

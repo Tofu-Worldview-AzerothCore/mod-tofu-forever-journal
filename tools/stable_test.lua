@@ -61,10 +61,10 @@ function STABLE(cmd, req, args, list, reply)
 			"Z,K,618,Winterspring,2000001/2000002", "Z,K,618,Winterspring,1000001", "Z,E,33,Stranglethorn Vale,2000001", "Z,I,309,Zul'Gurub,39000001",
 			"O,2000001,1,A,Tester,Mochi", "O,2000002,1,A,Tester,Noodle", "O,1000001,2,H,Zhaal,Rex", "O,3000009,1,A,Tester,Webs" })
 	elseif cmd == "STBW" then
-		list("STBW", req, args[3], { "C,0,308,20,21,2,0,Frostsaber,Winterspring,0", "C,1,308,80,80,1,13,Cave Cat,Zul'Gurub,1" })
-	elseif cmd == "STBM" then
-		reply("STBMR:" .. req .. ":0:ok:Winterspring (50%2C 20)")
-		reply("STBME:" .. req)
+		list("STBW", req, args[3], server.old and { "C,0,308,20,21,2,0,Frostsaber,Winterspring,0" } or { "C,0,308,20,21,2,0,Frostsaber,Winterspring,0,618,9", "C,1,308,80,80,1,13,Cave Cat,Zul'Gurub,1,309,1" })
+	elseif cmd == "STBP" then
+		server.asked = args[3] .. ":" .. args[4]
+		list("STBP", req, args[3], { "500_200_520_210", "900_800" })
 	else
 		table.insert(server.sent, cmd .. ":" .. table.concat(args, ":", 3))
 		local x, y = tonumber(args[3]), tonumber(args[4])
@@ -209,7 +209,7 @@ function CHECK(t)
 		J.SetMasterView("E")
 		tick(1)
 		press(find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^|c%x+Bestiary|r$") and f:IsVisible() end))
-		-- A kind is one row that opens to its colors; one with a single look is that look.
+		-- A kind is one row that opens to its colors, whether it has one or more.
 		local tiger = kind("Tiger")
 		assert(tiger and tiger.row.open and railRow("Cat") and not railRow("Everything") and not row("Wolf: timber"), "it opens on the first family, whose one kind is open")
 		press(tiger)
@@ -220,24 +220,75 @@ function CHECK(t)
 		press(buttonShown("Unpin"))
 		assert(not railRow("Pinned"), "an unpinned look")
 		family("Wolf")
-		assert(row("Wolf: timber").fill:IsShown() and not kind("Wolf") and not row("Wolf: timber").caret:IsShown(), "a kind with one look")
+		local wolf = kind("Wolf")
+		assert(wolf and wolf.side.__text == "1/1" and wolf.check:IsShown() and wolf.eagle:IsShown() and row("Wolf: timber").label.__text == "Timber" and row("Wolf: timber").fill:IsShown(), "a kind with one look")
 		family("Devilsaur")
 		assert(not row("Devilsaur: white").fill:IsShown() and row("Devilsaur: white").exotic:IsShown(), "the exotic mark")
 		family("Cat")
 		tiger = kind("Tiger")
 		press(tiger) press(row("Tiger: black")) press(kind("Tiger"))
 		tiger = kind("Tiger")
-		assert(textShown("^Mochi, Tester's$") and tiger.selectedBg:IsShown(), "a closed kind's first look isn't the one shown")
+		assert(textShown("Collected: Mochi, Tester's") and not tiger.eagle:IsShown() and tiger.selectedBg:IsShown(), "a closed kind's first look isn't the one shown")
 		tiger = open("Tiger")
 		assert(row("Tiger: white").label.__text == "White" and row("Tiger: black").label.__text == "Black" and row("Tiger: white").fill:IsShown() and not row("Tiger: white").check:IsShown(), "the colors of a kind")
 		assert(not tiger.selectedBg:IsShown() and row("Tiger: black").selectedBg:IsShown(), "the picked look of an open kind")
 		-- The Beast Mastery icon, in its column, and what it means.
 		assert(not tiger.exotic:IsShown() and not row("Tiger: black").exotic:IsShown(), "the exotic mark on what is not")
+		-- A look opens to its places at the first click and closes at the next; they count nothing.
+		local function place(name) return find(function (f) local r = f.__kind == "Button" and rawget(f, "side") and rawget(f, "row") return r and r.place and r.place.name == name and f:IsVisible() end) end
+		press(row("Tiger: black")) -- opened above
+		assert(row("Tiger: white").caret:IsShown() and not row("Tiger: white").row.open and not place("Frostsaber"), "places before a click")
 		press(row("Tiger: white"))
-		assert(textShown("^Noodle, Tester's$") and textShown("Frostsaber.*20%-21 rare elite.*Winterspring"), "who has a look and where it lives")
-		local maps = 0
-		find(function (f) if f.__kind == "Button" and f.__text == "Map" and f:IsVisible() then maps = maps + 1 end end)
-		assert(maps == 1, "a map button for a place inside an instance: " .. maps)
+		local frost = assert(place("Frostsaber"), "no places")
+		assert(textShown("Collected: Noodle, Tester's") and frost.beast.__text == "Frostsaber" and frost.zone.__text == "Winterspring" and frost.side.__text == "20-21 rare elite" and frost.cell:IsShown() and not frost.fill:IsShown() and not frost.icon:IsShown() and not frost.caret:IsShown() and not frost.label:IsShown(), "a place's row")
+		assert(row("Tiger: white").row.open and place("Cave Cat").zone.__text:find("stage 13") and kind("Tiger").side.__text == "2/2" and not row("Tiger: white").beast:GetText():find("%a"), "the rows around it")
+		frost.__scripts.OnEnter(frost)
+		frost.__scripts.OnLeave(frost)
+		press(row("Tiger: black"))
+		assert(place("Frostsaber") and row("Tiger: white").row.open and row("Tiger: black").row.open, "one look closes another")
+		press(row("Tiger: black"))
+		assert(not row("Tiger: black").row.open and row("Tiger: white").row.open and row("Tiger: black").selectedBg:IsShown(), "the second click")
+		-- A click on a place: its ground on Exploration, and Back to the same rows.
+		press(place("Frostsaber"))
+		local ex = find(function (f) return type(f.Explore) == "table" and f.Explore.spotMark end).Explore
+		assert(server.asked == "2000002:0" and Journal.IsTabShown("explore") and ex.state.page == 618 and ex.map.groundName:IsVisible() and ex.map.groundName:GetText() == "Frostsaber, level 20-21 rare elite" and not ex.spotMark:IsShown(), "Exploration: " .. tostring(server.asked) .. " " .. tostring(ex.state.page))
+		local used, edges, scale = ex.map.ground.used, 0, ex.map.scale
+		assert(used > 20 and used < 1500, "strips: " .. used)
+		-- Nothing outside the reach of a place, and the two near ones are one ground.
+		local spots, runs = { { 501, 133.6 }, { 521.04, 140.28 }, { 901.8, 534.4 } }, {}
+		for n = 1, used do
+			local st = ex.map.ground.items[n]
+			local _, _, _, x, y = st:GetPoint()
+			local w, h = st:GetWidth(), st:GetHeight()
+			for _, px in ipairs({ x, x + w }) do
+				local near = false
+				for _, c in ipairs(spots) do near = near or ((px / scale - c[1]) ^ 2 + ((-y + h / 2) / scale - c[2]) ^ 2) ^ 0.5 < 34 end
+				assert(near, "a strip off the ground")
+			end
+			assert(x >= 0 and x + w <= ex.map.width + 0.01 and -y >= 0 and -y + h <= ex.map.height + 0.01, "a strip off the map")
+			runs[y] = (runs[y] or 0) + 1
+		end
+		for _, n in pairs(runs) do assert(n <= 3, "a seam between two near places: " .. n) end
+		ex.open(12) tick(1)
+		assert(not ex.map.groundName:IsShown() and ex.map.ground.used == 0, "the ground stayed on another map")
+		Journal.Back() tick(1.5)
+		if J.view.section ~= "stable" then Journal.Back() tick(1.5) end
+		assert(J.view.section == "stable" and place("Frostsaber") and row("Tiger: white").selectedBg:IsShown(), "Back to the places")
+		local opened
+		local openInstance = J.OpenInstance
+		J.OpenInstance = function (id) opened = id end
+		press(place("Cave Cat"))
+		J.OpenInstance = openInstance
+		assert(opened == 309 and server.asked == "2000002:0", "a place inside an instance")
+		-- A sort keeps the places under their look.
+		J.SetCollectionSort("stable", "newest") tick(1)
+		local order, at = {}, nil
+		find(function (f) local r = f.__kind == "Button" and rawget(f, "side") and rawget(f, "row") if r and f:IsVisible() then table.insert(order, r) end end)
+		for n, r in ipairs(order) do if r.name == "Tiger: white" then at = n end end
+		assert(at and order[at + 1].place.name == "Frostsaber" and order[at + 2].place.name == "Cave Cat", "the places left their look")
+		J.SetCollectionSort("stable", nil) tick(1)
+		press(row("Tiger: white"))
+		assert(not place("Frostsaber"), "closed again")
 		J.SetMasterView("H")
 		tick(1)
 		assert(kind("Tiger").side.__text == "0/2" and not kind("Tiger").fill:IsShown(), "the Horde view")
@@ -302,7 +353,7 @@ function CHECK(t)
 		assert(eagle("Tiger: black") == nil and eagle("Odd spider", "Spider") == nil, "an eagle on an ordinary look")
 		assert(eagle("Tiger: white", "Cat") == "silver" and eagle("Wolf: timber", "Wolf") == "gold" and eagle("Devilsaur: white", "Devilsaur") == "gold", "the eagles' colors")
 		press(row("Devilsaur: white"))
-		assert(textShown("^Only elite beasts have this look%.$"), "what the eagle means")
+		assert(textShown("Not collected yet"), "a look nobody has")
 		J.SetFilterShown("stable", "elites", false)
 		assert(not row("Devilsaur: white") and not railRow("Devilsaur") and railRow("Cat"), "the filter of elites")
 		J.ResetFilters("stable")
@@ -316,7 +367,7 @@ function CHECK(t)
 		tick(1)
 		Journal.Back()
 		tick(1.5)
-		assert(textShown("^Mochi, Tester's$"), "Back to the look")
+		assert(textShown("Collected: Mochi, Tester's"), "Back to the look")
 		assert(railRow("Cat") and row("Tiger: black") and not row("Devilsaur: white"), "Back to the category")
 		Journal.Back()
 		tick(1.5)

@@ -50,6 +50,8 @@ local LIES = { kal = { 0, 0 }, ek = { 620, 0 }, nor = { 200, -560 }, out = { 300
 local RING, DOT = 11, 12
 -- how much unexplored ground is covered while a spot with an icon is shown (J.OpenExploreSpot)
 local SPOT_COVER = 0.3
+-- the ground circled around the places of a creature: how far from each in map pixels; its edge, the strips it is drawn in, and the gaps it closes, in pixels of the screen
+local GROUND, GROUND_EDGE, GROUND_STEP, GROUND_GAP = 33, 3, 2, 8
 local SANCTUARY = { [3703] = true, [4395] = true }
 
 local CONTINENT = {}
@@ -1008,6 +1010,66 @@ local function build(panel)
 	spotMark.name:SetTextColor(1, 0.9, 0.5)
 	spotMark:Hide()
 
+	-- Or the ground another page asked for (spot.ground): all that is within GROUND map pixels of one of its places, tinted, with a red edge. The client draws no curves, so it is laid in strips.
+	local ground = J.CreatePool(function () return map.top:CreateTexture(nil, "BACKGROUND") end)
+	map.ground = ground
+	local groundName = map.top:CreateFontString(nil, "OVERLAY")
+	groundName:SetFont(STANDARD_TEXT_FONT, 14, "OUTLINE")
+	groundName:SetTextColor(1, 0.9, 0.5)
+	groundName:SetPoint("TOP", map, "TOP", 0, -12)
+	map.groundName = groundName
+	local function drawGround(self, places)
+		local reach, at = GROUND * self.scale, {}
+		local top, bottom = self.height, 0
+		for _, p in ipairs(places) do
+			local x, y = self:Spot(p[1] * MAP_WIDTH, p[2] * MAP_HEIGHT)
+			if x > -reach and y > -reach and x < self.width + reach and y < self.height + reach then
+				table.insert(at, { x, y })
+				top, bottom = math.min(top, y - reach), math.max(bottom, y + reach)
+			end
+		end
+		-- What lies within r of a place on the line y, as { left, right } from left to right; gaps too small to see are closed.
+		local function across(y, r, gap)
+			local all, out = {}, {}
+			for _, p in ipairs(at) do
+				local d = r * r - (p[2] - y) ^ 2
+				if d > 0 then table.insert(all, { p[1] - math.sqrt(d), p[1] + math.sqrt(d) }) end
+			end
+			table.sort(all, function (a, b) return a[1] < b[1] end)
+			for _, s in ipairs(all) do
+				local last = out[#out]
+				if last and s[1] - last[2] < gap then last[2] = math.max(last[2], s[2]) else table.insert(out, s) end
+			end
+			return out
+		end
+		local function strip(left, right, y, high, r, g, b, a)
+			left, right = math.max(0, left), math.min(self.width, right)
+			if right - left < 0.5 then return end
+			local t = ground:Get()
+			t:SetTexture(r, g, b, a)
+			t:ClearAllPoints()
+			t:SetPoint("TOPLEFT", self, "TOPLEFT", left, -y)
+			t:SetSize(right - left, high)
+		end
+		for y = math.max(0, math.floor(top)), math.min(self.height, math.ceil(bottom)) - 1, GROUND_STEP do
+			local high = math.min(GROUND_STEP, self.height - y)
+			-- closed further than the edge, else a hole that is nearly shut would be all edge
+			local inner = across(y + high / 2, reach - GROUND_EDGE, 2 * reach)
+			for _, s in ipairs(across(y + high / 2, reach, GROUND_GAP)) do
+				local from = s[1]
+				for _, i in ipairs(inner) do
+					local left, right = math.max(i[1], s[1] + 1), math.min(i[2], s[2] - 1)
+					if right > left then
+						strip(from, left, y, high, 1, 0.2, 0.12, 1)
+						strip(left, right, y, high, 1, 0.2, 0.1, 0.22)
+						from = right
+					end
+				end
+				strip(from, s[2], y, high, 1, 0.2, 0.12, 1)
+			end
+		end
+	end
+
 	local function placeState(p) return p and p.found and EXPLORED or UNEXPLORED end
 	map.placeCard = function (owner, place)
 		local p = state.zone and state.zone.byArea[place]
@@ -1073,6 +1135,12 @@ local function build(panel)
 		end
 		local spot = state.spot
 		setShown(spotMark, false)
+		ground:Reset()
+		setShown(groundName, spot ~= nil and spot.ground ~= nil)
+		if spot and spot.ground then
+			groundName:SetText(spot.name or "")
+			drawGround(self, spot.ground)
+		end
 		if spot and spot.x and spot.y then
 			put(spotMark, spot.x * MAP_WIDTH, spot.y * MAP_HEIGHT, 6)
 			spotMark.name:SetText(spot.name or "")
@@ -1095,7 +1163,7 @@ local function build(panel)
 			if p and showsState(s) then
 				local picked = state.pick and state.pick.area == place
 				local path, x, y, cw, ch, u1, u2, v1, v2 = placeCell(self.zone, place)
-				self:Cell(path, picked and { 1, 0.95, 0.6 } or STATE[s].cell, s == UNEXPLORED and (spot and spot.icon and SPOT_COVER or 0.85) or 1, x, y, cw, ch, u1, u2, v1, v2)
+				self:Cell(path, picked and { 1, 0.95, 0.6 } or STATE[s].cell, s == UNEXPLORED and (spot and (spot.icon or spot.ground) and SPOT_COVER or 0.85) or 1, x, y, cw, ch, u1, u2, v1, v2)
 			end
 		end
 		for place, at in pairs(z.marks or {}) do
