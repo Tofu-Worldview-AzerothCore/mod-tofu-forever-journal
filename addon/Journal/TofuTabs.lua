@@ -67,7 +67,7 @@ J.TOFU_TABS = {
 	pvpcombat = { name = "World", order = 84, prefixes = {}, file = "TofuPvpCombat.lua" },
 	pvpbosses = { name = "Faction Bosses", order = 84, prefixes = {}, file = "TofuPvpBosses.lua" },
 	lfd = { name = "Dungeon Finder", order = 85, prefixes = { "LFD" }, file = "TofuLfd.lua" },
-	emblems = { name = "Badges and Emblems", order = 86, prefixes = { "EMB" }, file = "TofuEmblems.lua" },
+	emblems = { name = "Badges and Emblems", order = 86, prefixes = { "EMB" }, file = "TofuEmblems.lua", notice = "Badges and Emblems is still being built. You can look around and use it, but some things may be missing or wrong." },
 	services = { name = "Character Services", order = 89, prefixes = { "SVC" }, file = "TofuServices.lua" },
 	stats = { name = "Character Stats", order = 89, prefixes = { "CST" }, file = "TofuStats.lua" },
 	trygear = { name = "Try Gear", order = 89, prefixes = { "CST" }, file = "TofuTryGear.lua" },
