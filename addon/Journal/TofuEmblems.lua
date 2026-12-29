@@ -152,6 +152,7 @@ local function sort(list)
 	end)
 end
 
+local target -- the row J.OpenBadge asked for, until the page is shown
 local function build(panel)
 	J.CreateCatalogPage(panel, {
 		key = KEY, saved = saved, loading = "Loading the vendors...", itemInfo = true,
@@ -202,7 +203,6 @@ local function build(panel)
 end
 
 -- Opens the page on a badge or emblem.
-local target
 function J.OpenBadge(item)
 	target = byItem[item] and "c" .. item
 	J.RememberPlace(KEY)

@@ -1,4 +1,4 @@
--- Badges and Emblems (TofuEmblems.lua) and core's goods (CoreVendorGoods.lua) on the smoke test's stand-in for the game: the two orders, prices and what is carried, the views, the Filter, the search, who sells it with Map, where a currency comes from with its links, stages, and no answer. Run: lua tools/emblems_test.lua addon/Journal (Lua 5.3 or later); expected: emblems test OK.
+-- Badges and Emblems (TofuEmblems.lua) and core's goods (CoreVendorGoods.lua) on the smoke test's stand-in for the game: the two orders, prices and what is carried, the views, the Filter, the search, who sells it with Map, where a currency comes from with its links, stages, links to a currency, and no answer. Run: lua tools/emblems_test.lua addon/Journal (Lua 5.3 or later); expected: emblems test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -51,8 +51,9 @@ function CHECK(t)
 	t.step("both orders, and what is asked", function ()
 		J.state = 18
 		J.SetMasterView("E")
-		J.OpenSection("emblems", true)
+		J.OpenBadge(47241)
 		tick(1)
+		eq(page().org.Row():match("^c%d+"), "c47241")
 		assert(asked.VND == "T:29434.40752.40753.45624.47241.49426.44990", asked.VND)
 		assert(asked.EMB == "29434.40752.40753.45624.47241.49426.44990", asked.EMB)
 		pick("c47241/s11")
@@ -130,6 +131,19 @@ function CHECK(t)
 		assert(not row("c47241"), "a locked currency stays with Locked unticked")
 		J.ResetFilters("emblems")
 		J.Has, J.state = has, 18
+	end)
+	t.step("a link opens the currency it asked for, also from another page", function ()
+		local function at() return page().org.Row():match("^c%d+") end
+		pick("c29434/from")
+		J.OpenBadge(47241)
+		tick(1)
+		eq(at(), "c47241")
+		J.OpenSection("lfd", true)
+		tick(1)
+		J.OpenBadge(29434)
+		tick(1)
+		eq(J.view.section, "emblems")
+		eq(at(), "c29434")
 	end)
 	print(t.errors() == 0 and "emblems test OK" or "emblems test FAILED")
 end
