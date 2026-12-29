@@ -4237,7 +4237,8 @@ step("Badges and Emblems, Reputations, World Events, and the Compendium open wit
 		end
 	end
 	open("emblems", { "c47241/s11", "Bloodshed Band", "Arcanist Miluria" })
-	open("reputations", { "all", "Cenarion Expedition", "Fedryen Swiftspear" })
+	JournalCharDB.tofuReputations = { sections = true, folds = {} } -- its sections start closed
+	open("reputations", { "world/e2", "Cenarion Expedition", "Fedryen Swiftspear" })
 	open("events", { "all", "Winter Veil", "The Abominable Greench" })
 	open("profcatalog")
 	assert(find(function (f) return f.__kind == "Button" and rawget(f, "compendium") and rawget(f, "entry") and f.entry.name == "Copper Bar" and f:IsVisible() end), "no slot for Copper Bar")

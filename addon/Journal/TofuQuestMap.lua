@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the map in the pane of World's Quests page: where a quest is done. Who starts it and who takes it back are shown on Exploration. The page is TofuQuestLog.lua; the server's part is src/JournalTofuQuestPlaces.cpp (command QAR).
+-- Tofu Worldview fork: the map in the pane of World's Quests page: where a quest is done. Reputations (TofuReputations.lua) uses it too, for the creatures and the people of a faction. Who starts it and who takes it back are shown on Exploration. The page is TofuQuestLog.lua; the server's part is src/JournalTofuQuestPlaces.cpp (command QAR).
 --
 -- The areas are the client's own quest data, which it draws only for quests in the log. 3.3.5a has no way to draw a polygon, so an area is filled with thin horizontal strips, and its outline is a picture of a line turned with texture coordinates.
 
@@ -14,6 +14,7 @@ local RING = "Interface\\AddOns\\Journal\\Art\\World\\icons"
 local LINE = "Interface\\AddOns\\Journal\\Art\\QuestLine" -- a white line with a clear edge, by tools/build_quest_icons.py
 local RED, DARK = { 1, 0.2, 0.12 }, { 0.08, 0.02, 0 }
 local BIG, RING_SIZE, TINY = 17, 32, 9
+local PERSON = 20 -- a pin with a number
 local FEW = 3 -- of more spots of one target none gets a circle
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local START, FINISH = "Interface\\GossipFrame\\AvailableQuestIcon", "Interface\\GossipFrame\\ActiveQuestIcon"
@@ -257,7 +258,7 @@ function J.QuestMapZones(spec)
 	return list
 end
 
--- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). The map is core's viewer (CoreMapViewer.lua); a button turns it gray (kept in JournalCharDB.questTab.grayMap), and a quest with both what is killed and what is clicked or reached has a legend that hides either. spec = { quest, zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any, onPin = fn(row), onZone = fn(zone), small = true for the picture beside a quest's title, which stands still and has no buttons but Expand, left = where it starts, full = the width of the whole map, whose spots and regions the small one shows too, onSize = fn(), Expand, Shrink, a click on the small one, and a right click on the whole zone }. The zones with something in them get a button each when there are several.
+-- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). The map is core's viewer (CoreMapViewer.lua); a button turns it gray (kept in JournalCharDB.questTab.grayMap), and a quest with both what is killed and what is clicked or reached has a legend that hides either. spec = { quest, zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any (one with person = true is a numbered pin: { zone, x, y, number, name, title, place }), onPin = fn(row), onZone = fn(zone), small = true for the picture beside a quest's title, which stands still and has no buttons but Expand, left = where it starts, full = the width of the whole map, whose spots and regions the small one shows too, onSize = fn(), Expand, Shrink, a click on the small one, and a right click on the whole zone }. The zones with something in them get a button each when there are several.
 function J.CreateQuestMap(parent)
 	local qm = {}
 	local map = J.CreateMapViewer(parent)
@@ -306,6 +307,45 @@ function J.CreateQuestMap(parent)
 		return b
 	end)
 	qm.pins = pins
+	-- People, numbered as the page's list has them; those who stand together share a pin.
+	local people = J.CreatePool(function ()
+		local p = J.CreateMapPin(map.top, nil, PERSON)
+		p.tip = function ()
+			for _, v in ipairs(p.here) do
+				GameTooltip:AddLine((v.number and v.number .. ". " or "") .. v.name, 1, 0.82, 0)
+				if v.title then GameTooltip:AddLine(v.title, 0.8, 0.8, 0.8) end
+				if v.place and v.place ~= J.WORLD_ZONES[v.zone].name then GameTooltip:AddLine("Inside " .. v.place, 0.8, 0.8, 0.8) end
+			end
+			if not qm.spec.small then GameTooltip:AddLine("Click to see it on Exploration.", 0.5, 0.8, 0.5) end
+		end
+		p.click = function () if qm.spec.small then qm.spec.onSize() else qm.spec.onPin(p.here[1]) end end
+		return p
+	end)
+	qm.people = people
+	local function drawPeople()
+		people:Reset()
+		for _, v in ipairs(qm.spec.pins) do
+			local x, y = px(v.x), py(v.y)
+			if v.person and v.zone == qm.spec.zone and x >= 0 and x <= map.width and y >= 0 and y <= map.height then
+				local with
+				for i = 1, people.used do
+					local p = people.items[i]
+					if math.abs(p.x - x) < PERSON / 2 and math.abs(p.y - y) < PERSON / 2 then with = p end
+				end
+				if with then
+					table.insert(with.here, v)
+					with.text:SetText((with.here[1].number or "") .. "+")
+				else
+					local p = people:Get()
+					p.x, p.y, p.here = x, y, { v }
+					p.text:SetText(v.number or "")
+					p:SetFrameLevel(map.top:GetFrameLevel() + 2)
+					p:ClearAllPoints()
+					p:SetPoint("CENTER", map, "TOPLEFT", x, -y)
+				end
+			end
+		end
+	end
 	local zones = J.CreatePool(function ()
 		local b = J.CreateButton(parent, "", 100, 18)
 		b:SetScript("OnClick", function (self) PlaySound("igMainMenuOptionCheckBoxOn") qm.spec.onZone(self.zone) end)
@@ -475,7 +515,7 @@ function J.CreateQuestMap(parent)
 		local taken = {}
 		for _, s in ipairs(qm.spec.pins) do
 			local x, y = px(s.x), py(s.y)
-			if s.zone == qm.spec.zone and x >= 0 and x <= map.width and y >= 0 and y <= map.height then
+			if not s.person and s.zone == qm.spec.zone and x >= 0 and x <= map.width and y >= 0 and y <= map.height then
 				local b = pins:Get()
 				b.row = s
 				b:SetSize(22, 22)
@@ -500,6 +540,7 @@ function J.CreateQuestMap(parent)
 		qm.shapes = layout(qm.spec, full, full * MAP_HEIGHT / MAP_WIDTH)
 		paint()
 		drawPins()
+		drawPeople()
 	end
 	-- Expand and Shrink. The wheel does one thing in each size: it scrolls the page over the small map, and zooms the large one, where it stops at the whole zone.
 	local size = J.CreateButton(map.top, "Expand", 62, 20)

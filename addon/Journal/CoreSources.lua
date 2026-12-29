@@ -1,7 +1,7 @@
 -- Where a thing comes from, grouped and sorted (Chris, 2026-12-29): every source by kind (veins and herbs by their name, vendors, trainers, quests, drops, and so on), each kind a drop-down, the nearest to the character first and drops by their chance.
 -- The Compendium's Where to get it, a recipe's Learned from (TofuProfessions.lua), the item that starts a quest (TofuQuestLog.lua), and the hover of the Source button (Collections.lua) draw what this file works out, each in its own rows. Server: NEAR and NEARP (src/JournalCollections.cpp).
 --   J.LoadSourcesNear(letter, id, done)   done(list): J.ParseSources' sources with s.zones = { { zone, map, count, yards }, ... }, the nearest first (yards nil on another continent), s.zoneCount, and s.hostile; nil when it failed. done runs again when it is known where a container comes from.
---   J.GroupSources(list, letter, id, live) the groups: { key, name, icon, unit, rows }; a row: { text, detail, side, tip(tooltip), click }. live: J.LoadLive's answer, for the coin shop and the Black Market. Those, world drops, notes, and the auction house have no place: { loose, name, detail, icon }.
+--   J.GroupSources(list, letter, id, live) the groups: { key, name, icon, unit, rows }; a row: { text, detail, side, tip(tooltip, hint: what a click does when the page gives it another), click, source }. live: J.LoadLive's answer, for the coin shop and the Black Market. Those, world drops, notes, and the auction house have no place: { loose, name, detail, icon }.
 --   J.SourceLines(groups, state, redraw)  what to draw now: { head, text, icon, side, fold, click }, { text, detail, side, tip, click }, or { more, text, click }. state: the page's own table, which holds what is open; redraw() runs after a click.
 --   J.ZoneArea(zone)                      about how much land a zone has, in square kilometers, or nil.
 
@@ -262,14 +262,14 @@ local function rowOf(s, kind, letter, id)
 	local hint, click = clickOf(s, letter, id, name)
 	return {
 		text = title, detail = detail ~= "" and detail or nil, side = chance, click = click,
-		chance = chanceOf(s), far = farOf(s),
-		tip = function (tip)
+		chance = chanceOf(s), far = farOf(s), source = s,
+		tip = function (tip, says)
 			tip:SetText(title, 1, 0.82, 0, 1, true)
 			if full ~= "" then tip:AddLine(full, 1, 1, 1, true) end
 			if place and place.count > 1 then densityLines(tip, "Places in " .. (near or "the zone"), place) end
 			if (s.zoneCount or 0) > 1 then tip:AddLine("Also in " .. (s.zoneCount - 1) .. " other zone" .. (s.zoneCount > 2 and "s" or "") .. ".", 0.7, 0.7, 0.7, true) end
 			if place then awayLine(tip, place.yards) end
-			if hint then tip:AddLine(hint, 0.6, 0.8, 1, true) end
+			if says or hint then tip:AddLine(says or hint, 0.6, 0.8, 1, true) end
 		end,
 	}
 end
