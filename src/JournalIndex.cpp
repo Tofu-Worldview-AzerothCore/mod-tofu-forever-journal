@@ -25,6 +25,7 @@
 #include "Journal.h"
 #include "JournalShared.h"
 #include "JournalTofuCounts.h"
+#include "JournalTofuDungeonLevels.h"
 #include "JournalTofuInstance.h"
 #include "JournalTofuTargets.h"
 #include "Creature.h"
@@ -77,7 +78,7 @@ namespace Journal::Index
 
         // Bumped when rows the addon keeps under the stamp (instances, bosses, loot, the ACH list) change shape,
         // so it asks for them again.
-        constexpr uint32 DATA_REVISION = 9;
+        constexpr uint32 DATA_REVISION = 10;
 
         // mod-individual-progression states (IndividualProgression.h)
         constexpr uint8 IP_BLACKWING_LAIR = 1;   // passed Molten Core
@@ -2118,7 +2119,7 @@ namespace Journal::Index
     // ---- D: the instance list -------------------------------------------------------------------
     //
     // DR:<req>:<instances>, then DD rows:
-    //   I,<id>,<map>,<kind 0 dungeon/1 raid>,<expansion>,<min level>,<max level>,<target level>,<lfg id>,<name>,<entrance zone>
+    //   I,<id>,<map>,<kind 0 dungeon/1 raid>,<expansion>,<min level>,<max level>,<target level>,<lfg id>,<name>,<entrance zone>,<low>,<high>: a dungeon's levels as the Pocket Portal has them, or 0
     //   W,<instance>,<wing index>,<lfg id>,<min level>,<max level>,<name>,<best level>   (instances with wings)
     //   V,<instance>,<variant>,<difficulty>,<expansion>,<players>,<min level>,<era state>,<label>
     void HandleList(Player* player, std::string const& req)
@@ -2126,9 +2127,10 @@ namespace Journal::Index
         std::vector<std::string> rows;
         for (Instance const& inst : sData.instances)
         {
-            rows.push_back(Acore::StringFormat("I,{},{},{},{},{},{},{},{},{},{}", inst.id, inst.map, inst.kind, inst.expansion,
+            LevelRange const* levels = inst.kind ? nullptr : DungeonLevels(inst.map);
+            rows.push_back(Acore::StringFormat("I,{},{},{},{},{},{},{},{},{},{},{},{}", inst.id, inst.map, inst.kind, inst.expansion,
                 inst.minLevel, inst.maxLevel, inst.targetLevel, inst.lfgId, Escape(inst.name, 60),
-                Escape(inst.entranceZone ? AreaName(inst.entranceZone) : std::string(), 40)));
+                Escape(inst.entranceZone ? AreaName(inst.entranceZone) : std::string(), 40), levels ? levels->low : 0, levels ? levels->high : 0));
             if (inst.wings.size() > 1)
                 for (std::size_t w = 0; w < inst.wings.size(); ++w)
                 {

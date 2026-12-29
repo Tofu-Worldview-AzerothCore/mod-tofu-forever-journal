@@ -13,6 +13,7 @@
 --   A.LoadNotes(done)                asks what the notes of the Realm Firsts and of this character's Path of the <class> say; A.SpecialNotes(id): that achievement's gray lines, or nil
 --   A.series                         { [achievement id] = series }, a series { root, list }: the steps in order
 --   A.CategoryOf(entry)              the id of the category the Journal lists an achievement in
+--   A.CategoryNamed(name)            the id of the category with that name, such as a dungeon's; A.IsUnder(id, top): whether a category is top or below it
 --   A.AchievementTree(view)          the category tree of a view, by core's rule (CategoryPage.lua): the top categories, the shown ones by id, and the shown one every id is found in
 --   A.CreateRail(parent, fn)         the category list at the left (core's J.CreateRail): rail:Set(tree, selected)
 --   A.CreateRecent(parent)           the Recently earned card: recent:Set(list)
@@ -330,6 +331,21 @@ end
 
 function A.CategoryOf(e)
 	return categories and categories.place[e.id] or A.Info(e.id).category
+end
+
+-- The id of the first category of this name, "The" left out and capitals aside; nil without one. A.IsUnder(id, top): whether a category is top or below it.
+function A.CategoryNamed(name)
+	local function plain(text) return (text:lower():gsub("^the ", "")) end
+	for _, c in ipairs(categories and categories.list or {}) do if plain(c.name) == plain(name) then return c.id end end
+end
+function A.IsUnder(id, top)
+	for _ = 1, 8 do
+		if id == top then return true end
+		local c = categories and categories.byId[id]
+		if not c then return false end
+		id = c.parent
+	end
+	return false
 end
 
 -- PvP is each faction's own war (Chris, 2026-12-27): what both can earn counts once for each (core's "faction" scope), so on the account view it is done when both have it. Everything else both can earn is earned once for the account, and Sync brings it to the characters of both.

@@ -1,12 +1,13 @@
--- An instance's page, in three parts. Left: a way back to the list, the instance's art with its name, levels, count, and the button for its mode, over what can be picked: About, the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Trash drops. Middle: the stage, with the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, and a button that swaps them; over the map the model is a small one in the corner. Under it a strip with the fight's phases. Right: About, Fight, or Where (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), whose list takes the stage's room too.
+-- An instance's page, in three parts. Left: the way back (Dungeons & Raids > Classic), and a card with the instance's art, its name in the color of the faction whose land its entrance is in, its levels, how many of its bosses are defeated, and the button for its mode; under it the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Trash drops. A click on the card is the whole instance, a click on a row that boss alone. Middle: the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, large; under it the strip with the fight's phases, and a card with a small model, one sentence of lore, and tips. Right: Overview (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), always the same three, about what is picked at the left.
 --
--- J.view.tab is what the right side shows: "overview", "loot", or "quests". "map" and "abilities" are asked for by pins and links, and mean the map on the stage and "overview". J.view.trash = true: Trash drops is picked. JournalCharDB.instanceStage = "model" while the player prefers the model on the stage.
--- J.ctx, for the panes: inst, variant, locked, bosses, boss, trash, status = { inst, value }, scale (J.LoadScale's, or nil), unit (the creature whose model is shown, when it isn't the boss's own), phase (the one picked under the stage).
+-- J.view.tab is what the right side shows: "overview", "loot", or "quests". "map" and "abilities" are asked for by pins and links: the first puts the map on the stage and keeps the tab, the second means "overview". J.view.trash = true: Trash drops is picked. JournalCharDB.instanceStage = "model" while the player prefers the model on the stage.
+-- J.ctx, for the panes: inst, variant, locked, bosses, boss, trash, status = { inst, value }, scale (J.LoadScale's, or nil), players (how many are looked at when that isn't the group's own number; InstanceScaling.lua), unit (the creature whose model is shown, when it isn't the boss's own), phase (the one picked under the stage).
 
 local J = Journal
 local setShown = J.SetShown
 
-local LEFT_WIDTH, RIGHT_WIDTH, BACK_ROW = 236, 346, 24
+local LEFT_WIDTH, RIGHT_WIDTH, PATH_ROW, GAP = 224, 386, 20, 6
+local MODEL_WIDTH = 160
 local HEADER_HEIGHT = 112
 local BOSS_ROW = 30
 local WING_ROW = 22
@@ -18,17 +19,37 @@ page:SetAllPoints(J.pageArea)
 -- left: header and boss list
 
 local left = J.CreateInset(page)
-left:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -BACK_ROW - 2)
+left:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -PATH_ROW)
 left:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 0, 0)
 left:SetWidth(LEFT_WIDTH)
 
-local toList = J.CreateButton(page, "All dungeons and raids", LEFT_WIDTH, BACK_ROW - 2)
-toList:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
-toList:SetScript("OnClick", function () J.Show({ page = "home" }) end)
+-- The way back: Dungeons & Raids > Classic.
+local function pathLink(tip, go)
+	local b = CreateFrame("Button", nil, page)
+	b:SetHeight(PATH_ROW - 4)
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	b.text:SetPoint("LEFT", b, "LEFT", 2, 0)
+	J.CreateHighlight(b, 0.3)
+	J.SetTooltip(b, tip)
+	b:SetScript("OnClick", go)
+	function b.Set(text)
+		b.text:SetText(text)
+		b:SetWidth((b.text:GetStringWidth() or 60) + 4)
+	end
+	return b
+end
+local toList = pathLink("Every dungeon and raid.", function () J.OpenDungeonList() end)
+toList:SetPoint("TOPLEFT", page, "TOPLEFT", 2, 0)
+toList.Set("Dungeons & Raids")
+local arrow = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+arrow:SetPoint("LEFT", toList, "RIGHT", 3, 0)
+arrow:SetText(">")
+local expansionOf -- the tier the page is on
+local toExpansion = pathLink("The dungeons and raids of this expansion.", function () J.OpenDungeonList(expansionOf) end)
+toExpansion:SetPoint("LEFT", arrow, "RIGHT", 3, 0)
 
 local header = CreateFrame("Button", nil, left)
--- Without DragonUI the options box's border is wider, so the header's own edge sits further in.
-local headerInset = J.dragon and 5 or 7
+local headerInset = 7 -- the header inside the border of the box
 header:SetPoint("TOPLEFT", left, "TOPLEFT", headerInset, -headerInset)
 header:SetPoint("TOPRIGHT", left, "TOPRIGHT", -headerInset, -headerInset)
 header:SetHeight(HEADER_HEIGHT)
@@ -38,25 +59,37 @@ header.shade = header:CreateTexture(nil, "BORDER")
 header.shade:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT")
 header.shade:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT")
 header.shade:SetHeight(58)
-if J.dragon then
-	header.shade:SetTexture(0, 0, 0, 0.72)
-else
-	-- Without DragonUI only a light fade under the name, so the art shows as it is.
-	header.shade:SetTexture(0, 0, 0, 1)
-	header.shade:SetGradientAlpha("VERTICAL", 0, 0, 0, 0.5, 0, 0, 0, 0)
-end
-header.name = header:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-header.name:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 10, 28)
+-- A fade under the name and the bar.
+header.shade:SetTexture(0, 0, 0, 1)
+header.shade:SetGradientAlpha("VERTICAL", 0, 0, 0, 0.8, 0, 0, 0, 0)
+header.crest = header:CreateTexture(nil, "OVERLAY")
+header.crest:SetSize(20, 20)
+header.crest:SetTexCoord(0, 0.65, 0, 0.62)
+header.name = header:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 header.name:SetPoint("RIGHT", header, "RIGHT", -8, 0)
 header.name:SetJustifyH("LEFT")
 header.name:SetShadowOffset(1, -1)
-header.sub = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-header.sub:SetPoint("TOPLEFT", header.name, "BOTTOMLEFT", 0, -4)
-header.sub:SetPoint("RIGHT", header, "RIGHT", -8, 0)
-header.sub:SetJustifyH("LEFT")
+header.crest:SetPoint("RIGHT", header.name, "LEFT", -3, 0)
+header.count = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+header.count:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -8, 7)
+header.bar = J.CreateBar(header, 7, true)
+header.bar:SetTint(0.25, 0.68, 0.23)
+header.bar:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 9, 9)
+header.bar:SetPoint("RIGHT", header.count, "LEFT", -8, 0)
 header.lock = J.CreateLock(header, 26)
 header.lock:SetPoint("TOPRIGHT", header, "TOPRIGHT", -6, -6)
-header:SetScript("OnClick", function () J.Show({ boss = false, trash = false, tab = "overview" }) end)
+header:SetScript("OnClick", function ()
+	PlaySound("igMainMenuOptionCheckBoxOn")
+	J.Show({ boss = false, trash = false })
+end)
+J.SetTooltip(header, function (tip, self)
+	local inst = J.ctx.inst
+	if not inst then return end
+	tip:SetText(inst.name, 1, 0.82, 0)
+	tip:AddLine((inst.raid and "Raid" or "Dungeon") .. ", " .. J.LevelText(inst, J.view.tier):lower(), 1, 1, 1)
+	if self.side then tip:AddLine("The entrance is on " .. J.FactionText(self.side) .. " land.", 1, 1, 1) end
+	if J.view.boss or J.view.trash then tip:AddLine("Click for the whole " .. (inst.raid and "raid" or "dungeon") .. ".", 0.1, 1, 0.1) end
+end)
 local modeButton = J.CreateModeButton(header, function (v)
 	local inst = J.Instance(J.view.instance)
 	JournalCharDB.lastVariant = JournalCharDB.lastVariant or {}
@@ -69,8 +102,8 @@ do
 	edge:SetPoint("TOPLEFT", header, "TOPLEFT", -2, 2)
 	edge:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 2, -2)
 	edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
-	if J.dragon then edge:SetBackdropBorderColor(0.7, 0.6, 0.35, 1) end
 	edge:EnableMouse(false)
+	header.edge = edge -- gold while the whole instance is picked
 end
 
 local list = J.CreateScrollArea(left)
@@ -81,23 +114,10 @@ list:SetScript("OnMouseWheel", function (self, delta)
 	self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - delta * BOSS_ROW * 2)))
 end)
 
-local dragon = J.dragon
-
 local function makeWingRow()
 	local r = CreateFrame("Frame", nil, list.content)
 	r:SetHeight(WING_ROW)
-	if dragon then
-		r.band = r:CreateTexture(nil, "BACKGROUND")
-		r.band:SetAllPoints(r)
-		r.band:SetTexture(0.2, 0.14, 0.04, 0.9)
-		r.rule = r:CreateTexture(nil, "BORDER")
-		r.rule:SetHeight(1)
-		r.rule:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT")
-		r.rule:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT")
-		r.rule:SetTexture(1, 0.82, 0, 0.55)
-	else
-		J.CreateHeaderBand(r)
-	end
+	J.CreateHeaderBand(r)
 	r.text = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	r.text:SetPoint("LEFT", r, "LEFT", 6, 0)
 	r.extra = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -161,9 +181,7 @@ local function makeBossRow()
 	b:SetScript("OnClick", function (self)
 		PlaySound("igMainMenuOptionCheckBoxOn")
 		if self.go then self.go() return end
-		local tab = J.view.tab
-		if tab == "quests" or J.view.trash or not J.view.boss then tab = "overview" end
-		J.Show({ boss = self.boss.key, tab = tab })
+		J.Show({ boss = self.boss.key, trash = false })
 	end)
 	return b
 end
@@ -179,12 +197,14 @@ right:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, 0)
 right:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
 right:SetWidth(RIGHT_WIDTH)
 
--- Which tabs show: { button's key, the tab it opens }.
-local TABS_ABOUT = { { "about", "overview" }, { "loot", "loot" }, { "quests", "quests" } }
-local TABS_BOSS = { { "fight", "overview" }, { "loot", "loot" }, { "quests", "quests" } }
-local TABS_RARE = { { "where", "overview" }, { "loot", "loot" }, { "quests", "quests" } }
-local TABS_TRASH = { { "loot", "loot" } }
-local tabs = J.CreateBossTabs(right, { about = "About", fight = "Fight", where = "Where", loot = "Loot", quests = "Quests" }, function (tab) J.Show({ tab = tab }) end)
+local TABS = { { "overview", "overview" }, { "loot", "loot" }, { "quests", "quests" } }
+local tabs = J.CreateBossTabs(right, { overview = "Overview", loot = "Loot", quests = "Quests" }, function (tab) J.Show({ tab = tab }) end)
+-- What the tabs are about: the pick's name.
+local picked = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+picked:SetPoint("TOPRIGHT", right, "TOPRIGHT", -6, -9)
+picked:SetWidth(RIGHT_WIDTH - 250)
+picked:SetHeight(14)
+picked:SetJustifyH("RIGHT")
 
 local paneArea = J.CreateInset(right)
 paneArea:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -30)
@@ -194,11 +214,33 @@ J.paneArea = paneArea
 -----------------------------------------
 -- middle: the stage
 
-local stageArea = CreateFrame("Frame", nil, page)
-stageArea:SetPoint("TOPLEFT", page, "TOPLEFT", LEFT_WIDTH + 8, 0)
-stageArea:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -RIGHT_WIDTH - 8, 0)
+local middle = CreateFrame("Frame", nil, page)
+middle:SetPoint("TOPLEFT", page, "TOPLEFT", LEFT_WIDTH + GAP, 0)
+middle:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -RIGHT_WIDTH - GAP, 0)
+-- The map keeps the shape of the game's own, and what is left under it is the card's.
+local stageArea = CreateFrame("Frame", nil, middle)
+stageArea:SetPoint("TOPLEFT", middle, "TOPLEFT", 0, 0)
+stageArea:SetPoint("TOPRIGHT", middle, "TOPRIGHT", 0, 0)
+stageArea:SetHeight(376)
+local under = CreateFrame("Frame", nil, middle)
+under:SetPoint("TOPLEFT", stageArea, "BOTTOMLEFT", 0, -GAP)
+under:SetPoint("BOTTOMRIGHT", middle, "BOTTOMRIGHT", 0, 0)
+middle:SetScript("OnSizeChanged", function (_, width, height)
+	if not width or width < 100 then return end
+	stageArea:SetHeight(math.min(width * J.MAP_HEIGHT / J.MAP_WIDTH, math.max(200, (height or 555) - 130)))
+end)
+
+local card = J.CreateCard(under)
+card:SetPoint("BOTTOMRIGHT", under, "BOTTOMRIGHT", 0, 0)
+card:SetPoint("TOPLEFT", under, "TOPLEFT", 0, 0)
+card.model = CreateFrame("Frame", nil, card)
+card.model:SetPoint("TOPLEFT", card, "TOPLEFT", 0, 0)
+card.model:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 0, 0)
+card.model:SetWidth(MODEL_WIDTH)
 
 local stage = J.CreateBossStage(stageArea, {
+	card = card.model, under = under,
+	laid = function (any) card:SetPoint("TOPLEFT", under, "TOPLEFT", 0, any and -J.PHASE_BAR_HEIGHT - 4 or 0) end,
 	pick = function (phase)
 		J.ctx.phase = phase
 		J.ctx.unit = phase and phase.creature or nil
@@ -209,6 +251,79 @@ local stage = J.CreateBossStage(stageArea, {
 		page:Refresh()
 	end,
 })
+
+-----------------------------------------
+-- the card under the map: lore and tips
+
+local notes = J.CreateScrollArea(card)
+notes:SetPoint("TOPLEFT", card, "TOPLEFT", MODEL_WIDTH + 8, -8)
+notes:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -26, 8)
+notes.link = CreateFrame("Button", nil, notes.content)
+notes.link:SetSize(84, 14)
+notes.link:SetPoint("TOPRIGHT", notes.content, "TOPRIGHT", -2, 0)
+notes.link.text = notes.link:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+notes.link.text:SetPoint("RIGHT", notes.link, "RIGHT", -2, 0)
+notes.link.text:SetText("Read its lore >")
+J.CreateHighlight(notes.link, 0.3)
+J.SetTooltip(notes.link, "Opens the lore of this place on Exploration.")
+notes.link:SetScript("OnClick", function (self) if self.note then J.OpenLore(self.note.zone, self.note.entry) end end)
+notes.name = notes.content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+notes.name:SetPoint("TOPLEFT", notes.content, "TOPLEFT", 0, 0)
+notes.name:SetPoint("RIGHT", notes.link, "LEFT", -6, 0)
+notes.name:SetHeight(14)
+notes.name:SetJustifyH("LEFT")
+local function noteText()
+	local fs = notes.content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	fs:SetJustifyH("LEFT")
+	fs:SetSpacing(2)
+	return fs
+end
+notes.lore = noteText()
+local TIPS = { { "bring", "Bring", { 0.5, 0.84, 0.48 } }, { "watch", "Watch", { 1, 0.6, 0.48 } }, { "loot", "Loot", { 0.56, 0.78, 1 } } }
+for _, t in ipairs(TIPS) do
+	t.name, t.text = noteText(), noteText()
+	t.name:SetTextColor(unpack(t[3]))
+end
+
+local function drawNotes(inst, variant)
+	local note = J.InstanceNote(inst) or {}
+	local shown = { bring = note.bring, watch = note.watch }
+	local function lay()
+		local width, y = math.max(200, (notes:GetWidth() or 340) - 4), 19
+		local function put(fs, x, w, text)
+			fs:ClearAllPoints()
+			fs:SetPoint("TOPLEFT", notes.content, "TOPLEFT", x, -y)
+			fs:SetWidth(w)
+			fs:SetText(text)
+		end
+		put(notes.lore, 0, width, note.lore or "")
+		if note.lore then y = y + notes.lore:GetStringHeight() + 5 end
+		for _, t in ipairs(TIPS) do
+			local text = shown[t[1]]
+			setShown(t.name, text ~= nil)
+			setShown(t.text, text ~= nil)
+			if text then
+				put(t.name, 0, 44, t[2])
+				put(t.text, 46, width - 46, text)
+				y = y + t.text:GetStringHeight() + 4
+			end
+		end
+		notes:SetContentHeight(y)
+	end
+	notes.name:SetText(inst.name)
+	notes.link.note = note.zone and note or nil
+	setShown(notes.link, note.zone ~= nil)
+	if notes.about ~= inst then
+		notes.about = inst
+		notes:ScrollToTop()
+	end
+	lay()
+	J.LoadLoot(inst, "all", variant, function (items)
+		if J.ctx.inst ~= inst or J.ctx.variant ~= variant then return end
+		shown.loot = J.LootTip(items)
+		lay()
+	end)
+end
 
 local panes, mapPane = {}, nil
 -- whole = true: the pane has a frame of its own and lies on the area's.
@@ -265,7 +380,7 @@ local function layoutBosses(inst, bosses, variant, st)
 	local currentWing
 	local number = 0
 	local killedCount, total = 0, 0
-	-- A row that isn't a boss: About and Trash drops.
+	-- A row that isn't a boss: Trash drops.
 	local function plain(name, icon, note, tip, selected, go)
 		local b = bossRows:Get()
 		b.boss, b.go, b.tip = nil, go, tip
@@ -284,7 +399,6 @@ local function layoutBosses(inst, bosses, variant, st)
 		setShown(b.selected, selected)
 		y = y + BOSS_ROW
 	end
-	plain("About the " .. (inst.raid and "raid" or "dungeon"), "Interface\\Icons\\INV_Misc_Book_09", nil, "Its difficulties and your lockouts, what it takes to get in, the way there, and its quests.", not J.view.boss and not J.view.trash, function () J.Show({ boss = false, trash = false, tab = "overview" }) end)
 	for _, boss in ipairs(bosses) do
 		if J.BossOnVariant(boss, variant) then
 			local wingKey = boss.rare and "rares" or boss.wing
@@ -355,19 +469,28 @@ local function refreshPhases()
 	J.LoadAbilities(inst, boss, variant, function (value) units = value draw() end)
 end
 
+-- Whose model is on the card: the picked one's, or with nothing picked the last boss's.
+local function modelOf()
+	if ctx.boss then return ctx.boss end
+	local last
+	for _, b in ipairs(ctx.bosses or {}) do if not b.rare and (b.display or 0) > 0 and J.BossOnVariant(b, ctx.variant) then last = b end end
+	return last
+end
+
 local function refreshStage()
 	refreshPhases()
-	local boss, inst = ctx.boss, ctx.inst
-	local model = boss and (boss.display or 0) > 0
+	local who, inst = modelOf(), ctx.inst
+	local model = who and (who.display or 0) > 0
 	-- the creature of the fight that is looked at
-	local onMap = stage.Show({ name = boss and boss.name, creature = model and (ctx.unit or boss.display) or nil, locked = ctx.locked, map = J.HasInstanceMap(inst), model = JournalCharDB.instanceStage == "model" })
+	local onMap = stage.Show({ name = who and who.name, creature = model and (ctx.boss and ctx.unit or who.display) or nil, locked = ctx.locked, map = J.HasInstanceMap(inst), model = JournalCharDB.instanceStage == "model" })
 	if mapPane then
 		setShown(mapPane, onMap)
 		if onMap then mapPane:Refresh(ctx) end
 	end
+	drawNotes(inst, ctx.variant)
 end
 
--- A click on a creature's name in the Fight tab shows its model.
+-- A click on a creature's name on Overview shows its model.
 function J.PickUnit(creature)
 	ctx.unit = creature
 	page:Refresh()
@@ -375,11 +498,7 @@ end
 
 local function refreshPane()
 	local v = J.view
-	-- The quest list needs the room of the stage too.
-	local wide = v.tab == "quests"
-	setShown(stageArea, not wide)
-	right:SetWidth(wide and math.max(RIGHT_WIDTH, page:GetWidth() - LEFT_WIDTH - 8) or RIGHT_WIDTH)
-	if not wide then refreshStage() end
+	refreshStage()
 	for key, pane in pairs(panes) do
 		if key == v.tab then pane:Show() ; if pane.Refresh then pane:Refresh(ctx) end else pane:Hide() end
 	end
@@ -400,21 +519,36 @@ function page:Refresh()
 		JournalCharDB.instanceStage = nil
 		v.tab = v.side
 	end
-	if v.trash then v.tab = "loot" elseif v.tab ~= "loot" and v.tab ~= "quests" then v.tab = "overview" end
+	if v.tab ~= "loot" and v.tab ~= "quests" then v.tab = "overview" end
 	v.side = v.tab
 
 	J.SetInstanceArt(header.art, inst, LEFT_WIDTH - 2 * headerInset, HEADER_HEIGHT)
-	header.name:SetText(inst.name)
-	modeButton.Set(inst, variant, v.tier)
-	local count = J.BossCountText(inst, J.ViewFor("dungeons"))
-	header.sub:SetText(J.LevelText(inst, v.tier) .. (count and "  -  " .. count or ""))
+	expansionOf = v.tier or inst.expansion
+	toExpansion.Set(J.EXPANSIONS[expansionOf + 1].name)
+	local low, high = J.TierLevels(inst, v.tier)
+	header.side = J.InstanceSide(inst)
+	header.name:SetText(inst.name .. " |cffffffff(" .. (low == high and low or low .. "-" .. high) .. ")|r")
+	header.name:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", header.side and 32 or 9, 24)
+	setShown(header.crest, header.side ~= nil)
+	if header.side then
+		header.crest:SetTexture(J.FACTION_CREST[header.side])
+		header.name:SetTextColor(unpack(J.FACTION_RGB[header.side]))
+	else
+		header.name:SetTextColor(1, 0.82, 0)
+	end
+	local done, total = J.BossCount(inst, J.ViewFor("dungeons"))
+	header.count:SetText(done and J.Count(done, total) .. " bosses" or "")
+	setShown(header.bar, done ~= nil)
+	header.bar:SetCount(done, total)
+	if v.boss or v.trash then header.edge:SetBackdropBorderColor(0.7, 0.6, 0.35, 1) else header.edge:SetBackdropBorderColor(1, 0.82, 0, 1) end
 	J.LoadBossKills(function () end, true)
 	local locked = J.IsLocked(variant)
 	setShown(header.lock, locked)
 	header.art:SetDesaturated(locked)
 
-	if ctx.inst ~= inst or ctx.variant ~= variant then ctx.scale, ctx.phase, trashCount = nil, nil, nil end
+	if ctx.inst ~= inst or ctx.variant ~= variant then ctx.scale, ctx.players, ctx.phase, trashCount = nil, nil, nil, nil end
 	ctx.inst, ctx.variant, ctx.locked, ctx.trash = inst, variant, locked, v.trash and true or nil
+	modeButton.Set(inst, variant, v.tier, ctx.scale)
 	local function current() return J.view.instance == inst.id and ctx.variant == variant end
 	J.LoadBosses(inst, function (bosses)
 		if not current() then return end
@@ -427,7 +561,8 @@ function page:Refresh()
 		end
 		if v.boss and not ctx.boss then v.boss = nil end
 		if ctx.boss ~= before then ctx.unit, ctx.phase = nil, nil end
-		tabs.Set(ctx.trash and TABS_TRASH or not ctx.boss and TABS_ABOUT or ctx.boss.rare and TABS_RARE or TABS_BOSS, v.tab)
+		tabs.Set(TABS, v.tab)
+		picked:SetText(ctx.trash and "Trash drops" or ctx.boss and ctx.boss.name or inst.name)
 		local function rows() ctx.killed, ctx.total = layoutBosses(inst, bosses, variant, ctx.status and ctx.status.inst == inst.id and ctx.status.value or nil) end
 		rows()
 		refreshPane()
@@ -440,6 +575,7 @@ function page:Refresh()
 		J.LoadScale(inst, variant, function (scale)
 			if not current() or not scale or ctx.scale == scale then return end
 			ctx.scale = scale
+			modeButton.Set(inst, variant, v.tier, scale)
 			if v.tab == "overview" and panes.overview then panes.overview:Refresh(ctx) end
 			J.RefreshScaling()
 		end)
@@ -453,6 +589,7 @@ function page:Refresh()
 end
 
 page:SetScript("OnHide", J.HideScaling)
+J.On("PLAYERS", function () if page:IsVisible() and ctx.inst then modeButton.Set(ctx.inst, ctx.variant, J.view.tier, ctx.scale) end end)
 J.On("GROUP_SIZE", function () if page:IsVisible() then page:Refresh() end end)
 J.On("BOSS_KILLS", function () if page:IsShown() then page:Refresh() end end)
 J.On("MASTER_VIEW", function () if page:IsShown() then page:Refresh() end end)

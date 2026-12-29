@@ -87,6 +87,7 @@
 #include "JournalTofu.h"
 #include "JournalSources.h"
 #include "JournalTofuWorld.h"
+#include "JournalTofuDungeonLevels.h"
 #include "JournalAccount.h"
 #include "JournalShared.h"
 #include "JournalTofuSpawnEras.h"
@@ -201,13 +202,6 @@ namespace Journal::Quests
         // Tofu: the levels a zone is for (warcraft.wiki.gg, Zones by level (original), with Searing
         // Gorge and Zul'Drak as the teleporter A.R.T.H.A.S has them). The levels of its quests would
         // do worse: a few late quests stretch Westfall to 44.
-        struct LevelRange
-        {
-            uint32 id;
-            uint8 low;
-            uint8 high;
-        };
-
         constexpr LevelRange ZONE_LEVELS[] =
         {
             { 14, 1, 10 }, { 215, 1, 10 }, { 85, 1, 10 }, { 3430, 1, 10 }, { 12, 1, 10 }, { 1, 1, 10 }, { 141, 1, 10 }, { 3524, 1, 10 },
@@ -219,17 +213,6 @@ namespace Journal::Quests
             { 3483, 58, 63 }, { 3521, 60, 64 }, { 3519, 62, 65 }, { 3518, 64, 67 }, { 3522, 65, 68 }, { 3523, 67, 70 }, { 3520, 67, 70 }, { 4080, 70, 73 },
             { 3537, 68, 72 }, { 495, 68, 72 }, { 65, 71, 75 }, { 394, 73, 75 }, { 66, 74, 77 }, { 3711, 76, 78 }, { 2817, 77, 80 }, { 4742, 77, 80 },
             { 210, 77, 80 }, { 67, 77, 80 }, { 4197, 77, 80 },
-        };
-
-        // Tofu: the same for dungeon maps, as A.R.T.H.A.S's menu has them (a dungeon of several wings: all of them).
-        constexpr LevelRange DUNGEON_LEVELS[] =
-        {
-            { 389, 12, 18 }, { 36, 16, 22 }, { 43, 16, 22 }, { 33, 17, 23 }, { 48, 20, 26 }, { 34, 21, 27 }, { 47, 23, 29 }, { 90, 24, 30 },
-            { 189, 29, 42 }, { 129, 33, 39 }, { 70, 36, 42 }, { 349, 42, 50 }, { 209, 42, 48 }, { 109, 46, 52 }, { 230, 46, 58 }, { 429, 54, 60 },
-            { 229, 56, 60 }, { 289, 57, 60 }, { 329, 58, 60 }, { 543, 60, 62 }, { 542, 61, 63 }, { 547, 62, 64 }, { 546, 63, 65 }, { 557, 64, 66 },
-            { 558, 65, 67 }, { 560, 66, 68 }, { 556, 67, 69 }, { 545, 68, 70 }, { 555, 69, 70 }, { 540, 69, 70 }, { 554, 70, 70 }, { 553, 70, 70 },
-            { 552, 70, 70 }, { 269, 70, 70 }, { 574, 70, 72 }, { 576, 71, 73 }, { 601, 72, 74 }, { 619, 73, 75 }, { 600, 74, 76 }, { 608, 75, 77 },
-            { 604, 76, 78 }, { 599, 77, 79 }, { 602, 79, 80 }, { 578, 79, 80 }, { 575, 79, 80 }, { 595, 79, 80 },
         };
 
         // Tofu: why nobody can do a quest; the numbers are the wire's.
@@ -1105,13 +1088,12 @@ namespace Journal::Quests
                 return;
             }
             if (instance)
-                for (LevelRange const& r : DUNGEON_LEVELS)
-                    if (r.id == h.map)
-                    {
-                        h.low = r.low;
-                        h.high = r.high;
-                        return;
-                    }
+                if (LevelRange const* r = DungeonLevels(h.map))
+                {
+                    h.low = r->low;
+                    h.high = r->high;
+                    return;
+                }
             std::vector<uint32> levels;
             for (uint32 id : h.quests)
                 if (Quest const* q = sObjectMgr->GetQuestTemplate(id); q && q->GetQuestLevel() > 0)

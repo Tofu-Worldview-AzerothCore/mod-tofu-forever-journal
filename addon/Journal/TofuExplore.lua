@@ -200,6 +200,20 @@ local function follow(t, from)
 	J.OpenExploreSpot(to.zone, { x = x, y = y, name = t.name or "Portal" })
 end
 
+-- The entrance of a dungeon or raid, in a red ring on its zone's map; the zone alone when its place isn't on it.
+function J.OpenEntrance(inst)
+	loadTravel(function ()
+		local at
+		for _, t in ipairs(travel or {}) do if t.instance == inst.id then at = at or t.a end end
+		if at and J.WORLD_ZONES[at.zone] then
+			local x, y = onZoneMap(at)
+			J.OpenExploreSpot(at.zone, { x = x, y = y, name = inst.name, place = J.WORLD_ZONES[at.zone].name })
+		else
+			J.ShowOnMap("E", inst.id)
+		end
+	end)
+end
+
 -- A way or an instance in a few words: "The Maiden's Fancy, to Ratchet".
 local function wayText(t, from)
 	if t.instance then return t.name .. " (" .. PINS[t.kind].one:lower() .. ")" end

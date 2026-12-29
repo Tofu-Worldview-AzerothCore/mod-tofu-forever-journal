@@ -1,14 +1,15 @@
--- The Loot tab of an instance, and the loot list of any page with a boss (J.CreateLootPane): what the boss (or, with no boss picked, every boss, or with Trash drops picked the instance's other creatures) drops on the chosen
--- difficulty, with the chance one kill drops it. A piece of a set of the Armory says so, and a click opens the set there. A class menu (your class first, as retail does),
--- a slot menu and a Hide Other checkbox narrow it down; items for some classes only (tier tokens
--- and pieces) follow the class menu. Hover for the item's tooltip (Shift compares with what you wear) and, for a
--- token, what it turns into for the class; Shift-click to link it, Ctrl-click to try it on.
+-- The Loot tab of an instance, and the loot list of any page with a boss (J.CreateLootPane): what the boss (or, with no boss picked, every boss, or with Trash drops picked the instance's other creatures) drops on the chosen difficulty, with the chance one kill drops it.
+-- Three menus narrow it down: Class (the character's own first, as retail does), Slot, and Type (armor by its material, each kind of weapon), each choice with how many items it leaves. Items for some classes only (tier tokens and pieces) follow the class menu. The list is in sections that fold: by boss or by slot when every boss is listed, and always the quest items, then the recipes, gems, and materials at the end, closed at first.
+-- A piece of a set of the Armory says so, and a click opens the set there. Hover for the item's tooltip (Shift compares with what you wear) and, for a token, what it turns into for the class; Shift-click to link it, Ctrl-click to try it on.
+--
+-- JournalCharDB: lootClass (false: all), lootSlot, lootType, lootGroup = "slot" while the player prefers it.
+-- J.LootTip(items): what an instance's loot is made of, in a few words, for the card under its map.
 
 local J = Journal
 local setShown = J.SetShown
 local LOOT = J.LOOT
 
-local ROW_HEIGHT = 40
+local ROW_HEIGHT, HEAD_HEIGHT = 40, 24
 
 -----------------------------------------
 -- who can use what
@@ -43,7 +44,7 @@ for class, list in pairs(WEAPONS) do
 	for _, s in ipairs(list) do weaponSets[class][s] = true end
 end
 
-local INVTYPE_CLOAK = 16
+local CLOAK = 16 -- an inventory type
 
 local function usableBy(item, class)
 	if not class then return true end
@@ -54,7 +55,7 @@ local function usableBy(item, class)
 	elseif item.class == 4 then
 		local a = ARMOR[class]
 		local sub = item.subclass
-		if sub == 0 or item.invType == INVTYPE_CLOAK then return true end
+		if sub == 0 or item.invType == CLOAK then return true end
 		if sub >= 1 and sub <= 4 then
 			local want = (item.reqLevel or 0) >= 40 and a.late or a.early
 			return sub == want
@@ -84,7 +85,7 @@ local SLOTS = {
 	{ key = "trinket", text = INVTYPE_TRINKET or "Trinket", types = { 12 } },
 	{ key = "weapon", text = "Weapons", types = { 13, 17, 21 } },
 	{ key = "offhand", text = "Off Hand", types = { 14, 22, 23 } },
-	{ key = "ranged", text = "Ranged and relics", types = { 15, 25, 26, 28 } },
+	{ key = "ranged", text = "Ranged", types = { 15, 25, 26, 28 } },
 	{ key = "other", text = "Other", types = { 0, 4, 18, 19, 24, 27 } },
 }
 local slotOf = {}
@@ -105,6 +106,18 @@ local ARMOR_NAMES = { [1] = "Cloth", [2] = "Leather", [3] = "Mail", [4] = "Plate
 local WEAPON_NAMES = { [0] = "Axe", [1] = "Axe", [2] = "Bow", [3] = "Gun", [4] = "Mace", [5] = "Mace", [6] = "Polearm",
 	[7] = "Sword", [8] = "Sword", [10] = "Staff", [13] = "Fist Weapon", [14] = "Miscellaneous", [15] = "Dagger",
 	[16] = "Thrown", [18] = "Crossbow", [19] = "Wand", [20] = "Fishing Pole" }
+-- The Type menu, in its order: { key, text }, or { title } for a heading. The weapons' keys are "w" and their subclass.
+local TYPES = {
+	{ title = "Armor" }, { key = "cloth", text = "Cloth" }, { key = "leather", text = "Leather" }, { key = "mail", text = "Mail" }, { key = "plate", text = "Plate" }, { key = "cloak", text = "Cloaks" }, { key = "shield", text = "Shields" }, { key = "jewelry", text = "Jewelry" }, { key = "relic", text = "Relics" },
+	{ title = "Weapons" }, { key = "w0", text = "1H Axes" }, { key = "w1", text = "2H Axes" }, { key = "w4", text = "1H Maces" }, { key = "w5", text = "2H Maces" }, { key = "w7", text = "1H Swords" }, { key = "w8", text = "2H Swords" }, { key = "w15", text = "Daggers" }, { key = "w13", text = "Fist Weapons" }, { key = "w6", text = "Polearms" }, { key = "w10", text = "Staves" }, { key = "w2", text = "Bows" }, { key = "w3", text = "Guns" }, { key = "w18", text = "Crossbows" }, { key = "w16", text = "Thrown" }, { key = "w19", text = "Wands" },
+}
+local MATERIALS = { "cloth", "leather", "mail", "plate", nil, "shield", "relic", "relic", "relic", "relic" }
+local JEWELRY = { [2] = true, [11] = true, [12] = true } -- neck, finger, trinket
+local function typeOf(item)
+	if item.class == 2 then return "w" .. item.subclass end
+	if item.class ~= 4 then return nil end
+	return item.invType == CLOAK and "cloak" or JEWELRY[item.invType] and "jewelry" or MATERIALS[item.subclass]
+end
 local CLASS_NAMES = { [0] = "Consumable", [1] = "Container", [3] = "Gem", [5] = "Reagent", [6] = "Projectile",
 	[7] = "Trade Goods", [9] = "Recipe", [11] = "Quiver", [12] = "Quest Item", [13] = "Key", [15] = "Miscellaneous", [16] = "Glyph" }
 
@@ -113,7 +126,7 @@ local function typeText(item)
 	local _, _, _, _, _, _, subType = GetItemInfo(item.item)
 	if item.class == 4 then
 		local kind = subType or ARMOR_NAMES[item.subclass]
-		if item.subclass == 0 or item.invType == INVTYPE_CLOAK or not kind or kind == "Miscellaneous" then return slot or "" end
+		if item.subclass == 0 or item.invType == CLOAK or not kind or kind == "Miscellaneous" then return slot or "" end
 		if item.subclass == 6 or item.subclass >= 7 then return kind end
 		return (slot and (slot .. ", ") or "") .. kind
 	elseif item.class == 2 then
@@ -124,6 +137,40 @@ end
 
 local function isToken(item)
 	return bit.band(item.flags or 0, LOOT.TOKEN) ~= 0
+end
+
+-- Where an item is listed beside the gear: "quest", "craft", or nil.
+local CRAFT = { [0] = true, [3] = true, [5] = true, [6] = true, [7] = true, [9] = true, [11] = true, [16] = true } -- item classes
+local function asideOf(item)
+	if isToken(item) then return nil end
+	if item.class == 12 or bit.band(item.flags or 0, LOOT.QUEST) ~= 0 then return "quest" end
+	return CRAFT[item.class] and "craft" or nil
+end
+
+function J.LootTip(items)
+	local gear, weapons, kinds = 0, 0, {}
+	for _, item in ipairs(items or {}) do
+		if item.class == 2 or item.class == 4 then
+			gear = gear + 1
+			if item.class == 2 then weapons = weapons + 1 end
+			local kind = item.class == 4 and typeOf(item)
+			if kind then kinds[kind] = (kinds[kind] or 0) + 1 end
+		end
+	end
+	if gear == 0 then return nil end
+	local armor, order = 0, {}
+	for i = 1, 4 do
+		local n = kinds[MATERIALS[i]] or 0
+		armor = armor + n
+		if n > 0 then table.insert(order, { MATERIALS[i], n }) end
+	end
+	table.sort(order, function (a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+	local text
+	if weapons * 2 >= gear then text = "mostly weapons, " .. weapons .. " of " .. gear .. "."
+	elseif armor * 2 >= gear then text = "mostly armor, " .. armor .. " of " .. gear .. "."
+	else text = gear .. " pieces of gear, " .. weapons .. (weapons == 1 and " of them a weapon." or " of them weapons.") end
+	if order[1] then text = text .. " Armor is " .. (order[2] and order[2][2] * 2 >= order[1][2] and order[1][1] .. " and " .. order[2][1] or "mostly " .. order[1][1]) .. "." end
+	return text
 end
 
 -----------------------------------------
@@ -199,56 +246,87 @@ function J.CreateLootPane(source)
 	local pane = CreateFrame("Frame")
 	local refresh -- draws the pane again; the menus call it
 
-	local classMenu = J.CreateDropdown(pane, 158, function ()
+	-- A choice of one menu, and whether an item fits all of them, or all but one (without).
+	local function fits(d, without)
 		local db = filterState()
-		local items = {
-			{ text = "All classes", checked = db.lootClass == false, func = function () db.lootClass = false ; refresh() end },
-		}
+		return (without == "class" or usableBy(d, db.lootClass or nil)) and (without == "slot" or not db.lootSlot or slotOf[d.invType] == db.lootSlot) and (without == "type" or not db.lootType or typeOf(d) == db.lootType)
+	end
+	local listed = {} -- what the menus count
+	local function counted(without, test)
+		local n = 0
+		for _, d in ipairs(listed) do if fits(d, without) and test(d) then n = n + 1 end end
+		return n
+	end
+	local function entry(text, count, checked, choose)
+		return { text = text .. "  |cffb0b0b0" .. count .. "|r", checked = checked, func = function () choose() refresh() end }
+	end
+	local function any() return true end
+
+	local classMenu = J.CreateDropdown(pane, 110, function ()
+		local db = filterState()
+		local items = { entry("All classes", counted("class", any), db.lootClass == false, function () db.lootClass = false end) }
 		for _, class in ipairs(CLASSES) do
 			local name = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or class
 			local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
 			if color then name = J.Colored(name, color.r, color.g, color.b) end
-			table.insert(items, { text = name, checked = db.lootClass == class,
-				func = function () db.lootClass = class ; refresh() end })
+			table.insert(items, entry(name, counted("class", function (d) return usableBy(d, class) end), db.lootClass == class, function () db.lootClass = class end))
 		end
 		return items
 	end)
 	classMenu:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, 0)
 
-	local slotMenu = J.CreateDropdown(pane, 150, function ()
+	local slotMenu = J.CreateDropdown(pane, 110, function ()
 		local db = filterState()
-		local items = { { text = "All slots", checked = not db.lootSlot, func = function () db.lootSlot = nil ; refresh() end } }
-		for _, s in ipairs(SLOTS) do
-			table.insert(items, { text = s.text, checked = db.lootSlot == s.key,
-				disabled = db.lootHideOther and s.key == "other" or nil,
-				func = function () db.lootSlot = s.key ; refresh() end })
+		local items = { entry("All slots", counted("slot", any), not db.lootSlot, function () db.lootSlot = nil end) }
+		for _, slot in ipairs(SLOTS) do
+			local n = counted("slot", function (d) return slotOf[d.invType] == slot.key end)
+			if n > 0 or db.lootSlot == slot.key then table.insert(items, entry(slot.text, n, db.lootSlot == slot.key, function () db.lootSlot = slot.key end)) end
 		end
 		return items
 	end)
-	slotMenu:SetPoint("LEFT", classMenu, "RIGHT", 6, 0)
+	slotMenu:SetPoint("LEFT", classMenu, "RIGHT", 4, 0)
 
-	-- Hide the Other slot group (non-equip, shirt, bags, tabards, ammo, quivers) from the list,
-	-- even with All slots picked. Saved per character, like the class and slot menus.
-	local hideOtherCheck = J.CreateCheck(pane, "Hide Other")
-	hideOtherCheck:SetPoint("TOPLEFT", classMenu, "BOTTOMLEFT", 0, -1)
-	hideOtherCheck:SetScript("OnClick", function (self)
+	local typeMenu = J.CreateDropdown(pane, 110, function ()
 		local db = filterState()
-		db.lootHideOther = self:GetChecked() and true or nil
-		-- The slot menu on Other would show nothing while Other is hidden; fall back to All slots.
-		if db.lootHideOther and db.lootSlot == "other" then db.lootSlot = nil end
-		refresh()
+		local items, title = { entry("All types", counted("type", any), not db.lootType, function () db.lootType = nil end) }, nil
+		for _, t in ipairs(TYPES) do
+			if t.title then title = t.title else
+				local n = counted("type", function (d) return typeOf(d) == t.key end)
+				if n > 0 or db.lootType == t.key then
+					if title then table.insert(items, { text = title, isTitle = true, notCheckable = true }) end
+					title = nil
+					table.insert(items, entry(t.text, n, db.lootType == t.key, function () db.lootType = t.key end))
+				end
+			end
+		end
+		return items
 	end)
-	J.SetTooltip(hideOtherCheck, function (tip)
-		tip:SetText("Hide Other", 1, 1, 1)
-		tip:AddLine("Hides items in the Other slot group (non-equip, shirt, bags, tabards, ammo, and quivers) from the loot list, even with All slots selected.", 1, 0.82, 0, true)
-	end, "ANCHOR_TOP")
+	typeMenu:SetPoint("LEFT", slotMenu, "RIGHT", 4, 0)
 
 	local countText = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	countText:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -4, -29)
-	countText:SetJustifyH("RIGHT")
+	countText:SetPoint("TOPLEFT", pane, "TOPLEFT", 4, -32)
+	countText:SetTextColor(0.73, 0.68, 0.59)
+	local showAll = CreateFrame("Button", nil, pane)
+	showAll:SetSize(56, 16)
+	showAll:SetPoint("LEFT", countText, "RIGHT", 6, 0)
+	showAll.text = showAll:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	showAll.text:SetPoint("LEFT", showAll, "LEFT", 2, 0)
+	showAll.text:SetText("Show all")
+	J.CreateHighlight(showAll, 0.3)
+	J.SetTooltip(showAll, "All classes, all slots, and all types.")
+	showAll:SetScript("OnClick", function ()
+		local db = filterState()
+		db.lootClass, db.lootSlot, db.lootType = false, nil, nil
+		refresh()
+	end)
+	local groupBy = J.CreateSwitch(pane, function (key)
+		JournalCharDB.lootGroup = key == "slot" and "slot" or nil
+		refresh()
+	end)
+	groupBy:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, -27)
 
 	local scroll = J.CreateScrollArea(pane)
-	scroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -50)
+	scroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -54)
 	scroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -22, 0)
 	scroll:SetScript("OnMouseWheel", function (self, delta)
 		local max = math.max(0, self.content:GetHeight() - self:GetHeight())
@@ -345,6 +423,37 @@ function J.CreateLootPane(source)
 
 	local rows = J.CreatePool(makeRow)
 
+	-- A section's heading, which folds it. folded[key]: the player's own choice this session; quest items and crafting start closed.
+	local folded = {}
+	local function isClosed(section)
+		if folded[section.key] ~= nil then return folded[section.key] end
+		return section.aside or false
+	end
+	local heads = J.CreatePool(function ()
+		local h = CreateFrame("Button", nil, c)
+		h:SetHeight(HEAD_HEIGHT)
+		h:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+		h:SetBackdropColor(0.13, 0.11, 0.07, 1)
+		h:SetBackdropBorderColor(0.34, 0.29, 0.18, 1)
+		h.caret = h:CreateTexture(nil, "ARTWORK")
+		h.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		h.caret:SetPoint("LEFT", h, "LEFT", 5, 0)
+		h.count = h:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		h.count:SetPoint("RIGHT", h, "RIGHT", -8, 0)
+		h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		h.text:SetPoint("LEFT", h.caret, "RIGHT", 6, 0)
+		h.text:SetPoint("RIGHT", h.count, "LEFT", -6, 0)
+		h.text:SetHeight(14)
+		h.text:SetJustifyH("LEFT")
+		J.CreateHighlight(h, 0.15)
+		h:SetScript("OnClick", function (self)
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			folded[self.section.key] = not isClosed(self.section)
+			refresh()
+		end)
+		return h
+	end)
+
 	local serial = 0
 
 	refresh = function ()
@@ -354,55 +463,71 @@ function J.CreateLootPane(source)
 		serial = serial + 1
 		local mine = serial
 		local db = filterState()
-		local classLabel = "All classes"
-		if db.lootClass then classLabel = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[db.lootClass]) or db.lootClass end
-		classMenu:SetText(classLabel)
-		local slotLabel = "All slots"
+		classMenu:SetText(db.lootClass and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[db.lootClass] or db.lootClass) or "All classes")
+		local slotLabel, typeLabel = "All slots", "All types"
 		for _, slot in ipairs(SLOTS) do if slot.key == db.lootSlot then slotLabel = slot.text end end
+		for _, t in ipairs(TYPES) do if t.key and t.key == db.lootType then typeLabel = t.text end end
 		slotMenu:SetText(slotLabel)
-		hideOtherCheck:SetChecked(db.lootHideOther and true or false)
+		typeMenu:SetText(typeLabel)
+		local each = math.floor((math.max(300, pane:GetWidth()) - 8) / 3)
+		for _, menu in ipairs({ classMenu, slotMenu, typeMenu }) do menu:SetWidth(each) end
+		setShown(groupBy, s.bosses ~= nil)
+		groupBy:Set({ { "boss", "By boss" }, { "slot", "By slot" } }, db.lootGroup or "boss")
 
 		if pane.lastKey ~= s.key then
 			pane.lastKey = s.key
+			for key in pairs(folded) do if key:sub(1, 2) == "b:" then folded[key] = nil end end
 			scroll:ScrollToTop()
 		end
 
 		s.load(function (items, from)
 			if mine ~= serial then return end
 			rows:Reset()
+			heads:Reset()
+			listed = items or {}
 			local every = s.bosses ~= nil
-			local bossNames = {}
-			for _, b in ipairs(s.bosses or {}) do bossNames[b.key] = b.name end
+			local bossNames, order = {}, {}
+			for i, boss in ipairs(s.bosses or {}) do bossNames[boss.key], order[boss.key] = boss.name, i end
 
 			local shown = {}
-			for _, d in ipairs(items or {}) do
-				local slotOk = not db.lootSlot or slotOf[d.invType] == db.lootSlot
-				local otherOk = not (db.lootHideOther and slotOf[d.invType] == "other")
-				if slotOk and otherOk and usableBy(d, db.lootClass or nil) then table.insert(shown, d) end
-			end
-			-- Every boss: in boss order, best chance first within a boss.
-			if every then
-				local order = {}
-				for i, b in ipairs(s.bosses or {}) do order[b.key] = i end
-				table.sort(shown, function (a, b)
-					local oa, ob = order[a.boss] or 999, order[b.boss] or 999
-					if oa ~= ob then return oa < ob end
-					if a.chance ~= b.chance then return a.chance > b.chance end
-					return a.item < b.item
-				end)
-			end
+			for _, d in ipairs(listed) do if fits(d) then table.insert(shown, d) end end
+			-- best first: of trash by quality, of bosses by chance
+			table.sort(shown, function (a, b)
+				if s.trash and a.quality ~= b.quality then return a.quality > b.quality end
+				if a.chance ~= b.chance then return a.chance > b.chance end
+				return a.item < b.item
+			end)
 
-			if s.trash then
-				table.sort(shown, function (a, b)
-					if a.quality ~= b.quality then return a.quality > b.quality end
-					if a.chance ~= b.chance then return a.chance > b.chance end
-					return a.item < b.item
-				end)
+			-- sections = { { key, text (nil: no heading), order, aside, items } }
+			local sections, byKey = {}, {}
+			local function into(key, text, place, aside, d)
+				local section = byKey[key]
+				if not section then
+					section = { key = key, text = text, order = place, aside = aside, items = {} }
+					byKey[key] = section
+					table.insert(sections, section)
+				end
+				table.insert(section.items, d)
 			end
+			local slotAt = {}
+			for i, slot in ipairs(SLOTS) do slotAt[slot.key] = i end
+			for _, d in ipairs(shown) do
+				local aside = asideOf(d)
+				if aside == "quest" then into("quest", "Quest items", 1000, true, d)
+				elseif aside then into("craft", "Recipes, gems, and materials", 1001, true, d)
+				elseif not every then into("gear", nil, 1, false, d)
+				elseif db.lootGroup == "slot" then
+					local slot = slotOf[d.invType] or "other"
+					into("s:" .. slot, SLOTS[slotAt[slot]].text, slotAt[slot], false, d)
+				else into("b:" .. d.boss, bossNames[d.boss] or "Other", order[d.boss] or 999, false, d) end
+			end
+			table.sort(sections, function (a, b) return a.order < b.order end)
+			-- alone, a section needs no heading, and what is searched for is shown
+			local single = #sections == 1
 
 			local width = math.max(200, scroll:GetWidth() - 8)
 			local y = 0
-			for _, d in ipairs(shown) do
+			local function place(d, inBoss)
 				local r = rows:Get()
 				r.data = d
 				r.bossName = every and bossNames[d.boss] or nil
@@ -419,7 +544,7 @@ function J.CreateLootPane(source)
 				r.name:SetTextColor(cr, cg, cb)
 				r.name:SetWidth(width - 104)
 				local kind = isToken(d) and "Token" or typeText(d)
-				if r.bossName then kind = (kind ~= "" and (kind .. "  -  ") or "") .. "|cffffd200" .. r.bossName .. "|r" end
+				if r.bossName and not inBoss then kind = (kind ~= "" and (kind .. "  -  ") or "") .. "|cffffd200" .. r.bossName .. "|r" end
 				r.type:SetText(kind)
 				local tags = tagsText(d)
 				r.type:SetWidth(width - 50 - (tags ~= "" and 60 or 0))
@@ -433,9 +558,26 @@ function J.CreateLootPane(source)
 				r:SetHeight(height)
 				y = y + height + 2
 			end
+			for _, section in ipairs(sections) do
+				local closed = false
+				if section.text and not (single and not every) then
+					closed = not single and isClosed(section)
+					local h = heads:Get()
+					h.section = section
+					h:ClearAllPoints()
+					h:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
+					h:SetWidth(width)
+					J.SetCaret(h.caret, not closed)
+					h.text:SetText(section.text)
+					h.count:SetText(#section.items)
+					y = y + HEAD_HEIGHT + 4
+				end
+				if not closed then for _, d in ipairs(section.items) do place(d, section.key:sub(1, 2) == "b:") end end
+			end
 			scroll:SetContentHeight(y)
 
-			local total = items and #items or 0
+			local total = #listed
+			setShown(showAll, total > #shown)
 			if total > #shown then
 				countText:SetText(#shown .. " of " .. total .. " items")
 			else
@@ -446,8 +588,7 @@ function J.CreateLootPane(source)
 				empty:Show()
 			elseif #shown == 0 then
 				if total > 0 then
-					empty:SetText(db.lootHideOther and "Nothing for this class or slot. Untick Hide Other, or pick All classes or All slots to see everything."
-						or "Nothing for this class or slot. Pick All classes or All slots to see everything.")
+					empty:SetText("Nothing for this class, slot, and type.")
 				else
 					empty:SetText(s.nothing)
 				end

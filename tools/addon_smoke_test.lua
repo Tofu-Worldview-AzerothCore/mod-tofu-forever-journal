@@ -1197,25 +1197,17 @@ step("open Deadmines: bosses, rares, overview, lockout and requirements", functi
 	assert(J.view.page == "instance" and J.view.tier == 0, "didn't move to the instance under its tier")
 	assert(textShown("^Edwin VanCleef$") and textShown("^Mr. Smite$"), "boss rows missing")
 	assert(textShown("^Rares$") and textShown("^Miner Johnson$"), "rares section missing")
-	assert(textShown("Difficulty"), "instance overview missing")
+	assert(textShown("^Scaling$"), "instance overview missing")
 	assert(textShown("saved, 1/2 defeated"), "lockout not shown: bit 6 is VanCleef")
 	assert(textShown("Carry Unsent Letter"), "requirement missing")
 	assert(textShown("Drops from Edwin VanCleef"), "requirement's source missing")
 	assert(textShown("Optional shortcut: complete the quest Blackhand's Command"), "optional shortcut missing")
 	assert(textShown("Starts from the item Blackhand's Command, which drops from Edwin VanCleef"), "shortcut quest's item missing")
-	assert(textShown("1 to pick up"), "quest summary missing")
+	assert(textShown("^Your progress$"), "progress missing")
 end)
 
-step("entrance on the map, requirement pointers", function ()
-	local asked = {}
-	for _, b in ipairs(findAll(function (f)
-		return f.__kind == "Button" and f:IsVisible() and (f.__text == "Show on map" or (rawget(f, "__fs") and f.__fs.__text == "Show on map"))
-	end)) do
-		b.__scripts.OnClick(b)
-		tick(0.5)
-		asked[sent[#sent]:gsub("^M:%d+:", "")] = true
-	end
-	assert(asked["E:6"], "entrance flag not asked")
+step("the way to the entrance, requirement pointers", function ()
+	assert(find(function (f) return rawget(f, "go") and rawget(f, "name") and f:IsVisible() and f.name.__text == "Location" end), "no way to the entrance")
 	local boss = buttonShown("Show boss")
 	assert(boss, "the requirement's boss can't be opened")
 end)
@@ -1339,7 +1331,7 @@ step("loot: warrior filter, slots, links", function ()
 	assert(textShown("^Cruel Barb$"), "weapon missing")
 	assert(textShown("^Smite's Plate$") == nil, "plate below level 40 shown to a warrior (wants mail)")
 	assert(textShown("^Cape of the Brotherhood$"), "cloak missing")
-	assert(textShown("^17%%$") and textShown("^100%%$"), "drop chance missing")
+	assert(textShown("^17%%$") and textShown("^Quest items$") and not textShown("^100%%$"), "drop chance missing, or quest items not folded")
 	assert(textShown("4 of 6 items"), "filtered count missing")
 	assert(textShown("^Leggings of the Fallen Defender$") and textShown("^Token$"), "warrior token missing")
 	assert(not textShown("^Mage Blade$"), "a mage-only sword shown to a warrior")
@@ -1382,13 +1374,9 @@ step("loot: warrior filter, slots, links", function ()
 end)
 
 step("every boss's loot", function ()
-	local from = #sent
 	J.Show({ boss = false, tab = "loot" })
 	tick(0.5)
-	local asked = false
-	for i = from + 1, #sent do if sent[i]:match("^L:%d+:6:all:0$") then asked = true end end
-	assert(asked, "every-boss loot not asked")
-	assert(textShown("Edwin VanCleef|r"), "boss name missing from every-boss rows")
+	assert(find(function (f) return rawget(f, "section") and f:IsVisible() and f.text.__text == "Edwin VanCleef" end), "no section for the boss")
 end)
 
 step("quests: status, rewards, objectives, map flag", function ()

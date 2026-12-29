@@ -2,18 +2,20 @@
 --
 -- J.CreateBossView(parent) fills parent with a detail panel (CoreDetail.lua). view.Show(spec) draws it:
 --   key       what it is about: another one starts at the top
---   title, notes = { { text, color }, ... }     over everything
+--   title (or nil), notes = { { text, color }, ... }     over everything
 --   before(d)  draws more of the page's own under the notes, with the panel's calls
 --   units     what J.LoadAbilities gave, or nil while it loads; failed = true: it couldn't be loaded
 --   fight     what J.LoadFight gave, or nil without numbers
 --   times     what J.LoadFightTimes gave, or nil
 --   phase     one of its phases, picked: of that creature only what it does then is listed
---   scale     { players, madeFor, health, damage, mana }, or nil: the numbers as they are
+--   scale     { players, own, madeFor, health, damage, mana }, or nil: the numbers as they are. own: this is how many the group has, and the changed numbers are green; yellow for another number that is looked at
 --   pick(creature), picked       a click on a creature's name, for its model, and the one that is shown
 -- J.CreatePhaseBar(parent, pick) is the strip for a fight's phases, or, for a boss without any, its health with a mark where it does something. bar.Set(times, units, picked) draws it and says whether there is anything to show; pick(phase or nil) runs at a click.
 -- J.CreateBossStage(parent, o) fills parent with the middle of such a page: the model or a map, a button that swaps them, and the strip under them. o = { pick(phase or nil), swap(), small = a frame of the page's own in the corner beside the model (without one the corner is empty) }. stage.host is the frame a page's map lies on.
+--   o.card = a frame under the stage that the small model fills, always, with a button on it in place of the corner's; o.under, o.laid(any) = the frame at whose top the strip lies then, and what runs when it comes or goes
 --   stage.Show({ name, creature (nil: no model), locked, map = there is a map, model = the model is wanted large })   returns whether the page's map shows
 --   stage.Phases(times, units, picked)                              draws the strip, or takes it away without anything to show
+-- J.CreateSwitch(parent, pick): a few choices side by side, of which one is on. switch:Set({ { key, text, tip }, ... }, on) shows them; pick(key) runs at a click.
 -- J.CreateBossTabs(parent, names, open): the tabs over the right side; names = { [button's key] = text }. tabs.Set(list, selected) shows some: list = { { button's key, what it opens } }; open(what) runs at a click.
 -- J.FightHits(unit, factor) and J.FightAmount(from, to, factor) write a hit as the view does, for a hover.
 
@@ -21,7 +23,7 @@ local J = Journal
 local TAG = J.TAG
 
 local GREY, GOLD = { 0.62, 0.62, 0.62 }, { 1, 0.82, 0 }
-local GREEN, ENRAGE = "|cff40ff40", "|cffff5020"
+local GREEN, YELLOW, ENRAGE = "|cff40ff40", "|cffffd200", "|cffff5020"
 local LABEL = 74 -- the width of a defense's name
 
 -- Tag text and color, in the order they're shown.
@@ -76,18 +78,18 @@ local function spellNames(spells)
 	return table.concat(names, ", ")
 end
 
--- A number as it is for these players, green when that isn't the stock one.
-local function shown(from, to, factor)
+-- A number as it is for these players, colored when that isn't the stock one.
+local function shown(from, to, factor, scale)
 	local text = J.FightAmount(from, to, factor)
-	return factor and factor ~= 1 and GREEN .. text .. "|r" or text
+	return factor and factor ~= 1 and (scale.own and GREEN or YELLOW) .. text .. "|r" or text
 end
 
 -- What one part of an ability does; kinds as in src/JournalTofuInstance.cpp.
-local function partText(p, factor)
+local function partText(p, factor, scale)
 	if p.kind == "k" then return "Kills at once" end
 	local k = p.follows and factor or 1
 	local percent = p.kind == "p" or p.kind == "q"
-	local text = percent and J.FightAmount(p.from, p.to) .. "% of maximum health" or shown(p.from, p.to, k)
+	local text = percent and J.FightAmount(p.from, p.to) .. "% of maximum health" or shown(p.from, p.to, k, scale)
 	if p.kind == "h" or p.kind == "i" then text = "Heals " .. text
 	elseif p.kind == "w" then text = text .. " weapon damage"
 	elseif not percent then text = text .. " " .. schoolText(p.school) .. " damage" end
@@ -106,8 +108,9 @@ local function tagText(tags)
 	return table.concat(parts, "  ")
 end
 
-local function madeForLine(tip, scale, text)
-	tip:AddLine("Made for " .. scale.madeFor .. " players: " .. text, 0.8, 0.8, 0.8, true)
+-- "581 for 1 player (2,905 default)"
+local function defaultLine(tip, scale, now, stock)
+	tip:AddLine(now .. " for " .. scale.players .. (scale.players == 1 and " player" or " players") .. " |cffb0b0b0(" .. stock .. " default)|r", 1, 1, 1, true)
 end
 
 -- How much less a weapon hit of this character does against an armor, in hundredths (Unit::CalcArmorReducedDamage).
@@ -194,10 +197,11 @@ function J.CreateBossView(parent)
 		r.text:SetTextColor(0.85, 0.85, 0.85)
 		J.CreateHighlight(r, 0.15)
 		J.SetTooltip(r, function (tip, self)
-			tip:SetHyperlink("spell:" .. self.spell)
+			-- the client's text of an attack is about the player's own
+			if self.plain then tip:SetText(self.plain, 1, 0.82, 0) else tip:SetHyperlink("spell:" .. self.spell) end
 			if self.serverText then tip:AddLine(self.serverText, 1, 0.82, 0, true) end
 			if self.note then tip:AddLine(self.note, 0.5, 0.75, 1, true) end
-			if self.stock then madeForLine(tip, self.scale, self.stock) end
+			if self.stock then defaultLine(tip, self.scale, self.current, self.stock) end
 			if self.learned then tip:AddLine("Seen in combat on this realm.", 0.6, 0.6, 0.6) end
 		end)
 		r:SetScript("OnClick", function (self)
@@ -209,7 +213,7 @@ function J.CreateBossView(parent)
 	-- a: spell, icon, name, cast, lines, and what the hover needs.
 	local function ability(a)
 		local r = rows:Get()
-		r.spell, r.serverText, r.note, r.stock, r.scale, r.learned = a.spell, a.serverText, a.note, a.stock, a.scale, a.learned
+		r.spell, r.plain, r.serverText, r.note, r.current, r.stock, r.scale, r.learned = a.spell, a.plain, a.serverText, a.note, a.current, a.stock, a.scale, a.learned
 		r:SetWidth(d.width)
 		r.icon:SetTexture(a.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 		r.cast:SetText(a.cast or "")
@@ -222,18 +226,17 @@ function J.CreateBossView(parent)
 
 	local function defenses(n, scale)
 		if n.health > 0 then
-			stat("Health", shown(n.health, n.health, scale and scale.health), function (tip)
+			stat("Health", shown(n.health, n.health, scale and scale.health, scale), function (tip)
 				if scale and scale.health ~= 1 then
-					tip:AddLine("For " .. scale.players .. (scale.players == 1 and " player." or " players."), 1, 1, 1)
-					madeForLine(tip, scale, J.Number(n.health))
+					defaultLine(tip, scale, J.FightAmount(n.health, n.health, scale.health), J.Number(n.health))
 				else
 					tip:AddLine("At its highest level.", 1, 1, 1)
 				end
 			end)
 		end
 		if n.mana > 0 then
-			stat("Mana", shown(n.mana, n.mana, scale and scale.mana), function (tip)
-				if scale and scale.mana ~= 1 then madeForLine(tip, scale, J.Number(n.mana)) else tip:AddLine("At its highest level.", 1, 1, 1) end
+			stat("Mana", shown(n.mana, n.mana, scale and scale.mana, scale), function (tip)
+				if scale and scale.mana ~= 1 then defaultLine(tip, scale, J.FightAmount(n.mana, n.mana, scale.mana), J.Number(n.mana)) else tip:AddLine("At its highest level.", 1, 1, 1) end
 			end)
 		end
 		if n.armor > 0 then
@@ -263,8 +266,8 @@ function J.CreateBossView(parent)
 
 	local function autoAttack(n, scale)
 		local factor = scale and scale.damage
-		local text = shown(n.hitLow, n.hitHigh, factor) .. " " .. schoolText(n.school) .. " damage every " .. seconds(n.every) .. (n.offHand and ", and more with the off hand" or "")
-		ability({ spell = 6603, icon = "Interface\\Icons\\INV_Sword_04", name = "Auto Attack", lines = { text, "|cff9d9d9dBefore armor.|r" }, scale = scale, stock = factor and factor ~= 1 and J.FightHits(n) or nil })
+		local text = shown(n.hitLow, n.hitHigh, factor, scale) .. " " .. schoolText(n.school) .. " damage every " .. seconds(n.every) .. (n.offHand and ", and more with the off hand" or "")
+		ability({ spell = 6603, plain = "Auto Attack", current = J.FightHits(n, factor), icon = "Interface\\Icons\\INV_Sword_04", name = "Auto Attack", lines = { text, "|cff9d9d9dBefore armor.|r" }, scale = scale, stock = factor and factor ~= 1 and J.FightHits(n) or nil })
 	end
 
 	local function spellRow(s, u, n, scale, times)
@@ -275,7 +278,7 @@ function J.CreateBossView(parent)
 		if not name or not (text or s.note or parts) then return false end
 		local enrage = u.enrage and (u.enrage.spell == s.spell or name == GetSpellInfo(u.enrage.spell)) and u.enrage
 		local learned = bit.band(s.tags or 0, TAG.LEARNED) ~= 0
-		local lines, stock = {}, nil
+		local lines, current, stock = {}, nil, nil
 		local tags = tagText(s.tags)
 		if tags ~= "" then table.insert(lines, tags) end
 		if enrage then table.insert(lines, ENRAGE .. "Enrage timer: " .. J.EnrageTime(enrage.seconds) .. "|r") end
@@ -287,13 +290,16 @@ function J.CreateBossView(parent)
 			end
 		end
 		for _, p in ipairs(parts or {}) do
-			table.insert(lines, "|cffffffff" .. partText(p, scale and scale.damage):gsub("|r", "|r|cffffffff") .. "|r")
-			if p.follows and scale and scale.damage ~= 1 then stock = (stock and stock .. "; " or "") .. partText(p) end
+			table.insert(lines, "|cffffffff" .. partText(p, scale and scale.damage, scale):gsub("|r", "|r|cffffffff") .. "|r")
+			if p.follows and scale and scale.damage ~= 1 then
+				current = (current and current .. "; " or "") .. J.FightAmount(p.from, p.to, scale.damage)
+				stock = (stock and stock .. "; " or "") .. J.FightAmount(p.from, p.to)
+			end
 		end
 		if text then table.insert(lines, text) end
 		if s.note then table.insert(lines, "|cff80c0ff" .. s.note .. "|r") end
 		if learned then table.insert(lines, "|cff9d9d9dseen in combat|r") end
-		ability({ spell = s.spell, icon = icon, name = name, cast = (s.castMs or 0) > 0 and seconds(s.castMs) or "Instant", lines = lines, serverText = not own and s.text or nil, note = s.note, learned = learned, scale = scale, stock = stock })
+		ability({ spell = s.spell, icon = icon, name = name, cast = (s.castMs or 0) > 0 and seconds(s.castMs) or "Instant", lines = lines, serverText = not own and s.text or nil, note = s.note, learned = learned, scale = scale, current = current, stock = stock })
 		return true, enrage and true or false
 	end
 
@@ -303,7 +309,7 @@ function J.CreateBossView(parent)
 			d.area:ScrollToTop()
 		end
 		d.Begin()
-		d.Line(spec.title, GOLD[1], GOLD[2], GOLD[3], "GameFontNormalLarge")
+		if spec.title then d.Line(spec.title, GOLD[1], GOLD[2], GOLD[3], "GameFontNormalLarge") end
 		for _, n in ipairs(spec.notes or {}) do d.Line(n[1], unpack(n[2] or { 1, 1, 1 })) end
 		if spec.before then spec.before(d) end
 		if not spec.units then
@@ -358,10 +364,6 @@ function J.CreateBossView(parent)
 			d.Gap(6)
 			d.Heading("Also rewards")
 			for _, r in ipairs(spec.units.rewards) do d.Line(r) end
-		end
-		if spec.scale and spec.scale.health ~= 1 then
-			d.Gap(6)
-			d.Note("Green numbers are for " .. spec.scale.players .. (spec.scale.players == 1 and " player." or " players.") .. " Point at them for the ones it was made with.")
 		end
 		d.End()
 	end
@@ -496,22 +498,32 @@ function J.CreateBossStage(parent, o)
 	host:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
 	host:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
 	stage.host = host
-	local strip = J.CreatePhaseBar(parent, o.pick)
-	strip:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0)
-	strip:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+	local strip = J.CreatePhaseBar(o.under or parent, o.pick)
+	local edge = o.under and "TOP" or "BOTTOM"
+	strip:SetPoint(edge .. "LEFT", o.under or parent, edge .. "LEFT", 0, 0)
+	strip:SetPoint(edge .. "RIGHT", o.under or parent, edge .. "RIGHT", 0, 0)
 	strip:Hide()
 
 	local big = J.CreateModelView(host, "panel")
-	big:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -28)
+	big:SetPoint("TOPLEFT", host, "TOPLEFT", 0, o.card and 0 or -28)
 	big:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
 	big:Hide()
-	local small = J.CreateModelView(host, "card")
-	small:SetSize(SMALL_WIDTH, SMALL_HEIGHT)
-	small:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -4, 4)
+	local small = J.CreateModelView(o.card or host, "card")
+	if o.card then
+		small:SetPoint("TOPLEFT", o.card, "TOPLEFT", 3, -3)
+		small:SetPoint("BOTTOMRIGHT", o.card, "BOTTOMRIGHT", -3, 3)
+	else
+		small:SetSize(SMALL_WIDTH, SMALL_HEIGHT)
+		small:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -4, 4)
+	end
 	small:Hide()
-	-- Over the small model, or beside the name of the one on the stage.
-	local swap = J.CreateButton(host, "", 120, 20)
-	swap:SetFrameLevel(host:GetFrameLevel() + 40)
+	-- Over the small model, or beside the name of the one on the stage; on a card at its corner, for both.
+	local swap = J.CreateButton(o.card or host, "", o.card and 58 or 120, 20)
+	swap:SetFrameLevel((o.card or host):GetFrameLevel() + 40)
+	if o.card then
+		swap:SetPoint("TOPRIGHT", o.card, "TOPRIGHT", -4, -4)
+		J.SetTooltip(swap, function (tip) tip:SetText(stage.large and "Show the map again" or "Show the model in place of the map", 1, 1, 1) end)
+	end
 	swap:SetScript("OnClick", function () o.swap() end)
 	local name = host:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	name:SetPoint("TOPLEFT", host, "TOPLEFT", 4, -7)
@@ -522,11 +534,18 @@ function J.CreateBossStage(parent, o)
 	function stage.Show(s)
 		local model = s.creature ~= nil
 		local large = model and (not s.map or s.model) or false
+		stage.large = large
 		J.SetShown(big, large)
-		J.SetShown(small, model and not large)
+		J.SetShown(small, model and (o.card ~= nil or not large))
 		if o.small then J.SetShown(o.small, large and s.map) end
-		name:SetText(large and s.name or "")
+		name:SetText(large and not o.card and s.name or "")
 		J.SetShown(swap, model and s.map)
+		if o.card then
+			swap:SetText(large and "Map" or "Enlarge")
+			if model then J.ShowCreature(small, s.creature, s.locked) end
+			if large then J.ShowCreature(big, s.creature, s.locked) end
+			return s.map and not large or false
+		end
 		swap:ClearAllPoints()
 		if large then
 			swap:SetText("Show the map")
@@ -542,9 +561,49 @@ function J.CreateBossStage(parent, o)
 	function stage.Phases(times, units, picked)
 		local any = units and times and strip.Set(times, units, picked) or false
 		J.SetShown(strip, any)
+		if o.under then o.laid(any) return end
 		host:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, any and J.PHASE_BAR_HEIGHT or 0)
 	end
 	return stage
+end
+
+local SWITCH_ON, SWITCH_OFF = { 0.42, 0.07, 0.06, 1 }, { 0.05, 0.04, 0.03, 0.9 }
+function J.CreateSwitch(parent, pick)
+	local switch = CreateFrame("Frame", nil, parent)
+	switch:SetHeight(22)
+	local parts = J.CreatePool(function ()
+		local b = CreateFrame("Button", nil, switch)
+		b:SetHeight(22)
+		b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
+		b:SetBackdropBorderColor(0.66, 0.52, 0.18, 1)
+		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+		J.CreateHighlight(b, 0.25)
+		J.SetTooltip(b, function (tip, self) if self.tip then tip:SetText(self.tip, 1, 1, 1, 1, true) end end)
+		b:SetScript("OnClick", function (self)
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			pick(self.key)
+		end)
+		return b
+	end)
+	function switch:Set(list, on)
+		parts:Reset()
+		local x = 0
+		for _, part in ipairs(list) do
+			local b = parts:Get()
+			b.key, b.tip, b.on = part[1], part[3], part[1] == on
+			b.text:SetText(part[2])
+			if b.on then b.text:SetTextColor(1, 1, 1) else b.text:SetTextColor(1, 0.82, 0) end
+			b:SetBackdropColor(unpack(b.on and SWITCH_ON or SWITCH_OFF))
+			local width = (b.text:GetStringWidth() or 30) + 20
+			b:SetWidth(width)
+			b:ClearAllPoints()
+			b:SetPoint("LEFT", switch, "LEFT", x, 0)
+			x = x + width - 2
+		end
+		self:SetWidth(x + 2)
+	end
+	return switch
 end
 
 function J.CreateBossTabs(parent, names, open)
@@ -557,7 +616,7 @@ function J.CreateBossTabs(parent, names, open)
 			local b = buttons[t[1]]
 			b.opens = t[2]
 			b:ClearAllPoints()
-			if last then b:SetPoint("LEFT", last, "RIGHT", J.dragon and 4 or -14, 0) else b:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -2) end
+			if last then b:SetPoint("LEFT", last, "RIGHT", -14, 0) else b:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -2) end
 			b:SetSelected(t[2] == selected)
 			b:Show()
 			last = b

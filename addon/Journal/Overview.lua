@@ -1,8 +1,9 @@
--- The first tab on the right of an instance's page. About: its difficulties with your lockout on each, what it takes to get in, where the entrance is and what lies outside of it, what progression says about it, its wings, and its quests. A boss: the fight, by core's boss view (CoreBossView.lua). A rare: the same under the places it can stand at.
+-- The first tab on the right of an instance's page. Of the instance: how strong its enemies are for a number of players, from when it is open, where it is, your lockout, what it takes to get in, what progression says about it, and how much of it is done. A boss: the fight, by core's boss view (CoreBossView.lua). A rare: the same under the places it can stand at. Trash drops: what they are.
 
 local J = Journal
 
 local GREY, GREEN, RED = { 0.62, 0.62, 0.62 }, { 0.3, 1, 0.3 }, { 1, 0.35, 0.35 }
+local LABEL = 84 -- the width of a fact's name
 
 local pane = CreateFrame("Frame")
 local aboutHost, fightHost = CreateFrame("Frame", nil, pane), CreateFrame("Frame", nil, pane)
@@ -131,14 +132,60 @@ local serial = 0
 
 local function statusOf(ctx) return ctx.status and ctx.status.inst == ctx.inst.id and ctx.status.value or nil end
 
-local function difficulties(ctx, st)
-	heading("Difficulty")
+-- A fact: its name, and what it is; with go, a link. tip: a hover.
+local facts = d.Pool(function ()
+	local b = CreateFrame("Button", nil, d.content)
+	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -3)
+	b.name:SetTextColor(0.73, 0.68, 0.59)
+	b.value = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.value:SetPoint("TOPLEFT", b, "TOPLEFT", LABEL, -3)
+	b.value:SetJustifyH("LEFT")
+	b.line = b:CreateTexture(nil, "ARTWORK")
+	b.line:SetTexture(1, 0.82, 0, 0.7)
+	b.line:SetHeight(1)
+	b.line:SetPoint("TOPLEFT", b.value, "BOTTOMLEFT", 0, -1)
+	J.SetTooltip(b, function (tip, self) if self.tip then tip:SetText(self.tip, 1, 1, 1, 1, true) end end)
+	b:SetScript("OnClick", function (self) if self.go then self.go() end end)
+	return b
+end)
+local function fact(name, value, color, go, tip)
+	local b = facts:Get()
+	b.go, b.tip = go, tip
+	b:SetWidth(d.width)
+	b.name:SetText(name)
+	b.value:SetWidth(0)
+	b.value:SetText(value)
+	local room = d.width - LABEL - 4
+	b.value:SetWidth(math.min(room, (b.value:GetStringWidth() or room) + 2))
+	color = go and { 1, 0.82, 0 } or color or { 1, 1, 1 }
+	b.value:SetTextColor(color[1], color[2], color[3])
+	J.SetShown(b.line, go ~= nil)
+	b.line:SetWidth(b.value:GetWidth() or 40)
+	b:SetHeight(b.value:GetStringHeight() + 7)
+	d.Put(b, 0, b:GetHeight() + 1)
+end
+
+local ramp = J.CreateRamp(d.content, 330)
+ramp:Hide()
+local function scaling(ctx)
+	d.Heading("Scaling")
+	local scales = ctx.scale and next(ctx.scale.rows) ~= nil
+	J.SetShown(ramp, scales)
+	if scales then
+		ramp:Draw(ctx.scale)
+		d.Put(ramp, 0, J.RAMP_HEIGHT)
+	else
+		d.Line(ctx.scale and J.FullStrengthText(ctx.inst) or J.LoadingText(), 1, 1, 1)
+		d.Gap(4)
+	end
+end
+
+local function lockout(ctx, st)
+	local any = false
 	for _, v in ipairs(J.VariantsFor(ctx.inst, J.view.tier)) do
-		local line = (v == ctx.variant and "|cffffd200" or "|cffffffff") .. J.ModeLabel(ctx.inst, v) .. "|r  " .. v.label
 		local vs = st and st.variants[v.id]
-		if J.IsLocked(v) then
-			line = line .. "\n" .. J.StageTag(v.reqState)
-		elseif vs and vs.saved then
+		if vs and vs.saved and not J.IsLocked(v) then
 			local killed, total = 0, 0
 			for _, b in ipairs(ctx.bosses or {}) do
 				if not b.rare and J.BossOnVariant(b, v) then
@@ -147,11 +194,11 @@ local function difficulties(ctx, st)
 				end
 			end
 			local left = math.max(0, (vs.resetIn or 0) - (GetTime() - (vs.at or GetTime())))
-			line = line .. "\n|cff80c0ffsaved, " .. killed .. "/" .. total .. " defeated" .. (left > 0 and ", resets in " .. J.Duration(left) or "") .. "|r"
+			fact(any and "" or "Lockout", J.ModeLabel(ctx.inst, v) .. ": saved, " .. killed .. "/" .. total .. " defeated" .. (left > 0 and ", resets in " .. J.Duration(left) or ""), { 0.5, 0.75, 1 })
+			any = true
 		end
-		d.Line(line)
 	end
-	buttonRow({ { "Number of players", function () J.ToggleScaling() end } })
+	if not any then fact("Lockout", not st and "..." or not ctx.inst.raid and ctx.variant.difficulty == 0 and "None on normal" or "You are not saved") end
 end
 
 -- The stage that opens it, and the one that is reached in here.
@@ -174,56 +221,118 @@ local function progression(inst, variant)
 	for _, l in ipairs(lines) do d.Line(l[1], unpack(l[2])) end
 end
 
-local function levels(low, high, best)
-	return (low == high and low or low .. "-" .. high) .. ((best or 0) ~= 0 and ", best at " .. best or "")
+-- Your progress: four small cards, two to a row. A click goes where the rest of it is.
+local cards = d.Pool(function ()
+	local b = CreateFrame("Button", nil, d.content)
+	b:SetHeight(28)
+	b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+	b:SetBackdropColor(0.09, 0.08, 0.06, 0.8)
+	b:SetBackdropBorderColor(0.34, 0.29, 0.18, 1)
+	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.name:SetPoint("LEFT", b, "LEFT", 8, 0)
+	b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	b.count:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+	J.CreateHighlight(b, 0.15)
+	J.SetTooltip(b, function (tip, self) if self.tip then tip:SetText(self.tip, 1, 1, 1, 1, true) end end)
+	b:SetScript("OnClick", function (self) if self.go then self.go() end end)
+	return b
+end)
+local placed = 0
+local function card(name, tip, go)
+	local b, half = cards:Get(), (d.width - 6) / 2
+	b.tip, b.go = tip, go
+	b.name:SetText(name)
+	b.count:SetText("...")
+	b.count:SetTextColor(0.6, 0.6, 0.6)
+	b:SetWidth(half)
+	d.Put(b, placed % 2 * (half + 6), placed % 2 == 1 and 34 or 0)
+	placed = placed + 1
+	return function (done, total)
+		b.count:SetText(done and J.Count(done, total) or "-")
+		if done and total > 0 and done >= total then b.count:SetTextColor(0.25, 1, 0.25) else b.count:SetTextColor(1, 1, 1) end
+	end
+end
+
+-- The achievements of an instance: those of the Journal's category with its name, and of the categories under it. By map, the names that differ from the Dungeon Finder's.
+local CATEGORY = { [34] = "The Stockade", [269] = "Opening of the Dark Portal", [509] = "Ruins of Ahn'Qiraj", [531] = "Temple of Ahn'Qiraj", [534] = "Hyjal Summit", [580] = "Sunwell Plateau" }
+local function achievementsOf(inst, view, done)
+	local A = J.Accomplish
+	if not A or not A.CategoryNamed then done(nil) return end
+	A.Load(function (ok)
+		local category = ok and A.CategoryNamed(CATEGORY[inst.map] or inst.name)
+		if not category then done(nil) return end
+		local list = {}
+		for _, e in ipairs(A.Counted()) do if A.IsUnder(A.CategoryOf(e), category) then table.insert(list, e) end end
+		done(#list > 0 and list or nil, view)
+	end)
+end
+
+local function progress(ctx, mine)
+	local inst, view = ctx.inst, J.ViewFor("dungeons")
+	local function now(fn) return function (...) if mine == serial then fn(...) end end end
+	heading("Your progress")
+	placed = 0
+	card("Bosses", "Bosses defeated at least once, on any difficulty.")(J.BossCount(inst, view))
+	local quests = card("Quests", "Click to list them.", function () J.Show({ tab = "quests" }) end)
+	J.LoadQuests(inst, now(function (list)
+		list = list and J.QuestsForTier(inst, J.view.tier, list)
+		local n = 0
+		-- one finished before counts too, as in the Quests tab
+		for _, q in ipairs(list or {}) do if q.state == J.QUEST.DONE or bit.band(q.flags or 0, 128) ~= 0 then n = n + 1 end end
+		quests(list and n, list and #list)
+	end))
+	local rares = false
+	for _, b in ipairs(ctx.bosses or {}) do rares = rares or b.rare end
+	if rares and J.LoadBounty then
+		local set = card("Rares", "Rare creatures killed at least once.")
+		J.LoadBounty(view, now(function (overview)
+			local found
+			for _, g in ipairs(overview and overview.groups or {}) do if g.section == "R" and g.instance == inst.id then found = g end end
+			set(found and found.killed, found and found.total)
+		end))
+	end
+	local earned = card("Achievements", "Achievements of this " .. (inst.raid and "raid" or "dungeon") .. " earned.")
+	achievementsOf(inst, view, now(function (list)
+		if not list then earned(nil) return end
+		earned(J.Accomplish.Count(list, view))
+	end))
+	if placed % 2 == 1 then d.Gap(34) end
 end
 
 local function about(ctx)
 	local inst, variant, st, mine = ctx.inst, ctx.variant, statusOf(ctx), serial
 	d.Begin()
-	d.Line(inst.name, 1, 0.82, 0, "GameFontNormalLarge")
-	local low, high, best = J.TierLevels(inst, J.view.tier)
-	d.Note((inst.raid and "Raid" or "Dungeon") .. " for level " .. levels(low, high, best))
-	difficulties(ctx, st)
+	scaling(ctx)
+	d.Gap(6)
 
-	local reqs = st and st.requirements[variant.id]
-	if reqs and #reqs > 0 then
+	local locked = J.IsLocked(variant)
+	local reqs, open = st and st.requirements[variant.id] or {}, nil
+	for _, r in ipairs(reqs) do if r.kind == "L" and not r.optional then open = r end end
+	local level = open and open.id or (variant.minLevel or 0) > 0 and variant.minLevel or nil
+	fact("Open from", (level and "Level " .. level or "Any level") .. (locked and ", progression stage " .. variant.reqState or ""), (locked or open and not open.have) and RED or nil) -- own: the stage beside the level
+	local zone = J.NonEmpty(inst.zone)
+	fact("Location", zone or "Unknown", nil, zone and function () J.OpenEntrance(inst) end or nil, zone and "Click to see the entrance on Exploration's map." or nil)
+	lockout(ctx, st)
+
+	local more = {}
+	for _, r in ipairs(reqs) do if r ~= open then table.insert(more, r) end end
+	if #more > 0 then
 		heading("To enter")
-		for _, r in ipairs(reqs) do requirement(r) end
+		for _, r in ipairs(more) do requirement(r) end
 	end
 	progression(inst, variant)
-
-	heading("Entrance")
-	d.Line(J.NonEmpty(inst.zone) or "Unknown", 1, 1, 1)
-	if J.NonEmpty(inst.zone) and J.Has(J.HELLO_MAP_PINS) then buttonRow({ { "Show on map", function () J.ShowOnMap("E", inst.id) end } }) end
-	local outside = J.InstanceOutside(inst)
-	if outside then
-		heading("Outside the " .. (inst.raid and "raid" or "dungeon"))
-		d.Line("The way in leads through " .. outside .. ".")
-		buttonRow({ { "Show the way in", function () J.OpenInstanceOutside(inst) end } })
-	end
-
-	if #inst.wings > 0 then
-		heading("Wings")
-		for _, w in ipairs(inst.wings) do d.Line("|cffffd200" .. w.name .. "|r  level " .. levels(w.minLevel, w.maxLevel, w.targetLevel)) end
-	end
-
-	heading("Quests")
-	local line = d.Note("Loading...")
-	J.LoadQuests(inst, function (quests)
-		if not quests or mine ~= serial then return end
-		quests = J.QuestsForTier(inst, J.view.tier, quests)
-		local available, active, done = 0, 0, 0
-		for _, q in ipairs(quests) do
-			-- one finished before counts too, as in the Quests tab
-			if q.state == J.QUEST.DONE or bit.band(q.flags or 0, 128) ~= 0 then done = done + 1
-			elseif q.state == J.QUEST.AVAILABLE then available = available + 1
-			elseif q.state == J.QUEST.ACTIVE or q.state == J.QUEST.COMPLETE then active = active + 1 end
-		end
-		line:SetText(#quests == 0 and "None in here." or string.format("%d quests: |cffffd200%d to pick up|r, |cff80c0ff%d in your log|r, %d done.", #quests, available, active, done))
-		line:SetTextColor(1, 1, 1)
-	end)
+	progress(ctx, mine)
 	d.Gap(14)
+	d.End()
+end
+
+local function aboutTrash()
+	d.Begin()
+	ramp:Hide()
+	d.Line("Trash drops", 1, 0.82, 0, "GameFontNormal")
+	d.Line("What only the other creatures in here drop: nothing that a boss or a rare of it has, and no world drops.")
+	d.Gap(4)
+	buttonRow({ { "Show the loot", function () J.Show({ tab = "loot" }) end } })
 	d.End()
 end
 
@@ -246,7 +355,7 @@ end
 
 local function bossFight(ctx)
 	local inst, boss, variant, mine = ctx.inst, ctx.boss, ctx.variant, serial
-	local spec = { key = inst.id .. ":" .. boss.key .. ":" .. variant.id, title = boss.name, notes = {}, scale = J.ScaleNow(ctx.scale), pick = (boss.display or 0) > 0 and J.PickUnit or nil, picked = ctx.unit or boss.display, phase = ctx.phase }
+	local spec = { key = inst.id .. ":" .. boss.key .. ":" .. variant.id, notes = {}, scale = J.ScaleNow(ctx.scale), pick = (boss.display or 0) > 0 and J.PickUnit or nil, picked = ctx.unit or boss.display, phase = ctx.phase }
 	if boss.rare then table.insert(spec.notes, { "A rare: it isn't there every run.", { 0.75, 0.75, 1 } })
 	elseif J.Killed(statusOf(ctx), variant, boss) then table.insert(spec.notes, { "Defeated this lockout (" .. J.ModeLabel(inst, variant) .. ")", GREEN }) end
 	-- The abilities are drawn when they come, and again with each other answer: an older server never sends those.
@@ -270,14 +379,20 @@ function pane:Refresh(ctx)
 	if ctx.boss then
 		bossFight(ctx)
 	else
-		if pane.last ~= ctx.inst.id then
-			pane.last = ctx.inst.id
+		local key = ctx.inst.id .. (ctx.trash and "t" or "")
+		if pane.last ~= key then
+			pane.last = key
 			d.area:ScrollToTop()
 		end
-		about(ctx)
+		if ctx.trash then aboutTrash() else about(ctx) end
 	end
 end
 
 J.On("STATUS", function () if pane:IsVisible() and J.ctx.inst then pane:Refresh(J.ctx) end end)
+
+J.On("PLAYERS", function ()
+	if not pane:IsVisible() or not J.ctx.inst then return end
+	if J.ctx.boss then pane:Refresh(J.ctx) elseif ramp:IsShown() and J.ctx.scale then ramp:Draw(J.ctx.scale) end
+end)
 
 J.RegisterPane("overview", pane, true)

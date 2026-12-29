@@ -59,6 +59,7 @@ local function buildInstances(rows)
 			local inst = {
 				id = r[2], map = r[3], raid = r[4] == 1, expansion = r[5], minLevel = r[6], maxLevel = r[7],
 				targetLevel = r[8], lfgId = r[9], name = Unescape(tostring(r[10])), zone = Unescape(tostring(r[11] or "-")),
+				low = (r[12] or 0) > 0 and r[12] or nil, high = (r[13] or 0) > 0 and r[13] or nil, -- Tofu: as the Pocket Portal has them
 				wings = {}, variants = {},
 			}
 			inst.texture = lfgTexture(inst.lfgId)
@@ -122,12 +123,13 @@ function J.TierLevels(inst, tier)
 	if tier and inst.expansion ~= tier and TOP_LEVEL[tier] then
 		return TOP_LEVEL[tier], TOP_LEVEL[tier], nil
 	end
-	if inst.raid or not inst.targetLevel or inst.targetLevel == 0 then return inst.minLevel, inst.maxLevel, nil end
+	local minLevel, maxLevel = inst.low or inst.minLevel, inst.high or inst.maxLevel
+	if inst.raid or not inst.targetLevel or inst.targetLevel == 0 then return minLevel, maxLevel, nil end
 	local lo, hi = inst.targetLevel, inst.targetLevel
 	for _, w in ipairs(inst.wings) do
 		if (w.targetLevel or 0) > 0 then lo, hi = math.min(lo, w.targetLevel), math.max(hi, w.targetLevel) end
 	end
-	return inst.minLevel, inst.maxLevel, lo == hi and ("~" .. lo) or ("~" .. lo .. "-" .. hi)
+	return minLevel, maxLevel, lo == hi and ("~" .. lo) or ("~" .. lo .. "-" .. hi)
 end
 
 -- For other addons (Journal.API 3): an instance's levels as the journal shows them, by the
@@ -233,6 +235,16 @@ end)
 J.On("READY", function ()
 	if #levelCallbacks > 0 and not instances then J.LoadInstances(function () end) end
 end)
+
+-- Tofu: the faction whose land an instance's entrance is in, "A" or "H"; nil in a contested zone.
+local sideOf
+function J.InstanceSide(inst)
+	if not sideOf then
+		sideOf = {}
+		for _, z in pairs(J.WORLD_ZONES) do sideOf[z.name] = z.team end
+	end
+	return sideOf[inst.zone]
+end
 
 -- "Level 29-45, best ~32-40"
 function J.LevelText(inst, tier)
@@ -912,13 +924,13 @@ J.On("QUESTS_CHANGED", function ()
 	J.Fire("QUESTS_STALE")
 end)
 
--- The page of a target, from the four fields the server writes for it (JournalTofuTargets.h) from r[at] on: { open = fn, tip }, nil without one. An older server sends none.
+-- The page of a target, from the four fields the server writes for it (JournalTofuTargets.h) from r[at] on: { open = fn, tip, and in an instance: instance, boss (its key, or nil) }, nil without one. An older server sends none.
 function J.TargetPage(r, at)
 	local instance, boss, variant, world = tonumber(r[at]) or 0, tonumber(r[at + 1]) or 0, tonumber(r[at + 2]) or 0, tonumber(r[at + 3]) or 0
 	if world > 0 then
 		return { tip = "Click to open this world boss.", open = function () J.OpenWorldBoss(world) end }
 	elseif instance > 0 then
-		return { tip = boss > 0 and "Click to open this boss." or "Click to open the dungeon or raid it is in.",
+		return { instance = instance, boss = boss > 0 and boss - 1 or nil, tip = boss > 0 and "Click to open this boss." or "Click to open the dungeon or raid it is in.",
 			open = function () J.OpenInstance(instance, { boss = boss > 0 and boss - 1 or false, variant = variant > 0 and variant or nil }) end }
 	end
 end

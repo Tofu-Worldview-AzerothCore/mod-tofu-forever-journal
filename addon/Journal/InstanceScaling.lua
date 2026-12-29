@@ -1,13 +1,15 @@
--- Tofu Worldview fork: the modes of an instance's page: the short label of each, the button beside the instance's name with its menu, and the pop-up that says what the number of players does to the enemies (mod-dynamic-scaling, read from the server with INSG).
+-- Tofu Worldview fork: the modes of an instance's page and what the number of players does to its enemies (mod-dynamic-scaling, read from the server with INSG): the short label of each mode, the button on the instance's card with its menu, and the ramp with a slider, which is on Overview and in the button's pop-up.
 --
--- J.ModeLabel(inst, variant): "5-10M" for a dungeon that is made for 5 and lets in 10, "1-25M" for a raid, with "HC" for a heroic one.
--- J.ScaleNow(scale): what the numbers are multiplied with for the group as it is, as J.CreateBossView takes it; nil where nothing changes them.
--- J.CreateModeButton(parent, pick) has button.Set(inst, variant, tier); pick(variant) runs when another mode is chosen. J.ToggleScaling() opens and closes the pop-up, which reads J.ctx.
+-- J.ModeLabel(inst, variant): "1-10M" for a dungeon that lets in 10, "1-25M" for a raid, with "HC" for a heroic one.
+-- J.Players(scale): the number of players looked at (J.ctx.players, or the group's own), and the group's own. J.LookAtPlayers(n) picks one and fires PLAYERS; nil goes back to the group's.
+-- J.ScaleNow(scale): what the numbers are multiplied with for the players looked at, as J.CreateBossView takes it; nil where nothing changes them.
+-- J.CreateRamp(parent, width): enemy health by number of players, green for the group's own number and yellow for another one that is looked at, with a dashed line at the number the game made it for. ramp:Draw(scale) draws it; J.RAMP_HEIGHT is its height.
+-- J.CreateModeButton(parent, pick) has button.Set(inst, variant, tier, scale); pick(variant) runs when another mode is chosen. J.ToggleScaling() opens and closes the pop-up, which reads J.ctx; J.RefreshScaling() draws it again, J.HideScaling() closes it.
 
 local J = Journal
 
-local WIDTH, HEIGHT, PLOT = 372, 292, 80
-local BAR_COLOR, NOW_COLOR = { 0.45, 0.36, 0.2 }, { 1, 0.82, 0 }
+local GREEN, YELLOW, GROUND = { 0.25, 1, 0.25 }, { 1, 0.82, 0 }, { 0.23, 0.19, 0.13 }
+local FULL_STRENGTH = "always at full strength, however many players are inside."
 
 local function isHeroic(inst, variant)
 	return variant.id < 100 and variant.difficulty >= (inst.raid and 2 or 1)
@@ -16,23 +18,167 @@ end
 function J.ModeLabel(inst, variant)
 	local most = variant.players or 0
 	if most == 0 then return variant.label end
-	local raid = inst.raid and most ~= 15 -- Upper Blackrock Spire is a raid here, on a dungeon's map
-	return (not raid and most > 5 and "5" or "1") .. "-" .. most .. "M" .. (isHeroic(inst, variant) and " HC" or "")
+	return "1-" .. most .. "M" .. (isHeroic(inst, variant) and " HC" or "")
+end
+
+function J.PlayersText(n) return n .. (n == 1 and " player" or " players") end
+
+function J.Players(scale)
+	local own = math.max(1, math.min(scale.now, scale.most))
+	return math.max(1, math.min(J.ctx.players or own, scale.most)), own
+end
+
+function J.LookAtPlayers(n)
+	if J.ctx.players == n then return end
+	J.ctx.players = n
+	J.Fire("PLAYERS")
 end
 
 function J.ScaleNow(scale)
 	if not scale then return nil end
-	local players = math.max(1, math.min(scale.now, scale.most))
+	local players, own = J.Players(scale)
 	local row = scale.rows[players]
-	return row and { players = players, madeFor = scale.madeFor, health = row.health, damage = row.damage, mana = row.mana } or nil
+	return row and { players = players, own = players == own, madeFor = scale.madeFor, health = row.health, damage = row.damage, mana = row.mana } or nil
+end
+
+-- What a mode that doesn't change says in place of the ramp.
+function J.FullStrengthText(inst)
+	return (inst.raid and "Raids are " or "This dungeon is ") .. FULL_STRENGTH
+end
+
+-----------------------------------------
+-- the ramp
+
+J.RAMP_HEIGHT = 112
+local PLOT, PLOT_TOP, COLUMNS, SIDE = 42, 24, 60, 16 -- SIDE: the slider's knob stops this far from its ends
+
+function J.CreateRamp(parent, width)
+	local ramp = CreateFrame("Frame", nil, parent)
+	ramp:SetSize(width, J.RAMP_HEIGHT)
+	local room = width - 2 * SIDE
+	local head = CreateFrame("Frame", nil, ramp)
+	head:SetPoint("TOPLEFT", ramp, "TOPLEFT", 0, 0)
+	head:SetSize(width, PLOT_TOP + PLOT)
+	head:EnableMouse(true)
+	local who = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	who:SetPoint("TOPLEFT", head, "TOPLEFT", 4, -4)
+	local percent = head:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	percent:SetPoint("TOPRIGHT", head, "TOPRIGHT", -4, -2)
+	J.SetTooltip(head, function (tip)
+		local s = J.ScaleNow(ramp.scale)
+		if not s then return end
+		local function part(x) return math.floor(100 * x + 0.5) .. "%" end -- own: a multiplier, no completion
+		tip:SetText("Enemies for " .. J.PlayersText(s.players), 1, 0.82, 0)
+		tip:AddDoubleLine("Health", part(s.health), 1, 1, 1, 1, 1, 1)
+		tip:AddDoubleLine("Damage", part(s.damage), 1, 1, 1, 1, 1, 1)
+		tip:AddDoubleLine("Mana", part(s.mana), 1, 1, 1, 1, 1, 1)
+		tip:AddLine("Of what the game made for " .. J.PlayersText(s.madeFor) .. ". Bots count as players, game masters don't. Levels, armor, and damage that is a share of your health never change.", 0.8, 0.8, 0.8, true)
+	end)
+
+	local columns = {}
+	for i = 1, COLUMNS do
+		local t = head:CreateTexture(nil, "ARTWORK")
+		t:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", SIDE + (i - 1) * room / COLUMNS, 0)
+		t:SetWidth(room / COLUMNS)
+		columns[i] = t
+	end
+	local dashes = {}
+	for i = 1, 6 do
+		dashes[i] = head:CreateTexture(nil, "OVERLAY")
+		dashes[i]:SetTexture(0.85, 0.8, 0.7, 0.9)
+		dashes[i]:SetSize(1, 4)
+	end
+	local function post(color)
+		local t = head:CreateTexture(nil, "OVERLAY")
+		t:SetTexture(color[1], color[2], color[3], 1)
+		t:SetSize(3, PLOT)
+		return t
+	end
+	local home, picked = post(GREEN), post(YELLOW)
+
+	local slider = CreateFrame("Slider", J.UniqueName("Slider"), ramp, "OptionsSliderTemplate")
+	slider:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
+	slider:SetSize(width, 17)
+	slider:SetValueStep(1)
+	for _, part in ipairs({ "Text", "Low", "High" }) do
+		local fs = _G[slider:GetName() .. part]
+		if fs then fs:SetText("") end
+	end
+	local setting = false
+	slider:SetScript("OnValueChanged", function (_, value)
+		if setting or not ramp.scale then return end
+		local n = math.floor(value + 0.5)
+		local _, own = J.Players(ramp.scale)
+		J.LookAtPlayers(n ~= own and n or nil)
+	end)
+	ramp.slider = slider
+	local marks = J.CreatePool(function ()
+		local b = CreateFrame("Button", nil, ramp)
+		b:SetSize(22, 14)
+		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+		b:SetScript("OnClick", function (self) slider:SetValue(self.players) end)
+		return b
+	end)
+
+	function ramp:Draw(scale)
+		self.scale = scale
+		local players, own = J.Players(scale)
+		local most, top = scale.most, 0
+		for _, f in pairs(scale.rows) do top = math.max(top, f.health) end
+		local function healthAt(x)
+			local a = math.max(1, math.min(most, math.floor(x)))
+			local b = math.min(most, a + 1)
+			local low, high = scale.rows[a], scale.rows[b]
+			return low and high and low.health + (high.health - low.health) * (x - a) or 0
+		end
+		local function placeOf(n) return SIDE + (n - 1) / math.max(1, most - 1) * room end
+		local color = players == own and GREEN or YELLOW
+		for i, t in ipairs(columns) do
+			local n = 1 + (most - 1) * (i - 0.5) / COLUMNS
+			t:SetHeight(math.max(1, PLOT * healthAt(n) / math.max(0.001, top)))
+			if n <= players then t:SetTexture(color[1] * 0.55, color[2] * 0.55, color[3] * 0.55, 1) else t:SetTexture(GROUND[1], GROUND[2], GROUND[3], 1) end
+		end
+		local function stand(t, n, up)
+			t:ClearAllPoints()
+			t:SetPoint("BOTTOM", head, "BOTTOMLEFT", placeOf(n), up or 0)
+		end
+		for i, t in ipairs(dashes) do stand(t, math.min(scale.madeFor, most), (i - 1) * 7) end
+		stand(home, own)
+		stand(picked, players)
+		J.SetShown(picked, players ~= own)
+		who:SetText(J.PlayersText(players))
+		who:SetTextColor(unpack(color))
+		local row = scale.rows[players]
+		percent:SetText(row and math.floor(100 * row.health + 0.5) .. "%" or "") -- own: a multiplier, no completion
+		percent:SetTextColor(unpack(color))
+		setting = true
+		slider:SetMinMaxValues(1, most)
+		if slider:GetValue() ~= players then slider:SetValue(players) end
+		setting = false
+		marks:Reset()
+		local step = most <= 10 and 1 or 5
+		for n = 1, most do
+			if n == 1 or n % step == 0 then
+				local b = marks:Get()
+				b.players = n
+				b:ClearAllPoints()
+				b:SetPoint("TOP", ramp, "TOPLEFT", placeOf(n), -PLOT_TOP - PLOT - 22)
+				b.text:SetText(n)
+				if n == players then b.text:SetTextColor(unpack(color)) elseif n == own then b.text:SetTextColor(unpack(GREEN)) else b.text:SetTextColor(0.73, 0.68, 0.59) end
+			end
+		end
+	end
+	return ramp
 end
 
 -----------------------------------------
 -- the pop-up
 
+local WIDTH = 380
 local pop = CreateFrame("Frame", "JournalScalingFrame", J.pageArea)
 pop:SetFrameStrata("DIALOG")
-pop:SetSize(WIDTH, HEIGHT)
+pop:SetWidth(WIDTH)
 pop:EnableMouse(true)
 pop:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
 pop:Hide()
@@ -44,176 +190,79 @@ title:SetJustifyH("LEFT")
 local close = CreateFrame("Button", nil, pop, "UIPanelCloseButton")
 close:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -4, -4)
 close:SetScript("OnClick", function () pop:Hide() end)
+local note = pop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+note:SetPoint("TOPLEFT", pop, "TOPLEFT", 16, -40)
+note:SetWidth(WIDTH - 32)
+note:SetJustifyH("LEFT")
+local ramp = J.CreateRamp(pop, WIDTH - 32)
+ramp:SetPoint("TOPLEFT", pop, "TOPLEFT", 16, -40)
 
-local function percent(x) return math.floor(100 * x + 0.5) .. "%" end -- own: a multiplier, no completion
-
-local fight -- the picked boss's numbers, or nil
-local function bossLine(tip, factors)
-	local ctx = J.ctx
-	if not fight or not ctx.boss then return end
-	local names = {}
-	for _, n in pairs(fight) do if not n.add then table.insert(names, n) end end
-	table.sort(names, function (a, b) return a.name < b.name end)
-	if #names == 0 then return end
-	tip:AddLine(" ")
-	for _, n in ipairs(names) do
-		tip:AddDoubleLine(n.name, J.Number(n.health * factors.health) .. " health", 1, 0.82, 0, 1, 1, 1)
-		if n.hitHigh > 0 then tip:AddDoubleLine("Auto Attack", J.FightHits(n, factors.damage), 0.8, 0.8, 0.8, 1, 1, 1) end
-	end
-end
-
-local lines = J.CreatePool(function ()
-	local r = CreateFrame("Frame", nil, pop)
-	r:SetSize(WIDTH - 28, 18)
-	r:EnableMouse(true)
-	r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	r.name:SetPoint("LEFT", r, "LEFT", 4, 0)
-	r.name:SetTextColor(0.8, 0.8, 0.8)
-	r.value = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	r.value:SetPoint("RIGHT", r, "RIGHT", -4, 0)
-	J.CreateHighlight(r, 0.15)
-	J.SetTooltip(r, function (tip, self)
-		tip:SetText(self.title, 1, 0.82, 0)
-		tip:AddLine(self.tip, 1, 1, 1, true)
-		if self.factors then bossLine(tip, self.factors) end
-	end)
-	return r
-end)
-
-local plotTitle = pop:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-plotTitle:SetPoint("BOTTOMLEFT", pop, "BOTTOMLEFT", 18, 36 + PLOT)
-local bars = J.CreatePool(function ()
-	local b = CreateFrame("Frame", nil, pop)
-	b:SetHeight(PLOT + 14)
-	b:EnableMouse(true)
-	b.fill = b:CreateTexture(nil, "ARTWORK")
-	b.fill:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 1, 14)
-	b.fill:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 14)
-	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	b.text:SetPoint("BOTTOM", b, "BOTTOM", 0, 0)
-	J.CreateHighlight(b, 0.15)
-	J.SetTooltip(b, function (tip, self)
-		tip:SetText(self.players .. (self.players == 1 and " player" or " players"), 1, 0.82, 0)
-		tip:AddDoubleLine("Enemy health", percent(self.factors.health), 1, 1, 1, 1, 1, 1)
-		tip:AddDoubleLine("Enemy damage", percent(self.factors.damage), 1, 1, 1, 1, 1, 1)
-		bossLine(tip, self.factors)
-	end)
-	return b
-end)
-
-local STOCK = { health = 1, damage = 1, mana = 1 }
-
-local function draw()
-	local ctx, y = J.ctx, -40
-	local inst, variant, scale = ctx.inst, ctx.variant, ctx.scale
-	if not inst or not variant then return end
-	title:SetText(inst.name .. ", " .. J.ModeLabel(inst, variant))
-	lines:Reset()
-	bars:Reset()
-	plotTitle:SetText("")
-	local function line(name, value, tip, factors)
-		local r = lines:Get()
-		r.title, r.tip, r.factors = name, tip, factors
-		r.name:SetText(name)
-		r.value:SetText(value)
-		r:SetPoint("TOPLEFT", pop, "TOPLEFT", 14, y)
-		y = y - 18
-	end
-	if not scale then
-		line("Loading...", "", "The server hasn't answered yet.")
-		return
-	end
-	local now = J.ScaleNow(scale)
-	local players = math.max(1, math.min(scale.now, scale.most))
-	line("Made for", scale.madeFor .. " players", now and "With this many, enemies are as strong as the game made them." or "How many players the game made it for.", STOCK)
-	line("Open to", "1 to " .. scale.most .. " players", "How many can be inside at once.")
-	line("Your group now", scale.now .. (scale.now == 1 and " player" or " players"), (scale.inside and "Everyone inside with you." or "The members of your group who are online. Once you are inside, everyone in there counts.") .. " Bots count, game masters don't.", now or STOCK)
-	if now then
-		local green = function (x) return x == 1 and percent(x) or "|cff40ff40" .. percent(x) .. "|r" end
-		line("Enemy health", green(now.health), "For your group as it is now, against the players it was made for.", now)
-		line("Enemy damage", green(now.damage), "Hits, spells, and damage over time, for your group as it is now. Damage that is a share of your health stays the same.", now)
-		line("Enemy mana", green(now.mana), "For your group as it is now.", now)
-		line("Levels and armor", "never change", "The number of players changes only health, mana, and damage.")
-		local top = 0
-		for _, f in pairs(scale.rows) do top = math.max(top, f.health) end
-		plotTitle:SetText("Enemy health by number of players")
-		local each = (WIDTH - 36) / scale.most
-		for n = 1, scale.most do
-			local f = scale.rows[n]
-			if f then
-				local b = bars:Get()
-				b.players, b.factors = n, f
-				b:SetWidth(each)
-				b:SetPoint("BOTTOMLEFT", pop, "BOTTOMLEFT", 18 + (n - 1) * each, 16)
-				b.fill:SetHeight(math.max(2, PLOT * f.health / top))
-				b.fill:SetTexture(unpack(n == players and NOW_COLOR or BAR_COLOR))
-				b.text:SetText((scale.most <= 15 or n == 1 or n % 5 == 0) and n or "")
-			end
-		end
-	else
-		line("Enemies", "always the same", inst.raid and "Raids don't change with the number of players." or "This dungeon doesn't change with the number of players.", STOCK)
-	end
-	pop:SetHeight(now and HEIGHT or 40 - y + 16 - 40)
-end
-
--- Draws it again when it is open, after J.ctx changed.
 function J.RefreshScaling()
 	if not pop:IsShown() then return end
-	local ctx = J.ctx
-	local inst, boss, variant = ctx.inst, ctx.boss, ctx.variant
-	fight = nil
-	if boss and inst and variant then
-		J.LoadFight("INSN", { inst.id, boss.key, variant.id }, function (result)
-			if J.ctx.boss == boss and J.ctx.variant == variant then fight = result end
-		end)
-	end
-	draw()
+	local inst, variant, scale = J.ctx.inst, J.ctx.variant, J.ctx.scale
+	if not inst or not variant then return end
+	title:SetText(inst.name .. ", " .. J.ModeLabel(inst, variant))
+	local scales = scale and next(scale.rows) ~= nil or false
+	J.SetShown(ramp, scales)
+	note:SetText(scales and "" or scale and J.FullStrengthText(inst) or J.LoadingText())
+	if scales then ramp:Draw(scale) end
+	pop:SetHeight(scales and 40 + J.RAMP_HEIGHT + 14 or 86)
 end
 
 function J.ToggleScaling(anchor)
 	if pop:IsShown() then pop:Hide() return end
 	pop:ClearAllPoints()
-	pop:SetPoint("TOPLEFT", anchor or J.pageArea, "TOPRIGHT", anchor and 10 or 0, 0)
+	pop:SetPoint("TOPLEFT", anchor or J.pageArea, anchor and "TOPRIGHT" or "TOPLEFT", anchor and 10 or 0, 0)
 	pop:Show()
 	J.RefreshScaling()
 end
 function J.HideScaling() pop:Hide() end
 
 -----------------------------------------
--- the button beside the name
+-- the button on the card
+
+local BUTTON = 122
 
 function J.CreateModeButton(parent, pick)
 	local host = CreateFrame("Frame", nil, parent)
-	host:SetSize(96, 22)
+	host:SetSize(BUTTON, 22)
 	local inst, variant, tier
-	local one = J.CreateButton(host, "", 96, 22)
+	local one = J.CreateButton(host, "", BUTTON, 22)
 	one:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
 	one:SetScript("OnClick", function () J.ToggleScaling(parent) end)
-	local many = J.CreateDropdown(host, 96, function ()
+	local many = J.CreateDropdown(host, BUTTON, function ()
 		local items = {}
 		for _, v in ipairs(J.VariantsFor(inst, tier)) do
 			table.insert(items, { text = J.ModeLabel(inst, v) .. "  |cffb0b0b0" .. v.label .. "|r" .. (J.IsLocked(v) and "  " .. J.StageTag(v.reqState) or ""), checked = v.id == variant.id, func = function () pick(v) end })
 		end
-		table.insert(items, { text = "What the number of players does", notCheckable = true, func = function () J.HideScaling() J.ToggleScaling(parent) end })
+		table.insert(items, { text = "Scaling", notCheckable = true, func = function () J.HideScaling() J.ToggleScaling(parent) end })
 		return items
 	end)
 	many:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
 	for _, b in ipairs({ one, many }) do
 		J.SetTooltip(b, function (tip)
 			tip:SetText(variant.label, 1, 0.82, 0)
-			tip:AddLine(b == one and "Click to see what the number of players does." or "Click to pick a difficulty, or to see what the number of players does.", 1, 1, 1, true)
+			tip:AddLine(b == one and "Click for the scaling." or "Click to pick a difficulty, or for the scaling.", 1, 1, 1, true)
 		end)
 	end
-	function host.Set(i, v, t)
+	function host.Set(i, v, t, scale)
 		inst, variant, tier = i, v, t
 		local several = #J.VariantsFor(inst, tier) > 1
 		J.SetShown(one, not several)
 		J.SetShown(many, several)
-		local b = several and many or one
-		b:SetText(J.ModeLabel(inst, variant))
+		local scales = scale and next(scale.rows) ~= nil
+		local text = J.ModeLabel(inst, variant) .. (scales and ", " .. J.PlayersText((J.Players(scale))) or "")
+		local b, width = several and many or one, BUTTON
+		b:SetText(text)
+		local fs = b:GetFontString()
+		if fs then width = math.max(72, (fs:GetStringWidth() or 90) + (several and 34 or 22)) end
+		b:SetWidth(width)
+		host:SetWidth(width)
 	end
 	return host
 end
+
+J.On("PLAYERS", function () J.RefreshScaling() end)
 
 -- The group changed: what is on screen asks again.
 local watcher = CreateFrame("Frame")

@@ -406,6 +406,7 @@ local function makeRow(c, list)
 	r.giver = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	r.giver:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
 	r.giver:SetJustifyH("LEFT")
+	r.giver:SetHeight(12) -- one line, also in a narrow pane
 	r.giver:SetTextColor(0.75, 0.75, 0.75)
 	r.status = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	r.status:SetPoint("TOPRIGHT", r.pay, "BOTTOMRIGHT", 0, -3)
@@ -561,9 +562,11 @@ local function makeCrumbRow(c)
 	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	b.name:SetPoint("TOPLEFT", b, "TOPLEFT", TEXT_X, -5)
 	b.name:SetJustifyH("LEFT")
+	b.name:SetHeight(14)
 	b.giver = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.giver:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
 	b.giver:SetJustifyH("LEFT")
+	b.giver:SetHeight(12)
 	b.giver:SetTextColor(0.75, 0.75, 0.75)
 	b.status = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.status:SetPoint("TOPRIGHT", b, "TOPRIGHT", -6, -6)
@@ -611,12 +614,14 @@ local function makeGroupRow(c, list)
 	g.name = g:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	g.name:SetPoint("LEFT", g.icon, "RIGHT", 6, 0)
 	g.name:SetJustifyH("LEFT")
+	g.name:SetHeight(14)
 	g.count = g:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	g.count:SetPoint("TOPRIGHT", g, "TOPRIGHT", -6, -7)
 	g.count:SetJustifyH("RIGHT")
 	g.start = g:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	g.start:SetPoint("TOPLEFT", g, "TOPLEFT", TEXT_X + 16, -24)
 	g.start:SetJustifyH("LEFT")
+	g.start:SetHeight(12)
 	g.start:SetTextColor(0.75, 0.75, 0.75)
 	g.band = g:CreateTexture(nil, "BACKGROUND")
 	g.band:SetAllPoints(g)
@@ -1132,7 +1137,7 @@ function J.CreateQuestList(parent, lazyItems)
 end
 
 -----------------------------------------
--- the instance page's Quests tab: the instance's quests
+-- the instance page's Quests tab: the instance's quests, or the picked boss's
 
 local pane = CreateFrame("Frame")
 
@@ -1153,21 +1158,46 @@ list.scroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -22, 0)
 
 local empty = pane:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 empty:SetPoint("TOP", pane, "TOP", 0, -80)
-empty:SetWidth(380)
+empty:SetWidth(320)
 
 local serial = 0
+
+-- The quests that are about one boss: its kill or an item of its own is asked for, or what starts it drops from it. done(list) runs once every quest's targets are known.
+local function questsOf(ctx, quests, done)
+	local inst, boss, out, left = ctx.inst, ctx.boss, {}, #quests + 1
+	local names = {} -- what it drops, by name
+	local function one()
+		left = left - 1
+		if left > 0 then return end
+		local list = {}
+		for _, q in ipairs(quests) do if out[q.id] or q.giverKind == "I" and names[q.giver] then table.insert(list, q) end end
+		done(list)
+	end
+	J.LoadLoot(inst, boss.key, ctx.variant, function (items)
+		for _, d in ipairs(items or {}) do names[d.name] = true end
+		one()
+	end)
+	for _, q in ipairs(quests) do
+		J.LoadQuestDetail(q.id, function (detail)
+			for _, targets in ipairs(detail and { detail.kills, detail.items } or {}) do
+				for _, t in ipairs(targets) do if t.page and t.page.instance == inst.id and t.page.boss == boss.key then out[q.id] = true end end
+			end
+			one()
+		end)
+	end
+end
 
 function pane:Refresh(ctx)
 	serial = serial + 1
 	local mine = serial
 	filterCheck:SetChecked(JournalCharDB.hideDoneQuests and true or false)
-	if pane.lastInst ~= ctx.inst.id then
-		pane.lastInst = ctx.inst.id
+	local about = ctx.inst.id .. ":" .. (ctx.boss and ctx.boss.key or "")
+	if pane.about ~= about then
+		pane.about = about
 		list:Reset()
 	end
-	J.LoadQuests(ctx.inst, function (quests)
+	local function show(quests)
 		if mine ~= serial then return end
-		quests = J.QuestsForTier(ctx.inst, J.view.tier, quests)
 		local shown, done = {}, 0
 		for _, q in ipairs(quests or {}) do
 			-- Tofu: a repeatable done before counts as done, as in the Quests tab's heading counts.
@@ -1180,11 +1210,16 @@ function pane:Refresh(ctx)
 			empty:SetText("The quests couldn't be loaded.")
 			empty:Show()
 		elseif #shown == 0 then
-			empty:SetText(#quests == 0 and "No quests for this instance." or "You've done every quest here.")
+			empty:SetText(#quests == 0 and (ctx.boss and "No quest asks for this boss." or "No quests for this instance.") or "You've done every quest here.")
 			empty:Show()
 		else
 			empty:Hide()
 		end
+	end
+	J.LoadQuests(ctx.inst, function (quests)
+		if mine ~= serial then return end
+		quests = J.QuestsForTier(ctx.inst, J.view.tier, quests)
+		if quests and ctx.boss then questsOf(ctx, quests, show) else show(quests) end
 	end)
 end
 
