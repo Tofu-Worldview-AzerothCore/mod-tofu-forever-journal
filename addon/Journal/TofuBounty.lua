@@ -462,7 +462,7 @@ do
 			if not overview then done(nil) return end
 			J.Request("BTYB", { view }, function (result)
 				if not result then done(nil) return end
-				local out = { view = view, at = GetTime(), entries = {}, overview = overview, byId = overview.byId }
+				local out = { view = view, at = J.Now(), entries = {}, overview = overview, byId = overview.byId }
 				for _, r in ipairs(result.rows) do
 					local e = parseEntry(r, "W", view)
 					local g = overview.byId[e.group]
