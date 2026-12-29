@@ -571,7 +571,7 @@ BINDING_NAME_JOURNAL_PETS = "Pets"
 BINDING_NAME_JOURNAL_TOYS = "Toys"
 BINDING_NAME_JOURNAL_QUESTS = "Quests"
 BINDING_NAME_JOURNAL_DIRECTORY = "Directory"
-BINDING_NAME_JOURNAL_LORE = "Lore"
+BINDING_NAME_JOURNAL_LORE = "Exploration"
 
 local HELP = "|cffffd200/journal|r (or Shift-J) opens the Journal. |cffffd200/journal <name>|r searches dungeons, bosses, "
 	.. "and loot. |cffffd200/quests|r, |cffffd200/directory|r, |cffffd200/lore|r, |cffffd200/mounts|r, |cffffd200/pets|r, and |cffffd200/toys|r open those tabs. |cffffd200/journal minimap|r "
@@ -595,7 +595,7 @@ SlashCmdList.JOURNAL = function (msg)
 		J.SayHello()
 		J.Print("journal data will be fetched again.")
 	elseif msg == "" then
-		J.Toggle()
+		if J.frame:IsShown() then J.frame:Hide() else J.Open() end
 	elseif msg == "help" then
 		J.Print(HELP)
 	elseif J.OpenSection and J.OpenSection(msg) then

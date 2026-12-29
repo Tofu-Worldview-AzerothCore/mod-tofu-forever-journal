@@ -941,6 +941,7 @@ function J.OpenInstance(id, extra)
 	end)
 end
 
+-- /journal: inside an instance, on that instance the first time.
 local openedHere = false
 function J.Open()
 	if not frame:IsShown() then
@@ -959,8 +960,11 @@ function J.Open()
 	end
 end
 
+-- The Journal's own key and the minimap button: always the page last shown, inside an instance too (Chris, 2026-12-29).
 function J.Toggle()
-	if frame:IsShown() then frame:Hide() else J.Open() end
+	if frame:IsShown() then frame:Hide() return end
+	placeFrame()
+	frame:Show()
 end
 
 -- Opens on a section, or closes the journal when it's already showing it (/mounts twice).

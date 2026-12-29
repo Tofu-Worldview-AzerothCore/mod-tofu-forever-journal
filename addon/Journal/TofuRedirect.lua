@@ -115,6 +115,30 @@ for _, key in ipairs(ORDER) do
 	b:HookScript("OnClick", function () if key == "spells" then J.PressSpells() else openKey(key) end end)
 end
 
+-- The Journal's own key bindings (Bindings.xml) go through secure buttons too, so that in combat none of them leaves the spell buttons behind. A new one in Bindings.xml works by its name, JOURNAL_TAB_<top tab> or JOURNAL_<sub-tab>; one with another name than its page needs a line here.
+local OWN_SECTION = { lore = "explore" }
+local own = {} -- binding name -> its button
+local function runOwn(name)
+	local what = name:match("^JOURNAL_(.+)$"):lower()
+	local top = what:match("^tab_(.+)$")
+	if top then J.ToggleTop(top)
+	elseif what == "toggle" then J.Toggle()
+	elseif what == "back" then Journal.Back()
+	elseif what == "spells" then J.PressSpells()
+	else J.ToggleSection(OWN_SECTION[what] or what) end
+end
+local function ownButton(name)
+	if not own[name] then
+		local b = CreateFrame("Button", "JournalTofuKey_" .. name, UIParent, "SecureHandlerClickTemplate")
+		b:Hide()
+		b:SetAttribute("_onclick", name == "JOURNAL_SPELLS" and J.SPELLS_TOGGLE or J.SPELLS_HIDE)
+		SecureHandlerSetFrameRef(b, "root", J.SpellsRoot)
+		b:HookScript("OnClick", function () runOwn(name) end)
+		own[name] = b
+	end
+	return own[name]
+end
+
 local stockCraft -- when the Stock button was pressed for a profession's own window
 local pendingBindings = false
 local lastApplied = 0
@@ -130,6 +154,14 @@ local function applyBindings()
 		for _, action in ipairs(isOn(key) and WINDOWS[key].binding and { WINDOWS[key].binding, unpack(WINDOWS[key].also or {}) } or {}) do
 			for _, k in ipairs({ GetBindingKey(action) }) do
 				SetOverrideBinding(owner, false, k, "CLICK JournalTofuRedirect_" .. key .. ":LeftButton")
+			end
+		end
+	end
+	for i = 1, GetNumBindings and GetNumBindings() or 0 do
+		local name = GetBinding(i)
+		if name and name:find("^JOURNAL_") then
+			for _, k in ipairs({ GetBindingKey(name) }) do
+				SetOverrideBinding(owner, false, k, "CLICK " .. ownButton(name):GetName() .. ":LeftButton")
 			end
 		end
 	end

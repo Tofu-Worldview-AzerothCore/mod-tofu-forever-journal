@@ -1429,11 +1429,11 @@ step("Naxxramas: 40 player tab under classic", function ()
 	assert(textShown("^Naxxramas, 1%-40M$"), "one mode does not open the pop-up")
 end)
 
-step("open inside an instance jumps to it", function ()
+step("/journal inside an instance jumps to it", function ()
 	JournalFrame:Hide()
 	J.Show({ page = "home" })
 	inInstance = true
-	J.Toggle()
+	SlashCmdList.JOURNAL("")
 	tick(1)
 	assert(J.view.page == "instance" and J.view.instance == 159 and J.view.variant == 101, "didn't open on the current instance")
 	inInstance = false
@@ -4090,6 +4090,26 @@ step("a key for each tab along the bottom, on the page last shown there", functi
 		assert(load(body))()
 		assert(not J.frame:IsShown(), top.key .. "'s key again didn't close the journal")
 	end
+end)
+
+step("the Journal's own key opens the page last shown, in an instance too, and every key has a page", function ()
+	J.OpenSection("library", true) tick(0.3)
+	J.frame:Hide()
+	local inside, here, asked = IsInInstance, J.Here, false
+	IsInInstance = function () return true, "party" end
+	J.Here = function () asked = true end
+	J.Toggle() tick(0.3)
+	assert(J.frame:IsShown() and J.view.section == "library" and not asked, "J opened " .. J.view.section)
+	J.Toggle()
+	assert(not J.frame:IsShown(), "J again")
+	IsInInstance, J.Here = inside, here
+	local file = assert(io.open(dir .. "/Bindings.xml"))
+	for name in file:read("*a"):gmatch('<Binding name="JOURNAL_([%u_]+)"') do
+		local what = name:lower()
+		local known = what == "toggle" or what == "back" or what:find("^tab_") or what == "lore" or J.TAB_GROUP[what]
+		assert(known and _G["BINDING_NAME_JOURNAL_" .. name], "the key " .. name .. " has no page or no name")
+	end
+	file:close()
 end)
 
 step("a crafting window opens its profession in the Journal, and the stock one where it should", function ()

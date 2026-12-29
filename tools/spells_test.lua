@@ -221,6 +221,30 @@ function CHECK(t)
 		click(key) tick(0.5)
 		assert(visible() and J.frame:IsShown() and not S.note():IsShown(), "the key on that page")
 	end)
+	step("combat: the Journal's own keys put the buttons away too", function ()
+		leave() tick(2)
+		local keys = { J = "JOURNAL_TOGGLE", T = "JOURNAL_LORE", C = "JOURNAL_TAB_CHARACTER", X = "JOURNAL_SPELLS" }
+		local order, bound, oldKey, oldSet = { "HEADER_JOURNAL", "JOURNAL_TOGGLE", "JOURNAL_LORE", "JOURNAL_TAB_CHARACTER", "JOURNAL_SPELLS", "JOURNAL_PETS" }, {}, GetBindingKey, SetOverrideBinding
+		GetNumBindings = function () return #order end
+		GetBinding = function (i) return order[i] end
+		GetBindingKey = function (a) for k, v in pairs(keys) do if v == a then return k end end return oldKey(a) end
+		SetOverrideBinding = function (_, _, k, action) bound[k] = _G[action:match("^CLICK (.+):LeftButton$")] end
+		t.fire("UPDATE_BINDINGS") tick(1)
+		assert(bound.J and bound.T and bound.C and bound.X and bound.P == key, "a key isn't bound")
+		if not J.frame:IsShown() then click(key) tick(0.5) end
+		J.OpenSection("spells") tick(0.5)
+		enter()
+		assert(visible())
+		click(bound.T) tick(0.5)
+		assert(not visible() and J.frame:IsShown() and J.view.section == "explore", "Exploration's key")
+		click(bound.T) tick(0.5) assert(not J.frame:IsShown(), "Exploration's key again")
+		click(bound.X) tick(0.5) assert(visible() and J.view.section == "spells", "Spells' own key")
+		click(bound.C) tick(0.5) assert(not visible() and not J.frame:IsShown(), "Character's key on one of its pages")
+		click(key) tick(0.5) assert(visible())
+		click(bound.J) tick(0.5) assert(not visible() and not J.frame:IsShown(), "the Journal's key")
+		GetNumBindings, GetBinding, GetBindingKey, SetOverrideBinding = nil, nil, oldKey, oldSet
+		click(key) tick(0.5)
+	end)
 	step("combat: a page taken away leaves a plate, and the end of combat tidies up", function ()
 		J.frame:Hide() tick(0.5)
 		assert(visible() and S.plate:IsShown(), "no plate")
