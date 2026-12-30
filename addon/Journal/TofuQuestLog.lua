@@ -181,6 +181,19 @@ end
 -----------------------------------------
 -- the pane of the quest picked
 
+-- What the pane says under a quest's title: its status in a word or two, with its color; a line that says why, or nil where the title's own line says it already (whose quest it is, and from which level); and the reason for the status's hover, which is always there when it can't be taken. why: the server's reason (QSTI), when it is here.
+local OPEN = { [Q.AVAILABLE] = true, [Q.ACTIVE] = true, [Q.COMPLETE] = true, [Q.DONE] = true }
+local function standingOf(q, view, why)
+	local status, color = L.statusOf(q, view)
+	if OPEN[q.state] or q.reset and q.reset.cover then return status, color, why, why end
+	local bits = q.bits or 0
+	local notYours = bit.band(bits, 1) ~= 0 and (q.unobtainable or 0) == 0
+	local missed = J.QUEST_STATES[Q.MISSED]
+	local reason = notYours and status or why or status ~= missed.text and status or nil
+	if not notYours and (q.state == Q.MISSED or bit.band(bits, 2) ~= 0) then return missed.text, missed.color, why, reason end
+	return "Unavailable", J.QUEST_STATES[Q.LOW_LEVEL].color, not notYours and q.state ~= Q.LOW_LEVEL and why or nil, reason
+end
+
 local MOST_NOTES = 5 -- lines of who did it beside the map; one more line opens the rest
 
 -- J.CreateQuestPane(host, list): the pane of the quest picked, for both records: pane:Show(q or nil). list is the list beside it: list.all (the quests its chain and rotation are looked up in), list.view, list.heading ("search" during one), list:Pick(id), list:PickVersion(id), and list.ToZone(q), what "Show in" does (Journal.OpenQuest without it).
@@ -200,7 +213,14 @@ function J.CreateQuestPane(host, list)
 	local title = text(c, "GameFontNormalLarge")
 	local sub = text(c, "GameFontHighlightSmall")
 	local state = text(c, "GameFontHighlight")
-	pane.title, pane.state = title, state
+	-- over the status: why it can't be taken
+	local stateHover = CreateFrame("Frame", nil, c)
+	stateHover:EnableMouse(true)
+	J.SetTooltip(stateHover, function (tip)
+		tip:SetText(state:GetText(), 1, 0.82, 0)
+		tip:AddLine(stateHover.reason .. ".", 1, 1, 1, true)
+	end)
+	pane.title, pane.state, pane.stateHover = title, state, stateHover
 	local heads = J.CreateDividers(c)
 	local details = J.CreateQuestDetails(c)
 	pane.details = details
@@ -556,6 +576,7 @@ function J.CreateQuestPane(host, list)
 			if not any and d.detail.objectives == "" then line("|cff9d9d9dNone: turning it in is enough.|r") end
 		end
 		setShown(state, not large)
+		stateHover:Hide()
 		setShown(dungeon, inst and not large)
 		local home = list.heading == "search" and q.note or nil
 		setShown(toZone, home ~= nil and not large)
@@ -573,9 +594,16 @@ function J.CreateQuestPane(host, list)
 			return
 		end
 
-		local status, color = L.statusOf(q, list.view)
+		local status, color, why, reason = standingOf(q, list.view, d.src and (d.src.unobtainable or d.src.why))
 		state:SetText(status)
 		state:SetTextColor(color[1], color[2], color[3])
+		if reason then
+			stateHover.reason = reason
+			stateHover:ClearAllPoints()
+			stateHover:SetPoint("TOPLEFT", c, "TOPLEFT", from, -y)
+			stateHover:SetSize(math.min(width, state:GetStringWidth() + 4), 14)
+			stateHover:Show()
+		end
 		put(state, 3)
 		if q.reset then
 			local cap = not q.reset.weekly and GetDailyQuestsCompleted and GetMaxDailyQuests and (GetDailyQuestsCompleted() or 0) .. " of " .. (GetMaxDailyQuests() or 25) .. " daily quests done today"
@@ -586,7 +614,6 @@ function J.CreateQuestPane(host, list)
 			toZone:SetPoint("TOPLEFT", c, "TOPLEFT", from, -y - 1)
 			y = y + 27
 		end
-		local why = d.src and (d.src.unobtainable or d.src.why)
 		if why and why ~= status and not (q.reset and q.reset.cover) then line("|cffff8060" .. why .. ".|r") end
 		-- who has it, and what else to know
 		local function some(name, all)

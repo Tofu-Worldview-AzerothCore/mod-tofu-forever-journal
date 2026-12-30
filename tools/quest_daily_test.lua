@@ -259,6 +259,33 @@ function CHECK(t)
 		for i = 1, 8 do _G["FACTION_STANDING_LABEL" .. i] = labels[i] end
 	end)
 
+	t.step("the pane's status, and why", function ()
+		local Q, host = J.QUEST, CreateFrame("Frame")
+		host:SetWidth(520) host:SetHeight(400)
+		local load, answer = J.LoadQuestSource, nil
+		J.LoadQuestSource = function (_, done) done(J.Derive({ givers = {}, spots = {}, ends = {}, choice = {}, needs = {} }, answer)) end
+		local pane = J.CreateQuestPane(host, { all = {}, view = "E" })
+		-- line: what stands under the status; reason: what its hover says
+		local function check(o, src, status, line, reason)
+			answer = src
+			pane:Show(nil)
+			pane:Show(J.Derive({ id = 1452, name = "Kocktail", state = Q.LOCKED, level = 43, minLevel = 38, flags = 0, bits = 0, endStage = 0, endLevel = 0, rewards = {}, choices = {}, money = 0, giver = "G", where = "Tanaris", giverKind = "C" }, o))
+			local shown = src.why or src.unobtainable
+			local seen = shown and find(function (f) return f.__kind == "FontString" and f:IsVisible() and (f:GetText() or ""):find(shown, 1, true) end) and true or false
+			local hover = pane.stateHover:IsShown() and pane.stateHover.reason or nil
+			assert(pane.state:GetText() == status and seen == line and hover == reason, tostring(pane.state:GetText()) .. ", line " .. tostring(seen) .. ", hover " .. tostring(hover))
+		end
+		local other = J.OwnFaction() == "A" and "H" or "A"
+		check({ bits = 1, team = other }, { why = "Not for this character" }, "Unavailable", false, other == "A" and "Needs an Alliance character" or "Needs a Horde character")
+		check({ state = Q.LOW_LEVEL }, { why = "Needs level 38" }, "Unavailable", false, "Needs level 38")
+		check({ state = Q.PREREQ }, { why = "Finish Another first" }, "Unavailable", true, "Finish Another first")
+		check({ state = Q.PREREQ }, {}, "Unavailable", false, "Needs an earlier quest")
+		check({ state = Q.MISSED }, { why = "You did Another instead" }, "Missed", true, "You did Another instead")
+		check({ unobtainable = 2 }, { unobtainable = "Nothing in the game gives it" }, "Unavailable", true, "Nothing in the game gives it")
+		check({ state = Q.AVAILABLE }, {}, "Available", false, nil)
+		J.LoadQuestSource = load
+	end)
+
 	t.step("who a quest is limited to", function ()
 		local L = J.QuestLook
 		local function check(team, races, classes, marks, no, who)

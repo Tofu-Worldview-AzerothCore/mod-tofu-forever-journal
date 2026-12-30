@@ -2036,7 +2036,7 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 	local row = questLine(167)
 	row.__scripts.OnClick(row)
 	tick(0.5)
-	assert(textShown("Needs an earlier quest") and textShown("Finish The Defias Brotherhood first"), "the pane doesn't say why")
+	assert(textShown("^Unavailable$") and textShown("Finish The Defias Brotherhood first"), "the pane doesn't say why")
 	assert(wasSent("^QD:%d+:167$") and wasSent("^QSTI:%d+:167$"), "the quest's detail or sources not asked")
 	-- the pane: both givers, what to do, and the turn-in; no flag and nothing to pick
 	assert(textShown("^SOURCES$") and textShown("^Gryan Stoutmantle$") and textShown("^Sentinel Hill, The tower$") and textShown("^Wanted Poster$"), "sources missing")
@@ -2249,7 +2249,7 @@ step("quests: Journal.OpenQuest, chain starts", function ()
 	assert(J.view.section == "quests", "OpenQuest didn't open the Quests tab")
 	assert(JournalCharDB.questTab.heading == 40, "the quest's heading not picked")
 	assert(results[2] == true, "OpenQuest didn't report the quest shown")
-	assert(textShown("Needs an earlier quest"), "the quest hidden by the filter")
+	assert(textShown("^Unavailable$"), "the quest hidden by the filter")
 	assert(textShown("Part 2 of"), "step of the chain missing")
 	-- Tofu: the quest's chain group was opened for it; its first quest is in the group, so the
 	-- header names the chain and no "Chain starts with" line is needed.
