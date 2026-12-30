@@ -7,12 +7,14 @@
 #ifndef MOD_FOREVER_JOURNAL_SHARED_H
 #define MOD_FOREVER_JOURNAL_SHARED_H
 
+#include "DatabaseEnvFwd.h"
 #include "Define.h"
 #include "SharedDefines.h"
 #include <cstddef>
 #include <initializer_list>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -38,6 +40,11 @@ namespace Journal::Shared
 
     // A spot in percent of its zone's map, which it may lie off; false for a zone without a map.
     bool ZonePercent(uint32 zone, float x, float y, float& zx, float& zy);
+
+    // The average item level of what a character wears, without shirt and tabard; 0 for nothing. WornItemLevel: of one in the world. The rest by their saved items: WornItemsQuery is the query for these characters, and WornItemLevels reads its answer, by character.
+    uint32 WornItemLevel(Player* player);
+    std::string WornItemsQuery(std::vector<uint32> const& characters);
+    std::unordered_map<uint32, uint32> WornItemLevels(QueryResult result);
 
     // Whether a name, in any case, has one of these in it or at its start, or is empty: how the database marks what nobody is meant to see. Each list has its own marks.
     bool IsMarked(std::string const& name, std::initializer_list<char const*> anywhere, std::initializer_list<char const*> atStart);

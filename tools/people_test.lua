@@ -1,4 +1,4 @@
--- The Guild, Group, and Who pages (TofuGuild.lua, TofuGroup.lua, TofuWho.lua, shared TofuPeople.lua) on the smoke test's stand-in for the game: the roster, its order and search, what each rank may do, notes with the roster moving under them, friends, the ignore list, a party, a raid with its groups and a ready check, and that the game's own Who window stays shut while the page searches and gets its event back afterwards. Run: lua tools/people_test.lua addon/Journal (Lua 5.3 or later); expected: people test OK.
+-- The Guild, Group, and Who pages (TofuGuild.lua, TofuGroup.lua, TofuWho.lua, shared TofuPeople.lua) on the smoke test's stand-in for the game: the roster, its order, search, and Filter, what the server adds (race, item level, whose account), the game's own offline setting left as it was, what each rank may do, notes with the roster moving under them, friends, the ignore list, a party, a raid with its groups and a ready check, and that the game's own Who window stays shut while the page searches and gets its event back afterwards. Run: lua tools/people_test.lua addon/Journal (Lua 5.3 or later); expected: people test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -6,6 +6,13 @@ local source = read("tools/addon_smoke_test.lua")
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. "\nCHECK({ step = step, tick = tick, find = find, textShown = textShown, fire = fire, popup = function () return popup end, errors = function () return errors end })\n"
 date = date or os.date
+-- What the server says of each list; nil as an older server that doesn't know the command.
+PEOPLE = {
+	G = { "5,8,1,12,20,5450000,0,Elwynn Forest,Zed", "2,1,0,80,213,0,9,Dalaran,%s", "1,8,0,80,0,0,10,The Storm Peaks,Abe", "4,1,1,80,187,93600,4,Icecrown,Boss" },
+	F = { "1,8,0,70,99,0,8,Shattrath City,Pal", "10,2,1,23,27,61200,1,Ghostlands,Gone" },
+	I = { "8,4,0,41,45,864000,0,Tanaris,Spammer" },
+}
+source = assert(source:gsub('list%("PPL", req, "0", {}%)', 'if PEOPLE then list("PPL", req, "1", PEOPLE[args[3]]) else reply("ERR:" .. req .. ":unknown") end', 1))
 
 local did = {}
 local function record(name) _G[name] = function (...) table.insert(did, name .. "(" .. table.concat((function (...) local o = {} for i = 1, select("#", ...) do o[i] = tostring((select(i, ...))) end return o end)(...), ",") .. ")") end end
@@ -15,6 +22,7 @@ function CHECK(t)
 	local J, tick, step, fire = Journal, t.tick, t.step, t.fire
 	for _, n in ipairs({ "GuildPromote", "GuildDemote", "GuildUninvite", "GuildInvite", "GuildSetMOTD", "GuildRosterSetPublicNote", "GuildRosterSetOfficerNote", "AddFriend", "RemoveFriend", "SetFriendNotes", "AddIgnore", "DelIgnore", "InviteUnit", "UninviteUnit", "PromoteToLeader", "PromoteToAssistant", "DemoteAssistant", "SetRaidSubgroup", "ConvertToRaid", "DoReadyCheck", "LeaveParty", "SendWho", "SetWhoToUI", "ChatFrame_SendTell", "ToggleFriendsFrame" }) do record(n) end
 	local ME = UnitName("player")
+	PEOPLE.G[2] = PEOPLE.G[2]:format(ME)
 	-- name, rank, rankIndex, level, class, zone, note, officer note, online, status, file
 	local ROSTER = {
 		{ "Zed", "Initiate", 4, 12, "Mage", "Elwynn Forest", "alt of Bob", "watch him", nil, "", "MAGE" },
@@ -23,12 +31,14 @@ function CHECK(t)
 		{ "Boss", "Guild Master", 0, 80, "Warrior", "Icecrown", "", "", nil, "", "WARRIOR" },
 	}
 	local AWAY = { Zed = { 0, 2, 3, 4 }, Boss = { 0, 0, 1, 2 } }
-	local guilded, mine = true, 1
+	local guilded, mine, offline = true, 1, false
 	IsInGuild = function () return guilded and 1 or nil end
 	GetGuildInfo = function () if guilded then return "Tofu Worldview", "Officer", mine end end
 	GetNumGuildMembers = function () return guilded and #ROSTER or 0 end
 	GetGuildRosterInfo = function (i) return table.unpack(ROSTER[i] or {}, 1, 11) end
 	GetGuildRosterLastOnline = function (i) return table.unpack(AWAY[ROSTER[i][1]]) end
+	GetGuildRosterShowOffline = function () return offline or nil end
+	SetGuildRosterShowOffline = function (on) offline = on end
 	RecentTimeDate = function (y, m, d) return m > 0 and m .. " months" or d .. " days" end
 	GetGuildRosterMOTD = function () return "Raid on Friday" end
 	GuildControlGetNumRanks = function () return 5 end
@@ -66,6 +76,39 @@ function CHECK(t)
 		assert(names(g) == "Abe", "search: " .. names(g))
 		J.Guild.search:SetText("") tick(1)
 	end)
+	step("the guild's icons, item levels, and accounts, and what the Filter hides", function ()
+		local g = J.Guild.views.guild
+		local by = {} for _, p in ipairs(g.rows) do by[p.name] = p end
+		assert(by.Zed.race == 5 and by.Zed.faction == "H" and by.Boss.faction == "A" and by[ME].itemLevel == 213, "race, faction, or item level")
+		g.order.Click("itemLevel") g.Draw()
+		assert(names(g) == ME .. " Boss Zed Abe", "by item level: " .. names(g))
+		g.order.Click("race") g.Draw()
+		assert(names(g):find("^Abe Boss"), "by race: " .. names(g))
+		J.ShowOnly("guild", "mine") tick(0.5)
+		assert(names(g) == ME and t.textShown("4 in all, 1 listed"), "only your own: " .. names(g))
+		J.ShowOnly("guild", "shared") tick(0.5) assert(names(g) == "Abe", names(g))
+		J.ResetFilters("guild") J.SetFilterShown("guild", "admin", false) tick(0.5)
+		assert(not names(g):find("Boss") and #g.rows == 3, "no admins: " .. names(g))
+		J.ResetFilters("guild") J.ShowOnly("guild", "online") tick(0.5) assert(#g.rows == 2, "online: " .. names(g))
+		J.ShowOnly("guild", "longer") tick(0.5) assert(names(g) == "Zed", "longer ago: " .. names(g))
+		J.ResetFilters("guild") J.ShowOnly("guild", "level2") tick(0.5) assert(names(g) == "Zed", "levels: " .. names(g))
+		J.ResetFilters("guild") J.ShowOnly("guild", "class1") tick(0.5) assert(#g.rows == 2, "warriors: " .. names(g))
+		J.ResetFilters("guild") tick(0.5) assert(#g.rows == 4)
+		J.Guild.search:SetText("undead") tick(1) assert(names(g) == "Zed", "search by race") J.Guild.search:SetText("") tick(1)
+	end)
+	step("the page lists the whole roster and gives the game's choice back", function ()
+		assert(offline == 1 or offline == true, "the roster isn't whole")
+		J.OpenTab("stats") tick(0.5) assert(offline == false, "the game's own choice is changed")
+		J.OpenTab("guild") tick(0.5)
+	end)
+	step("the card's buttons stand in two columns", function ()
+		local g = J.Guild.views.guild
+		g.Pick("Abe")
+		local _, _, _, x1, y1 = g.card.buttons.items[1]:GetPoint(1)
+		local _, _, _, x2, y2 = g.card.buttons.items[2]:GetPoint(1)
+		local _, _, _, x3, y3 = g.card.buttons.items[3]:GetPoint(1)
+		assert(y1 == y2 and x2 > x1 + 100 and x3 == x1 and y3 < y1, "not two columns")
+	end)
 	step("what an officer may do with each rank", function ()
 		local g = J.Guild.views.guild
 		g.Pick("Boss")
@@ -90,12 +133,16 @@ function CHECK(t)
 		J.Guild.tabs.friends.__scripts.OnClick(J.Guild.tabs.friends) tick(0.5)
 		local f = J.Guild.views.friends
 		assert(names(f) == "Pal Gone", names(f))
+		local gone = f.rows[2]
+		assert(gone.level == 23 and gone.classText and gone.zone == "Ghostlands" and gone.itemLevel == 27 and gone.last == "0 days" and gone.away == 18, "an offline friend's details")
 		f.Pick("Gone") assert(action(f.card, "Invite to Group").act.why, "an offline friend can be invited")
 		press(f.card, "Remove Friend") assert(last() == "RemoveFriend(Gone)")
 		f.Pick("Pal") assert(not action(f.card, "Add Friend"))
 		press(f.card, "Edit Note") answer("tank") assert(did[#did] == "SetFriendNotes(Pal,tank)")
 		press(f.card, "Invite to Group") assert(last() == "InviteUnit(Pal)")
 		J.Guild.tabs.ignored.__scripts.OnClick(J.Guild.tabs.ignored) tick(0.5)
+		local spammer = J.Guild.views.ignored.rows[1]
+		assert(spammer.level == 41 and spammer.faction == "H" and spammer.last == "10 days", "an ignored player's details")
 		J.Guild.views.ignored.Pick("Spammer")
 		press(J.Guild.views.ignored.card, "Stop Ignoring") assert(last() == "DelIgnore(Spammer)")
 		J.Guild.tabs.guild.__scripts.OnClick(J.Guild.tabs.guild)

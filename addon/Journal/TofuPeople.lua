@@ -1,4 +1,4 @@
---[[ mod-forever-journal, Tofu Worldview fork: what the pages about other players share (Guild, Group, and Who on the Character tab, claude/cj/character.md): a table of people with a card at its right, the card alone, and what can be done with somebody. Everything comes from the client's own functions; no server side.
+--[[ mod-forever-journal, Tofu Worldview fork: what the pages about other players share (Guild, Group, and Who on the Character tab, claude/cj/character.md): a table of people with a card at its right, the card alone, and what can be done with somebody. Everything here comes from the client's own functions; the Guild page adds what the server knows (TofuGuild.lua).
 
   J.CreatePeople(host, spec)     fills host: the table, and the card of the person picked. spec:
       columns   J.CreateOrder's columns with left and width, and text(p) = what a row says; the first is the name
@@ -11,7 +11,9 @@
   J.CreatePersonCard(host)       card.Show(c), or card.Show(nil, hint). c:
       name, class (file name), sub
       lines     { label, text } each; one without a text is left out
-      actions   { text, run, why } each: why, when set, grays the button and is its hover
+      actions   { text, run, why } each, in two columns: why, when set, grays the button and is its hover
+
+  J.PersonColored(name, class, dim)   a name in its class's color, darker with dim
 
   J.PersonActions(name, o)       the actions every page has: Whisper, Invite to Group, Invite to Guild, Add Friend, Ignore. o: online, grouped, guilded (true leaves the invitation out), friend, ignored
 
@@ -20,9 +22,16 @@ Released under the MIT License. ]]
 local J = Journal
 
 local CARD_WIDTH, ROW = 270, 18
+local BUTTON_WIDTH, BUTTON_GAP = 121, 4 -- two beside each other on the card
 
 -- A name in its class's color; class is the client's file name (WARRIOR).
-local function colored(name, class) return J.ClassColored(name, J.CLASS_ID[class or ""]) end
+local function colored(name, class, dim)
+	local text = J.ClassColored(name, J.CLASS_ID[class or ""])
+	if not dim then return text end
+	return (text:gsub("^|cff(%x%x)(%x%x)(%x%x)", function (r, g, b)
+		return string.format("|cff%02x%02x%02x", math.floor(tonumber(r, 16) * 0.65), math.floor(tonumber(g, 16) * 0.65), math.floor(tonumber(b, 16) * 0.65))
+	end))
+end
 J.PersonColored = colored
 
 -- The file name of a class from the name the client shows, which is all a friend's entry has.
@@ -94,7 +103,7 @@ function J.CreatePersonCard(host)
 		return l
 	end)
 	local buttons = J.CreatePool(function ()
-		local b = J.CreateButton(host, "", CARD_WIDTH - 24, 22)
+		local b = J.CreateButton(host, "", BUTTON_WIDTH, 22)
 		if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
 		b:SetScript("OnClick", function (self) if self.act then self.act.run(self) end end)
 		b:SetScript("OnEnter", function (self)
@@ -129,14 +138,13 @@ function J.CreatePersonCard(host)
 			end
 		end
 		y = y + 4
-		for _, a in ipairs(c.actions or {}) do
+		for i, a in ipairs(c.actions or {}) do
 			local b = buttons:Get()
 			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -y)
+			b:SetPoint("TOPLEFT", host, "TOPLEFT", 12 + (i - 1) % 2 * (BUTTON_WIDTH + BUTTON_GAP), -y - math.floor((i - 1) / 2) * (22 + BUTTON_GAP))
 			b:SetText(a.text)
 			b.act = a
 			J.SetEnabled(b, not a.why)
-			y = y + 24
 		end
 	end
 	return card

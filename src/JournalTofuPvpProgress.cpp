@@ -566,48 +566,18 @@ namespace
         return out;
     }
 
-    bool CountsForItemLevel(uint8 slot)
-    {
-        return slot < EQUIPMENT_SLOT_END && slot != EQUIPMENT_SLOT_BODY && slot != EQUIPMENT_SLOT_TABARD;
-    }
-
     // Average item level of what each ganker wears: online ones from memory, the rest from their saved inventory.
     std::unordered_map<uint32, uint32> ItemLevels(std::vector<Ganker const*> const& gankers)
     {
-        std::unordered_map<uint32, std::pair<uint32, uint32>> sums;   // guid -> (sum, count)
-        std::string offline;
-        for (Ganker const* g : gankers)
-        {
-            Player* bot = ObjectAccessor::FindPlayerByLowGUID(g->guid);
-            if (bot && bot->IsInWorld())
-            {
-                for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
-                    if (CountsForItemLevel(slot))
-                        if (Item* item = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
-                        {
-                            sums[g->guid].first += item->GetTemplate()->ItemLevel;
-                            ++sums[g->guid].second;
-                        }
-            }
-            else
-                offline += (offline.empty() ? "" : ",") + std::to_string(g->guid);
-        }
-        if (!offline.empty())
-            if (QueryResult result = CharacterDatabase.Query("SELECT ci.`guid`, ci.`slot`, ii.`itemEntry` FROM `character_inventory` ci JOIN `item_instance` ii ON ii.`guid` = ci.`item` WHERE ci.`bag` = 0 AND ci.`slot` < {} AND ci.`guid` IN ({})", uint32(EQUIPMENT_SLOT_END), offline))
-                do
-                {
-                    Field* f = result->Fetch();
-                    if (!CountsForItemLevel(f[1].Get<uint8>()))
-                        continue;
-                    if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(f[2].Get<uint32>()))
-                    {
-                        sums[f[0].Get<uint32>()].first += proto->ItemLevel;
-                        ++sums[f[0].Get<uint32>()].second;
-                    }
-                } while (result->NextRow());
         std::unordered_map<uint32, uint32> out;
-        for (auto const& [guid, s] : sums)
-            out[guid] = s.second ? s.first / s.second : 0;
+        std::vector<uint32> offline;
+        for (Ganker const* g : gankers)
+            if (Player* bot = ObjectAccessor::FindPlayerByLowGUID(g->guid); bot && bot->IsInWorld())
+                out[g->guid] = Shared::WornItemLevel(bot);
+            else
+                offline.push_back(g->guid);
+        if (!offline.empty())
+            out.merge(Shared::WornItemLevels(CharacterDatabase.Query(Shared::WornItemsQuery(offline))));
         return out;
     }
 

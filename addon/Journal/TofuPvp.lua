@@ -822,11 +822,7 @@ function P.Icon(icon, size)
 	return string.format(path:find("Icons\\", 1, true) and "|T%s:%d:%d:0:0:64:64:5:59:5:59|t" or "|T%s:%d:%d|t", path, size, size)
 end
 
--- A faction's crest as text, or "" for neither faction.
-function P.Crest(team, size)
-	size = size or 16
-	return J.FACTION_CREST[team] and string.format("|T%s:%d:%d:0:0:64:64:0:40:0:40|t", J.FACTION_CREST[team], size, size) or ""
-end
+P.Crest = J.CrestIcon
 
 -- The look of Character Services' cards: a dark fill and a gold border. A cell, a small card on another one, has the Achievements list's border: thinner, gray, and green once all of it is earned.
 local WHITE, BORDER = "Interface\\Buttons\\WHITE8X8", "Interface\\Tooltips\\UI-Tooltip-Border"

@@ -9,13 +9,16 @@
 #include "AchievementMgr.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
+#include "Item.h"
 #include "Journal.h"
 #include "JournalTofuGoals.h"
 #include "MapMgr.h"
 #include "ObjectAccessor.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "StringFormat.h"
 #include "World.h"
 
 #if __has_include("PlayerbotMgr.h")
@@ -81,6 +84,58 @@ namespace Journal::Shared
             return false;
         Map2ZoneCoordinates(zx, zy, zone);
         return zx != x || zy != y; // unchanged: the zone has no map
+    }
+
+    namespace
+    {
+        bool CountsForItemLevel(uint8 slot)
+        {
+            return slot < EQUIPMENT_SLOT_END && slot != EQUIPMENT_SLOT_BODY && slot != EQUIPMENT_SLOT_TABARD;
+        }
+    }
+
+    uint32 WornItemLevel(Player* player)
+    {
+        uint32 sum = 0;
+        uint32 count = 0;
+        for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+            if (CountsForItemLevel(slot))
+                if (Item* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                {
+                    sum += item->GetTemplate()->ItemLevel;
+                    ++count;
+                }
+        return count ? sum / count : 0;
+    }
+
+    std::string WornItemsQuery(std::vector<uint32> const& characters)
+    {
+        std::string guids = "0";
+        for (uint32 guid : characters)
+            guids += "," + std::to_string(guid);
+        return Acore::StringFormat("SELECT CAST(ci.`guid` AS UNSIGNED), CAST(ci.`slot` AS UNSIGNED), CAST(ii.`itemEntry` AS UNSIGNED) FROM `character_inventory` ci JOIN `item_instance` ii ON ii.`guid` = ci.`item` WHERE ci.`bag` = 0 AND ci.`slot` < {} AND ci.`guid` IN ({})", uint32(EQUIPMENT_SLOT_END), guids);
+    }
+
+    std::unordered_map<uint32, uint32> WornItemLevels(QueryResult result)
+    {
+        std::unordered_map<uint32, std::pair<uint32, uint32>> sums;   // character -> (sum, count)
+        if (result)
+            do
+            {
+                Field* f = result->Fetch();
+                if (!CountsForItemLevel(uint8(f[1].Get<uint64>())))
+                    continue;
+                if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(uint32(f[2].Get<uint64>())))
+                {
+                    auto& [sum, count] = sums[uint32(f[0].Get<uint64>())];
+                    sum += proto->ItemLevel;
+                    ++count;
+                }
+            } while (result->NextRow());
+        std::unordered_map<uint32, uint32> out;
+        for (auto const& [guid, s] : sums)
+            out[guid] = s.first / s.second;
+        return out;
     }
 
     bool IsMarked(std::string const& name, std::initializer_list<char const*> anywhere, std::initializer_list<char const*> atStart)

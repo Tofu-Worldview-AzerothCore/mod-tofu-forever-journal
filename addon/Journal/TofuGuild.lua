@@ -1,11 +1,11 @@
--- Tofu Worldview fork: the Guild page (Character tab, claude/cj/character.md): the guild's roster with its message of the day and what a rank may do, the friends list, and the ignore list, each a view of its own (Chris, 2026-12-29). Friends and Ignored work without a guild. All of it is the client's own data and functions, as in the game's social window; guild ranks, the event log, and the guild information stay there (Stock).
+-- Tofu Worldview fork: the Guild page (Character tab, claude/cj/character.md): the guild's roster with its message of the day and what a rank may do, the friends list, and the ignore list, each a view of its own (Chris, 2026-12-29). Friends and Ignored work without a guild. The lists, notes, and actions are the client's own, as in the game's social window; race, faction, item level, whose account a character is on, and what the client keeps back about somebody offline come from the server (PPL, JournalTofuPeople.cpp), and without its answer those columns stay empty. Guild ranks, the event log, and the guild information stay in the game's window (Stock).
 
 local J = Journal
 
 local panel
 local state = { search = "" }
 local views, tabs = {}, {}
-local LONG_AGO = 1e9
+local HOUR = 3600
 
 local function saved()
 	JournalCharDB.people = JournalCharDB.people or {}
@@ -21,26 +21,156 @@ end
 -- Which tab of the game's social window stands for the view shown: Friends or Guild (TofuRedirect.lua).
 function J.StockSocialTab() return shownView() == "guild" and 3 or 1 end
 
+-- What is known of a character as one line: "Level 80 Orc Warrior".
 local function levelLine(p)
-	return (p.level or 0) > 0 and "Level " .. p.level .. (p.classText and p.classText ~= "" and " " .. p.classText or "") or nil
+	if (p.level or 0) == 0 then return nil end
+	local line = "Level " .. p.level
+	if J.RACE_NAME[p.race] then line = line .. " " .. J.RACE_NAME[p.race] end
+	if p.classText and p.classText ~= "" then line = line .. " " .. p.classText end
+	return line
 end
+
+-----------------------------------------
+-- what the server adds, by view and name
+
+local FRESH, AGAIN = 30, 5 -- seconds before it is asked again at an opening, and for a name it hasn't told yet
+local LETTER = { guild = "G", friends = "F", ignored = "I" }
+local told = { guild = {}, friends = {}, ignored = {} }
+local askedAt = {}
+local show
+
+local function askServer(key, wait)
+	if askedAt[key] and J.Now() - askedAt[key] < wait then return end
+	askedAt[key] = J.Now()
+	J.Request("PPL", { LETTER[key] }, function (result)
+		if not result then return end
+		local list, now = {}, GetTime()
+		for _, r in ipairs(result.rows) do
+			local flags = tonumber(r[7]) or 0
+			list[J.Unescape(tostring(r[9]))] = {
+				race = r[1], class = J.CLASS_FILE[r[2]], gender = r[3], level = r[4], itemLevel = r[5], away = r[6], at = now, zone = J.Unescape(tostring(r[8])),
+				mine = bit.band(flags, 1) > 0, shared = bit.band(flags, 2) > 0, admin = bit.band(flags, 4) > 0, online = bit.band(flags, 8) > 0,
+			}
+		end
+		told[key] = list
+		show()
+	end)
+end
+
+-- Fills a row with it. What the client itself says stays.
+local function complete(p, key)
+	local t = told[key][p.name]
+	if not t then
+		askServer(key, AGAIN)
+		return p
+	end
+	p.known, p.race, p.gender, p.itemLevel, p.mine, p.shared, p.admin = true, t.race, t.gender, t.itemLevel, t.mine, t.shared, t.admin
+	p.faction = J.RACE_FACTION[t.race]
+	p.class = p.class or t.class
+	p.classText = p.classText or J.ClassName(t.class and J.CLASS_ID[t.class])
+	p.level = p.level or t.level
+	p.zone = p.zone or t.zone
+	if p.online == nil then
+		p.online = t.online
+		if p.online then p.away, p.last = 0, "Online" end
+	end
+	if not p.online and not p.away and not t.online then
+		local hours = math.floor((t.away + GetTime() - t.at) / HOUR)
+		p.away = hours + 1
+		p.last = RecentTimeDate(math.floor(hours / 8760), math.floor(hours % 8760 / 720), math.floor(hours % 8760 % 720 / 24), hours % 24)
+	end
+	return p
+end
+
+-----------------------------------------
+-- the Filter button's menu, one for the three views. What isn't known of somebody never hides them.
+
+local function level(from, to) return function (p) return p.level and p.level >= from and p.level <= to end end
+-- Hours since the logout; 0 is online.
+local function away(from, to) return function (p) return p.away and p.away > from and p.away <= to end end
+
+local classes = {}
+for _, id in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 11 }) do
+	local file = J.CLASS_FILE[id]
+	table.insert(classes, { "class" .. id, J.ClassName(id), function (p) return p.class == file end })
+end
+
+J.UseFilter("guild", {
+	J.Filters.Choices("Account", {
+		{ "mine", "Your characters", function (p) return p.known and p.mine end, nil, "Characters on the account you are playing on. Shift-click lists only them." },
+		{ "shared", "Shared with you", function (p) return p.known and p.shared end, nil, "Characters on accounts you have account sharing or an account family with." },
+		{ "others", "Other players", function (p) return p.known and not p.mine and not p.shared end },
+	}),
+	J.Filters.Choices("Role", {
+		{ "admin", "Admin characters", function (p) return p.known and p.admin end, nil, "Characters on a game master's account." },
+		{ "player", "Player characters", function (p) return p.known and not p.admin end },
+	}),
+	J.Filters.Choices("Faction", {
+		{ "horde", "Horde", function (p) return p.faction == "H" end },
+		{ "alliance", "Alliance", function (p) return p.faction == "A" end },
+	}),
+	J.Filters.Choices("Last online", {
+		{ "online", "Online now", away(-1, 0) },
+		{ "day", "Within a day", away(0, 24) },
+		{ "week", "Within a week", away(24, 168) },
+		{ "month", "Within a month", away(168, 720) },
+		{ "longer", "Longer ago", away(720, math.huge) },
+	}),
+	J.Filters.Choices("Level", {
+		{ "level80", "80 and above", level(80, 255) },
+		{ "level70", "70 to 79", level(70, 79) },
+		{ "level60", "60 to 69", level(60, 69) },
+		{ "level20", "20 to 59", level(20, 59) },
+		{ "level2", "2 to 19", level(2, 19) },
+		{ "level1", "1", level(1, 1) },
+	}),
+	J.Filters.Choices("Class", classes),
+})
 
 local function matches(p)
 	if state.search == "" then return true end
-	for _, text in ipairs({ p.name, p.rank or "", p.zone or "", p.note or "", p.classText or "" }) do
+	for _, text in ipairs({ p.name, p.rank or "", p.zone or "", p.note or "", p.classText or "", J.RACE_NAME[p.race] or "" }) do
 		if text:lower():find(state.search, 1, true) then return true end
 	end
 	return false
 end
 
+-- The rows of a view that pass the search and the Filter, and what to say when none does.
+local function listed(key, all, empty)
+	local passes, rows = J.FilterTest("guild"), {}
+	for _, p in ipairs(all) do
+		complete(p, key)
+		if matches(p) and passes(p) then table.insert(rows, p) end
+	end
+	return rows, #all == 0 and empty or "Nobody matches the search and the Filter."
+end
+
 local function onlineFirst(a, b)
-	if a.online ~= b.online then return a.online end
+	if (a.online or false) ~= (b.online or false) then return a.online or false end
 	if (a.rankIndex or 0) ~= (b.rankIndex or 0) then return (a.rankIndex or 0) < (b.rankIndex or 0) end
 	return a.name < b.name
 end
 
-local function nameText(p) return p.online == false and p.name or J.PersonColored(p.name, p.class) end
+local function nameText(p) return J.PersonColored(p.name, p.class, p.online == false) end
 local function statusText(p) return p.status and p.status ~= "" and p.status or "Online" end
+
+-- The columns every view starts with, and then its own.
+local function columns(own)
+	local out = {
+		{ key = "race", name = "Race", left = 4, width = 36, text = function (p) return J.RaceIcon(p.race, p.gender, 16) end, value = function (p) return J.RACE_NAME[p.race] end },
+		{ key = "class", name = "Class", left = 42, width = 40, text = function (p) return J.ClassIcon(J.CLASS_ID[p.class or ""], 16) end, value = function (p) return p.classText end },
+		{ key = "name", name = "Name", left = 86, width = 122, text = nameText, value = function (p) return p.name end },
+		{ key = "faction", name = "Faction", left = 212, width = 54, text = function (p) return J.CrestIcon(p.faction, 16) end, value = function (p) return p.faction end },
+		{ key = "level", name = "Level", left = 270, width = 42, first = "down", text = function (p) return p.level end, value = function (p) return p.level end },
+		{ key = "itemLevel", name = "iLevel", title = "Item level", tip = "The average of what they wear, or wore when they logged out.", left = 316, width = 44, first = "down",
+			text = function (p) return p.itemLevel and (p.itemLevel > 0 and p.itemLevel or "-") end, value = function (p) return p.itemLevel end },
+	}
+	for _, c in ipairs(own) do table.insert(out, c) end
+	return out
+end
+local function zoneColumn(left, width) return { key = "zone", name = "Zone", left = left, width = width, text = function (p) return p.zone end, value = function (p) return p.zone ~= "" and p.zone or nil end } end
+local function noteColumn(left, width) return { key = "note", name = "Note", left = left, width = width, text = function (p) return p.note end, value = function (p) return p.note ~= "" and p.note or nil end } end
+local function lastColumn(left) return { key = "last", name = "Last Online", left = left, width = 92, text = function (p) return p.last end, value = function (p) return p.away end } end
 
 -----------------------------------------
 -- guild
@@ -61,13 +191,13 @@ local function guildRows()
 				p.away, p.last = 0, statusText(p)
 			else
 				local y, m, d, h = GetGuildRosterLastOnline(i)
-				p.away = y and ((y * 12 + m) * 30 + d) * 24 + h + 1 or LONG_AGO
-				p.last = RecentTimeDate(y, m, d, h)
+				p.away = y and ((y * 12 + m) * 30 + d) * 24 + h + 1 or nil
+				p.last = y and RecentTimeDate(y, m, d, h) or nil
 			end
-			if matches(p) then table.insert(rows, p) end
+			table.insert(rows, p)
 		end
 	end
-	return rows, all == 0 and "Loading the roster..." or "Nobody matches."
+	return listed("guild", rows, "Loading the roster...")
 end
 
 local function editNote(p, officer)
@@ -107,10 +237,7 @@ local function guildCard(p)
 	if own then
 		add("Leave Guild", IsGuildLeader() and "Make somebody else guild master first." or nil, function () StaticPopup_Show("CONFIRM_GUILD_LEAVE", guild) end)
 	end
-	return { name = p.name, class = p.class, sub = levelLine(p), actions = actions, lines = {
-		{ "Rank", p.rank }, { p.online and "Zone" or "Last zone", p.zone }, { p.online and "Status" or "Last online", p.last },
-		{ "Note", p.note }, { "Officer note", CanViewOfficerNote() and p.officer or nil },
-	} }
+	return { name = p.name, class = p.class, sub = levelLine(p), actions = actions, lines = { { "Officer note", CanViewOfficerNote() and p.officer or nil } } }
 end
 
 local function buildGuild(host)
@@ -133,42 +260,27 @@ local function buildGuild(host)
 	local edit = J.CreateButton(bar, "Edit Message", 110, 22)
 	edit:SetPoint("RIGHT", invite, "LEFT", -4, 0)
 	edit:SetScript("OnClick", function () J.AskText("Message of the day:", SAVE or "Save", GetGuildRosterMOTD() or "", 128, function (text) GuildSetMOTD(text) end, true) end)
-	local offline = J.CreateCheck(bar, "Offline")
-	offline:SetPoint("RIGHT", edit, "LEFT", -60, 0)
-	offline:SetScript("OnClick", function (self)
-		SetGuildRosterShowOffline(self:GetChecked())
-		GuildRoster()
-		views.guild.Draw()
-	end)
-	J.SetTooltip(offline, "Lists members who are offline too. The game's own guild window follows the same choice.")
-
 	local below = CreateFrame("Frame", nil, host)
 	below:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
 	below:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
 	local people = J.CreatePeople(below, {
 		hint = "Click a member for their notes and what you can do.",
 		before = onlineFirst, rows = guildRows, card = guildCard,
-		columns = {
-			{ key = "name", name = "Name", left = 4, width = 130, text = nameText, value = function (p) return p.name end },
-			{ key = "level", name = "Level", left = 138, width = 40, first = "down", text = function (p) return p.level end, value = function (p) return p.level end },
-			{ key = "class", name = "Class", left = 184, width = 90, text = function (p) return p.classText end, value = function (p) return p.classText end },
-			{ key = "rank", name = "Rank", left = 278, width = 120, text = function (p) return p.rank end, value = function (p) return p.rankIndex end },
-			{ key = "zone", name = "Zone", left = 402, width = 160, text = function (p) return p.zone end, value = function (p) return p.zone end },
-			{ key = "note", name = "Note", left = 566, width = 190, text = function (p) return p.note end, value = function (p) return p.note ~= "" and p.note or nil end },
-			{ key = "last", name = "Last Online", left = 760, width = 110, text = function (p) return p.last end, value = function (p) return p.away end },
-		},
+		columns = columns({
+			{ key = "rank", name = "Rank", left = 364, width = 100, text = function (p) return p.rank end, value = function (p) return p.rankIndex end },
+			zoneColumn(468, 136), noteColumn(608, 166), lastColumn(778),
+		}),
 	})
 	local draw = people.Draw
 	function people.Draw()
 		local all, online = GetNumGuildMembers() or 0, 0
 		for i = 1, all do if select(9, GetGuildRosterInfo(i)) then online = online + 1 end end
-		title:SetText((GetGuildInfo("player") or "") .. "  |cffffffff" .. J.Number(online) .. " online|r")
 		local text = GetGuildRosterMOTD() or ""
 		motd:SetText(text ~= "" and text or "|cff808080No message of the day.|r")
 		J.SetShown(edit, CanEditMOTD())
 		J.SetEnabled(invite, CanGuildInvite())
-		offline:SetChecked(GetGuildRosterShowOffline())
 		draw()
+		title:SetText((GetGuildInfo("player") or "") .. "  |cffffffff" .. J.Number(online) .. " online, " .. J.Number(all) .. " in all" .. (#people.rows < all and ", " .. J.Number(#people.rows) .. " listed" or "") .. "|r")
 	end
 	function people.Ask() GuildRoster() end
 	return people
@@ -184,12 +296,11 @@ local function friendRows()
 		if name then
 			local p = { name = name, online = online and true or false, note = note or "", status = status }
 			-- The client knows nothing else of a friend who is offline.
-			if p.online then p.level, p.classText, p.zone, p.class = level, classText, zone, J.ClassFileOf(classText) end
-			p.last = p.online and statusText(p) or "Offline"
-			if matches(p) then table.insert(rows, p) end
+			if p.online then p.level, p.classText, p.zone, p.class, p.away, p.last = level, classText, zone, J.ClassFileOf(classText), 0, statusText(p) end
+			table.insert(rows, p)
 		end
 	end
-	return rows, state.search ~= "" and "Nobody matches." or "Your friends list is empty."
+	return listed("friends", rows, "Your friends list is empty.")
 end
 
 local function friendCard(p)
@@ -201,7 +312,7 @@ local function friendCard(p)
 		end, true)
 	end })
 	table.insert(actions, { text = "Remove Friend", run = function () RemoveFriend(p.name) end })
-	return { name = p.name, class = p.class, sub = levelLine(p), actions = actions, lines = { { "Zone", p.zone }, { "Status", p.last }, { "Note", p.note } } }
+	return { name = p.name, class = p.class, sub = levelLine(p), actions = actions }
 end
 
 -- A view whose bar has one button at the right and what the list is at the left.
@@ -224,14 +335,7 @@ local function buildFriends(host)
 	end, {
 		hint = "Click a friend for their note and what you can do.",
 		before = onlineFirst, rows = friendRows, card = friendCard,
-		columns = {
-			{ key = "name", name = "Name", left = 4, width = 140, text = nameText, value = function (p) return p.name end },
-			{ key = "level", name = "Level", left = 148, width = 40, first = "down", text = function (p) return p.level end, value = function (p) return p.level end },
-			{ key = "class", name = "Class", left = 194, width = 100, text = function (p) return p.classText end, value = function (p) return p.classText end },
-			{ key = "zone", name = "Zone", left = 298, width = 180, text = function (p) return p.zone end, value = function (p) return p.zone end },
-			{ key = "note", name = "Note", left = 482, width = 280, text = function (p) return p.note end, value = function (p) return p.note ~= "" and p.note or nil end },
-			{ key = "last", name = "Status", left = 766, width = 100, text = function (p) return p.last end, value = function (p) return p.last end },
-		},
+		columns = columns({ zoneColumn(364, 150), noteColumn(518, 256), lastColumn(778) }),
 	})
 	function people.Ask() ShowFriends() end
 	return people
@@ -249,13 +353,13 @@ local function buildIgnored(host)
 			local rows = {}
 			for i = 1, GetNumIgnores() or 0 do
 				local name = GetIgnoreName(i)
-				local p = name and { name = name }
-				if p and matches(p) then table.insert(rows, p) end
+				if name then table.insert(rows, { name = name }) end
 			end
-			return rows, state.search ~= "" and "Nobody matches." or "You ignore nobody."
+			return listed("ignored", rows, "You ignore nobody.")
 		end,
-		card = function (p) return { name = p.name, actions = { { text = "Stop Ignoring", run = function () DelIgnore(p.name) end } } } end,
-		columns = { { key = "name", name = "Name", left = 4, width = 300, text = nameText, value = function (p) return p.name end } },
+		before = onlineFirst,
+		card = function (p) return { name = p.name, class = p.class, sub = levelLine(p), actions = { { text = "Stop Ignoring", run = function () DelIgnore(p.name) end } } } end,
+		columns = columns({ zoneColumn(364, 200), lastColumn(568) }),
 	})
 	function people.Ask() ShowFriends() end
 	return people
@@ -270,7 +374,7 @@ local VIEWS = {
 	{ key = "ignored", name = "Ignored", build = buildIgnored },
 }
 
-local function show(ask)
+function show(ask)
 	if not (panel and panel:IsVisible()) then return end
 	local key = shownView()
 	for _, v in ipairs(VIEWS) do
@@ -278,7 +382,10 @@ local function show(ask)
 		if v.key == "guild" then J.SetEnabled(tabs.guild, IsInGuild()) end
 		J.SetShown(v.host, v.key == key)
 	end
-	if ask then views[key].Ask() end
+	if ask then
+		views[key].Ask()
+		askServer(key, FRESH)
+	end
 	views[key].Draw()
 end
 
@@ -304,7 +411,15 @@ local function build(p)
 		show()
 	end
 	J.Guild = { views = views, tabs = tabs, search = search } -- for the tests
-	p:HookScript("OnShow", function () show(true) end)
+	-- The Filter decides who is listed, so the page needs the whole roster. The game's own choice comes back with leaving it.
+	local offline
+	p:HookScript("OnShow", function ()
+		offline = GetGuildRosterShowOffline() and true or false
+		if not offline then SetGuildRosterShowOffline(true) end
+		show(true)
+	end)
+	p:HookScript("OnHide", function () if offline == false then SetGuildRosterShowOffline(false) end end)
+	J.On("FILTER_CHANGED", function (scope) if scope == "guild" then show() end end)
 
 	local events = CreateFrame("Frame", nil, p)
 	for _, e in ipairs({ "GUILD_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE", "GUILD_MOTD", "FRIENDLIST_UPDATE", "IGNORELIST_UPDATE", "PARTY_MEMBERS_CHANGED" }) do events:RegisterEvent(e) end

@@ -50,7 +50,7 @@ local J = Journal
 --   J.Restrictions(entry)            { { kind = "faction" | "race" | "class", id, text = "Orc or Troll only" }, ... }; a race limit always brings its faction, and every race of a faction is the faction alone
 --   J.RestrictionColor(entry)        r, g, b for its title: the faction's color, else the class's when one class is the only limit, else nil
 --   J.CreateMarks(parent, size)      a row of those icons, each with its hover; marks:SetEntry(entry) returns the width it takes (0: nothing, hidden); the page places it. A click on an icon is a click on parent.
---   J.RaceIcon(race, gender, size), J.ClassIcon(class, size)   as text (|T...|t); J.RACE_NAME, J.ClassName(class), J.FACTION_CREST[letter] with J.FACTION_CREST_COORDS
+--   J.RaceIcon(race, gender, size), J.ClassIcon(class, size), J.CrestIcon(faction, size)   as text (|T...|t); J.RACE_NAME, J.ClassName(class), J.FACTION_CREST[letter] with J.FACTION_CREST_COORDS
 --
 J.LOCK_TEXTURE = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK"
 J.LOCK_COORDS = { 0, 0.71875, 0, 0.875 }
@@ -175,6 +175,12 @@ function J.RaceIcon(race, gender, size)
 	if not J.RACE_ICON[race] then return "" end
 	size = size or 16
 	return string.format("|T%s:%d:%d|t", raceIconPath(race, gender), size, size)
+end
+
+-- A faction's crest as text, or "" for neither faction.
+function J.CrestIcon(faction, size)
+	size = size or 16
+	return J.FACTION_CREST[faction] and string.format("|T%s:%d:%d:0:0:64:64:0:40:0:40|t", J.FACTION_CREST[faction], size, size) or ""
 end
 
 -- A class's name as the client shows it.
