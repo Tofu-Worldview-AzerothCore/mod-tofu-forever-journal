@@ -309,7 +309,7 @@ local function build(panel)
 	if not db.view then firstView() end
 
 	-- picks: the category picked in each order of the Bestiary. open: the kinds the player opened or closed (true, false), by e.kind; found: the same during a search. spread: the looks opened to their places, by id. places: what the server said of a look's places, by id: { list }, { failed = true }, or { } while it is asked. query: what the search box holds, lower case, or nil.
-	local state = { group = "", picks = {}, open = {}, found = {}, spread = {}, places = {}, query = nil, pet = nil, look = nil, rows = {}, busy = false, note = nil }
+	local state = { group = "", picks = {}, open = {}, found = {}, spread = {}, closed = {}, places = {}, query = nil, pet = nil, look = nil, rows = {}, busy = false, note = nil }
 
 	local shell = J.CreatePageBody(panel)
 	local body = shell.body
@@ -497,6 +497,12 @@ local function build(panel)
 			fs:SetHeight(12)
 			fs:SetJustifyH("LEFT")
 		end
+		b.section = J.CreateSectionBar(b, function ()
+			state.closed[b.row.section] = not state.closed[b.row.section] or nil
+			renderList()
+		end)
+		b.section:SetPoint("LEFT", b, "LEFT", 0, 0)
+		b.section:SetPoint("RIGHT", b, "RIGHT", 0, 0)
 		b:SetScript("OnClick", function (self)
 			local r = self.row
 			if not r or r.head or r.wait then return end
@@ -805,7 +811,7 @@ local function build(panel)
 					local first = #out + 1
 					for _, p in ipairs(h.pets) do if test(p) then table.insert(out, petRow(p)) end end
 					if #out >= first or state.group == "h" .. h.guid and not state.query then
-						table.insert(out, first, { head = h.name .. ", level " .. h.level .. (#h.pets == 0 and " |cff808080(no pets)|r" or "") })
+						table.insert(out, first, { head = h.name .. ", level " .. h.level, count = tostring(#h.pets), section = "h" .. h.guid })
 					end
 				end
 				return out
@@ -815,7 +821,7 @@ local function build(panel)
 					for _, h in ipairs(HOMES) do
 						if inHome(h, p) and last ~= h then
 							last = h
-							table.insert(out, { head = h.key == "slots" and ("Stable Slots (" .. #slotted() .. "/" .. mine.slots .. ")") or h.head or h.name })
+							table.insert(out, { head = h.key == "slots" and "Stable Slots" or h.head or h.name, count = h.key == "slots" and #slotted() .. "/" .. mine.slots or nil, section = h.key })
 						end
 					end
 					table.insert(out, petRow(p))
@@ -850,6 +856,23 @@ local function build(panel)
 			last.exotic = last.exotic and e.exotic
 			last.locked = last.locked and J.StageLocked(e.era) and not collected(e, view)
 			if last.open then table.insert(out, lookRow(e, e.color, true)) end
+		end
+		return out
+	end
+
+	-- Without the pets of the sections that are closed; a search looks into those too. A section without a count of its own gets the number of its pets.
+	local function withSections(rows)
+		local out, head = {}, nil
+		for _, r in ipairs(rows) do
+			if r.head then
+				head = r
+				r.open = state.query ~= nil or not state.closed[r.section]
+				r.counts = r.count == nil
+				table.insert(out, r)
+			else
+				if head and head.counts then head.count = tostring((tonumber(head.count) or 0) + 1) end
+				if not head or head.open then table.insert(out, r) end
+			end
 		end
 		return out
 	end
@@ -889,6 +912,8 @@ local function build(panel)
 				local x, gap = p and 6 or r.indent and COLOR_X or KIND_X, p and 5 or MARK_GAP
 				local w = r.place
 				local cell = w or r.wait
+				setShown(b.section, r.head ~= nil)
+				if r.head then b.section:Set(r.head, r.count, r.open) end
 				setShown(b.icon, not r.head and not cell)
 				setShown(b.cell, cell ~= nil)
 				setShown(b.label, not cell)
@@ -897,15 +922,15 @@ local function build(panel)
 				b.icon:SetPoint("LEFT", b, "LEFT", x, 0)
 				if not r.head and not cell then b.icon:SetTexture(family(p and p.family or e and e.family or r.family).icon) end
 				b.icon:SetDesaturated(cannot)
-				b.label:SetPoint("LEFT", b, "LEFT", r.head and 6 or x + NAME_X - MARK_GAP + gap, 0)
+				b.label:SetPoint("LEFT", b, "LEFT", x + NAME_X - MARK_GAP + gap, 0)
 				b.exotic:SetPoint("LEFT", b.icon, "RIGHT", gap, 0)
-				b.label:SetText(r.head or r.label or "")
+				b.label:SetText(r.label or "")
 				-- A place's level stands beside the beast's name, so that the zone has the line under it to itself.
 				b.side:ClearAllPoints()
 				if w then b.side:SetPoint("TOPRIGHT", b, "TOPRIGHT", -6, -5) else b.side:SetPoint("RIGHT", b, "RIGHT", -6, 0) end
-				b.side:SetText(r.count or w and levelOf(w) or p and (not own() and whereIs(p) or p.other and p.owner and p.owner.name or family(p.family).name .. " " .. p.level) or "")
+				b.side:SetText(not r.head and r.count or w and levelOf(w) or p and (not own() and whereIs(p) or p.other and p.owner and p.owner.name or family(p.family).name .. " " .. p.level) or "")
 				local done = r.done or r.full
-				if done then b.label:SetTextColor(0.4, 1, 0.4) elseif r.head or r.kind then b.label:SetTextColor(1, 0.82, 0) elseif cannot then b.label:SetTextColor(0.6, 0.6, 0.6) else b.label:SetTextColor(1, 1, 1) end
+				if done then b.label:SetTextColor(0.4, 1, 0.4) elseif r.kind then b.label:SetTextColor(1, 0.82, 0) elseif cannot then b.label:SetTextColor(0.6, 0.6, 0.6) else b.label:SetTextColor(1, 1, 1) end
 				if r.full then b.side:SetTextColor(0.4, 1, 0.4) else b.side:SetTextColor(0.7, 0.7, 0.7) end
 				setShown(b.fill, done or false)
 				setShown(b.check, r.full or false)
@@ -965,7 +990,7 @@ local function build(panel)
 			for _, p in ipairs(petsShown()) do here = here or p == state.pet end
 			if not here then state.pet = nil end
 		end
-		state.rows = withPlaces(byAge(buildRows()))
+		state.rows = withPlaces(withSections(byAge(buildRows())))
 		drawList()
 	end
 
@@ -1202,7 +1227,7 @@ local function build(panel)
 	J.On("COLLECTION_SORT", function (key) if key == KEY and panel:IsVisible() then renderList(true) end end)
 	J.On("START_OVER", function ()
 		firstView()
-		state.group, state.picks, state.open, state.found, state.spread = "", {}, {}, {}, {}
+		state.group, state.picks, state.open, state.found, state.spread, state.closed = "", {}, {}, {}, {}, {}
 		state.query, state.pet, state.look, state.note = nil, nil, nil, nil
 	end)
 	J.On("CACHE_RESET", function ()

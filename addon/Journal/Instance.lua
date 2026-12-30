@@ -117,35 +117,6 @@ list:SetScript("OnMouseWheel", function (self, delta)
 	self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - delta * BOSS_ROW * 2)))
 end)
 
--- The blue bar over a section of a list (Chris, 2026-12-30), the one heading of its kind: the Currency tab's own art, the Journal's arrow, the section's name, and a figure at the right. The whole bar is the button that closes and opens the section. bar:Set(name, figure, open), figure nil for none; toggle(bar) is a click.
-J.SECTION_BAR = 22
-function J.CreateSectionBar(parent, toggle)
-	local b = CreateFrame("Button", nil, parent)
-	b:SetHeight(J.SECTION_BAR)
-	J.CreateHeaderBand(b)
-	b.caret = b:CreateTexture(nil, "ARTWORK")
-	b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-	b.caret:SetPoint("LEFT", b, "LEFT", 6, 0)
-	b.figure = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	b.figure:SetPoint("RIGHT", b, "RIGHT", -8, 0)
-	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	b.text:SetPoint("LEFT", b.caret, "RIGHT", 5, 0)
-	b.text:SetPoint("RIGHT", b.figure, "LEFT", -5, 0)
-	b.text:SetHeight(14)
-	b.text:SetJustifyH("LEFT")
-	J.CreateHighlight(b, 0.2)
-	b:SetScript("OnClick", function (self)
-		PlaySound("igMainMenuOptionCheckBoxOn")
-		toggle(self)
-	end)
-	function b:Set(name, figure, open)
-		J.SetCaret(self.caret, open)
-		self.text:SetText(name)
-		self.figure:SetText(figure or "")
-	end
-	return b
-end
-
 -- The sections: which are closed, by instance and section.
 local closed = {}
 J.On("START_OVER", function () wipe(closed) end)

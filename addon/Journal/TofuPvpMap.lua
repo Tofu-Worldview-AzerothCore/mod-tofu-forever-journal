@@ -77,6 +77,10 @@ function P.CreateBattleMap(panel, o)
 	area:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -28, 8)
 	local content = area.content
 	local heads = J.CreateDividers(content)
+	local onMap = J.CreateSectionBar(content, function ()
+		open["on the map"] = not open["on the map"] or nil
+		render()
+	end)
 	local texts = J.CreatePool(function ()
 		local fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		fs:SetJustifyV("TOP")
@@ -307,7 +311,15 @@ function P.CreateBattleMap(panel, o)
 			left = text(f[2], 0, left, colw, 0.85, 0.81, 0.7) + 7
 		end
 		local rx = both and colw + BETWEEN or 0
-		local ry = heads:Put("ON THE MAP", (both and y or left) + 2, colw, rx)
+		local ry = (both and y or left) + 4
+		local places = 0
+		for _, spot in ipairs(current.spots) do if not off()[spot[1]] then places = places + #spot - 4 end end
+		local listed = not open["on the map"] or pick ~= nil -- closed only when the player closed it, and never over what is picked
+		onMap:ClearAllPoints()
+		onMap:SetPoint("TOPLEFT", content, "TOPLEFT", rx, -ry)
+		onMap:SetWidth(colw)
+		onMap:Set("On the Map", places, listed)
+		ry = ry + J.SECTION_BAR + 4
 		local function place(spot, indent, told)
 			if spot == show then from = ry end
 			ry = row({ spot = spot, spots = { spot }, text = spot[2], icon = spot[3], count = #spot - 4, indent = indent }, rx, ry, colw)
@@ -320,7 +332,7 @@ function P.CreateBattleMap(panel, o)
 		local done = {}
 		for _, spot in ipairs(current.spots) do
 			local name = spot.group
-			if off()[spot[1]] then -- hidden by the legend
+			if off()[spot[1]] or not listed then -- hidden by the legend, or closed
 			elseif not name then
 				place(spot)
 			elseif not done[name] then

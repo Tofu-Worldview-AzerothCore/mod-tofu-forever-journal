@@ -79,14 +79,14 @@ function J.CreateSkillsCard(host, changed)
 		changed()
 	end)
 
+	-- The groups; saved().closed: which are.
 	local names = J.CreatePool(function ()
-		local t = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		t:SetJustifyH("LEFT")
-		t.rule = card:CreateTexture(nil, "ARTWORK")
-		t.rule:SetTexture(0.75, 0.62, 0.35, 0.3)
-		t.rule:SetHeight(1)
-		t:SetHeight(12)
-		return t
+		return J.CreateSectionBar(card, function (self)
+			local s = saved()
+			s.closed = s.closed or {}
+			s.closed[self.group] = not s.closed[self.group] or nil
+			changed()
+		end)
 	end)
 	local cells = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, card)
@@ -124,21 +124,19 @@ function J.CreateSkillsCard(host, changed)
 		if not groups or not (SkillFrame and SkillFrame:IsVisible()) then groups = readSkills() end
 		names:Reset()
 		cells:Reset()
-		for _, t in ipairs(names.items) do t.rule:Hide() end
 		local open, y = not saved().folded, 32
 		J.SetCaret(head.caret, open)
 		local each = math.floor((width - 24 - GAP * (COLUMNS - 1)) / COLUMNS)
 		for _, group in ipairs(open and groups or {}) do
 			local t = names:Get()
-			t.rule:Show()
-			t.rule:ClearAllPoints()
-			t.rule:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -y)
-			t.rule:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+			local shown = not (saved().closed and saved().closed[group.name])
+			t.group = group.name
 			t:ClearAllPoints()
-			t:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -(y + 6))
-			t:SetText(group.name)
-			y = y + 22
-			for first = 1, #group.skills, COLUMNS do
+			t:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -y)
+			t:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+			t:Set(group.name, #group.skills, shown)
+			y = y + J.SECTION_BAR + 4
+			for first = 1, shown and #group.skills or 0, COLUMNS do
 				local tall = 0
 				for i = 0, COLUMNS - 1 do
 					local s = group.skills[first + i]

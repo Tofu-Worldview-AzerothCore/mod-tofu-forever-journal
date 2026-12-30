@@ -9,7 +9,7 @@ local J = Journal
 local setShown = J.SetShown
 local LOOT = J.LOOT
 
-local ROW_HEIGHT, HEAD_HEIGHT = 40, 24
+local ROW_HEIGHT = 40
 
 -----------------------------------------
 -- who can use what
@@ -438,28 +438,10 @@ function J.CreateLootPane(source)
 		return section.aside or false
 	end
 	local heads = J.CreatePool(function ()
-		local h = CreateFrame("Button", nil, c)
-		h:SetHeight(HEAD_HEIGHT)
-		h:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-		h:SetBackdropColor(0.13, 0.11, 0.07, 1)
-		h:SetBackdropBorderColor(0.34, 0.29, 0.18, 1)
-		h.caret = h:CreateTexture(nil, "ARTWORK")
-		h.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		h.caret:SetPoint("LEFT", h, "LEFT", 5, 0)
-		h.count = h:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		h.count:SetPoint("RIGHT", h, "RIGHT", -8, 0)
-		h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		h.text:SetPoint("LEFT", h.caret, "RIGHT", 6, 0)
-		h.text:SetPoint("RIGHT", h.count, "LEFT", -6, 0)
-		h.text:SetHeight(14)
-		h.text:SetJustifyH("LEFT")
-		J.CreateHighlight(h, 0.15)
-		h:SetScript("OnClick", function (self)
-			PlaySound("igMainMenuOptionCheckBoxOn")
+		return J.CreateSectionBar(c, function (self)
 			folded[self.section.key] = not isClosed(self.section)
 			refresh()
 		end)
-		return h
 	end)
 
 	local serial = 0
@@ -578,10 +560,8 @@ function J.CreateLootPane(source)
 					h:ClearAllPoints()
 					h:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
 					h:SetWidth(width)
-					J.SetCaret(h.caret, not closed)
-					h.text:SetText(section.text)
-					h.count:SetText(#section.items)
-					y = y + HEAD_HEIGHT + 4
+					h:Set(section.text, #section.items, not closed)
+					y = y + J.SECTION_BAR + 4
 				end
 				if not closed then for _, d in ipairs(section.items) do place(d, section.key:sub(1, 2) == "b:") end end
 			end

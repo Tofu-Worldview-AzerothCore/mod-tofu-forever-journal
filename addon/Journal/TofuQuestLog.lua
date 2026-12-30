@@ -172,30 +172,10 @@ local function makeGroup(c, list)
 end
 
 local function makeHub(c, list)
-	local h = CreateFrame("Button", nil, c)
-	h:SetHeight(18)
-	h.toggle = h:CreateTexture(nil, "ARTWORK")
-	h.toggle:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-	h.toggle:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 4, 3)
-	h.name = text(h, "GameFontNormalSmall")
-	h.name:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 20, 3)
-	h.name:SetHeight(12)
-	quietHighlight(h)
-	h:SetScript("OnClick", function (self)
-		PlaySound("igMainMenuOptionCheckBoxOn")
+	return J.CreateSectionBar(c, function (self)
 		L.setSectionOpen(self.key, not self.open)
 		list:Render(list.quests, list.all)
 	end)
-	h.name:SetTextColor(0.8, 0.7, 0.5)
-	h.count = text(h, "GameFontHighlightSmall", "RIGHT")
-	h.count:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", -6, 3)
-	h.count:SetTextColor(0.65, 0.6, 0.5)
-	h.line = h:CreateTexture(nil, "ARTWORK")
-	h.line:SetTexture(0.6, 0.5, 0.3, 0.5)
-	h.line:SetHeight(1)
-	h.line:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 2, 0)
-	h.line:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", -2, 0)
-	return h
 end
 
 -----------------------------------------
@@ -910,15 +890,12 @@ function J.CreateQuestLog(listHost, paneHost)
 		local function hub(key, name, note)
 			local h = hubs:Get()
 			h.key, h.open = key, L.sectionOpen(key)
-			J.SetCaret(h.toggle, h.open)
 			y = y + (y > 0 and 4 or 0)
 			h:ClearAllPoints()
 			h:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
 			h:SetWidth(full)
-			h.name:SetText(name)
-			h.count:SetText(note or "")
-			h.name:SetWidth(math.max(40, full - 34 - (h.count:GetStringWidth() or 0)))
-			y = y + 21
+			h:Set(name, note, h.open)
+			y = y + J.SECTION_BAR + 3
 			return h.open
 		end
 

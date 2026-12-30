@@ -87,6 +87,8 @@ end
 
 function CHECK(t)
 	local J, tick, find, textShown, buttonShown = Journal, t.tick, t.find, t.textShown, t.buttonShown
+	-- a section's bar and its figure
+	local function bar(name, figure) return find(function (f) return rawget(f, "caret") and type(rawget(f, "figure")) == "table" and type(rawget(f, "text")) == "table" and f.text.__text == name and (not figure or f.figure.__text == figure) and f:IsVisible() end) end
 	local function row(name)
 		return find(function (f) 
 			local r = f.__kind == "Button" and rawget(f, "label") and rawget(f, "side") and rawget(f, "row")
@@ -97,7 +99,7 @@ function CHECK(t)
 	local function kind(name) return find(function (f) local r = f.__kind == "Button" and rawget(f, "side") and rawget(f, "row") return r and r.kind and r.name == name and f:IsVisible() end) end
 	local function open(name) local k = assert(kind(name), "no kind " .. name) if not k.row.open then k.__scripts.OnClick(k) tick(1.5) end return kind(name) end
 	local function press(b) assert(b, "nothing to press").__scripts.OnClick(b) tick(1.5) end
-	local function railRow(name) return find(function (f) return f.__kind == "Button" and f:IsVisible() and not rawget(f, "side") and find(function (x) return x.__kind == "FontString" and x.__parent == f and x.__text == name and x:IsVisible() end) end) end
+	local function railRow(name) return find(function (f) return f.__kind == "Button" and f:IsVisible() and not rawget(f, "side") and not rawget(f, "figure") and find(function (x) return x.__kind == "FontString" and x.__parent == f and x.__text == name and x:IsVisible() end) end) end
 	-- The place a pet is in on Character: goes there first.
 	local function at(place, name) press(assert(railRow(place), "no row " .. place)) return assert(row(name), name .. " is not under " .. place) end
 	-- A family of the Bestiary, under Ferocity but for the wide ones.
@@ -139,7 +141,12 @@ function CHECK(t)
 		assert(textShown("at least level 81") and not buttonShown("Swap With Mine"):IsEnabled() and not buttonShown("Swap With..."):IsEnabled() and not buttonShown("To a Stable Slot"):IsEnabled(), "a pet above the hunter's level")
 		press(row("Oathcat"))
 		assert(textShown("^Challenge characters can only swap") and not buttonShown("Swap With Mine"):IsEnabled(), "a pet across the challenge line")
-		assert(at("Stable Slots", "Mochi") and textShown("^Stable Slots %(2/2%)$") and at("Journal Stable", "Noodle") and row("Rexy") and not row("Mochi"), "the three groups")
+		assert(at("Stable Slots", "Mochi") and bar("Stable Slots", "2/2") and at("Journal Stable", "Noodle") and row("Rexy") and not row("Mochi"), "the three groups")
+		press(at("Stable Slots", "Beaky"))
+		press(bar("Stable Slots"))
+		assert(bar("Stable Slots", "2/2") and not row("Beaky"), "a closed section keeps its pets")
+		press(bar("Stable Slots"))
+		assert(row("Beaky"), "a section opened again")
 		press(at("With Me", "Biscuit"))
 		-- The pet with the hunter: its talents, and the one move it has.
 		assert(textShown("^Ferocity Talents: 3 points spent$") and talentShown("2/2") and talentShown("1/1"), "Biscuit's talents")
@@ -176,7 +183,7 @@ function CHECK(t)
 		press(buttonShown("Put in Journal Stable"))
 		assert(last() == "STBS:3" and railRow("Stable Slots") and row("Beaky") and row("Rexy"), "storing")
 		press(buttonShown("To a Stable Slot"))
-		assert(last() == "STBT:3:5" and textShown("^Stable Slots %(2/2%)$"), "to a free slot")
+		assert(last() == "STBT:3:5" and bar("Stable Slots", "2/2"), "to a free slot")
 		press(at("With Me", "Noodle"))
 		press(buttonShown("Put in Journal Stable"))
 		press(buttonShown("Take Out"))

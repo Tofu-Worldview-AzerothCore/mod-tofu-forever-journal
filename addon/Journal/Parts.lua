@@ -20,6 +20,7 @@
 --   J.CreateHighlight(host, a, r, g, b)   the glow of a row under the mouse
 --   J.CreateSelected(host)            the gold bar behind the picked row
 --   J.CreateLock(host, height)        the padlock; the page places, shows, and hides it
+--   J.CreateSectionBar(parent, toggle)  the blue bar over a section of a list, which a click closes and opens; bar:Set(name, figure, open)
 --   J.CreateBar(host, height, edged, texture)  a progress bar on a dark track; edged: with the border of the achievement bars, gold until full; texture: another art than the flat one. bar:SetCount(done, total) fills it, brighter once full; bar:SetTint(r, g, b) gives it a color of its own
 --   J.CreateSearch(host, width, opts) a search box, which says "Search" on every page (Chris, 2026-12-29). opts: inset (left of the text), least (letters a search needs), delay (seconds, 0: at once). The page sets box.onText = function (text) ... end, called with "" below least letters. box:Text() what is searched for; box:Fill(text) and box:Clear() change it without a call
 --   J.CreateCard(host, solid)         a box with a thin border for one thing of a page; solid: darker, for the one with the buttons
@@ -161,6 +162,35 @@ function J.CreateTag(host)
 end
 
 local BAR, FULL, EDGED, EDGED_FULL = { 0.1, 0.6, 0.1 }, { 0.25, 0.85, 0.25 }, { 0.9, 0.7, 0.1 }, { 0.25, 1, 0.25 }
+
+-- The blue bar over a section of a list (Chris, 2026-12-30), the one heading of its kind: the Currency tab's own art, the Journal's arrow, the section's name, and a figure at the right. The whole bar is the button that closes and opens the section. bar:Set(name, figure, open), figure nil for none; toggle(bar) is a click.
+J.SECTION_BAR = 22
+function J.CreateSectionBar(parent, toggle)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetHeight(J.SECTION_BAR)
+	J.CreateHeaderBand(b)
+	b.caret = b:CreateTexture(nil, "ARTWORK")
+	b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+	b.caret:SetPoint("LEFT", b, "LEFT", 6, 0)
+	b.figure = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.figure:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	b.text:SetPoint("LEFT", b.caret, "RIGHT", 5, 0)
+	b.text:SetPoint("RIGHT", b.figure, "LEFT", -5, 0)
+	b.text:SetHeight(14)
+	b.text:SetJustifyH("LEFT")
+	J.CreateHighlight(b, 0.2)
+	b:SetScript("OnClick", function (self)
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		toggle(self)
+	end)
+	function b:Set(name, figure, open)
+		J.SetCaret(self.caret, open)
+		self.text:SetText(name)
+		self.figure:SetText(figure or "")
+	end
+	return b
+end
 
 function J.CreateBar(host, height, edged, texture)
 	local bar = CreateFrame("StatusBar", nil, host)

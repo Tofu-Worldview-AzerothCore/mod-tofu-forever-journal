@@ -3957,7 +3957,7 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	-- Gear: the views list, the count is over the view whatever the filter hides, and the marks name faction and class.
 	J.OpenSection("gear", true)
 	tick(0.5)
-	local function classes() return #findAll(function (f) return f.__kind == "Button" and rawget(f, "entry") and rawget(f, "caret") and f:IsVisible() end) end
+	local function classes() return #findAll(function (f) return f.__kind == "Button" and rawget(f, "entry") and rawget(f, "desc") and f:IsVisible() end) end
 	assert(textShown("^Battlegear of Might$") and classes() == 3 and railRow("R").category.done == 1 and railRow("R").category.total == 5, "the Armory on Account")
 	J.SetMasterView("A")
 	assert(classes() == 2 and railRow("R").category.total == 4, "the Armory on Alliance")
