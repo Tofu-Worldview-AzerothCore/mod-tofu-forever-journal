@@ -15,6 +15,8 @@ local WINDOWS = {
 	help = { label = "Help Request", stock = "ToggleHelpFrame", section = "services" },
 	reputation = { binding = "TOGGLECHARACTER2", label = "Reputation", section = "reputations" }, -- stock is set below, with the other panes of the character window
 	currency = { binding = "TOGGLECURRENCY", label = "Currency", section = "currencies" },
+	-- run: what the key does instead of opening and closing a sub-tab.
+	skills = { binding = "TOGGLECHARACTER1", label = "Skills", section = "stats", run = function () J.ToggleSkills() end },
 	-- also: more of the game's keys that lead to the same page.
 	social = { binding = "TOGGLESOCIAL", also = { "TOGGLEGUILDTAB", "TOGGLEFRIENDSTAB" }, label = "Social", section = "guild", stock = function () ToggleFriendsFrame(J.StockSocialTab and J.StockSocialTab() or 1) end },
 	raid = { binding = "TOGGLERAIDTAB", label = "Raid", section = "group", stock = function () ToggleFriendsFrame(5) end },
@@ -32,7 +34,7 @@ local WINDOWS = {
 	-- No key: the crafting windows, which the client opens with TRADE_SKILL_SHOW (below).
 	crafting = { label = "crafting" },
 }
-local ORDER = { "achievements", "pvp", "lfd", "reputation", "currency", "social", "raid", "who", "spells", "talents", "character", "calendar", "help", "crafting" }
+local ORDER = { "achievements", "pvp", "lfd", "reputation", "skills", "currency", "social", "raid", "who", "spells", "talents", "character", "calendar", "help", "crafting" }
 
 -- The master Stock button: which of the game's own windows it opens on each page. A page without a row here has WINDOWS' of its top tab, or none (the button is gray, and says so). A page's window is one of these by name:
 --   label      in "Opens the game's own <label> window."
@@ -45,6 +47,7 @@ local function showCharacter(tab, more)
 	end
 end
 WINDOWS.reputation.stock = showCharacter("ReputationFrame")
+WINDOWS.skills.stock = showCharacter("SkillFrame")
 WINDOWS.currency.stock = showCharacter("TokenFrame")
 local function companions(kind, page, what)
 	return {
@@ -57,6 +60,7 @@ local STOCK = {
 	-- Its quest areas are protected frames, so an addon can't open it in combat.
 	worldmap = { label = "World Map", open = function () ShowUIPanel(WorldMapFrame) end, blocked = function () if InCombatLockdown() then return "The game doesn't let an addon open the map in combat. Its own key does." end end },
 	character = { label = "Character", open = showCharacter("PaperDollFrame") },
+	skills = { label = "Skills", open = showCharacter("SkillFrame") },
 	mounts = companions("MOUNT", 3, "Mounts"),
 	pets = companions("CRITTER", 2, "Companions"),
 	charpet = {
@@ -66,7 +70,7 @@ local STOCK = {
 	-- A button of the page's own lies over Stock and opens it (TofuSpells.lua).
 	spells = { label = "Spellbook", open = function () ToggleSpellBook(BOOKTYPE_SPELL) end, blocked = function () if not J.SpellsRoot:IsShown() then return "Show your spells first, with your spellbook key." end end },
 }
-local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "character", trygear = "character", spells = "spells", charpet = "charpet", companions = "mounts", report = "help" }
+local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "skills", trygear = "character", spells = "spells", charpet = "charpet", companions = "mounts", report = "help" }
 
 -- A page whose stock window only the player's own click can open (a profession's: CastSpellByName is protected). what() returns the window's name and the spell that opens it, or nil and why there is none now. The page fires STOCK_CHANGED when the answer changes.
 local bySpell = {}
@@ -95,6 +99,12 @@ end
 -- What the key and the micro button do: the sub-tab, or the Journal closes when it already shows it (as the stock keys toggle). One that is not registered falls back to the stock window.
 local function openKey(key)
 	if not isOn(key) then openStock(key) return end
+	if WINDOWS[key].run then
+		-- A page is built at its first opening.
+		if not J.ToggleSkills then J.OpenSection("stats") end
+		if J.ToggleSkills then WINDOWS[key].run() else openStock(key) end
+		return
+	end
 	if WINDOWS[key].tab then J.ToggleTop(WINDOWS[key].tab) return end
 	local section = WINDOWS[key].section or key
 	if J.frame:IsShown() and J.view.section == section then

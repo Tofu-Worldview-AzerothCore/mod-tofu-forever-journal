@@ -58,6 +58,7 @@ CST = {
 }
 
 date = date or os.date
+GetNumSkillLines = function () return 0 end
 function CHECK(t)
 	GetSpellInfo = function (id) if id ~= 0 then return "Spell " .. tostring(id), "Rank 1", "Interface\\Icons\\S" end end
 	local names = { [101] = "Big Sword", [102] = "Small Sword", [103] = "Shield", [104] = "Band", [105] = "Loose Band", [106] = "Bow" }

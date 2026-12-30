@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Skills card of the Attributes page (TofuStats.lua): everything the game's own Skills window lists, a group for each of its headings (Chris, 2026-12-29). The client's own data; no server side.
 --
--- J.CreateSkillsCard(host, changed): card:Draw(width, top) lays it out and returns its height; changed() is called when that has to happen again (a skill was learned or raised, or the card was folded).
+-- J.CreateSkillsCard(host, changed): card:Draw(width, top) lays it out and returns its height, card:Open() unfolds it for the next drawing; changed() is called when that has to happen again (a skill was learned or raised, or the card was folded).
 --
 -- Unlearning a profession stays in the game's own window.
 
@@ -111,6 +111,9 @@ function J.CreateSkillsCard(host, changed)
 		end)
 		return b
 	end)
+
+	function card:IsOpen() return not saved().folded end
+	function card:Open() saved().folded = nil end
 
 	local groups -- what was read last
 	function card:Draw(width, top)

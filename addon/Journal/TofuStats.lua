@@ -2042,6 +2042,23 @@ local function build(p)
 	local note = text(content, "GameFontHighlight")
 	note:SetPoint("TOPLEFT", content, "TOPLEFT", 8, -14)
 	local drawList = buildList(content)
+	local skills = J.CreateSkillsCard(content, function () renderAll() end)
+
+	-- Where the page scrolls to for the Skills card, and the key of the game's Skills window: it opens the page there, and closes the Journal while the card is what it shows. The list grows once the numbers are in, so the page goes there again then.
+	local wanted
+	local function skillsAt() return math.min(skills.top or 0, area:GetVerticalScrollRange() or 0) end
+	local function toSkills()
+		J.After(0.05, function () if p:IsVisible() then area:SetVerticalScroll(skillsAt()) end end)
+	end
+	function J.ToggleSkills()
+		if p:IsVisible() and not wanted and skills:IsOpen() and math.abs((area:GetVerticalScroll() or 0) - skillsAt()) < 2 then
+			J.frame:Hide()
+			return
+		end
+		wanted = true
+		skills:Open()
+		if p:IsVisible() then renderAll() else J.OpenSection("stats") end
+	end
 
 	local function draw()
 		if not J.serverReady then
@@ -2061,7 +2078,12 @@ local function build(p)
 		raid:SetChecked(saved().raid)
 		local width = math.max(300, content:GetWidth())
 		note:SetText(state.failed and color(RED, "The stats couldn't be loaded. Try again in a moment.") or "")
-		area:SetContentHeight(drawList(width, state.failed and 34 or 0))
+		local y = drawList(width, state.failed and 34 or 0) + 4
+		area:SetContentHeight(y + skills:Draw(width, y) + 6)
+		if wanted then
+			toSkills()
+			if state.stats or state.failed then wanted = nil end
+		end
 		-- New numbers for the panel that is open, unless the mouse is in it.
 		if partsPanel and partsPanel:IsShown() and not partsPanel:IsMouseOver() and partsPanel.owner:IsVisible() then partsPanel.owner:GetScript("OnEnter")(partsPanel.owner) end
 	end

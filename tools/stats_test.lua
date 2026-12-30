@@ -55,6 +55,8 @@ CST = {
 }
 
 date = date or os.date
+GetNumSkillLines = function () return 3 end
+GetSkillLineInfo = function (i) if i == 1 then return "Secondary Skills", 1, 1 elseif i == 2 then return "Riding", nil, nil, 300, 0, 0, 300 end return "Cooking", nil, nil, 210, 0, 0, 300 end
 local function spellName(id) return "Spell " .. tostring(id), "Rank 1", "Interface\\Icons\\S" end
 function CHECK(t)
 	GetSpellInfo = spellName
@@ -234,6 +236,27 @@ for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (
 				assert(text == "+2" .. (percent[r.kind] and "%" or r.unit or ""), r.key .. " reads " .. tostring(text))
 			end
 		end
+	end)
+	t.step("the Skills card, and its key", function ()
+		shows("Riding") shows("300 / 300") shows("Secondary Skills")
+		JournalCharDB.skills.folded = true
+		J.frame:Hide() t.tick(0.5)
+		J.TofuRedirectOpen("skills") t.tick(1)
+		assert(J.frame:IsShown() and J.IsTabShown("stats") and not JournalCharDB.skills.folded, "the key doesn't open the card")
+		shows("Riding")
+		J.TofuRedirectOpen("skills") t.tick(0.5)
+		assert(not J.frame:IsShown(), "a second press doesn't close it")
+		J.OpenTab("stats") t.tick(1)
+		local toggled, toggle = nil, ToggleCharacter
+		ToggleCharacter = function (what) toggled = what end
+		CharacterFrame = CharacterFrame or CreateFrame("Frame", "CharacterFrame")
+		SkillFrame = SkillFrame or CreateFrame("Frame", "SkillFrame")
+		CharacterFrame:Hide()
+		Journal.TofuStockWindow("skills")
+		ToggleCharacter = toggle
+		assert(toggled == "SkillFrame", "Stock opens " .. tostring(toggled))
+		SkillFrame:Hide()
+		J.OpenTab("stats") t.tick(1)
 	end)
 	t.step("a stat's sources open under it", function ()
 		local function row(key) return t.find(function (f) return f.pin and f.r and f.r.key == key and f.pin:IsVisible() end) end
