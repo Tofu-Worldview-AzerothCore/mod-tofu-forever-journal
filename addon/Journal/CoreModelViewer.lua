@@ -275,6 +275,8 @@ function J.CreateStand(parent, kind) return J.MakeStand(J.CreateModelView(parent
 
 -- The dressing room's picture of the player's race behind a frame, 4 px in from its edges: four pieces of one 318 by 384 picture, stretched to the frame at every change of its size. For a viewer of the kind "scene". Returns the function that lays it out, for a frame that got its size before.
 function J.CreateDressingRoom(host)
+	-- The picture is 318 by 332. The two lower files are 128 high, but only their first 76 rows hold any of it.
+	local SHOWN = 76 / 128
 	local pieces = {}
 	for i = 1, 4 do pieces[i] = host:CreateTexture(nil, "BORDER") end
 	pieces[1]:SetPoint("TOPLEFT", host, "TOPLEFT", 4, -4)
@@ -282,10 +284,11 @@ function J.CreateDressingRoom(host)
 	pieces[3]:SetPoint("TOPLEFT", pieces[1], "BOTTOMLEFT", 0, 0)
 	pieces[4]:SetPoint("TOPLEFT", pieces[1], "BOTTOMRIGHT", 0, 0)
 	pieces[2]:SetTexCoord(0, 62 / 64, 0, 1)
-	pieces[4]:SetTexCoord(0, 62 / 64, 0, 1)
+	pieces[3]:SetTexCoord(0, 1, 0, SHOWN)
+	pieces[4]:SetTexCoord(0, 62 / 64, 0, SHOWN)
 	local function layout(_, w, h)
 		w, h = math.max(10, (w or host:GetWidth() or 0) - 8), math.max(10, (h or host:GetHeight() or 0) - 8)
-		local a, b = w * 256 / 318, h * 256 / 384
+		local a, b = w * 256 / 318, h * 256 / 332
 		pieces[1]:SetSize(a, b)
 		pieces[2]:SetSize(w - a, b)
 		pieces[3]:SetSize(a, h - b)
