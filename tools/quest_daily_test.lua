@@ -212,7 +212,12 @@ function CHECK(t)
 		local L, Q, flags, stage = J.QuestLook, J.QUEST, J.flags, J.state
 		local function q(o) return J.Derive({ id = 13603, name = "A Blade Fit For A Champion", state = Q.AVAILABLE, level = 80, minLevel = 77, flags = 5, bits = 128, endStage = 0, endLevel = 0, rewards = {}, choices = {}, money = 0, giver = "G", where = "Icecrown", giverKind = "C" }, o) end
 		local function src(o) return J.Derive({ givers = {}, spots = {}, ends = {}, choice = {}, needs = {} }, o) end
-		local function plain(quest, s) return (table.concat(J.QuestDetailLines(quest, s), " / "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "*")) end
+		local function linesOf(quest, s)
+			local lines = {}
+			for _, e in ipairs(J.QuestDetails(quest, s)) do table.insert(lines, (e.label ~= "" and e.label .. ": " or "") .. e.text .. (e.note and " " .. e.note or "")) end
+			return lines
+		end
+		local function plain(quest, s) return (table.concat(linesOf(quest, s), " / "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "*")) end
 		local function check(quest, s, want) local got = plain(quest, s) assert(got == want, "got: " .. got .. "\nwant: " .. want) end
 		local ender = { kind = "Q", id = 13718, value = 0, over = false, have = 0, name = "The Valiant's Charge" }
 		local labels = {}

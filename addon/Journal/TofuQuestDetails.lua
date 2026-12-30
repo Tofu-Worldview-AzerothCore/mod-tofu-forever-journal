@@ -1,7 +1,6 @@
 -- Tofu Worldview fork: what there is to know about a quest besides its work and its rewards: what ends it, what it asks for, how often it comes, and its rotation. The one place that says it, for every list and pane of quests:
 --   J.LoadQuestSource(id, done)          what the server knows of where a quest comes from and what ends it (QSTI, src/JournalQuests.cpp); done(nil) when it can't say
 --   J.QuestDetails(q, src)               the entries, a list of { key, icon, label, color, text, note, click, tip }; key: "limited", "gone", "choice", "event", "needs", "repeats", or "rotation". src nil: only what the quest's own row says
---   J.QuestDetailLines(q, src)           the same as lines of text
 --   J.CreateQuestDetails(parent)         draws them in three columns: view:Reset(), view:Draw(entries, y, width, x) returns the y below them
 -- The V row's bits (Data.lua): 128 something besides a stage or a level ends the quest, 256 which it has for this character.
 
@@ -178,14 +177,6 @@ function J.QuestDetails(q, src)
 	elseif bit.band(flags, 2) ~= 0 then add("repeats", "Weekly.")
 	elseif bit.band(flags, 4) ~= 0 then add("repeats", "It can be turned in again and again.") end
 	return out
-end
-
-function J.QuestDetailLines(q, src)
-	local lines = {}
-	for _, e in ipairs(J.QuestDetails(q, src)) do
-		table.insert(lines, (e.label ~= "" and paint(e.color == GRAY and GOLD or e.color, e.label .. ":") .. " " or "") .. e.text .. (e.note and " " .. paint(GRAY, e.note) or ""))
-	end
-	return lines
 end
 
 -----------------------------------------

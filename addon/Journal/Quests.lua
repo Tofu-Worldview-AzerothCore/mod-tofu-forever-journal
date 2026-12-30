@@ -2,8 +2,8 @@
 -- done, too low, needs an earlier quest, not in your era yet; Tofu: a breadcrumb you went past is
 -- Missed, a repeatable done before shows "Done before"), who gives it and where, the XP and
 -- money it pays you and its reward items, and for a quest in a chain where the chain starts (click
--- it for a map flag on that giver). Click a quest for its objectives and a map flag on its
--- giver. J.CreateQuestList makes one, for the instance page's Quests tab (below); the journal's
+-- it for a map flag on that giver). A click on a quest opens it on the
+-- Quests page (Chris, 2026-12-30). J.CreateQuestList makes one, for the instance page's Quests tab (below); the journal's
 -- Quests window tab (QuestTab.lua) has a list of its own (TofuQuestLog.lua) with the same look, J.QuestLook. Tofu: a chain's quests are drawn as one group
 -- under a header (its name, how many of its quests and breadcrumbs are done, where it starts),
 -- collapsed until clicked open; its breadcrumbs come first in the group. Tofu: a quest only some
@@ -335,32 +335,6 @@ local function notesOf(q, view)
 	return lines
 end
 
--- The lines of an opened quest's card that say what it is, before its objectives.
-local function cardLines(q, view)
-	local lines = {}
-	local function add(label, text) table.insert(lines, "|cffffd200" .. label .. ":|r " .. text) end
-	local tags = tagsOf(q)
-	if #tags > 0 then add("Type", table.concat(tags, ", ")) end
-	local who = whoOf(q)
-	if who then add("For", who) end
-	if (q.steps or 0) > 1 then add("Chain", "part " .. ((q.step or 0) + 1) .. " of " .. q.steps) end
-	for _, line in ipairs(notesOf(q, view)) do table.insert(lines, line) end
-	return lines
-end
-
--- A quest's objectives, a line each: its text, then what to slay, use, and bring.
-local function objectivesOf(detail)
-	local lines = {}
-	if detail.objectives ~= "" then table.insert(lines, detail.objectives) end
-	for _, k in ipairs(detail.kills) do
-		table.insert(lines, "|cffffd200-|r " .. (k.target < 0 and "Use " or "Slay ") .. k.name .. (k.count and k.count > 1 and (" x" .. k.count) or ""))
-	end
-	for _, it in ipairs(detail.items) do
-		table.insert(lines, "|cffffd200-|r " .. (GetItemInfo(it.item) or it.name) .. (it.count > 1 and (" x" .. it.count) or ""))
-	end
-	return lines
-end
-
 -----------------------------------------
 -- rows
 
@@ -381,7 +355,7 @@ local function makeRewardButton(parent)
 	return b
 end
 
-local function makeRow(c, list)
+local function makeRow(c)
 	local r = CreateFrame("Button", nil, c)
 	r.icon = r:CreateTexture(nil, "ARTWORK")
 	r.icon:SetSize(18, 18)
@@ -405,9 +379,6 @@ local function makeRow(c, list)
 	r.status:SetPoint("TOPRIGHT", r.pay, "BOTTOMRIGHT", 0, -3)
 	r.status:SetJustifyH("RIGHT")
 	r.rewards = {}
-	r.detail = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	r.detail:SetJustifyH("LEFT")
-	r.detail:SetJustifyV("TOP")
 	r.chain = CreateFrame("Button", nil, r)
 	r.chain:SetHeight(14)
 	r.chain.text = r.chain:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -428,11 +399,6 @@ local function makeRow(c, list)
 		GameTooltip:Show()
 	end)
 	r.chain:SetScript("OnLeave", function () GameTooltip:Hide() end)
-	r.mapButton = J.CreateButton(r, "Show source on map", 150, 20)
-	r.mapButton:SetScript("OnClick", function (self)
-		local q = self:GetParent().quest
-		if q then J.ShowOnMap("Q", q.id) end
-	end)
 	J.CreateHighlight(r, 0.15)
 	r.band = r:CreateTexture(nil, "BACKGROUND")
 	r.band:SetAllPoints(r)
@@ -444,8 +410,7 @@ local function makeRow(c, list)
 			J.LinkInChat(string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", q.id, q.level or 0, q.name))
 			return
 		end
-		list.open = list.open ~= q.id and q.id or nil
-		list:Render(list.quests, list.all)
+		Journal.OpenQuest(q.id)
 	end)
 	return r
 end
@@ -568,7 +533,7 @@ local function makeCrumbRow(c)
 	b.band:SetTexture(1, 1, 1, 0.03)
 	J.CreateHighlight(b, 0.15)
 	b:SetScript("OnClick", function (self)
-		if self.crumb and self.pin then J.ShowOnMap("Q", self.crumb.id) end
+		if self.crumb then Journal.OpenQuest(self.crumb.id) end
 	end)
 	b:SetScript("OnEnter", function (self)
 		local cr = self.crumb
@@ -583,7 +548,7 @@ local function makeCrumbRow(c)
 		elseif cr.state ~= Q.DONE then
 			GameTooltip:AddLine("Take it before the quest it leads to, or it is missed.", 0.8, 0.8, 0.8, true)
 		end
-		if self.pin then GameTooltip:AddLine("Click to flag " .. cr.giver .. " on your map.", 0.5, 0.85, 1, true) end
+		GameTooltip:AddLine("Click to open this quest.", 0.5, 0.85, 1, true)
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -946,7 +911,7 @@ end
 -- What the Quests page's own lists and pane share with this one.
 J.QuestLook = {
 	hoverOf = hoverOf, linkClick = linkClick,
-	statusOf = statusOf, iconOf = iconOf, columnsOf = columnsOf, crumbColumns = crumbColumns, chainColumns = chainColumns, paintColumns = paintColumns, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf, objectivesOf = objectivesOf,
+	statusOf = statusOf, iconOf = iconOf, columnsOf = columnsOf, crumbColumns = crumbColumns, chainColumns = chainColumns, paintColumns = paintColumns, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf,
 	sideText = sideText, marksOf = marksOf, paintMark = paintMark, sectionOpen = sectionOpen, setSectionOpen = setSectionOpen,
 	doneBefore = doneBefore, memberDone = memberDone, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
 	whoDid = whoDid, resetLines = resetLines, oneOf = oneOf,
@@ -959,7 +924,7 @@ J.QuestLook = {
 
 -- A scrolling list of quests on parent: list.scroll is the scroll frame to anchor,
 -- list:Render(quests) shows them (in the order given), list.view (Tofu) is the view they were asked
--- for, for their texts (nil: the character's own), list:Reset() closes the open one and
+-- for, for their texts (nil: the character's own), list:Reset()
 -- scrolls back to the top, list.highlight marks a quest and list:ScrollTo(id) brings it in view. lazyItems: don't ask the server for reward items the client hasn't
 -- seen (a long list would ask for hundreds at once); their tooltips still ask on hover.
 function J.CreateQuestList(parent, lazyItems)
@@ -971,13 +936,11 @@ function J.CreateQuestList(parent, lazyItems)
 	end)
 	list.scroll = scroll
 	local c = scroll.content
-	local rows = J.CreatePool(function () return makeRow(c, list) end)
+	local rows = J.CreatePool(function () return makeRow(c) end)
 	local crumbRows = J.CreatePool(function () return makeCrumbRow(c) end)    -- Tofu
 	local groupRows = J.CreatePool(function () return makeGroupRow(c, list) end) -- Tofu
-	local serial = 0
 
 	function list:Reset()
-		self.open = nil
 		self.highlight = nil
 		scroll:ScrollToTop()
 	end
@@ -993,8 +956,6 @@ function J.CreateQuestList(parent, lazyItems)
 	function list:Render(quests, all)
 		self.quests = quests or {}
 		self.all = all or self.quests
-		serial = serial + 1
-		local mine = serial
 		rows:Reset()
 		crumbRows:Reset()
 		groupRows:Reset()
@@ -1037,63 +998,14 @@ function J.CreateQuestList(parent, lazyItems)
 				r.chain:Hide()
 			end
 			local h = placeRewards(r, q, width, top, lazyItems)
-			if list.open == q.id then
-				r.detail:ClearAllPoints()
-				r.detail:SetPoint("TOPLEFT", r, "TOPLEFT", TEXT_X, -h - 2)
-				r.detail:SetWidth(width - TEXT_X - 12)
-				r.detail:SetText("Loading...")
-				r.detail:Show()
-				local d = r.detail
-				local src
-				local function fill(detail)
-					if not detail then d:SetText("The objectives couldn't be loaded.") return end
-					local lines = cardLines(q, list.view)
-					for _, line in ipairs(objectivesOf(detail)) do table.insert(lines, line) end
-					if q.leadsTo then
-						table.insert(lines, "|cffffd200Leads to:|r " .. q.leadsTo.name)
-					end
-					for _, line in ipairs(J.QuestDetailLines(q, src)) do table.insert(lines, line) end
-					if detail.prev and not (src and #src.needs > 0) then
-						table.insert(lines, (detail.prev.done and "|cff40ff40Done:|r " or "|cffff6060First:|r ") .. detail.prev.name)
-					end
-					d:SetText(table.concat(lines, "\n"))
-				end
-				local waiting = true
-				J.LoadQuestSource(q.id, function (got)
-					if mine ~= serial then return end
-					src = got
-					if got and not waiting then list:Render(list.quests, list.all) end
-				end)
-				J.LoadQuestDetail(q.id, function (detail)
-					if mine ~= serial then return end
-					fill(detail)
-					-- The detail arrived after the layout: lay out again with its height. Not
-					-- after a failure, which would only ask again.
-					if detail and not waiting then list:Render(list.quests, list.all) end
-				end)
-				waiting = false
-				h = h + 4 + d:GetStringHeight() + 6
-				if q.giverKind ~= "I" and J.Has(J.HELLO_MAP_PINS) then
-					r.mapButton:ClearAllPoints()
-					r.mapButton:SetPoint("TOPLEFT", r, "TOPLEFT", TEXT_X, -h)
-					r.mapButton:Show()
-					h = h + 26
-				else
-					r.mapButton:Hide()
-				end
-			else
-				r.detail:Hide()
-				r.mapButton:Hide()
-			end
 			r:SetHeight(h + 4)
 			return h + 8
-				end
+		end
 
 		local function placeCrumb(cr, x, width)
 			local st = STATE[cr.state] or STATE[Q.LOCKED]
 			local b = crumbRows:Get()
 			b.crumb = cr
-			b.pin = cr.giverKind ~= "I" and cr.giver ~= "" and J.Has(J.HELLO_MAP_PINS)
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", c, "TOPLEFT", x, -y)
 			b:SetWidth(width)

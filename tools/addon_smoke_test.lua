@@ -1414,7 +1414,7 @@ step("every boss's loot", function ()
 	assert(find(function (f) return rawget(f, "section") and f:IsVisible() and f.text.__text == "Edwin VanCleef" end), "no section for the boss")
 end)
 
-step("quests: status, rewards, objectives, map flag", function ()
+step("quests: status, rewards, a click opens the quest", function ()
 	J.Show({ tab = "quests" })
 	tick(0.5)
 	assert(textShown("The Defias Brotherhood"), "quest missing")
@@ -1422,15 +1422,13 @@ step("quests: status, rewards, objectives, map flag", function ()
 	assert(textShown("Starts from Unsent Letter"), "item starter missing")
 	assert(textShown("2,650 XP"), "XP missing")
 	local row = find(function (f) return f.__kind == "Button" and rawget(f, "quest") and f.quest.id == 166 and f:IsVisible() end)
+	-- a click opens the quest on the Quests page, and nothing here
+	local open, opened = Journal.OpenQuest, nil
+	Journal.OpenQuest = function (id) opened = id end
 	row.__scripts.OnClick(row)
+	Journal.OpenQuest = open
 	tick(0.5)
-	assert(textShown("bring his head to Tester"), "objectives missing or $N not filled")
-	assert(textShown("Slay Edwin VanCleef"), "kill objective missing")
-	local map = buttonShown("Show source on map")
-	assert(map, "no giver map button")
-	map.__scripts.OnClick(map)
-	tick(0.5)
-	assert(sent[#sent]:match("^M:%d+:Q:166$"), "giver flag not asked")
+	assert(opened == 166 and not textShown("bring his head to Tester") and not buttonShown("Show source on map"), "a click on a quest doesn't open it on Quests")
 	JournalCharDB.hideDoneQuests = true
 	J.RefreshPage()
 	tick(0.5)
