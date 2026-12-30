@@ -5,6 +5,7 @@ local J = Journal
 local TILT = 85   -- the view it starts from, in ModelView's steps; the facing and the zoom are the map's own
 local LOADS = { 0.1, 0.4, 1.2 } -- seconds after a map was set until it is set again (J.CreateMapModel)
 local SPREAD = 19 -- two pins are at least this far apart
+local POLE, POLE_MOST = 24, 130 -- how high a pin stands over its spot, seen from the side, and how high others can push it
 
 -- Where a place of the world is in a model (by the instance's map, or from 10001 on a place outside): { x, y, z }, and with facing (0 north, a quarter turn west) a second place, a step ahead.
 function J.PlaceInMapModel(id, x, y, z, facing)
@@ -72,24 +73,29 @@ function J.LiftInMapModel(id, x, y, z)
 	return level and level.lift or 0
 end
 
--- Moves pins that would cover each other apart, each by half of what is missing. Two on the same spot go left and right.
-local function spread(spots)
-	for _ = 1, 6 do
-		local moved = false
-		for i = 1, #spots do
-			for k = i + 1, #spots do
-				local a, b = spots[i], spots[k]
-				local dx, dy = b.x - a.x, b.y - a.y
-				local far = math.sqrt(dx * dx + dy * dy)
-				if far < SPREAD - 0.5 then
-					if far < 0.5 then dx, dy, far = 1, 0, 1 end
-					local by = (SPREAD - (far > 1 and far or 0)) / 2 / far
-					a.x, a.y, b.x, b.y = a.x - dx * by, a.y - dy * by, b.x + dx * by, b.y + dy * by
-					moved = true
+-- How high each pin stands over its spot: rise, and more where it would cover one that has its place already. Never to the side, so a pin is always straight over its own spot. The player's comes first, then from the lowest up.
+local function raise(spots, rise)
+	table.sort(spots, function (a, b)
+		if (a.first or false) ~= (b.first or false) then return a.first or false end
+		if a.y ~= b.y then return a.y < b.y end
+		return a.i < b.i
+	end)
+	for i, s in ipairs(spots) do
+		s.up = rise
+		local moved = true
+		while moved and s.up < POLE_MOST do
+			moved = false
+			for k = 1, i - 1 do
+				local o = spots[k]
+				local dx = o.x - s.x
+				if math.abs(dx) < SPREAD - 0.5 then
+					local clear = math.sqrt(SPREAD ^ 2 - dx ^ 2)
+					local gap = s.y + s.up - o.y - o.up
+					if math.abs(gap) < clear - 0.5 then s.up, moved = s.up + clear - gap, true end
 				end
 			end
 		end
-		if not moved then return end
+		s.up = math.min(s.up, math.max(POLE_MOST, rise))
 	end
 end
 
@@ -154,14 +160,37 @@ function J.CreateMapPin(parent, wheel, size)
 end
 
 -- J.CreateMapModel(parent): a viewer for these models.
---   model.ShowMap(id, pins, apart)   pins: { frame, { x, y, z, lift }, true to lie over the others, group }. Pins of J.CreateMapPin with the same group that would cover each other become one, with their number on it (pin.Stack). A frame is put where that point of the model is and stays there while the model is turned, tilted, moved, and zoomed. apart: the model with its floors apart, where every point is higher by its lift. Changing apart keeps the view.
---   model.ShowPlayer(frame, place, ahead, turn)   the player's own mark, with the two places of J.PlaceInMapModel; turn(angle) points it, a quarter turn is to the left. No place: none.
+--   model.ShowMap(id, pins, apart)   pins: { frame, { x, y, z, lift }, true to lie over the others, group }. Pins of J.CreateMapPin with the same group that would cover each other become one, with their number on it (pin.Stack). A dot lies on that point of the model, and the frame stands on a pole over it, also while the model is turned, tilted, moved, and zoomed; seen from above the pole is short, and where pins would cover each other one stands higher. apart: the model with its floors apart, where every point is higher by its lift. Changing apart keeps the view.
+--   model.ShowPlayer(frame, place, ahead, turn)   the player's own mark, on a pole like the pins and over them, with the two places of J.PlaceInMapModel; turn(angle) points it, a quarter turn is to the left. No place: none.
 -- Parent the frames to the viewer's over.
 -- The client loads a model file behind the page's back, and copies its camera when that is done, with whatever scale and place the model has then. So a map is set again a few times shortly after the first: by then the file is there, the copy happens at once, and the model is at rest for it (LOADS). Creatures don't need it: they are framed only once they have loaded.
 function J.CreateMapModel(parent)
 	local model = J.CreateModelView(parent, "map")
 	local pins, seen, lifted, player = {}, {}, false, nil
 	local again -- { file, how long ago it was set, the next of LOADS }
+
+	-- A dot on a spot and the pole up from it, each with a dark edge.
+	local poles = J.CreatePool(function ()
+		local pole = CreateFrame("Frame", nil, model.over)
+		pole:SetSize(9, 9)
+		local function part(layer, texture, size, r, g, b)
+			local t = pole:CreateTexture(nil, layer)
+			t:SetTexture(texture)
+			t:SetVertexColor(r, g, b)
+			t:SetSize(size, size)
+			t:SetPoint("CENTER", pole, "CENTER", 0, 0)
+			return t
+		end
+		local dot, flat = "Interface\\AddOns\\Journal\\Art\\World\\dot", "Interface\\Buttons\\WHITE8X8"
+		part("ARTWORK", dot, 11, 0.05, 0.03, 0)
+		part("OVERLAY", dot, 7, 1, 0.84, 0.35)
+		pole.lines = { part("BACKGROUND", flat, 4, 0.05, 0.03, 0), part("BORDER", flat, 2, 1, 0.84, 0.35) }
+		for _, line in ipairs(pole.lines) do
+			line:ClearAllPoints()
+			line:SetPoint("BOTTOM", pole, "CENTER", 0, 0)
+		end
+		return pole
+	end)
 
 	local function spotOf(p)
 		return ModelViewLib.Place(model, p[1], p[2], p[3] + (lifted and p[4] or 0), J.INSTANCE_MODELS.camera)
@@ -194,14 +223,7 @@ function J.CreateMapModel(parent)
 				end
 			end
 			J.SetShown(pin[1], shown)
-			if shown then table.insert(spots, { x = x, y = y, away = away, pin = pin }) end
-		end
-		spread(spots)
-		for _, s in ipairs(spots) do
-			s.pin[1]:ClearAllPoints()
-			s.pin[1]:SetPoint("CENTER", model.over, "CENTER", s.x, s.y)
-			-- the nearer one lies over the farther one
-			s.pin[1]:SetFrameLevel(now[8] + (s.pin[3] and 8 or math.max(1, math.min(7, math.floor(9 - s.away)))))
+			if shown then table.insert(spots, { x = x, y = y, away = away, pin = pin, frame = pin[1], i = #spots + 1 }) end
 		end
 		if player then
 			local x, y = spotOf(player.place)
@@ -209,11 +231,27 @@ function J.CreateMapModel(parent)
 			J.SetShown(player.frame, shown)
 			if shown then
 				local ax, ay = spotOf(player.ahead)
-				player.frame:ClearAllPoints()
-				player.frame:SetPoint("CENTER", model.over, "CENTER", x, y)
-				player.frame:SetFrameLevel(now[8] + 9)
+				table.insert(spots, { x = x, y = y, first = true, frame = player.frame, i = 0 })
 				if ax then player.turn(math.atan2(x - ax, ay - y)) end
 			end
+		end
+		-- a pole stands upright in the world, so its height is the tilt's; too short to be seen, it is left out
+		local rise = POLE * math.abs(math.cos(view.tilt * 0.01))
+		raise(spots, rise < 5 and 0 or rise)
+		poles:Reset()
+		for _, s in ipairs(spots) do
+			-- the nearer one lies over the farther one
+			local level = now[8] + (s.first and 10 or s.pin[3] and 9 or math.max(2, math.min(8, math.floor(10 - s.away))))
+			local up = math.max(0, math.min(s.up, height / 2 - 12 - s.y)) -- not out of the frame
+			s.frame:ClearAllPoints()
+			s.frame:SetPoint("CENTER", model.over, "CENTER", s.x, s.y + up)
+			s.frame:SetFrameLevel(level)
+			local pole = poles:Get()
+			pole:ClearAllPoints()
+			pole:SetPoint("CENTER", model.over, "CENTER", s.x, s.y)
+			pole:SetFrameLevel(now[8] + 1)
+			for _, line in ipairs(pole.lines) do line:SetHeight(math.max(1, up)) end
+			J.SetShown(pole, up > 0)
 		end
 	end
 
@@ -248,6 +286,7 @@ function J.CreateMapModel(parent)
 			if not loaded or (model:GetModel() or "") == "" then
 				model.status:SetText("The 3D map isn't installed. Start WoW through the launcher.")
 				for _, pin in ipairs(pins) do pin[1]:Hide() end
+				poles:Reset()
 				if player then player.frame:Hide() end
 				model.shownMap = nil
 				return

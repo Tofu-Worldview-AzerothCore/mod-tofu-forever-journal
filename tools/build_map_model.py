@@ -562,11 +562,11 @@ def make(m, apart):
                 q = landed(d, p)
                 if q:
                     f = B['find'](d, *q)
-                    hits.append((f[4] + p[2] - q[2], first[i] + f[0], f[1]))
+                    hits.append((f[4] + p[2] - q[2], first[i] + f[0], f[1]) + ((f[2], f[3]) if math.hypot(f[2] - p[0], f[3] - p[1]) > 1.5 else (p[0], p[1])))  # beside the floor: on it, not over its edge
         if not hits:
             return None
-        _, level, z = min(hits)
-        return tuple((move([p[0], p[1], z], cuts) - mid) * k) + ((up[level] * lift,) if apart and up[level] else ())
+        _, level, z, x, y = min(hits)
+        return tuple((move([x, y, z], cuts) - mid) * k) + ((up[level] * lift,) if apart and up[level] else ())
 
     text = lambda v: '{ %s }' % ', '.join('%.4f' % a for a in v)
     listed = lambda q: ', '.join('[%d] = %s' % (b, text(v)) for b, v in sorted((b, pin(p)) for b, p in q.items()) if v)

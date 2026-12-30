@@ -101,7 +101,7 @@ function CHECK(t)
 		x, y = ModelViewLib.Place(model, p[1], p[2], p[3], models.camera)
 		local q = models[36].bosses[6]
 		local x2, y2 = ModelViewLib.Place(model, q[1], q[2], q[3], models.camera)
-		if math.sqrt((x - x2) ^ 2 + (y - y2) ^ 2) > 60 then assert(at["1"][1] == x and at["1"][2] == y, "the pin didn't turn with the map") end
+		if math.sqrt((x - x2) ^ 2 + (y - y2) ^ 2) > 60 then assert(at["1"][1] == x and at["1"][2] > y + 10 and at["1"][2] < y + 40, "the pin isn't straight over its spot") end
 		pin("2").__scripts.OnClick(pin("2"))
 		t.tick(1)
 		assert(J.view.boss and pin("2").ring:IsShown() and view.facing == 2.1, "a click on a pin didn't pick the boss, or turned the map")
@@ -117,13 +117,35 @@ function CHECK(t)
 			return f
 		end
 		model.ShowMap(36, { { frame(1), { 0, 0, 0 } }, { frame(2), { 0, 0, 0 } }, { frame(3), { 0.01, 0, 0 } } })
+		-- each straight over its own spot, one over the other
+		local view = model.mvView
+		for i, p in ipairs({ { 0, 0, 0 }, { 0, 0, 0 }, { 0.01, 0, 0 } }) do
+			local x, y = ModelViewLib.Place(model, p[1], p[2], p[3], models.camera)
+			assert(math.abs(spots[i][1] - x) < 1e-6 and spots[i][2] >= y, "pin " .. i .. " left its spot")
+		end
 		for i = 1, 3 do
 			for k = i + 1, 3 do
 				local far = math.sqrt((spots[i][1] - spots[k][1]) ^ 2 + (spots[i][2] - spots[k][2]) ^ 2)
 				assert(far > 14, "pins " .. i .. " and " .. k .. " are " .. far .. " apart")
-				assert(math.abs(spots[i][1]) < 40 and math.abs(spots[i][2]) < 40, "a pin went far from its spot")
+				assert(math.abs(spots[i][2]) < 70, "a pin went far from its spot")
 			end
 		end
+	end)
+
+	t.step("poles: tall from the side, none from above, and a dot under every pin", function ()
+		local model = theModel()
+		local f, y = CreateFrame("Frame", nil, model.over), nil
+		rawset(f, "SetPoint", function (_, _, _, _, _, to) y = to end)
+		local function dots() local n = 0 t.find(function (p) if rawget(p, "lines") and p:IsVisible() then n = n + 1 end end) return n end
+		local function rise(tilt)
+			model.mvView.tilt = tilt
+			model.ShowMap(36, { { f, { 0, 0, 0 } } })
+			local _, spot = ModelViewLib.Place(model, 0, 0, 0, models.camera)
+			return y - spot
+		end
+		assert(math.abs(rise(0) - 24) < 0.1 and dots() == 1, "from the side: " .. rise(0) .. ", " .. dots() .. " dots")
+		assert(rise(157) == 0 and dots() == 0, "from above")
+		model.mvView.tilt = 85
 	end)
 
 	t.step("the legend hides a kind, and never the picked boss", function ()
@@ -169,6 +191,12 @@ function CHECK(t)
 		t.tick(3)
 		t.tick(1)
 		assert(arrow(), "no arrow inside")
+		-- one question without an answer doesn't end it
+		local request, lost = J.Request, 0
+		J.Request = function (cmd, fields, done, ...) if cmd == "DMP" and lost < 2 then lost = lost + 1 return done(nil, "timeout") end return request(cmd, fields, done, ...) end
+		t.tick(3) t.tick(3) t.tick(3)
+		J.Request = request
+		assert(lost == 2 and arrow(), "the arrow is gone after a lost answer")
 		IsInInstance = function () return false end
 		t.tick(3)
 		assert(not arrow(), "the arrow stays")

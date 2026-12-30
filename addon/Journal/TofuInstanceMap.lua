@@ -19,6 +19,7 @@ local ART = "Interface\\AddOns\\Journal\\Art\\Instances\\"
 local SPREAD = 20
 local INSET = 7         -- the buttons on the map, from its edge
 local MAX_ZOOM = 3
+local UNHEARD = 3       -- after this many questions in a row without an answer the server isn't asked again
 local ASK = 2           -- seconds between two looks at where the player is
 -- the pins on pins.tga, 8 in a row
 local BOSS, DEAD, RARE, WAY, END, POINT = 0, 1, 2, 3, 4, 5
@@ -730,16 +731,17 @@ local function inBoxes(boxes, x, y, z)
 end
 
 local function lookOnServer(map)
-	if state.asking or state.noServer then return end
+	if state.asking or (state.unheard or 0) >= UNHEARD then return end
 	state.asking = true
 	local id = modelId()
 	J.Request("DMP", nil, function (result, err)
 		state.asking = nil
 		if not result then
 			-- a server without the command never answers: no arrow then
-			if err ~= "busy" and err ~= "none" then state.noServer = true end
+			if err ~= "busy" and err ~= "none" then state.unheard = (state.unheard or 0) + 1 end
 			return
 		end
+		state.unheard = nil
 		if modelId() ~= id or not pane:IsVisible() then return end
 		local m = result.meta
 		local model = J.INSTANCE_MODELS[id]
