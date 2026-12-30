@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Services & Settings page of the Character tab (Character Services, on the Server tab, until 2026-12-29). Every service the Archivist used to sell by talking to her: Unstuck, Leave Combat, Refresh Cooldowns, Change Character (name, race, gender, and look on the client's one race change screen), faction and account changes, restoring deleted characters, AoE loot, Realm Firsts, node tracking and glow, the experience rate, the character screen's order and shelf, and autonomous alts. Talent sets are on the Talents page (TofuTalents.lua). Identity's settings share one card, Character Settings (Chris, 2026-12-25). Server side: src/JournalTofuServices.cpp (commands SVCS, SVCC, SVCL, SVCA, SVCX), which only carries mod-tofu-character-services' answers; the rules, costs, and cooldowns are that module's.
+-- Tofu Worldview fork: the Services & Settings page of the Character tab (Character Services, on the Server tab, until 2026-12-29). Every service the Archivist used to sell by talking to her: Unstuck, Leave Combat, Refresh Cooldowns, Change Character (name, race, gender, and look on the client's one race change screen), faction and account changes, restoring deleted characters, AoE loot, Realm Firsts, node tracking and glow, the experience rate, the character screen's order and shelf, and autonomous alts. Talent sets are on the Talents page (TofuTalents.lua). Identity's settings share one card, Character Settings (Chris, 2026-12-25). Server side: src/JournalTofuServices.cpp (commands SVCS, SVCC, SVCL, SVCA, SVCX), which only carries mod-tofu-character-services' answers; the rules, costs, and cooldowns are that module's. The figures on My Characters are src/JournalTofuFigures.cpp's (CHF).
 --
 -- Layout: the rail at the left shows on every view (the character on its race's backdrop, then the Character Commands card: three icons and buttons with live countdowns, their text in the hovers); the view buttons at the top right pick Identity, My Characters, or Autonomous Alts. The Autonomous Alts view is a preview: a notice covers it each time it opens and none of its buttons do anything (Chris, 2026-12-23).
 --
@@ -189,6 +189,21 @@ local function loadRoster()
 	end)
 end
 
+-- Achievement points, item level, and GearScore of the account's characters, by guid. They change with a save only, so an answer serves a minute.
+local function loadFigures()
+	if state.figuresAt and GetTime() - state.figuresAt < 60 then return end
+	state.figuresAt = GetTime()
+	J.Request("CHF", nil, function (result)
+		if not result then
+			state.figuresAt = nil
+			return
+		end
+		state.figures = {}
+		for _, row in ipairs(result.rows) do state.figures[num(row[1])] = { points = num(row[2]), level = num(row[3]) / 10, score = num(row[4]) } end
+		renderAll()
+	end)
+end
+
 local function loadDeleted()
 	J.Request("SVCL", nil, function (result)
 		if not result then return end
@@ -214,7 +229,9 @@ end
 loadView = function ()
 	if state.view == "identity" then
 		if state.restoring then loadDeleted() end
-	elseif state.view == "characters" then loadRoster()
+	elseif state.view == "characters" then
+		loadRoster()
+		loadFigures()
 	elseif state.view == "alts" then
 		loadRoster()
 		loadRealm()
@@ -757,14 +774,49 @@ local function fallenMark(c) return c.fallen and "   |cffff6659Dead (Oathfallen)
 
 local LOGOUT = "\n\n|cffff8a70You are playing this character, so you go to the character screen right away.|r"
 
+-- "80 Collector (you)": the icons beside it say race and class.
+local function nameLine(c) return "|cffffd200" .. c.level .. "|r " .. colored(c.name, c.class) .. (c.me and " |cffffffff(you)|r" or "") .. fallenMark(c) end
+
+-- The shield is the top left 5/8 of its picture.
+local SHIELD = "|TInterface\\AchievementFrame\\UI-Achievement-TinyShield:14:14:0:0:64:64:0:40:0:40|t"
+
+-- Achievement points, item level, and GearScore. The character being played is the client's to tell; the others are as of their last save. Empty until the server has answered.
+local function figuresLine(c)
+	local f
+	if c.me then
+		local score, level = J.GearScore("player")
+		f = { points = GetTotalAchievementPoints() or 0, level = level, score = score }
+	elseif state.figures then
+		f = state.figures[c.guid] or { points = 0, level = 0, score = 0 }
+	else
+		return ""
+	end
+	local points = SHIELD .. " " .. J.Number(f.points)
+	if f.level <= 0 then return points end
+	local gs, ilvl = J.GearScoreParts(f.score, f.level)
+	return points .. "   " .. ilvl .. "   " .. gs
+end
+
+-- The shelf's wall and boards are the Library's.
+local LIBRARY = "Interface\\AddOns\\Journal\\Art\\Library\\"
+local ROW, BOARD = 42, 13 -- a character, and the board it stands on
+local STEP = ROW + BOARD
+
 local function buildCharacters(v)
 	local list = card(v)
 	list:SetPoint("TOPLEFT", v, "TOPLEFT", 0, 0)
 	list:SetPoint("BOTTOMLEFT", v, "BOTTOMLEFT", 0, 0)
-	local shelf = card(v, SCREEN .. "HallOfLegends", { 0.2, 0.75, SCREEN_TOP, SCREEN_BOTTOM })
+	local shelf = card(v)
+	shelf:SetBackdrop({ bgFile = LIBRARY .. "wood", tile = true, tileSize = 128, edgeFile = BORDER, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+	shelf:SetBackdropColor(1, 1, 1, 1)
+	shelf:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	local plinth = shelf:CreateTexture(nil, "BORDER")
+	plinth:SetTexture(0, 0, 0, 0.6)
+	plinth:SetPoint("BOTTOMLEFT", shelf, "BOTTOMLEFT", 4, 4)
+	plinth:SetPoint("BOTTOMRIGHT", shelf, "BOTTOMRIGHT", -4, 4)
+	plinth:SetHeight(28)
 	shelf:SetPoint("TOPLEFT", list, "TOPRIGHT", 7, 0)
 	shelf:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 0, 0)
-	shade(shelf, "VERTICAL", 0.9, 0.72)
 
 	local function head(host, text)
 		local t = label(host, "GameFontNormalLarge")
@@ -789,28 +841,34 @@ local function buildCharacters(v)
 		t:SetText(text)
 		return t
 	end
-	foot(list, "Shift-click an arrow to move to the top or bottom. Changes show the next time you see the character screen.")
+	foot(list, "Changes show at the next character screen.")
 	local shelfFoot = foot(shelf, "")
 
 	local function area(host)
 		local s = J.CreateScrollArea(host)
 		s:SetPoint("TOPLEFT", host, "TOPLEFT", 8, -38)
-		s:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -30, 42)
+		s:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -30, 36)
 		return s
 	end
 	local listArea, shelfArea = area(list), area(shelf)
 
-	local function row(host, height)
+	-- A character: its icons from x on, its name over its figures, and a button.
+	local function row(host, x)
 		local r = CreateFrame("Frame", nil, host)
-		r:SetHeight(height)
-		r.bg = r:CreateTexture(nil, "BACKGROUND")
-		r.bg:SetAllPoints(r)
-		r.bg:SetTexture(1, 1, 1, 0.06)
+		r:SetHeight(ROW)
+		r.icons = label(r, "GameFontNormal")
+		r.icons:SetPoint("LEFT", r, "LEFT", x, 0)
 		r.name = label(r, "GameFontNormal")
+		r.name:SetPoint("TOPLEFT", r, "TOPLEFT", x + 52, -7)
 		r.line = label(r, "GameFontHighlightSmall")
 		r.line:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
 		r.action = button(r, "", 70, 24)
 		r.action:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+		function r:SetCharacter(c)
+			self.icons:SetText(portrait(c, 22))
+			self.name:SetText(nameLine(c))
+			self.line:SetText(figuresLine(c))
+		end
 		return r
 	end
 	local function arrow(r, dir)
@@ -822,34 +880,37 @@ local function buildCharacters(v)
 		b:SetDisabledTexture(base .. "Disabled")
 		b:SetHighlightTexture(base .. "Highlight", "ADD")
 		for _, t in ipairs({ b:GetNormalTexture(), b:GetPushedTexture(), b:GetDisabledTexture(), b:GetHighlightTexture() }) do t:SetTexCoord(0.2, 0.8, 0.25, 0.75) end
+		local up = dir == "Up"
+		J.SetTooltip(b, function () tipLines(up and "Move Up" or "Move Down", up and "Shift-click moves it to the top." or "Shift-click moves it to the bottom.") end)
 		b:SetScript("OnClick", function ()
-			local up = dir == "Up"
 			act("order", r.guid, IsShiftKeyDown() and (up and "top" or "bottom") or (up and "up" or "down"))
 		end)
 		return b
 	end
 	local listRows = J.CreatePool(function ()
-		local r = row(listArea.content, 42)
+		local r = row(listArea.content, 28)
+		r.bg = r:CreateTexture(nil, "BACKGROUND")
+		r.bg:SetAllPoints(r)
+		r.bg:SetTexture(1, 1, 1, 0.06)
 		r.index = label(r, "GameFontNormal", "CENTER")
 		r.index:SetWidth(20)
 		r.index:SetPoint("LEFT", r, "LEFT", 4, 0)
-		r.icons = label(r, "GameFontNormal")
-		r.icons:SetPoint("LEFT", r, "LEFT", 28, 0)
-		r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 80, -7)
 		r.down = arrow(r, "Down")
 		r.down:SetPoint("RIGHT", r.action, "LEFT", -6, 0)
 		r.up = arrow(r, "Up")
 		r.up:SetPoint("RIGHT", r.down, "LEFT", -2, 0)
 		return r
 	end)
-	local shelfRows = J.CreatePool(function ()
-		local r = row(shelfArea.content, 42)
-		r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 8, -7)
-		return r
+	local shelfRows = J.CreatePool(function () return row(shelfArea.content, 6) end)
+	local boards = J.CreatePool(function ()
+		local t = shelfArea.content:CreateTexture(nil, "BORDER")
+		t:SetTexture(LIBRARY .. "shelf")
+		t:SetHeight(BOARD)
+		return t
 	end)
 
 	v:SetScript("OnSizeChanged", function (_, w)
-		if w > 50 then list:SetWidth((w - 7) * 0.63) end
+		if w > 50 then list:SetWidth((w - 7) * 0.55) end
 	end)
 
 	local function byGuid(guid)
@@ -864,6 +925,7 @@ local function buildCharacters(v)
 	function v.Render()
 		listRows:Reset()
 		shelfRows:Reset()
+		boards:Reset()
 		local roster = state.roster or {}
 		local swap = state.swap and byGuid(state.swap)
 		if swap and not swap.shelf then swap, state.swap = nil, nil end
@@ -885,9 +947,7 @@ local function buildCharacters(v)
 			r:SetPoint("TOPLEFT", listArea.content, "TOPLEFT", 0, -(i - 1) * 44)
 			r:SetWidth(width)
 			r.index:SetText(i)
-			r.icons:SetText(portrait(c, 22))
-			r.name:SetText(colored(c.name, c.class) .. (c.me and " |cffffffff(you)|r" or ""))
-			r.line:SetText(characterLine(c) .. fallenMark(c))
+			r:SetCharacter(c)
 			J.SetEnabled(r.up, i > 1)
 			J.SetEnabled(r.down, i < #listed)
 			setShown(r.up, not swap)
@@ -912,10 +972,9 @@ local function buildCharacters(v)
 		for i, c in ipairs(shelved) do
 			local r = shelfRows:Get()
 			r:ClearAllPoints()
-			r:SetPoint("TOPLEFT", shelfArea.content, "TOPLEFT", 0, -(i - 1) * 44)
+			r:SetPoint("TOPLEFT", shelfArea.content, "TOPLEFT", 0, -(i - 1) * STEP)
 			r:SetWidth(width)
-			r.name:SetText(colored(c.name, c.class))
-			r.line:SetText("Level " .. c.level .. " " .. className(c.class) .. fallenMark(c))
+			r:SetCharacter(c)
 			r.action:SetText(full and "Swap" or "Take")
 			J.SetEnabled(r.action, offered)
 			r.action:SetScript("OnClick", function ()
@@ -927,11 +986,19 @@ local function buildCharacters(v)
 				end
 			end)
 		end
-		shelfArea:SetContentHeight(#shelved * 44)
+		-- Free boards go down to the bottom.
+		local shelves = math.max(#shelved, math.floor(shelfArea:GetHeight() / STEP))
+		for i = 1, shelves do
+			local t = boards:Get()
+			t:ClearAllPoints()
+			t:SetPoint("TOPLEFT", shelfArea.content, "TOPLEFT", 0, -(i - 1) * STEP - ROW)
+			t:SetPoint("TOPRIGHT", shelfArea.content, "TOPRIGHT", 0, -(i - 1) * STEP - ROW)
+		end
+		shelfArea:SetContentHeight(shelves * STEP)
 		if not state.roster then shelfFoot:SetText("Loading...")
 		elseif not offered then shelfFoot:SetText("The shelf is not offered now.")
-		elseif full then shelfFoot:SetText("Shelved characters are stored, not deleted. Your list is full, so pick a character to swap with.")
-		else shelfFoot:SetText("Shelved characters are stored, not deleted.") end
+		elseif full then shelfFoot:SetText("Stored, not deleted. Your list is full, so swap one in.")
+		else shelfFoot:SetText("Stored, not deleted.") end
 	end
 end
 

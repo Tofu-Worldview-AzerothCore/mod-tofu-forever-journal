@@ -24,6 +24,8 @@ KNOWN = {
     ("OVER", "TofuWorldCalendar.lua", "Naxxramas"): "a day of the calendar gives a name two lines, and the client cuts it there, as in the game's own calendar",
     ("LONG", "button |cffffd200Orgrimmar", ""): "the same over a faction's map",
     ("LONG", "button |cffb0b0b0Icecrown", ""): "the same",
+    ("LONG", "TofuServices.lua", "Newborn"): "a character's name has 12 letters at most, which fits beside the button with the dead mark",
+    ("LONG", "TofuServices.lua", "Oldwick"): "the same, without the mark",
 }
 
 GEOMETRY_AT = "math.atan2 = math.atan2 or math.atan"
