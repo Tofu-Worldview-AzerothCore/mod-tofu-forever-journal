@@ -291,6 +291,16 @@ function CHECK(t)
 		click(subs) tick(0.5)
 		J.ClickTabUnderMouse = clickTab
 		assert(opened and not visible() and J.view.section == "talents")
+		-- Back, and Forward from the page Back led to.
+		click(key) tick(0.5)
+		assert(visible() and S.covers[2]:IsShown() and S.covers[5]:IsShown(), "no cover over Back or Forward")
+		click(S.covers[2]) tick(0.5)
+		assert(not visible() and J.view.section == "talents", "Back in combat: " .. J.view.section)
+		J.OpenSection("spells") J.OpenSection("who") tick(0.5)
+		click(key) tick(0.5)
+		J.OpenSection("who") Journal.Back() tick(0.5)
+		click(S.covers[5]) tick(0.5)
+		assert(not visible() and J.view.section == "who", "Forward in combat: " .. J.view.section)
 		-- The Journal's other keys do the same.
 		click(key) tick(0.5) assert(visible() and J.view.section == "spells")
 		click(JournalTofuRedirect_who) tick(0.5)

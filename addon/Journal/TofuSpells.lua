@@ -5,7 +5,7 @@ Why it is built this way: only a secure button may cast, a secure button locks e
   - The page is a list of lines, a card's head or a row of spells, each a secure frame in root. LAYOUT, a snippet of the game's secure code, puts the picked row's lines under each other from the one scrolled to. It runs the same way in and out of combat: after a pick, a fold, or a scroll.
   - The sidebar is core's and part of the Journal. In combat secure buttons lie over its rows; its branches stay as they are until combat ends.
   - In combat the spellbook key and the menu bar's button show and hide root: they run J.SPELLS_TOGGLE before the Journal follows (J.PressSpells). The Journal's other keys run J.SPELLS_HIDE (TofuRedirect.lua).
-  - In combat secure covers lie over what leaves the page (the close button, Back, Stock, both rows of tabs), and Escape goes to the close cover. Each puts root away first, then does what is under it.
+  - In combat secure covers lie over what leaves the page (the close button, Back, Forward, Stock, both rows of tabs), and Escape goes to the close cover. Each puts root away first, then does what is under it.
   - Anything else that takes the page away in combat, such as a chat command, leaves root on the screen with a plate behind it that says how to close it, until combat ends.
   - Lines get their spells out of combat only; what is learned in combat waits for its end, and so do search, Organize, and Every rank. ]]
 
@@ -600,6 +600,7 @@ covers.close = addCover("JournalSpellsClose", function () return J.frame.closeBu
 addCover(nil, function () return J.backButton, J.backButton end, function () Journal.Back() end)
 addCover(nil, function () return J.subBar, J.subBar end, function () J.ClickTabUnderMouse() end)
 addCover(nil, function () return J.TopTabEnds() end, function () J.ClickTabUnderMouse() end)
+addCover(nil, function () return J.forwardButton, J.forwardButton end, function () Journal.Forward() end)
 
 -- Stock lies under this one out of combat too: a spellbook opened by an addon's code is tainted, and its spells may refuse to cast. This clicks the menu bar's own button, whose script is the game's.
 local stock = CreateFrame("Button", "JournalSpellsStock", root, "SecureActionButtonTemplate")
