@@ -168,6 +168,7 @@ namespace
         std::vector<uint32> members;    // indexes into sEntries
     };
 
+    bool sCandidatesLoaded = false;
     bool sBuilt = false;
     std::vector<Entry> sEntries;
     std::unordered_map<uint32, uint32> sEntryIndex;         // creature entry -> index into sEntries
@@ -373,6 +374,7 @@ namespace
 
     void LoadCandidates()
     {
+        sCandidatesLoaded = true;
         sBaseOf.clear();
         sCandidates.clear();
         sSummonerSpots.clear();
@@ -1012,8 +1014,11 @@ namespace
 
     // ---- requests ------------------------------------------------------------------------------------
 
+    // Another file's OnStartup may ask before this one's has run (WorldBossOf).
     void Ensure()
     {
+        if (!sCandidatesLoaded)
+            LoadCandidates();
         if (!sBuilt)
             Build();
     }
@@ -1475,7 +1480,8 @@ namespace
                 return;
             // Rows of characters deleted with plain SQL (random bot accounts), before their GUIDs are reused.
             CharacterDatabase.Execute("DELETE b FROM `mod_forever_journal_tofu_bounty_kill` b LEFT JOIN `characters` c ON c.`guid` = b.`guid` WHERE c.`guid` IS NULL");
-            LoadCandidates();
+            if (!sCandidatesLoaded)
+                LoadCandidates();
         }
     };
 }
