@@ -479,8 +479,9 @@ local function buildRecord(panel, switchSpec)
 		local cr, cg, cb = headingColor(h)
 		title:SetTextColor(cr or 1, cg or 0.82, cb or 0)
 		local bits = {}
-		table.insert(bits, h.total .. " quests")
-		if h.countable > 0 then table.insert(bits, h.done .. " of " .. h.countable .. " done") end
+		-- on Account the second number can be the higher one: a quest both factions can do counts once for each
+		table.insert(bits, h.total .. (h.id == UNOBTAINABLE and "" or " available") .. (h.total == 1 and " quest" or " quests"))
+		if h.countable > 0 then table.insert(bits, h.done .. "/" .. h.countable .. " total done") end
 		if h.id == UNOBTAINABLE then table.insert(bits, "nobody can do these, and they count in no total") end
 		if locked(h) then table.insert(bits, J.StageTag(h.era)) end
 		subtitle:SetText(table.concat(bits, " - "))
