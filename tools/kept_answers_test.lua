@@ -36,7 +36,7 @@ local function relog()
 end
 
 -- pages without questions of their own, or with ones that are about this moment
-local LIVE = { lfd = true, spells = true, talents = true, guild = true, group = true, who = true, trygear = true, stats = true, services = true, server = true, patches = true, directory = true, dungeons = true, emblems = true }
+local LIVE = { lfd = true, spells = true, talents = true, guild = true, group = true, who = true, trygear = true, stats = true, services = true, server = true, patches = true, directory = true, charpet = true, companions = true, report = true, dungeons = true, emblems = true }
 local seen, pages = {}, {}
 -- "Loading..." alone is a part of a page (a model, where something comes from).
 local function waits(t) for _, text in ipairs(t.texts()) do if text:find("^Loading %a") or text:find("couldn't be") then return text end end return nil end

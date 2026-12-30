@@ -30,10 +30,10 @@ function CHECK(t)
 		return stock(self)
 	end
 	local oneRow = J.subBar:GetHeight()
-	-- Counts of every sub-tab at a share of its total; quests are the longest shared numbers there are.
+	-- Counts of every sub-tab that has them (none on Character and Server) at a share of its total; quests are the longest shared numbers there are.
 	local function fill(share)
 		for _, top in ipairs(J.TopTabs()) do
-			for _, key in ipairs(top.subs) do
+			for _, key in ipairs(top.key ~= "character" and top.key ~= "info" and top.subs or {}) do
 				local total = key == "quests" and 5952 or key == "achievements" and 2888 or key == "mounts" and 1575 or key == "pets" and 1575 or 188
 				local c = { math.floor(total * share), total }
 				Journal.SetTabProgress(key, c[1], c[2], "", { H = { done = c[1], total = c[2] }, A = { done = c[1], total = c[2] } })

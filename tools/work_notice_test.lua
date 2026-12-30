@@ -17,7 +17,7 @@ CHECK({ step = step, tick = tick, find = find, errors = function () return error
 ]==]
 
 -- By top tab, or by sub-tab where only one has it.
-local NOTICED = { pve = "Dungeons & Raids", emblems = "Badges and Emblems", profpath = "Leveling Path" }
+local NOTICED = { pve = "Dungeons & Raids", emblems = "Badges and Emblems", profpath = "Leveling Path", charpet = "Pet", companions = "Mounts & Companions", report = "Report an Issue" }
 
 date = os.date
 
@@ -29,7 +29,7 @@ function CHECK(t)
 	local function close() local b = assert(okay(), "no Okay button") b.__scripts.OnClick(b) t.tick(1) end
 	local function under(f, host) while f do if f == host then return true end f = f.__parent end end
 
-	t.step("the notice shows on every sub-tab of PvE: Dungeons & Raids, on Leveling Path, and on no other page", function ()
+	t.step("the notice shows on every sub-tab of PvE: Dungeons & Raids, on each page that is not built, and on no other", function ()
 		local seen = 0
 		for _, top in ipairs(J.TopTabs()) do
 			for _, key in ipairs(top.subs) do
@@ -49,7 +49,7 @@ function CHECK(t)
 				end
 			end
 		end
-		assert(seen == 4, seen .. " sub-tabs have it")
+		assert(seen == 7, seen .. " sub-tabs have it")
 	end)
 	t.step("it stays closed while the sub-tab stays open, and comes back at the next opening", function ()
 		J.OpenSection("dungeons", true) t.tick(1) close()

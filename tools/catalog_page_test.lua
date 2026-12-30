@@ -143,6 +143,15 @@ function CHECK(t)
 		press(stock("quests")) assert(shown.panel == QuestLogFrame and not J.frame:IsShown(), "the quest log")
 		press(stock("mounts")) assert(shown.tab == "PetPaperDollFrame" and shown.page == 3, "the mounts")
 		press(stock("pets")) assert(shown.page == 2, "the companions")
+		press(stock("companions")) assert(shown.page == 3, "Mounts & Companions opens the mounts")
+		local petUI = HasPetUI
+		HasPetUI = function () return nil end
+		local pet = stock("charpet")
+		press(pet) assert(J.frame:IsShown() and hover(pet):find("has a pet out"), "the pet window without a pet")
+		HasPetUI = function () return 1 end
+		press(stock("charpet")) assert(shown.page == 1 and not J.frame:IsShown(), "the pet window")
+		HasPetUI = petUI
+		assert(stock("report"):IsEnabled() and hover(stock("report")):find("Help Request"), "Report an Issue doesn't open the Help window")
 		companions = 0
 		local b = stock("pets")
 		press(b) assert(J.frame:IsShown() and hover(b):find("until this character has one"), "companions of a character without any")

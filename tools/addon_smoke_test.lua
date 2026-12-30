@@ -2325,12 +2325,12 @@ step("directory turned off by the server: tab hidden, no way in, back when it is
 	J.Fire("READY")
 	tick(0.5)
 	assert(not listed(), "Directory still listed while it is off")
-	assert(J.view.section == "services", "the hidden Directory didn't give way to the tab beside it: " .. tostring(J.view.section))
+	assert(J.view.section == "server", "the hidden Directory didn't give way to the first page of its tab: " .. tostring(J.view.section))
 	assert(not textShown("^Directory$"), "Directory tab still drawn")
 	assert(J.OpenSection("directory") == false, "the hidden Directory opened")
 	SlashCmdList.JOURNALDIRECTORY()
 	tick(0.5)
-	assert(J.view.section == "services", "/directory opened the hidden Directory")
+	assert(J.view.section == "server", "/directory opened the hidden Directory")
 	J.flags = flags
 	J.Fire("READY")
 	tick(0.5)
@@ -3796,7 +3796,7 @@ step("two-level tabs", function ()
 	assert(tops.achievements and tops.achievements.name == "Accomplishments" and table.concat(tops.achievements.subs, ",") == "achievements,titles,challenges,statistics", "Accomplishments' sub-tabs")
 	assert(tops.world and table.concat(tops.world.subs, ",") == "explore,quests,rares,critters,bosses,library,reputations,events", "World's sub-tabs")
 	assert(tops.collections and tops.collections.subs[1] == "mounts" and tops.collections.subs[3] == "stable" and tops.collections.subs[4] == "toys", "Collections doesn't hold Mounts, Pets, Stable, Toys")
-	assert(tops.character and tops.character.name == "Character" and table.concat(tops.character.subs, ",") == "stats,trygear,spells,talents,guild,group,who", "Character's sub-tabs")
+	assert(tops.character and tops.character.name == "Character" and table.concat(tops.character.subs, ",") == "trygear,charpet,stats,companions,spells,talents,group,guild,who,services", "Character's sub-tabs")
 	local infoSubs = table.concat(tops.info and tops.info.subs or {}, ",")
 	assert(infoSubs:match("directory,beasts$"), "an unmapped tab didn't land last under Info: " .. infoSubs)
 	assert(J.tabLog and J.tabLog[1]:match("beasts"), "no log line for the unmapped tab")
@@ -4067,7 +4067,7 @@ end)
 
 step("the redirected keys open one page each", function ()
 	for key, page in pairs({ achievements = "achievements", pvp = "pvpcombat", lfd = "lfd", help = "services", reputation = "reputations", social = "guild", raid = "group", who = "who", spells = "spells", talents = "talents", calendar = "events" }) do
-		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "emblems", help = "server", reputation = "rares", social = "who", raid = "guild", who = "rares", spells = "talents", talents = "rares", calendar = "rares" })[key]
+		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "emblems", help = "who", reputation = "rares", social = "who", raid = "guild", who = "rares", spells = "talents", talents = "rares", calendar = "rares" })[key]
 		J.OpenSection(other, true)
 		tick(0.3)
 		local press = _G["JournalTofuRedirect_" .. key].__scripts.OnClick

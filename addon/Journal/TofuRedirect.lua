@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Spellbook (P) and Talents (N) keys and buttons, the Character ones (C; the Character tab, on the page last shown there), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spells, Talents, and Character Services. The calendar button at the minimap and /calendar open World Events (Chris, 2026-12-29). A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
+-- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Spellbook (P) and Talents (N) keys and buttons, the Character ones (C; the Character tab, on the page last shown there), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spellbook, Talents, and Services & Settings. The calendar button at the minimap and /calendar open World Events (Chris, 2026-12-29). A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
 --
 -- Keys: override bindings (SetOverrideBinding) on whatever keys the player bound to the stock actions, pointed at hidden buttons, so the player's own key set and Bindings.xml are untouched. Micro buttons: their scripts are wrapped. The pop-up of an earned achievement opens it in the Journal too. The stock Toggle functions are never replaced, so the Stock button and every other way into the stock windows (achievement links, the minimap eye, gossip) open them as before.
 --
@@ -57,10 +57,14 @@ local STOCK = {
 	character = { label = "Character", open = showCharacter("PaperDollFrame") },
 	mounts = companions("MOUNT", 3, "Mounts"),
 	pets = companions("CRITTER", 2, "Companions"),
+	charpet = {
+		label = "Pet", open = showCharacter("PetPaperDollFrame", function () PetPaperDollFrame_SetTab(1) end),
+		blocked = function () if not HasPetUI() then return "The game has no such window until this character has a pet out." end end,
+	},
 	-- A button of the page's own lies over Stock and opens it (TofuSpells.lua).
 	spells = { label = "Spellbook", open = function () ToggleSpellBook(BOOKTYPE_SPELL) end, blocked = function () if not J.SpellsRoot:IsShown() then return "Show your spells first, with your spellbook key." end end },
 }
-local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "character", trygear = "character", spells = "spells" }
+local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "character", trygear = "character", spells = "spells", charpet = "charpet", companions = "mounts", report = "help" }
 
 -- A page whose stock window only the player's own click can open (a profession's: CastSpellByName is protected). what() returns the window's name and the spell that opens it, or nil and why there is none now. The page fires STOCK_CHANGED when the answer changes.
 local bySpell = {}

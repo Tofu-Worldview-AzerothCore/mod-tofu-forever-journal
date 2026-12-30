@@ -1,4 +1,4 @@
---[[ mod-forever-journal, Tofu Worldview fork: the Spells page (Character tab, claude/cj/character.md): the spellbook with every school's spells in one grid, the pet's too, cast by a click also in combat (Chris, 2026-12-29). The client's own data; no server side.
+--[[ mod-forever-journal, Tofu Worldview fork: the Spellbook page (Character tab, claude/cj/character.md): the spellbook with every school's spells in one grid, the pet's too, cast by a click also in combat (Chris, 2026-12-29). The client's own data; no server side.
 
 Why it is built this way: only a secure button may cast, a secure button locks every frame it sits in or hangs on while in combat, and in combat only the player's own press of a secure button can show, hide, or turn pages of it. So:
   - root, with all buttons, stands on UIParent and is placed by numbers over the Journal's page, never anchored to it. Out of combat it shows and hides with the page (sync).

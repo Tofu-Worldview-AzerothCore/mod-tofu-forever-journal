@@ -561,3 +561,18 @@ function J.Newest(list, n, at)
 	for i = #out, n + 1, -1 do out[i] = nil end
 	return out
 end
+
+-----------------------------------------
+-- A page that is not built yet: its name, and what it will do. Its Work in Progress notice is the notice of its row in J.TOFU_TABS.
+
+function J.CreatePlannedPage(panel, name, text)
+	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	title:SetPoint("TOP", panel, "TOP", 0, -90)
+	title:SetText(name)
+	local body = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	body:SetPoint("TOP", title, "BOTTOM", 0, -24)
+	body:SetWidth(560)
+	body:SetJustifyH("LEFT")
+	body:SetSpacing(4)
+	body:SetText(text)
+end

@@ -85,10 +85,10 @@ function CHECK(t)
 	t.step("nothing on the page can equip an item", function ()
 		for _, call in ipairs({ "EquipItemByName", "PickupInventoryItem", "PickupContainerItem", "UseContainerItem", "UseInventoryItem", "AutoEquipCursorItem", "EquipCursorItem", "EquipPendingItem", "UseEquipmentSet" }) do assert(not PAGE:find(call, 1, true), call) end
 	end)
-	t.step("it opens on what is worn, right after Character Stats", function ()
+	t.step("it opens on what is worn, as the first page of the Character tab", function ()
 		local subs
 		for _, top in ipairs(J.TOP_TABS) do if top.key == "character" then subs = top.subs end end
-		assert(subs[1] == "stats" and subs[2] == "trygear", "the Character tab's pages")
+		assert(subs[1] == "trygear", "the Character tab's pages")
 		assert(J.OpenTab("trygear")) t.tick(1)
 		for _, b in ipairs(J.TryGear.slots) do b.icon.SetDesaturated = function (self, v) self.__desaturated = v end end
 		J.Fire("ITEM_INFO") t.tick(1)
