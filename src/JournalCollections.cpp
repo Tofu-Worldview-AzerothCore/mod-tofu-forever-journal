@@ -295,7 +295,7 @@ namespace Journal::Collections
 
         // Tofu: what only a script does, by item, with where it belongs. The proof of each is in the internal repo's tools/mount-origins/here_notes.tsv.
         struct ScriptedWay { uint32 item; uint32 theme; uint32 sub; char const* holiday; char const* text; };
-        constexpr std::array<ScriptedWay, 17> SCRIPTED_WAYS =
+        constexpr std::array<ScriptedWay, 18> SCRIPTED_WAYS =
         { {
             { 6948, Homes::NOTE, Homes::OTHER_WAYS, "", "Any innkeeper gives you one when you make the inn your home" },
             { 20393, Homes::EVENT, 0, "Hallow's End", "Trick or treat with an innkeeper (50%), during Hallow's End" },
@@ -314,6 +314,7 @@ namespace Journal::Collections
             { 49663, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Exiled challenge at level 80" },
             { 49693, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Hardcore challenge at level 80" },
             { 54847, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Self-Made challenge at level 80" },
+            { 401039, Homes::VENDOR, Homes::SPECIAL_CURRENCY, "", "Meezlo Coinwhistle on GM Island sells it for 5,000,000 gold in Steamwheedle Doubloons; ask her for rumors" },
         } };
 
         // Tofu: the containers with a heading of their own: Landro's two boxes, then Meezlo Coinwhistle's.
