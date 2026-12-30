@@ -1,6 +1,6 @@
--- Tofu Worldview fork: World's Reputations sub-tab: every faction, how far each character of the account is with it, where its people are, what each standing buys, and how to raise it. Core's catalog page (CorePage.lua) with core's goods (CoreVendorGoods.lua). The map beside a faction's standing is the Quests pane's (TofuQuestMap.lua): its people, or the creature or target that was clicked under How to raise it. Server side: src/JournalTofuReputations.cpp (REP, REPI, REPS, REPF).
+-- Tofu Worldview fork: World's Reputations sub-tab: every faction, how far each character of the account is with it, where its people are, what each standing buys, how to raise it, and the game's own reputation bar. Core's catalog page (CorePage.lua) with core's goods (CoreVendorGoods.lua). The map beside a faction's standing is the Quests pane's (TofuQuestMap.lua): its people, or the creature or target that was clicked under Kills or Quests. Server side: src/JournalTofuReputations.cpp (REP, REPI, REPS, REPF).
 --
--- An entry is core's (era, faction, doneHere, by, first) with { id, name, group, expansion, about, note, uncounted, rival, home, tabard, all = { { character, standing } } by standing }. Done: exalted.
+-- An entry is core's (era, faction, doneHere, by, first) with { id, name, group, expansion, about, note, uncounted, rival, home, tabard, symbol, leader, all = { { character, standing } } by standing }. Done: exalted.
 
 local J = Journal
 local KEY = "reputations"
@@ -21,28 +21,28 @@ local TOP = {
 local UNDER = {
 	A = { id = "cities/A", order = 1, name = "Alliance", icon = icon("INV_BannerPVP_02") },
 	H = { id = "cities/H", order = 2, name = "Horde", icon = icon("INV_BannerPVP_01") },
-	G = { id = "cities/G", order = 3, name = "Goblin towns", icon = icon("INV_Misc_Coin_01") },
+	G = { id = "cities/G", order = 3, name = "Steamwheedle Cartel", icon = icon("Achievement_GoblinHead") },
 }
 
--- { id, name, group (A, H, G: cities; W: world; R: raids; P: PvP), expansion, side, about, more }
+-- { id, name, group (A, H, G: cities; W: world; R: raids; P: PvP), expansion, side, about, more }; more.symbol: the race whose tournament symbol stands for a city; more.leader: { creature, name }, one of PvP's Cities
 local F = {
-	{ 72, "Stormwind", "A", 1, "A", "The human capital and seat of King Varian Wrynn." },
-	{ 47, "Ironforge", "A", 1, "A", "The mountain city of the dwarves, ruled by King Magni Bronzebeard." },
-	{ 69, "Darnassus", "A", 1, "A", "The night elves' city in the boughs of Teldrassil, led by Tyrande Whisperwind." },
-	{ 54, "Gnomeregan Exiles", "A", 1, "A", "The gnomes who lost Gnomeregan and live on in Ironforge under High Tinker Mekkatorque." },
-	{ 930, "Exodar", "A", 2, "A", "The draenei and their crashed ship on Azuremyst Isle, led by the Prophet Velen." },
-	{ 76, "Orgrimmar", "H", 1, "H", "The orcs' capital in Durotar and seat of Warchief Thrall." },
-	{ 68, "Undercity", "H", 1, "H", "The Forsaken beneath the ruins of Lordaeron, ruled by Lady Sylvanas Windrunner." },
-	{ 81, "Thunder Bluff", "H", 1, "H", "The tauren on their mesas over Mulgore, led by Cairne Bloodhoof." },
-	{ 530, "Darkspear Trolls", "H", 1, "H", "The trolls who followed Thrall to Durotar, led by Vol'jin." },
-	{ 911, "Silvermoon City", "H", 2, "H", "The blood elves' capital, rebuilt after the Scourge, under Lor'themar Theron." },
+	{ 72, "Stormwind", "A", 1, "A", "The human capital, in Elwynn Forest.", { symbol = "human", leader = { 29611, "King Varian Wrynn" } } },
+	{ 47, "Ironforge", "A", 1, "A", "The mountain city of the dwarves, in Dun Morogh.", { symbol = "dwarf", leader = { 2784, "King Magni Bronzebeard" } } },
+	{ 69, "Darnassus", "A", 1, "A", "The night elves' city in the boughs of Teldrassil.", { symbol = "nightelf", leader = { 7999, "Tyrande Whisperwind" } } },
+	{ 54, "Gnomeregan Exiles", "A", 1, "A", "The gnomes who lost Gnomeregan and live on in Ironforge.", { symbol = "gnome", leader = { 7937, "High Tinker Mekkatorque" } } },
+	{ 930, "Exodar", "A", 2, "A", "The draenei and their crashed ship on Azuremyst Isle.", { symbol = "draenei", leader = { 17468, "Prophet Velen" } } },
+	{ 76, "Orgrimmar", "H", 1, "H", "The orcs' capital, in Durotar.", { symbol = "orc", leader = { 4949, "Thrall" } } },
+	{ 68, "Undercity", "H", 1, "H", "The Forsaken beneath the ruins of Lordaeron.", { symbol = "scourge", leader = { 10181, "Lady Sylvanas Windrunner" } } },
+	{ 81, "Thunder Bluff", "H", 1, "H", "The tauren on their mesas over Mulgore.", { symbol = "tauren", leader = { 3057, "Cairne Bloodhoof" } } },
+	{ 530, "Darkspear Trolls", "H", 1, "H", "The trolls who followed the orcs to Durotar.", { symbol = "troll", leader = { 10540, "Vol'jin" } } },
+	{ 911, "Silvermoon City", "H", 2, "H", "The blood elves' capital, rebuilt after the Scourge.", { symbol = "bloodelf", leader = { 16802, "Lor'themar Theron" } } },
 	{ 21, "Booty Bay", "G", 1, nil, "The Steamwheedle Cartel's port in Stranglethorn, run by Baron Revilgaz.", { home = 2496 } },
 	{ 577, "Everlook", "G", 1, nil, "The Steamwheedle Cartel's trading post in the snows of Winterspring.", { home = 10305 } },
 	{ 369, "Gadgetzan", "G", 1, nil, "The Steamwheedle Cartel's chief town, in the desert of Tanaris.", { home = 7564 } },
 	{ 470, "Ratchet", "G", 1, nil, "The Steamwheedle Cartel's harbor on the coast of the Barrens, run by Gazlowe.", { home = 3391 } },
 
 	{ 529, "Argent Dawn", "W", 1, nil, "The order that stands against the Scourge in the Plaguelands." },
-	{ 87, "Bloodsail Buccaneers", "W", 1, nil, "The pirates off Stranglethorn. They like whoever harms Booty Bay, so their standing costs the goblin towns'.", { home = 2546, uncounted = true } },
+	{ 87, "Bloodsail Buccaneers", "W", 1, nil, "The pirates off Stranglethorn. They like whoever harms Booty Bay, so their standing costs the Steamwheedle Cartel's.", { home = 2546, uncounted = true } },
 	{ 609, "Cenarion Circle", "W", 1, nil, "The druids of Moonglade, who hold Silithus against the silithid and the Twilight's Hammer." },
 	{ 909, "Darkmoon Faire", "W", 1, nil, "Silas Darkmoon's traveling fair. Its people are there only while the fair is.", { home = 14828 } },
 	{ 92, "Gelkis Clan Centaur", "W", 1, nil, "A centaur clan of southern Desolace, at war with the Magram: a kill of one clan pleases the other.", { home = 5397, uncounted = true } },
@@ -127,8 +127,11 @@ end
 local function saved()
 	JournalCharDB.tofuReputations = JournalCharDB.tofuReputations or {}
 	local db = JournalCharDB.tofuReputations
-	-- Every section starts closed; folds holds the closed ones.
-	if not db.sections then db.sections, db.folds = true, { raise = true, vendors = true, rewards = true, characters = true } end
+	-- Every section starts closed; folds holds the closed ones. Before 2026-12-30 Kills to Other factions were one section, raise.
+	if db.sections ~= 2 then
+		local old = db.sections and db.folds or { raise = true, vendors = true, rewards = true }
+		db.sections, db.folds = 2, { kills = old.raise, quests = old.raise, items = old.raise, spill = old.raise, vendors = old.vendors, rewards = old.rewards }
+	end
 	return db
 end
 
@@ -364,11 +367,14 @@ end
 -----------------------------------------
 -- the card: at the top, always in view, the standing beside the map; under it the sections, all of them rows that fold
 
-local LINE, TALL = 17, 32
+local LINE, TALL = 22, 36
 local MOST_ROWS = 40
 local STEP = 16 -- how far a row stands in from the one that opens it
 local GRAY = "|cffb0b0b0"
 local MARK = "Interface\\Icons\\Achievement_Reputation_01"
+local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+local QUEST, DAILY = "Interface\\GossipFrame\\AvailableQuestIcon", "Interface\\GossipFrame\\DailyQuestIcon"
+local VENDOR = "Interface\\GossipFrame\\VendorGossipIcon"
 
 local opened = {}  -- [faction] = { [a row that opens] = true or false }, for the session
 local personZone = {} -- [faction] = the zone last picked for its people
@@ -402,21 +408,21 @@ local function buildDetail(d, page)
 		b.band:SetTexture(1, 0.82, 0, 0.16)
 		b.caret = b:CreateTexture(nil, "ARTWORK")
 		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		b.caret:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -3)
+		b.caret:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -5)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.figure = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.figure:SetPoint("TOPRIGHT", b, "TOPRIGHT", -2, -2)
+		b.figure:SetPoint("TOPRIGHT", b, "TOPRIGHT", -2, -5)
 		b.figure:SetJustifyH("RIGHT")
-		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		b.text:SetPoint("RIGHT", b.figure, "LEFT", -6, 0)
-		b.text:SetHeight(12)
+		b.text:SetHeight(14)
 		b.text:SetJustifyH("LEFT")
 		b.desc = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.desc:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -3)
+		b.desc:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -1)
 		b.desc:SetPoint("RIGHT", b, "RIGHT", -2, 0)
 		b.desc:SetHeight(12)
 		b.desc:SetJustifyH("LEFT")
-		b.desc:SetTextColor(0.65, 0.65, 0.65)
+		b.desc:SetTextColor(0.72, 0.72, 0.72)
 		b.glow = J.CreateHighlight(b, 0.2)
 		b:SetScript("OnEnter", function (self)
 			local o = self.line
@@ -444,7 +450,7 @@ local function buildDetail(d, page)
 	function d.Row(o)
 		local b, indent = d.lines:Get(), o.indent or 0
 		b.line = o
-		local left, size = o.fold ~= nil and STEP or 0, o.icon and (o.desc and 28 or 15) or 0
+		local left, size = o.fold ~= nil and STEP or 0, o.icon and (o.desc and 28 or 18) or 0
 		J.SetShown(b.caret, o.fold ~= nil)
 		if o.fold ~= nil then J.SetCaret(b.caret, o.fold) end
 		J.SetShown(b.arrow, o.fold ~= nil and o.click ~= nil)
@@ -453,10 +459,10 @@ local function buildDetail(d, page)
 		if o.icon then
 			b.icon:SetTexture(o.icon)
 			b.icon:SetSize(size, size)
-			b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", left + 1, -1)
+			b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", left + 1, o.desc and -4 or -2)
 			b.icon:SetDesaturated(o.dim and true or false)
 		end
-		b.text:SetPoint("TOPLEFT", b, "TOPLEFT", left + (o.icon and size + 6 or 0), -2)
+		b.text:SetPoint("TOPLEFT", b, "TOPLEFT", left + (o.icon and size + 6 or 0), -4)
 		b.text:SetText(o.text)
 		local c = o.dim and J.LOCKED_TEXT_COLOR or o.color or { 1, 1, 1 }
 		b.text:SetTextColor(c[1], c[2], c[3])
@@ -489,7 +495,41 @@ local function buildDetail(d, page)
 	local head = CreateFrame("Frame", nil, d.frame)
 	head:SetPoint("TOPLEFT", d.frame, "TOPLEFT", 8, -8)
 	d.head = head
-	d.bars = d.Pool(function () return J.CreateBar(head, 14, true) end)
+	-- the faction's icon in a dark box beside its name, as on the Quests pane
+	local badge = CreateFrame("Frame", nil, head)
+	badge:SetSize(36, 36)
+	badge:SetPoint("TOPLEFT", head, "TOPLEFT", 0, 0)
+	badge:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
+	badge:SetBackdropColor(0.1, 0.08, 0.05, 1)
+	badge:SetBackdropBorderColor(0.7, 0.58, 0.32, 1)
+	badge.icon = badge:CreateTexture(nil, "ARTWORK")
+	badge.icon:SetSize(26, 26)
+	badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
+	d.badge = badge
+	d.rules = J.CreateDividers(head)
+	local bar = J.CreateBar(head, 14, false, "Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
+	bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	bar.text:SetPoint("CENTER", bar, "CENTER", 0, 0)
+	d.bar = bar
+	-- the leader of a city
+	local leader = CreateFrame("Button", nil, head)
+	leader:SetHeight(LINE)
+	leader.icon = leader:CreateTexture(nil, "ARTWORK")
+	leader.icon:SetSize(18, 18)
+	leader.icon:SetPoint("LEFT", leader, "LEFT", 1, 0)
+	leader.icon:SetTexture(SKULL)
+	leader.text = leader:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	leader.text:SetPoint("LEFT", leader, "LEFT", 24, 0)
+	leader.text:SetPoint("RIGHT", leader, "RIGHT", -2, 0)
+	leader.text:SetHeight(12)
+	leader.text:SetJustifyH("LEFT")
+	J.CreateHighlight(leader, 0.2)
+	leader:SetScript("OnClick", function (self) J.OpenLeader(self.entry.leader[1]) end)
+	J.SetTooltip(leader, function (tip, self)
+		tip:SetText(self.entry.leader[2], 1, 0.82, 0)
+		tip:AddLine("Leader of " .. self.entry.name .. ". Click to open it on PvP's Cities page.", 0.6, 0.8, 1, true)
+	end)
+	d.leader = leader
 	d.texts = d.Pool(function ()
 		local fs = head:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		fs:SetJustifyH("LEFT")
@@ -577,6 +617,11 @@ end
 local function drawHead(d, e, x, own)
 	local head, full, y = d.head, d.width, 0
 	head:Show()
+	d.rules:Reset()
+	d.bar:Hide()
+	d.leader:Hide()
+	local path = kindPath(e)
+	d.badge.icon:SetTexture(e.symbol and icon("INV_Misc_Tournaments_symbol_" .. e.symbol) or path[#path].icon)
 	local spec, zones, on = mapOf(d, e, x)
 	if not spec then large = nil end
 	local big = large == e.id
@@ -592,7 +637,16 @@ local function drawHead(d, e, x, own)
 		y = y + fs:GetStringHeight() + 4
 	end
 	local c = e.faction and J.FACTION_RGB[e.faction] or { 1, 0.82, 0 }
-	line(e.name, c[1], c[2], c[3], "GameFontNormalLarge")
+	local kinds = {}
+	if e.faction then table.insert(kinds, J.FactionText(e.faction, J.FACTION_NAME[e.faction] .. " only")) end
+	for _, tag in ipairs(e.tags or {}) do table.insert(kinds, tag) end
+	if e.uncounted then table.insert(kinds, "not in the count") end
+	if #kinds == 0 then table.insert(kinds, J.EXPANSIONS[e.expansion].name) end
+	y = 2
+	line(e.name, c[1], c[2], c[3], "GameFontNormalLarge", 44, wide - 44)
+	y = y - 2
+	line(table.concat(kinds, "  "), 0.8, 0.8, 0.8, nil, 44, wide - 44)
+	y = math.max(y, 40) + 2
 	if big then
 		-- as large as leaves room for the rows under it
 		local room = d.frame:GetHeight()
@@ -600,27 +654,33 @@ local function drawHead(d, e, x, own)
 		spec.quest = spec.quest .. "/large"
 		y = d.map:Draw(spec, math.min(full, math.floor(room * J.MAP_WIDTH / J.MAP_HEIGHT)), y)
 	else
-		local kinds = {}
-		if e.faction then table.insert(kinds, J.FactionText(e.faction, J.FACTION_NAME[e.faction] .. " only")) end
-		for _, tag in ipairs(e.tags or {}) do table.insert(kinds, tag) end
-		if e.uncounted then table.insert(kinds, "not in the count") end
-		if #kinds > 0 then line(table.concat(kinds, "  "), 0.8, 0.8, 0.8) end
 		line(e.about, 0.9, 0.9, 0.9)
 		if e.note then line(e.note, 0.9, 0.9, 0.9) end
 		if e.rival then line("Only one of " .. e.name .. " and " .. byId[e.rival].name .. " can be raised at a time: what one gains, the other loses.", 0.9, 0.9, 0.9) end
 		if J.StageLocked(e.era) then line(J.LockLine(e.era), unpack(J.LOCK_LINE_COLOR)) end
 		if own then
 			local have, of, rank = inRank(own.standing)
-			local bar = d.bars:Get()
-			bar:SetWidth(wide - 2)
-			local tint = COLOR[rank]
-			bar:SetTint(tint[1], tint[2], tint[3])
+			local bar, tint = d.bar, COLOR[rank]
+			y = d.rules:Put("STANDING", y + 2, wide)
+			bar:SetWidth(wide)
+			bar:SetTint(tint[1] * 0.6, tint[2] * 0.6, tint[3] * 0.6) -- dark enough to read the words on it
 			bar:SetCount(rank == EXALTED and 1 or have, rank == EXALTED and 1 or of)
+			bar.text:SetText(label(rank) .. (rank < EXALTED and "  " .. J.Count(have, of) or ""))
 			bar:ClearAllPoints()
-			bar:SetPoint("TOPLEFT", head, "TOPLEFT", 1, -y)
+			bar:SetPoint("TOPLEFT", head, "TOPLEFT", 0, -y)
+			bar:Show()
 			y = y + 19
-			line(colored(rank) .. (rank < EXALTED and ", " .. J.Number(have) .. " of " .. J.Number(of) or ""))
 			if rank < EXALTED then line(J.Number(BOTTOM[rank + 1] - own.standing) .. " to " .. colored(rank + 1) .. (rank + 1 < EXALTED and ", " .. J.Number(BOTTOM[EXALTED] - own.standing) .. " to " .. colored(EXALTED) or ""), 0.8, 0.8, 0.8) end
+		end
+		if e.leader then
+			local b = d.leader
+			b.entry = e
+			b.text:SetText(GRAY .. "Leader:|r |cffffd200" .. e.leader[2] .. "|r")
+			b:SetWidth(wide)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", head, "TOPLEFT", 0, -y)
+			b:Show()
+			y = y + LINE
 		end
 		if spec then
 			local left, under = wide + 12, y
@@ -642,7 +702,7 @@ local function drawVendors(d, e, x)
 	if x.discount > 0 and #x.own > 0 then d.Line("They ask " .. x.discount .. "% less of this character.", 0.4, 1, 0.4) end
 	for _, v in ipairs(people) do
 		local mapped = onMap(v)
-		d.Row({ text = (#x.own > 1 and "|cffffd200" .. v.number .. ".|r " or "") .. (v.faction and J.FactionText(v.faction, v.name) or v.name),
+		d.Row({ icon = VENDOR, text = (#x.own > 1 and "|cffffd200" .. v.number .. ".|r " or "") .. (v.faction and J.FactionText(v.faction, v.name) or v.name),
 			desc = J.NonEmpty((v.title or "") .. (J.StageLocked(v.era) and (v.title and "  " or "") .. J.StageTag(v.era) or "")), figure = v.place, dim = J.StageLocked(v.era), click = mapped and function () openPerson(v) end or nil,
 			tip = function (tip)
 				tip:SetText(v.name, 1, 0.82, 0)
@@ -650,23 +710,11 @@ local function drawVendors(d, e, x)
 			end })
 	end
 	if UNDER[e.group] and e.group ~= "G" then
-		d.Row({ text = "Champion's Seals", figure = GRAY .. "Currencies|r", click = function () J.OpenCurrency(44990) end, tip = function (tip)
+		d.Row({ icon = J.ItemIcon(44990), text = "Champion's Seals", figure = GRAY .. "Currencies|r", click = function () J.OpenCurrency(44990) end, tip = function (tip)
 			tip:SetText("Champion's Seals", 1, 0.82, 0)
 			tip:AddLine("Who takes them, where they come from, and what they buy. Click to open them in Currencies.", 1, 1, 1, true)
 		end })
 	end
-end
-
-local function drawCharacters(d, e)
-	local any = false
-	for _, x in ipairs(e.all) do
-		if not x.character.here then
-			any = true
-			local have, of, rank = inRank(x.standing)
-			d.Row({ text = J.ClassColored(x.character.name, x.character.class), figure = colored(rank) .. (rank < EXALTED and "  " .. GRAY .. J.Count(have, of) .. "|r" or "") })
-		end
-	end
-	if not any then d.Note("The account has no other " .. (e.faction and J.FACTION_NAME[e.faction] .. " " or "") .. "character.") end
 end
 
 -- Goods and quest rewards by the standing they ask for.
@@ -741,7 +789,7 @@ local function drawRewards(d, e, x, own)
 end
 
 -----------------------------------------
--- how to raise it
+-- Kills and Quests
 
 local REPEATS = { D = "Daily", W = "Weekly", M = "Monthly", R = "Repeatable" }
 local YOURS = "The amount is what this character gets."
@@ -761,7 +809,7 @@ local function drawKills(d, e, x, own)
 		end
 		local n = #k.creatures
 		local stops = til and (til < EXALTED and " " .. until_(til + 1) or "") or ", some stop earlier"
-		local open = d.Opens(e.id, "kill" .. k.place .. (k.difficulty or ""), { dim = over or locked, text = k.place .. (k.difficulty and ", " .. k.difficulty or "") .. "  " .. GRAY .. J.Number(n) .. (n == 1 and " creature" or " creatures") .. "|r" .. (locked and "  " .. J.StageTag(k.era) or ""),
+		local open = d.Opens(e.id, "kill" .. k.place .. (k.difficulty or ""), { icon = SKULL, dim = over or locked, text = k.place .. (k.difficulty and ", " .. k.difficulty or "") .. "  " .. GRAY .. J.Number(n) .. (n == 1 and " creature" or " creatures") .. "|r" .. (locked and "  " .. J.StageTag(k.era) or ""),
 			figure = (k.fewest < k.most and plus(k.fewest) .. " to " or "") .. plus(k.most) .. GRAY .. stops .. "|r" .. (over and OVER or "") }, #x.kills == 1)
 		for at = 1, open and math.min(MOST_ROWS, n) or 0 do
 			local c = k.creatures[at]
@@ -884,7 +932,7 @@ end
 
 local function drawQuests(d, e, x, own)
 	if x.once then
-		d.Row({ text = "Quests done once: " .. J.Count(x.once.done, x.once.count), figure = x.once.left > 0 and plus(x.once.left) .. GRAY .. " left|r" or GRAY .. "all done|r", tip = function (tip)
+		d.Row({ icon = QUEST, text = "Quests done once: " .. J.Count(x.once.done, x.once.count), figure = x.once.left > 0 and plus(x.once.left) .. GRAY .. " left|r" or GRAY .. "all done|r", tip = function (tip)
 			tip:SetText("Quests done once", 1, 0.82, 0)
 			tip:AddLine("All of them give " .. J.Number(x.once.amount) .. " together. Search on Quests finds them by the names of their givers and zones.", 1, 1, 1, true)
 		end })
@@ -893,7 +941,7 @@ local function drawQuests(d, e, x, own)
 		local q = x.quests[i]
 		local over = own ~= nil and q.stop ~= nil and own.standing >= q.stop
 		local early = own ~= nil and rankOf(own.standing) < q.from
-		if d.Opens(e.id, "quest" .. q.quest, { dim = over or early or J.StageLocked(q.era), color = { 1, 0.82, 0 }, text = q.name .. "  " .. GRAY .. (REPEATS[q.repeats] or REPEATS.R) .. "|r" .. (J.StageLocked(q.era) and "  " .. J.StageTag(q.era) or ""),
+		if d.Opens(e.id, "quest" .. q.quest, { icon = DAILY, dim = over or early or J.StageLocked(q.era), color = { 1, 0.82, 0 }, text = q.name .. "  " .. GRAY .. (REPEATS[q.repeats] or REPEATS.R) .. "|r" .. (J.StageLocked(q.era) and "  " .. J.StageTag(q.era) or ""),
 			figure = plus(q.amount) .. GRAY .. (early and " from " .. label(q.from) or "") .. (q.stop and " " .. stopText(q.stop) or "") .. "|r" .. (over and OVER or ""), click = function () Journal.OpenQuest(q.quest) end, tip = function (tip)
 				tip:SetText(q.name, 1, 0.82, 0)
 				if q.stop then tip:AddLine((over and "This character can't take it any more. " or "") .. "It is offered " .. stopText(q.stop) .. ".", 1, 0.6, 0.4, true) end
@@ -904,57 +952,40 @@ local function drawQuests(d, e, x, own)
 	if #x.quests > MOST_ROWS then d.Note("And " .. #x.quests - MOST_ROWS .. " more quests.") end
 end
 
-local function drawRaise(d, e, x, own)
-	local stops = false
-	for _, k in ipairs(x.kills) do for _, c in ipairs(k.creatures) do stops = stops or c.til < EXALTED end end
-	for _, q in ipairs(x.quests) do stops = stops or q.stop ~= nil end
-	local any
-	local function heading(text)
-		if any then d.Gap(5) end
-		any = true
-		d.Line(text, 0.95, 0.85, 0.6)
+local function drawItems(d, e, x)
+	if e.tabard then
+		d.Row({ item = e.tabard, icon = J.ItemIcon(e.tabard), text = GetItemInfo(e.tabard) or "Tabard of the faction", desc = "Worn in a level 80 dungeon, its kills count here." })
+		if not GetItemInfo(e.tabard) then J.QueryItem(e.tabard) end
 	end
-	if #x.kills > 0 or #x.quests > 0 then d.Note(stops and "All of it counts through Exalted, unless its line says where it stops." or "All of it counts through Exalted.") end
-	if #x.kills > 0 then
-		heading("Kills")
-		drawKills(d, e, x, own)
-	end
-	if #x.quests > 0 or x.once then
-		heading("Quests")
-		drawQuests(d, e, x, own)
-	end
-	if #x.items > 0 or e.tabard then
-		heading("Items")
-		if e.tabard then
-			d.Row({ item = e.tabard, icon = J.ItemIcon(e.tabard), text = GetItemInfo(e.tabard) or "Tabard of the faction", desc = "Worn in a level 80 dungeon, its kills count here." })
-			if not GetItemInfo(e.tabard) then J.QueryItem(e.tabard) end
-		end
-		for _, i in ipairs(x.items) do d.Row({ item = i.item, name = i.name, icon = J.ItemIcon(i.item), text = GetItemInfo(i.item) or i.name, figure = plus(i.amount) }) end
-	end
-	if #x.spill > 0 then
-		local groups, order = {}, {}
-		for _, s in ipairs(x.spill) do
-			local from = byId[s.from]
-			if from and s.from ~= e.rival then -- the head says what rivals do to each other
-				local key = s.percent .. "/" .. s.til
-				if not groups[key] then
-					groups[key] = { percent = s.percent, til = s.til, names = {} }
-					table.insert(order, groups[key])
-				end
-				table.insert(groups[key].names, from.name)
+	for _, i in ipairs(x.items) do d.Row({ item = i.item, name = i.name, icon = J.ItemIcon(i.item), text = GetItemInfo(i.item) or i.name, figure = plus(i.amount) }) end
+end
+
+-- What other factions pass on, those of one share together; the head says what rivals do to each other.
+local function spillOf(e, x)
+	local groups, order, count = {}, {}, 0
+	for _, s in ipairs(x.spill) do
+		local from = byId[s.from]
+		if from and s.from ~= e.rival then
+			local key = s.percent .. "/" .. s.til
+			if not groups[key] then
+				groups[key] = { percent = s.percent, til = s.til, names = {} }
+				table.insert(order, groups[key])
 			end
-		end
-		if #order > 0 then heading("Other factions") end
-		for _, g in ipairs(order) do
-			local names = table.concat(g.names, ", ")
-			if g.percent > 0 then
-				d.Line(g.percent .. "% of what is gained with " .. names .. " counts here too" .. (g.til < EXALTED and ", " .. until_(g.til + 1) or "") .. ".")
-			else
-				d.Line("What is gained with " .. names .. " takes " .. -g.percent .. "% as much away here.", 1, 0.6, 0.4)
-			end
+			table.insert(groups[key].names, from.name)
+			count = count + 1
 		end
 	end
-	if e.group == "P" then d.Note("What the team achieves in its battleground raises it" .. (any and " too." or ".")) elseif not any then d.Note("Nothing this character can do raises it.") end
+	return order, count
+end
+local function drawSpill(d, groups)
+	for _, g in ipairs(groups) do
+		local names = table.concat(g.names, ", ")
+		if g.percent > 0 then
+			d.Line(g.percent .. "% of what is gained with " .. names .. " counts here too" .. (g.til < EXALTED and ", " .. until_(g.til + 1) or "") .. ".")
+		else
+			d.Line("What is gained with " .. names .. " takes " .. -g.percent .. "% as much away here.", 1, 0.6, 0.4)
+		end
+	end
 end
 
 local function drawDetail(d, e, x)
@@ -962,16 +993,26 @@ local function drawDetail(d, e, x)
 	if shown and shown.id ~= e.id then shown = nil end
 	if large and large ~= e.id then large = nil end
 	drawHead(d, e, x, own)
-	local function waiting()
-		if x and not x.failed then return false end
+	if not x or x.failed then
+		d.Gap(6)
 		d.Note(x and "The server did not answer. Pick the faction again to retry." or "Loading...")
-		return true
+		return
 	end
-	local ready = x and not x.failed
-	if d.Fold("raise", "How to raise it") and not waiting() then drawRaise(d, e, x, own) end
-	if d.Fold("vendors", "Vendors", ready and J.Number(#x.own) or nil) and not waiting() then drawVendors(d, e, x) end
-	if d.Fold("rewards", "Rewards", ready and J.Number(#(x.goods or {}) + #x.rewards) or nil) and not waiting() then drawRewards(d, e, x, own) end
-	if d.Fold("characters", "Other characters", J.Number(#e.all - (own and 1 or 0))) then drawCharacters(d, e) end
+	-- How to raise it, a section for each way there is.
+	local groups, others = spillOf(e, x)
+	local items, stops = #x.items + (e.tabard and 1 or 0), false
+	for _, k in ipairs(x.kills) do for _, c in ipairs(k.creatures) do stops = stops or c.til < EXALTED end end
+	for _, q in ipairs(x.quests) do stops = stops or q.stop ~= nil end
+	local any = #x.kills > 0 or #x.quests > 0 or x.once or items > 0 or others > 0
+	d.Gap(4)
+	if #x.kills > 0 or #x.quests > 0 then d.Note(stops and "Kills and quests count through Exalted, unless the line says where it stops." or "Kills and quests count through Exalted.") end
+	if e.group == "P" then d.Note("What the team achieves in its battleground raises it" .. (any and " too." or ".")) elseif not any then d.Note("Nothing this character can do raises it.") end
+	if #x.kills > 0 and d.Fold("kills", "Kills", J.Number(#x.kills)) then drawKills(d, e, x, own) end
+	if (#x.quests > 0 or x.once) and d.Fold("quests", "Quests", #x.quests > 0 and J.Number(#x.quests) or nil) then drawQuests(d, e, x, own) end
+	if items > 0 and d.Fold("items", "Items", J.Number(items)) then drawItems(d, e, x) end
+	if others > 0 and d.Fold("spill", "Other factions", J.Number(others)) then drawSpill(d, groups) end
+	if d.Fold("vendors", "Vendors", J.Number(#x.own)) then drawVendors(d, e, x) end
+	if d.Fold("rewards", "Rewards", J.Number(#(x.goods or {}) + #x.rewards)) then drawRewards(d, e, x, own) end
 end
 
 -----------------------------------------
@@ -1013,7 +1054,7 @@ local function build(panel)
 		list = { width = 300, draw = drawRow, sort = function (entries) table.sort(entries, function (a, b) return a.order < b.order end) end },
 		detail = {
 			build = buildDetail, draw = drawDetail, load = loadFaction,
-			intro = function () return "Reputations", "Pick a faction to see where its people are, how far each of your characters is, what each standing buys, and how to raise it." end,
+			intro = function () return "Reputations", "Pick a faction to see where its people are, how far each of your characters is, what each standing buys, and what raises it." end,
 		},
 	})
 	J.OnPurse(function () if panel:IsVisible() and panel.Page.picked then panel.Page.DrawDetail() end end)

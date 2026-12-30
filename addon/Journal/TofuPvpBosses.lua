@@ -2,6 +2,7 @@
 --
 -- Views (the master view): Account, Horde, and Alliance. A card per enemy faction, the Horde's targets first on the account view: its five city leaders side by side, each led by its race's symbol and its name, then its model and the Info and Map buttons, then the achievements for killing them. Whether, when, and by whom it was killed and its city are in the card's hover. Info opens a row of icons under that leader, one at a time: its auto attack with the damage of a swing, then the spells it casts in combat, each with the spell's own tooltip. Then City Raids and Defense: the achievements for fighting in the cities. Last, a to-do card for the bot raids still to come. A boss counts once a character of the faction killed it; killed ones are green.
 -- Kills are never synced; the Sync row copies the achievements.
+-- J.OpenLeader(creature entry) opens the page on one leader and lights its card until the page is left (Reputations).
 
 local J = Journal
 local P = J.Pvp
@@ -24,12 +25,20 @@ local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 
 -- The tint of a killed leader's card: the green of an earned achievement (A.CreateCell in TofuAccomplish.lua).
 local KILLED = { 0.25, 0.8, 0.25, 0.12 }
+-- and of the one another page asked for
+local LIT = { 1, 0.82, 0, 0.3 }
+local lit, target -- that leader, and the same until the page has scrolled to it
 
 -- The race of each leader, by creature entry, as the client names its tournament symbols.
 local RACE = {
 	[29611] = "human", [2784] = "dwarf", [7999] = "nightelf", [17468] = "draenei", [7937] = "gnome",
 	[4949] = "orc", [3057] = "tauren", [10181] = "scourge", [16802] = "bloodelf", [10540] = "troll",
 }
+
+-- Which faction hunts each.
+local HUNTER = {}
+for _, entry in ipairs({ 29611, 2784, 7999, 17468, 7937 }) do HUNTER[entry] = "H" end
+for _, entry in ipairs({ 4949, 3057, 10181, 16802, 10540 }) do HUNTER[entry] = "A" end
 
 -- The card of the bosses a faction hunts: its title and icon.
 local TARGETS = {
@@ -78,6 +87,21 @@ local function build(panel)
 	local function clearModels()
 		models:Reset()
 		shown = {}
+	end
+
+	-- To the leader another page asked for, once its card is drawn and the page knows its height.
+	local function reach()
+		if not target then return end
+		for _, s in ipairs(shown) do
+			if s.boss.entry == target then
+				target = nil
+				local top = -s.top - HEAD_HEIGHT -- of the card
+				J.After(0, function ()
+					if panel:IsVisible() then pg.area:SetVerticalScroll(math.max(0, math.min(top - 20, pg.area:GetVerticalScrollRange() or 0))) end
+				end)
+				return
+			end
+		end
 	end
 
 	-----------------------------------------
@@ -131,7 +155,7 @@ local function build(panel)
 	end
 
 	local function bossCell(b, x, top, w)
-		pg:CellCard(x, top, w, CARD_HEIGHT, { complete = b.killed, tint = b.killed and KILLED or nil })
+		pg:CellCard(x, top, w, CARD_HEIGHT, { complete = b.killed, tint = b.entry == lit and LIT or b.killed and KILLED or nil })
 		local tx = x + 10
 		if RACE[b.entry] then
 			pg:FramedIcon("Interface\\Icons\\INV_Misc_Tournaments_symbol_" .. RACE[b.entry], tx, top - 10, SYMBOL)
@@ -234,7 +258,11 @@ local function build(panel)
 
 	local page = P.Loader(panel, pg, {
 		key = KEY, loading = "Loading Cities...", failed = "Cities couldn't be loaded. Try again in a moment.",
-		clear = clearModels, placed = placeModels,
+		clear = clearModels,
+		placed = function ()
+			placeModels()
+			reach()
+		end,
 		draw = function ()
 			bosses, ach = { H = P.Held("bosses:H"), A = P.Held("bosses:A") }, P.HeldAchievements(view())
 			for _, f in ipairs(factions()) do targets(f) end
@@ -258,5 +286,21 @@ Journal.TofuTab(KEY, {
 		P.OnShow(KEY)
 		if p.Render then p.Render() end
 	end,
-	onHide = function () P.OnHide(KEY) end,
+	onHide = function ()
+		lit, target = nil, nil
+		P.OnHide(KEY)
+	end,
 })
+
+function J.OpenLeader(entry)
+	local hunter = HUNTER[entry]
+	if not hunter then return false end
+	J.RememberPlace(KEY)
+	-- a view that would hide it gives way, and so does its card when it was closed
+	local v = P.BoxView(KEY)
+	if v ~= "E" and v ~= hunter then J.SetMasterView("E") end
+	if JournalCharDB and JournalCharDB.pvpClosed then JournalCharDB.pvpClosed["bosses-" .. hunter] = nil end
+	lit, target = entry, entry
+	J.OpenSection(KEY)
+	return true
+end
