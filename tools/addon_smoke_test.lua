@@ -1032,6 +1032,8 @@ local function serve(msg)
 		list(cmd, req, "0", {})
 	elseif cmd == "PPL" then
 		list("PPL", req, "0", {})
+	elseif cmd == "SVCB" then
+		list("SVCB", req, "0", {})
 	elseif cmd == "GRPB" or cmd == "GRPS" then
 		list(cmd, req, "0", {})
 	else
