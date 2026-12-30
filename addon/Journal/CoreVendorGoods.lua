@@ -5,6 +5,7 @@
 --       a vendor is { entry, era, faction, zone, name, title }; one row for vendors nobody can tell apart
 --   J.GoodSlot(good)                   the sidebar's node for where it is worn: one of J.GOOD_SLOTS
 --   J.GoodType(good)                   "Head, item level 245"
+--   J.OpenVendor(kind, id, vendor, wanted)  opens Exploration where a vendor { entry, name, zone } stands: kind and id as J.LoadGoods takes them, or H and P without an id for honor and arena points. wanted(), when given, is asked once the server has answered: false when the player has gone elsewhere meanwhile. Without a map of ours it is flagged on the game's own
 --   J.FlagVendor(good, vendor)          flags one of its vendors on the map, and says where in chat
 --   J.CanAfford(good)                  whether this character carries the items, honor, arena points, and gold it costs
 --   J.PriceText(good)                  the price in icons, green when it can be paid, else red
@@ -92,6 +93,26 @@ end
 
 function J.LoadGoods(kind, ids, done)
 	J.Request("VND", { kind, table.concat(ids, ".") }, function (result) done(result and parse(result, kind) or nil) end)
+end
+
+local STANDS = "Interface\\GossipFrame\\VendorGossipIcon"
+function J.OpenVendor(kind, id, vendor, wanted)
+	local fields = id and { kind, tostring(id), tostring(vendor.entry) } or { kind, tostring(vendor.entry) }
+	-- The row's zone, for one that stands in several.
+	if J.NonEmpty(vendor.zone) and not vendor.zone:find("[:;,|%%]") then table.insert(fields, vendor.zone) end
+	J.Request(id and "VNDM" or "PVPV", fields, function (result)
+		if wanted and not wanted() then return end
+		if not result then J.Print("The server didn't answer. Try again in a moment.") return end
+		local m = result.meta
+		if tostring(m[1]) ~= "ok" then J.Print(vendor.name .. " can't be found right now.") return end
+		local zone = J.WORLD_ZONES[tonumber(m[3]) or 0]
+		if zone then
+			-- the server sends tenths of a percent
+			J.OpenExploreSpot(tonumber(m[3]), { x = tonumber(m[4]) / 1000, y = tonumber(m[5]) / 1000, name = vendor.name, place = zone.name, icon = STANDS })
+		else
+			J.Print(vendor.name .. ": " .. J.Unescape(tostring(m[2])) .. ". Flagged on your map when you are on the same one.")
+		end
+	end)
 end
 
 function J.FlagVendor(good, vendor)

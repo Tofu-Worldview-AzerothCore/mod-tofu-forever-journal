@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Currency key (none by default), the Spellbook (P) and Talents (N) keys and buttons, the Character ones (C; Equipment), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spellbook, Talents, and Services & Settings. The calendar button at the minimap and /calendar open World Events (Chris, 2026-12-29). A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
+-- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Currency key (none by default), the Spellbook (P) and Talents (N) keys and buttons, the Character ones (C; Equipment), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spellbook, Talents, and Services & Settings; the Currency key opens Equipment with its Currencies view. The calendar button at the minimap and /calendar open World Events (Chris, 2026-12-29). A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
 --
 -- Keys: override bindings (SetOverrideBinding) on whatever keys the player bound to the stock actions, pointed at hidden buttons, so the player's own key set and Bindings.xml are untouched. Micro buttons: their scripts are wrapped. The pop-up of an earned achievement opens it in the Journal too. The stock Toggle functions are never replaced, so the Stock button and every other way into the stock windows (achievement links, the minimap eye, gossip) open them as before.
 --
@@ -14,9 +14,14 @@ local WINDOWS = {
 	-- The 3.3.5a client has no key binding for the Help window, so its key is the journal's own JOURNAL_SERVICES (Bindings.xml), which players bind themselves and which needs no override.
 	help = { label = "Help Request", stock = "ToggleHelpFrame", section = "services" },
 	reputation = { binding = "TOGGLECHARACTER2", label = "Reputation", section = "reputations" }, -- stock is set below, with the other panes of the character window
-	currency = { binding = "TOGGLECURRENCY", label = "Currency", section = "currencies" },
-	-- run: what the key does instead of opening and closing a sub-tab.
-	skills = { binding = "TOGGLECHARACTER1", label = "Skills", section = "stats", run = function () J.ToggleSkills() end },
+	currency = { binding = "TOGGLECURRENCY", label = "Currency", run = function () return J.ToggleCurrencies() end },
+	-- run: what the key does instead of opening and closing a sub-tab; false when it can't.
+	skills = { binding = "TOGGLECHARACTER1", label = "Skills", section = "stats", run = function ()
+		-- A page is built at its first opening.
+		if not J.ToggleSkills then J.OpenSection("stats") end
+		if J.ToggleSkills then J.ToggleSkills() end
+		return J.ToggleSkills ~= nil
+	end },
 	-- also: more of the game's keys that lead to the same page.
 	social = { binding = "TOGGLESOCIAL", also = { "TOGGLEGUILDTAB", "TOGGLEFRIENDSTAB" }, label = "Social", section = "guild", stock = function () ToggleFriendsFrame(J.StockSocialTab and J.StockSocialTab() or 1) end },
 	raid = { binding = "TOGGLERAIDTAB", label = "Raid", section = "group", stock = function () ToggleFriendsFrame(5) end },
@@ -70,7 +75,8 @@ local STOCK = {
 	-- A button of the page's own lies over Stock and opens it (TofuSpells.lua).
 	spells = { label = "Spellbook", open = function () ToggleSpellBook(BOOKTYPE_SPELL) end, blocked = function () if not J.SpellsRoot:IsShown() then return "Show your spells first, with your spellbook key." end end },
 }
-local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "skills", trygear = "character", spells = "spells", charpet = "charpet", companions = "mounts", report = "help" }
+-- A function: the window goes by what the page shows; it fires STOCK_CHANGED when that changes.
+local STOCK_OF = { quests = "questlog", explore = "worldmap", mounts = "mounts", pets = "pets", stats = "skills", trygear = function () return J.CurrenciesShown() and "currency" or "character" end, spells = "spells", charpet = "charpet", companions = "mounts", report = "help" }
 
 -- A page whose stock window only the player's own click can open (a profession's: CastSpellByName is protected). what() returns the window's name and the spell that opens it, or nil and why there is none now. The page fires STOCK_CHANGED when the answer changes.
 local bySpell = {}
@@ -100,9 +106,7 @@ end
 local function openKey(key)
 	if not isOn(key) then openStock(key) return end
 	if WINDOWS[key].run then
-		-- A page is built at its first opening.
-		if not J.ToggleSkills then J.OpenSection("stats") end
-		if J.ToggleSkills then WINDOWS[key].run() else openStock(key) end
+		if not WINDOWS[key].run() then openStock(key) end
 		return
 	end
 	local section = WINDOWS[key].section or key
@@ -149,6 +153,7 @@ local function runOwn(name)
 	elseif what == "back" then Journal.Back()
 	elseif what == "forward" then Journal.Forward()
 	elseif what == "spells" then J.PressSpells()
+	elseif what == "currencies" then J.ToggleCurrencies()
 	else J.ToggleSection(OWN_SECTION[what] or what) end
 end
 local function ownButton(name)
@@ -369,6 +374,7 @@ local function updateBar()
 	local key = windowKeyOf(section)
 	shownKey = WINDOWS[key or ""] and key or nil
 	stockKey = STOCK_OF[section or ""] or shownKey
+	if type(stockKey) == "function" then stockKey = stockKey() end
 	local spell = placeSpell()
 	J.SetEnabled(stockButton, stockKey ~= nil or spell)
 	if shownKey then

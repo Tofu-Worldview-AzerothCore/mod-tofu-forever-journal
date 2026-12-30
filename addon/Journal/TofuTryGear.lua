@@ -1,4 +1,5 @@
 -- Tofu Worldview fork: the Equipment page (Character tab), the game's character pane with more in it. The slots around the character work as the game's own: a click or a drag picks an item up or puts one on, a right-click uses it. The arrow at a slot lists everything that fits there, the best for the goal first. The server looks for the best set for the goal by itself, in the worn gear, the bags, and the bank; Show Suggestions puts it on the character without equipping it, with a pink edge around each slot that changes, and Equip Set equips it for real. Under the character are the game's equipment sets. The Damage, Effective Health, and Pinned Stats cards are TofuStats.lua's and show what is worn.
+-- A switch at the right shows the numbers or the character's currencies (TofuCurrencies.lua); it opens on the numbers.
 --
 -- Server side: the Try Gear part of src/JournalTofuStats.cpp (CSTI, CSTG, CSTO, CSTM; the wire is at its top). The server never equips anything: that is the client's own calls here, as in the game's window.
 
@@ -1201,6 +1202,14 @@ local function build(p)
 	local area = J.CreateScrollArea(body)
 	local card, drawCard = createCard(area.content)
 	local drawCards, drawPins = S.buildCards(area.content), S.buildPins(area.content)
+	-- What the right side shows: the numbers, or the character's currencies (TofuCurrencies.lua).
+	local side = CreateFrame("Frame", nil, body)
+	local switch = J.CreateSwitch(side, function (key) J.Step(J.ShowCurrencies, key == "currencies") end)
+	switch:SetPoint("TOPLEFT", side, "TOPLEFT", 0, 0)
+	local currencies = J.CreateCurrencyView(side)
+	currencies:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -28)
+	currencies:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", 0, 0)
+	local VIEWS = { { "stats", "Stats", "The suggested set, your damage, your effective health, and the stats you pinned." }, { "currencies", "Currencies", "Every badge, emblem, mark, token, and point: how many you have, where they come from, and who takes them." } }
 
 	local function layout()
 		local height = body:GetHeight() or 0
@@ -1234,7 +1243,10 @@ local function build(p)
 		sets:SetPoint("BOTTOMLEFT", doll, "BOTTOMLEFT", EDGE, 6)
 		sets:SetWidth(width - 2 * EDGE)
 		area:ClearAllPoints()
-		area:SetPoint("TOPLEFT", doll, "TOPRIGHT", 6, 0)
+		side:ClearAllPoints()
+		side:SetPoint("TOPLEFT", doll, "TOPRIGHT", 6, 0)
+		side:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -2, 2)
+		area:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -28)
 		area:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -26, 2)
 		local all = body:GetWidth() or 0
 		if all < 100 then all = 1180 end
@@ -1244,7 +1256,9 @@ local function build(p)
 	renderAll = function ()
 		if not p:IsVisible() then return end
 		if not shell.Ready() then return end
-		if not state.items then
+		-- The currencies don't wait for the items.
+		local coins = J.CurrenciesShown()
+		if not state.items and not coins then
 			if state.note then shell.Say(state.note) else shell.Wait() end
 			return
 		end
@@ -1254,10 +1268,14 @@ local function build(p)
 		model.Wear("trygear", look())
 		corner:Update()
 		sets.Draw()
+		switch:Set(VIEWS, coins and "currencies" or "stats")
+		J.SetShown(area, not coins)
+		J.SetShown(currencies, coins)
+		if picker and picker:IsShown() then picker.fill() end
+		if coins then return end
 		local y = drawCard(width) + 8
 		y = y + drawCards(width, y) + 8
 		area:SetContentHeight(y + drawPins(width, y) + 6)
-		if picker and picker:IsShown() then picker.fill() end
 	end
 	S.addPage(p, function () renderAll() end)
 	S.setDress({
@@ -1297,6 +1315,7 @@ local function build(p)
 		renderAll()
 	end
 	J.On("ITEM_INFO", function () if p:IsVisible() then J.Debounce("tofu-trygear-items", 0.3, renderAll) end end)
+	J.On("CURRENCY_VIEW", function () renderAll() end)
 	J.On("STATS_ABILITIES", function () if p:IsVisible() then renderAll() end end)
 	J.On("STATS_TARGET", function ()
 		if not p:IsVisible() then return end

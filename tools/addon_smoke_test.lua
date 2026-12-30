@@ -3820,7 +3820,7 @@ step("two-level tabs", function ()
 	assert(tops.achievements and tops.achievements.name == "Accomplishments" and table.concat(tops.achievements.subs, ",") == "achievements,titles,challenges,statistics", "Accomplishments' sub-tabs")
 	assert(tops.world and table.concat(tops.world.subs, ",") == "explore,quests,rares,critters,bosses,library,reputations,events", "World's sub-tabs")
 	assert(tops.collections and tops.collections.subs[1] == "mounts" and tops.collections.subs[3] == "stable" and tops.collections.subs[4] == "toys", "Collections doesn't hold Mounts, Pets, Stable, Toys")
-	assert(tops.character and tops.character.name == "Character" and table.concat(tops.character.subs, ",") == "trygear,charpet,stats,companions,currencies,spells,talents,group,guild,who,services", "Character's sub-tabs")
+	assert(tops.character and tops.character.name == "Character" and table.concat(tops.character.subs, ",") == "trygear,charpet,stats,companions,spells,talents,group,guild,who,services", "Character's sub-tabs")
 	local infoSubs = table.concat(tops.info and tops.info.subs or {}, ",")
 	assert(infoSubs:match("directory,beasts$"), "an unmapped tab didn't land last under Info: " .. infoSubs)
 	assert(J.tabLog and J.tabLog[1]:match("beasts"), "no log line for the unmapped tab")
@@ -4140,7 +4140,7 @@ step("the Journal's own key opens the page last shown, in an instance too, and e
 	local file = assert(io.open(dir .. "/Bindings.xml"))
 	for name in file:read("*a"):gmatch('<Binding name="JOURNAL_([%u_]+)"') do
 		local what = name:lower()
-		local known = what == "toggle" or what == "back" or what == "forward" or what:find("^tab_") or what == "lore" or J.TAB_GROUP[what]
+		local known = what == "toggle" or what == "back" or what == "forward" or what:find("^tab_") or what == "lore" or what == "currencies" or J.TAB_GROUP[what]
 		assert(known and _G["BINDING_NAME_JOURNAL_" .. name], "the key " .. name .. " has no page or no name")
 	end
 	file:close()

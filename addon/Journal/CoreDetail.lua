@@ -1,21 +1,23 @@
 -- The Journal's core: the one detail panel, what a page shows at its right about the entry picked: the model viewer on top, and under it a scroll area that is written from the top down.
 --
---   J.CreateDetailPanel(parent, opts)  opts: model (the model's height; nil: no model), kind (of the model viewer, J.MODEL_KINDS; "panel"), left (the frame it stands beside; fills parent from there), folds() and redraw() (for d.Fold: a table to keep what is closed in, and drawing the panel again; a catalog page gives both)
+--   J.CreateDetailPanel(parent, opts)  opts: model (the model's height; nil: no model), kind (of the model viewer, J.MODEL_KINDS; "panel"), left (the frame it stands beside; fills parent from there), folds() and redraw() (for d.Fold and d.Opens: a table to keep what was clicked in, and drawing the panel again; a catalog page gives both)
 --     d.model, d.area, d.content       the viewer, the scroll area, and the frame to make things on
 --     d.Pool(make)                     a pool of what the page adds (buttons, rows); emptied at every d.Begin()
 --     d.Begin()                        starts a draw: empties it, and shows the model
 --     d.Line(text, r, g, b, font, indent)   a line of text; returns it
 --     d.Heading(text), d.Note(text)    a gold heading; a gray remark
---     d.Fold(key, text, figure)        the heading of a section that a click closes and opens, in the look of J.CreateDividers with an arrow; whether it is open, so the page writes what is in it only then
+--     d.Fold(key, text, figure, indent)  the heading of a section that a click closes and opens, in the look of J.CreateDividers with an arrow; whether it is open, so the page writes what is in it only then
 --     d.Gap(height)
 --     d.Put(frame, x, height)          places a frame at x and goes on height below
 --     d.NoModel()                      this draw has no model: the text takes its room
 --     d.y, d.width                     where the next line starts, and the room there is
 --     d.End()                          ends the draw
 --     d.Empty(title, text)             nothing is picked: a title and what the category is about, or nothing; hides the model
---   J.AddPanelRows(d)                  once, for a panel that lists things: the standard top and rows (World Events, Currencies)
+--   J.AddPanelRows(d)                  once, for a panel that lists things: the standard top and rows (World Events, Equipment's Currencies)
 --     d.Head(icon, name, kind)         the top: the icon in its box, the name, and under it what it is
 --     d.Row(o)                         a row that is a link as a whole: the fields of J.CreateEntryRow's Fill with { item, quality, tip(tooltip), click }; without desc it is one line high
+--                                      o.indent moves it to the right
+--     d.Opens(key, o)                  a row that a click opens and closes, closed at first, with an arrow in place of the icon; whether it is open, as d.Fold
 --     d.PlaceRow(o, tall)              such a row, empty, for a caller that fills it by itself
 
 local J = Journal
@@ -100,6 +102,14 @@ function J.CreateDetailPanel(parent, opts)
 		return fs
 	end
 	function d.Heading(text) return d.Line(text, 1, 0.82, 0, "GameFontNormal") end
+	-- What a click has turned from how it starts.
+	function d.Turned(key) return opts.folds()[key] == true end
+	function d.Turn(key)
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		local turned = opts.folds()
+		turned[key] = not turned[key] or nil
+		opts.redraw()
+	end
 	local folds = d.Pool(function ()
 		local b = CreateFrame("Button", nil, d.content)
 		b:SetHeight(16)
@@ -120,23 +130,19 @@ function J.CreateDetailPanel(parent, opts)
 		b.rule:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
 		b.rule:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
 		J.CreateHighlight(b, 0.15)
-		b:SetScript("OnClick", function (self)
-			PlaySound("igMainMenuOptionCheckBoxOn")
-			local closed = opts.folds()
-			closed[self.fold] = not closed[self.fold] or nil
-			opts.redraw()
-		end)
+		b:SetScript("OnClick", function (self) d.Turn(self.fold) end)
 		return b
 	end)
-	function d.Fold(key, text, figure)
-		local b, open = folds:Get(), not opts.folds()[key]
+	function d.Fold(key, text, figure, indent)
+		local b, open = folds:Get(), not d.Turned(key)
+		indent = indent or 0
 		b.fold = key
 		J.SetCaret(b.caret, open)
 		b.text:SetText(text:upper())
 		b.figure:SetText(figure or "")
-		b:SetWidth(d.width)
+		b:SetWidth(d.width - indent)
 		d.y = d.y + 6
-		d.Put(b, 0, 21)
+		d.Put(b, indent, 21)
 		return open
 	end
 	function d.Note(text) return d.Line(text, 0.6, 0.6, 0.6) end
@@ -174,6 +180,9 @@ function J.AddPanelRows(d)
 		local b = CreateFrame("Button", nil, d.content)
 		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		J.CreateEntryRow(b)
+		b.caret = b:CreateTexture(nil, "ARTWORK")
+		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		b.caret:SetPoint("LEFT", b, "LEFT", 5, 0)
 		b.glow = J.CreateHighlight(b, 0.2)
 		b:SetScript("OnEnter", function (self)
 			local o = self.line
@@ -197,11 +206,14 @@ function J.AddPanelRows(d)
 		return b
 	end)
 	function d.PlaceRow(o, tall)
-		local b, height = d.rows:Get(), tall and TALL or LINE
+		local b, height, indent = d.rows:Get(), tall and TALL or LINE, o.indent or 0
 		b.line = o
-		b:SetSize(d.width, height)
+		b:SetSize(d.width - indent, height)
+		J.SetShown(b.check, o.open == nil)
+		J.SetShown(b.caret, o.open ~= nil)
+		if o.open ~= nil then J.SetCaret(b.caret, o.open) end
 		J.SetShown(b.glow, o.click ~= nil or o.item ~= nil)
-		return d.Put(b, 0, height)
+		return d.Put(b, indent, height)
 	end
 	-- What a click opens is gold, what only tells is white.
 	function d.Row(o)
@@ -212,6 +224,13 @@ function J.AddPanelRows(d)
 			b.check:SetSize(18, 18)
 			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 24, -3)
 		end
+	end
+	function d.Opens(key, o)
+		o.open = d.Turned(key)
+		o.color = o.color or WHITE
+		o.click = function () d.Turn(key) end
+		d.Row(o)
+		return o.open
 	end
 	d.badges = d.Pool(function ()
 		local badge = J.CreateBadge(d.content, 26)

@@ -17,7 +17,7 @@ CHECK({ step = step, tick = tick, find = find, errors = function () return error
 ]==]
 
 -- By top tab, or by sub-tab where only one has it.
-local NOTICED = { pve = "Dungeons & Raids", emblems = "Badges and Emblems", profpath = "Leveling Path", charpet = "Pet", companions = "Mounts & Companions", currencies = "Currencies", report = "Report an Issue" }
+local NOTICED = { pve = "Dungeons & Raids", emblems = "Badges and Emblems", profpath = "Leveling Path", charpet = "Pet", companions = "Mounts & Companions", report = "Report an Issue" }
 
 date = os.date
 
@@ -49,7 +49,7 @@ function CHECK(t)
 				end
 			end
 		end
-		assert(seen == 8, seen .. " sub-tabs have it")
+		assert(seen == 7, seen .. " sub-tabs have it")
 	end)
 	t.step("it stays closed while the sub-tab stays open, and comes back at the next opening", function ()
 		J.OpenSection("dungeons", true) t.tick(1) close()

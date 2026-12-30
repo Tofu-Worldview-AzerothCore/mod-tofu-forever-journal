@@ -25,7 +25,7 @@ J.TOP_TABS = {
 	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
 	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
 	{ key = "professions", name = "Professions", subs = { "profoverview", "professions", "profsecondary", "profother", "profpath", "profcatalog" }, shared = true },
-	{ key = "character", name = "Character", subs = { "trygear", "charpet", "stats", "companions", "currencies", "spells", "talents", "group", "guild", "who", "services" } },
+	{ key = "character", name = "Character", subs = { "trygear", "charpet", "stats", "companions", "spells", "talents", "group", "guild", "who", "services" } },
 	{ key = "info", name = "Server", subs = { "server", "patches", "report", "directory" } },
 }
 J.TOP_TAB_DEFAULT = "info"
@@ -78,7 +78,6 @@ J.TOFU_TABS = {
 	who = { name = "Who", order = 89, prefixes = {}, file = "TofuWho.lua" },
 	charpet = { name = "Pet", order = 89, prefixes = {}, file = "TofuCharPet.lua", notice = "Pet is still being built. None of it works yet; the page says what it will do." }, -- not pets, which is Collections' page of companions
 	companions = { name = "Mounts & Companions", order = 89, prefixes = {}, file = "TofuCompanions.lua", notice = "Mounts & Companions is still being built. None of it works yet; the page says what it will do." },
-	currencies = { name = "Currencies", order = 89, prefixes = {}, file = "TofuCurrencies.lua", notice = "Currencies is still being built. You can look around and use it, but some things may be missing or wrong." }, -- asks EMB, VND, and PVPV
 	report = { name = "Report an Issue", order = 89, prefixes = {}, file = "TofuReport.lua", notice = "Report an Issue is still being built. None of it works yet; the page says what it will do." },
 	patches = { name = "Patch Notes", order = 89, prefixes = { "PNT" }, file = "TofuPatches.lua" },
 	server = { name = "Wiki", order = 90, prefixes = { "SRV" }, file = "TofuServer.lua" },

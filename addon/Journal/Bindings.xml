@@ -36,7 +36,7 @@
 		Journal.ToggleSection("services")
 	</Binding>
 	<Binding name="JOURNAL_CURRENCIES">
-		Journal.ToggleSection("currencies")
+		Journal.ToggleCurrencies()
 	</Binding>
 	<Binding name="JOURNAL_SPELLS">
 		Journal.ToggleSection("spells")
