@@ -71,7 +71,7 @@ Journal.Loot.ShowWorldDrops = 0
 
 #
 #    Journal.Loot.ShowPoorAndCommon
-#        Description: List grey and white items too. Quest items and recipes are always listed.
+#        Description: List grey and white items too. Quest items, recipes, and holiday items are always listed.
 #        Default:     0
 #
 

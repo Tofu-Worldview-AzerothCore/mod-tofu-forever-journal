@@ -80,7 +80,7 @@ namespace Journal::Index
 
         // Bumped when rows the addon keeps under the stamp (instances, bosses, loot, the ACH list) change shape,
         // so it asks for them again.
-        constexpr uint32 DATA_REVISION = 11;
+        constexpr uint32 DATA_REVISION = 12;
 
         // mod-individual-progression states (IndividualProgression.h)
         constexpr uint8 IP_BLACKWING_LAIR = 1;   // passed Molten Core
@@ -1463,6 +1463,9 @@ namespace Journal::Index
             if (!proto)
                 return false;
             if (GetConfig().showGrayLoot || proto->Quality >= ITEM_QUALITY_UNCOMMON)
+                return true;
+            // Tofu: holiday items count whatever their quality: some only have the holiday, some only the subclass.
+            if (proto->HolidayId || (proto->Class == ITEM_CLASS_MISC && proto->SubClass == ITEM_SUBCLASS_JUNK_HOLIDAY))
                 return true;
             return (flags & LOOT_QUEST) || proto->Class == ITEM_CLASS_QUEST || proto->Class == ITEM_CLASS_RECIPE;
         }
