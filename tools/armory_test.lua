@@ -1,4 +1,4 @@
--- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), one stand for a tier with its row of classes, crafted sets without one, the shelves of weapons, the reason each card is collected, Pinned, Organize, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
+-- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), a tier's sets under a heading for each class, crafted ones by armor type, a weapon's one slot and large model, the reason each card is collected, Pinned, Organize, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -33,6 +33,7 @@ local CARDS = {
 -- A tier of crafted sets, which are for no class.
 local CRAFTED = { "Arcanoweave Vestments", "Battlecast Garb", "Imbued Netherweave", "Netherweave Vestments", "Primal Mooncloth", "Shadow's Embrace", "Soulcloth Embrace", "Spellstrike Infusion", "The Unyielding", "Whitemend Wisdom", "Wrath of Spellfire" }
 for _, name in ipairs(CRAFTED) do table.insert(CARDS, "C," .. #CARDS + 1 .. ",C,20,0,0,0,3,0,1,Burning Crusade: Cloth," .. name .. ",3,0,3,0,3,0,4,1,16866") end
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",C,21,0,0,0,3,0,1,Burning Crusade: Leather,Fel Skin,3,0,3,0,3,0,4,1,16866")
 local OLD = {}
 for i, row in ipairs(CARDS) do OLD[i] = row:match("^(.*),%d+,%d+,%d+$") end
 -- N,E,card,item,date: the piece of a card put in last
@@ -75,7 +76,11 @@ function CHECK(t)
 	local function button(text) return assert(t.buttonShown(text), "no button " .. text) end
 	local function slot(item) return assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "piece")) == "table" and f.piece.item == item and f:IsVisible() end), "no slot for " .. item) end
 	local function click(b, which) b.__scripts.OnClick(b, which or "LeftButton") tick(1) end
-	local function class(id) return find(function (f) return f.__kind == "Button" and rawget(f, "class") == id and rawget(f, "count") and f:IsVisible() end) end
+	local function heading(name) return find(function (f) return f.__kind == "Button" and type(rawget(f, "heading")) == "table" and (f.heading.name == name or f.heading.name == name:upper()) and f:IsVisible() end) end
+	local function headings() return #t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "heading")) == "table" and f:IsVisible() end) end
+	local function choice(text) return find(function (f) return f.__kind == "Button" and f:IsVisible() and type(rawget(f, "text")) == "table" and tostring(f.text.__text or ""):find(text, 1, true) and rawget(f, "key") ~= nil end) end
+	local function page() return find(function (f) return type(rawget(f, "Page")) == "table" and f.Page.key == "gear" end).Page end
+	local function hidden(text) return not find(function (f) return f.__kind == "Button" and f.__text == text and f:IsVisible() end) end
 	local function stand(name) return textShown("^" .. name .. "$") and textShown("in their slots") end
 	local function dressed(kind) return find(function (f) return f.__kind == "DressUpModel" and f:IsVisible() and (rawget(f, "worn") or ""):find(kind) end) end
 	t.step("the groups, a stand, the shelves, and why each card is collected", function ()
@@ -83,25 +88,35 @@ function CHECK(t)
 		J.SetMasterView("E")
 		J.OpenSection("gear", true) tick(2)
 		assert(row("R:Tier 1") and stand("Battlegear of Might"), "a saved group that is gone doesn't open Raid Tiers on a set of the character's class")
-		assert(row("B") and row("F") and not row("W") and not row("all") and textShown("The armor each class earned"), "the groups, a row for everything, or no reason on a set")
+		assert(row("B") and row("F") and not row("W") and not row("all"), "the groups, or a row for everything")
+		assert(not textShown("^Recent pieces$") and textShown("^Complete: "), "Recent pieces, or no count")
 		assert(dressed("^1=:16866"), "the stand doesn't wear what is in its slots")
-		assert(class(1) and class(7) and not class(2) and class(1).count:GetText():find("1/6") and class(7).count:GetText():find("0/3"), "the row of classes")
-		assert(card("Battlegear of Might") and card("Might of the Other") and not card("The Earthfury"), "the class's other set")
+		assert(headings() == 2 and heading("Warrior").heading.open and not heading("Shaman").heading.open and heading("Warrior").heading.figure:find("0 / 2"), "a heading for each class, the character's open")
+		assert(card("Battlegear of Might") and card("Might of the Other") and not card("The Earthfury"), "the class's sets")
 		open("Might of the Other")
-		assert(stand("Might of the Other"), "the other set")
-		class(7).__scripts.OnClick(class(7)) tick(1)
-		assert(stand("The Earthfury") and not card("Battlegear of Might") and dressed("^9=:16866"), "another class's set")
-		class(1).__scripts.OnClick(class(1)) tick(1)
+		assert(stand("Might of the Other") and heading("Warrior").heading.open, "the other set")
+		click(heading("Shaman"))
+		assert(stand("The Earthfury") and card("The Earthfury") and not card("Battlegear of Might") and dressed("^9=:16866"), "another class's set")
+		click(heading("Shaman"))
+		assert(stand("The Earthfury") and not card("The Earthfury") and headings() == 2, "a click on the open heading doesn't close it")
+		click(heading("Shaman"))
+		assert(card("The Earthfury"), "it doesn't open again")
+		click(heading("Warrior"))
 		assert(stand("Battlegear of Might"), "back to the first class")
 		pick("B") assert(row("B:Molten Core"), "the group didn't open")
 		pick("B:Molten Core")
-		assert(card("Perdition's Blade") and textShown("^Why it's collected$") and not class(1), "the shelves, or no weapon is picked by itself")
-		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("Item level 66   Level 60") and textShown("^In its slot$"), "the reason or the version")
+		assert(card("Perdition's Blade") and headings() == 0, "the weapons, or none is picked by itself")
+		assert(#t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "piece")) == "table" and f:IsVisible() end) == 1, "a weapon has one slot")
+		assert(hidden("Put in what I carry") and not choice("Full set"), "a set's buttons on a weapon")
+		-- it takes the room: more than half of the window
+		local model = page().detail.model
+		assert(model:GetWidth() >= 400 and model:GetHeight() >= 300, "the model is small: " .. model:GetWidth() .. " x " .. model:GetHeight())
+		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("Item level 66   Level 60") and textShown("In its slot|r"), "the reason or the version")
 		assert(not textShown("proof that the raid was finished"), "the group's words over the card's")
 	end)
 	t.step("a set's slots", function ()
 		pick("R") pick("R:Tier 1")
-		assert(textShown("Head") and textShown("In your bags$") and textShown("Had before$") and textShown("1 / 3 in their slots"), "the states of the slots")
+		assert(textShown("^Head: In its slot") and textShown("^Chest: In your bags$") and textShown("Had before$") and textShown("1 / 3 in their slots"), "the states of the slots")
 		REFUSE = true click(slot(16865)) REFUSE = nil
 		assert(textShown("1 / 3 in their slots"), "a refusal changed a slot")
 		click(slot(16865))
@@ -112,9 +127,10 @@ function CHECK(t)
 		assert(asked.GEART == "16865" and textShown("1 / 3 in their slots"), "taking out")
 		click(slot(16867))
 		assert(asked.GEARP == "16865", "something not found was put in")
-		click(button("Show the full set"))
+		click(choice("Full set"))
 		assert(dressed("^1=:16866%??:16865%??:16867"), "the full set")
-		click(button("Show what is in"))
+		click(choice("In slots"))
+		assert(dressed("^1=:16866") and not dressed("16867"), "what is in its slots again")
 		-- everything carried, after a question
 		local shown, old = nil, StaticPopup_Show
 		StaticPopup_Show = function (which, names, _, data) shown = { which, names, data } end
@@ -122,8 +138,7 @@ function CHECK(t)
 		assert(shown and shown[1] == "JOURNAL_ARMORY_ALL" and not asked.GEARA, "no question")
 		StaticPopupDialogs.JOURNAL_ARMORY_ALL.OnAccept(nil, shown[3]) tick(1)
 		assert(asked.GEARA == "1:0" and textShown("2 / 3 in their slots"), "all at once")
-		shown = nil click(button("Put in what I carry"))
-		assert(not shown, "a question with nothing to put in")
+		assert(hidden("Put in what I carry"), "the button stays with nothing to put in")
 		StaticPopup_Show = old
 		-- dropped from the bags on a slot
 		local cursor = GetCursorInfo
@@ -136,41 +151,31 @@ function CHECK(t)
 	end)
 	t.step("crafted sets, for no class", function ()
 		assert(Journal.OpenGear("C", "Burning Crusade: Cloth")) tick(1)
-		assert(row("C:Burning Crusade: Cloth") and stand(CRAFTED[1]) and textShown("The sets that tailors"), "the group, its first set, or its words")
-		assert(not find(function (f) return f.__kind == "Button" and rawget(f, "class") and rawget(f, "count") and f:IsVisible() end), "a row of classes over sets for no class")
-		for _, name in ipairs(CRAFTED) do assert(card(name), "no button for " .. name) end
-		-- all of them beside the list's head: at most four rows of 20
-		for _, name in ipairs(CRAFTED) do
-			local _, _, _, _, y = card(name):GetPoint(1)
-			assert(not y or y <= 0 and y >= -60, name .. " stands under the picker: " .. tostring(y))
-		end
+		assert(row("C:Burning Crusade") and not row("C:Burning Crusade: Cloth") and stand("Fel Skin") == nil and stand(CRAFTED[1]), "one row for an expansion, on the armor type asked for")
+		assert(headings() == 2 and heading("Cloth").heading.open and heading("Leather").heading.figure:find("0 / 1"), "a heading for each armor type")
+		for _, name in ipairs(CRAFTED) do assert(card(name), "no row for " .. name) end
 		open("Primal Mooncloth")
 		assert(stand("Primal Mooncloth"), "another crafted set")
+		assert(Journal.OpenGear("C", "Burning Crusade: Leather")) tick(1)
+		assert(stand("Fel Skin") and heading("Leather").heading.open and not heading("Cloth").heading.open, "a link to the leather ones")
 		Journal.OpenGear("R", "Tier 1") tick(1)
-		assert(class(1) and stand("Battlegear of Might"), "the row of classes is back on a tier")
+		assert(heading("Warrior").heading.open and stand("Battlegear of Might"), "a tier again")
 	end)
-	t.step("the newest pieces, a search, and Pinned", function ()
+	t.step("a search, and Pinned", function ()
 		J.SetMasterView("E")
 		J.OpenSection("mounts", true) J.OpenSection("gear", true) tick(2)
-		local function tiles() return t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "recent")) == "table" and f:IsVisible() end) end
-		assert(textShown("^Recent pieces$"), "no Recent pieces")
-		local all = tiles()
-		assert(#all == 2 and all[1].recent.name == "Perdition's Blade" and all[2].recent.name == "Battlegear of Might", "the newest: " .. #all)
 		local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint.__text == "Search" and f:IsVisible() end)
 		box:SetText("might") box.__scripts.OnTextChanged(box, true) tick(1)
-		assert(card("Battlegear of Might") and card("Smite's Mighty Hammer") and not card("Thunderfury") and textShown("Why it's collected"), "a search through every group")
+		assert(card("Battlegear of Might") and card("Smite's Mighty Hammer") and not card("Thunderfury") and headings() == 0, "a search through every group")
 		open("Battlegear of Might")
-		assert(stand("Battlegear of Might") and not card("Smite's Mighty Hammer"), "a set found by a search doesn't open its stand")
+		assert(stand("Battlegear of Might") and card("Smite's Mighty Hammer"), "a set found by a search shows, and the search stays")
 		click(button("Pin"))
 		local pins = JournalDB.pins.gear
 		assert(row("pinned") and pins["R|Tier 1|Battlegear of Might|-"], "the pin")
 		pick("pinned")
-		assert(card("Battlegear of Might") and not class(1) and not textShown("Why it's collected"), "Pinned doesn't list the set, or the panel shows a card that isn't picked")
-		open("Battlegear of Might")
+		assert(card("Battlegear of Might") and headings() == 0 and stand("Battlegear of Might"), "Pinned doesn't list the set, or doesn't show it")
 		click(button("Unpin"))
 		assert(not row("pinned") and next(JournalDB.pins.gear) == nil, "unpinned")
-		tiles()[1].__scripts.OnClick(tiles()[1], "LeftButton") tick(1)
-		assert(textShown("^Dropped by Ragnaros the Firelord%.$"), "a click on a new piece doesn't show its card")
 	end)
 	t.step("a weapon by itself, and in the hand where the client has no model of it", function ()
 		local shown, tries = nil, 0

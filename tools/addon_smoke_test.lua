@@ -1921,10 +1921,10 @@ step("the Stable tab: a character that is no hunter sees the account's looks", f
 end)
 
 step("every Collections page: the count line, the newest five, the column heads, and Organize", function ()
-	for key, title in pairs({ mounts = "Recent mounts", pets = "Recent pets", toys = "Recent toys", consumables = "Recent consumables", appearance = "Recent clothing", curiosities = "Recent curiosities", fish = "Recent treasures", gear = "Recent pieces", stable = "Recent pets" }) do
+	for key, title in pairs({ mounts = "Recent mounts", pets = "Recent pets", toys = "Recent toys", consumables = "Recent consumables", appearance = "Recent clothing", curiosities = "Recent curiosities", fish = "Recent treasures", gear = false, stable = "Recent pets" }) do
 		J.OpenSection(key, true)
 		tick(2)
-		assert(textShown("^" .. title .. "$"), key .. " has no " .. title)
+		if title then assert(textShown("^" .. title .. "$"), key .. " has no " .. title) else assert(not textShown("^Recent "), key .. " has the newest five") end
 		assert(textShown("|cffffffff[%d,]+ / [%d,]+|r$"), key .. " has no count line")
 		assert(buttonShown("Organize"), key .. " has no Organize")
 		local had = find(function (f) return rawget(f, "column") and f.column.key == "had" and f:IsVisible() end)
@@ -3957,7 +3957,7 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	-- Gear: the views list, the count is over the view whatever the filter hides, and the marks name faction and class.
 	J.OpenSection("gear", true)
 	tick(0.5)
-	local function classes() return #findAll(function (f) return f.__kind == "Button" and type(rawget(f, "class")) == "number" and rawget(f, "count") and f:IsVisible() end) end
+	local function classes() return #findAll(function (f) return f.__kind == "Button" and rawget(f, "entry") and rawget(f, "caret") and f:IsVisible() end) end
 	assert(textShown("^Battlegear of Might$") and classes() == 3 and railRow("R").category.done == 1 and railRow("R").category.total == 5, "the Armory on Account")
 	J.SetMasterView("A")
 	assert(classes() == 2 and railRow("R").category.total == 4, "the Armory on Alliance")

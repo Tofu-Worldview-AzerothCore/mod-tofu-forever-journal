@@ -105,7 +105,7 @@ function CHECK(t)
 		for _, p in ipairs(OTHERS) do J.OpenSection(p[1], true) t.tick(2) assert(shown(p[3]), p[1] .. ": not drawn") end
 		-- pick a set, and open the page again when its data is old
 		J.OpenSection("gear", true) t.tick(1)
-		local row = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and rawget(f, "class") == 7 and rawget(f, "count") end) -- the shaman's set
+		local row = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and type(rawget(f, "entry")) == "table" and f.entry.name == "The Earthfury" end) -- the shaman's set
 		row.__scripts.OnClick(row) t.tick(1)
 		OTHERS[3][3] = "^The Earthfury$" -- its stand is open now
 		J.OpenSection("services", true) t.tick(31)
@@ -124,7 +124,7 @@ function CHECK(t)
 		J.OpenSection("gear", true) t.tick(1)
 		local count = 0
 		t.find(function (f) if f.__kind == "FontString" and f:IsVisible() and tostring(f.__text or ""):find("The Earthfury") then count = count + 1 end end)
-		assert(count >= 1 and not shown("^Battlegear of Might$"), "the picked set is no longer open")
+		assert(count >= 2, "the picked set is no longer open: " .. count) -- its row, and the panel
 	end)
 	t.step("a creature picked while its list is asked for again keeps its places", function ()
 		local function pick(name) local row = t.find(function (f) return f.__kind == "FontString" and f:IsVisible() and f.__text == name end).__parent row.__scripts.OnClick(row) end

@@ -435,7 +435,7 @@ end
 --   opts.key         the sub-tab's key: J.CollectionSort(key) keeps the order, and COLLECTION_SORT (key) fires when it changes
 --   opts.title       "Recent mounts"; opts.none what the card says when it is empty
 --   opts.name        the first column ("Name"), and opts.had the second ("Collected"); opts.tip more about the second
---   opts.newest(n)   the newest n, newest first
+--   opts.newest(n)   the newest n, newest first; without it there is no card with them, and none of its options (the Armory; Chris, 2026-12-29)
 --   opts.icon(e), opts.tooltip(tip, e), opts.click(e)
 -- head.Set(label, done, total) draws it; total nil: a plain number. head.height: how far down the list starts.
 local RECENT, TILE = 5, 28
@@ -489,6 +489,19 @@ function J.CreateListHead(host, opts)
 	head.count = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	head.count:SetJustifyH("LEFT")
 
+	local function setCount(label, done, total)
+		heads.Draw()
+		head.count:SetText(label .. ": |cffffffff" .. (total and J.Count(done, total) or J.Number(done)) .. "|r")
+	end
+	if not opts.newest then
+		head.count:SetPoint("TOPLEFT", host, "TOPLEFT", 6, -7)
+		head.count:SetPoint("RIGHT", host, "RIGHT", -6, 0)
+		heads:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -24)
+		heads:SetPoint("RIGHT", host, "RIGHT", 0, 0)
+		head.height, head.Set = 24 + J.COLUMN_HEAD, setCount
+		return head
+	end
+
 	local card = J.CreateInset(host)
 	card:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
 	card:SetPoint("RIGHT", host, "RIGHT", 0, 0)
@@ -518,8 +531,7 @@ function J.CreateListHead(host, opts)
 		head.tiles[i] = b
 	end
 	function head.Set(label, done, total)
-		heads.Draw()
-		head.count:SetText(label .. ": |cffffffff" .. (total and J.Count(done, total) or J.Number(done)) .. "|r")
+		setCount(label, done, total)
 		caption:SetText(type(opts.title) == "function" and opts.title() or opts.title)
 		none:SetText(opts.none or "The next one you collect shows here.")
 		local list = opts.newest(RECENT)

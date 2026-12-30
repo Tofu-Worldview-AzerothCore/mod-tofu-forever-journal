@@ -15,14 +15,15 @@
 --       report(data)          the sub-tab's label; at every draw
 --   organize              the organizer's orders, keep, count, tops, all, and, when the items are groups, filter (CoreOrganize.lua)
 --   search                { hint, least, delay, match(entry, text) } or, when the server searches, { ..., ask(text, view, done) }
---   list                  { width, make(row, page), draw(row, entry, page), sort(list), head = J.CreateListHead's opts with label, click(entry) (true: the click was for something else than picking it) }; rows are J.CreateEntryRow's unless make says otherwise
+--   list                  { width, make(row, page), draw(row, entry, page), sort(list), head = J.CreateListHead's opts with label, click(entry) (true: the click was for something else than picking it) }; rows are J.CreateEntryRow's, and make adds to them
+--       headings(entries, page)   rows that open and close over the entries, or nil for a plain list: { { key, name, figure, open, entries, click() (a step of Back) }, ... }; an entry may stand under several
 --   detail                { model, kind, build(d, page), draw(d, entry, extra, page), load(entry, done(extra)), start(extra, page), intro(item) -> title, text, steady, default(page) }
 --       default               the entry shown while none is picked (page.all, page.entries, and page.Searching()), or nil
 --       load                  asks for more about the entry picked; draw gets nil until it is here. steady: it doesn't change when the data is asked for again
 --       panel(frame, page)    makes the page's own panel in the frame core places, in place of core's (for one that another list shares, the quest pane); returns it, and panel.Show(entry or nil, page) draws it. Of the rest of detail only default is used then
 --   switch                a page that shows one of several lists: { choices = J.CreateSwitch's list, now() -> key or nil (no switch), pick(key) }, under the search
 --   part                  true: one of several lists of a sub-tab, which answers the Back button itself, with page.place
---   scene                 a view of the page's own in place of the list, the panel, or both: { build(frame, page), mode(page) -> "list" (in place of the list's rows, beside the panel; page.entries, and page.message when there are none), "under" (beneath the list's head), "full" (all that is right of the sidebar), or nil (the list and the panel), draw(mode, page) }
+--   scene                 a view of the page's own in place of the list, the panel, or both: { build(frame, page), mode(page) -> "list" (in place of the list's rows, beside the panel; page.entries, and page.message when there are none), "full" (all that is right of the sidebar), or nil (the list and the panel), draw(mode, page) }
 --   target(data)          an item another page asked this one to open on, once, or nil
 --   place                 what else is open on the page, a tab of its own: { get() -> a plain value, set(value) without drawing }, for Back and Forward (TofuHistory.lua)
 --   itemInfo              true: draws again when the client learns an item
@@ -57,7 +58,35 @@ function J.CreateEntryRow(b)
 	b.desc:SetHeight(12)
 	b.desc:SetJustifyH("LEFT")
 	b.desc:SetTextColor(0.7, 0.7, 0.7)
+	b.caret = b:CreateTexture(nil, "ARTWORK")
+	b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+	b.caret:SetPoint("LEFT", b, "LEFT", 6, 0)
+	b.caret:Hide()
+	-- The row as a heading that opens and closes: { name, figure, open }. Fill makes it an entry's again.
+	function b:Heading(h)
+		J.SetCaret(self.caret, h.open)
+		self.caret:Show()
+		self.check:Hide()
+		self.lock:Hide()
+		self.tags:Reset()
+		self.desc:SetText("")
+		self.marks:SetEntry({})
+		self.figure:ClearAllPoints()
+		self.figure:SetPoint("RIGHT", self, "RIGHT", -4, 0)
+		self.figure:SetText(h.figure or "")
+		self.name:ClearAllPoints()
+		self.name:SetPoint("LEFT", self, "LEFT", 26, 0)
+		self.name:SetPoint("RIGHT", self.figure, "LEFT", -4, 0)
+		self.name:SetText(h.name)
+		self.name:SetTextColor(1, 0.82, 0)
+	end
 	function b:Fill(o)
+		if self.caret:IsShown() then
+			self.caret:Hide()
+			self.check:Show()
+			self.figure:ClearAllPoints()
+			self.figure:SetPoint("TOPRIGHT", self, "TOPRIGHT", -4, -4)
+		end
 		self.check:SetTexture(o.icon or o.done and READY or NOT_READY)
 		self.check:SetAlpha(o.icon and 1 or o.bright or o.done and 1 or 0.35)
 		self.check:SetSize(o.icon and 28 or 14, o.icon and 28 or 14)
@@ -184,7 +213,7 @@ function J.CreateCatalogPage(panel, spec)
 			if mode == "list" then
 				scene:SetAllPoints(pane)
 			else
-				scene:SetPoint("TOPLEFT", side, "TOPRIGHT", 6, mode == "under" and head and -head.height or 0)
+				scene:SetPoint("TOPLEFT", side, "TOPRIGHT", 6, 0)
 				scene:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
 			end
 			J.SetShown(scene, mode ~= nil)
@@ -243,17 +272,31 @@ function J.CreateCatalogPage(panel, spec)
 			if detailSpec.load and not page.extra then loadExtra(first, true) end
 		end
 		if drawScene("list") then return end
+		local lines, headings = entries, #entries > 0 and listSpec.headings and listSpec.headings(entries, page)
+		if headings then
+			lines = {}
+			for _, h in ipairs(headings) do
+				table.insert(lines, { heading = h })
+				for _, e in ipairs(h.open and h.entries or {}) do table.insert(lines, e) end
+			end
+		end
 		local count, offset = rows.Begin()
 		for i = 1, count do
-			local b, e = rows.rows[i], entries[offset + i]
+			local b, e = rows.rows[i], lines[offset + i]
+			b.heading = headings and e and e.heading or nil
+			if b.heading then e = nil end
 			b.entry = e
-			J.SetShown(b, e ~= nil)
+			J.SetShown(b, e ~= nil or b.heading ~= nil)
+			if b.heading then
+				b:Heading(b.heading)
+				b.selectedBg:Hide()
+			end
 			if e then
 				listSpec.draw(b, e, page)
 				J.SetShown(b.selectedBg, page.picked == e)
 			end
 		end
-		rows.Update(#entries, page.message)
+		rows.Update(#lines, page.message)
 	end
 	rows = J.CreateList(pane, ENTRY_ROW, function (b)
 		J.CreateEntryRow(b)
@@ -261,6 +304,11 @@ function J.CreateCatalogPage(panel, spec)
 		b.selectedBg = J.CreateSelected(b)
 		J.CreateHighlight(b)
 		b:SetScript("OnClick", function (self)
+			if self.heading then
+				PlaySound("igMainMenuOptionCheckBoxOn")
+				J.Step(self.heading.click)
+				return
+			end
 			if self.entry and not (listSpec.click and listSpec.click(self.entry)) then page.Select(self.entry) end
 		end)
 	end, page.DrawList)

@@ -2,7 +2,7 @@
 --
 -- Every dungeon set, raid tier set, crafted set, PvP set by season, legendary weapon, weapon of a raid's last boss, famous weapon, and heirloom, as cards, each with a slot for every piece it has. A slot holds the real item for the whole account, by the rules of the trophy slots, and a card is complete when each slot of one version is full (Chris, 2026-12-27). "Had before" is only said.
 --
--- Two views on core's catalog page (CorePage.lua), chosen by what the sidebar's row lists. A tier of sets is one armor stand: a row of classes beside the list's head, and under it the character in what is in the slots of the class's set, between them. Weapons and heirlooms are shelves, as the item pages have them (J.CreateShelves in TofuCabinet.lua), with a panel; so are a search and Pinned, where a set opens its stand. The character wears nothing but the pieces (Chris, 2026-12-28).
+-- Core's catalog page (CorePage.lua) with one layout for every group (Chris, 2026-12-29): the sidebar, a list of 256 pixels, and a panel that has the rest of the window, because the page is about the model. A set's panel is an armor stand: the character in what is in the slots, which are at its sides. A weapon's is the weapon by itself, with its one slot beside its name. A tier's sets stand under a heading for each class when a class has several, crafted ones under their armor type; one heading is open at a time. The character wears nothing but the pieces (Chris, 2026-12-28).
 --
 -- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "C", "P", "L", "B", "F", "H") and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
 
@@ -13,7 +13,8 @@ local band = bit.band
 
 local SLOT = 37
 local PIECE_ROW = 22
-local PICKER = 84 -- the room beside the list's head
+local LIST_WIDTH = 256 -- as on Mounts and Pets
+local MODEL_WIDTH = 300 -- the least the character gets between the slots of a set
 
 local GROUPS = {
 	{ key = "R", name = "Raid Tiers", icon = "Interface\\Icons\\INV_Chest_Plate16", sets = true, why = "The armor each class earned in the raids of its time, one set for each step on the way to the Lich King." },
@@ -83,6 +84,15 @@ J.UseFilter(KEY, {
 	J.Filters.Choices("Kind", kinds, true),
 })
 
+-- Where a tier stands: its row of the sidebar, and for crafted sets ("Wrath: Cloth") the heading over it in the list.
+local function placeOf(group, tier)
+	if group == "C" then
+		local place, part = tier:match("^(.-): (.+)$")
+		if place then return place, part end
+	end
+	return tier, nil
+end
+
 -- The group and the tier of a card, as rows of the sidebar.
 local function groupNodes(c)
 	local g = GROUP_OF[c.group]
@@ -92,7 +102,7 @@ local function groupNodes(c)
 			tip:AddLine(g.sets and "Complete sets" or "Collected", 1, 1, 1)
 			tip:AddLine(g.why, 0.8, 0.8, 0.8, true)
 		end },
-		{ id = g.key .. ":" .. c.tier, name = c.tier, order = c.sort },
+		{ id = g.key .. ":" .. c.place, name = c.place, order = c.sort },
 	}
 end
 
@@ -131,6 +141,7 @@ local function parseCatalog(result)
 				quality = tonumber(r[19]) or ({ L = 5, H = 7 })[tostring(r[3])] or 4, kinds = tonumber(r[20]),
 				variants = tonumber(r[10]) or 0, tier = text(r[11]), name = text(r[12]), item = tonumber(r[21]) or 0, ends = tonumber(r[22]), wears = {},
 			}
+			c.place, c.part = placeOf(c.group, c.tier)
 			c.pin = table.concat({ c.group, c.tier, c.name, c.faction or "-" }, "|") -- its ID can change with the server's lists
 			table.insert(out.cards, c)
 			out.byId[c.id] = c
@@ -247,6 +258,8 @@ end
 local function errorText(message) UIErrorsFrame:AddMessage(message, 1, 0.1, 0.1) end
 
 local armory -- the page (CorePage.lua), once it is built
+local wanted -- the class whose sets are looked at: this character's, until a set of another one is picked
+local wantedPart -- the armor type a link asked for
 
 -- Sends a command that moves items, then asks for everything again.
 local function act(command, fields, done)
@@ -300,7 +313,6 @@ local function makeSlot(parent, page)
 	local b = J.CreateItemSlot(parent, SLOT)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	b.name:SetHeight(12)
 	b.mark = b:CreateTexture(nil, "OVERLAY")
 	b.mark:SetTexture("Interface\\Buttons\\CheckButtonHilight")
 	b.mark:SetBlendMode("ADD")
@@ -335,27 +347,27 @@ local function makeSlot(parent, page)
 		leaveLine(function (t, r, g, bl) tip:AddLine(t, r, g, bl, true) end, self.piece)
 		tip:AddLine("Right-click to pick it: Source says where it comes from.", 0.6, 0.8, 1)
 	end)
-	-- side: which side of the slot its words are on. named: a wide one says the slot too.
-	function b:Present(slot, x, side, width, named)
+	-- side: which side of the slot its words are on, as wide as width; nil: none, the panel says them.
+	function b:Present(slot, x, side, width)
 		local p, state = slotPiece(slot)
 		self.piece, self.full, self.kept, self.others = p, state == "in", x.kept[p.item], #slot.pieces - 1
 		self:Set(J.ItemIcon(p.item), state, J.QualityColor(select(2, itemName(p.item)) or 4))
+		setShown(self.name, side ~= nil)
+		setShown(self.state, side ~= nil)
 		local from, to, gap = side == "left" and "TOPRIGHT" or "TOPLEFT", side == "left" and "TOPLEFT" or "TOPRIGHT", side == "left" and -6 or 6
-		self.name:ClearAllPoints()
-		self.name:SetPoint(from, self, to, gap, -5)
-		self.name:SetWidth(width)
-		self.name:SetJustifyH(side == "left" and "RIGHT" or "LEFT")
-		local wide = width > 120
-		self.name:SetText(wide and coloredItem(p.item) or SLOT_NAMES[slot.slot] or "")
-		self.state:ClearAllPoints()
+		for _, words in ipairs({ self.name, self.state }) do
+			words:ClearAllPoints()
+			words:SetWidth(width or 120)
+			words:SetJustifyH(side == "left" and "RIGHT" or "LEFT")
+		end
+		self.name:SetPoint(from, self, to, gap, -3)
+		self.name:SetText(coloredItem(p.item))
 		self.state:SetPoint(from, self.name, side == "left" and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -2)
-		self.state:SetWidth(width)
-		self.state:SetJustifyH(side == "left" and "RIGHT" or "LEFT")
-		self.state:SetText(p.bits == 0 and #p.tokens == 0 and state == nil and "No source here" or stateText(p, state))
+		local words = p.bits == 0 and #p.tokens == 0 and state == nil and "No source here" or stateText(p, state)
 		if state == "in" then self.state:SetTextColor(0.4, 1, 0.4) elseif state == "have" then self.state:SetTextColor(1, 0.82, 0) else self.state:SetTextColor(0.6, 0.6, 0.6) end
 		local leaving = state ~= "in" and state ~= "have" and J.LeaveState(p.ends)
-		if leaving then self.state:SetText(leaving == "gone" and "|cffff5555Gone since stage " .. p.ends .. "|r" or "|cffc299ffBefore stage " .. p.ends .. "|r") end
-		if named and wide and SLOT_NAMES[slot.slot] then self.state:SetText(SLOT_NAMES[slot.slot] .. ": " .. self.state:GetText()) end
+		if leaving then words = leaving == "gone" and "|cffff5555Gone since stage " .. p.ends .. "|r" or "|cffc299ffBefore stage " .. p.ends .. "|r" end
+		self.state:SetText(side and SLOT_NAMES[slot.slot] and SLOT_NAMES[slot.slot] .. ": " .. words or words)
 		setShown(self.lock, J.StageLocked(p.era))
 		setShown(self.mark, page.item == p.item)
 	end
@@ -421,19 +433,19 @@ local function sourceOf(item, piece)
 	return e
 end
 
--- The foot of the stand and of the panel: Source, Pin, and what the piece is bought or made with, each a click away from its own sources.
+-- The foot of the panel: Source, Pin, and what the piece is bought or made with, each a click away from its own sources.
 local function buildFoot(host, page)
 	local foot = CreateFrame("Frame", nil, host)
 	foot:SetHeight(24)
 	foot.source = J.CreateSourceButton(foot, "item")
 	foot.source:SetSize(70, 24)
-	foot.source:SetPoint("LEFT", foot, "LEFT", 0, 0)
 	foot.pin = J.CreatePinButton(foot, KEY)
-	foot.pin:SetPoint("LEFT", foot.source, "RIGHT", 4, 0)
+	foot.pin:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
+	foot.source:SetPoint("RIGHT", foot.pin, "LEFT", -4, 0)
 	foot.tokens = {}
 	for i = 1, 4 do
 		local b = J.CreateItemSlot(foot, 24)
-		b:SetPoint("LEFT", foot.pin, "RIGHT", 8 + (i - 1) * 28, 0)
+		b:SetPoint("RIGHT", foot.source, "LEFT", -8 - (i - 1) * 28, 0)
 		b:SetScript("OnClick", function (self)
 			if J.HandleItemClick(self.item) then return end
 			page.part = page.part ~= self.item and self.item or nil
@@ -461,33 +473,6 @@ local function buildFoot(host, page)
 	return foot
 end
 
--- The buttons of a card's versions, from the left of host at y; the height they took.
-local function drawVersions(pool, host, x, page, y, width)
-	local left, top = 0, y
-	for i, v in ipairs(#x.variants > 1 and x.variants or {}) do
-		local b = pool:Get()
-		b.index = i
-		b:SetText((i == page.variant and "|cffffffff" or "|cffb0b0b0") .. (v.label ~= "" and v.label or ("Item level " .. v.itemLevel)) .. "  " .. J.Count(filled(v), #v.slots) .. "|r")
-		b:SetWidth(math.max(70, b:GetFontString():GetStringWidth() + 20))
-		if left + b:GetWidth() > width and left > 0 then left, y = 0, y + 22 end
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", host, "TOPLEFT", left, -y)
-		left = left + b:GetWidth() + 4
-	end
-	return #x.variants > 1 and y - top + 24 or 0
-end
-
-local function versionPool(host, page)
-	return J.CreatePool(function ()
-		local b = J.CreateButton(host, "", 90, 20)
-		b:SetScript("OnClick", function (self)
-			page.variant, page.item, page.part = self.index, nil, nil
-			page.DrawDetail()
-		end)
-		return b
-	end)
-end
-
 local function infoText(c)
 	local info = { c.tier }
 	for _, r in ipairs(J.Restrictions(c)) do if r.text ~= info[#info] then table.insert(info, r.text) end end
@@ -503,55 +488,184 @@ local function notesOf(c)
 end
 
 -----------------------------------------
--- the shelves: weapons and heirlooms, Pinned, and a search
+-- the list: a tier's sets, a raid's weapons, Pinned, and a search
 
-local function makeCell(row, page)
-	local b = J.CreateShelfCell(row)
+local CLASSES = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 11 }
+local PARTS = { "Cloth", "Leather", "Mail", "Plate" }
+
+local function hasClass(c, id) return c.classMask == 0 or band(c.classMask, 2 ^ (id - 1)) ~= 0 end
+local function firstClass(c) for _, id in ipairs(CLASSES) do if hasClass(c, id) then return id end end end
+
+-- What a row says of when a card can be had, or nil.
+local function stageOf(c)
+	if complete(c) then return nil end
+	if J.StageLocked(c.era) then return "Opens at stage " .. c.era end
+	local leaving = J.LeaveState(c.ends)
+	return leaving and (leaving == "gone" and "|cffff5555gone since stage " or "|cffc299ffbefore stage ") .. c.ends .. "|r" or nil
+end
+
+local function makeRow(b)
 	b:SetScript("OnReceiveDrag", putCursor)
-	b:SetScript("OnClick", function (self)
-		local c = self.entry
-		if putCursor() or not isSet(c) and J.HandleItemClick(c.item) then return end
-		if not isSet(c) then page.Select(c) return end
-		J.RememberPlace(KEY)
-		page.ShowEntry(c)
-	end)
 	J.SetTooltip(b, function (tip, self)
 		local c = self.entry
+		if not c then return end
 		if isSet(c) then tip:SetText(c.name, 1, 0.82, 0) else tip:SetHyperlink("item:" .. c.item) end
 		tip:AddLine(infoText(c), 0.8, 0.8, 0.8, true)
 		for _, k in ipairs(KINDS) do if k.one and c.kinds and band(c.kinds, k.bit) ~= 0 then tip:AddLine(k.one, 0.8, 0.8, 0.8) end end
 		tip:AddLine(J.Count(c.have, c.slots) .. " in their slots" .. (c.variants > 1 and (", " .. c.variants .. " versions") or ""), 1, 1, 1)
+		if c.newest then tip:AddLine("Last piece put in on " .. J.FormatDate(c.newest.at) .. ".", 0.8, 0.8, 0.8) end
 		for _, note in ipairs(notesOf(c)) do tip:AddLine(note, 1, 1, 1, true) end
-		if isSet(c) then tip:AddLine("Click to open its stand.", 0.6, 0.8, 1) end
 	end, "ANCHOR_RIGHT")
-	function b:Fill(c)
-		self.entry = c
-		local full = complete(c)
-		self:Look({ icon = J.ItemIcon(c.item), state = full and "in" or nil, started = not full and c.have > 0, name = c.name, quality = c.quality, bright = c.have > 0, locked = J.StageLocked(c.era) and not full, picked = page.picked == c })
-		self:Pips(c.slots, function (i) return i <= c.have end)
-	end
-	return b
 end
+
+local function drawRow(b, c, page)
+	local set, full = isSet(c), complete(c)
+	local where = page.Searching() or page.org.Row() == "pinned"
+	local r, g, bl = 1, 0.82, 0
+	if not set then r, g, bl = J.QualityColor(c.quality) end
+	local kind
+	for _, k in ipairs(KINDS) do kind = kind or k.one and c.kinds and band(c.kinds, k.bit) ~= 0 and k.one end
+	local words = {}
+	if where then table.insert(words, c.tier) end
+	if set and not where and not page.headed and c.classMask ~= 0 then
+		for _, id in ipairs(CLASSES) do if hasClass(c, id) then table.insert(words, J.ClassName(id)) end end
+	end
+	if not set and not where then table.insert(words, kind) end
+	if set or c.slots > 1 then
+		table.insert(words, (full and "|cff66ff66" or c.have > 0 and "|cffffffff" or "") .. J.Count(c.have, c.slots) .. ((full or c.have > 0) and "|r" or ""))
+	elseif full then
+		table.insert(words, "|cff66ff66in its slot|r")
+	end
+	table.insert(words, stageOf(c))
+	b:Fill({ icon = J.ItemIcon(c.item), name = c.name, color = { r, g, bl }, locked = J.StageLocked(c.era) and not full, desc = table.concat(words, ", "), marks = { faction = c.faction } })
+	b.check:SetDesaturated(c.have == 0)
+	b.check:SetAlpha(c.have > 0 and 1 or 0.6)
+end
+
+-- A click on a row: an item on the cursor goes to its slot, a link into the chat, and a set of another class makes that the class looked at.
+local function clickRow(c)
+	if putCursor() or not isSet(c) and J.HandleItemClick(c.item) then return true end
+	if isSet(c) and c.classMask ~= 0 and not hasClass(c, wanted or J.PlayerClass()) then wanted = firstClass(c) end
+	return false
+end
+
+-- The headings over the cards listed: { key, name, entries }, or nil where they would say nothing. Sets for several classes stand under each.
+local function groupsOf(entries, page)
+	if #entries == 0 or page.Searching() or page.org.Row() == "pinned" or not isSet(entries[1]) then return nil end
+	local out, several = {}, false
+	if entries[1].part then
+		for _, part in ipairs(PARTS) do
+			local g = { key = part, name = part, entries = {} }
+			for _, c in ipairs(entries) do if c.part == part then table.insert(g.entries, c) end end
+			if #g.entries > 0 then table.insert(out, g) end
+		end
+		return #out > 1 and out or nil
+	end
+	for _, id in ipairs(CLASSES) do
+		local g = { key = id, name = J.ClassName(id), entries = {} }
+		for _, c in ipairs(entries) do if c.classMask ~= 0 and hasClass(c, id) then table.insert(g.entries, c) end end
+		if #g.entries > 0 then table.insert(out, g) end
+		several = several or #g.entries > 1
+	end
+	return several and out or nil
+end
+
+-- The heading that is open: that of the card picked, of several the one of the class looked at.
+local function openGroup(groups, page)
+	local first
+	for _, g in ipairs(groups) do
+		for _, c in ipairs(g.entries) do
+			if c == page.picked then
+				if g.key == (wanted or J.PlayerClass()) then return g end
+				first = first or g
+			end
+		end
+	end
+	return first
+end
+
+local shut -- the heading that was closed by a click, while the same card is picked: { key, card }
+
+local function headings(entries, page)
+	local groups = groupsOf(entries, page)
+	page.headed = groups ~= nil
+	if not groups then return nil end
+	local at = openGroup(groups, page)
+	for _, g in ipairs(groups) do
+		local done = 0
+		for _, c in ipairs(g.entries) do if complete(c) then done = done + 1 end end
+		g.figure = (done == #g.entries and "|cff66ff66" or "|cffffffff") .. J.Count(done, #g.entries) .. "|r"
+		g.open = g == at and not (shut and shut.key == g.key and shut.card == page.picked.id)
+		g.click = function ()
+			if g.open then
+				shut = { key = g.key, card = page.picked.id }
+				page.DrawList()
+				return
+			end
+			shut = nil
+			if type(g.key) == "number" then wanted = g.key end
+			if g == at then page.DrawList() else page.Select(g.entries[1]) end
+		end
+	end
+	return groups
+end
+
+-- What shows while no card is picked: of sets the first of the class looked at, or of the armor type a link asked for.
+local function firstCard(page)
+	local entries = page.entries
+	local part = wantedPart
+	wantedPart = nil
+	if page.Searching() or not isSet(entries[1]) then return entries[1] end
+	for _, c in ipairs(entries) do
+		if part and c.part == part or not part and (c.classMask == 0 or hasClass(c, wanted or J.PlayerClass())) then return c end
+	end
+	return entries[1]
+end
+
+-----------------------------------------
+-- the panel: the model, and the slots
 
 local function buildPanel(d, page)
 	local host = CreateFrame("Frame", nil, d.frame)
 	host:SetPoint("TOPLEFT", d.frame, "TOPLEFT", 12, -12)
 	host:SetPoint("BOTTOMRIGHT", d.frame, "BOTTOMRIGHT", -12, 10)
 	d.host, d.rules = host, J.CreateDividers(host)
+	local empty = d.Empty
+	function d.Empty(...)
+		host:Hide()
+		empty(...)
+	end
 	J.MakeStand(d.model)
-	d.name = host:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	d.name:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
-	d.name:SetPoint("RIGHT", host, "RIGHT", 0, 0)
+	d.name = host:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	d.name:SetHeight(16)
 	d.name:SetJustifyH("LEFT")
 	d.sub = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	d.sub:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", 0, -3)
-	d.sub:SetPoint("RIGHT", host, "RIGHT", 0, 0)
 	d.sub:SetJustifyH("LEFT")
+	d.why = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	d.why:SetPoint("TOPLEFT", d.sub, "BOTTOMLEFT", 0, -4)
+	d.why:SetJustifyH("LEFT")
+	d.why:SetTextColor(0.8, 0.8, 0.8)
 	d.slots = d.Pool(function () return makeSlot(host, page) end)
-	d.versions = versionPool(host, page)
+	d.versions = J.CreateSwitch(host, function (i)
+		page.variant, page.item, page.part = i, nil, nil
+		page.DrawDetail()
+	end)
+	d.dress = J.CreateSwitch(host, function (key)
+		page.whole = key == "whole" and page.picked and page.picked.id or nil
+		page.DrawDetail()
+	end)
+	d.dress:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 1)
+	d.all = J.CreateButton(host, "Put in what I carry", 140, 24)
+	d.all:SetPoint("LEFT", d.dress, "RIGHT", 6, 0)
+	d.all:SetScript("OnClick", function ()
+		local x = page.extra
+		if x and x.variants[page.variant] then putAll(page.picked, x.variants[page.variant], page.variant) end
+	end)
+	J.SetTooltip(d.all, "Puts in every piece of this version that is in your bags or your bank. You see the list first. What you wear stays on.")
 	d.foot = buildFoot(host, page)
-	d.foot:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
-	d.foot:SetPoint("RIGHT", host, "RIGHT", 0, 0)
+	d.foot:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
+	d.foot:SetWidth(70 + 4 + 54 + 8 + 4 * 28)
 	d.pieceRows = d.Pool(function ()
 		local b = CreateFrame("Button", nil, d.content)
 		b:SetHeight(PIECE_ROW)
@@ -603,308 +717,128 @@ local function drawChain(d, x, page)
 	end
 end
 
+-- The versions of a card (10 player, 25 player), each with how much of it is in its slots.
+local function drawVersions(d, x, page)
+	local list = {}
+	for i, v in ipairs(x and #x.variants > 1 and x.variants or {}) do
+		local have = filled(v)
+		local count = #v.slots > 1 and "  " .. J.Count(have, #v.slots) or ""
+		local name = v.label ~= "" and v.label or "Item level " .. v.itemLevel
+		table.insert(list, { i, (have == #v.slots and "|cff66ff66" or "") .. name .. count .. (have == #v.slots and "|r" or ""), "Item level " .. v.itemLevel .. ", " .. J.Count(have, #v.slots) .. " in their slots" })
+	end
+	d.versions:Set(list, page.variant)
+	setShown(d.versions, #list > 0)
+	return #list > 0
+end
+
+-- The slots of a set at both sides of the character; what it wears, and how many pieces the player carries.
+local function drawStand(d, v, x, page, y, bottom, width, height)
+	local words = math.max(72, math.min(190, (width - MODEL_WIDTH) / 2 - SLOT - 14))
+	d.model:ClearAllPoints()
+	d.model:SetPoint("TOPLEFT", d.host, "TOPLEFT", SLOT + words + 14, -y)
+	d.model:SetPoint("BOTTOMRIGHT", d.host, "BOTTOMRIGHT", -(SLOT + words + 14), bottom)
+	local half = math.ceil(#v.slots / 2)
+	local step = math.min(84, math.max(SLOT + 4, (height - y - bottom) / math.max(1, half)))
+	local worn, carried = {}, 0
+	for i, slot in ipairs(v.slots) do
+		local b, right = d.slots:Get(), i > half
+		b:ClearAllPoints()
+		b:SetPoint(right and "TOPRIGHT" or "TOPLEFT", d.host, right and "TOPRIGHT" or "TOPLEFT", 0, -y - ((right and i - half or i) - 1) * step)
+		b:Present(slot, x, right and "left" or "right", words)
+		local p, state = slotPiece(slot)
+		if state == "have" and p.place ~= "E" then carried = carried + 1 end
+		-- A neck, a ring, and a trinket have no look.
+		if (state == "in" or page.whole) and slot.slot ~= 2 and slot.slot ~= 11 and slot.slot ~= 12 then table.insert(worn, p.item) end
+	end
+	return worn, carried
+end
+
 -- x: what GEARC answered about the card, nil until it is here.
 local function drawPanel(d, c, x, page)
 	local host = d.host
+	host:Show()
 	local width, height = host:GetWidth() or 0, host:GetHeight() or 0
-	if width < 100 then width, height = 250, 480 end -- not laid out yet
+	if width < 200 then width, height = 668, 500 end -- not laid out yet
 	d.rules:Reset()
-	d.versions:Reset()
-	d.name:SetText(c.name)
-	d.name:SetTextColor(J.QualityColor(c.quality))
-	local v = x and x.variants[page.variant]
-	local lines = { infoText(c) }
-	if v and v.itemLevel > 0 then table.insert(lines, "Item level " .. v.itemLevel .. (#x.variants == 1 and J.NonEmpty(v.label) and ("   " .. v.label) or "")) end
-	for _, note in ipairs(notesOf(c)) do table.insert(lines, note) end
-	d.sub:SetText(table.concat(lines, "\n"))
-	local y = (d.name:GetStringHeight() or 12) + (d.sub:GetStringHeight() or 12) + 12
+	if page.whole ~= c.id then page.whole = nil end
+	local v, set = x and x.variants[page.variant], isSet(c)
 	local piece = pickPiece(v, page)
-	if v then y = y + drawVersions(d.versions, host, x, page, y, width) end
-	local worn = {}
-	for _, slot in ipairs(v and v.slots or {}) do
-		local b = d.slots:Get()
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
-		b:Present(slot, x, "right", width - SLOT - 8)
-		y = y + SLOT + 6
-		table.insert(worn, slotPiece(slot).item)
+
+	-- its name, beside the slot when it is no set
+	local left, lines = 0, { infoText(c) .. (v and v.itemLevel > 0 and "   Item level " .. v.itemLevel or "") .. (v and #x.variants == 1 and J.NonEmpty(v.label) and "   " .. v.label or "") }
+	if v and not set then
+		for _, slot in ipairs(v.slots) do
+			local b = d.slots:Get()
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", host, "TOPLEFT", left, 0)
+			b:Present(slot, x)
+			if #v.slots == 1 then
+				local r, g, bl = b.state:GetTextColor()
+				table.insert(lines, string.format("|cff%02x%02x%02x%s|r", (r or 1) * 255, (g or 1) * 255, (bl or 1) * 255, b.state:GetText() or ""))
+			end
+			left = left + SLOT + 6
+		end
+	end
+	if v and #v.slots > 1 then table.insert(lines, J.Count(filled(v), #v.slots) .. " in their slots") end
+	if not x then table.insert(lines, "Loading...") end
+	for _, note in ipairs(notesOf(c)) do table.insert(lines, note) end
+	d.name:ClearAllPoints()
+	d.name:SetPoint("TOPLEFT", host, "TOPLEFT", left, 0)
+	d.name:SetWidth(width - left)
+	d.name:SetText(c.name)
+	if not set then d.name:SetTextColor(J.QualityColor(c.quality)) elseif complete(c) then d.name:SetTextColor(0.4, 1, 0.4) else d.name:SetTextColor(1, 0.82, 0) end
+	d.sub:SetWidth(width - left)
+	d.sub:SetText(table.concat(lines, "\n"))
+	-- Why it is collected; a set's group says it in the sidebar's hover.
+	local why = not set and (x and (J.NonEmpty(x.why) or GROUP_OF[c.group].why) or " ")
+	d.why:SetWidth(width - left)
+	d.why:SetText(why or "")
+	local y = math.max(left > 0 and SLOT or 0, 16 + 3 + (d.sub:GetStringHeight() or 24) + (why and 4 + (d.why:GetStringHeight() or 12) or 0)) + 8
+	if drawVersions(d, x, page) then
+		d.versions:ClearAllPoints()
+		d.versions:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
+		y = y + 22 + 8
 	end
 
-	-- how it looks: all the room the rest leaves it
-	y = d.rules:Put("Look", y, width)
-	local foot, why = 32, x and #x.chain > 0 and 150 or 64
-	local tall = math.max(110, height - y - foot - why - 24)
-	d.model:ClearAllPoints()
-	d.model:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
-	d.model:SetPoint("RIGHT", host, "RIGHT", 0, 0)
-	d.model:SetHeight(tall)
-	-- By itself when the client has a model for that (WeaponModels.lua), else in the hand of the bare character.
-	-- Of two weapons that belong together, the one picked.
-	local alone = not v and c.item or #worn == 1 and worn[1] or not isSet(c) and piece and piece.item
-	if not (alone and J.ShowWeapon(d.model, alone)) then
-		d.model.shownWeapon = nil
-		d.model.Wear(c.id, v and worn or { c.item })
-	end
-	y = d.rules:Put("Why it's collected", y + tall, width)
+	local foot, worn, carried = 32, c.wears, 0
 	d.area:ClearAllPoints()
-	d.area:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
-	d.area:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -20, foot)
-	d.width = width - 28 -- the area is placed only now
-	if x then
-		d.Line(J.NonEmpty(x.why) or GROUP_OF[c.group].why)
-		if #x.chain > 0 then
-			d.Gap(4)
-			d.Heading("Quest chain")
+	if set then
+		d.area:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
+		d.area:Hide()
+		if v then
+			worn, carried = drawStand(d, v, x, page, y, foot, width, height)
+		else
+			d.model:ClearAllPoints()
+			d.model:SetPoint("TOP", host, "TOP", 0, -y)
+			d.model:SetSize(MODEL_WIDTH, math.max(110, height - y - foot))
+		end
+		d.model.Wear(c.id, worn)
+	else
+		-- All the room for the weapon, and a quest chain in a column of its own beside it.
+		local chain = x and #x.chain > 0
+		local column = chain and 250 or 0
+		d.model:ClearAllPoints()
+		d.model:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
+		d.model:SetSize(width - (chain and column + 10 or 0), math.max(110, height - y - foot))
+		-- By itself when the client has a model for that (WeaponModels.lua), else in the hand of the bare character. Of two weapons that belong together, the one picked.
+		local alone = piece and piece.item or c.item
+		if not J.ShowWeapon(d.model, alone) then
+			d.model.shownWeapon = nil
+			d.model.Wear(c.id, { alone })
+		end
+		setShown(d.area, chain)
+		if chain then
+			local top = d.rules:Put("Quest chain", y - 6, column, width - column)
+			d.area:SetPoint("TOPLEFT", host, "TOPLEFT", width - column, -top)
+			d.area:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -20, foot)
+			d.width = column - 28 -- the area is placed only now
 			drawChain(d, x, page)
 		end
-	else
-		d.Note("Loading...")
 	end
+	d.dress:Set({ { "in", "In slots", "The character in what is in the slots." }, { "whole", "Full set", "The character in every piece, also those still to find." } }, page.whole and "whole" or "in")
+	setShown(d.dress, set and v ~= nil)
+	setShown(d.all, set and carried > 0)
 	d.foot.Set(c, piece)
-end
-
------------------------------------------
--- the stand: a tier of sets, one at a time
-
-local wanted -- the class looked at: this character's, until another one is picked
-
-local function hasClass(c, id) return c.classMask == 0 or band(c.classMask, 2 ^ (id - 1)) ~= 0 end
-
--- The sets of a class among the cards listed; all of them for a tier whose sets are no class's.
-local function setsOf(entries, id)
-	local out = {}
-	for _, c in ipairs(entries) do if not id or hasClass(c, id) then table.insert(out, c) end end
-	return out
-end
-
-local CLASSES = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 11 }
--- The classes a tier has sets for, none when no set of it is a class's.
-local function classesOf(entries)
-	local out, any = {}, false
-	for _, c in ipairs(entries) do any = any or c.classMask ~= 0 end
-	for _, id in ipairs(any and CLASSES or {}) do if #setsOf(entries, id) > 0 then table.insert(out, id) end end
-	return out
-end
-
-local function classShown(page)
-	wanted = wanted or J.PlayerClass()
-	local c, classes = page.picked, classesOf(page.entries)
-	local first
-	for _, id in ipairs(classes) do
-		if not c or hasClass(c, id) then
-			if id == wanted then return id, classes end
-			first = first or id
-		end
-	end
-	return first, classes
-end
-
-local function buildPicker(stand, page)
-	local host = CreateFrame("Frame", nil, stand)
-	host:SetPoint("BOTTOMLEFT", stand, "TOPLEFT", J.SHELF_WIDTH + 12, 4)
-	host:SetPoint("BOTTOMRIGHT", stand, "TOPRIGHT", -4, 4)
-	host:SetHeight(PICKER)
-	local classes = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, host)
-		b:SetSize(30, 40)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(26, 26)
-		b.icon:SetPoint("TOP", b, "TOP", 0, -1)
-		b.icon:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
-		b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.count:SetPoint("TOP", b.icon, "BOTTOM", 0, -1)
-		b.selectedBg = J.CreateSelected(b)
-		J.CreateHighlight(b, 0.5)
-		b:SetScript("OnClick", function (self)
-			wanted = self.class
-			page.Select(setsOf(page.entries, self.class)[1])
-		end)
-		J.SetTooltip(b, function (tip, self)
-			tip:SetText(J.ClassName(self.class), 1, 1, 1)
-			for _, c in ipairs(setsOf(page.entries, self.class)) do tip:AddDoubleLine(c.name, J.Count(c.have, c.slots), 1, 0.82, 0, 1, 1, 1) end
-		end)
-		return b
-	end)
-	local sets = J.CreatePool(function ()
-		local b = J.CreateButton(host, "", 100, 18)
-		b:SetScript("OnClick", function (self) page.Select(self.entry) end)
-		J.SetTooltip(b, function (tip, self)
-			tip:SetText(self.entry.name, 1, 0.82, 0)
-			tip:AddLine(infoText(self.entry), 0.8, 0.8, 0.8, true)
-		end)
-		return b
-	end)
-	function host.Draw()
-		classes:Reset()
-		sets:Reset()
-		local width = host:GetWidth() or 0
-		if width < 100 then width = 340 end -- not laid out yet
-		local id, list = classShown(page)
-		local step = math.min(40, width / math.max(1, #list))
-		for i, class in ipairs(list) do
-			local b = classes:Get()
-			b.class = class
-			local have, slots, done = 0, 0, true
-			for _, c in ipairs(setsOf(page.entries, class)) do have, slots, done = have + c.have, slots + c.slots, done and complete(c) end
-			b:SetWidth(step - 2)
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", host, "TOPLEFT", (i - 1) * step, 0)
-			local coords = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[J.CLASS_FILE[class]] or { 0, 1, 0, 1 }
-			b.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
-			b.count:SetText((done and "|cff66ff66" or have > 0 and "|cffffffff" or "|cff9d9d9d") .. have .. "/" .. slots .. "|r")
-			setShown(b.selectedBg, class == id)
-		end
-		-- Several sets of one class: its talents' ones, and the other faction's. Sets for no class have the whole picker, as there is no row of classes over them.
-		local own = setsOf(page.entries, id)
-		if #own < 2 then return end
-		local across = math.min(#own, math.max(1, math.floor(width / 130)))
-		local top = #list > 0 and 44 or 0
-		local rows = math.floor((PICKER - top) / 20)
-		if #own / across > rows then across = math.ceil(#own / rows) end
-		local wide = math.min(180, width / across)
-		for i, c in ipairs(own) do
-			local b = sets:Get()
-			b.entry = c
-			b:SetWidth(wide - 4)
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", host, "TOPLEFT", (i - 1) % across * wide, -top - math.floor((i - 1) / across) * 20)
-			b:SetText((c == page.picked and "|cffffffff" or complete(c) and "|cff66ff66" or "|cffb0b0b0") .. c.name .. "|r")
-			local words = b:GetFontString()
-			if words then
-				words:SetWidth(wide - 12)
-				words:SetHeight(12)
-			end
-		end
-	end
-	return host
-end
-
-local function buildStand(frame, page)
-	local stand = CreateFrame("Frame", nil, frame)
-	stand:SetAllPoints(frame)
-	stand.picker = buildPicker(stand, page)
-	local doll = J.CreateInset(stand)
-	doll:SetAllPoints(stand)
-	stand.name = doll:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	stand.name:SetPoint("TOPLEFT", doll, "TOPLEFT", 12, -10)
-	stand.name:SetHeight(16)
-	stand.name:SetJustifyH("LEFT")
-	stand.line = doll:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	stand.line:SetPoint("TOPLEFT", stand.name, "BOTTOMLEFT", 0, -3)
-	stand.line:SetPoint("RIGHT", doll, "RIGHT", -12, 0)
-	stand.line:SetJustifyH("LEFT")
-	-- The versions stand at the top right, in a frame as wide as they are.
-	stand.tabs = CreateFrame("Frame", nil, doll)
-	stand.tabs:SetHeight(20)
-	stand.versions = versionPool(stand.tabs, page)
-	stand.message = doll:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	stand.message:SetPoint("CENTER", doll, "CENTER", 0, 0)
-	stand.model = J.CreateStand(doll, "panel")
-	stand.slots = {}
-	stand.all = J.CreateButton(doll, "Put in what I carry", 140, 24)
-	stand.all:SetPoint("BOTTOMLEFT", doll, "BOTTOMLEFT", 10, 10)
-	stand.all:SetScript("OnClick", function ()
-		local x = page.extra
-		if x and x.variants[page.variant] then putAll(page.picked, x.variants[page.variant], page.variant) end
-	end)
-	J.SetTooltip(stand.all, "Puts in every piece of this version that is in your bags or your bank. You see the list first. What you wear stays on.")
-	stand.whole = J.CreateButton(doll, "Show the full set", 130, 24)
-	stand.whole:SetPoint("LEFT", stand.all, "RIGHT", 4, 0)
-	stand.whole:SetScript("OnClick", function ()
-		stand.preview = not stand.preview
-		page.DrawDetail()
-	end)
-	J.SetTooltip(stand.whole, "How the character looks in every piece, or only in those in their slots.")
-	stand.foot = buildFoot(doll, page)
-	stand.foot:SetPoint("BOTTOMRIGHT", doll, "BOTTOMRIGHT", -10, 10)
-	stand.foot:SetWidth(70 + 4 + 54 + 8 + 4 * 28)
-
-	function stand.Draw()
-		local c, x = page.picked, page.extra
-		stand.picker.Draw()
-		for _, f in ipairs({ stand.name, stand.line, stand.tabs, stand.model, stand.all, stand.whole, stand.foot }) do setShown(f, c ~= nil) end
-		stand.message:SetText(c and "" or page.message or "")
-		stand.versions:Reset()
-		if not c then
-			for _, b in ipairs(stand.slots) do b:Hide() end
-			return
-		end
-		if stand.shown ~= c.id then stand.shown, stand.preview = c.id, false end
-		local width, height = doll:GetWidth() or 0, doll:GetHeight() or 0
-		if width < 100 then width, height = 900, 420 end -- not laid out yet
-		local v = x and x.variants[page.variant]
-		local piece = pickPiece(v, page)
-		stand.name:SetText(c.name)
-		if complete(c) then stand.name:SetTextColor(0.4, 1, 0.4) else stand.name:SetTextColor(1, 0.82, 0) end
-		local lines = { infoText(c) .. (v and ("   |cffffffff" .. J.Count(filled(v), #v.slots) .. " in their slots|r" .. (v.itemLevel > 0 and "   Item level " .. v.itemLevel or "")) or "   Loading..."), J.NonEmpty(x and x.why) or GROUP_OF[c.group].why }
-		for _, note in ipairs(notesOf(c)) do table.insert(lines, note) end
-		stand.line:SetText(table.concat(lines, "\n"))
-		if x then
-			drawVersions(stand.versions, stand.tabs, x, page, 0, width)
-			local wide = 0
-			for i = 1, #x.variants > 1 and #x.variants or 0 do wide = wide + 4 + (stand.versions.items and stand.versions.items[i] and stand.versions.items[i]:GetWidth() or 90) end
-			stand.tabs:SetWidth(math.max(1, wide))
-			stand.tabs:ClearAllPoints()
-			stand.tabs:SetPoint("TOPRIGHT", doll, "TOPRIGHT", -8, -8)
-		end
-
-		local top = 10 + 16 + 3 + (stand.line:GetStringHeight() or 24) + 10
-		local words = math.max(72, math.min(190, (width - 260) / 2 - SLOT - 20))
-		stand.model:ClearAllPoints()
-		stand.model:SetPoint("TOPLEFT", doll, "TOPLEFT", SLOT + words + 20, -top)
-		stand.model:SetPoint("BOTTOMRIGHT", doll, "BOTTOMRIGHT", -(SLOT + words + 20), 42)
-		local worn, half = {}, v and math.ceil(#v.slots / 2) or 0
-		local step = math.min(66, math.max(SLOT + 4, (height - top - 44) / math.max(1, half)))
-		for i, slot in ipairs(v and v.slots or {}) do
-			local b = stand.slots[i]
-			if not b then
-				b = makeSlot(doll, page)
-				stand.slots[i] = b
-			end
-			b:Show()
-			b:ClearAllPoints()
-			local right = i > half
-			b:SetPoint(right and "TOPRIGHT" or "TOPLEFT", doll, right and "TOPRIGHT" or "TOPLEFT", right and -12 or 12, -top - ((right and i - half or i) - 1) * step)
-			b:Present(slot, x, right and "left" or "right", words, true)
-			local p, state = slotPiece(slot)
-			-- A neck, a ring, and a trinket have no look.
-			if (state == "in" or stand.preview) and slot.slot ~= 2 and slot.slot ~= 11 and slot.slot ~= 12 then table.insert(worn, p.item) end
-		end
-		for i = (v and #v.slots or 0) + 1, #stand.slots do stand.slots[i]:Hide() end
-		stand.model.Wear(c.id, x and worn or c.wears)
-		stand.whole:SetText(stand.preview and "Show what is in" or "Show the full set")
-		stand.foot.Set(c, piece)
-	end
-	return stand
-end
-
-local function buildScene(frame, page)
-	local shelves = CreateFrame("Frame", nil, frame)
-	shelves:SetAllPoints(frame)
-	J.CreateShelves(shelves, page, function (row) return makeCell(row, page) end)
-	frame.shelves, frame.stand = shelves, buildStand(frame, page)
-end
-
-local function sceneMode(page)
-	if page.Searching() or page.org.Row() == "pinned" then return "list" end
-	return isSet((page.all or {})[1]) and "under" or "list"
-end
-
-local function drawScene(mode, page)
-	setShown(page.scene.shelves, mode == "list")
-	setShown(page.scene.stand, mode == "under")
-	setShown(page.detail.host, page.picked ~= nil)
-	if mode == "list" then page.scene.shelves.Draw() else page.scene.stand.Draw() end
-end
-
--- What shows while no card is picked: on a tier of sets the set of the class looked at, else the first weapon.
-local function firstCard(page)
-	if sceneMode(page) == "list" then
-		for _, c in ipairs(page.entries) do if not isSet(c) then return c end end
-		return nil
-	end
-	local id = classShown(page)
-	return setsOf(page.entries, id)[1]
 end
 
 -- A card was picked, or its pieces came: starts on the fullest version, of equal ones the one this character has most for.
@@ -940,32 +874,15 @@ local function build(panel)
 		},
 		search = { least = 2, delay = 0, match = function (c, text) return c.name:lower():find(text, 1, true) ~= nil end },
 		list = {
-			width = J.SHELF_WIDTH, sort = sortCards,
+			width = LIST_WIDTH, sort = sortCards, make = makeRow, draw = drawRow, headings = headings, click = clickRow,
 			head = {
-				key = KEY, label = "Complete", name = "Group", had = "Last piece", title = "Recent pieces", tip = "By the piece of a card that was put in its slot last.",
-				newest = function (n)
-					local list = {}
-					for _, c in ipairs(catalog and catalog.cards or {}) do if J.InView(c, J.ViewFor(KEY)) then table.insert(list, c) end end
-					return J.Newest(list, n, newestAt)
-				end,
-				icon = function (c) return J.ItemIcon(newestOf(c).item) end,
-				click = function (c)
-					J.RememberPlace(KEY)
-					panel.Page.ShowEntry(c)
-				end,
-				tooltip = function (tip, c)
-					local n = newestOf(c)
-					tip:SetHyperlink("item:" .. n.item)
-					tip:AddLine("Put in on " .. J.FormatDate(n.at) .. ", for " .. c.name .. ".", 1, 1, 1)
-					tip:AddLine("Click to show it.", 0.6, 0.8, 1)
-				end,
+				key = KEY, label = "Complete", had = "Last piece", tip = "By the piece of a card that was put in its slot last.",
 			},
 		},
 		detail = {
 			model = 150, build = buildPanel, draw = drawPanel, start = startDetail, default = firstCard,
 			load = function (c, done) loadCard(c.id, function (x) done(x or { variants = {}, chain = {}, kept = {} }) end) end,
 		},
-		scene = { build = buildScene, mode = sceneMode, draw = drawScene },
 	})
 	J.On("COLLECTION_PINS", function (key) if key == KEY and panel:IsVisible() and armory.data then armory.Draw() end end)
 end
@@ -989,7 +906,9 @@ local gearPanel = Journal.TofuTab(KEY, {
 function Journal.OpenGear(group, tier)
 	if not gearPanel then return false end
 	J.RememberPlace(KEY)
-	local id = (group or "R") .. (tier and ":" .. tier or "")
+	local place, part = placeOf(group or "R", tier or "")
+	wantedPart = part
+	local id = (group or "R") .. (tier and ":" .. place or "")
 	local db = saved()
 	if gearPanel.Page then gearPanel.Page.OpenAt("source", id) else db.organize, db.at.source = nil, id end
 	return Journal.OpenTab(KEY)

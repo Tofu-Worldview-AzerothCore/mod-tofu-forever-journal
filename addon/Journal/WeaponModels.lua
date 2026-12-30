@@ -10,7 +10,8 @@ for item, display in J.WEAPON_LIST:gmatch("(%d+):(%d+)") do J.WEAPON_MODELS[tonu
 J.WEAPON_LIST = nil
 
 -- Every copy is a ball of 1 yard with its middle MIDDLE yards over the ground, seen by a camera of its own, as the 3D maps are.
-local FIT = { fit = { 0.7889, 0.7889, 0.9055, 0.9055 } }
+-- The ball's size is 0.9055; the height is taken as less, because a weapon is a line that only touches the ball at its ends and stands upright, so it may fill the frame.
+local FIT = { fit = { 0.7889, 0.7889, 0.85, 0.9055 } }
 local FACING = 0.35 -- nearly flat to the viewer
 local LIGHT = { 1, 0, 0, -0.707, -0.707, 0.7, 1.0, 1.0, 1.0, 0.8, 1.0, 1.0, 0.8 }
 local missing = {}
