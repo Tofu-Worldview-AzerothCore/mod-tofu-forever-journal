@@ -1,18 +1,23 @@
--- Tofu Worldview fork: the points on an instance's map besides its bosses, rares, and ways in: who gives or takes quests, vendors, and chests. The server lists them (INSP, src/JournalTofuInstancePlaces.cpp); TofuInstanceMap.lua draws them.
+-- Tofu Worldview fork: the points on an instance's map besides its bosses, rares, and ways in: who gives or takes quests, vendors, chests, and what quests want killed. The server lists them (INSP, src/JournalTofuInstancePlaces.cpp); TofuInstanceMap.lua draws them.
 
 local J = Journal
 
 local KINDS = { q = "quest", v = "vendor", c = "chest" } -- the server's letters; locked doors (d) aren't shown (Chris, 2026-12-28)
 
+-- kind "target": a quest mob with a name of its own (creature, quests = by ID); "mob": one of many.
 -- { { kind, name, x, y, z, chance in ten-thousandths, repairs, boss = whether it holds a boss's loot, starts, ends = quests by ID, key, picking = what opens it } }
 local function build(rows)
-	local list, quests, locks = {}, {}, {}
+	local list, quests, locks, mobs = {}, {}, {}, {}
 	for _, r in ipairs(rows) do
 		if r[1] == "Q" then
 			local mine = { starts = {}, ends = {} }
 			for id in tostring(r[4]):gmatch("%d+") do mine.starts[tonumber(id)] = true end
 			for id in tostring(r[5]):gmatch("%d+") do mine.ends[tonumber(id)] = true end
 			quests[r[2] .. r[3]] = mine
+		elseif r[1] == "M" then
+			local wanted = {}
+			for id in tostring(r[5]):gmatch("%d+") do wanted[tonumber(id)] = true end
+			mobs[r[2]] = { kind = r[3] == 1 and "target" or "mob", creature = r[2], name = J.Unescape(tostring(r[4])), quests = wanted }
 		elseif r[1] == "L" then
 			locks[r[2]] = { key = r[3] ~= 0 and J.NonEmpty(J.Unescape(tostring(r[5]))) or nil, picking = r[4] > 0 and r[4] or nil }
 		end
@@ -29,6 +34,9 @@ local function build(rows)
 				if lock then p.key, p.picking = lock.key, lock.picking end
 			end
 			table.insert(list, p)
+		elseif r[1] == "W" and mobs[r[2]] then
+			local m = mobs[r[2]]
+			table.insert(list, { kind = m.kind, creature = m.creature, name = m.name, quests = m.quests, difficulties = r[3], x = r[4], y = r[5], z = r[6], chance = r[7] * 10, from = r[8], till = r[9] })
 		end
 	end
 	return list
@@ -37,12 +45,12 @@ end
 local kept = {}
 J.On("CACHE_RESET", function () kept = {} end)
 
--- done(list), those of a difficulty that are there at the player's stage; nil when the server doesn't answer.
-function J.LoadInstancePoints(inst, variant, done)
+-- inst: an instance, or { id = the number of a place outside of some (INSTANCE_OUTSIDE) }, for which variant is left out. mobs: quest mobs too. done(list), those of a difficulty that are there at the player's stage; nil when the server doesn't answer.
+function J.LoadInstancePoints(inst, variant, done, mobs)
 	local function pick(all)
-		local list, d, stage = {}, variant.id >= 100 and 0 or variant.difficulty, J.state or 18
+		local list, d, stage = {}, (not variant or variant.id >= 100) and 0 or variant.difficulty, J.state or 18
 		for _, p in ipairs(all) do
-			if bit.band(p.difficulties, 2 ^ d) ~= 0 and stage >= p.from and stage < p.till then table.insert(list, p) end
+			if (mobs or not p.creature) and bit.band(p.difficulties, 2 ^ d) ~= 0 and stage >= p.from and stage < p.till then table.insert(list, p) end
 		end
 		return list
 	end
@@ -53,21 +61,56 @@ function J.LoadInstancePoints(inst, variant, done)
 	end)
 end
 
+-- done(list): the quest mobs with a name of their own, inside in the mode and outside of the door, by name: { creature, name, quests = by ID, outside = the number of the place outside, or nil, places = their points }. Only the inside's while the place outside has no answer.
+function J.LoadQuestTargets(inst, variant, done)
+	local found = {}
+	local function take(points, outside)
+		local byCreature = {}
+		for _, p in ipairs(points or {}) do
+			if p.kind == "target" then
+				local t = byCreature[p.creature]
+				if not t then
+					t = { creature = p.creature, name = p.name, quests = p.quests, outside = outside, places = {} }
+					byCreature[p.creature] = t
+					table.insert(found, t)
+				end
+				table.insert(t.places, p)
+			end
+		end
+	end
+	local function finish()
+		table.sort(found, function (a, b)
+			if a.name ~= b.name then return a.name < b.name end
+			return not a.outside and b.outside ~= nil
+		end)
+		done(found)
+	end
+	J.LoadInstancePoints(inst, variant, function (inside)
+		take(inside)
+		local place = J.INSTANCE_OUTSIDE[inst.map]
+		if not place then return finish() end
+		J.LoadInstancePoints({ id = place }, nil, function (points)
+			take(points, place)
+			finish()
+		end, true)
+	end, true)
+end
+
 -----------------------------------------
 -- hovers
 
 local START, ENDS = "|TInterface\\GossipFrame\\AvailableQuestIcon:14|t", "|TInterface\\GossipFrame\\ActiveQuestIcon:14|t"
-local MANY = { quest = "Quest givers", vendor = "Vendors", chest = "Chests" }
+local MANY = { quest = "Quest givers", vendor = "Vendors", chest = "Chests", target = "Quest mobs", mob = "Quest mobs" }
 local MOST = 12 -- lines of a pin that stands for several
 
 local function questLines(p, names)
 	local ids, others = {}, 0
-	for id in pairs(p.starts) do ids[id] = true end
-	for id in pairs(p.ends) do ids[id] = true end
+	local starts, ends = p.starts or {}, p.ends or {}
+	for _, list in ipairs({ starts, ends, p.quests or {} }) do for id in pairs(list) do ids[id] = true end end
 	local lines = {}
 	for id in pairs(ids) do
 		if names[id] then
-			table.insert(lines, { names[id], (p.starts[id] and START or "") .. (p.ends[id] and ENDS or "") .. " " .. names[id] })
+			table.insert(lines, { names[id], (starts[id] and START .. (ends[id] and ENDS or "") .. " " or ends[id] and ENDS .. " " or "") .. names[id] })
 		else
 			others = others + 1
 		end
@@ -88,6 +131,10 @@ function J.InstancePointTip(points, names)
 	if #points == 1 then
 		GameTooltip:SetText(p.name)
 		if p.kind == "quest" then questLines(p, names) end
+		if p.quests then
+			GameTooltip:AddLine("Killed for:", 1, 0.82, 0)
+			questLines(p, names)
+		end
 		if p.kind == "vendor" then GameTooltip:AddLine(p.repairs and "Vendor, repairs gear" or "Vendor", 1, 1, 1) end
 		if p.kind == "chest" then
 			GameTooltip:AddLine(p.boss and "Holds a boss's loot" or "Chest", 1, 1, 1)

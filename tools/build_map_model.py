@@ -8,6 +8,7 @@ It reads what build_instance_maps.py reads, with that file's own functions, and 
 Writes
     <out>/Map<id>.m2, Map<id>00.skin, Map<id>.blp   the model, its triangles, and its picture; client-patches ships them as Interface\\TofuMaps\\...
     <out>/Map<id>a.m2, Map<id>a00.skin              for the maps of --apart: the same with every level lifted off the one below
+    src/JournalTofuOutside.h                        the places outside for the server: number, map of the world, boxes, and the instances whose doors are there
     addon/Journal/InstanceModelData.lua             where a place of the world is in each model, where its bosses, rares, and ways in are, and the view it starts from; with --maps only the rows of those. Also Journal.INSTANCE_OUTSIDE: which place outside belongs to an instance
 
 Parts of an instance that lie far from each other (only a teleporter joins them) are moved together: an empty stretch of more than GAP yards along an axis shrinks to GAP. How far a place moves depends on that axis alone, so any place of the world can be moved the same way (cuts in the Lua file).
@@ -61,14 +62,14 @@ LIGHT = np.array([-0.45, 0.35, 0.82]) / np.linalg.norm([-0.45, 0.35, 0.82])
 # Places outside: id -> name, world map, its boxes (as PARTS in build_instance_maps.py), and where players come in from the zones. The boxes leave out the ground over caves and around buildings. The ways were found by walking the navigation mesh from each door to the open world; into the Sunken Temple and Coilfang Reservoir one swims, and in Blackfathom Deeps the last steps lead into the water.
 OUTSIDE = {
     10001: ('Blackrock Mountain', 0, [(-7710, -7345, -1400, -1000, 205, 330), (-7960, -7700, -1170, -1060, 180, 235), (-7720, -7165, -1240, -870, 100, 215)], [('Searing Gorge', -7350, -1090, 277), ('Burning Steppes', -7945, -1133, 180)]),
-    10002: ('Wailing Caverns', 1, [(-860, -500, -2420, -1950, -60, 72)], [('The Barrens', -747, -2058, 71)]),
+    10002: ('Wailing Caverns', 1, [(-860, -500, -2420, -1950, -60, 72), (-835, -785, -2065, -2015, 92, 112)], [('The Barrens', -747, -2058, 71)]),
     10003: ('Blackfathom Deeps', 1, [(4060, 4440, 640, 1010, -60, -2.5)], [('Ashenvale', 4118, 880, -8)]),
     10004: ('Uldaman', 0, [(-6310, -6045, -3245, -2850, 170, 275)], [('Badlands', -6096, -3236, 263)]),
     10005: ('Gnomeregan', 0, [(-5130, -4800, 620, 1000, 180, 291), (-5220, -5130, 610, 1000, 180, 291), (-5200, -5150, 565, 725, 291, 403)], [('Dun Morogh', -5178, 576, 401)]),
     10006: ('Sunken Temple', 0, [(-10540, -10130, -4110, -3720, -200, -2), (-10520, -10370, -3905, -3760, 21, 60)], [('Swamp of Sorrows', -10458, -3831, 55)]),
     10007: ('Scarlet Monastery', 0, [(2825, 2945, -875, -705, 157.5, 180), (2885, 3000, -785, -690, 140, 158)], [('Tirisfal Glades', 2861, -735, 158)]),
     10008: ('The Deadmines', 0, [(-11360, -11070, 1440, 1700, 0, 38)], [('Westfall', -11101, 1494, 38)]),
-    10009: ('Dire Maul', 1, [(-4330, -3480, 690, 1345, 118, 200), (-4110, -3960, 60, 200, 0, 45)], [('Feralas', -4315, 1328, 159), ('Feralas', -4058, 102, 45)]),
+    10009: ('Dire Maul', 1, [(-4330, -3480, 690, 1345, 118, 200), (-4110, -3960, 60, 200, 0, 45), (-4140, -4065, 55, 130, 70, 80)], [('Feralas', -4315, 1328, 159), ('Feralas', -4058, 102, 45)]),
     10010: ('Maraudon', 1, [(-1600, -1120, 2560, 3070, 40, 101), (-1500, -1395, 2900, 3060, 95, 140)], [('Desolace', -1421, 2908, 137)]),
     10011: ('Caverns of Time', 1, [(-8900, -8150, -4560, -3930, -260, -185), (-8230, -8080, -4240, -4100, -190, -140), (-8540, -8070, -4725, -4560, -215, -95), (-8200, -8060, -4930, -4720, -115, 38)], [('Tanaris', -8171, -4801, 37)]),
     10012: ('Hellfire Citadel', 530, [(-310, 3115, 125, -55, 80), (-365, -265, 3020, 3135, -140, -85)], [('Hellfire Peninsula', -217, 3032, -4), ('Hellfire Peninsula', -396, 3024, -16), ('Hellfire Peninsula', -431, 3085, 23), ('The ditch around the citadel', -352, 3135, -100)]),
@@ -76,7 +77,9 @@ OUTSIDE = {
     10014: ('Auchindoun', 530, [(-3360, 4943, 330, -125, -20)], [('Terokkar Forest', -3591, 4707, -23), ('Terokkar Forest', -3131, 4706, -23), ('Terokkar Forest', -3127, 5176, -23)]),
     10015: ('Karazhan', 0, [(-11200, -10965, -2110, -1850, 25, 130)], [('Deadwind Pass', -10965, -2024, 45)]),
 }
+KEPT = {10002: [(-797, -2037, 97)], 10009: [(-4103, 107, 76)]}  # quest givers on a level of their own, which would be left out as one that leads nowhere
 ALSO = {469: 10001}  # instances without a door of their own in the world
+HEADER = os.path.join(HERE, 'src', 'JournalTofuOutside.h')  # the same boxes for the server, which lists who stands there (JournalTofuInstancePlaces.cpp)
 # What a door is called where an instance has more than one, by its trigger in areatrigger_teleport.
 WINGS = {'Graveyard': 'Graveyard', 'Cathedral': 'Cathedral', 'Armory': 'Armory', 'Library': 'Library', 'East Wing [West]': 'East Wing, west door', 'East Wing [South]': 'East Wing, south door', 'East Wing [East]': 'East Wing, east door', 'West Wing [South]': 'West Wing, south door', 'West Wing [North]': 'West Wing, north door', 'North Wing': 'North Wing', 'Foulspore': 'Foulspore Cavern, the orange crystals', 'Wicked Grotto': 'The Wicked Grotto, the purple crystals', 'Train Depot': 'Train Depot', 'Karazhan, Main': 'Main door', 'Karazhan, Service': 'Side door', 'Molten Core': 'The window'}
 CALLED = {}  # the names of creatures
@@ -529,7 +532,7 @@ def make(m, apart):
     else:
         bosses, rares = B['points'](m)
     bosses.update({b: p for (k, b), p in MIDDLES.items() if k == m})
-    ds = parts(m, [np.array(p) for p in list(bosses.values()) + list(rares.values())])
+    ds = parts(m, [np.array(p) for p in list(bosses.values()) + list(rares.values()) + KEPT.get(m, [])])
     for step in (2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 10):
         V, N, T, F, picture, which, cuts = build(ds, step)
         if len(V) <= 65535 and F.size <= 2 * 65535:
@@ -628,6 +631,60 @@ Journal.INSTANCE_MODELS = {
     text += '\nJournal.INSTANCE_OUTSIDE = { %s }\n' % ', '.join('[%d] = %d' % o for o in sorted({**of, **ALSO}.items()))
     with open(LUA, 'w', newline='\n') as f:
         f.write(text)
+    header(of)
+
+
+def header(of):
+    """Writes HEADER; of: an instance's map -> the place its door is in."""
+    lines = []
+    for i, (name, world, boxes, _) in OUTSIDE.items():
+        inside = ', '.join(str(m) for m, o in sorted({**of, **ALSO}.items()) if o == i)
+        flat = ', '.join('{ %s }' % ', '.join('%.1ff' % a for a in ((q[0] - q[2], q[0] + q[2], q[1] - q[2], q[1] + q[2]) + q[3:] + (q[2],) if len(q) == 5 else tuple(q) + (0,))) for q in boxes)
+        lines.append('        { %d, %d, { %s }, { %s } }, // %s' % (i, world, flat, inside, name))
+    with open(HEADER, 'w', newline='\n') as f:
+        f.write('''/*
+ * mod-forever-journal, Tofu Worldview fork: the places of the world that lead to instances. Written by tools/build_map_model.py; do not edit.
+ *
+ * Released under the MIT License.
+ */
+
+#ifndef MOD_JOURNAL_TOFU_OUTSIDE_H
+#define MOD_JOURNAL_TOFU_OUTSIDE_H
+
+#include <cstdint>
+#include <vector>
+
+namespace Journal::Places
+{
+    // round: over 0 for a round box, its radius around the middle.
+    struct OutsideBox
+    {
+        float x0, x1, y0, y1, z0, z1, round;
+
+        bool Holds(float x, float y, float z) const
+        {
+            if (x < x0 || x > x1 || y < y0 || y > y1 || z < z0 || z > z1)
+                return false;
+            float const a = x - (x0 + x1) / 2.0f, b = y - (y0 + y1) / 2.0f;
+            return round <= 0.0f || a * a + b * b <= round * round;
+        }
+    };
+
+    struct Outside
+    {
+        uint32_t id;                        // as in the addon's INSTANCE_MODELS
+        uint32_t map;                       // of the world
+        std::vector<OutsideBox> boxes;
+        std::vector<uint32_t> instances;    // the maps of the instances
+    };
+
+    inline std::vector<Outside> const OUTSIDE = {
+%s
+    };
+}
+
+#endif
+''' % '\n'.join(lines))
 
 
 main()

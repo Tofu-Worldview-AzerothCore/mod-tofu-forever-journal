@@ -1,7 +1,7 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: what an instance holds besides its bosses: where its rares can stand and how likely each place is, who and what is worth finding in it, and what only its other creatures drop. Addon side: the instance page and its maps.
  *
- *   INSP:<req>:<instance>           -> INSPR:<req>:<map>:<rows>, INSPD rows, INSPE: places
+ *   INSP:<req>:<instance>           -> INSPR:<req>:<map>:<rows>, INSPD rows, INSPE: places; from 10001 on <instance> is a place of the world that leads to instances (JournalTofuOutside.h), which has P rows of kind q, Q, M, and W rows alone
  *   INST:<req>:<instance>:<variant> -> INSTR:<req>:<rows>, INSTD rows, INSTE: trash drops
  *
  * Rows of INSP. Coordinates are the world's; <difficulties> is a mask by map difficulty; <chance> is in thousandths, how likely it is there when the instance is made; a character sees it from stage <from> until stage <until>, which is no longer one of them (255: for good).
@@ -10,6 +10,8 @@
  *     kinds: q gives or takes quests, v vendor (flag 1: repairs), c chest or another container with something of green quality, or a recipe (flag 1: a boss's), d a door, cage, or other barrier that a key or lockpicking opens
  *   Q,<C or G>,<entry>,<quests it gives, with / between, or ->,<quests it takes back>
  *   L,<object>,<key item, or 0>,<lockpicking skill needed, or 0>,<the key's name, or ->
+ *   M,<creature>,<1: named>,<name>,<quests it is killed for, with / between>        a quest mob: a creature, no boss and no rare of the instance, that a quest of the instance wants killed or that drops what it asks for; outside also one that any quest wants killed and that stands nowhere else. Named: at most 3 of it in the world, and killed for itself or for something hardly anybody else drops
+ *   W,<creature>,<difficulties>,<x>,<y>,<z>,<chance>,<from>,<until>        a place of a quest mob, at most 40 for each
  * The two halves of a split map (Blackrock Spire) have the same P rows.
  *
  * Rows of INST, in no order.
@@ -26,6 +28,7 @@
 #include "JournalTofuInstance.h"
 #include "Journal.h"
 #include "JournalTofu.h"
+#include "JournalTofuOutside.h"
 #include "JournalTofuPlaceRules.h"
 #include "JournalTofuSpawnEras.h"
 
@@ -60,6 +63,9 @@ namespace
     constexpr uint32 FLAG_BOSS_CHEST = 1;
     constexpr uint32 MAX_DEPTH = 6;             // references in references, as JournalLoot.cpp
     constexpr std::size_t MAX_QUESTS_IN_ROW = 14;
+    constexpr uint32 MAX_NAMED = 3;             // spawns in the world of a quest mob with a name of its own
+    constexpr uint32 MAX_DROPPERS = 3;          // kinds of creature that drop what is hardly dropped by anybody
+    constexpr uint32 MAX_MOB_PLACES = 40;       // of one quest mob on one map
     constexpr uint32 MAX_ALIKE = 40;            // more objects of one kind than this lie about, and are no chests (Naxxramas' 149 Frozen Runes)
 
     struct Trash
@@ -321,6 +327,101 @@ namespace
         std::unordered_map<uint32, std::vector<uint32>> _wanted;
     };
 
+    // ---- quest mobs --------------------------------------------------------------------------------
+
+    // Which creatures quests want killed, or drop what they ask for.
+    class QuestMobs
+    {
+    public:
+        struct Want
+        {
+            uint32 quest = 0;
+            bool kill = false;
+            bool own = false;       // killed for itself, or for something hardly anybody else drops
+        };
+
+        void Load()
+        {
+            std::unordered_set<uint32> started;
+            for (QuestRelations const* relations : { sObjectMgr->GetCreatureQuestRelationMap(), sObjectMgr->GetGOQuestRelationMap() })
+                for (auto const& [entry, quest] : *relations)
+                    started.insert(quest);
+            std::unordered_map<uint32, std::vector<uint32>> killed, asked;
+            for (auto const& [id, quest] : sObjectMgr->GetQuestTemplates())
+            {
+                if (quest->IsSeasonal() || (!Index::QuestMap(id) && !started.count(id)))
+                    continue;
+                for (int32 target : quest->RequiredNpcOrGo)
+                    if (target > 0)
+                        killed[uint32(target)].push_back(id);
+                for (uint32 item : quest->RequiredItemId)
+                    if (item)
+                        asked[item].push_back(id);
+            }
+
+            std::unordered_set<uint32> items;
+            for (auto const& [item, quests] : asked)
+                items.insert(item);
+            RawLoot raw;    // its own, because RawLoot keeps what was wanted of a table
+            raw.Load();
+            std::unordered_map<uint32, uint32> kinds;
+            for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
+                for (uint32 entry : { data.id, data.id2, data.id3 })
+                    if (CreatureTemplate const* t = entry && data.spawnMask ? sObjectMgr->GetCreatureTemplate(entry) : nullptr; t && ++_spawns[entry] == 1 && t->lootid)
+                        for (uint32 item : raw.Wanted(t->lootid, items))
+                            ++kinds[item];
+
+            for (auto const& [entry, spawns] : _spawns)
+            {
+                CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
+                std::map<uint32, Want> wants;
+                auto add = [&](uint32 quest, bool kill, bool own)
+                {
+                    Want& w = wants[quest];
+                    w.quest = quest;
+                    w.kill = w.kill || kill;
+                    w.own = w.own || own;
+                };
+                auto kills = [&](uint32 target)
+                {
+                    if (auto itr = killed.find(target); target && itr != killed.end())
+                        for (uint32 quest : itr->second)
+                            add(quest, true, true);
+                };
+                kills(entry);
+                for (uint32 credit : t->KillCredit)
+                    kills(credit);
+                if (t->lootid)
+                    for (uint32 item : raw.Wanted(t->lootid, items))
+                    {
+                        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
+                        bool const few = kinds[item] <= MAX_DROPPERS;
+                        if (few || (proto && proto->Class == ITEM_CLASS_QUEST))
+                            for (uint32 quest : asked[item])
+                                add(quest, false, few);
+                    }
+                for (auto const& [quest, want] : wants)
+                    _wants[entry].push_back(want);
+            }
+        }
+
+        std::vector<Want> const* Of(uint32 entry) const
+        {
+            auto itr = _wants.find(entry);
+            return itr != _wants.end() ? &itr->second : nullptr;
+        }
+
+        uint32 Spawns(uint32 entry) const
+        {
+            auto itr = _spawns.find(entry);
+            return itr != _spawns.end() ? itr->second : 0;
+        }
+
+    private:
+        std::unordered_map<uint32, std::vector<Want>> _wants;
+        std::unordered_map<uint32, uint32> _spawns;
+    };
+
     // ---- places ------------------------------------------------------------------------------------
 
     struct Lock
@@ -377,28 +478,35 @@ namespace
         explicit PlaceBuilder(Reading const& r, RawLoot& raw) : _r(r), _raw(raw)
         {
             _rolls.Load();
+            _mobs.Load();
             for (std::size_t i = 0; i < r.rosters.size(); ++i)
                 for (Index::Roster::Member const& m : r.rosters[i].bosses)
-                    if (m.rare)
-                        for (uint32 c : m.creatures)
+                    for (uint32 c : m.creatures)
+                    {
+                        _listed.insert((uint64(r.rosters[i].map) << 32) | c);
+                        if (m.rare)
                             _rares.emplace((uint64(r.rosters[i].map) << 32) | c, std::pair{ i, m.key });
+                    }
         }
 
         void Creatures()
         {
             for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
             {
-                if (!data.spawnMask || !_r.byMap.count(data.mapid) || _r.creatureEvents.count(spawn))
+                if (!data.spawnMask || _r.creatureEvents.count(spawn))
                     continue;
-                CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(data.id);
+                std::vector<uint32> const keys = KeysOf(data);
+                CreatureTemplate const* t = keys.empty() ? nullptr : sObjectMgr->GetCreatureTemplate(data.id);
                 if (!t)
                     continue;
+                bool const outside = !_r.byMap.count(data.mapid);
                 auto rare = _rares.find((uint64(data.mapid) << 32) | data.id);
                 uint32 npc = 0, unitFlags = 0, dynamic = 0;
                 ObjectMgr::ChooseCreatureFlags(t, npc, unitFlags, dynamic, &data);
                 bool const giver = npc & UNIT_NPC_FLAG_QUESTGIVER;
-                bool const vendor = npc & UNIT_NPC_FLAG_VENDOR;
-                if (rare == _rares.end() && !giver && !vendor)
+                bool const vendor = !outside && (npc & UNIT_NPC_FLAG_VENDOR);
+                bool const mob = !_listed.count((uint64(data.mapid) << 32) | data.id) && _mobs.Of(data.id);
+                if (rare == _rares.end() && !giver && !vendor && !mob)
                     continue;
                 uint32 const chance = PerMille(SpawnChance<Creature>(_r, spawn, FirstDifficulty(data.spawnMask)) * _rolls.Stays(spawn, data.id));
                 if (!chance)
@@ -408,9 +516,52 @@ namespace
                     AddRare(rare->second.first, rare->second.second, spawn, data, chance, from, until);
                 if (giver)
                     AddGiver('C', data.id, data, chance, from, until, t->Name, *sObjectMgr->GetCreatureQuestRelationMap(), *sObjectMgr->GetCreatureQuestInvolvedRelationMap());
+                if (mob)
+                    for (uint32 key : keys)
+                    {
+                        Mob& m = _found[{ key, data.id }];
+                        ++m.here;
+                        if (m.places.size() < MAX_MOB_PLACES)
+                            m.places.push_back(Acore::StringFormat("W,{},{},{},{},{}", data.id, At(data), chance, from, until));
+                    }
                 if (vendor)
                     if (VendorItemData const* items = sObjectMgr->GetNpcVendorItemList(data.id); items && !items->Empty())
                         AddPoint('v', 'C', data.id, data, chance, from, until, npc & UNIT_NPC_FLAG_REPAIR ? FLAG_REPAIRS : 0, t->Name);
+            }
+        }
+
+        // After Creatures: which of the quest mobs that were found belong to an instance or a place outside of some.
+        void Mobs()
+        {
+            std::unordered_map<uint32, std::vector<uint32>> mapsOf;
+            for (Index::Roster const& roster : _r.rosters)
+                mapsOf[roster.instance] = { roster.map };
+            for (Outside const& o : OUTSIDE)
+                mapsOf[o.id] = o.instances;
+            for (auto const& [at, m] : _found)
+            {
+                auto const& [key, entry] = at;
+                std::vector<uint32> const& maps = mapsOf[key];
+                uint32 const all = _mobs.Spawns(entry);
+                bool named = false;
+                std::size_t n = 0;
+                std::string quests;
+                for (QuestMobs::Want const& w : *_mobs.Of(entry))
+                {
+                    uint32 const map = Index::QuestMap(w.quest);
+                    bool const onlyHere = key >= OUTSIDE.front().id && w.kill && m.here == all;
+                    if (!onlyHere && std::find(maps.begin(), maps.end(), map) == maps.end())
+                        continue;
+                    named = named || (w.own && all <= MAX_NAMED);
+                    if (n++ < MAX_QUESTS_IN_ROW)
+                        quests += (quests.empty() ? "" : "/") + std::to_string(w.quest);
+                }
+                if (!n)
+                    continue;
+                std::vector<std::string>& rows = sData.places[key];
+                rows.push_back(Acore::StringFormat("M,{},{},{},{}", entry, named ? 1 : 0, Escape(sObjectMgr->GetCreatureTemplate(entry)->Name, 60), quests));
+                rows.insert(rows.end(), m.places.begin(), m.places.end());
+                ++mobs;
             }
         }
 
@@ -426,8 +577,9 @@ namespace
 
             for (auto const& [spawn, data] : sObjectMgr->GetAllGOData())
             {
-                if (!data.spawnMask || !_r.byMap.count(data.mapid) || _r.objectEvents.count(spawn))
+                if (!data.spawnMask || _r.objectEvents.count(spawn) || KeysOf(data).empty())
                     continue;
+                bool const outside = !_r.byMap.count(data.mapid);
                 GameObjectTemplate const* t = sObjectMgr->GetGameObjectTemplate(data.id);
                 if (!t)
                     continue;
@@ -437,7 +589,7 @@ namespace
                 Lock lock;
                 char kind = 0;
                 uint32 flags = 0;
-                if (t->type == GAMEOBJECT_TYPE_CHEST)
+                if (!outside && t->type == GAMEOBJECT_TYPE_CHEST)
                 {
                     lock = LockOf(t->chest.lockId);
                     if (bossChests.count(data.id))
@@ -448,7 +600,7 @@ namespace
                     else if (!lock.gathered && alike[(uint64(data.mapid) << 32) | data.id] <= MAX_ALIKE && IsChest(t->chest.lootId, lock))
                         kind = 'c';
                 }
-                else if (t->type == GAMEOBJECT_TYPE_DOOR)
+                else if (!outside && t->type == GAMEOBJECT_TYPE_DOOR)
                 {
                     lock = LockOf(t->door.lockId);
                     if (lock.key || lock.lockpicking)
@@ -473,6 +625,7 @@ namespace
 
         std::size_t rares = 0;
         std::size_t points = 0;
+        std::size_t mobs = 0;
 
     private:
         static uint32 PerMille(float chance)
@@ -496,11 +649,24 @@ namespace
             return Acore::StringFormat("{},{:.1f},{:.1f},{:.1f}", data.spawnMask, data.posX, data.posY, data.posZ);
         }
 
-        void ToMap(uint32 map, std::string const& row)
+        // The instances of a spawn's map, or the places outside of some that it stands in.
+        std::vector<uint32> KeysOf(SpawnData const& data) const
         {
-            auto const range = _r.byMap.equal_range(map);
+            std::vector<uint32> keys;
+            auto const range = _r.byMap.equal_range(data.mapid);
             for (auto itr = range.first; itr != range.second; ++itr)
-                sData.places[_r.rosters[itr->second].instance].push_back(row);
+                keys.push_back(_r.rosters[itr->second].instance);
+            if (keys.empty())
+                for (Outside const& o : OUTSIDE)
+                    if (o.map == data.mapid && std::any_of(o.boxes.begin(), o.boxes.end(), [&](OutsideBox const& b) { return b.Holds(data.posX, data.posY, data.posZ); }))
+                        keys.push_back(o.id);
+            return keys;
+        }
+
+        void ToMap(SpawnData const& data, std::string const& row)
+        {
+            for (uint32 key : KeysOf(data))
+                sData.places[key].push_back(row);
         }
 
         void AddRare(std::size_t roster, uint32 key, uint32 spawn, CreatureData const& data, uint32 chance, uint32 from, uint32 until)
@@ -528,7 +694,7 @@ namespace
 
         void AddPoint(char kind, char what, uint32 entry, SpawnData const& data, uint32 chance, uint32 from, uint32 until, uint32 flags, std::string const& name)
         {
-            ToMap(data.mapid, Acore::StringFormat("P,{},{},{},{},{},{},{},{},{}", kind, what, entry, At(data), chance, from, until, flags, Escape(name, 60)));
+            ToMap(data, Acore::StringFormat("P,{},{},{},{},{},{},{},{},{}", kind, what, entry, At(data), chance, from, until, flags, Escape(name, 60)));
             ++points;
         }
 
@@ -539,8 +705,8 @@ namespace
             if (gives == "-" && takes == "-")
                 return;
             AddPoint('q', what, entry, data, chance, from, until, 0, name);
-            if (_told.insert(Acore::StringFormat("{}{}:{}", what, entry, data.mapid)).second)
-                ToMap(data.mapid, Acore::StringFormat("Q,{},{},{},{}", what, entry, gives, takes));
+            if (_told.insert(Acore::StringFormat("{}{}:{}", what, entry, KeysOf(data).front())).second)
+                ToMap(data, Acore::StringFormat("Q,{},{},{},{}", what, entry, gives, takes));
         }
 
         void AddLock(GameObjectData const& data, Lock const& lock)
@@ -548,14 +714,23 @@ namespace
             if (!_told.insert(Acore::StringFormat("L{}:{}", data.id, data.mapid)).second)
                 return;
             ItemTemplate const* key = lock.key ? sObjectMgr->GetItemTemplate(lock.key) : nullptr;
-            ToMap(data.mapid, Acore::StringFormat("L,{},{},{},{}", data.id, key ? lock.key : 0, lock.lockpicking, key ? Escape(key->Name1, 60) : std::string("-")));
+            ToMap(data, Acore::StringFormat("L,{},{},{},{}", data.id, key ? lock.key : 0, lock.lockpicking, key ? Escape(key->Name1, 60) : std::string("-")));
         }
 
         Reading const& _r;
         RawLoot& _raw;
         DespawnRolls _rolls;
         std::unordered_map<uint64, std::pair<std::size_t, uint32>> _rares;  // map and creature -> roster and boss key
+        std::unordered_set<uint64> _listed;                                 // map and creature of every boss and rare
         std::unordered_set<std::string> _told;
+
+        struct Mob
+        {
+            uint32 here = 0;
+            std::vector<std::string> places;
+        };
+        QuestMobs _mobs;
+        std::map<std::pair<uint32, uint32>, Mob> _found;                    // instance or place outside, and creature
     };
 
     // ---- trash drops ---------------------------------------------------------------------------------
@@ -761,6 +936,7 @@ namespace
         raw.Load();
         PlaceBuilder builder(r, raw);
         builder.Creatures();
+        builder.Mobs();
         builder.Objects();
         for (auto& [instance, rows] : sData.places)
             std::sort(rows.begin(), rows.end());
@@ -769,7 +945,7 @@ namespace
         std::size_t items = 0;
         for (auto const& [instance, trash] : sData.trash)
             items += trash.items.size();
-        LOG_INFO("server.loading", ">> mod-forever-journal: {} places of rares, {} points of interest, and {} trash drops in {} ms", builder.rares, builder.points, items, GetMSTimeDiffToNow(start));
+        LOG_INFO("server.loading", ">> mod-forever-journal: {} places of rares, {} points of interest, {} quest mobs, and {} trash drops in {} ms", builder.rares, builder.points, builder.mobs, items, GetMSTimeDiffToNow(start));
     }
 
     bool Handle(Player* player, std::string_view command, std::string const& req, Args const& args)
@@ -778,7 +954,14 @@ namespace
             return false;
         uint32 instance = 0;
         uint32 map = 0;
-        if (args.size() < 3 || !ParseUInt(args[2], instance) || !(map = Index::MapOf(instance)))
+        if (args.size() >= 3 && ParseUInt(args[2], instance) && command == "INSP")
+            for (Outside const& o : OUTSIDE)
+                if (o.id == instance)
+                    map = o.map + 1;    // one more, because the Eastern Kingdoms are map 0
+        bool const outside = map != 0;
+        if (outside)
+            --map;
+        else if (args.size() < 3 || !ParseUInt(args[2], instance) || !(map = Index::MapOf(instance)))
         {
             SendError(player, req, "bad");
             return true;
