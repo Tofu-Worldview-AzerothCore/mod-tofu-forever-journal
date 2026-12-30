@@ -151,7 +151,11 @@ namespace
                     p.away = 0;
                     p.level = here->GetLevel();
                     p.zone = here->GetZoneId();
-                    p.itemLevel = Shared::WornItemLevel(here);
+                    // This can run on the viewer's map thread, where only the gear of characters on the same map is safe to read. Everybody else's comes from their last save.
+                    if (here->FindMap() == viewer->FindMap())
+                        p.itemLevel = Shared::WornItemLevel(here);
+                    else
+                        offline.push_back(p.guid);
                 }
                 next.SetNextQuery(CharacterDatabase.AsyncQuery(Shared::WornItemsQuery(offline)));
             })
