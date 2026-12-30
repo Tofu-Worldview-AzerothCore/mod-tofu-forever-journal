@@ -3,7 +3,7 @@
  *
  *   PVPV:<req>:<H|P>          -> PVPVR:<req>:<rows>, PVPVD rows, PVPVE: the vendors whose goods cost honor (H) or arena points (P)
  *       V,<vendor>,<goods that cost it>,<stage locked 0/1>,<stage>,<zone>,<name>,<title>       sorted by zone, then name; one row for vendors of one zone with the same name and title, the goods those of all of them
- *   PVPV:<req>:<H|P>:<vendor> -> PVPVR:<req>:<ok|none>:<where>, PVPVE: flags the vendor on the world map, the nearest one when it, or another of its row, stands in several places
+ *   PVPV:<req>:<H|P>:<vendor>[:<zone name>] -> PVPVR:<req>:<ok|none>:<where>:<zone>:<x>:<y>, PVPVE (the place as VNDM's answer has it): flags the vendor on the world map, the nearest one when it, or another of its row, stands in several places
  *
  * Listed: vendors spawned in the world now (a game event's only while it runs: the arena seasons have their own), not of the enemy faction or hostile to the character. The core's vendor lists are read, so the database decides, not this file. Where they stand and from which stage: JournalTofuVendorGoods.h.
  * A spawn mod-individual-progression hides is left out when the character is past its stages or its arena season is not the live one, and is listed as locked when its stage is still to come: the arena seasons' vendors all stand on one spot, and only the season of IndividualProgression.WotLK.ArenaSeason (or TBC.ArenaSeason) shows.
@@ -75,10 +75,9 @@ namespace
         return out;
     }
 
-    void Flag(Player* player, std::string const& req, uint32 entry, bool arena)
+    void Flag(Player* player, std::string const& req, uint32 entry, bool arena, std::string_view place)
     {
-        std::string const where = Vendors::Flag(player, entry, [arena](uint32 vendor) { return !Goods(vendor, arena).empty(); });
-        Send(player, "PVPVR:" + req + ":" + (where.empty() ? "none" : "ok") + ":" + Escape(where, 120));
+        Send(player, "PVPVR:" + req + ":" + Vendors::Flag(player, entry, [arena](uint32 vendor) { return !Goods(vendor, arena).empty(); }, false, place));
         Send(player, "PVPVE:" + req);
     }
 }
@@ -98,7 +97,7 @@ namespace Journal::PvpSpend
         {
             if (!ParseUInt(field, vendor))
                 vendor = 0;
-            Flag(player, req, vendor, kind == 'P');
+            Flag(player, req, vendor, kind == 'P', PvpWire::Field(args, 2));
             return;
         }
 

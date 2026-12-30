@@ -15,6 +15,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class Player;
@@ -66,8 +67,9 @@ namespace Journal::Vendors
     using FactionGoods = std::map<uint32, Goods>;
     FactionGoods const& GoodsByFaction();
 
-    // Flags a vendor's row on the character's map, the nearest of its spots, one the character can see now before a locked one. counts(entry) says whether another vendor of the row sells what is asked for. Returns where it is, empty when it stands nowhere.
-    std::string Flag(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides = false);
+    // Flags a vendor's row on the character's map, the nearest of its spots, one the character can see now before a locked one. counts(entry) says whether another vendor of the row sells what is asked for. place: the PlaceName of the row, for a vendor that stands in several; empty, or one it doesn't stand in, for any.
+    // Returns the end of the answer: <ok|none>:<where>:<zone>:<x>:<y>, x and y in tenths of a percent of the zone's map, the zone 0 where there is none.
+    std::string Flag(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides = false, std::string_view place = {});
 }
 
 void AddJournalTofuVendorGoods();

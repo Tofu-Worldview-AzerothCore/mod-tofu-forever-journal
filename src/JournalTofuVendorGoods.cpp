@@ -5,7 +5,7 @@
  *       kind T: what costs one of these items (a badge, an emblem); F: what asks for a standing with one of these factions; E: what the vendors of one of these game events sell, while it runs
  *       G,<item>,<asked id>,<quality>,<class>,<subclass>,<inventory type>,<item level>,<level>,<classes>,<races>,<side 0 both, 1 Alliance, 2 Horde>,<stage>,<price "item*count/...", or ->,<honor>,<arena points>,<copper>,<faction>,<standing>,<vendors "n/n/n">,<races that need no standing>,<name>
  *       V,<n>,<vendor>,<stage>,<side>,<zone>,<name>,<title>       one row for vendors of one zone with the same name and title, before the goods that name it
- *   VNDM:<req>:<kind>:<id>:<vendor>  -> VNDMR:<req>:<ok|none>:<where>, VNDME: flags the vendor on the world map
+ *   VNDM:<req>:<kind>:<id>:<vendor>[:<zone name>]  -> VNDMR:<req>:<ok|none>:<where>:<zone>:<x>:<y>, VNDME: flags the vendor on the world map; x and y in tenths of a percent of the zone's map, the zone 0 inside an instance or without a map
  *
  * The core's vendor lists are read, so the database decides, not this file. Listed: vendors spawned in the world (an event's only while it runs, but for kind E), of both factions, each with its side. A spawn or an item that mod-individual-progression has taken away by the character's stage is left out; one still to come has its stage. An item that costs several of the asked ones stands under each.
  * A standing is the item's own, the one a condition on the vendor's row asks for, or the one a condition on the dialogue option that opens the list asks for (NeedsOf). Kind F also lists what Glowcaps and Apexis pieces buy and the cities' tabards at the Argent Tournament, with the standing 0 when none is asked for.
@@ -22,6 +22,7 @@
 #include "DatabaseEnv.h"
 #include "GameEventMgr.h"
 #include "Journal.h"
+#include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
 #include "JournalTofuSpawnEras.h"
@@ -397,7 +398,7 @@ namespace
     }
 
     // Vendors::Flag, with the spots as meant() gives them.
-    std::string FlagAs(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides, std::function<std::optional<Spot>(Spot const&)> const& meant);
+    std::string FlagAs(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides, std::string_view place, std::function<std::optional<Spot>(Spot const&)> const& meant);
 
     void Handle(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
@@ -418,8 +419,8 @@ namespace
             SendError(player, req, "unknown");
             return;
         }
-        std::string const where = FlagAs(player, vendor, [&](uint32 entry) { return Sells(entry, ask); }, true, [&](Spot const& s) { return ask.Meant(s); });
-        Send(player, "VNDMR:" + req + ":" + (where.empty() ? "none" : "ok") + ":" + Escape(where, 120));
+        std::string_view const place = args.size() > 5 ? args[5] : std::string_view();
+        Send(player, "VNDMR:" + req + ":" + FlagAs(player, vendor, [&](uint32 entry) { return Sells(entry, ask); }, true, place, [&](Spot const& s) { return ask.Meant(s); }));
         Send(player, "VNDME:" + req);
     }
 }
@@ -539,19 +540,20 @@ namespace Journal::Vendors
         return s.zone ? Index::AreaName(s.zone) : Index::MapName(s.map);
     }
 
-    std::string Flag(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides)
+    std::string Flag(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides, std::string_view place)
     {
-        return FlagAs(player, entry, counts, bothSides, [](Spot const& s) { return std::optional<Spot>(s); });
+        return FlagAs(player, entry, counts, bothSides, place, [](Spot const& s) { return std::optional<Spot>(s); });
     }
 }
 
 namespace
 {
-    std::string FlagAs(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides, std::function<std::optional<Spot>(Spot const&)> const& meant)
+    std::string FlagAs(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides, std::string_view place, std::function<std::optional<Spot>(Spot const&)> const& meant)
     {
+        std::string const NOWHERE = "none:-:0:0:0";
         CreatureTemplate const* asked = sObjectMgr->GetCreatureTemplate(entry);
         if (!asked || !counts(entry))
-            return {};
+            return NOWHERE;
         auto stageOf = [&](Spot const& s) -> std::optional<uint8>
         {
             std::optional<Spot> const spot = meant(s);
@@ -561,6 +563,8 @@ namespace
         for (Spot const& s : Vendors::SpotsOf(entry))
             if (stageOf(s))
                 places.insert(Vendors::PlaceName(s));
+        if (std::string const only(place); places.count(only))
+            places = { only };
         // One the character can see now comes before a locked one, then one on its own map before any other.
         Spot const* best = nullptr;
         float bestDistance = 0.0f;
@@ -582,9 +586,11 @@ namespace
             }
         }
         if (!best)
-            return {};
+            return NOWHERE;
         Index::SendPoi(player, best->map, best->x, best->y, asked->Name);
-        return Index::WhereText(player, best->map, best->x, best->y, best->zone);
+        float x = 0.0f, y = 0.0f;
+        bool const mapped = Journal::Shared::ZonePercent(best->zone, best->x, best->y, x, y) && x >= 0.0f && x <= 100.0f && y >= 0.0f && y <= 100.0f;
+        return "ok:" + Escape(Index::WhereText(player, best->map, best->x, best->y, best->zone), 120) + ":" + std::to_string(mapped ? best->zone : 0u) + ":" + std::to_string(mapped ? std::lround(x * 10.0f) : 0l) + ":" + std::to_string(mapped ? std::lround(y * 10.0f) : 0l);
     }
 }
 
