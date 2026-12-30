@@ -637,7 +637,7 @@ local function createSlot(parent, slot)
 		local item = suggested and on(slot.id)
 		if IsModifiedClick() then
 			local link = item and select(2, GetItemInfo(item.link)) or not suggested and GetInventoryItemLink("player", inv)
-			if link and HandleModifiedItemClick(link) then return end
+			if J.HandleLinkClick(link) then return end
 			if not suggested and IsModifiedClick("SOCKETITEM") then SocketInventoryItem(inv) end
 			return
 		end

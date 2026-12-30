@@ -1246,7 +1246,7 @@ local function sourceOf(s)
 	end
 	out.click = function ()
 		if IsModifiedClick("CHATLINK") then
-			if out.link and not ChatEdit_InsertLink(out.link) then ChatFrame_OpenChat(out.link) end
+			J.LinkInChat(out.link)
 		elseif kind == "T" then
 			GameTooltip:Hide()
 			J.ShowTalent(id)
@@ -1440,7 +1440,7 @@ local function pieceOf(slot, item)
 		GameTooltip:SetInventoryItem("player", slot)
 		GameTooltip:Show()
 	end
-	from.click = function () if link and IsModifiedClick() then HandleModifiedItemClick(link) end end
+	from.click = function () if IsModifiedClick() then J.HandleLinkClick(link) end end
 	return from
 end
 

@@ -547,7 +547,7 @@ local function buildTab(kind, panel)
 			end
 			if IsModifiedClick("CHATLINK") then
 				local link = GetSpellLink and GetSpellLink(e.id)
-				if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+				J.LinkInChat(link)
 				return
 			end
 			J.Step(select, e)

@@ -281,7 +281,7 @@ local function makeCell(row, kind, page)
 		if IsModifiedClick("CHATLINK") then
 			local e = p.slots[1]
 			local link = J.ItemLink(e.id, J.EntryName(kind, e), e.quality)
-			if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+			J.LinkInChat(link)
 			return
 		end
 		page.Select(p)

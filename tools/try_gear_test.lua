@@ -114,7 +114,7 @@ function CHECK(t)
 	GetNumMacroIcons = function () return 0 end
 	strtrim = strtrim or function (text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end
 	HandleModifiedItemClick = function (link) call("modified", link:match("item:%d+")) return true end
-	IsModifiedClick = function () return MODIFIED end
+	IsModifiedClick = function (what) return MODIFIED and what ~= "CHATLINK" end -- Ctrl, not Shift (tools/chat_link_test.lua)
 	UnitAura = function () end
 	UnitGUID = function () end
 	FORM = nil

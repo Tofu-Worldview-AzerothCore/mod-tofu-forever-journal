@@ -98,7 +98,7 @@ local function makeTalent(tree)
 	b:SetScript("OnClick", function (self, button)
 		if IsModifiedClick("CHATLINK") then
 			local link = GetTalentLink(tree.tab, self.index, false, picked.pet, picked.group, true)
-			if link then ChatEdit_InsertLink(link) end
+			J.LinkInChat(link)
 			return
 		end
 		if isActive(picked) then AddPreviewTalentPoints(tree.tab, self.index, button == "RightButton" and -1 or 1, picked.pet, picked.group) end
@@ -722,7 +722,7 @@ local function build(p)
 		g:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		g:SetScript("OnClick", function (self)
 			local link = IsModifiedClick("CHATLINK") and GetGlyphLink(self.id, picked.group)
-			if link and link ~= "" then ChatEdit_InsertLink(link) end
+			if link then J.LinkInChat(link) end
 		end)
 		glyphs[i] = g
 	end

@@ -441,8 +441,7 @@ local function makeRow(c, list)
 		local q = self.quest
 		if not q then return end
 		if IsModifiedClick("CHATLINK") then
-			local link = string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", q.id, q.level or 0, q.name)
-			if not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+			J.LinkInChat(string.format("|cffffff00|Hquest:%d:%d|h[%s]|h|r", q.id, q.level or 0, q.name))
 			return
 		end
 		list.open = list.open ~= q.id and q.id or nil
@@ -909,7 +908,7 @@ end
 -- Puts a quest's link in the chat box when the click asks for one; whether it did.
 local function linkClick(q)
 	if not IsModifiedClick("CHATLINK") then return false end
-	if not ChatEdit_InsertLink(linkOf(q)) then ChatFrame_OpenChat(linkOf(q)) end
+	J.LinkInChat(linkOf(q))
 	return true
 end
 

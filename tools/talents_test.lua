@@ -69,6 +69,18 @@ function CHECK(t)
 		assert(T.trees[1].heads.used == 3 and T.trees[1].lines.used == 4, "lines " .. T.trees[1].lines.used)
 		assert(not T.controls.learn:IsEnabled() and t.textShown("3 points to place"))
 	end)
+	step("Shift-click links a talent and a glyph, and opens the chat when no box is open", function ()
+		local T, link, glyph, shift, insert, open, put = J.Talents, GetTalentLink, GetGlyphLink, IsModifiedClick, ChatEdit_InsertLink, ChatFrame_OpenChat, nil
+		GetTalentLink = function (_, i) return "|Htalent:" .. 1000 + i .. ":1|h[x]|h" end
+		GetGlyphLink = function (i) return i == 1 and "|Hglyph:1|h[x]|h" or "" end
+		IsModifiedClick = function (what) return what == nil or what == "CHATLINK" end
+		ChatEdit_InsertLink = function () return false end
+		ChatFrame_OpenChat = function (text) put = text end
+		press(talent(T.trees[1], "Ignite")) assert(put and put:find("talent:1002", 1, true) and next(plan) == nil, "the talent: " .. tostring(put))
+		put = nil press(T.glyphs[1]) assert(put == "|Hglyph:1|h[x]|h", "the glyph: " .. tostring(put))
+		put = nil press(T.glyphs[2]) assert(put == nil, "an empty glyph slot")
+		GetTalentLink, GetGlyphLink, IsModifiedClick, ChatEdit_InsertLink, ChatFrame_OpenChat = link, glyph, shift, insert, open
+	end)
 	step("another page shows a talent", function ()
 		local link = GetTalentLink
 		GetTalentLink = function (tab, i) return tab == 1 and "|Htalent:" .. 1000 + i .. ":1|h[x]|h" or nil end

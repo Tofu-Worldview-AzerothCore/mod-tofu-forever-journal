@@ -189,6 +189,17 @@ function CHECK(t)
 		click(key) tick(0.5)
 		assert(not J.frame:IsShown() and not visible(), "the key again")
 	end)
+	step("Shift-click links a spell, and opens the chat when no box is open", function ()
+		row("General") tick(0.1)
+		local shift, insert, open, put = IsModifiedClick, ChatEdit_InsertLink, ChatFrame_OpenChat, nil
+		IsModifiedClick = function (what) return what == nil or what == "CHATLINK" end
+		ChatEdit_InsertLink = function () return false end
+		ChatFrame_OpenChat = function (text) put = text end
+		local b = cells("Standard")[1]
+		b.__scripts.PostClick(b, "LeftButton")
+		assert(put == "|Hspell:101|h[x]|h", tostring(put))
+		IsModifiedClick, ChatEdit_InsertLink, ChatFrame_OpenChat = shift, insert, open
+	end)
 	step("folding a card is kept, and a long page scrolls by lines", function ()
 		click(key) tick(0.5)
 		row("Fire")

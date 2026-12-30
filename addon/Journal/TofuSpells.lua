@@ -194,11 +194,11 @@ local function makeCell(line, i)
 		local s = self.spell
 		if not (s and IsModifiedClick("CHATLINK")) then return end
 		if MacroFrame and MacroFrame:IsShown() then
-			if not s.passive then ChatEdit_InsertLink(s.rank ~= "" and s.name .. "(" .. s.rank .. ")" or s.name) end
+			if not s.passive then ChatEdit_InsertLink(s.rank ~= "" and s.name .. "(" .. s.rank .. ")" or s.name) end -- own: the name goes into the open macro, not into the chat
 			return
 		end
 		local link, trade = GetSpellLink(s.slot, s.book)
-		if trade or link then ChatEdit_InsertLink(trade or link) end
+		J.LinkInChat(trade or link)
 	end)
 	SecureHandlerWrapScript(b, "OnDragStart", root, DRAG)
 	return b

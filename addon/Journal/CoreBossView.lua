@@ -202,7 +202,7 @@ function J.CreateBossView(parent)
 		end)
 		r:SetScript("OnClick", function (self)
 			local link = IsModifiedClick("CHATLINK") and GetSpellLink and GetSpellLink(self.spell)
-			if link then ChatEdit_InsertLink(link) end
+			J.LinkInChat(link)
 		end)
 		return r
 	end)

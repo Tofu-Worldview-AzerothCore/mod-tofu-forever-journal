@@ -493,11 +493,26 @@ function J.ShowItemTooltip(owner, entry)
 	GameTooltip:Show()
 end
 
+-- Puts a link (item, spell, talent, glyph, quest, achievement) into the chat, and opens the chat with it when no box is open. Every Shift-click of the Journal goes through here; nil and "" do nothing.
+function J.LinkInChat(link)
+	if link and link ~= "" and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+end
+
+-- A modified click on something worn or carried, by its own link (gems and enchants included): what the game's slots do, and Shift also opens the chat. Whether it was one.
+function J.HandleLinkClick(link)
+	if not link then return false end
+	if IsModifiedClick("CHATLINK") then
+		J.LinkInChat(link)
+		return true
+	end
+	return HandleModifiedItemClick(link)
+end
+
 -- Clicks on an item: Shift links it in chat, Ctrl tries it on.
 function J.HandleItemClick(entry, name, quality)
 	local link = J.ItemLink(entry, name, quality)
 	if IsModifiedClick("CHATLINK") then
-		if not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+		J.LinkInChat(link)
 		return true
 	elseif IsModifiedClick("DRESSUP") then
 		DressUpItemLink(link)

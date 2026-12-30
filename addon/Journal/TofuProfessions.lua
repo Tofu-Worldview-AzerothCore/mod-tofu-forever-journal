@@ -1665,7 +1665,7 @@ local function build(panel, page)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		b:SetScript("OnClick", function (self)
 			local link = self.spec and IsModifiedClick("CHATLINK") and GetSpellLink and GetSpellLink(self.spec.spell)
-			if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+			J.LinkInChat(link)
 		end)
 		specIcons[i] = b
 	end
@@ -1754,7 +1754,7 @@ local function build(panel, page)
 			if not r then return end
 			if IsModifiedClick("CHATLINK") then
 				local link = r.spell > 0 and GetSpellLink and GetSpellLink(r.spell) or select(2, GetItemInfo(r.item))
-				if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+				J.LinkInChat(link)
 				return
 			end
 			J.Step(function ()

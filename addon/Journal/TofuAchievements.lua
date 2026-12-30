@@ -336,7 +336,7 @@ local function build(panel)
 
 	local function link(id)
 		local ok, text = pcall(GetAchievementLink, id)
-		if ok and text then ChatEdit_InsertLink(text) end
+		if ok then J.LinkInChat(text) end
 	end
 
 	local function cardSpec(e, v)

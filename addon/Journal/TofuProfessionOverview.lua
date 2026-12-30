@@ -367,7 +367,7 @@ local function build(panel)
 		f:SetScript("OnMouseUp", function ()
 			local link = GetSpellLink and GetSpellLink(spell)
 			if IsModifiedClick("CHATLINK") then
-				if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+				J.LinkInChat(link)
 			elseif SetItemRef then
 				SetItemRef("spell:" .. spell, link or "", "LeftButton")
 			end

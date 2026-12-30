@@ -60,14 +60,12 @@ MASTERS = [
     (r"J\.CreateModelView\(", "J.CreateDetailPanel, or a kind of J.MODEL_KINDS", {"Collections.lua", "TofuCollectStable.lua", "TofuPvpBosses.lua", "TofuServices.lua"}),
     (r'"INV_Misc_Map_01" \}|name = "The Burning Crusade", icon', "J.EXPANSIONS and J.FACETS.expansion", set()),
 ]
-# (what is made by hand, the core's way, the lines each file still has). Lower or remove a number once its lines are moved; never raise one or add a file.
+# (what is made by hand, the files whose job it is, the core's way, the lines each file still has). Lower or remove a number once its lines are moved; never raise one or add a file.
 BY_HAND = [
-    (r":SetBackdrop\(\{", "J.CreateCard or J.CreateInset; a box with another look is an option of theirs", {
+    (r":SetBackdrop\(\{", PARTS, "J.CreateCard or J.CreateInset; a box with another look is an option of theirs", {
         "Frame.lua": 1, "Instance.lua": 1, "InstanceList.lua": 1, "Lore.lua": 1, "Overview.lua": 1, "TofuAccomplish.lua": 3, "TofuCompendium.lua": 1, "TofuExplore.lua": 1, "TofuInstanceMap.lua": 1, "TofuPvp.lua": 1, "TofuQuestLog.lua": 1, "TofuReputations.lua": 1, "TofuServices.lua": 3, "TofuSkills.lua": 1, "TofuSpells.lua": 1, "TofuStats.lua": 4, "TofuTryGear.lua": 1,
     }),
-    (r"ChatEdit_InsertLink\(", "J.HandleItemClick for an item; for any other link one shared function in Widgets.lua, which also opens the chat when no box is open", {
-        "Collections.lua": 1, "Quests.lua": 2, "TofuAchievements.lua": 1, "TofuCabinet.lua": 1, "TofuProfessionOverview.lua": 1, "TofuProfessions.lua": 2, "TofuPvpBosses.lua": 1, "TofuSpells.lua": 2, "TofuStats.lua": 1, "TofuTalents.lua": 2,
-    }),
+    (r"ChatEdit_InsertLink\(|[^.]\bHandleModifiedItemClick\(", {"Widgets.lua"}, "J.LinkInChat; J.HandleItemClick for an item by its number, J.HandleLinkClick for one by its own link", {}),
 ]
 NEAR = 0.8
 NEAR_TOKENS = 60
@@ -142,10 +140,10 @@ def check_copies(files, comment, problems):
 
 
 def check_by_hand(files, problems):
-    for pattern, instead, known in BY_HAND:
+    for pattern, homes, instead, known in BY_HAND:
         found = collections.defaultdict(list)
         for path in files:
-            if path.name not in PARTS:
+            if path.name not in homes:
                 found[path.name] += [(number, line) for number, line in code(path, "--") if re.search(pattern, line)]
         for name in sorted(set(known) | set(found)):
             have, allowed = found.get(name, []), known.get(name, 0)
@@ -215,7 +213,7 @@ def main():
         if (ADDON / name).exists():
             print(f"still to move: {name} ({left})")
     print("pages still put together by hand: " + ", ".join(sorted(set().union(*(w for _, _, w in MASTERS)))))
-    print(f"still by hand: {sum(BY_HAND[0][2].values())} boxes, {sum(BY_HAND[1][2].values())} chat links, {len(NEAR_KNOWN)} pairs of functions alike")
+    print(f"still by hand: {sum(BY_HAND[0][3].values())} boxes, {sum(BY_HAND[1][3].values())} chat links, {len(NEAR_KNOWN)} pairs of functions alike")
     print("\n".join(problems) if problems else "shared parts test OK")
     return 1 if problems else 0
 

@@ -148,7 +148,7 @@ local function build(panel)
 		for i, spell in ipairs(b.spells) do
 			icon(i, select(3, GetSpellInfo(spell)) or "Interface\\Icons\\INV_Misc_QuestionMark", function (tip) tip:SetHyperlink("spell:" .. spell) end, function ()
 				local link = IsModifiedClick("CHATLINK") and GetSpellLink and GetSpellLink(spell)
-				if link then ChatEdit_InsertLink(link) end
+				if link then J.LinkInChat(link) end
 			end)
 		end
 		return height
