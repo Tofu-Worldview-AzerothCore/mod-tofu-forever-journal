@@ -50,6 +50,10 @@ function CHECK(t)
 				end
 			end
 			assert(#map.objective > 0 and #map.details > 0 and #map.features > 1, map.name .. ": no objective, details, or features")
+			local small = { ["and"] = true, at = true, the = true, of = true, ["for"] = true, a = true, to = true, ["in"] = true }
+			local function titled(name) for word in name:gmatch("%S+") do assert(small[word] or not word:find("^%l"), map.name .. ": not in Title Case: " .. name) end end
+			for _, f in ipairs(map.features) do titled(f[1]) end
+			for _, s in ipairs(map.spots) do titled(s[2]) end
 			local groups, before = {}, nil
 			for _, s in ipairs(map.spots) do
 				if s.group then
@@ -123,7 +127,7 @@ function CHECK(t)
 	end)
 	t.step("the list: a row lights its icon, a click opens its text and goes there", function ()
 		m.Open(1)
-		assert(says("^Kill the enemy general") and says("^Armor scraps$") and not says("^Each side starts with 600"), "the objective or the features are missing, or the details open by themselves")
+		assert(says("^Kill the enemy general") and says("^Armor Scraps$") and not says("^Each side starts with 600"), "the objective or the features are missing, or the details open by themselves")
 		click(head("details"))
 		assert(says("^Each side starts with 600") and says("^Reinforcements$"), "Details doesn't open")
 		click(head("details"))

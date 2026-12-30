@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the maps of the battlegrounds and Wintergrasp, what stands on them, and how each is won. Drawn by TofuPvpMap.lua. Written by hand: change it here.
 --
--- A map: folder of Interface\WorldMap, box = its edges in the world (WorldMapArea.dbc: left, right, top, bottom), overlays as on Exploration's maps (WorldMapOverlay.dbc), side = players a side, objective = the win condition alone, a line or one { who, line } for each side, details = its rules and numbers, figures = rows of a table under them (the first cell of each names it), features = { name, text } of what is special to the map and how it is played, and spots = { kind, name, icon, text, { x, y }, ..., group = name } with every place of it in the world's own coordinates, so that they can be compared with the core. The spots of a group stand under one row that opens, those of one group one after the other; shared = the text of a group whose spots all do the same, where theirs would read wrong.
+-- A map: folder of Interface\WorldMap, box = its edges in the world (WorldMapArea.dbc: left, right, top, bottom), overlays as on Exploration's maps (WorldMapOverlay.dbc), side = players a side, objective = the win condition alone, a line or one { who, line } for each side, details = its rules and numbers, figures = rows of a table under them (the first cell of each names it), features = { name, text } of what is special to the map and how it is played (names here and of spots in Title Case), and spots = { kind, name, icon, text, { x, y }, ..., group = name } with every place of it in the world's own coordinates, so that they can be compared with the core. The spots of a group stand under one row that opens, those of one group one after the other; shared = the text of a group whose spots all do the same, where theirs would read wrong.
 -- icon: a cell of Interface\Minimap\POIIcons (the game's own icons on a battleground's map; 14 in a row, from 0), or a texture.
 --
 -- The places and rules are the core's (src/server/game/Battlegrounds/Zones and Battlefield/Zones/BattlefieldWG, read at 020e207), the names the client's (AreaPOI.dbc). Some numbers follow the live worldserver.conf of 2026-12-28 and have to change with it: Battleground.Warsong.Flags (3), Arathi.CapturePoints (1600), EyeOfTheStorm.CapturePoints (1600), Alterac.Reinforcements (600), RestorationBuffRespawn (20), BerserkingBuffRespawn (120), SpeedBuffRespawn (150), and Wintergrasp.PlayerMax (120) and BattleTimer (30).
@@ -32,8 +32,8 @@ Journal.BATTLE_MAPS = {
 		objective = { "Carry the enemy flag to your own flag room 3 times." },
 		details = { "A battle lasts at most 25 minutes. Then the side with more captures wins, and a tie goes to the side that captured last.", "A dropped flag goes home by itself after 10 seconds.", "Both flags are back 23 seconds after a capture." },
 		features = {
-			{ "Your flag must be home", "You cannot capture while the enemy holds your flag. Kill its carrier, then click the flag to send it home." },
-			{ "Carriers weaken", "While both flags are out, carriers take 50% more damage after 10 minutes, and 100% more after 15." },
+			{ "Your Flag Must Be Home", "You cannot capture while the enemy holds your flag. Kill its carrier, then click the flag to send it home." },
+			{ "Carriers Weaken", "While both flags are out, carriers take 50% more damage after 10 minutes, and 100% more after 15." },
 		},
 		spots = {
 			{ "flag", "Silverwing Flag", 43, "The Horde takes it from here to its own flag room. It counts only while the Horde's own flag is at home.", { 1540.4, 1481.3 }, group = "Flags" },
@@ -50,7 +50,7 @@ Journal.BATTLE_MAPS = {
 		details = { "Resources come faster with each base you hold:" },
 		figures = { { "Bases held", "1", "2", "3", "4", "5" }, { "Resources", "10 / 12 s", "10 / 9 s", "10 / 6 s", "10 / 3 s", "30 / 1 s" } },
 		features = {
-			{ "Taking a base", "Click its banner, then keep it for 60 seconds. The enemy can click it back in that time." },
+			{ "Taking a Base", "Click its banner, then keep it for 60 seconds. The enemy can click it back in that time." },
 			{ "Graveyards", "Each base has one, so your side comes back to life close to the bases it holds." },
 			{ "Buffs", "Each base has a buff: Speed, Restoration, or Berserking." },
 		},
@@ -79,10 +79,10 @@ Journal.BATTLE_MAPS = {
 		details = { "Each side starts with 600 reinforcements, and loses them for these:" },
 		figures = { { "Loses", "A death", "A tower", "The captain" }, { "Reinforcements", "1", "75", "100" } },
 		features = {
-			{ "Towers and bunkers", "Take the banner and hold it for 4 minutes to burn one down. Each that still stands keeps a marshal beside its general." },
+			{ "Towers and Bunkers", "Take the banner and hold it for 4 minutes to burn one down. Each that still stands keeps a marshal beside its general." },
 			{ "Captains", "While a captain lives, that side is given 20% more health every few minutes." },
 			{ "Mines", "Kill the leader inside to take one. It brings 1 reinforcement every 45 seconds." },
-			{ "Armor scraps", "Loot them from fallen enemies and hand them in at your base. Enough of them give your guards better gear." },
+			{ "Armor Scraps", "Loot them from fallen enemies and hand them in at your base. Enough of them give your guards better gear." },
 		},
 		spots = {
 			{ "boss", "Vanndar Stormpike", 41, "The Alliance's general. The Horde wins when he dies.", { 722.4, -11 }, group = "Generals" },
@@ -106,8 +106,8 @@ Journal.BATTLE_MAPS = {
 			{ "gy", "Frostwolf Relief Hut", 13, "Changes sides 4 minutes after its banner is taken.", { -1402.2, -307.4 }, group = "Graveyards" },
 			{ "mine", "Irondeep Mine", 1, "Troggs hold it. Kill their leader inside to take it: 1 reinforcement every 45 seconds. They take it back after 20 minutes.", { 793.8, -330.2 }, group = "Mines" },
 			{ "mine", "Coldtooth Mine", 1, "Kobolds hold it. Kill their leader inside to take it: 1 reinforcement every 45 seconds. They take it back after 20 minutes.", { -948.5, -193.1 }, group = "Mines" },
-			{ "start", "Alliance start", 46, "The Alliance starts here.", { 873, -491.3 }, group = "Starts" },
-			{ "start", "Horde start", 48, "The Horde starts here.", { -1437.7, -610.1 }, group = "Starts" },
+			{ "start", "Alliance Start", 46, "The Alliance starts here.", { 873, -491.3 }, group = "Starts" },
+			{ "start", "Horde Start", 48, "The Horde starts here.", { -1437.7, -610.1 }, group = "Starts" },
 		},
 	},
 	[7] = { name = "Eye of the Storm", folder = "NetherstormArena", box = { 2660.42, 389.58, 2918.75, 1404.17 }, side = "15 a side",
@@ -115,8 +115,8 @@ Journal.BATTLE_MAPS = {
 		details = { "Points come faster with each tower you hold, and so does the worth of a flag:" },
 		figures = { { "Towers held", "1", "2", "3", "4" }, { "Points every 2 s", "1", "2", "5", "10" }, { "A flag", "75", "85", "100", "500" } },
 		features = {
-			{ "Taking a tower", "There is no banner to click. Stand near it with more of your side than the other." },
-			{ "The flag", "Carry it from the middle to any tower your side holds. It is worth far more with all four." },
+			{ "Taking a Tower", "There is no banner to click. Stand near it with more of your side than the other." },
+			{ "The Flag", "Carry it from the middle to any tower your side holds. It is worth far more with all four." },
 			{ "Buffs", "Each tower has a buff: Speed, Restoration, or Berserking." },
 		},
 		spots = {
@@ -133,8 +133,8 @@ Journal.BATTLE_MAPS = {
 			{ "buff", "Buff at the Blood Elf Tower", ANY, "Speed, Restoration, or Berserking, picked at random when the battle starts.", { 2050.5, 1372.3 }, group = "Buffs" },
 			{ "buff", "Buff at the Draenei Ruins", ANY, "Speed, Restoration, or Berserking, picked at random when the battle starts.", { 2302.7, 1391.3 }, group = "Buffs" },
 			{ "buff", "Buff at the Mage Tower", ANY, "Speed, Restoration, or Berserking, picked at random when the battle starts.", { 2283.4, 1749 }, group = "Buffs" },
-			{ "start", "Alliance start", 46, "The Alliance starts here.", { 2523.7, 1596.6 }, group = "Starts" },
-			{ "start", "Horde start", 48, "The Horde starts here.", { 1807.7, 1539.4 }, group = "Starts" },
+			{ "start", "Alliance Start", 46, "The Alliance starts here.", { 2523.7, 1596.6 }, group = "Starts" },
+			{ "start", "Horde Start", 48, "The Horde starts here.", { 1807.7, 1539.4 }, group = "Starts" },
 		},
 	},
 	[9] = { name = "Strand of the Ancients", folder = "StrandoftheAncients", box = { 787.50, -956.25, 1883.33, 720.83 }, side = "15 a side",
@@ -144,7 +144,7 @@ Journal.BATTLE_MAPS = {
 			{ "Demolishers", "Attackers find 4 at the beach. One that is destroyed is back after 30 seconds." },
 			{ "Seaforium Charges", "Attackers pick them up from the piles and set them at a gate. They go off after 10 seconds, and are dropped if you die." },
 			{ "Graveyards", "The West and the East Graveyard each bring 2 more demolishers." },
-			{ "Cannons and portals", "Defenders fire cannons from the walls, and step through portals from one wall to the next." },
+			{ "Cannons and Portals", "Defenders fire cannons from the walls, and step through portals from one wall to the next." },
 		},
 		shared = { ["Seaforium Charges"] = "For attackers. Pick a charge up and set it at a gate." },
 		spots = {
@@ -160,16 +160,16 @@ Journal.BATTLE_MAPS = {
 			{ "gy", "South Graveyard", 8, "Attackers take it at its flag, once the second wall is broken.", { 1215.1, -65.7 }, group = "Graveyards" },
 			{ "gy", "Beach", 8, "Attackers come back to life here.", { 1457.2, -53.7 }, group = "Graveyards" },
 			{ "gy", "Defenders' Graveyard", 8, "Defenders come back to life here.", { 964.6, -189.8 }, group = "Graveyards" },
-			{ "veh", "Beach demolishers", 135, "Attackers drive them at the gates.", { 1611.6, -117.3 }, { 1575.6, -158.4 }, { 1618, 61.4 }, { 1575.1, 98.9 }, group = "Demolishers" },
-			{ "veh", "West Graveyard demolishers", 135, "For attackers, once they hold the West Graveyard.", { 1353.1, 223.7 }, { 1404.8, 197 }, group = "Demolishers" },
-			{ "veh", "East Graveyard demolishers", 135, "For attackers, once they hold the East Graveyard.", { 1371.1, -317.1 }, { 1424, -260.2 }, group = "Demolishers" },
+			{ "veh", "Beach Demolishers", 135, "Attackers drive them at the gates.", { 1611.6, -117.3 }, { 1575.6, -158.4 }, { 1618, 61.4 }, { 1575.1, 98.9 }, group = "Demolishers" },
+			{ "veh", "West Graveyard Demolishers", 135, "For attackers, once they hold the West Graveyard.", { 1353.1, 223.7 }, { 1404.8, 197 }, group = "Demolishers" },
+			{ "veh", "East Graveyard Demolishers", 135, "For attackers, once they hold the East Graveyard.", { 1371.1, -317.1 }, { 1424, -260.2 }, group = "Demolishers" },
 			{ "gun", "Cannons", 101, "Defenders fire them at demolishers.", { 1436.4, 110 }, { 1404.9, 84.8 }, { 1068.7, -87 }, { 1068.8, -127.6 }, { 1422.1, -196.4 }, { 1454.9, -220.5 }, { 1232.3, -187.5 }, { 1249.6, -224.2 }, { 1236.2, 92.3 }, { 1215.1, 57.8 } },
-			{ "bomb", "Beach, west pile", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 1593.6, 39.3 }, group = "Seaforium Charges" },
-			{ "bomb", "Beach, east pile", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 1582.6, -98.8 }, group = "Seaforium Charges" },
-			{ "bomb", "West Graveyard piles", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 1333.5, 210.6 }, { 1370.7, 196.4 }, group = "Seaforium Charges" },
-			{ "bomb", "East Graveyard piles", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 1341.6, -303.7 }, { 1381.5, -287.1 }, group = "Seaforium Charges" },
-			{ "bomb", "Past the second wall", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 1098.4, -4.2 }, group = "Seaforium Charges" },
-			{ "bomb", "Past the third wall", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 978.9, 2.8 }, group = "Seaforium Charges" },
+			{ "bomb", "Beach, West Pile", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 1593.6, 39.3 }, group = "Seaforium Charges" },
+			{ "bomb", "Beach, East Pile", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 1582.6, -98.8 }, group = "Seaforium Charges" },
+			{ "bomb", "West Graveyard Piles", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 1333.5, 210.6 }, { 1370.7, 196.4 }, group = "Seaforium Charges" },
+			{ "bomb", "East Graveyard Piles", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 1341.6, -303.7 }, { 1381.5, -287.1 }, group = "Seaforium Charges" },
+			{ "bomb", "Past the Second Wall", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 1098.4, -4.2 }, group = "Seaforium Charges" },
+			{ "bomb", "Past the Third Wall", BOMB, "For attackers. Pick a charge up and set it at a gate.", { 978.9, 2.8 }, group = "Seaforium Charges" },
 		},
 	},
 	[30] = { name = "Isle of Conquest", folder = "IsleofConquest", box = { 525.00, -2125.00, 1708.33, -58.33 }, side = "40 a side",
@@ -201,10 +201,10 @@ Journal.BATTLE_MAPS = {
 			{ "gy", "Workshop Graveyard", 8, "Belongs to whoever holds the workshop.", { 774.8, -660.2 }, group = "Graveyards" },
 			{ "gy", "Alliance Keep Graveyard", 15, "The Alliance's, until the banner in its keep is taken.", { 278.4, -877 }, group = "Graveyards" },
 			{ "gy", "Horde Keep Graveyard", 13, "The Horde's, until the banner in its keep is taken.", { 1302.6, -814.7 }, group = "Graveyards" },
-			{ "veh", "Glaive throwers and catapults", 135, "For whoever holds the docks. Back 3 minutes after they are destroyed.", { 785, -342.6 }, group = "Vehicles" },
-			{ "veh", "Demolishers and siege engine", 135, "For whoever holds the workshop. Back 3 minutes after they are destroyed.", { 773.7, -860 }, group = "Vehicles" },
-			{ "gun", "Alliance keep cannons", 101, "Anyone can fire them from the wall of the Alliance keep.", { 415.8, -754.6 }, { 410.1, -755.3 }, { 424.3, -879.4 }, { 425.6, -786.6 }, { 426.7, -884.9 }, { 404.7, -755.5 }, { 428.4, -780.8 }, { 429.2, -890.4 }, { 430.9, -775.3 }, { 408.1, -911.3 }, { 413.6, -911.6 }, { 402.6, -910.6 }, group = "Cannons" },
-			{ "gun", "Horde keep cannons", 101, "Anyone can fire them from the wall of the Horde keep.", { 1158.9, -660.1 }, { 1156.2, -866.8 }, { 1163.7, -663.7 }, { 1135.2, -683.9 }, { 1138.9, -836.4 }, { 1162.1, -863.7 }, { 1167.1, -669.2 }, { 1137.7, -688.5 }, { 1135.3, -840.9 }, { 1144.3, -833.3 }, { 1142.6, -691.9 }, { 1166.1, -858.4 }, group = "Cannons" },
+			{ "veh", "Glaive Throwers and Catapults", 135, "For whoever holds the docks. Back 3 minutes after they are destroyed.", { 785, -342.6 }, group = "Vehicles" },
+			{ "veh", "Demolishers and Siege Engine", 135, "For whoever holds the workshop. Back 3 minutes after they are destroyed.", { 773.7, -860 }, group = "Vehicles" },
+			{ "gun", "Alliance Keep Cannons", 101, "Anyone can fire them from the wall of the Alliance keep.", { 415.8, -754.6 }, { 410.1, -755.3 }, { 424.3, -879.4 }, { 425.6, -786.6 }, { 426.7, -884.9 }, { 404.7, -755.5 }, { 428.4, -780.8 }, { 429.2, -890.4 }, { 430.9, -775.3 }, { 408.1, -911.3 }, { 413.6, -911.6 }, { 402.6, -910.6 }, group = "Cannons" },
+			{ "gun", "Horde Keep Cannons", 101, "Anyone can fire them from the wall of the Horde keep.", { 1158.9, -660.1 }, { 1156.2, -866.8 }, { 1163.7, -663.7 }, { 1135.2, -683.9 }, { 1138.9, -836.4 }, { 1162.1, -863.7 }, { 1167.1, -669.2 }, { 1137.7, -688.5 }, { 1135.3, -840.9 }, { 1144.3, -833.3 }, { 1142.6, -691.9 }, { 1166.1, -858.4 }, group = "Cannons" },
 			{ "bomb", "Huge Seaforium Bombs", BOMB, "In the Alliance keep. Set them at a gate or wall.", { 297.3, -851.3 }, { 298.1, -861 }, { 300.4, -818.7 }, { 302.1, -810.7 }, group = "Bombs" },
 			{ "bomb", "Huge Seaforium Bombs", BOMB, "In the Horde keep. Set them at a gate or wall.", { 1268.3, -745.8 }, { 1268.5, -738.1 }, { 1273.1, -786.6 }, { 1273.8, -796.3 }, group = "Bombs" },
 			{ "bomb", "Seaforium Bombs", BOMB, "For whoever holds the workshop. Set them at a gate or wall.", { 750.6, -864.6 }, { 785.5, -864.7 }, group = "Bombs" },
@@ -215,9 +215,9 @@ Journal.BATTLE_MAPS = {
 		details = { "A battle lasts 30 minutes. It is 10 minutes shorter once the defenders have destroyed all three southern towers.", "The way in: a wall or the Fortress Gate, then the Vault Gate.", "Each workshop your side holds allows it 4 more vehicles." },
 		features = {
 			{ "Ranks", "Everyone starts as a Recruit. 5 kills near you make you a Corporal, and 5 more a First Lieutenant. Enemy players, keep guards, and tower cannons count." },
-			{ "Siege vehicles", "Get one from the engineer at a workshop you hold. Corporals can drive catapults, and First Lieutenants demolishers and siege engines too." },
-			{ "Rocket launchers", "Pick up The RP-GG at the Eastspark, Westspark, or a fortress workshop: 5 rockets that seek enemy vehicles. You drop them if you die." },
-			{ "Southern towers", "Attackers deal 5% more damage for each that stands, and defenders 5% more for each they destroy." },
+			{ "Siege Vehicles", "Get one from the engineer at a workshop you hold. Corporals can drive catapults, and First Lieutenants demolishers and siege engines too." },
+			{ "Rocket Launchers", "Pick up The RP-GG at the Eastspark, Westspark, or a fortress workshop: 5 rockets that seek enemy vehicles. You drop them if you die." },
+			{ "Southern Towers", "Attackers deal 5% more damage for each that stands, and defenders 5% more for each they destroy." },
 			{ "Tenacity", "The side with fewer players gets more health and damage." },
 		},
 		shared = { ["Fortress Towers"] = "The defenders'. Attackers can bring them down.", ["Southern Towers"] = "The attackers'. Defenders come south to destroy them.", ["Workshops"] = "Either side can take them. Siege vehicles are built here.", ["Fortress Workshops"] = "Always the defenders'. Siege vehicles are built here too." },
