@@ -133,29 +133,7 @@ solid:SetAllPoints(view)
 solid:Hide()
 local solidPins = J.CreatePool(function () return J.CreateMapPin(solid.over, function (delta) ModelViewLib.Zoom(solid, delta) end) end)
 
-local function newArrow(parent)
-	local a = CreateFrame("Frame", nil, parent)
-	a:SetSize(26, 26)
-	a:EnableMouse(true)
-	a.t = a:CreateTexture(nil, "OVERLAY")
-	a.t:SetTexture(ART .. "arrow")
-	a.t:SetAllPoints(a)
-	J.SetTooltip(a, "You are here.")
-	a:Hide()
-	return a
-end
-local arrow, solidArrow = newArrow(top), newArrow(solid.over)
-
--- Turns an arrow, a quarter turn is to the left.
-local function pointArrow(a, turn)
-	local c, s = math.cos(turn) / 2, math.sin(turn) / 2
-	local function corner(x, y) return 0.5 + x * c - y * s, 0.5 + x * s + y * c end
-	local ulx, uly = corner(-1, -1)
-	local llx, lly = corner(-1, 1)
-	local urx, ury = corner(1, -1)
-	local lrx, lry = corner(1, 1)
-	a.t:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
-end
+local arrow, solidArrow = J.CreatePlayerMark(top), J.CreatePlayerMark(solid.over)
 
 -----------------------------------------
 -- the page menu
@@ -609,7 +587,7 @@ local function drawArrow()
 		arrow:ClearAllPoints()
 		arrow:SetPoint("CENTER", sheet, "TOPLEFT", p.x * s, -p.y * s)
 		arrow:SetFrameLevel(top:GetFrameLevel() + 9)
-		pointArrow(arrow, p.turn)
+		arrow.Point(p.turn)
 	end
 end
 
@@ -619,7 +597,7 @@ local function drawSolidArrow()
 	local model = J.INSTANCE_MODELS[modelId()]
 	if not p or p.id ~= modelId() or not model or (JournalDB.mapApart and model.apart) then return solid.ShowPlayer(solidArrow) end
 	local at, ahead = J.PlaceInMapModel(p.id, p.x, p.y, p.z, p.facing)
-	solid.ShowPlayer(solidArrow, at, ahead, function (turn) pointArrow(solidArrow, turn) end)
+	solid.ShowPlayer(solidArrow, at, ahead, solidArrow.Point)
 end
 
 draw = function ()
@@ -785,6 +763,8 @@ pane:SetScript("OnUpdate", function (_, elapsed)
 		local x, y = mouse()
 		scrollTo(view.drag[1] - x, view.drag[2] - y)
 	end
+	arrow.Hover()
+	solidArrow.Hover()
 	waited = waited + elapsed
 	if waited < ASK or not state.map then return end
 	waited = 0

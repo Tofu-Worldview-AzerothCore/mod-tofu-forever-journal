@@ -213,6 +213,77 @@ function CHECK(t)
 		x.map.__scripts.OnClick(x.map, "RightButton")
 		assert(x.state.page == "ek", "a right click on a zone doesn't open its continent")
 	end)
+	t.step("the player's mark: on the zone's map, its continent's, and Azeroth's, live, and nowhere without a place", function ()
+		local place, page, turned = { "Westfall", 0.5, 0.25 }, nil, 0
+		-- the client's map stays where it was until it is turned to the player's zone
+		function SetMapToCurrentZone() turned, page = turned + 1, place[1] end
+		function GetMapInfo() return page end
+		function GetPlayerMapPosition() return place[2], place[3] end
+		function GetCurrentMapDungeonLevel() return place[4] or 0 end
+		local function zoneChanged()
+			for _, f in ipairs(t.findAll(function (f) local s = rawget(f, "__scripts") return s and s.OnEvent and s.OnUpdate and f:IsVisible() end)) do f.__scripts.OnEvent(f, "ZONE_CHANGED_NEW_AREA") end
+			t.tick(0.3)
+		end
+		local function at(v, x, y, what)
+			assert(v.player:IsShown(), what .. ": no mark")
+			local fx, fy = v:Spot(x, y)
+			local px, py = middle(v.player)
+			near(px, fx, 1, what) near(py, fy, 1, what)
+		end
+		local z = J.WORLD_ZONES[40]
+		x.open(40)
+		t.tick(1)
+		zoneChanged()
+		at(x.map, 501, 167, "Westfall")
+		-- it moves with the player, and with the map
+		place[2] = 0.6
+		t.tick(0.3)
+		at(x.map, 601.2, 167, "Westfall, a step on")
+		x.map:Zoom(2, 601, 167)
+		at(x.map, 601.2, 167, "Westfall, larger")
+		x.map:Zoom(4, 100, 600)
+		assert(not x.map.player:IsShown(), "a mark outside of the view")
+		x.map:Zoom(1)
+		assert(turned < 6, "the client's map is turned all the time: " .. turned)
+		-- the world map open: the mark stays, and nothing turns the page there
+		WorldMapFrame = { IsShown = function () return true end }
+		local was = turned
+		page = "Elwynn"
+		t.tick(3)
+		assert(turned == was, "the world map jumps")
+		at(x.map, 601.2, 167, "Westfall with the world map open")
+		WorldMapFrame = nil
+		t.tick(0.3)
+		at(x.map, 601.2, 167, "Westfall after the world map")
+		x.open("ek")
+		t.tick(1)
+		at(x.maps.ek, z.on[1] + 0.6 * z.on[3], z.on[2] + 0.25 * z.on[4], "Eastern Kingdoms")
+		x.open("world")
+		t.tick(1)
+		at(x.maps.ek, z.on[1] + 0.6 * z.on[3], z.on[2] + 0.25 * z.on[4], "Azeroth")
+		assert(not x.maps.kal.player:IsShown() and not x.maps.out.player:IsShown(), "a mark on another continent")
+		-- Dalaran's sewers: on Northrend, not on the streets' map
+		place = { "Dalaran", 0.3, 0.3, 2 }
+		zoneChanged()
+		assert(x.maps.nor.player:IsShown() and not x.maps.ek.player:IsShown(), "Dalaran's sewers on Northrend")
+		x.open(4395)
+		t.tick(1)
+		assert(not x.map.player:IsShown(), "the sewers on the streets' map")
+		place[4] = 1
+		t.tick(0.3)
+		at(x.map, 300.6, 200.4, "Dalaran")
+		-- an instance
+		local inside = IsInInstance
+		IsInInstance = function () return true, "party" end
+		t.tick(0.3)
+		assert(not x.map.player:IsShown(), "a mark from inside an instance")
+		IsInInstance = inside
+		place = { "Westfall", 0, 0 }
+		zoneChanged()
+		assert(not x.map.player:IsShown(), "a mark without a place")
+		x.open("world")
+		t.tick(1)
+	end)
 	t.step("an instance opens its page", function ()
 		local b = trips(x.maps.ek)["The Deadmines"]
 		b.__scripts.OnClick(b)

@@ -180,6 +180,12 @@ function UnitSex() return 2 end
 function GetLocale() return "enUS" end
 local inInstance = false
 function IsInInstance() return inInstance end
+-- the client's own map: on no zone, until a test puts the player on one
+function SetMapToCurrentZone() end
+function GetMapInfo() end
+function GetPlayerMapPosition() return 0, 0 end
+function GetPlayerFacing() return 0 end
+function GetCurrentMapDungeonLevel() return 0 end
 function GetItemIcon() return "Interface\\Icons\\X" end
 local cursorX, buttonsDown = 0, {}
 function GetCursorPosition() return cursorX, 0 end

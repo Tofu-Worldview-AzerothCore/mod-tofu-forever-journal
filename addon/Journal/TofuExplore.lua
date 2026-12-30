@@ -267,6 +267,44 @@ local function mapSpot(v, e)
 	return x, y
 end
 
+-----------------------------------------
+-- where the player is
+
+local LOOK, AGAIN = 0.1, 2 -- seconds between two looks at the player, and until the client's map is turned to the player's zone once more where it says nothing
+local FOLDER = {} -- by a painted map's folder in capitals: its zone
+for id, z in pairs(J.WORLD_ZONES) do FOLDER[z.map:upper()] = id end
+
+-- The player's place as an end of a way has it (zone, continent, cx, cy), with turn, and with inexact on a floor that the zone's own map doesn't show (Dalaran's sewers: the city's middle stands for it). nil in an instance and wherever there is no map of ours. false: not to be known now, because the world map is open and would jump under the player. fresh: turn the client's map to the player's zone first.
+local function placeOfPlayer(fresh)
+	if IsInInstance() then return nil end
+	if WorldMapFrame and WorldMapFrame:IsShown() then return false end
+	if fresh then SetMapToCurrentZone() end
+	local id = FOLDER[(GetMapInfo() or ""):upper()]
+	local x, y = GetPlayerMapPosition("player")
+	if not id or (x or 0) == 0 and (y or 0) == 0 then return nil end
+	local z = J.WORLD_ZONES[id]
+	local inexact = z.tile and GetCurrentMapDungeonLevel() > 1 or nil
+	if inexact then x, y = 0.5, 0.5 end
+	return { zone = id, continent = z.continent, cx = z.on[1] + x * z.on[3], cy = z.on[2] + y * z.on[4], turn = GetPlayerFacing() or 0, inexact = inexact }
+end
+
+-- Puts the player's mark on a viewer, on every map of the continent that has the place in view.
+local function drawPlayer(v, e)
+	local mark = v.player
+	local shown = false
+	if e and v.map and e.continent == v.continent.key and not (e.inexact and v.zone == e.zone) then
+		local x, y, seen = v:Spot(mapSpot(v, e))
+		shown = seen
+		if seen then
+			mark:ClearAllPoints()
+			mark:SetPoint("CENTER", v, "TOPLEFT", x, -y)
+			mark:SetFrameLevel(v.top:GetFrameLevel() + 6)
+			mark.Point(e.turn)
+		end
+	end
+	setShown(mark, shown)
+end
+
 local function isOn(v, e) return v.zone and e.zone == v.zone or not v.zone and e.continent == v.continent.key end
 
 -- The line of a way from its end e on v, to be drawn on v.lineHost: x1, y1, x2, y2, and the area it may cover, or nothing. On the page of all four maps (v.siblings) a line runs from map to map while both its ends are in view.
@@ -449,6 +487,7 @@ local function createMap(parent, lineHost)
 	local v = J.CreateMapViewer(parent)
 	v.trips = J.CreatePool(function () return makeTrip(v) end)
 	v.hot = createLines(lineHost or v.top)
+	v.player = J.CreatePlayerMark(v.top)
 	return v
 end
 local LEGEND = { isOn = kindShown, toggle = function (kind) J.SetFilterShown(KEY, PINS[kind].key, not kindShown(kind)) end }
@@ -1087,6 +1126,7 @@ local function build(panel)
 			for _, n in ipairs(c.closed) do m:Label(n.name, n.at[1], n.at[2], n.at[3], 9, 1.3) end
 		end
 		drawTrips(m, state.page == "world" and 15 or 18)
+		drawPlayer(m, state.player)
 	end
 
 	local function drawContinent(m, left, top, w, h, size)
@@ -1470,6 +1510,7 @@ local function build(panel)
 		end
 		drawLines(self.lines, { self }, state.lineKind)
 		drawTrips(self, 18)
+		drawPlayer(self, state.player)
 		local found = state.zone
 		if not found then return end
 		for place in pairs(z.places) do
@@ -1856,6 +1897,38 @@ local function build(panel)
 	events:RegisterEvent("UI_INFO_MESSAGE")
 	events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 	events:SetScript("OnEvent", again)
+
+	-- The player's mark follows while the page is open.
+	local follower = CreateFrame("Frame", nil, panel)
+	local since, blind, stale = LOOK, 0, true -- stale: the client's map may be on another zone than the player
+	follower:SetScript("OnShow", function () since, stale = LOOK, true end)
+	follower:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+	follower:SetScript("OnEvent", function () stale = true end)
+	follower:SetScript("OnUpdate", function (_, elapsed)
+		since, blind = since + elapsed, blind + elapsed
+		local look = since >= LOOK
+		if look then
+			since = 0
+			local fresh = stale or not state.player and blind >= AGAIN
+			local e = placeOfPlayer(fresh)
+			if e == false then
+				stale = true -- the player turns pages there
+			else
+				if fresh then blind, stale = 0, false end
+				state.player = e
+			end
+		end
+		for _, v in pairs(maps) do
+			if v:IsVisible() then
+				if look then drawPlayer(v, state.player) end
+				v.player.Hover()
+			end
+		end
+		if map:IsVisible() then
+			if look then drawPlayer(map, state.player) end
+			map.player.Hover()
+		end
+	end)
 
 	-- The Back button.
 	J.RegisterPlace(KEY, {

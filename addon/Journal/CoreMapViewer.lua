@@ -321,6 +321,52 @@ function J.CreateMapViewer(parent)
 	return v
 end
 
+-- The player's own mark on a map: an arrow in a white ring over a dark disc, so that it stands out on every color. mark.Point(turn) turns the arrow, a quarter turn is to the left (as GetPlayerFacing has it). It takes no mouse, so that what lies under it still does: mark.Hover() is called while the map shows and gives "You are here." while the mouse is over it.
+function J.CreatePlayerMark(parent)
+	local a = CreateFrame("Frame", nil, parent)
+	a:SetSize(26, 26)
+	a.disc = a:CreateTexture(nil, "BACKGROUND")
+	a.disc:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+	a.disc:SetVertexColor(0, 0, 0, 0.65)
+	a.disc:SetPoint("TOPLEFT", a, "TOPLEFT", -3, 3)
+	a.disc:SetPoint("BOTTOMRIGHT", a, "BOTTOMRIGHT", 3, -3)
+	a.ring = a:CreateTexture(nil, "ARTWORK")
+	a.ring:SetTexture("Interface\\AddOns\\Journal\\Art\\World\\icons")
+	a.ring:SetTexCoord(0.5, 0.75, 0.5, 0.75)
+	a.ring:SetPoint("TOPLEFT", a, "TOPLEFT", -5, 5)
+	a.ring:SetPoint("BOTTOMRIGHT", a, "BOTTOMRIGHT", 5, -5)
+	a.t = a:CreateTexture(nil, "OVERLAY")
+	a.t:SetTexture("Interface\\AddOns\\Journal\\Art\\Instances\\arrow")
+	a.t:SetAllPoints(a)
+	function a.Point(turn)
+		local c, s = math.cos(turn) / 2, math.sin(turn) / 2
+		local function corner(x, y) return 0.5 + x * c - y * s, 0.5 + x * s + y * c end
+		local ulx, uly = corner(-1, -1)
+		local llx, lly = corner(-1, 1)
+		local urx, ury = corner(1, -1)
+		local lrx, lry = corner(1, 1)
+		a.t:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
+	end
+	function a.Hover()
+		local over = a:IsVisible() and a:IsMouseOver() and true or false
+		if over == (a.told or false) then return end
+		a.told = over
+		if over then
+			GameTooltip:SetOwner(a, "ANCHOR_RIGHT")
+			GameTooltip:SetText("You are here.")
+			GameTooltip:Show()
+		elseif GameTooltip:IsOwned(a) then
+			GameTooltip:Hide()
+		end
+	end
+	a:SetScript("OnHide", function ()
+		if a.told and GameTooltip:IsOwned(a) then GameTooltip:Hide() end
+		a.told = nil
+	end)
+	a:Hide()
+	return a
+end
+
 -- The legend: a row of the kinds of things on a map, each a button that shows or hides it. o = { isOn = fn(key), toggle = fn(key), enter = fn(key), leave = fn() }: the last two, when given, as the mouse goes over a button and off it. legend:Set(kinds, room, right) lays out kinds = { { key, text, icon, coords = { left, right, top, bottom } } } in room pixels from the frame's left (or up to its right end) and returns the width used; where the names don't fit, the icons stand alone. legend:Refresh() after a choice changed elsewhere.
 J.MAP_LEGEND_HEIGHT = 22
 function J.CreateMapLegend(parent, o)
