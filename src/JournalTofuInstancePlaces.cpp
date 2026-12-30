@@ -1,7 +1,7 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: what an instance holds besides its bosses: where its rares can stand and how likely each place is, who and what is worth finding in it, and what only its other creatures drop. Addon side: the instance page and its maps.
  *
- *   INSP:<req>:<instance>           -> INSPR:<req>:<map>:<rows>, INSPD rows, INSPE: places; from 10001 on <instance> is a place of the world that leads to instances (JournalTofuOutside.h), which has P rows of kind q, Q, M, and W rows alone
+ *   INSP:<req>:<instance>           -> INSPR:<req>:<map>:<rows>, INSPD rows, INSPE: places; from 10001 on <instance> is a place of the world that leads to instances (JournalTofuOutside.h), which has P rows of kind q, Q, M, N, and W rows alone
  *   INST:<req>:<instance>:<variant> -> INSTR:<req>:<rows>, INSTD rows, INSTE: trash drops
  *
  * Rows of INSP. Coordinates are the world's; <difficulties> is a mask by map difficulty; <chance> is in thousandths, how likely it is there when the instance is made; a character sees it from stage <from> until stage <until>, which is no longer one of them (255: for good).
@@ -11,6 +11,7 @@
  *   Q,<C or G>,<entry>,<quests it gives, with / between, or ->,<quests it takes back>
  *   L,<object>,<key item, or 0>,<lockpicking skill needed, or 0>,<the key's name, or ->
  *   M,<creature>,<1: named>,<name>,<quests it is killed for, with / between>        a quest mob: a creature, no boss and no rare of the instance, that a quest of the instance wants killed or that drops what it asks for; outside also one that any quest wants killed and that stands nowhere else. Named: at most 3 of it in the world, and killed for itself or for something hardly anybody else drops
+ *   N,<quest>,<name>        a quest of an M row that is on no instance's list
  *   W,<creature>,<difficulties>,<x>,<y>,<z>,<chance>,<from>,<until>        a place of a quest mob, at most 40 for each
  * The two halves of a split map (Blackrock Spire) have the same P rows.
  *
@@ -553,8 +554,11 @@ namespace
                     if (!onlyHere && std::find(maps.begin(), maps.end(), map) == maps.end())
                         continue;
                     named = named || (w.own && all <= MAX_NAMED);
-                    if (n++ < MAX_QUESTS_IN_ROW)
-                        quests += (quests.empty() ? "" : "/") + std::to_string(w.quest);
+                    if (n++ >= MAX_QUESTS_IN_ROW)
+                        continue;
+                    quests += (quests.empty() ? "" : "/") + std::to_string(w.quest);
+                    if (!map && _told.insert(Acore::StringFormat("N{}:{}", w.quest, key)).second)
+                        sData.places[key].push_back(Acore::StringFormat("N,{},{}", w.quest, Escape(sObjectMgr->GetQuestTemplate(w.quest)->GetTitle(), 80)));
                 }
                 if (!n)
                     continue;

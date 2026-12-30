@@ -4,10 +4,10 @@ local J = Journal
 
 local KINDS = { q = "quest", v = "vendor", c = "chest" } -- the server's letters; locked doors (d) aren't shown (Chris, 2026-12-28)
 
--- kind "target": a quest mob with a name of its own (creature, quests = by ID); "mob": one of many.
+-- kind "target": a quest mob with a name of its own (creature, quests = by ID, titles = the names of those on no instance's list); "mob": one of many.
 -- { { kind, name, x, y, z, chance in ten-thousandths, repairs, boss = whether it holds a boss's loot, starts, ends = quests by ID, key, picking = what opens it } }
 local function build(rows)
-	local list, quests, locks, mobs = {}, {}, {}, {}
+	local list, quests, locks, mobs, titles = {}, {}, {}, {}, {}
 	for _, r in ipairs(rows) do
 		if r[1] == "Q" then
 			local mine = { starts = {}, ends = {} }
@@ -18,6 +18,8 @@ local function build(rows)
 			local wanted = {}
 			for id in tostring(r[5]):gmatch("%d+") do wanted[tonumber(id)] = true end
 			mobs[r[2]] = { kind = r[3] == 1 and "target" or "mob", creature = r[2], name = J.Unescape(tostring(r[4])), quests = wanted }
+		elseif r[1] == "N" then
+			titles[r[2]] = J.Unescape(tostring(r[3]))
 		elseif r[1] == "L" then
 			locks[r[2]] = { key = r[3] ~= 0 and J.NonEmpty(J.Unescape(tostring(r[5]))) or nil, picking = r[4] > 0 and r[4] or nil }
 		end
@@ -36,7 +38,7 @@ local function build(rows)
 			table.insert(list, p)
 		elseif r[1] == "W" and mobs[r[2]] then
 			local m = mobs[r[2]]
-			table.insert(list, { kind = m.kind, creature = m.creature, name = m.name, quests = m.quests, difficulties = r[3], x = r[4], y = r[5], z = r[6], chance = r[7] * 10, from = r[8], till = r[9] })
+			table.insert(list, { kind = m.kind, creature = m.creature, name = m.name, quests = m.quests, titles = titles, difficulties = r[3], x = r[4], y = r[5], z = r[6], chance = r[7] * 10, from = r[8], till = r[9] })
 		end
 	end
 	return list
@@ -70,7 +72,7 @@ function J.LoadQuestTargets(inst, variant, done)
 			if p.kind == "target" then
 				local t = byCreature[p.creature]
 				if not t then
-					t = { creature = p.creature, name = p.name, quests = p.quests, outside = outside, places = {} }
+					t = { creature = p.creature, name = p.name, quests = p.quests, titles = p.titles, outside = outside, places = {} }
 					byCreature[p.creature] = t
 					table.insert(found, t)
 				end
@@ -105,12 +107,13 @@ local MOST = 12 -- lines of a pin that stands for several
 
 local function questLines(p, names)
 	local ids, others = {}, 0
-	local starts, ends = p.starts or {}, p.ends or {}
+	local starts, ends, titles = p.starts or {}, p.ends or {}, p.titles or {}
 	for _, list in ipairs({ starts, ends, p.quests or {} }) do for id in pairs(list) do ids[id] = true end end
 	local lines = {}
 	for id in pairs(ids) do
-		if names[id] then
-			table.insert(lines, { names[id], (starts[id] and START .. (ends[id] and ENDS or "") .. " " or ends[id] and ENDS .. " " or "") .. names[id] })
+		local name = names[id] or titles[id]
+		if name then
+			table.insert(lines, { name, (starts[id] and START .. (ends[id] and ENDS or "") .. " " or ends[id] and ENDS .. " " or "") .. name })
 		else
 			others = others + 1
 		end

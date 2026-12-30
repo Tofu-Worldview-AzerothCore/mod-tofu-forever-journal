@@ -332,6 +332,33 @@ local function aboutTrash()
 	d.End()
 end
 
+-- A quest mob: where it stands and the quests that want it killed, each a link to Quests.
+local function aboutTarget(ctx)
+	local t, mine = ctx.target, serial
+	local function draw(quests)
+		if mine ~= serial then return end
+		local byId, list = {}, {}
+		for _, q in ipairs(quests or {}) do byId[q.id] = q end
+		for id in pairs(t.quests) do
+			local q = byId[id] or t.titles[id] and { id = id, name = t.titles[id] }
+			if q then table.insert(list, q) end
+		end
+		table.sort(list, function (a, b) if a.name ~= b.name then return a.name < b.name end return a.id < b.id end)
+		d.Begin()
+		ramp:Hide()
+		d.Line(t.name, 1, 0.82, 0, "GameFontNormal")
+		d.Line(t.outside and "Outside, " .. J.INSTANCE_MODELS[t.outside].name or "Inside")
+		if #t.places > 1 then d.Line("One of " .. #t.places .. " places") end
+		if t.places[1].chance < 9995 then d.Line("There " .. J.Chance(t.places[1].chance) .. " of the time") end
+		heading("Killed for")
+		for _, q in ipairs(list) do fact("Quest", J.QuestText(q), nil, function () Journal.OpenQuest(q.id) end, "Click to open it on Quests.") end
+		if #list == 0 then d.Note(quests and "Its quests aren't on this character's list." or J.LoadingText()) end
+		d.End()
+	end
+	draw(nil)
+	J.LoadQuests(ctx.inst, draw)
+end
+
 -----------------------------------------
 -- a boss or a rare
 
@@ -385,12 +412,12 @@ function pane:Refresh(ctx)
 	if ctx.boss then
 		bossFight(ctx)
 	else
-		local key = ctx.inst.id .. (ctx.trash and "t" or "")
+		local key = ctx.inst.id .. (ctx.trash and "t" or ctx.target and "q" .. ctx.target.creature or "")
 		if pane.last ~= key then
 			pane.last = key
 			d.area:ScrollToTop()
 		end
-		if ctx.trash then aboutTrash() else about(ctx) end
+		if ctx.trash then aboutTrash() elseif ctx.target then aboutTarget(ctx) else about(ctx) end
 	end
 end
 

@@ -22,7 +22,7 @@ put('\telseif cmd == "L" then', [==[
 	elseif cmd:match("^INS[NGF]$") then
 		reply("ERR:" .. req .. ":unknown")
 	elseif cmd == "INSP" then
-		list("INSP", req, "36:3", { "S,100,596,1,-100,-200,50,150,0,255,622,Goblin Engineer", "S,100,596,1,-110,-210,50,850,0,255,0,-", "S,100,596,2,-120,-220,50,1000,0,255,0,-", "S,100,596,1,-130,-230,50,1000,13,255,0,-" })
+		list("INSP", req, "36:3", args[3] == "10008" and { "M,626,1,Foreman Thistlenettle,167", "N,167,Oh Brother", "W,626,1,-11327.6,1539.1,28.5,1000,0,255", "M,824,0,Defias Digger,214", "W,824,1,-11300,1540,28,1000,0,255", "P,q,C,5,1,-11300,1540,28,1000,0,255,0,Somebody Outside", "Q,C,5,167,-" } or { "M,634,1,Defias Overseer,9999", "N,9999,A Quest Inside", "W,634,1,-100,-200,50,500,0,255", "S,100,596,1,-100,-200,50,150,0,255,622,Goblin Engineer", "S,100,596,1,-110,-210,50,850,0,255,0,-", "S,100,596,2,-120,-220,50,1000,0,255,0,-", "S,100,596,1,-130,-230,50,1000,13,255,0,-" })
 	elseif cmd == "INST" then
 		list("INST", req, "4", args[3] ~= "6" and {} or { "I,5191,120,16,1,1,3,2,7,13,24,19,622,Cruel Barb,0,0,255,3", "I,50001,40,16,1,1,4,2,7,13,70,0,1731,Mage Blade,0,0,255,1", "C,622,12,Goblin Engineer", "C,1731,4,Goblin Craftsman" })
 	elseif cmd == "L" then]==])
@@ -328,6 +328,37 @@ function CHECK(t)
 		assert(textShown("It comes in %d+ days%."), "when it comes")
 		pick("A boss of a quest")
 		assert(textShown("Take the quest at the door%."), "how it comes")
+	end)
+
+	t.step("the blue bars and the quest mobs", function ()
+		J.OpenInstance(6, {})
+		tick(1)
+		local function bar(name) return assert(t.find(function (f) return rawget(f, "caret") and rawget(f, "figure") and rawget(f, "key") and f:IsVisible() and f.text.__text == name end), "no bar " .. name) end
+		local function click(f) f.__scripts.OnClick(f) tick(1) end
+		assert(bar("Quests").figure.__text == "2" and row("Foreman Thistlenettle") and row("Defias Overseer"), "the quest mobs")
+		assert(not row("Defias Digger") and not row("Somebody Outside"), "a common mob or a quest giver is in the list")
+		assert(row("Foreman Thistlenettle").tag:IsShown() and not row("Defias Overseer").tag:IsShown(), "which is outside")
+		local killed, total = J.ctx.killed, J.ctx.total
+		click(bar("Bosses"))
+		assert(not row("Mr. Smite") and row("Foreman Thistlenettle") and J.ctx.total == total and J.ctx.killed == killed, "closing the bosses")
+		J.Show({ boss = 6 })
+		tick(1)
+		assert(row("Edwin VanCleef") or row("Mr. Smite"), "a pick didn't open its section")
+		click(row("Foreman Thistlenettle"))
+		assert(J.ctx.target and J.ctx.target.creature == 626 and not J.ctx.boss and J.view.tab == "overview", "the pick")
+		assert(textShown("^Outside, The Deadmines$") and textShown("Oh Brother") and not buttonShown("^Loot$"), "what is said about it")
+		assert(rawget(model(), "shownEntry") == 626, "its model")
+		local opened
+		local open = Journal.OpenQuest
+		Journal.OpenQuest = function (id) opened = id end
+		local link = t.find(function (f) return rawget(f, "go") and rawget(f, "name") and type(f.name) == "table" and f:IsVisible() and f.name.__text == "Quest" end)
+		link.__scripts.OnClick(link)
+		Journal.OpenQuest = open
+		assert(opened == 167, "the quest's link")
+		click(row("Defias Overseer"))
+		assert(textShown("^Inside$") and textShown("There 50%% of the time"), "one inside")
+		pick("Mr. Smite")
+		assert(not J.view.target and not J.ctx.target and tabsThere(), "a boss after a quest mob")
 	end)
 
 	t.step("a server without the numbers", function ()
