@@ -14,7 +14,7 @@
 -- - It looks through the model file's own full-body camera, or from a fixed point 5.56 yards away when the file has none. Nothing fits the model to the frame, and the display's scale plays no part.
 -- - The camera's angle is a diagonal one, so the wider the frame, the less of the model it shows from top to bottom. SQUARE undoes that.
 -- - The camera is copied when the model has loaded, some frames after SetCreature or SetUnit, with the scale and position of that moment, and stays put after. While it copies, it sets the facing to 0 and calls OnUpdateModel before it reads the scale and position: that is where a model goes back to neutral (Wire). A facing of exactly 0 is therefore never used for a view.
--- - The fixed point is in plain yards, while a model's scale and position also shrink with the frame's effective scale and the screen's shape (plainYards); a camera of the file's own shrinks with them.
+-- - A model's scale shrinks with the frame's effective scale and with the screen's shape (plainYards), and so does a camera of the file's own, but a position given to SetPosition only with the effective scale (0x95FBA0). On a 16:9 screen a position is therefore 1.22 times as much as the same number of yards of the model, on a 4:3 one the same (byShape). Seen in a map's picture too (2026-12-30): the model stood as far off as that. The fixed point is in plain yards and shrinks with neither.
 -- - GetWidth and GetHeight of a model frame whose size comes from its anchors give the loaded model's size, not the frame's. Its edges are right (frameSize).
 -- - SetModelScale scales from the feet and SetPosition moves in yards, so a model at scale s whose middle is at m yards has it at s * m, and moving it by aim - s * m puts it where the camera looks.
 -- - A model only turns about its vertical axis. The launcher's change to Wow.exe (wow-tofuworld-patches, tofu-patcher.ps1, "tilting models") tilts it towards the viewer by TILT_STEP for every whole turn in its facing; without that change whole turns do nothing.
@@ -22,7 +22,7 @@
 -- - A camera of the file's own has a far end, and what lies past it is cut away as by a wall. Most of Blizzard's files say 1000 / 36 yards. The client scales where the camera stands by plainYards, but not that end (read at 0x833520 and 0x828BD0). So a model with such a camera is never made larger where it stands, but brought closer along the line of sight, which looks the same, and one whose camera stands too far off is made smaller and brought closer still (nearView).
 -- - GetPosition reads the value from before a reload, so the view is kept here, and it is set again for a moment after a load (both measured by DragonUI).
 
-local VERSION = 10
+local VERSION = 11
 
 local M = _G.ModelViewLib
 if M and M.version >= VERSION then return end
@@ -79,11 +79,14 @@ local function frameSize(model)
 	return right - left, top - bottom
 end
 
--- What a yard given to SetPosition, or a scale of 1, comes to before the fixed camera.
-local function plainYards(model)
+-- What the screen's shape makes of a scale of 1, and not of a position.
+local function byShape()
 	local shape = UIParent:GetWidth() / UIParent:GetHeight()
-	return model:GetEffectiveScale() / (0.6 * math.sqrt(1 + shape * shape))
+	return 1 / (0.6 * math.sqrt(1 + shape * shape))
 end
+
+-- What a scale of 1 comes to before the fixed camera.
+local function plainYards(model) return model:GetEffectiveScale() * byShape() end
 
 -- The scale at which the whole model is in the frame, and the frame's height in yards.
 local function measure(model)
@@ -145,7 +148,8 @@ local function apply(model)
 	pcall(model.SetModelScale, model, scale / yard)
 	-- The model turns and tilts about its feet; its middle stays where it is.
 	local middle = scale * fit[1]
-	pcall(model.SetPosition, model, (forward - middle * math.sin(tilt)) / yard, right / yard, (up - middle * math.cos(tilt)) / yard)
+	local move = byShape() / yard
+	pcall(model.SetPosition, model, (forward - middle * math.sin(tilt)) * move, right * move, (up - middle * math.cos(tilt)) * move)
 	-- Within half a turn, so that the whole turns are the tilt's alone.
 	local facing = (view.facing + math.pi) % TURN - math.pi
 	pcall(model.SetFacing, model, steps * TURN + (facing ~= 0 and facing or 0.0001))

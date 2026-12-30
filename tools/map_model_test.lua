@@ -359,6 +359,44 @@ function CHECK(t)
 		end
 	end)
 
+	-- The client multiplies a model's scale and its own camera by the frame's scale and the screen's shape, but a position by the frame's scale alone (0x95FBA0). Every spot has to lie under its pin whatever the screen, the zoom, the tilt, and the move.
+	t.step("the model lies under its pins on every screen, at every zoom", function ()
+		local width, height, L = UIParent.GetWidth, UIParent.GetHeight, ModelViewLib
+		local fit, away = J.INSTANCE_MODELS.fit, J.INSTANCE_MODELS.camera
+		for _, screen in ipairs({ { 1024, 768 }, { 1366, 768 }, { 1229, 768 }, { 1829, 768 } }) do
+			UIParent.GetWidth, UIParent.GetHeight = function () return screen[1] end, function () return screen[2] end
+			local m = CreateFrame("DressUpModel", nil, UIParent)
+			for k, v in pairs({ GetLeft = 100, GetRight = 740, GetBottom = 100, GetTop = 520, GetEffectiveScale = 0.8 }) do m[k] = function () return v end end
+			L.Wire(m)
+			local scale, facing, at
+			function m:SetModelScale(v) scale = v end
+			function m:SetPosition(...) at = { ... } end
+			function m:SetFacing(v) facing = v end
+			L.Frame(m, "test", 0.262, { fit = fit, tilt = 85, zoom = 1.78 })
+			local shape = screen[1] / screen[2]
+			local frame, seen = 0.8, 0.8 / (0.6 * math.sqrt(1 + shape * shape))
+			for _, view in ipairs({ { 1.78, 85, 0, 0 }, { 4.23, -5, -0.43, 0.02 }, { 6, 30, 1, -1 }, { 0.5, 120, 0.2, 0.3 } }) do
+				m.mvView.zoom, m.mvView.tilt, m.mvView.x, m.mvView.y = unpack(view)
+				L.Turn(m, 0.3)
+				for _, p in ipairs({ { 0.07, 0.41, -0.011 }, { -0.61, -0.71, 0.021 }, { 0, 0, 0 } }) do
+					local turns = math.floor(facing / (2 * math.pi) + 0.5)
+					local turn, tilt = facing - turns * 2 * math.pi, turns * 0.01
+					local x, y, z = p[1], p[2], p[3] + fit[1]
+					x, y = x * math.cos(turn) - y * math.sin(turn), x * math.sin(turn) + y * math.cos(turn)
+					x, z = x * math.cos(tilt) + z * math.sin(tilt), z * math.cos(tilt) - x * math.sin(tilt)
+					local far = seen * away - (seen * scale * x + frame * at[1])
+					local px, py, pinned = L.Place(m, p[1], p[2], p[3], away)
+					if pinned then
+						local f = 210 / math.tan(0.4 / math.sqrt(1 + (640 / 420) ^ 2)) / far
+						local sx, sy = (seen * scale * y + frame * at[2]) * f, (seen * scale * z + frame * at[3] - seen * fit[2]) * f
+						assert(math.abs(sx - px) < 0.5 and math.abs(sy - py) < 0.5, ("screen %dx%d, zoom %.2f: the spot is at %.1f, %.1f and its pin at %.1f, %.1f"):format(screen[1], screen[2], view[1], sx, sy, px, py))
+					end
+				end
+			end
+		end
+		UIParent.GetWidth, UIParent.GetHeight = width, height
+	end)
+
 	t.step("floors: a place of a level's lift, and on the client's own maps the floor of the nearest boss", function ()
 		assert(J.LiftInMapModel(230, 0, 0, 9999) == 0 and models[230].levels, "Blackrock Depths' levels")
 		local m = models[230]

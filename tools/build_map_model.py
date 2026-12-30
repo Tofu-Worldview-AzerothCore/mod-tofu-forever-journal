@@ -29,6 +29,7 @@ import sys
 
 import cv2
 import numpy as np
+from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ap = argparse.ArgumentParser()
@@ -524,6 +525,22 @@ def skin(V, F):
     return bytes(out)
 
 
+def ground(W, F):
+    """Every floor of a model as points close together, for grounded()."""
+    a, b, c = W[F[:, 0]], W[F[:, 1]], W[F[:, 2]]
+    n = np.cross(b - a, c - a)
+    flat = abs(n[:, 2]) > 0.5 * np.linalg.norm(n, axis=1)
+    a, b, c = a[flat], b[flat], c[flat]
+    steps = np.linspace(0.05, 0.9, 6)
+    return cKDTree(np.concatenate([a * (1 - u - v) + b * u + c * v for u in steps for v in steps if u + v < 1]))
+
+
+def grounded(v, floors, k):
+    """A pin more than 6 yards from any floor goes to the nearest one: a boss that waits in the air, or on a part that isn't drawn."""
+    far, i = floors.query(v[:3])
+    return v if far <= 6 * k else tuple(floors.data[i]) + tuple(v[3:])
+
+
 def make(m, apart):
     """One map: writes its files and returns its rows for the Lua file."""
     place = OUTSIDE.get(m)
@@ -572,7 +589,8 @@ def make(m, apart):
         return tuple((move([x, y, z], cuts) - mid) * k) + ((up[level] * lift,) if apart and up[level] else ())
 
     text = lambda v: '{ %s }' % ', '.join('%.4f' % a for a in v)
-    listed = lambda q: ', '.join('[%d] = %s' % (b, text(v)) for b, v in sorted((b, pin(p)) for b, p in q.items()) if v)
+    floors = ground(W, F)
+    listed = lambda q: ', '.join('[%d] = %s' % (b, text(grounded(v, floors, k))) for b, v in sorted((b, pin(p)) for b, p in q.items()) if v)
     ways = []
     for d in ds:
         for w in d['ent']:
