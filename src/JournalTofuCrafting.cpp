@@ -90,7 +90,7 @@ namespace
 
     constexpr char const* LEARNED = "`mod_forever_journal_tofu_professions_learned`";
     constexpr char const* CREDIT = "`mod_forever_journal_tofu_professions_credit`";
-    constexpr char const* POINTS = "`mod_forever_journal_tofu_professions_points`";
+    constexpr char const* POINTS_TABLE = "`mod_forever_journal_tofu_professions_points`";
     constexpr Milliseconds WATCH = 250ms;           // how often a craft under way is looked at
     constexpr uint32 MAX_POISONS = 100;             // of one request
 
@@ -526,7 +526,7 @@ namespace
                 return done(viewer, {}, "Nobody in this view knows that recipe.");
             WorldSession* session = viewer->GetSession();
             ObjectGuid const asked = viewer->GetGUID();
-            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(c.`guid` AS UNSIGNED), CAST(COALESCE(l.`learned`, 0) AS UNSIGNED), CAST(COALESCE(s.`value`, 0) AS UNSIGNED), CAST(COALESCE(s.`max`, 0) AS UNSIGNED), CAST(COALESCE(p.`points`, 0) AS UNSIGNED) FROM `characters` c LEFT JOIN {} l ON l.`guid` = c.`guid` AND l.`spell` = {} LEFT JOIN `character_skills` s ON s.`guid` = c.`guid` AND s.`skill` = {} LEFT JOIN {} p ON p.`guid` = c.`guid` AND p.`skill` = {} WHERE c.`guid` IN ({})", LEARNED, spell, skill, POINTS, skill, guids))
+            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(c.`guid` AS UNSIGNED), CAST(COALESCE(l.`learned`, 0) AS UNSIGNED), CAST(COALESCE(s.`value`, 0) AS UNSIGNED), CAST(COALESCE(s.`max`, 0) AS UNSIGNED), CAST(COALESCE(p.`points`, 0) AS UNSIGNED) FROM `characters` c LEFT JOIN {} l ON l.`guid` = c.`guid` AND l.`spell` = {} LEFT JOIN `character_skills` s ON s.`guid` = c.`guid` AND s.`skill` = {} LEFT JOIN {} p ON p.`guid` = c.`guid` AND p.`skill` = {} WHERE c.`guid` IN ({})", LEARNED, spell, skill, POINTS_TABLE, skill, guids))
                 .WithCallback([=](QueryResult result) mutable
                 {
                     Player* current = session->GetPlayer();
@@ -719,7 +719,7 @@ namespace
             }
             CharacterDatabase.Execute(Acore::StringFormat("INSERT INTO {} (`guid`, `spell`, `count`) VALUES ({}, {}, 1) ON DUPLICATE KEY UPDATE `count` = `count` + 1", CREDIT, o.by.guid, o.spell));
             if (o.point)
-                CharacterDatabase.Execute(Acore::StringFormat("INSERT INTO {} (`guid`, `skill`, `points`) VALUES ({}, {}, 1) ON DUPLICATE KEY UPDATE `points` = `points` + 1", POINTS, o.by.guid, o.by.skill));
+                CharacterDatabase.Execute(Acore::StringFormat("INSERT INTO {} (`guid`, `skill`, `points`) VALUES ({}, {}, 1) ON DUPLICATE KEY UPDATE `points` = `points` + 1", POINTS_TABLE, o.by.guid, o.by.skill));
         }
     }
 
@@ -727,7 +727,7 @@ namespace
     {
         WorldSession* session = player->GetSession();
         ObjectGuid const asked = player->GetGUID();
-        session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(1 AS UNSIGNED), CAST(`spell` AS UNSIGNED), CAST(`count` AS UNSIGNED) FROM {} WHERE `guid` = {} UNION ALL SELECT CAST(2 AS UNSIGNED), CAST(`skill` AS UNSIGNED), CAST(`points` AS UNSIGNED) FROM {} WHERE `guid` = {}", CREDIT, asked.GetCounter(), POINTS, asked.GetCounter()))
+        session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(1 AS UNSIGNED), CAST(`spell` AS UNSIGNED), CAST(`count` AS UNSIGNED) FROM {} WHERE `guid` = {} UNION ALL SELECT CAST(2 AS UNSIGNED), CAST(`skill` AS UNSIGNED), CAST(`points` AS UNSIGNED) FROM {} WHERE `guid` = {}", CREDIT, asked.GetCounter(), POINTS_TABLE, asked.GetCounter()))
             .WithCallback([session, asked](QueryResult result)
             {
                 Player* current = session->GetPlayer();
@@ -738,7 +738,7 @@ namespace
                 {
                     bool const points = (*result)[0].Get<uint64>() == 2;
                     uint32 const id = uint32((*result)[1].Get<uint64>()), count = uint32((*result)[2].Get<uint64>());
-                    char const* table = points ? POINTS : CREDIT;
+                    char const* table = points ? POINTS_TABLE : CREDIT;
                     char const* key = points ? "`skill`" : "`spell`";
                     char const* amount = points ? "`points`" : "`count`";
                     // Less what is paid here: another craft may have been added since it was read.
@@ -1279,7 +1279,7 @@ namespace
         {
             if (!GetConfig().enabled)
                 return;
-            for (char const* table : { LEARNED, CREDIT, POINTS })
+            for (char const* table : { LEARNED, CREDIT, POINTS_TABLE })
                 CharacterDatabase.Execute(Acore::StringFormat("DELETE t FROM {} t LEFT JOIN `characters` c ON c.`guid` = t.`guid` WHERE c.`guid` IS NULL", table));
             if (QueryResult result = WorldDatabase.Query("SELECT CAST(`spellId` AS UNSIGNED), CAST(`requiredSpecialization` AS UNSIGNED), `additionalCreateChance`, CAST(`additionalMaxNum` AS SIGNED) FROM `skill_extra_item_template`"))
                 do
@@ -1329,7 +1329,7 @@ namespace Journal::Crafting
 
     std::string SkillValues(std::string const& guids, std::string const& skills)
     {
-        return Acore::StringFormat("SELECT CAST(s.`guid` AS UNSIGNED) AS `guid`, CAST(s.`skill` AS UNSIGNED) AS `skill`, CAST(GREATEST(s.`value`, LEAST(s.`max`, s.`value` + COALESCE(p.`points`, 0) * {})) AS UNSIGNED) AS `value`, CAST(s.`max` AS UNSIGNED) AS `max` FROM `character_skills` s LEFT JOIN {} p ON p.`guid` = s.`guid` AND p.`skill` = s.`skill` WHERE s.`guid` IN ({}) AND s.`skill` IN ({})", sWorld->getIntConfig(CONFIG_SKILL_GAIN_CRAFTING), POINTS, guids, skills);
+        return Acore::StringFormat("SELECT CAST(s.`guid` AS UNSIGNED) AS `guid`, CAST(s.`skill` AS UNSIGNED) AS `skill`, CAST(GREATEST(s.`value`, LEAST(s.`max`, s.`value` + COALESCE(p.`points`, 0) * {})) AS UNSIGNED) AS `value`, CAST(s.`max` AS UNSIGNED) AS `max` FROM `character_skills` s LEFT JOIN {} p ON p.`guid` = s.`guid` AND p.`skill` = s.`skill` WHERE s.`guid` IN ({}) AND s.`skill` IN ({})", sWorld->getIntConfig(CONFIG_SKILL_GAIN_CRAFTING), POINTS_TABLE, guids, skills);
     }
 }
 
