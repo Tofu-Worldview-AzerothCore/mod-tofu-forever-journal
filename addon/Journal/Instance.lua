@@ -1,4 +1,4 @@
--- An instance's page, in three parts. Left: the way back (Dungeons & Raids > Classic), and a card with the instance's art, its name in the color of the faction whose land its entrance is in, its levels, how many of its bosses are defeated, and the button for its mode; under it the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Trash drops. A click on the card is the whole instance, a click on a row that boss alone. Middle: the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, large; under it the strip with the fight's phases, and a card with a small model, one sentence of lore, and tips. Right: Overview (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), always the same three, about what is picked at the left.
+-- An instance's page, in three parts. Left: the way back (Dungeons & Raids > Classic), and a card with the instance's art, its name in the color of the faction whose land its entrance is in, under it whether it is a dungeon or a raid and its levels, how many of its bosses are defeated, and the button for its mode; under it the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Trash drops. A click on the card is the whole instance, a click on a row that boss alone. Middle: the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, large; under it the strip with the fight's phases, and a card with a small model, one sentence of lore, and tips. Right: Overview (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), always the same three, about what is picked at the left.
 --
 -- J.view.tab is what the right side shows: "overview", "loot", or "quests". "map" and "abilities" are asked for by pins and links: the first puts the map on the stage and keeps the tab, the second means "overview". J.view.trash = true: Trash drops is picked. JournalCharDB.instanceStage = "model" while the player prefers the model on the stage.
 -- J.ctx, for the panes: inst, variant, locked, bosses, boss, trash, status = { inst, value }, scale (J.LoadScale's, or nil), players (how many are looked at when that isn't the group's own number; InstanceScaling.lua), unit (the creature whose model is shown, when it isn't the boss's own), phase (the one picked under the stage).
@@ -58,17 +58,22 @@ header.art:SetAllPoints(header)
 header.shade = header:CreateTexture(nil, "BORDER")
 header.shade:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT")
 header.shade:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT")
-header.shade:SetHeight(58)
--- A fade under the name and the bar.
+header.shade:SetHeight(74)
+-- A fade under the name, the levels, and the bar.
 header.shade:SetTexture(0, 0, 0, 1)
 header.shade:SetGradientAlpha("VERTICAL", 0, 0, 0, 0.8, 0, 0, 0, 0)
 header.crest = header:CreateTexture(nil, "OVERLAY")
 header.crest:SetSize(20, 20)
 header.crest:SetTexCoord(0, 0.65, 0, 0.62)
 header.name = header:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-header.name:SetPoint("RIGHT", header, "RIGHT", -8, 0)
-header.name:SetJustifyH("LEFT")
+header.name:SetJustifyH("LEFT") -- a long name takes a second line, upward
 header.name:SetShadowOffset(1, -1)
+header.kind = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- "Raid, level 80"
+header.kind:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 9, 22)
+header.kind:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -8, 22)
+header.kind:SetHeight(12)
+header.kind:SetJustifyH("LEFT")
+header.kind:SetShadowOffset(1, -1)
 header.crest:SetPoint("RIGHT", header.name, "LEFT", -3, 0)
 header.count = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 header.count:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -8, 7)
@@ -527,8 +532,11 @@ function page:Refresh()
 	toExpansion.Set(J.EXPANSIONS[expansionOf + 1].name)
 	local low, high = J.TierLevels(inst, v.tier)
 	header.side = J.InstanceSide(inst)
-	header.name:SetText(inst.name .. " |cffffffff(" .. (low == high and low or low .. "-" .. high) .. ")|r")
-	header.name:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", header.side and 32 or 9, 24)
+	local indent = header.side and 32 or 9
+	header.name:SetText(inst.name)
+	header.name:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", indent, 37)
+	header.name:SetWidth(LEFT_WIDTH - 2 * headerInset - indent - 8)
+	header.kind:SetText((inst.raid and "Raid" or "Dungeon") .. ", level " .. (low == high and low or low .. "-" .. high))
 	setShown(header.crest, header.side ~= nil)
 	if header.side then
 		header.crest:SetTexture(J.FACTION_CREST[header.side])
