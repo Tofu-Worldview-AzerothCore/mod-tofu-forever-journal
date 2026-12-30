@@ -26,6 +26,7 @@ put('\telseif cmd == "L" then', [==[
 	elseif cmd == "INST" then
 		list("INST", req, "4", args[3] ~= "6" and {} or { "I,5191,120,16,1,1,3,2,7,13,24,19,622,Cruel Barb,0,0,255,3", "I,50001,40,16,1,1,4,2,7,13,70,0,1731,Mage Blade,0,0,255,1", "C,622,12,Goblin Engineer", "C,1731,4,Goblin Craftsman" })
 	elseif cmd == "L" then]==])
+put('"2,1,3974,0,1,Houndmaster Loksey"', '"2,1,3974,0,1,Houndmaster Loksey", "9,0,0,4,1,A boss of a quest,1,0,0,255,Take the quest at the door.", "7,0,14693,4,1,Scorn,4,0,6,7,-", "100,255,6490,1,1,Azshir", "8,0,23682,4,1,Headless Horseman,3,12,0,255,-", "10,0,15082,4,1,One that is there,3,2,0,255,-"')
 local first = assert(source:find('\nstep("the Map tab', 1, true), "addon_smoke_test.lua no longer has its Map tab step")
 -- the steps before it that open the instance page have texts of their own; this test brings its own
 local before = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
@@ -310,6 +311,21 @@ function CHECK(t)
 		local r = t.find(function (f) return rawget(f, "data") and f:IsVisible() and f.data.item == 5193 end)
 		r.__scripts.OnClick(r)
 		assert(opened == "D:Sets", tostring(opened))
+	end)
+
+	t.step("tags, and what comes for a limited time", function ()
+		J.OpenInstance(18)
+		tick(1)
+		local function tag(name) local b = assert(row(name), "no row " .. name) return b.tag:IsShown() and plain(b.tag.text:GetText()) or nil end
+		assert(tag("A boss of a quest") == "Quest" and tag("Scorn") == "Progression" and tag("Houndmaster") == nil and tag("Azshir") == nil, "the tags")
+		assert((tag("Headless Horseman") or ""):find("^in %d+ days$") and tag("One that is there") == "On now", tostring(tag("Headless Horseman")))
+		local function heading(text) return assert(t.find(function (f) return f.__kind == "FontString" and f.__text == text and f:IsVisible() end), "no heading " .. text) end
+		heading("Rares") heading("Limited Time")
+		assert(hover(row("A boss of a quest")):find("Take the quest at the door", 1, true), t.tip())
+		pick("Headless Horseman")
+		assert(textShown("It comes in %d+ days%."), "when it comes")
+		pick("A boss of a quest")
+		assert(textShown("Take the quest at the door%."), "how it comes")
 	end)
 
 	t.step("a server without the numbers", function ()

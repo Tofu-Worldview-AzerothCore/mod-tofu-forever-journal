@@ -5,8 +5,8 @@
  *       <event>,<1 it is on>,<1 until further notice>,<period>,<until>,<start>,<end>,...       when it is on; all times are unix time. With a period, in seconds, there is one start and end, and it comes back every period until <until>. With the period 0 it is on at the times listed and no others; an event with many has several rows
  *   WEVI:<req>:<events>            -> WEVIR:<req>:<rows>, WEVID rows, WEVIE
  *       P,<event>,<zone>,<x x10>,<y x10>       where the event stands, for one that travels; x, y in percent of the zone's map, -1 when unknown
- *       B,<n>,<creature, 0 for a chest alone>,<event>,<least level>,<highest>,<stage>,<Dungeon Finder ID, or 0>,<journal instance>,<zone>,<x x10>,<y x10>,<where>,<name>
- *       L,<n of the boss>,<1 from the box of the day's first run>,<item>,<chance x100>,<quality>,<1 only with its quest>,<name>
+ *       B,<n>,<creature, 0 for a chest alone>,<event>,<least level>,<highest>,<stage>,<Dungeon Finder ID, or 0>,<journal instance>,<zone>,<x x10>,<y x10>,<where>,<name>,<boss key in that journal instance>
+ *       L,<n of the boss>,<1 from the box of the day's first run>,<item>,<chance x100>,<quality>,<1 only with its quest>,<name>       only of a boss without a journal instance, whose page lists it
  *       Q,<quest>,<side 0 both, 1 Alliance, 2 Horde>,<stage>,<D daily, W weekly, M monthly, R repeatable, N once, Y once a year>,<done by an Alliance character>,<by a Horde one>,<by the viewer>,<1 the viewer is shown it>,<level>,<name>
  *       X,<quest>,<item handed in>,<how many>,<T prize tickets, D a card deck>,<stage>,<reward>,<its quality>,<1 a choice>,<reward's name>,<item's name>       a hand-in, a row for each reward; such a quest has no Q row
  *   WEVF:<req>:<text>              -> WEVFR:<req>:<rows>, WEVFD rows, WEVFE: <event>       whose vendors, bosses, or quests give an item with this in its name
@@ -293,11 +293,13 @@ namespace
                     y = spots.front().y;
                 }
             Index::Place place;
-            bool const known = inside && Index::FindInstanceOnMap(map, place);
+            bool const known = inside && Index::FindBossOf(b.creature, place);
             // The Dungeon Finder's holiday bosses are fought at the end of Northrend, whatever the age of their dungeon.
             uint8 const stage = !Era::On() ? 0 : b.finder ? uint8(Era::WOTLK) : inside ? Index::MapEra(map) : Era::Zone(map, zone);
             auto const [px, py] = OnMap(inside ? 0 : zone, x, y);
-            rows.push_back(Acore::StringFormat("B,{},{},{},{},{},{},{},{},{},{},{},{},{}", i, b.creature, b.event, t ? uint32(t->minlevel) : 0, t ? uint32(t->maxlevel) : 0, uint32(stage), b.finder, known ? place.instance : 0, zone, px, py, Escape(inside ? Index::MapName(map) : Index::AreaName(zone), 40), Escape(t ? t->Name : chest->name, 60)));
+            rows.push_back(Acore::StringFormat("B,{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, b.creature, b.event, t ? uint32(t->minlevel) : 0, t ? uint32(t->maxlevel) : 0, uint32(stage), b.finder, known ? place.instance : 0, zone, px, py, Escape(inside ? Index::MapName(map) : Index::AreaName(zone), 40), Escape(t ? t->Name : chest->name, 60), known ? place.boss : 0));
+            if (known)
+                continue;
             BossLoot const& loot = LootOf(i);
             AddLoot(rows, i, false, loot.own, !b.creature);
             AddLoot(rows, i, true, loot.box, false);

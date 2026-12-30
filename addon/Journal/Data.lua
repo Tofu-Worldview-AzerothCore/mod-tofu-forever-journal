@@ -309,9 +309,23 @@ local function buildBosses(rows)
 	local list = {}
 	for _, r in ipairs(rows) do
 		table.insert(list, { key = r[1], wing = r[2], display = r[3], rare = bit.band(r[4], 1) ~= 0,
-			chest = bit.band(r[4], 2) ~= 0, difficulties = r[5], name = Unescape(tostring(r[6])) })
+			chest = bit.band(r[4], 2) ~= 0, difficulties = r[5], name = Unescape(tostring(r[6])),
+			-- Tofu: no lockout knows it; and what sets it apart (J.BOSS_KIND), with the game event it comes with, the stages that meet it, and how to bring it
+			unsaved = bit.band(r[4], 4) ~= 0, kind = tonumber(r[7]) or 0, event = tonumber(r[8]) or 0, from = tonumber(r[9]) or 0, till = tonumber(r[10]) or 255,
+			how = J.NonEmpty(r[11] and Unescape(tostring(r[11]))) })
 	end
 	return list
+end
+
+-- Tofu: what sets a boss apart from the others of its dungeon or raid (Chris, 2026-12-30), as src/JournalIndex.cpp sends it.
+J.BOSS_KIND = { QUEST = 1, SUMMONED = 2, LIMITED = 3, PROGRESSION = 4 }
+local BOSS_TAGS = { "Quest", "Summoned", nil, "|cffc299ffProgression|r" }
+-- The word beside its name; nil for an ordinary one. A limited one's is when it comes: J.WhenEvent.
+function J.BossTag(boss) return BOSS_TAGS[boss.kind or 0] end
+-- Why this character can't meet it at its stage, or nil.
+function J.BossStageText(boss)
+	if J.StageLocked(boss.from) then return J.StageLine(boss.from) end
+	if (boss.till or 255) < 255 and J.LeaveState(boss.till) == "gone" then return "Gone since progression stage " .. boss.till end
 end
 
 local bosses = {}

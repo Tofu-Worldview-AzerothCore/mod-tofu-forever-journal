@@ -154,6 +154,8 @@ local function makeBossRow()
 		t:SetPoint("RIGHT", b.check, "LEFT", -2 - (2 - i) * 15, 0)
 		b.before[i] = t
 	end
+	b.tag = J.CreateTag(b) -- Tofu: what sets it apart: Quest, Summoned, Progression, or when it comes
+	b.tag:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -1)
 	b.text:SetPoint("RIGHT", b.before[1], "LEFT", -4, 0)
 	b.text:SetHeight(26) -- two lines at most, as many as the row holds
 	b.text:SetJustifyH("LEFT")
@@ -172,10 +174,15 @@ local function makeBossRow()
 			GameTooltip:Show()
 			return
 		end
-		if not inst or not self.boss or J.BossDefeated(inst, self.boss, "E") == nil then return end
+		if not inst or not self.boss then return end
+		local counted = J.BossDefeated(inst, self.boss, "E") ~= nil
+		if not counted and not self.boss.how then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(self.boss.name)
-		for _, f in ipairs(view == "E" and J.BossTwoSided(inst, self.boss) and { "H", "A" } or { view }) do
+		if self.boss.how then GameTooltip:AddLine(self.boss.how, 1, 1, 1, true) end
+		local stage, red = J.BossStageText(self.boss), J.LOCK_LINE_COLOR
+		if stage then GameTooltip:AddLine(stage, red[1], red[2], red[3]) end
+		for _, f in ipairs(not counted and {} or view == "E" and J.BossTwoSided(inst, self.boss) and { "H", "A" } or { view }) do
 			local done = J.BossDefeated(inst, self.boss, f)
 			GameTooltip:AddDoubleLine(J.FACTION_NAME[f] or f == "E" and "Your account" or "This character", done and "Defeated" or "Not defeated yet", 1, 0.82, 0, done and 0.25 or 0.6, done and 1 or 0.6, done and 0.25 or 0.6)
 		end
@@ -359,6 +366,21 @@ local function pickVariant(inst)
 	return options[1]
 end
 
+-- Tofu: the word under a boss's name, or nil for none; returns how high the row is with it. The name keeps the row's width, on two lines when it needs them.
+local function setTag(b, text)
+	setShown(b.tag, text ~= nil)
+	local lines, height = 26, BOSS_ROW
+	if text then
+		b.tag:Set(text)
+		lines = (b.text:GetStringHeight() or 0) > 16 and 26 or 14
+		height = lines + J.TAG_HEIGHT + 7
+	end
+	b.text:SetHeight(lines)
+	b.text:SetPoint("LEFT", b.badge, "RIGHT", 6, text and (J.TAG_HEIGHT + 1) / 2 or 0)
+	b:SetHeight(height)
+	return height
+end
+
 -- Tofu: which of a boss row's yellow checks show, and their colors.
 local function paintBefore(b, inst)
 	local view = J.ViewFor("dungeons")
@@ -393,22 +415,29 @@ local function layoutBosses(inst, bosses, variant, st)
 		b.text:SetText(name .. (note and "  |cff9d9d9d" .. note .. "|r" or ""))
 		b.text:SetTextColor(1, 1, 1)
 		b.check:Hide()
+		setTag(b, nil)
 		b.before[1]:Hide()
 		b.before[2]:Hide()
 		setShown(b.selected, selected)
 		y = y + BOSS_ROW
 	end
-	for _, boss in ipairs(bosses) do
+	-- Tofu: what comes for a limited time stands under the rares.
+	local order = {}
+	for _, limited in ipairs({ false, true }) do
+		for _, boss in ipairs(bosses) do if (boss.kind == J.BOSS_KIND.LIMITED) == limited then table.insert(order, boss) end end
+	end
+	for _, boss in ipairs(order) do
 		if J.BossOnVariant(boss, variant) then
-			local wingKey = boss.rare and "rares" or boss.wing
+			local limited = boss.kind == J.BOSS_KIND.LIMITED
+			local wingKey = boss.rare and "rares" or limited and "limited" or boss.wing
 			if wingKey ~= currentWing then
 				currentWing = wingKey
 				local w = wingRows:Get()
 				w:ClearAllPoints()
 				w:SetPoint("TOPLEFT", list.content, "TOPLEFT", 0, -y)
 				w:SetWidth(width)
-				if boss.rare then
-					w.text:SetText("Rares")
+				if boss.rare or limited then
+					w.text:SetText(limited and "Limited Time" or "Rares")
 					w.extra:SetText("")
 				else
 					local wing = inst.wings[boss.wing + 1]
@@ -436,13 +465,15 @@ local function layoutBosses(inst, bosses, variant, st)
 				total = total + 1
 			end
 			b.text:SetText(boss.name)
+			local height = setTag(b, limited and "Limited" or J.BossTag(boss))
+			if limited then J.WhenEvent(boss.event, function (when, on) if b.boss == boss and when then setTag(b, on and "|cff66ff66On now|r" or when) end end) end
 			paintBefore(b, inst)
 			local killed = J.Killed(st, variant, boss)
 			if killed then killedCount = killedCount + 1 end
 			setShown(b.check, killed)
-			if killed then b.text:SetTextColor(0.6, 0.6, 0.6) else b.text:SetTextColor(1, 1, 1) end
+			if killed or J.BossStageText(boss) then b.text:SetTextColor(0.6, 0.6, 0.6) else b.text:SetTextColor(1, 1, 1) end
 			setShown(b.selected, J.view.boss == boss.key)
-			y = y + BOSS_ROW
+			y = y + height
 		end
 	end
 	if (trashCount or 0) > 0 then
@@ -459,7 +490,7 @@ J.ctx = ctx
 local function modelOf()
 	if ctx.boss then return ctx.boss end
 	local last
-	for _, b in ipairs(ctx.bosses or {}) do if not b.rare and (b.display or 0) > 0 and J.BossOnVariant(b, ctx.variant) then last = b end end
+	for _, b in ipairs(ctx.bosses or {}) do if not b.rare and b.kind == 0 and (b.display or 0) > 0 and J.BossOnVariant(b, ctx.variant) then last = b end end
 	return last
 end
 

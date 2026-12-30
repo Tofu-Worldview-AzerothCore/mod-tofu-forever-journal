@@ -94,7 +94,7 @@ namespace
             for (Index::BossRef const& b : sBosses)
                 if (b.map == e.map && std::find(b.creatures.begin(), b.creatures.end(), e.creature) != b.creatures.end())
                 {
-                    scripted[e.criterion] = Counts::BossId(b.map, b.key);
+                    // Any of them fulfills the criterion, so it proves none of them.
                     sEither[e.creature] = Counts::BossId(b.map, b.key);
                 }
 
@@ -277,7 +277,7 @@ namespace
         }
     };
 
-    // The Edge of Madness of Zul'Gurub: one of four bosses comes, and the core credits only one of them. Commander Kolurg of the Nexus isn't credited either, nor are the bosses that its encounter list lacks (mod_forever_journal_tofu_dungeon_boss).
+    // The Edge of Madness of Zul'Gurub: one of four bosses comes, each a boss of its own here, and the core credits only one of them. Commander Kolurg of the Nexus isn't credited either, nor are the bosses that its encounter list lacks (mod_forever_journal_tofu_dungeon_boss).
     class JournalTofuCountsDeath : public UnitScript
     {
     public:

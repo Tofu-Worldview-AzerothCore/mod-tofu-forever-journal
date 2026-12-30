@@ -184,7 +184,7 @@ local function lockout(ctx, st)
 		if vs and vs.saved and not J.IsLocked(v) then
 			local killed, total = 0, 0
 			for _, b in ipairs(ctx.bosses or {}) do
-				if not b.rare and J.BossOnVariant(b, v) then
+				if not b.rare and not b.unsaved and J.BossOnVariant(b, v) then
 					total = total + 1
 					if J.Killed(st, v, b) then killed = killed + 1 end
 				end
@@ -354,9 +354,19 @@ local function bossFight(ctx)
 	local spec = { key = inst.id .. ":" .. boss.key .. ":" .. variant.id, notes = {}, scale = J.ScaleNow(ctx.scale), pick = (boss.display or 0) > 0 and J.PickUnit or nil, picked = ctx.unit or boss.display, phase = ctx.phase }
 	if boss.rare then table.insert(spec.notes, { "A rare: it isn't there every run.", { 0.75, 0.75, 1 } })
 	elseif J.Killed(statusOf(ctx), variant, boss) then table.insert(spec.notes, { "Defeated this lockout (" .. J.ModeLabel(inst, variant) .. ")", GREEN }) end
+	-- Tofu: how to bring it, and when it is there.
+	if boss.how then table.insert(spec.notes, { boss.how, { 1, 1, 1 } }) end
+	local stage = J.BossStageText(boss)
+	if stage then table.insert(spec.notes, { stage .. ".", J.LOCK_LINE_COLOR })
+	elseif boss.till < 255 and J.Has(J.HELLO_PROGRESSION) then table.insert(spec.notes, { "Only a Progression character meets it, " .. (boss.till == boss.from + 1 and "at stage " .. boss.from or "before stage " .. boss.till) .. ".", J.PROGRESSION_COLOR }) end
 	-- The abilities are drawn when they come, and again with each other answer: an older server never sends those.
 	local ready = false
 	local function draw() if ready and mine == serial then fight.Show(spec) end end
+	if boss.event > 0 then J.WhenEvent(boss.event, function (when, on)
+		if not when then return end
+		table.insert(spec.notes, { on and "It is there now, " .. when .. "." or "It comes " .. when .. ".", on and GREEN or { 1, 0.82, 0 } })
+		draw()
+	end) end
 	J.LoadFight("INSN", { inst.id, boss.key, variant.id }, function (numbers) spec.fight = numbers draw() end)
 	J.LoadFightTimes("INSF", { inst.id, boss.key, variant.id }, function (times) spec.times = times draw() end)
 	if boss.rare then J.LoadRarePlaces(inst, boss, variant, function (places) spec.before = placesOf(places) draw() end) end

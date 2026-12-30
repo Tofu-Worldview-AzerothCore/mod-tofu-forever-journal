@@ -24,6 +24,7 @@
 
 #include "Journal.h"
 #include "JournalShared.h"
+#include "JournalSources.h"
 #include "JournalTofuCounts.h"
 #include "JournalTofuDungeonLevels.h"
 #include "JournalTofuInstance.h"
@@ -72,6 +73,10 @@ namespace Journal::Index
         constexpr uint32 LFG_FLAG_SEASONAL_BIT = 0x4;
         constexpr uint32 RARE_KEY_BASE = 100;
         constexpr uint8 WING_RARES = 255;
+        // Tofu: Boss::kind, as in mod_forever_journal_tofu_dungeon_tag.
+        constexpr uint8 TAG_NONE = 0;
+        constexpr uint8 TAG_LIMITED = 3;    // there while its game event is on; 1 a quest brings it, 2 the group summons it
+        constexpr uint8 TAG_PROGRESSION = 4; // there for some progression stages alone
         constexpr uint8 DIFFICULTY_ANY = 255;
         constexpr uint32 POI_FLAGS = 99;
         constexpr uint32 POI_ICON_RED_FLAG = 7;
@@ -80,7 +85,7 @@ namespace Journal::Index
 
         // Bumped when rows the addon keeps under the stamp (instances, bosses, loot, the ACH list) change shape,
         // so it asks for them again.
-        constexpr uint32 DATA_REVISION = 12;
+        constexpr uint32 DATA_REVISION = 13;
 
         // mod-individual-progression states (IndividualProgression.h)
         constexpr uint8 IP_BLACKWING_LAIR = 1;   // passed Molten Core
@@ -117,8 +122,15 @@ namespace Journal::Index
             std::string name;
             uint8 difficulties = 0;         // map difficulties the encounter has
             bool rare = false;
+            // Tofu: what sets it apart from the others, and when it is there (mod_forever_journal_tofu_dungeon_tag).
+            uint8 kind = TAG_NONE;
+            uint32 event = 0;               // the game event it comes with
+            uint8 fromStage = 0;
+            uint8 untilStage = 255;         // the first stage that never meets it again, 255 for good
+            std::string how;                // how to bring it
             std::vector<uint32> creatures;  // base entries, the main one first
             std::vector<Chest> chests;
+            std::vector<uint32> boxes;      // Tofu: items that hold more of its loot, from the day's first run through the Dungeon Finder
             std::vector<Reward> rewards;    // mod_forever_journal_boss_reward
         };
 
@@ -659,6 +671,33 @@ namespace Journal::Index
             }
         }
 
+        // Tofu: the bosses' tags, by map and key. A limited one goes to the end of the list.
+        void ReadTags(std::unordered_map<uint32, std::map<uint32, Boss>>& byMap)
+        {
+            constexpr uint32 LAST = 100000;
+            QueryResult result = WorldDatabase.Query("SELECT MapID, Boss, Kind, Event, StageFrom, StageUntil, How FROM mod_forever_journal_tofu_dungeon_tag");
+            if (!result)
+                return;
+            do
+            {
+                Field* f = result->Fetch();
+                auto map = byMap.find(f[0].Get<uint32>());
+                if (map == byMap.end())
+                    continue;
+                auto itr = map->second.find(f[1].Get<uint8>());
+                if (itr == map->second.end())
+                    continue;
+                Boss& boss = itr->second;
+                boss.kind = f[2].Get<uint8>();
+                boss.event = f[3].Get<uint32>();
+                boss.fromStage = Era::On() ? f[4].Get<uint8>() : 0;
+                boss.untilStage = Era::On() ? f[5].Get<uint8>() : 255;
+                boss.how = f[6].Get<std::string>();
+                if (boss.kind == TAG_LIMITED)
+                    boss.order += LAST;
+            } while (result->NextRow());
+        }
+
         void BuildBosses(std::map<std::pair<uint32, uint32>, std::vector<SeedExtra>> const& extras)
         {
             // Encounters per map, merged across difficulties by key (Tofu: KeyOf).
@@ -707,11 +746,15 @@ namespace Journal::Index
                                 if (sObjectMgr->GetGameObjectTemplate(e.entry))
                                     boss.chests.push_back({ e.difficulty, e.entry, e.flags });
                             }
+                            else if (e.kind == 3) // Tofu
+                                boss.boxes.push_back(e.entry);
                             else
                                 AddCreature(boss, e.entry, e.kind == 2);
                         }
                 }
             }
+
+            ReadTags(byMap);
 
             // Hand each map's encounters to its instances' wings.
             for (Instance& inst : sData.instances)
@@ -930,7 +973,7 @@ namespace Journal::Index
                 {
                     uint8 lo = 255, hi = 0;
                     for (Boss const& b : inst.bosses)
-                        if (!b.rare && std::size_t(b.wing) == w && !b.creatures.empty()
+                        if (!b.rare && b.kind != TAG_LIMITED && b.kind != TAG_PROGRESSION && std::size_t(b.wing) == w && !b.creatures.empty() // Tofu: a holiday's boss is far above its dungeon
                             && (!b.difficulties || (b.difficulties & 1)))
                             if (CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(b.creatures.front()))
                             {
@@ -1572,6 +1615,13 @@ namespace Journal::Index
                         take(d, b.key);
                     }
                 }
+                for (uint32 box : b.boxes)
+                    for (Loot::Drop const& drop : Loot::For(Loot::Store::Item, box))
+                    {
+                        Loot::Drop d = drop;
+                        d.flags |= LOOT_CHEST;
+                        take(d, b.key);
+                    }
             }
             return picks;
         }
@@ -1881,6 +1931,7 @@ namespace Journal::Index
         std::unordered_set<uint32> bases;
         std::unordered_set<uint32> creatureLoot;
         std::unordered_set<uint32> objectLoot;
+        std::vector<uint32> boxLoot;
         for (Instance const& inst : sData.instances)
             for (Boss const& b : inst.bosses)
             {
@@ -1899,6 +1950,7 @@ namespace Journal::Index
                     if (GameObjectTemplate const* go = sObjectMgr->GetGameObjectTemplate(chest.entry))
                         if (uint32 loot = go->GetLootId())
                             objectLoot.insert(loot);
+                boxLoot.insert(boxLoot.end(), b.boxes.begin(), b.boxes.end());
             }
 
         // Tofu: world bosses too, for INSA and INSL (JournalTofuInstance.cpp).
@@ -1934,6 +1986,7 @@ namespace Journal::Index
         Loot::LootIds lootIds;
         lootIds[std::size_t(Loot::Store::Creature)].assign(creatureLoot.begin(), creatureLoot.end());
         lootIds[std::size_t(Loot::Store::GameObject)].assign(objectLoot.begin(), objectLoot.end());
+        lootIds[std::size_t(Loot::Store::Item)] = boxLoot;
         // The collections' sources: whatever drops a mount, a pet or a toy.
         if (GetConfig().collections)
             Collections::Prepare(lootIds);
@@ -1967,6 +2020,7 @@ namespace Journal::Index
             for (Boss const& b : inst.bosses)
             {
                 h = Fnv(Fnv(Fnv(h, b.key), b.difficulties), b.name);
+                h = Fnv(Fnv(Fnv(h, b.kind | b.fromStage << 8 | b.untilStage << 16), b.event), b.how);
                 for (uint32 c : b.creatures)
                     h = Fnv(h, c);
                 for (Chest const& c : b.chests)
@@ -2181,7 +2235,8 @@ namespace Journal::Index
     // ---- B: an instance's bosses ----------------------------------------------------------------
     //
     // BR:<req>:<instance>:<bosses>, then BD rows:
-    //   <key>,<wing (255 = rares)>,<display creature>,<flags 1 rare/2 chest>,<difficulty mask>,<name>
+    //   <key>,<wing (255 = rares)>,<display creature>,<flags 1 rare/2 chest/4 no lockout knows it>,<difficulty mask>,<name>[,<kind>,<event>,<stage from>,<stage until, 255 for good>,<how to bring it, or ->]
+    // Tofu: the rest only for a boss with a tag: kind 1 a quest brings it, 2 the group summons it, 3 its game event does, 4 only some progression stages meet it
     void HandleBosses(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         Instance const* inst = FindInstance(args, 2);
@@ -2193,9 +2248,12 @@ namespace Journal::Index
         std::vector<std::string> rows;
         for (Boss const& b : inst->bosses)
         {
-            uint32 flags = (b.rare ? 1 : 0) | (b.chests.empty() ? 0 : 2);
+            uint32 flags = (b.rare ? 1 : 0) | (b.chests.empty() ? 0 : 2) | (b.uncredited.empty() ? 0 : 4);
             uint32 display = b.creatures.empty() ? 0 : b.creatures.front();
-            rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", b.key, b.wing, display, flags, b.difficulties, Escape(b.name, 60)));
+            std::string row = Acore::StringFormat("{},{},{},{},{},{}", b.key, b.wing, display, flags, b.difficulties, Escape(b.name, 60));
+            if (b.kind)
+                row += Acore::StringFormat(",{},{},{},{},{}", b.kind, b.event, b.fromStage, b.untilStage, Escape(b.how, 110));
+            rows.push_back(std::move(row));
         }
         Send(player, "BR:" + req + ":" + std::to_string(inst->id) + ":" + std::to_string(rows.size()));
         SendRows(player, "BD:" + req, rows);

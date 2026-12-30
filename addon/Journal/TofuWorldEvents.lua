@@ -1,4 +1,4 @@
--- Tofu Worldview fork: World's World Events sub-tab: a calendar in the look of the game's own, with every holiday, fair, contest, and Call to Arms, and what the game's calendar has of this character's (guild events, invitations, raid resets). A click on one gives its card: when it is on, its bosses and their loot, its quests, what its vendors sell, and its achievements. The calendar button at the minimap opens it (TofuRedirect.lua). Nothing here has a count: Quests and Accomplishments count the same things. The month is drawn by TofuWorldCalendar.lua, the card by core's detail panel (CoreDetail.lua) with core's goods (CoreVendorGoods.lua, kind E). Server side: src/JournalTofuWorldEvents.cpp (WEV, WEVI, WEVF).
+-- Tofu Worldview fork: World's World Events sub-tab: a calendar in the look of the game's own, with every holiday, fair, contest, and Call to Arms, and what the game's calendar has of this character's (guild events, invitations, raid resets). A click on one gives its card, in the look of the Quests and Reputations panels: when it is on, its bosses, its quests, what its vendors sell, and its achievements. A row that leads somewhere is its own link: a boss opens on its dungeon's page, which has its model and loot; only what stands in the open world has its loot here. The calendar button at the minimap opens it (TofuRedirect.lua). Nothing here has a count: Quests and Accomplishments count the same things. The month is drawn by TofuWorldCalendar.lua, the card by core's detail panel (CoreDetail.lua) with core's goods (CoreVendorGoods.lua, kind E). Server side: src/JournalTofuWorldEvents.cpp (WEV, WEVI, WEVF).
 --
 -- An entry is core's (era) with { id, name, short (in a day, when the name is too long there), group, icon, about, events (its game_event IDs, the ones its dates are read from first), dated (how many of them those are, 1 when nil), labels (what each of them is, by ID), art (its picture in the game's calendar, by event when there are several), once (true, or by event: only its first day has it), often (it comes every few hours: on no day), plain (no card on the server), feast (its plain consumables are drinks), category or achievements (the client's category, or IDs), windows = { { start, stop, event } } in the client's clock, a year back and ahead, endless }.
 -- What the game's calendar has is an entry too, with own = true and { year, month, day, hour, minute, kind (its calendarType), title, status, by }.
@@ -31,8 +31,8 @@ local list = {
 
 	{ id = "faire", art = { [4] = "DarkmoonFaireElwynn", [5] = "DarkmoonFaireMulgore", [3] = "DarkmoonFaireTerokkar" }, name = "Darkmoon Faire", group = "faire", events = { 4, 5, 3 }, dated = 3, labels = { [4] = "Elwynn Forest", [5] = "Mulgore", [3] = "Terokkar Forest" }, feast = true, icon = "INV_Misc_Ticket_Tarot_Maelstrom_01", about = "Silas Darkmoon's traveling fair, for a week of every month." },
 
-	{ id = "stranglethorn", short = "Stranglethorn Fishing", art = "FishingExtravaganza", name = "Stranglethorn Fishing Extravaganza", group = "fishing", events = { 15, 14, 62, 90 }, achievements = { 306 }, icon = "INV_Fishingpole_02", about = "The first to bring 40 Speckled Tastyfish from the coast of Stranglethorn to Booty Bay wins." },
-	{ id = "kaluak", art = "FishingExtravaganza", name = "Kalu'ak Fishing Derby", group = "fishing", events = { 64, 63 }, icon = "INV_Misc_Fish_31", about = "The first to bring a Blacktip Shark to Elder Clearwater in Dalaran wins." },
+	{ id = "stranglethorn", short = "Stranglethorn Fishing", art = "FishingExtravaganza", name = "Stranglethorn Fishing Extravaganza", group = "fishing", events = { 15, 14, 62, 90 }, achievements = { 306 }, icon = "Trade_Fishing", about = "The first to bring 40 Speckled Tastyfish from the coast of Stranglethorn to Booty Bay wins." },
+	{ id = "kaluak", art = "FishingExtravaganza", name = "Kalu'ak Fishing Derby", group = "fishing", events = { 64, 63 }, icon = "Trade_Fishing", about = "The first to bring a Blacktip Shark to Elder Clearwater in Dalaran wins." },
 
 	{ id = "brews", once = true, name = "Brew of the Month", group = "round", events = { 37, 38, 39, 40, 41, 42, 43, 44, 45, 34, 35, 36 }, dated = 12, labels = {}, icon = "INV_Drink_05", about = "The Brew of the Month Club's vendors in Ironforge and Orgrimmar have another brew every month." },
 	{ id = "booty", often = true, name = "Gurubashi Arena Booty Run", group = "round", events = { 16 }, icon = "INV_Box_01", about = "Short John Mithril puts a chest in the middle of the Gurubashi Arena, where everyone may fight everyone for it." },
@@ -147,8 +147,32 @@ local function take(result)
 	known = { at = J.Now() }
 end
 
+-- Asks when everything is on, unless that was asked a minute ago. done(asked)
+local function loadDates(done)
+	if known and J.Now() - known.at < FRESH then done(false) return end
+	J.Request("WEV", { table.concat(asked, ".") }, function (result)
+		if result then take(result) end
+		done(true)
+	end)
+end
+
 local goodsOf, cards = {}, {}
 J.On("CACHE_RESET", function () known, goodsOf, cards = nil, {}, {} end)
+
+-- When a game event is on, for a boss's tag on a dungeon's page: done("in 27 days", or "3d 4h left" with true while it is on), or done(nil) when the server has no date for it.
+function J.WhenEvent(event, done)
+	loadDates(function ()
+		local e, now = byEvent[event], time()
+		if e and e.endless then done("until further notice", true) return end
+		for _, w in ipairs(e and e.windows or {}) do
+			if w.event == event and w.stop > now then
+				if w.start <= now then done(leftText(w.stop - now), true) else done(inText(w.start - now), false) end
+				return
+			end
+		end
+		done(nil)
+	end)
+end
 
 local SIDES = { "A", "H" }
 local function parseEvent(result)
@@ -160,7 +184,7 @@ local function parseEvent(result)
 		if r[1] == "P" then
 			out.places[n(2)] = { zone = n(3), x = n(4) / 1000, y = n(5) / 1000 }
 		elseif r[1] == "B" then
-			local b = { creature = n(3), event = n(4), low = n(5), high = n(6), era = n(7), finder = n(8) > 0, instance = n(9), zone = n(10), x = n(11) / 1000, y = n(12) / 1000, where = s(13), name = s(14), loot = {} }
+			local b = { creature = n(3), event = n(4), low = n(5), high = n(6), era = n(7), finder = n(8) > 0, instance = n(9), zone = n(10), x = n(11) / 1000, y = n(12) / 1000, where = s(13), name = s(14), key = n(15), loot = {} }
 			boss[n(2)] = b
 			table.insert(out.bosses, b)
 		elseif r[1] == "L" and boss[n(2)] then
@@ -342,17 +366,21 @@ end
 -----------------------------------------
 -- the card
 
-local ROW = 36
+local LINE, TALL = 22, 36
 local MOST_ROWS = 40
-local bossShown = {} -- [event entry] = the creature last picked for its model
 local REPEATS = { D = "Daily", W = "Weekly", M = "Monthly", R = "Repeatable", Y = "Once a year" }
+local GROUPS = { holiday = "Holiday", faire = "Traveling fair", fishing = "Fishing contest", arms = "Battleground bonus", round = "Always coming around" }
+local WATCH, SKULL = ICONS .. "INV_Misc_PocketWatch_01", "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+local QUEST, DAILY = "Interface\\GossipFrame\\AvailableQuestIcon", "Interface\\GossipFrame\\DailyQuestIcon"
+local VENDOR, CALENDAR = "Interface\\GossipFrame\\VendorGossipIcon", ICONS .. "INV_Misc_Note_01"
+local WHITE = { 1, 1, 1 }
 
 local function buildDetail(d, page)
-	local function newRow()
+	d.rows = d.Pool(function ()
 		local b = CreateFrame("Button", nil, d.content)
 		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		J.CreateEntryRow(b)
-		J.CreateHighlight(b, 0.2)
+		b.glow = J.CreateHighlight(b, 0.2)
 		b:SetScript("OnEnter", function (self)
 			local o = self.line
 			if o.item then
@@ -369,58 +397,55 @@ local function buildDetail(d, page)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		b:SetScript("OnClick", function (self)
 			local o = self.line
-			if o.click then J.Step(o.click) elseif o.item and not J.HandleItemClick(o.item, o.name, o.quality) then J.OpenItemClick(o.item, o.name, o.quality) end
+			if o.item and J.HandleItemClick(o.item, o.name, o.quality) then return end
+			if o.click then J.Step(o.click) elseif o.item then J.OpenItemClick(o.item, o.name, o.quality) end
 		end)
 		return b
-	end
-	d.rows = d.Pool(newRow)
-	-- A good's row, with a button that flags its nearest vendor.
-	d.goods = d.Pool(function ()
-		local b = newRow()
-		b.map = J.CreateButton(b, "Map", 40, 16)
-		b.map:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
-		b.map:SetScript("OnClick", function () J.FlagVendor(b.line.good, b.line.good.vendors[1]) end)
-		b.marks:ClearAllPoints()
-		b.marks:SetPoint("BOTTOMRIGHT", b.map, "BOTTOMLEFT", -4, 0)
-		return b
 	end)
-	local function place(b, o)
+	local function place(o, height)
+		local b = d.rows:Get()
 		b.line = o
-		b:SetSize(d.width, ROW)
-		d.Put(b, 0, ROW)
-		return b
+		b:SetSize(d.width, height)
+		J.SetShown(b.glow, o.click ~= nil or o.item ~= nil)
+		return d.Put(b, 0, height)
 	end
-	-- One line: core's row (Fill's fields) with { item, quality, tip(tooltip), click }.
+	-- A row: core's (Fill's fields) with { item, quality, tip(tooltip), click }; without desc it is one line high. What a click opens is gold, what only tells is white.
 	function d.Row(o)
-		place(d.rows:Get(), o):Fill(o)
+		local b = place(o, o.desc and TALL or LINE)
+		o.color = o.color or o.locked and J.LOCKED_TEXT_COLOR or not o.click and WHITE or nil
+		b:Fill(o)
+		if not o.desc then
+			b.check:SetSize(18, 18)
+			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 24, -3)
+		end
 	end
 	function d.Good(g)
-		local o = { good = g, item = g.item, name = g.name, quality = g.quality, tip = function (tip)
+		J.DrawGoodRow(place({ item = g.item, name = g.name, quality = g.quality, tip = function (tip)
 			tip:AddLine(" ")
 			for i, v in ipairs(g.vendors) do
 				if i > 8 then tip:AddLine("And " .. #g.vendors - 8 .. " more vendors", 0.8, 0.8, 0.8) break end
 				tip:AddLine("Sold by " .. v.name .. ", " .. v.zone, 0.8, 0.8, 0.8)
 			end
-		end }
-		J.DrawGoodRow(place(d.goods:Get(), o), g)
+		end }, TALL), g)
 	end
-	d.buttons = d.Pool(function ()
-		local b = J.CreateButton(d.content, "", 44, 18)
-		b:SetScript("OnClick", function (self) J.Step(self.click) end)
-		return b
+	d.badges = d.Pool(function ()
+		local badge = J.CreateCard(d.content, true)
+		badge:SetSize(36, 36)
+		badge:SetBackdropBorderColor(0.7, 0.58, 0.32, 1)
+		badge.icon = badge:CreateTexture(nil, "ARTWORK")
+		badge.icon:SetSize(26, 26)
+		badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
+		return badge
 	end)
-	-- Buttons side by side: { text, width, click }.
-	function d.Buttons(all)
-		local x = 0
-		for _, o in ipairs(all) do
-			local b = d.buttons:Get()
-			b:SetText(o[1])
-			b:SetWidth(o[2])
-			b.click = o[3]
-			d.Put(b, x, 0)
-			x = x + o[2] + 4
-		end
-		d.y = d.y + 22
+	-- The top of the card: the icon in its box, the name, and under it what it is.
+	function d.Head(icon, name, kind)
+		local badge = d.Put(d.badges:Get(), 0, 0)
+		badge.icon:SetTexture(icon)
+		d.Gap(3)
+		d.Line(name, 1, 0.82, 0, "GameFontNormalLarge", 44)
+		d.y = d.y - 2
+		d.Line(kind, 0.8, 0.74, 0.6, nil, 44)
+		d.y = math.max(d.y, 42)
 	end
 	d.boxes = d.Pool(function ()
 		return J.CreateAchievementBox(d.content, { onResize = function (box) if not box.drawing then page.DrawDetail() end end })
@@ -432,16 +457,17 @@ local function openSpot(zone, spot, name, icon)
 	J.OpenExploreSpot(zone, { x = spot.x, y = spot.y, name = name, place = J.WORLD_ZONES[zone].name, icon = icon })
 end
 local function hasMap(spot) return spot and J.WORLD_ZONES[spot.zone] and spot.x >= 0 and spot.y >= 0 end
+local function hint(text) return function (tip) tip:AddLine(text, 0.6, 0.8, 1, true) end end
 
 local function drawDates(d, e, x, picked)
 	local now, shown = time(), 0
-	if e.endless then d.Line("On now, until further notice.", 0.4, 1, 0.4) return end
+	if e.endless then d.Row({ icon = WATCH, name = "Until further notice", figure = "|cff66ff66on now|r" }) return end
 	local function line(w)
-		local label = e.labels and e.labels[w.event]
-		local on = w.start <= now
-		d.Line(windowText(w, now) .. (label and ": " .. label or "") .. "  |cff" .. (w.stop <= now and "b0b0b0over" or on and "66ff66" .. leftText(w.stop - now) or "b0b0b0" .. inText(w.start - now)) .. "|r")
+		local label, over, on = e.labels and e.labels[w.event], w.stop <= now, w.start <= now
 		local spot = x and x.places and x.places[w.event]
-		if hasMap(spot) then d.Buttons({ { "Map", 44, function () openSpot(spot.zone, spot, e.name, e.icon) end } }) end
+		d.Row({ icon = WATCH, name = label or windowText(w, now), desc = label and windowText(w, now) or nil, color = over and J.LOCKED_TEXT_COLOR or nil,
+			figure = over and "|cffb0b0b0over|r" or on and "|cff66ff66" .. leftText(w.stop - now) .. "|r" or "|cffb0b0b0" .. inText(w.start - now) .. "|r",
+			click = hasMap(spot) and function () openSpot(spot.zone, spot, e.name, e.icon) end or nil, tip = hasMap(spot) and hint("Click to see where it stands on Exploration.") or nil })
 	end
 	-- The time that was clicked, when it isn't one of the next.
 	if picked and picked.stop <= now then line(picked) end
@@ -454,49 +480,34 @@ local function drawDates(d, e, x, picked)
 	end
 	if picked and picked.stop > now then line(picked) end
 	if #e.windows == 0 then d.Note("The server has no date for it.") end
-	d.Note("In your own time zone.")
 end
 
-local function bossOf(e, x, w)
-	w = w or current(e)
-	local first
-	for _, b in ipairs(x and x.bosses or {}) do
-		if b.creature > 0 then
-			if b.creature == bossShown[e.id] then return b end
-			-- of the four of Zul'Gurub, the one that is there now
-			if not first or #x.bosses > 1 and w and b.event == w.event then first = b end
-		end
-	end
-	return first
-end
-
-local function drawBosses(d, e, x, shown)
+local function drawBosses(d, e, x)
+	local w = current(e)
 	for _, b in ipairs(x.bosses) do
-		local locked = J.StageLocked(b.era)
-		local level = b.creature == 0 and "" or "level " .. (b.low < b.high and b.low .. " to " .. b.high or b.high)
-		d.Row({ icon = ICONS .. (b.creature > 0 and "INV_Misc_Bone_HumanSkull_01" or "INV_Box_01"), name = b.name, figure = level, locked = locked, desc = b.where .. (b.finder and ", by the Dungeon Finder" or "") .. (locked and "  " .. J.StageTag(b.era) or ""),
-			click = #x.bosses > 1 and function ()
-				bossShown[e.id] = b.creature
-				d.page.DrawDetail()
-			end or nil,
-			tip = #x.bosses > 1 and function (tip) tip:AddLine("Click for its model and loot.", 0.1, 1, 0.1) end or nil })
-		if #x.bosses == 1 or b == shown then
-			local buttons = {}
-			if b.finder then table.insert(buttons, { "Dungeon Finder", 110, function () J.OpenSection("lfd") end }) end
-			if b.instance > 0 then table.insert(buttons, { "Open dungeon page", 130, function () J.OpenInstance(b.instance) end }) end
-			if hasMap(b) then table.insert(buttons, { "Map", 44, function () openSpot(b.zone, b, b.name, ICONS .. "INV_Misc_Bone_HumanSkull_01") end }) end
-			if #buttons > 0 then d.Buttons(buttons) end
+		local locked, inside = J.StageLocked(b.era), b.instance > 0
+		local tags = {}
+		if b.finder then table.insert(tags, "Dungeon Finder") end
+		-- of the four of Zul'Gurub, the one that is there now
+		if #x.bosses > 1 and w and w.event == b.event and w.start <= time() then table.insert(tags, "|cff66ff66On now|r") end
+		local click, tip
+		if inside then
+			click, tip = function () J.OpenInstance(b.instance, { boss = b.key }) end, "Click for its model, abilities, and loot on the page of its dungeon."
+		elseif hasMap(b) then
+			click, tip = function () openSpot(b.zone, b, b.name, SKULL) end, "Click to see where it is on Exploration."
 		end
+		d.Row({ icon = b.creature > 0 and SKULL or ICONS .. "INV_Box_01", name = b.name, tags = tags, desc = b.where, locked = locked, click = click, tip = function (t)
+			if b.creature > 0 then t:AddLine("Level " .. (b.low < b.high and b.low .. " to " .. b.high or b.high), 1, 1, 1) end
+			J.AddLockLine(t, b.era)
+			if tip then hint(tip)(t) end
+		end })
 	end
 end
 
 local function drawLoot(d, b)
-	local boxed
-	for _, l in ipairs(b.loot) do boxed = boxed or l.box end
-	if boxed then d.Note("The first run of the day through the Dungeon Finder gives a box with loot of its own.") end
 	for _, l in ipairs(b.loot) do
 		local red, green, blue = J.QualityColor(l.quality)
-		d.Row({ item = l.item, quality = l.quality, icon = J.ItemIcon(l.item), name = GetItemInfo(l.item) or l.name, color = { red, green, blue }, figure = J.Chance(l.chance), desc = l.quest and "Only with its quest" or l.box and "In the box of the first run" or b.creature > 0 and "From the boss" or "In the chest" })
+		d.Row({ item = l.item, quality = l.quality, icon = J.ItemIcon(l.item), name = GetItemInfo(l.item) or l.name, color = { red, green, blue }, figure = J.Chance(l.chance), tags = l.quest and { "Quest" } or nil })
 	end
 end
 
@@ -545,25 +556,27 @@ local function drawQuests(d, rows)
 	for i, g in ipairs(rows) do
 		if i > MOST_ROWS then d.Note("And " .. #rows - MOST_ROWS .. " more, on Quests.") break end
 		local target, many = g.open or g.quests[1], #g.quests > 1
-		local locked = J.StageLocked(g.era)
-		local parts = {}
-		if REPEATS[g.repeats] then table.insert(parts, REPEATS[g.repeats]) end
-		if not many and target.level > 0 then table.insert(parts, "level " .. target.level) end
-		if locked then table.insert(parts, J.StageTag(g.era)) end
-		d.Row({ done = g.done == #g.quests, bright = g.done > 0 and g.done < #g.quests and 0.7 or nil, name = g.name, figure = many and J.Count(g.done, #g.quests) or "", desc = table.concat(parts, ", "), locked = locked, marks = not many and target or nil,
+		local locked, done = J.StageLocked(g.era), g.done == #g.quests
+		local faction = not many and target.faction
+		d.Row({ icon = not done and (g.repeats ~= "N" and g.repeats ~= "Y" and DAILY or QUEST) or nil, done = done, name = g.name, tags = REPEATS[g.repeats] and { REPEATS[g.repeats] } or nil, locked = locked,
+			figure = many and J.Count(g.done, #g.quests) or faction and J.CrestIcon(faction, 14) or "",
 			click = function () Journal.OpenQuest(target.quest) end,
-			tip = function (tip) tip:AddLine(many and "Click to open the first one that is not done." or "Click to open the quest.", 0.1, 1, 0.1) end })
+			tip = function (tip)
+				if not many and target.level > 0 then tip:AddLine("Level " .. target.level, 1, 1, 1) end
+				if faction then tip:AddLine(J.FactionText(faction, J.FACTION_NAME[faction] .. " only")) end
+				J.AddLockLine(tip, g.era)
+				hint(many and "Click to open the first one that is not done." or "Click to open the quest.")(tip)
+			end })
 	end
 end
 
 -- Hand-ins of the Darkmoon Faire: what comes back, for what.
 local function drawHandIns(d, all, tickets)
 	for _, h in ipairs(all) do
-		local r, carried = h.rewards[1], GetItemCount(h.item) or 0
-		local red, green, blue = J.QualityColor(r.quality)
+		local first, carried = h.rewards[1], GetItemCount(h.item) or 0
+		local red, green, blue = J.QualityColor(first.quality)
 		local locked = J.StageLocked(h.era)
-		local name = GetItemInfo(r.item) or r.name
-		d.Row({ item = r.item, quality = r.quality, icon = J.ItemIcon(r.item), name = name, color = { red, green, blue }, locked = locked,
+		d.Row({ item = first.item, quality = first.quality, icon = J.ItemIcon(first.item), name = GetItemInfo(first.item) or first.name, color = { red, green, blue }, locked = locked,
 			figure = tickets and (carried >= h.count and "|cff66ff66" or "|cffff6666") .. J.Number(h.count) .. "|r |T" .. J.ItemIcon(h.item) .. ":13:13:0:-1|t" or carried > 0 and "|cff66ff66you have it|r" or "",
 			desc = (tickets and "Prize tickets" or h.itemName) .. (#h.rewards > 1 and ", " .. #h.rewards .. " to choose from" or "") .. (locked and "  " .. J.StageTag(h.era) or ""),
 			tip = #h.rewards > 1 and function (tip)
@@ -573,48 +586,57 @@ local function drawHandIns(d, all, tickets)
 	end
 end
 
+-- What is sold, plain food and drink apart, then who sells it.
 local function drawGoods(d, goods)
-	local food = {}
-	local shown = 0
+	local plain, food, vendors, seen = {}, {}, {}, {}
 	for _, g in ipairs(goods) do
-		if g.food then table.insert(food, g) else
-			d.Good(g)
-			shown = shown + 1
+		table.insert(g.food and food or plain, g)
+		for _, v in ipairs(g.vendors) do
+			local key = v.name .. "/" .. v.zone
+			if not seen[key] then
+				seen[key] = true
+				table.insert(vendors, { vendor = v, good = g })
+			end
 		end
 	end
-	if #food == 0 then return end
-	if d.Fold("food", "Food and drink", J.Number(#food)) then
-		for _, g in ipairs(food) do d.Good(g) end
+	table.sort(vendors, function (a, b)
+		if a.vendor.zone ~= b.vendor.zone then return a.vendor.zone < b.vendor.zone end
+		return a.vendor.name < b.vendor.name
+	end)
+	if #plain > 0 and d.Fold("goods", "Goods", J.Number(#plain)) then for _, g in ipairs(plain) do d.Good(g) end end
+	if #food > 0 and d.Fold("food", "Food and drink", J.Number(#food)) then for _, g in ipairs(food) do d.Good(g) end end
+	if #vendors > 0 and d.Fold("vendors", "Vendors", J.Number(#vendors)) then
+		for i, v in ipairs(vendors) do
+			if i > MOST_ROWS then d.Note("And " .. #vendors - MOST_ROWS .. " more.") break end
+			local side = v.vendor.faction
+			d.Row({ icon = VENDOR, name = v.vendor.name, color = side and J.FACTION_RGB[side] or nil, figure = "|cffb0b0b0" .. v.vendor.zone .. "|r", click = function () J.FlagVendor(v.good, v.vendor) end, tip = hint("Click to flag it on your map.") })
+		end
 	end
 end
 
 local function drawOwn(d, e)
-	d.NoModel()
-	d.Line(e.name, 1, 0.82, 0, "GameFontNormalLarge")
-	d.Line(weekday(ownTime(e)) .. ", " .. dayText(ownTime(e), time()) .. ", " .. clock(e.hour, e.minute) .. ", realm time")
-	if e.kind == "RAID_RESET" or e.kind == "RAID_LOCKOUT" then
-		d.Line("From then on you can enter it anew.", 0.9, 0.9, 0.9)
-	else
-		if e.by then d.Line("Invited by " .. e.by, 0.9, 0.9, 0.9) end
-		if e.status then d.Line("Your answer: " .. e.status, 0.9, 0.9, 0.9) end
-		d.Gap(4)
-		d.Note("Who comes, your answer, and changes are in the game's own calendar.")
+	d.Head(e.icon, e.name, e.group == "raid" and "Raid lockout" or "From the game's calendar")
+	if d.Fold("dates", "Dates", "realm time") then d.Row({ icon = WATCH, name = weekday(ownTime(e)) .. ", " .. dayText(ownTime(e), time()) .. ", " .. clock(e.hour, e.minute) }) end
+	if d.Fold("own", "Details") then
+		if e.kind == "RAID_RESET" or e.kind == "RAID_LOCKOUT" then
+			d.Line("From then on you can enter it anew.")
+		else
+			if e.by then d.Line("Invited by " .. e.by) end
+			if e.status then d.Line("Your answer: " .. e.status) end
+		end
+		d.Row({ icon = CALENDAR, name = "Open in the game's calendar", click = function () openInGame(e) end, tip = hint("Who comes, your answer, and changes are there.") })
 	end
-	d.Gap(6)
-	d.Buttons({ { "Open in the game's calendar", 190, function () openInGame(e) end } })
 end
 
 local function drawDetail(d, e, x, window)
 	local view = J.ViewFor(KEY)
-	local shown = bossOf(e, x, window)
-	if shown then J.ShowCreature(d.model, shown.creature, J.StageLocked(shown.era)) else d.NoModel() end
-	d.Line(e.name, 1, 0.82, 0, "GameFontNormalLarge")
+	local w, runs = current(e)
+	d.Head(e.icon, e.name, GROUPS[e.group] .. ((e.endless or runs) and ", |cff66ff66on now|r" or w and ", " .. inText(w.start - time()) or ""))
 	d.Line(e.about, 0.9, 0.9, 0.9)
 
-	if d.Fold("dates", e.group == "faire" and "Dates and place" or "Dates") then drawDates(d, e, x, window) end
+	if d.Fold("dates", e.group == "faire" and "Dates and places" or "Dates", "your time") then drawDates(d, e, x, window) end
 	if e.plain then
-		d.Gap(6)
-		d.Buttons({ { "Open Battlegrounds", 140, function () J.OpenSection("pvpbg") end } })
+		if d.Fold("where", "Where") then d.Row({ icon = e.icon, name = e.name:match(": (.+)$") or e.name, figure = "|cffb0b0b0Battlegrounds|r", click = function () J.OpenSection("pvpbg") end, tip = hint("Click to open Battlegrounds.") }) end
 		return
 	end
 	if not x or x.failed then
@@ -623,10 +645,9 @@ local function drawDetail(d, e, x, window)
 		return
 	end
 	if #x.bosses > 0 then
-		local chest = x.bosses[1].creature == 0
-		if d.Fold("bosses", chest and "Treasure" or "Bosses", J.Number(#x.bosses)) then drawBosses(d, e, x, shown) end
-		local b = shown or x.bosses[1]
-		if #b.loot > 0 and d.Fold("loot", #x.bosses > 1 and "Loot of " .. b.name or "Loot", J.Number(#b.loot)) then drawLoot(d, b) end
+		if d.Fold("bosses", x.bosses[1].creature == 0 and "Treasure" or "Bosses", J.Number(#x.bosses)) then drawBosses(d, e, x) end
+		local b = x.bosses[1]
+		if #b.loot > 0 and d.Fold("loot", "Loot", J.Number(#b.loot)) then drawLoot(d, b) end
 	end
 	if #x.decks > 0 and d.Fold("decks", "Card decks", J.Number(#x.decks)) then drawHandIns(d, x.decks) end
 	if #x.tickets > 0 and d.Fold("tickets", "Prize tickets", "you have " .. J.Number(GetItemCount(TICKET) or 0)) then drawHandIns(d, x.tickets, true) end
@@ -637,7 +658,7 @@ local function drawDetail(d, e, x, window)
 	if not x.goods then
 		d.Gap(6)
 		d.Note("The server did not say what its vendors sell. Pick the event again to retry.")
-	elseif #x.goods > 0 and d.Fold("goods", "Goods", J.Number(#x.goods)) then
+	elseif #x.goods > 0 then
 		drawGoods(d, x.goods)
 	end
 	local achievements = achievementsOf(e)
@@ -749,7 +770,6 @@ local function build(panel)
 	-----------------------------------------
 	-- the right side
 
-	local function back() page.Close() end
 	local function row(e, w)
 		local o = rowFields(e, w)
 		o.click = function () page.Select(e, w, true) end
@@ -786,16 +806,12 @@ local function build(panel)
 		local passes, view = tests()
 		d.Begin()
 		if page.picked then
-			-- Under the model there is no room for it, so the way back stands first in the text.
-			d.Buttons({ { "Back to the list", 120, back } })
 			if page.picked.own then drawOwn(d, page.picked) else drawDetail(d, page.picked, extra, page.window) end
 			d.End()
 			return
 		end
-		d.NoModel()
 		if page.day then
-			d.Buttons({ { "Back to the list", 120, back } })
-			d.Line(weekday(page.day.from) .. ", " .. J.MONTHS[page.day.month] .. " " .. page.day.day, 1, 0.82, 0, "GameFontNormalLarge")
+			d.Head(WATCH, J.MONTHS[page.day.month] .. " " .. page.day.day, weekday(page.day.from) .. ", " .. page.day.year)
 			local all = during(page.day, passes, view)
 			for _, o in ipairs(all) do row(o.e, o.w) end
 			for _, e in ipairs(ownOn(page.day)) do if passes(e, view) then row(e) table.insert(all, e) end end
@@ -933,7 +949,7 @@ local function build(panel)
 		end)
 	end)
 
-	d = J.CreateDetailPanel(body.body, { model = 190, kind = "panel", left = left, folds = function ()
+	d = J.CreateDetailPanel(body.body, { left = left, folds = function ()
 		local db = saved()
 		db.folds = db.folds or {}
 		return db.folds
@@ -955,8 +971,7 @@ local function build(panel)
 		if known then page.Draw() end
 		if known and J.Now() - known.at < FRESH then return end
 		if not known then body.Wait() end
-		J.Request("WEV", { table.concat(asked, ".") }, function (result)
-			if result then take(result) end
+		loadDates(function ()
 			if not panel:IsVisible() then return end
 			if known then
 				-- The time picked is one of the new ones now.
