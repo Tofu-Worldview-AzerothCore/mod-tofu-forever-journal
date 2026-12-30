@@ -1,4 +1,4 @@
--- Tofu Worldview fork: GearScore and the average item level, in the character window, on the Character Stats page, in the inspect window (TofuInspect.lua), and in the tooltips of players and items. It takes the place of the addon GearScoreLite 3x04 by Mirrikat45 and gives the same scores: the numbers in SLOT and FORMULA are that addon's.
+-- Tofu Worldview fork: GearScore and the average item level, in the character window, on the Attributes and Equipment pages, in the inspect window (TofuInspect.lua), and in the tooltips of players and items. It takes the place of the addon GearScoreLite 3x04 by Mirrikat45 and gives the same scores: the numbers in SLOT and FORMULA are that addon's.
 --
 -- The score of an item comes from its item level, quality, and slot, a little less when it could be enchanted and isn't. The average item level is of what is worn, without shirt and tabard, and counts an heirloom at its real item level.
 
@@ -39,9 +39,12 @@ local function itemScore(link)
 end
 
 -- A unit's GearScore, its average item level, and whether every item it wears is known to the client yet. Another player's gear is only there after NotifyInspect.
-function J.GearScore(unit)
-	local links = {}
-	for slot = 1, 18 do if slot ~= 4 then links[slot] = GetInventoryItemLink(unit, slot) end end
+-- links: other gear in place of what is worn, by the client's slot.
+function J.GearScore(unit, links)
+	if not links then
+		links = {}
+		for slot = 1, 18 do if slot ~= 4 then links[slot] = GetInventoryItemLink(unit, slot) end end
+	end
 	local _, class = UnitClass(unit)
 	local hunter = class == "HUNTER"
 	local score, levels, count, known = 0, 0, 0, true
@@ -92,8 +95,8 @@ local function painted(score)
 end
 
 -- "GS 5,612   iLvl 248.3", or on two lines. The hover (J.GearScoreTooltip) has the full names.
-function J.GearScoreText(unit, lines)
-	local score, level, known = J.GearScore(unit)
+function J.GearScoreText(unit, lines, links)
+	local score, level, known = J.GearScore(unit, links)
 	local wait = known and "" or "|cff9d9d9d...|r"
 	return "|cffffd200GS|r " .. painted(score) .. wait .. (lines and "\n" or "   ") .. "|cffffd200iLvl|r " .. string.format("%.1f", level) .. wait
 end
@@ -104,8 +107,8 @@ function J.GearScoreTooltip(tooltip)
 	tooltip:AddLine("Item Level is the average of everything worn, without shirt and tabard.", 1, 1, 1, 1)
 end
 
--- The two figures at the bottom left of a window's model. unit() names whose they are, or nil.
-function J.CreateGearScoreCorner(parent, model, y, unit)
+-- The two figures at the bottom left of a window's model. unit() names whose they are, or nil; links() gives other gear than what is worn.
+function J.CreateGearScoreCorner(parent, model, y, unit, links)
 	local corner = CreateFrame("Frame", nil, parent)
 	corner:SetFrameLevel(model:GetFrameLevel() + 3)
 	corner:SetPoint("BOTTOMLEFT", model, "BOTTOMLEFT", 7, y)
@@ -118,7 +121,7 @@ function J.CreateGearScoreCorner(parent, model, y, unit)
 	function corner:Update()
 		local u = unit()
 		if not u or not self:IsVisible() then return end
-		fs:SetText(J.GearScoreText(u, true))
+		fs:SetText(J.GearScoreText(u, true, links and links()))
 		self:SetWidth(math.max(40, fs:GetStringWidth() or 40))
 	end
 	corner:SetScript("OnShow", corner.Update)

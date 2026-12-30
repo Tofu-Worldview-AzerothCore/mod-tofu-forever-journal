@@ -1,4 +1,4 @@
--- The Attributes page (TofuStats.lua), GearScore (TofuGearScore.lua), and Inspect for enemies (TofuInspect.lua) on the smoke test's stand-in for the game: every stat of the page is one the server sends, the Damage table, the slots, the pinned stats, the caps, the Filter, folding, more than 10 enemies, scores that match GearScoreLite's, the menu's line, and the character window's buttons. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/stats_test.lua addon/Journal (Lua 5.3 or later); expected: stats test OK.
+-- The Attributes page and the Equipment page's cards (TofuStats.lua), GearScore (TofuGearScore.lua), and Inspect for enemies (TofuInspect.lua) on the smoke test's stand-in for the game: every stat of the page is one the server sends, the Damage table, the slots, the pinned stats, the caps, the Filter, folding, more than 10 enemies, scores that match GearScoreLite's, the menu's line, and the character window's buttons. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/stats_test.lua addon/Journal (Lua 5.3 or later); expected: stats test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -33,6 +33,9 @@ CST = {
 			"maxArmor,49905", "maxResist,1519.5", "maxCrit,61.8,104.8", "maxCritRanged,104.8", "maxCritSpell,102.1", "maxResilience,1415,4714", "maxAvoid,88.13,47,16", "spell,9,10,5,95,1.5", "avoid,5,10,5,0",
 			"ehp_phys,60000,49.98", "ehp_holy,30000,0", "ehp_fire,31000,3", "ehp_nature,30000,0", "ehp_frost,40000,25", "ehp_shadow,30000,0", "ehp_arcane,30000,0" }
 	end,
+	CSTI = function () return "", {} end,
+	CSTG = function () return "", {} end,
+	CSTM = function () return "", { "more,0", "at,0", "idle,0", "value,0", "set,=" } end,
 	CSTL = function () return "", { "49909,S,D", "49930,W,D", "49052,R,D", "48785,S,H", "48505,S,U" } end,
 	CSTB = function (args)
 		local area = args[3] == "49909" and 1 or 0
@@ -56,6 +59,8 @@ local function spellName(id) return "Spell " .. tostring(id), "Rank 1", "Interfa
 function CHECK(t)
 	GetSpellInfo = spellName
 	GetInventoryItemTexture = function () return "Interface\\Icons\\W" end
+	-- What the Equipment page asks the game for besides; its own test is try_gear_test.lua.
+	for name, value in pairs({ IsInventoryItemLocked = false, GetInventoryItemBroken = false, GetInventoryItemCount = 1, GetInventoryItemCooldown = 0, UnitHasRelicSlot = false, CooldownFrame_SetTimer = false, CursorCanGoInSlot = false, GetNumEquipmentSets = 0, UnitAura = false, UnitGUID = false }) do _G[name] = function () return value end end
 	local J = Journal
 	local function texts() -- everything written on the page
 		local out = {}
@@ -85,7 +90,7 @@ function CHECK(t)
 		assert(n > 130, "only " .. n .. " stats")
 	end)
 	t.step("the cards", function ()
-		assert(J.OpenTab("stats"))
+		assert(J.OpenTab("trygear"))
 		t.tick(1)
 		shows("Damage") shows("Melee") shows("440") shows("White DPS, Both Weapons") -- both hands, each in its column
 		shows("Main Hand") shows("300") shows("600-900") shows("420-720") shows("1,200-1,800") shows("1,500")
@@ -101,6 +106,8 @@ function CHECK(t)
 		flame.__scripts.OnClick(flame) t.tick(0.5)
 		shows("Holy, your lowest")
 		button("Against: Raid Boss, Behind")
+		assert(J.OpenTab("stats")) t.tick(1)
+		hides("Damage") hides("Effective Health") hides("Pinned Stats") hides("White DPS")
 	end)
 	t.step("caps, the Filter, and folding", function ()
 		shows("11% / 17% (-158 rating)") shows("8% / 8%") shows("28 / 25.8 (+18 rating)") shows("2.43% / 100% (-1,366 rating)") hides("Rating") hides("Other")
@@ -124,7 +131,7 @@ for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (
 		click("   Expand all") shows("Strength")
 	end)
 	t.step("pinned stats", function ()
-		shows("Tick a stat in All Stats to pin it here.")
+		J.OpenTab("trygear") t.tick(1) shows("Tick a stat in Attributes to pin it here.") J.OpenTab("stats") t.tick(1)
 		local function pin(key)
 			local row = t.find(function (f) return f.pin and f.r and f.r.key == key and f.pin:IsVisible() end)
 			row.pin:SetChecked(not JournalCharDB.stats.pins[key])
@@ -132,18 +139,20 @@ for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (
 		end
 		local function pinned(key) return t.find(function (f) return f.words and f.r and f.r.key == key and f:IsVisible() end) end
 		pin("shit") pin("str")
-		hides("Tick a stat in All Stats to pin it here.")
+		J.OpenTab("trygear") t.tick(1)
+		hides("Tick a stat in Attributes to pin it here.")
 		assert(pinned("str") and pinned("shit") and pinned("shit").bar:IsVisible() and not pinned("str").bar:IsVisible(), "not pinned, or without its cap")
 		J.SetFilterShown("stats", "stock", false) t.tick(0.5)
 		assert(pinned("str"), "the Filter hides a pinned stat")
 		J.ResetFilters("stats") t.tick(0.5)
-		pin("shit")
+		J.OpenTab("stats") t.tick(1) pin("shit") J.OpenTab("trygear") t.tick(1)
 		assert(not pinned("shit") and pinned("str"), "still pinned")
 		local row = pinned("str")
 		row.__scripts.OnEnter(row) t.tick(1)
 		assert(table.concat(t.tips(), "\n"):find("Right-click to unpin.", 1, true))
 		row.__scripts.OnClick(row, "RightButton") t.tick(0.5)
 		assert(not pinned("str") and next(JournalCharDB.stats.pins) == nil, "right-click doesn't unpin")
+		J.OpenTab("stats") t.tick(1)
 	end)
 	t.step("a stat's hover", function ()
 		local row = t.find(function (f) return f.r and f.r.key == "mhit" and f:IsVisible() end)
@@ -340,7 +349,7 @@ function CHECK(t)
 	local function written(what) return visible("FontString", function (f) return f.__text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == what end) end
 	t.step("an area ability in the spell slot, and more than 10 enemies", function ()
 		s.spell = { id = 49909, mode = "D" }
-		J.OpenSection("dungeons", true) t.tick(1) J.OpenTab("stats") t.tick(1)
+		J.OpenSection("dungeons", true) t.tick(1) J.OpenTab("trygear") t.tick(1)
 		assert(written("DPS, Spell 49909") and written("500") and written("900-1,100") and written("1,350-1,650"), "no spell in the table")
 		local slider = assert(visible("Slider", function (f) return f.__name == "JournalStatsEnemiesspell" end), "no slider")
 		slider.__scripts.OnValueChanged(slider, 20) t.tick(1)
@@ -350,7 +359,7 @@ function CHECK(t)
 	end)
 	t.step("a melee ability in place of both hands, a shot moved to its own slot, and back", function ()
 		s.weapon = { id = 49930, mode = "D" }
-		J.OpenSection("dungeons", true) t.tick(1) J.OpenTab("stats") t.tick(1)
+		J.OpenSection("dungeons", true) t.tick(1) J.OpenTab("trygear") t.tick(1)
 		assert(written("DPS, Spell 49930") and not written("Main Hand"), "the ability isn't in the table")
 		s.weapon = { id = 49052, mode = "D" }
 		t.fire("SPELLS_CHANGED") t.tick(2)
@@ -381,8 +390,8 @@ function CHECK(t)
 	end)
 	t.step("no target, then one", function ()
 		s.target = "T"
-		J.OpenSection("dungeons", true) t.tick(1) J.OpenTab("stats") t.tick(1)
-		assert(written("Target a player or a creature you can see, or pick another target at the top right."), "no word on the missing target")
+		J.OpenSection("dungeons", true) t.tick(1) J.OpenTab("trygear") t.tick(1)
+		assert(written("Target a player or a creature you can see, or pick another target above."), "no word on the missing target")
 		HAS_TARGET = true
 		t.fire("PLAYER_TARGET_CHANGED") t.tick(1.5)
 		assert(written("White DPS, Both Weapons"), "the target didn't load")

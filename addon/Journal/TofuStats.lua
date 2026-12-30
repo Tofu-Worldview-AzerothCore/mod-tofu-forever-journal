@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Attributes tab, and the Stats and Titles buttons on the game's character window. Server prefix CST (src/JournalTofuStats.cpp).
 --
--- A snapshot of the character: the Damage card at the top is a table of what each weapon, an ability, and spells do to a target, beside Effective Health; under them stand the stats the player pinned, then every stat with its rating, what the rating is worth, everything else, and its cap: a bar for the one worth reaching, or a gray Max for what is only a limit, with every limit in the hover. The title bar's Filter picks the stats and the sections. The server works every number out; nothing is measured in a fight. GearScore and the average item level are TofuGearScore.lua's; inspecting enemies is TofuInspect.lua's.
+-- The page lists every stat with its rating, what the rating is worth, everything else, and its cap: a bar for the one worth reaching, or a gray Max for what is only a limit, with every limit in the hover. What depends on an enemy is worked out against a raid boss. This file also has the cards of the Equipment page (TofuTryGear.lua): Damage, a table of what each weapon, an ability, and spells do to the target picked in it, Effective Health, and the stats the player pinned. The title bar's Filter picks the stats and the sections. The server works every number out; nothing is measured in a fight. GearScore and the average item level are TofuGearScore.lua's; inspecting enemies is TofuInspect.lua's.
 
 local J = Journal
 
@@ -225,9 +225,14 @@ J.StatsList, J.StatsHas = LIST, has -- tools/stats_test.lua
 -----------------------------------------
 -- state and requests
 
+-- target: the figures against the target of the cards (the Equipment page). caps: those against a raid boss, which the caps and the percents of the list and the pins rest on, whatever the cards are set to.
 -- sources: by stat, for the hovers, asked again after every change. opened: the stats whose sources stand under their row. listed: what stands there now, kept until the new answer is in. unfolded: the groups and pieces of gear that are open in them, as "<stat>/<group>[/<slot>]".
-local state = { stats = nil, target = nil, abilities = nil, work = {}, sources = {}, opened = {}, listed = {}, unfolded = {} }
-local panel, renderAll
+local state = { stats = nil, target = nil, caps = nil, abilities = nil, work = {}, sources = {}, opened = {}, listed = {}, unfolded = {} }
+-- What draws from this state: the Attributes page and the cards of the Equipment page. Each has a frame and a draw().
+local pages = {}
+local function renderAll()
+	for _, page in ipairs(pages) do if page.frame:IsVisible() then page.draw() end end
+end
 
 -- The player's choices, kept per character.
 local function saved()
@@ -276,7 +281,7 @@ local function ask(name, cmd, fields, done)
 	J.Request(cmd, fields, function (result, err)
 		if asked[name] ~= mine then return end
 		done(result, err)
-		if panel and panel:IsVisible() then renderAll() end
+		renderAll()
 	end)
 end
 
@@ -298,7 +303,7 @@ local function loadOpened()
 		if state.sources[key] == nil then
 			loadSources(key, function ()
 				state.listed[key] = state.sources[key]
-				if panel and panel:IsVisible() then renderAll() end
+				renderAll()
 				loadOpened()
 			end)
 			return
@@ -318,10 +323,19 @@ end
 
 local function loadTarget()
 	local t, behind, armor, resilience = targetFields()
-	local spell = saved().spell -- its own talents count for the spell hit cap
-	ask("target", "CSTD", { t, behind, armor, resilience, spell and spell.mode == "D" and tostring(spell.id) or "0" }, function (result, err)
+	local s = saved()
+	local spell = s.spell and s.spell.mode == "D" and tostring(s.spell.id) or "0" -- its own talents count for the spell hit cap
+	local same = t == "R" and s.behind
+	if not same then
+		ask("caps", "CSTD", { "R", "1", armor, resilience, spell }, function (result) state.caps = result and byKey(result.rows) or nil end)
+	end
+	ask("target", "CSTD", { t, behind, armor, resilience, spell }, function (result, err)
 		state.target = result and byKey(result.rows) or nil
 		state.noTarget = err == "none"
+		if same then
+			asked.caps = (asked.caps or 0) + 1
+			state.caps = state.target
+		end
 	end)
 end
 
@@ -628,14 +642,14 @@ local function dropSpell(card)
 end
 
 -----------------------------------------
--- the Damage card: a table with a column for each weapon and one for spells, and the Effective Health card
+-- the cards of the Equipment page: Damage, a table with a column for each weapon and one for spells, and Effective Health
 
 local HANDS = { { key = "mh", slot = 16, name = "Main Hand" }, { key = "oh", slot = 17, name = "Off Hand" }, { key = "rw", slot = 18, name = "Ranged" } }
 local ON_PAPER = "On paper: what you would do each second if every swing landed, none were crits, and the target had no armor."
 
 -- The table's rows. A row without always stands only while a column has something in it.
 local ROWS = {
-	{ key = "dps", name = "DPS", always = true, tip = "Damage per second against the target picked at the top right. Misses, glancing blows, crits, and armor or resistance counted." },
+	{ key = "dps", name = "DPS", always = true, tip = "Damage per second against the target picked above. Misses, glancing blows, crits, and armor or resistance counted." },
 	{ key = "hit", name = "Normal Hit", always = true, tip = "The least and the most one hit does when it lands and is no crit, after the target's armor or resistance." },
 	{ key = "glance", name = "Glancing Hit", tip = "A white swing against a creature of your level or higher can glance and do less. Nothing prevents it." },
 	{ key = "crit", name = "Critical Hit", always = true, tip = "The least and the most a crit does, after the target's armor or resistance." },
@@ -684,17 +698,43 @@ local function abilityCells(work, healing, enemies)
 	}, n, perSecond
 end
 
-local LABEL_WIDTH, ROW_HEIGHT = 112, 16
+local LABEL_WIDTH, ROW_HEIGHT = 96, 16
+local HEAD = 28 -- the line at the top of the Damage card, with its title and the Against menu
+local targetMenu, targetText
 local ENEMIES, FULL_DAMAGE, SLIDER_WIDTH = 40, 10, 224 -- the slider's end, and up to how many enemies the core gives each the full damage
 local GROUPS = { { key = "weapon", name = "Melee", hands = { 1, 2 } }, { key = "ranged", name = "Ranged", hands = { 3 } }, { key = "spell", name = "Spell", hands = {} } }
 
--- content: the frame the cards stand on. Returns draw(d, width), which gives the height they take.
+-- content: the frame the cards stand on. Returns draw(width, top), which gives the height they take.
 local function buildCards(content)
 	local damage, health = createCard(content, "Damage"), createCard(content, "Effective Health")
-	local try = J.CreateButton(damage, "Try Gear", 84, 20)
-	try:SetPoint("TOPLEFT", damage, "TOPLEFT", 10, -30)
-	try:SetScript("OnClick", function () J.OpenTab("trygear") end)
-	J.SetTooltip(try, "Try weapons and armor from your bags and your bank without equipping them, and find your best set.")
+	-- What the two cards are worked out against, and from which side.
+	local function retarget()
+		loadTarget()
+		for _, slot in pairs(SLOT_OF) do loadAbility(slot) end
+		renderAll()
+		J.Fire("STATS_TARGET")
+	end
+	local against = J.CreateDropdown(damage, 210, function () return targetMenu(retarget) end)
+	against:SetPoint("TOPRIGHT", damage, "TOPRIGHT", -8, -6)
+	local boxes = {}
+	for i, spec in ipairs({ { "resilience", "Resilience", 3000 }, { "armor", "Armor", 60000 } }) do
+		local box = J.CreateEditBox(damage, 40, true)
+		box:SetMaxLetters(5)
+		box:SetPoint("RIGHT", i == 1 and against or boxes[1].label, "LEFT", -8, 0)
+		local label = text(damage, "GameFontNormalSmall")
+		label:SetText(spec[2])
+		label:SetPoint("RIGHT", box, "LEFT", -7, 0)
+		box:SetScript("OnTextChanged", function (self)
+			local value = math.min(spec[3], tonumber(self:GetText()) or 0)
+			if value == saved()[spec[1]] then return end
+			saved()[spec[1]] = value
+			J.Debounce("tofu-stats-boxes", 0.5, function () if damage:IsVisible() then retarget() end end)
+		end)
+		boxes[i] = { label = label, box = box, key = spec[1] }
+	end
+	local message = text(damage)
+	message:SetPoint("TOPLEFT", damage, "TOPLEFT", 12, -HEAD - 12)
+	message:SetPoint("RIGHT", damage, "RIGHT", -12, 0)
 	health.big = text(health, "GameFontHighlightLarge")
 	health.big:SetPoint("TOPLEFT", health, "TOPLEFT", 12, -72)
 	health.note = text(health, "GameFontDisableSmall")
@@ -902,7 +942,7 @@ local function buildCards(content)
 		end
 		local each = math.floor((width - 12 - LABEL_WIDTH - 8) / #columns)
 		local function left(column) return 12 + LABEL_WIDTH + column * each end
-		local top = split and 122 or 106
+		local top = HEAD + (split and 122 or 106)
 		for _, g in ipairs(groups) do
 			local wide = g.shown and #g.columns * each or 0
 			for _, region in ipairs({ g.title, g.big, g.note, g.line, g.hover, g.pick }) do J.SetShown(region, g.shown) end
@@ -910,21 +950,21 @@ local function buildCards(content)
 			for i, head in ipairs(g.heads) do
 				J.SetShown(head, g.shown and #g.columns > 1)
 				head:ClearAllPoints()
-				if g.shown then head:SetPoint("TOP", damage, "TOPLEFT", left(g.first + i - 1) + each / 2, -106) end
+				if g.shown then head:SetPoint("TOP", damage, "TOPLEFT", left(g.first + i - 1) + each / 2, -HEAD - 106) end
 			end
 			J.SetShown(g.slider, g.shown and g.n ~= nil)
 			if g.shown then
 				local x, middle = left(g.first), left(g.first) + wide / 2
-				for region, y in pairs({ [g.title] = -10, [g.big] = -70, [g.note] = -90 }) do
+				for region, y in pairs({ [g.title] = -HEAD - 10, [g.big] = -HEAD - 70, [g.note] = -HEAD - 90 }) do
 					region:ClearAllPoints()
 					region:SetPoint("TOP", damage, "TOPLEFT", middle, y)
 				end
 				g.note:SetWidth(wide - 6)
 				g.hover:ClearAllPoints()
-				g.hover:SetPoint("TOP", damage, "TOPLEFT", middle, -68)
+				g.hover:SetPoint("TOP", damage, "TOPLEFT", middle, -HEAD - 68)
 				g.hover:SetWidth(wide - 6)
 				g.line:ClearAllPoints()
-				g.line:SetPoint("TOPLEFT", damage, "TOPLEFT", x, -10)
+				g.line:SetPoint("TOPLEFT", damage, "TOPLEFT", x, -HEAD - 10)
 				local slots = {}
 				for _, b in ipairs(g.icons) do
 					if d[b.hand.key] then
@@ -940,7 +980,7 @@ local function buildCards(content)
 				local start = middle - (#slots * SLOT + (#slots - 1) * 8) / 2
 				for i, b in ipairs(slots) do
 					b:ClearAllPoints()
-					b:SetPoint("TOPLEFT", damage, "TOPLEFT", start + (i - 1) * (SLOT + 8), -28)
+					b:SetPoint("TOPLEFT", damage, "TOPLEFT", start + (i - 1) * (SLOT + 8), -HEAD - 28)
 				end
 			end
 		end
@@ -966,7 +1006,7 @@ local function buildCards(content)
 		end
 		local function middleOf(g) return left(g.first) + #g.columns * each / 2 end
 		for _, g in ipairs(groups) do
-			if g.shown then g.line:SetHeight(y - 10) end
+			if g.shown then g.line:SetHeight(y - HEAD - 10) end
 			if g.shown and g.n then
 				g.drawing = true
 				g.slider:SetMinMaxValues(1, g.most)
@@ -1013,14 +1053,34 @@ local function buildCards(content)
 		health:Line("Front Attacks Avoided", pct(math.min(100, a[1] + a[2] + a[3])), "Miss " .. pct(a[1]) .. ", dodge " .. pct(a[2]) .. ", and parry " .. pct(a[3]) .. " against an attacker of this level. Not counted in effective health. Block: " .. pct(a[4]) .. ".")
 	end
 
-	return function (d, width)
-		J.SetShown(damage, d ~= nil)
+	return function (width, top)
+		local d, s = not state.failed and state.target or nil, saved()
+		against:SetText(targetText())
+		for _, b in ipairs(boxes) do
+			J.SetShown(b.label, s.target == "P")
+			J.SetShown(b.box, s.target == "P")
+			if not b.box:HasFocus() and tonumber(b.box:GetText()) ~= s[b.key] then b.box:SetText(tostring(s[b.key])) end
+		end
+		damage:ClearAllPoints()
+		damage:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -top)
 		J.SetShown(health, d ~= nil)
-		if not d then return 0 end
-		local side = math.floor(width * 0.25)
-		damage:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
+		message:SetText(state.failed and color(RED, "The stats couldn't be loaded. Try again in a moment.") or not d and (state.noTarget and "Target a player or a creature you can see, or pick another target above." or "Loading...") or "")
+		if not d then
+			-- The menu stays, so that another target can be picked.
+			rows:Reset()
+			for _, g in ipairs(groups) do
+				for _, region in ipairs({ g.title, g.big, g.note, g.line, g.hover, g.pick, g.slider }) do region:Hide() end
+				for _, b in ipairs(g.icons) do b:Hide() end
+				for _, head in ipairs(g.heads) do head:Hide() end
+			end
+			damage:SetWidth(width)
+			damage:SetHeight(HEAD + 36)
+			return HEAD + 36
+		end
+		local side = math.floor(width * 0.31)
 		damage:SetWidth(width - side - 8)
-		health:SetPoint("TOPLEFT", content, "TOPLEFT", width - side, 0)
+		health:ClearAllPoints()
+		health:SetPoint("TOPLEFT", content, "TOPLEFT", width - side, -top)
 		health:SetWidth(side)
 		drawDamage(d, width - side - 8)
 		drawHealth(d)
@@ -1051,7 +1111,7 @@ local CAPS = {
 
 -- What a cap comes to, with the raid buffs when they are assumed: what the stat has, what is needed, the rating still missing (negative when over), and the part of the buffs. nums: the server's have, need, missing, what raid buffs add, and missing with them.
 local function capNumbers(nums)
-	local raid = saved().raid and saved().target ~= "P" and nums[4] or 0
+	local raid = saved().raid and nums[4] or 0
 	return nums[1] + raid, nums[2], raid > 0 and nums[5] or nums[3], raid
 end
 
@@ -1070,10 +1130,10 @@ local function capText(c, nums)
 end
 J.StatsCapText = capText -- tools/stats_test.lua
 
--- The cap of a stat against the target: { its CAPS entry, the server's numbers, the stat's own numbers }, or nil.
+-- The cap of a stat against a raid boss: { its CAPS entry, the server's numbers, the stat's own numbers }, or nil.
 local function capOf(r, v)
 	local c = CAPS[r.key]
-	local nums = c and state.target and state.target[c[1]]
+	local nums = c and state.caps and state.caps[c[1]]
 	if nums and (not c[4] or (v[2] or 0) > 0) then return { c, nums, v } end
 end
 
@@ -1125,16 +1185,16 @@ for _, school in ipairs(SCHOOLS) do
 	MAXIMUM["res_" .. school] = function (d) return "Max: 75% (" .. num(d.maxResist[1]) .. ")", { { num(d.maxResist[1]) .. ": stops 75% on average", "Not a goal outside of special fights." } } end
 end
 local function maximumOf(r, v)
-	local f = state.target and MAXIMUM[r.key]
-	if f then return f(state.target, v, r) end
+	local f = state.caps and MAXIMUM[r.key]
+	if f then return f(state.caps, v, r) end
 end
 
 -- Stats that are worth more as something else: worth(v) gives the total as that (nil until it is known, and the plain number stands), unit what follows it, flat what follows the plain number in parentheses, sign whether the total is an addition, and tell(worth, v) the hover's explanation.
 local function stopped(key, what)
 	return {
 		unit = "%", flat = "",
-		worth = function () local row = state.target and state.target["ehp_" .. key] return row and row[2] end,
-		tell = function (worth, v) return "Stops " .. pct(worth) .. " of the " .. SCHOOL_NAME[key]:lower() .. " damage from an attacker of level " .. num(state.target.target[1]) .. (key == "phys" and "" or ", on average") .. ". The number in parentheses is your " .. what .. ": " .. num(v[1]) .. ". Each point stops a little less than the one before, so every source is shown with its share of the whole." end,
+		worth = function () local row = state.caps and state.caps["ehp_" .. key] return row and row[2] end,
+		tell = function (worth, v) return "Stops " .. pct(worth) .. " of the " .. SCHOOL_NAME[key]:lower() .. " damage from an attacker of level " .. num(state.caps.target[1]) .. (key == "phys" and "" or ", on average") .. ". The number in parentheses is your " .. what .. ": " .. num(v[1]) .. ". Each point stops a little less than the one before, so every source is shown with its share of the whole." end,
 	}
 end
 local function regained(name, short, most)
@@ -1240,7 +1300,7 @@ local function groupOf(n) return n[9] or n[3] == 1 and 2 or n[3] == 2 and 1 or 3
 local function ownLines(key, unit, group)
 	local lines = {}
 	for i = 1, 60 do
-		local n = state.target["by_" .. key .. "_" .. i]
+		local n = state.caps["by_" .. key .. "_" .. i]
 		if not n then break end
 		local amount = (n[2] > 0 and "+" or "") .. num(n[2], 2) .. unit
 		if group and groupOf(n) ~= group then
@@ -1256,11 +1316,11 @@ end
 -- The raid buffs that are assumed, none while the box is not ticked. A line has every buff that would do.
 local function raidLines(key, unit, group)
 	local lines = {}
-	if not saved().raid or saved().target == "P" or not state.target then return lines end
+	if not saved().raid or not state.caps then return lines end
 	for i = 1, 4 do
 		local line
 		for k = 1, 4 do
-			local n = state.target["as_" .. key .. "_" .. i .. "_" .. k]
+			local n = state.caps["as_" .. key .. "_" .. i .. "_" .. k]
 			if not n then break end
 			line = line or { {}, "+" .. num(n[2], 2) .. unit, value = n[2], assumed = true, group = n[8] or 3 }
 			table.insert(line[1], sourceOf(sourceRow(n, unit)))
@@ -1351,7 +1411,7 @@ end
 local function capShares(cap)
 	local key, unit, v = cap[1][1], cap[1][2], cap[3]
 	local worth = (v[2] or 0) > 0 and (v[3] or 0) / v[2] or 0
-	local rating = state.target["gr_" .. key] or { v[2] or 0 }
+	local rating = state.caps["gr_" .. key] or { v[2] or 0 }
 	local shares, sum = {}, 0
 	for _, g in ipairs(FROM) do shares[g.id] = (rating[g.id] or 0) * worth end
 	for _, lines in ipairs({ ownLines(key, unit), raidLines(key, unit) }) do
@@ -1364,7 +1424,7 @@ end
 
 function showParts(b)
 	local cap = b.bar.cap
-	if not cap or not state.target then return end
+	if not cap or not state.caps then return end
 	GameTooltip:Hide()
 	local key, unit = cap[1][1], cap[1][2]
 	local shares, rating = capShares(cap)
@@ -1471,7 +1531,7 @@ local function breakdown(r, v, list)
 	-- What counts for the cap alone, and the raid buffs that are assumed.
 	local cap = capOf(r, v)
 	local key = cap and cap[1][1] or r.key == "shaste" and "maxHaste"
-	if key and state.target then
+	if key and state.caps then
 		local capUnit = cap and cap[1][2] or "%"
 		for _, more in ipairs({ cap and ownLines(key, capUnit) or {}, raidLines(key, capUnit) }) do
 			for _, line in ipairs(more) do
@@ -1531,7 +1591,7 @@ local function statTooltip(row, r, v)
 	if cap then
 		local _, done = capText(cap[1], cap[2])
 		GameTooltip:AddLine("At " .. num(cap[2][2], cap[1][2] == "%" and 2 or 1) .. cap[1][2] .. ", " .. cap[1][3] .. ".", done and 0.25 or 0.6, done and 1 or 0.6, done and 0.25 or 0.6, 1)
-		if r.key == "shit" and state.target.hitSpell then GameTooltip:AddLine("Counts your talents for " .. (GetSpellInfo(state.target.hitSpell[1]) or "your spells") .. ".", 0.6, 0.6, 0.6, 1) end
+		if r.key == "shit" and state.caps.hitSpell then GameTooltip:AddLine("Counts your talents for " .. (GetSpellInfo(state.caps.hitSpell[1]) or "your spells") .. ".", 0.6, 0.6, 0.6, 1) end
 	end
 	local _, most = maximumOf(r, v)
 	if most then
@@ -1586,16 +1646,21 @@ local function hoverStat(row, extra)
 end
 
 -----------------------------------------
--- the pinned stats: those ticked in the list, whatever the Filter hides
-
-local PIN_COLUMNS = 3
+-- the pinned stats: those ticked in the list, whatever the Filter hides (on the Equipment page)
 
 -- Returns draw(width, top), which gives the card's height.
 local function buildPins(content)
 	local card = createCard(content, "Pinned Stats")
 	local empty = text(card, "GameFontDisableSmall")
 	empty:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -30)
-	empty:SetText("Tick a stat in All Stats to pin it here.")
+	empty:SetText("Tick a stat in Attributes to pin it here.")
+	local all = J.CreateButton(card, "All Attributes", 110, 20)
+	all:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -6)
+	all:SetScript("OnClick", function ()
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		J.OpenTab("stats")
+	end)
+	J.SetTooltip(all, "Every stat of your character, and where each comes from. Tick one there to pin it here.")
 	local cells = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, card)
 		b.name = text(b)
@@ -1630,10 +1695,11 @@ local function buildPins(content)
 			end
 		end
 		J.SetShown(empty, next(saved().pins) == nil)
-		local each, y = math.floor((width - 16) / PIN_COLUMNS), 28
-		for first = 1, #pinned, PIN_COLUMNS do
+		local columns = width < 780 and 2 or 3
+		local each, y = math.floor((width - 16) / columns), 30
+		for first = 1, #pinned, columns do
 			local tall = 18
-			for i = 0, PIN_COLUMNS - 1 do
+			for i = 0, columns - 1 do
 				local p = pinned[first + i]
 				if p then
 					local b = cells:Get()
@@ -1681,7 +1747,7 @@ local function buildList(parent)
 	local count = text(content, "GameFontDisableSmall")
 	count:SetPoint("LEFT", title, "RIGHT", 10, -1)
 	local search = J.CreateEditBox(content, 150)
-	search:SetScript("OnTextChanged", function () J.Debounce("tofu-stats-search", 0.15, function () if panel and panel:IsVisible() then renderAll() end end) end)
+	search:SetScript("OnTextChanged", function () J.Debounce("tofu-stats-search", 0.15, renderAll) end)
 	J.SetTooltip(search, "Search the stats by name.")
 	local function closed() return saved().closed end
 	local fold = J.CreateFoldButton(content, function () return next(closed()) == nil end, function (open)
@@ -1742,7 +1808,7 @@ local function buildList(parent)
 			tellPin()
 			renderAll()
 		end)
-		J.SetTooltip(b.pin, "Shows this stat in Pinned Stats.")
+		J.SetTooltip(b.pin, "Shows this stat in Pinned Stats, on the Equipment page.")
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		return b
 	end)
@@ -1960,7 +2026,7 @@ end
 -- the page
 
 -- The menu of what the numbers are worked out against, and from which side. changed(): something else was picked.
-local function targetMenu(changed)
+function targetMenu(changed)
 	local s = saved()
 	local items = { { text = "Against", isTitle = true, notCheckable = true } }
 	for _, t in ipairs(TARGETS) do
@@ -1980,16 +2046,19 @@ local function targetMenu(changed)
 	end
 	return items
 end
-local function targetText()
+function targetText()
 	local s, name = saved(), ""
 	for _, t in ipairs(TARGETS) do if t.key == s.target then name = t.text end end
 	return "Against: " .. name .. ", " .. (s.behind and "Behind" or "Front")
 end
 
--- What the Try Gear page (TofuTryGear.lua) shares with this one: the target, the abilities, and how a stat is written.
+-- What the Equipment page (TofuTryGear.lua) takes from here: the cards, the pins, the target, the abilities, and how a stat is written.
 local statByKey = {}
 for _, g in ipairs(LIST) do for _, r in ipairs(g.rows) do statByKey[r.key] = r end end
 J.StatsShared = {
+	buildCards = buildCards, buildPins = buildPins, loadAll = loadAll, loadTarget = loadTarget, tellPin = tellPin,
+	addPage = function (frame, draw) table.insert(pages, { frame = frame, draw = draw }) end, -- draw() at every change, while frame is on the screen
+	leave = function () if picker then picker:Hide() end if partsPanel then partsPanel:Hide() end end,
 	saved = saved, targetFields = targetFields, targetMenu = targetMenu, targetText = targetText, caps = CAPS, num = num, pct = pct,
 	abilities = function () return state.abilities end, -- nil until loadAbilities is answered
 	loadAbilities = loadAbilities, -- fires STATS_ABILITIES
@@ -1999,7 +2068,6 @@ J.StatsShared = {
 }
 
 local function build(p)
-	panel = p
 	local body = CreateFrame("Frame", nil, p)
 	body:SetAllPoints(p)
 	local status = text(p, "GameFontNormalLarge", "CENTER")
@@ -2017,16 +2085,11 @@ local function build(p)
 	gear.text:SetPoint("LEFT", gear, "LEFT", 0, 0)
 	J.SetTooltip(gear, J.GearScoreTooltip)
 
-	local function changed()
-		loadTarget()
-		for _, slot in pairs(SLOT_OF) do loadAbility(slot) end
-		renderAll()
-	end
-	-- What the cards and the caps are worked out against, and from which side.
-	local against = J.CreateDropdown(body, 240, function () return targetMenu(changed) end)
-	against:SetPoint("TOPRIGHT", body, "TOPRIGHT", -4, -4)
+	local about = text(body, "GameFontDisableSmall", "RIGHT")
+	about:SetPoint("TOPRIGHT", body, "TOPRIGHT", -8, -9)
+	about:SetText("Caps are for a raid boss")
 	local raid = J.CreateCheck(body, "Assume Raid Buffs")
-	raid:SetPoint("RIGHT", against, "LEFT", -118, 0)
+	raid:SetPoint("RIGHT", about, "LEFT", -128, 0)
 	raid:SetScript("OnClick", function (self)
 		PlaySound(self:GetChecked() and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
 		saved().raid = self:GetChecked() and true or false
@@ -2035,24 +2098,8 @@ local function build(p)
 	end)
 	J.SetTooltip(raid, function (tooltip)
 		tooltip:SetText("Assume Raid Buffs", 1, 0.82, 0)
-		tooltip:AddLine("Caps count the raid buffs you are missing. Your damage and other numbers stay as they are now.", 1, 1, 1, 1)
+		tooltip:AddLine("Caps count the raid buffs you are missing. Your other numbers stay as they are now.", 1, 1, 1, 1)
 	end)
-	local boxes = {}
-	for i, spec in ipairs({ { "resilience", "Resilience", 3000 }, { "armor", "Armor", 60000 } }) do
-		local box = J.CreateEditBox(body, 44, true)
-		box:SetMaxLetters(5)
-		box:SetPoint("RIGHT", i == 1 and against or boxes[1].label, "LEFT", -10, 0)
-		local label = text(body, "GameFontNormalSmall")
-		label:SetText(spec[2])
-		label:SetPoint("RIGHT", box, "LEFT", -8, 0)
-		box:SetScript("OnTextChanged", function (self)
-			local value = math.min(spec[3], tonumber(self:GetText()) or 0)
-			if value == saved()[spec[1]] then return end
-			saved()[spec[1]] = value
-			J.Debounce("tofu-stats-boxes", 0.5, function () if p:IsVisible() then changed() end end)
-		end)
-		boxes[i] = { label = label, box = box, key = spec[1] }
-	end
 
 	local area = J.CreateScrollArea(body)
 	area:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -34)
@@ -2060,10 +2107,9 @@ local function build(p)
 	local content = area.content
 	local note = text(content, "GameFontHighlight")
 	note:SetPoint("TOPLEFT", content, "TOPLEFT", 8, -14)
-	local drawCards, drawPins, drawList = buildCards(content), buildPins(content), buildList(content)
+	local drawList = buildList(content)
 
-	renderAll = function ()
-		if not p:IsVisible() then return end
+	local function draw()
 		if not J.serverReady then
 			body:Hide()
 			status:SetText(J.noServer and "The Journal's server part isn't answering." or "Loading...")
@@ -2072,30 +2118,20 @@ local function build(p)
 		end
 		status:Hide()
 		body:Show()
-		local s = saved()
 		who:SetText((UnitPVPName and UnitPVPName("player") or UnitName("player")) or "")
 		gear.text:SetText(J.GearScoreText("player"))
 		gear:SetWidth(math.max(10, gear.text:GetStringWidth() or 10))
 		-- A long title gives way to the scores and the controls at the right.
 		who:SetWidth(0)
-		who:SetWidth(math.min((who:GetStringWidth() or 0) + 2, math.max(80, body:GetWidth() - gear:GetWidth() - (s.target == "P" and 510 or 420))))
-		against:SetText(targetText())
-		J.SetShown(raid, s.target ~= "P")
-		raid:SetChecked(s.raid)
-		for _, b in ipairs(boxes) do
-			J.SetShown(b.label, s.target == "P")
-			J.SetShown(b.box, s.target == "P")
-			if not b.box:HasFocus() and tonumber(b.box:GetText()) ~= s[b.key] then b.box:SetText(tostring(s[b.key])) end
-		end
+		who:SetWidth(math.min((who:GetStringWidth() or 0) + 2, math.max(80, body:GetWidth() - gear:GetWidth() - 360)))
+		raid:SetChecked(saved().raid)
 		local width = math.max(300, content:GetWidth())
-		note:SetText(state.failed and color(RED, "The stats couldn't be loaded. Try again in a moment.") or not state.target and (state.noTarget and "Target a player or a creature you can see, or pick another target at the top right." or "Loading...") or "")
-		local y = drawCards(not state.failed and state.target or nil, width)
-		y = math.max(y, 34) + 8
-		y = y + drawPins(width, y) + 8
-		area:SetContentHeight(drawList(width, y))
+		note:SetText(state.failed and color(RED, "The stats couldn't be loaded. Try again in a moment.") or "")
+		area:SetContentHeight(drawList(width, state.failed and 34 or 0))
 		-- New numbers for the panel that is open, unless the mouse is in it.
 		if partsPanel and partsPanel:IsShown() and not partsPanel:IsMouseOver() and partsPanel.owner:IsVisible() then partsPanel.owner:GetScript("OnEnter")(partsPanel.owner) end
 	end
+	table.insert(pages, { frame = p, draw = draw })
 
 	p.Open = function ()
 		loadAll()
@@ -2107,17 +2143,11 @@ local function build(p)
 
 	-- Everything the numbers depend on, while the page is open.
 	local watch = CreateFrame("Frame", nil, p)
-	for _, event in ipairs({ "UNIT_AURA", "UNIT_STATS", "UNIT_INVENTORY_CHANGED", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "UNIT_ATTACK_SPEED", "UNIT_MAXHEALTH", "COMBAT_RATING_UPDATE", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "GLYPH_ADDED", "GLYPH_REMOVED", "GLYPH_UPDATED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "PLAYER_TARGET_CHANGED" }) do watch:RegisterEvent(event) end
+	for _, event in ipairs({ "UNIT_AURA", "UNIT_STATS", "UNIT_INVENTORY_CHANGED", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "UNIT_ATTACK_SPEED", "UNIT_MAXHEALTH", "COMBAT_RATING_UPDATE", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "GLYPH_ADDED", "GLYPH_REMOVED", "GLYPH_UPDATED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "SPELLS_CHANGED" }) do watch:RegisterEvent(event) end
 	watch:SetScript("OnEvent", function (_, event, unit)
 		if event == "SPELLS_CHANGED" or event == "PLAYER_TALENT_UPDATE" or event == "ACTIVE_TALENT_GROUP_CHANGED" then state.abilities = nil end
 		if not p:IsVisible() or not J.serverReady then return end
-		local usesTarget = saved().target == "T"
-		if event == "PLAYER_TARGET_CHANGED" then
-			if not usesTarget then return end
-			state.target = nil
-		elseif event:find("^UNIT_") and unit ~= "player" and not (unit == "target" and usesTarget) then
-			return
-		end
+		if event:find("^UNIT_") and unit ~= "player" then return end
 		-- Buffs come and go all the time in a fight: ask less often there.
 		if watch.waiting then return end
 		watch.waiting = true
@@ -2140,8 +2170,7 @@ Journal.TofuTab("stats", {
 	build = build,
 	onShow = function (p) if p.Open then p.Open() end end,
 	onHide = function ()
-		if picker then picker:Hide() end
-		if partsPanel then partsPanel:Hide() end
+		J.StatsShared.leave()
 	end,
 })
 
@@ -2172,7 +2201,7 @@ local function windowButton(name, parent, size, icon, title, tip, key)
 end
 
 if PaperDollFrame and MagicResFrame5 then
-	windowButton("JournalStatsButton", PaperDollFrame, 28, "INV_Misc_Spyglass_02", "Attributes", "Opens every stat of your character in the Journal, with caps, damage, and effective health.", "stats"):SetPoint("TOP", MagicResFrame5, "BOTTOM", 0, -14)
+	windowButton("JournalStatsButton", PaperDollFrame, 28, "INV_Misc_Spyglass_02", "Attributes", "Opens every stat of your character in the Journal, with its caps and where it comes from.", "stats"):SetPoint("TOP", MagicResFrame5, "BOTTOM", 0, -14)
 end
 if PlayerTitleFrame then
 	-- At the left end of the title dropdown (its art starts 16 pixels in), so it hides with it when the character has no title.

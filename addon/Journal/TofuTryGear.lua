@@ -1,10 +1,11 @@
--- Tofu Worldview fork: the Try Gear page (Character tab), a dressing room. The character stands between its slots in what is tried, starting with what is worn; at the right, what that comes to for the goal picked at the top. Find Best lets the server look for the best set for the goal in the worn gear, the bags, and the bank. A click on a slot lists everything that fits it there, the best first, with what each would change. Tried items are gray in the slots. Nothing here equips, moves, or binds an item: the page has no call that could.
+-- Tofu Worldview fork: the Equipment page (Character tab), the game's character pane with more in it. The slots around the character work as the game's own: a click or a drag picks an item up or puts one on, a right-click uses it. The arrow at a slot lists everything that fits there, the best for the goal first. The server looks for the best set for the goal by itself, in the worn gear, the bags, and the bank; Show Suggestions puts it on the character without equipping it, with a pink edge around each slot that changes, and Equip Set equips it for real. Under the character are the game's equipment sets. The Damage, Effective Health, and Pinned Stats cards are TofuStats.lua's and show what is worn.
 --
--- Server side: the Try Gear part of src/JournalTofuStats.cpp (CSTI, CSTG, CSTO, CSTM; the wire is at its top). The target, the abilities, and how a stat is written are the Character Stats page's (J.StatsShared in TofuStats.lua).
+-- Server side: the Try Gear part of src/JournalTofuStats.cpp (CSTI, CSTG, CSTO, CSTM; the wire is at its top). The server never equips anything: that is the client's own calls here, as in the game's window.
 
 local J = Journal
 local S = J.StatsShared
-local GRAY, GREEN, RED = "ff9d9d9d", "ff40c040", "ffff6060"
+local GRAY, GREEN, RED, GOLD = "ff9d9d9d", "ff40c040", "ffff6060", "ffffd100"
+local PINK = { 1, 0.35, 0.75 } -- the edge of a slot that shows something that isn't worn
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local BAGS, BANK = "ff7fb8ff", "ffffb35c" -- where an item is
 
@@ -18,14 +19,14 @@ end
 -- id: the server's number of the slot; the client's is one more. side: where on the doll.
 local SLOTS = {
 	{ id = 0, name = "Head", side = "left" }, { id = 1, name = "Neck", side = "left" }, { id = 2, name = "Shoulder", side = "left" }, { id = 14, name = "Back", side = "left" },
-	{ id = 4, name = "Chest", side = "left" }, { id = 8, name = "Wrist", side = "left" }, { id = 9, name = "Hands", side = "left" },
-	{ id = 5, name = "Waist", side = "right" }, { id = 6, name = "Legs", side = "right" }, { id = 7, name = "Feet", side = "right" }, { id = 10, name = "Ring 1", side = "right" },
-	{ id = 11, name = "Ring 2", side = "right" }, { id = 12, name = "Trinket 1", side = "right" }, { id = 13, name = "Trinket 2", side = "right" },
+	{ id = 4, name = "Chest", side = "left" }, { id = 8, name = "Wrist", side = "left", at = 7 }, { id = 9, name = "Hands", side = "right" }, { id = 5, name = "Waist", side = "right" },
+	{ id = 6, name = "Legs", side = "right" }, { id = 7, name = "Feet", side = "right" }, { id = 10, name = "Ring 1", side = "right" }, { id = 11, name = "Ring 2", side = "right" },
+	{ id = 12, name = "Trinket 1", side = "right" }, { id = 13, name = "Trinket 2", side = "right" },
 	{ id = 15, name = "Main Hand", side = "bottom" }, { id = 16, name = "Off Hand", side = "bottom" }, { id = 17, name = "Ranged", side = "bottom" },
 }
+-- What has no numbers: only worn, never suggested. at: its place in its column, from 0.
+local EXTRAS = { { id = 3, name = "Shirt", side = "left", at = 5, plain = true }, { id = 18, name = "Tabard", side = "left", at = 6, plain = true }, { id = -1, name = "Ammo", side = "bottom", at = 3, plain = true } }
 local MAIN, OFF = 15, 16
-local BY_ID = {}
-for _, s in ipairs(SLOTS) do BY_ID[s.id] = s end
 
 -- unit: what the number is. A's name is the ability's.
 local GOALS = {
@@ -39,15 +40,17 @@ local GOALS = {
 local GOAL_OF = {}
 for _, g in ipairs(GOALS) do GOAL_OF[g.key] = g end
 local WHY = {
+	moving = "Your gear is changing.",
 	timeout = "The server took too long to answer. Try again in a moment.", busy = "The server is busy. Try again in a moment.", bad = "This page and the server don't match. Start WoW through the launcher.",
-	combat = "Not in combat or in an arena.", dead = "Not while you are dead.", later = "Not right now: finish your cast, trade, duel, or ride first, or let the charges of your trinket or weapon run out. Then change something here.", off = "Try Gear is turned off on the server right now.",
-	none = "Target a player or a creature you can see, or pick another target at the top right.", unknown = "You don't know that ability any more. Pick another.", together = "Those can't be worn at the same time.", gone = "One of those items isn't where it was. The list was read again.",
+	combat = "Not in combat or in an arena.", dead = "Not while you are dead.", later = "Not right now: finish your cast, trade, duel, or ride first, or let the charges of your trinket or weapon run out. Then try again.", off = "Suggestions are turned off on the server right now.",
+	none = "Target a player or a creature you can see, or pick another target in the Damage card.", unknown = "You don't know that ability any more. Pick another.", together = "Those can't be worn at the same time.", gone = "One of those items isn't where it was. The list was read again.",
 }
 
--- open: the slot whose items the panel lists. ranks: for that slot, what the goal comes to with each item. failed: the last request was refused.
--- items: by ID, all that could be worn. worn: slot -> ID. tried: slot -> ID, or "0" for an empty slot; only slots that differ from what is worn. locked: slot -> true. figures: the server's answer for the tried set. note: a line under the buttons. search: the goal looked for now.
-local state = { items = nil, worn = {}, tried = {}, locked = {}, figures = nil, note = nil, search = nil, open = nil, ranks = nil, failed = nil }
-local renderAll, loadFigures, loadRanks
+-- items: by ID, all that could be worn. worn: slot -> ID. tried: what the character shows and doesn't wear: slot -> ID, or "0" for an empty slot. best: the set found, in the same way, nil until the search is over; bestKey: what it was found for. locked: slot -> true.
+-- figures: the server's answer for the set the card is about: what is tried, else the best. note, failed: a line in the card, and that the last request was refused. search: the goal looked for now. open: the slot whose list is open. ranks: for that slot, what the goal comes to with each item.
+local state = { items = nil, worn = {}, tried = {}, locked = {}, best = nil, bestKey = nil, figures = nil, note = nil, search = nil, open = nil, ranks = nil, failed = nil }
+local renderAll, loadFigures, loadRanks, suggest
+local hunt = 0 -- goes up when a search starts or stops
 local turn = 0 -- goes up whenever the set changes, so that an older answer doesn't count
 
 local function on(slot)
@@ -67,6 +70,8 @@ local function readSet(set)
 	for slot, id in tostring(set):gmatch("([A-S])(%w+)") do out[LETTER:find(slot, 1, true) - 1] = id end
 	return out
 end
+
+local function set() return next(state.tried) and state.tried or state.best or {} end
 
 local function fits(item, slot) return math.floor(item.slots / 2 ^ slot) % 2 == 1 end
 
@@ -95,11 +100,10 @@ local function try(slot, id)
 	end
 end
 
-local function stopSearch() state.search = nil turn = turn + 1 end
+local function stopSearch() state.search = nil hunt = hunt + 1 end
 
 local function changed()
-	stopSearch()
-	state.note = nil
+	state.note, state.failed = nil, nil
 	loadFigures()
 	loadRanks()
 	renderAll()
@@ -117,10 +121,6 @@ local function colored(item)
 	local r, g, b = J.QualityColor(quality)
 	return ("|cff%02x%02x%02x%s|r"):format(r * 255, g * 255, b * 255, name)
 end
-local function placeOf(item)
-	if item.where == "E" then return color(GRAY, "Worn") end
-	return item.where == "B" and color(BAGS, "In your bags") or color(BANK, "In your bank")
-end
 local function placeInFull(item)
 	if item.where == "E" then return "You are wearing it." end
 	if item.where == "B" then return item.bag == 0 and "In your backpack." or "In your bags, bag " .. item.bag .. "." end
@@ -133,7 +133,7 @@ local function itemTooltip(owner, item, more)
 	GameTooltip:AddLine(" ")
 	GameTooltip:AddLine(placeInFull(item), item.where == "K" and 1 or 0.5, 0.72, item.where == "K" and 0.36 or 1)
 	if item.bound == 1 then GameTooltip:AddLine("Bound to you.", 1, 1, 1)
-	elseif item.bound == 2 then GameTooltip:AddLine("Not bound yet. Equipping it for real would bind it; trying it here does not.", 0.25, 1, 0.25, 1)
+	elseif item.bound == 2 then GameTooltip:AddLine("Not bound yet. Equipping it binds it to you.", 0.25, 1, 0.25, 1)
 	else GameTooltip:AddLine("Does not bind.", 1, 1, 1) end
 	if more then GameTooltip:AddLine(more, 0.6, 0.6, 0.6, 1) end
 	GameTooltip:Show()
@@ -172,16 +172,17 @@ loadFigures = function (quiet)
 	if not state.items then return end
 	turn = turn + 1
 	local mine = turn
-	J.Request("CSTG", { writeSet(state.tried), goalFields() }, function (result, err)
+	local asked = writeSet(set())
+	J.Request("CSTG", { asked, goalFields() }, function (result, err)
 		if mine ~= turn then return end
 		if not result then
 			refused(err)
 			state.figures = nil
 			if err == "gone" and not quiet then loadItems() end
-			if err == "together" and state.good then state.tried = readSet(writeSet(state.good)) loadFigures(true) loadRanks() end
+			if err == "together" and next(state.tried) then state.tried = readSet(state.good or "=") loadFigures(true) loadRanks() end
 		else
-			state.failed = nil
-			state.good = readSet(writeSet(state.tried))
+			if state.best then state.failed, state.note = nil, nil end
+			if next(state.tried) then state.good = asked end
 			state.figures = {}
 			for _, r in ipairs(result.rows) do state.figures[r[1]] = { r[2], r[3] } end
 		end
@@ -232,22 +233,21 @@ loadItems = function ()
 		for slot, id in pairs(state.tried) do
 			if id ~= "0" and not items[id] or id == (worn[slot] or "0") then state.tried[slot] = nil end
 		end
-		stopSearch()
+		suggest()
 		loadFigures(true)
 		loadRanks()
 		renderAll()
 	end)
 end
 
--- Lets the server look for the best set: it does a little with each request, and gives back how far it got. Slots that are not locked start from what is worn, so the same button always finds the same set.
+-- Lets the server look for the best set, unless it is known: it does a little with each request, and gives back how far it got. Slots that are not locked start from what is worn, so the same gear always gives the same set. again: also when nothing changed.
 local MOST_ASKED = 150
-local function findBest(goal)
-	if not state.items then return end
-	stopSearch()
-	state.open, state.ranks, state.failed = nil, nil, nil
-	local mine, asked = turn, 0
-	state.search, state.note = goal, nil
-	local start, mask = {}, 0
+local busy -- while items are being equipped
+suggest = function (again)
+	if not state.items or busy or not J.serverReady then return end
+	local goal = goal()
+	if goal.key == "A" and not ability() then stopSearch() state.best, state.bestKey = nil, nil return end
+	local start, mask, have = {}, 0, {}
 	for _, s in ipairs(SLOTS) do
 		if state.locked[s.id] then
 			mask = mask + 2 ^ s.id
@@ -260,34 +260,161 @@ local function findBest(goal)
 		local worn = state.items[state.worn[MAIN] or ""]
 		if worn and (worn.alone or worn == on(OFF)) then start[MAIN] = "0" end
 	end
+	for id, item in pairs(state.items) do table.insert(have, id .. item.link .. (item.where == "E" and item.bag or "")) end
+	table.sort(have)
+	local key = table.concat({ goal.key, S.saved().keepCaps == false and "0" or "1", ("%d"):format(mask), writeSet(start), table.concat(have, ";"), tostring(state.talents or 0), S.saved().target == "T" and UnitGUID("target") or "", goalFields() }, "|")
+	if not again and state.bestKey == key and (state.best or state.search) then return end
+	stopSearch()
+	state.best, state.bestKey, state.failed, state.note, state.search = nil, key, nil, nil, goal
+	local mine, asked = hunt, 0
 	local function ask(set, at, idle)
 		asked = asked + 1
 		J.Request("CSTM", { goal.key, S.saved().keepCaps == false and "0" or "1", ("%d"):format(mask), tostring(at), tostring(idle), set, goalFields() }, function (result, err)
-			if mine ~= turn then return end
+			if mine ~= hunt then return end
 			if not result then
-				state.search = nil
+				state.search, state.bestKey = nil, nil
 				refused(err)
 				renderAll()
 				return
 			end
 			local r = {}
 			for _, row in ipairs(result.rows) do r[row[1]] = row[2] end
-			state.tried = readSet(r.set)
-			if r.more == 1 and asked < MOST_ASKED then
-				renderAll()
-				ask(tostring(r.set), r.at, r.idle)
-				return
-			end
+			if r.more == 1 and asked < MOST_ASKED then ask(tostring(r.set), r.at, r.idle) return end
 			state.search = nil
-			local n = 0
-			for _ in pairs(state.tried) do n = n + 1 end
-			state.note = n == 0 and "What you wear is the best found." or "Best found."
+			state.best = readSet(r.set)
+			-- Suggestions that are shown follow the new set.
+			if state.showing then state.tried = readSet(r.set) state.showing = next(state.tried) ~= nil end
 			loadFigures()
+			loadRanks()
 			renderAll()
 		end)
 	end
 	ask(writeSet(start), 0, 0)
+end
+
+-----------------------------------------
+-- equipping
+
+-- Where in the bags or the bank an item is: its container and place there, or nil. The bag the server named comes first; a twin elsewhere will do.
+local atBank = false
+local bank = CreateFrame("Frame")
+bank:RegisterEvent("BANKFRAME_OPENED")
+bank:RegisterEvent("BANKFRAME_CLOSED")
+bank:SetScript("OnEvent", function (_, event) atBank = event == "BANKFRAME_OPENED" end)
+local function linkOf(link)
+	local n = {}
+	for v in tostring(link):match("item:([%-%d:]+)"):gmatch("%-?%d+") do table.insert(n, v) end
+	return table.concat({ n[1], n[2], n[3], n[4], n[5], n[7] }, ":")
+end
+local function find(item)
+	local bags = {}
+	if item.where == "B" then
+		bags[1] = item.bag
+		for bag = 0, NUM_BAG_SLOTS do table.insert(bags, bag) end
+	elseif atBank then
+		bags[1] = item.bag == 0 and BANK_CONTAINER or NUM_BAG_SLOTS + item.bag
+		table.insert(bags, BANK_CONTAINER)
+		for bag = NUM_BAG_SLOTS + 1, NUM_BAG_SLOTS + NUM_BANKBAGSLOTS do table.insert(bags, bag) end
+	end
+	local want = linkOf(item.link)
+	for _, bag in ipairs(bags) do
+		for place = 1, GetContainerNumSlots(bag) or 0 do
+			local link = GetContainerItemLink(bag, place)
+			if link and link:find("item:", 1, true) and linkOf(link) == want then return bag, place end
+		end
+	end
+end
+
+-- One item into its slot. True when the game took it, false when it has to wait, nil when it can't be done.
+local function wear(slot, id)
+	local inv = slot + 1
+	if IsInventoryItemLocked(inv) then return false end
+	ClearCursor()
+	if id == "0" then
+		local action = EquipmentManager_UnequipItemInSlot(inv)
+		return not action or EquipmentManager_RunAction(action) or nil
+	end
+	local item = state.items[id]
+	if not item then return nil end
+	if item.where == "E" then
+		-- Two that change places are both there after the first.
+		local there = GetInventoryItemLink("player", inv)
+		if there and linkOf(there) == linkOf(item.link) then return true end
+		if IsInventoryItemLocked(item.bag + 1) then return false end
+		PickupInventoryItem(item.bag + 1)
+	else
+		local bag, place = find(item)
+		if not bag then return nil end
+		if select(3, GetContainerItemInfo(bag, place)) then return false end
+		PickupContainerItem(bag, place)
+	end
+	if not CursorHasItem() then return nil end
+	PickupInventoryItem(inv)
+	return true
+end
+
+-- A whole set, one item after the other: first what comes off, then what changes places, and the main hand before the off hand. The question about binding was asked for all of them, so the game's own for each is answered here.
+local binder = CreateFrame("Frame")
+binder:SetScript("OnEvent", function (_, _, slot) if busy then EquipPendingItem(slot) end end)
+local function equipAll(list)
+	if #list == 0 or busy then return end
+	busy = true
+	stopSearch()
+	for _, event in ipairs({ "EQUIP_BIND_CONFIRM", "AUTOEQUIP_BIND_CONFIRM" }) do
+		UIParent:UnregisterEvent(event)
+		binder:RegisterEvent(event)
+	end
+	-- What only moves to another slot goes before what would push it into the bags.
+	local function rank(x) return x.id == "0" and 0 or state.items[x.id] and state.items[x.id].where == "E" and 1 or 2 end
+	table.sort(list, function (a, b)
+		if rank(a) ~= rank(b) then return rank(a) < rank(b) end
+		return a.slot < b.slot
+	end)
+	local at, waited, missed = 1, 0, 0
+	local function finish()
+		for _, event in ipairs({ "EQUIP_BIND_CONFIRM", "AUTOEQUIP_BIND_CONFIRM" }) do
+			binder:UnregisterEvent(event)
+			UIParent:RegisterEvent(event)
+		end
+		busy = nil
+		if CursorHasItem() then ClearCursor() end
+		if missed > 0 then J.Print(missed .. (missed == 1 and " item" or " items") .. " could not be equipped.") end
+		loadItems()
+	end
+	local function step()
+		local x = list[at]
+		if not x or InCombatLockdown() then
+			missed = missed + #list - at + 1
+			J.After(0.7, finish) -- the answers to the last ones
+			return
+		end
+		local done = wear(x.slot, x.id)
+		if done == false and waited < 40 then waited = waited + 1
+		else
+			if not done then missed = missed + 1 end
+			at, waited = at + 1, 0
+		end
+		J.After(0.1, step)
+	end
+	step()
 	renderAll()
+end
+
+-- Asks once when something would bind.
+local function equipSet(changes)
+	if InCombatLockdown() then J.Print("Not in combat.") return end
+	local list, binds, bank = {}, {}, 0
+	for slot, id in pairs(changes) do
+		local item = id ~= "0" and state.items[id]
+		if item and item.where == "K" and not atBank then bank = bank + 1 else
+			table.insert(list, { slot = slot, id = id })
+			if item and item.bound == 2 then table.insert(binds, colored(item)) end
+		end
+	end
+	if bank > 0 then J.Print(bank .. (bank == 1 and " item is" or " items are") .. " in your bank and can only be equipped while it is open.") end
+	if #list == 0 then return end
+	if #binds == 0 then equipAll(list) return end
+	J.Confirm("Equipping this binds to you:\n" .. table.concat(binds, "\n"), "Equip", function () equipAll(list) end)
 end
 
 -----------------------------------------
@@ -327,11 +454,14 @@ local function openPicker(owner, title, rows)
 			b.name:SetPoint("RIGHT", b.side, "LEFT", -6, 0)
 			b.on, b.pickRow = J.CreateSelected(b), true
 			b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+			b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 			b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 			return b
 		end)
+		picker:SetScript("OnHide", function () state.open, state.ranks = nil, nil end)
 		table.insert(UISpecialFrames, "JournalTryGearPicker")
 	end
+	if picker:IsShown() then picker:Hide() end
 	picker.owner = owner
 	picker:ClearAllPoints()
 	picker:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -4)
@@ -349,10 +479,11 @@ local function openPicker(owner, title, rows)
 			b.side:SetText(r.side or "")
 			J.SetShown(b.on, r.on and true or false)
 			b:SetScript("OnEnter", function (self) r.tip(self) end)
-			b:SetScript("OnClick", function ()
+			b:SetScript("OnClick", function (_, button)
 				PlaySound("igMainMenuOptionCheckBoxOn")
+				GameTooltip:Hide()
 				picker:Hide()
-				r.pick()
+				if button == "RightButton" and r.try then r.try() else r.pick() end
 			end)
 		end
 		picker.empty:SetText(#list == 0 and empty or "")
@@ -376,6 +507,8 @@ local function pickAbility(owner)
 							S.saved().tryAbility = { id = a.id, mode = a.mode }
 							S.saved().tryGoal = "A"
 							changed()
+							suggest()
+							renderAll()
 						end,
 					})
 				end
@@ -386,26 +519,97 @@ local function pickAbility(owner)
 end
 
 -----------------------------------------
--- the slots around the character
+-- a slot's list
 
--- The marks at an icon's corner: a lock for bound, "BoE" for what would bind. mark(item) sets them.
-local function createMarks(host)
-	local lock = J.CreateLock(host, 14)
-	lock:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 1, -1)
-	local boe = text(host, "NumberFontNormalSmall", "RIGHT")
-	boe:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 1)
-	boe:SetText(color(GREEN, "BoE"))
-	return function (item)
-		J.SetShown(lock, item ~= nil and item.bound == 1)
-		J.SetShown(boe, item ~= nil and item.bound == 2)
+-- The items for a slot, the best for the goal first.
+local function options(slot)
+	local list, ranks = {}, state.ranks
+	for id, item in pairs(state.items or {}) do
+		if fits(item, slot) then
+			local _, _, level = nameOf(item)
+			table.insert(list, { id = id, item = item, level = level, value = ranks and tonumber(ranks.values[id]) or nil, clash = ranks and ranks.values[id] == "-", lost = ranks and ranks.lost[id] or 0 })
+		end
+	end
+	table.sort(list, function (a, b)
+		if (a.value or -1) ~= (b.value or -1) then return (a.value or -1) > (b.value or -1) end
+		if a.level ~= b.level then return a.level > b.level end
+		return a.id < b.id
+	end)
+	return list
+end
+
+local function signed(diff, show) return (diff > 0 and "+" or "-") .. show(math.abs(diff)) end
+-- better: 1 when more is better, -1 when less is, 0 when neither.
+local function change(was, is, show, better)
+	local diff = is - was
+	if math.abs(diff) < 0.005 then return "" end
+	return color(better == 0 and "ffffffff" or diff * better > 0 and GREEN or RED, signed(diff, show))
+end
+
+local SPEEDS = { range = true, speed = true, yes = true }
+local function betterOf(r)
+	local key = r.key
+	if r.kind == "sec" or key == "size" or key == "reach" or key:find("^threat") then return 0 end
+	return (key:find("^taken") or key:find("^critTaken") or key:find("^dur") or key == "costPct" or key == "slow" or key == "enemyDodge") and -1 or 1
+end
+
+
+local function plainTip(title, words)
+	return function (b)
+		GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+		GameTooltip:SetText(title, 1, 0.82, 0)
+		GameTooltip:AddLine(words, 1, 1, 1, 1)
+		GameTooltip:Show()
 	end
 end
 
-local SIZE, WORDS, EDGE = 37, 150, 12
+local function openList(owner, slot)
+	openPicker(owner, slot.name, function ()
+		local out, now = {}, on(slot.id)
+		for _, o in ipairs(options(slot.id)) do
+			local diff = o.value and state.ranks.now and o.value - state.ranks.now
+			local gain = o.item == now and "" or o.clash and color(GRAY, "Can't join") or diff and (math.abs(diff) < 0.05 and color(GRAY, "Same") or color(diff > 0 and GREEN or RED, signed(diff, S.num))) or ""
+			local where = o.item.where == "E" and "Worn" or color(o.item.where == "B" and BAGS or BANK, o.item.where == "B" and "Bags" or "Bank")
+			table.insert(out, {
+				icon = GetItemIcon(o.item.entry), name = colored(o.item), on = o.item == now,
+				side = (o.item.bound == 2 and color(GREEN, "BoE  ") or "") .. (o.lost > 0 and o.item ~= now and color(RED, "loses a cap  ") or "") .. where .. (gain ~= "" and "   " .. gain or ""),
+				tip = function (b) itemTooltip(b, o.item, "Click to equip it. Right-click to only try it on.") end,
+				pick = function () if state.worn[slot.id] ~= o.id then equipSet({ [slot.id] = o.id }) end end,
+				try = function () try(slot.id, o.id) state.showing = nil changed() end,
+			})
+		end
+		if state.worn[slot.id] then
+			table.insert(out, { icon = "Interface\\PaperDollInfoFrame\\UI-GearManager-ItemIntoBag", name = "Take it off", tip = plainTip("Take It Off", "Puts what you wear here into your bags."), pick = function () equipSet({ [slot.id] = "0" }) end })
+		end
+		table.insert(out, {
+			icon = "Interface\\Icons\\INV_Misc_Key_03", name = state.locked[slot.id] and "Unlock this slot" or "Lock this slot", on = state.locked[slot.id],
+			tip = plainTip("Lock This Slot", "Suggestions leave a locked slot as it is."),
+			pick = function ()
+				state.locked[slot.id] = not state.locked[slot.id] or nil
+				suggest()
+				renderAll()
+			end,
+		})
+		return out, ""
+	end)
+	if picker:IsShown() then
+		state.open = slot.id
+		loadRanks()
+	end
+end
+
+-----------------------------------------
+-- the slots around the character
+
+local SIZE, EDGE, GAP = 37, 12, 10
+local FLYOUT = "Interface\\PaperDollInfoFrame\\UI-GearManager-FlyoutButton"
+local NUDE = { [-1] = "Ammo", [0] = "Head", [1] = "Neck", [2] = "Shoulder", [3] = "Shirt", [4] = "Chest", [5] = "Waist", [6] = "Legs", [7] = "Feet", [8] = "Wrists", [9] = "Hands", [10] = "Finger", [11] = "Finger", [12] = "Trinket", [13] = "Trinket", [14] = "Chest", [15] = "MainHand", [16] = "SecondaryHand", [17] = "Ranged", [18] = "Tabard" }
+
 local function createSlot(parent, slot)
 	local b = CreateFrame("Button", nil, parent)
+	local inv = slot.id + 1 -- the client's number of the slot
 	b:SetSize(SIZE, SIZE)
-	b.slot = slot
+	b.slot, b.inv = slot, inv
 	b.under = b:CreateTexture(nil, "BACKGROUND")
 	b.under:SetAllPoints(b)
 	b.icon = b:CreateTexture(nil, "BORDER")
@@ -416,69 +620,96 @@ local function createSlot(parent, slot)
 	b.edge:SetBlendMode("ADD")
 	b.edge:SetSize(SIZE * 1.8, SIZE * 1.8)
 	b.edge:SetPoint("CENTER", b, "CENTER", 0, 0)
-	b.mark = createMarks(b)
+	b.count = text(b, "NumberFontNormal", "RIGHT")
+	b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+	b.lock = J.CreateLock(b, 14)
+	b.lock:SetPoint("TOPRIGHT", b, "TOPRIGHT", 2, 2)
+	b.cooldown = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+	b.cooldown:SetAllPoints(b)
 	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	local right = slot.side == "right"
-	b.name, b.place = text(b, nil, right and "RIGHT" or "LEFT"), text(b, nil, right and "RIGHT" or "LEFT")
-	b.name:SetSize(WORDS, 12)
-	b.place:SetSize(WORDS, 12)
-	if right then
-		b.name:SetPoint("TOPRIGHT", b, "TOPLEFT", -8, -5)
-		b.place:SetPoint("TOPRIGHT", b.name, "BOTTOMRIGHT", 0, -3)
-	else
-		b.name:SetPoint("TOPLEFT", b, "TOPRIGHT", 8, -5)
-		b.place:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -3)
-	end
+	b:RegisterForDrag("LeftButton")
+	-- As the game's own slots (PaperDollItemSlotButton_OnClick and _OnModifiedClick). A slot that shows a suggestion takes it or drops it.
 	b:SetScript("OnClick", function (_, button)
-		if not state.items then return end
-		local item = on(slot.id)
-		if item and button ~= "RightButton" and IsModifiedClick("CHATLINK") then
-			local _, link = GetItemInfo(item.link)
-			if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+		local suggested = state.tried[slot.id]
+		local item = suggested and on(slot.id)
+		if IsModifiedClick() then
+			local link = item and select(2, GetItemInfo(item.link)) or not suggested and GetInventoryItemLink("player", inv)
+			if link and HandleModifiedItemClick(link) then return end
+			if not suggested and IsModifiedClick("SOCKETITEM") then SocketInventoryItem(inv) end
 			return
 		end
-		PlaySound("igMainMenuOptionCheckBoxOn")
 		GameTooltip:Hide()
-		if button == "RightButton" then
-			if state.tried[slot.id] then try(slot.id, nil) changed() end
-			return
-		end
-		state.open = state.open ~= slot.id and slot.id or nil
-		loadRanks()
-		renderAll()
+		if suggested and not CursorHasItem() then
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			if button == "RightButton" then try(slot.id, nil) changed() else equipSet({ [slot.id] = suggested }) end
+		elseif button == "RightButton" then UseInventoryItem(inv)
+		else PickupInventoryItem(inv) end
 	end)
+	b:SetScript("OnDragStart", function () if not state.tried[slot.id] then PickupInventoryItem(inv) end end)
+	b:SetScript("OnReceiveDrag", function () PickupInventoryItem(inv) end)
 	b:SetScript("OnEnter", function (self)
-		local item = on(slot.id)
-		local how = state.tried[slot.id] and "Click to see what fits here. Right-click for what you wear." or "Click to see what fits here."
-		if item then itemTooltip(self, item, how) return end
+		local item = state.tried[slot.id] and on(slot.id)
+		if item then itemTooltip(self, item, "You are not wearing this. Click to equip it, or right-click to drop the suggestion.") return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText(slot.name, 1, 0.82, 0)
-		GameTooltip:AddLine(how, 1, 1, 1, 1)
+		if state.tried[slot.id] then
+			GameTooltip:SetText(slot.name, 1, 0.82, 0)
+			GameTooltip:AddLine("Left empty by this set. Click to take off what you wear, or right-click to keep it.", 1, 1, 1, 1)
+		elseif not GameTooltip:SetInventoryItem("player", inv) then GameTooltip:SetText(slot.name, 1, 0.82, 0) end
 		GameTooltip:Show()
 	end)
-	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+	b:SetScript("OnLeave", function () GameTooltip:Hide() ResetCursor() end)
+	if not slot.plain then
+		-- The game's own arrow, at the side of the character.
+		local a = CreateFrame("Button", nil, b)
+		a:SetFrameLevel(b:GetFrameLevel() + 3)
+		local normal, lit = a:CreateTexture(nil, "ARTWORK"), a:CreateTexture(nil, "HIGHLIGHT")
+		local down, right = slot.side == "bottom", slot.side == "right"
+		for t, from in pairs({ [normal] = 0, [lit] = 0.5 }) do
+			t:SetTexture(FLYOUT)
+			t:SetAllPoints(a)
+			local near, far = from + 0.5, from
+			if down then t:SetTexCoord(0.15625, 0.84375, near, far)
+			elseif right then t:SetTexCoord(0.15625, far, 0.84375, far, 0.15625, near, 0.84375, near)
+			else t:SetTexCoord(0.15625, near, 0.84375, near, 0.15625, far, 0.84375, far) end
+		end
+		if down then
+			a:SetSize(SIZE, 14)
+			a:SetPoint("TOP", b, "BOTTOM", 0, 3)
+		else
+			a:SetSize(14, SIZE)
+			if right then a:SetPoint("RIGHT", b, "LEFT", 5, 0) else a:SetPoint("LEFT", b, "RIGHT", -5, 0) end
+		end
+		a:SetScript("OnClick", function () if state.items then openList(b, slot) end end)
+		J.SetTooltip(a, "Everything you own that fits here, the best for your goal first.")
+		b.arrow = a
+	end
 	return b
 end
 
-local EMPTY = { [0] = "Head", [1] = "Neck", [2] = "Shoulder", [4] = "Chest", [5] = "Waist", [6] = "Legs", [7] = "Feet", [8] = "Wrists", [9] = "Hands", [10] = "Finger", [11] = "Finger", [12] = "Trinket", [13] = "Trinket", [14] = "Chest", [15] = "MainHand", [16] = "SecondaryHand", [17] = "Ranged" }
 local function drawSlot(b)
-	local slot, item = b.slot, on(b.slot.id)
-	local tried, open = state.tried[slot.id] ~= nil, state.open == slot.id
-	b.under:SetTexture("Interface\\PaperDoll\\UI-PaperDoll-Slot-" .. EMPTY[slot.id])
-	b.icon:SetTexture(item and GetItemIcon(item.entry) or nil)
-	b.icon:SetDesaturated(tried)
-	b.mark(item)
-	-- The edge is gold on the slot that is open, else the color of the worn item's rarity.
-	J.SetShown(b.edge, open or item ~= nil and not tried)
-	if open then b.edge:SetVertexColor(1, 0.82, 0)
-	elseif item then
-		local _, quality = nameOf(item)
-		b.edge:SetVertexColor(J.QualityColor(quality))
-	end
-	b.name:SetText(item and colored(item) or color(GRAY, slot.name))
-	local place = item and (item.where == "E" and tried and color(GRAY, "Worn, other slot") or placeOf(item)) or color(GRAY, tried and "Left empty" or "Empty")
-	b.place:SetText(place .. (state.locked[slot.id] and color("ffffd100", ", locked") or ""))
+	local slot, inv = b.slot, b.inv
+	if slot.id == -1 then J.SetShown(b, not UnitHasRelicSlot("player")) end
+	local tried = state.tried[slot.id] ~= nil
+	local item = tried and on(slot.id)
+	local link = not tried and GetInventoryItemLink("player", inv)
+	local icon
+	if tried then icon = item and GetItemIcon(item.entry) else icon = GetInventoryItemTexture("player", inv) end
+	b.under:SetTexture("Interface\\PaperDoll\\UI-PaperDoll-Slot-" .. (slot.id == 17 and UnitHasRelicSlot("player") and "Relic" or NUDE[slot.id]))
+	b.icon:SetTexture(icon)
+	b.icon:SetDesaturated(not tried and IsInventoryItemLocked(inv) and true or false)
+	local broken = not tried and GetInventoryItemBroken("player", inv)
+	b.icon:SetVertexColor(broken and 0.9 or 1, broken and 0 or 1, broken and 0 or 1)
+	local n = not tried and icon and GetInventoryItemCount("player", inv) or 0
+	b.count:SetText(n > 1 and n or "")
+	J.SetShown(b.lock, state.locked[slot.id] == true)
+	local start, length, enable
+	if icon and not tried then start, length, enable = GetInventoryItemCooldown("player", inv) end
+	CooldownFrame_SetTimer(b.cooldown, start or 0, length or 0, enable or 0)
+	-- Pink: not worn. Else the color of the item's rarity.
+	local quality = link and select(3, GetItemInfo(link))
+	J.SetShown(b.edge, tried or quality ~= nil and quality > 1)
+	if tried then b.edge:SetVertexColor(PINK[1], PINK[2], PINK[3]) elseif quality then b.edge:SetVertexColor(J.QualityColor(quality)) end
 end
 
 -- What the character on the page wears: everything with a look. The client shows a ranged weapon in place of the others, so it is left out unless the goal is about it.
@@ -498,318 +729,344 @@ local function look()
 	return out
 end
 
+
 -----------------------------------------
--- the panel: what the set comes to
+-- the game's equipment sets, under the character
 
-local function signed(diff, show) return (diff > 0 and "+" or "-") .. show(math.abs(diff)) end
--- better: 1 when more is better, -1 when less is, 0 when neither.
-local function change(was, is, show, better)
-	local diff = is - was
-	if math.abs(diff) < 0.005 then return "" end
-	return color(better == 0 and "ffffffff" or diff * better > 0 and GREEN or RED, signed(diff, show))
+local MOST_SETS = 10
+-- What SaveEquipmentSet takes for an icon: a worn slot as a negative number, or a macro icon's number.
+local function iconNumber(texture)
+	for inv = 1, 19 do if GetInventoryItemTexture("player", inv) == texture then return -inv end end
+	for i = 1, GetNumMacroIcons() do if GetMacroIconInfo(i) == texture then return i end end
+	for inv = 1, 19 do if GetInventoryItemTexture("player", inv) then return -inv end end
+	return 1
 end
 
-local SPEEDS = { range = true, speed = true, yes = true }
-local function betterOf(r)
-	local key = r.key
-	if r.kind == "sec" or key == "size" or key == "reach" or key:find("^threat") then return 0 end
-	return (key:find("^taken") or key:find("^critTaken") or key:find("^dur") or key == "costPct" or key == "slow" or key == "enemyDodge") and -1 or 1
-end
-
--- The lines under the big number: { head } or { name, value, change, tip, icon, item, slot }.
-local function lines()
-	local f, out = state.figures, {}
-	local function head(name) table.insert(out, { head = name }) end
-	local function row(name, was, is, show, better, tip)
-		table.insert(out, { name = name, value = show(is), change = change(was, is, show, better), tip = (tip and tip .. "\n" or "") .. "Worn " .. show(was) .. ", tried " .. show(is) .. "." })
+local function createSets(parent)
+	local f = CreateFrame("Frame", nil, parent)
+	f:SetHeight(84)
+	local title = text(f, "GameFontNormal")
+	title:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+	title:SetText("Equipment Manager")
+	local name = text(f, nil, "RIGHT")
+	name:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -1)
+	name:SetPoint("LEFT", title, "RIGHT", 10, 0)
+	name:SetHeight(12)
+	local picked
+	local buttons = {}
+	for i = 1, MOST_SETS do
+		local b = CreateFrame("Button", nil, f)
+		b:SetSize(32, 32)
+		local under = b:CreateTexture(nil, "BACKGROUND")
+		under:SetAllPoints(b)
+		under:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot")
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetAllPoints(b)
+		b.on = b:CreateTexture(nil, "OVERLAY")
+		b.on:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+		b.on:SetBlendMode("ADD")
+		b.on:SetAllPoints(b)
+		b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+		b:SetScript("OnClick", function (self)
+			if not self.set then return end
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			picked = self.set
+			f.Draw()
+		end)
+		b:SetScript("OnDoubleClick", function (self) if self.set then EquipmentManager_EquipSet(self.set) end end)
+		b:SetScript("OnEnter", function (self)
+			if not self.set then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetEquipmentSet(self.set)
+			GameTooltip:AddLine("Double-click to equip it. Drag it to an action bar.", 0.6, 0.6, 0.6, 1)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		b:RegisterForDrag("LeftButton")
+		b:SetScript("OnDragStart", function (self) if self.set then PickupEquipmentSetByName(self.set) end end)
+		buttons[i] = b
 	end
+	local function button(label, tip, click)
+		local b = J.CreateButton(f, label, 86, 20)
+		b:SetScript("OnClick", function () PlaySound("igMainMenuOptionCheckBoxOn") click() end)
+		J.SetTooltip(b, tip)
+		return b
+	end
+	-- ignored: a set whose slots left alone stay so.
+	local function save(set, icon, ignored)
+		EquipmentManagerClearIgnoredSlotsForSave()
+		for slot, item in ipairs(ignored and GetEquipmentSetItemIDs(ignored) or {}) do
+			if item == EQUIPMENT_SET_IGNORED_SLOT then EquipmentManagerIgnoreSlotForSave(slot) end
+		end
+		SaveEquipmentSet(set, icon)
+		EquipmentManagerClearIgnoredSlotsForSave()
+		picked = set
+	end
+	local equip = button("Equip", "Equips the picked set.", function () if picked then EquipmentManager_EquipSet(picked) end end)
+	local update = button("Save", "Makes the picked set what you wear now.", function ()
+		local set = picked
+		local texture = set and GetEquipmentSetInfoByName(set)
+		if set then J.Confirm("Save what you wear now as \"" .. set .. "\"?", "Save", function () save(set, iconNumber(texture), set) end) end
+	end)
+	local new
+	new = button("New Set", "Saves what you wear now as a new set. Pick its icon first, then its name.", function ()
+		if GetNumEquipmentSets() >= MOST_SETS then J.Print("You have " .. MOST_SETS .. " sets, as many as the game keeps.") return end
+		openPicker(new, "Icon of the New Set", function ()
+			local rows = {}
+			for _, b in ipairs(f.slots) do
+				local texture = b.inv > 0 and GetInventoryItemTexture("player", b.inv)
+				if texture then
+					local inv = b.inv
+					table.insert(rows, { icon = texture, name = b.slot.name, tip = function (row) GameTooltip:SetOwner(row, "ANCHOR_RIGHT") GameTooltip:SetInventoryItem("player", inv) GameTooltip:Show() end, pick = function ()
+						J.AskText("Name of the new equipment set:", "Save", "", 16, function (typed)
+							typed = strtrim(typed or "")
+							if typed == "" then return end
+							if GetEquipmentSetInfoByName(typed) then J.Print("You already have a set of that name.") return end
+							save(typed, -inv)
+						end)
+					end })
+				end
+			end
+			return rows, "You wear nothing to save."
+		end)
+	end)
+	local delete = button("Delete", "Deletes the picked set. Its items stay where they are.", function ()
+		local set = picked
+		if set then J.Confirm("Delete the equipment set \"" .. set .. "\"?", "Delete", function () DeleteEquipmentSet(set) end) end
+	end)
+	local row = { equip, update, new, delete }
+
+	function f.Draw()
+		local width = f:GetWidth() or 0
+		if width < 100 then width = 400 end
+		local n, found = GetNumEquipmentSets() or 0, false
+		for i, b in ipairs(buttons) do
+			local set, texture
+			if i <= n then set, texture = GetEquipmentSetInfo(i) end
+			b.set = set
+			b.icon:SetTexture(set and (texture or "Interface\\Icons\\INV_Misc_QuestionMark") or nil)
+			J.SetShown(b.on, set ~= nil and set == picked)
+			found = found or set ~= nil and set == picked
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (width - 32) / (MOST_SETS - 1), -20)
+		end
+		if not found then picked = nil end
+		name:SetText(picked or color(GRAY, n == 0 and "No sets yet" or "Pick a set"))
+		local each = (width - 3 * 6) / 4
+		for i, b in ipairs(row) do
+			b:SetWidth(each)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (each + 6), -58)
+		end
+		for _, b in ipairs({ equip, update, delete }) do J.SetEnabled(b, picked ~= nil) end
+	end
+	function f.Pick(set) picked = set f.Draw() end
+	return f
+end
+
+-----------------------------------------
+-- the Suggested Set card: the goal, what the best set comes to, and, while it is shown, all that changes
+
+-- The items that change, then the caps and the stats: { name, value, icon, item, slot, tip }.
+local function changes()
+	local f, items, stats = state.figures, {}, {}
+	local now = set()
+	for _, s in ipairs(SLOTS) do
+		local id = now[s.id]
+		local item = id and id ~= "0" and state.items[id]
+		if item then table.insert(items, { name = colored(item), value = item.where == "K" and color(BANK, "Bank") or item.where == "B" and color(BAGS, "Bags") or color(GRAY, "Worn"), icon = GetItemIcon(item.entry), item = item })
+		elseif id then table.insert(items, { name = color(GRAY, s.name .. " left empty"), value = "" }) end
+	end
+	if not f then return items, stats end
+	local mine = goal().key
 	local function figure(key, name, tip, show)
 		local g = f["g_" .. key]
-		if g and (g[1] > 0 or g[2] > 0) then row(name, g[1], g[2], show or S.num, 1, tip) end
+		local diff = g and key ~= mine and change(g[1], g[2], show or S.num, 1) or ""
+		if diff ~= "" then table.insert(stats, { name = name, value = diff, tip = tip .. "\nWorn " .. (show or S.num)(g[1]) .. ", with this set " .. (show or S.num)(g[2]) .. "." }) end
 	end
-
-	-- What to fetch, by where it is.
-	local fetch = {}
-	for _, s in ipairs(SLOTS) do
-		local item = state.tried[s.id] and on(s.id)
-		if item and item.where ~= "E" then table.insert(fetch, { slot = s, item = item }) end
-	end
-	for _, where in ipairs({ "B", "K" }) do
-		local first = true
-		for _, x in ipairs(fetch) do
-			if x.item.where == where then
-				if first then head(where == "B" and "Take from Your Bags" or "Take from Your Bank") first = false end
-				table.insert(out, { name = colored(x.item), change = color(GRAY, x.slot.name), icon = GetItemIcon(x.item.entry), item = x.item, slot = x.slot.id })
-			end
-		end
-	end
-
-	local mine = goal().key
-	head("Damage per Second")
-	if mine ~= "M" then figure("M", "Melee", "White swings of both hands together.") end
-	if f.g_oh and (f.g_oh[1] > 0 or f.g_oh[2] > 0) then
-		figure("mh", "Main Hand")
-		figure("oh", "Off Hand")
-	end
-	if mine ~= "R" then figure("R", "Ranged", "White shots.") end
-	local a = ability()
-	local spell = a and GetSpellInfo(a.id)
-	if spell then
-		if mine ~= "A" then figure("A", spell, "Used as often as it can be, on one target.") end
-		figure("U", spell .. ", one use", "The average, misses and crits counted.")
-	end
-	head("Survival")
-	if mine ~= "P" then figure("P", "Physical", "How much physical damage it takes to kill you.") end
-	if mine ~= "S" then figure("S", "Magic", "How much damage it takes to kill you from the school you resist least.") end
-	if mine ~= "B" then figure("B", "Balanced", "How much it takes when half is physical and half is from the school you resist least.") end
-	figure("avoid", "Attacks Avoided", "Misses, dodges, and parries from the front. Not counted in survival.", S.pct)
-
-	local caps = {}
 	for key, c in pairs(S.caps) do
 		local v = f["c_" .. c[1]]
-		if v then table.insert(caps, { name = S.stat(key).name, v = v }) end
-	end
-	if #caps > 0 then
-		table.sort(caps, function (x, y) return x.name < y.name end)
-		head("Caps")
-		for _, c in ipairs(caps) do
-			local reached = c.v[2] <= 0
-			table.insert(out, { name = c.name, value = reached and "" or S.num(c.v[2]) .. " short", change = reached and color(GREEN, "Reached") or color(RED, "Lost"), tip = reached and "Your worn gear is " .. S.num(c.v[1]) .. " rating short of it." or "Your worn gear reaches it." })
+		if v then
+			local reached = v[2] <= 0
+			table.insert(stats, { cap = true, name = S.stat(key).name .. " cap", value = reached and color(GREEN, "Reached") or color(RED, "Lost"), tip = reached and "Your worn gear is " .. S.num(v[1]) .. " rating short of it." or "This set is " .. S.num(v[2]) .. " rating short of it. Your worn gear reaches it." })
 		end
 	end
-
-	local any
+	table.sort(stats, function (a, b) return a.name < b.name end)
+	figure("M", "Melee DPS", "White swings of both hands together.")
+	figure("R", "Ranged DPS", "White shots.")
+	local a = ability()
+	local spell = a and GetSpellInfo(a.id)
+	if spell then figure("A", spell, "Used as often as it can be, on one target.") end
+	figure("P", "Physical Survival", "How much physical damage it takes to kill you.")
+	figure("S", "Magic Survival", "How much damage it takes to kill you from the school you resist least.")
+	figure("avoid", "Attacks Avoided", "Misses, dodges, and parries from the front. Not counted in survival.", S.pct)
 	for _, g in ipairs(J.StatsList) do
 		for _, r in ipairs(g.rows) do
 			local v = f["s_" .. r.key]
 			if v and not SPEEDS[r.kind] then
-				if not any then head("Stats That Change") any = true end
-				row(r.name, v[1], v[2], function (value) return (S.show(r, value):gsub("^%+", "")) end, betterOf(r), r.tip)
+				local function show(value) return (S.show(r, value):gsub("^%+", "")) end
+				local diff = change(v[1], v[2], show, betterOf(r))
+				if diff ~= "" then table.insert(stats, { name = r.name, value = diff, tip = (r.tip and r.tip .. "\n" or "") .. "Worn " .. show(v[1]) .. ", with this set " .. show(v[2]) .. "." }) end
 			end
 		end
 	end
-	-- A heading with nothing under it goes.
-	for i = #out, 1, -1 do
-		if out[i].head and (not out[i + 1] or out[i + 1].head) then table.remove(out, i) end
-	end
-	return out
+	return items, stats
 end
 
--- The items for the slot that is open, the best for the goal first.
-local function options()
-	local slot, list, ranks = state.open, {}, state.ranks
-	for id, item in pairs(state.items or {}) do
-		if fits(item, slot) then
-			local _, _, level = nameOf(item)
-			table.insert(list, { id = id, item = item, level = level, value = ranks and tonumber(ranks.values[id]) or nil, clash = ranks and ranks.values[id] == "-", lost = ranks and ranks.lost[id] or 0 })
-		end
-	end
-	table.sort(list, function (a, b)
-		if (a.value or -1) ~= (b.value or -1) then return (a.value or -1) > (b.value or -1) end
-		if a.level ~= b.level then return a.level > b.level end
-		return a.id < b.id
-	end)
-	return list
-end
-
-local function createPanel(parent)
-	local panel = J.CreateInset(parent)
-	local PAD = 14
-	local top = text(panel, "GameFontHighlightSmall")
-	top:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -12)
-	top:SetPoint("RIGHT", panel, "RIGHT", -PAD - 90, 0)
-	top:SetHeight(12)
-	local big = text(panel, "GameFontHighlightLarge")
-	big:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -28)
-	do
-		local font, _, flags = big:GetFont()
-		if font then big:SetFont(font, 26, flags) end
-	end
-	local more = text(panel, "GameFontNormal")
-	more:SetPoint("BOTTOMLEFT", big, "BOTTOMRIGHT", 10, 3)
-	local note = text(panel, "GameFontHighlightSmall")
-	note:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -60)
-	note:SetPoint("RIGHT", panel, "RIGHT", -PAD, 0)
-	note:SetHeight(26)
-	note:SetJustifyV("TOP")
-	local close = J.CreateButton(panel, "Done", 80, 22)
-	close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -10)
-	close:SetScript("OnClick", function ()
+-- Returns draw(width), which gives the card's height.
+local function createCard(content)
+	local card = J.CreateInset(content)
+	card:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	card:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
+	local title = text(card, "GameFontNormal")
+	title:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -11)
+	title:SetText("Suggested Set")
+	local show = J.CreateButton(card, "Show Suggestions", 134, 22)
+	show:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -7)
+	J.SetTooltip(show, "Puts the set on your character here, without equipping it. Slots with a pink edge hold something you are not wearing.")
+	show:SetScript("OnClick", function ()
 		PlaySound("igMainMenuOptionCheckBoxOn")
-		state.open, state.ranks = nil, nil
+		if next(state.tried) then state.tried, state.showing = {}, nil
+		else state.tried, state.showing = readSet(writeSet(state.best or {})), true end
+		changed()
+	end)
+	local equip = J.CreateButton(card, "Equip Set", 90, 22)
+	equip:SetPoint("RIGHT", show, "LEFT", -4, 0)
+	J.SetTooltip(equip, "Equips the set. You are asked first if an item would bind to you. Items in your bank need your bank to be open.")
+	equip:SetScript("OnClick", function ()
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		equipSet(set())
+	end)
+
+	local label = text(card, "GameFontNormalSmall")
+	label:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -42)
+	label:SetText("Goal")
+	local pickGoal
+	pickGoal = J.CreateDropdown(card, 190, function ()
+		local function entry(g)
+			return { text = goalName(g), checked = goal() == g, tooltipTitle = goalName(g), tooltipText = g.tip, func = function ()
+				if g.key == "A" and not ability() then pickAbility(pickGoal) return end
+				S.saved().tryGoal = g.key
+				changed()
+				suggest()
+				renderAll()
+			end }
+		end
+		local menu = { { text = "Damage", isTitle = true, notCheckable = true }, entry(GOAL_OF.M), entry(GOAL_OF.R), entry(GOAL_OF.A) }
+		if ability() then table.insert(menu, { text = "Another Ability...", notCheckable = true, func = function () pickAbility(pickGoal) end }) end
+		for _, m in ipairs({ { text = "Survival", isTitle = true, notCheckable = true }, entry(GOAL_OF.P), entry(GOAL_OF.S), entry(GOAL_OF.B) }) do table.insert(menu, m) end
+		return menu
+	end)
+	pickGoal:SetPoint("LEFT", label, "RIGHT", 8, 0)
+	card.pickGoal = pickGoal
+	local keep = J.CreateCheck(card, "Keep My Caps")
+	keep:SetPoint("LEFT", pickGoal, "RIGHT", 10, 0)
+	keep:SetScript("OnClick", function (self)
+		PlaySound(self:GetChecked() and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
+		S.saved().keepCaps = self:GetChecked() and true or false
+		suggest()
 		renderAll()
 	end)
-	local again = J.CreateButton(panel, "Try Again", 80, 22)
-	again:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -10)
+	J.SetTooltip(keep, function (tooltip)
+		tooltip:SetText("Keep My Caps", 1, 0.82, 0)
+		tooltip:AddLine("The set keeps every cap that your worn gear reaches against the target in the Damage card: hit, expertise, armor penetration, and defense.", 1, 1, 1, 1)
+	end)
+	local again = J.CreateButton(card, "Try Again", 80, 20)
+	again:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -38)
 	again:SetScript("OnClick", function ()
 		PlaySound("igMainMenuOptionCheckBoxOn")
 		state.failed, state.note = nil, nil
 		loadItems()
 		renderAll()
 	end)
-	local lock = J.CreateCheck(panel, "Lock this slot")
-	lock:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD - 4, -56)
-	J.SetTooltip(lock, "Find Best leaves a locked slot as it is.")
-	lock:SetScript("OnClick", function (self)
-		PlaySound(self:GetChecked() and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
-		state.locked[state.open] = self:GetChecked() and true or nil
-		renderAll()
-	end)
 
-	local area = J.CreateScrollArea(panel)
-	area:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -88)
-	area:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 8)
-	local dividers = J.CreateDividers(area.content)
+	local big = text(card, "GameFontHighlightLarge")
+	big:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -64)
+	local more = text(card, "GameFontNormal")
+	more:SetPoint("LEFT", big, "RIGHT", 8, 0)
+	local note = text(card)
+	note:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -84)
+	note:SetPoint("RIGHT", card, "RIGHT", -12, 0)
 	local rows = J.CreatePool(function ()
-		local f = CreateFrame("Button", nil, area.content)
+		local f = CreateFrame("Frame", nil, card)
 		f:SetHeight(18)
+		f:EnableMouse(true)
 		f.icon = f:CreateTexture(nil, "ARTWORK")
 		f.icon:SetSize(16, 16)
 		f.icon:SetPoint("LEFT", f, "LEFT", 0, 0)
-		f.name, f.value, f.change = text(f), text(f, nil, "RIGHT"), text(f, nil, "RIGHT")
-		f.change:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+		f.name, f.value = text(f), text(f, nil, "RIGHT")
+		f.value:SetPoint("RIGHT", f, "RIGHT", 0, 0)
 		f.name:SetHeight(12)
 		f:SetScript("OnEnter", function (self)
-			if self.item then itemTooltip(self, self.item, "Click to see what else fits there.") return end
-			if not self.tip then return end
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText(self.title, 1, 0.82, 0)
-			GameTooltip:AddLine(self.tip, 1, 1, 1, 1)
-			GameTooltip:Show()
+			if self.row.item then itemTooltip(self, self.row.item) return end
+			if self.row.tip then plainTip(self.row.name, self.row.tip)(self) end
 		end)
 		f:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		f:SetScript("OnClick", function (self)
-			if not self.slot then return end
-			PlaySound("igMainMenuOptionCheckBoxOn")
-			state.open = self.slot
-			loadRanks()
-			renderAll()
-		end)
 		return f
 	end)
-	local cards = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, area.content)
-		b:SetHeight(38)
-		b.pickRow = true
-		b.on = J.CreateSelected(b)
-		b.square = CreateFrame("Frame", nil, b)
-		b.square:SetSize(32, 32)
-		b.square:SetPoint("LEFT", b, "LEFT", 3, 0)
-		b.icon = b.square:CreateTexture(nil, "ARTWORK")
-		b.icon:SetAllPoints(b.square)
-		b.mark = createMarks(b.square)
-		b.side = text(b, "GameFontHighlight", "RIGHT")
-		b.side:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-		b.name, b.place = text(b), text(b)
-		b.name:SetPoint("TOPLEFT", b.square, "TOPRIGHT", 8, -3)
-		b.name:SetPoint("RIGHT", b.side, "LEFT", -8, 0)
-		b.name:SetHeight(12)
-		b.place:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -3)
-		b.place:SetPoint("RIGHT", b.side, "LEFT", -8, 0)
-		b.place:SetHeight(12)
-		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		b:SetScript("OnEnter", function (self) itemTooltip(self, self.item, "Click to try it.") end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function (self)
-			PlaySound("igMainMenuOptionCheckBoxOn")
-			GameTooltip:Hide()
-			try(state.open, self.item.id)
-			changed()
-		end)
-		return b
-	end)
-	local empty = text(panel, "GameFontDisable", "CENTER")
-	empty:SetPoint("CENTER", area, "CENTER", 0, 0)
-	empty:SetWidth(300)
 
-	local function drawSet(width)
-		local g = goal()
+	return card, function (width)
+		local g, now = goal(), set()
 		local f = state.figures and state.figures["g_" .. g.key]
 		local blank = g.key == "A" and not ability()
-		top:SetText(goalName(g))
-		big:SetText(f and not blank and S.num(f[2]) or "")
+		local shown = next(state.tried) ~= nil
+		pickGoal:SetText(goalName(g))
+		keep:SetChecked(S.saved().keepCaps ~= false)
+		show:SetText(shown and "Hide Suggestions" or "Show Suggestions")
+		J.SetEnabled(show, shown or not busy and next(now) ~= nil)
+		J.SetEnabled(equip, not busy and next(now) ~= nil and not InCombatLockdown())
+		J.SetShown(again, state.failed ~= nil)
 		local diff = f and not blank and math.abs(f[2] - f[1]) >= 0.05 and f[2] - f[1]
-		more:SetText(diff and color(diff > 0 and GREEN or RED, signed(diff, S.num) .. (f[1] > 0 and (" (%d%%)"):format(math.floor(math.abs(diff) / f[1] * 100 + 0.5)) or "")) or f and not blank and color(GRAY, g.unit) or "")
-		local n, loose = 0, 0
-		for slot, id in pairs(state.tried) do
+		big:SetText(f and not blank and S.num(f[2]) or "")
+		more:SetText(f and not blank and (diff and color(diff > 0 and GREEN or RED, signed(diff, S.num) .. (f[1] > 0 and (" (%d%%)"):format(math.floor(math.abs(diff) / f[1] * 100 + 0.5)) or "")) .. "  " or "") .. color(GRAY, g.unit) or "")
+		local n, loose, bank = 0, 0, 0
+		for _, id in pairs(now) do
 			local item = id ~= "0" and state.items[id]
-			if item then
-				n = n + 1
-				if item.bound == 2 then loose = loose + 1 end
-			end
+			n = n + 1
+			if item and item.bound == 2 then loose = loose + 1 end
+			if item and item.where == "K" then bank = bank + 1 end
 		end
-		local ammo = state.figures and state.figures.ammo
-		local said = state.search and "Looking through your gear, bags, and bank..." or state.note
-		if not state.failed and not state.search then
-			said = (said and said .. " " or "") .. (n == 0 and (said and "" or "What you wear now.") or n .. (n == 1 and " item changes" or " items change") .. (loose > 0 and ", " .. color(GREEN, loose .. " not bound yet") or "") .. ".")
+		local said
+		if blank then said = "Pick an ability in the Goal menu."
+		elseif busy then said = WHY.moving
+		elseif state.note then said = state.note
+		elseif state.search and not shown then said = "Looking through your gear, bags, and bank..."
+		elseif n == 0 then said = "What you wear is the best found."
+		else
+			said = n .. (n == 1 and " slot changes" or " slots change") .. (bank > 0 and ", " .. color(BANK, bank .. " from your bank") or "") .. (loose > 0 and ", " .. color(GREEN, loose .. " would bind to you") or "") .. "."
+			local ammo = state.figures and state.figures.ammo
 			if ammo and ammo[1] == 0 then said = said .. " No ammunition in your bags fits this weapon, so none is counted." end
-			if blank then said = "Pick an ability in the Goal menu." end
 		end
-		note:SetText(said or "")
-		local y = 0
-		for _, line in ipairs(state.figures and lines() or {}) do
-			if line.head then
-				y = dividers:Put(line.head, y == 0 and -6 or y, width)
-			else
-				local r = rows:Get()
-				r:ClearAllPoints()
-				r:SetPoint("TOPLEFT", area.content, "TOPLEFT", 0, -y)
-				r:SetWidth(width)
-				J.SetShown(r.icon, line.icon ~= nil)
-				r.icon:SetTexture(line.icon)
-				r.name:ClearAllPoints()
-				r.name:SetPoint("LEFT", r, "LEFT", line.icon and 22 or 0, 0)
-				r.name:SetWidth(line.item and width - 22 - 80 or width * 0.5)
-				r.name:SetText(line.name)
-				r.value:ClearAllPoints()
-				r.value:SetPoint("RIGHT", r, "LEFT", width * 0.76, 0)
-				r.value:SetText(line.value or "")
-				r.change:SetText(line.change or "")
-				r.title, r.tip, r.item, r.slot = line.name, line.tip, line.item, line.slot
-				y = y + 18
+		note:SetText(said)
+		rows:Reset()
+		local y = 84 + math.max(12, note:GetStringHeight() or 12) + 6
+		if shown then
+			local items, stats = changes()
+			for _, part in ipairs({ { items, 2 }, { stats, width < 620 and 2 or 3 } }) do
+				local list, columns = part[1], part[2]
+				local each = math.floor((width - 24 - (columns - 1) * 14) / columns)
+				local tall = math.ceil(#list / columns)
+				for i, line in ipairs(list) do
+					local r = rows:Get()
+					r.row = line
+					r:ClearAllPoints()
+					r:SetPoint("TOPLEFT", card, "TOPLEFT", 12 + math.floor((i - 1) / tall) * (each + 14), -y - (i - 1) % tall * 18)
+					r:SetWidth(each)
+					J.SetShown(r.icon, line.icon ~= nil)
+					r.icon:SetTexture(line.icon)
+					r.value:SetText(line.value)
+					r.name:ClearAllPoints()
+					r.name:SetPoint("LEFT", r, "LEFT", line.icon and 20 or 0, 0)
+					r.name:SetPoint("RIGHT", r.value, "LEFT", -6, 0)
+					r.name:SetText(line.name)
+				end
+				y = y + tall * 18 + (tall > 0 and 6 or 0)
 			end
 		end
-		empty:SetText("")
-		area:SetContentHeight(y + 6)
+		card:SetWidth(width)
+		card:SetHeight(y + 4)
+		return y + 4
 	end
-
-	local function drawOptions(width)
-		local list, ranks, now = options(), state.ranks, on(state.open)
-		top:SetText("What fits this slot")
-		big:SetText(BY_ID[state.open].name)
-		more:SetText("")
-		note:SetText("")
-		lock:SetChecked(state.locked[state.open] and true or false)
-		for i, o in ipairs(list) do
-			local b = cards:Get()
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", area.content, "TOPLEFT", 0, -(i - 1) * 40)
-			b:SetWidth(width)
-			b.item = o.item
-			b.icon:SetTexture(GetItemIcon(o.item.entry))
-			b.mark(o.item)
-			b.name:SetText(colored(o.item))
-			J.SetShown(b.on, o.item == now)
-			b.place:SetText(placeOf(o.item) .. color(GRAY, "   iLvl " .. o.level) .. (o.lost > 0 and o.item ~= now and "   " .. color(RED, "loses a cap") or ""))
-			local diff = o.value and ranks.now and o.value - ranks.now
-			b.side:SetText(o.item == now and color("ffffd100", "On") or o.clash and color(GRAY, "Can't join") or diff and (math.abs(diff) < 0.05 and color(GRAY, "Same") or color(diff > 0 and GREEN or RED, signed(diff, S.num))) or "")
-		end
-		empty:SetText(#list == 0 and "Nothing you wear or carry fits here." or "")
-		area:SetContentHeight(#list * 40 + 4)
-	end
-
-	function panel.Draw(width)
-		dividers:Reset()
-		rows:Reset()
-		cards:Reset()
-		J.SetShown(close, state.open ~= nil)
-		J.SetShown(lock, state.open ~= nil)
-		J.SetShown(again, state.failed ~= nil and state.open == nil)
-		local shown = state.open or "set"
-		if panel.shown ~= shown then panel.shown = shown area:ScrollToTop() end
-		if state.open then drawOptions(width - PAD - 34) else drawSet(width - PAD - 34) end
-	end
-	return panel
 end
 
 -----------------------------------------
@@ -819,101 +1076,68 @@ local function build(p)
 	local shell = J.CreatePageBody(p)
 	local body = shell.body
 
-	-- One row: the goal, the search, and what it is worked out against.
-	local label = text(body, "GameFontNormal")
-	label:SetPoint("TOPLEFT", body, "TOPLEFT", 10, -10)
-	label:SetText("Goal")
-	local pickGoal
-	pickGoal = J.CreateDropdown(body, 190, function ()
-		local function entry(g)
-			return { text = goalName(g), checked = goal() == g, tooltipTitle = goalName(g), tooltipText = g.tip, func = function ()
-				if g.key == "A" and not ability() then pickAbility(pickGoal) return end
-				S.saved().tryGoal = g.key
-				changed()
-			end }
-		end
-		local menu = { { text = "Damage", isTitle = true, notCheckable = true }, entry(GOAL_OF.M), entry(GOAL_OF.R), entry(GOAL_OF.A) }
-		if ability() then table.insert(menu, { text = "Another Ability...", notCheckable = true, func = function () pickAbility(pickGoal) end }) end
-		for _, m in ipairs({ { text = "Survival", isTitle = true, notCheckable = true }, entry(GOAL_OF.P), entry(GOAL_OF.S), entry(GOAL_OF.B) }) do table.insert(menu, m) end
-		return menu
-	end)
-	pickGoal:SetPoint("LEFT", label, "RIGHT", 8, 0)
-	local find = J.CreateButton(body, "Find Best", 110, 24)
-	find:SetPoint("LEFT", pickGoal, "RIGHT", 8, 0)
-	J.SetTooltip(find, function (tooltip)
-		tooltip:SetText("Find Best", 1, 0.82, 0)
-		tooltip:AddLine("Looks through your worn gear, your bags, and your bank for the best set you can wear for this goal, and shows it. Nothing is equipped.", 1, 1, 1, 1)
-		tooltip:AddLine("It changes one slot at a time, and weapons, rings, and trinkets in twos, so a rare combination can be missed. Effects that only go off sometimes are not counted.", 0.7, 0.7, 0.7, 1)
-	end)
-	find:SetScript("OnClick", function ()
-		PlaySound("igMainMenuOptionCheckBoxOn")
-		if goal().key == "A" and not ability() then pickAbility(pickGoal) return end
-		findBest(goal())
-	end)
-	local back = J.CreateButton(body, "Back to Worn", 110, 24)
-	back:SetPoint("LEFT", find, "RIGHT", 4, 0)
-	J.SetTooltip(back, "Shows what you wear again.")
-	back:SetScript("OnClick", function ()
-		PlaySound("igMainMenuOptionCheckBoxOn")
-		state.tried = {}
-		changed()
-	end)
-	local keep = J.CreateCheck(body, "Keep My Caps")
-	keep:SetPoint("LEFT", back, "RIGHT", 12, 0)
-	keep:SetScript("OnClick", function (self)
-		PlaySound(self:GetChecked() and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
-		S.saved().keepCaps = self:GetChecked() and true or false
-	end)
-	J.SetTooltip(keep, function (tooltip)
-		tooltip:SetText("Keep My Caps", 1, 0.82, 0)
-		tooltip:AddLine("Find Best keeps every cap that your worn gear reaches against this target: hit, expertise, armor penetration, and defense.", 1, 1, 1, 1)
-	end)
-	local against = J.CreateDropdown(body, 240, function () return S.targetMenu(changed) end)
-	against:SetPoint("TOPRIGHT", body, "TOPRIGHT", -4, -4)
-
-	-- The character between its slots, the weapons under it.
+	-- The character between its slots, the weapons under it, then the equipment sets.
 	local doll = J.CreateInset(body)
 	local stage = CreateFrame("Frame", nil, doll)
 	local room = J.CreateDressingRoom(stage)
 	local model = J.CreateStand(stage, "scene")
-	model:SetPoint("TOPLEFT", stage, "TOPLEFT", 6, -6)
-	model:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6)
+	model:SetPoint("TOPLEFT", stage, "TOPLEFT", 4, -4)
+	model:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -4, 4)
 	local slots = {}
-	for i, slot in ipairs(SLOTS) do slots[i] = createSlot(doll, slot) end
-	local panel = createPanel(body)
+	for _, list in ipairs({ SLOTS, EXTRAS }) do
+		for _, slot in ipairs(list) do table.insert(slots, createSlot(doll, slot)) end
+	end
+	local corner = J.CreateGearScoreCorner(stage, model, 6, function () return "player" end, function ()
+		if not next(state.tried) then return nil end
+		local links = {}
+		for inv = 1, 18 do if inv ~= 4 then links[inv] = GetInventoryItemLink("player", inv) end end
+		for slot in pairs(state.tried) do links[slot + 1] = on(slot) and on(slot).link or nil end
+		return links
+	end)
+	local sets = createSets(doll)
+	sets.slots = slots
 
-	-- Returns the panel's width.
+	local area = J.CreateScrollArea(body)
+	local card, drawCard = createCard(area.content)
+	local drawCards, drawPins = S.buildCards(area.content), S.buildPins(area.content)
+
 	local function layout()
-		local width, height = body:GetWidth() or 0, body:GetHeight() or 0
-		if width < 100 then width = 1180 end
+		local height = body:GetHeight() or 0
 		if height < 100 then height = 540 end
-		local TOP, FOOT = 36, 58
-		local left = math.floor(width * 0.6)
+		-- The height decides how large the character is; its picture is 318 by 332.
+		local FOOT, SETS = 60, 92
+		local step = math.max(SIZE + 2, math.min(48, math.floor((height - 4 - EDGE - FOOT - SETS + 6) / 8)))
+		local tall = 7 * step + SIZE
+		local wide = math.floor(tall * 318 / 332)
+		local width = 2 * (EDGE + SIZE + GAP) + wide
 		doll:ClearAllPoints()
-		doll:SetPoint("TOPLEFT", body, "TOPLEFT", 2, -TOP)
+		doll:SetPoint("TOPLEFT", body, "TOPLEFT", 2, -2)
 		doll:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 2, 2)
-		doll:SetWidth(left)
-		panel:ClearAllPoints()
-		panel:SetPoint("TOPLEFT", doll, "TOPRIGHT", 6, 0)
-		panel:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -2, 2)
-		local tall = height - TOP - 2
-		local step = math.min(64, (tall - FOOT - EDGE) / 7)
-		local side = EDGE + SIZE + 8 + WORDS + 6
+		doll:SetWidth(width)
 		stage:ClearAllPoints()
-		stage:SetPoint("TOPLEFT", doll, "TOPLEFT", side, -EDGE)
-		stage:SetPoint("BOTTOMRIGHT", doll, "BOTTOMRIGHT", -side, FOOT)
-		room()
-		local at, third = { left = 0, right = 0, bottom = 0 }, (left - 2 * EDGE) / 3
+		stage:SetPoint("TOPLEFT", doll, "TOPLEFT", EDGE + SIZE + GAP, -EDGE)
+		stage:SetSize(wide, tall)
+		room(nil, wide, tall)
+		local at = { left = 0, right = 0, bottom = 0 }
+		local across = (width - 4 * SIZE - 3 * 12) / 2
 		for _, b in ipairs(slots) do
 			local where = b.slot.side
-			local n = at[where]
-			at[where] = n + 1
+			local n = b.slot.at or at[where]
+			at[where] = at[where] + 1
 			b:ClearAllPoints()
 			if where == "left" then b:SetPoint("TOPLEFT", doll, "TOPLEFT", EDGE, -(EDGE + n * step))
 			elseif where == "right" then b:SetPoint("TOPRIGHT", doll, "TOPRIGHT", -EDGE, -(EDGE + n * step))
-			else b:SetPoint("BOTTOMLEFT", doll, "BOTTOMLEFT", EDGE + n * third + (third - SIZE - 8 - WORDS) / 2, 11) end
+			else b:SetPoint("TOPLEFT", doll, "TOPLEFT", across + n * (SIZE + 12), -(EDGE + tall + 8)) end
 		end
-		return width - left - 10
+		sets:ClearAllPoints()
+		sets:SetPoint("BOTTOMLEFT", doll, "BOTTOMLEFT", EDGE, 6)
+		sets:SetWidth(width - 2 * EDGE)
+		area:ClearAllPoints()
+		area:SetPoint("TOPLEFT", doll, "TOPRIGHT", 6, 0)
+		area:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -26, 2)
+		local all = body:GetWidth() or 0
+		if all < 100 then all = 1180 end
+		return all - width - 6 - 26 - 6
 	end
 
 	renderAll = function ()
@@ -924,18 +1148,17 @@ local function build(p)
 			return
 		end
 		shell.Show()
-		J.SetEnabled(back, next(state.tried) ~= nil and state.search == nil)
-		J.SetEnabled(find, state.search == nil)
-		find:SetText(state.search and "Looking..." or "Find Best")
-		pickGoal:SetText(goalName(goal()))
-		against:SetText(S.targetText())
-		keep:SetChecked(S.saved().keepCaps ~= false)
 		local width = layout()
 		for _, b in ipairs(slots) do drawSlot(b) end
 		model.Wear("trygear", look())
-		panel.Draw(width)
+		corner:Update()
+		sets.Draw()
+		local y = drawCard(width) + 8
+		y = y + drawCards(width, y) + 8
+		area:SetContentHeight(y + drawPins(width, y) + 6)
 		if picker and picker:IsShown() then picker.fill() end
 	end
+	S.addPage(p, function () renderAll() end)
 
 	-- Working out tried gear makes the client hear of the passive effects of items again, so buffs and gear only count when they really differ.
 	local seen = {}
@@ -959,39 +1182,74 @@ local function build(p)
 	end
 
 	p.Open = function ()
-		state.tried, state.locked, state.figures, state.good, state.note, state.open, state.ranks, state.failed = {}, {}, nil, nil, nil, nil, nil, nil
+		state.tried, state.showing, state.locked, state.figures, state.good, state.note, state.failed = {}, nil, {}, nil, nil, nil, nil
 		same("gear")
 		same("auras")
 		loadItems()
-		if J.serverReady and not S.abilities() then S.loadAbilities() end
+		if J.serverReady then S.loadAll() end
+		S.tellPin()
 		renderAll()
 	end
 	J.On("ITEM_INFO", function () if p:IsVisible() then J.Debounce("tofu-trygear-items", 0.3, renderAll) end end)
 	J.On("STATS_ABILITIES", function () if p:IsVisible() then renderAll() end end)
+	J.On("STATS_TARGET", function ()
+		if not p:IsVisible() then return end
+		changed()
+		suggest()
+		renderAll()
+	end)
+
+	-- What only changes how a slot looks: at once, without the server.
+	local eyes = CreateFrame("Frame", nil, p)
+	for _, event in ipairs({ "UNIT_INVENTORY_CHANGED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "CURSOR_UPDATE", "UPDATE_INVENTORY_ALERTS", "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED" }) do eyes:RegisterEvent(event) end
+	eyes:SetScript("OnEvent", function (_, event, done, set)
+		if not p:IsVisible() then return end
+		if event == "CURSOR_UPDATE" then
+			for _, b in ipairs(slots) do if CursorCanGoInSlot(b.inv) then b:LockHighlight() else b:UnlockHighlight() end end
+		elseif event == "EQUIPMENT_SETS_CHANGED" then sets.Draw()
+		elseif event == "EQUIPMENT_SWAP_FINISHED" then if done then sets.Pick(set) end
+		elseif event ~= "UNIT_INVENTORY_CHANGED" or done == "player" then
+			for _, b in ipairs(slots) do drawSlot(b) end
+		end
+	end)
 
 	-- The bags, the bank, the worn gear, and what the numbers rest on. A buff that comes or goes changes both sides of the comparison.
 	local watch = CreateFrame("Frame", nil, p)
-	for _, event in ipairs({ "BAG_UPDATE", "PLAYERBANKSLOTS_CHANGED", "UNIT_INVENTORY_CHANGED", "UNIT_AURA", "PLAYER_REGEN_ENABLED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "PLAYER_TARGET_CHANGED" }) do watch:RegisterEvent(event) end
+	for _, event in ipairs({ "BAG_UPDATE", "PLAYERBANKSLOTS_CHANGED", "UNIT_INVENTORY_CHANGED", "UNIT_AURA", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "GLYPH_ADDED", "GLYPH_REMOVED", "GLYPH_UPDATED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "PLAYER_TARGET_CHANGED" }) do watch:RegisterEvent(event) end
 	watch:SetScript("OnEvent", function (_, event, unit)
-		if event == "SPELLS_CHANGED" or event == "PLAYER_TALENT_UPDATE" or event == "ACTIVE_TALENT_GROUP_CHANGED" then S.forgetAbilities() end
+		if event == "SPELLS_CHANGED" or event == "PLAYER_TALENT_UPDATE" or event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_LEVEL_UP" then
+			S.forgetAbilities()
+			state.talents = (state.talents or 0) + 1 -- the best set may be another now
+		end
 		if not p:IsVisible() or not J.serverReady then return end
+		if event == "PLAYER_REGEN_DISABLED" then renderAll() return end
 		if event:find("^UNIT_") and (unit ~= "player" or same(event == "UNIT_AURA" and "auras" or "gear")) then return end
 		if event == "PLAYER_TARGET_CHANGED" and S.saved().target ~= "T" then return end
-		if event ~= "PLAYER_REGEN_ENABLED" and InCombatLockdown() then return end
+		-- What is worn has its cards, in a fight too; the bags alone don't change them.
+		if event ~= "BAG_UPDATE" and event ~= "PLAYERBANKSLOTS_CHANGED" then
+			J.Debounce("tofu-trygear-cards", InCombatLockdown() and 2 or 0.5, function () if p:IsVisible() then S.loadAll() end end)
+		end
+		if event ~= "PLAYER_REGEN_ENABLED" and InCombatLockdown() or busy then return end
 		-- A new level can open items that were out of reach.
-		if event == "BAG_UPDATE" or event == "PLAYERBANKSLOTS_CHANGED" or event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_LEVEL_UP" or event == "SPELLS_CHANGED" then
-			J.Debounce("tofu-trygear-bags", 0.7, function () if p:IsVisible() then loadItems() end end)
+		if event == "BAG_UPDATE" or event == "PLAYERBANKSLOTS_CHANGED" or event == "UNIT_INVENTORY_CHANGED" or event == "PLAYER_LEVEL_UP" or event == "SPELLS_CHANGED" or event == "PLAYER_REGEN_ENABLED" then
+			J.Debounce("tofu-trygear-bags", 0.7, function ()
+				if not p:IsVisible() or busy then return end
+				state.note, state.failed = nil, nil
+				loadItems()
+			end)
 		else
 			J.Debounce("tofu-trygear-numbers", 0.7, function ()
-				if not p:IsVisible() or state.search then return end
-				if not S.abilities() then S.loadAbilities() end
-				state.note = nil
+				if not p:IsVisible() or busy then return end
+				state.note, state.failed = nil, nil
 				loadFigures()
 				loadRanks()
+				suggest()
+				renderAll()
 			end)
 		end
 	end)
-	J.TryGear = { state = state, slots = slots, model = model, writeSet = writeSet, pickGoal = pickGoal } -- tools/try_gear_test.lua
+	J.On("READY", function () if p:IsVisible() then p.Open() end end)
+	J.TryGear = { state = state, slots = slots, model = model, writeSet = writeSet, pickGoal = card.pickGoal, sets = sets } -- tools/try_gear_test.lua
 end
 
 Journal.TofuTab("trygear", {
@@ -1001,6 +1259,8 @@ Journal.TofuTab("trygear", {
 	onShow = function (p) if p.Open then p.Open() end end,
 	onHide = function ()
 		stopSearch()
+		state.bestKey = state.best and state.bestKey or nil
 		if picker then picker:Hide() end
+		S.leave()
 	end,
 })
