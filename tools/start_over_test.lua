@@ -17,7 +17,13 @@ local NEVER = { "^Sync", "^Auto%-sync", "^Leave", "^Join", "^Queue", "^Enter", "
 local WAITING = { profoverview = "nothing: the stand-in has no answer for it" }
 local ONLY = os.getenv("ONLY")
 
-GetInventoryItemLink = GetInventoryItemLink or function () end
+-- What Equipment draws the character with, who has nothing on: a link to a currency opens that page without waiting for its items.
+EQUIPMENT_SET_IGNORED_SLOT = 1
+for _, name in ipairs({ "GetInventoryItemLink", "GetInventoryItemTexture", "GetInventoryItemBroken", "IsInventoryItemLocked", "CooldownFrame_SetTimer", "ResetCursor", "CursorHasItem", "GetEquipmentSetInfo", "GetEquipmentSetInfoByName" }) do _G[name] = _G[name] or function () end end
+GetInventoryItemCount = GetInventoryItemCount or function () return 0 end
+GetInventoryItemCooldown = GetInventoryItemCooldown or function () return 0, 0, 1 end
+UnitHasRelicSlot = UnitHasRelicSlot or function () return false end
+GetNumEquipmentSets = GetNumEquipmentSets or function () return 0 end
 GetNumSkillLines = GetNumSkillLines or function () return 0 end
 
 function CHECK(t)
