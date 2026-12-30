@@ -461,6 +461,8 @@ local function serve(msg)
 	elseif cmd == "SVCS" then
 		-- Character Services: what the Unstuck step sets (nothing by default: the page is closed)
 		list("SVCS", req, servicesState and (#servicesState .. ":1") or "0:0", servicesState or {})
+	elseif cmd:find("^CST") then
+		-- No answer: Equipment and Attributes have tests of their own.
 	elseif cmd == "SVCX" then
 		list("SVCX", req, "0:1", {})
 	elseif cmd == "SRVT" then
@@ -4143,7 +4145,7 @@ step("the Journal's own key opens the page last shown, in an instance too, and e
 	file:close()
 end)
 
-step("the Character key and menu button open the Character tab where it was left, and Stock the game's window", function ()
+step("the Character key and menu button always open Equipment, and Stock the game's window", function ()
 	local pushed, stock, over, enabled = nil, nil, true, 1
 	local b, saved = CharacterMicroButton, { ToggleCharacter, CharacterFrame }
 	b.IsMouseOver = function () return over end
@@ -4154,13 +4156,13 @@ step("the Character key and menu button open the Character tab where it was left
 	J.OpenSection("talents", true) tick(0.3)
 	J.OpenSection("library", true) tick(0.3)
 	press()
-	assert(J.frame:IsShown() and J.view.section == "talents" and not stock, "the button opened " .. J.view.section .. ", " .. tostring(stock))
+	assert(J.frame:IsShown() and J.view.section == "trygear" and not stock, "the button opened " .. J.view.section .. ", " .. tostring(stock))
 	press()
 	assert(not J.frame:IsShown(), "the button again")
 	over = false press() over = true
 	assert(not J.frame:IsShown(), "let go beside the button")
 	J.TofuRedirectOpen("character") tick(0.3)
-	assert(J.view.section == "talents", "the key")
+	assert(J.view.section == "trygear", "the key")
 	assert(Journal.TofuStockWindow("character") and stock == "PaperDollFrame" and not J.frame:IsShown(), "Stock")
 	ToggleCharacter, CharacterFrame = unpack(saved)
 end)
