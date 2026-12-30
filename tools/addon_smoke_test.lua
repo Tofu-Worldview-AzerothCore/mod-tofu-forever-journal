@@ -1354,6 +1354,10 @@ end)
 step("loot: warrior filter, slots, links", function ()
 	J.Show({ tab = "loot" })
 	tick(0.5)
+	assert(textShown("^Smite's Plate$") and textShown("^6 items$"), "not everything shown at first")
+	J.lootFilter.class = "WARRIOR"
+	J.RefreshPage()
+	tick(0.5)
 	assert(textShown("^Cruel Barb$"), "weapon missing")
 	assert(textShown("^Smite's Plate$") == nil, "plate below level 40 shown to a warrior (wants mail)")
 	assert(textShown("^Cape of the Brotherhood$"), "cloak missing")
@@ -1368,7 +1372,7 @@ step("loot: warrior filter, slots, links", function ()
 	assert(counts.K == 1, "token results not asked")
 	assert(lines:find("Turns into:") and lines:find("Warbringer Legguards"), "token results missing: " .. lines)
 	assert(not lines:find("Legwraps of the Avatar"), "another class's token result shown")
-	JournalCharDB.lootClass = false
+	J.lootFilter.class = nil
 	J.ctx.inst = J.Instance(6)
 	J.RefreshPage()
 	tick(0.5)
@@ -1392,11 +1396,11 @@ step("loot: warrior filter, slots, links", function ()
 	modified.SHIFT = nil
 	worn[16] = nil
 	GameTooltip_ShowCompareItem = function () end
-	JournalCharDB.lootSlot = "back"
+	J.lootFilter.slot = "back"
 	J.RefreshPage()
 	tick(0.5)
 	assert(textShown("^Cape of the Brotherhood$") and not textShown("^Cruel Barb$"), "slot filter")
-	JournalCharDB.lootSlot = nil
+	J.lootFilter.slot = nil
 end)
 
 step("every boss's loot", function ()

@@ -1,8 +1,8 @@
 -- The Loot tab of an instance, and the loot list of any page with a boss (J.CreateLootPane): what the boss (or, with no boss picked, every boss, or with Trash drops picked the instance's other creatures) drops on the chosen difficulty, with the chance one kill drops it.
--- Three menus narrow it down: Class (the character's own first, as retail does), Slot, and Type (armor by its material, each kind of weapon), each choice with how many items it leaves. Items for some classes only (tier tokens and pieces) follow the class menu. The list is in sections that fold: by boss or by slot when every boss is listed, and always the quest items, then the recipes, gems, and materials at the end, closed at first.
+-- Three menus narrow it down: Class, Slot, and Type (armor by its material, each kind of weapon), each choice with how many items it leaves. Items for some classes only (tier tokens and pieces) follow the class menu. The list is in sections that fold: by boss or by slot when every boss is listed, and always, at the end and closed at first: quest items, recipes, materials, and other things.
 -- A piece of a set of the Armory says so, and a click opens the set there. Hover for the item's tooltip (Shift compares with what you wear) and, for a token, what it turns into for the class; Shift-click to link it, Ctrl-click to try it on.
 --
--- JournalCharDB: lootClass (false: all), lootSlot, lootType, lootGroup = "slot" while the player prefers it.
+-- J.lootFilter: what the menus are set to: class, slot, type (nil: all). It lasts while the Journal is open and starts over when it closes; nothing of it is saved. JournalCharDB: lootGroup = "slot" while the player prefers it.
 -- J.LootTip(items): what an instance's loot is made of, in a few words, for the card under its map.
 
 local J = Journal
@@ -140,12 +140,19 @@ local function isToken(item)
 	return bit.band(item.flags or 0, LOOT.TOKEN) ~= 0 and not J.CurrencyOf(item.item)
 end
 
--- Where an item is listed beside the gear: "quest", "craft", or nil.
-local CRAFT = { [0] = true, [3] = true, [5] = true, [6] = true, [7] = true, [9] = true, [11] = true, [16] = true } -- item classes
+-- The sections at the end of the list, in their order, for what isn't a boss's gear.
+local ASIDES = { quest = { "Quest items", 1000 }, recipe = { "Recipes", 1001 }, material = { "Materials", 1002 }, other = { "Other", 1003 } }
+local ASIDE_OF = { [0] = "other", [3] = "material", [5] = "material", [6] = "other", [7] = "material", [9] = "recipe", [11] = "other", [12] = "quest", [13] = "other", [15] = "other", [16] = "other" } -- by item class
+local REAGENT, PET, MOUNT = 1, 2, 5 -- subclasses of Miscellaneous
+-- Which of them an item belongs in; nil: with the gear, as tokens, currencies, mounts, pets, and bags are.
 local function asideOf(item)
 	if isToken(item) or J.CurrencyOf(item.item) then return nil end
-	if item.class == 12 or bit.band(item.flags or 0, LOOT.QUEST) ~= 0 then return "quest" end
-	return CRAFT[item.class] and "craft" or nil
+	if bit.band(item.flags or 0, LOOT.QUEST) ~= 0 then return "quest" end
+	if item.class == 15 then
+		if item.subclass == PET or item.subclass == MOUNT then return nil end
+		if item.subclass == REAGENT then return "material" end
+	end
+	return ASIDE_OF[item.class]
 end
 
 function J.LootTip(items)
@@ -177,8 +184,6 @@ end
 -----------------------------------------
 -- filters
 
-local _, playerClass = UnitClass("player")
-
 local MAX_TOKEN_LINES = 10
 
 -- The tooltip lines for what a token turns into: for the class picked in the menu, or for every
@@ -203,11 +208,9 @@ local function addTokenLines(results, class)
 	if shown == 0 and #results > 0 then GameTooltip:AddLine("Turns into items for other classes.", 0.8, 0.8, 0.8, true) end
 end
 
-local function filterState()
-	local db = JournalCharDB
-	if db.lootClass == nil then db.lootClass = playerClass or false end
-	return db
-end
+J.lootFilter = {}
+-- The Journal was closed (not hidden with the whole interface, by Alt-Z): every menu shows everything again.
+J.frame:HookScript("OnHide", function (self) if not self:IsShown() then wipe(J.lootFilter) end end)
 
 -----------------------------------------
 -- sets: which Armory card an item is a piece of
@@ -250,8 +253,8 @@ function J.CreateLootPane(source)
 
 	-- A choice of one menu, and whether an item fits all of them, or all but one (without).
 	local function fits(d, without)
-		local db = filterState()
-		return (without == "class" or usableBy(d, db.lootClass or nil)) and (without == "slot" or not db.lootSlot or slotOf[d.invType] == db.lootSlot) and (without == "type" or not db.lootType or typeOf(d) == db.lootType)
+		local f = J.lootFilter
+		return (without == "class" or usableBy(d, f.class)) and (without == "slot" or not f.slot or slotOf[d.invType] == f.slot) and (without == "type" or not f.type or typeOf(d) == f.type)
 	end
 	local listed = {} -- what the menus count
 	local function counted(without, test)
@@ -265,39 +268,39 @@ function J.CreateLootPane(source)
 	local function any() return true end
 
 	local classMenu = J.CreateDropdown(pane, 110, function ()
-		local db = filterState()
-		local items = { entry("All classes", counted("class", any), db.lootClass == false, function () db.lootClass = false end) }
+		local f = J.lootFilter
+		local items = { entry("All classes", counted("class", any), not f.class, function () f.class = nil end) }
 		for _, class in ipairs(CLASSES) do
 			local name = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or class
 			local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
 			if color then name = J.Colored(name, color.r, color.g, color.b) end
-			table.insert(items, entry(name, counted("class", function (d) return usableBy(d, class) end), db.lootClass == class, function () db.lootClass = class end))
+			table.insert(items, entry(name, counted("class", function (d) return usableBy(d, class) end), f.class == class, function () f.class = class end))
 		end
 		return items
 	end)
 	classMenu:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, 0)
 
 	local slotMenu = J.CreateDropdown(pane, 110, function ()
-		local db = filterState()
-		local items = { entry("All slots", counted("slot", any), not db.lootSlot, function () db.lootSlot = nil end) }
+		local f = J.lootFilter
+		local items = { entry("All slots", counted("slot", any), not f.slot, function () f.slot = nil end) }
 		for _, slot in ipairs(SLOTS) do
 			local n = counted("slot", function (d) return slotOf[d.invType] == slot.key end)
-			if n > 0 or db.lootSlot == slot.key then table.insert(items, entry(slot.text, n, db.lootSlot == slot.key, function () db.lootSlot = slot.key end)) end
+			if n > 0 or f.slot == slot.key then table.insert(items, entry(slot.text, n, f.slot == slot.key, function () f.slot = slot.key end)) end
 		end
 		return items
 	end)
 	slotMenu:SetPoint("LEFT", classMenu, "RIGHT", 4, 0)
 
 	local typeMenu = J.CreateDropdown(pane, 110, function ()
-		local db = filterState()
-		local items, title = { entry("All types", counted("type", any), not db.lootType, function () db.lootType = nil end) }, nil
+		local f = J.lootFilter
+		local items, title = { entry("All types", counted("type", any), not f.type, function () f.type = nil end) }, nil
 		for _, t in ipairs(TYPES) do
 			if t.title then title = t.title else
 				local n = counted("type", function (d) return typeOf(d) == t.key end)
-				if n > 0 or db.lootType == t.key then
+				if n > 0 or f.type == t.key then
 					if title then table.insert(items, { text = title, isTitle = true, notCheckable = true }) end
 					title = nil
-					table.insert(items, entry(t.text, n, db.lootType == t.key, function () db.lootType = t.key end))
+					table.insert(items, entry(t.text, n, f.type == t.key, function () f.type = t.key end))
 				end
 			end
 		end
@@ -317,8 +320,7 @@ function J.CreateLootPane(source)
 	J.CreateHighlight(showAll, 0.3)
 	J.SetTooltip(showAll, "All classes, all slots, and all types.")
 	showAll:SetScript("OnClick", function ()
-		local db = filterState()
-		db.lootClass, db.lootSlot, db.lootType = false, nil, nil
+		wipe(J.lootFilter)
 		refresh()
 	end)
 	local groupBy = J.CreateSwitch(pane, function (key)
@@ -398,7 +400,7 @@ function J.CreateLootPane(source)
 			if isToken(d) then
 				local results = J.TokenResults(d.item)
 				if results then
-					addTokenLines(results, filterState().lootClass or nil)
+					addTokenLines(results, J.lootFilter.class)
 				else
 					GameTooltip:AddLine("Turns into other items...", 0.8, 0.8, 0.8)
 					J.LoadTokens(d.item, function (list)
@@ -429,7 +431,7 @@ function J.CreateLootPane(source)
 
 	local rows = J.CreatePool(makeRow)
 
-	-- A section's heading, which folds it. folded[key]: the player's own choice this session; quest items and crafting start closed.
+	-- A section's heading, which folds it. folded[key]: the player's own choice this session; the sections at the end start closed.
 	local folded = {}
 	local function isClosed(section)
 		if folded[section.key] ~= nil then return folded[section.key] end
@@ -468,17 +470,17 @@ function J.CreateLootPane(source)
 		askSets()
 		serial = serial + 1
 		local mine = serial
-		local db = filterState()
-		classMenu:SetText(db.lootClass and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[db.lootClass] or db.lootClass) or "All classes")
+		local f = J.lootFilter
+		classMenu:SetText(f.class and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[f.class] or f.class) or "All classes")
 		local slotLabel, typeLabel = "All slots", "All types"
-		for _, slot in ipairs(SLOTS) do if slot.key == db.lootSlot then slotLabel = slot.text end end
-		for _, t in ipairs(TYPES) do if t.key and t.key == db.lootType then typeLabel = t.text end end
+		for _, slot in ipairs(SLOTS) do if slot.key == f.slot then slotLabel = slot.text end end
+		for _, t in ipairs(TYPES) do if t.key and t.key == f.type then typeLabel = t.text end end
 		slotMenu:SetText(slotLabel)
 		typeMenu:SetText(typeLabel)
 		local each = math.floor((math.max(300, pane:GetWidth()) - 8) / 3)
 		for _, menu in ipairs({ classMenu, slotMenu, typeMenu }) do menu:SetWidth(each) end
 		setShown(groupBy, s.bosses ~= nil)
-		groupBy:Set({ { "boss", "By boss" }, { "slot", "By slot" } }, db.lootGroup or "boss")
+		groupBy:Set({ { "boss", "By boss" }, { "slot", "By slot" } }, JournalCharDB.lootGroup or "boss")
 
 		if pane.lastKey ~= s.key then
 			pane.lastKey = s.key
@@ -523,12 +525,11 @@ function J.CreateLootPane(source)
 			for i, slot in ipairs(SLOTS) do slotAt[slot.key] = i end
 			for _, d in ipairs(shown) do
 				local aside = asideOf(d)
-				if aside == "quest" then into("quest", "Quest items", 1000, true, d)
-				elseif aside then into("craft", "Recipes, gems, and materials", 1001, true, d)
+				if aside then into(aside, ASIDES[aside][1], ASIDES[aside][2], true, d)
 				elseif not every then into("gear", nil, 1, false, d)
-				elseif db.lootGroup == "slot" then
+				elseif JournalCharDB.lootGroup == "slot" then
 					local slot = slotOf[d.invType] or "other"
-					into("s:" .. slot, SLOTS[slotAt[slot]].text, slotAt[slot], false, d)
+					into("s:" .. slot, slot == "other" and "Tokens, mounts, and more" or SLOTS[slotAt[slot]].text, slotAt[slot], false, d)
 				else into("b:" .. d.boss, bossNames[d.boss] or "Other", order[d.boss] or 999, false, d) end
 			end
 			table.sort(sections, function (a, b) return a.order < b.order end)

@@ -132,7 +132,7 @@ local serial = 0
 
 local function statusOf(ctx) return ctx.status and ctx.status.inst == ctx.inst.id and ctx.status.value or nil end
 
--- A fact: its name, and what it is; with go, a link. tip: a hover.
+-- A fact: its name, and what it is; with go, the row lights up under the mouse and a click follows it. tip: a hover.
 local facts = d.Pool(function ()
 	local b = CreateFrame("Button", nil, d.content)
 	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -141,10 +141,7 @@ local facts = d.Pool(function ()
 	b.value = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.value:SetPoint("TOPLEFT", b, "TOPLEFT", LABEL, -3)
 	b.value:SetJustifyH("LEFT")
-	b.line = b:CreateTexture(nil, "ARTWORK")
-	b.line:SetTexture(1, 0.82, 0, 0.7)
-	b.line:SetHeight(1)
-	b.line:SetPoint("TOPLEFT", b.value, "BOTTOMLEFT", 0, -1)
+	b.glow = J.CreateHighlight(b, 0.4)
 	J.SetTooltip(b, function (tip, self) if self.tip then tip:SetText(self.tip, 1, 1, 1, 1, true) end end)
 	b:SetScript("OnClick", function (self) if self.go then self.go() end end)
 	return b
@@ -160,8 +157,7 @@ local function fact(name, value, color, go, tip)
 	b.value:SetWidth(math.min(room, (b.value:GetStringWidth() or room) + 2))
 	color = go and { 1, 0.82, 0 } or color or { 1, 1, 1 }
 	b.value:SetTextColor(color[1], color[2], color[3])
-	J.SetShown(b.line, go ~= nil)
-	b.line:SetWidth(b.value:GetWidth() or 40)
+	J.SetShown(b.glow, go ~= nil)
 	b:SetHeight(b.value:GetStringHeight() + 7)
 	d.Put(b, 0, b:GetHeight() + 1)
 end
@@ -311,7 +307,7 @@ local function about(ctx)
 	local level = open and open.id or (variant.minLevel or 0) > 0 and variant.minLevel or nil
 	fact("Open from", (level and "Level " .. level or "Any level") .. (locked and ", progression stage " .. variant.reqState or ""), (locked or open and not open.have) and RED or nil) -- own: the stage beside the level
 	local zone = J.NonEmpty(inst.zone)
-	fact("Location", zone or "Unknown", nil, zone and function () J.OpenEntrance(inst) end or nil, zone and "Click to see the entrance on Exploration's map." or nil)
+	fact("Location", zone or "Unknown", nil, zone and function () J.OpenEntrance(inst) end or nil, zone and "Click to see the entrance on Exploration." or nil)
 	lockout(ctx, st)
 
 	local more = {}

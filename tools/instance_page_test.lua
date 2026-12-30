@@ -188,7 +188,6 @@ function CHECK(t)
 	t.step("Trash drops, and Back", function ()
 		pick("Trash drops")
 		assert(J.view.trash and not J.view.boss and tabsThere() and J.view.tab == "loot", "Trash drops didn't open its loot")
-		JournalCharDB.lootClass = false
 		J.RefreshPage()
 		tick(1)
 		assert(textShown("^Mage Blade$") and textShown("Goblin Craftsman"), "a trash drop")
@@ -213,7 +212,6 @@ function CHECK(t)
 		J.state = 15
 		J.OpenInstance(6)
 		J.Show({ boss = 6, tab = "loot" })
-		JournalCharDB.lootClass = false
 		J.RefreshPage()
 		tick(1)
 		assert(textShown("^Currency$") and not textShown("OBSOLETE") and not textShown("^Token$"), "a currency's kind")
@@ -231,6 +229,26 @@ function CHECK(t)
 		tick(1)
 	end)
 
+	t.step("Loot: recipes, materials, and other things each have a section", function ()
+		local load = J.LoadLoot
+		function J.LoadLoot(_, _, _, done)
+			local list = {}
+			for i, k in ipairs({ { 9, 0, "Plan" }, { 3, 0, "Gem" }, { 7, 7, "Ore" }, { 15, 1, "Dust" }, { 15, 3, "Snowball" }, { 0, 0, "Potion" }, { 15, 5, "Reins" }, { 15, 2, "Whelp" }, { 1, 0, "Bag" }, { 12, 0, "Head" } }) do list[i] = { item = 990000 + i, chance = 100, flags = 0, minCount = 1, maxCount = 1, quality = 1, class = k[1], subclass = k[2], invType = 0, ilvl = 1, reqLevel = 0, boss = 6, name = k[3], classes = 0 } end
+			done(list)
+		end
+		J.Show({ boss = false, tab = "loot" })
+		J.RefreshPage()
+		tick(1)
+		local heads, at = {}, {}
+		t.find(function (f) if rawget(f, "caret") and rawget(f, "section") and f:IsVisible() then heads[f.section.text], at[f.section.text] = #f.section.items, f.section.order end end)
+		assert(heads["Quest items"] == 1 and heads.Recipes == 1 and heads.Materials == 3 and heads.Other == 2 and heads["Edwin VanCleef"] == 3, "what each section holds")
+		assert(at.Recipes < at.Materials and at.Materials < at.Other, "their order")
+		assert(textShown("^Reins$") and textShown("^Whelp$") and textShown("^Bag$") and not textShown("^Snowball$"), "a mount, a pet, or a bag isn't with its boss, or Other is open")
+		J.LoadLoot = load
+		J.RefreshPage()
+		tick(1)
+	end)
+
 	t.step("Loot: three menus that count, folding sections, by boss or by slot", function ()
 		local function section(name) return t.find(function (f) return rawget(f, "caret") and rawget(f, "section") and f:IsVisible() and f.text.__text == name end) end
 		local function entryOf(menu, name)
@@ -240,7 +258,6 @@ function CHECK(t)
 		end
 		local function menuShown(text) return assert(buttonShown(text), "no menu " .. text) end
 		J.Show({ boss = 6, tab = "loot" })
-		JournalCharDB.lootClass = false
 		J.RefreshPage()
 		tick(1)
 		assert(not textShown("Hide") and textShown("^6 items$") and not textShown("^Show all$"), "the count, or the old check box")
@@ -257,9 +274,17 @@ function CHECK(t)
 		local allOf = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and rawget(f, "text") and f.text.__text == "Show all" end)
 		allOf.__scripts.OnClick(allOf)
 		tick(1)
-		assert(textShown("^6 items$") and not JournalCharDB.lootType, "Show all")
+		assert(textShown("^6 items$") and not next(J.lootFilter), "Show all")
+		cloaks.func()
+		J.lootFilter.class = "MAGE"
+		J.frame:Hide()
+		assert(not next(J.lootFilter), "the menus outlive the Journal's closing")
+		J.frame:Show()
+		J.OpenInstance(6)
+		tick(1)
 		J.Show({ boss = false, tab = "loot" })
 		tick(1)
+		assert(textShown("^6 items$"), "not everything after it was opened again")
 		local van = assert(section("Edwin VanCleef"), "no section for the boss")
 		van.__scripts.OnClick(van)
 		tick(1)
