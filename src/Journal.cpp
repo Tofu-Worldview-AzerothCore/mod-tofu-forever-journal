@@ -456,6 +456,28 @@ namespace Journal
         // stays blank. The client takes a creature query answer it didn't ask for into its cache,
         // so the addon names the creatures its previews lack and they are answered here as if
         // queried. Up to 8 per request; anything else a client could query itself anyway.
+        // Tofu: DISPLAY_CREATURES and up are answered with a record made here, of a beast whose only
+        // model is the display.
+        void SendDisplayRecord(Player* player, uint32 entry)
+        {
+            WorldPacket data(SMSG_CREATURE_QUERY_RESPONSE, 100);
+            data << uint32(entry);
+            data << std::string("Journal model");
+            data << uint8(0) << uint8(0) << uint8(0);                   // name2, name3, name4
+            data << std::string() << std::string();                     // title, icon
+            data << uint32(0) << uint32(CREATURE_TYPE_BEAST);           // type flags, type
+            data << uint32(0) << uint32(0);                             // family, rank
+            data << uint32(0) << uint32(0);                             // kill credits
+            data << uint32(entry - DISPLAY_CREATURES);
+            data << uint32(0) << uint32(0) << uint32(0);                // the other models
+            data << float(1.0f) << float(1.0f);                         // health and mana modifiers
+            data << uint8(0);                                           // racial leader
+            for (std::size_t i = 0; i < MAX_CREATURE_QUEST_ITEMS; ++i)
+                data << uint32(0);
+            data << uint32(0);                                          // CreatureMovementInfo.dbc
+            player->SendDirectMessage(&data);
+        }
+
         void HandleCreatureRecords(Player* player, std::string const& req, std::vector<std::string_view> const& args)
         {
             uint32 sent = 0;
@@ -464,7 +486,15 @@ namespace Journal
                 for (std::string_view field : Split(args[2], ','))
                 {
                     uint32 entry = 0;
-                    if (sent >= 8 || !ParseUInt(field, entry) || !sObjectMgr->GetCreatureTemplate(entry))
+                    if (sent >= 8 || !ParseUInt(field, entry))
+                        continue;
+                    if (entry > DISPLAY_CREATURES && sCreatureDisplayInfoStore.LookupEntry(entry - DISPLAY_CREATURES))
+                    {
+                        SendDisplayRecord(player, entry);
+                        ++sent;
+                        continue;
+                    }
+                    if (!sObjectMgr->GetCreatureTemplate(entry))
                         continue;
                     WorldPacket query(CMSG_CREATURE_QUERY, 12);
                     query << entry << uint64(0);

@@ -72,6 +72,9 @@ namespace Journal
         HELLO_STOCK_TOGGLE = 0x4000, // Tofu: Journal.StockToggle.Show; the addon shows "Open with <key>" and /jredirect
     };
 
+    // Tofu: a "creature" of this plus a number of CreatureDisplayInfo.dbc is that display and nothing else, for the addon's model viewer. None is in the database; R answers for it. LOOK in tools/build_model_fit.py is the same number.
+    inline constexpr uint32 DISPLAY_CREATURES = 20000000;
+
     // What the addon can do, sent as HELLO's second field.
     enum AddonFeatureFlags : uint32
     {

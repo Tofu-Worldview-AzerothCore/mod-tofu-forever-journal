@@ -20,12 +20,12 @@
  *
  * Messages (Tofu list answers, src/JournalTofu.h):
  *   STB                         -> STBR:<req>:<rows>:<hunter 0/1>:<at a stable master 0/1>:<stable slots bought>:<exotic pets 0/1>:<why pets can't be moved, or ->
- *       P,<number>,<home>,<slot>,<creature to show>,<look>,<family>,<level>,<exotic 0/1>,<stored, unix time>,<name>     home: A with the hunter, D dismissed, S stable slot, J the Journal stable
+ *       P,<number>,<home>,<slot>,<creature to show: DISPLAY_CREATURES (Journal.h) and the display, or a real one>,<look>,<family>,<level>,<exotic 0/1>,<stored, unix time>,<name>     home: A with the hunter, D dismissed, S stable slot, J the Journal stable
  *       Q,<owner guid>,<the fields of P>  a pet of another hunter of the account; an addon from before these rows ignores them
  *       T,<number>,<spell>/<spell>...     the pet's talents, by the spell of every rank it has
  *       H,<guid>,<team A or H>,<level>,<this character 0/1>,<may swap pets with this character 0/1>,<name>     every hunter of the account, in the order of the character list
  *   STBL                        -> STBLR:<req>:<rows>
- *       L,<look>,<family>,<era>,<exotic 0/1>,<listed 0/1>,<creature to show>,<name>,<who has it: 0 an ordinary beast, 1 only rares, 2 only elites, 3 only rares and elites>
+ *       L,<look>,<family>,<era>,<exotic 0/1>,<listed 0/1>,<creature to show: DISPLAY_CREATURES (Journal.h) and the display, or a real one>,<name>,<who has it: 0 an ordinary beast, 1 only rares, 2 only elites, 3 only rares and elites>
  *       O,<look>,<owner guid>,<team A or H>,<owner name>,<pet name>
  *       Z,<continent>,<zone, or map of an instance>,<name>,<look>/<look>...     where looks can be tamed; continent: E Eastern Kingdoms, K Kalimdor, O Outland, N Northrend, I an instance. A place with many looks has several rows
  *   STBW:<look>                 -> STBWR:<req>:<look>:<rows>: where to tame it
@@ -110,10 +110,12 @@ namespace
     // One creature in one place that has a look.
     struct Haunt
     {
-        uint32 creature = 0;
+        uint32 creature = 0;    // the one that stands there: on Heroic often another than the one the spawn names
+        uint32 named = 0;       // the one the spawn names, which has the name
         uint32 zone = 0;    // 0 inside an instance
         uint32 map = 0;
         uint8 era = 0;
+        bool heroic = false;    // only on Heroic
         std::vector<Spot> spots;
     };
 
@@ -131,8 +133,6 @@ namespace
         uint32 id = 0;
         uint32 family = 0;
         std::string name;
-        uint32 creature = 0;    // the one the page shows: a creature that has no other look, if there is one
-        bool alone = false;     // creature has no other look
         bool exotic = false;
         uint8 era = 0;          // the most open of its haunts
         uint8 scarce = 0;       // which beasts have it: Scarce
@@ -164,6 +164,12 @@ namespace
     {
         auto itr = sLookOf.find({ family, display });
         return itr != sLookOf.end() ? itr->second : family * 1000000 + display;
+    }
+
+    // The creature the page shows for a look: one that is nothing but its lowest display (HandleCreatureRecords in Journal.cpp), because a client shows a creature by its first model alone and a beast can have several. The addon knows the size of the looks in the table only; for another, a creature that has it.
+    uint32 ShownFor(uint32 look, uint32 creature)
+    {
+        return sLooks.count(look) ? DISPLAY_CREATURES + look % 1000000 : creature;
     }
 
     void LoadLooks()
@@ -199,14 +205,17 @@ namespace
             return;
         }
 
-        // The looks each tameable beast can have.
+        // The looks each tameable beast can stand in the world with: the core never picks a model of probability 0 while the beast has another.
         std::unordered_map<uint32, std::set<uint32>> looksOf;
         for (auto const& [entry, creature] : *sObjectMgr->GetCreatureTemplates())
         {
             if (!creature.IsTameable(true))
                 continue;
+            bool const chosen = std::any_of(creature.Models.begin(), creature.Models.end(), [](CreatureModel const& model) { return model.Probability > 0.0f; });
             for (CreatureModel const& model : creature.Models)
             {
+                if (chosen && creature.Models.size() > 1 && model.Probability <= 0.0f)
+                    continue;
                 auto itr = sLookOf.find({ uint32(creature.family), model.CreatureDisplayID });
                 if (itr != sLookOf.end())
                     looksOf[entry].insert(itr->second);
@@ -231,8 +240,13 @@ namespace
                 continue;
             for (uint32 entry : { data.id, data.id2, data.id3 })
             {
-                auto known = entry ? looksOf.find(entry) : looksOf.end();
-                if (known == looksOf.end())
+                CreatureTemplate const* named = entry ? sObjectMgr->GetCreatureTemplate(entry) : nullptr;
+                if (!named)
+                    continue;
+                static std::set<uint32> const none;
+                auto const looksFor = [&](uint32 creature) -> std::set<uint32> const& { auto itr = looksOf.find(creature); return itr != looksOf.end() ? itr->second : none; };
+                uint32 const heroic = named->DifficultyEntry[0] ? named->DifficultyEntry[0] : entry;
+                if (looksFor(entry).empty() && looksFor(heroic).empty())
                     continue;
                 MapEntry const* map = sMapStore.LookupEntry(data.mapid);
                 bool const open = Shared::IsOpenMap(data.mapid);
@@ -256,47 +270,41 @@ namespace
                     if (spot.zone == GM_ISLAND_ZONE)
                         continue;
                 }
-                CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(entry);
-                bool const alone = known->second.size() == 1;
-                for (uint32 id : known->second)
+                auto const add = [&](uint32 creature, uint32 id, bool onHeroic)
                 {
                     Look& look = sLooks[id];
                     uint8 const era = open ? Era::Zone(spot.map, spot.zone) : Era::Map(spot.map);
                     if (look.haunts.empty() || era < look.era)
                         look.era = era;
-                    if (!look.creature || (alone && !look.alone))
-                    {
-                        look.creature = entry;
-                        look.alone = alone;
-                    }
-                    if ((creature->type_flags & CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC) != 0)
+                    if ((sObjectMgr->GetCreatureTemplate(creature)->type_flags & CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC) != 0)
                         look.exotic = true;
-                    auto haunt = std::find_if(look.haunts.begin(), look.haunts.end(), [&](Haunt const& h) { return h.creature == entry && h.map == spot.map && h.zone == spot.zone; });
+                    auto haunt = std::find_if(look.haunts.begin(), look.haunts.end(), [&](Haunt const& h) { return h.creature == creature && h.map == spot.map && h.zone == spot.zone && h.heroic == onHeroic; });
                     if (haunt == look.haunts.end())
                     {
-                        look.haunts.push_back({ entry, spot.zone, spot.map, era, {} });
+                        look.haunts.push_back({ creature, entry, spot.zone, spot.map, era, onHeroic, {} });
                         haunt = look.haunts.end() - 1;
                     }
                     haunt->spots.push_back(spot);
-                }
+                };
+                bool const party = !open && !map->IsRaid();
+                bool const normal = !party || (data.spawnMask & (1 << DUNGEON_DIFFICULTY_NORMAL)) != 0;
+                if (normal)
+                    for (uint32 id : looksFor(entry))
+                        add(entry, id, false);
+                // What Heroic adds: a look the beast never has on Normal.
+                if (party && (data.spawnMask & (1 << DUNGEON_DIFFICULTY_HEROIC)) != 0)
+                    for (uint32 id : looksFor(heroic))
+                        if (!normal || !looksFor(entry).count(id))
+                            add(heroic, id, true);
             }
         }
 
-        // A creature to show for looks nothing in the world has, in case the account owns one.
+        // Looks nothing in the world has, in case the account owns one.
         for (auto const& [entry, ids] : looksOf)
-            for (uint32 id : ids)
-            {
-                Look& look = sLooks[id];
-                if (!look.haunts.empty())
-                    continue;
-                if (!look.creature || (ids.size() == 1 && !look.alone) || ((ids.size() == 1) == look.alone && entry < look.creature))
-                {
-                    look.creature = entry;
-                    look.alone = ids.size() == 1;
-                }
-                if ((sObjectMgr->GetCreatureTemplate(entry)->type_flags & CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC) != 0)
-                    look.exotic = true;
-            }
+            if ((sObjectMgr->GetCreatureTemplate(entry)->type_flags & CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC) != 0)
+                for (uint32 id : ids)
+                    if (sLooks[id].haunts.empty())
+                        sLooks[id].exotic = true;
 
         uint32 listed = 0;
         for (auto& [id, look] : sLooks)
@@ -760,11 +768,8 @@ namespace
         CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(entry);
         uint32 const family = creature ? creature->family : 0;
         bool const exotic = creature && (creature->type_flags & CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC) != 0;
-        // A client shows a creature, not a display: one that has this pet's look and no other, when there is one.
         uint32 const lookId = LookOf(family, display);
-        auto look = sLooks.find(lookId);
-        uint32 const show = look != sLooks.end() && look->second.alone ? look->second.creature : entry;
-        return Acore::StringFormat("{},{},{},{},{},{},{},{},{},{}", number, home, slot, show, lookId, family, level, exotic ? 1 : 0, stored, Escape(name, 40));
+        return Acore::StringFormat("{},{},{},{},{},{},{},{},{},{}", number, home, slot, ShownFor(lookId, entry), lookId, family, level, exotic ? 1 : 0, stored, Escape(name, 40));
     }
 
     // A hunter of the account and its pets.
@@ -984,7 +989,7 @@ namespace
             std::vector<std::string> rows;
             for (auto const& [id, look] : sLooks)
                 if (!look.haunts.empty() || owned.count(id))
-                    rows.push_back(Acore::StringFormat("L,{},{},{},{},{},{},{},{}", id, look.family, look.era, look.exotic ? 1 : 0, look.haunts.empty() ? 0 : 1, look.creature, Escape(look.name, 48), uint32(look.scarce)));
+                    rows.push_back(Acore::StringFormat("L,{},{},{},{},{},{},{},{}", id, look.family, look.era, look.exotic ? 1 : 0, look.haunts.empty() ? 0 : 1, ShownFor(id, 0), Escape(look.name, 48), uint32(look.scarce)));
             for (auto const& [id, row] : strange)
                 rows.push_back(row);
             rows.insert(rows.end(), owners.begin(), owners.end());
@@ -1005,7 +1010,7 @@ namespace
             {
                 Haunt const& haunt = itr->second.haunts[i];
                 CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(haunt.creature);
-                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{}", i, haunt.creature, creature->minlevel, creature->maxlevel, creature->rank, haunt.era, Escape(creature->Name, 48), Escape(PlaceOf(haunt), 48), haunt.zone ? 0 : 1, haunt.zone ? haunt.zone : InstanceOf(haunt), haunt.spots.size()));
+                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{}", i, haunt.creature, creature->minlevel, creature->maxlevel, creature->rank, haunt.era, Escape(sObjectMgr->GetCreatureTemplate(haunt.named)->Name, 48), Escape(PlaceOf(haunt) + (haunt.heroic ? " (Heroic)" : ""), 48), haunt.zone ? 0 : 1, haunt.zone ? haunt.zone : InstanceOf(haunt), haunt.spots.size()));
             }
         Send(player, Acore::StringFormat("STBWR:{}:{}:{}", req, id, rows.size()));
         SendRows(player, "STBWD:" + req, rows);
