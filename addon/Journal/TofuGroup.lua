@@ -696,6 +696,7 @@ local function show(name)
 	picked = name
 	draw()
 end
+J.On("START_OVER", function () picked = nil end)
 J.RegisterPlace("group", { get = function () return { person = picked, name = picked } end, set = function (p) show(p.person) end })
 
 local function takeAnswers()

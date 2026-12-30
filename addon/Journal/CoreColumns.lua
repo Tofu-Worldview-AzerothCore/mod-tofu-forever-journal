@@ -70,6 +70,7 @@ function J.CreateOrder(columns, opts)
 		end)
 		return rows
 	end
+	J.On("START_OVER", function () by, falling = opts.default, nil end)
 	function order.Hover(tip, c)
 		tip:AddLine(c.title or c.name)
 		if c.tip then tip:AddLine(c.tip, 1, 1, 1, true) end

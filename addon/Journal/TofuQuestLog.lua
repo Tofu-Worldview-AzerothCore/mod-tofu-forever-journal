@@ -780,6 +780,11 @@ function J.CreateQuestPane(host, list)
 		end)
 	end
 	J.On("ITEM_INFO", function () if pane.quest and host:IsVisible() then pane:Draw() end end)
+	-- The next quest is shown as if it was never open.
+	function pane:StartOver()
+		self.quest, self.large, self.zone, self.scrolled, self.allNotes, self.folds = nil, nil, nil, nil, nil, nil
+	end
+	J.On("START_OVER", function () pane:StartOver() end)
 	pane:Draw()
 	return pane
 end

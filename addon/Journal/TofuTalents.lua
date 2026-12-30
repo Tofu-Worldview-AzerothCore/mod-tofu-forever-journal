@@ -771,6 +771,8 @@ J.RegisterPlace("talents", {
 	end,
 })
 
+J.On("START_OVER", function () picked, scope = nil, "c" end)
+
 function J.HasTalent(id) return placeOf(id) ~= nil end
 
 -- Opens the page on the specialization in use, with a talent lit up until the page is left.

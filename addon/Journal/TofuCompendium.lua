@@ -1109,6 +1109,11 @@ local function build(panel)
 		end)
 	end
 
+	J.On("START_OVER", function ()
+		page, picked, query = 1, nil, ""
+		wipe(openUses)
+		wipe(folds)
+	end)
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY and panel:IsVisible() then draw() end end)
 	J.On("TOFU_COMPENDIUM", function ()
 		if not panel:IsVisible() then return end

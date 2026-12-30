@@ -399,6 +399,7 @@ local function build(panel)
 
 	local function shown() return panel:IsVisible() end
 	J.On("SECTION_SERVER", function () if shown() then load() end end)
+	J.On("START_OVER", function () state.selected, state.picked = nil, nil end)
 
 	-- Tofu: the Back button.
 	J.RegisterPlace("directory", {

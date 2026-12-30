@@ -572,6 +572,7 @@ do
 
 		-- what is looked at in the fight: a creature of it; gone with the boss
 		local boss, unit
+		J.On("START_OVER", function () boss, unit = nil, nil end)
 		local stage = J.CreateBossStage(top, {
 			card = model,
 			swap = function ()

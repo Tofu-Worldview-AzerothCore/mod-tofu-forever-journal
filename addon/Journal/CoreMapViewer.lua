@@ -207,6 +207,8 @@ function J.CreateMapViewer(parent)
 		self:Redraw()
 	end
 
+	J.On("START_OVER", function () view.zoom, v.key = 1, nil end)
+
 	-- Zooms so that the place x, y (map pixels; the middle of the view when left out) stays where it is.
 	function v:Zoom(zoom, x, y)
 		zoom = math.max(1, math.min(MAX_ZOOM, zoom))

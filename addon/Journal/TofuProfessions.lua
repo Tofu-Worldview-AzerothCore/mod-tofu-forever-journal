@@ -395,7 +395,7 @@ end
 -----------------------------------------
 -- the queue: one list for this character, whatever the profession, made one entry after the other (Chris, 2026-12-28)
 
--- line holds the entries: { skill, spell, item, count, view, pick (the crafter picked by name), poison, target (what to enchant), targetItem }. The line outlives a logout and then waits for Resume.
+-- line holds the entries: { skill, spell, item, count, view, pick (the crafter picked by name), credit (the rule when it was put in the queue), poison, target (what to enchant), targetItem }. The line outlives a logout and then waits for Resume.
 
 local function initDb()
 	if db then return db end
@@ -494,14 +494,14 @@ end
 
 -- A character picked by name goes before the rule, for its profession and until the Journal closes (Chris, 2026-12-28). For a recipe it doesn't know the server goes by most skill-ups.
 local pickedCrafter = {}
-J.frame:HookScript("OnHide", function () pickedCrafter = {} end)
+J.On("START_OVER", function () wipe(pickedCrafter) end)
 local function crafterPick(skill, set)
 	if set ~= nil then pickedCrafter[skill] = set or nil end
 	return pickedCrafter[skill]
 end
 
 -- What the CRF commands take for the view and who crafts.
-local function howTo(view, pick) return view .. (pick and "=" .. pick or creditNow().key) end
+local function howTo(view, pick, credit) return view .. (pick and "=" .. pick or credit or creditNow().key) end
 
 -- done(result) with who a craft would count for: { name, me, why, value, max, spec, chance of a skill point in tenths of a percent }, or nil.
 local function askCrafter(r, view, done)
@@ -584,7 +584,7 @@ local function run(e, r)
 		return
 	end
 	job, note = this, nil
-	local fields = e.poison and { tostring(e.item), tostring(many), e.view } or { tostring(e.spell), howTo(e.view, e.pick) }
+	local fields = e.poison and { tostring(e.item), tostring(many), e.view } or { tostring(e.spell), howTo(e.view, e.pick, e.credit) }
 	for _, v in ipairs(e.target or {}) do table.insert(fields, tostring(v)) end
 	J.Request(e.poison and "CRFP" or "CRF", fields, function (result, err)
 		if job ~= this then return end
@@ -686,7 +686,7 @@ local function craft(r, n, view, target, targetItem)
 		if tail and not target and not tail.target and tail.spell == x.spell and tail.item == x.item and tail.view == view and tail.pick == pick then
 			tail.count = tail.count + s.n
 		else
-			local e = { skill = x.skill, spell = x.spell, item = x.item, count = s.n, view = view, pick = pick, poison = x.poison, target = target, targetItem = targetItem }
+			local e = { skill = x.skill, spell = x.spell, item = x.item, count = s.n, view = view, pick = pick, credit = creditNow().key, poison = x.poison, target = target, targetItem = targetItem }
 			kept[e] = x
 			table.insert(line, e)
 		end
@@ -1186,6 +1186,7 @@ function kit.recipePanel(right, ctx)
 	end
 
 	local folds = {} -- what is open under Learned from
+	J.On("START_OVER", function () wipe(folds) end)
 	local function drawSources(r)
 		open("Learned from")
 		local start = y
@@ -2212,6 +2213,7 @@ local function build(panel, page)
 	end
 
 	panel.Render = render
+	J.On("START_OVER", function () state.skill, state.cat, state.selected, state.search, state.shut, state.reveal = nil, nil, nil, "", {}, nil end)
 	-- The groups of Organize's order are the player's choice: a group of another order is no place to go back to.
 	J.RegisterPlace(page.key, {
 		get = function ()

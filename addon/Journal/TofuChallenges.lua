@@ -971,6 +971,7 @@ local function build(panel)
 	local body = page.body
 	local data, render
 	local ticked, sending = {}, false -- the challenges ticked, by index; true while they are being taken
+	J.On("START_OVER", function () if not sending then wipe(ticked) end end)
 
 	local left = J.CreateInset(body)
 	left:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)

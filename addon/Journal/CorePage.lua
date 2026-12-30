@@ -553,6 +553,10 @@ function J.CreateCatalogPage(panel, spec)
 	if head then J.On("COLLECTION_SORT", function (key) if key == KEY then relist() end end) end
 	if spec.itemInfo then J.On("ITEM_INFO", function () if panel:IsVisible() and page.data then page.DrawList() page.DrawDetail() end end) end
 	J.On("CACHE_RESET", function () page.data, lists, extras = nil, {}, {} end)
+	J.On("START_OVER", function ()
+		words, found, back, revealed, ties = nil, nil, nil, false, {}
+		drop()
+	end)
 
 	-- Back and Forward. The order is a setting: in another one the entry is found on its own row (item: what stands in the sidebar for it).
 	local more = spec.place

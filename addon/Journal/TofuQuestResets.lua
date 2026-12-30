@@ -190,6 +190,7 @@ local function createPanel(frame, page)
 	local list, member, of = {}, nil, nil -- the quest of the entry picked that the player chose in the pane, and that entry
 	local pane = J.CreateQuestPane(frame, list)
 	local panel = { pane = pane }
+	J.On("START_OVER", function () member, of, list.wants, list.wanted = nil, nil, nil, nil end)
 	function panel.Show(e)
 		if not e or e.id ~= of then member, of = e and e.id == list.wants and list.wanted or nil, e and e.id end
 		list.wants, list.wanted = nil, nil

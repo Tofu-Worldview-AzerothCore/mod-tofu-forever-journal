@@ -1013,6 +1013,7 @@ local function build(panel)
 		if what ~= "ach" or not panel:IsVisible() then return end
 		if copied > 0 then load() else loadSync() end
 	end)
+	J.On("START_OVER", function () state.selected, state.open, state.openSeries = nil, false, {} end)
 	J.On("CACHE_RESET", function ()
 		state.howTo, state.criteria, state.eligible = {}, {}, {}
 		if panel:IsVisible() then load() end

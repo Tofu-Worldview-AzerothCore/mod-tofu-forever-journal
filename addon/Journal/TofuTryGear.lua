@@ -107,6 +107,7 @@ local function try(slot, id)
 	end
 end
 
+J.On("START_OVER", function () state.best, state.bestKey = nil, nil end) -- the goal and the target start over too
 local function stopSearch() state.search = nil hunt = hunt + 1 end
 
 local function changed()

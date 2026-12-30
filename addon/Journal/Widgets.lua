@@ -417,6 +417,7 @@ function J.CreateScrollArea(parent)
 	function scroll:ScrollToTop()
 		self:SetVerticalScroll(0)
 	end
+	J.On("START_OVER", function () scroll:ScrollToTop() end)
 	return scroll
 end
 

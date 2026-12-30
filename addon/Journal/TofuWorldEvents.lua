@@ -996,6 +996,13 @@ local function build(panel)
 	listener:RegisterEvent("CALENDAR_UPDATE_EVENT_LIST")
 	listener:SetScript("OnEvent", function () J.Debounce("tofuEventsOwn", 0.2, redraw) end)
 
+	-- The calendar opens on this month again, with nothing picked.
+	J.On("START_OVER", function ()
+		local at = date("*t", time())
+		year, month = at.year, at.month
+		page.picked, page.window, page.day, extra, words, found = nil, nil, nil, nil, nil, nil
+		turn, asks = turn + 1, asks + 1
+	end)
 	J.RegisterPlace(KEY, {
 		get = function ()
 			local p, w, day = page.picked, page.window, page.day

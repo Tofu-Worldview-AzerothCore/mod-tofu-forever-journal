@@ -4482,7 +4482,12 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 		local rows = findAll(function (f) return f.__kind == "Button" and type(rawget(f, "category")) == "table" and f:IsVisible() end)
 		assert(rows[n], "the Wiki's row " .. n).__scripts.OnClick(rows[n])
 	end end
-	roundTrip("server", wikiCategory(1), wikiCategory(2))
+	-- By name: which row is the second one depends on whether the first category is open.
+	local function wikiPage(name) return function ()
+		local b = find(function (f) return f.__kind == "Button" and type(rawget(f, "category")) == "table" and f.category.name == name and f:IsVisible() end)
+		assert(b, "the Wiki's row " .. name).__scripts.OnClick(b)
+	end end
+	roundTrip("server", wikiPage("Collections"), wikiPage("Leveling"))
 	roundTrip("statistics", wikiCategory(1), wikiCategory(2))
 	roundTrip("mounts", function () Journal.ShowCollection("mounts", 458) end, function () Journal.ShowCollection("mounts", 470) end)
 	wipe(steps)
@@ -4503,11 +4508,11 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 	assert(J.view.section == "titles", "mouse button 4 over the window: " .. J.view.section)
 	buttonsDown.Button4, mouseFocus = nil, nil
 	tick(0.1)
-	-- closed and opened again, the steps are still there; never more than 50
+	-- closed and opened again, nothing leads back (CoreReset.lua); never more than 100
 	J.frame:Hide()
 	assert(not Journal.Back(), "Back while closed")
 	open("pvp")
-	assert(#steps >= 2, "the steps went with the window")
+	assert(#steps == 0 and not Journal.Back(), "steps from before the window closed: " .. #steps)
 	for _ = 1, 60 do J.OpenSection("titles") J.OpenSection("pvp") end
 	assert(#steps == 100, "steps kept: " .. #steps)
 	open("dungeons")

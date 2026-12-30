@@ -418,6 +418,7 @@ local function build(panel)
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY and panel:IsVisible() then render() end end)
 	J.On("READY", function () if panel:IsVisible() then load() end end)
 	J.On("CACHE_RESET", function () if panel:IsVisible() then load() end end)
+	J.On("START_OVER", function () marked = nil end)
 end
 
 local titlesPanel = Journal.TofuTab(KEY, {

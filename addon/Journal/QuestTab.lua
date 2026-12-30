@@ -609,6 +609,15 @@ local function buildRecord(panel, switchSpec)
 		renderRight()
 	end)
 	J.On("MASTER_VIEW", function () if shown() then load() end end) -- Tofu
+	-- A list of the order before is of no use: the page loads as at its first opening.
+	J.On("START_OVER", function ()
+		if db.order ~= "Z" then state.headings = nil end
+		db.order, orderBefore, pendingBack = "Z", nil, nil
+		state.selected, state.keep, state.focus = nil, nil, nil
+		list:Reset()
+		list.reveal = nil
+		list.pane:StartOver()
+	end)
 
 	return { Open = load, place = place }
 end

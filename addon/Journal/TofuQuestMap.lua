@@ -258,7 +258,7 @@ function J.QuestMapZones(spec)
 	return list
 end
 
--- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). The map is core's viewer (CoreMapViewer.lua); a button turns it gray (kept in JournalCharDB.questTab.grayMap), and a quest with both what is killed and what is clicked or reached has a legend that hides either. spec = { quest, zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any (one with person = true is a numbered pin: { zone, x, y, number, name, title, place }), onPin = fn(row), onZone = fn(zone), small = true for the picture beside a quest's title, which stands still and has no buttons but Expand, left = where it starts, full = the width of the whole map, whose spots and regions the small one shows too, onSize = fn(), Expand, Shrink, a click on the small one, and a right click on the whole zone }. The zones with something in them get a button each when there are several.
+-- J.CreateQuestMap(parent): qm:Draw(spec, width, y) draws under y and returns the new y; qm:Light(what) lights one step's areas alone, nil all; qm:Hide(). The map is core's viewer (CoreMapViewer.lua); a button turns it gray (JournalCharDB.questTab.grayMap, until the Journal closes), and a quest with both what is killed and what is clicked or reached has a legend that hides either. spec = { quest, zone, steps = J.QuestSteps', areas, clicked, pins = rows of the pane to show in place of areas, for a quest without any (one with person = true is a numbered pin: { zone, x, y, number, name, title, place }), onPin = fn(row), onZone = fn(zone), small = true for the picture beside a quest's title, which stands still and has no buttons but Expand, left = where it starts, full = the width of the whole map, whose spots and regions the small one shows too, onSize = fn(), Expand, Shrink, a click on the small one, and a right click on the whole zone }. The zones with something in them get a button each when there are several.
 function J.CreateQuestMap(parent)
 	local qm = {}
 	local map = J.CreateMapViewer(parent)
@@ -283,6 +283,7 @@ function J.CreateQuestMap(parent)
 	qm.view = view
 	-- the kinds of work the player hid, of the quest shown
 	local hidden = {}
+	J.On("START_OVER", function () wipe(hidden) end)
 	local function kindOf(what) return J.QuestWorkIsClicked(what, qm.spec.clicked) and "use" or "kill" end
 	local KINDS = { { key = "kill", text = "To kill", icon = SKULL }, { key = "use", text = "To use or reach", icon = DIAMOND } }
 	local legend = J.CreateMapLegend(parent, { isOn = function (key) return not hidden[key] end, toggle = function (key) hidden[key] = not hidden[key] or nil map:Redraw() end })

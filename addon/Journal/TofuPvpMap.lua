@@ -366,6 +366,12 @@ function P.CreateBattleMap(panel, o)
 		if not was then o.onChange(true) end
 		render()
 	end
+	J.On("START_OVER", function ()
+		if not current then return end
+		current, m.key, pick, open = nil, nil, nil, {}
+		root:Hide()
+		o.onChange(false)
+	end)
 	function m.Close()
 		if not current then return end
 		J.RememberPlace(o.key)

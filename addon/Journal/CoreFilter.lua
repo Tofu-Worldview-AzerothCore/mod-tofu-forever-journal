@@ -6,7 +6,7 @@ local J = Journal
 --   { key, text, test = function (entry, view), section = "Progress", default = false, any = true, when = function (), tip = text }
 --   section: the gold title it stands under. default = false: it starts unticked. when: false leaves it out of the menu and of the test. tip: more for its hover.
 --   any: for what an entry can be several of (sources). An entry in at least one of the section's categories shows while one of those is ticked; an entry in none of them always shows.
--- scope is the sub-tab's key; choices are kept per character (JournalCharDB.filters[scope][key]).
+-- scope is the sub-tab's key; choices last until the Journal closes (JournalCharDB.filters[scope][key]; CoreReset.lua).
 --   J.UseFilter(key, options)        gives sub-tab key its Filter menu, once, when its file loads or its page is built. Without it the button is grayed there. options: a list of categories, or of lists of them, mostly from the library below; the menu shows them in the order of J.FILTER_SECTIONS, whatever order they come in
 --   J.Filters                        the library: what more than one page filters by, worded and tested once (further down)
 --   J.AddFilter(key, options)        more options for it

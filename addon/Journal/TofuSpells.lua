@@ -421,6 +421,9 @@ local function makeSide()
 	end
 end
 
+local over = false -- the Journal was closed: the next list starts at its top
+J.On("START_OVER", function () text, dirty, over = "", true, true end)
+
 local function fill()
 	if not dirty or InCombatLockdown() then return end
 	dirty = false
@@ -430,7 +433,8 @@ local function fill()
 	setLines()
 	local node = text ~= "" and "found" or org.Row()
 	rail:Set(tree, text == "" and node or nil)
-	show(node, node == was and root:GetAttribute("from") or 0)
+	show(node, node == was and not over and root:GetAttribute("from") or 0)
+	over = false
 end
 
 -- The buttons over the sidebar's rows, for combat. Called at its last moment before the game locks them.

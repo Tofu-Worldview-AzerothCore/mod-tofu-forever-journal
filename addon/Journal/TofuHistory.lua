@@ -144,6 +144,14 @@ local function go(list, other)
 	return true
 end
 
+-- The Journal was closed: what comes back is a page that starts over, and nothing leads back from it.
+J.On("START_OVER", function ()
+	wipe(steps)
+	wipe(ahead)
+	late, seen = nil, false
+	update()
+end)
+
 function Journal.Back() return go(steps, ahead) end
 function Journal.Forward() return go(ahead, steps) end
 
@@ -236,7 +244,7 @@ local watcher = CreateFrame("Frame", nil, J.frame)
 local waited = 0
 watcher:SetScript("OnShow", function () for _, t in ipairs(THUMBS) do held[t[1]] = isDown(t[1]) end end)
 watcher:SetScript("OnUpdate", function (_, elapsed)
-	seen = true
+	seen = seen or J.frame:IsVisible() and true or false
 	for _, t in ipairs(THUMBS) do
 		local down = isDown(t[1])
 		if down and not held[t[1]] and overJournal() then t[2]() end

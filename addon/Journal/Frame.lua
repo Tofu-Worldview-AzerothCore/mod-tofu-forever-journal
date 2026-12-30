@@ -383,6 +383,14 @@ function J.Show(changes)
 	J.Fire("VIEW")
 end
 
+-- The dungeon pages start over at the list (CoreReset.lua). The tab, the sub-tab, and the last sub-tab of each tab stay.
+J.On("START_OVER", function ()
+	local v = J.view
+	for k in pairs(v) do if k ~= "section" and k ~= "lastSub" then v[k] = nil end end
+	v.page, v.tier, v.tab = "home", 0, "overview"
+	saveView()
+end)
+
 -----------------------------------------
 -- pages
 
@@ -919,6 +927,8 @@ frame:SetScript("OnHide", function ()
 	if shownSection and shownSection.onHide then pcall(shownSection.onHide, shownSection.panel) end
 	if shownSection then shownSection.panel:Hide() end
 	shownSection = nil
+	-- Closed, not hidden with the whole interface by Alt-Z: the pages start over (CoreReset.lua).
+	if not frame:IsShown() then J.StartOver() end
 end)
 
 -----------------------------------------

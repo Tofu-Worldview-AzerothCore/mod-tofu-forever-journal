@@ -732,6 +732,7 @@ local function build(panel)
 	local function shown() return panel:IsVisible() end
 	J.On("BOOK_FOUND", function () if shown() then J.Debounce("tofu-library", 1.0, function () if shown() then load() end end) end end)
 	J.On("BAGS", function () if shown() and letters and (state.shelf == LETTERS or state.book and letters.byBook[state.book.id]) then J.Debounce("tofu-library-letters", 0.6, function () if shown() then freshLetters() end end) end end)
+	J.On("START_OVER", function () state.shelf, state.book = "all", nil end)
 	J.On("LIBRARY_TARGET", function () if shown() then load() end end)
 	J.On("READY", function () if shown() then load() end end)
 	J.On("MASTER_VIEW", function () if shown() then load() end end)

@@ -202,6 +202,7 @@ local function build(panel)
 		set = function (pick) for i, p in ipairs(state.patches or {}) do if p.number == pick.number then show(i) end end end,
 	})
 	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
+	J.On("START_OVER", function () state.selected = 1 end)
 end
 
 Journal.TofuTab("patches", {

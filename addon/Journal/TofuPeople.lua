@@ -235,6 +235,7 @@ function J.CreatePeople(host, spec)
 		draw()
 		showCard()
 	end
+	J.On("START_OVER", function () people.picked = nil end)
 	function people.Pick(name)
 		people.picked = name
 		people.Draw()

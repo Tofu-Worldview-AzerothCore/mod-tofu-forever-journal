@@ -1328,7 +1328,7 @@ function P.Page(panel)
 		return fs, x + 32
 	end
 
-	-- Whether the card named key is open; open until closed, kept per character.
+	-- Whether the card named key is open; open until closed; it lasts until the Journal closes.
 	function pg:IsOpen(key)
 		local closed = JournalCharDB and JournalCharDB.pvpClosed
 		return not (closed and closed[key])
@@ -1405,7 +1405,7 @@ function P.Page(panel)
 		l:SetHeight(self.TILE_HEIGHT - 8)
 	end
 
-	-- Whether what is named key was opened; closed until then, kept per character. pg:SetOpened(key, on) opens or closes it.
+	-- Whether what is named key was opened; closed until then, and again when the Journal closes. pg:SetOpened(key, on) opens or closes it.
 	function pg:IsOpened(key)
 		return JournalCharDB and JournalCharDB.pvpOpen and JournalCharDB.pvpOpen[key] and true or false
 	end
@@ -1441,6 +1441,7 @@ function P.Page(panel)
 	-- spec: kind (H honor, P arena points), icon, label, value, cap, vendors (the button's name), screens (the picture, pg:Screens), redraw, buttons ({ text, width, onClick, tip }, left of the vendors' one), and note() for lines under the amount.
 	local SPEND_WIDTH, POINTS_HEIGHT = 150, 60
 	local spend = {}
+	J.On("START_OVER", function () wipe(spend) end)
 	function pg:PointsCard(spec)
 		local start = self.y
 		self:FramedIcon(spec.icon, 12, start - 9, 38)

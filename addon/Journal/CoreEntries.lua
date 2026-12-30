@@ -31,7 +31,7 @@ local J = Journal
 --   J.DoneIn(entry, view)            whether it is in the view and complete there (a "faction" entry in "E": by both)
 --   J.CompletionView(key, default)   the view a sub-tab shows: the master view below, or its nearest view when the sub-tab registered its views and lacks that one; default, else "E", until the player picks one
 --   J.SetCompletionView(key, view)   sets the master view (one for every tab) and fires COMPLETION_VIEW (key, view)
--- The master view: one choice per character (JournalCharDB.masterView) that every sub-tab follows, set from the button at the left of the title bar (Frame.lua).
+-- The master view: one choice for all characters of the account (JournalDB.masterView) that every sub-tab follows, set from the button at the left of the title bar (Frame.lua).
 --   J.VIEW_ORDER, J.VIEW_NAMES       "E", "H", "A", "C"; "Account", "Horde", "Alliance", "Character"
 --   J.MasterView()                   the player's choice, "E" until one is made
 --   J.SetMasterView(view, key)       sets it; fires COMPLETION_VIEW (key, view), then MASTER_VIEW (view)
@@ -428,16 +428,23 @@ function J.OwnFaction()
 end
 
 function J.MasterView()
-	local v = JournalCharDB and JournalCharDB.masterView
+	local v = JournalDB and JournalDB.masterView
 	return VIEWS[v] and v or "E"
 end
 
 function J.SetMasterView(view, key)
-	if not VIEWS[view] or not JournalCharDB then return end
-	JournalCharDB.masterView = view
+	if not VIEWS[view] or not JournalDB then return end
+	JournalDB.masterView = view
 	J.Fire("COMPLETION_VIEW", key, view)
 	J.Fire("MASTER_VIEW", view)
 end
+
+-- Each character had a choice of its own until 2026-12-30: the first one to log in after that gives its own to all.
+J.On("LOGIN", function ()
+	if not JournalDB or not JournalCharDB then return end
+	JournalDB.masterView = JournalDB.masterView or JournalCharDB.masterView
+	JournalCharDB.masterView = nil
+end)
 
 function J.RegisterViews(key, views)
 	registeredViews[key] = views
@@ -461,7 +468,7 @@ function J.ViewFor(key)
 end
 
 function J.CompletionView(key, default)
-	if not registeredViews[key] and not (JournalCharDB and JournalCharDB.masterView) then return default or "E" end
+	if not registeredViews[key] and not (JournalDB and JournalDB.masterView) then return default or "E" end
 	return J.ViewFor(key)
 end
 

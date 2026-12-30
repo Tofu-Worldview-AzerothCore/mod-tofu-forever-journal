@@ -305,7 +305,8 @@ local function build(panel)
 	JournalCharDB.tofuStable = db
 	local _, class = UnitClass("player")
 	local hunter = class == "HUNTER"
-	if not db.view then db.view = hunter and "mine" or "looks" end
+	local function firstView() db.view = hunter and "mine" or "looks" end
+	if not db.view then firstView() end
 
 	-- picks: the category picked in each order of the Bestiary. open: the kinds the player opened or closed (true, false), by e.kind; found: the same during a search. spread: the looks opened to their places, by id. places: what the server said of a look's places, by id: { list }, { failed = true }, or { } while it is asked. query: what the search box holds, lower case, or nil.
 	local state = { group = "", picks = {}, open = {}, found = {}, spread = {}, places = {}, query = nil, pet = nil, look = nil, rows = {}, busy = false, note = nil }
@@ -1199,6 +1200,11 @@ local function build(panel)
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY and panel:IsVisible() then renderRail() renderList(true) end end)
 	J.On("COLLECTION_PINS", function (key) if (key == KEY or key == PET_PINS) and panel:IsVisible() then renderRail() renderList() renderDetail() end end)
 	J.On("COLLECTION_SORT", function (key) if key == KEY and panel:IsVisible() then renderList(true) end end)
+	J.On("START_OVER", function ()
+		firstView()
+		state.group, state.picks, state.open, state.found, state.spread = "", {}, {}, {}, {}
+		state.query, state.pet, state.look, state.note = nil, nil, nil, nil
+	end)
 	J.On("CACHE_RESET", function ()
 		mine, looks = nil, nil
 		state.pet, state.look = nil, nil

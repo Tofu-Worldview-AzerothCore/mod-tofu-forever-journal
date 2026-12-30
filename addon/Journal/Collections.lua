@@ -994,6 +994,7 @@ local function buildTab(kind, panel)
 		J.On("AUTO_SUMMON", function () if shown() then render() end end)
 		J.On("COMPANION_AURAS", function () if shown() then render() end end)
 	end
+	J.On("START_OVER", function () state.selected, state.orderBefore, state.reveal, state.revealCategory = nil, nil, nil, true end)
 	J.On("GOAL_CHANGED", function () if shown() then syncGoal() end end)
 	-- The goal tracker and LearnedAlert's New Mount toast open the tab on one entry: show it,
 	-- whatever the search box held, scrolled into view.

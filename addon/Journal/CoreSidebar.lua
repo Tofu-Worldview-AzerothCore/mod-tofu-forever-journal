@@ -227,6 +227,8 @@ function J.CreateRail(parent, onSelect, opts)
 		draw(reveal)
 	end
 
+	J.On("START_OVER", function () opened, rail.selected, rail.browsing = {}, nil, nil end)
+
 	-- Marks another row as picked and moves nothing: for a page whose secure buttons lie over the rows in combat (TofuSpells.lua).
 	function rail:Mark(id)
 		self.selected = id

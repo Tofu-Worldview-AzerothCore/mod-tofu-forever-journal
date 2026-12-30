@@ -250,6 +250,7 @@ function J.CreateSearch(host, width, opts)
 		local function tell() if last == text and box.onText then box.onText(text) end end
 		if opts.delay == 0 then tell() else J.Debounce(id, opts.delay or 0.3, tell) end
 	end)
+	J.On("START_OVER", function () box:Clear() end)
 	box:SetScript("OnEditFocusGained", function (self) self.hint:Hide() end)
 	box:SetScript("OnEditFocusLost", function () showHint() if box.onLeave then box.onLeave() end end)
 	box:SetScript("OnEscapePressed", function (self)
@@ -344,6 +345,7 @@ function J.CreateList(host, rowHeight, makeRow, draw, opts)
 		list.empty:SetText(message or "")
 		J.SetShown(list.empty, message ~= nil)
 	end
+	local quiet = false -- true: the list moves without a draw
 	local function go(offset)
 		FauxScrollFrame_SetOffset(scroll, offset)
 		local bar = _G[name .. "ScrollBar"]
@@ -356,7 +358,13 @@ function J.CreateList(host, rowHeight, makeRow, draw, opts)
 		go(math.max(0, math.min(i - 1, total - list.count)))
 		draw()
 	end
-	scroll:SetScript("OnVerticalScroll", function (self, offset) FauxScrollFrame_OnVerticalScroll(self, offset, rowHeight, draw) end)
+	scroll:SetScript("OnVerticalScroll", function (self, offset) FauxScrollFrame_OnVerticalScroll(self, offset, rowHeight, quiet and function () end or draw) end)
+	J.On("START_OVER", function ()
+		quiet = true
+		go(0)
+		scroll:SetVerticalScroll(0)
+		quiet = false
+	end)
 	return list
 end
 

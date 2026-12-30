@@ -1237,6 +1237,8 @@ local function build(p)
 	J.On("NO_SERVER", function () if p:IsVisible() then renderAll() end end)
 end
 
+J.On("START_OVER", function () state.view = "identity" end)
+
 Journal.TofuTab("services", {
 	enabled = true,
 	icon = ICON .. "INV_Misc_Book_09",

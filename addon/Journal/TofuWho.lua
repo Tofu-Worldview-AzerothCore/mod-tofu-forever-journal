@@ -8,7 +8,9 @@ local WAIT = 8 -- seconds for an answer; the server ignores questions asked too 
 
 local panel, people, box, total
 local waiting, asked, taken = false, 0, false
-local message = "Type a name, a class, a zone, or levels such as 10-20, and press Search."
+local HINT = "Type a name, a class, a zone, or levels such as 10-20, and press Search."
+local message = HINT
+local over = false -- the Journal was closed since the last search: what the client still holds of it is not listed
 
 local function take()
 	if taken then return end
@@ -32,7 +34,7 @@ local function search(text)
 	box:SetText(text)
 	box:ClearFocus()
 	take()
-	waiting, asked = true, asked + 1
+	waiting, asked, over = true, asked + 1, false
 	local mine = asked
 	SendWho(text)
 	J.After(WAIT, function ()
@@ -46,6 +48,7 @@ local function search(text)
 end
 
 local function rows()
+	if over then return {}, HINT end
 	if waiting then return {}, "Searching..." end
 	local out = {}
 	for i = 1, GetNumWhoResults() or 0 do
@@ -100,10 +103,15 @@ local function build(p)
 	local list = people.Draw
 	function people.Draw()
 		local shown, all = GetNumWhoResults()
-		shown, all = shown or 0, all or 0
+		shown, all = over and 0 or shown or 0, over and 0 or all or 0
 		total:SetText(waiting and "" or all > shown and J.Number(all) .. " found, the first " .. J.Number(shown) .. " listed" or shown > 0 and J.Number(shown) .. " found" or "")
 		list()
 	end
+	J.On("START_OVER", function ()
+		over = true
+		box:SetText("")
+		box:ClearFocus()
+	end)
 	J.RegisterPlace("who", { get = function () return { person = people.picked, name = people.picked } end, set = function (p) people.Pick(p.person) end })
 	J.Who = { people = people, box = box, search = search, total = total } -- for the tests
 	p:HookScript("OnShow", function () take() draw() end)

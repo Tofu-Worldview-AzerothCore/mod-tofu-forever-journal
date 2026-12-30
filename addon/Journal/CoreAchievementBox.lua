@@ -6,7 +6,7 @@ local J = Journal
 -- Tofu (Shell, K6): the achievement box, one for the whole Journal (Chris, 2026-12-21). A header row (a caret, the label, "done / total", and a bar that fills the rest of the row), and under it, while open, the achievements in two columns, a series as one row (its last step, with the progress toward it; TofuSeries.lua). It counts by the view (J.CountIn, J.DoneIn): a faction view holds the neutral achievements plus that faction's own, the account view all of them, a neutral one (scope "faction") counted once per faction. A neutral achievement is never cloned per faction: the view decides whose characters count.
 --
 --   J.CreateAchievementBox(parent, opts)   a frame the page places itself (TOPLEFT and a width); opts.onResize(box) runs when its height changes (opened, closed, new data)
---   box:SetData(key, label, entries, view)   key names the box (its open state is kept per character in JournalCharDB.achBoxOpen[key]); entries are core entries (CoreEntries.lua, Account-wide display) with an id, in the order to list them; view "E", "A", "H", or "C" (nil: "E")
+--   box:SetData(key, label, entries, view)   key names the box (whether it is open is in JournalCharDB.achBoxOpen[key] until the Journal closes); entries are core entries (CoreEntries.lua, Account-wide display) with an id, in the order to list them; view "E", "A", "H", or "C" (nil: "E")
 --   box:GetCounts()                   done, total in the view
 --   box:IsOpen(), box:SetOpen(on)     the list shown or not
 --   box:GetContentHeight()            the height it needs: J.ACH_BOX_HEADER, plus the rows while open; 0 for a box with nothing in the view (it hides)

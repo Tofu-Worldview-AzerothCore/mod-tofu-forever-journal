@@ -129,6 +129,6 @@ check("Horde falls back to Account, then Character", J.ViewFor("charonly"), "C")
 check("a tab with no views registered shows the choice", J.ViewFor("unregistered"), "H")
 J.SetMasterView("X")
 check("an unknown view is refused", J.MasterView(), "H")
-JournalCharDB.masterView = nil
+JournalDB.masterView = nil
 check("Account until a choice is made", J.MasterView(), "E")
 print("completion test OK")

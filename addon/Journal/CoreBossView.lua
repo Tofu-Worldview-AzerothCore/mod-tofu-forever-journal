@@ -221,7 +221,8 @@ function J.CreateBossView(parent)
 	end
 
 	-- The line over what a boss does in a phase, or at a share of its health. A click folds it, or shows the model of a phase that is another creature's.
-	local folded = {} -- by the fight, the creature, and the line; for the session
+	local folded = {} -- by the fight, the creature, and the line
+	J.On("START_OVER", function () wipe(folded) end)
 	local stages = d.Pool(function ()
 		local b = CreateFrame("Button", nil, d.content)
 		b.caret = b:CreateTexture(nil, "ARTWORK")

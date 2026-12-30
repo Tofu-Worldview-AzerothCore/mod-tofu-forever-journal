@@ -543,6 +543,7 @@ local function build(panel)
 	end
 
 	panel.Opened = load
+	J.On("START_OVER", function () picked = nil end)
 	J.On("READY", function () if panel:IsVisible() then load() end end)
 	J.On("MASTER_VIEW", function () if panel:IsVisible() then render() end end)
 	-- The queue goes on here too: the skills it raises.

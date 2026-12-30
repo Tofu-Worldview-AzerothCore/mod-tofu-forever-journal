@@ -458,6 +458,7 @@ local function build(panel)
 	panel.Render = refresh
 	J.On("READY", function () if panel:IsVisible() then refresh() end end)
 	J.On("CACHE_RESET", function () state.texts = {} end)
+	J.On("START_OVER", function () state.selected, state.hits = nil, nil end)
 end
 
 Journal.TofuTab("server", {

@@ -2,7 +2,7 @@
 -- Three menus narrow it down: Class, Slot, and Type (armor by its material, each kind of weapon), each choice with how many items it leaves. Items for some classes only (tier tokens and pieces) follow the class menu. The list is in sections that fold: by boss or by slot when every boss is listed, and always, at the end and closed at first: quest items, recipes, materials, and other things.
 -- A piece of a set of the Armory says so, and a click opens the set there. Hover for the item's tooltip (Shift compares with what you wear) and, for a token, what it turns into for the class; Shift-click to link it, Ctrl-click to try it on.
 --
--- J.lootFilter: what the menus are set to: class, slot, type (nil: all). It lasts while the Journal is open and starts over when it closes; nothing of it is saved. JournalCharDB: lootGroup = "slot" while the player prefers it.
+-- J.lootFilter: what the menus are set to: class, slot, type (nil: all). It lasts while the Journal is open. JournalCharDB: lootGroup = "slot" while the player prefers it.
 -- J.LootTip(items): what an instance's loot is made of, in a few words, for the card under its map.
 
 local J = Journal
@@ -209,8 +209,7 @@ local function addTokenLines(results, class)
 end
 
 J.lootFilter = {}
--- The Journal was closed (not hidden with the whole interface, by Alt-Z): every menu shows everything again.
-J.frame:HookScript("OnHide", function (self) if not self:IsShown() then wipe(J.lootFilter) end end)
+J.On("START_OVER", function () wipe(J.lootFilter) end)
 
 -----------------------------------------
 -- sets: which Armory card an item is a piece of
@@ -431,8 +430,9 @@ function J.CreateLootPane(source)
 
 	local rows = J.CreatePool(makeRow)
 
-	-- A section's heading, which folds it. folded[key]: the player's own choice this session; the sections at the end start closed.
+	-- A section's heading, which folds it. folded[key]: the player's own choice; the sections at the end start closed.
 	local folded = {}
+	J.On("START_OVER", function () wipe(folded) end)
 	local function isClosed(section)
 		if folded[section.key] ~= nil then return folded[section.key] end
 		return section.aside or false

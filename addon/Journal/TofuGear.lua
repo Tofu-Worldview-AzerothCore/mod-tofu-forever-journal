@@ -884,6 +884,7 @@ local function build(panel)
 			load = function (c, done) loadCard(c.id, function (x) done(x or { variants = {}, chain = {}, kept = {} }) end) end,
 		},
 	})
+	J.On("START_OVER", function () wanted, wantedPart, shut, armory.whole = nil, nil, nil, nil end)
 	J.On("COLLECTION_PINS", function (key) if key == KEY and panel:IsVisible() and armory.data then armory.Draw() end end)
 end
 

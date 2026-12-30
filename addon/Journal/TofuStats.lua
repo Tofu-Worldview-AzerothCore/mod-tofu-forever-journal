@@ -227,7 +227,9 @@ local function renderAll()
 	for _, page in ipairs(pages) do if page.frame:IsVisible() then page.draw() end end
 end
 
--- The player's choices, kept per character.
+J.On("START_OVER", function () state.opened, state.unfolded, state.enemies = {}, {}, nil end)
+
+-- The player's choices. The pins are kept; the rest lasts until the Journal closes (CoreReset.lua).
 local function saved()
 	JournalCharDB.stats = JournalCharDB.stats or {}
 	local s = JournalCharDB.stats
@@ -1709,6 +1711,7 @@ local function buildList(parent)
 	count:SetPoint("LEFT", title, "RIGHT", 10, -1)
 	local search = J.CreateEditBox(content, 150)
 	search:SetScript("OnTextChanged", function () J.Debounce("tofu-stats-search", 0.15, renderAll) end)
+	J.On("START_OVER", function () search:SetText("") search:ClearFocus() end)
 	J.SetTooltip(search, "Search the stats by name.")
 	local function closed() return saved().closed end
 	local fold = J.CreateFoldButton(content, function () return next(closed()) == nil end, function (open)
@@ -2118,6 +2121,7 @@ local function build(p)
 
 	J.On("READY", function () if p:IsVisible() then p.Open() end end)
 	J.On("NO_SERVER", function () if p:IsVisible() then renderAll() end end)
+	J.On("START_OVER", function () wanted = nil end)
 end
 
 Journal.TofuTab("stats", {

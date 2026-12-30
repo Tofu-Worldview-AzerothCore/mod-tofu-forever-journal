@@ -420,6 +420,7 @@ local function build(p)
 	end)
 	p:HookScript("OnHide", function () if offline == false then SetGuildRosterShowOffline(false) end end)
 	J.On("FILTER_CHANGED", function (scope) if scope == "guild" then show() end end)
+	J.On("START_OVER", function () state.search = "" end)
 
 	local events = CreateFrame("Frame", nil, p)
 	for _, e in ipairs({ "GUILD_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE", "GUILD_MOTD", "FRIENDLIST_UPDATE", "IGNORELIST_UPDATE", "PARTY_MEMBERS_CHANGED" }) do events:RegisterEvent(e) end

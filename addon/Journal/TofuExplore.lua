@@ -1891,6 +1891,7 @@ local function build(panel)
 	end
 	J.On("LORE_FOUND", again)
 	J.On("BOOK_FOUND", again)
+	J.On("START_OVER", function () state.page, state.pick, state.spot, state.zone, state.entries, map.key = "world", nil, nil, nil, nil, nil end)
 	J.On("EXPLORE_TARGET", function () if shown() then load() end end)
 	J.On("READY", function () if shown() then load() end end)
 	J.On("MASTER_VIEW", function () if shown() then Info.Leave() load() end end)

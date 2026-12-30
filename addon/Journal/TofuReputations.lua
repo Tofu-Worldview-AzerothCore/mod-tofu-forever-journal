@@ -459,12 +459,17 @@ local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 local QUEST, DAILY = "Interface\\GossipFrame\\AvailableQuestIcon", "Interface\\GossipFrame\\DailyQuestIcon"
 local VENDOR = "Interface\\GossipFrame\\VendorGossipIcon"
 
-local opened = {}  -- [faction] = { [a row that opens] = true or false }, for the session
+local opened = {}  -- [faction] = { [a row that opens] = true or false }
 local personZone = {} -- [faction] = the zone last picked for its people
 local large        -- the faction whose map is large
 local shown        -- what the map shows in place of the people: { id = the faction, key, name, what, areas (nil while it loads), clicked, zone }
 local spots = {}   -- places asked for before, by what was asked
 J.On("CACHE_RESET", function () spots = {} end)
+J.On("START_OVER", function ()
+	wipe(opened)
+	wipe(personZone)
+	large, shown = nil, nil
+end)
 
 local function until_(rank) return "until " .. label(rank) end
 -- The standing at which something stops, in words: a new standing, or how far into one.
