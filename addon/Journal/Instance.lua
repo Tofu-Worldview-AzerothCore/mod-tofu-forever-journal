@@ -117,9 +117,9 @@ list:SetScript("OnMouseWheel", function (self, delta)
 	self:SetVerticalScroll(math.max(0, math.min(max, self:GetVerticalScroll() - delta * BOSS_ROW * 2)))
 end)
 
--- The sections: which are closed, by instance and section.
-local closed = {}
-J.On("START_OVER", function () wipe(closed) end)
+-- The sections: which are closed, by instance and section; and the fights with several bosses that are open, by instance and boss.
+local closed, unfolded = {}, {}
+J.On("START_OVER", function () wipe(closed) wipe(unfolded) end)
 local redrawList
 local function makeSection()
 	return J.CreateSectionBar(list.content, function (self)
@@ -163,6 +163,26 @@ local function makeBossRow()
 	b.selected:SetVertexColor(1, 0.82, 0, 0.8)
 	b.selected:SetAllPoints(b)
 	J.CreateHighlight(b, 0.35)
+	-- Tofu: opens a fight that has several bosses. A click on the row picks the fight and opens it, and a second one closes it.
+	b.fold = CreateFrame("Button", nil, b)
+	b.fold:SetSize(20, 24)
+	b.fold:SetPoint("RIGHT", b, "RIGHT", -1, 0)
+	b.fold.caret = b.fold:CreateTexture(nil, "ARTWORK")
+	b.fold.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+	b.fold.caret:SetPoint("CENTER", b.fold, "CENTER", 0, 0)
+	b.fold:SetScript("OnClick", function ()
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		unfolded[b.foldKey] = not unfolded[b.foldKey] or nil
+		redrawList()
+	end)
+	b.fold:Hide()
+	-- key: what unfolded knows the fight by, nil for a row that doesn't open
+	function b.SetFold(key)
+		b.foldKey = key
+		setShown(b.fold, key ~= nil)
+		if key then J.SetCaret(b.fold.caret, unfolded[key] or false) end
+		b.check:SetPoint("RIGHT", b, "RIGHT", key and -22 or -6, 0)
+	end
 	b:SetScript("OnEnter", function (self)
 		local inst, view = J.Instance(J.view.instance), J.ViewFor("dungeons")
 		if self.tip then
@@ -191,6 +211,11 @@ local function makeBossRow()
 	b:SetScript("OnClick", function (self)
 		PlaySound("igMainMenuOptionCheckBoxOn")
 		if self.go then self.go() return end
+		local ctx = J.ctx
+		local again = ctx.boss == self.boss and not ctx.member
+		if self.foldKey then unfolded[self.foldKey] = not (again and unfolded[self.foldKey]) or nil end
+		if ctx.member then ctx.member, ctx.unit = nil, nil end
+		if again and self.foldKey then redrawList() return end
 		J.Show({ boss = self.boss.key, trash = false, target = false })
 	end)
 	return b
@@ -209,6 +234,7 @@ right:SetWidth(RIGHT_WIDTH)
 
 local TARGET_TABS = { { "overview", "overview" } } -- of a quest mob: no loot of its own is known, and its quests are in Overview
 local TABS = { { "overview", "overview" }, { "loot", "loot" }, { "quests", "quests" } }
+local NO_QUESTS = { TABS[1], TABS[2] } -- of a boss or an instance that no quest is about (Chris, 2026-12-30)
 local tabs = J.CreateBossTabs(right, { overview = "Overview", loot = "Loot", quests = "Quests" }, function (tab) J.Show({ tab = tab }) end)
 -- What the tabs are about: the pick's name.
 local picked = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -390,6 +416,10 @@ local function paintBefore(b, inst)
 	end
 end
 
+local ctx = {}
+J.ctx = ctx
+local MEMBER_ROW = 22
+
 local trashCount -- how many trash drops the mode has; nil while unknown
 local targets -- the quest mobs of the instance and its mode; nil while unknown
 local opened -- what was picked at the last draw: a new pick opens its section
@@ -419,6 +449,8 @@ local function layoutBosses(inst, bosses, variant, st)
 	local function plain(name, icon, note, tip, selected, go, tag)
 		local b = bossRows:Get()
 		b.boss, b.go, b.tip = nil, go, tip
+		b.SetFold(nil)
+		b.badge:Show()
 		b:ClearAllPoints()
 		b:SetPoint("TOPLEFT", list.content, "TOPLEFT", 0, -y)
 		b:SetWidth(width)
@@ -434,6 +466,29 @@ local function layoutBosses(inst, bosses, variant, st)
 		b.before[2]:Hide()
 		setShown(b.selected, selected)
 		y = y + height
+	end
+	-- Tofu: one boss of a fight that has several, under the fight's row. Its loot, its quests, and its kill are the fight's.
+	local function member(boss, m, like)
+		local b = bossRows:Get()
+		b.boss, b.tip = nil, nil
+		b.go = function () J.PickMember(boss, m.entry) end
+		b.SetFold(nil)
+		b.badge:Hide()
+		b.num:SetText("")
+		b.check:Hide()
+		b.before[1]:Hide()
+		b.before[2]:Hide()
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", list.content, "TOPLEFT", 0, -y)
+		b:SetWidth(width)
+		b.text:SetText(m.name)
+		b.text:SetTextColor(like:GetTextColor())
+		setTag(b, nil)
+		b.text:SetHeight(14)
+		b.text:SetPoint("LEFT", b.badge, "RIGHT", 14, 0)
+		b:SetHeight(MEMBER_ROW)
+		setShown(b.selected, J.view.boss == boss.key and ctx.member == m.entry)
+		y = y + MEMBER_ROW
 	end
 	-- Tofu: what comes for a limited time stands under the rares.
 	local order = {}
@@ -456,7 +511,7 @@ local function layoutBosses(inst, bosses, variant, st)
 			if wingKey ~= currentWing then
 				currentWing = wingKey
 				local wing = not boss.rare and not limited and inst.wings[boss.wing + 1] or nil
-				local levels = wing and (wing.minLevel == wing.maxLevel and wing.minLevel or wing.minLevel .. "-" .. wing.maxLevel) .. ((wing.targetLevel or 0) > 0 and ", best ~" .. wing.targetLevel or "")
+				local levels = wing and (wing.minLevel == wing.maxLevel and wing.minLevel or wing.minLevel .. "-" .. wing.maxLevel)
 				open = section(wingKey, limited and "Limited Time" or boss.rare and "Rares" or wing and wing.name or "Bosses", (levels and "|cff808080" .. levels .. "|r  " or "") .. counts[wingKey], mine == wingKey)
 			end
 			if not boss.rare then number, total = number + 1, total + 1 end
@@ -465,6 +520,9 @@ local function layoutBosses(inst, bosses, variant, st)
 			if open then
 				local b = bossRows:Get()
 				b.boss, b.go, b.tip = boss, nil, nil
+				local fold = boss.members and inst.id .. ":" .. boss.key or nil
+				b.SetFold(fold)
+				b.badge:Show()
 				b.badge:SetTexCoord(0, 1, 0, 1)
 				b:ClearAllPoints()
 				b:SetPoint("TOPLEFT", list.content, "TOPLEFT", 0, -y)
@@ -484,8 +542,9 @@ local function layoutBosses(inst, bosses, variant, st)
 				paintBefore(b, inst)
 				setShown(b.check, killed)
 				if killed or J.BossStageText(boss) then b.text:SetTextColor(0.6, 0.6, 0.6) else b.text:SetTextColor(1, 1, 1) end
-				setShown(b.selected, J.view.boss == boss.key)
+				setShown(b.selected, J.view.boss == boss.key and not ctx.member)
 				y = y + height
+				for _, m in ipairs(fold and unfolded[fold] and boss.members or {}) do member(boss, m, b.text) end
 			end
 		end
 	end
@@ -503,8 +562,6 @@ local function layoutBosses(inst, bosses, variant, st)
 	return killedCount, total
 end
 
-local ctx = {}
-J.ctx = ctx
 
 -- Whose model is on the card: the picked one's, or with nothing picked the last boss's.
 local function modelOf()
@@ -533,6 +590,13 @@ function J.PickUnit(creature)
 	page:Refresh()
 end
 
+-- Picks one boss of a fight that has several: its model, and it alone in Overview.
+function J.PickMember(boss, creature)
+	if ctx.boss ~= boss then J.Show({ boss = boss.key, trash = false, target = false }) end
+	ctx.member, ctx.unit = creature, creature
+	page:Refresh()
+end
+
 local function refreshPane()
 	local v = J.view
 	refreshStage()
@@ -540,6 +604,8 @@ local function refreshPane()
 		if key == v.tab then pane:Show() ; if pane.Refresh then pane:Refresh(ctx) end else pane:Hide() end
 	end
 end
+
+local hasQuests = {} -- by what is picked: whether any quest is about it; nil while unknown
 
 function page:Refresh()
 	local v = J.view
@@ -556,7 +622,8 @@ function page:Refresh()
 		v.tab = v.side
 	end
 	if v.target and (v.boss or v.trash or v.target:match("^%d+") ~= tostring(inst.id)) then v.target = nil end
-	if v.target or v.tab ~= "loot" and v.tab ~= "quests" then v.tab = "overview" end
+	local about = inst.id .. ":" .. (v.tier or "") .. ":" .. (v.boss or "")
+	if v.target or v.tab ~= "loot" and v.tab ~= "quests" or v.tab == "quests" and hasQuests[about] == false then v.tab = "overview" end
 	v.side = v.tab
 
 	J.SetInstanceArt(header.art, inst, LEFT_WIDTH - 2 * headerInset, HEADER_HEIGHT)
@@ -602,12 +669,30 @@ function page:Refresh()
 			if b.key == v.boss then ctx.boss = b end
 		end
 		if v.boss and not ctx.boss then v.boss = nil end
-		if ctx.boss ~= before then ctx.unit = nil end
+		if ctx.boss ~= before then ctx.unit, ctx.member = nil, nil end
 		ctx.target = nil
 		for _, t in ipairs(v.target and targets or {}) do if inst.id .. ":" .. t.creature == v.target then ctx.target = t end end
 		if v.target and targets and not ctx.target then v.target = nil end
-		tabs.Set(v.target and TARGET_TABS or TABS, v.tab)
-		picked:SetText(ctx.trash and "Generic Drops" or ctx.target and ctx.target.name or ctx.boss and ctx.boss.name or inst.name)
+		-- Tofu: no Quests tab without a quest. While the answer is awaited it is there only when it is open.
+		local function drawTabs()
+			local quests = hasQuests[about]
+			if quests == nil then quests = v.tab == "quests" end
+			tabs.Set(v.target and TARGET_TABS or quests and TABS or NO_QUESTS, v.tab)
+		end
+		drawTabs()
+		local picks = J.view.boss
+		if not v.target then
+			J.LoadQuestsAbout(inst, v.tier, ctx.boss, function (quests)
+				local has = quests == nil or #quests > 0
+				if hasQuests[about] == has then return end
+				hasQuests[about] = has
+				if not current() or J.view.boss ~= picks then return end
+				if v.tab == "quests" and not has then page:Refresh() else drawTabs() end
+			end)
+		end
+		local name = ctx.boss and ctx.boss.name
+		for _, m in ipairs(ctx.boss and ctx.boss.members or {}) do if m.entry == ctx.member then name = m.name end end
+		picked:SetText(ctx.trash and "Generic Drops" or ctx.target and ctx.target.name or name or inst.name)
 		local function rows() ctx.killed, ctx.total = layoutBosses(inst, bosses, variant, ctx.status and ctx.status.inst == inst.id and ctx.status.value or nil) end
 		redrawList = rows
 		rows()
@@ -640,6 +725,7 @@ function page:Refresh()
 	end)
 end
 
+J.On("CACHE_RESET", function () wipe(hasQuests) end)
 J.On("PLAYERS", function () if page:IsVisible() and ctx.inst then modeLine.Set(ctx.inst, ctx.variant, J.view.tier, ctx.scale) end end)
 J.On("GROUP_SIZE", function () if page:IsVisible() then page:Refresh() end end)
 J.On("BOSS_KILLS", function () if page:IsShown() then page:Refresh() end end)

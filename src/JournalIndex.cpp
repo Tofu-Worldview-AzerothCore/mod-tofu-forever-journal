@@ -85,7 +85,7 @@ namespace Journal::Index
 
         // Bumped when rows the addon keeps under the stamp (instances, bosses, loot, the ACH list) change shape,
         // so it asks for them again.
-        constexpr uint32 DATA_REVISION = 13;
+        constexpr uint32 DATA_REVISION = 14;
 
         // mod-individual-progression states (IndividualProgression.h)
         constexpr uint8 IP_BLACKWING_LAIR = 1;   // passed Molten Core
@@ -129,6 +129,7 @@ namespace Journal::Index
             uint8 untilStage = 255;         // the first stage that never meets it again, 255 for good
             std::string how;                // how to bring it
             std::vector<uint32> creatures;  // base entries, the main one first
+            std::vector<uint32> members;    // Tofu: those of them that are bosses of the fight, not what only counts its kill
             std::vector<Chest> chests;
             std::vector<uint32> boxes;      // Tofu: items that hold more of its loot, from the day's first run through the Dungeon Finder
             std::vector<Reward> rewards;    // mod_forever_journal_boss_reward
@@ -239,6 +240,7 @@ namespace Journal::Index
             // and base entry -> the bosses it is one of; filled on first FindBossOf
             std::unordered_map<uint32, std::vector<std::pair<std::size_t, std::size_t>>> fought, members;
             bool foughtRead = false;
+            std::unordered_map<uint32, std::unordered_map<uint32, std::string>> questBosses; // Tofu: instance -> quest -> its bosses (QuestBosses)
             uint32 stamp = 0;
         };
 
@@ -737,6 +739,7 @@ namespace Journal::Index
 
                 for (auto& [bit, boss] : bosses)
                 {
+                    bool replaced = false;
                     auto seeds = extras.find({ mapId, bit });
                     if (seeds != extras.end())
                         for (SeedExtra const& e : seeds->second)
@@ -749,8 +752,17 @@ namespace Journal::Index
                             else if (e.kind == 3) // Tofu
                                 boss.boxes.push_back(e.entry);
                             else
+                            {
                                 AddCreature(boss, e.entry, e.kind == 2);
+                                boss.members.push_back(BaseEntry(e.entry));
+                                replaced = replaced || e.kind == 2;
+                            }
                         }
+                    // Tofu: without a creature shown in its place, the one the core credits is a boss of the fight too, and the last one.
+                    if (!replaced)
+                        for (uint32 c : boss.creatures)
+                            if (std::find(boss.members.begin(), boss.members.end(), c) == boss.members.end())
+                                boss.members.push_back(c);
                 }
             }
 
@@ -2232,11 +2244,34 @@ namespace Journal::Index
         Send(player, "DE:" + req);
     }
 
+    namespace
+    {
+        // Tofu: the bosses of a fight that has several, as HandleBosses sends them; "" for any other fight.
+        std::string MembersOf(Boss const& boss)
+        {
+            std::string out;
+            std::vector<std::string_view> names;
+            if (!boss.rare)
+                for (uint32 entry : boss.members)
+                {
+                    CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
+                    if (!t || (t->flags_extra & CREATURE_FLAG_EXTRA_TRIGGER) || std::find(names.begin(), names.end(), t->Name) != names.end())
+                        continue;
+                    names.push_back(t->Name);
+                    if (!out.empty())
+                        out += '/';
+                    out += std::to_string(entry) + "/" + Escape(t->Name, 30);
+                }
+            return names.size() > 1 ? out : std::string();
+        }
+    }
+
     // ---- B: an instance's bosses ----------------------------------------------------------------
     //
     // BR:<req>:<instance>:<bosses>, then BD rows:
-    //   <key>,<wing (255 = rares)>,<display creature>,<flags 1 rare/2 chest/4 no lockout knows it>,<difficulty mask>,<name>[,<kind>,<event>,<stage from>,<stage until, 255 for good>,<how to bring it, or ->]
-    // Tofu: the rest only for a boss with a tag: kind 1 a quest brings it, 2 the group summons it, 3 its game event does, 4 only some progression stages meet it
+    //   <key>,<wing (255 = rares)>,<display creature>,<flags 1 rare/2 chest/4 no lockout knows it>,<difficulty mask>,<name>[,<kind>,<event>,<stage from>,<stage until, 255 for good>,<how to bring it, or ->[,<its members>]]
+    // Tofu: the rest only for a boss with a tag, or with members: kind 1 a quest brings it, 2 the group summons it, 3 its game event does, 4 only some progression stages meet it, 0 none of these
+    // Tofu: members: the creatures of a fight with several bosses, as <creature>/<name>/<creature>/<name>...; none for any other fight
     void HandleBosses(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         Instance const* inst = FindInstance(args, 2);
@@ -2251,8 +2286,11 @@ namespace Journal::Index
             uint32 flags = (b.rare ? 1 : 0) | (b.chests.empty() ? 0 : 2) | (b.uncredited.empty() ? 0 : 4);
             uint32 display = b.creatures.empty() ? 0 : b.creatures.front();
             std::string row = Acore::StringFormat("{},{},{},{},{},{}", b.key, b.wing, display, flags, b.difficulties, Escape(b.name, 60));
-            if (b.kind)
+            std::string const members = MembersOf(b);
+            if (b.kind || !members.empty())
                 row += Acore::StringFormat(",{},{},{},{},{}", b.kind, b.event, b.fromStage, b.untilStage, Escape(b.how, 110));
+            if (!members.empty() && row.size() + members.size() < MAX_PAYLOAD - 20) // a row too long for a message isn't sent at all
+                row += "," + members;
             rows.push_back(std::move(row));
         }
         Send(player, "BR:" + req + ":" + std::to_string(inst->id) + ":" + std::to_string(rows.size()));
@@ -2614,6 +2652,62 @@ namespace Journal::Index
         Send(player, "LE:" + req);
     }
 
+    namespace
+    {
+        // Tofu: which bosses of an instance each of its quests is about, as boss keys with / between: one whose kill or own item it asks for, one that always drops what it asks for (two bosses can: a bijou, Qiraji shoulders), and one that drops the item it starts from. A quest without any isn't in it. Worked out at the first request.
+        std::unordered_map<uint32, std::string> const& QuestBosses(Instance const& inst)
+        {
+            auto [itr, added] = sData.questBosses.try_emplace(inst.id);
+            if (!added)
+                return itr->second;
+            constexpr float ALWAYS = 99.99f;
+            std::unordered_map<uint32, std::set<uint32>> drops, always; // item -> boss keys
+            for (Boss const& b : inst.bosses)
+                for (Variant const& v : inst.variants)
+                    for (Pick const& p : GatherLoot(inst, false, b.key, v))
+                    {
+                        drops[p.drop.item].insert(b.key);
+                        if (p.drop.chance >= ALWAYS)
+                            always[p.drop.item].insert(b.key);
+                    }
+            for (uint32 questId : inst.quests)
+            {
+                Quest const* q = sObjectMgr->GetQuestTemplate(questId);
+                if (!q)
+                    continue;
+                std::set<uint32> keys;
+                auto takePage = [&keys, &inst](Targets::Page const& page)
+                {
+                    if (page.instance == inst.id && page.boss)
+                        keys.insert(*page.boss);
+                };
+                auto takeAll = [&keys](std::unordered_map<uint32, std::set<uint32>> const& from, uint32 item)
+                {
+                    if (auto found = from.find(item); found != from.end())
+                        keys.insert(found->second.begin(), found->second.end());
+                };
+                for (int32 target : q->RequiredNpcOrGo)
+                    if (target > 0)
+                        takePage(Targets::OfCreature(uint32(target)));
+                for (uint32 item : q->RequiredItemId)
+                    if (item)
+                    {
+                        std::string giver;
+                        takePage(Targets::OfItem(item, giver));
+                        takeAll(always, item);
+                    }
+                if (auto g = sData.givers.find(questId); g != sData.givers.end() && g->second.kind == 'I')
+                    takeAll(drops, g->second.entry);
+                std::string text;
+                for (uint32 key : keys)
+                    text += (text.empty() ? "" : "/") + std::to_string(key);
+                if (!text.empty())
+                    itr->second[questId] = std::move(text);
+            }
+            return itr->second;
+        }
+    }
+
     // ---- Q: quests for an instance, with the player's status ------------------------------------
     //
     // QR:<req>:<instance>:<quests>, then QD rows:
@@ -2622,6 +2716,7 @@ namespace Journal::Index
     //   R,<quest>,<rewards id*n/...>,<choices id*n/...>
     //   S,<quest>,<first quest of its chain>,<quests in the chain>,<giver kind C/G/I/->,<first quest's name>,<giver>,<where>
     //     (a quest that's part of a chain only)
+    //   W,<quest>,<keys of the bosses it is about, with / between>   (Tofu; none for a quest about no boss)
     // flags: 1 daily, 2 weekly, 4 repeatable, 8 group/elite, 16 heroic, 32 raid, 64 class quest
     void HandleQuests(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
@@ -2633,6 +2728,7 @@ namespace Journal::Index
         }
 
         bool gm = player->IsGameMaster();
+        std::unordered_map<uint32, std::string> const& bosses = QuestBosses(*inst);
         std::vector<std::string> rows;
         uint32 count = 0;
         for (uint32 questId : inst->quests)
@@ -2668,6 +2764,8 @@ namespace Journal::Index
                 where = otherWhere;
             }
             Quests::AppendRows(player, q, kind, entry, name, where, rows);
+            if (auto about = bosses.find(questId); about != bosses.end())
+                rows.push_back(Acore::StringFormat("W,{},{}", questId, about->second));
             ++count;
         }
         Send(player, "QR:" + req + ":" + std::to_string(inst->id) + ":" + std::to_string(count));

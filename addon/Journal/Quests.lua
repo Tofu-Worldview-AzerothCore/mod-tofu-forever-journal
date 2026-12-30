@@ -1114,29 +1114,15 @@ empty:SetWidth(320)
 
 local serial = 0
 
--- The quests that are about one boss: its kill or an item of its own is asked for, or what starts it drops from it. done(list) runs once every quest's targets are known.
-local function questsOf(ctx, quests, done)
-	local inst, boss, out, left = ctx.inst, ctx.boss, {}, #quests + 1
-	local names = {} -- what it drops, by name
-	local function one()
-		left = left - 1
-		if left > 0 then return end
+-- What the pane lists for what is picked: the quests of the instance on the tier's tab, or those about its boss (Tofu: the server says which, src/JournalIndex.cpp, QuestBosses). done(list), or done(nil) when they couldn't be loaded. For the page too, which has no Quests tab without any.
+function J.LoadQuestsAbout(inst, tier, boss, done)
+	J.LoadQuests(inst, function (quests)
+		quests = J.QuestsForTier(inst, tier, quests)
+		if not quests or not boss then done(quests) return end
 		local list = {}
-		for _, q in ipairs(quests) do if out[q.id] or q.giverKind == "I" and names[q.giver] then table.insert(list, q) end end
+		for _, q in ipairs(quests) do if q.bosses and q.bosses[boss.key] then table.insert(list, q) end end
 		done(list)
-	end
-	J.LoadLoot(inst, boss.key, ctx.variant, function (items)
-		for _, d in ipairs(items or {}) do names[d.name] = true end
-		one()
 	end)
-	for _, q in ipairs(quests) do
-		J.LoadQuestDetail(q.id, function (detail)
-			for _, targets in ipairs(detail and { detail.kills, detail.items } or {}) do
-				for _, t in ipairs(targets) do if t.page and t.page.instance == inst.id and t.page.boss == boss.key then out[q.id] = true end end
-			end
-			one()
-		end)
-	end
 end
 
 function pane:Refresh(ctx)
@@ -1168,11 +1154,7 @@ function pane:Refresh(ctx)
 			empty:Hide()
 		end
 	end
-	J.LoadQuests(ctx.inst, function (quests)
-		if mine ~= serial then return end
-		quests = J.QuestsForTier(ctx.inst, J.view.tier, quests)
-		if quests and ctx.boss then questsOf(ctx, quests, show) else show(quests) end
-	end)
+	J.LoadQuestsAbout(ctx.inst, J.view.tier, ctx.boss, show)
 end
 
 J.On("QUESTS_STALE", function () if pane:IsShown() and J.ctx then pane:Refresh(J.ctx) end end)

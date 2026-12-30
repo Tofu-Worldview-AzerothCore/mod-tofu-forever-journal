@@ -27,6 +27,7 @@ put('\telseif cmd == "L" then', [==[
 		list("INST", req, "4", args[3] ~= "6" and {} or { "I,5191,120,16,1,1,3,2,7,13,24,19,622,Cruel Barb,0,0,255,3", "I,50001,40,16,1,1,4,2,7,13,70,0,1731,Mage Blade,0,0,255,1", "C,622,12,Goblin Engineer", "C,1731,4,Goblin Craftsman" })
 	elseif cmd == "L" then]==])
 put('"2,1,3974,0,1,Houndmaster Loksey"', '"2,1,3974,0,1,Houndmaster Loksey", "9,0,0,4,1,A boss of a quest,1,0,0,255,Take the quest at the door.", "7,0,14693,4,1,Scorn,4,0,6,7,-", "100,255,6490,1,1,Azshir", "8,0,23682,4,1,Headless Horseman,3,12,0,255,-", "10,0,15082,4,1,One that is there,3,2,0,255,-"')
+put("The Four Horsemen\" })", "The Four Horsemen\", \"11,0,639,0,7,Two at Once,0,0,0,255,-,639/Edwin VanCleef/596/Miner Johnson\" })")
 local first = assert(source:find('\nstep("the Map tab', 1, true), "addon_smoke_test.lua no longer has its Map tab step")
 -- the steps before it that open the instance page have texts of their own; this test brings its own
 local before = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
@@ -48,6 +49,7 @@ function CHECK(t)
 	local function newScale() tick(5) J.Fire("GROUP_SIZE") tick(1) end
 
 	local function tabsThere() return buttonShown("Overview") and buttonShown("Loot") and buttonShown("Quests") and not buttonShown("Fight") and not buttonShown("Where") and not buttonShown("About") end
+	local function noQuests() return buttonShown("Overview") and buttonShown("Loot") and not buttonShown("Quests") end
 
 	t.step("the card, and Overview", function ()
 		J.OpenInstance(6)
@@ -183,7 +185,7 @@ function CHECK(t)
 		J.OpenInstance(6)
 		tick(1)
 		pick("Miner Johnson")
-		assert(tabsThere() and textShown("^Where it can stand$"), "no places")
+		assert(noQuests() and textShown("^Where it can stand$"), "no places, or a Quests tab without a quest")
 		assert(textShown("Place 1|r  85%% of the time") and textShown("Place 2|r  15%% of the time") and textShown("^otherwise Goblin Engineer$"), "the places")
 		assert(not textShown("Place 3"), "a place of another mode or stage")
 	end)
@@ -376,7 +378,47 @@ function CHECK(t)
 		click(row("Defias Overseer"))
 		assert(textShown("^Inside$") and textShown("There 50%% of the time"), "one inside")
 		pick("Mr. Smite")
-		assert(not J.view.target and not J.ctx.target and tabsThere(), "a boss after a quest mob")
+		assert(not J.view.target and not J.ctx.target and noQuests(), "a boss after a quest mob")
+	end)
+
+	t.step("no Quests tab without a quest", function ()
+		pick("Edwin VanCleef")
+		press("Quests")
+		assert(J.view.tab == "quests" and textShown("^1 quests, %d done$"), "the quest about the boss")
+		pick("Mr. Smite")
+		assert(noQuests() and J.view.tab == "overview", "a boss without one keeps the tab")
+		local header = t.find(function (f) return f.__kind == "Button" and rawget(f, "crest") and rawget(f, "modeLine") == nil and f:IsVisible() and rawget(f, "kind") end)
+		header.__scripts.OnClick(header)
+		tick(1)
+		assert(tabsThere(), "the whole dungeon has quests")
+		local load = J.LoadQuestsAbout
+		J.LoadQuestsAbout = function (_, _, _, done) done({}) end
+		J.Fire("CACHE_RESET") J.RefreshPage() tick(1)
+		assert(noQuests(), "a dungeon without any keeps the tab")
+		J.LoadQuestsAbout = load
+		J.Fire("CACHE_RESET") J.RefreshPage() tick(1)
+	end)
+
+	t.step("a fight with several bosses", function ()
+		J.OpenInstance(159)
+		J.Show({ variant = 0 })
+		tick(1)
+		assert(row("Two at Once") and not row("^Miner Johnson$"), "open from the start")
+		pick("Two at Once")
+		local function member(name) return t.find(function (f) return f.__kind == "Button" and rawget(f, "badge") and f:IsVisible() and f.text.__text == name and not f.boss end) end
+		assert(member("Edwin VanCleef") and member("Miner Johnson") and row("Two at Once").fold:IsVisible() and not row("Anub'Rekhan").fold:IsVisible(), "its bosses")
+		assert(textShown("^Edwin VanCleef  ") and textShown("^Add: Defias Companion"), "the whole fight in Overview")
+		local b = member("Edwin VanCleef")
+		b.__scripts.OnClick(b) tick(1)
+		assert(J.view.boss == 11 and J.ctx.member == 639 and rawget(model(), "shownEntry") == 639, "one of them")
+		assert(textShown("^Edwin VanCleef  ") and not textShown("^Add: Defias Companion"), "it alone in Overview")
+		pick("Two at Once")
+		assert(not J.ctx.member and member("Miner Johnson") and textShown("^Add: Defias Companion"), "back to the fight")
+		pick("Two at Once")
+		assert(not member("Miner Johnson"), "a second click doesn't close it")
+		local fold = row("Two at Once").fold
+		fold.__scripts.OnClick(fold) tick(1)
+		assert(member("Miner Johnson"), "the arrow doesn't open it")
 	end)
 
 	t.step("a server without the numbers", function ()

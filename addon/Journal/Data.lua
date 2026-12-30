@@ -268,12 +268,10 @@ function J.InstanceSide(inst)
 	return sideOf[inst.zone]
 end
 
--- "Level 29-45, best ~32-40"
+-- "Level 29-45": never the best level (Chris, 2026-12-30)
 function J.LevelText(inst, tier)
-	local minLevel, maxLevel, best = J.TierLevels(inst, tier)
-	local text = minLevel == maxLevel and ("Level " .. minLevel) or ("Level " .. minLevel .. "-" .. maxLevel)
-	if best then text = text .. ", best " .. best end
-	return text
+	local minLevel, maxLevel = J.TierLevels(inst, tier)
+	return minLevel == maxLevel and "Level " .. minLevel or "Level " .. minLevel .. "-" .. maxLevel
 end
 
 -- The tab of an instance to show for a tier: the one the era has opened, the later one when
@@ -335,6 +333,10 @@ local function buildBosses(rows)
 			-- Tofu: no lockout knows it; and what sets it apart (J.BOSS_KIND), with the game event it comes with, the stages that meet it, and how to bring it
 			unsaved = bit.band(r[4], 4) ~= 0, kind = tonumber(r[7]) or 0, event = tonumber(r[8]) or 0, from = tonumber(r[9]) or 0, till = tonumber(r[10]) or 255,
 			how = J.NonEmpty(r[11] and Unescape(tostring(r[11]))) })
+		-- Tofu: the bosses of a fight that has several: { { entry, name } }, nil for any other
+		local members = {}
+		for entry, name in tostring(r[12] or ""):gmatch("(%d+)/([^/]+)") do table.insert(members, { entry = tonumber(entry), name = Unescape(name) }) end
+		if #members > 1 then list[#list].members = members end
 	end
 	return list
 end
@@ -856,6 +858,10 @@ local function parseQuests(rows)
 			areaNames[r[2]] = Unescape(tostring(r[3] or "-"))
 		elseif r[1] == "T" and byId[r[2]] then
 			byId[r[2]].leadsTo = { id = r[3], name = Unescape(tostring(r[4])) }
+		elseif r[1] == "W" and byId[r[2]] then
+			local keys = {}
+			for key in tostring(r[3]):gmatch("%d+") do keys[tonumber(key)] = true end
+			byId[r[2]].bosses = keys -- Tofu: the keys of the bosses of its instance that it is about
 		end
 	end
 	for _, q in ipairs(list) do

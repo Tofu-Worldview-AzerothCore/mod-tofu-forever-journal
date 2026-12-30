@@ -217,7 +217,7 @@ local ORDERS = {
 		local zone = e.inst.zone ~= "" and e.inst.zone or "Unknown"
 		return under(continentNode(e), { id = zone, name = zone, icon = J.NameIcon(zone) })
 	end },
-	{ key = "level", name = "By level", tip = "The level each one is best done at.", path = function (e) return under(levelNode(e), kindNode(e)) end },
+	{ key = "level", name = "By level", tip = "The levels each one is made for.", path = function (e) return under(levelNode(e), kindNode(e)) end },
 	{ key = "stage", name = "By progression stage", tip = "The stage that opens each one.", when = function () return J.Has(J.HELLO_PROGRESSION) end, path = function (e) return under(stageNode(e), kindNode(e)) end },
 }
 

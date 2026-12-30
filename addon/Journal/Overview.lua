@@ -376,7 +376,9 @@ end
 
 local function bossFight(ctx)
 	local inst, boss, variant, mine = ctx.inst, ctx.boss, ctx.variant, serial
-	local spec = { key = inst.id .. ":" .. boss.key .. ":" .. variant.id, notes = {}, scale = J.ScaleNow(ctx.scale), pick = (boss.display or 0) > 0 and J.PickUnit or nil, picked = ctx.unit or boss.display, phase = ctx.phase }
+	local only
+	for _, m in ipairs(boss.members or {}) do if m.entry == ctx.member then only = m end end
+	local spec = { key = inst.id .. ":" .. boss.key .. ":" .. variant.id .. (only and ":" .. only.entry or ""), notes = {}, scale = J.ScaleNow(ctx.scale), pick = (boss.display or 0) > 0 and J.PickUnit or nil, picked = ctx.unit or boss.display }
 	if boss.rare then table.insert(spec.notes, { "A rare: it isn't there every run.", { 0.75, 0.75, 1 } })
 	elseif J.Killed(statusOf(ctx), variant, boss) then table.insert(spec.notes, { "Defeated this lockout (" .. J.ModeLabel(inst, variant) .. ")", GREEN }) end
 	-- Tofu: how to bring it, and when it is there.
@@ -396,6 +398,12 @@ local function bossFight(ctx)
 	J.LoadFightTimes("INSF", { inst.id, boss.key, variant.id }, function (times) spec.times = times draw() end)
 	if boss.rare then J.LoadRarePlaces(inst, boss, variant, function (places) spec.before = placesOf(places) draw() end) end
 	J.LoadAbilities(inst, boss, variant, function (units)
+		-- Tofu: one boss of a fight that has several is shown alone. A version of the instance can have another creature of the same name in its place.
+		if units and only then
+			local alone = {}
+			for _, u in ipairs(units) do if u.entry == only.entry or u.name == only.name then table.insert(alone, u) end end
+			if #alone > 0 then units = alone end
+		end
 		spec.units, spec.failed = units, not units
 		draw()
 	end)

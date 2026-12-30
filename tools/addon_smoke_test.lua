@@ -533,6 +533,7 @@ local function serve(msg)
 		list("Q", req, args[3] .. ":3", {
 			"Q,166,0,22,14,8,2650,1800,C,234,The Defias Brotherhood,Gryan Stoutmantle,Westfall",
 			"R,166,-,5193*1/2874*1",
+			"W,166,6",
 			"Q,373,4,22,22,0,1200,0,I,2874,The Unsent Letter,Unsent Letter,Drops in the dungeon",
 			"R,373,-,-",
 			"Q,214,3,20,15,0,0,0,C,235,Red Silk Bandanas,Scout Riell,Westfall",
