@@ -257,10 +257,13 @@ namespace
 
 // The Server tab's Character Services page (JournalTofuServices.cpp).
 void AddJournalTofuServices();
+// The figures on its view My Characters (JournalTofuFigures.cpp).
+void AddJournalTofuFigures();
 
 void AddJournalTofuServer()
 {
     AddJournalTofuServices();
+    AddJournalTofuFigures();
     Journal::RegisterCommand("SRV", HandleServer, 1.0f);
     new JournalTofuServerWorld();
 }
