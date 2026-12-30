@@ -22,7 +22,7 @@ put('\telseif cmd == "L" then', [==[
 	elseif cmd:match("^INS[NGF]$") then
 		reply("ERR:" .. req .. ":unknown")
 	elseif cmd == "INSP" then
-		list("INSP", req, "36:3", args[3] == "10008" and { "M,626,1,Foreman Thistlenettle,167", "N,167,Oh Brother", "W,626,1,-11327.6,1539.1,28.5,1000,0,255", "M,824,0,Defias Digger,214", "W,824,1,-11300,1540,28,1000,0,255", "P,q,C,5,1,-11300,1540,28,1000,0,255,0,Somebody Outside", "Q,C,5,167,-" } or { "M,634,1,Defias Overseer,9999", "N,9999,A Quest Inside", "W,634,1,-100,-200,50,500,0,255", "S,100,596,1,-100,-200,50,150,0,255,622,Goblin Engineer", "S,100,596,1,-110,-210,50,850,0,255,0,-", "S,100,596,2,-120,-220,50,1000,0,255,0,-", "S,100,596,1,-130,-230,50,1000,13,255,0,-" })
+		list("INSP", req, "36:3", args[3] == "10008" and { "M,626,1,Foreman Thistlenettle,167", "N,167,Oh Brother", "W,626,1,-11327.6,1539.1,28.5,1000,0,255", "M,824,0,Defias Digger,214", "W,824,1,-11300,1540,28,1000,0,255", "P,q,C,5,1,-11300,1540,28,1000,0,255,0,Somebody Outside", "Q,C,5,167,-" } or { "M,634,1,Defias Overseer,9999", "N,9999,A Quest Inside", "W,634,1,-192.4,-448.9,54.4,500,0,255", "S,100,596,1,-100,-200,50,150,0,255,622,Goblin Engineer", "S,100,596,1,-110,-210,50,850,0,255,0,-", "S,100,596,2,-120,-220,50,1000,0,255,0,-", "S,100,596,1,-130,-230,50,1000,13,255,0,-" })
 	elseif cmd == "INST" then
 		list("INST", req, "4", args[3] ~= "6" and {} or { "I,5191,120,16,1,1,3,2,7,13,24,19,622,Cruel Barb,0,0,255,3", "I,50001,40,16,1,1,4,2,7,13,70,0,1731,Mage Blade,0,0,255,1", "C,622,12,Goblin Engineer", "C,1731,4,Goblin Craftsman" })
 	elseif cmd == "L" then]==])
@@ -355,6 +355,24 @@ function CHECK(t)
 		link.__scripts.OnClick(link)
 		Journal.OpenQuest = open
 		assert(opened == 167, "the quest's link")
+		-- the map: outside with it ringed, the giver, and the common one only once it is asked for
+		local function pin(name) return t.find(function (f) return f:IsVisible() and rawget(f, "point") and f.point.name == name end) end
+		J.Show({ tab = "map" })
+		tick(1)
+		assert(pin("Foreman Thistlenettle") and pin("Somebody Outside") and not pin("Defias Digger"), "the pins outside")
+		assert(hover(pin("Foreman Thistlenettle")):find("Oh Brother", 1, true), t.tip())
+		JournalDB.mapHidden = { mob = false, quest = true, target = true }
+		J.Show({ tab = "map" })
+		tick(1)
+		assert(pin("Defias Digger") and not pin("Somebody Outside") and pin("Foreman Thistlenettle"), "the legend's choices")
+		JournalDB.mapHidden = nil
+		click(row("Defias Overseer"))
+		J.Show({ tab = "map" })
+		tick(1)
+		assert(pin("Defias Overseer") and not pin("Foreman Thistlenettle"), "one inside is on the map inside")
+		J.Show({ boss = 6 })
+		tick(1)
+		assert(not pin("Foreman Thistlenettle"), "a boss after a quest mob outside")
 		click(row("Defias Overseer"))
 		assert(textShown("^Inside$") and textShown("There 50%% of the time"), "one inside")
 		pick("Mr. Smite")

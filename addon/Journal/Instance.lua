@@ -146,8 +146,9 @@ function J.CreateSectionBar(parent, toggle)
 	return b
 end
 
--- The sections: which are closed, by instance and section. It lasts for the session.
+-- The sections: which are closed, by instance and section.
 local closed = {}
+J.On("START_OVER", function () wipe(closed) end)
 local redrawList
 local function makeSection()
 	return J.CreateSectionBar(list.content, function (self)

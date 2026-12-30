@@ -11,7 +11,7 @@ local from, to = source:find(none, 1, true)
 assert(from, "addon_smoke_test.lua no longer has: " .. none)
 source = source:sub(1, from - 1) .. [==[
 	elseif cmd == "INSP" then
-		list("INSP", req, "36:14", { "P,q,C,234,1,-192.4,-448.9,54.4,1000,0,255,0,Old Miner", "Q,C,234,166/9999,166", "P,v,C,777,1,-192.4,-448.9,54.4,1000,0,255,1,Peddler",
+		list("INSP", req, "36:14", args[3] == "10008" and { "P,q,C,5,1,-11300,1540,28,1000,0,255,0,Somebody", "Q,C,5,166,-", "M,626,1,Foreman Thistlenettle,166", "W,626,1,-11327.6,1539.1,28.5,1000,0,255" } or { "P,q,C,234,1,-192.4,-448.9,54.4,1000,0,255,0,Old Miner", "Q,C,234,166/9999,166", "P,v,C,777,1,-192.4,-448.9,54.4,1000,0,255,1,Peddler",
 			"P,c,G,10,1,-192.4,-448.9,54.4,250,0,255,0,Iron Chest", "P,c,G,10,1,-192.8,-448.9,54.4,250,0,255,0,Iron Chest", "P,c,G,11,1,-59.6,-820.1,41.9,1000,0,255,1,Big%2C Chest", "L,10,5519,100,Big Key",
 			"P,c,G,12,2,-192.4,-448.9,54.4,1000,0,255,0,Heroic Chest", "P,c,G,13,1,-192.4,-448.9,54.4,1000,200,255,0,Late Chest", "P,d,G,14,1,-192.4,-448.9,54.4,1000,0,255,0,Door", "L,14,5519,0,Big Key",
 			"S,100,596,1,-192.4,-448.9,54.4,150,0,255,622,Goblin Engineer", "S,100,596,1,-59.6,-820.1,41.9,850,0,255,0,-", "S,100,596,2,-240.0,-500.0,49.4,1000,0,255,0,-" })
@@ -301,12 +301,26 @@ function CHECK(t)
 	end
 	local function hover(b) b.__scripts.OnEnter(b) return t.tip() end
 
+	t.step("quest givers and quest mobs outside, flat and in 3D", function ()
+		for _, way in ipairs({ "Flat", "3D" }) do
+			J.Show({ boss = false, tab = "map" })
+			t.tick(1)
+			press(way)
+			press("Outside")
+			assert(#icons("AvailableQuestIcon") == 1 and chip("Quest Givers") and chip("Quest Mobs") and not chip("Vendors"), way .. ": the kinds outside")
+			assert(#icons("Ability_DualWield") == 1 and hover(icons("Ability_DualWield")[1]):find("The Defias Brotherhood", 1, true), way .. ": the quest mob outside")
+			press("Dungeon")
+			assert(#icons("Ability_DualWield") == 0, way .. ": what is outside is on the map inside")
+		end
+		press("Flat")
+	end)
+
 	t.step("quest givers, vendors, and chests, flat and in 3D", function ()
 		JournalDB.mapHidden = nil
 		for _, way in ipairs({ "flat", "3D" }) do
 			if way == "3D" then press("3D") else J.Show({ boss = false, tab = "map" }) t.tick(1) end
 			assert((theModel() ~= nil) == (way == "3D"), "not " .. way)
-			assert(chip("Quests") and chip("Vendors") and chip("Chests"), way .. ": kinds are missing in the legend")
+			assert(chip("Quest Givers") and chip("Vendors") and chip("Chests"), way .. ": kinds are missing in the legend")
 			assert(#icons("AvailableQuestIcon") == 1 and #icons("VendorGossipIcon") == 0 and #icons("INV_Box_02") == 0, way .. ": not quest givers alone at first")
 			local said = hover(icons("AvailableQuestIcon")[1])
 			assert(said:find("The Defias Brotherhood", 1, true) and said:find("1 more quest not", 1, true), way .. ": the giver says " .. said)

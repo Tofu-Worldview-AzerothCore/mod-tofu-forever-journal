@@ -7,7 +7,7 @@
 --   ends = { { page, x, y, the page it goes on at, pair } }: a way from one page to another, once at each end. Ways inside one page are the dashed lines of the picture
 --   levels: for the place of the player and of what the server lists. x on the page = ox + ux * X + uy * Y, y on it = oy + vx * X + vy * Y - vz * Z, with X, Y, Z in the world. The rest is its floor (CoreMapModel.lua, J.LevelAt).
 -- Everything lies on the map itself, which fills the pane. At the top right: Flat or 3D, the instance as a model in place of the picture (InstanceModelData.lua, CoreMapModel.lua). At the bottom left: zoom and Reset. At the bottom right: the page, where there are several, and Floors apart where there is such a model. A legend at the top left shows or hides each kind of pin (CoreMapViewer.lua). The choices are in JournalDB until the Journal closes: mapSolid, mapApart, and mapHidden: { [kind] = whether it is hidden }, the kinds the player clicked.
--- Quest givers, vendors, and chests come from the server (TofuInstancePoints.lua), and so does every place of the picked rare. Those of one kind that would cover each other are one pin with their number.
+-- Quest givers, vendors, chests, and quest mobs come from the server (TofuInstancePoints.lua), inside and outside, and so does every place of the picked rare. Those of one kind that would cover each other are one pin with their number.
 -- An instance that has a place outside (INSTANCE_OUTSIDE in InstanceModelData.lua) has a button Outside (Dungeon or Raid while the outside is shown), which swaps the inside for what leads to its door, such as Blackrock Mountain, flat and in 3D, with the doors of every instance there, its rares, and the ways in from the zones; another click goes back. Its flat picture is one of ours too, under the place's number (OUTSIDE_MAPS, written by tools/build_outside_maps.py): doors and ways = { { page, x, y } } in the order of the model's, rares as above, and whole, which places the player.
 -- The player's place comes from the client on its own maps, and from the server (DMP, src/JournalTofuInstanceMap.cpp) on ours, in 3D, and outside, because GetPlayerMapPosition knows only places with a map.
 
@@ -242,7 +242,7 @@ end)
 -----------------------------------------
 -- the legend: kinds of pins, shown or hidden
 
-local OFF = { vendor = true, chest = true } -- hidden until the player asks for them (Chris, 2026-12-28)
+local OFF = { vendor = true, chest = true, mob = true } -- hidden until the player asks for them (Chris, 2026-12-28 and 30)
 local function kindShown(kind)
 	local hidden = JournalDB.mapHidden and JournalDB.mapHidden[kind]
 	if hidden == nil then hidden = OFF[kind] end
@@ -259,7 +259,9 @@ local KINDS = {
 	{ key = "boss", text = "Bosses", icon = ART .. "pins", coords = cell(BOSS) },
 	{ key = "rare", text = "Rares", icon = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" },
 	{ key = "way", text = "Entrances", icon = ART .. "pins", coords = cell(WAY) },
-	{ key = "quest", text = "Quests", icon = "Interface\\GossipFrame\\AvailableQuestIcon" },
+	{ key = "quest", text = "Quest Givers", icon = "Interface\\GossipFrame\\AvailableQuestIcon" },
+	{ key = "target", text = "Quest Mobs", icon = "Interface\\Icons\\Ability_DualWield", coords = { 0.08, 0.92, 0.08, 0.92 } },
+	{ key = "mob", text = "Common Quest Mobs", icon = "Interface\\Icons\\Ability_Warrior_Challange", coords = { 0.08, 0.92, 0.08, 0.92 } },
 	{ key = "vendor", text = "Vendors", icon = "Interface\\GossipFrame\\VendorGossipIcon" },
 	{ key = "chest", text = "Chests", icon = "Interface\\Icons\\INV_Box_02", coords = { 0.08, 0.92, 0.08, 0.92 } },
 }
@@ -270,6 +272,7 @@ local KINDS_OUTSIDE = {
 	{ key = "rare", text = "Rares", icon = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" },
 	{ key = "path", text = "Ways In", icon = ART .. "pins", coords = cell(WAY) },
 }
+for _, k in ipairs(KINDS) do if k.key == "quest" or k.key == "target" or k.key == "mob" then table.insert(KINDS_OUTSIDE, k) end end
 
 -----------------------------------------
 -- what the server knows of the instance
@@ -289,7 +292,9 @@ end
 local function askServer()
 	local ctx = J.ctx
 	local key = ctx.inst.id .. ":" .. ctx.variant.id .. ":" .. (J.state or 18)
-	ask("points", key, function (done) J.LoadInstancePoints(ctx.inst, ctx.variant, done) end)
+	ask("points", key, function (done) J.LoadInstancePoints(ctx.inst, ctx.variant, done, true) end)
+	local place = J.INSTANCE_OUTSIDE[state.id]
+	if state.outside and place then ask("around", place .. ":" .. (J.state or 18), function (done) J.LoadInstancePoints({ id = place }, nil, done, true) end) end
 	ask("quests", ctx.inst.id, function (done)
 		J.LoadQuests(ctx.inst, function (list)
 			local names = {}
@@ -307,8 +312,10 @@ local function placed(points, inSolid)
 	for _, p in ipairs(points or {}) do
 		local at
 		if inSolid then
-			at = J.PlaceInMapModel(state.id, p.x, p.y, p.z)
-			if at then at[4] = J.LiftInMapModel(state.id, p.x, p.y, p.z) end
+			at = J.PlaceInMapModel(modelId(), p.x, p.y, p.z)
+			if at and not state.outside then at[4] = J.LiftInMapModel(state.id, p.x, p.y, p.z) end
+		elseif state.outside then
+			at = { placeOutside(flatId(), p.x, p.y, p.z, 0) }
 		else
 			local page, x, y = J.PlaceOnFlatMap(state.id, p.x, p.y, p.z)
 			at = page and { page, x, y }
@@ -325,7 +332,8 @@ local function dressPoint(b, point)
 		for _, other in ipairs(b.others or {}) do table.insert(points, other.point) end
 		J.InstancePointTip(points, state.quests and state.quests.list or {})
 	end
-	if point.kind == "quest" then b.click = function () J.Show({ boss = false, trash = false, tab = "quests" }) end end
+	if point.kind == "quest" then b.click = function () J.Show({ boss = false, trash = false, target = false, tab = "quests" }) end end
+	if point.kind == "target" then b.click = function () J.Show({ boss = false, trash = false, target = J.ctx.inst.id .. ":" .. point.creature, tab = "overview" }) end end
 end
 
 -----------------------------------------
@@ -438,12 +446,20 @@ local function eachSpot(boss, place, inSolid, fn)
 	if #spots == 0 and place then fn(place) end
 end
 
+-- Whether a point is one of the quest mob that is picked, which has its pins whatever the legend says.
+local function pickedPoint(point)
+	local target = J.ctx.target
+	return target ~= nil and point.kind == "target" and point.creature == target.creature
+end
+
 -- The legend has only the kinds that this map has.
 local function drawLegend(rares, ways, points)
 	local room = math.max(120, bar:GetWidth() - (views:GetWidth() or 90) - (outside() and (toOutside:GetWidth() or 50) + 6 or 0) - 2 * INSET - 10)
 	if state.outside then
 		local kinds = {}
-		for _, k in ipairs(KINDS_OUTSIDE) do if k.key ~= "rare" or rares then table.insert(kinds, k) end end
+		local any = { door = true, path = true, rare = rares ~= nil }
+		for _, p in ipairs(points) do any[p[1].kind] = true end
+		for _, k in ipairs(KINDS_OUTSIDE) do if any[k.key] then table.insert(kinds, k) end end
 		return legend:Set(kinds, room)
 	end
 	local kinds, any = {}, { boss = true, way = next(ways) ~= nil }
@@ -496,15 +512,36 @@ local function eachOutside(model, pin)
 	end
 end
 
+-- The points of the page that is shown, those of a kind that would cover each other as one pin.
+local function drawPoints(points, page, taken)
+	local near, stacks = SPREAD / scale(), {}
+	for _, s in ipairs(points) do
+		local point, p, stack = s[1], s[2], nil
+		local own = pickedPoint(point)
+		if p[1] == page and (own or kindShown(point.kind)) then
+			for _, other in ipairs(own and {} or stacks) do
+				if other[1].kind == point.kind and not other[4] and (other[2][2] - p[2]) ^ 2 + (other[2][3] - p[3]) ^ 2 < near ^ 2 then stack = other break end
+			end
+			if stack then table.insert(stack[3], { point = point }) else table.insert(stacks, { point, p, {}, own }) end
+		end
+	end
+	for _, stack in ipairs(stacks) do
+		local b = pinAt(taken, stack[2][2], stack[2][3], stack[4], POINT, nil, ICONS[stack[1].kind])
+		b.Stack(#stack[3] > 0 and stack[3] or nil)
+		dressPoint(b, stack[1])
+	end
+end
+
 local function drawPins(points)
 	local map, taken = state.map, {}
 	pins:Reset()
 	if state.outside then
 		local flat = flatMap()
-		return eachOutside(outside(), function (kind, letter, key)
+		eachOutside(outside(), function (kind, letter, key)
 			local p = (kind == WAY and flat.ways or kind == END and flat.doors or flat.rares)[key]
 			return p and pinAt(taken, p[2], p[3], false, kind, letter)
 		end)
+		return drawPoints(points, 1, taken)
 	end
 	for _, p in ipairs(kindShown("way") and map.ways or {}) do
 		if p[1] == state.page then
@@ -528,21 +565,7 @@ local function drawPins(points)
 			dressBoss(pinAt(taken, p[2], p[3], J.view.boss == boss.key, killed and DEAD or boss.rare and RARE or BOSS, number), boss, killed, spot)
 		end)
 	end)
-	local near, stacks = SPREAD / scale(), {}
-	for _, s in ipairs(points) do
-		local point, p, stack = s[1], s[2], nil
-		if p[1] == state.page and kindShown(point.kind) then
-			for _, other in ipairs(stacks) do
-				if other[1].kind == point.kind and (other[2][2] - p[2]) ^ 2 + (other[2][3] - p[3]) ^ 2 < near ^ 2 then stack = other break end
-			end
-			if stack then table.insert(stack[3], { point = point }) else table.insert(stacks, { point, p, {} }) end
-		end
-	end
-	for _, stack in ipairs(stacks) do
-		local b = pinAt(taken, stack[2][2], stack[2][3], false, POINT, nil, ICONS[stack[1].kind])
-		b.Stack(#stack[3] > 0 and stack[3] or nil)
-		dressPoint(b, stack[1])
-	end
+	drawPoints(points, state.page, taken)
 end
 
 local function drawSolid(model, points)
@@ -554,10 +577,17 @@ local function drawSolid(model, points)
 		table.insert(list, { b, p, picked, group })
 		return b
 	end
+	local function putPoints()
+		for _, s in ipairs(points) do
+			local own = pickedPoint(s[1])
+			if own or kindShown(s[1].kind) then dressPoint(put(s[2], own, POINT, nil, ICONS[s[1].kind], not own and s[1].kind or nil), s[1]) end
+		end
+	end
 	if state.outside then
 		eachOutside(model, function (kind, letter, i, place)
 			return put(place, false, kind, letter)
 		end)
+		putPoints()
 		return solid.ShowMap(modelId(), list, JournalDB.mapApart)
 	end
 	for _, p in ipairs(kindShown("way") and model.ways or {}) do
@@ -571,11 +601,7 @@ local function drawSolid(model, points)
 			dressBoss(put(at, J.view.boss == boss.key, killed and DEAD or boss.rare and RARE or BOSS, number), boss, killed, spot)
 		end)
 	end)
-	for _, s in ipairs(points) do
-		if kindShown(s[1].kind) then
-			dressPoint(put(s[2], false, POINT, nil, ICONS[s[1].kind], s[1].kind), s[1])
-		end
-	end
+	putPoints()
 	solid.ShowMap(state.id, list, JournalDB.mapApart)
 end
 
@@ -628,7 +654,7 @@ draw = function ()
 		J.SetEnabled(after, state.page < count)
 	end
 	askServer()
-	local points = state.outside and {} or placed(state.points.list, inSolid)
+	local points = placed((state.outside and state.around or not state.outside and state.points or {}).list, inSolid)
 	drawLegend((state.outside or inSolid) and model.rares or map.rares, inSolid and model.ways or map.ways, points)
 	if inSolid then
 		drawSolidArrow()
@@ -804,17 +830,19 @@ function pane:Refresh(ctx)
 		if mine == all then first = 1 end
 		state.page = first or 1
 	end
-	-- a boss just picked turns to its page
-	local picked = ctx.boss and ctx.boss.key
+	-- a boss or a quest mob just picked turns to its page
+	local target = ctx.target
+	local picked = ctx.boss and ctx.boss.key or target and "q" .. target.creature
 	if picked ~= state.boss then
 		state.boss = picked
-		if picked then state.outside = nil end -- it is inside
-		local p = ctx.boss and placeOf(map, ctx.boss)
-		if p and p[1] ~= state.page then
+		if picked then state.outside = target and target.outside and true or nil end -- a boss is inside
+		if state.outside then state.zoom, state.left, state.top = 1, 0, 0 end
+		local p = ctx.boss and placeOf(map, ctx.boss) or target and not target.outside and { J.PlaceOnFlatMap(state.id, target.places[1].x, target.places[1].y, target.places[1].z) }
+		if p and p[1] and p[1] ~= state.page then
 			state.page, state.zoom, state.left, state.top = p[1], 1, 0, 0
 		end
 	end
-	for _, slot in ipairs({ "points", "quests", "spots" }) do
+	for _, slot in ipairs({ "points", "around", "quests", "spots" }) do
 		if state[slot] and state[slot].failed then state[slot] = nil end -- asked again
 	end
 	draw()
