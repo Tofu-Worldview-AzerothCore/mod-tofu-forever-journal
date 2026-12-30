@@ -7,14 +7,12 @@
 --   units     what J.LoadAbilities gave, or nil while it loads; failed = true: it couldn't be loaded
 --   fight     what J.LoadFight gave, or nil without numbers
 --   times     what J.LoadFightTimes gave, or nil
---   phase     one of its phases, picked: of that creature only what it does then is listed
+--             a boss with phases has each as a line with what it does then under it, and one without them the same for each share of its health at which it does something; what isn't tied to either comes first
 --   scale     { players, own, madeFor, health, damage, mana }, or nil: the numbers as they are. own: this is how many the group has, and the changed numbers are green; yellow for another number that is looked at
 --   pick(creature), picked       a click on a creature's name, for its model, and the one that is shown
--- J.CreatePhaseBar(parent, pick) is the strip for a fight's phases, or, for a boss without any, its health with a mark where it does something. bar.Set(times, units, picked) draws it and says whether there is anything to show; pick(phase or nil) runs at a click.
--- J.CreateBossStage(parent, o) fills parent with the middle of such a page: the model or a map, a button that swaps them, and the strip under them. o = { pick(phase or nil), swap(), small = a frame of the page's own in the corner beside the model (without one the corner is empty) }. stage.host is the frame a page's map lies on.
---   o.card = a frame under the stage that the small model fills, always, with a button on it in place of the corner's; o.under, o.laid(any) = the frame at whose top the strip lies then, and what runs when it comes or goes
+-- J.CreateBossStage(parent, o) fills parent with the middle of such a page: the model or a map, and a button that swaps them. o = { swap(), small = a frame of the page's own in the corner beside the model (without one the corner is empty) }. stage.host is the frame a page's map lies on.
+--   o.card = a frame under the stage that the small model fills, always, with a button on it in place of the corner's
 --   stage.Show({ name, creature (nil: no model), locked, map = there is a map, model = the model is wanted large })   returns whether the page's map shows
---   stage.Phases(times, units, picked)                              draws the strip, or takes it away without anything to show
 -- J.CreateSwitch(parent, pick): a few choices side by side, of which one is on. switch:Set({ { key, text, tip }, ... }, on) shows them; pick(key) runs at a click.
 -- J.CreateBossTabs(parent, names, open): the tabs over the right side; names = { [button's key] = text }. tabs.Set(list, selected) shows some: list = { { button's key, what it opens } }; open(what) runs at a click.
 -- J.FightHits(unit, factor) and J.FightAmount(from, to, factor) write a hit as the view does, for a hover.
@@ -70,12 +68,6 @@ local function timerText(t)
 	local again = t.again and (t.again == 0 and "only once" or "every " .. span(t.again, t.againTo))
 	if first and again then return first .. (t.again == 0 and ", " or ", then ") .. again end
 	return first or again and again:sub(1, 1):upper() .. again:sub(2) or nil
-end
-
-local function spellNames(spells)
-	local names = {}
-	for _, id in ipairs(spells) do table.insert(names, (GetSpellInfo(id))) end
-	return table.concat(names, ", ")
 end
 
 -- A number as it is for these players, colored when that isn't the stock one.
@@ -228,6 +220,95 @@ function J.CreateBossView(parent)
 		d.Put(r, 0, r:GetHeight() + 2)
 	end
 
+	-- The line over what a boss does in a phase, or at a share of its health. A click folds it, or shows the model of a phase that is another creature's.
+	local folded = {} -- by the fight, the creature, and the line; for the session
+	local stages = d.Pool(function ()
+		local b = CreateFrame("Button", nil, d.content)
+		b.caret = b:CreateTexture(nil, "ARTWORK")
+		b.caret:SetSize(14, 14)
+		b.caret:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -4)
+		b.at = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		b.at:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -5)
+		b.at:SetTextColor(1, 0.5, 0.4)
+		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 20, -4)
+		b.name:SetPoint("RIGHT", b.at, "LEFT", -6, 0)
+		b.name:SetHeight(14)
+		b.name:SetJustifyH("LEFT")
+		b.note = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		b.note:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
+		b.note:SetJustifyH("LEFT")
+		b.note:SetTextColor(unpack(GREY))
+		local back = b:CreateTexture(nil, "BACKGROUND")
+		back:SetAllPoints(b)
+		back:SetTexture(1, 0.82, 0, 0.09)
+		J.CreateHighlight(b, 0.15)
+		J.SetTooltip(b, function (tip, self)
+			tip:SetText(self.name:GetText(), 1, 0.82, 0)
+			if self.bare and not self.showModel then return end
+			tip:AddLine(self.showModel and "Click to show the model." or folded[self.key] and "Click to show what it does then." or "Click to fold it.", 1, 1, 1)
+		end)
+		b:SetScript("OnClick", function (self)
+			if self.bare and not self.showModel then return end
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			if self.showModel then self.showModel() return end
+			folded[self.key] = not folded[self.key] or nil
+			view.Show(view.spec)
+		end)
+		return b
+	end)
+	-- g: { key, name, at (its share of health) or nil, note or nil, spells = { [spell] = true } }. Returns whether it is open.
+	local function stageLine(g, showModel)
+		local b = stages:Get()
+		b.key, b.stage, b.showModel = g.key, g, showModel
+		b:SetWidth(d.width)
+		b.bare = next(g.spells) == nil and g.mark -- nothing to fold
+		J.SetShown(b.caret, not b.bare)
+		J.SetCaret(b.caret, not folded[g.key])
+		b.at:SetText(g.at or "")
+		b.name:SetText(g.name)
+		b.note:SetWidth(d.width - 26)
+		b.note:SetText(g.note or "")
+		b:SetHeight(g.note and 26 + b.note:GetStringHeight() or 22)
+		d.Gap(4)
+		d.Put(b, 0, b:GetHeight() + 2)
+		return not folded[g.key]
+	end
+
+	-- What a creature's abilities are listed under: its phases, else the shares of its health at which it casts or starts something, those with the same abilities as one line.
+	local function stagesOf(key, u, times)
+		local out = {}
+		if not times or u.add then return out end
+		local function add(id, name, at, note, spells)
+			local g = { key = key .. ":" .. u.entry .. ":" .. id, name = name, at = at, note = note, spells = {} }
+			for _, spell in ipairs(spells) do g.spells[spell] = true end
+			table.insert(out, g)
+			return g
+		end
+		for _, p in ipairs(times.phases) do
+			add("p" .. p.number, "Phase " .. p.number .. ": " .. p.name, p.health and "from " .. p.health .. "%", p.note and p.note .. ".", p.spells)
+		end
+		if #out > 0 then return out end
+		local same = {}
+		for _, m in ipairs(times.marks) do
+			local what = table.concat(m.spells, "/")
+			local list = what ~= "" and same[what]
+			if list then
+				table.insert(list, m.health .. "%")
+			else
+				list = { m.health .. "%" }
+				if what ~= "" then same[what] = list end
+				local g = add("m" .. m.health, "", nil, what == "" and "Something changes in the fight." or nil, m.spells)
+				g.shares, g.mark = list, true
+			end
+		end
+		for _, g in ipairs(out) do
+			local last = table.remove(g.shares)
+			g.name = "At " .. (#g.shares > 0 and table.concat(g.shares, ", ") .. (#g.shares > 1 and ", and " or " and ") or "") .. last .. " health"
+		end
+		return out
+	end
+
 	local function defenses(n, scale)
 		if n.health > 0 then
 			stat("Health", shown(n.health, n.health, scale and scale.health, scale), function (tip)
@@ -274,7 +355,7 @@ function J.CreateBossView(parent)
 		ability({ spell = 6603, plain = "Auto Attack", current = J.FightHits(n, factor), icon = "Interface\\Icons\\INV_Sword_04", name = "Auto Attack", lines = { text, "|cff9d9d9dBefore armor.|r" }, scale = scale, stock = factor and factor ~= 1 and J.FightHits(n) or nil })
 	end
 
-	local function spellRow(s, u, n, scale, times)
+	local function spellRow(s, u, n, scale, times, marked)
 		local name, _, icon = GetSpellInfo(s.spell)
 		local own = J.SpellDescription(s.spell)
 		local text = own or s.text
@@ -288,7 +369,7 @@ function J.CreateBossView(parent)
 		if enrage then table.insert(lines, ENRAGE .. "Enrage timer: " .. J.EnrageTime(enrage.seconds) .. "|r") end
 		local when = times and timerText(times.timers[s.spell])
 		if when then table.insert(lines, "|cffe0c080" .. when .. "|r") end
-		for _, m in ipairs(times and times.marks or {}) do
+		for _, m in ipairs(times and not marked and times.marks or {}) do -- marked: the line over it says so
 			for _, id in ipairs(m.spells) do
 				if id == s.spell then table.insert(lines, "|cffe0c080At " .. m.health .. "% health|r") end
 			end
@@ -308,6 +389,7 @@ function J.CreateBossView(parent)
 	end
 
 	function view.Show(spec)
+		view.spec = spec
 		if view.key ~= spec.key then
 			view.key = spec.key
 			d.area:ScrollToTop()
@@ -336,28 +418,38 @@ function J.CreateBossView(parent)
 				stat("Health", J.Number(u.health), function (tip) tip:AddLine("At its highest level.", 1, 1, 1) end)
 			end
 			d.Gap(4)
-			if n and n.hitHigh > 0 and not (spec.phase and spec.phase.creature == u.entry) then autoAttack(n, spec.scale) end
+			if n and n.hitHigh > 0 then autoAttack(n, spec.scale) end
 			local any, timer = false, false
-			local phase = spec.phase and spec.phase.creature == u.entry and spec.phase
-			local only = phase and {}
-			for _, id in ipairs(phase and phase.spells or {}) do only[id] = true end
-			if phase then
-				d.Line("Phase " .. phase.number .. ": " .. phase.name, GOLD[1], GOLD[2], GOLD[3])
-				if phase.note then d.Line(phase.note .. ".") end
-				if #phase.spells == 0 then d.Note("No ability of its own in this phase.") end
+			local times = spec.times and spec.times[u.entry]
+			local parts = stagesOf(spec.key, u, times)
+			local function row(ability, marked)
+				local drawn, enrages = spellRow(ability, u, n, spec.scale, times, marked)
+				any, timer = any or drawn, timer or enrages
+				return drawn
 			end
-			for _, s in ipairs(u.spells) do
-				if not only or only[s.spell] then
-					local drawn, enrages = spellRow(s, u, n, spec.scale, spec.times and spec.times[u.entry])
-					any, timer = any or drawn, timer or enrages
-				end
+			-- first what isn't tied to a part of the fight
+			for _, ability in ipairs(u.spells) do
+				local tied = false
+				for _, g in ipairs(parts) do tied = tied or g.spells[ability.spell] or false end
+				if not tied then row(ability) end
+				-- its timer has a line in the part it belongs to, also while that is folded
+				if tied and u.enrage and u.enrage.spell == ability.spell then timer = true end
 			end
-			if phase then any, timer = true, true end
 			-- The enrage timer gets a row of its own when its spell isn't listed.
 			if u.enrage and not timer then
 				local name, _, icon = GetSpellInfo(u.enrage.spell)
 				ability({ spell = u.enrage.spell, icon = icon, name = name or "Enrage", lines = { ENRAGE .. "Cast " .. J.EnrageTime(u.enrage.seconds) .. " into the fight.|r" } })
 				any = true
+			end
+			for _, g in ipairs(parts) do
+				any = true
+				if stageLine(g, h.showModel) then
+					local drawn = false
+					for _, ability in ipairs(u.spells) do
+						if g.spells[ability.spell] then drawn = row(ability, g.mark) or drawn end
+					end
+					if not drawn and not g.note then d.Note(g.mark and "Something changes in the fight." or "No ability of its own in this phase.") end
+				end
 			end
 			if not any and not u.add then
 				d.Note(J.Has(J.HELLO_LEARNING) and "No special abilities known. The Journal learns them as this creature is fought." or "No special abilities known.")
@@ -375,123 +467,6 @@ function J.CreateBossView(parent)
 end
 
 -----------------------------------------
--- the strip under the model or the map
-
-J.PHASE_BAR_HEIGHT = 52
-local STRIP, HEALTH_COLOR = 30, { 0.55, 0.1, 0.08 }
-
-function J.CreatePhaseBar(parent, pick)
-	local bar = CreateFrame("Frame", nil, parent)
-	bar:SetHeight(J.PHASE_BAR_HEIGHT)
-	local title = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	title:SetPoint("TOPLEFT", bar, "TOPLEFT", 4, -3)
-	local help = bar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -4, -3)
-	local health = bar:CreateTexture(nil, "BACKGROUND")
-	health:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 14)
-	health:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 14)
-	health:SetHeight(12)
-	health:SetTexture(unpack(HEALTH_COLOR))
-
-	local phases = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, bar)
-		b:SetHeight(STRIP)
-		b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
-		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 6, -5)
-		b.name:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-		b.name:SetHeight(11)
-		b.name:SetJustifyH("LEFT")
-		b.at = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-		b.at:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, 0)
-		b.at:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-		b.at:SetHeight(11)
-		b.at:SetJustifyH("LEFT")
-		J.CreateHighlight(b, 0.15)
-		J.SetTooltip(b, function (tip, self)
-			local p = self.phase
-			tip:SetText("Phase " .. p.number .. ": " .. p.name, 1, 0.82, 0)
-			if p.health and p.health < 100 then tip:AddLine("Starts at " .. p.health .. "% health.", 1, 1, 1) end
-			if p.note then tip:AddLine(p.note .. ".", 1, 1, 1, true) end
-			if #p.spells > 0 then tip:AddLine(spellNames(p.spells), 0.8, 0.8, 0.8, true) end
-			tip:AddLine(self.picked and "Click to show the whole fight." or "Click to show what it does then.", 0.1, 1, 0.1)
-		end, "ANCHOR_TOP")
-		b:SetScript("OnClick", function (self)
-			PlaySound("igMainMenuOptionCheckBoxOn")
-			pick(not self.picked and self.phase or nil)
-		end)
-		return b
-	end)
-	local marks = J.CreatePool(function ()
-		local m = CreateFrame("Frame", nil, bar)
-		m:SetSize(26, 28)
-		m:EnableMouse(true)
-		m.line = m:CreateTexture(nil, "OVERLAY")
-		m.line:SetTexture(1, 0.82, 0, 1)
-		m.line:SetSize(2, 16)
-		m.line:SetPoint("TOP", m, "TOP", 0, 0)
-		m.text = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		m.text:SetPoint("BOTTOM", m, "BOTTOM", 0, 0)
-		J.SetTooltip(m, function (tip, self)
-			tip:SetText(self.who .. " at " .. self.mark.health .. "% health", 1, 0.82, 0)
-			tip:AddLine(#self.mark.spells > 0 and spellNames(self.mark.spells) or "Something changes in the fight.", 1, 1, 1, true)
-		end, "ANCHOR_TOP")
-		return m
-	end)
-
-	function bar.Set(times, units, picked)
-		phases:Reset()
-		marks:Reset()
-		health:Hide()
-		if not times or not units then return false end
-		local list, points = {}, {}
-		for _, u in ipairs(units) do
-			local t = times[u.entry]
-			if t and not u.add then
-				for _, p in ipairs(t.phases) do table.insert(list, p) end
-				for _, m in ipairs(t.marks) do table.insert(points, { mark = m, who = u.name }) end
-			end
-		end
-		local width = math.max(100, bar:GetWidth())
-		if #list > 0 then
-			title:SetText("The fight, phase by phase")
-			help:SetText("Click a phase")
-			local each = width / #list
-			for i, p in ipairs(list) do
-				local b = phases:Get()
-				b.phase, b.picked = p, p == picked
-				b:SetWidth(each - 2)
-				b:ClearAllPoints()
-				b:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", (i - 1) * each, 2)
-				b.name:SetText(p.number .. ". " .. p.name)
-				b.at:SetText(p.health and "from " .. p.health .. "%" or "")
-				b:SetBackdropColor(0.05, 0.04, 0.03, 0.85)
-				if b.picked then b:SetBackdropBorderColor(1, 0.82, 0, 1) else b:SetBackdropBorderColor(0.4, 0.4, 0.4, 1) end
-			end
-			return true
-		end
-		if #points == 0 then return false end
-		title:SetText("The fight, along its health")
-		help:SetText("Point at a mark")
-		health:Show()
-		table.sort(points, function (a, b) return a.mark.health > b.mark.health end)
-		-- from full health at the left to none at the right; marks too close to the last one leave their number out
-		local last
-		for _, p in ipairs(points) do
-			local m = marks:Get()
-			m.mark, m.who = p.mark, p.who
-			local x = math.max(13, math.min(width - 13, width * (100 - p.mark.health) / 100))
-			m:ClearAllPoints()
-			m:SetPoint("BOTTOM", bar, "BOTTOMLEFT", x, 0)
-			m.text:SetText((not last or x - last >= 26) and p.mark.health .. "%" or "")
-			if m.text:GetText() ~= "" then last = x end
-		end
-		return true
-	end
-	return bar
-end
-
------------------------------------------
 -- the stage and the tabs
 
 local SMALL_WIDTH, SMALL_HEIGHT = 132, 150
@@ -502,12 +477,6 @@ function J.CreateBossStage(parent, o)
 	host:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
 	host:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
 	stage.host = host
-	local strip = J.CreatePhaseBar(o.under or parent, o.pick)
-	local edge = o.under and "TOP" or "BOTTOM"
-	strip:SetPoint(edge .. "LEFT", o.under or parent, edge .. "LEFT", 0, 0)
-	strip:SetPoint(edge .. "RIGHT", o.under or parent, edge .. "RIGHT", 0, 0)
-	strip:Hide()
-
 	local big = J.CreateModelView(host, "panel")
 	big:SetPoint("TOPLEFT", host, "TOPLEFT", 0, o.card and 0 or -28)
 	big:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
@@ -560,13 +529,6 @@ function J.CreateBossStage(parent, o)
 		end
 		if model then J.ShowCreature(large and big or small, s.creature, s.locked) end
 		return s.map and not large or false
-	end
-
-	function stage.Phases(times, units, picked)
-		local any = units and times and strip.Set(times, units, picked) or false
-		J.SetShown(strip, any)
-		if o.under then o.laid(any) return end
-		host:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, any and J.PHASE_BAR_HEIGHT or 0)
 	end
 	return stage
 end

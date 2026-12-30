@@ -423,7 +423,7 @@ for _, letter in ipairs({ "R", "C" }) do
 end
 
 -----------------------------------------
--- World Bosses (key bosses): laid out as a dungeon's page. Left: every world boss with loot, by expansion, progression stage, or continent. Middle: the zone's map with a skull where the boss stands, or its model, large; under it the strip with its health marks, and a card with a small model, a sentence of lore, and tips. Right: Overview (when it is there and where, whether it is up, and core's boss view) and Loot (the instance page's list, Loot.lua). The list is server command BTYB (src/JournalTofuBounty.cpp), the fight and the loot INSC, INSA, INSW, and INSL (src/JournalTofuInstance.cpp).
+-- World Bosses (key bosses): laid out as a dungeon's page. Left: every world boss with loot, by expansion, progression stage, or continent. Middle: the zone's map with a skull where the boss stands, or its model, large; under it a card with a small model, a sentence of lore, and tips. Right: Overview (when it is there and where, whether it is up, and core's boss view) and Loot (the instance page's list, Loot.lua). The list is server command BTYB (src/JournalTofuBounty.cpp), the fight and the loot INSC, INSA, INSW, and INSL (src/JournalTofuInstance.cpp).
 --
 -- JournalCharDB.tofuCreatures.bosses keeps tab ("loot") and stage = "model" while the player prefers the model large, as JournalCharDB.instanceStage does for a dungeon.
 
@@ -548,7 +548,7 @@ do
 			redraw()
 		end)
 
-		-- The map keeps the shape of the game's own; what is left under it is the strip's and the card's.
+		-- The map keeps the shape of the game's own; what is left under it is the card's.
 		local middle, top, under = CreateFrame("Frame", nil, frame), nil, nil
 		middle:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
 		middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", -GAP, 0)
@@ -570,18 +570,12 @@ do
 		local notes = J.CreateDetailPanel(texts)
 		local links = notes.Pool(function () return J.CreateButton(notes.content, "Read its lore", 110, 20) end)
 
-		-- what is looked at in the fight: a creature of it, or one of its phases; gone with the boss
-		local boss, unit, phase
+		-- what is looked at in the fight: a creature of it; gone with the boss
+		local boss, unit
 		local stage = J.CreateBossStage(top, {
-			card = model, under = under,
-			laid = function (any) card:SetPoint("TOPLEFT", under, "TOPLEFT", 0, any and -J.PHASE_BAR_HEIGHT - 4 or 0) end,
+			card = model,
 			swap = function ()
 				kept().stage = kept().stage ~= "model" and "model" or nil
-				redraw()
-			end,
-			pick = function (p)
-				phase, unit = p, p and p.creature or nil
-				if p then kept().tab = nil end
 				redraw()
 			end,
 		})
@@ -659,7 +653,7 @@ do
 		end
 
 		return function (e, places)
-			if boss ~= e.entry then boss, unit, phase = e.entry, nil, nil end
+			if boss ~= e.entry then boss, unit = e.entry, nil end
 			local db = kept()
 			local tab = db.tab == "loot" and "loot" or "overview"
 			tabs.Set(TABS, tab)
@@ -679,7 +673,7 @@ do
 				map.Draw(e.zone, spot)
 			end
 
-			local spec = { key = "W" .. e.entry, title = e.name, before = function () facts(e, places) end, phase = phase, picked = unit or e.entry, pick = function (creature)
+			local spec = { key = "W" .. e.entry, title = e.name, before = function () facts(e, places) end, picked = unit or e.entry, pick = function (creature)
 				unit = creature
 				redraw()
 			end }
@@ -687,7 +681,6 @@ do
 			local ready = false
 			local function draw()
 				if not ready or page.picked ~= e then return end
-				stage.Phases(spec.times, spec.units, phase)
 				if tab == "overview" then overview.Show(spec) end
 			end
 			J.LoadFight("INSC", { e.entry }, function (numbers) spec.fight = numbers draw() end)

@@ -1,7 +1,7 @@
--- An instance's page, in three parts. Left: the way back (Dungeons & Raids > Classic), and a card with the instance's art, its name in the color of the faction whose land its entrance is in, under it whether it is a dungeon or a raid and its levels, how many of its bosses are defeated, and the button for its mode; under it the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Trash drops. A click on the card is the whole instance, a click on a row that boss alone. Middle: the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, large; under it the strip with the fight's phases, and a card with a small model, one sentence of lore, and tips. Right: Overview (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), always the same three, about what is picked at the left.
+-- An instance's page, in three parts. Left: the way back (Dungeons & Raids > Classic), and a card with the instance's art, its name in the color of the faction whose land its entrance is in, under it whether it is a dungeon or a raid and its levels, how many of its bosses are defeated, and the button for its mode; under it the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Trash drops. A click on the card is the whole instance, a click on a row that boss alone. Middle: the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, large; under it a card with a small model, one sentence of lore, and tips. Right: Overview (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), always the same three, about what is picked at the left.
 --
 -- J.view.tab is what the right side shows: "overview", "loot", or "quests". "map" and "abilities" are asked for by pins and links: the first puts the map on the stage and keeps the tab, the second means "overview". J.view.trash = true: Trash drops is picked. JournalCharDB.instanceStage = "model" while the player prefers the model on the stage.
--- J.ctx, for the panes: inst, variant, locked, bosses, boss, trash, status = { inst, value }, scale (J.LoadScale's, or nil), players (how many are looked at when that isn't the group's own number; InstanceScaling.lua), unit (the creature whose model is shown, when it isn't the boss's own), phase (the one picked under the stage).
+-- J.ctx, for the panes: inst, variant, locked, bosses, boss, trash, status = { inst, value }, scale (J.LoadScale's, or nil), players (how many are looked at when that isn't the group's own number; InstanceScaling.lua), unit (the creature whose model is shown, when it isn't the boss's own).
 
 local J = Journal
 local setShown = J.SetShown
@@ -244,13 +244,7 @@ card.model:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 0, 0)
 card.model:SetWidth(MODEL_WIDTH)
 
 local stage = J.CreateBossStage(stageArea, {
-	card = card.model, under = under,
-	laid = function (any) card:SetPoint("TOPLEFT", under, "TOPLEFT", 0, any and -J.PHASE_BAR_HEIGHT - 4 or 0) end,
-	pick = function (phase)
-		J.ctx.phase = phase
-		J.ctx.unit = phase and phase.creature or nil
-		if phase and J.view.tab ~= "overview" then J.Show({ tab = "overview" }) else page:Refresh() end
-	end,
+	card = card.model,
 	swap = function ()
 		JournalCharDB.instanceStage = JournalCharDB.instanceStage ~= "model" and "model" or nil
 		page:Refresh()
@@ -461,19 +455,6 @@ end
 local ctx = {}
 J.ctx = ctx
 
--- The strip under the stage, once the boss's abilities and times are there.
-local function refreshPhases()
-	local inst, variant, boss = ctx.inst, ctx.variant, ctx.boss
-	local units, times
-	local function draw()
-		if ctx.boss ~= boss or ctx.variant ~= variant then return end
-		stage.Phases(times, units, ctx.phase)
-	end
-	if not boss then return draw() end
-	J.LoadFightTimes("INSF", { inst.id, boss.key, variant.id }, function (value) times = value draw() end)
-	J.LoadAbilities(inst, boss, variant, function (value) units = value draw() end)
-end
-
 -- Whose model is on the card: the picked one's, or with nothing picked the last boss's.
 local function modelOf()
 	if ctx.boss then return ctx.boss end
@@ -483,7 +464,6 @@ local function modelOf()
 end
 
 local function refreshStage()
-	refreshPhases()
 	local who, inst = modelOf(), ctx.inst
 	local model = who and (who.display or 0) > 0
 	-- the creature of the fight that is looked at
@@ -555,7 +535,7 @@ function page:Refresh()
 	setShown(header.lock, locked)
 	header.art:SetDesaturated(locked)
 
-	if ctx.inst ~= inst or ctx.variant ~= variant then ctx.scale, ctx.players, ctx.phase, trashCount = nil, nil, nil, nil end
+	if ctx.inst ~= inst or ctx.variant ~= variant then ctx.scale, ctx.players, trashCount = nil, nil, nil end
 	ctx.inst, ctx.variant, ctx.locked, ctx.trash = inst, variant, locked, v.trash and true or nil
 	modeButton.Set(inst, variant, v.tier, ctx.scale)
 	local function current() return J.view.instance == inst.id and ctx.variant == variant end
@@ -569,7 +549,7 @@ function page:Refresh()
 			if b.key == v.boss then ctx.boss = b end
 		end
 		if v.boss and not ctx.boss then v.boss = nil end
-		if ctx.boss ~= before then ctx.unit, ctx.phase = nil, nil end
+		if ctx.boss ~= before then ctx.unit = nil end
 		tabs.Set(TABS, v.tab)
 		picked:SetText(ctx.trash and "Trash drops" or ctx.boss and ctx.boss.name or inst.name)
 		local function rows() ctx.killed, ctx.total = layoutBosses(inst, bosses, variant, ctx.status and ctx.status.inst == inst.id and ctx.status.value or nil) end
