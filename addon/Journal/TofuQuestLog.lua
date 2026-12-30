@@ -495,7 +495,7 @@ function J.CreateQuestPane(host, list)
 		return name and instanceOf(name), count == 1 and what or nil
 	end
 
-	-- The large map takes the whole pane, so that nothing is left to scroll; back at the quest the pane stands where it was.
+	-- The large map takes the pane's whole width, with the objectives under it; back at the quest the pane stands where it was.
 	function pane:SetLarge(large)
 		if large then self.scrolled = scroll:GetVerticalScroll() end
 		self.large = large and true or nil
@@ -626,19 +626,8 @@ function J.CreateQuestPane(host, list)
 		end
 		if large then
 			versions:Reset()
-			-- as wide as leaves room for the objectives, so that nothing scrolls
-			local top, wide = y + 4, full
-			for pass = 1, 2 do
-				spec.left = math.floor((full - wide) / 2)
-				y = questMap:Draw(spec, wide, top)
-				objectives()
-				local over = y + 8 - scroll:GetHeight()
-				if pass == 2 or over <= 0 then break end
-				wide = math.max(340, full - math.ceil(over * 1.5))
-				heads:Reset()
-				lines:Reset()
-				rows:Reset()
-			end
+			y = questMap:Draw(spec, full, y + 4)
+			objectives()
 			scroll:SetContentHeight(y + 8)
 			return
 		end

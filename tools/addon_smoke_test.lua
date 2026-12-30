@@ -2047,6 +2047,8 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 	local function press(name) local b = assert(buttonShown(name), "no button " .. name) b.__scripts.OnClick(b) tick(0.5) end
 	press("Expand")
 	assert(not textShown("^SOURCES$") and not textShown("^PROGRESS$") and textShown("^OBJECTIVES$") and buttonShown("|cffb0b0b0Elwynn Forest|r"), "the large map leaves more than the objectives")
+	local large = assert(find(function (f) return rawget(f, "SetStill") and rawget(f, "size") == nil and f:IsVisible() and not rawget(f, "still") end), "the large map")
+	assert(select(4, large:GetPoint()) == 0 and large.width >= large:GetParent():GetWidth() - 6, "the large map isn't as wide as the pane: " .. large.width .. " of " .. large:GetParent():GetWidth())
 	press("Shrink")
 	assert(textShown("^SOURCES$") and textShown("^PROGRESS$") and buttonShown("Expand"), "Shrink doesn't bring the quest back")
 	press("Expand")
