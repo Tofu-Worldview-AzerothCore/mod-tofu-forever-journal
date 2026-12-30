@@ -37,6 +37,7 @@ end
 -- The one sidebar of every page that lists categories at its left (Chris, 2026-12-24 and 2026-12-25; claude/cj/core/sidebar.md): stock achievement buttons on parchment, an icon on every row, a green bar under each with its count on hover, and core's arrow on every row that opens. One branch is open at a time at each level. The scroll bar shows when the rows don't fit.
 --
 -- J.CreateRail(parent, onSelect, opts) fills the parent's left side; onSelect(id) runs at a click. opts: top (how far below the parent's top it starts, 0 by default), width (J.RAIL_WIDTH by default; J.RAIL_WIDE for lists of zones), icons (textures by row id, for rows that bring none), folders (true: a row with children only opens and closes; without it such a row is a page of its own, and a second click on it closes it).
+-- rail:Mark(id) and rail:EachRow(run) are for secure buttons over the rows: see there.
 -- rail:Set(tree, selected, reveal): tree = { { id, name, icon, coords, color, note, locked, done, total, countText, tip, children = { the same }, opens } }. opens = true: the row opens, but its children are asked for when it is picked; it has the arrow from the start, and the page sets the tree again once it has them. countText() replaces "done / total" in the hover. A row without an icon has its parent's, else a question mark; one without a total has no bar. note is a short gray text at the right; locked draws the padlock and grays the name; tip is a line of the hover, or fn(tooltip). The branch that holds selected opens when selected changes; reveal opens it again and scrolls to it.
 J.RAIL_WIDTH, J.RAIL_WIDE = 196, 230
 local RAIL_ROW = 30
@@ -131,15 +132,18 @@ function J.CreateRail(parent, onSelect, opts)
 		return false
 	end
 
+	local drawn = {} -- the rows on the sidebar, from the top
 	local function draw(reveal)
 		rows:Reset()
+		drawn = {}
 		local y, chosenAt = 0, nil
 		local function add(list, key, depth, parentRow)
 			local gutter = 0
 			for _, c in ipairs(list) do if canOpen(c) then gutter = 16 end end
 			for _, c in ipairs(list) do
 				local b = rows:Get()
-				b.category, b.parentKey = c, key
+				b.category, b.parentKey, b.at, b.depth = c, key, y, depth
+				table.insert(drawn, b)
 				b:ClearAllPoints()
 				b:SetPoint("TOPLEFT", area.content, "TOPLEFT", depth * 14, -y)
 				b:SetPoint("RIGHT", area.content, "RIGHT", 0, 0)
@@ -221,6 +225,21 @@ function J.CreateRail(parent, onSelect, opts)
 		end
 		self.selected = selected
 		draw(reveal)
+	end
+
+	-- Marks another row as picked and moves nothing: for a page whose secure buttons lie over the rows in combat (TofuSpells.lua).
+	function rail:Mark(id)
+		self.selected = id
+		for _, b in ipairs(drawn) do for _, t in ipairs(b.chosen) do J.SetShown(t, b.category.id == id) end end
+	end
+
+	-- Runs run(category, x, y, width, height) for each row in view, x and y from the sidebar's top left corner, down.
+	function rail:EachRow(run)
+		local scrolled, view = area:GetVerticalScroll() or 0, area:GetHeight() or 0
+		for _, b in ipairs(drawn) do
+			local y = b.at - scrolled
+			if y >= -1 and (view <= 1 or y + RAIL_ROW <= view + 1) then run(b.category, 6 + b.depth * 14, 7 + y, (area:GetWidth() or 0) - 4 - b.depth * 14, RAIL_ROW) end
+		end
 	end
 	return rail
 end

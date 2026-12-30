@@ -1,4 +1,4 @@
--- The Spells page (TofuSpells.lua) on the smoke test's stand-in for the game, with the client's rule for secure frames: in combat nothing but a snippet run by the player's own click may show, hide, move, or change one. Checks what each button casts, pages and search, every rank, the pet, the key, the menu button, and Escape in combat, the covers, a page taken away in combat, and spells learned in combat. Run: lua tools/spells_test.lua addon/Journal (Lua 5.3 or later); expected: spells test OK.
+-- The Spells page (TofuSpells.lua) on the smoke test's stand-in for the game, with the client's rule for secure frames: in combat nothing but a snippet run by the player's own click may show, hide, move, or change one. Checks what each button casts, the sidebar with Organize, the cards and folding them, scrolling, search, every rank, the pet, the key, the menu button, and Escape in combat, the covers, a page taken away in combat, and spells learned in combat. Run: lua tools/spells_test.lua addon/Journal (Lua 5.3 or later); expected: spells test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -18,15 +18,15 @@ local under -- what is under the mouse
 local clicked = {}
 local function locked(f) return combat and not inSnippet and rawget(f, "__secure") end
 local snippets = {}
-local function run(code, self, owner)
+local function run(code, self, owner, delta)
 	local fn = snippets[code]
 	if not fn then
-		fn = assert(load("local self, owner = ... " .. code, "=snippet", "t", { PlayerInCombat = function () return combat end }))
+		fn = assert(load("local self, owner, delta = ... " .. code, "=snippet", "t", { PlayerInCombat = function () return combat end, math = math }))
 		snippets[code] = fn
 	end
 	local was = inSnippet
 	inSnippet = true
-	local out = table.pack(pcall(fn, self, owner))
+	local out = table.pack(pcall(fn, self, owner, delta))
 	inSnippet = was
 	assert(out[1], out[2])
 	return table.unpack(out, 2, out.n)
@@ -54,6 +54,7 @@ function SECURE(methods, get, set)
 		end
 	end
 	function methods:GetFrameRef(label) return assert(self.__refs[label], "no frame " .. label) end
+	function methods:Execute(body) assert(not combat) run(body, self, self) end
 	function methods:SetBindingClick(_, key, name) assert(inSnippet) if key == "ESCAPE" then escape = _G[name] end end
 	function methods:ClearBindings() assert(inSnippet) escape = nil end
 	function methods:GetLeft() return 100 end
@@ -93,7 +94,9 @@ end
 -- a mage with a pet
 
 local BOOK = {} -- name, rank, passive, id
-for i = 1, 3 do BOOK[i] = { "General " .. i, "", i == 2, 100 + i } end
+BOOK[1] = { "Auto Attack", "", false, 101 }
+BOOK[2] = { "Shadow Resistance", "Racial Passive", true, 102 }
+BOOK[3] = { "Random Mount", "", false, 103 }
 local FROST = 70 -- more than a page
 for r = 1, 3 do table.insert(BOOK, { "Fireball", "Rank " .. r, false, 200 + r }) end
 table.insert(BOOK, { "Cooking", "Grand Master", false, nil })
@@ -104,6 +107,7 @@ local every = false
 function CHECK(t)
 	local J, tick, step = Journal, t.tick, t.step
 	local S, root = J.Spells, J.SpellsRoot
+	UnitClass = function () return "Mage", "MAGE", 8 end
 	GetNumSpellTabs = function () return 3 end
 	GetSpellTabInfo = function (i)
 		if i == 1 then return "General", "g", 0, 3, 0, 3 end
@@ -127,59 +131,131 @@ function CHECK(t)
 	GetBindingKey = function (a) return a == "TOGGLESPELLBOOK" and "P" or nil end
 
 	local key = _G.JournalTofuRedirect_spells
-	local function cells(page)
-		local out = {}
-		for _, b in ipairs(page.cells) do if b:IsShown() then table.insert(out, b) end end
+	local function cells(head) -- the spell buttons on the screen, of one card or of all
+		local out, on = {}, head == nil
+		for _, line in ipairs(S.lines()) do
+			if line.cells == nil then on = head == nil or line.name:GetText() == head end
+			if line.cells and on and line:IsShown() then for _, b in ipairs(line.cells) do if b:IsShown() then table.insert(out, b) end end end
+		end
 		return out
 	end
-	local function shownPage() for i, p in ipairs(S.pages) do if p:IsShown() then return i end end end
+	local function headsShown() local o = {} for _, line in ipairs(S.lines()) do if not line.cells and line:IsShown() then table.insert(o, line.name:GetText()) end end return table.concat(o, ",") end
+	local function head(name) for _, line in ipairs(S.lines()) do if not line.cells and line:IsShown() and line.name:GetText() == name then return line end end error("no card " .. name) end
+	local function node() return root:GetAttribute("node") end
+	local function rowsOf() local o = {} S.rail():EachRow(function (c) table.insert(o, c.id) end) return o end
+	local function row(id) -- a click on a row of the sidebar: core's own out of combat, the secure button over it in combat
+		if combat then
+			for _, b in ipairs(S.picks) do if b:IsShown() and b:GetAttribute("node") == id then return click(b) end end
+			error("no button over " .. id)
+		end
+		local found
+		local function look(list) for _, c in ipairs(list) do if c.id == id then found = true end look(c.children or {}) end end
+		look(S.rail().tree)
+		assert(found, "no row " .. id)
+		S.pickRow(id)
+	end
 	local function visible() return root:IsShown() and true or false end
-	local function names() local o = {} for _, tab in ipairs(S.tabs) do if tab:IsShown() then table.insert(o, tab.key) end end return table.concat(o, ",") end
+	local function names() local o = {} for _, c in ipairs(S.rail().tree) do table.insert(o, c.name) end return table.concat(o, ",") end
 	local function cast(b, button) clicked = {} click(b, button) return clicked[1] end
 	local function enter() t.fire("PLAYER_REGEN_DISABLED") combat = true InCombatLockdown = function () return combat end end
 	local function leave() combat = false t.fire("PLAYER_REGEN_ENABLED") end
 	InCombatLockdown = function () return combat end
 
-	step("the key opens the page: schools, what each button casts, the pet", function ()
+	step("the key opens the page: the sidebar, the cards, what each button casts, the pet", function ()
 		J.frame:Hide()
 		t.fire("SPELLS_CHANGED")
 		click(key) tick(0.5)
 		assert(J.frame:IsShown() and J.view.section == "spells" and visible(), "the page")
-		assert(names() == "General,Fire,Frost,Frost 2,Pet", names())
-		assert(shownPage() == 1)
-		local c = cells(S.pages[1])
-		assert(#c == 3 and c[3].spell.name == "General 2" and not cast(c[3]), "the passive one isn't last, or casts")
-		assert(cast(c[1]) == "spell:101", clicked[1])
-		click(S.tabs[2]) assert(shownPage() == 2)
-		c = cells(S.pages[2])
-		assert(#c == 2 and cast(c[1]) == "spell:203", "the highest rank: " .. tostring(clicked[1]))
-		assert(cast(c[2]) == "spell:Cooking(Grand Master)", "a spell without an ID: " .. tostring(clicked[1]))
+		assert(names() == "General,Fire,Frost,Pet", names())
+		assert(node() == "General" and headsShown() == "Standard,Riding,Racials", tostring(node()) .. ": " .. headsShown())
+		assert(S.title():GetText() == "General" and S.title().count:GetText() == "3 spells", S.title():GetText() .. S.title().count:GetText())
+		assert(cast(cells("Standard")[1]) == "spell:101", clicked[1])
+		assert(cells("Racials")[1].spell.name == "Shadow Resistance" and not cast(cells("Racials")[1]), "a passive one casts")
+		row("Fire")
+		assert(headsShown() == "Attack,Other", headsShown())
+		local c = cells("Attack")
+		assert(#c == 1 and cast(c[1]) == "spell:203", "the highest rank: " .. tostring(clicked[1]))
+		assert(cast(cells("Other")[1]) == "spell:Cooking(Grand Master)", "a spell without an ID: " .. tostring(clicked[1]))
 		assert(c[1]:GetAttribute("shift-type1") == "")
 		local drag = c[1].__wrap.OnDragStart
 		local a, b, slot, book = run(drag[2], c[1], drag[1])
 		assert(a == "clear" and b == "spell" and slot == 6 and book == "spell", "dragging")
-		click(S.tabs[5])
-		c = cells(S.pages[5])
+		row("Fire/attack")
+		assert(headsShown() == "Attack" and #cells() == 1 and S.title():GetText() == "Fire: Attack", "one card alone: " .. headsShown() .. S.title():GetText())
+		row("Pet")
+		c = cells()
 		assert(cast(c[1]) == "macro:/cast Growl" and cast(c[1], "RightButton") == "macro:/petautocasttoggle Growl", "the pet: " .. tostring(clicked[1]))
+		assert(c[2].spell.name == "Tough", "the passive one isn't last")
 		click(key) tick(0.5)
 		assert(not J.frame:IsShown() and not visible(), "the key again")
 	end)
-	step("search, and every rank", function ()
+	step("folding a card is kept, and a long page scrolls by lines", function ()
 		click(key) tick(0.5)
-		click(S.tabs[1])
+		row("Fire")
+		click(head("Attack"))
+		assert(#cells("Attack") == 0 and #cells("Other") == 1 and JournalCharDB.spells.folds["Fire/attack"], "folding")
+		row("Frost") row("Fire")
+		t.fire("SPELLS_CHANGED") tick(1)
+		assert(#cells("Attack") == 0, "a fold that doesn't last")
+		click(head("Attack"))
+		assert(#cells("Attack") == 1 and not JournalCharDB.spells.folds["Fire/attack"])
+		row("Frost")
+		root:SetAttribute("room", 24 + 38 * 5 + 10)
+		row("Fire") row("Frost")
+		assert(#cells() == 25 and S.arrows.down:IsShown() and not S.arrows.up:IsShown(), "the first lines: " .. #cells())
+		click(S.arrows.down)
+		assert(headsShown() == "" and S.arrows.up:IsShown() and cells()[1].spell.name == "Frost 1", "one line down")
+		for _ = 1, 40 do run(S.wheel:GetAttribute("_onmousewheel"), S.wheel, S.wheel, -1) end
+		local c = cells()
+		assert(c[#c].spell.name == "Frost 70" and not S.arrows.down:IsShown() and #c == 25, "the end: " .. c[#c].spell.name .. " " .. #c)
+		run(S.wheel:GetAttribute("_onmousewheel"), S.wheel, S.wheel, 1)
+		assert(S.arrows.down:IsShown())
+		root:SetAttribute("room", 2000)
+		row("Fire")
+	end)
+	step("search, and every rank", function ()
 		S.search():SetText("frost 6") tick(1)
-		assert(S.pages.found:IsShown() and not shownPage() and #cells(S.pages.found) == 11, "found " .. #cells(S.pages.found))
-		click(S.tabs[2]) tick(1)
-		assert(shownPage() == 2 and not S.pages.found:IsShown() and S.search():GetText() == "", "a school after a search")
+		assert(node() == "found" and #cells() == 11 and headsShown() == "Frost" and S.title():GetText() == "Search", "found " .. #cells())
+		row("Fire") tick(1)
+		assert(node() == "Fire" and S.search():GetText() == "", "a row after a search")
 		every = true
 		t.fire("SPELLS_CHANGED") tick(1)
-		assert(#cells(S.pages[2]) == 4, "every rank: " .. #cells(S.pages[2]))
+		assert(#cells("Attack") == 3, "every rank: " .. #cells("Attack"))
 		every = false
 		t.fire("SPELLS_CHANGED") tick(1)
 	end)
+	step("Organize: by type, and by level", function ()
+		S.order("type")
+		assert(names() == "Attack,Defensive,Other,Pet", names())
+		row("attack") assert(headsShown() == "Fire" and cells()[1].spell.name == "Fireball", headsShown())
+		row("other") assert(headsShown() == "General,Fire,Frost", headsShown())
+		S.order("level")
+		assert(names() == "Levels 1 to 10,Levels 11 to 20,No level,Pet", names())
+		row("L1") assert(cells()[1].spell.name == "Random Mount")
+		S.order("tree")
+		assert(names() == "General,Fire,Frost,Pet" and node() == "Fire", "the row picked before: " .. tostring(node()))
+	end)
+	step("every class: a type is one of the nine, and no spell has two", function ()
+		local kinds = {}
+		for _, k in ipairs(J.SPELL_TYPES) do kinds[k.key] = true end
+		for _, pair in ipairs({ { "WARRIOR", "Charge", "utility", 4 }, { "PALADIN", "Holy Shock", "healing", 40 }, { "HUNTER", "Wing Clip", "debuff", 12 }, { "ROGUE", "Kick", "control", 12 }, { "PRIEST", "Shadowfiend", "summon", 66 }, { "DEATHKNIGHT", "Death Grip", "utility", 55 }, { "SHAMAN", "Bloodlust", "buff", 70 }, { "MAGE", "Frost Nova", "control", 10 }, { "WARLOCK", "Death Coil", "control", 42 }, { "DRUID", "Teleport: Moonglade", "other", 10 } }) do
+			local kind, level = J.SpellType(pair[2], pair[1])
+			assert(kind == pair[3] and level == pair[4] and kinds[kind], pair[1] .. " " .. pair[2] .. ": " .. tostring(kind) .. " " .. tostring(level))
+		end
+		assert(J.SpellType("Nothing of the kind", "MAGE") == nil)
+		local source, class, seen = read(dir .. "/TofuSpellTypes.lua")
+		for line in source:gmatch("[^\n]+") do
+			if line:find("^\t[A-Z]+ = {$") then class, seen = line, {} end
+			local kind, list = line:match('^\t\t(%l+) = "(.*)",$')
+			if kind then
+				assert(kinds[kind], kind)
+				for name in list:gmatch("([^|]+)=%d+") do assert(not seen[name], class .. name .. " twice") seen[name] = true end
+			end
+		end
+	end)
 	step("another sub-tab and closing put the buttons away", function ()
 		J.OpenSection("stats") tick(0.5) assert(not visible())
-		J.OpenSection("spells") tick(0.5) assert(visible() and shownPage() == 2)
+		J.OpenSection("spells") tick(0.5) assert(visible() and node() == "Fire")
 		J.frame:Hide() assert(not visible())
 	end)
 
@@ -188,8 +264,12 @@ function CHECK(t)
 		click(key) tick(0.5)
 		assert(visible() and J.frame:IsShown() and J.view.section == "spells" and not S.plate:IsShown() and not S.note():IsShown(), "the key in combat")
 		assert(escape == JournalSpellsClose, "Escape isn't caught")
-		click(S.tabs[1]) tick(1)
-		assert(shownPage() == 1 and cast(cells(S.pages[1])[1]) == "spell:101", "a page turned in combat")
+		row("General") tick(1)
+		assert(node() == "General" and cast(cells("Standard")[1]) == "spell:101" and S.rail().selected == "General" and S.title():GetText() == "General", "a row picked in combat")
+		click(head("Standard"))
+		assert(#cells("Standard") == 0 and #cells("Riding") == 1, "folding in combat")
+		click(head("Standard"))
+		assert(#cells("Standard") == 1 and not S.organize():IsEnabled(), "Organize in combat")
 		click(key) tick(0.5)
 		assert(not visible() and not J.frame:IsShown() and not escape, "the key again in combat")
 		click(S.over) tick(0.5)
@@ -253,7 +333,8 @@ function CHECK(t)
 		leave() tick(1)
 		assert(not visible() and not S.plate:IsShown() and not escape and not S.covers[1]:IsShown(), "something is left")
 		click(key) tick(0.5)
-		assert(cells(S.pages[1])[1].spell.name == "Learned", "what was learned in combat")
+		row("General")
+		assert(cells("Standard")[1].spell.name == "Learned", "what was learned in combat")
 		enter()
 		assert(escape == JournalSpellsClose and visible(), "combat starts with the page open")
 		leave() tick(0.5)
@@ -267,7 +348,7 @@ function CHECK(t)
 	step("the pet goes", function ()
 		PET = nil
 		click(key) t.fire("UNIT_PET", "player") tick(1)
-		assert(names() == "General,Fire,Frost,Frost 2", names())
+		assert(names() == "General,Fire,Frost", names())
 	end)
 	if t.errors() > 0 then error(t.errors() .. " error(s)") end
 	print("spells test OK")

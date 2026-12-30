@@ -1,47 +1,89 @@
---[[ mod-forever-journal, Tofu Worldview fork: the Spellbook page (Character tab, claude/cj/character.md): the spellbook with every school's spells in one grid, the pet's too, cast by a click also in combat (Chris, 2026-12-29). The client's own data; no server side.
+--[[ mod-forever-journal, Tofu Worldview fork: the Spellbook page (Character tab, claude/cj/character.md): the spellbook on core's sidebar with Organize, its spells as icons under cards that fold, cast by a click also in combat (Chris, 2026-12-29). The client's own data and TofuSpellTypes.lua; no server side.
 
-Why it is built this way: only a secure button may cast, a secure button locks every frame it sits in or hangs on while in combat, and in combat only the player's own press of a secure button can show, hide, or turn pages of it. So:
-  - root, with all buttons, stands on UIParent and is placed by numbers over the Journal's page, never anchored to it. Out of combat it shows and hides with the page (sync).
-  - In combat the spellbook key and the menu bar's button show and hide it: they run J.SPELLS_TOGGLE, a snippet of the game's secure code, before the Journal follows (J.PressSpells). The Journal's other keys run J.SPELLS_HIDE (TofuRedirect.lua).
+Why it is built this way: only a secure button may cast, a secure button locks every frame it sits in or hangs on while in combat, and in combat only the player's own press of a secure button can show, hide, or move one. So:
+  - root, with all spell buttons, stands on UIParent and is placed by numbers over the Journal's page, never anchored to it. Out of combat it shows and hides with the page (sync).
+  - The page is a list of lines, a card's head or a row of spells, each a secure frame in root. LAYOUT, a snippet of the game's secure code, puts the picked row's lines under each other from the one scrolled to. It runs the same way in and out of combat: after a pick, a fold, or a scroll.
+  - The sidebar is core's and part of the Journal. In combat secure buttons lie over its rows; its branches stay as they are until combat ends.
+  - In combat the spellbook key and the menu bar's button show and hide root: they run J.SPELLS_TOGGLE before the Journal follows (J.PressSpells). The Journal's other keys run J.SPELLS_HIDE (TofuRedirect.lua).
   - In combat secure covers lie over what leaves the page (the close button, Back, Stock, both rows of tabs), and Escape goes to the close cover. Each puts root away first, then does what is under it.
   - Anything else that takes the page away in combat, such as a chat command, leaves root on the screen with a plate behind it that says how to close it, until combat ends.
-  - Buttons get their spells out of combat only; what is learned in combat waits for its end. ]]
+  - Lines get their spells out of combat only; what is learned in combat waits for its end, and so do search, Organize, and Every rank. ]]
 
 local J = Journal
 
-local COLUMNS, ROWS, CELL_WIDTH, CELL_HEIGHT = 5, 13, 194, 38
-local RAIL, TOP = 190, 34
-local PER_PAGE = COLUMNS * ROWS
+local COLUMNS, CELL_WIDTH, CELL_HEIGHT = 5, 181, 38
+local HEAD_HEIGHT, CARD_GAP = 24, 8
+local LEFT, TOP = J.RAIL_WIDE + 10, 32 -- where the cards start
+local WIDTH = COLUMNS * CELL_WIDTH + 6
 local LATER = 20 -- seconds after login until the buttons are made, so that the key works in a first fight too
 
 local root = CreateFrame("Frame", "JournalSpells", UIParent, "SecureHandlerShowHideTemplate")
 root:SetFrameStrata("DIALOG")
 root:Hide()
-root:SetAttribute("pages", 0)
+root:SetAttribute("lines", 0)
+root:SetAttribute("from", 0)
+root:SetAttribute("room", 480)
 root:SetAttribute("_onshow", [[ if PlayerInCombat() then self:SetBindingClick(true, "ESCAPE", "JournalSpellsClose") end ]])
 root:SetAttribute("_onhide", [[ self:ClearBindings() ]])
 J.SpellsRoot = root
 
 J.SPELLS_HIDE = [[ self:GetFrameRef("root"):Hide() ]]
 J.SPELLS_TOGGLE = [[ local root = self:GetFrameRef("root") if root:IsShown() then root:Hide() else root:Show() end ]]
-local TURN = [[
-	local root, id = self:GetFrameRef("root"), self:GetAttribute("page")
-	for i = 1, root:GetAttribute("pages") do
-		local page = root:GetFrameRef("page" .. i)
-		if i == id then page:Show() else page:Hide() end
+-- Needs a local root before it. node: the row picked in the sidebar; from: how many of its lines are scrolled past; room: the height for them.
+local LAYOUT = ([[
+	local node, from, room, count = root:GetAttribute("node"), root:GetAttribute("from") or 0, root:GetAttribute("room"), root:GetAttribute("lines")
+	local tail, most = 0, 0
+	for i = count, 1, -1 do
+		local line = root:GetFrameRef("line" .. i)
+		local head, folded = line:GetAttribute("head"), root:GetAttribute("fold" .. line:GetAttribute("card"))
+		local on = (line:GetAttribute("top") == node or line:GetAttribute("sub") == node) and (head or not folded) and true or false
+		line:SetAttribute("listed", on)
+		if on then
+			local takes = line:GetAttribute("tall") + (head and folded and GAP or 0)
+			line:SetAttribute("takes", takes)
+			tail = tail + takes
+			if tail > room then most = most + 1 end
+		end
 	end
-	root:GetFrameRef("found"):Hide()
-	root:SetAttribute("shown", id)
-]]
+	from = math.max(0, math.min(from, most))
+	root:SetAttribute("from", from)
+	local n, y, more = 0, 0, false
+	for i = 1, count do
+		local line = root:GetFrameRef("line" .. i)
+		local show = false
+		if line:GetAttribute("listed") then
+			n = n + 1
+			local tall = line:GetAttribute("takes")
+			if n > from and not more then
+				if y + tall > room + 1 then more = true else
+					show = true
+					line:ClearAllPoints()
+					line:SetPoint("TOPLEFT", root, "TOPLEFT", LEFT, -TOP - y)
+					y = y + tall
+				end
+			end
+		end
+		if show then line:Show() else line:Hide() end
+	end
+	if from > 0 then root:GetFrameRef("up"):Show() else root:GetFrameRef("up"):Hide() end
+	if more then root:GetFrameRef("down"):Show() else root:GetFrameRef("down"):Hide() end
+]]):gsub("LEFT, %-TOP", LEFT .. ", -" .. TOP):gsub("GAP", CARD_GAP)
+local OF_ROOT = [[ local root = self:GetFrameRef("root") ]]
+local PICK = OF_ROOT .. [[ root:SetAttribute("node", self:GetAttribute("node")) root:SetAttribute("from", 0) ]] .. LAYOUT
+local FOLD = OF_ROOT .. [[ local fold = "fold" .. self:GetAttribute("card") root:SetAttribute(fold, not root:GetAttribute(fold)) ]] .. LAYOUT
+local SCROLL = OF_ROOT .. [[ root:SetAttribute("from", root:GetAttribute("from") + (self:GetAttribute("step") or -delta)) ]] .. LAYOUT
 local DRAG = [[ local slot = self:GetAttribute("slot") if not slot then return false end return "clear", "spell", slot, self:GetAttribute("book") ]]
 
-local panel, search, ranks, note
-local pages, tabs, covers = {}, {}, {}
-local dirty, built = true, {}
+local panel, side, search, organize, rail, org, ranks, note, title, hint
+local lines, heads, rows, picks, covers = {}, {}, {}, {}, {}
+local sync
+local dirty, spells, cards, text = true, {}, {}, "" -- cards: by number, what each line's card is; text: what is searched for
 
 local function saved()
 	JournalCharDB.spells = JournalCharDB.spells or {}
-	return JournalCharDB.spells
+	local s = JournalCharDB.spells
+	s.folds = s.folds or {} -- the cards folded, by "<row>/<card>"
+	return s
 end
 
 -----------------------------------------
@@ -54,42 +96,68 @@ local function readSpell(slot, book)
 		id = tonumber((GetSpellLink(slot, book) or ""):match("spell:(%d+)")) }
 end
 
--- { name, icon, spells } of each school, and of the pet; what is cast stands before what always works.
+local GROUPS = { -- the cards of General
+	standard = { order = 1, name = "Standard", icon = "Interface\\Icons\\Ability_MeleeDamage" }, professions = { order = 2, name = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing" },
+	riding = { order = 3, name = "Riding", icon = "Interface\\Icons\\Ability_Mount_RidingHorse" }, racials = { order = 4, name = "Racials", icon = "Interface\\Icons\\Achievement_Character_Human_Male" },
+}
+local TYPES = {}
+for i, kind in ipairs(J.SPELL_TYPES) do TYPES[kind.key] = J.Derive(kind, { order = i }) end
+
+-- Every spell of the character and its pet, with its school, its type, and the level it is first learned at.
 local function readBook()
-	local all, out = GetCVarBool("ShowAllSpellRanks"), {}
-	local function add(name, icon, spells)
-		if #spells == 0 then return end
-		local sorted = {}
-		for _, passive in ipairs({ false, true }) do
-			for _, s in ipairs(spells) do if s.passive == passive then table.insert(sorted, s) end end
+	local all, out, class = GetCVarBool("ShowAllSpellRanks"), {}, select(2, UnitClass("player"))
+	local function add(s, order, name, icon)
+		if not s then return end
+		s.school, s.schoolOrder, s.schoolIcon, s.at = name, order, icon, #out
+		s.kind, s.level = J.SpellType(s.name, class)
+		s.kind = s.kind or "other"
+		if order == 1 then
+			s.group = J.GeneralGroup(s.name, s.rank)
+			if s.group == "racials" then s.level = s.level or 1 end
 		end
-		table.insert(out, { name = name, icon = icon, spells = sorted })
+		table.insert(out, s)
 	end
 	for i = 1, GetNumSpellTabs() or 0 do
 		local name, icon, offset, count, topOffset, topCount = GetSpellTabInfo(i)
 		if not all then offset, count = topOffset, topCount end
-		local spells = {}
 		for n = 1, count or 0 do
 			local slot = offset + n
-			local s = readSpell(all and slot or GetKnownSlotFromHighestRankSlot(slot), BOOKTYPE_SPELL)
-			if s then table.insert(spells, s) end
+			add(readSpell(all and slot or GetKnownSlotFromHighestRankSlot(slot), BOOKTYPE_SPELL), i, name, icon)
 		end
-		add(name, icon, spells)
 	end
 	local count, token = HasPetSpells()
-	if count then
-		local spells = {}
-		for slot = 1, count do
-			local s = readSpell(slot, BOOKTYPE_PET)
-			if s then table.insert(spells, s) end
-		end
-		add(_G["PET_TYPE_" .. (token or "")] or "Pet", "Interface\\Icons\\Ability_Hunter_BeastCall", spells)
-	end
+	for slot = 1, count or 0 do add(readSpell(slot, BOOKTYPE_PET), 90, _G["PET_TYPE_" .. (token or "")] or "Pet", "Interface\\Icons\\Ability_Hunter_BeastCall") end
 	return out
 end
 
+-- The ways Organize divides them. top(s): the sidebar's row; card(s): the card it stands on there. inner: the cards are rows of the sidebar too. The pet's spells are a row of their own in every order.
+local function bySchool(s) return { id = s.school, name = s.school, order = s.schoolOrder, icon = s.schoolIcon } end
+local function byKind(s) local k = TYPES[s.kind] return { id = k.key, name = k.name, order = k.order, icon = k.icon, tip = k.tip } end
+local function byGroup(s) local g = GROUPS[s.group] return { id = s.group, name = g.name, order = g.order, icon = g.icon } end
+local function byLevel(s)
+	local ten = s.level and math.floor((s.level - 1) / 10)
+	return { id = "L" .. (ten or "x"), name = ten and "Levels " .. ten * 10 + 1 .. " to " .. ten * 10 + 10 or "No level", order = ten or 80, icon = "Interface\\Icons\\INV_Misc_Book_07", tip = not ten and "Learned from a profession, a quest, an item, or this server." or nil }
+end
+local ORDERS = {
+	{ key = "tree", name = "By talent tree", tip = "As in the game's own spellbook, and under each tree what its spells are for.", top = bySchool, card = function (s) return s.group and byGroup(s) or byKind(s) end, inner = true },
+	{ key = "type", name = "By type", tip = "What each spell is mainly used for, over all your trees.", top = byKind, card = bySchool },
+	{ key = "level", name = "By level", tip = "The level at which its first rank is learned.", top = byLevel, card = byKind },
+}
+for _, o in ipairs(ORDERS) do
+	local top, card = o.top, o.card
+	function o.top(s) return s.schoolOrder == 90 and bySchool(s) or top(s) end
+	function o.path(s)
+		local first, last = o.top(s), card(s)
+		return o.inner and { first, J.Derive(last, { id = first.id .. "/" .. last.id }) } or { first }
+	end
+end
+
+local function orderNow() for _, o in ipairs(ORDERS) do if o.key == org.Order() then return o end end end
+
 -----------------------------------------
 -- the buttons
+
+local eachShownCell -- eachShownCell(run): every spell button on the screen
 
 local function cellTip(self)
 	if not self.spell then return end
@@ -98,10 +166,10 @@ local function cellTip(self)
 	GameTooltip:Show()
 end
 
-local function makeCell(page, i)
-	local b = CreateFrame("Button", nil, page, "SecureActionButtonTemplate")
+local function makeCell(line, i)
+	local b = CreateFrame("Button", nil, line, "SecureActionButtonTemplate")
 	b:SetSize(CELL_WIDTH - 4, CELL_HEIGHT - 4)
-	b:SetPoint("TOPLEFT", page, "TOPLEFT", (i - 1) % COLUMNS * CELL_WIDTH, -math.floor((i - 1) / COLUMNS) * CELL_HEIGHT)
+	b:SetPoint("TOPLEFT", line, "TOPLEFT", 4 + (i - 1) * CELL_WIDTH, -2)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	b:RegisterForDrag("LeftButton")
 	b:SetAttribute("checkselfcast", true)
@@ -167,128 +235,261 @@ local function setCell(b, s)
 	drawCell(b)
 end
 
-local function makePage(ref)
-	local page = CreateFrame("Frame", nil, root, "SecureHandlerBaseTemplate")
-	page:SetPoint("TOPLEFT", root, "TOPLEFT", RAIL + 12, -TOP)
-	page:SetSize(COLUMNS * CELL_WIDTH, ROWS * CELL_HEIGHT)
-	page:Hide()
-	page.cells = {}
-	SecureHandlerSetFrameRef(root, ref, page)
-	return page
-end
-
-local function setPage(page, spells, first)
-	for i = 1, PER_PAGE do
-		local s = spells[first + i - 1]
-		if s and not page.cells[i] then page.cells[i] = makeCell(page, i) end
-		if page.cells[i] then setCell(page.cells[i], s) end
-	end
-end
-
-local function eachShownCell(run)
-	if not root:IsShown() then return end
-	for _, page in ipairs({ pages.found, unpack(pages) }) do
-		if page:IsShown() then
-			for _, b in ipairs(page.cells) do if b.spell and b:IsShown() then run(b) end end
-		end
-	end
-end
-
------------------------------------------
--- the schools at the left
-
-local function paintTabs()
-	local shown = not (pages.found and pages.found:IsShown()) and root:GetAttribute("shown")
-	for i, tab in ipairs(tabs) do J.SetShown(tab.selected, i == shown) end
-end
-
-local function makeTab(i)
-	local tab = CreateFrame("Button", nil, root, "SecureHandlerClickTemplate")
-	tab:SetSize(RAIL, 32)
-	tab:SetPoint("TOPLEFT", root, "TOPLEFT", 4, -TOP - (i - 1) * 34)
-	tab:SetAttribute("page", i)
-	tab:SetAttribute("_onclick", TURN)
-	SecureHandlerSetFrameRef(tab, "root", root)
-	tab.icon = tab:CreateTexture(nil, "ARTWORK")
-	tab.icon:SetSize(26, 26)
-	tab.icon:SetPoint("LEFT", tab, "LEFT", 4, 0)
-	tab.name = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	tab.name:SetPoint("LEFT", tab.icon, "RIGHT", 8, 0)
-	tab.name:SetSize(RAIL - 74, 14)
-	tab.name:SetJustifyH("LEFT")
-	tab.count = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	tab.count:SetPoint("RIGHT", tab, "RIGHT", -8, 0)
-	tab.selected = J.CreateSelected(tab)
-	J.CreateHighlight(tab)
-	tab:HookScript("OnClick", function (self)
-		PlaySound("igAbiliityPageTurn")
-		saved().page = self.key
-		if search then search:Clear() end
-		paintTabs()
+-- A card's head: a click folds the card, in combat too.
+local function makeHead()
+	local h = CreateFrame("Button", nil, root, "SecureHandlerClickTemplate")
+	h:SetSize(WIDTH, HEAD_HEIGHT)
+	h:SetAttribute("head", true)
+	h:SetAttribute("_onclick", FOLD)
+	SecureHandlerSetFrameRef(h, "root", root)
+	local plate = h:CreateTexture(nil, "BACKGROUND")
+	plate:SetAllPoints(h)
+	plate:SetTexture(0.2, 0.15, 0.07, 0.95)
+	local edge = h:CreateTexture(nil, "BORDER")
+	edge:SetTexture(0.42, 0.36, 0.26, 1)
+	edge:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 0, 0)
+	edge:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 0, 0)
+	edge:SetHeight(1)
+	h.caret = h:CreateTexture(nil, "OVERLAY")
+	h.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+	h.caret:SetPoint("LEFT", h, "LEFT", 8, 0)
+	h.name = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	h.name:SetPoint("LEFT", h.caret, "RIGHT", 6, 0)
+	h.count = h:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	h.count:SetPoint("LEFT", h.name, "RIGHT", 8, 0)
+	J.CreateHighlight(h)
+	h:HookScript("OnClick", function (self)
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		local card = cards[self.card]
+		saved().folds[card.key] = root:GetAttribute("fold" .. self.card) and true or nil
+		J.SetCaret(self.caret, not saved().folds[card.key])
 		eachShownCell(drawCell)
 	end)
-	return tab
+	return h
+end
+
+local function makeRow()
+	local row = CreateFrame("Frame", nil, root, "SecureHandlerBaseTemplate")
+	row:SetSize(WIDTH, CELL_HEIGHT)
+	local under = row:CreateTexture(nil, "BACKGROUND")
+	under:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+	under:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
+	under:SetHeight(CELL_HEIGHT)
+	under:SetTexture(0.09, 0.08, 0.06, 0.8)
+	row.cells = {}
+	return row
+end
+
+function eachShownCell(run)
+	if not root:IsShown() then return end
+	for _, line in ipairs(lines) do
+		if line.cells and line:IsShown() then for _, b in ipairs(line.cells) do if b.spell and b:IsShown() then run(b) end end end
+	end
 end
 
 -- Out of combat only.
-local function showPage(id)
-	for i, page in ipairs(pages) do J.SetShown(page, i == id) end
-	pages.found:Hide()
-	root:SetAttribute("shown", id)
-	paintTabs()
-end
+local function layout() root:Execute("local root = self " .. LAYOUT) end
 
 -----------------------------------------
 -- filling
 
-local function showFound()
-	if InCombatLockdown() then return end
-	local text = search and search:Text():lower() or ""
-	if text == "" then
-		if pages.found:IsShown() then showPage(root:GetAttribute("shown") or 1) end
-		return
-	end
-	local list = {}
-	for _, school in ipairs(built) do
-		for _, s in ipairs(school.spells) do
-			if s.name:lower():find(text, 1, true) and #list < PER_PAGE then table.insert(list, s) end
+-- The row picked in the sidebar, or the search: its name over the cards, and how many spells it has.
+local function drawTitle()
+	if not title then return end
+	local node, count, name = root:GetAttribute("node"), 0, text ~= "" and "Search" or nil
+	for _, line in ipairs(lines) do
+		if line.count and (line:GetAttribute("top") == node or line:GetAttribute("sub") == node) then
+			count = count + #cards[line.card].spells
+			name = name or (line:GetAttribute("sub") == node and cards[line.card].row .. ": " .. cards[line.card].name or cards[line.card].row)
 		end
 	end
-	setPage(pages.found, list, 1)
-	for _, page in ipairs(pages) do page:Hide() end
-	pages.found:Show()
-	paintTabs()
+	title:SetText(name or "")
+	title.count:SetText(count == 1 and "1 spell" or count .. " spells")
+end
+
+-- Makes the lines of every row of the sidebar, or of what the search finds. Out of combat only.
+local function setLines()
+	local order, byKey, needle = orderNow(), {}, text:lower()
+	cards = {}
+	for _, s in ipairs(spells) do
+		if needle == "" or s.name:lower():find(needle, 1, true) then
+			local path = order.path(s)
+			local top, card = path[1], path[2] or order.card(s)
+			local key = path[2] and card.id or top.id .. "/" .. card.id
+			if needle ~= "" then top, card, key = { id = "found", name = "Search", order = 0 }, bySchool(s), "found/" .. s.school end
+			local c = byKey[key]
+			if not c then
+				c = { key = key, top = top.id, row = top.name, name = card.name, topOrder = top.order, order = card.order, spells = {} }
+				byKey[key] = c
+				table.insert(cards, c)
+			end
+			table.insert(c.spells, s)
+		end
+	end
+	table.sort(cards, function (a, b)
+		if a.topOrder ~= b.topOrder then return a.topOrder < b.topOrder end
+		if a.top ~= b.top then return a.top < b.top end
+		if a.order ~= b.order then return a.order < b.order end
+		return a.name < b.name
+	end)
+	for _, line in ipairs(lines) do line:Hide() end
+	lines = {}
+	local usedRows = 0
+	local function add(line, number, tall)
+		local c = cards[number]
+		line.card = number
+		line:SetAttribute("card", number)
+		line:SetAttribute("top", c.top)
+		line:SetAttribute("sub", c.key)
+		line:SetAttribute("tall", tall)
+		table.insert(lines, line)
+		SecureHandlerSetFrameRef(root, "line" .. #lines, line)
+	end
+	for number, c in ipairs(cards) do
+		table.sort(c.spells, function (a, b) -- what is cast stands before what always works
+			if a.passive ~= b.passive then return b.passive end
+			return a.at < b.at
+		end)
+		heads[number] = heads[number] or makeHead()
+		local h, folded = heads[number], saved().folds[c.key] == true
+		add(h, number, HEAD_HEIGHT)
+		h.name:SetText(c.name)
+		h.count:SetText(#c.spells)
+		J.SetCaret(h.caret, not folded)
+		root:SetAttribute("fold" .. number, folded)
+		local count = math.ceil(#c.spells / COLUMNS)
+		for n = 1, count do
+			usedRows = usedRows + 1
+			rows[usedRows] = rows[usedRows] or makeRow()
+			local row = rows[usedRows]
+			add(row, number, CELL_HEIGHT + (n == count and CARD_GAP or 0))
+			for i = 1, COLUMNS do
+				local s = c.spells[(n - 1) * COLUMNS + i]
+				if s and not row.cells[i] then row.cells[i] = makeCell(row, i) end
+				if row.cells[i] then setCell(row.cells[i], s) end
+			end
+		end
+	end
+	root:SetAttribute("lines", #lines)
+end
+
+-- Shows a row of the sidebar. Out of combat only.
+local function show(node, from)
+	root:SetAttribute("node", node)
+	root:SetAttribute("from", from or 0)
+	layout()
+	drawTitle()
+	eachShownCell(drawCell)
+end
+
+-- The sidebar stands ready before the page is first opened: in combat the buttons over its rows go by where they are.
+local function makeSide()
+	local holder = CreateFrame("Frame", nil, J.content)
+	holder:SetAllPoints(J.content)
+	holder:Hide()
+	side = J.CreateSide(holder, J.RAIL_WIDE)
+	side.holder = holder
+	org = J.CreateOrganizer({ orders = ORDERS, saved = saved, count = function () return 0, 0 end, tops = true })
+	local function pick(id)
+		if InCombatLockdown() then return end
+		org.Pick(id)
+		if text ~= "" then
+			text, dirty = "", true
+			search:Clear()
+			sync()
+			return
+		end
+		rail:Set(rail.tree, id)
+		show(id)
+	end
+	rail = J.CreateRail(side, pick, { top = 30, width = J.RAIL_WIDE }) -- own: what stands beside it are secure buttons, which no list of core's can hold
+	local function reorder(key)
+		org.SetOrder(key)
+		text, dirty = "", true
+		search:Clear()
+		sync()
+	end
+	organize = org.Button(side, 96, reorder)
+	J.Spells.pickRow, J.Spells.order = pick, reorder -- for the tests
+	organize:SetPoint("TOPRIGHT", side, "TOPRIGHT", 0, -3)
+	search = J.CreateSearch(side, J.RAIL_WIDE - 114, {})
+	search:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -4)
+	search.onText = function (typed)
+		if InCombatLockdown() then return end
+		text, dirty = typed, true
+		sync()
+	end
 end
 
 local function fill()
 	if not dirty or InCombatLockdown() then return end
 	dirty = false
-	pages.found = pages.found or makePage("found")
-	built = readBook()
-	local n, at = 0, 1
-	for _, school in ipairs(built) do
-		local parts = math.ceil(#school.spells / PER_PAGE)
-		for part = 1, parts do
-			n = n + 1
-			pages[n] = pages[n] or makePage("page" .. n)
-			tabs[n] = tabs[n] or makeTab(n)
-			setPage(pages[n], school.spells, (part - 1) * PER_PAGE + 1)
-			local tab = tabs[n]
-			tab.key = school.name .. (part > 1 and " " .. part or "")
-			tab.icon:SetTexture(school.icon)
-			tab.name:SetText(tab.key)
-			tab.count:SetText(part == 1 and #school.spells or "")
-			tab:Show()
-			if tab.key == saved().page then at = n end
+	if not side then makeSide() end
+	spells = readBook()
+	local tree, was = org.Build(spells), root:GetAttribute("node")
+	setLines()
+	local node = text ~= "" and "found" or org.Row()
+	rail:Set(tree, text == "" and node or nil)
+	show(node, node == was and root:GetAttribute("from") or 0)
+end
+
+-- The buttons over the sidebar's rows, for combat. Called at its last moment before the game locks them.
+local function placePicks()
+	local n = 0
+	rail:EachRow(function (category, x, y, width, height)
+		n = n + 1
+		local b = picks[n]
+		if not b then
+			b = CreateFrame("Button", nil, root, "SecureHandlerClickTemplate")
+			b:SetFrameLevel(root:GetFrameLevel() + 20)
+			b:SetAttribute("_onclick", PICK)
+			SecureHandlerSetFrameRef(b, "root", root)
+			J.CreateHighlight(b)
+			b:HookScript("OnClick", function (self)
+				PlaySound("igMainMenuOptionCheckBoxOn")
+				local id = self:GetAttribute("node")
+				org.Pick(id)
+				rail:Mark(id)
+				drawTitle()
+				eachShownCell(drawCell)
+			end)
+			picks[n] = b
 		end
+		b:SetAttribute("node", category.id)
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", root, "TOPLEFT", x, -30 - y)
+		b:SetSize(math.max(1, width), height)
+		b:Show()
+	end)
+	for i = n + 1, #picks do picks[i]:Hide() end
+end
+
+-- The wheel and the two arrows at the right scroll by lines, in combat too.
+local wheel = CreateFrame("Frame", nil, root, "SecureHandlerMouseWheelTemplate")
+wheel:SetFrameLevel(root:GetFrameLevel())
+wheel:SetPoint("TOPLEFT", root, "TOPLEFT", LEFT, -TOP)
+wheel:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", 0, 0)
+wheel:SetAttribute("_onmousewheel", SCROLL)
+SecureHandlerSetFrameRef(wheel, "root", root)
+wheel:HookScript("OnMouseWheel", function () eachShownCell(drawCell) end)
+local arrows = {}
+for _, a in ipairs({ { "up", "Up", -1, "TOPLEFT", -TOP }, { "down", "Down", 1, "BOTTOMLEFT", 6 } }) do
+	local b = CreateFrame("Button", nil, root, "SecureHandlerClickTemplate")
+	b:SetSize(18, 16)
+	b:SetPoint(a[4], root, a[4], LEFT + WIDTH + 3, a[5])
+	for _, look in ipairs({ "Normal", "Pushed", "Highlight" }) do
+		local file = "Interface\\Buttons\\UI-ScrollBar-Scroll" .. a[2] .. "Button-" .. (look == "Normal" and "Up" or look == "Pushed" and "Down" or look)
+		if look == "Highlight" then b:SetHighlightTexture(file, "ADD") else b["Set" .. look .. "Texture"](b, file) end
+		local art = b["Get" .. look .. "Texture"](b)
+		if art then art:SetTexCoord(0.25, 0.75, 0.25, 0.75) end
 	end
-	root:SetAttribute("pages", n)
-	for i = n + 1, #tabs do
-		tabs[i]:Hide()
-		pages[i]:Hide()
-	end
-	showPage(at)
-	showFound()
+	b:SetAttribute("step", a[3])
+	b:SetAttribute("_onclick", SCROLL)
+	SecureHandlerSetFrameRef(b, "root", root)
+	SecureHandlerSetFrameRef(root, a[1], b)
+	b:HookScript("OnClick", function () eachShownCell(drawCell) end)
+	b:Hide()
+	arrows[a[1]] = b
 end
 
 -----------------------------------------
@@ -308,6 +509,8 @@ local function place()
 	root:SetSize(w, h)
 	root:ClearAllPoints()
 	root:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+	root:SetAttribute("room", h - TOP - 4)
+	if #lines > 0 then layout() end
 	for _, c in ipairs(covers) do c.placed = nil end
 end
 
@@ -335,12 +538,14 @@ local function tell()
 	J.SetShown(plate, stray)
 	covers.close:SetNormalTexture(stray and "Interface\\Buttons\\UI-Panel-MinimizeButton-Up" or "")
 	if not panel then return end
-	J.SetShown(note, pageVisible() and not root:IsShown())
+	local away = pageVisible() and not root:IsShown()
+	J.SetShown(note, away)
+	for _, f in ipairs({ title, title.count, hint, ranks }) do J.SetShown(f, not away) end
 	local key = keyName()
 	note:SetText("Press " .. (key and "|cffffd200" .. key .. "|r" or "your spellbook key") .. " to show your spells.\n\nIn combat the game lets only the key and the menu bar's button do that.")
 end
 
-local function sync()
+function sync()
 	if not InCombatLockdown() then
 		if pageVisible() then
 			fill()
@@ -450,28 +655,41 @@ end
 -----------------------------------------
 -- the page
 
+-- What waits for the end of combat.
+local function setWaiting(waiting)
+	if organize then J.SetEnabled(organize, not waiting) end
+	if ranks then J.SetEnabled(ranks, not waiting) end
+end
+
 local function build(p)
 	panel = p
-	search = J.CreateSearch(p, RAIL - 16, {})
-	search:SetPoint("TOPLEFT", p, "TOPLEFT", 14, -6)
-	search.onText = showFound
+	if not side then makeSide() end
+	side.holder:SetParent(p)
+	side.holder:ClearAllPoints()
+	side.holder:SetAllPoints(p)
+	side.holder:Show()
+	title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", p, "TOPLEFT", LEFT + 4, -8)
+	title.count = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	title.count:SetPoint("LEFT", title, "RIGHT", 10, -1)
 	ranks = J.CreateCheck(p, "Every rank")
-	ranks:SetPoint("LEFT", search, "RIGHT", 16, 0)
+	ranks:SetPoint("LEFT", title.count, "RIGHT", 16, 0)
 	ranks:SetScript("OnClick", function (self)
 		SetCVar("ShowAllSpellRanks", self:GetChecked() and "1" or "0")
 		dirty = true
 		sync()
 	end)
 	J.SetTooltip(ranks, "Lists the lower ranks of your spells too. The game's own spellbook follows the same choice.")
-	local hint = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	hint = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	hint:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, -11)
-	hint:SetText("Click to cast, drag to an action bar, shift-click to link. Right-click a pet's spell for autocast.")
+	hint:SetText("Click to cast, drag to an action bar, shift-click to link." .. " Right-click a pet's spell for autocast.")
 	note = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	note:SetPoint("CENTER", p, "CENTER", 0, 20)
 	note:SetWidth(460)
 	p:HookScript("OnShow", function ()
 		ranks:SetChecked(GetCVarBool("ShowAllSpellRanks"))
-		J.SetEnabled(ranks, not InCombatLockdown())
+		setWaiting(InCombatLockdown())
+		drawTitle()
 		sync()
 	end)
 	p:HookScript("OnHide", sync)
@@ -501,16 +719,24 @@ events:SetScript("OnEvent", function (_, event, unit)
 		eachShownCell(drawCell)
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		-- The last moment before the game locks secure buttons.
+		if text ~= "" then
+			text, dirty = "", true
+			search:Clear()
+		end
 		fill()
 		place()
+		placePicks()
 		placeMenuButton()
 		for _, c in ipairs(covers) do J.SetShown(c, placeCover(c)) end
 		if root:IsShown() then SetOverrideBindingClick(root, true, "ESCAPE", "JournalSpellsClose") end
-		if ranks then J.SetEnabled(ranks, false) end
+		setWaiting(true)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		ClearOverrideBindings(root)
 		for _, c in ipairs(covers) do if not c.always then c:Hide() end end
-		if ranks then J.SetEnabled(ranks, true) end
+		for _, b in ipairs(picks) do b:Hide() end
+		setWaiting(false)
+		if rail then rail:Set(rail.tree, rail.selected) end
+		if search and search:Text() ~= text then text, dirty = search:Text(), true end -- typed meanwhile
 		sync()
 	end
 end)
@@ -521,6 +747,6 @@ J.On("LOGIN", function ()
 		if not InCombatLockdown() then place() end
 	end)
 end)
-J.Spells = { pages = pages, tabs = tabs, covers = covers, plate = plate, stock = stock, over = over, events = events, note = function () return note end, search = function () return search end } -- for the tests
+J.Spells = { lines = function () return lines end, cards = function () return cards end, rail = function () return rail end, organize = function () return organize end, title = function () return title end, picks = picks, arrows = arrows, wheel = wheel, covers = covers, plate = plate, stock = stock, over = over, events = events, note = function () return note end, search = function () return search end } -- for the tests
 
 Journal.TofuTab("spells", { enabled = true, icon = "Interface\\Icons\\INV_Misc_Book_09", build = build })

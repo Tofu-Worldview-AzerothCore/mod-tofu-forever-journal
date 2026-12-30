@@ -104,6 +104,7 @@ TofuStats.lua
 TofuTryGear.lua
 TofuCharPet.lua
 TofuCompanions.lua
+TofuSpellTypes.lua
 TofuSpells.lua
 TofuTalents.lua
 TofuPeople.lua
