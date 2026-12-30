@@ -1,4 +1,4 @@
--- Reputations (TofuReputations.lua) on the smoke test's stand-in for the game: the categories, the rows and their tags, the count and rivals, the search by an item, the card with its sections that start closed, the map with the people, with a creature, and large, rewards by standing, kills and quests with where they stop, their creatures, and what a quest asks for, a city's leader on Cities, the views, the Filter, and no answer. Run: lua tools/reputations_test.lua addon/Journal (Lua 5.3 or later); expected: reputations test OK.
+-- Reputations (TofuReputations.lua) on the smoke test's stand-in for the game: the categories, the rows and their tags, the count and rivals, the search by an item, the card with its sections that start closed, the map with the people, with a creature, and large, rewards by standing, kills and quests with where they stop, their creatures, and what a quest asks for, a city's leader on Cities, the faction on the game's own bar, the views, the Filter, and no answer. Run: lua tools/reputations_test.lua addon/Journal (Lua 5.3 or later); expected: reputations test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -16,6 +16,24 @@ CHECK({ step = step, tick = tick, find = find, findAll = findAll, textShown = te
 ]==]
 date = date or os.date
 for i, name in ipairs({ "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }) do _G["FACTION_STANDING_LABEL" .. i] = name end
+
+-- The game's own list: a closed heading, a faction under it, and a heading with a standing of its own. Like the client's, it has no Undercity: not met.
+local GAME = { { "Classic", header = true, closed = true, under = { { "Orgrimmar" }, { "Horde Forces", header = true, under = { { "Warsong Outriders" } } } } }, { "Outland", header = true, under = { { "Cenarion Expedition" } } } }
+local watched, drawn = nil, 0
+local function visible()
+	local out = {}
+	local function add(l) for _, g in ipairs(l) do table.insert(out, g) if g.under and not g.closed then add(g.under) end end end
+	add(GAME)
+	return out
+end
+function GetNumFactions() return #visible() end
+function GetFactionInfo(i) local g = visible()[i] return g[1], "", 5, 0, 1, 0, nil, nil, g.header, g.closed, not g.header, g[1] == watched, nil end
+function GetFactionInfoByID() return nil end
+function ExpandFactionHeader(i) visible()[i].closed = nil end
+function CollapseFactionHeader(i) visible()[i].closed = true end
+function SetWatchedFactionIndex(i) watched = i > 0 and visible()[i][1] or nil end
+function GetWatchedFactionInfo() return watched end
+function ReputationWatchBar_Update() drawn = drawn + 1 end
 
 -- As src/JournalTofuReputations.cpp and src/JournalTofuVendorGoods.cpp send them. The viewer is Horde.
 local STANDINGS = {
@@ -277,6 +295,45 @@ function CHECK(t)
 		eq(J.view.section, "reputations")
 		eq(page().picked and page().picked.id, 1156)
 		J.ResetFilters("reputations")
+	end)
+	t.step("tracking: the button, the tag in the list, a right-click, a closed heading, and a faction not met", function ()
+		J.SetMasterView("E")
+		pick("cities/H")
+		open(76)
+		local b = page().detail.track
+		eq(b:GetText(), "Track")
+		assert(b:IsShown() and b.met, "the button of a faction a closed heading hides")
+		click(b)
+		eq(watched, "Orgrimmar")
+		eq(GAME[1].closed, true)
+		tick(1)
+		assert(drawn >= 2, "the bar wasn't drawn")
+		eq(b:GetText(), "Stop Tracking")
+		eq(rowOf(76).tags.items[1].text:GetText(), "Tracked")
+		b.__scripts.OnEnter(b)
+		click(b)
+		eq(watched, nil)
+		eq(rowOf(76).tags.used, 0)
+		local row = rowOf(76)
+		row.IsMouseOver = function () return true end
+		row.__scripts.OnMouseUp(row, "LeftButton")
+		eq(watched, nil)
+		row.__scripts.OnMouseUp(row, "RightButton")
+		tick(2)
+		eq(watched, "Orgrimmar")
+		GAME[1].closed = nil
+		open(68)
+		assert(not b.met, "a faction not met can be tracked")
+		b.__scripts.OnEnter(b)
+		-- in a fight the bar waits
+		local fight, before = InCombatLockdown, drawn
+		InCombatLockdown = function () return true end
+		open(76)
+		click(b)
+		eq(drawn, before)
+		InCombatLockdown = fight
+		t.fire("PLAYER_REGEN_ENABLED")
+		assert(drawn > before, "the bar didn't follow after the fight")
 	end)
 	t.step("a city's leader opens on Cities, past the view and a closed card, and Back returns", function ()
 		J.SetMasterView("H")

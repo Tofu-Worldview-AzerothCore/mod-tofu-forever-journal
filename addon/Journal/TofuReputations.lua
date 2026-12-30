@@ -343,6 +343,85 @@ local function loadFaction(e, done)
 end
 
 -----------------------------------------
+-- the game's own reputation bar, over the experience bar: one faction at a time, kept by the game for each character
+
+local page -- the catalog page, once it is built
+local pending -- the faction just put on the bar ("" for none), until the game says so itself
+
+local function clientName(e) return GetFactionInfoByID and GetFactionInfoByID(e.id) or e.name end
+local function isTracked(e) return clientName(e) == (pending or GetWatchedFactionInfo() or "") end
+
+-- Where a faction stands in the game's list: its index, or nil and whether something closed may hide it. The list has only what the character has met.
+local function indexOf(name)
+	local closed = false
+	for i = 1, GetNumFactions() do
+		local n, _, _, _, _, _, _, _, header, collapsed, has = GetFactionInfo(i)
+		if n == name and (not header or has) then return i end
+		closed = closed or header and collapsed and true or false
+	end
+	return nil, closed
+end
+local function canTrack(e)
+	local i, hidden = indexOf(clientName(e))
+	return i ~= nil or hidden
+end
+
+-- The game's own code draws its bar and moves the action bars over it, which an addon may not do in a fight; the bar then follows after it.
+local late = CreateFrame("Frame")
+local function drawBar()
+	if InCombatLockdown() then late:RegisterEvent("PLAYER_REGEN_ENABLED") return end
+	if ReputationWatchBar_Update then ReputationWatchBar_Update() end
+end
+late:SetScript("OnEvent", function (self)
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	drawBar()
+end)
+
+local function redrawTracked()
+	if page and page.detail.frame:IsVisible() then
+		page.DrawList()
+		page.DrawDetail()
+	end
+end
+
+local function track(e)
+	local name = clientName(e)
+	if isTracked(e) then
+		SetWatchedFactionIndex(0)
+		pending = ""
+	else
+		-- what is closed opens for the look, and closes again
+		local opened, i = {}, 1
+		while not indexOf(name) and i <= GetNumFactions() do
+			local n, _, _, _, _, _, _, _, header, collapsed = GetFactionInfo(i)
+			if header and collapsed then
+				opened[n] = true
+				ExpandFactionHeader(i)
+			end
+			i = i + 1
+		end
+		local index = indexOf(name)
+		if index then SetWatchedFactionIndex(index) end
+		for at = GetNumFactions(), 1, -1 do
+			local n, _, _, _, _, _, _, _, header, collapsed = GetFactionInfo(at)
+			if header and not collapsed and opened[n] then CollapseFactionHeader(at) end
+		end
+		if not index then J.Print("this character hasn't met " .. e.name .. " yet.") return end
+		pending = name
+	end
+	PlaySound("igMainMenuOptionCheckBoxOn")
+	drawBar()
+	redrawTracked()
+	local now = pending
+	J.After(1, function ()
+		if pending ~= now then return end
+		pending = nil
+		drawBar()
+		redrawTracked()
+	end)
+end
+
+-----------------------------------------
 -- the list's rows
 
 local function drawRow(b, e)
@@ -360,8 +439,12 @@ local function drawRow(b, e)
 	else
 		desc = "No " .. (J.FACTION_NAME[e.faction or view] or "") .. " character"
 	end
-	local locked = J.StageLocked(e.era)
-	b:Fill({ done = J.DoneIn(e, view), name = e.name, color = locked and J.LOCKED_TEXT_COLOR or e.faction and J.FACTION_RGB[e.faction] or nil, tags = e.tags, figure = shown and colored(rankOf(shown.standing)) or "", locked = locked, desc = desc, marks = e })
+	local locked, tags = J.StageLocked(e.era), e.tags
+	if isTracked(e) then
+		tags = { "Tracked" }
+		for _, tag in ipairs(e.tags or {}) do table.insert(tags, tag) end
+	end
+	b:Fill({ done = J.DoneIn(e, view), name = e.name, color = locked and J.LOCKED_TEXT_COLOR or e.faction and J.FACTION_RGB[e.faction] or nil, tags = tags, figure = shown and colored(rankOf(shown.standing)) or "", locked = locked, desc = desc, marks = e })
 end
 
 -----------------------------------------
@@ -511,6 +594,21 @@ local function buildDetail(d, page)
 	bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	bar.text:SetPoint("CENTER", bar, "CENTER", 0, 0)
 	d.bar = bar
+	-- on the standing's heading
+	local button = J.CreateButton(head, "Track", 96, 18)
+	button:SetScript("OnClick", function (self) track(self.entry) end)
+	J.SetTooltip(button, function (tip, self)
+		local e = self.entry
+		tip:SetText(isTracked(e) and "Stop Tracking" or "Track", 1, 0.82, 0)
+		if not self.met then
+			tip:AddLine("This character hasn't met this faction yet.", 1, 0.6, 0.4, true)
+			return
+		end
+		tip:AddLine(isTracked(e) and "Takes it off the bar at the bottom of the screen." or "Shows this standing on the game's own bar at the bottom of the screen, in place of the one tracked now.", 1, 1, 1, true)
+		tip:AddLine("A right-click on a faction in the list does the same.", 0.6, 0.8, 1, true)
+	end)
+	if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true) end
+	d.track = button
 	-- the leader of a city
 	local leader = CreateFrame("Button", nil, head)
 	leader:SetHeight(LINE)
@@ -619,6 +717,7 @@ local function drawHead(d, e, x, own)
 	head:Show()
 	d.rules:Reset()
 	d.bar:Hide()
+	d.track:Hide()
 	d.leader:Hide()
 	local path = kindPath(e)
 	d.badge.icon:SetTexture(e.symbol and icon("INV_Misc_Tournaments_symbol_" .. e.symbol) or path[#path].icon)
@@ -660,8 +759,14 @@ local function drawHead(d, e, x, own)
 		if J.StageLocked(e.era) then line(J.LockLine(e.era), unpack(J.LOCK_LINE_COLOR)) end
 		if own then
 			local have, of, rank = inRank(own.standing)
-			local bar, tint = d.bar, COLOR[rank]
+			local bar, tint, button = d.bar, COLOR[rank], d.track
 			y = d.rules:Put("STANDING", y + 2, wide)
+			button.entry, button.met = e, canTrack(e)
+			button:SetText(isTracked(e) and "Stop Tracking" or "Track")
+			J.SetEnabled(button, button.met)
+			button:ClearAllPoints()
+			button:SetPoint("BOTTOMRIGHT", head, "TOPLEFT", wide, -(y - 6))
+			button:Show()
 			bar:SetWidth(wide)
 			bar:SetTint(tint[1] * 0.6, tint[2] * 0.6, tint[3] * 0.6) -- dark enough to read the words on it
 			bar:SetCount(rank == EXALTED and 1 or have, rank == EXALTED and 1 or of)
@@ -1030,7 +1135,7 @@ local function find(text, _, done)
 end
 
 local function build(panel)
-	J.CreateCatalogPage(panel, {
+	page = J.CreateCatalogPage(panel, {
 		key = KEY, saved = saved, loading = "Loading the standings...", itemInfo = true,
 		data = {
 			peek = function () return known and { list = list } or nil end,
@@ -1051,7 +1156,9 @@ local function build(panel)
 			count = function (e) return count(e) end,
 		},
 		search = { least = 2, delay = 0.4, ask = find },
-		list = { width = 300, draw = drawRow, sort = function (entries) table.sort(entries, function (a, b) return a.order < b.order end) end },
+		list = { width = 300, make = function (b)
+			b:SetScript("OnMouseUp", function (self, button) if button == "RightButton" and self.entry and self:IsMouseOver() then track(self.entry) end end)
+		end, draw = drawRow, sort = function (entries) table.sort(entries, function (a, b) return a.order < b.order end) end },
 		detail = {
 			build = buildDetail, draw = drawDetail, load = loadFaction,
 			intro = function () return "Reputations", "Pick a faction to see where its people are, how far each of your characters is, what each standing buys, and what raises it." end,

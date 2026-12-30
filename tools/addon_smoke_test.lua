@@ -156,6 +156,9 @@ UnitCastingInfo = UnitCastingInfo or function () end
 ClearOverrideBindings = ClearOverrideBindings or function () end
 SetOverrideBindingClick = SetOverrideBindingClick or function () end
 function InCombatLockdown() return false end
+-- the reputation window: nothing met, nothing on its bar
+GetNumFactions = GetNumFactions or function () return 0 end
+GetWatchedFactionInfo = GetWatchedFactionInfo or function () end
 function UnitAffectingCombat() return nil end
 local played
 function PlaySound(name) played = name end
