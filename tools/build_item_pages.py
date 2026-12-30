@@ -11,7 +11,7 @@ Writes data/sql/db-world/updates/mod_forever_journal_tofu_collections_2026_12_26
   mod_forever_journal_tofu_collections_consumable   Consumables
   mod_forever_journal_tofu_gear_item                ItemID, Tier, Sort (a card each in the Armory's group Showpiece Weapons)
 
-What has no source on this server is hidden by the server, so an item too many does no harm. The tool stops on an item the core doesn't have, one listed twice, a name that differs from the core's, and one on the wrong side of the rule for used-up things (Chris, 2026-12-26): a consumable is gone after one use (spellcharges_1 = -1); one item with several uses is not a consumable, and nothing on Toys is gone after one use. Custom items (900000 and up) are not in the core's file and are not checked.
+What has no source on this server is listed as unobtainable, so leave out what was never finished: placeholders, test items, and developers' items (Chris, 2026-12-30). The tool stops on an item the core doesn't have, one listed twice, a name that differs from the core's, and one on the wrong side of the rule for used-up things (Chris, 2026-12-26): a consumable is gone after one use (spellcharges_1 = -1); one item with several uses is not a consumable, and nothing on Toys is gone after one use. Custom items (900000 and up) are not in the core's file and are not checked.
 """
 import argparse
 import csv

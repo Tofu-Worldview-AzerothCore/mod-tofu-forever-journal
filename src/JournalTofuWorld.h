@@ -34,6 +34,9 @@ namespace Journal::Quests
 
     // The zone a quest is listed under (0: none), and the TeamId that alone can do it (-1: both). False for a quest that is not listed.
     bool PlaceOf(uint32 questId, uint32& zone, int8& team);
+
+    // Whether Quests lists a quest as one nobody can do. After Quests::Build.
+    bool NobodyCanDo(uint32 questId);
 }
 
 namespace Journal::Bounty

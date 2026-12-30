@@ -235,7 +235,7 @@ namespace Journal::Quests
         };
 
         // Tofu: givers that no spawn and no script brings (checked by hand, 2026-12-25): a rule can't tell them from the ones a script does bring. One that gets a spawn leaves the list by itself.
-        constexpr uint32 GIVER_NEVER_THERE[] = { 4118, 6846, 6847, 6848, 6901, 7001, 7002, 8900, 8901, 8902, 9165, 11022, 11242, 11403, 12062, 12318, 13481, 13482 };
+        constexpr uint32 GIVER_NEVER_THERE[] = { 4118, 6846, 6847, 6848, 6901, 7001, 7002, 8900, 8901, 8902, 9165, 11022, 11242, 11403, 11454, 12062, 12318, 13481, 13482 };
         // Tofu: quests that ask for something only the level 60 Onyxia's Lair or the level 60 Naxxramas gives (the Head of Onyxia, the Mature Black Dragon Sinew, Atiesh's splinters, the Corrupted Ashbringer), so they end when those doors close.
         constexpr uint32 NEEDS_LEVEL_60_RAID[] = { 7490, 7495, 7635, 9250, 9251, 9501300, 9501301 };
         // Tofu: started by an item nothing gives: 14352 has replaced An Unholy Alliance's.
@@ -3197,6 +3197,13 @@ namespace Journal::Quests
         zone = heading != sData.zoneById.end() ? sData.zones[heading->second].zone : 0;
         team = itr->second.team;
         return true;
+    }
+
+    // Tofu: for the sources of the Collections pages.
+    bool NobodyCanDo(uint32 questId)
+    {
+        auto itr = sData.entries.find(questId);
+        return itr != sData.entries.end() && itr->second.unobtainable;
     }
 
     // Tofu: for the Exploration map. Who gives the quests a view lists in a zone and where they stand, with how many of theirs the view lists and has not done.
