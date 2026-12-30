@@ -1005,7 +1005,7 @@ namespace
             {
                 Haunt const& haunt = itr->second.haunts[i];
                 CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(haunt.creature);
-                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{}", i, haunt.creature, creature->minlevel, creature->maxlevel, creature->rank, haunt.era, Escape(creature->Name, 48), Escape(PlaceOf(haunt), 48), haunt.zone ? 0 : 1, haunt.zone ? haunt.zone : InstanceOf(haunt), haunt.spots.size()));
+                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{}", i, haunt.creature, creature->minlevel, creature->maxlevel, creature->rank, haunt.era, Escape(creature->Name, 48), Escape(PlaceOf(haunt), 48), haunt.zone ? 0 : 1, haunt.zone ? haunt.zone : InstanceOf(haunt), haunt.spots.size()));
             }
         Send(player, Acore::StringFormat("STBWR:{}:{}:{}", req, id, rows.size()));
         SendRows(player, "STBWD:" + req, rows);
