@@ -6,9 +6,10 @@ local J = Journal
 -- and SetCreature never asks the server for one it lacks, so one it hasn't met (a mount or pet
 -- you don't own, a boss you never saw) stayed blank. The server sends the creature's record on
 -- request (R), and the creature is set again until the frame reports a model file (GetModel).
--- A locked one keeps its colours under a dim light, with a padlock in the corner.
+-- A locked one keeps its colours under a dim light, with a padlock in the corner; one of GHOSTS, see-through and dark already, keeps the full light.
 local MODEL_LIGHT = { 1, 0, 0, -0.707, -0.707, 0.7, 1.0, 1.0, 1.0, 0.8, 1.0, 1.0, 0.8 }
 local MODEL_DIM = { 1, 0, 0, -0.707, -0.707, 0.3, 1.0, 1.0, 1.0, 0.3, 1.0, 1.0, 0.8 }
+local GHOSTS = { [29767] = true } -- Swift Spectral Gryphon
 local MODEL_RETRY = 0.4
 local MODEL_TRIES = 30 -- 12 seconds
 
@@ -33,7 +34,7 @@ end
 
 local function frameCreature(model)
 	ModelViewLib.Frame(model, model.shownEntry)
-	if model.SetLight then model:SetLight(unpack(model.locked and MODEL_DIM or MODEL_LIGHT)) end
+	if model.SetLight then model:SetLight(unpack(model.locked and not GHOSTS[model.shownEntry] and MODEL_DIM or MODEL_LIGHT)) end
 	setStatus(model, nil)
 end
 

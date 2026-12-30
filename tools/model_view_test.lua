@@ -199,9 +199,35 @@ function CHECK(t)
 		dofile(dir .. "/ModelView.lua")
 		local function middle(entry) show(entry, 300, 300) return m.mvFit[1] end
 		assert(middle(2442) > 0 and middle(12435) > middle(4075), "the list doesn't load: " .. middle(12435) .. ", " .. middle(4075))
+		-- No size in the client's table: the Swift Spectral Gryphon and Mal'Ganis have one all the same.
+		for _, entry in ipairs({ 29767, 26533 }) do assert(middle(entry) > 1.5 and m.mvFit[3], "no size for " .. entry) end
 		function UnitRace() return "Tauren", "Tauren" end
 		function UnitSex() return 3 end
 		assert(middle("gear") == 1.11 and m.mvFit[3], "the character's own height: " .. middle("gear"))
+	end)
+
+	t.step("a fixed camera that looks up steeply, and one that looks under the ground", function ()
+		local m = CreateModelView(host)
+		ModelViewLib.LoadFits({ { 3, 12, 1.5, 1.5, "21", true }, { 0.4, -0.5, 0.4, 0.6, "22", true } }, {})
+		local function tilt(entry)
+			ModelViewLib.BeforeLoad(m)
+			ModelViewLib.Frame(m, entry)
+			return math.floor(m.__facing / (2 * math.pi) + 0.5) * 0.01
+		end
+		assert(math.abs(tilt(21) - math.atan((12 - 2.4167) / 5.5556)) < 0.01, "it is seen from below: " .. tilt(21))
+		assert(tilt(22) == 0 and m.__y < -0.5, "a small one is leaned, or not brought down to where the camera looks: " .. m.__y)
+	end)
+
+	t.step("the light of a locked one, and of a locked ghost", function ()
+		local m = CreateModelView(host)
+		local function light(entry, locked)
+			J.ShowCreature(m, entry, locked)
+			t.tick(1)
+			return m.__ambient
+		end
+		assert(light(308, false) == 0.7 and light(308, true) == 0.3, "a locked creature isn't dimmed")
+		assert(light(29767, true) == 0.7 and m.lockLayer:IsShown(), "the Swift Spectral Gryphon is dimmed, or has no padlock")
+		assert(light(308, true) == 0.3, "the full light stays for the next one")
 	end)
 
 	t.step("a giant seen from the fixed camera: set back, not made small, and upright", function ()
