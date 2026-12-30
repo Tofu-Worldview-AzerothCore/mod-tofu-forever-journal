@@ -2298,7 +2298,7 @@ namespace Journal::Collections
                 {
                     std::string who;
                     for (std::string const& name : Starts::NamesOf({ classes.begin(), classes.end() }, Starts::CLASSES))
-                        who += (who.empty() ? "" : " and ") + Shared::Lower(name) + "s";
+                        who += (who.empty() ? "" : " and ") + Lower(name) + "s";
                     ItemTemplate const* proto = sObjectMgr->GetItemTemplate(made);
                     Source src;
                     src.kind = 'N';
