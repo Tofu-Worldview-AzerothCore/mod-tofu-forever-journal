@@ -720,6 +720,7 @@ do
 		end
 		J.CreateCatalogPage(panel, {
 			key = KEY, saved = kept, loading = "Loading the world bosses...",
+			place = { get = function () return kept().tab end, set = function (tab) kept().tab = tab end },
 			data = {
 				perView = true,
 				peek = function (view) return known[view] end,

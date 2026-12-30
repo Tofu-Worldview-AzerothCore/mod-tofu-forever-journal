@@ -377,6 +377,19 @@ local function build(panel)
 		reveal()
 	end
 
+	J.RegisterPlace(KEY, {
+		get = function ()
+			local name
+			for _, t in ipairs(marked and data and data.list or {}) do if t.id == marked then name = t.text end end
+			return { group = db.group, title = marked, name = name }
+		end,
+		set = function (p)
+			choose(p.group)
+			marked = p.title
+			render()
+		end,
+	})
+
 	load = function ()
 		if not page.Ready() then return end
 		render(true)

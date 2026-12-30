@@ -761,6 +761,16 @@ local function build(p)
 	J.On("READY", function () if p:IsVisible() then loadSets() end end)
 end
 
+-- The specialization or the pet, and whose sets are listed.
+J.RegisterPlace("talents", {
+	get = function () return { pet = picked and picked.pet, group = picked and picked.group, scope = scope } end,
+	set = function (p)
+		picked, scope, compared, found = p.group and { pet = p.pet, group = p.group } or nil, p.scope, nil, nil
+		draw()
+		loadSets()
+	end,
+})
+
 function J.HasTalent(id) return placeOf(id) ~= nil end
 
 -- Opens the page on the specialization in use, with a talent lit up until the page is left.

@@ -369,7 +369,7 @@ local function buildDetail(d, page)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		b:SetScript("OnClick", function (self)
 			local o = self.line
-			if o.click then o.click() elseif o.item and not J.HandleItemClick(o.item, o.name, o.quality) then J.OpenItemClick(o.item, o.name, o.quality) end
+			if o.click then J.Step(o.click) elseif o.item and not J.HandleItemClick(o.item, o.name, o.quality) then J.OpenItemClick(o.item, o.name, o.quality) end
 		end)
 		return b
 	end
@@ -406,7 +406,7 @@ local function buildDetail(d, page)
 	end
 	d.buttons = d.Pool(function ()
 		local b = J.CreateButton(d.content, "", 44, 18)
-		b:SetScript("OnClick", function (self) self.click() end)
+		b:SetScript("OnClick", function (self) J.Step(self.click) end)
 		return b
 	end)
 	-- Buttons side by side: { text, width, click }.
@@ -881,8 +881,8 @@ local function build(panel)
 	left:SetPoint("BOTTOMLEFT", body.body, "BOTTOMLEFT", 0, 0)
 	left:SetWidth(GRID_WIDTH)
 	grid = J.CreateMonthGrid(left, GRID_WIDTH, math.max(480, J.content:GetHeight() or 0), {
-		fill = fill, pickDay = page.PickDay,
-		pickLabel = function (label) page.Select(label.e, label.w) end,
+		fill = fill, pickDay = function (cell) J.Step(page.PickDay, cell) end,
+		pickLabel = function (label) J.Step(page.Select, label.e, label.w) end,
 		step = function (n)
 			year, month = math.floor((year * 12 + month + n - 1) / 12), (month + n - 1) % 12 + 1
 			page.Draw()
@@ -927,8 +927,10 @@ local function build(panel)
 	local now = J.CreateButton(left, "Today", 60, 20)
 	now:SetPoint("RIGHT", make, "LEFT", -4, 0)
 	now:SetScript("OnClick", function ()
-		showMonth(time())
-		page.Close()
+		J.Step(function ()
+			showMonth(time())
+			page.Close()
+		end)
 	end)
 
 	d = J.CreateDetailPanel(body.body, { model = 190, kind = "panel", left = left, folds = function ()
@@ -981,11 +983,19 @@ local function build(panel)
 
 	J.RegisterPlace(KEY, {
 		get = function ()
-			local p, w = page.picked, page.window
-			return { year = year, month = month, id = p and not p.own and p.id or nil, start = w and w.start or nil, name = p and p.name or nil }
+			local p, w, day = page.picked, page.window, page.day
+			return { year = year, month = month, id = p and p.id or nil, own = p and p.own and p or nil, start = w and w.start or nil, day = day, name = p and p.name or day and J.MONTHS[day.month] .. " " .. day.day or nil }
 		end,
+		-- Turning the calendar's pages is no step.
+		same = function (a, b) return a.id == b.id and a.start == b.start and (a.day and a.day.from) == (b.day and b.day.from) end,
 		set = function (p)
 			year, month = p.year, p.month
+			if p.own then page.Select(p.own) return end
+			if p.day then
+				page.day = nil
+				page.PickDay(p.day)
+				return
+			end
 			for _, e in ipairs(list) do
 				if e.id == p.id then
 					local window

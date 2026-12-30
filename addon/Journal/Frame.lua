@@ -62,7 +62,7 @@ frame:SetTitleText("Journal")
 
 -- Tofu (Shell, PvP silo build 1): a slot at the left end of the title bar. The Back button (TofuHistory.lua), the master view's button, and the Filter button sit in it; a tab puts nothing of its own there. Stock and "Open with" sit at the right end (TofuRedirect.lua).
 local titleLeft = CreateFrame("Frame", nil, frame)
-titleLeft:SetSize(280, 22)
+titleLeft:SetSize(306, 22)
 titleLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -8)
 titleLeft:SetFrameLevel(frame:GetFrameLevel() + 40)
 J.titleLeft = titleLeft
@@ -369,15 +369,16 @@ end
 -- Fields left out keep their value, except that a new instance clears the boss and difficulty.
 function J.Show(changes)
 	local v = J.view
-	J.RecordStep(changes) -- Tofu: the Back button's history (TofuHistory.lua)
-	if changes.instance and changes.instance ~= v.instance then
-		v.boss = nil
-		v.variant = nil
-		v.trash = nil
-	end
-	if changes.boss then v.trash = nil end
-	for k, val in pairs(changes) do v[k] = val end
-	if changes.boss == false then v.boss = nil end
+	J.Step(function () -- Tofu: Back and Forward (TofuHistory.lua)
+		if changes.instance and changes.instance ~= v.instance then
+			v.boss = nil
+			v.variant = nil
+			v.trash = nil
+		end
+		if changes.boss then v.trash = nil end
+		for k, val in pairs(changes) do v[k] = val end
+		if changes.boss == false then v.boss = nil end
+	end)
 	saveView()
 	J.Fire("VIEW")
 end

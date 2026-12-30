@@ -5,6 +5,9 @@
 	<Binding name="JOURNAL_BACK">
 		Journal.Back()
 	</Binding>
+	<Binding name="JOURNAL_FORWARD">
+		Journal.Forward()
+	</Binding>
 	<Binding name="JOURNAL_TAB_ACHIEVEMENTS">
 		Journal.ToggleTop("achievements")
 	</Binding>

@@ -211,7 +211,7 @@ function J.CreateRail(parent, onSelect, opts)
 			rail.browsing = true -- the player's own opening and closing stays until another row is picked
 			draw()
 		else
-			onSelect(c.id)
+			J.Step(onSelect, c.id)
 		end
 	end
 

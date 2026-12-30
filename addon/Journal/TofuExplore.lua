@@ -393,9 +393,9 @@ local function makeTrip(v)
 		v.hot:Clear()
 	end)
 	b:SetScript("OnClick", function (self)
-		if #self.list == 1 then follow(self.list[1].t, self.list[1].e) return end
+		if #self.list == 1 then J.Step(follow, self.list[1].t, self.list[1].e) return end
 		local menu = {}
-		for _, s in ipairs(self.list) do table.insert(menu, { text = wayText(s.t, s.e), notCheckable = true, func = function () CloseDropDownMenus() follow(s.t, s.e) end }) end
+		for _, s in ipairs(self.list) do table.insert(menu, { text = wayText(s.t, s.e), notCheckable = true, func = function () CloseDropDownMenus() J.Step(follow, s.t, s.e) end }) end
 		table.insert(menu, { text = CANCEL or "Cancel", notCheckable = true, func = function () CloseDropDownMenus() end })
 		EasyMenu(menu, JournalMenu, "cursor", 0, 0, "MENU")
 	end)
@@ -740,6 +740,11 @@ local function build(panel)
 		if type(page) == "number" then load() end
 	end
 
+	local function pickPlace(area)
+		state.pick = { area = area }
+		render()
+	end
+
 	local function stateOf(zone)
 		local z = state.data.world and state.data.world.zones[zone]
 		return z and z.state or UNEXPLORED
@@ -1010,7 +1015,7 @@ local function build(panel)
 			Info.Point(self, zone, function () return zoneCard(zone) end, function () askZone(zone) end)
 		end)
 		b:SetScript("OnLeave", function (self) Info.Leave(self) end)
-		b:SetScript("OnClick", function (self) open(self.zone) end)
+		b:SetScript("OnClick", function (self) J.Step(open, self.zone) end)
 		return b
 	end
 
@@ -1024,11 +1029,11 @@ local function build(panel)
 		m.cities = J.CreatePool(function () return makeCity(m) end)
 		m.wayCard, m.askWays = wayCard, askWays
 		m:PlaceButtons("TOPLEFT") -- off the continent's painted name
-		m:AddButton("open", "Interface\\COMMON\\UI-Searchbox-Icon", "Open " .. c.name, function () open(c.key) end)
+		m:AddButton("open", "Interface\\COMMON\\UI-Searchbox-Icon", "Open " .. c.name, function () J.Step(open, c.key) end)
 		m.up = J.CreateButton(m.top, "Back to Azeroth", 130, 22)
 		m.up:SetPoint("TOPRIGHT", m, "TOPRIGHT", -8, -8)
 		m.up:SetFrameLevel(m.top:GetFrameLevel() + 7) -- over the icons
-		m.up:SetScript("OnClick", function () open("world") end)
+		m.up:SetScript("OnClick", function () J.Step(open, "world") end)
 		m.over = function (x, y)
 			local id = x and J.WorldCell(c.look, x, y)
 			if id and id > 0 and (not state.data.world or not showsState(stateOf(id))) then id = nil end
@@ -1052,9 +1057,9 @@ local function build(panel)
 		end
 		m.click = function (x, y)
 			local id = J.WorldCell(c.look, x, y)
-			if id and id > 0 then open(id) end
+			if id and id > 0 then J.Step(open, id) end
 		end
-		m.onUp = function () if state.page == c.key then open("world") end end
+		m.onUp = function () if state.page == c.key then J.Step(open, "world") end end
 		maps[c.key] = m
 	end
 
@@ -1294,7 +1299,7 @@ local function build(panel)
 		b.bar:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
 		b.chosen = J.CreateSelected(b)
 		J.CreateHighlight(b)
-		b:SetScript("OnClick", function (self) if self.click then self.click() end end)
+		b:SetScript("OnClick", function (self) if self.click then J.Step(self.click) end end)
 		b:SetScript("OnEnter", function (self)
 			if self.area and map.lightPlace then map.lightPlace(self.area) end
 			if not self.tip then return end
@@ -1339,7 +1344,7 @@ local function build(panel)
 		b.icon:SetAllPoints(b)
 		b:SetScript("OnEnter", function (self) map.placeCard(self, self.area) end)
 		b:SetScript("OnLeave", function (self) Info.Leave(self) end)
-		b:SetScript("OnClick", function (self) state.pick = { area = self.area } render() end)
+		b:SetScript("OnClick", function (self) J.Step(pickPlace, self.area) end)
 		return b
 	end)
 
@@ -1463,14 +1468,13 @@ local function build(panel)
 		local z = J.WORLD_ZONES[state.page]
 		local place = z and z.look and J.WorldCell(z.look, x, y)
 		if place and state.zone and state.zone.byArea[place] then
-			state.pick = { area = place }
-			render()
+			J.Step(pickPlace, place)
 		end
 	end
 
 	local backButton = J.CreateButton(map.top, "", 170, 22)
 	backButton:SetPoint("TOPRIGHT", map, "TOPRIGHT", -8, -8)
-	map.onUp = function () open(J.WORLD_ZONES[state.page].continent) end
+	map.onUp = function () J.Step(open, J.WORLD_ZONES[state.page].continent) end
 	map.onMove = function () Info.Leave() end
 	backButton:SetScript("OnClick", map.onUp)
 	backButton:SetFrameLevel(map.top:GetFrameLevel() + 7) -- over the icons

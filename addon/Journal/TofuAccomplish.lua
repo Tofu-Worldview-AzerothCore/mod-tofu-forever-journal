@@ -1251,7 +1251,7 @@ end
 -- The bars of a category that has nothing of its own (J.CategoryPage), one to a row; a click opens the subcategory.
 function A.CategoryBars(children, choose, view)
 	local bars = {}
-	for _, c in ipairs(children) do table.insert(bars, { text = c.name, done = c.done, total = c.total, right = A.CountText(c.branch, view), tip = c.tip, click = function () choose(c.id) end }) end
+	for _, c in ipairs(children) do table.insert(bars, { text = c.name, done = c.done, total = c.total, right = A.CountText(c.branch, view), tip = c.tip, click = function () J.Step(choose, c.id) end }) end
 	return A.BarItems(bars, true)
 end
 

@@ -202,10 +202,12 @@ function J.CreatePeople(host, spec)
 		row:SetScript("OnClick", function (self)
 			if not self.person then return end
 			PlaySound("igMainMenuOptionCheckBoxOn")
-			people.picked = self.person.name
-			draw()
-			showCard()
-			if spec.pick then spec.pick(self.person) end
+			J.Step(function ()
+				people.picked = self.person.name
+				draw()
+				showCard()
+				if spec.pick then spec.pick(self.person) end
+			end)
 		end)
 	end, function () draw() end, { y = 24, pad = 30, box = { 4, -24, -26, 4 } })
 

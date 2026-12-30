@@ -4137,7 +4137,7 @@ step("the Journal's own key opens the page last shown, in an instance too, and e
 	local file = assert(io.open(dir .. "/Bindings.xml"))
 	for name in file:read("*a"):gmatch('<Binding name="JOURNAL_([%u_]+)"') do
 		local what = name:lower()
-		local known = what == "toggle" or what == "back" or what:find("^tab_") or what == "lore" or J.TAB_GROUP[what]
+		local known = what == "toggle" or what == "back" or what == "forward" or what:find("^tab_") or what == "lore" or J.TAB_GROUP[what]
 		assert(known and _G["BINDING_NAME_JOURNAL_" .. name], "the key " .. name .. " has no page or no name")
 	end
 	file:close()
@@ -4391,22 +4391,26 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 	back()
 	assert(J.view.section == "quests" and JournalCharDB.questTab.heading == 40 and textShown("Part 2 of 2"), "the quest didn't come back")
 	J.backButton.__scripts.OnEnter(J.backButton)
-	assert(tipLines[2] == "Achievements: " .. A.Info(900).name, "the hover: " .. tostring(tipLines[2]))
+	assert(tipLines[2] == "Takes you back to Achievements: " .. A.Info(900).name .. ".", "the hover: " .. tostring(tipLines[2]))
 	J.backButton.__scripts.OnLeave(J.backButton)
 	back()
 	assert(J.view.section == "achievements" and textShown("^" .. A.Info(900).name .. "$"), "the achievement didn't come back")
-	-- a category or a filter is no step
+	-- a filter is no step, and a category is one
 	local n = #steps
 	J.SetFilterShown("achievements", "earned", false)
 	J.ResetFilters("achievements")
+	tick(0.5)
+	assert(#steps == n, "a filter became a step")
 	local row = find(function (f) return f.__kind == "Button" and type(rawget(f, "category")) == "table" and f.category.id ~= JournalCharDB.tofuAchievements.category and f:IsVisible() end)
 	row.__scripts.OnClick(row)
 	tick(0.5)
-	assert(#steps == n, "a category or a filter became a step")
+	assert(#steps == n + 1, "a category is no step")
+	back()
+	assert(textShown("^" .. A.Info(900).name .. "$"), "Back from a category")
 	back() back()
 	assert(J.view.section == "dungeons" and #steps == 0 and not Journal.Back(), "the first page, and the end")
 	assert(not J.backButton.__enabled, "Back isn't gray at the end")
-	-- pages, instances, and bosses; the tabs of a boss are no steps
+	-- pages, instances, bosses, and the tabs beside them
 	J.view.instance, J.view.boss = nil, nil
 	J.OpenInstance(6)
 	tick(1)
@@ -4414,10 +4418,12 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 	tick(0.5)
 	J.Show({ tab = "loot" })
 	tick(0.5)
-	assert(#steps == 2, "steps in an instance: " .. #steps)
+	assert(#steps == 3, "steps in an instance: " .. #steps)
 	open("mounts")
 	back()
 	assert(J.view.section == "dungeons" and J.view.instance == 6 and J.view.boss == 3 and J.view.tab == "loot", "the boss's loot")
+	back()
+	assert(J.view.boss == 3 and J.view.tab == "overview", "the boss's Overview")
 	back()
 	assert(J.view.page == "instance" and J.view.boss == nil, "the instance without a boss: " .. tostring(J.view.boss))
 	back()
@@ -4477,6 +4483,7 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 		assert(rows[n], "the Wiki's row " .. n).__scripts.OnClick(rows[n])
 	end end
 	roundTrip("server", wikiCategory(1), wikiCategory(2))
+	roundTrip("statistics", wikiCategory(1), wikiCategory(2))
 	roundTrip("mounts", function () Journal.ShowCollection("mounts", 458) end, function () Journal.ShowCollection("mounts", 470) end)
 	wipe(steps)
 	-- the thumb button: only over the window, once per press
@@ -4501,9 +4508,89 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 	assert(not Journal.Back(), "Back while closed")
 	open("pvp")
 	assert(#steps >= 2, "the steps went with the window")
-	for _ = 1, 40 do J.OpenSection("titles") J.OpenSection("pvp") end
-	assert(#steps == 50, "steps kept: " .. #steps)
+	for _ = 1, 60 do J.OpenSection("titles") J.OpenSection("pvp") end
+	assert(#steps == 100, "steps kept: " .. #steps)
 	open("dungeons")
+end)
+
+step("Forward: the way back again, a new way that drops it, mouse button 5, and what never is a step", function ()
+	local steps, ahead = J.HistorySteps()
+	local function open(key) J.OpenSection(key, true) tick(1) end
+	local function back() assert(Journal.Back(), "nothing to go back to") tick(1) end
+	local function forward() assert(Journal.Forward(), "nothing to go forward to") tick(1) end
+	local function at(key, what) assert(J.view.section == key, what .. ": " .. J.view.section) end
+	open("titles")
+	wipe(steps) wipe(ahead)
+	tick(0.5)
+	assert(not J.forwardButton.__enabled and not Journal.Forward(), "Forward with nothing ahead")
+	-- A, B, C, back to B, then D and E: C is gone
+	open("pvp") open("statistics")
+	back() at("pvp", "C to B")
+	assert(J.forwardButton.__enabled, "Forward is gray after Back")
+	J.forwardButton.__scripts.OnEnter(J.forwardButton)
+	assert(tipLines[1] == "Forward" and tipLines[2]:find("^Takes you forward to Statistics") and tipLines[3]:find("Mouse button 5"), "Forward's hover: " .. tostring(tipLines[2]))
+	J.forwardButton.__scripts.OnLeave(J.forwardButton)
+	forward() at("statistics", "B to C")
+	back() open("pvpbg") open("pvparena")
+	assert(#ahead == 0 and not Journal.Forward(), "the old way ahead is still there")
+	back() at("pvpbg", "E to D")
+	back() at("pvp", "D to B")
+	back() at("titles", "B to A")
+	forward() forward() forward() at("pvparena", "A to E")
+	back()
+	-- the thumb button
+	buttonsDown.Button5, mouseFocus = true, UIParent
+	tick(0.2)
+	at("pvpbg", "mouse button 5 away from the window")
+	buttonsDown.Button5, mouseFocus = nil, J.filterButton
+	tick(0.1)
+	buttonsDown.Button5 = true
+	tick(0.5)
+	at("pvparena", "mouse button 5 over the window")
+	buttonsDown.Button5, mouseFocus = nil, nil
+	tick(0.1)
+	-- the tabs beside a boss, both ways, with the difficulty and the stage left alone
+	J.OpenInstance(6) tick(1)
+	J.Show({ boss = 3 }) tick(0.5)
+	local n = #steps
+	local loot = assert(find(function (f) return f.__kind == "Button" and rawget(f, "opens") == "loot" and f:IsVisible() end), "no Loot tab")
+	loot.__scripts.OnClick(loot) tick(0.5)
+	assert(J.view.tab == "loot" and #steps == n + 1, "Loot is no step")
+	local kept = J.view.variant
+	J.Show({ variant = "another" }) tick(0.5)
+	J.Show({ tab = "map" }) tick(0.5)
+	assert(#steps == n + 1 and J.view.tab == "loot", "the difficulty or the map became a step")
+	local now = J.view.variant
+	back()
+	assert(J.view.tab == "overview" and J.view.boss == 3 and J.view.variant == now, "Back to Overview")
+	forward()
+	assert(J.view.tab == "loot" and J.view.variant == now, "Forward to Loot")
+	J.view.variant = kept
+	-- the same click again is no step, and a link to what is open leaves nothing to go back to twice
+	n = #steps
+	loot.__scripts.OnClick(loot) tick(0.5)
+	assert(#steps == n, "the tab that is open became a step")
+	-- Viewing, Filter, and Organize are none, and Back leaves Organize as it is
+	open("gear")
+	clickRail("R") tick(0.5)
+	n = #steps
+	J.SetMasterView("H") tick(0.5)
+	J.SetMasterView("E") tick(0.5)
+	assert(#steps == n, "Viewing became a step")
+	local page = find(function (f) return type(rawget(f, "Page")) == "table" and f.Page.key == "gear" end).Page
+	local first = page.picked
+	J.Step(page.OpenAt, "source", "R:Tier 1") tick(0.5)
+	local second = page.picked
+	assert(second and #steps >= n, "a tier")
+	page.org.SetOrder("rarity")
+	page.org.PickFor(second)
+	page.Draw() tick(0.5)
+	back()
+	assert(page.org.Order() == "rarity", "Back changed Organize")
+	page.org.SetOrder("source")
+	page.Draw()
+	open("dungeons")
+	wipe(steps) wipe(ahead)
 end)
 
 step("slash commands", function ()

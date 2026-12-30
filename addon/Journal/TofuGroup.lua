@@ -692,6 +692,12 @@ draw = function ()
 	J.SetShown(controls.raid, not raid)
 end
 
+local function show(name)
+	picked = name
+	draw()
+end
+J.RegisterPlace("group", { get = function () return { person = picked, name = picked } end, set = function (p) show(p.person) end })
+
 local function takeAnswers()
 	for _, p in ipairs(units()) do answers[p.name] = GetReadyCheckStatus(p.unit) end
 end
@@ -737,8 +743,7 @@ local function buildCards(left)
 					openMenu(self.person)
 					return
 				end
-				picked = picked ~= self.person.name and self.person.name or nil
-				draw()
+				J.Step(show, picked ~= self.person.name and self.person.name or nil)
 			end)
 			slot:SetScript("OnDragStart", function (self) startDrag(self.person) end)
 			slot:SetScript("OnDragStop", stopDrag)

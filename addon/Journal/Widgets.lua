@@ -242,7 +242,7 @@ function J.CreateTab(parent, text, onClick)
 	end
 	tab:SetScript("OnClick", function (self)
 		PlaySound("igCharacterInfoTab")
-		onClick(self)
+		J.Step(onClick, self)
 	end)
 	return tab
 end

@@ -118,7 +118,7 @@ local function build(panel)
 	end)
 
 	local state = { patches = nil, generation = nil, selected = 1, loading = false }
-	local render
+	local render, drawList
 
 	local function drawPage()
 		local p = state.patches[state.selected]
@@ -140,7 +140,13 @@ local function build(panel)
 		end, true)
 	end
 
-	local function drawList()
+	local function show(i)
+		state.selected = i
+		drawList()
+		drawPage()
+	end
+
+	drawList = function ()
 		rows:Reset()
 		local width = math.max(100, (list:GetWidth() or 220) - 4)
 		for i, p in ipairs(state.patches) do
@@ -152,9 +158,7 @@ local function build(panel)
 			b.version:SetText(p.version .. (p.date ~= "" and ("  -  " .. p.date) or ""))
 			J.SetShown(b.sel, i == state.selected)
 			b:SetScript("OnClick", function ()
-				state.selected = i
-				drawList()
-				drawPage()
+				J.Step(show, i)
 			end)
 		end
 		list:SetContentHeight(#state.patches * ROW_HEIGHT + 4)
@@ -190,6 +194,13 @@ local function build(panel)
 		end, true)
 	end
 	panel.Render = render
+	J.RegisterPlace("patches", {
+		get = function ()
+			local p = state.patches and state.patches[state.selected]
+			return p and { number = p.number, name = p.title ~= "" and p.title or p.version } or nil
+		end,
+		set = function (pick) for i, p in ipairs(state.patches or {}) do if p.number == pick.number then show(i) end end end,
+	})
 	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
 end
 

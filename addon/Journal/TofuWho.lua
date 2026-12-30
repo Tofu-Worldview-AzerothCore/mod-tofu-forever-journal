@@ -104,6 +104,7 @@ local function build(p)
 		total:SetText(waiting and "" or all > shown and J.Number(all) .. " found, the first " .. J.Number(shown) .. " listed" or shown > 0 and J.Number(shown) .. " found" or "")
 		list()
 	end
+	J.RegisterPlace("who", { get = function () return { person = people.picked, name = people.picked } end, set = function (p) people.Pick(p.person) end })
 	J.Who = { people = people, box = box, search = search, total = total } -- for the tests
 	p:HookScript("OnShow", function () take() draw() end)
 	p:HookScript("OnHide", giveBack)

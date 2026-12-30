@@ -210,7 +210,7 @@ local function createPanel(frame, page)
 		end
 	end
 	function list:PickVersion(id) Journal.OpenQuest(id) end
-	function list.ToZone(q) page.OpenRow(q.heading, q.id) end
+	function list.ToZone(q) J.Step(page.OpenRow, q.heading, q.id) end
 	return panel
 end
 

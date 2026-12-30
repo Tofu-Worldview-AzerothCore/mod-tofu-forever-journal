@@ -171,6 +171,7 @@ local function headingTitle(h)
 	return h.name .. (#bits > 0 and (" (" .. table.concat(bits, ", ") .. ")") or "")
 end
 
+local orderBefore -- the order a link changed, until the player picks one: Back may put it back
 -- Journal.OpenQuest's quest, until the tab has picked its heading: { id, heading, name, done }.
 local pendingOpen
 local pendingBack -- Tofu: what the Back button reopens: { heading, clear = whether a search gives way }
@@ -217,6 +218,7 @@ local function buildRecord(panel, switchSpec)
 		current = function () return db.order end,
 		pick = function (key)
 			db.order = key
+			orderBefore = nil
 			load()
 		end,
 	})
@@ -308,6 +310,8 @@ local function buildRecord(panel, switchSpec)
 	J.SetTooltip(fold, "Opens or closes every section and quest chain on this page.")
 
 	local list = J.CreateQuestLog(listHost, paneHost) -- Tofu
+	local pickQuest = list.Pick -- a click on a quest, here or in the pane: a step of Back
+	function list:Pick(id) J.Step(pickQuest, self, id) end
 
 	local empty = listHost:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 	empty:SetPoint("TOP", listHost, "TOP", 0, -80)
@@ -571,12 +575,25 @@ local function buildRecord(panel, switchSpec)
 	local place = {
 		get = function ()
 			local h = state.selected
-			return h and { heading = h.id, quest = list.open or nil, name = h.name } or nil
+			return h and { heading = h.id, quest = list.open or nil, order = db.order, name = h.name } or nil
 		end,
+		same = function (a, b) return a.quest == b.quest and (a.heading == b.heading or a.order ~= b.order and orderBefore ~= a.order and orderBefore ~= b.order) end,
 		set = function (p)
+			-- The order is the player's choice: only one that a link changed comes back. In another one a quest is looked for under its heading there.
+			if p.order ~= db.order and p.order == orderBefore then db.order, orderBefore = p.order, db.order end
+			if p.order ~= db.order and p.quest then
+				J.FindQuest(p.quest, function (q)
+					if not q then return end
+					pendingBack = { heading = q.heading, clear = true }
+					pendingOpen = { id = q.id, heading = q.heading, name = q.name, done = function () end }
+					load()
+				end, viewNow(), db.order)
+				return
+			end
 			-- Asked for even when it still stands: a list on its way may pick the zone the character is in now.
 			local stands = state.selected and state.selected.id == p.heading and (list.open or nil) == p.quest
 			pendingBack = { heading = p.heading, clear = not stands }
+			if not stands then list:Reset() end
 			if p.quest and not stands then pendingOpen = { id = p.quest, heading = p.heading, name = "", done = function () end } end
 			load()
 		end,
@@ -615,8 +632,10 @@ local function build(panel)
 		now = function () if refused then return nil end return recordNow() end,
 		pick = function (record)
 			if recordNow() == record then return end
-			setRecord(record)
-			both.Open()
+			J.Step(function ()
+				setRecord(record)
+				both.Open()
+			end)
 		end,
 	}
 	pages.ever = buildRecord(hosts.ever, switch)
@@ -646,6 +665,7 @@ local function build(panel)
 			if p then p.record = record end
 			return p
 		end,
+		same = function (a, b) return a.record == b.record and pages[a.record].place.same(a, b) end,
 		set = function (p)
 			setRecord(p.record or "ever")
 			both.Open()
@@ -667,6 +687,7 @@ function J.OpenQuestHeading(zone)
 	J.RememberPlace("quests")
 	J.questHeading = zone
 	setRecord("ever")
+	if JournalCharDB.questTab.order ~= "Z" then orderBefore = JournalCharDB.questTab.order end
 	JournalCharDB.questTab.order = "Z"
 	J.OpenSection("quests")
 end

@@ -286,7 +286,7 @@ local function createTierBar(parent, page)
 			tip:AddLine("Click to list what this stage opens.", 0.5, 1, 0.5)
 		end)
 		c:SetScript("OnClick", function (self)
-			if self.tier then page.OpenAt("stage", "s" .. self.tier.stage) end
+			if self.tier then J.Step(page.OpenAt, "stage", "s" .. self.tier.stage) end
 		end)
 		bar.cells[i] = c
 	end

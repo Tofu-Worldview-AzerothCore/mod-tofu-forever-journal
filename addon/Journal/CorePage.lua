@@ -24,9 +24,10 @@
 --   part                  true: one of several lists of a sub-tab, which answers the Back button itself, with page.place
 --   scene                 a view of the page's own in place of the list, the panel, or both: { build(frame, page), mode(page) -> "list" (in place of the list's rows, beside the panel; page.entries, and page.message when there are none), "under" (beneath the list's head), "full" (all that is right of the sidebar), or nil (the list and the panel), draw(mode, page) }
 --   target(data)          an item another page asked this one to open on, once, or nil
+--   place                 what else is open on the page, a tab of its own: { get() -> a plain value, set(value) without drawing }, for Back and Forward (TofuHistory.lua)
 --   itemInfo              true: draws again when the client learns an item
 --   passes()              for a page whose entries stand for several things: a function (entry, view) in place of the Filter's own test
--- page: .panel (detail.panel's), .picked, .extra, .data, .org, .search, .detail; page.View(), page.Draw(), page.DrawList(), page.DrawDetail(), page.Select(entry), page.ShowEntry(entry) (whatever was searched, filtered, or picked), page.OpenRow(id, entry's ID or nil), page.OpenAt(order, id), page.Refresh(), page.Close() (nothing picked), page.Reload() (asks again about the entry picked); .entries, what the list has after the Filter, and .all, before it
+-- page: .panel (detail.panel's), .picked, .extra, .data, .org, .search, .detail; page.View(), page.Draw(), page.DrawList(), page.DrawDetail(), page.Select(entry) (what a click on it does, a step of Back), page.ShowEntry(entry) (whatever was searched, filtered, or picked), page.OpenRow(id, entry's ID or nil), page.OpenAt(order, id), page.Refresh(), page.Close() (nothing picked), page.Reload() (asks again about the entry picked); .entries, what the list has after the Filter, and .all, before it
 
 local J = Journal
 
@@ -102,6 +103,7 @@ function J.CreateCatalogPage(panel, spec)
 	local words, found = nil, nil -- what is searched for, and what the server found
 	local loading, revealed = false, false
 	local back -- the entry Back asked for, until its list is here
+	local ties = {} -- the orders a link went between: Back and Forward may change between them, until the player picks an order
 
 	local function filterTest() return spec.passes and spec.passes() or J.FilterTest(KEY) end
 
@@ -127,6 +129,7 @@ function J.CreateCatalogPage(panel, spec)
 	local organize = org.Button(side, 96, function (key)
 		local item = page.picked and (data.groupOf and data.groupOf(page.picked, page.data) or not data.groupOf and page.picked)
 		org.SetOrder(key)
+		ties = {}
 		if item then org.PickFor(item) end
 		words, found, revealed = nil, nil, false
 		search:Clear()
@@ -298,7 +301,7 @@ function J.CreateCatalogPage(panel, spec)
 			page.DrawDetail()
 		end)
 	end
-	function page.Select(e)
+	local function pick(e)
 		back = nil
 		page.picked, page.extra = e, extras[e.id]
 		if detailSpec.start then detailSpec.start(page.extra, page) end
@@ -308,13 +311,15 @@ function J.CreateCatalogPage(panel, spec)
 		if detailSpec.load and not page.extra then loadExtra(e, true) end
 	end
 
+	function page.Select(e) J.Step(pick, e) end
+
 	find = function (id)
 		for _, e in ipairs(unfiltered() or {}) do if isEntry(e, id) then return e end end
 	end
 	local function goBack()
 		local e = back and find(back)
 		if not e then return end
-		page.Select(e)
+		pick(e)
 	end
 
 	-- Asks for the picked row's entries when they aren't known.
@@ -360,13 +365,14 @@ function J.CreateCatalogPage(panel, spec)
 		if not filterTest()(e, view()) then J.ShowAll(KEY) end
 		org.PickFor(e)
 		page.Draw()
-		page.Select(e)
+		pick(e)
 	end
 
 	-- Opens on a row of an order, or on the first one of a group (its top row's ID).
 	function page.OpenAt(order, id)
 		words, found, back, revealed = nil, nil, nil, false
 		search:Clear()
+		if order ~= org.Order() then ties[order], ties[org.Order()] = true, true end
 		org.SetOrder(order)
 		org.Pick(id)
 		drop()
@@ -500,15 +506,32 @@ function J.CreateCatalogPage(panel, spec)
 	if spec.itemInfo then J.On("ITEM_INFO", function () if panel:IsVisible() and page.data then page.DrawList() page.DrawDetail() end end) end
 	J.On("CACHE_RESET", function () page.data, lists, extras = nil, {}, {} end)
 
-	-- The Back button.
+	-- Back and Forward. The order is a setting: in another one the entry is found on its own row (item: what stands in the sidebar for it).
+	local more = spec.place
+	local function tied(a, b) return a == b or ties[a] and ties[b] end
 	page.place = {
-		get = function () return { organize = org.Order(), row = org.Row(), entry = page.picked and page.picked.id, name = page.picked and page.picked.name or nil } end,
+		get = function ()
+			local e = page.picked
+			return { organize = org.Order(), row = org.Row(), entry = e and e.id, name = e and e.name or nil, item = e and (not data.groupOf and e or data.groupOf and page.data and data.groupOf(e, page.data)) or nil, more = more and more.get() }
+		end,
+		same = function (a, b)
+			return a.entry == b.entry and a.more == b.more and (a.organize == b.organize and a.row == b.row or not tied(a.organize, b.organize))
+		end,
 		set = function (p)
-			if org.Order() == p.organize and org.Row() == p.row and (page.picked and page.picked.id) == p.entry then return end
+			if more then more.set(p.more) end
+			local now = page.place.get()
+			if page.place.same(p, now) then
+				if more and page.data then page.DrawDetail() end
+				return
+			end
 			words, found = nil, nil
 			search:Clear()
-			org.SetOrder(p.organize)
-			org.Pick(p.row)
+			if tied(p.organize, org.Order()) then
+				org.SetOrder(p.organize)
+				org.Pick(p.row)
+			elseif p.item then
+				org.PickFor(p.item)
+			end
 			drop()
 			back = p.entry
 			if page.shownKey ~= dataKey() then page.Open() elseif page.data then page.Draw() end

@@ -25,7 +25,7 @@ Journal = {
 	CreatePageBody = function () return { body = stub(), Ready = function () return true end, Show = function () end, Wait = function () end, Say = function () end } end,
 	CreateSearch = function () Journal.search = stub() return Journal.search end,
 	VIEW_NAMES = { E = "Account", H = "Horde", A = "Alliance", C = "Character" },
-	On = function () end, SetTooltip = function () end,
+	On = function () end, SetTooltip = function () end, RegisterPlace = function () end,
 	Unescape = function (s) return (s:gsub("%%(%x%x)", function (h) return string.char(tonumber(h, 16)) end)) end,
 	Number = function (n) return (tostring(math.floor(tonumber(n))):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")) end,
 	Money = function (c)

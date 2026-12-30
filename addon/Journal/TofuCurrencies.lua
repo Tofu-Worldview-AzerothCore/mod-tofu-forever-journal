@@ -354,7 +354,7 @@ local function buildStrip(panel)
 		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		b.text:SetPoint("LEFT", b, "LEFT", 4, 0)
 		J.CreateHighlight(b, 0.2)
-		b:SetScript("OnClick", function (self) if not link(self.currency) then page.ShowEntry(self.currency) end end)
+		b:SetScript("OnClick", function (self) if not link(self.currency) then J.Step(page.ShowEntry, self.currency) end end)
 		J.SetTooltip(b, function (tip) tip:AddLine(b.currency.name) tip:AddLine("Click to see it below.", 1, 1, 1) end)
 		return b
 	end)

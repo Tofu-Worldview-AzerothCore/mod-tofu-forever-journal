@@ -513,7 +513,7 @@ function J.CreateListHead(host, opts)
 		b:SetPushedTexture("Interface\\Buttons\\UI-Quickslot-Depress")
 		b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-		b:SetScript("OnClick", function (self) if self.recent then opts.click(self.recent) end end)
+		b:SetScript("OnClick", function (self) if self.recent then J.Step(opts.click, self.recent) end end)
 		J.SetTooltip(b, function (tip, self) if self.recent then opts.tooltip(tip, self.recent) end end, "ANCHOR_RIGHT")
 		head.tiles[i] = b
 	end

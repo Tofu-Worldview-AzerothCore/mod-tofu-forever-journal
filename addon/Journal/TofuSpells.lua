@@ -695,6 +695,13 @@ local function build(p)
 	p:HookScript("OnHide", sync)
 end
 
+-- The sidebar's row. In combat the game lets nothing change it, so the page comes back as it stands.
+J.RegisterPlace("spells", {
+	get = function () return org and { order = org.Order(), row = org.Row() } or nil end,
+	same = function (a, b) return InCombatLockdown() and true or a.order ~= b.order or a.row == b.row end,
+	set = function (p) if not InCombatLockdown() and p.row and rail.tree and p.order == org.Order() then J.Spells.pickRow(p.row) end end,
+})
+
 local function learned()
 	dirty = true
 	J.Debounce("tofu-spells", 0.3, function () if pageVisible() then sync() end end)

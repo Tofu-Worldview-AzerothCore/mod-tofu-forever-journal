@@ -461,7 +461,7 @@ local function buildTab(kind, panel)
 		orders = function () return J.CollectionOrders(kind) end,
 		current = function () return J.CollectionOrder(kind) end,
 		pick = function (key)
-			choice.order = key
+			choice.order, state.orderBefore = key, nil
 			pickCategory(choice[key])
 		end,
 	})
@@ -548,7 +548,7 @@ local function buildTab(kind, panel)
 				if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
 				return
 			end
-			select(e)
+			J.Step(select, e)
 		end)
 		b:RegisterForDrag("LeftButton")
 		b:SetScript("OnDragStart", function (self) pickup(self.entry) end)
@@ -957,7 +957,7 @@ local function buildTab(kind, panel)
 		-- By best lists only some: one it doesn't show is found by source.
 		if order == "B" then
 			for _, x in ipairs(state.entries) do if x == e then return end end
-			choice.order, order = "S", "S"
+			choice.order, order, state.orderBefore = "S", "S", "B"
 			if J.InCategory(kind, choice[order], e) then return end
 		end
 		choice[order] = J.CategoryHome(kind, order, e)
@@ -1019,14 +1019,21 @@ local function buildTab(kind, panel)
 
 	-- Tofu: the Back button.
 	J.RegisterPlace(kind, {
-		get = function () return state.selected and { id = state.selected.id, name = J.EntryName(kind, state.selected), best = J.CollectionOrder(kind) == "B" and choice.B or nil } or nil end,
+		get = function ()
+			local order = J.CollectionOrder(kind)
+			return { id = state.selected and state.selected.id, order = order, category = choice[order], name = state.selected and J.EntryName(kind, state.selected) or nil }
+		end,
+		same = function (a, b) return a.id == b.id and (a.category == b.category or a.order ~= b.order and state.orderBefore ~= a.order and state.orderBefore ~= b.order) end,
 		set = function (p)
-			local e = entryById(p.id)
-			local best = J.CollectionOrder(kind) == "B" and choice.B or nil
-			if not e or e == state.selected and p.best == best then return end
+			local e = p.id and entryById(p.id)
+			if p.id and not e then return end
+			search:Clear()
+			-- The order is the player's choice: only one that a link changed comes back.
+			local order = J.CollectionOrder(kind)
+			if p.order ~= order and p.order == state.orderBefore then choice.order, state.orderBefore, order = p.order, order, p.order end
+			if p.order == order then choice[order], state.revealCategory = p.category, true else showCategoryOf(e) end
 			state.reveal = true
-			if p.best then choice.order, choice.B, state.revealCategory = "B", p.best, true else showCategoryOf(e) end
-			select(e)
+			select(e or nil)
 		end,
 	})
 

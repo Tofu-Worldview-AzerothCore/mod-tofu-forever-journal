@@ -498,7 +498,7 @@ local function build(panel)
 		b:SetScript("OnClick", function (self)
 			local r = self.row
 			if not r or r.head or r.wait then return end
-			if r.place then openPlace(r) return end
+			if r.place then J.Step(openPlace, r) return end
 			if r.kind then
 				local kept = state.query and state.found or state.open
 				kept[r.kind] = not r.open
@@ -510,11 +510,11 @@ local function build(panel)
 				local open = not (state.look == r.look and state.spread[r.look.id])
 				state.spread[r.look.id] = open or nil
 				if open then loadPlaces(r.look) end
-				choose(r)
+				J.Step(choose, r)
 				renderList()
 				return
 			end
-			choose(r)
+			J.Step(choose, r)
 		end)
 		b:SetScript("OnEnter", function (self)
 			local r = self.row
@@ -1217,11 +1217,13 @@ local function build(panel)
 			local shown = db.view == "mine" and state.pet or db.view == "looks" and state.look or nil
 			return { view = db.view, order = order().key, category = db.view == "mine" and state.group or picked(), id = shown and (shown.number or shown.id) or nil, name = shown and shown.name or nil }
 		end,
+		same = function (a, b) return a.view == b.view and a.id == b.id and (a.order ~= b.order or a.category == b.category) end,
 		set = function (p)
 			clearSearch()
 			db.view = p.view
-			if p.view == "looks" then db.order = p.order end
-			if p.view == "mine" then state.group = p.category else state.picks[p.order] = p.category end
+			local look = p.view == "looks" and looks and looks.byId[p.id]
+			-- The order is the player's choice: in another one a look is shown in its own category there.
+			if p.view == "mine" then state.group = p.category elseif p.order == order().key then state.picks[p.order] = p.category elseif look then state.picks[order().key] = rowOfLook(look) end
 			if p.view == "mine" then state.pet = mine and mine.byNumber[p.id] or nil else state.look = looks and looks.byId[p.id] or nil end
 			J.UpdateFilterButton()
 			renderAll()

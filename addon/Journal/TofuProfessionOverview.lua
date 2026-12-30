@@ -123,6 +123,18 @@ local function build(panel)
 	local body = shell.body
 
 	local picked, render -- picked: a character's guid
+	local function pick(guid)
+		picked = guid
+		if D then render() end
+	end
+	J.RegisterPlace(KEY, {
+		get = function ()
+			local name
+			for _, c in ipairs(D and D.chars or {}) do if c.guid == picked then name = c.name end end
+			return { guid = picked, name = name }
+		end,
+		set = function (p) pick(p.guid) end,
+	})
 	local function view() return J.ViewFor(KEY) end
 
 	local function shown()
@@ -232,8 +244,7 @@ local function build(panel)
 			f.dailies[i] = b
 		end
 		f:SetScript("OnClick", function (self)
-			picked = self.guid
-			render()
+			J.Step(pick, self.guid)
 		end)
 		return f
 	end)

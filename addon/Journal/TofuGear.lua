@@ -991,7 +991,6 @@ function Journal.OpenGear(group, tier)
 	J.RememberPlace(KEY)
 	local id = (group or "R") .. (tier and ":" .. tier or "")
 	local db = saved()
-	db.organize, db.at.source = nil, id
-	if gearPanel.Page then gearPanel.Page.OpenAt("source", id) end
+	if gearPanel.Page then gearPanel.Page.OpenAt("source", id) else db.organize, db.at.source = nil, id end
 	return Journal.OpenTab(KEY)
 end

@@ -148,6 +148,7 @@ local function runOwn(name)
 	if top then J.ToggleTop(top)
 	elseif what == "toggle" then J.Toggle()
 	elseif what == "back" then Journal.Back()
+	elseif what == "forward" then Journal.Forward()
 	elseif what == "spells" then J.PressSpells()
 	else J.ToggleSection(OWN_SECTION[what] or what) end
 end

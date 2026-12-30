@@ -1756,9 +1756,11 @@ local function build(panel, page)
 				if link and not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
 				return
 			end
-			state.selected = r
-			renderList()
-			renderDetail()
+			J.Step(function ()
+				state.selected = r
+				renderList()
+				renderDetail()
+			end)
 		end)
 		b:SetScript("OnEnter", function (self) if self.recipe then recipeTooltip(self, self.recipe) end end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -2118,6 +2120,13 @@ local function build(panel, page)
 		detail.Show(state.selected)
 	end
 
+	-- A recipe of an earlier list in the one that is here now.
+	local function sameRecipe(list, was)
+		for _, r in ipairs(was and list or {}) do
+			if r.spell == was.spell and r.item == was.item and r.learnAt == was.learnAt then return r end
+		end
+	end
+
 	-- The recipes of the profession picked, asked for when they are not here.
 	local function needList()
 		local skill = state.skill
@@ -2126,13 +2135,7 @@ local function build(panel, page)
 		loadList(skill, function (list, asked)
 			if asked ~= state.skill or not panel:IsVisible() then return end
 			state.failed = not list
-			local was = state.selected
-			state.selected = nil
-			if was and list then
-				for _, r in ipairs(list) do
-					if r.spell == was.spell and r.item == was.item and r.learnAt == was.learnAt then state.selected = r end
-				end
-			end
+			state.selected = sameRecipe(list, state.selected)
 			take()
 			renderRail(true)
 			renderMiddle()
@@ -2209,6 +2212,28 @@ local function build(panel, page)
 	end
 
 	panel.Render = render
+	-- The groups of Organize's order are the player's choice: a group of another order is no place to go back to.
+	J.RegisterPlace(page.key, {
+		get = function ()
+			local r, s = state.selected, P.skills and skillById(state.skill or -1)
+			return { skill = state.skill, order = kit.groups.Order(db.organize).key, cat = state.cat, recipe = r, name = r and recipeName(r) or s and s.name or nil }
+		end,
+		same = function (a, b)
+			local x, y = a.recipe, b.recipe
+			if a.skill ~= b.skill or not x ~= not y or x and (x.spell ~= y.spell or x.item ~= y.item or x.learnAt ~= y.learnAt) then return false end
+			return a.order ~= b.order or a.cat == b.cat
+		end,
+		set = function (p)
+			if p.skill == GONE and not goneShown() then return end
+			state.skill, state.cat = p.skill, p.order == kit.groups.Order(db.organize).key and p.cat or nil
+			state.selected = p.skill and P.lists[p.skill] and sameRecipe(P.lists[p.skill], p.recipe) or p.recipe
+			state.reveal = state.selected
+			db.picked[page.key] = p.skill
+			state.search = ""
+			searchBox:Clear()
+			if P.skills then draw() end
+		end,
+	})
 	panel.Opened = function ()
 		if P.skills and GetTime() - P.age > 5 then P.dirty = true end
 		-- The notice of the recipes nobody can learn belongs to a click on their row, not to opening the page.

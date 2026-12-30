@@ -369,9 +369,13 @@ function CHECK(t)
 		tick(1.5)
 		assert(textShown("Collected: Mochi, Tester's"), "Back to the look")
 		assert(railRow("Cat") and row("Tiger: black") and not row("Devilsaur: white"), "Back to the category")
-		Journal.Back()
-		tick(1.5)
-		assert(J.view.section == "stable" and textShown("^Tester, level 80$"), "Back to the Stables")
+		-- Every look and category picked since is a step; a filter, a search, and Organize are none.
+		local back = 0
+		while not textShown("^Tester, level 80$") and back < 60 and Journal.Back() do
+			back = back + 1
+			tick(0.5)
+		end
+		assert(J.view.section == "stable" and back > 1 and textShown("^Tester, level 80$"), "Back to the Stables")
 		J.SetMasterView("C")
 		tick(1)
 		assert(railRow("Journal Stable"), "the Stables of this character")

@@ -1145,7 +1145,7 @@ local function build(p)
 		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 		b:SetScript("OnClick", function ()
 			PlaySound("igCharacterInfoTab")
-			showView(spec.key)
+			J.Step(showView, spec.key)
 		end)
 		tabs[i] = b
 	end
@@ -1199,6 +1199,13 @@ local function build(p)
 		renderAll()
 		if J.serverReady then loadView() end
 	end
+
+	J.RegisterPlace("services", {
+		get = function ()
+			for _, spec in ipairs(VIEWS) do if spec.key == state.view then return { view = spec.key, name = spec.text } end end
+		end,
+		set = function (p) if p.view ~= state.view then showView(p.view) end end,
+	})
 
 	local elapsed = 0
 	body:SetScript("OnUpdate", function (_, dt)

@@ -418,6 +418,14 @@ local function build(panel)
 		end)
 	end
 	panel.Load = load
+	J.RegisterPlace(KEY, {
+		get = function () return { category = db.category } end,
+		set = function (p)
+			db.category = p.category
+			search:Clear()
+			render()
+		end,
+	})
 	J.On("READY", function () if panel:IsVisible() then load() end end)
 	J.On("CACHE_RESET", function () if panel:IsVisible() then load() end end)
 end

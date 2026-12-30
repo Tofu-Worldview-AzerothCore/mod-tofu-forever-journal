@@ -470,10 +470,9 @@ local function build(panel)
 			if not e or drop() then return end
 			if IsModifiedClick() and J.HandleItemClick(e.id, e.name, e.quality) then return end
 			if self.leads then -- an item of another page, at the start of a row
-				rail.pick(e)
+				J.Step(rail.pick, e)
 			else
-				picked = e
-				draw()
+				J.Step(function () picked = e draw() end)
 			end
 		end)
 		return b
@@ -1063,10 +1062,12 @@ local function build(panel)
 
 	J.RegisterPlace(KEY, {
 		get = function () return { page = page, item = picked and picked.id or nil, name = picked and picked.name or nil } end,
+		same = function (a, b) return a.item == b.item and (a.page == b.page or (a.page >= BAND) ~= (b.page >= BAND)) end,
+		-- By material or by level is the player's choice: an item is shown on its page of the one picked now.
 		set = function (pick)
-			page = pick.page and pick.page > 0 and pick.page or page
-			JournalCharDB.compendiumByLevel = page >= BAND
 			picked = pick.item and D and D.byId[pick.item] or nil
+			if (pick.page >= BAND) == byLevel() then page = pick.page elseif picked then page = byLevel() and BAND + picked.band or picked.page end
+			JournalCharDB.compendiumPage = page
 			if D and panel:IsVisible() then draw() end
 		end,
 	})

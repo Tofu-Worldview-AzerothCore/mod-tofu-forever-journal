@@ -431,4 +431,19 @@ local function build(p)
 	end)
 end
 
+J.RegisterPlace("guild", {
+	get = function ()
+		local key = shownView()
+		local person = views[key] and views[key].picked
+		local name = person
+		for _, v in ipairs(VIEWS) do if v.key == key and not person then name = v.name end end
+		return { view = key, person = person, name = name }
+	end,
+	set = function (p)
+		saved().view = p.view
+		if views[p.view] then views[p.view].picked = p.person end
+		show(true)
+	end,
+})
+
 Journal.TofuTab("guild", { enabled = true, icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01", build = build })

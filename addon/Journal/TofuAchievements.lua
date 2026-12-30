@@ -356,7 +356,7 @@ local function build(panel)
 		return {
 			name = inf.name, description = inf.description, icon = inf.icon, points = inf.points, state = st, line = line, amount = amount,
 			tag = v == "E" and e.faction and J.FactionText(e.faction) or nil, marks = A.Marks(e), selected = state.selected == e.id,
-			click = function () if IsModifiedClick("CHATLINK") then link(e.id) else select_(e.id) end end,
+			click = function () if IsModifiedClick("CHATLINK") then link(e.id) else J.Step(select_, e.id) end end,
 			tip = function (tip)
 				tip:AddLine(inf.name)
 				tip:AddLine(inf.description, 1, 1, 1, true)
@@ -432,7 +432,7 @@ local function build(panel)
 		s.click = function ()
 			if IsModifiedClick("CHATLINK") then link(current.id) return end
 			state.openSeries[root] = not state.openSeries[root] or nil
-			select_(current.id)
+			J.Step(select_, current.id)
 		end
 		return { kind = "cell", id = current.id, root = root, spec = s, height = 74, gap = 4 }
 	end
