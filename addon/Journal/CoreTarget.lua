@@ -3,7 +3,7 @@
 --   J.CreateTargetMenu(host, width)   the button "Against: Raid Boss, Behind", 22 high, and the menu it opens; the page places it. It keeps its text by itself
 --   J.Target.Fields()                 what the server's commands take: target, behind, armor, resilience, as text
 --   J.Target.Name()                   "Raid Boss"
---   J.Target.Text()                   "Against: Raid Boss, Behind"
+--   J.Target.Text(short)              "Against: Raid Boss, Behind"; short: "Raid Boss, Behind"
 -- STATS_TARGET fires after every change: a page asks the server again then.
 
 local J = Journal
@@ -42,7 +42,7 @@ function J.Target.Name()
 	return ""
 end
 
-function J.Target.Text() return "Against: " .. J.Target.Name() .. ", " .. (saved().behind and "Behind" or "Front") end
+function J.Target.Text(short) return (short and "" or "Against: ") .. J.Target.Name() .. ", " .. (saved().behind and "Behind" or "Front") end
 
 -----------------------------------------
 -- the menu: one for every button
@@ -159,7 +159,8 @@ local function makeMenu()
 	end
 end
 
-function J.CreateTargetMenu(host, width)
+-- short: without "Against: ", where the button's place says it.
+function J.CreateTargetMenu(host, width, short)
 	local button = CreateFrame("Button", J.UniqueName("Target"), host)
 	button:SetSize(width or 210, 22)
 	J.SetBox(button, 10, 2, { 0.13, 0.1, 0.06, 1 }, { 0.69, 0.55, 0.31, 1 })
@@ -174,7 +175,7 @@ function J.CreateTargetMenu(host, width)
 	text:SetJustifyH("LEFT")
 	button:SetFontString(text)
 	J.CreateHighlight(button)
-	local function draw() button:SetText(J.Target.Text()) end
+	local function draw() button:SetText(J.Target.Text(short)) end
 	button:SetScript("OnShow", draw)
 	button:SetScript("OnHide", function (self) if menu and menu.owner == self then menu:Hide() end end)
 	button:SetScript("OnClick", function (self)

@@ -1,4 +1,4 @@
--- The Equipment page (TofuTryGear.lua) on the smoke test's stand-in for the game: the slots pick up, equip, and use as the game's own, the best set is looked for without a button, Show Suggestions puts it on the character with pink edges and equips nothing, Equip Set asks once about binding and then equips in order, the bank is left alone while it is closed, a slot's list has the best first, the hands give way to each other, equipment sets save, equip, and delete, and the target sits in the Damage card. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/try_gear_test.lua addon/Journal (Lua 5.3 or later); expected: try gear test OK.
+-- The Equipment page (TofuTryGear.lua) on the smoke test's stand-in for the game: the slots pick up, equip, and use as the game's own, the best set is looked for without a button, Show Suggestions puts it on the character with pink edges and equips nothing, Equip Suggested asks once about binding and then equips in order, the bank is left alone while it is closed, a slot's list has the best first, the hands give way to each other, equipment sets save, equip, and delete, the target sits beside the goal, raid buffs count for the set and for the cards, and better ammunition is loaded last. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/try_gear_test.lua addon/Journal (Lua 5.3 or later); expected: try gear test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -130,7 +130,8 @@ function CHECK(t)
 	local function shows(what) local all = texts() assert(all:find("\n" .. what .. "\n", 1, true), "not on the page: " .. what .. "\n" .. all) end
 	local function has(what) local all = texts() assert(all:find(what, 1, true), "not on the page: " .. what .. "\n" .. all) end
 	local function hides(what) assert(not texts():find("\n" .. what .. "\n", 1, true), "still on the page: " .. what) end
-	local function press(label) local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f:GetText() == label end), "no button " .. label) b.__scripts.OnClick(b, "LeftButton") t.tick(1) end
+	local function button(label) return t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f:GetText() == label end) end
+	local function press(label) local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f:GetText() == label end), "no button " .. label .. ", but " .. tostring(J.TryGear.show:GetText()) .. "\n" .. tostring(J.TryGear.state.note)) b.__scripts.OnClick(b, "LeftButton") t.tick(1) end
 	local function slot(id) for _, b in ipairs(J.TryGear.slots) do if b.slot.id == id then return b end end end
 	local function click(id, button) local b = slot(id) b.__scripts.OnClick(b, button or "LeftButton") t.tick(1) end
 	local function open(id) if J.TryGear.state.open ~= id then click(id) end end
@@ -138,6 +139,9 @@ function CHECK(t)
 	local function set() return J.TryGear.writeSet(J.TryGear.state.tried) end
 	local function last(cmd) for i = #ASKED, 1, -1 do if ASKED[i][1] == cmd then return ASKED[i] end end end
 	local function writeBest() return J.TryGear.state.best and J.TryGear.writeSet(J.TryGear.state.best) or "none" end
+	-- What the button of the suggestions says on hover.
+	local function tip() local b = J.TryGear.show b.__scripts.OnEnter(b) return (table.concat(t.tips(), "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+	local function says(what) local all = tip() assert(all:find(what, 1, true), "not in the hover: " .. what .. "\n" .. all) end
 	local menu
 	EasyMenu = function (items) menu = items end
 	local function aim(name)
@@ -160,23 +164,24 @@ function CHECK(t)
 		assert(SEARCHES == 3, "asked " .. tostring(SEARCHES) .. " times")
 		assert(set() == "=" and writeBest() == "=Linf.P1e5.Qc", "best: " .. writeBest())
 		assert(J.TryGear.model.worn:find(":101", 1, true), "the character doesn't wear the sword")
-		shows("Suggested Set") shows("Damage") shows("Effective Health") shows("Pinned Stats") shows("Equipment Manager")
-		has("3 slots change, 1 from your bank, 1 would bind to you.") has("GS") hides("Big Sword") hides("Head")
+		assert(button("Raid Boss, Behind") and not button("Equip Suggested")) shows("Keep My Caps") shows("Assume Raid Buffs") shows("Damage") shows("Effective Health") shows("Pinned Stats") shows("Equipment Manager")
+		says("3 slots change, 1 from your bank, 1 would bind to you.") says("-50 (10%) compared with what you wear") has("GS") hides("Big Sword") hides("Head")
 		assert(not pink(15) and slot(15).icon:GetTexture() == "Icon16", "worn is marked")
 		local a = last("CSTM")
-		assert(a[3] == "M" and a[4] == "1" and a[5] == "0" and a[8] == "=P1e5.Qc.Linf" and a[9] == "R" and a[13] == "10" and #a == 13, table.concat(a, ":"))
+		assert(a[3] == "M" and a[4] == "1" and a[5] == "0" and a[8] == "=P1e5.Qc.Linf" and a[9] == "R" and a[13] == "10" and a[14] == "0" and #a == 14, table.concat(a, ":"))
 		assert(#table.concat(a, ":") < 240 and calls() == "", "something was equipped")
 	end)
 	t.step("Show Suggestions puts it on the character and equips nothing", function ()
 		press("Show Suggestions")
 		assert(set() == "=Linf.P1e5.Qc" and pink(15) and pink(16) and pink(11) and not pink(10), set())
 		assert(J.TryGear.model.worn:find(":102", 1, true) and not J.TryGear.model.worn:find(":101", 1, true), "the character doesn't change")
-		shows("Small Sword") shows("Shield") shows("Strength") shows("-50") shows("Lost") assert(calls() == "")
-		press("Hide Suggestions")
+		shows("Small Sword") shows("Shield") shows("Strength") shows("-50") shows("Lost") assert(button("Equip Suggested") and not button("Show Suggestions")) assert(calls() == "")
+		assert(last("CSTD")[8] == "0" and last("CSTD")[9] == "=Linf.P1e5.Qc", "the cards stay with what is worn: " .. table.concat(last("CSTD"), ":")) shows("Damage  with the suggested set")
+		press("Cancel")
 		assert(set() == "=" and not pink(15)) hides("Small Sword") press("Show Suggestions")
 		click(16, "RightButton")
 		assert(set() == "=Linf.P1e5" and calls() == "", "a right-click doesn't drop it: " .. set())
-		press("Hide Suggestions")
+		press("Cancel")
 	end)
 	t.step("the slots work as the game's own", function ()
 		click(15) assert(calls() == "inv:16", "a click") ClearCursor()
@@ -187,7 +192,7 @@ function CHECK(t)
 	t.step("a slot's list", function ()
 		list(16)
 		shows("Off Hand") has("loses a cap") has("+120") has("-20") has("Bank")
-		assert(last("CSTO")[3] == "M" and last("CSTO")[4] == "16" and #last("CSTO") == 10, table.concat(last("CSTO"), ":"))
+		assert(last("CSTO")[3] == "M" and last("CSTO")[4] == "16" and #last("CSTO") == 11, table.concat(last("CSTO"), ":"))
 		row("Shield", "RightButton")
 		assert(set() == "=P0.Qc" and pink(15) and pink(16) and calls() == "", "a two-handed weapon stays with a shield: " .. set())
 		list(15) row("Big Sword", "RightButton")
@@ -197,19 +202,19 @@ function CHECK(t)
 		REFUSE = "together"
 		list(17) row("Bow", "RightButton")
 		assert(set() == "=Kinf.Ld", "what can't be worn together stays: " .. set())
-		press("Hide Suggestions")
+		press("Cancel")
 		list(16) row("Shield") assert(calls() == "", "something came out of a closed bank")
 		local searched = SEARCHES
 		list(10) row("Lock this slot") t.tick(2)
 		assert(last("CSTM")[5] == "1024" and SEARCHES > searched and slot(10).lock:IsVisible(), last("CSTM")[5])
 		list(10) row("Unlock this slot") t.tick(2)
 	end)
-	t.step("the target is in the Damage card, and a new one gives a new search", function ()
-		local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f:GetText() or ""):find("^Against: Raid Boss") end), "no Against menu")
+	t.step("the target is beside the goal, and a new one gives a new search", function ()
+		local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f:GetText() or ""):find("^Raid Boss") end), "no target menu")
 		b.__scripts.OnClick(b)
 		assert(JournalTargetMenu:IsVisible(), "the menu stays closed")
 		for _, r in ipairs(JournalTargetMenu.rows) do if r.option.key == "D" then r.__scripts.OnClick(r) end end t.tick(3)
-		assert(not JournalTargetMenu:IsVisible() and b:GetText() == "Against: Dungeon Boss, Behind", b:GetText())
+		assert(not JournalTargetMenu:IsVisible() and b:GetText() == "Dungeon Boss, Behind", b:GetText())
 		assert(last("CSTM")[9] == "D" and last("CSTG")[5] == "D", table.concat(last("CSTM"), ":"))
 		local seen = {}
 		for _, a in ipairs(ASKED) do if a[1] == "CSTD" then table.insert(seen, a[3]) end end
@@ -221,16 +226,16 @@ function CHECK(t)
 		resilience:SetText("99999") t.tick(3)
 		assert(JournalCharDB.stats.resilience == 3000 and last("CSTM")[9] == "P" and last("CSTM")[12] == "3000", table.concat(last("CSTM"), ":"))
 		for _, r in ipairs(JournalTargetMenu.rows) do if r.option.text == "Front" then r.__scripts.OnClick(r) end end t.tick(3)
-		assert(b:GetText() == "Against: Arena and PvP, Front" and last("CSTM")[10] == "0", b:GetText())
+		assert(b:GetText() == "Arena and PvP, Front" and last("CSTM")[10] == "0", b:GetText())
 		JournalCharDB.stats.behind, JournalCharDB.stats.resilience = true, 500
 		JournalCharDB.stats.target = "T" J.Fire("STATS_TARGET") J.StatsShared.loadAll() t.tick(3)
-		has("or pick another target above") assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f:GetText() or ""):find("^Against: ") end), "no way back from a missing target")
+		has("or pick another target above") assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f:GetText() or ""):find("^My Target, ") end), "no way back from a missing target")
 		JournalCharDB.stats.target = "R" J.Fire("STATS_TARGET") J.StatsShared.loadAll() t.tick(3)
 	end)
 	t.step("Spell Damage names its spells, and Healing has a time", function ()
 		aim("Spell Damage") t.tick(2)
 		assert(last("CSTM")[3] == "D" and last("CSTG")[3] == "D", table.concat(last("CSTM"), ":"))
-		has("950") has("Average of Spell 49909, Spell 11") shows("Keep My Caps") hides("10 sec")
+		says("950") says("Average of Spell 49909, Spell 11") shows("Keep My Caps") hides("10s")
 		J.TryGear.pickGoal.__scripts.OnClick(J.TryGear.pickGoal)
 		local function entry(name) for _, m in ipairs(menu) do if m.text == name then return m end end end
 		assert(entry("Healing").disabled and not entry("Spell Damage").disabled and not entry("An Ability"), "who has no heals can pick Healing")
@@ -238,45 +243,74 @@ function CHECK(t)
 		J.TryGear.pickGoal.__scripts.OnClick(J.TryGear.pickGoal)
 		assert(not entry("Healing").disabled, "a healer can't pick Healing")
 		aim("Healing") t.tick(2)
-		has("3,300") has("healing per second over 10 seconds") has("With Spell 48782 x4, Spell 48825 x2") has("Mana while casting -45 every 5 seconds") shows("10 sec") hides("Keep My Caps")
+		says("3,300") says("healing per second over 10 seconds") says("With Spell 48782 x4, Spell 48825 x2") says("Mana while casting -45 every 5 seconds") shows("10s") hides("Keep My Caps")
 		local time, searched = J.TryGear.time, SEARCHES
 		time.__scripts.OnValueChanged(time, 1) t.tick(2)
 		assert(last("CSTM")[13] == "0" and last("CSTG")[9] == "0" and JournalCharDB.stats.healTime == 0 and SEARCHES > searched, table.concat(last("CSTM"), ":"))
-		shows("Burst") has("from one heal") has("With Spell 48782, Spell 48825")
-		time.__scripts.OnValueChanged(time, 5) t.tick(2) assert(last("CSTM")[13] == "30") shows("30 sec")
+		shows("Burst") says("from one heal") says("With Spell 48782, Spell 48825")
+		time.__scripts.OnValueChanged(time, 5) t.tick(2) assert(last("CSTM")[13] == "30") shows("30s")
 		time.__scripts.OnValueChanged(time, 3) t.tick(2)
-		NOSPELL = true aim("Spell Damage") t.tick(2) has("You know no spell for this goal.") NOSPELL = nil
+		NOSPELL = true aim("Spell Damage") t.tick(2) says("You know no spell for this goal.") NOSPELL = nil
 	end)
 	t.step("Tank: avoidance on the side, crits, and the stance", function ()
 		local class = UnitClass
 		UnitClass = function () return "Warrior", "WARRIOR" end
 		aim("Tank") t.tick(2)
-		has("21,000") has("Avoids 22.5% of attacks (+2.5%)") has("Your target can still crit you: 35 defense rating short.") has("The numbers are too low until you use Spell 71.") hides("30 sec") shows("Keep My Caps")
+		says("21,000") says("Avoids 22.5% of attacks (+2.5%)") says("Your target can still crit you: 35 defense rating short.") says("The numbers are too low until you use Spell 71.") hides("30s") shows("Keep My Caps")
 		local searched = SEARCHES
 		FORM = 2 t.fire("UPDATE_SHAPESHIFT_FORM") t.tick(3)
-		assert(not texts():find("until you use", 1, true) and SEARCHES > searched, "Defensive Stance doesn't count")
+		assert(not tip():find("until you use", 1, true) and SEARCHES > searched, "Defensive Stance doesn't count")
 		UnitClass = class
-		aim("Melee Damage") t.tick(2) assert(not texts():find("Avoids", 1, true), "avoidance beside damage")
+		aim("Melee Damage") t.tick(2) assert(not tip():find("Avoids", 1, true), "avoidance beside damage")
 	end)
-	t.step("Equip Set asks once, equips in order, and leaves a closed bank alone", function ()
-		calls()
-		press("Equip Set")
+	t.step("Assume Raid Buffs counts for the set and the cards", function ()
+		local b = assert(t.find(function (f) return f.__kind == "CheckButton" and f:IsVisible() and f.label and f.label:GetText() == "Assume Raid Buffs" end), "no box")
+		local searched = SEARCHES
+		b:SetChecked(true) b.__scripts.OnClick(b) t.tick(3)
+		assert(SEARCHES > searched and last("CSTM")[14] == "1" and last("CSTG")[10] == "1" and last("CSTD")[8] == "1" and last("CSTD")[9] == "=", table.concat(last("CSTD"), ":"))
+		shows("Damage  with raid buffs")
+		b:SetChecked(false) b.__scripts.OnClick(b) t.tick(3)
+		assert(last("CSTM")[14] == "0" and last("CSTD")[8] == "0") shows("Damage")
+	end)
+	t.step("Equip Suggested asks once, equips in order, and leaves a closed bank alone", function ()
+		press("Show Suggestions") calls()
+		press("Equip Suggested")
 		assert(said and said:find("Loose Band", 1, true) and not said:find("Small Sword", 1, true) and calls() == "", "no question about binding")
 		CONFIRM() t.tick(3)
 		local did = calls()
 		assert(did == "bag:0:7 inv:12 bind:12 bag:2:4 inv:16", did)
 		assert(WORN[16]:find("item:102", 1, true) and WORN[12]:find("item:105", 1, true) and not WORN[17], "not equipped")
+		J.TryGear.state.tried, J.TryGear.state.showing = {}, nil
 		-- Two rings that change places.
 		bound = true
 		ITEMS[2], ITEMS[5] = ITEMS[2]:gsub(",E,10,", ",E,10,"), ITEMS[5]:gsub(",B,0,2,", ",E,11,1,")
 		t.fire("BAG_UPDATE") t.tick(3)
-		list(10) row("Loose Band", "RightButton") calls() press("Equip Set") t.tick(3)
+		list(10) row("Loose Band", "RightButton") calls() press("Equip Suggested") t.tick(3)
 		did = calls() assert(did == "inv:12 inv:11" and WORN[11]:find("item:105", 1, true) and WORN[12]:find("item:104", 1, true), "the rings didn't change places once: " .. did .. " " .. set())
-		J.TryGear.state.tried = {}
+		J.TryGear.state.tried, J.TryGear.state.showing = {}, nil J.Fire("ITEM_INFO") t.tick(1)
 		t.fire("BANKFRAME_OPENED") CONFIRM = nil
-		press("Equip Set") if CONFIRM then CONFIRM() end t.tick(3)
+		press("Show Suggestions") press("Equip Suggested") if CONFIRM then CONFIRM() end t.tick(3)
 		assert(WORN[17] and WORN[17]:find("item:103", 1, true), "the shield stays in an open bank: " .. calls())
 		t.fire("BANKFRAME_CLOSED") calls()
+	end)
+	t.step("better ammunition is suggested and loaded last", function ()
+		J.TryGear.state.tried, J.TryGear.state.showing = {}, nil
+		local best = CST.CSTM
+		local before = #ITEMS
+		ITEMS[before + 1], ITEMS[before + 2] = "=T201,201,0,E,-1,0,0,0,0,0,0,0,0", "=T202,202,0,B,0,0,0,0,0,0,0,0,0"
+		BAGS[2][4], WORN[16] = "item:102:0:0:0:0:0:0:0:80", "item:101:3789:0:0:0:0:0:0:80"
+		BAGS[1] = { [2] = "item:202:0:0:0:0:0:0:0:80" }
+		CST.CSTM = function (args) table.insert(ASKED, args) return "", { "more,0", "at,0", "idle,20", "value,1", "set,=P1e5.T202" } end
+		t.fire("BAG_UPDATE") t.tick(3) calls()
+		says("2 slots change") press("Show Suggestions")
+		assert(set() == "=P1e5.T202" and pink(-1) and last("CSTG")[4] == "=P1e5.T202", set())
+		press("Equip Suggested") t.tick(3)
+		local did = calls() assert(did == "bag:2:4 inv:16 bag:1:2 inv:0", did)
+		assert(WORN[0]:find("item:202", 1, true))
+		-- As it was.
+		CST.CSTM, ITEMS[before + 1], ITEMS[before + 2], BAGS[1], WORN[0] = best, nil, nil, nil, nil
+		BAGS[2][4], WORN[16] = WORN[16], BAGS[2][4]
+		J.TryGear.state.tried, J.TryGear.state.showing = {}, nil t.fire("BAG_UPDATE") t.tick(3) calls()
 	end)
 	t.step("equipment sets", function ()
 		shows("No sets yet")
@@ -290,12 +324,13 @@ function CHECK(t)
 		J.TryGear.state.tried = {} J.Fire("ITEM_INFO") t.tick(1)
 		InCombatLockdown = function () return true end
 		press("Show Suggestions") calls()
-		local b = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f:GetText() == "Equip Set" end)
+		local b = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f:GetText() == "Equip Suggested" end)
 		b.__scripts.OnClick(b) t.tick(1) assert(calls() == "", "a set in combat")
 		InCombatLockdown = function () return false end
+		press("Cancel")
 		REFUSE_SEARCH = "timeout"
-		aim("Physical Survival")
-		has("The server took too long to answer.") press("Try Again") t.tick(2) has("26,000") hides("Try Again")
+		aim("Tank: Physical")
+		says("The server took too long to answer.") press("Try Again") t.tick(2) says("26,000") assert(not button("Try Again"))
 	end)
 	t.step("the server takes every message", function ()
 		local seen = {}

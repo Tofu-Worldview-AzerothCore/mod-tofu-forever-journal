@@ -9,27 +9,30 @@
  *   CSTH:<req>:<key>        -> CSTHD rows <spell>,<amount>,<how>,<T, I, or S>,<ID>,<rank>,<group>,<slot>,<part>,<text>    what is behind a stat
  *       how: f adds the amount, p multiplies by a percent, r adds that much of the stat's rating. T is a talent (its Talent.dbc ID and its rank from 0), I an item (its entry), S any other spell (0, 0); spell 0 is no spell.
  *       group (enum Group): 1 gear, 2 talents, racials, and other passives, 3 buffs, 4 debuffs on the character, 6 what everyone has, 7 a rate of worldserver.conf, 8 the character's own rate, a challenge, or a stop (text says which). For gear, slot is the client's inventory slot (0 for a set) and part (enum Part) what of the piece it is; text is an enchant's, suffix's, or set's name, else -.
- *   CSTD:<req>:<target>:<behind 0 or 1>:<armor>:<resilience>:<spell or 0> -> CSTDD rows <key>,<value>[,<value>...]    caps, swings, and effective health against a target. The spell is the one whose own talents count for the spell hit cap; with 0 the one they help most (row hitSpell says which)
+ *   CSTD:<req>:<target>:<behind 0 or 1>:<armor>:<resilience>:<spell or 0>[:<raid>:<=set>] -> CSTDD rows <key>,<value>[,<value>...]    caps, swings, and effective health against a target. The spell is the one whose own talents count for the spell hit cap; with 0 the one they help most (row hitSpell says which)
+ *       raid 1 counts the raid buffs and debuffs that are missing (JournalTofuRaidBuffs.h), and the set is of Try Gear, below: the numbers are for both. plain,1: they could not be put on now (in combat and the like), so the numbers are for what is there
+ *       hp,<the most health>
  *       cap..., maxDual, maxParry, maxHaste: <have>,<need>,<rating missing, negative when over>,<what raid buffs would add>,<rating missing with them>
  *       by_<cap>_<n>: <spell>,<amount>,<kind>,<ID>,<rank>,<class>,<tree>,<flags>,<group>    what a cap's part besides rating comes from. Kind: 0 a spell, 1 a talent, 2 a worn item, 3 the defense skill, 4 resilience. Flags: 1 CSTH does not list it for the stat, 2 somebody else's buff. Then its group, 5 for a debuff on the target
  *       gr_<cap>: <gear>,<talents>,<buffs>,<debuffs>    how much of the cap's rating comes from each group
  *       as_<cap>_<line>_<n>: the same up to <tree>, then <group>    a raid buff that is missing now; those of one line do not add up
  *   CSTL:<req>              -> CSTLD rows <spell>,<W, R, or S>,<D, H, or U>    the abilities for the slots: W with a melee weapon, R with a ranged one, S a spell; D damage, H healing, U one that can't be worked out
- *   CSTB:<req>:<spell>:<D or H>:<target>:<behind>:<armor>:<resilience> -> CSTBD rows <key>,<value>    one ability against a target
+ *   CSTB:<req>:<spell>:<D or H>:<target>:<behind>:<armor>:<resilience>[:<raid>:<=set>] -> CSTBD rows <key>,<value>    one ability against a target, raid and set as for CSTD
  *   CSTP:<req>              -> CSTPR, CSTPE    the character has a stat pinned; the addon keeps which
  *
  * Try Gear (addon/Journal/TofuTryGear.lua). The figures come from a character dressed in the tried gear for the length of the request (JournalTofuDressing.h); nothing is equipped. Refused in combat and the like: error combat, dead, later (casting, trading, and so on), or off (Journal.TryGear.Enable, or a character that came out different). Other errors: gone when an item isn't there any more, together when the set can't be worn at once.
- *   CSTI:<req>              -> CSTID rows <=ID>,<entry>,<slots>,<where>,<bag>,<bound 0, 1, or 2>,<enchant>,<gem>,<gem>,<gem>,<suffix>,<seed>,<alone>    everything the character could wear, worn or not. The ID is the item's number in base 36. Slots: a bit for each slot it fits, by equipment slot. Where: E worn, B bags, K bank. Bag: for a worn item its slot; else 0 for the backpack or the bank itself, or the bag's place. Bound: 1 soulbound or bound to the account, 2 would bind if it were equipped (also what binds when picked up and came from a GM command, which the core leaves unbound). The enchant to the seed are as in an item link. Alone: 1 when nothing fits in the off hand beside it
- *   CSTG:<req>:<goal>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds> -> CSTGD rows    worn gear against the set
- *       g_<goal>,<worn>,<tried>    goal: M melee, R ranged, D spell damage (the average of the character's strongest damage spells), H healing on one target within the seconds (5 to 60, or 0 for the biggest single heal), P, S, B effective health (physical, the lowest school, half and half), T tank (B, but first no crits from the target and a shield for who uses one), and mh, oh, avoid
+ *   CSTI:<req>              -> CSTID rows <=ID>,<entry>,<slots>,<where>,<bag>,<bound 0, 1, or 2>,<enchant>,<gem>,<gem>,<gem>,<suffix>,<seed>,<alone>    everything the character could wear, worn or not. The ID is the item's number in base 36. Slots: a bit for each slot it fits, by equipment slot. Where: E worn, B bags, K bank. Bag: for a worn item its slot; else 0 for the backpack or the bank itself, or the bag's place. Ammunition in the bags is there too, as =T<entry> with no slots; for what is loaded, where is E and bag -1. Bound: 1 soulbound or bound to the account, 2 would bind if it were equipped (also what binds when picked up and came from a GM command, which the core leaves unbound). The enchant to the seed are as in an item link. Alone: 1 when nothing fits in the off hand beside it
+ *   CSTG:<req>:<goal>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds>:<raid> -> CSTGD rows    worn gear against the set
+ *       g_<goal>,<worn>,<tried>    goal: M melee, R ranged, D spell damage (the average of the character's strongest damage spells), H healing on one target within the seconds (5 to 60, or 0 for the biggest single heal), P, S, B effective health (physical, the lowest school, half and half), T tank (B; T and P want no crits from the target and a shield for who uses one first), and mh, oh, avoid
  *       by_<n>,<spell>,<casts>     for D and H, the spells the tried set's number comes from
  *       s_<key>,<worn>,<tried>     each stat of CSTS that differs
  *       c_<cap>,<worn>,<tried>     each cap reached in only one of them: the rating missing
- *       short,<rating>             for T, when the tried set leaves the target a chance to crit: the defense rating missing
+ *       short,<rating>             for T and P, when the tried set leaves the target a chance to crit: the defense rating missing
  *       ammo,<entry>               what the tried bow, crossbow, or gun shoots, 0 for nothing
- *   CSTM:<req>:<goal>:<keep caps 0 or 1>:<locked slots>:<at>:<idle>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds> -> CSTMD rows more,<0 or 1>; at,<n>; idle,<n>; value,<n>; set,<=set>    looks for a better set for a short while. While more is 1 the addon asks again with what came back
- *   CSTO:<req>:<goal>:<slot>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds> -> CSTOD rows now,<value>, then <=ID>,<value or ->,<caps lost>    what the goal comes to with each item that fits a slot, the rest of the set as it is. "-": it can't be worn with the rest. Caps lost: how many caps the worn gear reaches are not reached with it
- *   <=set>: "=" and the slots that differ from what is worn, with "." between: a letter (A is slot 0) and the item's ID, or 0 for empty.
+ *       With raid 1 both sides have the raid buffs and debuffs.
+ *   CSTM:<req>:<goal>:<keep caps 0 or 1>:<locked slots>:<at>:<idle>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds>:<raid> -> CSTMD rows more,<0 or 1>; at,<n>; idle,<n>; value,<n>; set,<=set>    looks for a better set for a short while. While more is 1 the addon asks again with what came back
+ *   CSTO:<req>:<goal>:<slot>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds>:<raid> -> CSTOD rows now,<value>, then <=ID>,<value or ->,<caps lost>    what the goal comes to with each item that fits a slot, the rest of the set as it is. "-": it can't be worn with the rest. Caps lost: how many caps the worn gear reaches are not reached with it
+ *   <=set>: "=" and the slots that differ from what is worn, with "." between: a letter (A is slot 0) and the item's ID, or 0 for empty. T is the ammunition, by its entry in decimal; it is there only when it is not what is loaded.
  *
  * <target>: S a creature of the same level, D a dungeon boss (2 levels up), R a raid boss (3 levels up), P a player of the same level with the armor and resilience sent, T the character's target.
  *
@@ -47,6 +50,7 @@
 #include "JournalTofu.h"
 #include "JournalTofuDressing.h"
 #include "JournalTofuExperience.h"
+#include "JournalTofuRaidBuffs.h"
 #include "JournalTofuServiceGoals.h"
 #include "JournalTofuStatsMath.h"
 #include "ObjectAccessor.h"
@@ -891,6 +895,12 @@ namespace
         float critSpell = 0.0f;
         float cut = 0.0f;        // resilience: the share off everything, and off a crit first
         float critCut = 0.0f;
+        // What a raid's debuffs add that the core doesn't count for a real target.
+        float raidCrit = 0.0f;
+        float raidSpellCrit = 0.0f;
+        float physicalTaken = 1.0f;
+        float magicTaken = 1.0f;
+        float Takes(SpellSchoolMask mask) const { return (mask & SPELL_SCHOOL_MASK_NORMAL) ? physicalTaken : magicTaken; }
     };
 
     // Reads <target>, <behind>, <armor>, <resilience> from args. False when T has no target.
@@ -967,6 +977,36 @@ namespace
         }
         t.defense = t.level * 5;
         return true;
+    }
+
+    // Puts the debuffs of a raid on a creature. A real one gets only what it doesn't have.
+    void AddRaidDebuffs(Player* player, Target& t)
+    {
+        if (t.player)
+            return;
+        RaidBuffs::Debuffs const d = RaidBuffs::OnBoss(player->GetLevel());
+        if (!t.unit)
+        {
+            t.armor *= d.armor;
+            t.physicalTaken = d.physical;
+            t.magicTaken = d.magic;
+            t.critMelee += d.crit;
+            t.critRanged += d.crit;
+            t.critSpell += d.crit + d.spellCrit;
+            t.spellHit += d.spellHit;
+            return;
+        }
+        auto rest = [](float full, float have) { return have > 0.0f ? full / have : full; };
+        t.armor *= std::min(1.0f, rest(d.armor, t.unit->GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_RESISTANCE_PCT, SPELL_SCHOOL_MASK_NORMAL)));
+        t.physicalTaken = std::max(1.0f, rest(d.physical, t.unit->GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, SPELL_SCHOOL_MASK_NORMAL)));
+        t.magicTaken = std::max(1.0f, rest(d.magic, t.unit->GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, SPELL_SCHOOL_MASK_FIRE)));
+        float const crit = float(t.unit->GetTotalAuraModifier(SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE));
+        t.raidCrit = std::max(0.0f, d.crit - crit);
+        t.raidSpellCrit = t.raidCrit + std::max(0.0f, d.spellCrit - float(t.unit->GetTotalAuraModifierByMiscMask(SPELL_AURA_MOD_ATTACKER_SPELL_CRIT_CHANCE, SPELL_SCHOOL_MASK_MAGIC)));
+        t.critMelee += t.raidCrit;
+        t.critRanged += t.raidCrit;
+        t.critSpell += t.raidSpellCrit;
+        t.spellHit += std::max(0.0f, d.spellHit - t.spellHit);
     }
 
     // A swing's miss, dodge, parry, and block before they share one roll.
@@ -1061,7 +1101,7 @@ namespace
             done = player->MeleeDamageBonusDone(victim, done, type, spell, mask);
         if (t.unit)
             done = t.unit->MeleeDamageBonusTaken(player, done, type, spell, mask);
-        return float(done);
+        return float(done) * t.Takes(mask);
     }
 
     float SwingCritFactor(Player* player, Target const& t, WeaponAttackType type)
@@ -1506,6 +1546,9 @@ namespace
         add("avoid", { std::max(0.0f, player->GetUnitMissChance(BASE_ATTACK) - slip), std::max(0.0f, player->GetUnitDodgeChance() - slip), std::max(0.0f, player->GetUnitParryChance() - slip), std::max(0.0f, player->GetUnitBlockChance() - slip) });
     }
 
+    // Puts on what a request for the cards asks for: args[at] the raid buffs, args[at + 1] a set. False when it can't be done now. The character stays dressed as long as out lives. Below, with Try Gear.
+    bool DressFor(Player* player, std::vector<std::string_view> const& args, std::size_t at, Target& t, std::unique_ptr<Dressing::Dressed>& out);
+
     void HandleTarget(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         Target t;
@@ -1519,7 +1562,11 @@ namespace
                 row += "," + Num(value);
             rows.push_back(row);
         };
+        std::unique_ptr<Dressing::Dressed> dressed;
+        if (!DressFor(player, args, 7, t, dressed))
+            add("plain", { 1.0 });
         add("target", { double(t.level), t.armor, t.player ? 1.0 : 0.0, t.cut * 100.0 });
+        add("hp", { double(player->GetMaxHealth()) });
         double const whiteCrit = AddSwings(player, t, add);
         AddCaps(player, t, args.size() > 6 ? args[6] : std::string_view(), whiteCrit, add);
         AddSpells(player, t, add);
@@ -1806,7 +1853,7 @@ namespace
             else
                 h.lands = 100.0f - SpellMiss(player, t, spell);
             if (t.unit)
-                h.crit = std::max(0.0f, t.unit->SpellTakenCritChance(player, spell, mask, own, type, false));
+                h.crit = std::max(0.0f, t.unit->SpellTakenCritChance(player, spell, mask, own, type, false) + (own > 0.0f ? physicalRules ? t.raidCrit : t.raidSpellCrit : 0.0f));
             else if (own > 0.0f && physicalRules)
                 h.crit = PhysicalCrit(player, t, type, own);
             else if (own > 0.0f)
@@ -1949,6 +1996,7 @@ namespace
                 double const paper = damage;
                 if (t.unit)
                     damage = t.unit->SpellDamageBonusTaken(player, spell, uint32(damage), SPELL_DIRECT_DAMAGE);
+                damage *= t.Takes(spell->GetSchoolMask());
                 Hit const h = HitOf(player, spell, t, false, work);
                 work.paperDirect += paper;
                 work.direct += h.lands / 100.0 * h.passes * WithCrit(float(damage), h.crit, h.factor, t.critCut, t.cut);
@@ -2037,6 +2085,8 @@ namespace
                     double const paper = tick;
                     if (damages && t.unit)
                         tick = t.unit->SpellDamageBonusTaken(player, spell, uint32(tick), DOT);
+                    if (damages)
+                        tick *= t.Takes(spell->GetSchoolMask());
                     Hit h = HitOf(player, spell, t, healing, work);
                     // Ticks crit only when an aura says so, and Rupture.
                     bool crits = spell->SpellFamilyName == SPELLFAMILY_ROGUE && (spell->SpellFamilyFlags[0] & 0x100000);
@@ -2047,7 +2097,7 @@ namespace
                     {
                         chance = player->SpellDoneCritChance(nullptr, spell, spell->GetSchoolMask(), spell->DmgClass == SPELL_DAMAGE_CLASS_RANGED ? RANGED_ATTACK : BASE_ATTACK, true);
                         if (!healing && t.unit)
-                            chance = t.unit->SpellTakenCritChance(player, spell, spell->GetSchoolMask(), chance, BASE_ATTACK, true);
+                            chance = t.unit->SpellTakenCritChance(player, spell, spell->GetSchoolMask(), chance, BASE_ATTACK, true) + (spell->DmgClass == SPELL_DAMAGE_CLASS_MELEE || spell->DmgClass == SPELL_DAMAGE_CLASS_RANGED ? t.raidCrit : t.raidSpellCrit);
                         else if (!healing && (spell->DmgClass == SPELL_DAMAGE_CLASS_MELEE || spell->DmgClass == SPELL_DAMAGE_CLASS_RANGED))
                             chance = PhysicalCrit(player, t, BASE_ATTACK, chance);
                         else if (!healing)
@@ -2252,6 +2302,8 @@ namespace
             t = Target();
             t.level = player->GetLevel();
         }
+        std::unique_ptr<Dressing::Dressed> dressed;
+        DressFor(player, args, 8, t, dressed);
         Work const work = WorkOut(player, spell, t, healing);
 
         Pace const pace = PaceOf(player, spell, work);
@@ -2428,19 +2480,23 @@ namespace
         return proto && proto->Class == ITEM_CLASS_WEAPON && (proto->SubClass == ITEM_SUBCLASS_WEAPON_BOW || proto->SubClass == ITEM_SUBCLASS_WEAPON_CROSSBOW || proto->SubClass == ITEM_SUBCLASS_WEAPON_GUN);
     }
 
-    // What a set's ranged weapon shoots: what is loaded (the character's own, read before it is dressed) when it fits, else the best that does from the bags. 0 when there is none.
-    uint32 AmmoFor(uint32 loaded, Wardrobe const& wardrobe, Set const& set)
+    // What a set's ranged weapon shoots: what is loaded (the character's own, read before it is dressed) when it fits, else the best that does from the bags. best: the best of them all, and what is loaded only when nothing does more. 0 when there is none.
+    uint32 AmmoFor(uint32 loaded, Wardrobe const& wardrobe, Set const& set, bool best = false)
     {
         Item const* weapon = set[EQUIPMENT_SLOT_RANGED];
         if (!NeedsAmmo(weapon))
             return loaded;
         uint32 const wants = weapon->GetTemplate()->SubClass == ITEM_SUBCLASS_WEAPON_GUN ? ITEM_SUBCLASS_BULLET : ITEM_SUBCLASS_ARROW;
-        if (ItemTemplate const* now = loaded ? sObjectMgr->GetItemTemplate(loaded) : nullptr; now && now->SubClass == wants)
+        ItemTemplate const* now = loaded ? sObjectMgr->GetItemTemplate(loaded) : nullptr;
+        if (now && now->SubClass != wants)
+            now = nullptr;
+        if (now && !best)
             return loaded;
+        auto damage = [](ItemTemplate const* ammo) { return ammo->Damage[0].DamageMin + ammo->Damage[0].DamageMax; };
         for (ItemTemplate const* ammo : wardrobe.ammo)
             if (ammo->SubClass == wants)
-                return ammo->ItemId;
-        return 0;
+                return now && damage(now) >= damage(ammo) ? loaded : ammo->ItemId;
+        return now ? loaded : 0;
     }
 
     // Whether all of a set can be worn at once: the hands, and what may be worn only once (Player::CanEquipUniqueItem).
@@ -2489,17 +2545,20 @@ namespace
         return std::string(text, std::to_chars(text, text + sizeof(text), value, 36).ptr);
     }
 
-    std::string WriteSet(Set const& worn, Set const& set)
+    // ammo: 0 when the set needs no other than what is loaded.
+    std::string WriteSet(Set const& worn, Set const& set, uint32 ammo = 0)
     {
         std::string out = "=";
         for (uint8 slot : GEAR_SLOTS)
             if (set[slot] != worn[slot])
                 out += (out.size() > 1 ? "." : "") + std::string(1, char('A' + slot)) + (set[slot] ? Base36(set[slot]->GetGUID().GetCounter()) : "0");
+        if (ammo)
+            out += (out.size() > 1 ? ".T" : "T") + std::to_string(ammo);
         return out;
     }
 
-    // Fills set, which holds what is worn. Returns the error, or nothing.
-    std::string_view ReadSet(Player* player, Wardrobe const& wardrobe, std::string_view text, Set& set)
+    // Fills set, which holds what is worn, and ammo, when the set names some. Returns the error, or nothing.
+    std::string_view ReadSet(Player* player, Wardrobe const& wardrobe, std::string_view text, Set& set, uint32* ammo = nullptr)
     {
         if (text.empty() || text[0] != '=')
             return "gone";
@@ -2508,6 +2567,15 @@ namespace
         {
             std::string_view const part = text.substr(0, text.find('.'));
             text.remove_prefix(std::min(text.size(), part.size() + 1));
+            if (part.size() > 1 && part[0] == 'T')
+            {
+                uint32 entry = 0;
+                if (!ParseUInt(part.substr(1), entry) || std::none_of(wardrobe.ammo.begin(), wardrobe.ammo.end(), [entry](ItemTemplate const* one) { return one->ItemId == entry; }))
+                    return "gone";
+                if (ammo)
+                    *ammo = entry;
+                continue;
+            }
             uint8 const slot = part.empty() ? uint8(EQUIPMENT_SLOT_END) : uint8(part[0] - 'A');
             if (std::find(std::begin(GEAR_SLOTS), std::end(GEAR_SLOTS), slot) == std::end(GEAR_SLOTS))
                 return "gone";
@@ -2543,6 +2611,31 @@ namespace
         return {};
     }
 
+    bool DressFor(Player* player, std::vector<std::string_view> const& args, std::size_t at, Target& t, std::unique_ptr<Dressed>& out)
+    {
+        bool const raid = args.size() > at && args[at] == "1";
+        std::string_view const text = args.size() > at + 1 ? args[at + 1] : std::string_view("=");
+        if (!raid && text == "=")
+            return true;
+        if (!CannotDress(player).empty())
+            return false;
+        Wardrobe const wardrobe = Gather(player);
+        Set set = Dressing::WornBy(player);
+        uint32 ammo = 0;
+        if (!ReadSet(player, wardrobe, text, set, &ammo).empty())
+            return false;
+        if (!ammo)
+            ammo = AmmoFor(player->GetUInt32Value(PLAYER_AMMO_ID), wardrobe, set);
+        out = std::make_unique<Dressed>(player);
+        if (raid)
+        {
+            out->Raid();
+            AddRaidDebuffs(player, t);
+        }
+        out->Wear(set, ammo);
+        return true;
+    }
+
     struct Goal
     {
         char kind = 'M';
@@ -2551,7 +2644,8 @@ namespace
         std::vector<SpellInfo const*> nukes;   // for D
         std::vector<SpellInfo const*> heals;   // for H
         std::string spellId = "0";             // whose own talents count for the spell hit cap; 0: the spell they help most
-        bool shield = false;                   // T: the character could use one of its shields
+        bool shield = false;                   // T and P: the character could use one of its shields
+        bool raid = false;                     // with the raid buffs and debuffs that are missing
     };
 
     constexpr std::size_t SAMPLE = 5;                    // damage spells in the average
@@ -2596,6 +2690,7 @@ namespace
             return false;
         goal.kind = kind[0];
         goal.seconds = seconds;
+        goal.raid = args.size() > at + 5 && args[at + 5] == "1";
         if (all || goal.kind == 'D')
             goal.nukes = SpellsFor(player, goal.target, false);
         if (all || goal.kind == 'H')
@@ -2607,6 +2702,9 @@ namespace
         }
         if (goal.kind == 'D')
             goal.spellId = std::to_string(goal.nukes.front()->Id);
+        // After the spells are picked: they are the same with and without a raid.
+        if (goal.raid)
+            AddRaidDebuffs(player, goal.target);
         return true;
     }
 
@@ -2713,7 +2811,7 @@ namespace
         plain.nukes.clear();
         plain.heals.clear();
         AddGoals(player, plain, all);
-        return { goal.kind == 'T' ? TankWants(player, goal) : 0.0, all[std::string(1, goal.kind)] };
+        return { goal.kind == 'T' || goal.kind == 'P' ? TankWants(player, goal) : 0.0, all[std::string(1, goal.kind)] };
     }
 
     // The rating each cap worth reaching still misses; 0 or less when it is reached.
@@ -2784,6 +2882,11 @@ namespace
             row += "," + std::to_string(item->GetItemRandomPropertyId()) + "," + std::to_string(item->GetItemSuffixFactor()) + "," + (BlocksOffHand(player, proto) ? "1" : "0");
             rows.push_back(row);
         }
+        uint32 const loaded = player->GetUInt32Value(PLAYER_AMMO_ID);
+        std::set<uint32> listed;
+        for (ItemTemplate const* ammo : wardrobe.ammo)
+            if (listed.insert(ammo->ItemId).second)
+                rows.push_back("=T" + std::to_string(ammo->ItemId) + "," + std::to_string(ammo->ItemId) + ",0," + (ammo->ItemId == loaded ? "E,-1" : "B,0") + ",0,0,0,0,0,0,0,0");
         Answer(player, "CSTI", req, "", rows);
     }
 
@@ -2799,7 +2902,8 @@ namespace
         Wardrobe const wardrobe = Gather(player);
         Set const worn = Dressing::WornBy(player);
         Set tried = worn;
-        error = ReadSet(player, wardrobe, args[3], tried);
+        uint32 ammo = 0;
+        error = ReadSet(player, wardrobe, args[3], tried, &ammo);
         if (!error.empty())
             return SendError(player, req, error);
 
@@ -2824,16 +2928,21 @@ namespace
                     f.stats[row.substr(0, comma)] = std::strtod(row.c_str() + comma + 1, nullptr);
             return f;
         };
-        Figures const before = look();
-        Figures after;
-        uint32 const ammo = AmmoFor(player->GetUInt32Value(PLAYER_AMMO_ID), wardrobe, tried);
-        if (tried == worn)
-            after = before;
+        Figures before, after;
+        uint32 const loaded = player->GetUInt32Value(PLAYER_AMMO_ID);
+        if (!ammo)
+            ammo = AmmoFor(loaded, wardrobe, tried);
+        bool const same = tried == worn && ammo == loaded;
+        if (same && !goal.raid)
+            after = before = look();
         else
         {
             Dressed dressed(player);
+            if (goal.raid)
+                dressed.Raid();
+            before = look();
             dressed.Wear(tried, ammo);
-            after = look();
+            after = same ? before : look();
         }
 
         std::vector<std::string> rows;
@@ -2847,7 +2956,7 @@ namespace
                 rows.push_back("c_" + key + "," + Num(missing) + "," + Num(after.caps[key]));
         for (std::size_t i = 0; i < after.uses.size(); ++i)
             rows.push_back("by_" + std::to_string(i + 1) + "," + std::to_string(after.uses[i].first) + "," + std::to_string(after.uses[i].second));
-        if (goal.kind == 'T' && after.caps.contains("capDefense") && after.caps["capDefense"] > 0.0)
+        if ((goal.kind == 'T' || goal.kind == 'P') && after.caps.contains("capDefense") && after.caps["capDefense"] > 0.0)
             rows.push_back("short," + Num(after.caps["capDefense"]));
         if (NeedsAmmo(tried[EQUIPMENT_SLOT_RANGED]))
             rows.push_back("ammo," + std::to_string(ammo));
@@ -2891,18 +3000,21 @@ namespace
         Wardrobe const wardrobe = Gather(player);
         Set const worn = Dressing::WornBy(player);
         Set now = worn;
-        error = ReadSet(player, wardrobe, args[4], now);
+        uint32 ammo = 0;
+        error = ReadSet(player, wardrobe, args[4], now, &ammo);
         if (!error.empty())
             return SendError(player, req, error);
 
-        std::vector<std::string> const met = CapsMet(player, goal);
         uint32 const loaded = player->GetUInt32Value(PLAYER_AMMO_ID);
         std::vector<std::string> rows;
         {
             Dressed dressed(player);
+            if (goal.raid)
+                dressed.Raid();
+            std::vector<std::string> const met = CapsMet(player, goal);
             auto wear = [&](Set const& set)
             {
-                dressed.Wear(set, AmmoFor(loaded, wardrobe, set));
+                dressed.Wear(set, AmmoFor(ammo ? ammo : loaded, wardrobe, set));
                 return ValueOf(player, goal);
             };
             Worth const mine = wear(now);
@@ -2947,18 +3059,20 @@ namespace
         if (!error.empty())
             return SendError(player, req, error);
 
-        std::vector<std::string> const met = keep ? CapsMet(player, goal) : std::vector<std::string>();
-
         auto const stop = std::chrono::steady_clock::now() + SEARCH_TIME;
-        if (goal.kind == 'T' && (player->getClass() == CLASS_WARRIOR || player->getClass() == CLASS_PALADIN))
+        if ((goal.kind == 'T' || goal.kind == 'P') && (player->getClass() == CLASS_WARRIOR || player->getClass() == CLASS_PALADIN))
             goal.shield = std::any_of(wardrobe.pieces.begin(), wardrobe.pieces.end(), [](Piece const& piece) { return piece.item->GetTemplate()->InventoryType == INVTYPE_SHIELD; });
         Worth value;
         uint32 const loaded = player->GetUInt32Value(PLAYER_AMMO_ID);
+        bool const shoots = goal.kind == 'R'; // else better ammunition changes nothing the goal is about
         {
             Dressed dressed(player);
+            if (goal.raid)
+                dressed.Raid();
+            std::vector<std::string> const met = keep ? CapsMet(player, goal) : std::vector<std::string>();
             auto wear = [&](Set const& set)
             {
-                dressed.Wear(set, AmmoFor(loaded, wardrobe, set));
+                dressed.Wear(set, AmmoFor(loaded, wardrobe, set, shoots));
                 return ValueOf(player, goal);
             };
             auto lost = [&] { return CapsLost(player, goal, met); };
@@ -3052,7 +3166,8 @@ namespace
                 idle = found ? 0 : idle + 1;
             }
         }
-        Answer(player, "CSTM", req, "", { std::string("more,") + (idle < SEARCH_STEPS ? "1" : "0"), "at," + std::to_string(at), "idle," + std::to_string(idle), "value," + Num(value.value), "set," + WriteSet(worn, best) });
+        uint32 const ammo = AmmoFor(loaded, wardrobe, best, shoots);
+        Answer(player, "CSTM", req, "", { std::string("more,") + (idle < SEARCH_STEPS ? "1" : "0"), "at," + std::to_string(at), "idle," + std::to_string(idle), "value," + Num(value.value), "set," + WriteSet(worn, best, NeedsAmmo(best[EQUIPMENT_SLOT_RANGED]) && ammo != loaded ? ammo : 0) });
     }
 
     void HandleCharacterStats(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)

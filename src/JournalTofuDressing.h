@@ -5,7 +5,7 @@
  *
  * Afterwards every number is compared with what it was. The core multiplies and divides percentages when auras come and go, so tiny differences are normal and are written back; a real one is logged and Broken() is true from then on, so that the page stops using this until the server restarts.
  *
- * While a character is dressed, no spell is shown to anyone (Quiet).
+ * Raid() adds the buffs of a full raid (JournalTofuRaidBuffs.h) in the same way, for the same length of time. While a character is dressed, no spell is shown to anyone (Quiet).
  *
  * What a real change does and this leaves out: moving the item in the inventory fields, its look, cooldowns and durations, achievements, quests, and OnPlayerEquip.
  *
@@ -106,6 +106,8 @@ namespace Journal::Dressing
 
         ~Dressed()
         {
+            for (auto const& [id, caster] : _raid)
+                _player->RemoveOwnedAura(id, caster);
             Wear(_worn, _ammo);
             // Passives the character knows but did not have stay off.
             std::vector<uint32> extra;
@@ -128,6 +130,22 @@ namespace Journal::Dressing
                     _player->SetPower(Powers(i), _powers[i]);
             Check();
             Quiet() = false;
+        }
+
+        // Puts every raid buff on that the character doesn't have, until this ends. One that would not add up with what is there stays off, so nothing real is replaced.
+        void Raid()
+        {
+            RaidBuffs::Each(_player, [this](SpellInfo const* spell, uint8 effects, ObjectGuid caster)
+            {
+                // By hand and not with Unit::AddAura, which would give an aura of a paladin or a totem to the whole group.
+                Aura* aura = Aura::TryCreate(spell, effects, _player, nullptr, nullptr, nullptr, caster);
+                if (!aura)
+                    return;
+                _raid.emplace_back(spell->Id, caster);
+                if (AuraApplication* application = _player->_CreateAuraApplication(aura, aura->GetEffectMask()))
+                    _player->_ApplyAura(application, aura->GetEffectMask());
+            });
+            Settle();
         }
 
         Set const& Worn() const { return _worn; }
@@ -336,6 +354,7 @@ namespace Journal::Dressing
         std::set<std::pair<uint32, ObjectGuid>> _resting; // spells with an effect that went off a moment ago, and their items
         std::map<uint32, uint32> _auras; // how many of each spell
         std::set<uint32> _dropped; // passives that went with a weapon
+        std::vector<std::pair<uint32, ObjectGuid>> _raid; // the raid buffs put on, each with its made-up caster
     };
 }
 

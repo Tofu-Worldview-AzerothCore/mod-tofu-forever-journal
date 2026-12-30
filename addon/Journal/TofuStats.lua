@@ -306,15 +306,23 @@ local function loadStats()
 	end)
 end
 
+-- What the cards are about beside the target, from the Equipment page while it is on the screen: on() gives whether raid buffs are assumed ("1" or "0") and the set its slots show, as the server reads it; item(slot) the link of what a hand holds in that set, false when it is empty, nil when it is what is worn.
+local dress
+local function dressed()
+	if dress then return dress.on() end
+	return "0", "="
+end
+
 local function loadTarget()
 	local t, behind, armor, resilience = J.Target.Fields()
+	local raid, set = dressed()
 	local s = saved()
 	local spell = s.spell and s.spell.mode == "D" and tostring(s.spell.id) or "0" -- its own talents count for the spell hit cap
-	local same = t == "R" and s.behind
+	local same = t == "R" and s.behind and raid == "0" and set == "="
 	if not same then
 		ask("caps", "CSTD", { "R", "1", armor, resilience, spell }, function (result) state.caps = result and byKey(result.rows) or nil end)
 	end
-	ask("target", "CSTD", { t, behind, armor, resilience, spell }, function (result, err)
+	ask("target", "CSTD", { t, behind, armor, resilience, spell, raid, set }, function (result, err)
 		state.target = result and byKey(result.rows) or nil
 		state.noTarget = err == "none"
 		if same then
@@ -332,7 +340,8 @@ local function loadAbility(card)
 		return
 	end
 	local t, behind, armor, resilience = J.Target.Fields()
-	ask(card, "CSTB", { tostring(pick.id), pick.mode, t, behind, armor, resilience }, function (result, err)
+	local raid, set = dressed()
+	ask(card, "CSTB", { tostring(pick.id), pick.mode, t, behind, armor, resilience, raid, set }, function (result, err)
 		if err == "unknown" then -- not known any more: a respec or a higher rank
 			saved()[card] = nil
 			if card == "spell" then loadTarget() end
@@ -375,11 +384,16 @@ local function loadAbilities()
 	end)
 end
 
+-- Only what the cards show.
+local function loadCards()
+	loadTarget()
+	for _, slot in pairs(SLOT_OF) do loadAbility(slot) end
+end
+
 local function loadAll()
 	if not J.serverReady then return end
 	loadStats()
-	loadTarget()
-	for _, slot in pairs(SLOT_OF) do loadAbility(slot) end
+	loadCards()
 	if not state.abilities then loadAbilities() end
 end
 
@@ -681,20 +695,16 @@ local function abilityCells(work, healing, enemies)
 end
 
 local LABEL_WIDTH, ROW_HEIGHT = 96, 16
-local HEAD = 28 -- the line at the top of the Damage card, with its title and the Against menu
+local HEAD = 28 -- the line at the top of the Damage card, with its title
 local ENEMIES, FULL_DAMAGE, SLIDER_WIDTH = 40, 10, 224 -- the slider's end, and up to how many enemies the core gives each the full damage
 local GROUPS = { { key = "weapon", name = "Melee", hands = { 1, 2 } }, { key = "ranged", name = "Ranged", hands = { 3 } }, { key = "spell", name = "Spell", hands = {} } }
 
 -- content: the frame the cards stand on. Returns draw(width, top), which gives the height they take.
 local function buildCards(content)
 	local damage, health = createCard(content, "Damage"), createCard(content, "Effective Health")
-	-- What the two cards are worked out against, and from which side.
-	local against = J.CreateTargetMenu(damage, 210)
-	against:SetPoint("TOPRIGHT", damage, "TOPRIGHT", -8, -6)
 	J.On("STATS_TARGET", function ()
 		if not damage:IsVisible() then return end
-		loadTarget()
-		for _, slot in pairs(SLOT_OF) do loadAbility(slot) end
+		loadCards()
 		renderAll()
 	end)
 	local message = text(damage)
@@ -739,7 +749,9 @@ local function buildCards(content)
 			b:SetScript("OnReceiveDrag", function () dropSpell(g.name) end)
 			b:SetScript("OnEnter", function (self)
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				if not GameTooltip:SetInventoryItem("player", h.slot) then GameTooltip:SetText(h.key == "mh" and "Bare Hands" or h.name) end
+				local link = dress and dress.item(h.slot)
+				if link then GameTooltip:SetHyperlink(link)
+				elseif link == false or not GameTooltip:SetInventoryItem("player", h.slot) then GameTooltip:SetText(h.key == "mh" and "Bare Hands" or h.name) end
 				if saved()[g.name] then GameTooltip:AddLine("Click to go back to white damage.", 0.6, 0.6, 0.6, 1) end
 				GameTooltip:Show()
 			end)
@@ -933,7 +945,8 @@ local function buildCards(content)
 				local slots = {}
 				for _, b in ipairs(g.icons) do
 					if d[b.hand.key] then
-						b.icon:SetTexture(GetInventoryItemTexture("player", b.hand.slot) or ICONS .. "INV_Gauntlets_04")
+						local link = dress and dress.item(b.hand.slot)
+						b.icon:SetTexture(link and GetItemIcon(link) or link == nil and GetInventoryItemTexture("player", b.hand.slot) or ICONS .. "INV_Gauntlets_04")
 						J.SetShown(b.on, not s[g.name])
 						table.insert(slots, b)
 					end
@@ -1009,7 +1022,7 @@ local function buildCards(content)
 		health.big:SetText(shown > 0 and num(shown) or "Immune")
 		health.note:SetText(not magic and "Physical" or school and SCHOOL_NAME[school] .. ", your lowest" or "Spells")
 		health:Begin(98)
-		health:Line("Health", num(state.stats and state.stats.hp and state.stats.hp[1] or 0))
+		health:Line("Health", num(d.hp and d.hp[1] or state.stats and state.stats.hp and state.stats.hp[1] or 0))
 		for _, s in ipairs({ "phys", "holy", "fire", "nature", "frost", "shadow", "arcane" }) do
 			local r = d["ehp_" .. s]
 			health:Line(SCHOOL_NAME[s] .. (r[2] >= 0.05 and color(GRAY, "  " .. num(r[2], 1) .. "% stopped") or ""), r[1] > 0 and num(r[1]) or "Immune", "How much " .. SCHOOL_NAME[s]:lower() .. " damage it takes to kill you: your health with " .. (s == "phys" and "armor" or "resistance") .. ", damage reduction, and against players resilience counted. Dodging and other luck is not.")
@@ -1036,6 +1049,12 @@ local function buildCards(content)
 			damage:SetHeight(HEAD + 36)
 			return HEAD + 36
 		end
+		-- What the numbers of both cards are for, when it isn't what is worn and there now.
+		local raid, set = dressed()
+		local what = {}
+		if set ~= "=" then table.insert(what, "the suggested set") end
+		if raid == "1" then table.insert(what, "raid buffs") end
+		damage.title:SetText("Damage" .. (#what > 0 and color(GRAY, (d.plain and "  not now with " or "  with ") .. table.concat(what, " and ")) or ""))
 		local side = math.floor(width * 0.31)
 		damage:SetWidth(width - side - 8)
 		health:ClearAllPoints()
@@ -1973,9 +1992,10 @@ end
 local statByKey = {}
 for _, g in ipairs(LIST) do for _, r in ipairs(g.rows) do statByKey[r.key] = r end end
 J.StatsShared = {
-	buildCards = buildCards, buildPins = buildPins, loadAll = loadAll, loadTarget = loadTarget, tellPin = tellPin,
+	buildCards = buildCards, buildPins = buildPins, loadAll = loadAll, loadCards = loadCards, loadTarget = loadTarget, tellPin = tellPin,
 	addPage = function (frame, draw) table.insert(pages, { frame = frame, draw = draw }) end, -- draw() at every change, while frame is on the screen
 	leave = function () if picker then picker:Hide() end if partsPanel then partsPanel:Hide() end end,
+	setDress = function (d) dress = d end,
 	saved = saved, caps = CAPS, num = num, pct = pct,
 	abilities = function () return state.abilities end, -- nil until loadAbilities is answered
 	loadAbilities = loadAbilities, -- fires STATS_ABILITIES

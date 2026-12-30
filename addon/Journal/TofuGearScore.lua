@@ -114,15 +114,16 @@ function J.GearScoreTooltip(tooltip)
 end
 
 -- The two figures at the bottom left of a window's model. unit() names whose they are, or nil; links() gives other gear than what is worn.
-function J.CreateGearScoreCorner(parent, model, y, unit, links)
+function J.CreateGearScoreCorner(parent, model, y, unit, links, right)
 	local corner = CreateFrame("Frame", nil, parent)
 	corner:SetFrameLevel(model:GetFrameLevel() + 3)
-	corner:SetPoint("BOTTOMLEFT", model, "BOTTOMLEFT", 7, y)
+	local side = right and "BOTTOMRIGHT" or "BOTTOMLEFT"
+	corner:SetPoint(side, model, side, right and -7 or 7, y)
 	corner:SetSize(110, 26)
 	corner:EnableMouse(true)
 	local fs = corner:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	fs:SetJustifyH("LEFT")
-	fs:SetPoint("BOTTOMLEFT", corner, "BOTTOMLEFT", 0, 0)
+	fs:SetJustifyH(right and "RIGHT" or "LEFT")
+	fs:SetPoint(side, corner, side, 0, 0)
 	J.SetTooltip(corner, J.GearScoreTooltip)
 	function corner:Update()
 		local u = unit()
