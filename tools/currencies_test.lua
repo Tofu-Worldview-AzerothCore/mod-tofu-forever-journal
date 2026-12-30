@@ -66,6 +66,9 @@ function CHECK(t)
 	local function tick3(item, on) local b = row(item) b.watch:SetChecked(on) b.watch:GetScript("OnClick")(b.watch) end
 	local function on(item) return J.OpenCurrency(item) and (tick(1) or true) and J.view.section == "currencies" and page().picked == entry(item) end
 
+	local made, makeRow = {}, J.CreateEntryRow
+	function J.CreateEntryRow(b) made[b] = (made[b] or 0) + 1 return makeRow(b) end
+
 	t.step("every currency, with what the client has under a closed heading", function ()
 		J.state = 18
 		assert(on(47241), "it didn't open on the Emblem of Triumph")
@@ -79,6 +82,14 @@ function CHECK(t)
 		for _, item in ipairs({ 47241, 43308 }) do assert(row(item).watch:IsEnabled() ~= false and row(item).watch:IsEnabled() ~= 0, "gray") end
 		local off = row(49426).watch:IsEnabled()
 		assert(not off or off == 0, "the box of one never had can be ticked")
+	end)
+	t.step("each row is made once, and a padlock shows only for a stage", function ()
+		for b, n in pairs(made) do
+			eq(n, 1)
+			local e = rawget(b, "entry")
+			if e then eq(b.lock:IsShown() and true or false, J.StageLocked(e.era) and true or false) end
+		end
+		assert(made[row(47241)], "the list's rows aren't core's")
 	end)
 	t.step("the backpack shows three at most, through the game's own setting", function ()
 		tick3(47241, true) tick3(43308, true) tick3(20558, true)
@@ -114,16 +125,20 @@ function CHECK(t)
 	end)
 	t.step("where it comes from and who takes it", function ()
 		assert(on(47241))
-		for _, text in ipairs({ "Trial of the Crusader", "Daily quest", "Arcanist Miluria", "Emblem of Triumph Quartermaster, Dalaran" }) do assert(textShown(text), "not there: " .. text) end
-		eq(#t.findAll(function (f) return f.__kind == "Button" and f.__text == "Map" and f:IsVisible() end), 1)
-		local b = find(function (f) return rawget(f, "source") and f:IsVisible() end)
+		for _, text in ipairs({ "Trial of the Crusader", "Daily quest", "Arcanist Miluria", "Emblem of Triumph Quartermaster", "Dalaran" }) do assert(textShown(text), "not there: " .. text) end
+		eq(#t.findAll(function (f) return f.__kind == "Button" and f.__text == "Map" and f:IsVisible() end), 0)
+		local function link(name) return find(function (f) local o = rawget(f, "line") return type(o) == "table" and o.name == name and f:IsVisible() end) end
+		asked.VNDM = nil
+		link("Arcanist Miluria"):GetScript("OnClick")(link("Arcanist Miluria")) tick(1)
+		eq(asked.VNDM, "T:47241:35494")
+		local b = link("Trial of the Crusader")
 		local went
 		local old = J.OpenInstance
 		J.OpenInstance = function (id) went = id end
 		b:GetScript("OnClick")(b)
 		J.OpenInstance = old
 		eq(went, 650)
-		b = t.buttonShown("See everything it buys")
+		b = link("Everything it buys")
 		b:GetScript("OnClick")(b) tick(1)
 		eq(J.view.section, "emblems")
 	end)

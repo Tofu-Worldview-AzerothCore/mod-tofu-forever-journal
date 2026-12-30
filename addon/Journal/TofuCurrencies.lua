@@ -20,10 +20,10 @@ local KINDS = {
 }
 local UNUSED = { id = "unused", order = 4, name = "Unused", icon = ICONS .. "INV_Misc_Bag_10", tip = "What you marked as unused, as in the game's own window." }
 
--- stage: from which one there is any. how: what no list of the server says. home: the page of the Journal it belongs to, and that page's name on the button. plain: the game calls it an item, so it can't go on the backpack and EMB doesn't take it.
-local BADGES = { "emblems", "See everything it buys" }
-local BATTLES = { "pvpbg", "Open Battlegrounds" }
-local OBJECTIVES = { "pvpworld", "Open Objectives" }
+-- stage: from which one there is any. how: what no list of the server says. home: the page of the Journal it belongs to, the name of the row that opens it, and where that page is. plain: the game calls it an item, so it can't go on the backpack and EMB doesn't take it.
+local BADGES = { "emblems", "Everything it buys", "Badges and Emblems" }
+local BATTLES = { "pvpbg", "Battlegrounds", "PvP" }
+local OBJECTIVES = { "pvpworld", "Objectives", "PvP" }
 local MARK = "Given at the end of the battleground, more to the winning side."
 local CURRENCIES = {
 	{ 49426, "Emblem of Frost", "raid", 3, 16, nil, BADGES },
@@ -32,8 +32,8 @@ local CURRENCIES = {
 	{ 40753, "Emblem of Valor", "raid", 3, 13, nil, BADGES },
 	{ 40752, "Emblem of Heroism", "raid", 3, 13, nil, BADGES },
 	{ 29434, "Badge of Justice", "raid", 2, 8, nil, BADGES },
-	{ J.HONOR, "Honor Points", "pvp", 1, 0, "Honorable kills, battlegrounds, Wintergrasp, and objectives in the open world.", { "pvpcombat", "See it in PvP" } },
-	{ J.ARENA, "Arena Points", "pvp", 2, 8, "Rated arena games, paid out once a week by your team's rating.", { "pvparena", "See it in PvP" } },
+	{ J.HONOR, "Honor Points", "pvp", 1, 0, "Honorable kills, battlegrounds, Wintergrasp, and objectives in the open world.", { "pvpcombat", "World", "PvP" } },
+	{ J.ARENA, "Arena Points", "pvp", 2, 8, "Rated arena games, paid out once a week by your team's rating.", { "pvparena", "Arena", "PvP" } },
 	{ 20558, "Warsong Gulch Mark of Honor", "pvp", 1, 0, MARK, BATTLES },
 	{ 20559, "Arathi Basin Mark of Honor", "pvp", 1, 0, MARK, BATTLES },
 	{ 20560, "Alterac Valley Mark of Honor", "pvp", 1, 0, MARK, BATTLES },
@@ -233,110 +233,79 @@ local function drawRow(b, c)
 	J.SetEnabled(b.watch, c.known)
 end
 
+local GRAY = "|cffb0b0b0"
+local VENDOR, SKULL, QUEST = "Interface\\GossipFrame\\VendorGossipIcon", "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", "Interface\\GossipFrame\\DailyQuestIcon"
+local ONCE = "Interface\\GossipFrame\\AvailableQuestIcon"
+local function hint(text) return function (tip) tip:AddLine(text, 0.6, 0.8, 1, true) end end
+
 local function buildDetail(d)
-	d.icons = d.Pool(function ()
-		local b = J.CreateItemButton(d.content, 34)
-		b:SetScript("OnEnter", function (self) J.ShowItemTooltip(self, self.currency.id) end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function (self) link(self.currency) end)
-		return b
-	end)
+	J.AddPanelRows(d)
 	d.checks = d.Pool(function ()
 		local b = J.CreateCheck(d.content, "")
 		b:SetScript("OnClick", function (self) self.set(self:GetChecked() and true or false) end)
 		return b
 	end)
-	d.buttons = d.Pool(function ()
-		local b = J.CreateButton(d.content, "", 160, 20)
-		b:SetScript("OnClick", function (self) self.run() end)
-		return b
-	end)
-	-- A source: its name with the amount at the right; a click opens it.
-	d.links = d.Pool(function ()
-		local b = CreateFrame("Button", nil, d.content)
-		b:SetHeight(16)
-		b.figure = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.figure:SetPoint("RIGHT", b, "RIGHT", -4, 0)
-		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.text:SetPoint("LEFT", b, "LEFT", 2, 0)
-		b.text:SetPoint("RIGHT", b.figure, "LEFT", -6, 0)
-		b.text:SetHeight(12)
-		b.text:SetJustifyH("LEFT")
-		J.CreateHighlight(b, 0.2)
-		b:SetScript("OnClick", function (self) J.OpenCurrencySource(self.source) end)
-		return b
-	end)
 end
 
-local function button(d, text, width, run, x, height)
-	local b = d.buttons:Get()
-	b.run = run
-	b:SetText(text)
-	b:SetWidth(width)
-	return d.Put(b, x, height)
-end
-
-local function check(d, text, on, enabled, set)
+local function check(d, text, on, enabled, set, x, height)
 	local b = d.checks:Get()
 	b.label:SetText(text)
 	b:SetChecked(on)
 	J.SetEnabled(b, enabled)
 	b.set = set
-	d.Put(b, 0, 22)
+	d.Put(b, x, height)
+end
+
+-- The page of the Journal a currency belongs to, as a row that opens it.
+local function drawHome(d, c)
+	local h = c.home
+	d.Row({ icon = icon(c), name = h[2], figure = GRAY .. h[3] .. "|r", click = function () if h == BADGES then J.OpenBadge(c.id) else J.OpenSection(h[1]) end end, tip = hint("Click to open " .. h[3] .. ".") })
 end
 
 local function drawSources(d, c, f)
 	local list = f and f.sources
 	if not d.Fold("from", "Where it comes from", list and #list > 0 and J.Number(#list) or nil) then return end
-	if c.how then d.Line(c.how) end
+	if c.how then d.Line(c.how, 0.9, 0.9, 0.9) end
+	if c.home and c.home ~= BADGES then drawHome(d, c) end
 	if not f then d.Note(J.LoadingText()) return end
 	if POINTS[c.id] then return end
 	if not list then d.Note("Its sources couldn't be loaded.") return end
 	for _, e in ipairs(list) do
-		local b = d.links:Get()
-		b.source = e
-		b:SetWidth(d.width)
-		b.text:SetText(e.name .. (e.label and " (" .. e.label .. ")" or "") .. (e.from == "Q" and "  |cff9d9d9d" .. J.CurrencyRepeat(e) .. "|r" or "") .. (J.StageLocked(e.era) and "  " .. J.StageTag(e.era) or ""))
-		b.figure:SetText(J.CurrencyAmount(e))
-		d.Put(b, 0, 17)
+		local locked, inside = J.StageLocked(e.era), e.from == "I"
+		local about = {}
+		table.insert(about, inside and J.NonEmpty(e.label or "") or not inside and J.CurrencyRepeat(e) or nil)
+		if locked then table.insert(about, J.StageTag(e.era)) end
+		d.Row({ icon = inside and SKULL or e.repeats == "N" and ONCE or QUEST, name = e.name, desc = J.NonEmpty(table.concat(about, "  ")), figure = J.CurrencyAmount(e), locked = locked,
+			click = function () J.OpenCurrencySource(e) end, tip = hint(inside and "Click to open its page." or "Click to open the quest.") })
 	end
 	if #list == 0 and not c.how then d.Note("Nothing the server lists gives it.") end
 end
 
-local function drawVendors(d, f)
+local function drawVendors(d, c, f)
 	local list = f and f.vendors
 	if not d.Fold("vendors", "Where to spend it", list and J.Number(#list) or nil) then return end
+	if c.home == BADGES then drawHome(d, c) end
 	if not f then d.Note(J.LoadingText()) return end
 	if not list then d.Note("Its vendors couldn't be loaded.") return end
 	if #list == 0 then d.Note("No vendor takes it from this character.") end
 	for _, v in ipairs(list) do
-		local start = d.y
-		button(d, "Map", 44, v.map, 0, 2)
-		d.Line(v.faction and J.FactionText(v.faction, v.name) or v.name, 1, 1, 1, nil, 52)
-		d.Line((v.title and v.title .. ", " or "") .. v.zone .. (J.StageLocked(v.era) and "  " .. J.StageTag(v.era) or ""), 0.7, 0.7, 0.7, nil, 52)
-		d.y = math.max(start + 24, d.y + 2)
+		local locked = J.StageLocked(v.era)
+		d.Row({ icon = VENDOR, name = v.name, color = not locked and v.faction and J.FACTION_RGB[v.faction] or nil, desc = J.NonEmpty((v.title or "") .. (locked and (v.title and "  " or "") .. J.StageTag(v.era) or "")), figure = GRAY .. v.zone .. "|r", locked = locked,
+			click = v.map, tip = hint("Click to flag it on your map.") })
 	end
 end
 
 local function drawDetail(d, c, f)
 	f = f or failed[c.id]
-	local b, top = d.icons:Get(), d.y
-	b.currency = c
-	b.icon:SetTexture(icon(c))
-	d.Put(b, 2, 2)
-	d.Line(c.name, 1, 0.82, 0, "GameFontNormalLarge", 44)
-	d.Line("You have " .. amount(c, f and f.cap) .. ".", 1, 1, 1, nil, 44)
-	d.y = math.max(d.y, top + 42)
+	d.Head(icon(c), c.name, KINDS[c.kind].name)
 	if J.StageLocked(c.era) then d.Line(J.LockLine(c.era), unpack(J.LOCK_LINE_COLOR)) end
-	check(d, "Show on Backpack", c.watched, c.known, function (on) setWatched(c, on) end)
-	check(d, "Unused", c.unused, c.known, function (on) change(c, SetCurrencyUnused, on) end)
-	if not c.known then d.Note(whyNot(c)) end
-	if c.home then
-		d.Gap(4)
-		button(d, c.home[2], 170, function () if c.home == BADGES then J.OpenBadge(c.id) else J.OpenSection(c.home[1]) end end, 0, 24)
+	if d.Fold("held", "You have", amount(c, f and f.cap)) then
+		check(d, "Show on Backpack", c.watched, c.known, function (on) setWatched(c, on) end, 0, 0)
+		check(d, "Unused", c.unused, c.known, function (on) change(c, SetCurrencyUnused, on) end, math.floor(d.width / 2), 26)
+		if not c.known then d.Note(whyNot(c)) end
 	end
 	drawSources(d, c, f)
-	drawVendors(d, f)
+	drawVendors(d, c, f)
 end
 
 -- Over the page: what is on the backpack now. A click on one picks it.

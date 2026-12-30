@@ -13,6 +13,10 @@
 --     d.y, d.width                     where the next line starts, and the room there is
 --     d.End()                          ends the draw
 --     d.Empty(title, text)             nothing is picked: a title and what the category is about, or nothing; hides the model
+--   J.AddPanelRows(d)                  once, for a panel that lists things: the standard top and rows (World Events, Currencies)
+--     d.Head(icon, name, kind)         the top: the icon in its box, the name, and under it what it is
+--     d.Row(o)                         a row that is a link as a whole: the fields of J.CreateEntryRow's Fill with { item, quality, tip(tooltip), click }; without desc it is one line high
+--     d.PlaceRow(o, tall)              such a row, empty, for a caller that fills it by itself
 
 local J = Journal
 
@@ -157,4 +161,70 @@ function J.CreateDetailPanel(parent, opts)
 		area:SetContentHeight(1)
 	end
 	return d
+end
+
+-----------------------------------------
+-- a panel that lists things
+
+local LINE, TALL = 22, 36
+local WHITE = { 1, 1, 1 }
+
+function J.AddPanelRows(d)
+	d.rows = d.Pool(function ()
+		local b = CreateFrame("Button", nil, d.content)
+		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		J.CreateEntryRow(b)
+		b.glow = J.CreateHighlight(b, 0.2)
+		b:SetScript("OnEnter", function (self)
+			local o = self.line
+			if o.item then
+				J.ShowItemTooltip(self, o.item)
+			elseif o.tip then
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetText(o.name, 1, 0.82, 0)
+			end
+			if o.tip then
+				o.tip(GameTooltip)
+				GameTooltip:Show()
+			end
+		end)
+		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		b:SetScript("OnClick", function (self)
+			local o = self.line
+			if o.item and J.HandleItemClick(o.item, o.name, o.quality) then return end
+			if o.click then J.Step(o.click) elseif o.item then J.OpenItemClick(o.item, o.name, o.quality) end
+		end)
+		return b
+	end)
+	function d.PlaceRow(o, tall)
+		local b, height = d.rows:Get(), tall and TALL or LINE
+		b.line = o
+		b:SetSize(d.width, height)
+		J.SetShown(b.glow, o.click ~= nil or o.item ~= nil)
+		return d.Put(b, 0, height)
+	end
+	-- What a click opens is gold, what only tells is white.
+	function d.Row(o)
+		local b = d.PlaceRow(o, o.desc ~= nil)
+		o.color = o.color or o.locked and J.LOCKED_TEXT_COLOR or not o.click and WHITE or nil
+		b:Fill(o)
+		if not o.desc then
+			b.check:SetSize(18, 18)
+			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 24, -3)
+		end
+	end
+	d.badges = d.Pool(function ()
+		local badge = J.CreateBadge(d.content, 26)
+		badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
+		return badge
+	end)
+	function d.Head(icon, name, kind)
+		local badge = d.Put(d.badges:Get(), 0, 0)
+		badge.icon:SetTexture(icon)
+		d.Gap(3)
+		d.Line(name, 1, 0.82, 0, "GameFontNormalLarge", 44)
+		d.y = d.y - 2
+		d.Line(kind, 0.8, 0.74, 0.6, nil, 44)
+		d.y = math.max(d.y, 42)
+	end
 end

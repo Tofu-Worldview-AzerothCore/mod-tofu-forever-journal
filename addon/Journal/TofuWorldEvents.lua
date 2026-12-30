@@ -355,79 +355,17 @@ local GROUPS = { holiday = "Holiday", faire = "Traveling fair", fishing = "Fishi
 local WATCH, SKULL = ICONS .. "INV_Misc_PocketWatch_01", "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 local QUEST, DAILY = "Interface\\GossipFrame\\AvailableQuestIcon", "Interface\\GossipFrame\\DailyQuestIcon"
 local VENDOR, CALENDAR = "Interface\\GossipFrame\\VendorGossipIcon", ICONS .. "INV_Misc_Note_01"
-local WHITE = { 1, 1, 1 }
 
 local function buildDetail(d, page)
-	d.rows = d.Pool(function ()
-		local b = CreateFrame("Button", nil, d.content)
-		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-		J.CreateEntryRow(b)
-		b.glow = J.CreateHighlight(b, 0.2)
-		b:SetScript("OnEnter", function (self)
-			local o = self.line
-			if o.item then
-				J.ShowItemTooltip(self, o.item)
-			elseif o.tip then
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:SetText(o.name, 1, 0.82, 0)
-			end
-			if o.tip then
-				o.tip(GameTooltip)
-				GameTooltip:Show()
-			end
-		end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function (self)
-			local o = self.line
-			if o.item and J.HandleItemClick(o.item, o.name, o.quality) then return end
-			if o.click then J.Step(o.click) elseif o.item then J.OpenItemClick(o.item, o.name, o.quality) end
-		end)
-		return b
-	end)
-	local function place(o, height)
-		local b = d.rows:Get()
-		b.line = o
-		b:SetSize(d.width, height)
-		J.SetShown(b.glow, o.click ~= nil or o.item ~= nil)
-		return d.Put(b, 0, height)
-	end
-	-- A row: core's (Fill's fields) with { item, quality, tip(tooltip), click }; without desc it is one line high. What a click opens is gold, what only tells is white.
-	function d.Row(o)
-		local b = place(o, o.desc and TALL or LINE)
-		o.color = o.color or o.locked and J.LOCKED_TEXT_COLOR or not o.click and WHITE or nil
-		b:Fill(o)
-		if not o.desc then
-			b.check:SetSize(18, 18)
-			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 24, -3)
-		end
-	end
+	J.AddPanelRows(d)
 	function d.Good(g)
-		J.DrawGoodRow(place({ item = g.item, name = g.name, quality = g.quality, tip = function (tip)
+		J.DrawGoodRow(d.PlaceRow({ item = g.item, name = g.name, quality = g.quality, tip = function (tip)
 			tip:AddLine(" ")
 			for i, v in ipairs(g.vendors) do
 				if i > 8 then tip:AddLine("And " .. #g.vendors - 8 .. " more vendors", 0.8, 0.8, 0.8) break end
 				tip:AddLine("Sold by " .. v.name .. ", " .. v.zone, 0.8, 0.8, 0.8)
 			end
-		end }, TALL), g)
-	end
-	d.badges = d.Pool(function ()
-		local badge = J.CreateCard(d.content, true)
-		badge:SetSize(36, 36)
-		badge:SetBackdropBorderColor(0.7, 0.58, 0.32, 1)
-		badge.icon = badge:CreateTexture(nil, "ARTWORK")
-		badge.icon:SetSize(26, 26)
-		badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
-		return badge
-	end)
-	-- The top of the card: the icon in its box, the name, and under it what it is.
-	function d.Head(icon, name, kind)
-		local badge = d.Put(d.badges:Get(), 0, 0)
-		badge.icon:SetTexture(icon)
-		d.Gap(3)
-		d.Line(name, 1, 0.82, 0, "GameFontNormalLarge", 44)
-		d.y = d.y - 2
-		d.Line(kind, 0.8, 0.74, 0.6, nil, 44)
-		d.y = math.max(d.y, 42)
+		end }, true), g)
 	end
 	d.boxes = d.Pool(function ()
 		return J.CreateAchievementBox(d.content, { onResize = function (box) if not box.drawing then page.DrawDetail() end end })
