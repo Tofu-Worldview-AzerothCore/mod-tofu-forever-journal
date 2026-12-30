@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Currencies page (Character tab; Chris, 2026-12-29): the game's Currency pane with what it can do (how many, on the backpack, unused, a link in chat), and where each currency comes from and who takes it. This character's alone. Every currency the Journal shows elsewhere leads here (J.OpenCurrency); its home stays where it was (Honor Rank, Arena, Badges and Emblems, ...), one button away.
 --
--- The list is CurrencyTypes.dbc without its test items. The client only knows, and only puts on the backpack, what the character has had (GetCurrencyListInfo); the rest stands here with none. Core's catalog page (CorePage.lua). Server: EMB (bosses and quests, J.LoadCurrencySources in TofuEmblems.lua), VND (vendors, CoreVendorGoods.lua), and PVPV (vendors for honor and arena points, TofuPvp.lua), asked for the currency picked alone.
+-- The list is CurrencyTypes.dbc without its test items, and the tokens of Outland's objectives, which the game keeps in the bags as plain items. The client only knows, and only puts on the backpack, what the character has had (GetCurrencyListInfo); the rest stands here with none. Core's catalog page (CorePage.lua). Server: EMB (bosses and quests, J.LoadCurrencySources in TofuEmblems.lua), VND (vendors, CoreVendorGoods.lua), and PVPV (vendors for honor and arena points, TofuPvp.lua), asked for the currency picked alone.
 --
 --   J.CurrencyOf(item)     the currency an item is, or nil
 --   J.OpenCurrency(item)   opens the page on it, or as it was without one; true when it is open
@@ -20,9 +20,10 @@ local KINDS = {
 }
 local UNUSED = { id = "unused", order = 4, name = "Unused", icon = ICONS .. "INV_Misc_Bag_10", tip = "What you marked as unused, as in the game's own window." }
 
--- stage: from which one there is any. how: what no list of the server says. home: the page of the Journal it belongs to, and that page's name on the button.
+-- stage: from which one there is any. how: what no list of the server says. home: the page of the Journal it belongs to, and that page's name on the button. plain: the game calls it an item, so it can't go on the backpack and EMB doesn't take it.
 local BADGES = { "emblems", "See everything it buys" }
 local BATTLES = { "pvpbg", "Open Battlegrounds" }
+local OBJECTIVES = { "pvpworld", "Open Objectives" }
 local MARK = "Given at the end of the battleground, more to the winning side."
 local CURRENCIES = {
 	{ 49426, "Emblem of Frost", "raid", 3, 16, nil, BADGES },
@@ -41,14 +42,19 @@ local CURRENCIES = {
 	{ 47395, "Isle of Conquest Mark of Honor", "pvp", 3, 13, MARK, BATTLES },
 	{ 43589, "Wintergrasp Mark of Honor", "pvp", 3, 13, "Given at the end of a battle for Wintergrasp, more to the winning side.", BATTLES },
 	{ 43228, "Stone Keeper's Shard", "pvp", 3, 13, "Bosses in Northrend's dungeons drop them while your side holds Wintergrasp.", BATTLES },
-	{ 37836, "Venture Coin", "pvp", 3, 13, "Killing enemy players in Grizzly Hills.", { "pvpworld", "Open Objectives" } },
+	{ 37836, "Venture Coin", "pvp", 3, 13, "Killing enemy players in Grizzly Hills.", OBJECTIVES },
+	{ 24579, "Mark of Honor Hold", "pvp", 2, 8, "The Alliance's quest for the towers of Hellfire Peninsula.", OBJECTIVES, true },
+	{ 24581, "Mark of Thrallmar", "pvp", 2, 8, "The Horde's quest for the towers of Hellfire Peninsula.", OBJECTIVES, true },
+	{ 26045, "Halaa Battle Token", "pvp", 2, 8, "Killing enemy players around Halaa in Nagrand.", OBJECTIVES, true },
+	{ 26044, "Halaa Research Token", "pvp", 2, 8, "Handing in Oshu'gun Crystal Powder in Nagrand.", OBJECTIVES, true },
+	{ 28558, "Spirit Shard", "pvp", 2, 8, "Bosses in Auchindoun drop them while your side holds the towers of Terokkar Forest.", OBJECTIVES, true },
 	{ 44990, "Champion's Seal", "misc", 3, 15, nil, BADGES },
 	{ 41596, "Dalaran Jewelcrafter's Token", "misc", 3, 13 },
 	{ 43016, "Dalaran Cooking Award", "misc", 3, 13 },
 }
 local byItem = {}
 for i, c in ipairs(CURRENCIES) do
-	CURRENCIES[i] = { id = c[1], name = c[2], kind = c[3], expansion = c[4], stage = c[5], era = 0, how = c[6], home = c[7], order = i }
+	CURRENCIES[i] = { id = c[1], name = c[2], kind = c[3], expansion = c[4], stage = c[5], era = 0, how = c[6], home = c[7], plain = c[8], order = i }
 	byItem[c[1]] = CURRENCIES[i]
 end
 
@@ -190,7 +196,7 @@ local function loadFacts(c, done)
 		done(not missing and f or nil)
 	end
 	if POINTS[c.id] then loadPoints(c, POINTS[c.id], got) return end
-	J.LoadCurrencySources({ c.id }, function () return c.era end, function (list) got("sources", list) end)
+	if c.plain then got("sources", {}) else J.LoadCurrencySources({ c.id }, function () return c.era end, function (list) got("sources", list) end) end
 	J.LoadGoods("T", { c.id }, function (goods) got("vendors", goods and vendorsOf(goods)) end)
 end
 
@@ -199,7 +205,9 @@ end
 
 local function amount(c, cap) return J.Number(c.count) .. (cap and cap > 0 and " / " .. J.Number(cap) or "") end
 
-local WHY_NOT = "The game only puts a currency on the backpack once this character has had some of it."
+local function whyNot(c)
+	return c.plain and "The game keeps this one in your bags as an item, so it can't show on the backpack." or "The game only puts a currency on the backpack once this character has had some of it."
+end
 
 -- Shift links it in chat, as in the game's own window.
 local function link(c) return IsModifiedClick("CHATLINK") and J.HandleItemClick(c.id, c.name, 1) end
@@ -213,7 +221,7 @@ local function makeRow(b)
 	if b.watch.SetMotionScriptsWhileDisabled then b.watch:SetMotionScriptsWhileDisabled(true) end
 	J.SetTooltip(b.watch, function (tip)
 		tip:AddLine("Show on Backpack")
-		tip:AddLine(b.entry.known and "Shows it under your bags when you open the backpack. " .. MOST .. " at most." or WHY_NOT, 1, 1, 1, true)
+		tip:AddLine(b.entry.known and "Shows it under your bags when you open the backpack. " .. MOST .. " at most." or whyNot(b.entry), 1, 1, 1, true)
 	end)
 	b:SetScript("OnEnter", function (self) if self.entry then J.ShowItemTooltip(self, self.entry.id) end end)
 	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -323,7 +331,7 @@ local function drawDetail(d, c, f)
 	if J.StageLocked(c.era) then d.Line(J.LockLine(c.era), unpack(J.LOCK_LINE_COLOR)) end
 	check(d, "Show on Backpack", c.watched, c.known, function (on) setWatched(c, on) end)
 	check(d, "Unused", c.unused, c.known, function (on) change(c, SetCurrencyUnused, on) end)
-	if not c.known then d.Note(WHY_NOT) end
+	if not c.known then d.Note(whyNot(c)) end
 	if c.home then
 		d.Gap(4)
 		button(d, c.home[2], 170, function () if c.home == BADGES then J.OpenBadge(c.id) else J.OpenSection(c.home[1]) end end, 0, 24)
