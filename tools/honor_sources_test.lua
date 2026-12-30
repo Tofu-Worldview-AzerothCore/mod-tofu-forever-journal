@@ -1,4 +1,4 @@
--- World's four cells split honor gained into kills and other sources (TofuPvpCombat.lua, the P rows honor-<source> of JournalTofuPvpFigures.cpp), also with a server that doesn't send them, and Bounties ends with its to-do card (TofuPvpBounty.lua), on the smoke test's stand-in for the game. Runs addon_smoke_test.lua with its own steps in place of the others. Run: lua tools/honor_sources_test.lua addon/Journal (Lua 5.3 or later); expected: honor sources test OK.
+-- The hover of Honor Gained in World's four cells names each source (TofuPvpCombat.lua, the P rows honor-<source> of JournalTofuPvpFigures.cpp), also with a server that doesn't send them, and Bounties ends with its to-do card (TofuPvpBounty.lua), on the smoke test's stand-in for the game. Runs addon_smoke_test.lua with its own steps in place of the others. Run: lua tools/honor_sources_test.lua addon/Journal (Lua 5.3 or later); expected: honor sources test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local file = assert(io.open("tools/addon_smoke_test.lua"))
@@ -35,23 +35,33 @@ function CHECK(t)
 		assert(not shown("couldn't be"), key .. " wasn't drawn")
 	end
 
+	-- The hovers of the cells' honor lines, as "label=number" by the honor shown.
+	local function hover(honor)
+		local line = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f.text and tostring(f.text.__text):find(honor) end)
+		assert(line, "no line with " .. honor)
+		local out, add, double = {}, GameTooltip.AddLine, GameTooltip.AddDoubleLine
+		GameTooltip.AddLine = function (_, text) table.insert(out, tostring(text)) end
+		GameTooltip.AddDoubleLine = function (_, a, b) table.insert(out, a .. "=" .. b) end
+		line.__scripts.OnEnter(line)
+		GameTooltip.AddLine, GameTooltip.AddDoubleLine = add, double
+		return table.concat(out, "|")
+	end
+
 	t.step("a server without the sources", function ()
 		J.SetMasterView("E")
 		open("pvpcombat")
-		assert(shown("^Yesterday$") and not shown("From Kills") and not shown("Other Sources"), "a split without its rows")
+		assert(shown("^Yesterday$") and not shown("From Kills") and not shown("Other Sources"), "a line for the sources")
 	end)
 
-	t.step("honor by source", function ()
+	t.step("honor by source, in the hover alone", function ()
 		SPLIT = true
 		J.Pvp.Stale("figures")
 		open("pvpcombat")
-		local kills, others = " |cffccbf99From Kills|r", " |cffccbf99Other Sources|r"
-		for _, text in ipairs({ "3,400" .. kills, " |cffffffff300" .. kills, "360" .. kills, "100" .. kills, "4,500" .. others, " |cffffffff400" .. others, "255" .. others, "1,200" .. others }) do
-			assert(shown(text), "not on World: " .. text)
+		assert(not shown("From Kills") and not shown("Other Sources"), "a line for the sources")
+		for honor, want in pairs({ ["7,900"] = "Kills=3,400|Battlegrounds and Wintergrasp=3,800|Quests=560|Duels=68|Other=72", ["%f[%d,]700"] = "Kills=300|Battlegrounds and Wintergrasp=300|Quests=50|Duels=6|Other=44", ["1,300"] = "Kills=100|Battlegrounds and Wintergrasp=1,200|Quests=0|Duels=0|Other=0" }) do
+			local got = hover(honor)
+			assert(got:find(want, 1, true), honor .. ": " .. got)
 		end
-		local line = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and f.text and tostring(f.text.__text):find("4,500" .. others, 1, true) end)
-		assert(line and line.__scripts.OnEnter, "Other Sources has no hover")
-		line.__scripts.OnEnter(line)
 	end)
 
 	t.step("Bounties to Come", function ()
