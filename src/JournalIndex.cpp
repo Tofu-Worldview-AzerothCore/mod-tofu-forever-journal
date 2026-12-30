@@ -1997,10 +1997,10 @@ namespace Journal::Index
         Places::AddLoot(lootIds);
         Loot::Load(lootIds);
         Loot::BuildTokens();
-        Places::Build();
 
         PlaceEntrances();
         BuildQuests();
+        Places::Build(); // after the quests: its quest mobs ask QuestMap
         BuildLevels();
         BuildRequirementSources();
         BuildSearch();
