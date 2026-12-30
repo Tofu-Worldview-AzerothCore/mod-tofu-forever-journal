@@ -34,7 +34,7 @@
  * or 1001 and 1002 for a random dungeon's first and later runs, 1003 for a holiday boss; bits: 1 this
  * character can't do it, 2 this character missed it but another can do it, 4 a world event's,
  * 8 not on offer today. Tofu, in the whole account's view: 16 a quest both factions can do, which counts
- * once for each; 32 an Alliance character did it, 64 a Horde one did. area: the subzone its giver stands in, 0 for none, named by one
+ * once for each; 32 an Alliance character did it, 64 a Horde one did; 128 something besides a stage or a level ends it (JournalTofuQuestEnds.h), 256 which it has for this character. area: the subzone its giver stands in, 0 for none, named by one
  * H,<area>,<name> row per answer; unobtainable: 0, or why nobody can do it (enum Unobtainable).
  *
  * Tofu: a quest that progression swaps for another one of the same name (FindStageVersions) has an O row for each version, itself among them, the earliest first:
@@ -51,6 +51,10 @@
  *       D,<text>                 anything else that starts it
  *       Y,<permanent 0/1>,<text> why the player can't take it now
  *       U,<code>,<text>          why nobody can do it
+ *       E,<kind>,<id>,<value>,<over 0/1>,<have>,<name>   what ends it (QuestEnd): Q turning in the quest id, T taking it, have 0 not taken, 1 in the log, 2 turned in; R standing with the faction id at value or more, have the player's; name "-" for a hidden quest
+ *       X,<quest>,<have>,<name>  another quest of its choice: a character can only do one of them
+ *       N,<kind>,<id>,<met 0/1>,<value>,<have>,<name>    what it asks for (QuestNeed)
+ *       O,<on offer 0/1>,<quests>   it is one of a rotation
  *   QSTR:<req>:<view>:<order>  -> QSTRR:<req>:<rows>:<seconds to the weekly reset>:<seconds to the daily reset>:<the player's guid>, QSTRD rows, QSTRE   the daily and weekly quests a view lists, and who did them since the last reset
  *       C,<guid>,<name>,<class>,<race>,<team A/H>   a character of the view, the player first
  *       L,<heading>,<quest>/<state>,...   the daily and weekly quests under a heading; state: the player's own QuestState, whatever the view
@@ -88,6 +92,7 @@
 #include "JournalSources.h"
 #include "JournalTofuWorld.h"
 #include "JournalTofuDungeonLevels.h"
+#include "JournalTofuQuestEnds.h"
 #include "JournalAccount.h"
 #include "JournalShared.h"
 #include "JournalTofuSpawnEras.h"
@@ -407,6 +412,7 @@ namespace Journal::Quests
             bool spawned = true;   // Tofu: false when its giver has no spawn
             uint8 unobtainable = CAN_BE_DONE; // Tofu
             uint32 brokenBy = 0;   // Tofu: BROKEN_CHAIN: the earlier quest
+            std::vector<QuestEnd> ends; // Tofu: what ends it besides a stage or a level
             std::string shownTitle; // Tofu: a readable name for a quest whose own is internal
             std::string title;     // lower case, for the search
         };
@@ -831,6 +837,12 @@ namespace Journal::Quests
             return QSTATE_LOCKED;
         }
 
+        // Tofu: whether something the player did ended a quest for good. A standing with a faction can fall again, so it doesn't count here.
+        bool EndedForGood(Player* player, Entry const& e)
+        {
+            return std::any_of(e.ends.begin(), e.ends.end(), [player](QuestEnd const& end) { return end.kind == 'Q' && IsOver(player, end); });
+        }
+
         QuestState StateOf(Player* player, Quest const* q, Entry const& e)
         {
             QuestState state = StateOf(player, q, e.era, e.eraEnd, e.minLevel, e.maxLevel);
@@ -840,6 +852,8 @@ namespace Journal::Quests
             // Tofu: a quest of a rotation that isn't on offer today.
             if (state == QSTATE_AVAILABLE && RestsToday(q->GetQuestId()))
                 return player->IsQuestRewarded(q->GetQuestId()) ? QSTATE_DONE : QSTATE_LOCKED;
+            if ((state == QSTATE_LOCKED || state == QSTATE_PREREQ || state == QSTATE_LOW_LEVEL) && EndedForGood(player, e))
+                return QSTATE_MISSED;
             return state;
         }
 
@@ -1195,7 +1209,7 @@ namespace Journal::Quests
                 std::replace_if(text.begin(), text.end(), [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
                 return text;
             };
-            out << "quest\ttitle\tzone_or_sort\tresult\theading\tteam\traces\tclasses\tgiver\tgiver_name\tspawned\trotation\tstage\tend_stage\tmax_level\ttype\tunobtainable\n";
+            out << "quest\ttitle\tzone_or_sort\tresult\theading\tteam\traces\tclasses\tgiver\tgiver_name\tspawned\trotation\tstage\tend_stage\tmax_level\ttype\tunobtainable\tended_by\n";
             std::map<uint32, Quest const*> all(sObjectMgr->GetQuestTemplates().begin(), sObjectMgr->GetQuestTemplates().end());
             for (auto const& [questId, q] : all)
             {
@@ -1204,7 +1218,7 @@ namespace Journal::Quests
                 if (itr == sData.entries.end())
                 {
                     auto why = leftOut.find(questId);
-                    out << "left out: " << (why == leftOut.end() ? "?" : why->second) << "\t\t\t\t\t\t\t\t\t\t\t\t" << q->GetType() << "\t\n";
+                    out << "left out: " << (why == leftOut.end() ? "?" : why->second) << "\t\t\t\t\t\t\t\t\t\t\t\t" << q->GetType() << "\t\t\n";
                     continue;
                 }
                 Entry const& e = itr->second;
@@ -1213,7 +1227,10 @@ namespace Journal::Quests
                     << (e.team == TEAM_ALLIANCE ? "Alliance" : e.team == TEAM_HORDE ? "Horde" : "both") << '\t' << e.races << '\t' << e.classes << '\t'
                     << e.giverKind << e.giverEntry << '\t' << clean(e.giver) << '\t' << (e.spawned ? 1 : 0) << '\t'
                     << (sPoolMgr->IsPartOfAPool<Quest>(questId) ? 1 : 0) << '\t' << uint32(e.era) << '\t' << (e.eraEnd < 255 ? uint32(e.eraEnd) : 0) << '\t'
-                    << uint32(e.maxLevel) << '\t' << q->GetType() << '\t' << WhyUnobtainable(e) << '\n';
+                    << uint32(e.maxLevel) << '\t' << q->GetType() << '\t' << WhyUnobtainable(e) << '\t';
+                for (QuestEnd const& end : e.ends)
+                    out << (&end == &e.ends.front() ? "" : " ") << end.kind << end.id << (end.kind == 'R' ? ":" + std::to_string(end.value) : std::string());
+                out << '\n';
             }
         }
 
@@ -1273,6 +1290,8 @@ namespace Journal::Quests
         constexpr uint32 BIT_TWICE = 16;
         constexpr uint32 BIT_DONE_ALLIANCE = 32;
         constexpr uint32 BIT_DONE_HORDE = 64;
+        constexpr uint32 BIT_ENDS = 128;
+        constexpr uint32 BIT_ENDED = 256;
 
         // Whether a view counts a quest for each faction.
         bool CountsTwice(Look const& look, Entry const& e)
@@ -1867,6 +1886,15 @@ namespace Journal::Quests
 
         OneFaction(quests);
         FindUnobtainable(quests, dungeonFinder, handedOut, creatureGivers, objectGivers, itemGivers);
+        // Tofu: what ends a quest, but nothing that a player can't do.
+        for (Quest const* q : quests)
+            for (QuestEnd const& end : FindEnds(q))
+            {
+                Quest const* ender = end.kind == 'R' ? nullptr : sObjectMgr->GetQuestTemplate(end.id);
+                auto listed = ender ? sData.entries.find(end.id) : sData.entries.end();
+                if (!ender || ender->HasFlag(QUEST_FLAGS_TRACKING) || (listed != sData.entries.end() && !listed->second.unobtainable))
+                    sData.entries[q->GetQuestId()].ends.push_back(end);
+            }
 
         // Headings, and each quest's era.
         for (Quest const* q : quests)
@@ -2208,6 +2236,13 @@ namespace Journal::Quests
         return e.shownTitle.find("another run") != std::string::npos ? 1002 : e.shownTitle.find("first of the day") != std::string::npos ? 1001 : 1003;
     }
 
+    // Tofu: whether an end can happen to the player: another faction's or class's quest never ends anything for them. A hidden quest is nobody's own.
+    bool Concerns(Player* player, QuestEnd const& end)
+    {
+        Quest const* q = end.kind == 'R' ? nullptr : sObjectMgr->GetQuestTemplate(end.id);
+        return !q || q->HasFlag(QUEST_FLAGS_TRACKING) || Mine(player, q);
+    }
+
     // Tofu: the V row (the file's header).
     std::string LimitsRow(Look const& look, Quest const* q, Entry const& e, uint32 bits, uint32 area)
     {
@@ -2217,6 +2252,10 @@ namespace Journal::Quests
             type = finder;
         if (auto h = sData.byId.find(e.heading); h != sData.byId.end() && sData.headings[h->second].group == 'W')
             bits |= BIT_WORLD_EVENT;
+        bool const mine = Mine(look.player, q);
+        for (QuestEnd const& end : e.ends)
+            if (!mine || Concerns(look.player, end))
+                bits |= BIT_ENDS | (mine && IsOver(look.player, end) ? BIT_ENDED : 0);
         std::string by; // Escape writes an empty one as "-"
         std::size_t count = 0;
         if (look.snapshot)
@@ -2686,6 +2725,12 @@ namespace Journal::Quests
                 return "You did " + NameOf(other) + " instead; only one of them can be done";
             if (e.maxLevel && player->GetLevel() > e.maxLevel)
                 return Acore::StringFormat("Only up to level {}", uint32(e.maxLevel));
+            for (QuestEnd const& end : e.ends)
+                if (end.kind == 'Q' && IsOver(player, end))
+                {
+                    Quest const* ender = sObjectMgr->GetQuestTemplate(end.id);
+                    return ender && !ender->HasFlag(QUEST_FLAGS_TRACKING) ? "You turned in " + NameOf(end.id) + ", which ended it" : "Something you did later ended it";
+                }
             return Acore::StringFormat("It went away at progression stage {}", uint32(e.eraEnd));
         }
         if (!Mine(player, q))
@@ -2760,6 +2805,15 @@ namespace Journal::Quests
             return "Done for this year";
         if (RestsToday(questId))
             return "Not on offer today";
+        for (QuestNeed const& need : FindNeeds(player, q, [player](Quest const* other) { return Mine(player, other); }))
+            if (!need.met)
+            {
+                if (need.kind == 'a')
+                    return "Needs the achievement " + need.name;
+                if (need.kind == 'r')
+                    return Acore::StringFormat("Needs {} with {}", RANKS[std::min<uint32>(ReputationMgr::ReputationToRank(need.value), 7)], need.name);
+                return need.kind == 'l' ? "Have " + need.name + " in your quest log" : "Finish " + need.name + " first";
+            }
         return "Needs something else this server checks";
     }
 
@@ -2971,6 +3025,47 @@ namespace Journal::Quests
         });
     }
 
+    // Tofu: the rows of the pane's DETAILS in the QSTI answer: what ends the quest, its choice, what it asks for, and its rotation.
+    void AppendDetails(Player* player, Quest const* q, Entry const& e, std::vector<std::string>& rows)
+    {
+        constexpr std::size_t MAX_CHOICES = 6;
+        uint32 const questId = q->GetQuestId();
+        bool const mine = Mine(player, q);
+        for (QuestEnd const& end : e.ends)
+        {
+            if (mine && !Concerns(player, end))
+                continue;
+            std::string name;
+            if (end.kind == 'R')
+            {
+                FactionEntry const* f = sFactionStore.LookupEntry(end.id);
+                name = f ? DbcString(f->name) : "a faction";
+            }
+            else if (Quest const* ender = sObjectMgr->GetQuestTemplate(end.id); ender && !ender->HasFlag(QUEST_FLAGS_TRACKING))
+                name = TitleOf(ender);
+            rows.push_back(Acore::StringFormat("E,{},{},{},{},{},{}", end.kind, end.id, end.value, IsOver(player, end) ? 1 : 0, HaveOf(player, end), Escape(name, 60)));
+        }
+        if (int32 choice = ChoiceOf(q))
+        {
+            std::size_t sent = 0;
+            auto range = sObjectMgr->mExclusiveQuestGroups.equal_range(choice);
+            for (auto itr = range.first; itr != range.second && sent < MAX_CHOICES; ++itr)
+            {
+                Quest const* other = itr->second != questId ? sObjectMgr->GetQuestTemplate(itr->second) : nullptr;
+                auto listed = sData.entries.find(itr->second);
+                if (!other || listed == sData.entries.end() || listed->second.unobtainable || (mine && !Mine(player, other)))
+                    continue;
+                rows.push_back(Acore::StringFormat("X,{},{},{}", itr->second, HaveOf(player, { 'Q', itr->second, 0 }), Escape(TitleOf(other), 60)));
+                ++sent;
+            }
+        }
+        if (mine)
+            for (QuestNeed const& need : FindNeeds(player, q, [player](Quest const* other) { return Mine(player, other); }))
+                rows.push_back(Acore::StringFormat("N,{},{},{},{},{},{}", need.kind, need.id, need.met ? 1 : 0, need.value, need.have, Escape(need.name, 60)));
+        if (auto pool = sData.rotations.find(questId); pool != sData.rotations.end())
+            rows.push_back(Acore::StringFormat("O,{},{}", RestsToday(questId) ? 0 : 1, std::count_if(sData.rotations.begin(), sData.rotations.end(), [&](auto const& other) { return other.second == pool->second; })));
+    }
+
     // QSTI and QSTR (the file's header).
     void HandleSource(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
@@ -3030,6 +3125,7 @@ namespace Journal::Quests
             rows.push_back(Acore::StringFormat("Y,{},{}", permanent ? 1 : 0, Escape(why, 150)));
         if (e.unobtainable)
             rows.push_back(Acore::StringFormat("U,{},{}", uint32(e.unobtainable), Escape(WhyUnobtainable(e), 150)));
+        AppendDetails(player, q, e, rows);
         Send(player, Acore::StringFormat("QSTIR:{}:{}:{}", req, questId, rows.size()));
         SendRows(player, "QSTID:" + req, rows);
         Send(player, "QSTIE:" + req);

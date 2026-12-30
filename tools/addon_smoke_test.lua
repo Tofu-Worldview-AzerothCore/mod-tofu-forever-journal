@@ -611,8 +611,9 @@ local function serve(msg)
 	elseif cmd == "QSTI" then
 		-- Tofu: where a quest comes from
 		if args[3] == "167" then
-			reply("QSTIR:" .. req .. ":167:3")
+			reply("QSTIR:" .. req .. ":167:7")
 			reply("QSTID:" .. req .. ":G,0,C,234,0,40,108,563,475,1,Gryan Stoutmantle,Sentinel Hill,The tower;G,1,G,55,1,17,380,520,300,0,Wanted Poster,Crossroads,-;Y,0,Finish The Defias Brotherhood first")
+			reply("QSTID:" .. req .. ":E,Q,166,0,0,1,The Defias Brotherhood;E,R,72,9000,0,4200,Stormwind;N,q,155,0,0,0,The Defias Brotherhood;O,1,5")
 			reply("QSTIE:" .. req)
 		elseif args[3] == "865" then
 			reply("QSTIR:" .. req .. ":865:2")
@@ -2028,6 +2029,7 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 	assert(textShown("^SOURCES$") and textShown("^Gryan Stoutmantle$") and textShown("^Sentinel Hill, The tower$") and textShown("^Wanted Poster$"), "sources missing")
 	assert(not buttonShown("Set waypoint") and not buttonShown("Open in Exploration"), "the old buttons are still there")
 	local function paneRow(what, detail) return find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "detail") and f:IsVisible() and (f.title:GetText() or ""):find(what, 1, true) and (not detail or f.detail:GetText() == detail) end) end
+	assert(textShown("^DETAILS$") and textShown("^Goes away for good once you turn in .*The Defias Brotherhood") and textShown("^Goes away at 6 with .*Stormwind") and textShown("^One of 5 quests that take turns%. On offer today%.$"), "what ends it isn't shown")
 	assert(textShown("^TURN IN$") and paneRow("Slay Edwin VanCleef") and paneRow("Head of VanCleef") and textShown("^Inside Deadmines$"), "what to do isn't listed")
 	paneRow("Slay Edwin VanCleef").__scripts.OnEnter(paneRow("Slay Edwin VanCleef"))
 	paneRow("Slay Edwin VanCleef").__scripts.OnLeave(paneRow("Slay Edwin VanCleef"))

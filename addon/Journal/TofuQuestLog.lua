@@ -4,12 +4,11 @@
 --
 -- One line a quest: its state, level, name, who it is limited to, what kind it is, and what it comes from. Chains come first, a line each with a square per quest, and open on a click; the rest stands under the subzone it comes from. Everything else about a quest is in the pane.
 --
--- Where a quest comes from is asked with QSTI (src/JournalQuests.cpp); what gives an item that starts one is the source lookup's (W, kind I). A server without QSTI answers with an error, and the pane then shows the giver the list already knows.
+-- Where a quest comes from, and what ends it, is asked with J.LoadQuestSource (TofuQuestDetails.lua), which writes the pane's DETAILS too; what gives an item that starts one is the source lookup's (W, kind I). A server without QSTI answers with an error, and the pane then shows the giver the list already knows.
 
 local J = Journal
 local Q = J.QUEST
 local L = J.QuestLook
-local Unescape = J.Unescape
 local setShown = J.SetShown
 
 local ROW, GAP = 24, 2
@@ -31,42 +30,6 @@ local UNOBTAINABLE = {
 	"Broken chain", "Its event is over", "Its giver never appears", "Its item can't be found",
 }
 local LAST = { ["Started by an item"] = 1, ["Elsewhere"] = 2 }
-
------------------------------------------
--- asking the server
-
-local sources, sourcesAt = {}, {}
--- { givers = { { index, kind, entry, map, zone, area, x, y (0 to 1, nil off the map), here, name, place, where, era, ends (the progression stages it is there for) } }, item, spots = { [source index] = { zone, x, y, here } }, note, why, permanent, unobtainable }, or nil.
-local function loadSource(id, done)
-	if sources[id] and GetTime() - sourcesAt[id] < 20 then done(sources[id]) return end
-	J.Fetch("QSTI" .. id, "QSTI", { tostring(id) }, function (result)
-		local out = { givers = {}, spots = {} }
-		local function at(v) v = tonumber(v) or -1 return v >= 0 and v / 1000 or nil end
-		for _, r in ipairs(result.rows) do
-			if r[1] == "G" then
-				table.insert(out.givers, { index = r[2], kind = r[3], entry = r[4], map = r[5], zone = r[6], area = r[7], x = at(r[8]), y = at(r[9]), here = r[10] == 1,
-					name = Unescape(tostring(r[11] or "-")), place = Unescape(tostring(r[12] or "-")), where = Unescape(tostring(r[13] or "-")), era = tonumber(r[14]) or 0, ends = tonumber(r[15]) or 0 })
-			elseif r[1] == "I" then
-				out.item = r[2]
-			elseif r[1] == "P" then
-				out.spots[r[2]] = { map = r[3], zone = r[4], x = at(r[5]), y = at(r[6]), here = r[7] == 1 }
-			elseif r[1] == "D" then
-				out.note = Unescape(tostring(r[2]))
-			elseif r[1] == "Y" then
-				out.permanent, out.why = r[2] == 1, Unescape(tostring(r[3]))
-			elseif r[1] == "U" then
-				out.unobtainable = Unescape(tostring(r[3]))
-			end
-		end
-		return out
-	end, function (out)
-		if out then sources[id], sourcesAt[id] = out, GetTime() end
-		done(out)
-	end)
-end
-J.On("QUESTS_CHANGED", function () sources = {} end)
-J.On("CACHE_RESET", function () sources = {} end)
-J.On("ZONE", function () sources = {} end)
 
 -----------------------------------------
 -- a quest's line
@@ -259,6 +222,8 @@ function J.CreateQuestPane(host, list)
 	local state = text(c, "GameFontHighlight")
 	pane.title, pane.state = title, state
 	local heads = J.CreateDividers(c)
+	local details = J.CreateQuestDetails(c)
+	pane.details = details
 	-- the quest's own mark, large, in a dark box beside the title
 	local badge = CreateFrame("Frame", nil, c)
 	badge:SetSize(36, 36)
@@ -514,6 +479,7 @@ function J.CreateQuestPane(host, list)
 		heads:Reset()
 		lines:Reset()
 		rows:Reset()
+		details:Reset()
 		local y = 0
 		local function put(fs, gap, x)
 			fs:ClearAllPoints()
@@ -746,6 +712,13 @@ function J.CreateQuestPane(host, list)
 
 		y, from, width = math.max(y, bottom), 0, full
 
+		-- what ends it, what it asks for, and how often it comes
+		local known = J.QuestDetails(q, d.src)
+		if #known > 0 then
+			head("DETAILS")
+			y = details:Draw(known, y, full)
+		end
+
 		-- its rotation, and its chain
 		if q.reset and q.reset.set then
 			head("ROTATION")
@@ -795,7 +768,7 @@ function J.CreateQuestPane(host, list)
 		self:Draw()
 		if not d.detail then J.LoadQuestDetail(q.id, got("detail", "detailFailed")) end
 		if not d.places then J.LoadQuestPlaces(q.id, got("places", "placesFailed")) end
-		loadSource(q.id, function (src)
+		J.LoadQuestSource(q.id, function (src)
 			got("src", "failed")(src)
 			if src and src.item and not d.drops and self.data == d then
 				J.LoadItemSources(src.item, got("drops", "dropsFailed"))

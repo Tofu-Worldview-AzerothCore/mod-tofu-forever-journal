@@ -1,4 +1,4 @@
--- The Quests page (QuestTab.lua, TofuQuestLog.lua, Quests.lua) on the smoke test's stand-in for the game: sections and chains that fold, a chain's line, the pages a target opens, the versions by stage, and who a quest is limited to. Weekly Progress has tools/quest_resets_test.lua. Run as the other Lua tests; expected "quest daily test OK".
+-- The Quests page (QuestTab.lua, TofuQuestLog.lua, Quests.lua) on the smoke test's stand-in for the game: sections and chains that fold, a chain's line, the pages a target opens, the versions by stage, what a quest's Details say (TofuQuestDetails.lua), and who a quest is limited to. Weekly Progress has tools/quest_resets_test.lua. Run as the other Lua tests; expected "quest daily test OK".
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -205,6 +205,57 @@ function CHECK(t)
 		list:Pick(550)
 		assert(order == "PROGRESS SOURCE OBJECTIVES REWARDS", "the pane's order: " .. order)
 		J.CreateDividers, J.flags = create, flags
+	end)
+
+	t.step("what ends a quest, and what it asks for", function ()
+		local L, Q, flags, stage = J.QuestLook, J.QUEST, J.flags, J.state
+		local function q(o) return J.Derive({ id = 13603, name = "A Blade Fit For A Champion", state = Q.AVAILABLE, level = 80, minLevel = 77, flags = 5, bits = 128, endStage = 0, endLevel = 0, rewards = {}, choices = {}, money = 0, giver = "G", where = "Icecrown", giverKind = "C" }, o) end
+		local function src(o) return J.Derive({ givers = {}, spots = {}, ends = {}, choice = {}, needs = {} }, o) end
+		local function plain(quest, s) return (table.concat(J.QuestDetailLines(quest, s), " / "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "*")) end
+		local function check(quest, s, want) local got = plain(quest, s) assert(got == want, "got: " .. got .. "\nwant: " .. want) end
+		local ender = { kind = "Q", id = 13718, value = 0, over = false, have = 0, name = "The Valiant's Charge" }
+		local labels = {}
+		for i, name in ipairs({ "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }) do labels[i], _G["FACTION_STANDING_LABEL" .. i] = _G["FACTION_STANDING_LABEL" .. i], name end
+		local needs = { { kind = "q", id = 13593, met = true, value = 0, have = 0, name = "Valiant Of Stormwind" } }
+		local daily = "Repeats: Daily. Resets in 2h 0m."
+		check(q({}), src({ ends = { ender }, needs = needs }), "Limited time: Goes away for good once you turn in The Valiant's Charge. You haven't turned it in yet. / Requires: Valiant Of Stormwind * / " .. daily)
+		check(q({ state = Q.DONE, bits = 384 }), src({ ends = { J.Derive(ender, { over = true, have = 2 }) } }), "Gone: You turned in The Valiant's Charge, which ended it. Another character can still do it. / " .. daily)
+		check(q({ bits = 129 }), src({ ends = { ender } }), "Limited time: Goes away for good once you turn in The Valiant's Charge. / " .. daily)
+		local function rep(value, have, over) return src({ ends = { { kind = "R", id = 970, value = value, over = over or false, have = have, name = "Sporeggar" } } }) end
+		check(q({ flags = 0 }), rep(3000, 1850), "Limited time: Goes away at Friendly with Sporeggar. You are Neutral, 1,850 of 3,000.")
+		check(q({ flags = 0 }), rep(8999, 3100), "Limited time: Goes away at Honored with Sporeggar. You are Friendly, 100 of 6,000.")
+		check(q({ flags = 0 }), rep(500, -100), "Limited time: Goes away at Neutral, 500 of 3,000, with Sporeggar. You are Unfriendly, 2,900 of 3,000.")
+		check(q({ flags = 0 }), rep(42000, 42500, true), "Gone: Your standing with Sporeggar has reached Exalted. It comes back if your standing falls.")
+		check(q({ flags = 0 }), rep(0, 500, true), "Limited time: Only while you are below Neutral with Sporeggar. You are Neutral, 500 of 3,000.")
+		check(q({ flags = 0, state = Q.MISSED }), src({ ends = { { kind = "T", id = 5, value = 0, over = true, have = 1, name = "Next" } } }), "Gone: You took Next, which it leads to. Another character can still do it.")
+		check(q({ flags = 0, state = Q.MISSED }), src({ choice = { { id = 5, have = 2, name = "Other" }, { id = 6, have = 0, name = "Third" } } }), "Gone: You did Other instead. Another character can still do it. / Pick one: Only one of these can be done: this one, or Other. * / or Third.")
+		check(q({ flags = 0, state = Q.DONE }), src({ ends = { ender }, needs = needs }), "")
+		check(q({ flags = 1, bits = 8, state = Q.LOCKED }), src({ rotation = { on = false, count = 5 }, needs = { { kind = "a", id = 2817, met = false, value = 0, have = 0, name = "Exalted" } } }), "Requires: The achievement Exalted / Rotation: One of 5 quests that take turns. Not on offer today. / " .. daily)
+		check(q({ bits = 0 }), nil, daily)
+		J.flags, J.state = bit.bor(flags, J.HELLO_PROGRESSION), 13
+		check(q({ flags = 0, bits = 0, endStage = 18 }), nil, "Limited time: Goes away for good at progression stage 18 (Ruby Sanctum). You are at stage 13.")
+		J.flags, J.state = flags, stage
+
+		-- the mark in the lists: violet for a limited one, whatever it is otherwise; not once it is over, or another character's
+		local function mark(o) return (L.iconOf(q(o)) or ""):match("QuestTimed%a+") or "" end
+		assert(mark({}) == "QuestTimedAvailable" and mark({ state = Q.COMPLETE }) == "QuestTimedTurnIn" and mark({ state = Q.LOCKED }) == "QuestTimedAvailable", "a limited quest isn't violet")
+		assert(mark({ bits = 0 }) == "" and mark({ bits = 129 }) == "" and mark({ bits = 384 }) == "" and mark({ state = Q.MISSED }) == "", "a quest that nothing ends is violet")
+		assert(L.sideText(q({})):find("Daily", 1, true) and L.sideText(q({ flags = 0 })):find("Limited", 1, true), "the tag of a line")
+
+		-- in the pane: under both columns, over the chain, and a click opens what ends it
+		local host, paneHost = CreateFrame("Frame"), CreateFrame("Frame")
+		paneHost:SetWidth(520) paneHost:SetHeight(400)
+		local load, open, opened = J.LoadQuestSource, Journal.OpenQuest, nil
+		J.LoadQuestSource = function (_, done) done(src({ ends = { ender }, needs = needs })) end
+		Journal.OpenQuest = function (id) opened = id end
+		local pane = J.CreateQuestPane(paneHost, { all = {}, view = "C" })
+		pane:Show(q({}))
+		local rows = pane.details.rows
+		assert(rows.used == 3 and rows.items[1].text:GetText():find("The Valiant's Charge", 1, true), "the pane's details: " .. rows.used)
+		rows.items[1].__scripts.OnClick(rows.items[1])
+		assert(opened == 13718, "a click doesn't open the quest that ends it")
+		J.LoadQuestSource, Journal.OpenQuest = load, open
+		for i = 1, 8 do _G["FACTION_STANDING_LABEL" .. i] = labels[i] end
 	end)
 
 	t.step("who a quest is limited to", function ()

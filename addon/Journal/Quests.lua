@@ -10,7 +10,7 @@
 -- characters can do has its faction's crest and its races' and classes' icons after its name, which is
 -- in the faction's color, or in the class's when both factions can do it; the level keeps the
 -- difficulty color. Special quests have a tag (Group, Dungeon, Raid, PvP, ...). One that leaves for good
--- at a later progression stage, or when the character passes its highest level, has a violet hourglass.
+-- (at a later progression stage, near its highest level, or by something the player does) has a violet hourglass.
 -- Tofu: on the Account view a quest both factions can do counts once for each; done by one of them only
 -- (q.half), it says which faction still has it to do, and is not done.
 
@@ -196,6 +196,11 @@ local function leaving(q)
 	return nil
 end
 
+-- Whether something else ends a quest, and hasn't yet for this character: a quest turned in or taken, or a standing with a faction (TofuQuestDetails.lua says what).
+local function limited(q)
+	return q.state ~= Q.DONE and q.state ~= Q.MISSED and has(q, 128) and not (has(q, 1) or has(q, 2) or has(q, 256))
+end
+
 -- A quest's icon, and whether it is drawn gray.
 local function iconOf(q)
 	-- Weekly Progress: the ! when this character can take it now, its check only in its own view (elsewhere each character's is beside its name), and nothing otherwise; the hover and the pane say why.
@@ -211,7 +216,7 @@ local function iconOf(q)
 	if (q.unobtainable or 0) > 0 and q.state == Q.LOCKED then return "Interface\\RaidFrame\\ReadyCheck-NotReady", true end
 	local st = STATE[q.state] or STATE[Q.LOCKED]
 	local open = q.state == Q.AVAILABLE or q.state == Q.LOW_LEVEL or q.state == Q.PREREQ or q.state == Q.LOCKED
-	if leaving(q) then
+	if leaving(q) or limited(q) then
 		if q.state == Q.COMPLETE then return TIMED.turnIn, false end
 		if open then return TIMED.available, false end
 	end
@@ -291,6 +296,7 @@ local function tagsOf(q)
 	elseif bit.band(flags, 2) ~= 0 then table.insert(tags, "Weekly")
 	elseif bit.band(flags, 4) ~= 0 then table.insert(tags, "Repeatable") end
 	if q.leadsTo then table.insert(tags, "Breadcrumb") end
+	if leaving(q) or limited(q) then table.insert(tags, "|cffc299ffLimited|r") end
 	if (q.unobtainable or 0) > 0 then table.insert(tags, "Unobtainable") end
 	return tags
 end
@@ -313,24 +319,11 @@ local function whoOf(q)
 	return text:sub(1, 1):upper() .. text:sub(2)
 end
 
--- When a quest leaves, whether it is missed, and who has done it, a line each.
+-- Who has done a quest, a line each. What ends it and what it asks for is in J.QuestDetails.
 local function notesOf(q, view)
 	local lines = {}
 	local function add(label, text) table.insert(lines, "|cffffd200" .. label .. ":|r " .. text) end
-	if q.state ~= Q.DONE and q.state ~= Q.MISSED and (q.endStage or 0) > 0 and J.Has(J.HELLO_PROGRESSION) then
-		local tier = J.TIER_NAMES and J.TIER_NAMES[q.endStage]
-		table.insert(lines, "|cffc299ffLeaves for good when a character reaches progression stage " .. q.endStage .. "/18" .. (tier and (" (" .. tier .. ")") or "") .. ".|r")
-	end
-	if q.state ~= Q.DONE and q.state ~= Q.MISSED and (q.endLevel or 0) > 0 then
-		table.insert(lines, "|cffc299ffCan't be done after level " .. q.endLevel .. ".|r")
-	end
-	if q.state == Q.MISSED then
-		table.insert(lines, "|cffff5040Missed for good on this character.|r")
-	elseif has(q, 2) then
-		table.insert(lines, "This character missed it. Another one can still do it.")
-	end
 	if q.half then table.insert(lines, "Done on " .. TEAM[q.half].name .. ". Still to do on " .. TEAM[q.half == "A" and "H" or "A"].name .. ".") end
-	if has(q, 8) then table.insert(lines, "One of a rotation: not on offer today.") end
 	if view and view ~= "C" and not q.reset then
 		if (q.doneCount or 0) > 0 and q.doneBy then
 			add("Done by", q.doneBy .. (q.doneCount > 1 and (" and " .. (q.doneCount - 1) .. " more") or ""))
@@ -1038,6 +1031,7 @@ function J.CreateQuestList(parent, lazyItems)
 				r.detail:SetText("Loading...")
 				r.detail:Show()
 				local d = r.detail
+				local src
 				local function fill(detail)
 					if not detail then d:SetText("The objectives couldn't be loaded.") return end
 					local lines = cardLines(q, list.view)
@@ -1045,12 +1039,18 @@ function J.CreateQuestList(parent, lazyItems)
 					if q.leadsTo then
 						table.insert(lines, "|cffffd200Leads to:|r " .. q.leadsTo.name)
 					end
-					if detail.prev then
+					for _, line in ipairs(J.QuestDetailLines(q, src)) do table.insert(lines, line) end
+					if detail.prev and not (src and #src.needs > 0) then
 						table.insert(lines, (detail.prev.done and "|cff40ff40Done:|r " or "|cffff6060First:|r ") .. detail.prev.name)
 					end
 					d:SetText(table.concat(lines, "\n"))
 				end
 				local waiting = true
+				J.LoadQuestSource(q.id, function (got)
+					if mine ~= serial then return end
+					src = got
+					if got and not waiting then list:Render(list.quests, list.all) end
+				end)
 				J.LoadQuestDetail(q.id, function (detail)
 					if mine ~= serial then return end
 					fill(detail)

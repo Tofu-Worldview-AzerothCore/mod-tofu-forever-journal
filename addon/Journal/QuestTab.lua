@@ -101,8 +101,11 @@ local function progressOf(q)
 end
 local function stageOf(q)
 	if q.state == Q.ERA then return "locked" end
-	if (q.endStage or 0) == 0 or q.state == Q.DONE then return nil end
-	return (J.state or 18) < q.endStage and "leaves" or "passed"
+	if q.state == Q.DONE then return nil end
+	if (q.endStage or 0) > 0 and not J.StageLocked(q.endStage) then return "passed" end
+	local bits, last = q.bits or 0, q.endLevel or 0
+	if (q.endStage or 0) > 0 or band(bits, 128) ~= 0 and band(bits, 256) == 0 or last > 0 and (UnitLevel("player") or 0) <= last then return "leaves" end
+	return nil
 end
 local function kindOf(q)
 	if q.reset then return nil end -- that record is only daily and weekly quests
@@ -131,7 +134,7 @@ J.UseFilter("quests", {
 	}),
 	choices("Availability", stageOf, {
 		{ "locked", "Locked by a later stage", byStage },
-		{ "leaves", "Leaves at a later stage", byStage },
+		{ "leaves", "Limited time", nil, "Quests that go away for good: at a later progression stage, above a level, at a standing with a faction, or once another quest is taken or turned in. The quest's Details say what ends it." },
 		{ "passed", "Gone since an earlier stage", byStage },
 	}),
 	J.Filters.Unobtainable(function () return false end, function (q) return progressOf(q) == "unobtainable" end),
