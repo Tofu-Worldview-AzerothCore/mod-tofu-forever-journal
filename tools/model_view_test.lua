@@ -94,6 +94,8 @@ function CHECK(t)
 	t.step("the player's character", function ()
 		local m = CreateModelView(host, { backdrop = false })
 		assert(not m.backdrop, "a backdrop where the page has its own")
+		local l, r, t, b = CreateModelView(host, "panel").backdrop:GetTexCoord()
+		if l then assert(l >= 0.03 and r <= 0.6 and t >= 0.05 and b <= 0.95, "the paper's dark border shows") end
 		J.ShowPlayer(m, "gear", function () worn = worn + 1 end)
 		assert(units == 1 and worn == 1, "not loaded once: " .. units .. ", " .. worn)
 		run(m, "OnMouseWheel", 1)

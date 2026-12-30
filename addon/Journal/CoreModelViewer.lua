@@ -168,7 +168,8 @@ function J.CreateModelView(parent, opts)
 		local bg = host:CreateTexture(nil, "BACKGROUND", nil, 1)
 		bg:SetAllPoints(model)
 		bg:SetTexture("Interface\\LFGFrame\\UI-LFG-BACKGROUND-QUESTPAPER")
-		bg:SetTexCoord(0, 0.6, 0, 0.55)
+		-- the paper without its torn dark border, which looks like a gap at the frame's edge
+		bg:SetTexCoord(16 / 512, 304 / 512, 16 / 256, 242 / 256)
 		bg:SetVertexColor(0.35, 0.32, 0.3)
 		model.backdrop = opts.raise and host or bg
 	end
