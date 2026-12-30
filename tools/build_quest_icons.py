@@ -24,13 +24,20 @@ def outlined(c, width):
 
 
 def exclamation(c):
-    c.move_to(6, 3)
-    c.line_to(15, 3)
-    c.line_to(12.6, 19)
-    c.line_to(8.4, 19)
+    """The game's own shape (AvailableQuestIcon): a rounded top that narrows to the foot, over a flat dot."""
+    c.move_to(10.5, 2.5)
+    c.curve_to(14, 2.5, 15.5, 4.6, 15.3, 7.8)
+    c.curve_to(15.1, 11.5, 12.6, 14.5, 11.5, 19.3)
+    c.line_to(9.5, 19.3)
+    c.curve_to(8.4, 14.5, 5.9, 11.5, 5.7, 7.8)
+    c.curve_to(5.5, 4.6, 7, 2.5, 10.5, 2.5)
     c.close_path()
     outlined(c, 3)
-    c.arc(10.5, 25, 3.2, 0, 2 * math.pi)
+    c.save()
+    c.translate(10.5, 25.6)
+    c.scale(4.6, 3.1)
+    c.arc(0, 0, 1, 0, 2 * math.pi)
+    c.restore()
     outlined(c, 3)
 
 
