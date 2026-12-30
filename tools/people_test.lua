@@ -1,4 +1,4 @@
--- The Guild, Group, and Who pages (TofuGuild.lua, TofuGroup.lua, TofuWho.lua, shared TofuPeople.lua) on the smoke test's stand-in for the game: the roster, its order, search, and Filter, what the server adds (race, item level, whose account), the game's own offline setting left as it was, what each rank may do, notes with the roster moving under them, friends, the ignore list, a party, a raid with its groups and a ready check, and that the game's own Who window stays shut while the page searches and gets its event back afterwards. Run: lua tools/people_test.lua addon/Journal (Lua 5.3 or later); expected: people test OK.
+-- The Guild, Group, and Who pages (TofuGuild.lua, TofuGroup.lua, TofuWho.lua, shared TofuPeople.lua) on the smoke test's stand-in for the game: the roster, its order, search, and Filter, what the server adds (race, item level, whose account), the game's own offline setting left as it was, what each rank may do, notes with the roster moving under them, friends, the ignore list, a party, a raid with its groups, a member's menu, roles, raid buffs, dragging, and a ready check, and that the game's own Who window stays shut while the page searches and gets its event back afterwards. Run: lua tools/people_test.lua addon/Journal (Lua 5.3 or later); expected: people test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -13,6 +13,17 @@ PEOPLE = {
 	I = { "8,4,0,41,45,864000,0,Tanaris,Spammer" },
 }
 source = assert(source:gsub('list%("PPL", req, "0", {}%)', 'if PEOPLE then list("PPL", req, "1", PEOPLE[args[3]]) else reply("ERR:" .. req .. ":unknown") end', 1))
+
+-- The Group page's server: a few of the sources, by the real numbers of their categories, spells, and talents, and the members of GROUP.
+SOURCES = { "1,15,2,0,14749,5,1,2", "2,15,1,0,1243,5,0,0", "3,31,2,0,7386,1,0,0", "4,13,2,1,20217,2,0,0", "5,16,1,6,469,1,0,0", "6,19,1,1,19742,2,0,0", "7,2,1,6,6673,1,0,0", "8,20,2,0,34914,5,3,1" }
+GROUP, MAY = {}, 1
+source = assert(source:gsub('list%(cmd, req, "0", {}%)\n\telse\n', [[if cmd == "GRPB" then list(cmd, req, "8", SOURCES) else list(cmd, req, #GROUP .. ":" .. MAY, GROUP) end
+	elseif cmd == "GRPC" then
+		SET = args[3] .. ":" .. args[4]
+		for i, r in ipairs(GROUP) do GROUP[i] = r:gsub("^(M," .. args[3] .. ",.*,)%%d(,[^,]*)$", "%%1" .. args[4] .. "%%2") end
+		list(cmd, req, "0", {})
+	else
+]], 1))
 
 local did = {}
 local function record(name) _G[name] = function (...) table.insert(did, name .. "(" .. table.concat((function (...) local o = {} for i = 1, select("#", ...) do o[i] = tostring((select(i, ...))) end return o end)(...), ",") .. ")") end end
@@ -167,51 +178,138 @@ function CHECK(t)
 	UnitClass = function (u) if u == "party1" then return "Mage", "MAGE" end return unitClass(u) end
 	UnitLevel = function (u) return u == "party1" and 80 or unitLevel(u) end
 	UnitIsDeadOrGhost = function () end
+	GetLootMethod = function () return "group" end
+	GetLootThreshold = function () return 2 end
+	GetDungeonDifficulty = function () return 1 end
+	GetRaidDifficulty = function () return 2 end
+	GetRaidTargetIndex = function () end
+	CLASS_ICON_TCOORDS = CLASS_ICON_TCOORDS or setmetatable({}, { __index = function () return { 0, 0.25, 0, 0.25 } end })
+	local near = true
+	CheckInteractDistance = function () return near and 1 or nil end
+	for _, n in ipairs({ "InspectUnit", "InspectAchievements", "InitiateTrade", "FollowUnit", "StartDuel", "SetRaidTarget", "SetLootMethod", "SetLootThreshold", "SwapRaidSubgroup", "SetRaidDifficulty", "SetDungeonDifficulty" }) do record(n) end
 	local ready = {}
 	GetReadyCheckStatus = function (u) return ready[u] end
+	local menu
+	EasyMenu = function (items) menu = items end
+	CloseDropDownMenus = function () end
+	-- A line of a menu by the start of its text, in a submenu when two are given.
+	local function pick(items, text, inside)
+		for _, i in ipairs(items) do
+			if i.text:gsub("|T.-|t ?", ""):find(text, 1, true) == 1 then
+				if not inside then return i end
+				return assert(i.menuList, text .. " doesn't open") and pick(i.menuList, inside)
+			end
+		end
+	end
+	local function hover(frame)
+		local lines = {}
+		local tip = GameTooltip
+		local add, double, set = tip.AddLine, tip.AddDoubleLine, tip.SetText
+		tip.SetText = function (_, s) table.insert(lines, s) end
+		tip.AddLine = function (_, s) table.insert(lines, s) end
+		tip.AddDoubleLine = function (_, l, r) table.insert(lines, l .. " = " .. r) end
+		frame.__scripts.OnEnter(frame)
+		tip.AddLine, tip.AddDoubleLine, tip.SetText = add, double, set
+		return (table.concat(lines, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t ?", ""))
+	end
+	local function row(name) for _, r in ipairs(J.Group.rows) do if r.category and r.category.name == name then return r end end end
 
 	step("the group: alone, a party, and a raid", function ()
 		J.OpenTab("group") tick(0.5)
 		local g = J.Group
-		assert(g.cards[1]:IsShown() and not g.cards[2]:IsShown() and t.textShown("You are not in a group"), "alone")
-		party = 1 fire("PARTY_MEMBERS_CHANGED") tick(0.5)
+		assert(g.cards[1]:IsShown() and not g.cards[2]:IsShown() and t.textShown("Not in a group"), "alone")
+		party = 1 fire("PARTY_MEMBERS_CHANGED") tick(1)
 		local slot = g.cards[1].slots[2]
 		assert(slot.person.name == "Abe" and g.cards[1].slots[1].crown:IsShown() and g.controls.raid:IsEnabled(), "the party")
-		slot.__scripts.OnClick(slot)
-		press(g.card, "Make Leader") assert(last() == "PromoteToLeader(Abe,1)")
-		press(g.card, "Remove from Group") assert(last() == "UninviteUnit(Abe)")
-		assert(not action(g.card, "Move to Group..."), "groups in a party")
+		slot.__scripts.OnClick(slot, "RightButton")
+		pick(menu, "Make Leader").func() assert(last() == "PromoteToLeader(Abe,1)")
+		pick(menu, "Remove from Group").func() assert(last() == "UninviteUnit(Abe)")
+		pick(menu, "Trade").func() assert(last() == "InitiateTrade(party1)")
+		pick(menu, "Raid Target Icon", "None").func() assert(last() == "SetRaidTarget(party1,0)")
+		assert(not pick(menu, "Move to Group") and not pick(menu, "Set Main Tank"), "groups in a party")
+		near = false
+		assert(pick(g.menuOf("Abe"), "Inspect").disabled and pick(g.menuOf("Abe"), "Inspect").text:find("too far away"), "inspected from afar")
+		near = true
+		pick(g.menuOf(ME), "Loot Method", "Free for All").func() assert(last():find("^SetLootMethod%(freeforall"), last())
+		pick(g.menuOf(ME), "Raid Difficulty", "25 Player (Heroic)").func() assert(last() == "SetRaidDifficulty(4)", last())
 		-- name, rank, group, level, class, file, zone, online, dead, role, looter
-		raid = { { ME, 2, 1, 80, "Warrior", "WARRIOR", "Naxxramas", 1 }, { "Abe", 0, 2, 80, "Mage", "MAGE", "Naxxramas", 1, nil, "MAINTANK" }, { "Bea", 1, 2, 80, "Mage", "MAGE", "Naxxramas", nil } }
-		for i = 1, 4 do table.insert(raid, { "Third" .. i, 0, 3, 80, "Mage", "MAGE", "Naxxramas", 1 }) end
-		table.insert(raid, { "Third5", 0, 3, 80, "Mage", "MAGE", "Naxxramas", 1 })
-		GetRaidRosterInfo = function (i) return table.unpack(raid[i], 1, 11) end
-		fire("RAID_ROSTER_UPDATE") tick(0.5)
-		assert(g.cards[8]:IsShown() and g.cards[2].slots[1].role:IsShown() and not g.controls.raid:IsShown() and t.textShown("8 in the raid"), "the raid")
+		raid = { { ME, 2, 1, 80, "Warrior", "WARRIOR", "Naxxramas", 1 }, { "Abe", 0, 2, 80, "Mage", "MAGE", "Naxxramas", 1, nil, "MAINTANK" }, { "Bea", 1, 2, 0, "Paladin", "PALADIN", "Naxxramas", nil } }
+		for i = 1, 5 do table.insert(raid, { "Third" .. i, 0, 3, 80, "Priest", "PRIEST", "Naxxramas", 1 }) end
+		GetRaidRosterInfo = function (i) return table.unpack(raid[i] or {}, 1, 11) end
+		GROUP = {
+			"M,1,1,1,0,80,1,5,3,53,1,0," .. ME, "B,1,31,51,71",
+			"M,2,7,8,1,80,1,0,0,0,3,0,Abe",
+			"M,3,1,2,1,77,0,51,5,15,2,0,Bea",
+			"M,4,1,5,0,80,1,14,57,0,2,0,Third1", "B,4,11,21",
+			"M,5,1,2,0,80,1,0,5,60,3,0,Third2", "B,5,41,61",
+		}
+		fire("RAID_ROSTER_UPDATE") tick(1)
 		slot = g.cards[2].slots[1]
-		slot.__scripts.OnClick(slot)
-		press(g.card, "Make Assistant") assert(last() == "PromoteToAssistant(Abe,1)")
-		local menu
-		local stock = EasyMenu
-		EasyMenu = function (items) menu = items end
-		press(g.card, "Move to Group...")
-		EasyMenu = stock
-		assert(menu[3].disabled and menu[4].disabled and not menu[5].disabled, "own group or a full one can be picked")
+		assert(g.cards[8]:IsShown() and slot.role:IsShown() and not g.controls.raid:IsShown() and t.textShown("8 in the raid"), "the raid")
+		slot.__scripts.OnClick(slot, "RightButton")
+		pick(menu, "Make Assistant").func() assert(last() == "PromoteToAssistant(Abe,1)")
+		assert(pick(menu, "Remove Main Tank") and pick(menu, "Set Main Assist"), "main tank and assist")
+		assert(pick(menu, "Move to Group", "Group 2").disabled and pick(menu, "Move to Group", "Group 3").disabled and not pick(menu, "Move to Group", "Group 4").disabled, "own group or a full one can be picked")
 		table.insert(raid, 2, table.remove(raid)) -- places move
-		menu[5].func() assert(last() == "SetRaidSubgroup(3,4)", last())
-		lead = nil fire("RAID_ROSTER_UPDATE") tick(0.5)
-		assert(not action(g.card, "Make Assistant") and not action(g.card, "Remove from Group") and not g.controls.check:IsEnabled(), "a member leads")
-		lead = 1
+		pick(menu, "Move to Group", "Group 4").func() assert(last() == "SetRaidSubgroup(3,4)", last())
+		lead = nil MAY = 0 fire("RAID_ROSTER_UPDATE") tick(1)
+		local mine = g.menuOf("Abe")
+		assert(not pick(mine, "Make Assistant") and not pick(mine, "Remove from Group") and pick(mine, "Role").disabled and not pick(g.menuOf(ME), "Role").disabled and not g.controls.check:IsEnabled(), "a member leads")
+		lead = 1 MAY = 1 fire("RAID_ROSTER_UPDATE") tick(1)
+	end)
+	step("roles, levels of the offline, and the composition", function ()
+		local g = J.Group
+		local function slotOf(name) for _, c in ipairs(g.cards) do for _, s in ipairs(c.slots) do if s.person and s.person.name == name then return s end end end end
+		assert(slotOf("Bea").person.level == 77 and slotOf(ME).person.role == 1 and slotOf("Bea").person.role == 2 and slotOf("Abe").person.role == 3, "roles by themselves, or an offline level")
+		assert(slotOf(ME).part:IsShown() and slotOf(ME).race:IsShown() and slotOf(ME).class:IsShown(), "icons")
+		assert(not slotOf("Third5").part:IsShown(), "a role for somebody the server didn't name")
+		assert(#g.lower.counts[1].people == 1 and #g.lower.counts[2].people == 2 and #g.lower.counts[3].people == 2, "role counts")
+		assert(hover(g.lower.counts[2]):find("Bea = Offline", 1, true), hover(g.lower.counts[2]))
+		pick(g.menuOf("Abe"), "Role", "Tank").func() tick(1)
+		assert(SET == "2:1" and slotOf("Abe").person.role == 1, "the role isn't set: " .. tostring(SET))
+		assert(hover(slotOf("Abe")):find("Role = Tank, set by hand", 1, true), hover(slotOf("Abe")))
+		pick(g.menuOf("Abe"), "Role", "Automatic: Damage").func() tick(1)
+		assert(SET == "2:0" and slotOf("Abe").person.role == 3, "back to automatic")
+		GROUP[3] = "M,2,7,8,1,80,1,0,0,0,3,2,Abe"
+		fire("CHAT_MSG_ADDON", J.PREFIX, "GRPN:0:role", "WHISPER", ME) tick(1)
+		assert(slotOf("Abe").person.role == 2, "another's change doesn't show")
+	end)
+	step("raid buffs: full, partial, missing, and one player for two", function ()
+		local g = J.Group
+		assert(hover(row("Stamina")):find("In this group = Could be stronger", 1, true) and hover(row("Stamina")):find("(1 of 2 points) = Third1", 1, true) and hover(row("Stamina")):find("What makes it stronger", 1, true), hover(row("Stamina")))
+		assert(hover(row("Major Armor")):find("Full strength", 1, true), hover(row("Major Armor")))
+		assert(hover(row("Replenishment")):find("Nobody online brings it", 1, true) and hover(row("Replenishment")):lower():find("priest, shadow", 1, true), hover(row("Replenishment")))
+		assert(row("All Stats %").warn and hover(row("All Stats %")):find("Only Third2 brings this\nThe same is true of Mana Regeneration, and one player keeps up only one blessing", 1, true), hover(row("All Stats %")))
+		assert(row("Health").warn and hover(row("Health")):find("one shout", 1, true), "battle and commanding shout at once")
+		assert(not row("Major Armor").warn, "a warning without a rival")
+		assert(t.textShown("^5 / 23$") and t.textShown("^1 / 15$"), "the counts")
+		local slot = g.cards[1].slots[1]
+		slot.__scripts.OnClick(slot, "LeftButton")
+		assert(row("Major Armor").selected:IsShown() and not row("Stamina").selected:IsShown(), "what the member brings isn't lit")
+		assert(hover(slot):find("Protection  5/3/53", 1, true) and hover(slot):find("Raid Leader", 1, true) and hover(slot):find("= Major Armor", 1, true), hover(slot))
+		slot.__scripts.OnClick(slot, "LeftButton")
+		assert(not row("Major Armor").selected:IsShown(), "a second click")
+	end)
+	step("dragging a member onto a group, an empty place, and another member", function ()
+		local g = J.Group
+		local over = {}
+		for _, c in ipairs(g.cards) do c.IsMouseOver = function (s) return over[s] end for _, s in ipairs(c.slots) do s.IsMouseOver = function (x) return over[x] end end end
+		local function drag(from, card, slot) over = { [card] = true } if slot then over[slot] = true end from.__scripts.OnDragStart(from) from.__scripts.OnDragStop(from) end
+		local slot = g.cards[2].slots[1]
+		drag(slot, g.cards[5], g.cards[5].slots[3]) assert(last() == "SetRaidSubgroup(3,5)", last())
+		drag(slot, g.cards[3], g.cards[3].slots[1]) assert(last() == "SwapRaidSubgroup(3,2)", last())
+		local before = #did
+		drag(slot, g.cards[2]) assert(#did == before, "moved into its own group")
 	end)
 	step("a ready check shows each answer, and goes away", function ()
-		local mark = J.Group.cards[2].slots[1].ready
+		local slot = J.Group.cards[2].slots[1]
 		ready = { raid3 = "waiting" } fire("READY_CHECK", ME) tick(0.5)
-		assert(mark:IsShown(), "no mark while waiting")
+		assert(slot.ready:IsShown() and not slot.part:IsShown(), "no mark while waiting")
 		ready = { raid3 = "ready" } fire("READY_CHECK_CONFIRM", 3, 1) tick(0.5)
 		ready = {} fire("READY_CHECK_FINISHED") tick(1)
-		assert(mark:IsShown(), "the answer goes at once")
+		assert(slot.ready:IsShown(), "the answer goes at once")
 		tick(11)
-		assert(not mark:IsShown(), "the answer stays")
+		assert(not slot.ready:IsShown() and slot.part:IsShown(), "the answer stays")
 	end)
 
 	step("who: the game's window stays shut, and hears again afterwards", function ()

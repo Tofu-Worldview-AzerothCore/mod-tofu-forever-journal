@@ -27,6 +27,7 @@
  *   WEV       JournalTofuWorldEvents.cpp    World Events
  *   VND       JournalTofuVendorGoods.cpp    what vendors sell for a currency, for a standing, or during an event (not a tab)
  *   PPL       JournalTofuPeople.cpp         race, item level, and account of the guild, friends, and ignored
+ *   GRP       JournalTofuGroup.cpp          members, roles, and raid buffs of the player's group
  *   LFD       JournalTofuRedirect.cpp       Dungeon Finder
  *   SRV       JournalTofuServer.cpp         the Server tab
  *   PNT       JournalTofuPatches.cpp        patch notes and their login pop-up
@@ -118,5 +119,7 @@ void AddJournalTofuReputations();
 void AddJournalTofuWorldEvents();
 // The guild, friends, and ignored characters of the Guild page (JournalTofuPeople.cpp).
 void AddJournalTofuPeople();
+// The Group page (JournalTofuGroup.cpp).
+void AddJournalTofuGroup();
 
 #endif

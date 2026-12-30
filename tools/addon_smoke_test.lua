@@ -262,6 +262,7 @@ LOCALIZED_CLASS_NAMES_MALE = { WARRIOR = "Warrior", MAGE = "Mage" }
 RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.41, g = 0.8, b = 0.94 } }
 UIParent = newObject("Frame", "UIParent")
 -- Nobody else around: no guild, friends, or group. tools/people_test.lua has its own.
+function GetLootMethod() return "group" end
 for _, name in ipairs({ "GetNumFriends", "GetNumIgnores", "GetNumGuildMembers", "GetNumPartyMembers", "GetNumRaidMembers", "GetNumWhoResults" }) do _G[name] = _G[name] or function () return 0 end end
 for _, name in ipairs({ "IsInGuild", "GetFriendInfo", "GetIgnoreName", "ShowFriends", "GuildRoster", "IsPartyLeader", "IsRaidLeader", "IsRaidOfficer", "HasLFGRestrictions", "SetWhoToUI", "ToggleFriendsFrame", "UnitIsPartyLeader", "GetPartyMember", "GetGuildRosterMOTD", "CanEditMOTD", "CanGuildInvite", "GetGuildRosterShowOffline", "SetGuildRosterShowOffline" }) do _G[name] = _G[name] or function () end end
 UnitIsConnected = UnitIsConnected or function () return 1 end
@@ -1031,6 +1032,8 @@ local function serve(msg)
 		list(cmd, req, "0", {})
 	elseif cmd == "PPL" then
 		list("PPL", req, "0", {})
+	elseif cmd == "GRPB" or cmd == "GRPS" then
+		list(cmd, req, "0", {})
 	else
 		print("  !! unknown command " .. cmd)
 		if alone then report("the fake server", "no answer for " .. cmd) end

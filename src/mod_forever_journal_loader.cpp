@@ -82,6 +82,7 @@ void Addmod_forever_journalScripts()
     AddJournalTofuReputations();
     AddJournalTofuWorldEvents();
     AddJournalTofuPeople();
+    AddJournalTofuGroup();
     // Tofu: Fish caught counts only fish.
     AddJournalTofuFishing();
 }
