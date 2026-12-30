@@ -246,10 +246,31 @@ function CHECK(t)
 		S.order("tree")
 		assert(names() == "General,Fire,Frost,Pet" and node() == "Fire", "the row picked before: " .. tostring(node()))
 	end)
+	step("the status buffs of challenges stand under General, Other, while they last, and cast nothing", function ()
+		assert(J.GeneralGroup("Homeland Flying", "") == "riding")
+		local old, shown, on = UnitAura, nil, true
+		UnitAura = function (_, i, filter)
+			if filter == "HELPFUL" and i == 1 then return "Well Fed", nil, "food", 0, nil, 0, 0, "player", nil, nil, 57399 end
+			if filter == "HELPFUL" and i == 2 and on then return "Oathbound", nil, "oath", 0, nil, 0, 0, "player", nil, nil, 900080 end
+		end
+		local tip = GameTooltip.SetUnitAura
+		GameTooltip.SetUnitAura = function (_, unit, i, filter) shown = unit .. i .. filter end
+		S.events.__scripts.OnEvent(S.events, "UNIT_AURA", "player") tick(1)
+		row("General")
+		local c = cells("Other")
+		assert(#c == 1 and c[1].spell.name == "Oathbound" and not cast(c[1]), "Oathbound: " .. #c .. " " .. headsShown())
+		c[1].__scripts.OnEnter(c[1])
+		assert(shown == "player2HELPFUL", tostring(shown))
+		on = false
+		S.events.__scripts.OnEvent(S.events, "UNIT_AURA", "player") tick(1)
+		assert(#cells("Other") == 0 and headsShown() == "Standard,Riding,Racials", "a buff that is gone: " .. headsShown())
+		UnitAura, GameTooltip.SetUnitAura = old, tip
+		row("Fire")
+	end)
 	step("every class: a type is one of the nine, and no spell has two", function ()
 		local kinds = {}
 		for _, k in ipairs(J.SPELL_TYPES) do kinds[k.key] = true end
-		for _, pair in ipairs({ { "WARRIOR", "Charge", "utility", 4 }, { "PALADIN", "Holy Shock", "healing", 40 }, { "HUNTER", "Wing Clip", "debuff", 12 }, { "ROGUE", "Kick", "control", 12 }, { "PRIEST", "Shadowfiend", "summon", 66 }, { "DEATHKNIGHT", "Death Grip", "utility", 55 }, { "SHAMAN", "Bloodlust", "buff", 70 }, { "MAGE", "Frost Nova", "control", 10 }, { "WARLOCK", "Death Coil", "control", 42 }, { "DRUID", "Teleport: Moonglade", "other", 10 } }) do
+		for _, pair in ipairs({ { "WARRIOR", "Charge", "utility", 4 }, { "PALADIN", "Holy Shock", "healing", 40 }, { "HUNTER", "Wing Clip", "debuff", 12 }, { "ROGUE", "Kick", "control", 12 }, { "PRIEST", "Shadowfiend", "summon", 66 }, { "DEATHKNIGHT", "Death Grip", "utility", 55 }, { "SHAMAN", "Bloodlust", "buff", 70 }, { "MAGE", "Frost Nova", "control", 10 }, { "WARLOCK", "Death Coil", "control", 42 }, { "WARLOCK", "Life Tap", "utility", 6 }, { "PALADIN", "Divine Plea", "utility", 71 }, { "MAGE", "Homeland Flying", "other", 60 }, { "DRUID", "Teleport: Moonglade", "other", 10 } }) do
 			local kind, level = J.SpellType(pair[2], pair[1])
 			assert(kind == pair[3] and level == pair[4] and kinds[kind], pair[1] .. " " .. pair[2] .. ": " .. tostring(kind) .. " " .. tostring(level))
 		end

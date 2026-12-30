@@ -99,9 +99,31 @@ end
 local GROUPS = { -- the cards of General
 	standard = { order = 1, name = "Standard", icon = "Interface\\Icons\\Ability_MeleeDamage" }, professions = { order = 2, name = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing" },
 	riding = { order = 3, name = "Riding", icon = "Interface\\Icons\\Ability_Mount_RidingHorse" }, racials = { order = 4, name = "Racials", icon = "Interface\\Icons\\Achievement_Character_Human_Male" },
+	other = { order = 5, name = "Other", icon = "Interface\\Icons\\INV_Misc_Book_09" },
 }
 local TYPES = {}
 for i, kind in ipairs(J.SPELL_TYPES) do TYPES[kind.key] = J.Derive(kind, { order = i }) end
+
+-- The status buffs of challenges and Progression (mod-challenge-modes, ChallengeStatusBuff, and Oathfallen). They are auras, not spells the character knows, so they stand on General's card Other only while the character has them (Chris, 2026-12-30).
+local STATUS = { [900080] = true, [900081] = true, [900082] = true, [900083] = true, [900084] = true }
+
+-- run(name, icon, spell, index, filter) for each of them on the character; a true answer ends it.
+local function eachStatus(run)
+	for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+		for i = 1, 40 do
+			local name, _, icon, _, _, _, _, _, _, _, spell = UnitAura("player", i, filter)
+			if not name then break end
+			if STATUS[spell] and run(name, icon, spell, i, filter) then return end
+		end
+	end
+end
+
+local function statusKey()
+	local ids = {}
+	eachStatus(function (_, _, spell) table.insert(ids, spell) end)
+	table.sort(ids)
+	return table.concat(ids, ",")
+end
 
 -- Every spell of the character and its pet, with its school, its type, and the level it is first learned at.
 local function readBook()
@@ -113,6 +135,7 @@ local function readBook()
 		s.kind = s.kind or "other"
 		if order == 1 then
 			s.group = J.GeneralGroup(s.name, s.rank)
+			if s.status then s.group, s.kind = "other", "buff" end
 			if s.group == "racials" then s.level = s.level or 1 end
 		end
 		table.insert(out, s)
@@ -124,6 +147,7 @@ local function readBook()
 			local slot = offset + n
 			add(readSpell(all and slot or GetKnownSlotFromHighestRankSlot(slot), BOOKTYPE_SPELL), i, name, icon)
 		end
+		if i == 1 then eachStatus(function (buff, art, spell) add({ name = buff, rank = "", icon = art, passive = true, status = true, id = spell }, i, name, icon) end) end
 	end
 	local count, token = HasPetSpells()
 	for slot = 1, count or 0 do add(readSpell(slot, BOOKTYPE_PET), 90, _G["PET_TYPE_" .. (token or "")] or "Pet", "Interface\\Icons\\Ability_Hunter_BeastCall") end
@@ -162,7 +186,16 @@ local eachShownCell -- eachShownCell(run): every spell button on the screen
 local function cellTip(self)
 	if not self.spell then return end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:SetSpell(self.spell.slot, self.spell.book)
+	local s = self.spell
+	if s.status then -- as on the buff bar, where Oathbound and Oathkeeper get their lists (TofuChallenges.lua)
+		eachStatus(function (_, _, spell, index, filter)
+			if spell ~= s.id then return end
+			GameTooltip:SetUnitAura("player", index, filter)
+			return true
+		end)
+	else
+		GameTooltip:SetSpell(s.slot, s.book)
+	end
 	GameTooltip:Show()
 end
 
@@ -197,7 +230,8 @@ local function makeCell(line, i)
 			if not s.passive then ChatEdit_InsertLink(s.rank ~= "" and s.name .. "(" .. s.rank .. ")" or s.name) end -- own: the name goes into the open macro, not into the chat
 			return
 		end
-		local link, trade = GetSpellLink(s.slot, s.book)
+		local link, trade
+		if s.status then link = GetSpellLink(s.id) else link, trade = GetSpellLink(s.slot, s.book) end
 		J.LinkInChat(trade or link)
 	end)
 	SecureHandlerWrapScript(b, "OnDragStart", root, DRAG)
@@ -205,12 +239,19 @@ local function makeCell(line, i)
 end
 
 local function drawCooldown(b)
+	if b.spell.status then b.cooldown:Hide() return end
 	local start, duration, enable = GetSpellCooldown(b.spell.slot, b.spell.book)
 	if start then CooldownFrame_SetTimer(b.cooldown, start, duration, enable) end
 end
 
 local function drawCell(b)
 	local s = b.spell
+	if s.status then
+		b.icon:SetTexture(s.icon)
+		b.sub:SetText("Buff")
+		drawCooldown(b)
+		return
+	end
 	b.icon:SetTexture(GetSpellTexture(s.slot, s.book) or s.icon)
 	local _, auto = GetSpellAutocast(s.slot, s.book)
 	b.sub:SetText(auto and (s.rank ~= "" and s.rank .. ", autocast" or "Autocast") or s.passive and s.rank == "" and "Passive" or s.rank)
@@ -711,10 +752,10 @@ local function learned()
 	J.Debounce("tofu-spells", 0.3, function () if pageVisible() then sync() end end)
 end
 
-local since = 0
+local since, status = 0, ""
 root:SetScript("OnUpdate", function () if not InCombatLockdown() then place() end end)
 local events = CreateFrame("Frame")
-for _, e in ipairs({ "SPELLS_CHANGED", "UNIT_PET", "PET_BAR_UPDATE", "SPELL_UPDATE_COOLDOWN", "UPDATE_SHAPESHIFT_FORM", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do events:RegisterEvent(e) end
+for _, e in ipairs({ "SPELLS_CHANGED", "UNIT_AURA", "UNIT_PET", "PET_BAR_UPDATE", "SPELL_UPDATE_COOLDOWN", "UPDATE_SHAPESHIFT_FORM", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do events:RegisterEvent(e) end
 events:SetScript("OnUpdate", function (_, elapsed)
 	since = since + elapsed
 	if since < 1 then return end
@@ -724,6 +765,13 @@ end)
 events:SetScript("OnEvent", function (_, event, unit)
 	if event == "SPELLS_CHANGED" or event == "UNIT_PET" and unit == "player" then
 		learned()
+	elseif event == "UNIT_AURA" then
+		if unit ~= "player" then return end
+		local now = statusKey()
+		if now ~= status then
+			status = now
+			learned()
+		end
 	elseif event == "SPELL_UPDATE_COOLDOWN" then
 		eachShownCell(drawCooldown)
 	elseif event == "PET_BAR_UPDATE" or event == "UPDATE_SHAPESHIFT_FORM" then
