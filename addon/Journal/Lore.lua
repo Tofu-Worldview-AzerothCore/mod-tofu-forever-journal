@@ -149,12 +149,7 @@ local function dress()
 	if banner.dressed then return end
 	banner.dressed = true
 	banner:SetSize(320, 64)
-	banner:SetBackdrop({
-		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-		tile = true, tileSize = 32, edgeSize = 24,
-		insets = { left = 6, right = 6, top = 6, bottom = 6 },
-	})
+	J.SetBox(banner, 24, 6, true, nil, { bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32 })
 	banner.icon:SetSize(36, 36)
 	banner.icon:SetPoint("LEFT", banner, "LEFT", 14, 0)
 	banner.label:SetPoint("TOPLEFT", banner.icon, "TOPRIGHT", 10, -2)

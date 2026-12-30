@@ -205,14 +205,7 @@ function J.CreateQuestPane(host, list)
 	local details = J.CreateQuestDetails(c)
 	pane.details = details
 	-- the quest's own mark, large, in a dark box beside the title
-	local badge = CreateFrame("Frame", nil, c)
-	badge:SetSize(36, 36)
-	badge:SetPoint("TOPLEFT", c, "TOPLEFT", 0, 0)
-	badge:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
-	badge:SetBackdropColor(0.1, 0.08, 0.05, 1)
-	badge:SetBackdropBorderColor(0.7, 0.58, 0.32, 1)
-	badge.icon = badge:CreateTexture(nil, "ARTWORK")
-	badge.icon:SetSize(24, 24)
+	local badge = J.CreateBadge(c, 24)
 	badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
 	local lines = J.CreatePool(function () return text(c, "GameFontHighlight") end)
 	local questMap

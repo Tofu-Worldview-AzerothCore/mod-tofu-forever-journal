@@ -176,9 +176,7 @@ filterMenu:SetFrameLevel(20)
 filterMenu:SetPoint("TOPLEFT", filterButton, "BOTTOMLEFT", 0, -2)
 filterMenu:SetClampedToScreen(true)
 filterMenu:EnableMouse(true)
-filterMenu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-filterMenu:SetBackdropColor(0.04, 0.03, 0.02, 1)
-filterMenu:SetBackdropBorderColor(0.69, 0.55, 0.31, 1)
+J.SetBox(filterMenu, 14, 3, { 0.04, 0.03, 0.02, 1 }, { 0.69, 0.55, 0.31, 1 }, { tile = true, tileSize = 16 })
 filterMenu:Hide()
 J.filterMenu = filterMenu
 

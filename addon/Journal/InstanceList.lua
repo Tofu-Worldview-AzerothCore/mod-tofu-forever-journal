@@ -432,7 +432,7 @@ local function makeTile(parent)
 	t.yours:Set("Your tier")
 	t.border = CreateFrame("Frame", nil, t)
 	t.border:SetAllPoints(t)
-	t.border:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 })
+	J.SetBox(t.border, 14)
 	t.border:EnableMouse(false)
 	-- The border says how far it is; the pointer brightens the tile.
 	J.CreateHighlight(t, 0.35)

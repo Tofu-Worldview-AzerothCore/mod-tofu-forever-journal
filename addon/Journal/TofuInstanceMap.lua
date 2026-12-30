@@ -113,8 +113,7 @@ local top = CreateFrame("Frame", nil, sheet) -- the pins, over the picture
 top:SetAllPoints(sheet)
 local edge = CreateFrame("Frame", nil, pane)
 edge:SetAllPoints(view)
-edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 })
-edge:SetBackdropBorderColor(0.62, 0.5, 0.3, 1)
+J.SetBox(edge, 14, nil, nil, { 0.62, 0.5, 0.3, 1 })
 edge:EnableMouse(false)
 edge:SetFrameLevel(view:GetFrameLevel() + 12)
 

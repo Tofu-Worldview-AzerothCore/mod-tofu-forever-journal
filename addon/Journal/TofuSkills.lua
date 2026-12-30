@@ -55,8 +55,7 @@ end
 
 function J.CreateSkillsCard(host, changed)
 	local card = CreateFrame("Frame", nil, host)
-	card:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-	card:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	J.SetBox(card, 14, 3, nil, { 0.75, 0.62, 0.35, 1 })
 	local function saved()
 		JournalCharDB.skills = JournalCharDB.skills or {}
 		return JournalCharDB.skills

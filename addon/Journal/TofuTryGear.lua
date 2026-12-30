@@ -6,7 +6,6 @@ local J = Journal
 local S = J.StatsShared
 local GRAY, GREEN, RED, GOLD = "ff9d9d9d", "ff40c040", "ffff6060", "ffffd100"
 local PINK = { 1, 0.35, 0.75 } -- the edge of a slot that shows something that isn't worn
-local WHITE = "Interface\\Buttons\\WHITE8X8"
 local BAGS, BANK = "ff7fb8ff", "ffffb35c" -- where an item is
 
 local function color(code, text) return "|c" .. code .. text .. "|r" end
@@ -456,9 +455,7 @@ local function openPicker(owner, title, rows)
 		picker:SetSize(400, 340)
 		picker:SetClampedToScreen(true)
 		picker:EnableMouse(true)
-		picker:SetBackdrop({ bgFile = WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-		picker:SetBackdropColor(0.04, 0.04, 0.04, 0.98)
-		picker:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+		J.SetBox(picker, 14, 3, { 0.04, 0.04, 0.04, 0.98 }, { 0.75, 0.62, 0.35, 1 })
 		picker.title = text(picker, "GameFontNormal")
 		picker.title:SetPoint("TOPLEFT", picker, "TOPLEFT", 12, -10)
 		picker.empty = text(picker, "GameFontDisable", "CENTER")

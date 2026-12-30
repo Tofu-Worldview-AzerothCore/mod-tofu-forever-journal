@@ -584,14 +584,7 @@ local function buildDetail(d, page)
 	head:SetPoint("TOPLEFT", d.frame, "TOPLEFT", 8, -8)
 	d.head = head
 	-- the faction's icon in a dark box beside its name, as on the Quests pane
-	local badge = CreateFrame("Frame", nil, head)
-	badge:SetSize(36, 36)
-	badge:SetPoint("TOPLEFT", head, "TOPLEFT", 0, 0)
-	badge:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
-	badge:SetBackdropColor(0.1, 0.08, 0.05, 1)
-	badge:SetBackdropBorderColor(0.7, 0.58, 0.32, 1)
-	badge.icon = badge:CreateTexture(nil, "ARTWORK")
-	badge.icon:SetSize(26, 26)
+	local badge = J.CreateBadge(head, 26)
 	badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
 	d.badge = badge
 	d.rules = J.CreateDividers(head)

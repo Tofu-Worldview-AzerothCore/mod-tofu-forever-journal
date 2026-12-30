@@ -553,8 +553,7 @@ function A.CreateRecent(parent)
 	for i = 1, 5 do
 		local b = CreateFrame("Button", nil, recent)
 		b:SetHeight(A.SUMMARY - 36)   -- 26 above, 10 below, as at the sides
-		b:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, edgeSize = 10, tileSize = 16, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
-		b:SetBackdropBorderColor(0.4, 0.4, 0.4)
+		J.SetBox(b, 10, 2, nil, { 0.4, 0.4, 0.4 }, { tile = true, tileSize = 16 })
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(24, 24)
 		b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 6, -6)
@@ -728,7 +727,7 @@ end
 
 -- The parts of a plate: parchment, title bar, icon in its frame, shield.
 local function dress(p, iconSize, shieldSize)
-	p:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, edgeSize = 16, tileSize = 16 })
+	J.SetBox(p, 16, nil, nil, nil, { tile = true, tileSize = 16 })
 	p.paper = texture(p, "BACKGROUND", "UI-Achievement-Parchment-Horizontal")
 	p.paper:SetPoint("TOPLEFT", p, "TOPLEFT", 3, -3)
 	p.paper:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -3, 3)
@@ -845,7 +844,7 @@ end
 local CELL_COLORS = { done = { 0.25, 0.8, 0.25 }, started = { 1, 0.82, 0 }, open = { 0.45, 0.45, 0.45 }, locked = { 0.3, 0.3, 0.3 } }
 function A.CreateCell(parent)
 	local p = CreateFrame("Button", nil, parent)
-	p:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, edgeSize = 12, tileSize = 16, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+	J.SetBox(p, 12, 3, nil, nil, { tile = true, tileSize = 16 })
 	p.fill = p:CreateTexture(nil, "BACKGROUND")
 	p.fill:SetPoint("TOPLEFT", p, "TOPLEFT", 3, -3)
 	p.fill:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -3, 3)

@@ -826,7 +826,7 @@ end
 P.Crest = J.CrestIcon
 
 -- The look of Character Services' cards: a dark fill and a gold border. A cell, a small card on another one, has the Achievements list's border: thinner, gray, and green once all of it is earned.
-local WHITE, BORDER = "Interface\\Buttons\\WHITE8X8", "Interface\\Tooltips\\UI-Tooltip-Border"
+local WHITE = "Interface\\Buttons\\WHITE8X8"
 local GOLD, GRAY, GREEN = { 0.75, 0.62, 0.35 }, { 0.42, 0.4, 0.36 }, { 0.25, 0.75, 0.25 }
 
 -- The part of a loading screen that fills w x h without stretching it: texture coordinates { left, right, top, bottom }. A loading screen file holds a 4:3 picture; its top and bottom are left out (the logo and the loading bar, as on Character Services).
@@ -910,7 +910,7 @@ function P.Page(panel)
 		return J.CreatePool(function ()
 			newBehind = true
 			local f = CreateFrame("Frame", nil, parent)
-			f:SetBackdrop({ bgFile = WHITE, edgeFile = BORDER, edgeSize = edge, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+			J.SetBox(f, edge, 3, true)
 			local function layer(name)
 				local t = f:CreateTexture(nil, name)
 				t:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)

@@ -542,9 +542,7 @@ local function build(panel)
 	-- A card: an expansion, or by level a material, with its count; a click on its head folds it.
 	local boxes = J.CreatePool(function ()
 		local f = CreateFrame("Frame", nil, content)
-		f:SetBackdrop({ bgFile = "Interface\\ChatFrame\\ChatFrameBackground", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-		f:SetBackdropColor(0.06, 0.05, 0.04, 0.6)
-		f:SetBackdropBorderColor(0.6, 0.5, 0.2, 0.9)
+		J.SetBox(f, 14, 3, { 0.06, 0.05, 0.04, 0.6 }, { 0.6, 0.5, 0.2, 0.9 }, { bgFile = "Interface\\ChatFrame\\ChatFrameBackground", tile = true, tileSize = 16 })
 		local head = CreateFrame("Button", nil, f)
 		f.head = head
 		head:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)

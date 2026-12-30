@@ -110,6 +110,17 @@ local OPTIONS_BOX_BACKDROP = {
 	insets = { left = 5, right = 5, top = 5, bottom = 5 },
 }
 
+-- Gives a frame a bordered box, the only way a page may; returns the frame. edge: the border's size. inset: how far the fill stays inside it, on every side or as { left, right, top, bottom }. fill, border: colors { r, g, b, a }; fill true is the art's own color, or one set later with SetBackdropColor; without fill it is a border alone. art: what differs from the plain white fill and the stock tooltip border, in SetBackdrop's own words. A box for one thing of a page is J.CreateCard, a pane J.CreateInset, a detail panel's title icon J.CreateBadge.
+function J.SetBox(frame, edge, inset, fill, border, art)
+	if type(inset) == "number" then inset = { left = inset, right = inset, top = inset, bottom = inset } end
+	local look = { bgFile = fill and "Interface\\Buttons\\WHITE8X8" or nil, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = edge, insets = inset }
+	for key, value in pairs(art or {}) do look[key] = value end
+	frame:SetBackdrop(look)
+	if type(fill) == "table" then frame:SetBackdropColor(unpack(fill)) end
+	if border then frame:SetBackdropBorderColor(unpack(border)) end
+	return frame
+end
+
 -- A recessed pane: the stock tooltip border as an outline only, with no fill, so the window shows through: a filled pane made every page look grayed out (Chris, 2026-12-22).
 function J.CreateInset(parent)
 	local pane = CreateFrame("Frame", nil, parent)

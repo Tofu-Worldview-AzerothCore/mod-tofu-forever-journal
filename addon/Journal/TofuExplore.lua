@@ -498,9 +498,7 @@ local LEGEND = { isOn = kindShown, toggle = function (kind) J.SetFilterShown(KEY
 -- sheet:Paint(card): card = { title, sub, state (a colored top with its name; a plain one without), tint (the title's color), inst (its picture), rows, foot }. A row: { left, right, r, g, b }, { head = text }, { text = text, color = { r, g, b } }, or a text. What doesn't fit is left out from the end, and said so.
 local function createSheet(parent)
 	local sheet = CreateFrame("Frame", nil, parent)
-	sheet:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-	sheet:SetBackdropColor(0.05, 0.04, 0.03, 1)
-	sheet:SetBackdropBorderColor(0.66, 0.52, 0.25, 1)
+	J.SetBox(sheet, 14, 3, { 0.05, 0.04, 0.03, 1 }, { 0.66, 0.52, 0.25, 1 })
 	local art = sheet:CreateTexture(nil, "BORDER")
 	art:SetPoint("TOPLEFT", sheet, "TOPLEFT", 4, -4)
 	art:SetPoint("TOPRIGHT", sheet, "TOPRIGHT", -4, -4)

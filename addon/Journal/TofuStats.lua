@@ -6,7 +6,6 @@ local J = Journal
 
 local ICONS = "Interface\\Icons\\"
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
-local WHITE = "Interface\\Buttons\\WHITE8X8"
 local GOLD, GRAY, GREEN, RED = "ffffd200", "ff9d9d9d", "ff40ff40", "ffff6060"
 local TALENT_BLUE = "ff4e96f7" -- the color of a talent's link in chat
 local SLOT = 36
@@ -426,8 +425,7 @@ end
 -- A card: a border, a title, and lines that are made once and used again. Everything is on the card itself, so nothing is drawn behind it.
 local function createCard(parent, title)
 	local card = CreateFrame("Frame", nil, parent)
-	card:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-	card:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	J.SetBox(card, 14, 3, nil, { 0.75, 0.62, 0.35, 1 })
 	card.title = text(card, "GameFontNormal")
 	card.title:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -10)
 	card.title:SetText(title or "")
@@ -544,9 +542,7 @@ local function showPicker(owner, card)
 		picker:SetSize(270, 330)
 		picker:SetClampedToScreen(true)
 		picker:EnableMouse(true)
-		picker:SetBackdrop({ bgFile = WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-		picker:SetBackdropColor(0.04, 0.04, 0.04, 0.98)
-		picker:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+		J.SetBox(picker, 14, 3, { 0.04, 0.04, 0.04, 0.98 }, { 0.75, 0.62, 0.35, 1 })
 		picker.empty = text(picker, "GameFontDisable", "CENTER")
 		picker.empty:SetPoint("CENTER", picker, "CENTER", 0, 0)
 		picker.empty:SetWidth(220)
@@ -1302,9 +1298,7 @@ local function createPartsPanel()
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
 	f:EnableMouse(true)
-	f:SetBackdrop({ bgFile = WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-	f:SetBackdropColor(0.04, 0.04, 0.04, 0.98)
-	f:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	J.SetBox(f, 12, 3, { 0.04, 0.04, 0.04, 0.98 }, { 0.75, 0.62, 0.35, 1 })
 	f.items = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, f)
 		b:SetHeight(18)
@@ -2132,8 +2126,7 @@ local function windowButton(name, parent, size, icon, title, tip, key)
 	t:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
 	t:SetTexture(ICONS .. icon)
 	t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	b:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 8 })
-	b:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	J.SetBox(b, 8, nil, nil, { 0.75, 0.62, 0.35, 1 })
 	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 	b:SetScript("OnClick", function ()
 		PlaySound("igCharacterInfoTab")

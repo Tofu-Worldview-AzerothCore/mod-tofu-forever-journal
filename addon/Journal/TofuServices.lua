@@ -8,7 +8,6 @@ local J = Journal
 local setShown = J.SetShown
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local BORDER = "Interface\\Tooltips\\UI-Tooltip-Border"
 local ICON = "Interface\\Icons\\"
 local SCREEN = "Interface\\Glues\\LoadingScreens\\LoadScreen"
 -- The part of a loading screen a card shows: the middle, clear of the logo at the top and the bar at the bottom.
@@ -66,9 +65,7 @@ end
 
 local function card(parent, art, artCoords)
 	local f = CreateFrame("Frame", nil, parent)
-	f:SetBackdrop({ bgFile = WHITE, edgeFile = BORDER, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-	f:SetBackdropColor(0, 0, 0, 0.6)
-	f:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	J.SetBox(f, 14, 3, { 0, 0, 0, 0.6 }, { 0.75, 0.62, 0.35, 1 })
 	if art then
 		local t = f:CreateTexture(nil, "BORDER")
 		t:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)
@@ -807,9 +804,7 @@ local function buildCharacters(v)
 	list:SetPoint("TOPLEFT", v, "TOPLEFT", 0, 0)
 	list:SetPoint("BOTTOMLEFT", v, "BOTTOMLEFT", 0, 0)
 	local shelf = card(v)
-	shelf:SetBackdrop({ bgFile = LIBRARY .. "wood", tile = true, tileSize = 128, edgeFile = BORDER, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-	shelf:SetBackdropColor(1, 1, 1, 1)
-	shelf:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	J.SetBox(shelf, 14, 3, { 1, 1, 1, 1 }, { 0.75, 0.62, 0.35, 1 }, { bgFile = LIBRARY .. "wood", tile = true, tileSize = 128 })
 	local plinth = shelf:CreateTexture(nil, "BORDER")
 	plinth:SetTexture(0, 0, 0, 0.6)
 	plinth:SetPoint("BOTTOMLEFT", shelf, "BOTTOMLEFT", 4, 4)
@@ -1135,8 +1130,7 @@ local function build(p)
 	for i, spec in ipairs(VIEWS) do
 		local b = CreateFrame("Button", nil, body)
 		b:SetHeight(44)
-		b:SetBackdrop({ bgFile = WHITE, edgeFile = BORDER, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-		b:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+		J.SetBox(b, 14, 3, true, { 0.75, 0.62, 0.35, 1 })
 		local t = icon(b, spec.icon, 28)
 		t:SetPoint("LEFT", b, "LEFT", 8, 0)
 		b.text = label(b, "GameFontNormal")

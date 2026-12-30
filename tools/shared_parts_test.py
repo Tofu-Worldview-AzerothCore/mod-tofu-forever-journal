@@ -62,9 +62,7 @@ MASTERS = [
 ]
 # (what is made by hand, the files whose job it is, the core's way, the lines each file still has). Lower or remove a number once its lines are moved; never raise one or add a file.
 BY_HAND = [
-    (r":SetBackdrop\(\{", PARTS, "J.CreateCard or J.CreateInset; a box with another look is an option of theirs", {
-        "Frame.lua": 1, "Instance.lua": 1, "InstanceList.lua": 1, "Lore.lua": 1, "Overview.lua": 1, "TofuAccomplish.lua": 3, "TofuCompendium.lua": 1, "TofuExplore.lua": 1, "TofuInstanceMap.lua": 1, "TofuPvp.lua": 1, "TofuQuestLog.lua": 1, "TofuReputations.lua": 1, "TofuServices.lua": 3, "TofuSkills.lua": 1, "TofuSpells.lua": 1, "TofuStats.lua": 4, "TofuTryGear.lua": 1,
-    }),
+    (r":SetBackdrop\(", {"Widgets.lua"}, "J.CreateCard or J.CreateInset, or J.SetBox for a box with another look", {}),
     (r"ChatEdit_InsertLink\(|[^.]\bHandleModifiedItemClick\(", {"Widgets.lua"}, "J.LinkInChat; J.HandleItemClick for an item by its number, J.HandleLinkClick for one by its own link", {}),
 ]
 NEAR = 0.8

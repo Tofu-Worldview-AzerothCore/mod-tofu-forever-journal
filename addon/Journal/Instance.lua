@@ -104,7 +104,7 @@ do
 	local edge = CreateFrame("Frame", nil, header)
 	edge:SetPoint("TOPLEFT", header, "TOPLEFT", -2, 2)
 	edge:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 2, -2)
-	edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+	J.SetBox(edge, 12)
 	edge:EnableMouse(false)
 	header.edge = edge -- gold while the whole instance is picked
 end

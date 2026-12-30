@@ -147,8 +147,7 @@ J.TAG_HEIGHT = 14
 function J.CreateTag(host)
 	local t = CreateFrame("Frame", nil, host)
 	t:SetHeight(J.TAG_HEIGHT)
-	t:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-	t:SetBackdropBorderColor(0.66, 0.56, 0.36, 1)
+	J.SetBox(t, 1, nil, nil, { 0.66, 0.56, 0.36, 1 }, { edgeFile = "Interface\\Buttons\\WHITE8X8" })
 	t.text = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	t.text:SetPoint("CENTER", t, "CENTER", 0, 0)
 	t.text:SetTextColor(0.94, 0.86, 0.66)
@@ -222,10 +221,18 @@ end
 
 function J.CreateCard(host, solid)
 	local card = CreateFrame("Frame", nil, host)
-	card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
-	if solid then card:SetBackdropColor(0.13, 0.11, 0.07, 0.95) else card:SetBackdropColor(0.09, 0.08, 0.06, 0.8) end
-	card:SetBackdropBorderColor(0.42, 0.36, 0.26, 1)
-	return card
+	return J.SetBox(card, 10, 2, solid and { 0.13, 0.11, 0.07, 0.95 } or { 0.09, 0.08, 0.06, 0.8 }, { 0.42, 0.36, 0.26, 1 })
+end
+
+-- The dark box with an icon at the top left of a detail panel, beside its title (the quest pane, Reputations): badge.icon, size by size, which the page places and fills.
+function J.CreateBadge(host, size)
+	local badge = CreateFrame("Frame", nil, host)
+	badge:SetSize(36, 36)
+	badge:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+	J.SetBox(badge, 10, 2, { 0.1, 0.08, 0.05, 1 }, { 0.7, 0.58, 0.32, 1 })
+	badge.icon = badge:CreateTexture(nil, "ARTWORK")
+	badge.icon:SetSize(size, size)
+	return badge
 end
 
 -- Darkens host and keeps clicks from it, for a box over it: cover, and cover.box (width by height, in the middle, y above it). small: the thin border, and the mouse wheel still scrolls what is under it.
@@ -244,7 +251,7 @@ function J.CreateCover(host, width, height, y, small)
 	local box = CreateFrame("Frame", nil, cover)
 	box:SetSize(width, height)
 	box:SetPoint("CENTER", cover, "CENTER", 0, y or 0)
-	box:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = small and "Interface\\Tooltips\\UI-Tooltip-Border" or "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = small and 16 or 32, insets = small and { left = 4, right = 4, top = 4, bottom = 4 } or { left = 11, right = 12, top = 12, bottom = 11 } })
+	J.SetBox(box, small and 16 or 32, small and 4 or { left = 11, right = 12, top = 12, bottom = 11 }, true, nil, { bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = not small and "Interface\\DialogFrame\\UI-DialogBox-Border" or nil, tile = true, tileSize = 32 })
 	cover.box = box
 	return cover
 end

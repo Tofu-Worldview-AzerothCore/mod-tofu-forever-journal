@@ -34,6 +34,7 @@ function J.SetShown(o, on) if on then o:Show() else o:Hide() end end
 function J.CreateButton() return region() end
 function J.SetEnabled() end
 function J.SetTooltip() end
+function J.SetBox(frame) return frame end
 JournalCharDB = {}
 local begun, mouse = nil, nil
 function J.CreateMapCanvas()
