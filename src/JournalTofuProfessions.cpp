@@ -646,7 +646,7 @@ namespace
             // Everyone's skill values; the viewer's from memory, because the database has those of its last save.
             WorldSession* session = viewer->GetSession();
             ObjectGuid const asked = viewer->GetGUID();
-            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(`guid` AS UNSIGNED), CAST(`skill` AS UNSIGNED), CAST(`value` AS UNSIGNED), CAST(`max` AS UNSIGNED) FROM `character_skills` WHERE `guid` IN ({}) AND `skill` IN ({})", guids, skills))
+            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Crafting::SkillValues(guids, skills))
                 .WithCallback([session, asked, req, rows = std::move(rows), characters = snap.characters](QueryResult result) mutable
                 {
                     Player* current = session->GetPlayer();
@@ -837,7 +837,7 @@ namespace
             }
             WorldSession* session = viewer->GetSession();
             ObjectGuid const asked = viewer->GetGUID();
-            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(`guid` AS UNSIGNED), CAST(`value` AS UNSIGNED), CAST(`max` AS UNSIGNED) FROM `character_skills` WHERE `skill` = {} AND `guid` IN ({})", skill, guids))
+            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Crafting::SkillValues(guids, std::to_string(skill)))
                 .WithCallback([session, asked, answer](QueryResult result)
                 {
                     Player* current = session->GetPlayer();
@@ -846,7 +846,7 @@ namespace
                     std::unordered_map<uint32, std::pair<uint32, uint32>> values;
                     if (result)
                         do
-                            values[uint32((*result)[0].Get<uint64>())] = { uint32((*result)[1].Get<uint64>()), uint32((*result)[2].Get<uint64>()) };
+                            values[uint32((*result)[0].Get<uint64>())] = { uint32((*result)[2].Get<uint64>()), uint32((*result)[3].Get<uint64>()) };
                         while (result->NextRow());
                     answer(current, values);
                 }));

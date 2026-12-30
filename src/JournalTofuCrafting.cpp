@@ -7,7 +7,7 @@
  *   s, most skill-ups: whoever the recipe is orange or yellow for, then whoever it is green for, then everyone else; one at its skill cap is among everyone else.
  *   i, most items: whoever has the specialization that makes more of it or a perfect one; with nobody like that, as for s.
  *   f, first to learn.
- * Ties go to the character that learned the recipe first. A borrowed craft is as if that character had made it: its specialization is rolled for what goes into the caster's bags, it may win the skill point and discover something, and its achievements count it, while the caster's own progress on the profession achievements and on criteria for casting that spell is refused. The caster's own specialization still works, and then the other one isn't rolled as well. The crafter is offline as a rule (one account), so its skill point is rolled when the craft is made, waits in the points table, and counts at once when the next crafter is chosen; the point, a discovery, and the achievements come at its next login. An online one gets all of it on the world thread between two map updates. Nothing it could discover is taught to the caster. A socket enchant runs no crafting hook in the core, so it counts for nobody's crafting.
+ * Ties go to the character that learned the recipe first. A borrowed craft is as if that character had made it: its specialization is rolled for what goes into the caster's bags, it may win the skill point and discover something, and its achievements count it, while the caster's own progress on the profession achievements and on criteria for casting that spell is refused. The caster's own specialization still works, and then the other one isn't rolled as well. The crafter is offline as a rule (one account), so its skill point is rolled when the craft is made, waits in the points table, and counts at once when the next crafter is chosen and wherever the tab shows a skill (Crafting::SkillValues); the point, a discovery, and the achievements come at its next login. An online one gets all of it on the world thread between two map updates. Nothing it could discover is taught to the caster. A socket enchant runs no crafting hook in the core, so it counts for nobody's crafting.
  *
  * Runes: only a character that knows the rune itself, so a Death Knight that was taught it; never borrowed.
  *
@@ -17,11 +17,12 @@
  *
  * Poisons: rogues made them until Wrath took the skill out, and the client's spell data no longer has the recipes. So the server takes the materials and gives the poison itself, by the recipes of the original game before stage 8 and The Burning Crusade's from there (MATERIALS, from the spell data of those two versions). From stage 13 on, and for everyone outside Progression, a poison costs its vendor price instead. A character of any class can do it once a rogue of the view has the poison's level.
  *
- *   CRF:<req>:<spell>:<view>[<credit>][:<where>:<bag>:<slot>]   -> CRFR:<req>:<ok or err>:<text>:<extra>, CRFE, sent when the cast has ended
+ *   CRF:<req>:<spell>:<view>[<credit>][:<where>:<bag>:<slot>]   -> CRFR:<req>:<ok or err>:<text>:<extra>:<skill>:<max skill>:<chance>, CRFE, sent when the cast has ended
  *       credit: s, i, or f as above, or =<name> for one character the player picked; s without one, and when the picked one isn't in the view or doesn't know the recipe. Character view has the asking character alone.
  *       where P: the item to enchant is in the backpack (bag 0) or a bag (1 to 4), slot from 1; E: it is worn, slot as the client counts, 1 to 19. A vellum is enchanted the same way.
  *       text: for ok the character that gets the credit, or - for the caster itself; for err why not. extra: how many more its specialization made, 1 for a perfect gem
- *   CRFW:<req>:<spell>:<view>[<credit>]   -> CRFWR:<req>:<ok or err>:<name or why not>:<1 for the asking character>:<why>:<skill>:<max skill>:<specialization spell or 0>, CRFWE   who a craft would count for now
+ *       skill, max skill: the crafter's in the profession, with what this craft gave; chance: of a skill point from its next craft of this recipe, in tenths of a percent, 0 at the skill cap. All 0 for err
+ *   CRFW:<req>:<spell>:<view>[<credit>]   -> CRFWR:<req>:<ok or err>:<name or why not>:<1 for the asking character>:<why>:<skill>:<max skill>:<specialization spell or 0>:<chance as in CRFR>, CRFWE   who a craft would count for now
  *       why: p the player's pick, i its specialization, o orange or yellow, g green, f it learned the recipe first
  *   CRFX:<req>                                         -> CRFXR:<req>:ok, CRFXE   breaks off the craft under way, as the client does for Escape; that craft's own answer says so
  *   CRFP:<req>:<item>:<count>:<view>                   -> CRFPR:<req>:<ok or err>:<text>, CRFPE   makes or buys poisons
@@ -187,6 +188,7 @@ namespace
         Crafter by;
         uint32 spell;
         bool crafted;           // with the crafting hook, which a socket enchant never runs
+        bool point;             // won a skill point
     };
 
     std::mutex sLock;
@@ -196,9 +198,10 @@ namespace
     std::atomic<uint32> sOwing = 0;
     uint32 sSerial = 0;
 
-    void Answer(Player* player, std::string const& req, bool ok, std::string const& text, uint32 extra = 0)
+    // value, max, and chance: the crafter's skill after the craft, and its chance of a point from the next one.
+    void Answer(Player* player, std::string const& req, bool ok, std::string const& text, uint32 extra = 0, uint32 value = 0, uint32 max = 0, int32 chance = 0)
     {
-        Send(player, "CRFR:" + req + ":" + (ok ? "ok" : "err") + ":" + Escape(text, 160) + ":" + std::to_string(extra));
+        Send(player, "CRFR:" + req + ":" + (ok ? "ok" : "err") + ":" + Escape(text, 160) + ":" + std::to_string(extra) + ":" + std::to_string(value) + ":" + std::to_string(max) + ":" + std::to_string(chance));
         Send(player, "CRFE:" + req);
     }
 
@@ -413,6 +416,21 @@ namespace
         return worst + int32(int64(gray - value) * (best - worst) / (gray - yellow));
     }
 
+    // The chance a craft of a recipe has for somebody with this skill: none at the cap.
+    int32 ChanceFor(Recipes::Recipe const* recipe, uint32 value, uint32 max)
+    {
+        return recipe && value && value < max ? PointChance(value, recipe->yellow, recipe->gray) : 0;
+    }
+
+    uint32 SkillOf(uint32 spell)
+    {
+        uint32 skill = 0;
+        SkillLineAbilityMapBounds const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spell);
+        for (auto itr = bounds.first; itr != bounds.second; ++itr)
+            skill = itr->second->SkillLine;
+        return skill;
+    }
+
     // The credit choices, by their letter on the wire.
     constexpr char MOST_SKILL = 's';
     constexpr char MOST_ITEMS = 'i';
@@ -447,10 +465,7 @@ namespace
         Account::View const view = Account::ViewFromLetter(how.empty() ? 'C' : how[0], Account::View::CHARACTER);
         char const credit = how.size() > 1 && (how[1] == MOST_ITEMS || how[1] == FIRST) ? how[1] : MOST_SKILL;
         std::string const picked(PickedName(how));
-        uint32 skill = 0;
-        SkillLineAbilityMapBounds const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spell);
-        for (auto itr = bounds.first; itr != bounds.second; ++itr)
-            skill = itr->second->SkillLine;
+        uint32 const skill = SkillOf(spell);
         std::string alone;  // why no other character can make it
         if (view == Account::View::CHARACTER)
             alone = "This character doesn't know that recipe. Switch the view to Account to use another character's.";
@@ -576,7 +591,7 @@ namespace
         Choose(player, spell, args[3], [req, spell, items, first, picked = std::string(PickedName(args[3]))](Player* current, Crafter const& c, std::string const& refused)
         {
             if (!refused.empty())
-                Send(current, "CRFWR:" + req + ":err:" + Escape(refused, 160) + ":0:-:0:0:0");
+                Send(current, "CRFWR:" + req + ":err:" + Escape(refused, 160) + ":0:-:0:0:0:0");
             else
             {
                 Recipes::Recipe const* recipe = Recipes::Find(spell);
@@ -584,7 +599,7 @@ namespace
                 bool const special = c.extra || c.perfect;
                 char const why = !picked.empty() && c.name == picked ? 'p' : items && special ? 'i' : first || !colour ? 'f' : colour == 2 ? 'o' : 'g';
                 uint32 const needs = c.extra ? sExtras.at(spell).needs : c.perfect ? sPerfects.at(spell).needs : 0;
-                Send(current, "CRFWR:" + req + ":ok:" + Escape(c.name, 24) + ":" + (c.guid == current->GetGUID().GetCounter() ? "1" : "0") + ":" + why + ":" + std::to_string(c.value) + ":" + std::to_string(c.max) + ":" + std::to_string(needs));
+                Send(current, "CRFWR:" + req + ":ok:" + Escape(c.name, 24) + ":" + (c.guid == current->GetGUID().GetCounter() ? "1" : "0") + ":" + why + ":" + std::to_string(c.value) + ":" + std::to_string(c.max) + ":" + std::to_string(needs) + ":" + std::to_string(ChanceFor(recipe, c.value, c.max)));
             }
             Send(current, "CRFWE:" + req);
         });
@@ -696,17 +711,14 @@ namespace
                 }
                 continue;
             }
-            Recipes::Recipe const* recipe = Recipes::Find(o.spell);
-            uint32 const value = here ? owner->GetPureSkillValue(o.by.skill) : o.by.value, max = here ? owner->GetPureMaxSkillValue(o.by.skill) : o.by.max;
-            bool const point = recipe && value && value < max && irand(1, 1000) <= PointChance(value, recipe->yellow, recipe->gray);
             if (here)
             {
                 GiveCredit(owner, o.spell, 1);
-                GivePoints(owner, o.by.skill, point);
+                GivePoints(owner, o.by.skill, o.point);
                 continue;
             }
             CharacterDatabase.Execute(Acore::StringFormat("INSERT INTO {} (`guid`, `spell`, `count`) VALUES ({}, {}, 1) ON DUPLICATE KEY UPDATE `count` = `count` + 1", CREDIT, o.by.guid, o.spell));
-            if (point)
+            if (o.point)
                 CharacterDatabase.Execute(Acore::StringFormat("INSERT INTO {} (`guid`, `skill`, `points`) VALUES ({}, {}, 1) ON DUPLICATE KEY UPDATE `points` = `points` + 1", POINTS, o.by.guid, o.by.skill));
         }
     }
@@ -996,9 +1008,9 @@ namespace
                 skills += (skills.empty() ? "" : ",") + std::to_string(skill);
             WorldSession* session = viewer->GetSession();
             ObjectGuid const asked = viewer->GetGUID();
-            std::string const sql = Acore::StringFormat("SELECT CAST(1 AS UNSIGNED), CAST(`guid` AS UNSIGNED), CAST(`skill` AS UNSIGNED), CAST(`value` AS UNSIGNED), CAST(`max` AS UNSIGNED), '' FROM `character_skills` WHERE `guid` IN ({0}) AND `skill` IN ({1}) "
+            std::string const sql = Acore::StringFormat("SELECT CAST(1 AS UNSIGNED), v.`guid`, v.`skill`, v.`value`, v.`max`, '' FROM ({1}) v "
                 "UNION ALL SELECT CAST(2 AS UNSIGNED), CAST(ci.`guid` AS UNSIGNED), CAST(ci.`slot` AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), ii.`enchantments` FROM `character_inventory` ci JOIN `item_instance` ii ON ii.`guid` = ci.`item` WHERE ci.`guid` IN ({0}) AND ci.`bag` = 0 AND ci.`slot` < {2} "
-                "UNION ALL SELECT CAST(3 AS UNSIGNED), CAST(`guid` AS UNSIGNED), CAST(`quest` AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), '' FROM `character_queststatus_daily` WHERE `guid` IN ({0})", guids, skills, uint32(EQUIPMENT_SLOT_END));
+                "UNION ALL SELECT CAST(3 AS UNSIGNED), CAST(`guid` AS UNSIGNED), CAST(`quest` AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), '' FROM `character_queststatus_daily` WHERE `guid` IN ({0})", guids, Crafting::SkillValues(guids, skills), uint32(EQUIPMENT_SLOT_END));
             session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(sql).WithCallback([session, asked, req, characters = snap.characters](QueryResult result)
             {
                 Player* current = session->GetPlayer();
@@ -1211,13 +1223,24 @@ namespace
             if (!player)
                 return;
             uint32 const extra = Specialize(player, craft);
+            Recipes::Recipe const* recipe = Recipes::Find(craft.spell);
+            uint32 value = craft.by.value, max = craft.by.max;
             if (craft.by.guid)
             {
+                // Rolled here, so that the answer has the new skill.
+                bool const point = craft.made && irand(1, 1000) <= ChanceFor(recipe, value, max);
+                if (point)
+                    value = std::min(max, value + sWorld->getIntConfig(CONFIG_SKILL_GAIN_CRAFTING));
                 std::lock_guard<std::mutex> guard(sLock);
-                sOwed.push_back({ craft.by, craft.spell, craft.made });
+                sOwed.push_back({ craft.by, craft.spell, craft.made, point });
                 ++sOwing;
             }
-            Answer(player, craft.req, true, craft.by.name, extra);
+            else if (uint32 const skill = SkillOf(craft.spell))
+            {
+                value = player->GetPureSkillValue(skill);
+                max = player->GetPureMaxSkillValue(skill);
+            }
+            Answer(player, craft.req, true, craft.by.name, extra, value, max, ChanceFor(recipe, value, max));
         }
 
         void OnSpellCastCancel(Spell* /*spell*/, Unit* caster, SpellInfo const* info, bool /*bySelf*/) override
@@ -1302,6 +1325,11 @@ namespace Journal::Crafting
     {
         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
         return proto ? uint32(std::max<int32>(0, proto->BuyPrice)) / std::max<uint32>(1, proto->BuyCount) : 0;
+    }
+
+    std::string SkillValues(std::string const& guids, std::string const& skills)
+    {
+        return Acore::StringFormat("SELECT CAST(s.`guid` AS UNSIGNED) AS `guid`, CAST(s.`skill` AS UNSIGNED) AS `skill`, CAST(GREATEST(s.`value`, LEAST(s.`max`, s.`value` + COALESCE(p.`points`, 0) * {})) AS UNSIGNED) AS `value`, CAST(s.`max` AS UNSIGNED) AS `max` FROM `character_skills` s LEFT JOIN {} p ON p.`guid` = s.`guid` AND p.`skill` = s.`skill` WHERE s.`guid` IN ({}) AND s.`skill` IN ({})", sWorld->getIntConfig(CONFIG_SKILL_GAIN_CRAFTING), POINTS, guids, skills);
     }
 }
 

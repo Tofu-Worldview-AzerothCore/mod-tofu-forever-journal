@@ -220,6 +220,10 @@ local function pick(text, from)
 	return out
 end
 
+local function sortLevels(list)
+	table.sort(list, function (a, b) if a.value ~= b.value then return a.value > b.value end return a.char.name < b.char.name end)
+end
+
 -- done(ok) once the professions and their counts are here; they are asked for again after markDirty.
 local function loadSkills(done)
 	if P.skills and not P.dirty then done(true) return end
@@ -251,7 +255,7 @@ local function loadSkills(done)
 					P.gone = id
 				end
 			end
-			for _, list in pairs(levels) do table.sort(list, function (a, b) if a.value ~= b.value then return a.value > b.value end return a.char.name < b.char.name end) end
+			for _, list in pairs(levels) do sortLevels(list) end
 			table.sort(skills, function (a, b) return a.name < b.name end)
 			P.skills, P.chars, P.levels, P.specs, P.lists, P.bySpell, P.producers, P.age = skills, chars, levels, specs, {}, {}, nil, J.Now()
 			for id in pairs(NO_RECIPES) do P.lists[id] = {} end
@@ -499,12 +503,12 @@ end
 -- What the CRF commands take for the view and who crafts.
 local function howTo(view, pick) return view .. (pick and "=" .. pick or creditNow().key) end
 
--- done(result) with who a craft would count for: { name, me, why, value, max, spec }, or nil.
+-- done(result) with who a craft would count for: { name, me, why, value, max, spec, chance of a skill point in tenths of a percent }, or nil.
 local function askCrafter(r, view, done)
 	J.Request("CRFW", { tostring(r.spell), howTo(view, pickedCrafter[r.skill]) }, function (result)
 		local m = result and result.meta
 		if not m or m[1] ~= "ok" then done(nil) return end
-		done({ name = Unescape(tostring(m[2] or "-")), me = tonumber(m[3]) == 1, why = tostring(m[4]), value = tonumber(m[5]) or 0, max = tonumber(m[6]) or 0, spec = tonumber(m[7]) or 0 })
+		done({ name = Unescape(tostring(m[2] or "-")), me = tonumber(m[3]) == 1, why = tostring(m[4]), value = tonumber(m[5]) or 0, max = tonumber(m[6]) or 0, spec = tonumber(m[7]) or 0, chance = tonumber(m[8]) })
 	end)
 end
 
@@ -553,6 +557,22 @@ local function targetThere(e)
 	return link ~= nil and tonumber(link:match("item:(%d+)")) == e.targetItem
 end
 
+-- A crafter's skill after a craft, put in the numbers the pages have (Chris, 2026-12-29).
+local function noteSkill(skill, name, value, max)
+	local levels = P.levels and P.levels[skill]
+	if not levels or max == 0 then return end
+	for _, l in ipairs(levels) do
+		if l.char.name == name and (l.value ~= value or l.max ~= max) then
+			l.value, l.max = value, max
+			local s = l.char.me and skillById(skill)
+			if s then s.value, s.max = value, max end
+			sortLevels(levels)
+			J.Debounce("tofu-prof-levels", 0.1, function () J.Fire("TOFU_PROFESSIONS_SKILL") end) -- once the next craft is under way
+			return
+		end
+	end
+end
+
 -- One request for an entry: one craft, or all of its poisons.
 local function run(e, r)
 	local this = { entry = e, r = r, spell = r.spell, name = recipeName(r) }
@@ -579,7 +599,8 @@ local function run(e, r)
 				if not t.by[by] then table.insert(t.names, by) end
 				t.by[by] = (t.by[by] or 0) + 1
 				t.made, t.extra = t.made + 1, t.extra + (tonumber(result.meta[3]) or 0)
-				last = { spell = r.spell, by = by }
+				last = { spell = r.spell, by = by, value = tonumber(result.meta[4]) or 0, max = tonumber(result.meta[5]) or 0, chance = tonumber(result.meta[6]) }
+				noteSkill(r.skill, by, last.value, last.max)
 			end
 			e.count = e.count - many
 			if e.count <= 0 then
@@ -885,6 +906,9 @@ function kit.recipePanel(right, ctx)
 	local area = J.CreateScrollArea(right)
 	area:SetPoint("TOPLEFT", right, "TOPLEFT", 6, -6)
 	local content = area.content
+	-- What is drawn on the cards themselves lies here: on the content it would be behind their background.
+	local over = CreateFrame("Frame", nil, content)
+	over:SetAllPoints(content)
 	local function width() local w = area:GetWidth() or 0 return w > 100 and w or 500 end
 
 	-- An icon in a border with a name and a line under it.
@@ -949,7 +973,7 @@ function kit.recipePanel(right, ctx)
 	end)
 	local tiles = J.CreatePool(function () return makeTile(content) end)
 	local texts = J.CreatePool(function ()
-		local fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		local fs = over:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		fs:SetJustifyH("LEFT")
 		fs:SetSpacing(2)
 		return fs
@@ -964,6 +988,7 @@ function kit.recipePanel(right, ctx)
 		card:SetPoint("RIGHT", content, "RIGHT", 0, 0)
 		card.title:SetText(title or "")
 		card.right:SetText(info or "")
+		over:SetFrameLevel(card:GetFrameLevel() + 2)
 		return card
 	end
 	local function close()
@@ -1056,33 +1081,50 @@ function kit.recipePanel(right, ctx)
 		close()
 	end
 
-	-- From the skill it is learned at to where it gives nothing more, with this character's skill, or the best one's of the view.
+	-- From the skill it is learned at to where it gives nothing more, with the skill of whoever crafts it (Chris, 2026-12-29).
 	local segments, marks = {}, {}
 	for i = 1, 4 do
-		segments[i] = content:CreateTexture(nil, "ARTWORK")
+		segments[i] = over:CreateTexture(nil, "ARTWORK")
 		segments[i]:SetHeight(9)
-		marks[i] = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		marks[i] = over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	end
-	local pointer = content:CreateTexture(nil, "OVERLAY")
+	local pointer = over:CreateTexture(nil, "OVERLAY")
 	pointer:SetTexture(1, 1, 1, 1)
 	pointer:SetSize(2, 15)
-	local pointerText = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	local pointerText = over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	local function hideSkill()
 		for i = 1, 4 do segments[i]:Hide() marks[i]:Hide() end
 		pointer:Hide()
 		pointerText:Hide()
 	end
+	local whoCrafts -- set further down
 	local function drawSkill(r, v)
 		hideSkill()
 		if r.gray <= 0 or r.poison or r.skill == RUNEFORGING then return end
-		local s = skillById(r.skill)
-		open("Skill-up chance", "learned at " .. r.learnAt)
+		local s, w = skillById(r.skill), whoCrafts(r, v)
+		-- Nobody to craft it: this character, or the best one of the view, with what learning it would give.
+		local later = not canMake(r, v)
+		if later then
+			local best = s and s.value == 0 and v ~= "C" and highest(r.skill, v)
+			w = s and s.value > 0 and { name = UnitName("player"), value = s.value, max = s.max } or best and { name = best.char.name, value = best.value, max = best.max } or nil
+		end
+		local info, color = "", "ffb9b2a6"
+		if w and w.max > 0 and w.value >= w.max then
+			info = "None: at the skill cap"
+		elseif w and later then
+			info = w.value < r.learnAt and "Needs " .. r.learnAt .. " to learn" or ""
+		elseif w and w.chance then
+			local mid = math.floor((r.yellow + r.gray) / 2)
+			info = (w.chance % 10 == 0 and "%d%%" or "%.1f%%"):format(w.chance / 10)
+			color = w.value < r.yellow and "ffff8040" or w.value < mid and "ffffff00" or w.value < r.gray and "ff40bf40" or color
+		end
+		open("Skill-up chance" .. (w and " for " .. kit.colored(w.name) .. (later and not knownIn(r, v) and ", once learned" or "") or ""), "|c" .. color .. info .. "|r")
 		local from, mid = math.min(r.learnAt, r.yellow), math.floor((r.yellow + r.gray) / 2)
 		local to = r.gray + math.max(8, (r.gray - from) * 0.15)
-		local w = width() - 20
+		local long = width() - 20
 		local at, colors = { from, r.yellow, mid, r.gray, to }, { SKILL_UP.orange, SKILL_UP.yellow, SKILL_UP.green, SKILL_UP.gray }
 		for i = 1, 4 do
-			local x, x2 = (at[i] - from) / (to - from) * w, (at[i + 1] - from) / (to - from) * w
+			local x, x2 = (at[i] - from) / (to - from) * long, (at[i + 1] - from) / (to - from) * long
 			local seg, c = segments[i], colors[i]
 			setShown(seg, x2 - x >= 1)
 			if x2 - x >= 1 then
@@ -1097,22 +1139,18 @@ function kit.recipePanel(right, ctx)
 			marks[i]:SetText(at[i])
 			marks[i]:SetTextColor(c[1], c[2], c[3])
 		end
-		local value, who = s and s.value or 0, UnitName("player")
-		if value == 0 and v ~= "C" then
-			local best = highest(r.skill, v)
-			if best then value, who = best.value, best.char.name end
-		end
-		if value > 0 then
-			local part = math.max(0, math.min(1, (value - from) / (to - from)))
+		if w and w.value > 0 then
+			local part = math.max(0, math.min(1, (w.value - from) / (to - from)))
 			pointer:ClearAllPoints()
-			pointer:SetPoint("TOPLEFT", card, "TOPLEFT", 9 + part * w, -y - 11)
+			pointer:SetPoint("TOPLEFT", card, "TOPLEFT", 9 + part * long, -y - 11)
 			pointer:Show()
 			pointerText:ClearAllPoints()
-			pointerText:SetPoint(part > 0.5 and "TOPRIGHT" or "TOPLEFT", card, "TOPLEFT", 10 + part * w, -y - 28)
-			pointerText:SetText(who .. " " .. value)
+			pointerText:SetPoint(part > 0.5 and "TOPRIGHT" or "TOPLEFT", card, "TOPLEFT", 10 + part * long, -y - 28)
+			pointerText:SetText(w.name .. " " .. J.Count(w.value, w.max))
 			pointerText:Show()
 		end
-		y = y + (value > 0 and 42 or 26)
+		-- As high while the server's answer is awaited, so that the cards below stay where they are.
+		y = y + ((w or not later) and 42 or 26)
 		close()
 	end
 
@@ -1207,16 +1245,13 @@ function kit.recipePanel(right, ctx)
 	-----------------------------------------
 	-- crafting: who, how many, and the line
 
-	local label = craftCard:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	label:SetPoint("TOPLEFT", craftCard, "TOPLEFT", 10, -13)
-	label:SetText("Crafted by")
 	local crafterOf, crafter -- what the text stands for, and the server's answer
-	local function colored(name)
+	function kit.colored(name)
 		for _, c in ipairs(P.chars) do if c.name == name then return J.ClassColored(name, c.class) end end
 		return name
 	end
-	local who = J.CreateDropdown(craftCard, 200, function ()
-		local r, items = shown, {}
+	local who = J.CreateDropdown(craftCard, 110, function ()
+		local r, items = shown, { { text = "Crafted by", isTitle = true, notCheckable = true } }
 		local pick = r and kit.crafterPick(r.skill)
 		local function changed()
 			crafterOf = nil
@@ -1241,10 +1276,11 @@ function kit.recipePanel(right, ctx)
 		end
 		return items
 	end)
-	who:SetPoint("TOPLEFT", craftCard, "TOPLEFT", 84, -8)
-	who:SetPoint("RIGHT", craftCard, "RIGHT", -10, 0)
+	who:SetHeight(24)
 	J.SetTooltip(who, function (tip)
-		tip:AddLine("Who crafts")
+		tip:AddLine("Crafted by")
+		local pick = shown and kit.crafterPick(shown.skill)
+		tip:AddLine("Your choice: " .. (pick and kit.colored(pick) or kit.creditNow().name), 1, 1, 1)
 		if crafter and crafter.recipe == shown then
 			local n = crafter.max > 0 and " (" .. J.Count(crafter.value, crafter.max) .. ")" or ""
 			tip:AddLine(crafter.name .. n .. ": " .. (crafter.why == "p" and "your pick" or crafter.why == "i" and "has " .. (GetSpellInfo(crafter.spec) or "the specialization") or crafter.why == "f" and "learned it first" or "can gain skill") .. ".", 0.4, 1, 0.4, true)
@@ -1253,12 +1289,10 @@ function kit.recipePanel(right, ctx)
 	end)
 
 	countBox = J.CreateEditBox(craftCard, 40, true)
-	countBox:SetPoint("TOPLEFT", craftCard, "TOPLEFT", 16, -39)
 	countBox:SetText("1")
 	J.SetTooltip(countBox, "How many to craft.")
-	local makeButton = J.CreateButton(craftCard, "Craft", 180, 24)
-	local allButton = J.CreateButton(craftCard, "Craft all", 130, 24)
-	allButton:SetPoint("TOPRIGHT", craftCard, "TOPRIGHT", -10, -37)
+	local makeButton = J.CreateButton(craftCard, "Craft", 110, 24)
+	local allButton = J.CreateButton(craftCard, "Craft all", 110, 24)
 	J.SetTooltip(makeButton, "Crafts it with the materials in your bags, at the right crafting station. Press it again, or on another recipe, and it goes in the queue. Parts your characters can make are crafted first.")
 	J.SetTooltip(allButton, "As many as the materials in your bags allow, beside what the queue needs.")
 
@@ -1380,24 +1414,31 @@ function kit.recipePanel(right, ctx)
 		return at + 2
 	end
 
-	local function sayCrafter(r, v)
-		if v == "C" then who:SetText("This character") return end
-		local pick = kit.crafterPick(r.skill)
+	-- Who crafts the recipe: { name, value, max, chance }. While the queue runs, whoever made the last one; nil until the server has said.
+	whoCrafts = function (r, v)
 		local made = kit.job() and kit.last()
-		local name = made and made.spell == r.spell and made.by or crafter and crafter.recipe == r and crafter.name
-		who:SetText(pick and (not name or pick == name) and colored(pick) or (pick and "Most skill-ups" or kit.creditNow().name) .. (name and ": " .. colored(name) or ""))
+		if made and made.spell == r.spell then return { name = made.by, value = made.value, max = made.max, chance = made.chance } end
+		return crafter and crafter.recipe == r and crafter.view == v and crafter or nil
+	end
+	local function sayCrafter(r, v)
+		local w = whoCrafts(r, v)
+		who:SetText(kit.colored(v == "C" and UnitName("player") or w and w.name or kit.crafterPick(r.skill) or "..."))
 	end
 	local function askCrafter(r, v)
 		J.SetEnabled(who, v ~= "C")
 		local key = r.spell .. v .. kit.creditNow().key .. (kit.crafterPick(r.skill) or "") .. "/" .. (P.crafts or 0)
-		if crafterOf == key or kit.job() or v == "C" then sayCrafter(r, v) return end
-		crafterOf, crafter = key, nil
 		sayCrafter(r, v)
+		if crafterOf == key or kit.job() then return end
+		crafterOf = key
 		kit.askCrafter(r, v, function (c)
 			if crafterOf ~= key then return end
 			crafter = c
-			if c then c.recipe = r else crafterOf = nil end
-			if shown == r then sayCrafter(r, v) end
+			if not c then
+				crafterOf = nil
+				return
+			end
+			c.recipe, c.view = r, v
+			if shown == r and right:IsVisible() then out.Show(r) end -- the skill-up card is the crafter's
 		end)
 	end
 
@@ -1428,27 +1469,31 @@ function kit.recipePanel(right, ctx)
 		local enchant = can and not r.poison and r.item == 0
 		local buys = can and r.poison and #r.reagents == 0
 		local asks = can and r.skill ~= RUNEFORGING and not r.poison
-		setShown(label, asks or false)
 		setShown(who, asks or false)
 		setShown(countBox, can and not enchant)
 		setShown(makeButton, can)
 		setShown(allButton, can and not enchant and not buys)
 		local at = 8
-		if asks then
-			at = 34
-			askCrafter(r, v)
-		end
+		if asks then askCrafter(r, v) end
 		if can then
-			countBox:SetPoint("TOPLEFT", craftCard, "TOPLEFT", 16, -at - 4)
-			allButton:SetPoint("TOPRIGHT", craftCard, "TOPRIGHT", -10, -at - 2)
-			makeButton:ClearAllPoints()
-			makeButton:SetPoint("TOPLEFT", craftCard, "TOPLEFT", enchant and 10 or 66, -at - 2)
-			makeButton:SetPoint("RIGHT", craftCard, "RIGHT", (enchant or buys) and -10 or -146, 0)
-			at = at + 32
+			-- One line: the buttons share what the count leaves.
+			local row = {}
+			for _, w in ipairs({ who, countBox, makeButton, allButton }) do if w:IsShown() then table.insert(row, w) end end
+			local boxes = countBox:IsShown() and 1 or 0
+			local each = math.floor(((craftCard:GetWidth() or 0) - 20 - boxes * 46 - (#row - 1) * 6) / (#row - boxes))
+			local x = 10
+			for _, w in ipairs(row) do
+				local box = w == countBox
+				w:ClearAllPoints()
+				w:SetPoint("TOPLEFT", craftCard, "TOPLEFT", box and x + 6 or x, box and -at - 2 or -at)
+				if not box then w:SetWidth(math.max(60, each)) end
+				x = x + (box and 46 or each) + 6
+			end
+			at = at + 30
 			local ready = buys or #r.reagents == 0 or (r.poison or enchant) and spareCrafts(r) >= (enchant and 1 or count())
 			if not ready and not r.poison and not enchant then ready = next(select(2, planFor(r, count(), v))) == nil end
 			local n = spareCrafts(r)
-			makeButton:SetText(not ready and "Not enough materials" or enchant and "Enchant" or buys and "Buy" or "Craft")
+			makeButton:SetText(enchant and "Enchant" or buys and "Buy" or "Craft")
 			J.SetEnabled(makeButton, ready)
 			allButton:SetText("Craft all" .. (n > 0 and " (" .. n .. ")" or ""))
 			J.SetEnabled(allButton, n > 0)
@@ -1482,7 +1527,9 @@ function kit.recipePanel(right, ctx)
 		needs:Reset()
 		hideSkill()
 		top = 0
+		local turn = out.turn
 		out.Craft()
+		if out.turn ~= turn then return end -- drawn again already, with who crafts
 		if not r then drawPeople(ctx.profession(), v) return end
 		drawHead(r, v)
 		if r.skill == GONE then
@@ -2169,6 +2216,13 @@ local function build(panel, page)
 		render()
 	end
 	J.On("TOFU_PROFESSIONS_CRAFT", function () if panel:IsVisible() and P.skills then detail.Craft() end end)
+
+	J.On("TOFU_PROFESSIONS_SKILL", function ()
+		if not panel:IsVisible() or not P.skills then return end
+		renderRail()
+		renderMiddle()
+		renderDetail()
+	end)
 
 	J.On("READY", function () if panel:IsVisible() then render() end end)
 	J.On("MASTER_VIEW", function ()

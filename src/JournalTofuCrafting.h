@@ -25,6 +25,9 @@ namespace Journal::Crafting
 
     // What one poison costs where it is bought, in copper.
     uint32 PoisonPrice(uint32 item);
+
+    // A SELECT of guid, skill, value, and max for these characters and skills (lists joined by ','), all UNSIGNED: as saved, with the skill points that wait for the character's next login.
+    std::string SkillValues(std::string const& guids, std::string const& skills);
 }
 
 // AddJournalTofuProfessions calls it, so the recipes are listed first.

@@ -36,7 +36,7 @@ source = source:sub(1, a) .. [==[
 		if HOLD then HELD = answer else answer() end
 	elseif cmd == "CRFW" then
 		ASKED = table.concat(args, ":", 3)
-		reply("CRFWR:" .. req .. ":ok:Zhaal:0:" .. (ASKED:sub(-1) == "i" and "i" or "o") .. ":112:150:28677")
+		reply("CRFWR:" .. req .. ":ok:Zhaal:0:" .. (ASKED:sub(-1) == "i" and "i" or "o") .. ":112:150:28677:325")
 		reply("CRFWE:" .. req)
 	elseif cmd == "CRFX" then
 		STOPPED = (STOPPED or 0) + 1
@@ -105,7 +105,7 @@ function CHECK(t)
 		tick(0.5)
 		press("Lesser Healing")
 		tick(0.5)
-		assert(textShown("^Materials$") and textShown("^Learned from$") and textShown("^Skill%-up chance$") and not textShown("^Known by$"), "the cards of a recipe")
+		assert(textShown("^Materials$") and textShown("^Learned from$") and textShown("^Skill%-up chance") and not textShown("^Known by$"), "the cards of a recipe")
 		-- Learned from: a drop-down for each kind of source (CoreSources.lua).
 		local function learned(text) return find(function (f) return f.__kind == "Button" and rawget(f, "sub") and rawget(f, "value") and type(rawget(f, "text")) == "table" and f.text.__text == text and f:IsVisible() end) end
 		assert(learned("Vendors") and learned("Vendors").value.__text == "1" and not learned("Katie Hunter"), "Learned from isn't grouped")
@@ -187,18 +187,18 @@ function CHECK(t)
 		tick(2)
 		assert(#CRAFTS == 3 and CRAFTS[1] == "2330:Ef", "Craft all sent " .. #CRAFTS .. ": " .. tostring(CRAFTS[1]))
 		press("Lesser Healing")
-		assert(starts("^First to learn: .*Zhaal") and ASKED == "2337:Ef", "who crafts: " .. tostring(ASKED))
+		assert(starts("^Zhaal$") and textShown("^Skill%-up chance for Zhaal$") and textShown("^Zhaal 112 / 150$") and textShown("32.5%%") and ASKED == "2337:Ef", "who crafts: " .. tostring(ASKED))
 		JournalCharDB.tofuProfessions.credit = "i"
 		J.Fire("BAGS")
 		tick(0.5)
-		assert(ASKED == "2337:Ei" and starts("^Most items: .*Zhaal"), "the choice of most items: " .. tostring(ASKED))
+		assert(ASKED == "2337:Ei" and starts("^Zhaal$"), "the choice of most items: " .. tostring(ASKED))
 		JournalCharDB.tofuProfessions.credit = nil
 		-- One character by name, for the profession and until the window closes; this character's own recipe asks too.
-		local pick = find(function (f) return f.__kind == "Button" and tostring(f.__text):find("^Most items") and f:IsVisible() end)
+		local pick = find(function (f) return f.__kind == "Button" and tostring(f.__text):find("^Zhaal$") and f:IsVisible() end)
 		pick.__scripts.OnClick(pick)
 		local one
 		local menu = t.menu()
-		assert(menu[1].text == "First to learn" and menu[2].text == "Most skill-ups" and menu[3].text == "Most items" and menu[4].disabled and #menu == 5, "the list of who crafts")
+		assert(menu[1].text == "Crafted by" and menu[2].text == "First to learn" and menu[3].text == "Most skill-ups" and menu[4].text == "Most items" and menu[5].disabled and #menu == 6, "the list of who crafts")
 		for _, item in ipairs(menu) do if tostring(item.text):find("Zhaal.*300 / 300") then one = item end end
 		assert(one, "Zhaal isn't offered with its skill")
 		one.func()
@@ -271,11 +271,26 @@ function CHECK(t)
 		HELD("ok:-")
 		tick(3)
 		assert(#line == 0 and not buttonShown("Stop") and not buttonShown("Resume"), "the queue isn't done: " .. #line)
+		-- The crafter's new skill is on the page after each craft, the queue's too, with who made it on the card.
+		press("Lesser Healing")
+		CRAFTS, CRAFT_ANSWER, HOLD = {}, nil, true
+		click(buttonShown("Craft"))
+		click(buttonShown("Craft"))
+		local asked = ASKED
+		ASKED = nil
+		HELD("ok:Zhaal:0:301:375:1000")
+		tick(0.3)
+		assert(#CRAFTS == 2 and not ASKED, "the second craft of two, and nobody asked who crafts meanwhile")
+		assert(textShown("^Highest skill 301 / 375   .*Zhaal") and textShown("^Zhaal 301 / 375$") and textShown("100%%"), "the crafter's new skill")
+		HOLD = nil
+		HELD("ok:Zhaal:0:375:375:0")
+		tick(1)
+		assert(textShown("^Highest skill 375 / 375") and ASKED == asked, "the last craft's skill, and who is next")
 		-- Not enough of a material that nobody can make.
 		GetItemCount = function () return 0 end
 		J.Fire("BAGS")
 		tick(1)
-		assert(buttonShown("Not enough materials"), "Craft without materials")
+		assert(buttonShown("Craft") and not buttonShown("Craft"):IsEnabled(), "Craft without materials")
 		GetItemCount = function () return 3 end
 		J.Fire("BAGS")
 		press("Lesser Healing")
@@ -367,10 +382,10 @@ function CHECK(t)
 		GetSpellInfo = function (id) if names[id] then return names[id], "", "Interface\\Icons\\X" end return base(id) end
 		assert(Journal.OpenRecipe(171, 60866), "OpenRecipe")
 		tick(2)
-		assert(Journal.IsTabShown("professions") and textShown("^learned at 450$") and J.ViewFor("professions") == "E", "the recipe it opened")
+		assert(Journal.IsTabShown("professions") and textShown("^Skill%-up chance") and J.ViewFor("professions") == "E", "the recipe it opened")
 		assert(Journal.OpenRecipe(185, 2538), "OpenRecipe on Secondary")
 		tick(2)
-		assert(Journal.IsTabShown("profsecondary") and textShown("^learned at 1$"), "the dish it opened")
+		assert(Journal.IsTabShown("profsecondary") and textShown("^Skill%-up chance"), "the dish it opened")
 		GetSpellInfo = base
 		J.OpenSection("profpath", true)
 		tick(0.5)

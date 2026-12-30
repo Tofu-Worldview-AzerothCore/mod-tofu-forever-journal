@@ -534,6 +534,8 @@ local function build(panel)
 	panel.Opened = load
 	J.On("READY", function () if panel:IsVisible() then load() end end)
 	J.On("MASTER_VIEW", function () if panel:IsVisible() then render() end end)
+	-- The queue goes on here too: the skills it raises.
+	J.On("TOFU_PROFESSIONS_SKILL", function () if panel:IsVisible() then J.Debounce("prof-overview-skill", 2, load) end end)
 	-- A daily turned in, or gear changed: ask again.
 	J.On("QUESTS_CHANGED", function () if panel:IsVisible() then J.Debounce("prof-overview", 2, load) end end)
 end
