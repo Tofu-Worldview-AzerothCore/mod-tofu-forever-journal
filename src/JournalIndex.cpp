@@ -80,7 +80,7 @@ namespace Journal::Index
 
         // Bumped when rows the addon keeps under the stamp (instances, bosses, loot, the ACH list) change shape,
         // so it asks for them again.
-        constexpr uint32 DATA_REVISION = 10;
+        constexpr uint32 DATA_REVISION = 11;
 
         // mod-individual-progression states (IndividualProgression.h)
         constexpr uint8 IP_BLACKWING_LAIR = 1;   // passed Molten Core
@@ -1480,10 +1480,10 @@ namespace Journal::Index
             // A drop only there for a quest is that quest's objective, not a token to trade in.
             bool token = !(drop.flags & LOOT_QUEST) && Loot::IsToken(drop.item);
             uint32 flags = drop.flags | (token ? uint32(LOOT_TOKEN) : 0u);
-            return Acore::StringFormat("{},{},{},{},{},{},{},{},{},{},{},{},{},{}", drop.item,
+            return Acore::StringFormat("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", drop.item,
                 uint32(std::lround(drop.chance * 100.0f)), flags, drop.minCount, drop.maxCount, proto->Quality,
                 proto->Class, proto->SubClass, proto->InventoryType, proto->ItemLevel, proto->RequiredLevel, boss,
-                Escape(proto->Name1, 60), Loot::ClassesOf(drop.item, token));
+                Escape(proto->Name1, 60), Loot::ClassesOf(drop.item, token), uint32(drop.fromStage), uint32(drop.untilStage));
         }
 
         // Tofu: a boss's creatures on a difficulty, then what they summon.
@@ -2527,8 +2527,9 @@ namespace Journal::Index
     // ---- L: loot on a difficulty tab ------------------------------------------------------------
     //
     // LR:<req>:<instance>:<boss or all>:<variant>:<items>, then LD rows:
-    //   <item>,<chance x100>,<flags>,<min>,<max>,<quality>,<class>,<subclass>,<inventory type>,<item level>,<required level>,<boss>,<name>,<classes>
+    //   <item>,<chance x100>,<flags>,<min>,<max>,<quality>,<class>,<subclass>,<inventory type>,<item level>,<required level>,<boss>,<name>,<classes>,<stage from>,<stage until>
     // classes: the CLASSMASK bits of the classes it is for (a token: those of what it turns into); 0 = any
+    // stages (Tofu): the progression stages it drops at; until is the first it no longer does, 255 for good
     void HandleLoot(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         Instance const* inst = FindInstance(args, 2);

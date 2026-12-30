@@ -119,11 +119,12 @@ local function typeOf(item)
 	return item.invType == CLOAK and "cloak" or JEWELRY[item.invType] and "jewelry" or MATERIALS[item.subclass]
 end
 local CLASS_NAMES = { [0] = "Consumable", [1] = "Container", [3] = "Gem", [5] = "Reagent", [6] = "Projectile",
-	[7] = "Trade Goods", [9] = "Recipe", [11] = "Quiver", [12] = "Quest Item", [13] = "Key", [15] = "Miscellaneous", [16] = "Glyph" }
+	[7] = "Trade Goods", [9] = "Recipe", [10] = "Currency", [11] = "Quiver", [12] = "Quest Item", [13] = "Key", [15] = "Miscellaneous", [16] = "Glyph" }
 
 local function typeText(item)
 	local slot = INVTYPE_NAMES[item.invType]
 	local _, _, _, _, _, _, subType = GetItemInfo(item.item)
+	subType = J.ItemKindText(item.item, subType)
 	if item.class == 4 then
 		local kind = subType or ARMOR_NAMES[item.subclass]
 		if item.subclass == 0 or item.invType == CLOAK or not kind or kind == "Miscellaneous" then return slot or "" end
@@ -136,13 +137,13 @@ local function typeText(item)
 end
 
 local function isToken(item)
-	return bit.band(item.flags or 0, LOOT.TOKEN) ~= 0
+	return bit.band(item.flags or 0, LOOT.TOKEN) ~= 0 and not J.CurrencyOf(item.item)
 end
 
 -- Where an item is listed beside the gear: "quest", "craft", or nil.
 local CRAFT = { [0] = true, [3] = true, [5] = true, [6] = true, [7] = true, [9] = true, [11] = true, [16] = true } -- item classes
 local function asideOf(item)
-	if isToken(item) then return nil end
+	if isToken(item) or J.CurrencyOf(item.item) then return nil end
 	if item.class == 12 or bit.band(item.flags or 0, LOOT.QUEST) ~= 0 then return "quest" end
 	return CRAFT[item.class] and "craft" or nil
 end
@@ -235,6 +236,7 @@ local function tagsText(d)
 	if bit.band(d.flags, LOOT.HARD_MODE) ~= 0 then table.insert(parts, "|cffff8020Hard mode|r") end
 	if bit.band(d.flags, LOOT.QUEST) ~= 0 then table.insert(parts, "|cff80c0ffQuest|r") end
 	if bit.band(d.flags, LOOT.CHEST) ~= 0 then table.insert(parts, "|cffccccccChest|r") end
+	if J.StageLocked(d.era) then table.insert(parts, "|cffff5555Stage " .. d.era .. "|r") end
 	return table.concat(parts, "  ")
 end
 
@@ -380,7 +382,10 @@ function J.CreateLootPane(source)
 			if bit.band(d.flags, LOOT.QUEST) ~= 0 then GameTooltip:AddLine("Only drops while you're on the quest that needs it.", 0.6, 0.8, 1, true) end
 			if bit.band(d.flags, LOOT.HARD_MODE) ~= 0 then GameTooltip:AddLine("Hard mode only.", 1, 0.5, 0.2) end
 			if bit.band(d.flags, LOOT.CHEST) ~= 0 then GameTooltip:AddLine("Found in the encounter's chest.", 0.8, 0.8, 0.8) end
-			if bit.band(d.flags, LOOT.CONDITION) ~= 0 then GameTooltip:AddLine("Has extra conditions (a quest, reputation, or event).", 0.8, 0.8, 0.8, true) end
+			local staged = J.Has(J.HELLO_PROGRESSION) and ((d.era or 0) > 0 or (d.ends or 0) > 0)
+			J.AddLockLine(GameTooltip, d.era)
+			if J.LeaveState(d.ends) == "leaves" then GameTooltip:AddLine("Drops only before progression stage " .. d.ends .. "/18.", J.PROGRESSION_COLOR[1], J.PROGRESSION_COLOR[2], J.PROGRESSION_COLOR[3], true) end
+			if not staged and bit.band(d.flags, LOOT.CONDITION) ~= 0 then GameTooltip:AddLine("Has extra conditions (a quest, reputation, or event).", 0.8, 0.8, 0.8, true) end
 			if bit.band(d.flags, LOOT.SHARED) ~= 0 then GameTooltip:AddLine("A world drop: many creatures can drop it.", 0.8, 0.8, 0.8, true) end
 			if self.bossName then GameTooltip:AddLine("Dropped by " .. self.bossName, 0.8, 0.8, 0.8) end
 			if self.fromTip then GameTooltip:AddLine(self.fromTip, 0.8, 0.8, 0.8, true) end
@@ -389,7 +394,7 @@ function J.CreateLootPane(source)
 				GameTooltip:AddLine("Part of " .. set.name, 1, 0.82, 0)
 				GameTooltip:AddLine("Click to open the set in Armory.", 0.1, 1, 0.1)
 			end
-			J.AddCurrencyLine(GameTooltip, d.item)
+			J.AddCurrencyLine(GameTooltip, d.item, true)
 			if isToken(d) then
 				local results = J.TokenResults(d.item)
 				if results then
@@ -485,7 +490,9 @@ function J.CreateLootPane(source)
 			if mine ~= serial then return end
 			rows:Reset()
 			heads:Reset()
-			listed = items or {}
+			-- What no longer drops at the character's stage is left out: another emblem has taken its place.
+			listed = {}
+			for _, d in ipairs(items or {}) do if J.LeaveState(d.ends) ~= "gone" then table.insert(listed, d) end end
 			local every = s.bosses ~= nil
 			local bossNames, order = {}, {}
 			for i, boss in ipairs(s.bosses or {}) do bossNames[boss.key], order[boss.key] = boss.name, i end
@@ -495,6 +502,8 @@ function J.CreateLootPane(source)
 			-- best first: of trash by quality, of bosses by chance
 			table.sort(shown, function (a, b)
 				if s.trash and a.quality ~= b.quality then return a.quality > b.quality end
+				local x, y = J.StageLocked(a.era), J.StageLocked(b.era)
+				if x ~= y then return y end
 				if a.chance ~= b.chance then return a.chance > b.chance end
 				return a.item < b.item
 			end)

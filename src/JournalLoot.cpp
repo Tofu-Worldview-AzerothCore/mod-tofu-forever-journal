@@ -29,6 +29,8 @@
  */
 
 #include "Journal.h"
+#include "JournalSources.h"
+#include "ConditionMgr.h"
 #include "CreatureData.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
@@ -148,6 +150,14 @@ namespace Journal::Loot
         constexpr std::array<uint32, STORE_COUNT> STORE_CONDITIONS = { COND_CREATURE_LOOT, COND_GAMEOBJECT_LOOT,
             COND_ITEM_LOOT, COND_FISHING_LOOT, COND_PICKPOCKETING_LOOT };
 
+        // Tofu: the stages a row drops at, by the hidden progression quests (66001 to 66018) its conditions ask for: ConditionKey -> { from, until }.
+        struct Stages
+        {
+            uint8 from = 0;
+            uint8 until = 255;
+        };
+        std::unordered_map<uint64, Stages> sStages;
+
         uint64 ConditionKey(uint32 source, uint32 loot, uint32 item)
         {
             return (uint64(source) << 56) ^ (uint64(loot) << 28) ^ uint64(item);
@@ -235,6 +245,26 @@ namespace Journal::Loot
                     Field* f = result->Fetch();
                     sConditioned.insert(ConditionKey(uint32(f[0].Get<int32>()), f[1].Get<uint32>(), uint32(f[2].Get<int32>())));
                 } while (result->NextRow());
+            if (!Era::On())
+                return;
+            if (QueryResult result = WorldDatabase.Query("SELECT CAST(SourceTypeOrReferenceId AS UNSIGNED), CAST(SourceGroup AS UNSIGNED), CAST(SourceEntry AS UNSIGNED), CAST(ConditionValue1 - 66000 AS UNSIGNED), CAST(NegativeCondition AS UNSIGNED) FROM conditions "
+                "WHERE SourceTypeOrReferenceId IN ({}, {}, {}, {}, {}, {}) AND SourceEntry > 0 AND ConditionTypeOrReference = {} AND ConditionValue1 BETWEEN 66001 AND 66018", COND_CREATURE_LOOT, COND_FISHING_LOOT, COND_GAMEOBJECT_LOOT, COND_ITEM_LOOT, COND_PICKPOCKETING_LOOT, COND_REFERENCE_LOOT, uint32(CONDITION_QUESTREWARDED)))
+                do
+                {
+                    Field* f = result->Fetch();
+                    Stages& s = sStages[ConditionKey(uint32(f[0].Get<uint64>()), uint32(f[1].Get<uint64>()), uint32(f[2].Get<uint64>()))];
+                    uint8 const stage = uint8(f[3].Get<uint64>());
+                    if (f[4].Get<uint64>())
+                        s.until = std::min(s.until, stage);
+                    else
+                        s.from = std::max(s.from, stage);
+                } while (result->NextRow());
+        }
+
+        Stages StagesOf(Row const& row, uint32 condSource, uint32 lootId)
+        {
+            auto itr = sStages.find(ConditionKey(condSource, lootId, row.item));
+            return itr != sStages.end() ? itr->second : Stages();
         }
 
         bool IsWorldDrop(uint32 reference)
@@ -260,10 +290,11 @@ namespace Journal::Loot
             uint32 flags = 0;
             uint8 minCount = 1;
             uint8 maxCount = 1;
+            Stages stages;
         };
         using OddsMap = std::unordered_map<uint32, Odds>;
 
-        void Add(OddsMap& into, uint32 item, float p, uint32 flags, uint8 minCount, uint8 maxCount)
+        void Add(OddsMap& into, uint32 item, float p, uint32 flags, uint8 minCount, uint8 maxCount, Stages stages)
         {
             if (p <= 0.0f)
                 return;
@@ -272,12 +303,14 @@ namespace Journal::Loot
             Odds& o = itr->second;
             if (inserted)
             {
-                o = { q, flags, minCount, maxCount };
+                o = { q, flags, minCount, maxCount, stages };
                 return;
             }
             o.p = 1.0f - (1.0f - o.p) * (1.0f - q);
             o.minCount = std::min(o.minCount, minCount);
             o.maxCount = std::max(o.maxCount, maxCount);
+            o.stages.from = std::min(o.stages.from, stages.from);
+            o.stages.until = std::max(o.stages.until, stages.until);
             // "Only with the quest" and "hard mode only" hold when every path says so; the others
             // when any does.
             constexpr uint32 EVERY_PATH = LOOT_QUEST | LOOT_HARD_MODE;
@@ -320,7 +353,7 @@ namespace Journal::Loot
             {
                 float once = noRepeats ? std::min(1.0f, n * odds.p) : 1.0f - std::pow(1.0f - odds.p, n);
                 uint32 flags = odds.flags | extraFlags | (world ? uint32(LOOT_SHARED) : 0u);
-                Add(into, item, p * once, flags, odds.minCount, odds.maxCount);
+                Add(into, item, p * once, flags, odds.minCount, odds.maxCount, odds.stages);
             }
         }
 
@@ -362,7 +395,7 @@ namespace Journal::Loot
                 else
                 {
                     float p = row.chance >= 100.0f ? 1.0f : row.chance * QualityRate(row.item) / 100.0f;
-                    Add(out, row.item, p, flags, row.minCount, row.maxCount);
+                    Add(out, row.item, p, flags, row.minCount, row.maxCount, StagesOf(row, condSource, lootId));
                 }
             }
 
@@ -401,7 +434,7 @@ namespace Journal::Loot
                     if (row->reference)
                         AddReference(out, *row, p, depth, flags & LOOT_HARD_MODE, hardMode);
                     else
-                        Add(out, row->item, p, flags, row->minCount, row->maxCount);
+                        Add(out, row->item, p, flags, row->minCount, row->maxCount, StagesOf(*row, condSource, lootId));
                 }
             }
             return out;
@@ -455,6 +488,8 @@ namespace Journal::Loot
                 d.flags = o.flags | extraFlags;
                 d.minCount = o.minCount;
                 d.maxCount = o.maxCount;
+                d.fromStage = o.stages.from;
+                d.untilStage = o.stages.until;
                 if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item))
                 {
                     if (proto->Bonding == BIND_WHEN_PICKED_UP || proto->Bonding == BIND_QUEST_ITEM)
@@ -479,6 +514,7 @@ namespace Journal::Loot
         sReference.clear();
         sReferenceUsers.clear();
         sConditioned.clear();
+        sStages.clear();
         for (auto& drops : sDrops)
             drops.clear();
 
@@ -723,7 +759,7 @@ namespace Journal::Loot
         for (std::size_t store = 0; store < STORE_COUNT; ++store)
             for (auto const& [id, drops] : sDrops[store])
                 for (Drop const& d : drops)
-                    acc ^= mix(mix(mix(2166136261u + uint32(store), id), d.item), uint32(d.chance * 100.0f) ^ (d.flags << 20));
+                    acc ^= mix(mix(mix(2166136261u + uint32(store), id), d.item), uint32(d.chance * 100.0f) ^ (d.flags << 20) ^ (uint32(d.fromStage) << 8) ^ uint32(d.untilStage));
         // Tokens set flags and classes in the loot rows.
         for (auto const& [token, results] : sTokens)
             for (TokenResult const& r : results)

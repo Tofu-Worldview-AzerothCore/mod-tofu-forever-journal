@@ -669,7 +669,9 @@ local function buildLoot(rows)
 	for _, r in ipairs(rows) do
 		table.insert(list, { item = r[1], chance = r[2], flags = r[3], minCount = r[4], maxCount = r[5], quality = r[6],
 			class = r[7], subclass = r[8], invType = r[9], ilvl = r[10], reqLevel = r[11], boss = r[12],
-			name = Unescape(tostring(r[13])), classes = r[14] or 0 })
+			name = Unescape(tostring(r[13])), classes = r[14] or 0,
+			-- the progression stages it drops at: from era on, and no longer at ends (0: for good)
+			era = r[15] or 0, ends = (r[16] or 255) < 255 and r[16] or 0 })
 	end
 	return list
 end
@@ -711,7 +713,7 @@ function J.LoadTrash(inst, variant, done)
 			local letter = table.remove(r, 1)
 			if letter == "I" then
 				table.insert(rows, r)
-				kinds[#rows] = r[15]
+				kinds[#rows] = r[17]
 			elseif letter == "C" then
 				from[r[1]] = { count = r[2], name = Unescape(tostring(r[3])) }
 			end

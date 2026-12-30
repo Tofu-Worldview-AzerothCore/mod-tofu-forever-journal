@@ -275,6 +275,9 @@ namespace Journal
             uint32 flags = 0;      // LootFlags
             uint8 minCount = 1;
             uint8 maxCount = 1;
+            // Tofu: the progression stages it drops at: from the first, and no longer at the second (255: for good).
+            uint8 fromStage = 0;
+            uint8 untilStage = 255;
         };
 
         enum class Store : uint8 { Creature, GameObject, Item, Fishing, Pickpocket };

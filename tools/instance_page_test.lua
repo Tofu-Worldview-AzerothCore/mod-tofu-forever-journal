@@ -24,7 +24,7 @@ put('\telseif cmd == "L" then', [==[
 	elseif cmd == "INSP" then
 		list("INSP", req, "36:3", { "S,100,596,1,-100,-200,50,150,0,255,622,Goblin Engineer", "S,100,596,1,-110,-210,50,850,0,255,0,-", "S,100,596,2,-120,-220,50,1000,0,255,0,-", "S,100,596,1,-130,-230,50,1000,13,255,0,-" })
 	elseif cmd == "INST" then
-		list("INST", req, "4", args[3] ~= "6" and {} or { "I,5191,120,16,1,1,3,2,7,13,24,19,622,Cruel Barb,0,3", "I,50001,40,16,1,1,4,2,7,13,70,0,1731,Mage Blade,0,1", "C,622,12,Goblin Engineer", "C,1731,4,Goblin Craftsman" })
+		list("INST", req, "4", args[3] ~= "6" and {} or { "I,5191,120,16,1,1,3,2,7,13,24,19,622,Cruel Barb,0,0,255,3", "I,50001,40,16,1,1,4,2,7,13,70,0,1731,Mage Blade,0,0,255,1", "C,622,12,Goblin Engineer", "C,1731,4,Goblin Craftsman" })
 	elseif cmd == "L" then]==])
 local first = assert(source:find('\nstep("the Map tab', 1, true), "addon_smoke_test.lua no longer has its Map tab step")
 -- the steps before it that open the instance page have texts of their own; this test brings its own
@@ -188,6 +188,37 @@ function CHECK(t)
 		tick(1)
 		assert(not J.view.trash and J.view.boss == 100, "Back from Trash drops")
 		Journal.Back()
+	end)
+
+	t.step("Loot: currencies, and what drops at another stage", function ()
+		local info, has, load, state = GetItemInfo, J.Has, J.LoadLoot, J.state
+		function GetItemInfo(id) if id == 47241 or id == 45624 or id == 40753 then return "Emblem " .. id, "link", 4, 80, 0, "Money(OBSOLETE)", "Money(OBSOLETE)", 1, "", "Interface\\Icons\\X", 0 end return info(id) end
+		function J.Has(flag) return flag == J.HELLO_PROGRESSION or has(flag) end
+		function J.LoadLoot(_, _, _, done)
+			local function emblem(item, era, ends) return { item = item, chance = 10000, flags = 4, minCount = 2, maxCount = 2, quality = 4, class = 10, subclass = 0, invType = 0, ilvl = 80, reqLevel = 0, boss = 6, name = "Emblem " .. item, classes = 0, era = era, ends = ends } end
+			local shard = emblem(28558, 0, 0)
+			shard.class, shard.name = 12, "Spirit Shard"
+			done({ emblem(40753, 14, 15), emblem(47241, 16, 0), emblem(45624, 15, 16), shard })
+		end
+		J.state = 15
+		J.OpenInstance(6)
+		J.Show({ boss = 6, tab = "loot" })
+		JournalCharDB.lootClass = false
+		J.RefreshPage()
+		tick(1)
+		assert(textShown("^Currency$") and not textShown("OBSOLETE") and not textShown("^Token$"), "a currency's kind")
+		assert(textShown("^Emblem 45624$") and textShown("^Emblem 47241$") and textShown("Stage 16") and textShown("^3 items$"), "this stage's emblem and the next")
+		assert(not textShown("^Emblem 40753$"), "an emblem that no longer drops")
+		assert(textShown("^Spirit Shard$"), "a currency the game calls a quest item is folded away")
+		local r = t.find(function (f) return rawget(f, "data") and f:IsVisible() and f.data.item == 45624 end)
+		assert(hover(r):find("Drops only before progression stage 16/18", 1, true) and not t.tip():find("extra conditions", 1, true), t.tip())
+		r = t.find(function (f) return rawget(f, "data") and f:IsVisible() and f.data.item == 47241 end)
+		assert(hover(r):find("progression stage 16/18", 1, true), t.tip())
+		r = t.find(function (f) return rawget(f, "data") and f:IsVisible() and f.data.item == 28558 end)
+		assert(hover(r):find("while your side holds", 1, true), t.tip())
+		GetItemInfo, J.Has, J.LoadLoot, J.state = info, has, load, state
+		J.RefreshPage()
+		tick(1)
 	end)
 
 	t.step("Loot: three menus that count, folding sections, by boss or by slot", function ()

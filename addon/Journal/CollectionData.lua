@@ -152,8 +152,18 @@ function J.CurrencyClick(item, name, quality)
 	if J.HandleItemClick(item, name, quality) then return true end
 	return J.CurrencyOf(item) ~= nil and J.OpenCurrency(item)
 end
-function J.AddCurrencyLine(tip, item)
-	if J.CurrencyOf(item) then J.AddCollectionLine(tip, item) end
+-- how: also what decides whether it drops, such as who holds Wintergrasp.
+function J.AddCurrencyLine(tip, item, how)
+	local c = J.CurrencyOf(item)
+	if not c then return end
+	if how and c.how then tip:AddLine(c.how, 0.8, 0.8, 0.8, true) end
+	J.AddCollectionLine(tip, item)
+end
+
+-- What an item is, for a line under its name. kind is GetItemInfo's seventh value: the client's own name of the item's subclass, which for the currencies is "Money(OBSOLETE)" and which the game itself shows nowhere.
+function J.ItemKindText(item, kind)
+	if J.CurrencyOf(item) or kind and kind:find("^Money") then return "Currency" end
+	return kind and (kind:gsub("%(OBSOLETE%)", "")) or nil
 end
 
 -- The hover's line for it, under the item's own tooltip.

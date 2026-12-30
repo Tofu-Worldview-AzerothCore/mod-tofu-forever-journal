@@ -10,9 +10,7 @@
  * Released under the MIT License.
  */
 
-#include "ConditionMgr.h"
 #include "DBCStores.h"
-#include "DatabaseEnv.h"
 #include "Journal.h"
 #include "JournalAccount.h"
 #include "JournalSources.h"
@@ -42,37 +40,6 @@ namespace
         bool operator<(Window const& o) const { return std::tie(from, until) < std::tie(o.from, o.until); }
     };
 
-    // The stages an item drops at, by the hidden progression quests (66001 to 66018) its loot conditions ask for: by the kind of loot, the loot table, and the item.
-    using Windows = std::map<std::tuple<uint32, uint32, uint32>, Window>;
-
-    Windows ReadWindows()
-    {
-        Windows out;
-        if (!Era::On())
-            return out;
-        // A condition on a row of a reference holds for every loot table that uses the reference.
-        constexpr char const* SELECT = "SELECT CAST({} AS UNSIGNED), CAST({} AS UNSIGNED), CAST(c.SourceEntry AS UNSIGNED), CAST(c.ConditionValue1 - 66000 AS UNSIGNED), CAST(c.NegativeCondition AS UNSIGNED) FROM conditions c {} "
-            "WHERE c.SourceTypeOrReferenceId = {} AND c.SourceEntry > 0 AND c.ConditionTypeOrReference = {} AND c.ConditionValue1 BETWEEN 66001 AND 66018";
-        std::string query;
-        for (auto const& [source, table] : { std::pair<uint32, char const*>{ CONDITION_SOURCE_TYPE_CREATURE_LOOT_TEMPLATE, "creature_loot_template" }, { CONDITION_SOURCE_TYPE_GAMEOBJECT_LOOT_TEMPLATE, "gameobject_loot_template" } })
-        {
-            query += (query.empty() ? "" : " UNION ALL ") + Acore::StringFormat(SELECT, source, "c.SourceGroup", "", source, uint32(CONDITION_QUESTREWARDED));
-            query += " UNION ALL " + Acore::StringFormat(SELECT, source, "l.Entry", Acore::StringFormat("JOIN {} l ON l.Reference = c.SourceGroup", table), uint32(CONDITION_SOURCE_TYPE_REFERENCE_LOOT_TEMPLATE), uint32(CONDITION_QUESTREWARDED));
-        }
-        if (QueryResult result = WorldDatabase.Query(query))
-            do
-            {
-                Field* f = result->Fetch();
-                Window& w = out[{ uint32(f[0].Get<uint64>()), uint32(f[1].Get<uint64>()), uint32(f[2].Get<uint64>()) }];
-                uint8 const stage = uint8(f[3].Get<uint64>());
-                if (f[4].Get<uint64>())
-                    w.until = std::min(w.until, stage);
-                else
-                    w.from = std::max(w.from, stage);
-            } while (result->NextRow());
-        return out;
-    }
-
     struct Amount { uint32 fewest = 0; uint32 most = 0; };
     // An instance, the difficulties a drop is on, and the stages: what each of its bosses gives.
     struct DropPlace
@@ -90,27 +57,19 @@ namespace
     DropsOf const& DropsFor(uint32 token)
     {
         static std::map<uint32, DropsOf> known;
-        static Windows const windows = ReadWindows();
         auto const [itr, added] = known.try_emplace(token);
         DropsOf& out = itr->second;
         if (!added)
             return out;
 
-        auto windowOf = [&](uint32 source, uint32 table)
-        {
-            if (auto w = windows.find({ source, table, token }); w != windows.end())
-                return w->second;
-            return Window();
-        };
-        auto add = [&](Journal::Loot::Store store, uint32 source, uint32 table, auto&& find)
+        auto add = [&](Journal::Loot::Store store, uint32 table, auto&& find)
         {
             for (Journal::Loot::Drop const& d : Journal::Loot::For(store, table))
             {
                 Index::Place place;
                 if (d.item != token || !find(place) || !place.boss)
                     continue;
-                Window window = windowOf(source, table);
-                window.from = std::max(window.from, place.reqState);
+                Window const window{ std::max(d.fromStage, place.reqState), d.untilStage };
                 Drops& drops = out[{ place.instance, place.variant, place.label, window }];
                 drops.name = place.name;
                 Amount& a = drops.bosses[place.boss];
@@ -120,10 +79,10 @@ namespace
         };
         for (auto const& [entry, t] : *sObjectMgr->GetCreatureTemplates())
             if (t.lootid)
-                add(Journal::Loot::Store::Creature, CONDITION_SOURCE_TYPE_CREATURE_LOOT_TEMPLATE, t.lootid, [&, id = entry](Index::Place& place) { return Index::FindBossOf(id, place); });
+                add(Journal::Loot::Store::Creature, t.lootid, [&, id = entry](Index::Place& place) { return Index::FindBossOf(id, place); });
         for (auto const& [entry, t] : *sObjectMgr->GetGameObjectTemplates())
             if (uint32 const table = t.GetLootId())
-                add(Journal::Loot::Store::GameObject, CONDITION_SOURCE_TYPE_GAMEOBJECT_LOOT_TEMPLATE, table, [&, id = entry](Index::Place& place) { return Index::FindBossOfChest(id, place); });
+                add(Journal::Loot::Store::GameObject, table, [&, id = entry](Index::Place& place) { return Index::FindBossOfChest(id, place); });
         return out;
     }
 

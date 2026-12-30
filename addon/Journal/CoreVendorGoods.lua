@@ -46,6 +46,7 @@ end
 function J.GoodType(good)
 	local slot = INVTYPES[good.invType] or ""
 	local _, _, _, _, _, _, kind = GetItemInfo(good.item)
+	kind = J.ItemKindText(good.item, kind)
 	local parts = {}
 	if slot ~= "" then table.insert(parts, _G["INVTYPE_" .. slot] or J.GoodSlot(good).name) end
 	if kind and kind ~= "" and kind ~= "Miscellaneous" and slot ~= "CLOAK" then table.insert(parts, kind) end
