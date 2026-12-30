@@ -28,22 +28,29 @@ local SLOTS = {
 local EXTRAS = { { id = 3, name = "Shirt", side = "left", at = 5, plain = true }, { id = 18, name = "Tabard", side = "left", at = 6, plain = true }, { id = -1, name = "Ammo", side = "bottom", at = 3, plain = true } }
 local MAIN, OFF = 15, 16
 
--- unit: what the number is. A's name is the ability's.
+-- unit: what the number is; Healing's comes from its time (healUnit). group: its heading in the menu. avoids: how often attacks are avoided stands beside it.
 local GOALS = {
-	{ key = "M", name = "Melee Damage", what = "melee damage per second", unit = "damage per second", tip = "White swings with both hands." },
-	{ key = "R", name = "Ranged Damage", what = "ranged damage per second", unit = "damage per second", tip = "White shots." },
-	{ key = "A", name = "An Ability", what = "the ability", unit = "per second", tip = "One ability of your own, used as often as it can be." },
-	{ key = "P", name = "Physical Survival", what = "physical survival", unit = "physical damage to kill you", tip = "Health and armor." },
-	{ key = "S", name = "Magic Survival", what = "magic survival", unit = "magic damage to kill you", tip = "Health and resistance, against the school you resist least." },
-	{ key = "B", name = "Balanced Survival", what = "balanced survival", unit = "mixed damage to kill you", tip = "Half physical damage, half from the school you resist least." },
+	{ key = "M", group = "Damage", name = "Melee Damage", unit = "damage per second", tip = "White swings with both hands." },
+	{ key = "R", group = "Damage", name = "Ranged Damage", unit = "damage per second", tip = "White shots." },
+	{ key = "D", group = "Damage", name = "Spell Damage", unit = "damage per second", tip = "The average of your five strongest damage spells, each used as often as it can be on one target. Spell power, hit, crit, haste, and your talents all count. Mana does not." },
+	{ key = "H", group = "Support", name = "Healing", tip = "The most healing on one target in the time you pick, with your own heals. Mana does not count." },
+	{ key = "T", group = "Tanking", name = "Tank", unit = "mixed damage to kill you", tip = "First no critical hits from your target, or as close as your gear gets. Then the most Balanced Survival. Warriors and paladins hold a shield if they have one.", avoids = true },
+	{ key = "P", group = "Tanking", name = "Physical Survival", unit = "physical damage to kill you", tip = "Health and armor.", avoids = true },
+	{ key = "S", group = "Tanking", name = "Magic Survival", unit = "magic damage to kill you", tip = "Health and resistance, against the school you resist least." },
+	{ key = "B", group = "Tanking", name = "Balanced Survival", unit = "mixed damage to kill you", tip = "Half physical damage, half from the school you resist least.", avoids = true },
 }
+-- How long the healing lasts, in seconds; 0 is the biggest single heal.
+local TIMES = { 0, 5, 10, 15, 30 }
+local TIME = 10
+-- What a tank stands in: its spells, any of which will do.
+local STANCES = { WARRIOR = { 71 }, DRUID = { 9634, 5487 }, DEATHKNIGHT = { 48263 } }
 local GOAL_OF = {}
 for _, g in ipairs(GOALS) do GOAL_OF[g.key] = g end
 local WHY = {
 	moving = "Your gear is changing.",
 	timeout = "The server took too long to answer. Try again in a moment.", busy = "The server is busy. Try again in a moment.", bad = "This page and the server don't match. Start WoW through the launcher.",
 	combat = "Not in combat or in an arena.", dead = "Not while you are dead.", later = "Not right now: finish your cast, trade, duel, or ride first, or let the charges of your trinket or weapon run out. Then try again.", off = "Suggestions are turned off on the server right now.",
-	none = "Target a player or a creature you can see, or pick another target in the Damage card.", unknown = "You don't know that ability any more. Pick another.", together = "Those can't be worn at the same time.", gone = "One of those items isn't where it was. The list was read again.",
+	none = "Target a player or a creature you can see, or pick another target in the Damage card.", unknown = "You know no spell for this goal. Pick another.", together = "Those can't be worn at the same time.", gone = "One of those items isn't where it was. The list was read again.",
 }
 
 -- items: by ID, all that could be worn. worn: slot -> ID. tried: what the character shows and doesn't wear: slot -> ID, or "0" for an empty slot. best: the set found, in the same way, nil until the search is over; bestKey: what it was found for. locked: slot -> true.
@@ -142,28 +149,48 @@ end
 -----------------------------------------
 -- requests
 
-local function ability()
-	local s = S.saved()
-	return s.tryAbility or s.spell or s.weapon or s.ranged
+local function healTime()
+	local saved = S.saved().healTime
+	for _, seconds in ipairs(TIMES) do if seconds == saved then return seconds end end
+	return TIME
+end
+local function healUnit()
+	return healTime() == 0 and "from one heal" or "healing per second over " .. healTime() .. " seconds"
 end
 
 local function goalFields()
 	local target, behind, armor, resilience = J.Target.Fields()
-	local a = ability()
-	return target, behind, armor, resilience, a and tostring(a.id) or "0", a and a.mode or "D"
+	return target, behind, armor, resilience, tostring(healTime())
 end
 
 local function goal()
 	return GOAL_OF[S.saved().tryGoal] or GOALS[1]
 end
-local function goalName(g)
-	local a = g.key == "A" and ability()
-	return a and GetSpellInfo(a.id) or g.name
+-- Whether the character has spells for a goal. True until its abilities are known.
+local function has(g)
+	local all = S.abilities()
+	if not all or g.key ~= "D" and g.key ~= "H" then return true end
+	for _, a in ipairs(all.spell) do if a.mode == g.key then return true end end
+	return false
+end
+-- The stance a tank is not in, or nil.
+local function missingStance()
+	local want
+	for _, id in ipairs(STANCES[select(2, UnitClass("player"))] or {}) do
+		local name = GetSpellInfo(id)
+		for i = 1, GetNumShapeshiftForms() or 0 do
+			local _, form, active = GetShapeshiftFormInfo(i)
+			if form and form == name then
+				if active then return nil end
+				want = want or name
+			end
+		end
+	end
+	return want
 end
 
 local function refused(err)
 	state.failed = true
-	if err == "unknown" then S.saved().tryAbility = nil end
 	state.note = color(RED, WHY[err] or "The server refused (" .. tostring(err) .. "). Try again in a moment.")
 end
 
@@ -172,8 +199,8 @@ loadFigures = function (quiet)
 	if not state.items then return end
 	turn = turn + 1
 	local mine = turn
-	local asked = writeSet(set())
-	J.Request("CSTG", { asked, goalFields() }, function (result, err)
+	local asked, key = writeSet(set()), goal().key
+	J.Request("CSTG", { key, asked, goalFields() }, function (result, err)
 		if mine ~= turn then return end
 		if not result then
 			refused(err)
@@ -183,7 +210,7 @@ loadFigures = function (quiet)
 		else
 			if state.best then state.failed, state.note = nil, nil end
 			if next(state.tried) then state.good = asked end
-			state.figures = {}
+			state.figures = { goal = key }
 			for _, r in ipairs(result.rows) do state.figures[r[1]] = { r[2], r[3] } end
 		end
 		renderAll()
@@ -194,7 +221,7 @@ end
 loadRanks = function ()
 	local slot = state.open
 	state.ranks = nil
-	if not slot or not state.items or goal().key == "A" and not ability() then return end
+	if not slot or not state.items then return end
 	local mine, set = turn, writeSet(state.tried)
 	J.Request("CSTO", { goal().key, tostring(slot), set, goalFields() }, function (result)
 		if mine ~= turn or state.open ~= slot or not result then return end
@@ -246,7 +273,6 @@ local busy -- while items are being equipped
 suggest = function (again)
 	if not state.items or busy or not J.serverReady then return end
 	local goal = goal()
-	if goal.key == "A" and not ability() then stopSearch() state.best, state.bestKey = nil, nil return end
 	local start, mask, have = {}, 0, {}
 	for _, s in ipairs(SLOTS) do
 		if state.locked[s.id] then
@@ -262,7 +288,7 @@ suggest = function (again)
 	end
 	for id, item in pairs(state.items) do table.insert(have, id .. item.link .. (item.where == "E" and item.bag or "")) end
 	table.sort(have)
-	local key = table.concat({ goal.key, S.saved().keepCaps == false and "0" or "1", ("%d"):format(mask), writeSet(start), table.concat(have, ";"), tostring(state.talents or 0), S.saved().target == "T" and UnitGUID("target") or "", goalFields() }, "|")
+	local key = table.concat({ goal.key, S.saved().keepCaps == false and "0" or "1", ("%d"):format(mask), writeSet(start), table.concat(have, ";"), tostring(state.talents or 0), S.saved().target == "T" and UnitGUID("target") or "", goal.key == "T" and GetShapeshiftForm() or "", goalFields() }, "|")
 	if not again and state.bestKey == key and (state.best or state.search) then return end
 	stopSearch()
 	state.best, state.bestKey, state.failed, state.note, state.search = nil, key, nil, nil, goal
@@ -418,7 +444,7 @@ local function equipSet(changes)
 end
 
 -----------------------------------------
--- the list of abilities
+-- a list to pick from
 
 local picker
 local function openPicker(owner, title, rows)
@@ -491,31 +517,6 @@ local function openPicker(owner, title, rows)
 	end
 	picker.fill()
 	picker.area:ScrollToTop()
-end
-
-local function pickAbility(owner)
-	if not S.abilities() then S.loadAbilities() end
-	openPicker(owner, "Ability", function ()
-		local list, all, now = {}, S.abilities(), ability()
-		for _, card in ipairs({ "weapon", "ranged", "spell" }) do
-			for _, a in ipairs(all and all[card] or {}) do
-				if a.mode ~= "U" then
-					table.insert(list, {
-						icon = a.icon, name = a.name, side = color(GRAY, a.mode == "H" and "Healing" or "Damage"), on = now and now.id == a.id and now.mode == a.mode,
-						tip = function (b) GameTooltip:SetOwner(b, "ANCHOR_RIGHT") GameTooltip:SetHyperlink("spell:" .. a.id) GameTooltip:Show() end,
-						pick = function ()
-							S.saved().tryAbility = { id = a.id, mode = a.mode }
-							S.saved().tryGoal = "A"
-							changed()
-							suggest()
-							renderAll()
-						end,
-					})
-				end
-			end
-		end
-		return list, all and "You know no ability that can be worked out." or "Loading..."
-	end)
 end
 
 -----------------------------------------
@@ -894,9 +895,8 @@ local function changes()
 	table.sort(stats, function (a, b) return a.name < b.name end)
 	figure("M", "Melee DPS", "White swings of both hands together.")
 	figure("R", "Ranged DPS", "White shots.")
-	local a = ability()
-	local spell = a and GetSpellInfo(a.id)
-	if spell then figure("A", spell, "Used as often as it can be, on one target.") end
+	figure("D", "Spell Damage", "The average of your five strongest damage spells.")
+	figure("H", healTime() == 0 and "Biggest Heal" or "Healing per Second", "On one target, " .. healUnit() .. ".")
 	figure("P", "Physical Survival", "How much physical damage it takes to kill you.")
 	figure("S", "Magic Survival", "How much damage it takes to kill you from the school you resist least.")
 	figure("avoid", "Attacks Avoided", "Misses, dodges, and parries from the front. Not counted in survival.", S.pct)
@@ -943,18 +943,19 @@ local function createCard(content)
 	label:SetText("Goal")
 	local pickGoal
 	pickGoal = J.CreateDropdown(card, 190, function ()
-		local function entry(g)
-			return { text = goalName(g), checked = goal() == g, tooltipTitle = goalName(g), tooltipText = g.tip, func = function ()
-				if g.key == "A" and not ability() then pickAbility(pickGoal) return end
+		local menu, group = {}, nil
+		for _, g in ipairs(GOALS) do
+			if g.group ~= group then
+				group = g.group
+				table.insert(menu, { text = group, isTitle = true, notCheckable = true })
+			end
+			table.insert(menu, { text = g.name, checked = goal() == g, disabled = not has(g) or nil, tooltipTitle = g.name, tooltipText = g.tip, func = function ()
 				S.saved().tryGoal = g.key
 				changed()
 				suggest()
 				renderAll()
-			end }
+			end })
 		end
-		local menu = { { text = "Damage", isTitle = true, notCheckable = true }, entry(GOAL_OF.M), entry(GOAL_OF.R), entry(GOAL_OF.A) }
-		if ability() then table.insert(menu, { text = "Another Ability...", notCheckable = true, func = function () pickAbility(pickGoal) end }) end
-		for _, m in ipairs({ { text = "Survival", isTitle = true, notCheckable = true }, entry(GOAL_OF.P), entry(GOAL_OF.S), entry(GOAL_OF.B) }) do table.insert(menu, m) end
 		return menu
 	end)
 	pickGoal:SetPoint("LEFT", label, "RIGHT", 8, 0)
@@ -969,8 +970,31 @@ local function createCard(content)
 	end)
 	J.SetTooltip(keep, function (tooltip)
 		tooltip:SetText("Keep My Caps", 1, 0.82, 0)
-		tooltip:AddLine("The set keeps every cap that your worn gear reaches against the target in the Damage card: hit, expertise, armor penetration, and defense.", 1, 1, 1, 1)
+		tooltip:AddLine("The set keeps every cap that your worn gear reaches against the target in the Damage card: hit, expertise, armor penetration, and defense. For Spell Damage only spell hit counts.", 1, 1, 1, 1)
 	end)
+	-- Healing has no caps: its time stands there.
+	local slider = CreateFrame("Slider", "JournalEquipmentHealTime", card, "OptionsSliderTemplate")
+	slider:SetPoint("LEFT", pickGoal, "RIGHT", 14, 0)
+	slider:SetSize(130, 16)
+	slider:SetMinMaxValues(1, #TIMES)
+	slider:SetValueStep(1)
+	for _, part in ipairs({ "Low", "High", "Text" }) do _G["JournalEquipmentHealTime" .. part]:SetText("") end
+	slider.label = text(slider)
+	slider.label:SetPoint("LEFT", slider, "RIGHT", 8, 0)
+	slider:SetScript("OnValueChanged", function (_, value)
+		local seconds = TIMES[math.floor(value + 0.5)]
+		if slider.drawing or not seconds or seconds == healTime() then return end
+		S.saved().healTime = seconds
+		changed()
+		suggest()
+		renderAll()
+	end)
+	J.SetTooltip(slider, function (tooltip)
+		tooltip:SetText("Time to Heal", 1, 0.82, 0)
+		tooltip:AddLine("Burst is your biggest single heal. 5 seconds favors fast heals, 10 big ones cast again and again, and 30 gives heals over time their full length.", 1, 1, 1, 1)
+		tooltip:AddLine("Mana does not count, so the set may run dry in a long fight.", 0.6, 0.6, 0.6, 1)
+	end)
+	card.time = slider
 	local again = J.CreateButton(card, "Try Again", 80, 20)
 	again:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -38)
 	again:SetScript("OnClick", function ()
@@ -984,9 +1008,14 @@ local function createCard(content)
 	big:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -64)
 	local more = text(card, "GameFontNormal")
 	more:SetPoint("LEFT", big, "RIGHT", 8, 0)
-	local note = text(card)
-	note:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -84)
-	note:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+	-- What the number rests on, or what stands beside it; then what the set is.
+	local extra, note = text(card), text(card)
+	local function place(line, y)
+		line:ClearAllPoints()
+		line:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -y)
+		line:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+		return y + math.max(12, line:GetStringHeight() or 12) + 4
+	end
 	local rows = J.CreatePool(function ()
 		local f = CreateFrame("Frame", nil, card)
 		f:SetHeight(18)
@@ -1005,20 +1034,43 @@ local function createCard(content)
 		return f
 	end)
 
+	local function beside(g)
+		local f = state.figures
+		if not f or f.goal ~= g.key then return "" end
+		if g.avoids and f.g_avoid then
+			local diff = change(f.g_avoid[1], f.g_avoid[2], S.pct, 1)
+			return "Avoids " .. S.pct(f.g_avoid[2]) .. " of attacks" .. (diff ~= "" and " (" .. diff .. ")" or "") .. color(GRAY, "  not counted in the number above")
+		end
+		local names = {}
+		while f["by_" .. #names + 1] do
+			local by = f["by_" .. #names + 1]
+			table.insert(names, (GetSpellInfo(by[1]) or "?") .. (g.key == "H" and healTime() > 0 and " x" .. by[2] or ""))
+		end
+		if #names == 0 then return "" end
+		local said = color(GRAY, g.key == "D" and "Average of " or "With ") .. table.concat(names, ", ")
+		local mana = g.key == "H" and f.s_mana5c
+		return said .. (mana and "\n" .. color(GRAY, "Mana while casting ") .. change(mana[1], mana[2], S.num, 1) .. color(GRAY, " every 5 seconds") or "")
+	end
+
 	return card, function (width)
 		local g, now = goal(), set()
 		local f = state.figures and state.figures["g_" .. g.key]
-		local blank = g.key == "A" and not ability()
 		local shown = next(state.tried) ~= nil
-		pickGoal:SetText(goalName(g))
+		pickGoal:SetText(g.name)
 		keep:SetChecked(S.saved().keepCaps ~= false)
+		J.SetShown(keep, g.key ~= "H")
+		J.SetShown(slider, g.key == "H")
+		slider.drawing = true
+		for i, seconds in ipairs(TIMES) do if seconds == healTime() then slider:SetValue(i) end end
+		slider.drawing = nil
+		slider.label:SetText(healTime() == 0 and "Burst" or healTime() .. " sec")
 		show:SetText(shown and "Hide Suggestions" or "Show Suggestions")
 		J.SetEnabled(show, shown or not busy and next(now) ~= nil)
 		J.SetEnabled(equip, not busy and next(now) ~= nil and not InCombatLockdown())
 		J.SetShown(again, state.failed ~= nil)
-		local diff = f and not blank and math.abs(f[2] - f[1]) >= 0.05 and f[2] - f[1]
-		big:SetText(f and not blank and S.num(f[2]) or "")
-		more:SetText(f and not blank and (diff and color(diff > 0 and GREEN or RED, signed(diff, S.num) .. (f[1] > 0 and (" (%d%%)"):format(math.floor(math.abs(diff) / f[1] * 100 + 0.5)) or "")) .. "  " or "") .. color(GRAY, g.unit) or "")
+		local diff = f and math.abs(f[2] - f[1]) >= 0.05 and f[2] - f[1]
+		big:SetText(f and S.num(f[2]) or "")
+		more:SetText(f and (diff and color(diff > 0 and GREEN or RED, signed(diff, S.num) .. (f[1] > 0 and (" (%d%%)"):format(math.floor(math.abs(diff) / f[1] * 100 + 0.5)) or "")) .. "  " or "") .. color(GRAY, g.unit or healUnit()) or "")
 		local n, loose, bank = 0, 0, 0
 		for _, id in pairs(now) do
 			local item = id ~= "0" and state.items[id]
@@ -1027,8 +1079,7 @@ local function createCard(content)
 			if item and item.where == "K" then bank = bank + 1 end
 		end
 		local said
-		if blank then said = "Pick an ability in the Goal menu."
-		elseif busy then said = WHY.moving
+		if busy then said = WHY.moving
 		elseif state.note then said = state.note
 		elseif state.search and not shown then said = "Looking through your gear, bags, and bank..."
 		elseif n == 0 then said = "What you wear is the best found."
@@ -1037,9 +1088,14 @@ local function createCard(content)
 			local ammo = state.figures and state.figures.ammo
 			if ammo and ammo[1] == 0 then said = said .. " No ammunition in your bags fits this weapon, so none is counted." end
 		end
+		local stance = g.key == "T" and missingStance()
+		if stance then said = said .. " " .. color(RED, "The numbers are too low until you use " .. stance .. ".") end
+		local short = state.figures and state.figures.goal == g.key and state.figures.short
+		if short and not state.search then said = said .. " " .. color(RED, "Your target can still crit you: " .. S.num(short[1]) .. " defense rating short.") end
 		note:SetText(said)
+		extra:SetText(beside(g))
 		rows:Reset()
-		local y = 84 + math.max(12, note:GetStringHeight() or 12) + 6
+		local y = place(note, (extra:GetText() or "") ~= "" and place(extra, 84) or 84) + 2
 		if shown then
 			local items, stats = changes()
 			for _, part in ipairs({ { items, 2 }, { stats, width < 620 and 2 or 3 } }) do
@@ -1249,7 +1305,7 @@ local function build(p)
 		end
 	end)
 	J.On("READY", function () if p:IsVisible() then p.Open() end end)
-	J.TryGear = { state = state, slots = slots, model = model, writeSet = writeSet, pickGoal = card.pickGoal, sets = sets } -- tools/try_gear_test.lua
+	J.TryGear = { state = state, slots = slots, model = model, writeSet = writeSet, pickGoal = card.pickGoal, time = card.time, sets = sets } -- tools/try_gear_test.lua
 end
 
 Journal.TofuTab("trygear", {

@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <vector>
 
 namespace Journal::StatsMath
 {
@@ -206,6 +208,94 @@ namespace Journal::StatsMath
         if (every <= 0.0f)
             return 0.0f;
         return direct / every + (overTime > 0.0f ? overTime / std::max(every, duration) : 0.0f);
+    }
+
+    // One heal on one target. Times in seconds.
+    struct Heal
+    {
+        double direct = 0.0;
+        double overTime = 0.0;
+        double cast = 0.0;     // until it lands; for a channel, how long it lasts
+        double busy = 1.5;     // until the next can be cast
+        double cooldown = 0.0;
+        double holds = 0.0;    // of the over time part
+        bool channel = false;
+    };
+
+    inline double BiggestHeal(std::vector<Heal> const& heals, std::vector<unsigned>& casts)
+    {
+        std::size_t best = heals.size();
+        double most = 0.0;
+        for (std::size_t i = 0; i < heals.size(); ++i)
+            if (double const value = heals[i].direct + (heals[i].channel ? heals[i].overTime : 0.0); value > most)
+            {
+                most = value;
+                best = i;
+            }
+        casts.assign(heals.size(), 0);
+        if (best < heals.size())
+            casts[best] = 1;
+        return most;
+    }
+
+    // What is healed within a time: at each free moment comes the heal that adds the most for the time it takes, a heal over time only once the last one is over.
+    inline double HealedIn(std::vector<Heal> const& heals, double seconds, std::vector<unsigned>& casts)
+    {
+        std::vector<double> ready(heals.size(), 0.0);
+        casts.assign(heals.size(), 0);
+        double sum = 0.0;
+        double now = 0.0;
+        while (now < seconds)
+        {
+            double const left = seconds - now;
+            std::size_t best = heals.size();
+            double rate = 0.0, gain = 0.0, next = seconds;
+            for (std::size_t i = 0; i < heals.size(); ++i)
+            {
+                Heal const& h = heals[i];
+                if (ready[i] > now + 1e-6)
+                {
+                    next = std::min(next, ready[i]);
+                    continue;
+                }
+                double adds = 0.0;
+                if (h.channel)
+                    adds = (h.direct + h.overTime) * (h.cast > 0.0 ? std::min(1.0, left / h.cast) : 1.0);
+                else if (h.cast <= left + 1e-6)
+                    adds = h.direct + (h.holds > 0.0 ? h.overTime * std::min(1.0, (left - h.cast) / h.holds) : 0.0);
+                if (double const each = adds / std::min(h.busy, left); adds > 0.0 && each > rate)
+                {
+                    rate = each;
+                    gain = adds;
+                    best = i;
+                }
+            }
+            if (best == heals.size())
+            {
+                now = next;
+                continue;
+            }
+            Heal const& h = heals[best];
+            sum += gain;
+            ++casts[best];
+            ready[best] = now + std::max({ h.busy, h.cast + h.cooldown, h.overTime > 0.0 && !h.channel ? h.cast + h.holds : 0.0 });
+            now += h.busy;
+        }
+        return sum;
+    }
+
+    // Healing per second. The average over times a little shorter and longer, so that it doesn't jump when one more cast just fits. casts: of the time itself.
+    inline double HealingWithin(std::vector<Heal> const& heals, double seconds, std::vector<unsigned>& casts)
+    {
+        constexpr int AROUND = 4;
+        double sum = 0.0;
+        for (int i = -AROUND; i <= AROUND; ++i)
+        {
+            double const time = seconds * (1.0 + 0.05 * i);
+            sum += HealedIn(heals, time, casts) / time;
+        }
+        HealedIn(heals, seconds, casts);
+        return sum / (2 * AROUND + 1);
     }
 }
 

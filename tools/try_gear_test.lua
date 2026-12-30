@@ -33,7 +33,11 @@ CST = {
 	CSTG = function (args)
 		table.insert(ASKED, args)
 		if REFUSE then local why = REFUSE REFUSE = nil return why end
-		return "", { "g_A,900,950", "g_B,20000,21000", "g_M,500,450", "g_P,25000,26000", "g_R,0,0", "g_S,18000,18000", "g_U,1800,1900", "g_avoid,20,22.5", "g_mh,500,450", "g_oh,0,0", "s_str,1200,1150", "s_mhSpeed,3.6,2.6", "c_capMelee,-5,12", args[3]:find("R", 1, true) and "ammo,0" or nil }
+		if args[3] == "D" and NOSPELL then return "unknown" end
+		local by = args[3] == "D" and { "by_1,49909,1", "by_2,11,1" } or args[3] == "H" and { "by_1,48782,4", "by_2,48825,2", "s_mana5c,120,75" } or args[3] == "T" and { "short,35" } or {}
+		local rows = { "g_T,20000,21000", "g_D,900,950", "g_H,3000,3300", "g_B,20000,21000", "g_M,500,450", "g_P,25000,26000", "g_R,0,0", "g_S,18000,18000", "g_avoid,20,22.5", "g_mh,500,450", "g_oh,0,0", "s_str,1200,1150", "s_mhSpeed,3.6,2.6", "c_capMelee,-5,12", args[4]:find("R", 1, true) and "ammo,0" or nil }
+		for _, row in ipairs(by) do table.insert(rows, row) end
+		return "", rows
 	end,
 	CSTM = function (args)
 		table.insert(ASKED, args)
@@ -54,7 +58,7 @@ CST = {
 		if args[3] == "T" then return "none" end
 		return "", { "target,83,10643,0,0", "mh,0,6.5,0,0,24,20,49.5,1250,2.5,500,300,43", "mhHit,600,900,420,720,1200,1800,1500,2", "capMelee,8,8,0,0,0", "gr_capMelee,164,0,0,0", "maxArmor,49905", "maxResist,1519.5", "maxCrit,61.8,104.8", "maxAvoid,88,47,16", "maxHaste,10,50,1200,8.97,860", "spell,9,10,5,95,1.5", "avoid,5,10,5,0", "ehp_phys,60000,49.98", "ehp_holy,30000,0", "ehp_fire,31000,3", "ehp_nature,30000,0", "ehp_frost,40000,25", "ehp_shadow,30000,0", "ehp_arcane,30000,0" }
 	end,
-	CSTL = function () return "", { "49909,S,D", "49930,W,D", "48505,S,U" } end,
+	CSTL = function () return "", { "49909,S,D", "49930,W,D", "48505,S,U", HEALS and "48782,S,H" or nil } end,
 }
 
 date = date or os.date
@@ -113,6 +117,10 @@ function CHECK(t)
 	IsModifiedClick = function () return MODIFIED end
 	UnitAura = function () end
 	UnitGUID = function () end
+	FORM = nil
+	GetNumShapeshiftForms = function () return 2 end
+	GetShapeshiftForm = function () return FORM or 0 end
+	GetShapeshiftFormInfo = function (i) return "I", "Spell " .. ({ 2457, 71 })[i], FORM == i end
 	local J = Journal
 	local function texts()
 		local out = {}
@@ -156,7 +164,7 @@ function CHECK(t)
 		has("3 slots change, 1 from your bank, 1 would bind to you.") has("GS") hides("Big Sword") hides("Head")
 		assert(not pink(15) and slot(15).icon:GetTexture() == "Icon16", "worn is marked")
 		local a = last("CSTM")
-		assert(a[3] == "M" and a[4] == "1" and a[5] == "0" and a[8] == "=P1e5.Qc.Linf" and a[9] == "R" and #a == 14, table.concat(a, ":"))
+		assert(a[3] == "M" and a[4] == "1" and a[5] == "0" and a[8] == "=P1e5.Qc.Linf" and a[9] == "R" and a[13] == "10" and #a == 13, table.concat(a, ":"))
 		assert(#table.concat(a, ":") < 240 and calls() == "", "something was equipped")
 	end)
 	t.step("Show Suggestions puts it on the character and equips nothing", function ()
@@ -179,7 +187,7 @@ function CHECK(t)
 	t.step("a slot's list", function ()
 		list(16)
 		shows("Off Hand") has("loses a cap") has("+120") has("-20") has("Bank")
-		assert(last("CSTO")[3] == "M" and last("CSTO")[4] == "16" and #last("CSTO") == 11, table.concat(last("CSTO"), ":"))
+		assert(last("CSTO")[3] == "M" and last("CSTO")[4] == "16" and #last("CSTO") == 10, table.concat(last("CSTO"), ":"))
 		row("Shield", "RightButton")
 		assert(set() == "=P0.Qc" and pink(15) and pink(16) and calls() == "", "a two-handed weapon stays with a shield: " .. set())
 		list(15) row("Big Sword", "RightButton")
@@ -202,7 +210,7 @@ function CHECK(t)
 		assert(JournalTargetMenu:IsVisible(), "the menu stays closed")
 		for _, r in ipairs(JournalTargetMenu.rows) do if r.option.key == "D" then r.__scripts.OnClick(r) end end t.tick(3)
 		assert(not JournalTargetMenu:IsVisible() and b:GetText() == "Against: Dungeon Boss, Behind", b:GetText())
-		assert(last("CSTM")[9] == "D" and last("CSTG")[4] == "D", table.concat(last("CSTM"), ":"))
+		assert(last("CSTM")[9] == "D" and last("CSTG")[5] == "D", table.concat(last("CSTM"), ":"))
 		local seen = {}
 		for _, a in ipairs(ASKED) do if a[1] == "CSTD" then table.insert(seen, a[3]) end end
 		assert(table.concat(seen):find("RD$"), "the caps stay with a raid boss: " .. table.concat(seen))
@@ -219,12 +227,36 @@ function CHECK(t)
 		has("or pick another target above") assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f:GetText() or ""):find("^Against: ") end), "no way back from a missing target")
 		JournalCharDB.stats.target = "R" J.Fire("STATS_TARGET") J.StatsShared.loadAll() t.tick(3)
 	end)
-	t.step("an ability as the goal", function ()
-		aim("An Ability") shows("Spell 49909") hides("Spell 48505")
-		row("Spell 49909") t.tick(2)
-		assert(last("CSTM")[3] == "A" and last("CSTM")[13] == "49909", table.concat(last("CSTM"), ":"))
-		aim("Another Ability...") shows("Spell 49930")
-		aim("Melee Damage") t.tick(2)
+	t.step("Spell Damage names its spells, and Healing has a time", function ()
+		aim("Spell Damage") t.tick(2)
+		assert(last("CSTM")[3] == "D" and last("CSTG")[3] == "D", table.concat(last("CSTM"), ":"))
+		has("950") has("Average of Spell 49909, Spell 11") shows("Keep My Caps") hides("10 sec")
+		J.TryGear.pickGoal.__scripts.OnClick(J.TryGear.pickGoal)
+		local function entry(name) for _, m in ipairs(menu) do if m.text == name then return m end end end
+		assert(entry("Healing").disabled and not entry("Spell Damage").disabled and not entry("An Ability"), "who has no heals can pick Healing")
+		HEALS = true J.StatsShared.forgetAbilities() J.StatsShared.loadAbilities() t.tick(2)
+		J.TryGear.pickGoal.__scripts.OnClick(J.TryGear.pickGoal)
+		assert(not entry("Healing").disabled, "a healer can't pick Healing")
+		aim("Healing") t.tick(2)
+		has("3,300") has("healing per second over 10 seconds") has("With Spell 48782 x4, Spell 48825 x2") has("Mana while casting -45 every 5 seconds") shows("10 sec") hides("Keep My Caps")
+		local time, searched = J.TryGear.time, SEARCHES
+		time.__scripts.OnValueChanged(time, 1) t.tick(2)
+		assert(last("CSTM")[13] == "0" and last("CSTG")[9] == "0" and JournalCharDB.stats.healTime == 0 and SEARCHES > searched, table.concat(last("CSTM"), ":"))
+		shows("Burst") has("from one heal") has("With Spell 48782, Spell 48825")
+		time.__scripts.OnValueChanged(time, 5) t.tick(2) assert(last("CSTM")[13] == "30") shows("30 sec")
+		time.__scripts.OnValueChanged(time, 3) t.tick(2)
+		NOSPELL = true aim("Spell Damage") t.tick(2) has("You know no spell for this goal.") NOSPELL = nil
+	end)
+	t.step("Tank: avoidance on the side, crits, and the stance", function ()
+		local class = UnitClass
+		UnitClass = function () return "Warrior", "WARRIOR" end
+		aim("Tank") t.tick(2)
+		has("21,000") has("Avoids 22.5% of attacks (+2.5%)") has("Your target can still crit you: 35 defense rating short.") has("The numbers are too low until you use Spell 71.") hides("30 sec") shows("Keep My Caps")
+		local searched = SEARCHES
+		FORM = 2 t.fire("UPDATE_SHAPESHIFT_FORM") t.tick(3)
+		assert(not texts():find("until you use", 1, true) and SEARCHES > searched, "Defensive Stance doesn't count")
+		UnitClass = class
+		aim("Melee Damage") t.tick(2) assert(not texts():find("Avoids", 1, true), "avoidance beside damage")
 	end)
 	t.step("Equip Set asks once, equips in order, and leaves a closed bank alone", function ()
 		calls()

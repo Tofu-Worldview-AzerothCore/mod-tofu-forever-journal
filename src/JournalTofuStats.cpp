@@ -20,13 +20,15 @@
  *
  * Try Gear (addon/Journal/TofuTryGear.lua). The figures come from a character dressed in the tried gear for the length of the request (JournalTofuDressing.h); nothing is equipped. Refused in combat and the like: error combat, dead, later (casting, trading, and so on), or off (Journal.TryGear.Enable, or a character that came out different). Other errors: gone when an item isn't there any more, together when the set can't be worn at once.
  *   CSTI:<req>              -> CSTID rows <=ID>,<entry>,<slots>,<where>,<bag>,<bound 0, 1, or 2>,<enchant>,<gem>,<gem>,<gem>,<suffix>,<seed>,<alone>    everything the character could wear, worn or not. The ID is the item's number in base 36. Slots: a bit for each slot it fits, by equipment slot. Where: E worn, B bags, K bank. Bag: for a worn item its slot; else 0 for the backpack or the bank itself, or the bag's place. Bound: 1 soulbound or bound to the account, 2 would bind if it were equipped (also what binds when picked up and came from a GM command, which the core leaves unbound). The enchant to the seed are as in an item link. Alone: 1 when nothing fits in the off hand beside it
- *   CSTG:<req>:<=set>:<target>:<behind>:<armor>:<resilience>:<spell or 0>:<D or H> -> CSTGD rows    worn gear against the set
- *       g_<goal>,<worn>,<tried>    goal: M melee, R ranged, A the ability per second, U one use of it, P, S, B effective health (physical, the lowest school, half and half), and mh, oh, avoid
+ *   CSTG:<req>:<goal>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds> -> CSTGD rows    worn gear against the set
+ *       g_<goal>,<worn>,<tried>    goal: M melee, R ranged, D spell damage (the average of the character's strongest damage spells), H healing on one target within the seconds (5 to 60, or 0 for the biggest single heal), P, S, B effective health (physical, the lowest school, half and half), T tank (B, but first no crits from the target and a shield for who uses one), and mh, oh, avoid
+ *       by_<n>,<spell>,<casts>     for D and H, the spells the tried set's number comes from
  *       s_<key>,<worn>,<tried>     each stat of CSTS that differs
  *       c_<cap>,<worn>,<tried>     each cap reached in only one of them: the rating missing
+ *       short,<rating>             for T, when the tried set leaves the target a chance to crit: the defense rating missing
  *       ammo,<entry>               what the tried bow, crossbow, or gun shoots, 0 for nothing
- *   CSTM:<req>:<goal>:<keep caps 0 or 1>:<locked slots>:<at>:<idle>:<=set>:<target>:<behind>:<armor>:<resilience>:<spell or 0>:<D or H> -> CSTMD rows more,<0 or 1>; at,<n>; idle,<n>; value,<n>; set,<=set>    looks for a better set for a short while. While more is 1 the addon asks again with what came back
- *   CSTO:<req>:<goal>:<slot>:<=set>:<target>:<behind>:<armor>:<resilience>:<spell or 0>:<D or H> -> CSTOD rows now,<value>, then <=ID>,<value or ->,<caps lost>    what the goal comes to with each item that fits a slot, the rest of the set as it is. "-": it can't be worn with the rest. Caps lost: how many caps the worn gear reaches are not reached with it
+ *   CSTM:<req>:<goal>:<keep caps 0 or 1>:<locked slots>:<at>:<idle>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds> -> CSTMD rows more,<0 or 1>; at,<n>; idle,<n>; value,<n>; set,<=set>    looks for a better set for a short while. While more is 1 the addon asks again with what came back
+ *   CSTO:<req>:<goal>:<slot>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds> -> CSTOD rows now,<value>, then <=ID>,<value or ->,<caps lost>    what the goal comes to with each item that fits a slot, the rest of the set as it is. "-": it can't be worn with the rest. Caps lost: how many caps the worn gear reaches are not reached with it
  *   <=set>: "=" and the slots that differ from what is worn, with "." between: a letter (A is slot 0) and the item's ID, or 0 for empty.
  *
  * <target>: S a creature of the same level, D a dungeon boss (2 levels up), R a raid boss (3 levels up), P a player of the same level with the armor and resilience sent, T the character's target.
@@ -2193,6 +2195,7 @@ namespace
         double cast = 0.0;      // ms, as are the next three
         int32 cooldown = 0;
         double every = 0.0;     // between two uses
+        double busy = 0.0;      // until something else can be cast
         double holds = 0.0;     // of the over time part
         double perSecond = 0.0;
     };
@@ -2225,7 +2228,8 @@ namespace
         cooldown = std::max(cooldown, 0);
         if (work.notes & NOTE_SWING)
             global = int32(SwingSeconds(player, BASE_ATTACK) * 1000.0f);
-        pace.every = std::max({ cast, double(global), double(cooldown), 100.0 });
+        pace.busy = std::max({ cast, double(global), 100.0 });
+        pace.every = std::max(pace.busy, double(cooldown));
         pace.holds = work.duration && !spell->IsChanneled() ? work.duration : 0.0;
         pace.perSecond = PerSecond(float(work.direct), float(work.overTime), float(pace.every / 1000.0), float(pace.holds / 1000.0));
         return pace;
@@ -2543,35 +2547,104 @@ namespace
     {
         char kind = 'M';
         Target target;
-        SpellInfo const* spell = nullptr;
-        std::string spellId;
-        bool healing = false;
+        double seconds = 10.0;                 // for H; 0 is the biggest single heal
+        std::vector<SpellInfo const*> nukes;   // for D
+        std::vector<SpellInfo const*> heals;   // for H
+        std::string spellId = "0";             // whose own talents count for the spell hit cap; 0: the spell they help most
+        bool shield = false;                   // T: the character could use one of its shields
     };
 
-    // The target, the ability, and D or H, from args[at] on.
-    bool ReadGoal(Player* player, std::vector<std::string_view> const& args, std::size_t at, Goal& goal, std::string_view& error)
+    constexpr std::size_t SAMPLE = 5;                    // damage spells in the average
+    constexpr int32 LONGEST_COOLDOWN = 60 * IN_MILLISECONDS; // of a spell that counts for D or H
+
+    // The spells for spell damage or healing, by what they do with the gear that is on. The same for every request while that gear stays on.
+    std::vector<SpellInfo const*> SpellsFor(Player* player, Target const& t, bool healing)
+    {
+        std::vector<std::pair<double, SpellInfo const*>> rated;
+        for (auto const& known : player->GetSpellMap())
+        {
+            SpellInfo const* spell = sSpellMgr->GetSpellInfo(known.first);
+            if (!Offered(player, known.first, spell) || CannotWorkOut(spell) || UsesWeapon(spell))
+                continue;
+            // A heal for the caster or its pet alone is no healer's spell.
+            if (healing && (spell->GetMaxRange(true) <= 0.0f || spell->Effects[0].TargetA.GetTarget() == TARGET_UNIT_PET))
+                continue;
+            Work const work = WorkOut(player, spell, t, healing);
+            Pace const pace = PaceOf(player, spell, work);
+            if (work.direct + work.overTime >= 1.0 && pace.cooldown <= LONGEST_COOLDOWN)
+                rated.emplace_back(pace.perSecond, spell);
+        }
+        std::sort(rated.begin(), rated.end(), [](auto const& a, auto const& b) { return a.first != b.first ? a.first > b.first : a.second->Id < b.second->Id; });
+        if (!healing && rated.size() > SAMPLE)
+            rated.resize(SAMPLE);
+        std::vector<SpellInfo const*> out;
+        for (auto const& [value, spell] : rated)
+            out.push_back(spell);
+        return out;
+    }
+
+    // The target and the seconds, from args[at] on. all: the spells of every goal, not only of this one.
+    bool ReadGoal(Player* player, std::vector<std::string_view> const& args, std::string_view kind, std::size_t at, bool all, Goal& goal, std::string_view& error)
     {
         if (!ReadTarget(player, args, at, goal.target))
         {
             error = "none";
             return false;
         }
-        uint32 id = 0;
-        if (args.size() > at + 5 && ParseUInt(args[at + 4], id) && id)
+        uint32 seconds = 0;
+        if (args.size() <= at + 4 || !ParseUInt(args[at + 4], seconds) || seconds > 60 || (seconds && seconds < 5))
+            return false;
+        goal.kind = kind[0];
+        goal.seconds = seconds;
+        if (all || goal.kind == 'D')
+            goal.nukes = SpellsFor(player, goal.target, false);
+        if (all || goal.kind == 'H')
+            goal.heals = SpellsFor(player, goal.target, true);
+        if ((goal.kind == 'D' && goal.nukes.empty()) || (goal.kind == 'H' && goal.heals.empty()))
         {
-            goal.spell = sSpellMgr->GetSpellInfo(id);
-            goal.healing = args[at + 5] == "H";
-            if (!Offered(player, id, goal.spell) || CannotWorkOut(goal.spell))
-            {
-                error = "unknown";
-                return false;
-            }
+            error = "unknown";
+            return false;
         }
-        goal.spellId = std::to_string(id);
+        if (goal.kind == 'D')
+            goal.spellId = std::to_string(goal.nukes.front()->Id);
         return true;
     }
 
-    // Each number Try Gear compares, for the gear the character has on now.
+    // The spells a number comes from and how often each is cast.
+    using Uses = std::vector<std::pair<uint32, uint32>>;
+
+    // The average damage per second of the sample, each spell used as often as it can be.
+    double SpellDamage(Player* player, Goal const& goal, Uses* uses = nullptr)
+    {
+        double sum = 0.0;
+        for (SpellInfo const* spell : goal.nukes)
+        {
+            sum += PaceOf(player, spell, WorkOut(player, spell, goal.target, false)).perSecond;
+            if (uses)
+                uses->emplace_back(spell->Id, 1);
+        }
+        return goal.nukes.empty() ? 0.0 : sum / goal.nukes.size();
+    }
+
+    // Healing per second on one target within the goal's seconds, mana left out; for 0 seconds the biggest single heal.
+    double Healing(Player* player, Goal const& goal, Uses* uses = nullptr)
+    {
+        std::vector<Heal> heals;
+        for (SpellInfo const* spell : goal.heals)
+        {
+            Work const work = WorkOut(player, spell, goal.target, true);
+            Pace const pace = PaceOf(player, spell, work);
+            heals.push_back({ work.direct, work.overTime, pace.cast / 1000.0, pace.busy / 1000.0, pace.cooldown / 1000.0, pace.holds / 1000.0, spell->IsChanneled() });
+        }
+        std::vector<uint32> casts(heals.size());
+        double const value = goal.seconds > 0.0 ? HealingWithin(heals, goal.seconds, casts) : BiggestHeal(heals, casts);
+        if (uses)
+            for (std::size_t i = 0; i < heals.size(); ++i)
+                if (casts[i])
+                    uses->emplace_back(goal.heals[i]->Id, casts[i]);
+        return value;
+    }
+
     void AddGoals(Player* player, Goal const& goal, std::map<std::string, double>& out)
     {
         std::map<std::string, std::vector<double>> rows;
@@ -2594,28 +2667,53 @@ namespace
         out["B"] = physical > 0.0 && magic > 0.0 ? 2.0 / (1.0 / physical + 1.0 / magic) : std::max(physical, magic);
         std::vector<double> const& avoid = rows["avoid"];
         out["avoid"] = std::min(100.0, avoid[0] + avoid[1] + avoid[2]);
-        out["A"] = out["U"] = 0.0;
-        if (goal.spell)
+        out["T"] = out["B"];
+        out["D"] = SpellDamage(player, goal);
+        out["H"] = Healing(player, goal);
+    }
+
+    // What a set is worth for the goal. wants comes first and is better when smaller: for a tank the shield it doesn't hold and the defense missing until the target can't crit.
+    struct Worth
+    {
+        double wants = 0.0;
+        double value = 0.0;
+        bool Beats(Worth const& other) const
         {
-            Work const work = WorkOut(player, goal.spell, goal.target, goal.healing);
-            out["U"] = work.direct + work.overTime;
-            out["A"] = PaceOf(player, goal.spell, work).perSecond;
+            return wants != other.wants ? wants < other.wants : value > other.value * 1.00001 + 0.001;
         }
+    };
+
+    double TankWants(Player* player, Goal const& goal)
+    {
+        double wants = 0.0;
+        if (goal.shield)
+            if (Item const* off = player->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND); !off || off->GetTemplate()->InventoryType != INVTYPE_SHIELD)
+                wants += 10000.0;
+        if (!goal.target.player)
+        {
+            float const taken = player->GetTotalAuraModifier(SPELL_AURA_MOD_ATTACKER_MELEE_CRIT_CHANCE) + player->GetTotalAuraModifier(SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE) - player->GetMeleeCritChanceReduction();
+            int32 const defense = player->GetDefenseSkillValue();
+            int32 missing = 0;
+            while (missing < 1000 && !NeverCrits(defense + missing, goal.target.level, taken))
+                ++missing;
+            wants += missing;
+        }
+        return wants;
     }
 
     // Only the number the search is after.
-    double ValueOf(Player* player, Goal const& goal)
+    Worth ValueOf(Player* player, Goal const& goal)
     {
-        if (goal.kind == 'A')
-        {
-            Work const work = WorkOut(player, goal.spell, goal.target, goal.healing);
-            return PaceOf(player, goal.spell, work).perSecond;
-        }
+        if (goal.kind == 'D')
+            return { 0.0, SpellDamage(player, goal) };
+        if (goal.kind == 'H')
+            return { 0.0, Healing(player, goal) };
         std::map<std::string, double> all;
         Goal plain = goal;
-        plain.spell = nullptr;
+        plain.nukes.clear();
+        plain.heals.clear();
         AddGoals(player, plain, all);
-        return all[std::string(1, goal.kind)];
+        return { goal.kind == 'T' ? TankWants(player, goal) : 0.0, all[std::string(1, goal.kind)] };
     }
 
     // The rating each cap worth reaching still misses; 0 or less when it is reached.
@@ -2630,12 +2728,18 @@ namespace
         return out;
     }
 
-    // The caps the gear that is on reaches.
+    // Healing never misses, and spells need no cap of weapons.
+    bool CapCounts(Goal const& goal, std::string const& key)
+    {
+        return goal.kind == 'H' ? false : goal.kind == 'D' ? key.starts_with("capSpell") : true;
+    }
+
+    // The caps the gear that is on reaches, of those that count for the goal.
     std::vector<std::string> CapsMet(Player* player, Goal const& goal)
     {
         std::vector<std::string> met;
         for (auto const& [key, missing] : CapsNow(player, goal))
-            if (missing <= 0.0)
+            if (missing <= 0.0 && CapCounts(goal, key))
                 met.push_back(key);
         return met;
     }
@@ -2651,7 +2755,7 @@ namespace
 
     bool IsGoal(std::string_view text)
     {
-        return text.size() == 1 && std::string_view("MRAPSB").find(text[0]) != std::string_view::npos;
+        return text.size() == 1 && std::string_view("MRDHPSBT").find(text[0]) != std::string_view::npos;
     }
 
     // One piece of work with tried gear at a time on the whole server, so that nobody can hold the world up. The addon asks again by itself after "busy".
@@ -2687,7 +2791,7 @@ namespace
     {
         Goal goal;
         std::string_view error;
-        if (args.size() < 9 || !ReadGoal(player, args, 3, goal, error))
+        if (args.size() < 9 || !IsGoal(args[2]) || !ReadGoal(player, args, args[2], 4, true, goal, error))
             return SendError(player, req, error.empty() ? "bad" : error);
         error = CannotDress(player);
         if (!error.empty())
@@ -2695,7 +2799,7 @@ namespace
         Wardrobe const wardrobe = Gather(player);
         Set const worn = Dressing::WornBy(player);
         Set tried = worn;
-        error = ReadSet(player, wardrobe, args[2], tried);
+        error = ReadSet(player, wardrobe, args[3], tried);
         if (!error.empty())
             return SendError(player, req, error);
 
@@ -2704,12 +2808,17 @@ namespace
             std::map<std::string, double> goals;
             std::map<std::string, double> caps;
             std::map<std::string, double> stats;
+            Uses uses;
         };
         auto look = [&]
         {
             Figures f;
             AddGoals(player, goal, f.goals);
             f.caps = CapsNow(player, goal);
+            if (goal.kind == 'D')
+                SpellDamage(player, goal, &f.uses);
+            else if (goal.kind == 'H')
+                Healing(player, goal, &f.uses);
             for (std::string const& row : Collect(player))
                 if (std::size_t const comma = row.find(','); comma != std::string::npos && !row.substr(0, comma).ends_with("Dmg"))
                     f.stats[row.substr(0, comma)] = std::strtod(row.c_str() + comma + 1, nullptr);
@@ -2736,6 +2845,10 @@ namespace
         for (auto const& [key, missing] : before.caps)
             if (after.caps.contains(key) && (missing <= 0.0) != (after.caps[key] <= 0.0))
                 rows.push_back("c_" + key + "," + Num(missing) + "," + Num(after.caps[key]));
+        for (std::size_t i = 0; i < after.uses.size(); ++i)
+            rows.push_back("by_" + std::to_string(i + 1) + "," + std::to_string(after.uses[i].first) + "," + std::to_string(after.uses[i].second));
+        if (goal.kind == 'T' && after.caps.contains("capDefense") && after.caps["capDefense"] > 0.0)
+            rows.push_back("short," + Num(after.caps["capDefense"]));
         if (NeedsAmmo(tried[EQUIPMENT_SLOT_RANGED]))
             rows.push_back("ammo," + std::to_string(ammo));
         Answer(player, "CSTG", req, "", rows);
@@ -2768,11 +2881,8 @@ namespace
         Goal goal;
         std::string_view error;
         uint32 slot = 0;
-        if (args.size() < 11 || !IsGoal(args[2]) || !ParseUInt(args[3], slot) || std::find(std::begin(GEAR_SLOTS), std::end(GEAR_SLOTS), slot) == std::end(GEAR_SLOTS) || !ReadGoal(player, args, 5, goal, error))
+        if (args.size() < 10 || !IsGoal(args[2]) || !ParseUInt(args[3], slot) || std::find(std::begin(GEAR_SLOTS), std::end(GEAR_SLOTS), slot) == std::end(GEAR_SLOTS) || !ReadGoal(player, args, args[2], 5, false, goal, error))
             return SendError(player, req, error.empty() ? "bad" : error);
-        goal.kind = args[2][0];
-        if (goal.kind == 'A' && !goal.spell)
-            return SendError(player, req, "unknown");
         error = CannotDress(player);
         if (!error.empty())
             return SendError(player, req, error);
@@ -2795,7 +2905,8 @@ namespace
                 dressed.Wear(set, AmmoFor(loaded, wardrobe, set));
                 return ValueOf(player, goal);
             };
-            rows.push_back("now," + Num(wear(now)));
+            Worth const mine = wear(now);
+            rows.push_back("now," + Num(mine.value));
             for (Piece const& piece : wardrobe.pieces)
             {
                 if (!(piece.slots & (1u << slot)))
@@ -2808,8 +2919,8 @@ namespace
                     rows.push_back(id + ",-,0");
                     continue;
                 }
-                std::string const value = Num(wear(set));
-                rows.push_back(id + "," + value + "," + std::to_string(CapsLost(player, goal, met)));
+                Worth const worth = wear(set);
+                rows.push_back(id + "," + Num(worth.value) + "," + std::to_string(std::max(CapsLost(player, goal, met), worth.wants > mine.wants && worth.wants < 10000.0 ? 1 : 0)));
             }
         }
         Answer(player, "CSTO", req, "", rows);
@@ -2821,11 +2932,8 @@ namespace
         Goal goal;
         std::string_view error;
         uint32 locked = 0, at = 0, idle = 0;
-        if (args.size() < 14 || !IsGoal(args[2]) || !ParseUInt(args[4], locked) || !ParseUInt(args[5], at) || !ParseUInt(args[6], idle) || !ReadGoal(player, args, 8, goal, error))
+        if (args.size() < 13 || !IsGoal(args[2]) || !ParseUInt(args[4], locked) || !ParseUInt(args[5], at) || !ParseUInt(args[6], idle) || !ReadGoal(player, args, args[2], 8, false, goal, error))
             return SendError(player, req, error.empty() ? "bad" : error);
-        goal.kind = args[2][0];
-        if (goal.kind == 'A' && !goal.spell)
-            return SendError(player, req, "unknown");
         bool const keep = args[3] != "0";
         error = CannotDress(player);
         if (!error.empty())
@@ -2842,7 +2950,9 @@ namespace
         std::vector<std::string> const met = keep ? CapsMet(player, goal) : std::vector<std::string>();
 
         auto const stop = std::chrono::steady_clock::now() + SEARCH_TIME;
-        double value = 0.0;
+        if (goal.kind == 'T' && (player->getClass() == CLASS_WARRIOR || player->getClass() == CLASS_PALADIN))
+            goal.shield = std::any_of(wardrobe.pieces.begin(), wardrobe.pieces.end(), [](Piece const& piece) { return piece.item->GetTemplate()->InventoryType == INVTYPE_SHIELD; });
+        Worth value;
         uint32 const loaded = player->GetUInt32Value(PLAYER_AMMO_ID);
         {
             Dressed dressed(player);
@@ -2854,17 +2964,17 @@ namespace
             auto lost = [&] { return CapsLost(player, goal, met); };
             value = wear(best);
             int32 bestLost = lost();
-            // Takes a set when it keeps more caps, or as many and is better.
+            // Takes a set when a tank wants less with it, else when it keeps more caps, or as many and is better.
             auto offer = [&](Set const& set)
             {
                 if (set == best || !CanWearTogether(player, set))
                     return false;
-                double const now = wear(set);
-                bool const better = now > value * 1.00001 + 0.001;
-                if (!better && !bestLost)
+                Worth const now = wear(set);
+                bool const better = now.Beats(value);
+                if (now.wants > value.wants || (!better && !bestLost))
                     return false;
                 int32 const nowLost = lost();
-                if (nowLost > bestLost || (nowLost == bestLost && !better))
+                if (now.wants == value.wants && (nowLost > bestLost || (nowLost == bestLost && !better)))
                     return false;
                 best = set;
                 value = now;
@@ -2915,15 +3025,15 @@ namespace
                         // The best few of each slot on their own, then all of those together.
                         auto few = [&](uint8 slot, uint8 other)
                         {
-                            std::vector<std::pair<double, Item*>> rated;
+                            std::vector<std::pair<Worth, Item*>> rated;
                             for (Item* item : choices(slot))
                             {
                                 Set set = best;
                                 set[slot] = item;
                                 set[other] = nullptr;
-                                rated.emplace_back(CanWearTogether(player, set) ? wear(set) : 0.0, item);
+                                rated.emplace_back(CanWearTogether(player, set) ? wear(set) : Worth{ 100000.0, 0.0 }, item);
                             }
-                            std::stable_sort(rated.begin(), rated.end(), [](auto const& a, auto const& b) { return a.first > b.first; });
+                            std::stable_sort(rated.begin(), rated.end(), [](auto const& a, auto const& b) { return a.first.wants != b.first.wants ? a.first.wants < b.first.wants : a.first.value > b.first.value; });
                             if (rated.size() > PAIR_BEST)
                                 rated.resize(PAIR_BEST);
                             return rated;
@@ -2942,7 +3052,7 @@ namespace
                 idle = found ? 0 : idle + 1;
             }
         }
-        Answer(player, "CSTM", req, "", { std::string("more,") + (idle < SEARCH_STEPS ? "1" : "0"), "at," + std::to_string(at), "idle," + std::to_string(idle), "value," + Num(value), "set," + WriteSet(worn, best) });
+        Answer(player, "CSTM", req, "", { std::string("more,") + (idle < SEARCH_STEPS ? "1" : "0"), "at," + std::to_string(at), "idle," + std::to_string(idle), "value," + Num(value.value), "set," + WriteSet(worn, best) });
     }
 
     void HandleCharacterStats(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)

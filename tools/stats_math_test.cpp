@@ -88,5 +88,28 @@ int main()
     Near("resilience", WithCrit(100.0f, 0.0f, 2.0f, 0.2f, 0.1f), 90.0f);
     Near("back to back", PerSecond(300.0f, 0.0f, 1.5f, 0.0f), 200.0f);
     Near("damage over time once per duration", PerSecond(0.0f, 1800.0f, 1.5f, 18.0f), 100.0f);
+    {
+        // A big slow heal, a small fast one, and a heal over 15 seconds that takes one global cooldown.
+        Heal const big{ 10000.0, 0.0, 2.5, 2.5, 0.0, 0.0, false }, fast{ 5000.0, 0.0, 1.5, 1.5, 0.0, 0.0, false }, slow{ 0.0, 9000.0, 0.0, 1.5, 0.0, 15.0, false };
+        std::vector<unsigned> casts;
+        Near("biggest heal", float(BiggestHeal({ fast, big, slow }, casts)), 10000.0f);
+        Near("biggest heal is the big one", float(casts[1]), 1.0f);
+        Near("four big heals in 10 seconds", float(HealedIn({ big, fast }, 10.0, casts)), 40000.0f);
+        Near("a heal that doesn't land in time adds nothing", float(HealedIn({ big }, 2.4, casts)), 0.0f);
+        Near("the fast one fills what is left", float(HealedIn({ big, fast }, 4.0, casts)), 15000.0f);
+        Near("over time only as far as it gets", float(HealedIn({ slow }, 10.0, casts)), 6000.0f);
+        Near("over time again when it is over", float(HealedIn({ slow }, 30.0, casts)), 18000.0f);
+        Near("twice in 30 seconds", float(casts[0]), 2.0f);
+        Heal const shock{ 6000.0, 0.0, 0.0, 1.5, 6.0, 0.0, false };
+        HealedIn({ shock, big }, 15.0, casts);
+        Near("a cooldown holds", float(casts[0]), 3.0f);
+        // More haste is worth more, also when no further cast fits exactly.
+        Heal const quick{ 10000.0, 0.0, 2.4, 2.4, 0.0, 0.0, false };
+        if (HealingWithin({ quick }, 10.0, casts) <= HealingWithin({ big }, 10.0, casts))
+        {
+            std::puts("FAIL: haste adds nothing");
+            return 1;
+        }
+    }
     std::puts("stats math test OK");
 }
