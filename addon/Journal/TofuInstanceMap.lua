@@ -8,7 +8,7 @@
 --   levels: for the place of the player and of what the server lists. x on the page = ox + ux * X + uy * Y, y on it = oy + vx * X + vy * Y - vz * Z, with X, Y, Z in the world. The rest is its floor (CoreMapModel.lua, J.LevelAt).
 -- Everything lies on the map itself, which fills the pane. At the top right: Flat or 3D, the instance as a model in place of the picture (InstanceModelData.lua, CoreMapModel.lua). At the bottom left: zoom and Reset. At the bottom right: the page, where there are several, and Floors apart where there is such a model. A legend at the top left shows or hides each kind of pin (CoreMapViewer.lua). The choices are kept in JournalDB: mapSolid, mapApart, and mapHidden: { [kind] = whether it is hidden }, the kinds the player clicked.
 -- Quest givers, vendors, and chests come from the server (TofuInstancePoints.lua), and so does every place of the picked rare. Those of one kind that would cover each other are one pin with their number.
--- An instance that has a place outside (INSTANCE_OUTSIDE in InstanceModelData.lua) has a button Map, which swaps the inside for what leads to its door, such as Blackrock Mountain, flat and in 3D, with the doors of every instance there, its rares, and the ways in from the zones; another click goes back. Its flat picture is one of ours too, under the place's number (OUTSIDE_MAPS, written by tools/build_outside_maps.py): doors and ways = { { page, x, y } } in the order of the model's, rares as above, and whole, which places the player.
+-- An instance that has a place outside (INSTANCE_OUTSIDE in InstanceModelData.lua) has a button Outside (Dungeon or Raid while the outside is shown), which swaps the inside for what leads to its door, such as Blackrock Mountain, flat and in 3D, with the doors of every instance there, its rares, and the ways in from the zones; another click goes back. Its flat picture is one of ours too, under the place's number (OUTSIDE_MAPS, written by tools/build_outside_maps.py): doors and ways = { { page, x, y } } in the order of the model's, rares as above, and whole, which places the player.
 -- The player's place comes from the client on its own maps, and from the server (DMP, src/JournalTofuInstanceMap.cpp) on ours, in 3D, and outside, because GetPlayerMapPosition knows only places with a map.
 
 local J = Journal
@@ -612,7 +612,7 @@ draw = function ()
 	local inSolid = isSolid()
 	views:Set(flatMap() and model and { { "flat", "Flat", "The map as a picture." }, { "solid", "3D", "The map as a model that turns." } } or { inSolid and { "solid", "3D" } or { "flat", "Flat" } }, inSolid and "solid" or "flat")
 	setShown(toOutside, outside() ~= nil)
-	if outside() then toOutside:Set({ { "out", "Map", state.outside and "Back inside." or "What is outside of the door: " .. outside().name .. "." } }, state.outside and "out") end
+	if outside() then toOutside:Set({ { "out", state.outside and (J.ctx.inst.raid and "Raid" or "Dungeon") or "Outside", state.outside and "Back inside." or "What is outside of the door: " .. outside().name .. "." } }) end
 	setShown(view, not inSolid)
 	setShown(solid, inSolid)
 	setShown(toApart, inSolid and model.apart ~= nil)
