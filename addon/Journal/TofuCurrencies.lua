@@ -212,8 +212,7 @@ end
 -- Shift links it in chat, as in the game's own window.
 local function link(c) return IsModifiedClick("CHATLINK") and J.HandleItemClick(c.id, c.name, 1) end
 
-local function makeRow(b)
-	J.CreateEntryRow(b)
+local function makeRow(b) -- core has made the row already
 	b.watch = J.CreateCheck(b, "")
 	b.watch:SetSize(20, 20)
 	b.watch:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 0)
