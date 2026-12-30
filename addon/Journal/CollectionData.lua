@@ -858,6 +858,7 @@ local function buildSources(rows)
 			s.variant, s.tabs = r[12] ~= 255 and r[12] or nil, Unescape(tostring(r[13] or "-"))
 			s.base = r[14]
 			more(s, r[15], r[16], r[17], r[18])
+			s.inside = r[19]
 		elseif kind == "G" then
 			s.object, s.chance, s.instance, s.boss, s.reqState, s.placed = r[3], r[4], r[5], r[6], r[7], r[8] == 1
 			s.name, s.where = Unescape(tostring(r[9])), Unescape(tostring(r[10] or "-"))
@@ -865,10 +866,17 @@ local function buildSources(rows)
 			more(s, r[13], r[14], r[15], r[16])
 			s.school = r[17] == 1 or nil
 			s.gather = (r[17] or 0) > 1 and r[17] or nil -- 2 a vein, 3 a herb
+			s.inside = r[18]
 		elseif kind == "P" then
 			s.creature, s.chance, s.reqState, s.placed = r[3], r[4], r[5], r[6] == 1
 			s.name, s.where, s.base = Unescape(tostring(r[7])), Unescape(tostring(r[8] or "-")), r[9]
 			more(s, r[10], nil, r[11], r[12])
+			s.inside = r[13]
+		elseif kind == "K" then -- gathered from its corpse, by a profession
+			s.creature, s.chance, s.reqState, s.placed = r[3], r[4], r[5], r[6] == 1
+			s.name, s.where, s.base = Unescape(tostring(r[7])), Unescape(tostring(r[8] or "-")), r[9]
+			more(s, r[10], nil, r[11], r[12])
+			s.skill, s.inside = r[13], r[14]
 		elseif kind == "F" then
 			s.area, s.chance, s.reqState, s.name = r[3], r[4], r[5], Unescape(tostring(r[6]))
 			more(s, r[7], nil, nil, r[8])
@@ -878,6 +886,7 @@ local function buildSources(rows)
 			more(s, r[5], nil, nil, r[7])
 			s.boxName = r[8] and Unescape(tostring(r[8])) or nil
 			if s.boxName == "" or s.boxName == "-" then s.boxName = nil end
+			s.lost = r[9] == 0 -- nothing gives it
 		elseif kind == "R" then
 			-- mod-companion-auras' world drop: 1 in this many kills of any creature (0: a loot table).
 			s.oneIn = tonumber(r[3]) or 0
@@ -888,6 +897,7 @@ local function buildSources(rows)
 			s.how, s.repeats = r[11] or 0, r[17] ~= 0 and r[17] or nil
 			more(s, r[12], nil, r[15], r[16])
 			standing(s, r[13], r[14])
+			s.races, s.classes = r[18] or 0, r[19] or 0
 		elseif kind == "A" then
 			s.achievement = r[3]
 		elseif kind == "C" then

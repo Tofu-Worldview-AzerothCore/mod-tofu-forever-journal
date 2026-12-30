@@ -74,8 +74,9 @@
  *       ("Heroic", "25 Player"), "-" when it drops on all of them; base: the creature as spawned
  *       (a heroic or 25 player template's normal entry, which is what its kills show)
  *   P,<i>,<creature>,<chance x100>,<era>,<placed>,<name>,<where>,<base>
+ *   K,<i>,<creature>,<chance x100>,<era>,<placed>,<name>,<where>,<base>,<ppm>,<until>,<holiday>,<skill>,<inside>    Tofu: gathered from its corpse with that profession (skill line)
  *   F,<i>,<area>,<chance x100>,<era>,<zone>
- *   I,<i>,<container item>,<chance x100>,...,<its name>
+ *   I,<i>,<container item>,<chance x100>,...,<its name>,<1 something gives it, 0 nothing, 2 not looked up>
  *   R,<i>,<1 in this many kills: mod-companion-auras' world drop, 0 a world drop table>
  *   Q,<i>,<quest>,<level>,<era>,<placed>,<faction 0/1 Alliance/2 Horde>,<title>,<giver>,<where>
  *   A,<i>,<achievement>
@@ -91,8 +92,9 @@
  *   V  ,<faction>,<rank>,<PvP rank>,<arena rating>,<until>,<team 0/1 Alliance/2 Horde>
  *   D  ,<ppm>,<hard>,<until>,<holiday>      G  the same, then ,<1 a school of fish>
  *   P  ,<ppm>,<until>,<holiday>             F  ,<ppm>,<holiday>
+ *       D, G, and P end with <inside>: the dungeon journal's instance it stands in, whatever it is there; 0 outside
  *   I  ,<ppm>,<0 opened, 1 made with it, 2 becomes it when its time runs out>,<holiday>
- *   Q  ,<0 reward, 1 mailed after it, 2 a Dungeon Finder reward, 3 given at its start>,<ppm>,<faction>,<rank>,<until>,<holiday>,<0/1 daily/2 weekly>
+ *   Q  ,<0 reward, 1 mailed after it, 2 a Dungeon Finder reward, 3 given at its start>,<ppm>,<faction>,<rank>,<until>,<holiday>,<0/1 daily/2 weekly>,<race mask, 0 its whole faction or all>,<class mask, 0 all>
  */
 
 #include "Journal.h"
@@ -268,6 +270,7 @@ namespace Journal::Collections
         // Sources of one kind sent per entry; the rest are counted in a '+' row.
         constexpr std::size_t MAX_PER_KIND = 8;
         constexpr std::size_t MAX_NEAR_DROPS = 40;
+        constexpr std::size_t MAX_NEAR_CORPSES = 150; // many give the same with the same chance, and the nearest of them should be among these
         constexpr std::size_t MAX_NEAR_ZONES = 3;    // of a creature
         constexpr std::size_t MAX_NEAR_SPOTS = 150;
 
@@ -444,6 +447,8 @@ namespace Journal::Collections
             bool school = false;   // G: a school of fish
             uint8 gather = 0;      // G: 2 a vein, 3 a herb
             uint32 map = 0;        // D/G: the instance's, when the spot can't tell
+            uint32 inside = 0;     // D/G/P/K: the dungeon journal's instance it stands in
+            uint32 skill = 0;      // K: the profession
             uint32 theme = 0;      // V: set while its price is known. N: where it belongs
             uint32 sub = 0;
         };
@@ -529,7 +534,8 @@ namespace Journal::Collections
 
         // The creature a difficulty entry (a heroic or 25 player boss) is a version of; only the
         // base creature has spawns.
-        void ReadZones(); // Tofu: below, with NEAR
+        void ReadZones();   // Tofu: below, with NEAR
+        void PlaceGivers(); // the same
 
         // Tofu: 2 a vein, 3 a herb, 0 anything else, by what its lock asks for.
         uint8 GatherOf(uint32 lockId)
@@ -1349,7 +1355,7 @@ namespace Journal::Collections
                 frontier = Sorted(next);
             }
             static char const* const TABLES[Loot::STORE_COUNT] = { "creature_loot_template", "gameobject_loot_template",
-                "item_loot_template", "fishing_loot_template", "pickpocketing_loot_template" };
+                "item_loot_template", "fishing_loot_template", "pickpocketing_loot_template", "skinning_loot_template" };
             for (std::size_t store = 0; store < Loot::STORE_COUNT; ++store)
             {
                 if (containersOnly && store != std::size_t(Loot::Store::Item))
@@ -1382,11 +1388,21 @@ namespace Journal::Collections
             {
                 FindLoot(lootIds, linksOf, true);
                 std::unordered_set<uint32> more;
+                std::unordered_set<uint32> others; // of what the other tabs list: looked up alike, but not given the sources only a catalog's things get
                 auto want = [&more](uint32 item)
                 {
                     if (!sBoxes.count(item) && sObjectMgr->GetItemTemplate(item))
                         more.insert(item);
                 };
+                auto known = [](uint32 item) { return sData.byItem.count(item) != 0; };
+                for (auto const& [box, items] : sData.lootItems[std::size_t(Loot::Store::Item)])
+                    if (!known(box) && sObjectMgr->GetItemTemplate(box) && std::any_of(items.begin(), items.end(), known))
+                        others.insert(box);
+                for (auto const& [made, makers] : sMadeBy)
+                    if (known(made))
+                        for (Maker const& maker : makers)
+                            if (!known(maker.item) && sObjectMgr->GetItemTemplate(maker.item))
+                                others.insert(maker.item);
                 for (auto const& [box, items] : sData.lootItems[std::size_t(Loot::Store::Item)])
                     if (std::any_of(items.begin(), items.end(), IsCatalogItem))
                         want(box);
@@ -1397,8 +1413,9 @@ namespace Journal::Collections
                 for (auto const& [now, before] : BECOMES)
                     if (IsCatalogItem(now))
                         want(before);
-                if (more.empty())
+                if (more.empty() && others.empty())
                     return;
+                AddProvided(Sorted(others), {});
                 std::vector<uint32> const items = Sorted(more);
                 AddProvided(items, {});
                 sBoxes.insert(items.begin(), items.end());
@@ -1564,7 +1581,7 @@ namespace Journal::Collections
         using NeedsMap = std::map<std::tuple<uint32, uint32, uint32>, Needs>; // source type, group, entry
 
         // conditions.SourceTypeOrReferenceId of the loot stores, in the order of Loot::Store, then of the references.
-        constexpr std::array<uint32, Loot::STORE_COUNT> COND_LOOT = { 1, 4, 5, 3, 8 };
+        constexpr std::array<uint32, Loot::STORE_COUNT> COND_LOOT = { 1, 4, 5, 3, 8, 11 };
         constexpr uint32 COND_REFERENCE = 10;
 
         NeedsMap ReadNeeds()
@@ -2052,13 +2069,15 @@ namespace Journal::Collections
             auto chanceOf = [](float chance) { return uint32(std::lround(std::max(0.0f, chance) * 100.0f)); };
 
             // Creatures and pickpocketing, by loot id.
-            std::unordered_map<uint32, std::vector<uint32>> byLoot, byPocket;
+            std::unordered_map<uint32, std::vector<uint32>> byLoot, byPocket, byCorpse;
             for (auto const& [entry, t] : *sObjectMgr->GetCreatureTemplates())
             {
                 if (t.lootid && sData.lootItems[std::size_t(Loot::Store::Creature)].count(t.lootid))
                     byLoot[t.lootid].push_back(entry);
                 if (t.pickpocketLootId && sData.lootItems[std::size_t(Loot::Store::Pickpocket)].count(t.pickpocketLootId))
                     byPocket[t.pickpocketLootId].push_back(entry);
+                if (t.SkinLootId && sData.lootItems[std::size_t(Loot::Store::Skinning)].count(t.SkinLootId))
+                    byCorpse[t.SkinLootId].push_back(entry);
             }
             for (auto const& [loot, entries] : byLoot)
                 ForEachDrop(Loot::Store::Creature, loot, [&](uint32 item, float chance, uint8 only)
@@ -2091,18 +2110,22 @@ namespace Journal::Collections
                         pending.emplace_back(item, std::move(src));
                     }
                 });
-            for (auto const& [loot, entries] : byPocket)
-                ForEachDrop(Loot::Store::Pickpocket, loot, [&](uint32 item, float chance, uint8 only)
+            // Pockets, and what a skinner, herbalist, miner, or engineer gets from the corpse.
+            auto const taken = [&](char kind, Loot::Store store, uint32 loot, std::vector<uint32> const& entries)
+            {
+                ForEachDrop(store, loot, [&](uint32 item, float chance, uint8 only)
                 {
                     if (chance < 0.0f)
                         return;
                     for (uint32 entry : entries)
                     {
                         Source src;
-                        src.kind = 'P';
+                        src.kind = kind;
                         src.id = entry;
-                        if (!ctx.Creature(entry, src) || !ctx.Apply(ctx.Drop(Loot::Store::Pickpocket, loot, item), src))
+                        if (!ctx.Creature(entry, src) || !ctx.Apply(ctx.Drop(store, loot, item), src))
                             continue;
+                        if (kind == 'K')
+                            src.skill = uint32(sObjectMgr->GetCreatureTemplate(entry)->GetRequiredLootSkill());
                         src.a = chanceOf(chance);
                         src.chance = chance;
                         src.only = only;
@@ -2113,6 +2136,11 @@ namespace Journal::Collections
                         pending.emplace_back(item, std::move(src));
                     }
                 });
+            };
+            for (auto const& [loot, entries] : byPocket)
+                taken('P', Loot::Store::Pickpocket, loot, entries);
+            for (auto const& [loot, entries] : byCorpse)
+                taken('K', Loot::Store::Skinning, loot, entries);
 
             // Chests and other objects.
             std::unordered_map<uint32, std::vector<uint32>> byObjectLoot;
@@ -3155,7 +3183,7 @@ namespace Journal::Collections
             switch (kind)
             {
                 case 'V': return SRC_VENDOR;
-                case 'D': case 'G': case 'P': case 'R': return SRC_DROP;
+                case 'D': case 'G': case 'P': case 'K': case 'R': return SRC_DROP;
                 case 'Q': return SRC_QUEST;
                 case 'A': return SRC_ACHIEVEMENT;
                 case 'C': return SRC_CRAFTED;
@@ -3213,6 +3241,8 @@ namespace Journal::Collections
                     return { Homes::DROP, Homes::CHESTS, s.chance };
                 case 'P':
                     return { Homes::DROP, Homes::CHESTS, s.chance };
+                case 'K':
+                    return { Homes::DROP, Homes::CREATURES, s.chance };
                 case 'R':
                     return { Homes::DROP, Homes::WORLD_DROPS, 0.0f };
                 case 'F':
@@ -3295,7 +3325,7 @@ namespace Journal::Collections
         // MAX_PER_KIND of each kind and works out its source bits and era.
         void Finish(Entry& e)
         {
-            static std::string const ORDER = "NVUQATCDGPIFSBRH";
+            static std::string const ORDER = "NVUQATCDGPKIFSBRH";
             std::stable_sort(e.list.begin(), e.list.end(), [](Source const& a, Source const& b)
             {
                 std::size_t ka = ORDER.find(a.kind);
@@ -3316,7 +3346,7 @@ namespace Journal::Collections
             // Tofu: of a kind with more drops than are sent, the likeliest are kept, and the first, which opens the entry earliest.
             std::map<char, std::vector<float>> chances;
             for (Source const& s : e.list)
-                if (s.kind == 'D' || s.kind == 'G' || s.kind == 'P' || s.kind == 'F' || s.kind == 'I')
+                if (s.kind == 'D' || s.kind == 'G' || s.kind == 'P' || s.kind == 'K' || s.kind == 'F' || s.kind == 'I')
                     chances[s.kind].push_back(s.chance);
             for (auto& [kind, list] : chances)
                 std::sort(list.begin(), list.end(), std::greater<float>());
@@ -3341,7 +3371,7 @@ namespace Journal::Collections
             e.list = std::move(kept);
             std::stable_sort(e.rest.begin(), e.rest.end(), [](Source const& a, Source const& b) { return a.chance > b.chance; });
             std::map<char, std::size_t> drops;
-            std::erase_if(e.rest, [&drops](Source const& s) { return (s.kind == 'D' || s.kind == 'P') && ++drops[s.kind] > MAX_NEAR_DROPS; });
+            std::erase_if(e.rest, [&drops](Source const& s) { return ((s.kind == 'D' || s.kind == 'P') && ++drops[s.kind] > MAX_NEAR_DROPS) || (s.kind == 'K' && ++drops[s.kind] > MAX_NEAR_CORPSES); });
             e.rest.shrink_to_fit();
 
             // Containers and world drops carry no era of their own: they only open an entry when
@@ -3437,9 +3467,13 @@ namespace Journal::Collections
         BuildQuests(spots, ctx); // resolves the spots of everything wanted so far
         FinishTrainers(spots, trainers);
 
+        std::map<uint32, uint32> instanceOn; // map -> the dungeon journal's instance on it
+        for (auto const& [instance, map] : ctx.instanceMap)
+            if (auto const [itr, added] = instanceOn.try_emplace(map, instance); !added)
+                itr->second = std::min(itr->second, instance);
         for (auto& [item, src] : pending)
         {
-            if (src.kind == 'V' || src.kind == 'D' || src.kind == 'P' || src.kind == 'G')
+            if (src.kind == 'V' || src.kind == 'D' || src.kind == 'P' || src.kind == 'K' || src.kind == 'G')
             {
                 src.spot = src.kind == 'G' ? spots.Object(src.id) : spots.Creature(src.id);
                 if (src.kind != 'G' && !src.spot.placed)
@@ -3466,6 +3500,9 @@ namespace Journal::Collections
                 // (b is the instance only on D and G rows; on V rows it's the honor price.)
                 if ((src.kind != 'D' && src.kind != 'G') || !src.b)
                     src.reqState = std::max(src.reqState, SpotEra(src.spot));
+                if (src.kind != 'V')
+                    if (auto const itr = instanceOn.find(src.spot.placed ? src.spot.map : src.map); itr != instanceOn.end())
+                        src.inside = itr->second;
             }
             AddSourceForItem(item, src);
         }
@@ -3578,6 +3615,7 @@ namespace Journal::Collections
                         if (uint32 zone = 0; s.kind == 'Q' && !s.b)
                             if (int8 team = -1; Quests::PlaceOf(s.id, zone, team) && team != -1)
                                 s.b = team == TEAM_ALLIANCE ? 1 : 2;
+        PlaceGivers();
         if (!GetConfig().progressionEnabled || !GetConfig().eraLocks)
             return;
         for (auto& list : sData.entries)
@@ -3681,6 +3719,21 @@ namespace Journal::Collections
             return faction ? Escape(name && *name ? name : faction->name[LOCALE_enUS], 30) : "-";
         }
 
+        // The races and classes a quest is for; 0 when it is its whole faction's, or everyone's.
+        std::pair<uint32, uint32> LimitsOf(uint32 questId)
+        {
+            Quest const* q = sObjectMgr->GetQuestTemplate(questId);
+            if (!q)
+                return {};
+            uint32 races = q->GetAllowableRaces() & (RACEMASK_ALLIANCE | RACEMASK_HORDE);
+            uint32 classes = q->GetRequiredClasses() & CLASSMASK_ALL;
+            if (races == RACEMASK_ALLIANCE || races == RACEMASK_HORDE || races == (RACEMASK_ALLIANCE | RACEMASK_HORDE))
+                races = 0;
+            if (classes == CLASSMASK_ALL)
+                classes = 0;
+            return { races, classes };
+        }
+
         std::string Row(Source const& s, std::size_t i)
         {
             uint32 placed = s.spot.placed ? 1 : 0;
@@ -3691,32 +3744,39 @@ namespace Journal::Collections
                         s.reqState, placed, Escape(s.name, 40), Escape(s.where, 40), Escape(s.extra, 30),
                         FactionText(s), uint32(s.rank), uint32(s.honorRank), s.rating, uint32(s.until), uint32(s.team));
                 case 'D':
-                    return Acore::StringFormat("D,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.reqState, placed, s.d,
+                    return Acore::StringFormat("D,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.reqState, placed, s.d,
                         Escape(s.name, 40), Escape(s.where, 40), s.variant, Escape(s.extra, 40), BaseOf(s.id),
-                        Ppm(s), uint32(s.only), uint32(s.until), HolidayText(s));
+                        Ppm(s), uint32(s.only), uint32(s.until), HolidayText(s), s.inside);
                 case 'G':
-                    return Acore::StringFormat("G,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.reqState, placed,
+                    return Acore::StringFormat("G,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.b, s.c, s.reqState, placed,
                         Escape(s.name, 40), Escape(s.where, 40), s.variant, Escape(s.extra, 40),
-                        Ppm(s), uint32(s.only), uint32(s.until), HolidayText(s), s.school ? 1 : uint32(s.gather));
+                        Ppm(s), uint32(s.only), uint32(s.until), HolidayText(s), s.school ? 1 : uint32(s.gather), s.inside);
                 case 'P':
-                    return Acore::StringFormat("P,{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, placed, Escape(s.name, 40),
+                    return Acore::StringFormat("P,{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, placed, Escape(s.name, 40),
                         Escape(s.where, 40), BaseOf(s.id),
-                        Ppm(s), uint32(s.until), HolidayText(s));
+                        Ppm(s), uint32(s.until), HolidayText(s), s.inside);
+                case 'K':
+                    return Acore::StringFormat("K,{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, placed, Escape(s.name, 40),
+                        Escape(s.where, 40), BaseOf(s.id), Ppm(s), uint32(s.until), HolidayText(s), s.skill, s.inside);
                 case 'F':
                     return Acore::StringFormat("F,{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, Escape(s.name, 40),
                         Ppm(s), HolidayText(s));
                 case 'I':
                 {
                     ItemTemplate const* box = sObjectMgr->GetItemTemplate(s.id);
-                    return Acore::StringFormat("I,{},{},{},{},{},{},{}", i, s.id, s.a,
-                        Ppm(s), uint32(s.how), HolidayText(s), box ? Escape(box->Name1, 48) : "-");
+                    Entry const* from = Find(KIND_ITEM, s.id);
+                    return Acore::StringFormat("I,{},{},{},{},{},{},{},{}", i, s.id, s.a,
+                        Ppm(s), uint32(s.how), HolidayText(s), box ? Escape(box->Name1, 48) : "-", !from ? 2 : from->list.empty() ? 0 : 1);
                 }
                 case 'R':
                     return Acore::StringFormat("R,{},{}", i, s.a);
                 case 'Q':
-                    return Acore::StringFormat("Q,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, placed, s.b,
+                {
+                    auto const [races, classes] = LimitsOf(s.id);
+                    return Acore::StringFormat("Q,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, s.id, s.a, s.reqState, placed, s.b,
                         Escape(s.name, 48), Escape(s.extra, 30), Escape(s.where, 30),
-                        uint32(s.how), Ppm(s), FactionText(s), uint32(s.rank), uint32(s.until), HolidayText(s), uint32(s.repeats));
+                        uint32(s.how), Ppm(s), FactionText(s), uint32(s.rank), uint32(s.until), HolidayText(s), uint32(s.repeats), races, classes);
+                }
                 case 'A':
                     return Acore::StringFormat("A,{},{}", i, s.id);
                 case 'C':
@@ -4040,7 +4100,7 @@ namespace Journal::Collections
         std::vector<uint32> objects;
         switch (s.kind)
         {
-            case 'V': case 'D': case 'P': creatures = { s.id, BaseOf(s.id) }; break;
+            case 'V': case 'D': case 'P': case 'K': creatures = { s.id, BaseOf(s.id) }; break;
             case 'G': objects = { s.id }; break;
             case 'T': case 'U': case 'B': creatures = s.trainers; break;
             case 'Q':
@@ -4107,7 +4167,7 @@ namespace Journal::Collections
             };
             switch (s.kind)
             {
-                case 'V': case 'D': case 'P':
+                case 'V': case 'D': case 'P': case 'K':
                     all(sData.creatureSpawns, s.id);
                     if (uint32 const base = BaseOf(s.id); base != s.id)
                         all(sData.creatureSpawns, base);
@@ -4171,6 +4231,48 @@ namespace Journal::Collections
             LOG_INFO("server.loading", ">> mod-forever-journal: {} places of sources put in their zones in {} ms", places, GetMSTimeDiffToNow(start));
         }
 
+        // Whether a zone is the land of the side a quest is not for.
+        bool IsEnemyLand(Source const& s, uint32 zone)
+        {
+            constexpr uint32 TEAM_A = 2, TEAM_H = 4; // AreaTableEntry::team
+            AreaTableEntry const* area = s.kind == 'Q' && s.b ? sAreaTableStore.LookupEntry(zone) : nullptr;
+            return area && area->team == (s.b == 1 ? TEAM_H : TEAM_A);
+        }
+
+        // Who gives one side's quest can stand in both sides' cities (Testing Equipment, in Ironforge and the Undercity): the source is the one on its own side's land.
+        void PlaceGivers()
+        {
+            auto const place = [](Source& s)
+            {
+                if (s.kind != 'Q' || !s.b || !s.at || !s.spot.placed)
+                    return;
+                Spawn const* own = nullptr;
+                bool wrong = false;
+                ForEachSpawn(s, [&](Spawn const& sp)
+                {
+                    if (!sp.zone)
+                        return;
+                    if (!IsEnemyLand(s, sp.zone))
+                        own = own ? own : &sp;
+                    else if (sp.map == s.spot.map && std::abs(sp.x - s.spot.x) < 1.0f && std::abs(sp.y - s.spot.y) < 1.0f)
+                        wrong = true;
+                });
+                if (!wrong || !own)
+                    return;
+                s.spot.map = own->map;
+                s.spot.x = own->x;
+                s.spot.y = own->y;
+                s.spot.z = own->z;
+                s.spot.zone = own->zone;
+                s.where = PlaceName(s.spot);
+            };
+            for (auto& list : sData.entries)
+                for (Entry& e : list)
+                    for (auto* sources : { &e.list, &e.rest })
+                        for (Source& s : *sources)
+                            place(s);
+        }
+
         void HandleNear(Player* player, std::string const& req, Entry const& e)
         {
             std::vector<std::string> rows;
@@ -4181,9 +4283,11 @@ namespace Journal::Collections
                 rows.push_back(Row(s, i));
                 struct Place { uint32 map = 0; uint32 count = 0; float yards = -1.0f; };
                 std::map<uint32, Place> zones;
+                bool own = false; // a quest's giver somewhere else than on the other side's land
+                ForEachSpawn(s, [&](Spawn const& sp) { own |= sp.zone && !IsEnemyLand(s, sp.zone); });
                 ForEachSpawn(s, [&](Spawn const& sp)
                 {
-                    if (!sp.zone)
+                    if (!sp.zone || (own && IsEnemyLand(s, sp.zone)))
                         return;
                     Place& p = zones[sp.zone];
                     p.map = sp.map;

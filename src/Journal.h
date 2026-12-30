@@ -280,8 +280,8 @@ namespace Journal
             uint8 untilStage = 255;
         };
 
-        enum class Store : uint8 { Creature, GameObject, Item, Fishing, Pickpocket };
-        constexpr std::size_t STORE_COUNT = 5;
+        enum class Store : uint8 { Creature, GameObject, Item, Fishing, Pickpocket, Skinning }; // Tofu: Skinning, what a corpse gives a gatherer
+        constexpr std::size_t STORE_COUNT = 6;
 
         // Loot ids to read, per Store.
         using LootIds = std::array<std::vector<uint32>, STORE_COUNT>;

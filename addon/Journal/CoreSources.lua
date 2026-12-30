@@ -1,8 +1,8 @@
 -- Where a thing comes from, grouped and sorted (Chris, 2026-12-29): every source by kind (veins and herbs by their name, vendors, trainers, quests, drops, and so on), each kind a drop-down, the nearest to the character first and drops by their chance.
 -- The Compendium's Where to get it, a recipe's Learned from (TofuProfessions.lua), the item that starts a quest (TofuQuestLog.lua), and the hover of the Source button (Collections.lua) draw what this file works out, each in its own rows. Server: NEAR and NEARP (src/JournalCollections.cpp).
 --   J.LoadSourcesNear(letter, id, done)   done(list): J.ParseSources' sources with s.zones = { { zone, map, count, yards }, ... }, the nearest first (yards nil on another continent), s.zoneCount, and s.hostile; nil when it failed. done runs again when it is known where a container comes from.
---   J.GroupSources(list, letter, id, live) the groups: { key, name, icon, unit, rows }; a row: { text, detail, side, tip(tooltip, hint: what a click does when the page gives it another), click, source }. live: J.LoadLive's answer, for the coin shop and the Black Market. Those, world drops, notes, and the auction house have no place: { loose, name, detail, icon }.
---   J.SourceLines(groups, state, redraw)  what to draw now: { head, text, icon, side, fold, click }, { text, detail, side, tip, click }, or { more, text, click }. state: the page's own table, which holds what is open; redraw() runs after a click.
+--   J.GroupSources(list, letter, id, live) the groups: { key, name, icon, unit, rows }; a row: { text, detail, side, tip(tooltip, hint: what a click does when the page gives it another), click, source, box (a container: its item), plain (its detail without where it comes from) }. live: J.LoadLive's answer, for the coin shop and the Black Market. Those, world drops, notes, and the auction house have no place: { loose, name, detail, icon }.
+--   J.SourceLines(groups, state, redraw)  what to draw now: { head, text, icon, side, fold, click }, { text, detail, side, tip, click, fold (a container, open or not) }, or { more, text, click }, each with its depth, 0 at the left. state: the page's own table, which holds what is open; redraw() runs after a click.
 --   J.ZoneArea(zone)                      about how much land a zone has, in square kilometers, or nil.
 
 local J = Journal
@@ -10,7 +10,6 @@ local J = Journal
 local MARK = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_2" -- the circle
 local FIRST = 10       -- rows before Show all
 local KEEP = 20        -- seconds an answer is used again: the character moves
-local MOST_BOXES = 8   -- containers whose own source is asked for
 local MOST_INDEXES = 30 -- sources of one spot request
 
 -----------------------------------------
@@ -69,9 +68,10 @@ function J.LoadSourcesNear(letter, id, done)
 		end
 		answers[key] = { at = GetTime(), list = list }
 		done(list)
-		local boxes = {}
-		for _, s in ipairs(list) do if s.kind == "I" and #boxes < MOST_BOXES then table.insert(boxes, s) end end
-		J.LoadOrigins(boxes, function () done(list) end)
+		-- Where the likeliest container comes from, for a hover, which can't open it.
+		local box
+		for _, s in ipairs(list) do if s.kind == "I" and not s.lost and (not box or (s.chance or 0) > (box.chance or 0)) then box = s end end
+		if box then J.LoadOrigins({ box }, function () done(list) end) end
 	end
 	J.Request("NEAR", { letter, tostring(id) }, function (result, err)
 		if result then
@@ -110,17 +110,26 @@ end
 
 local function hasMap(zone) return zone and J.WORLD_ZONES and J.WORLD_ZONES[zone] and J.OpenExploreSpot and true or false end
 
--- What a click on a source does: the hover's line and the function, or nil.
+-- Opens a dungeon or raid on a chest or a creature that is no boss: a chest on its map, with the chests shown, a creature on what the others in there drop.
+local function openInside(s)
+	if s.kind == "G" then
+		JournalDB.mapHidden = JournalDB.mapHidden or {}
+		JournalDB.mapHidden.chest = false
+		J.OpenInstance(s.inside, { tab = "map", boss = false, trash = false })
+	else
+		J.OpenInstance(s.inside, { tab = "loot", boss = false, trash = true })
+	end
+end
+
+-- What a click on a source does: the hover's line and the function, or nil. A container's opens its own sources instead (SourceLines).
 local function clickOf(s, letter, id, name)
 	if (s.kind == "D" or s.kind == "G") and (s.instance or 0) > 0 then return "Click to open it in the dungeon journal.", function () J.OpenSource(nil, nil, s) end end
+	if (s.inside or 0) > 0 then return s.kind == "G" and "Click to see the chests on the dungeon's map." or "Click to open its dungeon.", function () openInside(s) end end
+	if s.kind == "Q" and s.how ~= 2 and J.Has(J.HELLO_QUESTS) and J.Has(J.HELLO_QUEST_LINKS) then return "Click to open this quest.", function () Journal.OpenQuest(s.quest) end end
 	local place = s.zones and s.zones[1]
 	if place and hasMap(place.zone) then return "Click to see it on Exploration.", function () openSpots(letter, id, place.zone, { s.index }, name) end end
 	if s.kind == "A" then return "Click to open the achievement.", function () J.OpenSource(nil, nil, s) end end
 	if s.kind == "F" and hasMap(s.area) then return "Click to open the zone on Exploration.", function () J.OpenLore(s.area) end end
-	if s.kind == "I" then
-		local link = J.CollectionLink and J.CollectionLink(s.item)
-		if link then return link.tip, link.open end
-	end
 	if s.placed then
 		return "Click to flag it on your map.", function ()
 			J.Request("M", { "S", letter, tostring(id), tostring(s.index) }, function (result, err)
@@ -145,14 +154,17 @@ local KINDS = {
 	{ key = "F", name = "Fishing", icon = "Interface\\Icons\\Trade_Fishing" },
 	{ key = "G", name = "Chests", icon = "Interface\\Icons\\INV_Box_02" },
 	{ key = "D", name = "Drops", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
+	{ key = "K393", name = "Skinned from Creatures", icon = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01" },
+	{ key = "K186", name = "Mined from Creatures", icon = "Interface\\Icons\\Trade_Mining" },
+	{ key = "K182", name = "Herbs from Creatures", icon = "Interface\\Icons\\Spell_Nature_NatureTouchGrow" },
+	{ key = "K202", name = "Salvaged from Creatures", icon = "Interface\\Icons\\Trade_Engineering" },
 	{ key = "P", name = "Pickpocketing", icon = "Interface\\Icons\\INV_Misc_Bag_11" },
 	{ key = "I", name = "Containers", icon = "Interface\\Icons\\INV_Misc_Bag_10" },
-	{ key = "DI", name = "Dungeons and Raids", icon = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" },
 }
 -- A line of their own, under everything that has a place.
 local LOOSE = { S = true, B = true, H = true, R = true, N = true, ["+"] = true }
 local GATHER = { [2] = { "Mining: ", "Interface\\Icons\\Trade_Mining" }, [3] = { "Herbalism: ", "Interface\\Icons\\Spell_Nature_NatureTouchGrow" } }
-local BY_CHANCE = { D = true, DI = true, P = true, G = true, F = true, I = true }
+local BY_CHANCE = { D = true, P = true, G = true, F = true, I = true, K393 = true, K186 = true, K182 = true, K202 = true }
 
 local function chanceOf(s) return s.ppm or (s.chance or 0) * 100 end
 local function short(ppm)
@@ -240,12 +252,37 @@ local function gathered(name, prefix, icon, list, letter, id)
 	return { key = prefix .. name, name = prefix .. name .. (chance and " |cffc0c0c0(" .. chance .. ")|r" or ""), icon = icon, unit = "zone", rows = rows, far = rows[1] and rows[1].far or 3000000 }
 end
 
+local TEAMS = { "A", "H" }
+
+-- A quest's name with its icons.
+local function questText(s)
+	return J.QuestText({ name = s.name, team = TEAMS[s.faction or 0], races = s.races, classes = s.classes, repeats = s.repeats })
+end
+
+-- J.DescribeSource without what the row shows in another way: the faction, which is an icon, and where a container comes from, which it opens into.
+local function plainly(s, bare)
+	if s.kind == "K" then
+		local bits = {}
+		if s.where ~= "" then table.insert(bits, s.where) end
+		if not bare then table.insert(bits, short(s.ppm or 0) or "always") end
+		return s.name, table.concat(bits, " - ")
+	end
+	return J.DescribeSource(setmetatable({ faction = false, team = false, from = false }, { __index = s }), nil, bare)
+end
+
+local function originText(from)
+	if from.kind == "K" then return from.name .. (from.where ~= "" and " - " .. from.where or "") end
+	local title, detail = plainly(from)
+	if from.kind == "Q" and (from.how or 0) == 0 then title = questText(from) end
+	return title .. (detail and detail ~= "" and " - " .. detail:gsub("\n", " ") or "")
+end
+
 local function rowOf(s, kind, letter, id)
 	local chance = BY_CHANCE[kind] and short(chanceOf(s)) or nil -- it stands at the right
 	local place = s.zones and s.zones[1]
 	local near = place and zoneName(place.zone) -- the zone it is nearest in
 	local function described(bare)
-		local title, detail = J.DescribeSource(s, nil, bare)
+		local title, detail = plainly(s, bare)
 		detail = detail or ""
 		if near and s.where and s.where ~= "" and near ~= s.where then
 			local from, to = detail:find(s.where, 1, true)
@@ -255,20 +292,36 @@ local function rowOf(s, kind, letter, id)
 	end
 	local title, full = described(false)
 	local _, detail = described(chance ~= nil)
-	detail = detail:gsub("^\n", "")
-	if (s.how or 0) == 0 then title = title:gsub("^[^:]+: ", "", 1) end -- the group says what it is
+	if (s.how or 0) == 0 and s.kind ~= "K" then title = title:gsub("^[^:]+: ", "", 1) end -- the group says what it is
 	local name = s.name and s.name ~= "" and s.name or title
+	if s.kind == "Q" then
+		title = ((s.how == 1 or s.how == 3) and title:match("^[^:]+: ") or "") .. (s.how == 2 and title or questText(s))
+	else
+		local team = TEAMS[s.kind == "U" and s.faction or s.team or 0]
+		if team then title = title .. " " .. J.CrestIcon(team, 14) end
+	end
+	local box = s.kind == "I" and { item = s.item, lost = s.lost } or nil
+	if box and box.lost then detail = detail .. (detail ~= "" and " - " or "") .. "|cff9d9d9dNo known source|r" end
+	local plain = detail
+	local origin = s.kind == "I" and s.from and ("|cffc0c0c0To get that:|r " .. originText(s.from)) or nil
+	if origin then
+		detail = detail .. (detail ~= "" and "\n" or "") .. origin
+		full = full .. (full ~= "" and "\n" or "") .. origin
+	end
 	if s.hostile then detail = detail .. (detail ~= "" and " - " or "") .. "|cffff5555won't deal with you|r" end
 	local hint, click = clickOf(s, letter, id, name)
 	return {
-		text = title, detail = detail ~= "" and detail or nil, side = chance, click = click,
+		text = title, detail = detail ~= "" and detail or nil, side = chance, click = click, box = box, plain = plain,
 		chance = chanceOf(s), far = farOf(s), source = s,
 		tip = function (tip, says)
 			tip:SetText(title, 1, 0.82, 0, 1, true)
 			if full ~= "" then tip:AddLine(full, 1, 1, 1, true) end
+			local who = s.kind == "Q" and J.QuestLook.whoOf({ team = TEAMS[s.faction or 0], races = s.races, classes = s.classes })
+			if who then tip:AddLine(who .. ".", 0.8, 0.8, 0.8, true) end
 			if place and place.count > 1 then densityLines(tip, "Places in " .. (near or "the zone"), place) end
 			if (s.zoneCount or 0) > 1 then tip:AddLine("Also in " .. (s.zoneCount - 1) .. " other zone" .. (s.zoneCount > 2 and "s" or "") .. ".", 0.7, 0.7, 0.7, true) end
 			if place then awayLine(tip, place.yards) end
+			if box and not box.lost and not says then tip:AddLine("Click to see where it comes from.", 0.6, 0.8, 1, true) end
 			if says or hint then tip:AddLine(says or hint, 0.6, 0.8, 1, true) end
 		end,
 	}
@@ -289,7 +342,7 @@ function J.GroupSources(list, letter, id, live)
 			local title, detail, icon = J.DescribeSource(s, live)
 			table.insert(loose, { key = "loose", loose = true, name = title or "?", detail = detail, icon = icon, rows = {} })
 		else
-			local kind = s.kind == "D" and (s.instance or 0) > 0 and "DI" or s.kind
+			local kind = s.kind == "K" and "K" .. (s.skill or 393) or s.kind
 			byKind[kind] = byKind[kind] or {}
 			table.insert(byKind[kind], rowOf(s, kind, letter, id))
 		end
@@ -304,11 +357,11 @@ function J.GroupSources(list, letter, id, live)
 	return groups
 end
 
--- A lone group stands open until it is closed.
+-- A lone group stands open until it is closed. A container opens into its own sources, which are asked for at the first click: the rows alone when they are of one kind, else a group for each kind.
+local DEEPEST = 6
 function J.SourceLines(groups, state, redraw)
-	local out, folds = {}, 0
-	for _, g in ipairs(groups) do if not g.loose then folds = folds + 1 end end
-	state.open, state.all = state.open or {}, state.all or {}
+	local out = {}
+	state.open, state.all, state.boxes = state.open or {}, state.all or {}, state.boxes or {}
 	local function click(change)
 		return function ()
 			PlaySound("igMainMenuOptionCheckBoxOn")
@@ -316,20 +369,60 @@ function J.SourceLines(groups, state, redraw)
 			redraw()
 		end
 	end
-	for _, g in ipairs(groups) do
-		if g.loose then
-			table.insert(out, { loose = true, text = g.name, detail = g.detail, icon = g.icon })
+	local add -- (groups, depth, path)
+	local function rowLine(r, depth, path)
+		local line = {}
+		for k, v in pairs(r) do line[k] = v end
+		line.depth = depth
+		if r.box then line.detail = J.NonEmpty(r.plain) end
+		table.insert(out, line)
+		local box = r.box
+		if not box or box.lost or depth >= DEEPEST then return end
+		local key = path .. "/" .. box.item
+		local open = state.open[key] or false
+		line.fold = open
+		line.click = click(function ()
+			state.open[key] = not open
+			if open or state.boxes[box.item] then return end
+			J.LoadSourcesNear("I", box.item, function (list)
+				state.boxes[box.item] = list or {}
+				redraw()
+			end)
+		end)
+		if not open then return end
+		local list = state.boxes[box.item]
+		if not list then
+			table.insert(out, { depth = depth + 1, text = "|cff9d9d9dLoading...|r" })
+		elseif #list == 0 then
+			table.insert(out, { depth = depth + 1, text = "|cff9d9d9dNo known source|r" })
 		else
-			local open = state.open[g.key]
-			if open == nil then open = folds == 1 end
-			local n = #g.rows
-			table.insert(out, { head = true, text = g.name, icon = g.icon, side = J.Number(n) .. (g.unit and " " .. g.unit .. (n == 1 and "" or "s") or ""), fold = open, click = click(function () state.open[g.key] = not open end) })
-			if open then
-				local shown = (state.all[g.key] or n <= FIRST + 1) and n or FIRST
-				for i = 1, shown do table.insert(out, g.rows[i]) end
-				if shown < n then table.insert(out, { more = true, text = "Show all " .. J.Number(n), click = click(function () state.all[g.key] = true end) }) end
+			add(J.GroupSources(list, "I", box.item), depth + 1, key)
+		end
+	end
+	local function rowsOf(g, depth, key)
+		local n = #g.rows
+		local shown = (state.all[key] or n <= FIRST + 1) and n or FIRST
+		for i = 1, shown do rowLine(g.rows[i], depth, key) end
+		if shown < n then table.insert(out, { depth = depth, more = true, text = "Show all " .. J.Number(n), click = click(function () state.all[key] = true end) }) end
+	end
+	function add(list, depth, path)
+		local folds = 0
+		for _, g in ipairs(list) do if not g.loose then folds = folds + 1 end end
+		for _, g in ipairs(list) do
+			local key = path .. g.key
+			if g.loose then
+				table.insert(out, { depth = depth, loose = true, text = g.name, detail = g.detail, icon = g.icon })
+			elseif depth > 0 and folds == 1 and not g.unit then
+				rowsOf(g, depth, key)
+			else
+				local open = state.open[key]
+				if open == nil then open = folds == 1 end
+				local n = #g.rows
+				table.insert(out, { depth = depth, head = true, text = g.name, icon = g.icon, side = J.Number(n) .. (g.unit and " " .. g.unit .. (n == 1 and "" or "s") or ""), fold = open, click = click(function () state.open[key] = not open end) })
+				if open then rowsOf(g, depth + 1, key) end
 			end
 		end
 	end
+	add(groups, 0, "")
 	return out
 end

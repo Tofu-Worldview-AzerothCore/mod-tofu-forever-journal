@@ -143,12 +143,13 @@ namespace Journal::Loot
         constexpr uint32 COND_ITEM_LOOT = 5;
         constexpr uint32 COND_PICKPOCKETING_LOOT = 8;
         constexpr uint32 COND_REFERENCE_LOOT = 10;
+        constexpr uint32 COND_SKINNING_LOOT = 11;
 
         // Per Store: its table and its conditions source type.
         constexpr std::array<char const*, STORE_COUNT> STORE_TABLES = { "creature_loot_template",
-            "gameobject_loot_template", "item_loot_template", "fishing_loot_template", "pickpocketing_loot_template" };
+            "gameobject_loot_template", "item_loot_template", "fishing_loot_template", "pickpocketing_loot_template", "skinning_loot_template" };
         constexpr std::array<uint32, STORE_COUNT> STORE_CONDITIONS = { COND_CREATURE_LOOT, COND_GAMEOBJECT_LOOT,
-            COND_ITEM_LOOT, COND_FISHING_LOOT, COND_PICKPOCKETING_LOOT };
+            COND_ITEM_LOOT, COND_FISHING_LOOT, COND_PICKPOCKETING_LOOT, COND_SKINNING_LOOT };
 
         // Tofu: the stages a row drops at, by the hidden progression quests (66001 to 66018) its conditions ask for: ConditionKey -> { from, until }.
         struct Stages
@@ -238,8 +239,8 @@ namespace Journal::Loot
         void ReadConditions()
         {
             if (QueryResult result = WorldDatabase.Query("SELECT DISTINCT SourceTypeOrReferenceId, SourceGroup, SourceEntry "
-                "FROM conditions WHERE SourceTypeOrReferenceId IN ({}, {}, {}, {}, {}, {})", COND_CREATURE_LOOT,
-                COND_FISHING_LOOT, COND_GAMEOBJECT_LOOT, COND_ITEM_LOOT, COND_PICKPOCKETING_LOOT, COND_REFERENCE_LOOT))
+                "FROM conditions WHERE SourceTypeOrReferenceId IN ({}, {}, {}, {}, {}, {}, {})", COND_CREATURE_LOOT,
+                COND_FISHING_LOOT, COND_GAMEOBJECT_LOOT, COND_ITEM_LOOT, COND_PICKPOCKETING_LOOT, COND_REFERENCE_LOOT, COND_SKINNING_LOOT))
                 do
                 {
                     Field* f = result->Fetch();
@@ -248,7 +249,7 @@ namespace Journal::Loot
             if (!Era::On())
                 return;
             if (QueryResult result = WorldDatabase.Query("SELECT CAST(SourceTypeOrReferenceId AS UNSIGNED), CAST(SourceGroup AS UNSIGNED), CAST(SourceEntry AS UNSIGNED), CAST(ConditionValue1 - 66000 AS UNSIGNED), CAST(NegativeCondition AS UNSIGNED) FROM conditions "
-                "WHERE SourceTypeOrReferenceId IN ({}, {}, {}, {}, {}, {}) AND SourceEntry > 0 AND ConditionTypeOrReference = {} AND ConditionValue1 BETWEEN 66001 AND 66018", COND_CREATURE_LOOT, COND_FISHING_LOOT, COND_GAMEOBJECT_LOOT, COND_ITEM_LOOT, COND_PICKPOCKETING_LOOT, COND_REFERENCE_LOOT, uint32(CONDITION_QUESTREWARDED)))
+                "WHERE SourceTypeOrReferenceId IN ({}, {}, {}, {}, {}, {}, {}) AND SourceEntry > 0 AND ConditionTypeOrReference = {} AND ConditionValue1 BETWEEN 66001 AND 66018", COND_CREATURE_LOOT, COND_FISHING_LOOT, COND_GAMEOBJECT_LOOT, COND_ITEM_LOOT, COND_PICKPOCKETING_LOOT, COND_REFERENCE_LOOT, COND_SKINNING_LOOT, uint32(CONDITION_QUESTREWARDED)))
                 do
                 {
                     Field* f = result->Fetch();
@@ -549,9 +550,9 @@ namespace Journal::Loot
                 sDrops[store][id] = ToDrops(ComputeBothModes(table, STORE_CONDITIONS[store], id), extra);
         }
 
-        LOG_INFO("server.loading", ">> mod-forever-journal: {} creature, {} chest, {} container, {} fishing and {} pickpocket "
+        LOG_INFO("server.loading", ">> mod-forever-journal: {} creature, {} chest, {} container, {} fishing, {} pickpocket and {} corpse "
             "loot tables, {} references", sDrops[0].size(), sDrops[1].size(), sDrops[2].size(), sDrops[3].size(),
-            sDrops[4].size(), sReference.size());
+            sDrops[4].size(), sDrops[5].size(), sReference.size());
     }
 
     std::vector<Drop> const& For(Store store, uint32 lootId)

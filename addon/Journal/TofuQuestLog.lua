@@ -493,7 +493,9 @@ function J.CreateQuestPane(host, list)
 		local function row(spec)
 			local b = rows:Get()
 			b.item, b.choice, b.what, b.click, b.tip = spec.item, spec.choice, spec.what, spec.click, spec.tip
-			local left = spec.columns and 19 or spec.fold ~= nil and 13 or 0
+			local shift = spec.indent or 0
+			local left = shift + (spec.columns and 19 or spec.fold ~= nil and 13 or 0)
+			b.caret:SetPoint("TOPLEFT", b, "TOPLEFT", 2 + shift, -5)
 			setShown(b.caret, spec.fold ~= nil)
 			if spec.fold ~= nil then J.SetCaret(b.caret, spec.fold) end
 			if spec.columns then
@@ -673,11 +675,11 @@ function J.CreateQuestPane(host, list)
 			self.folds = self.folds or {}
 			for _, l in ipairs(J.SourceLines(J.GroupSources(d.near, "I", d.src.item), self.folds, function () self:Draw() end)) do
 				if l.head then
-					row({ icon = l.icon, title = l.text .. "  |cffb0b0b0" .. l.side .. "|r", fold = l.fold, click = l.click })
+					row({ icon = l.icon, title = l.text .. "  |cffb0b0b0" .. l.side .. "|r", fold = l.fold, indent = 13 * (l.depth or 0), click = l.click })
 				elseif l.more then
-					row({ title = "|cffffd200" .. l.text .. "|r", click = l.click })
+					row({ title = "|cffffd200" .. l.text .. "|r", indent = 13 * (l.depth or 1), click = l.click })
 				else
-					row({ icon = l.icon, title = l.text, detail = l.detail and l.side and l.detail .. " - " .. l.side or l.detail or l.side, tip = l.tip, click = l.click })
+					row({ icon = l.icon, title = l.text, detail = l.detail and l.side and l.detail .. " - " .. l.side or l.detail or l.side, fold = l.fold, indent = 13 * (l.depth or 0), tip = l.tip, click = l.click })
 				end
 			end
 			grouped = false
@@ -735,8 +737,9 @@ function J.CreateQuestPane(host, list)
 			if (q.steps or 0) > 1 then line("|cffc8c8c8Part " .. ((q.step or 0) + 1) .. " of " .. q.steps .. "|r") end
 			local startHere = false
 			for _, m in ipairs(members) do if q.start and m.id == q.start.id then startHere = true end end
-			if q.start and not startHere then line("|cffc8c8c8" .. L.chainText(q) .. "|r") end
-			if q.leadsTo then line("|cffc8c8c8Leads to " .. q.leadsTo.name .. "|r") end
+			local function other(id, text) row({ title = "|cffc8c8c8" .. text .. "|r", tip = "Click to open this quest.", click = function () Journal.OpenQuest(id) end }) end
+			if q.start and not startHere then other(q.start.id, L.chainText(q)) end
+			if q.leadsTo then other(q.leadsTo.id, "Leads to " .. J.QuestText({ name = q.leadsTo.name })) end
 			for _, m in ipairs(#members > 1 and members or {}) do member(m) end
 		end
 

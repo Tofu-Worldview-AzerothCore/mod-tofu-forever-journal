@@ -930,6 +930,20 @@ local function hoverOf(tip, q, view)
 	end
 end
 
+-- A quest named anywhere else than in its own lists, as text: its !, its name in its color, and the icons of the faction, race, or class it is for, never those words. Whoever shows it as something to click opens it with Journal.OpenQuest(id). q: { name, team (A, H, or nil), races, classes (masks, 0 for all), repeats, plain (in the color of the line it stands in) }.
+function J.QuestText(q, size)
+	size = size or 14
+	local r, g, b = nameColor(q)
+	local out = "|TInterface\\GossipFrame\\" .. (q.repeats and "DailyQuestIcon" or "AvailableQuestIcon") .. ":" .. size .. ":" .. size .. ":0:0|t " .. (q.plain and q.name or ("|cff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) .. q.name .. "|r")
+	if q.team then out = out .. " " .. J.CrestIcon(q.team, size) end
+	-- Those left out have a slash on the Quests page, which text can't draw: the hover says who.
+	local races, notRaces = raceLimit(q)
+	if not notRaces then for _, id in ipairs(races) do out = out .. " |T" .. J.RaceIconPath(id) .. ":" .. size .. ":" .. size .. ":0:0:64:64:4:60:4:60|t" end end
+	local classes, notClasses = classLimit(q)
+	if not notClasses then for _, id in ipairs(classes) do out = out .. " " .. J.ClassIcon(id, size) end end
+	return out
+end
+
 -- What the Quests page's own lists and pane share with this one.
 J.QuestLook = {
 	hoverOf = hoverOf, linkClick = linkClick,

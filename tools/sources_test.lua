@@ -8,7 +8,9 @@ source = source:sub(1, b) .. [==[
 	elseif cmd == "NEARP" then
 		SPOTS(req, args, list)
 	elseif cmd == "NEAR" and args[4] == "2770" then
-		list(cmd, req, "1", NEAR_ROWS)]==] .. source:sub(b)
+		list(cmd, req, "1", NEAR_ROWS)
+	elseif cmd == "NEAR" and args[4] == "9363" then
+		list(cmd, req, "1", BOX_ROWS)]==] .. source:sub(b)
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. "CHECK({ step = step, tick = tick, errors = function () return errors end })\n"
 
@@ -23,9 +25,21 @@ NEAR_ROWS = {
 	"D,7,20,100,0,0,0,1,0,Rare Dropper,Elwynn Forest,255,-,20,10000,0,0,-", "Z,7,12,0,3,50,1",
 	"D,8,21,2000,0,0,0,1,0,Good Dropper,Durotar,255,-,21,200000,0,0,-", "Z,8,14,1,3,-1,1",
 	"D,9,639,150,6,6,0,1,0,Edwin VanCleef,The Deadmines,0,-,639,15000,0,0,-",
-	"I,10,9363,100,10000,0,-,Sparklematic%2DWrapped Box",
+	"I,10,9363,100,10000,0,-,Sparklematic%2DWrapped Box,1",
 }
 for i = 1, 12 do table.insert(NEAR_ROWS, "P," .. 10 + i .. "," .. 100 + i .. ",100,0,1,Pocket " .. i .. ",Westfall," .. 100 + i .. ",10000,0,-") end
+
+for _, row in ipairs({
+	"D,23,22,300,0,0,0,1,0,Canal Frenzy,Ruins of Ahn'Qiraj,255,-,22,30000,0,0,-,509",
+	"G,24,501,560,0,0,0,1,Large Iron Bound Chest,Razorfen Kraul,255,-,56000,0,0,-,0,47",
+	"K,25,30,5000,0,1,Rock Elemental,Badlands,30,500000,0,-,186,0", "Z,25,40,0,9,700,1",
+	"K,26,31,5000,0,1,Bog Beast,Zangarmarsh,31,500000,0,-,182,0",
+	"I,27,777,50,5000,0,-,Lost Box,0",
+	"Q,28,4661,52,0,1,2,Testing for Corruption,Testing Equipment,Undercity,0,1000000,-,0,0,-,0,0,0", "Z,28,1497,0,1,900,1",
+	"Q,29,99,5,0,1,1,A Mage's Errand,Somebody,Stormwind City,0,1000000,-,0,0,-,1,0,128",
+}) do table.insert(NEAR_ROWS, row) end
+-- What the box comes from: two kinds, one of them a box again.
+BOX_ROWS = { "Q,0,4661,52,0,1,2,Testing for Corruption,Testing Equipment,Undercity,0,1000000,-,0,0,-,0,0,0", "D,1,20,1100,0,0,0,1,1,The Ongar,Felwood,255,-,20,110000,0,0,-,0" }
 
 local asked
 function SPOTS(req, args, list)
@@ -41,11 +55,13 @@ function CHECK(t)
 		local got
 		J.LoadSourcesNear("I", 2770, function (list) got = list end)
 		t.tick(1)
-		assert(got and #got == 23 and got[1].zoneCount == 3, "the sources: " .. tostring(got and #got) .. ", " .. tostring(got and got[1] and got[1].zoneCount))
+		assert(got and #got == 30 and got[1].zoneCount == 3, "the sources: " .. tostring(got and #got) .. ", " .. tostring(got and got[1] and got[1].zoneCount))
 		local groups = J.GroupSources(got, "I", 2770)
 		local names = {}
 		for _, g in ipairs(groups) do table.insert(names, g.key) end
-		assert(table.concat(names, "|") == "Mining: Copper Vein|Mining: Tin Vein|V|G|D|P|I|DI", "the groups: " .. table.concat(names, "|"))
+		assert(table.concat(names, "|") == "Mining: Copper Vein|Mining: Tin Vein|V|Q|G|D|K186|K182|P|I", "the groups: " .. table.concat(names, "|"))
+		local G = {}
+		for _, g in ipairs(groups) do G[g.key] = g end
 		-- Both kinds of Copper Vein as one, the nearest zone first, another continent last.
 		local veins = groups[1].rows
 		assert(#veins == 3 and veins[1].text == "Elwynn Forest" and veins[1].count == 100 and veins[1].yards == 120 and veins[2].text == "Westfall" and veins[3].text == "Durotar", "its zones")
@@ -57,16 +73,52 @@ function CHECK(t)
 		for _, text in ipairs({ "Copper Vein, Elwynn Forest", "Size of the zone: about 3%.%d sq km", "Copper Vein there: 100", "Density: %d+ per sq km", "about 120 yards from you", "Click to see them on Exploration" }) do assert(said:find(text), text .. " is not in:\n" .. said) end
 		local function texts(g) local out = {} for _, r in ipairs(g.rows) do table.insert(out, r.text) end return table.concat(out, "|") end
 		assert(texts(groups[3]) == "Near Vendor|Far Vendor|Hostile Vendor" and groups[3].rows[3].detail:find("won't deal with you"), "vendors by distance: " .. texts(groups[3]))
-		assert(texts(groups[5]) == "Good Dropper|Rare Dropper" and groups[5].rows[1].side == "20%" and not groups[5].rows[1].detail:find("%%"), "drops by chance: " .. texts(groups[5]) .. " " .. tostring(groups[5].rows[1].side))
-		assert(texts(groups[7]) == "Sparklematic-Wrapped Box", "a container's name: " .. texts(groups[7]))
+		assert(texts(G.D) == "Good Dropper|Canal Frenzy|Edwin VanCleef|Rare Dropper" and G.D.rows[1].side == "20%" and not G.D.rows[1].detail:find("%%"), "drops by chance: " .. texts(G.D) .. " " .. tostring(G.D.rows[1].side))
+		assert(texts(G.I) == "Sparklematic-Wrapped Box|Lost Box", "a container's name: " .. texts(G.I))
 		-- What is drawn: closed at first, ten and a Show all.
 		local state, drawn = {}, 0
 		local function lines() return J.SourceLines(groups, state, function () drawn = drawn + 1 end) end
-		assert(#lines() == 8 and lines()[1].fold == false and lines()[1].side == "3 zones", "all closed")
-		lines()[6].click()
-		assert(drawn == 1 and #lines() == 8 + 11 and lines()[17].more and lines()[17].text == "Show all 12", "ten, and Show all")
-		lines()[17].click()
-		assert(#lines() == 8 + 12, "all of them")
+		local function line(text) for i, l in ipairs(lines()) do if l.text == text then return l, i end end end
+		assert(#lines() == 10 and lines()[1].fold == false and lines()[1].side == "3 zones", "all closed: " .. #lines())
+		line("Pickpocketing").click()
+		assert(drawn == 1 and #lines() == 10 + 11 and line("Show all 12").more, "ten, and Show all")
+		line("Show all 12").click()
+		assert(#lines() == 10 + 12, "all of them")
+		-- A container opens into what gives it, a group for each kind, and one that nothing gives doesn't open.
+		line("Containers").click()
+		local box, lost = line("Sparklematic-Wrapped Box"), line("Lost Box")
+		assert(box.fold == false and box.depth == 1 and not (box.detail or ""):find("To get that") and lost.fold == nil and not lost.click and lost.detail:find("No known source"), "containers")
+		local before = #lines()
+		box.click()
+		t.tick(1)
+		assert(line("Sparklematic-Wrapped Box").fold and #lines() == before + 2, "what gives the box: " .. #lines() - before)
+		local _, at = line("Sparklematic-Wrapped Box")
+		local quests = lines()[at + 1]
+		assert(quests.head and quests.text == "Quests" and quests.depth == 2 and quests.fold == false, "its quests")
+		quests.click()
+		local quest = lines()[at + 2]
+		assert(quest.depth == 3 and quest.text:find("Testing for Corruption", 1, true) and quest.text:find("UI%-PVP%-Horde") and not quest.detail:find("Horde"), "a quest has its side's icon, not its name: " .. quest.text .. " / " .. quest.detail)
+		-- One kind alone needs no heading.
+		table.remove(BOX_ROWS, 1)
+		BOX_ROWS[1] = BOX_ROWS[1]:gsub("^D,1", "D,0")
+		-- A quest row opens the quest; a mage's has the class's icon.
+		local openQuest, opened = Journal.OpenQuest, nil
+		Journal.OpenQuest = function (id) opened = id return true end
+		quest.click()
+		assert(opened == 4661, "a quest's click")
+		Journal.OpenQuest = openQuest
+		assert(texts(G.Q):find("UI%-PVP%-Alliance") and texts(G.Q):find("DailyQuestIcon"), "a daily of the Alliance: " .. texts(G.Q))
+		-- A creature in a dungeon opens it, a chest its map with the chests shown.
+		local wanted, extra
+		local openInstance0 = J.OpenInstance
+		J.OpenInstance = function (id, x) wanted, extra = id, x end
+		G.D.rows[2].click()
+		assert(wanted == 509 and extra.trash and extra.tab == "loot", "a dungeon's creature")
+		G.G.rows[1].click()
+		assert(G.G.rows[1].text == "Large Iron Bound Chest", "chests by chance: " .. texts(G.G))
+		assert(wanted == 47 and extra.tab == "map" and JournalDB.mapHidden.chest == false, "a dungeon's chest")
+		J.OpenInstance = openInstance0
+		assert(texts(G.K186) == "Rock Elemental" and G.K186.rows[1].side == "50%" or error("mined: " .. texts(G.K186) .. " " .. tostring(G.K186.rows[1].side)))
 		assert(#J.SourceLines({ groups[1] }, {}, function () end) == 4, "one alone stands open")
 		-- Clicks: a place in the ring, several circled, a boss's page.
 		local spot, zone
@@ -82,7 +134,7 @@ function CHECK(t)
 		local instance
 		local openInstance = J.OpenInstance
 		J.OpenInstance = function (id) instance = id end
-		groups[8].rows[1].click()
+		G.D.rows[3].click()
 		J.OpenInstance = openInstance
 		assert(instance == 6, "a boss's page")
 	end)

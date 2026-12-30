@@ -56,7 +56,7 @@ function J.RequirementText(r)
 	local what
 	if r.kind == "L" then what = "Level " .. r.id
 	elseif r.kind == "I" then what = "Carry " .. (GetItemInfo(r.id) or r.name)
-	elseif r.kind == "Q" then what = "Complete the quest " .. r.name
+	elseif r.kind == "Q" then what = "Complete " .. J.QuestText({ name = r.name, plain = true })
 	elseif r.kind == "A" then what = "Achievement: " .. r.name end
 	if what and r.optional then what = "Optional shortcut: " .. what:sub(1, 1):lower() .. what:sub(2) .. (r.note ~= "" and (" - " .. r.note) or "") end
 	return what
@@ -90,7 +90,7 @@ local function requirement(r)
 			table.insert(actions, { "Show on map", function () J.ShowOnMap("C", r.boss) end })
 		end
 	elseif r.source == "Q" then
-		line = "Reward from the quest " .. r.sourceName .. (r.where ~= "" and (" (" .. r.where .. ")") or "")
+		line = "Reward from " .. J.QuestText({ name = r.sourceName }) .. (r.where ~= "" and (" (" .. r.where .. ")") or "")
 		questActions(r.sourceId, r.inst == 1)
 	elseif r.source == "D" then
 		line = "Drops from " .. r.sourceName .. at(r.where)

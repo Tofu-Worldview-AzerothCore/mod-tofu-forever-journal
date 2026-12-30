@@ -728,7 +728,7 @@ local function drawRewards(d, e, x, own)
 				else
 					local w = r.reward
 					o.item, o.name, o.text, o.figure = w.item, w.name, GetItemInfo(w.item) or w.name, "quest"
-					o.desc = (w.choice and "A choice of " or "From ") .. w.questName .. (r.quests > 1 and " and " .. r.quests - 1 .. " more" or "") .. (J.StageLocked(w.era) and "  " .. J.StageTag(w.era) or "")
+					o.desc = (w.choice and "A choice of " or "From ") .. J.QuestText({ name = w.questName, plain = true }, 12) .. (r.quests > 1 and " and " .. r.quests - 1 .. " more" or "") .. (J.StageLocked(w.era) and "  " .. J.StageTag(w.era) or "")
 					o.dim = J.StageLocked(w.era)
 					o.click = function () Journal.OpenQuest(w.quest) end
 					o.tip = function (tip) tip:AddLine("Click to open the quest.", 0.1, 1, 0.1) end

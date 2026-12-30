@@ -226,7 +226,7 @@ local function build(panel)
 			local name = t.sourceName ~= "" and t.sourceName or inf.name
 			return name .. (inf.description ~= "" and (": " .. inf.description) or "")
 		end
-		if t.kind == "Q" then return "Quest: " .. (t.sourceName ~= "" and t.sourceName or ("#" .. t.source)) end
+		if t.kind == "Q" then return J.QuestText({ name = t.sourceName ~= "" and t.sourceName or "#" .. t.source, team = t.faction }) end
 		if t.kind == "H" then return J.Number(t.need) .. " lifetime honorable kills" end
 		if t.kind == "X" then return "Given at the end of an arena season" end
 		return "Nothing in the game gives it"

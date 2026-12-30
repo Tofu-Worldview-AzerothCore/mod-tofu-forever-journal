@@ -1215,11 +1215,11 @@ function kit.recipePanel(right, ctx)
 					GameTooltip:Show()
 				end or nil
 				if l.head then
-					tile({ icon = l.icon, size = 18, text = l.text, value = l.side, fold = l.fold, click = l.click })
+					tile({ icon = l.icon, size = 18, text = l.text, value = l.side, indent = 14 * l.depth, fold = l.fold, click = l.click })
 				elseif l.more then
-					tile({ size = 14, text = "|cffffd200" .. l.text .. "|r", indent = 14, click = l.click })
+					tile({ size = 14, text = "|cffffd200" .. l.text .. "|r", indent = 14 * l.depth, click = l.click })
 				else
-					tile({ icon = l.loose and (l.icon or "Interface\\Icons\\INV_Misc_QuestionMark") or nil, size = l.detail and TILE - 6 or 14, text = l.text, sub = l.detail, value = l.side, indent = not l.loose and 14 or nil, tip = tip, click = l.click })
+					tile({ icon = l.loose and (l.icon or "Interface\\Icons\\INV_Misc_QuestionMark") or nil, size = l.detail and TILE - 6 or 14, text = l.text, sub = l.detail, value = l.side, indent = 14 * l.depth, fold = l.fold, tip = tip, click = l.click })
 				end
 			end
 			if y == start then text("No source found on this server.", GameFontDisableSmall) end
