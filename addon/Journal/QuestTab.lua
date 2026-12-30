@@ -224,7 +224,7 @@ local function buildRecord(panel, switchSpec)
 	})
 	organize:SetPoint("TOPRIGHT", left, "TOPRIGHT", 0, -3)
 
-	local switch = J.CreateSwitch(left, switchSpec.pick)
+	local switch = J.CreateSwitch(left, switchSpec.pick, LIST_WIDTH)
 	switch:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -J.SWITCH_TOP)
 
 	local selectHeading

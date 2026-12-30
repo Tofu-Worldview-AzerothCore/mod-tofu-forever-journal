@@ -13,7 +13,7 @@
 -- J.CreateBossStage(parent, o) fills parent with the middle of such a page: the model or a map, and a button that swaps them. o = { swap(), small = a frame of the page's own in the corner beside the model (without one the corner is empty) }. stage.host is the frame a page's map lies on.
 --   o.card = a frame under the stage that the small model fills, always, with a button on it in place of the corner's
 --   stage.Show({ name, creature (nil: no model), locked, map = there is a map, model = the model is wanted large })   returns whether the page's map shows
--- J.CreateSwitch(parent, pick): a few choices side by side, of which one is on. switch:Set({ { key, text, tip }, ... }, on) shows them; pick(key) runs at a click.
+-- J.CreateSwitch(parent, pick, width): a few choices side by side, of which one is on; with a width they fill it in equal parts, else each is as wide as its text. switch:Set({ { key, text, tip }, ... }, on) shows them; pick(key) runs at a click.
 -- J.CreateBossTabs(parent, names, open): the tabs over the right side; names = { [button's key] = text }. tabs.Set(list, selected) shows some: list = { { button's key, what it opens } }; open(what) runs at a click.
 -- J.FightHits(unit, factor) and J.FightAmount(from, to, factor) write a hit as the view does, for a hover.
 
@@ -535,7 +535,7 @@ function J.CreateBossStage(parent, o)
 end
 
 local SWITCH_ON, SWITCH_OFF = { 0.42, 0.07, 0.06, 1 }, { 0.05, 0.04, 0.03, 0.9 }
-function J.CreateSwitch(parent, pick)
+function J.CreateSwitch(parent, pick, fill)
 	local switch = CreateFrame("Frame", nil, parent)
 	switch:SetHeight(22)
 	local parts = J.CreatePool(function ()
@@ -562,7 +562,7 @@ function J.CreateSwitch(parent, pick)
 			b.text:SetText(part[2])
 			if b.on then b.text:SetTextColor(1, 1, 1) else b.text:SetTextColor(1, 0.82, 0) end
 			b:SetBackdropColor(unpack(b.on and SWITCH_ON or SWITCH_OFF))
-			local width = (b.text:GetStringWidth() or 30) + 20
+			local width = fill and (fill + 2 * (#list - 1)) / #list or (b.text:GetStringWidth() or 30) + 20 -- neighbors share 2 pixels of border
 			b:SetWidth(width)
 			b:ClearAllPoints()
 			b:SetPoint("LEFT", switch, "LEFT", x, 0)

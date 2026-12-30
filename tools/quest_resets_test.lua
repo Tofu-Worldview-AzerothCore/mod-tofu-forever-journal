@@ -98,7 +98,10 @@ function CHECK(t)
 		J.OpenSection("quests", true)
 		tick(1)
 		assert(asked("^QSTR") == 0 and count(40) == "3/44", "the record asked without need")
+		local function wide() local b = switchShown() local all = b:GetParent() return b:GetWidth() == (J.RAIL_WIDE + 2) / 2 and all:GetWidth() == J.RAIL_WIDE end
+		assert(wide(), "the switch isn't as wide as the sidebar on Quest Record")
 		press("Weekly Progress")
+		assert(wide(), "the switch isn't as wide as the sidebar on Weekly Progress")
 		assert(JournalCharDB.questTab.record == "reset" and asked("^QSTR:%d+:E:Z$") == 1, "not asked")
 		if not rowOf(7778) then clickRail(40) tick(1) end
 		assert(asked("^Z:%d+:40:E:Z:R$") == 1 and rowOf(7778) and rowOf(7780) and rowOf(7781), "the list")

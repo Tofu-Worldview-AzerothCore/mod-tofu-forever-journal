@@ -161,7 +161,7 @@ function J.CreateCatalogPage(panel, spec)
 	search = J.CreateSearch(side, J.RAIL_WIDE - (organize and 114 or 16), spec.search)
 	search:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -4)
 	page.search = search
-	local switch = spec.switch and J.CreateSwitch(side, spec.switch.pick)
+	local switch = spec.switch and J.CreateSwitch(side, spec.switch.pick, J.RAIL_WIDE)
 	if switch then switch:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -J.SWITCH_TOP) end
 	local rail = J.CreateRail(side, function (id) page.OpenRow(id) end, { top = switch and J.SWITCH_RAIL or 30, width = J.RAIL_WIDE, folders = not spec.organize.tops })
 
