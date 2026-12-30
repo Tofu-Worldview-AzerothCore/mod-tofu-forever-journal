@@ -6,7 +6,7 @@
 --     d.Begin()                        starts a draw: empties it, and shows the model
 --     d.Line(text, r, g, b, font, indent)   a line of text; returns it
 --     d.Heading(text), d.Note(text)    a gold heading; a gray remark
---     d.Fold(key, text, figure)        the heading of a section that a click closes and opens; whether it is open, so the page writes what is in it only then
+--     d.Fold(key, text, figure)        the heading of a section that a click closes and opens, in the look of J.CreateDividers with an arrow; whether it is open, so the page writes what is in it only then
 --     d.Gap(height)
 --     d.Put(frame, x, height)          places a frame at x and goes on height below
 --     d.NoModel()                      this draw has no model: the text takes its room
@@ -93,19 +93,20 @@ function J.CreateDetailPanel(parent, opts)
 	function d.Heading(text) return d.Line(text, 1, 0.82, 0, "GameFontNormal") end
 	local folds = d.Pool(function ()
 		local b = CreateFrame("Button", nil, d.content)
-		b:SetHeight(20)
+		b:SetHeight(16)
 		b.caret = b:CreateTexture(nil, "ARTWORK")
 		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
 		b.caret:SetPoint("LEFT", b, "LEFT", 1, 1)
 		b.figure = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.figure:SetPoint("RIGHT", b, "RIGHT", -2, 1)
-		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		b.text:SetPoint("LEFT", b, "LEFT", J.CARET_SIZE + 5, 1)
 		b.text:SetPoint("RIGHT", b.figure, "LEFT", -6, 0)
-		b.text:SetHeight(14)
+		b.text:SetHeight(12)
+		b.text:SetTextColor(1, 0.82, 0)
 		b.text:SetJustifyH("LEFT")
 		b.rule = b:CreateTexture(nil, "ARTWORK")
-		b.rule:SetTexture(1, 0.82, 0, 0.35)
+		b.rule:SetTexture(1, 0.82, 0, 0.25)
 		b.rule:SetHeight(1)
 		b.rule:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
 		b.rule:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
@@ -122,11 +123,11 @@ function J.CreateDetailPanel(parent, opts)
 		local b, open = folds:Get(), not opts.folds()[key]
 		b.fold = key
 		J.SetCaret(b.caret, open)
-		b.text:SetText(text)
+		b.text:SetText(text:upper())
 		b.figure:SetText(figure or "")
 		b:SetWidth(d.width)
 		d.y = d.y + 6
-		d.Put(b, 0, 25)
+		d.Put(b, 0, 21)
 		return open
 	end
 	function d.Note(text) return d.Line(text, 0.6, 0.6, 0.6) end
