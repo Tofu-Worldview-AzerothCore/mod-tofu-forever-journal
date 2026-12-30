@@ -278,7 +278,7 @@ function CHECK(t)
 	t.step("a camera far off: the model comes closer, and looks as when it is enlarged where it is", function ()
 		-- Hakkar the Soulflayer's: 38.4 yards before the feet and 1.94 up, looking at 4.661 over them.
 		local function place(near)
-			ModelViewLib.LoadFits({ { 1.26, 4.661, 0.146, 0.215, "308", false, near and 38.4 or nil, near and 1.94 or nil } }, {})
+			ModelViewLib.LoadFits({ { 1.26, 4.661, 0.146, 0.215, "308", false, near and 38.4 or nil, near and 1.94 or nil, near and 1.5 or nil } }, {})
 			local m = CreateModelView(host)
 			local depth
 			local set = m.SetPosition
@@ -295,7 +295,28 @@ function CHECK(t)
 		local side, up, off, scale = place(false)
 		local side2, up2, off2, scale2 = place(true)
 		assert(math.abs(side - side2) < 1e-6 and math.abs(up - up2) < 1e-6, "it is seen elsewhere: " .. side .. ", " .. up .. " and " .. side2 .. ", " .. up2)
-		assert(scale > 4 and scale2 == 1 and off == 38.4 and off2 > 4 and off2 < 9, "it isn't closer at its own size: " .. scale2 .. ", " .. off2)
+		assert(scale > 4 and scale2 <= 1 and scale2 > 0.5 and off == 38.4 and off2 > 4 and off2 < 9, "it isn't closer at its own size: " .. scale2 .. ", " .. off2)
+		ModelViewLib.LoadFits({}, {})
+	end)
+
+	t.step("no model reaches past the far end of its file's own camera", function ()
+		local shape = UIParent:GetWidth() / UIParent:GetHeight()
+		-- Great wasp: blue, a far one that fills its frame at about its own size; a near one; and Mounts' widest wings.
+		for _, fit in ipairs({ { 7.396, 3.996, 0.681, 0.794, "28086", false, 38.1, 2.9, 8.64 }, { 1.36, 1.166, 0.857, 0.463, "28086", false, 7, 1.5, 2 }, { 3.2, 2.9, 0.3, 0.4, "28086", false, 28.3, 3.1, 12 } }) do
+			ModelViewLib.LoadFits({ fit }, {})
+			local m = CreateModelView(host)
+			local depth
+			local set = m.SetPosition
+			function m:SetPosition(d, ...) depth = d return set(self, d, ...) end
+			J.ShowCreature(m, 28086)
+			t.tick(2)
+			local yard = m:GetEffectiveScale() / (0.6 * math.sqrt(1 + shape * shape))
+			for step = -4, 12 do
+				local back = (fit[7] - depth + m.__scale * fit[9]) * yard
+				assert(back < 27.78, "its back is " .. back .. " yards off, zoomed " .. step)
+				ModelViewLib.Zoom(m, 1)
+			end
+		end
 		ModelViewLib.LoadFits({}, {})
 	end)
 

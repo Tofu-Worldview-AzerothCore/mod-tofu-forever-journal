@@ -1583,7 +1583,8 @@ step("mounts: summon, filters, search", function ()
 	-- The view: every mount starts from its fit, whatever was done to the one before.
 	assert(JournalDB.modelViews == nil, "views are saved again")
 	local fit = model.__scale
-	model.__scripts.OnMouseWheel(model, -1)
+	-- A mount smaller than its frame is brought closer at its own size, so the first steps out only move it away.
+	for _ = 1, 8 do model.__scripts.OnMouseWheel(model, -1) end
 	assert(model.__scale < fit, "the wheel didn't zoom out")
 	horse.__scripts.OnClick(horse)
 	tick(0.2)

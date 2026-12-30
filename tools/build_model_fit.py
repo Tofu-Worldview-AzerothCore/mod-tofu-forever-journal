@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Tofu Worldview fork: writes the numbers the Journal's model viewer frames each creature by: everything in addon/Journal/ModelView.lua below its MARK line.
 
-    python tools/build_model_fit.py --display <CreatureDisplayInfo.dbc> --model <CreatureModelData.dbc> --race <CreatureModelData.dbc of the server> --sql <file with creature_template_model rows> [--sql ...] [--solid tools/model_solid.tsv] [--cameras <model_cameras.tsv>] [--out addon/Journal/ModelView.lua]
+    python tools/build_model_fit.py --display <CreatureDisplayInfo.dbc> --model <CreatureModelData.dbc> --race <CreatureModelData.dbc of the server> --sql <file with creature_template_model rows> [--sql ...] [--solid tools/model_solid.tsv] [--cameras <model_cameras.tsv>] [--looks <the Stable's looks .sql>] [--out addon/Journal/ModelView.lua]
 
---display and --model are the client's (wow-tofuworld-internal, client-patches/work/mount-skins/CreatureDisplayInfo.dbc and work/retail/lib-work/CreatureModelData.dbc after a publish). --sql: AzerothCore's base creature_template_model.sql, then mod-retail-collection's, mod-retail-pets', mod-forever-journal's own, and the internal repo's tofu_2026_12_26_04_lost_mounts_pets.sql; a later file wins. --solid tools/model_solid.tsv: models to frame by the box in that file, because the one in the table is far larger than what stands there (see its first line). --cameras is what wow-tofuworld-internal's client-patches/tools/model_cameras.py wrote.
+--display and --model are the client's (wow-tofuworld-internal, client-patches/work/mount-skins/CreatureDisplayInfo.dbc and work/retail/lib-work/CreatureModelData.dbc after a publish). --sql: AzerothCore's base creature_template_model.sql, then mod-retail-collection's, mod-retail-pets', mod-forever-journal's own, and the internal repo's tofu_2026_12_26_04_lost_mounts_pets.sql; a later file wins. --solid tools/model_solid.tsv: models to frame by the box in that file, because the one in the table is far larger than what stands there (see its first line). --cameras is what wow-tofuworld-internal's client-patches/tools/model_cameras.py wrote. --looks data/sql/db-world/updates/mod_forever_journal_tofu_stable_2026_12_26_00.sql: every look in it is listed too, as LOOK plus its display.
 
 How the 3.3.5a client frames a creature (read in Wow.exe 12340, 2026-12-26): it looks through the model file's own full-body camera (camera type 1), or, for a model without one, from a fixed point 5.56 yards in front of it and 2.42 up, at the middle of the bounding box in the file's header (head... in --cameras; not the box around its vertices). The display's and the creature's scale play no part. The camera's angle is a diagonal one: what a frame of width / height = a shows from top to bottom shrinks with 1 / sqrt(1 + a * a).
 
-For every creature: the height of its middle in yards, and, when --cameras knows the model, the height the camera looks at (measured over the model's feet) and how tall and how wide it stands at the start angle as a share of what a square frame shows, its near end somewhat larger than its middle, whether the client looks from its fixed point, and where the file's camera is when the model fills less than SMALL of its view. Without --cameras the middle is taken as 0.47 of the box's top, which is where the cameras of 20 retail models look on average (0.32 to 0.60).
+For every creature: the height of its middle in yards, and, when --cameras knows the model, the height the camera looks at (measured over the model's feet) and how tall and how wide it stands at the start angle as a share of what a square frame shows, its near end somewhat larger than its middle, and whether the client looks from its fixed point, or else where the file's camera is and how far the model reaches from its feet, for ModelView.lua to keep it inside what the camera sees. Without --cameras the middle is taken as 0.47 of the box's top, which is where the cameras of 20 retail models look on average (0.32 to 0.60).
 """
 import argparse
 import csv
@@ -22,7 +22,8 @@ DEFAULT_MIDDLE = 1.0  # what ModelView.lua uses for a creature not listed
 MARK = "-- Generated from here on by tools/build_model_fit.py; don't edit by hand.\n"
 FILL = 0.92  # as in ModelView.lua
 STEP = 1.08  # numbers this close together share a row
-SMALL = 0.6  # a model that fills less of its own camera's view than this gets the camera's place too, for ModelView.lua to bring it closer
+LOOK = 20000000  # DISPLAY_CREATURES in src/Journal.h: a creature of this plus a display's number is that display
+SUNK = 0.06  # a box whose middle lies this share of its height under the feet is a wrong one, not a model that floats
 RACES = {1: "Human", 2: "Orc", 3: "Dwarf", 4: "NightElf", 5: "Scourge", 6: "Tauren", 7: "Gnome", 8: "Troll", 10: "BloodElf", 11: "Draenei"}
 
 
@@ -67,6 +68,12 @@ def displays(path):
     return out
 
 
+def looks(path):
+    """LOOK + display -> display, for every look of the Stable's table."""
+    found = {int(m[1]) % 1000000 for m in re.finditer(r"^\(\d+, \d+, (\d+), '", open(path, encoding="utf-8").read(), re.M)}
+    return {LOOK + display: display for display in found}
+
+
 def cameras(path):
     out = {}
     if path:
@@ -99,7 +106,8 @@ def fit(box, cam):
     seen = 2 * math.hypot(x, z - aim) * math.tan(fov / math.sqrt(2) / 2)
     turned = (box[3] - box[0]) * math.sin(FACING) + (box[4] - box[1]) * math.cos(FACING)
     # A camera may look at the ground or under it (small ones), but not straight up or down (boxes that are only a placeholder).
-    if abs(aim) > 200 or box[5] + box[2] < 0.02:
+    tall = box[5] - box[2]
+    if abs(aim) > 200 or tall < 0.02 or (box[5] + box[2]) / 2 < -SUNK * tall:
         return unknown
     # What is nearer to the camera than the feet looks larger; halved, because the near end of a creature is rarely its tallest and widest part.
     near = FILL * max(box[3], 0) * math.cos(FACING) / math.hypot(x, z - aim) / 2
@@ -118,6 +126,7 @@ def main():
     ap.add_argument("--sql", action="append", required=True)
     ap.add_argument("--cameras")
     ap.add_argument("--solid")
+    ap.add_argument("--looks")
     ap.add_argument("--out", default="addon/Journal/ModelView.lua")
     a = ap.parse_args()
     shown, _ = dbc(a.display)
@@ -128,6 +137,8 @@ def main():
         found = displays(path)
         print("%s: %d creatures" % (os.path.basename(path), len(found)))
         creatures.update(found)
+    if a.looks:
+        creatures.update(looks(a.looks))
     groups, none, known = {}, 0, 0
     for entry, display in creatures.items():
         d = shown.get(display)
@@ -144,8 +155,8 @@ def main():
         known += cam is not None
         *numbers, fixed = fit(box, cam)
         g = tuple(rounded(v) for v in numbers) + (fixed,)
-        if not fixed and numbers[2] is not None and max(numbers[2:4]) < SMALL:
-            g += (round(cam["x"], 2), round(cam["z"], 2))
+        if not fixed and numbers[2] is not None:
+            g += (round(cam["x"], 1), round(cam["z"], 1), rounded(math.hypot(max(-box[0], box[3]), max(-box[1], box[4]))))
         # About as tall as a person, or nothing to see (triggers).
         if g[1] is None and (abs(math.log(g[0] / DEFAULT_MIDDLE)) < 0.15 or g[0] < 0.02):
             continue
@@ -162,9 +173,9 @@ def main():
     code = open(a.out, encoding="utf-8").read()
     if MARK not in code:
         raise SystemExit("%s has no line %r" % (a.out, MARK.strip()))
-    data = ["-- A row: the height of the model's middle in yards; the height the client's camera looks at, and how tall and how wide the model stands as a share of what a square frame shows (nil where its camera isn't known); the creatures; true when the client looks from its fixed point, or false and where the file's own camera is, before the feet and over them, for a model that stands small in it. One not listed has its middle at %g." % DEFAULT_MIDDLE, "M.LoadFits({"]
+    data = ["-- A row: the height of the model's middle in yards; the height the client's camera looks at, and how tall and how wide the model stands as a share of what a square frame shows (nil where its camera isn't known); the creatures; true when the client looks from its fixed point, or false and where the file's own camera is, before the feet and over them, and how far the model reaches from its feet to any side. One not listed has its middle at %g." % DEFAULT_MIDDLE, "M.LoadFits({"]
     for g in sorted(groups, key=lambda g: tuple(-1 if v is None else v for v in g)):
-        data.append('\t{ %s, "%s"%s },' % (", ".join("nil" if v is None else "%g" % v for v in g[:4]), " ".join(map(str, sorted(groups[g]))), ", true" if g[4] else ", false, %g, %g" % g[5:] if len(g) > 5 else ""))
+        data.append('\t{ %s, "%s"%s },' % (", ".join("nil" if v is None else "%g" % v for v in g[:4]), " ".join(map(str, sorted(groups[g]))), ", true" if g[4] else ", false, %g, %g, %g" % g[5:] if len(g) > 5 else ""))
     data += ["}, {", "\t-- The player's own character, by race and sex: the first four numbers."] + players + ["})"]
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         f.write(code[:code.index(MARK)] + MARK + "\n".join(data) + "\n")
