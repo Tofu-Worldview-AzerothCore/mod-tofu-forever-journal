@@ -28,10 +28,11 @@ end
 
 P.Date = J.FormatDate
 
--- The game's Currency tab (marks, tokens, honor, and arena points).
-function P.OpenCurrency()
-	if ToggleCharacter then ToggleCharacter("TokenFrame") end
+-- A click that opens Currencies (TofuCurrencies.lua) on an item: a mark, a token, J.HONOR, or J.ARENA.
+function P.OpenCurrency(item)
+	return function () J.OpenCurrency(item) end
 end
+P.CURRENCY_TIP = "View in Currencies."
 
 -----------------------------------------
 -- the faction view
@@ -1447,7 +1448,7 @@ function P.Page(panel)
 		local h, fs = self:Cell(J.Number(spec.value), 68, start - 24, 300, GameFontNormalHuge or GameFontNormalLarge, 1, 1, 1)
 		local w = fs:GetStringWidth() or 60
 		self:Cell("/ " .. J.Number(spec.cap), 68 + w + 8, start - 24 - math.max(0, h - 14), 150, GameFontHighlight, 0.8, 0.75, 0.6)
-		local open = self:Link("", nil, P.OpenCurrency, "View in Currency tab.", { 0, start, 60 })
+		local open = self:Link("", nil, P.OpenCurrency(spec.kind == "H" and J.HONOR or J.ARENA), P.CURRENCY_TIP, { 0, start, 60 })
 		open:SetWidth(68 + w + 100)
 		open:SetHeight(56)
 		local s = spend[spec.kind] or {}
@@ -1575,7 +1576,7 @@ function P.WintergraspCard(pg, x, w, data, marks, ach, redraw, figures, view, he
 	end
 	local row = P.LinkRow(pg, x, w)
 	for _, c in ipairs(data.currencies) do
-		if c.group == "WG" then row.Add(P.MarkCounts(c, marks, view), P.OpenCurrency, P.MarkTip(c.name)) end
+		if c.group == "WG" then row.Add(P.MarkCounts(c, marks, view), P.OpenCurrency(c.item), P.MarkTip(c.name)) end
 	end
 	row.Finish()
 	if not wg.loaded then
@@ -1668,7 +1669,7 @@ end
 -- A mark chip's hover: only where to see it (Chris, 2026-12-21).
 function P.MarkTip()
 	return function (tip)
-		tip:AddLine("View in Currency tab.", 1, 1, 1, true)
+		tip:AddLine(P.CURRENCY_TIP, 1, 1, 1, true)
 	end
 end
 

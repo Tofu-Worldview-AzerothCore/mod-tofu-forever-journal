@@ -106,16 +106,16 @@ end
 -----------------------------------------
 -- prices
 
--- What a price is made of: { icon, name, need, have, text }. Items first, then points, then gold.
+-- What a price is made of: { icon, name, need, have, text, currency }, currency the item Currencies has it under. Items first, then points, then gold.
 local function priceParts(good)
 	local out = {}
 	for _, c in ipairs(good.cost) do
 		local name = GetItemInfo(c.item)
 		if not name then J.QueryItem(c.item) end
-		table.insert(out, { icon = J.ItemIcon(c.item), name = name or "item " .. c.item, need = c.count, have = GetItemCount(c.item) or 0 })
+		table.insert(out, { icon = J.ItemIcon(c.item), name = name or "item " .. c.item, need = c.count, have = GetItemCount(c.item) or 0, currency = J.CurrencyOf(c.item) and c.item })
 	end
-	if good.honor > 0 then table.insert(out, { icon = "Interface\\PVPFrame\\PVP-Currency-" .. (J.OwnFaction() == "H" and "Horde" or "Alliance"), name = "honor", need = good.honor, have = GetHonorCurrency and GetHonorCurrency() or 0 }) end
-	if good.arena > 0 then table.insert(out, { icon = "Interface\\PVPFrame\\PVP-ArenaPoints-Icon", name = "arena points", need = good.arena, have = GetArenaCurrency and GetArenaCurrency() or 0 }) end
+	if good.honor > 0 then table.insert(out, { icon = "Interface\\PVPFrame\\PVP-Currency-" .. (J.OwnFaction() == "H" and "Horde" or "Alliance"), name = "honor", need = good.honor, have = GetHonorCurrency and GetHonorCurrency() or 0, currency = J.HONOR }) end
+	if good.arena > 0 then table.insert(out, { icon = "Interface\\PVPFrame\\PVP-ArenaPoints-Icon", name = "arena points", need = good.arena, have = GetArenaCurrency and GetArenaCurrency() or 0, currency = J.ARENA }) end
 	if good.copper > 0 then table.insert(out, { need = good.copper, have = GetMoney() or 0, text = J.Money(good.copper) }) end
 	return out
 end
@@ -151,6 +151,19 @@ function J.BuildGoodDetail(d)
 		b:SetScript("OnEnter", function (self) J.ShowItemTooltip(self, self.good.item) end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		b:SetScript("OnClick", function (self) J.OpenItemClick(self.good.item, self.good.name, self.good.quality) end)
+		return b
+	end)
+	-- Over a price's lines: a currency opens its own page.
+	d.goodPrices = d.Pool(function ()
+		local b = CreateFrame("Button", nil, d.content)
+		J.CreateHighlight(b, 0.2)
+		b:SetScript("OnClick", function (self) J.CurrencyClick(self.currency, J.CurrencyOf(self.currency).name, 1) end)
+		b:SetScript("OnEnter", function (self)
+			J.ShowItemTooltip(self, self.currency)
+			J.AddCurrencyLine(GameTooltip, self.currency)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		return b
 	end)
 	d.goodMaps = d.Pool(function ()
@@ -203,9 +216,17 @@ function J.DrawGood(d, good)
 	d.Gap(4)
 	d.Heading("Price")
 	for _, p in ipairs(priceParts(good)) do
-		local ok = paid(p)
+		local ok, start = paid(p), d.y
 		d.Line(p.text or "|T" .. p.icon .. ":14:14:0:-1|t " .. J.Number(p.need) .. " " .. p.name)
 		d.Line(p.text and (ok and "You have enough." or "You don't have enough gold.") or ok and "You have " .. J.Number(p.have) .. "." or "You have " .. J.Number(p.have) .. ", " .. J.Number(p.need - p.have) .. " short.", ok and 0.4 or 1, ok and 1 or 0.4, 0.4, nil, 18)
+		if p.currency then
+			local b, ends = d.goodPrices:Get(), d.y
+			b.currency = p.currency
+			b:SetSize(d.width, ends - start)
+			d.y = start
+			d.Put(b, 0)
+			d.y = ends
+		end
 	end
 	local s = good.standing
 	if s then

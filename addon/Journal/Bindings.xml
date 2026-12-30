@@ -32,6 +32,9 @@
 	<Binding name="JOURNAL_SERVICES">
 		Journal.ToggleSection("services")
 	</Binding>
+	<Binding name="JOURNAL_CURRENCIES">
+		Journal.ToggleSection("currencies")
+	</Binding>
 	<Binding name="JOURNAL_SPELLS">
 		Journal.ToggleSection("spells")
 	</Binding>

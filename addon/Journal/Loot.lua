@@ -389,6 +389,7 @@ function J.CreateLootPane(source)
 				GameTooltip:AddLine("Part of " .. set.name, 1, 0.82, 0)
 				GameTooltip:AddLine("Click to open the set in Armory.", 0.1, 1, 0.1)
 			end
+			J.AddCurrencyLine(GameTooltip, d.item)
 			if isToken(d) then
 				local results = J.TokenResults(d.item)
 				if results then
@@ -404,7 +405,7 @@ function J.CreateLootPane(source)
 		end)
 		r:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		r:SetScript("OnClick", function (self)
-			if not self.data or J.HandleItemClick(self.data.item, self.data.name, self.data.quality) then return end
+			if not self.data or J.CurrencyClick(self.data.item, self.data.name, self.data.quality) then return end
 			local set = setOf and setOf[self.data.item]
 			if set then Journal.OpenGear(set.group, set.tier) end
 		end)

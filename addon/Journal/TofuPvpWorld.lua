@@ -117,7 +117,7 @@ local function build(panel)
 	local function tokenTip(name)
 		return function (tip)
 			tip:AddLine(name)
-			tip:AddLine("View in Currency tab.", 1, 1, 1, true)
+			tip:AddLine(P.CURRENCY_TIP, 1, 1, 1, true)
 		end
 	end
 
@@ -125,7 +125,7 @@ local function build(panel)
 		local row = P.LinkRow(pg, x, w)
 		for _, c in ipairs(data.currencies) do
 			local only = TOKEN_FACTION[c.item]
-			if c.group == key and (view() == "E" or not only or only == view()) then row.Add(tokenText(c), P.OpenCurrency, tokenTip(c.name)) end
+			if c.group == key and (view() == "E" or not only or only == view()) then row.Add(tokenText(c), P.OpenCurrency(c.item), tokenTip(c.name)) end
 		end
 		row.Finish()
 	end

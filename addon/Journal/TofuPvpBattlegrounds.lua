@@ -275,7 +275,7 @@ local function build(panel)
 	local function markLink(bg, x, cw)
 		for _, c in ipairs(data.currencies) do
 			if c.group == MARK_GROUP[bg.type] then
-				pg:Link(P.MarkCounts(c, marks, J.ViewFor("pvpbg")), nil, P.OpenCurrency, P.MarkTip(c.name), { x, pg.y, cw })
+				pg:Link(P.MarkCounts(c, marks, J.ViewFor("pvpbg")), nil, P.OpenCurrency(c.item), P.MarkTip(c.name), { x, pg.y, cw })
 				pg.y = pg.y - 20
 				return
 			end

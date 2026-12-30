@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Spellbook (P) and Talents (N) keys and buttons, the Character ones (C; the Character tab, on the page last shown there), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spellbook, Talents, and Services & Settings. The calendar button at the minimap and /calendar open World Events (Chris, 2026-12-29). A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
+-- Tofu Worldview fork: the Achievements (Y), PvP (H), and Dungeon Finder (I) keys and micro buttons, the Social ones (O) with the keys of the social window's tabs, the Reputation key (U), the Currency key (none by default), the Spellbook (P) and Talents (N) keys and buttons, the Character ones (C; the Character tab, on the page last shown there), and the menu bar's question mark (Help Request, with the Knowledge Base), each open one sub-tab of the Journal instead of the stock window, whichever was shown last (Chris, 2026-12-26): Achievements, PvP's World, Dungeon Finder, Guild (Group and Who for their own keys), Reputations, Spellbook, Talents, and Services & Settings. The calendar button at the minimap and /calendar open World Events (Chris, 2026-12-29). A spell that opens a crafting window opens its profession on the Professions tab instead (Chris, 2026-12-29). Not a tab: the Dungeon Finder tab is TofuLfd.lua, the PvP tab TofuPvp.lua, the Achievements tab TofuAchievements.lua. No server side.
 --
 -- Keys: override bindings (SetOverrideBinding) on whatever keys the player bound to the stock actions, pointed at hidden buttons, so the player's own key set and Bindings.xml are untouched. Micro buttons: their scripts are wrapped. The pop-up of an earned achievement opens it in the Journal too. The stock Toggle functions are never replaced, so the Stock button and every other way into the stock windows (achievement links, the minimap eye, gossip) open them as before.
 --
@@ -14,6 +14,7 @@ local WINDOWS = {
 	-- The 3.3.5a client has no key binding for the Help window, so its key is the journal's own JOURNAL_SERVICES (Bindings.xml), which players bind themselves and which needs no override.
 	help = { label = "Help Request", stock = "ToggleHelpFrame", section = "services" },
 	reputation = { binding = "TOGGLECHARACTER2", label = "Reputation", section = "reputations" }, -- stock is set below, with the other panes of the character window
+	currency = { binding = "TOGGLECURRENCY", label = "Currency", section = "currencies" },
 	-- also: more of the game's keys that lead to the same page.
 	social = { binding = "TOGGLESOCIAL", also = { "TOGGLEGUILDTAB", "TOGGLEFRIENDSTAB" }, label = "Social", section = "guild", stock = function () ToggleFriendsFrame(J.StockSocialTab and J.StockSocialTab() or 1) end },
 	raid = { binding = "TOGGLERAIDTAB", label = "Raid", section = "group", stock = function () ToggleFriendsFrame(5) end },
@@ -31,7 +32,7 @@ local WINDOWS = {
 	-- No key: the crafting windows, which the client opens with TRADE_SKILL_SHOW (below).
 	crafting = { label = "crafting" },
 }
-local ORDER = { "achievements", "pvp", "lfd", "reputation", "social", "raid", "who", "spells", "talents", "character", "calendar", "help", "crafting" }
+local ORDER = { "achievements", "pvp", "lfd", "reputation", "currency", "social", "raid", "who", "spells", "talents", "character", "calendar", "help", "crafting" }
 
 -- The master Stock button: which of the game's own windows it opens on each page. A page without a row here has WINDOWS' of its top tab, or none (the button is gray, and says so). A page's window is one of these by name:
 --   label      in "Opens the game's own <label> window."
@@ -44,6 +45,7 @@ local function showCharacter(tab, more)
 	end
 end
 WINDOWS.reputation.stock = showCharacter("ReputationFrame")
+WINDOWS.currency.stock = showCharacter("TokenFrame")
 local function companions(kind, page, what)
 	return {
 		label = what, open = showCharacter("PetPaperDollFrame", function () PetPaperDollFrame_SetTab(page) end),

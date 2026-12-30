@@ -105,6 +105,7 @@ TofuTryGear.lua
 TofuCharPet.lua
 TofuCompanions.lua
 TofuSpellTypes.lua
+TofuCurrencies.lua
 TofuSpells.lua
 TofuTalents.lua
 TofuPeople.lua

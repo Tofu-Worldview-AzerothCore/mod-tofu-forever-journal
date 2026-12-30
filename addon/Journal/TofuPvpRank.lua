@@ -182,8 +182,8 @@ local function build(panel)
 			pg.y = start - 35
 			pg:Stats({ { "honor", J.Number(honor) .. (cap and " / " .. J.Number(cap) or ""), function (tip)
 				tip:AddLine(i > 2 and "Honor Gained" or "Honor")
-				if i > 2 then tip:AddLine(label .. ".", 1, 1, 1) tip:AddLine(P.DAY_LINE, 0.7, 0.7, 0.7, true) else tip:AddLine("View in Currency tab.", 1, 1, 1) end
-			end, i <= 2 and P.OpenCurrency or nil } }, x + 48, col - 48, 14)
+				if i > 2 then tip:AddLine(label .. ".", 1, 1, 1) tip:AddLine(P.DAY_LINE, 0.7, 0.7, 0.7, true) else tip:AddLine(P.CURRENCY_TIP, 1, 1, 1) end
+			end, i <= 2 and P.OpenCurrency(J.HONOR) or nil } }, x + 48, col - 48, 14)
 			pg.y = start - 52
 			pg:Card(start, x, col)
 		end

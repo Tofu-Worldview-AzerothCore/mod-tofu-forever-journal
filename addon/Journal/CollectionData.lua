@@ -132,6 +132,7 @@ end
 
 -- The page an item is on: { kind, id, tip = "Click to open it in Mounts.", open = fn }; the item that teaches a mount or pet, else the item itself. nil when no page has it, or its catalog isn't loaded yet, so ask at the hover or the click and not when drawing.
 function J.CollectionLink(item)
+	if J.CurrencyOf(item) then return { kind = "currency", id = item, tip = "Click to open it in Currencies.", open = function () return J.OpenCurrency(item) end } end
 	if J.ServerStatus() or not J.Has(J.HELLO_COLLECTIONS) then return nil end
 	for kind, info in pairs(J.KINDS) do
 		local e = catalogs[kind] and catalogs[kind].byItem[item]
@@ -144,6 +145,15 @@ function J.OpenItemClick(item, name, quality)
 	if J.HandleItemClick(item, name, quality) then return true end
 	local link = J.CollectionLink(item)
 	return link ~= nil and link.open()
+end
+
+-- The same for a currency alone, on pages whose other items open nothing.
+function J.CurrencyClick(item, name, quality)
+	if J.HandleItemClick(item, name, quality) then return true end
+	return J.CurrencyOf(item) ~= nil and J.OpenCurrency(item)
+end
+function J.AddCurrencyLine(tip, item)
+	if J.CurrencyOf(item) then J.AddCollectionLine(tip, item) end
 end
 
 -- The hover's line for it, under the item's own tooltip.

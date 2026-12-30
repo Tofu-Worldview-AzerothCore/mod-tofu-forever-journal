@@ -301,6 +301,7 @@ function J.CreateQuestPane(host, list)
 			if not self.item then return end
 			J.ShowItemTooltip(self, self.item)
 			if self.choice then GameTooltip:AddLine("One of these rewards, your choice.", 0.8, 0.8, 0.8) end
+			J.AddCurrencyLine(GameTooltip, self.item)
 			if self.tip then GameTooltip:AddLine(self.tip, 0.5, 0.8, 0.5) end
 			GameTooltip:Show()
 		end)
@@ -747,7 +748,7 @@ function J.CreateQuestPane(host, list)
 				if not name then J.QueryItem(it.id) end -- ITEM_INFO draws the pane again
 				local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
 				row({ icon = J.ItemIcon(it.id), title = (color and color.hex or "|cffffffff") .. (name or "Loading...") .. "|r" .. ((it.n or 1) > 1 and (" x" .. it.n) or ""), item = it.id, choice = choice,
-					click = function () J.HandleItemClick(it.id, GetItemInfo(it.id), select(3, GetItemInfo(it.id))) end })
+					click = function () J.CurrencyClick(it.id, GetItemInfo(it.id), select(3, GetItemInfo(it.id))) end })
 			end
 			for _, it in ipairs(q.rewards) do reward(it) end
 			if #q.choices > 1 then line("|cffc8c8c8" .. (#q.rewards > 0 and "And choose one" or "Choose one") .. "|r") end

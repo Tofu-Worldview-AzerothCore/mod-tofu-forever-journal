@@ -650,9 +650,9 @@ local function drawVendors(d, e, x)
 			end })
 	end
 	if UNDER[e.group] and e.group ~= "G" then
-		d.Row({ text = "Champion's Seals", figure = GRAY .. "Badges and Emblems|r", click = function () J.OpenBadge(44990) end, tip = function (tip)
+		d.Row({ text = "Champion's Seals", figure = GRAY .. "Currencies|r", click = function () J.OpenCurrency(44990) end, tip = function (tip)
 			tip:SetText("Champion's Seals", 1, 0.82, 0)
-			tip:AddLine("What the quartermaster at the Argent Tournament sells for them alone is on Badges and Emblems. Click to open it.", 1, 1, 1, true)
+			tip:AddLine("Who takes them, where they come from, and what they buy. Click to open them in Currencies.", 1, 1, 1, true)
 		end })
 	end
 end

@@ -377,12 +377,13 @@ local function makeRewardButton(parent)
 		if self.entry then
 			J.ShowItemTooltip(self, self.entry)
 			if self.choice then GameTooltip:AddLine("One of these rewards, your choice.", 0.8, 0.8, 0.8) end
+			J.AddCurrencyLine(GameTooltip, self.entry)
 			GameTooltip:Show()
 		end
 	end)
 	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 	b:SetScript("OnClick", function (self)
-		if self.entry then J.HandleItemClick(self.entry, GetItemInfo(self.entry), select(3, GetItemInfo(self.entry))) end
+		if self.entry then J.CurrencyClick(self.entry, GetItemInfo(self.entry), select(3, GetItemInfo(self.entry))) end
 	end)
 	return b
 end
