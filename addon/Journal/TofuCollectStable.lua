@@ -475,6 +475,7 @@ local function build(panel)
 		b.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
 		b.side = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.side:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+		b.side:SetHeight(12)
 		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		b.label:SetPoint("RIGHT", b.side, "LEFT", -4, 0)
 		b.label:SetHeight(14)
@@ -898,6 +899,9 @@ local function build(panel)
 				b.label:SetPoint("LEFT", b, "LEFT", r.head and 6 or x + NAME_X - MARK_GAP + gap, 0)
 				b.exotic:SetPoint("LEFT", b.icon, "RIGHT", gap, 0)
 				b.label:SetText(r.head or r.label or "")
+				-- A place's level stands beside the beast's name, so that the zone has the line under it to itself.
+				b.side:ClearAllPoints()
+				if w then b.side:SetPoint("TOPRIGHT", b, "TOPRIGHT", -6, -5) else b.side:SetPoint("RIGHT", b, "RIGHT", -6, 0) end
 				b.side:SetText(r.count or w and levelOf(w) or p and (not own() and whereIs(p) or p.other and p.owner and p.owner.name or family(p.family).name .. " " .. p.level) or "")
 				local done = r.done or r.full
 				if done then b.label:SetTextColor(0.4, 1, 0.4) elseif r.head or r.kind then b.label:SetTextColor(1, 0.82, 0) elseif cannot then b.label:SetTextColor(0.6, 0.6, 0.6) else b.label:SetTextColor(1, 1, 1) end
