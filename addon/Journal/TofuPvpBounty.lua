@@ -205,6 +205,10 @@ local function build(panel)
 		pg:AchBox(KEY .. "-all", "Achievements", allEntries(), ach.view, 0, render)
 		if pg.y ~= start then pg:Box(start) end
 		for _, g in ipairs(GROUPS) do group(g, targets, guilds[g.tier]) end
+		pg:WorkCard("bounties", "Bounties to Come", "bounties", {
+			"Extended seeking: more bots that come looking for you, such as duelists, rivals, informers, and fugitives.",
+			"Radiant patrols: bots that patrol the roads and borders in groups, and react to whoever they meet.",
+		}, "Some bots already hunt you or come to you with an offer. More visitors and roaming patrols are still being built.")
 	end
 
 	P.CreateSyncRow(panel, pg, {
