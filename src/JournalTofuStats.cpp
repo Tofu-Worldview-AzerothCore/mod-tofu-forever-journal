@@ -3084,6 +3084,21 @@ namespace
             SendError(player, req, "unknown");
     }
 
+    // Nobody sees the spells of items that are only tried on (Dressing::Quiet).
+    class JournalTofuDressingServer : public ServerScript
+    {
+    public:
+        JournalTofuDressingServer() : ServerScript("JournalTofuDressingServer", { SERVERHOOK_CAN_PACKET_SEND }) { }
+
+        bool CanPacketSend(WorldSession* /*session*/, WorldPacket const& packet) override
+        {
+            if (!Dressing::Quiet())
+                return true;
+            uint16 const opcode = packet.GetOpcode();
+            return opcode != SMSG_SPELL_START && opcode != SMSG_SPELL_GO && opcode != SMSG_PLAY_SPELL_VISUAL && opcode != SMSG_PLAY_SPELL_IMPACT;
+        }
+    };
+
     // The game's inspect window for a player the character can attack: the core answers nothing for one (WorldSession::HandleInspectOpcode, HandleInspectHonorStatsOpcode, HandleInspectArenaTeamsOpcode), so the same answers are given here. Everyone else is left to the core. The client asks only with the launcher's Wow.exe change (claude/cj/info.md).
     class InspectEnemies : public ServerScript
     {
@@ -3137,5 +3152,6 @@ namespace
 void AddJournalTofuStats()
 {
     new InspectEnemies();
+    new JournalTofuDressingServer();
     Journal::RegisterCommand("CST", HandleCharacterStats, 1.0f);
 }

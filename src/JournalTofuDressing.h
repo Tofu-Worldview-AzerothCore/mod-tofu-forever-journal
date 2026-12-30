@@ -5,6 +5,8 @@
  *
  * Afterwards every number is compared with what it was. The core multiplies and divides percentages when auras come and go, so tiny differences are normal and are written back; a real one is logged and Broken() is true from then on, so that the page stops using this until the server restarts.
  *
+ * While a character is dressed, no spell is shown to anyone (Quiet).
+ *
  * What a real change does and this leaves out: moving the item in the inventory fields, its look, cooldowns and durations, achievements, quests, and OnPlayerEquip.
  *
  * Released under the MIT License.
@@ -15,6 +17,7 @@
 
 #include "DBCStores.h"
 #include "Item.h"
+#include "JournalTofuRaidBuffs.h"
 #include "Log.h"
 #include "Player.h"
 #include "SpellAuras.h"
@@ -59,6 +62,13 @@ namespace Journal::Dressing
         return broken;
     }
 
+    // Whether a character is dressed now. Putting an item on casts its passive spells, and one with a visual would be seen each time: JournalTofuDressingServer (JournalTofuStats.cpp) sends none meanwhile.
+    inline bool& Quiet()
+    {
+        static bool quiet = false;
+        return quiet;
+    }
+
     inline Set WornBy(Player* player)
     {
         Set set{};
@@ -72,6 +82,7 @@ namespace Journal::Dressing
     public:
         explicit Dressed(Player* player) : _player(player), _worn(WornBy(player)), _on(_worn), _health(player->GetHealth()), _ammo(player->GetUInt32Value(PLAYER_AMMO_ID))
         {
+            Quiet() = true;
             for (Item* item : _worn)
                 if (item)
                     _home[item] = { NULL_SLOT, nullptr }; // nowhere, while it is off
@@ -116,6 +127,7 @@ namespace Journal::Dressing
                 if (_player->GetPower(Powers(i)) != _powers[i])
                     _player->SetPower(Powers(i), _powers[i]);
             Check();
+            Quiet() = false;
         }
 
         Set const& Worn() const { return _worn; }
@@ -225,8 +237,15 @@ namespace Journal::Dressing
                     gone.push_back(id);
             }
             for (uint32 id : gone)
+            {
                 _player->RemoveOwnedAura(id, _player->GetGUID());
+                _dropped.insert(id);
+            }
             _player->ApplyItemDependentAuras(nullptr, true);
+            // That gives back only what the character has learned. One that a module put on (89507 of the progression module slows bows and crossbows) comes back here, as soon as a weapon fits it again.
+            for (uint32 id : _dropped)
+                if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(id); spell && !_player->HasAura(id) && _player->HasItemFitToSpellRequirements(spell))
+                    _player->AddAura(id, _player);
         }
 
         static bool Near(float a, float b)
@@ -316,6 +335,7 @@ namespace Journal::Dressing
         std::vector<float> _numbers, _settledNumbers;
         std::set<std::pair<uint32, ObjectGuid>> _resting; // spells with an effect that went off a moment ago, and their items
         std::map<uint32, uint32> _auras; // how many of each spell
+        std::set<uint32> _dropped; // passives that went with a weapon
     };
 }
 
