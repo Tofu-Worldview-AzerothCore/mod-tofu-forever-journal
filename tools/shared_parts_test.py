@@ -63,7 +63,7 @@ MASTERS = [
 # (what is made by hand, the core's way, the lines each file still has). Lower or remove a number once its lines are moved; never raise one or add a file.
 BY_HAND = [
     (r":SetBackdrop\(\{", "J.CreateCard or J.CreateInset; a box with another look is an option of theirs", {
-        "Frame.lua": 1, "Instance.lua": 1, "InstanceList.lua": 1, "InstanceScaling.lua": 1, "Loot.lua": 1, "Lore.lua": 1, "Overview.lua": 1, "TofuAccomplish.lua": 3, "TofuCompendium.lua": 1, "TofuExplore.lua": 1, "TofuInstanceMap.lua": 1, "TofuPvp.lua": 1, "TofuQuestLog.lua": 1, "TofuReputations.lua": 1, "TofuServices.lua": 3, "TofuSkills.lua": 1, "TofuSpells.lua": 1, "TofuStats.lua": 4, "TofuTryGear.lua": 1,
+        "Frame.lua": 1, "Instance.lua": 1, "InstanceList.lua": 1, "Loot.lua": 1, "Lore.lua": 1, "Overview.lua": 1, "TofuAccomplish.lua": 3, "TofuCompendium.lua": 1, "TofuExplore.lua": 1, "TofuInstanceMap.lua": 1, "TofuPvp.lua": 1, "TofuQuestLog.lua": 1, "TofuReputations.lua": 1, "TofuServices.lua": 3, "TofuSkills.lua": 1, "TofuSpells.lua": 1, "TofuStats.lua": 4, "TofuTryGear.lua": 1,
     }),
     (r"ChatEdit_InsertLink\(", "J.HandleItemClick for an item; for any other link one shared function in Widgets.lua, which also opens the chat when no box is open", {
         "Collections.lua": 1, "Quests.lua": 2, "TofuAchievements.lua": 1, "TofuCabinet.lua": 1, "TofuProfessionOverview.lua": 1, "TofuProfessions.lua": 2, "TofuPvpBosses.lua": 1, "TofuSpells.lua": 2, "TofuStats.lua": 1, "TofuTalents.lua": 2,

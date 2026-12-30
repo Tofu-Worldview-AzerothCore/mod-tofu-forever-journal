@@ -1,4 +1,4 @@
--- An instance's page, in three parts. Left: the way back (Dungeons & Raids > Classic), and a card with the instance's art, its name in the color of the faction whose land its entrance is in, under it whether it is a dungeon or a raid and its levels, how many of its bosses are defeated, and the button for its mode; under it the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Generic Drops. A click on the card is the whole instance, a click on a row that boss alone. Middle: the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, large; under it a card with a small model, one sentence of lore, and tips. Right: Overview (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), always the same three, about what is picked at the left.
+-- An instance's page, in three parts. Left: the way back (Dungeons & Raids > Classic), and a card with the instance's art, its name in the color of the faction whose land its entrance is in, under it whether it is a dungeon or a raid and its levels, how many of its bosses are defeated, and over the name the line with its mode and the number of players; under it the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Generic Drops. A click on the card is the whole instance, a click on a row that boss alone. Middle: the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, large; under it a card with a small model, one sentence of lore, and tips. Right: Overview (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), always the same three, about what is picked at the left.
 --
 -- J.view.tab is what the right side shows: "overview", "loot", or "quests". "map" and "abilities" are asked for by pins and links: the first puts the map on the stage and keeps the tab, the second means "overview". J.view.trash = true: Generic Drops is picked. JournalCharDB.instanceStage = "model" while the player prefers the model on the stage.
 -- J.ctx, for the panes: inst, variant, locked, bosses, boss, trash, status = { inst, value }, scale (J.LoadScale's, or nil), players (how many are looked at when that isn't the group's own number; InstanceScaling.lua), unit (the creature whose model is shown, when it isn't the boss's own).
@@ -58,8 +58,8 @@ header.art:SetAllPoints(header)
 header.shade = header:CreateTexture(nil, "BORDER")
 header.shade:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT")
 header.shade:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT")
-header.shade:SetHeight(74)
--- A fade under the name, the levels, and the bar.
+header.shade:SetHeight(90)
+-- A fade under the line with the mode, the name, the levels, and the bar.
 header.shade:SetTexture(0, 0, 0, 1)
 header.shade:SetGradientAlpha("VERTICAL", 0, 0, 0, 0.8, 0, 0, 0, 0)
 header.crest = header:CreateTexture(nil, "OVERLAY")
@@ -95,13 +95,12 @@ J.SetTooltip(header, function (tip, self)
 	if self.side then tip:AddLine("The entrance is on " .. J.FactionText(self.side) .. " land.", 1, 1, 1) end
 	if J.view.boss or J.view.trash then tip:AddLine("Click for the whole " .. (inst.raid and "raid" or "dungeon") .. ".", 0.1, 1, 0.1) end
 end)
-local modeButton = J.CreateModeButton(header, function (v)
+local modeLine = J.CreateModeLine(header, function (v)
 	local inst = J.Instance(J.view.instance)
 	JournalCharDB.lastVariant = JournalCharDB.lastVariant or {}
 	JournalCharDB.lastVariant[inst.raid and "raid" or "dungeon"] = v.difficulty
 	J.Show({ variant = v.id })
 end)
-modeButton:SetPoint("TOPLEFT", header, "TOPLEFT", 5, -5)
 do
 	local edge = CreateFrame("Frame", nil, header)
 	edge:SetPoint("TOPLEFT", header, "TOPLEFT", -2, 2)
@@ -518,7 +517,6 @@ local function refreshPane()
 	for key, pane in pairs(panes) do
 		if key == v.tab then pane:Show() ; if pane.Refresh then pane:Refresh(ctx) end else pane:Hide() end
 	end
-	J.RefreshScaling()
 end
 
 function page:Refresh()
@@ -568,7 +566,8 @@ function page:Refresh()
 
 	if ctx.inst ~= inst or ctx.variant ~= variant then ctx.scale, ctx.players, trashCount = nil, nil, nil end
 	ctx.inst, ctx.variant, ctx.locked, ctx.trash = inst, variant, locked, v.trash and true or nil
-	modeButton.Set(inst, variant, v.tier, ctx.scale)
+	modeLine:SetPoint("BOTTOMLEFT", header.name, "TOPLEFT", 9 - indent, 2) -- over the crest, in line with the levels
+	modeLine.Set(inst, variant, v.tier, ctx.scale)
 	local function current() return J.view.instance == inst.id and ctx.variant == variant end
 	J.LoadBosses(inst, function (bosses)
 		if not current() then return end
@@ -595,9 +594,8 @@ function page:Refresh()
 		J.LoadScale(inst, variant, function (scale)
 			if not current() or not scale or ctx.scale == scale then return end
 			ctx.scale = scale
-			modeButton.Set(inst, variant, v.tier, scale)
+			modeLine.Set(inst, variant, v.tier, scale)
 			if v.tab == "overview" and panes.overview then panes.overview:Refresh(ctx) end
-			J.RefreshScaling()
 		end)
 		J.LoadTrash(inst, variant, function (items)
 			local n = items and #items or 0
@@ -608,8 +606,7 @@ function page:Refresh()
 	end)
 end
 
-page:SetScript("OnHide", J.HideScaling)
-J.On("PLAYERS", function () if page:IsVisible() and ctx.inst then modeButton.Set(ctx.inst, ctx.variant, J.view.tier, ctx.scale) end end)
+J.On("PLAYERS", function () if page:IsVisible() and ctx.inst then modeLine.Set(ctx.inst, ctx.variant, J.view.tier, ctx.scale) end end)
 J.On("GROUP_SIZE", function () if page:IsVisible() then page:Refresh() end end)
 J.On("BOSS_KILLS", function () if page:IsShown() then page:Refresh() end end)
 J.On("MASTER_VIEW", function () if page:IsShown() then page:Refresh() end end)

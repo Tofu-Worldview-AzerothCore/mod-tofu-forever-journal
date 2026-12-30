@@ -1,10 +1,10 @@
--- Tofu Worldview fork: the modes of an instance's page and what the number of players does to its enemies (mod-dynamic-scaling, read from the server with INSG): the short label of each mode, the button on the instance's card with its menu, and the ramp with a slider, which is on Overview and in the button's pop-up.
+-- Tofu Worldview fork: the modes of an instance's page and what the number of players does to its enemies (mod-dynamic-scaling, read from the server with INSG): the short label of each mode, the line on the instance's card with its menu, and the ramp with a slider, which is on Overview.
 --
 -- J.ModeLabel(inst, variant): "1-10M" for a dungeon that lets in 10, "1-25M" for a raid, with "HC" for a heroic one.
 -- J.Players(scale): the number of players looked at (J.ctx.players, or the group's own), and the group's own. J.LookAtPlayers(n) picks one and fires PLAYERS; nil goes back to the group's.
 -- J.ScaleNow(scale): what the numbers are multiplied with for the players looked at, as J.CreateBossView takes it; nil where nothing changes them.
 -- J.CreateRamp(parent, width): enemy health by number of players, green for the group's own number and yellow for another one that is looked at, with a dashed line at the number the game made it for. ramp:Draw(scale) draws it; J.RAMP_HEIGHT is its height.
--- J.CreateModeButton(parent, pick) has button.Set(inst, variant, tier, scale); pick(variant) runs when another mode is chosen. J.ToggleScaling() opens and closes the pop-up, which reads J.ctx; J.RefreshScaling() draws it again, J.HideScaling() closes it.
+-- J.CreateModeLine(parent, pick): the line over the name on the card, "1-10M (4 players)", the players green for the group's own number and yellow for another one that is looked at; a mode that doesn't scale has the first part alone. With several modes it has an arrow and opens the menu to pick one, and pick(variant) runs. line.Set(inst, variant, tier, scale) draws it.
 
 local J = Journal
 
@@ -173,96 +173,58 @@ function J.CreateRamp(parent, width)
 end
 
 -----------------------------------------
--- the pop-up
+-- the line on the card
 
-local WIDTH = 380
-local pop = CreateFrame("Frame", "JournalScalingFrame", J.pageArea)
-pop:SetFrameStrata("DIALOG")
-pop:SetWidth(WIDTH)
-pop:EnableMouse(true)
-pop:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
-pop:Hide()
-local title = pop:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-title:SetPoint("TOPLEFT", pop, "TOPLEFT", 16, -16)
-title:SetPoint("RIGHT", pop, "RIGHT", -36, 0)
-title:SetHeight(14)
-title:SetJustifyH("LEFT")
-local close = CreateFrame("Button", nil, pop, "UIPanelCloseButton")
-close:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -4, -4)
-close:SetScript("OnClick", function () pop:Hide() end)
-local note = pop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-note:SetPoint("TOPLEFT", pop, "TOPLEFT", 16, -40)
-note:SetWidth(WIDTH - 32)
-note:SetJustifyH("LEFT")
-local ramp = J.CreateRamp(pop, WIDTH - 32)
-ramp:SetPoint("TOPLEFT", pop, "TOPLEFT", 16, -40)
+local LINE = 14
 
-function J.RefreshScaling()
-	if not pop:IsShown() then return end
-	local inst, variant, scale = J.ctx.inst, J.ctx.variant, J.ctx.scale
-	if not inst or not variant then return end
-	title:SetText(inst.name .. ", " .. J.ModeLabel(inst, variant))
-	local scales = scale and next(scale.rows) ~= nil or false
-	J.SetShown(ramp, scales)
-	note:SetText(scales and "" or scale and J.FullStrengthText(inst) or J.LoadingText())
-	if scales then ramp:Draw(scale) end
-	pop:SetHeight(scales and 40 + J.RAMP_HEIGHT + 14 or 86)
-end
-
-function J.ToggleScaling(anchor)
-	if pop:IsShown() then pop:Hide() return end
-	pop:ClearAllPoints()
-	pop:SetPoint("TOPLEFT", anchor or J.pageArea, anchor and "TOPRIGHT" or "TOPLEFT", anchor and 10 or 0, 0)
-	pop:Show()
-	J.RefreshScaling()
-end
-function J.HideScaling() pop:Hide() end
-
------------------------------------------
--- the button on the card
-
-local BUTTON = 122
-
-function J.CreateModeButton(parent, pick)
+function J.CreateModeLine(parent, pick)
 	local host = CreateFrame("Frame", nil, parent)
-	host:SetSize(BUTTON, 22)
+	host:SetSize(80, LINE)
 	local inst, variant, tier
-	local one = J.CreateButton(host, "", BUTTON, 22)
-	one:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
-	one:SetScript("OnClick", function () J.ToggleScaling(parent) end)
-	local many = J.CreateDropdown(host, BUTTON, function ()
+	local plain = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	plain:SetPoint("LEFT", host, "LEFT", 0, 0)
+	plain:SetShadowOffset(1, -1)
+	-- Core's menu button without its red art: the same line, with the menu's arrow after it.
+	local menu = J.CreateDropdown(host, 80, function ()
 		local items = {}
 		for _, v in ipairs(J.VariantsFor(inst, tier)) do
 			table.insert(items, { text = J.ModeLabel(inst, v) .. "  |cffb0b0b0" .. v.label .. "|r" .. (J.IsLocked(v) and "  " .. J.StageTag(v.reqState) or ""), checked = v.id == variant.id, func = function () pick(v) end })
 		end
-		table.insert(items, { text = "Scaling", notCheckable = true, func = function () J.HideScaling() J.ToggleScaling(parent) end })
 		return items
 	end)
-	many:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
-	for _, b in ipairs({ one, many }) do
-		J.SetTooltip(b, function (tip)
-			tip:SetText(variant.label, 1, 0.82, 0)
-			tip:AddLine(b == one and "Click for the scaling." or "Click to pick a difficulty, or for the scaling.", 1, 1, 1, true)
-		end)
+	menu:SetHeight(LINE)
+	menu:SetPoint("LEFT", host, "LEFT", 0, 0)
+	menu:SetNormalFontObject("GameFontHighlightSmall")
+	menu:SetHighlightFontObject("GameFontHighlightSmall")
+	for _, art in ipairs({ "Normal", "Pushed", "Disabled", "Highlight" }) do
+		local t = menu["Get" .. art .. "Texture"](menu)
+		if t then t:SetAlpha(0) end
 	end
+	local fs = menu:GetFontString()
+	fs:SetPoint("LEFT", menu, "LEFT", 0, 0)
+	fs:SetJustifyH("LEFT")
+	fs:SetShadowOffset(1, -1)
+	J.CreateHighlight(menu, 0.3)
+	J.SetTooltip(menu, function (tip)
+		tip:SetText(variant.label, 1, 0.82, 0)
+		tip:AddLine("Click to pick a difficulty.", 1, 1, 1, true)
+	end)
 	function host.Set(i, v, t, scale)
 		inst, variant, tier = i, v, t
+		local text = J.ModeLabel(inst, variant)
+		if scale and next(scale.rows) ~= nil then
+			local players, own = J.Players(scale)
+			text = text .. (players == own and " |cff40ff40(" or " |cffffd200(") .. J.PlayersText(players) .. ")|r"
+		end
 		local several = #J.VariantsFor(inst, tier) > 1
-		J.SetShown(one, not several)
-		J.SetShown(many, several)
-		local scales = scale and next(scale.rows) ~= nil
-		local text = J.ModeLabel(inst, variant) .. (scales and ", " .. J.PlayersText((J.Players(scale))) or "")
-		local b, width = several and many or one, BUTTON
-		b:SetText(text)
-		local fs = b:GetFontString()
-		if fs then width = math.max(72, (fs:GetStringWidth() or 90) + (several and 34 or 22)) end
-		b:SetWidth(width)
-		host:SetWidth(width)
+		J.SetShown(plain, not several)
+		J.SetShown(menu, several)
+		plain:SetText(text)
+		menu:SetText(text)
+		menu:SetWidth((plain:GetStringWidth() or 60) + 20)
 	end
 	return host
 end
-
-J.On("PLAYERS", function () J.RefreshScaling() end)
 
 -- The group changed: what is on screen asks again.
 local watcher = CreateFrame("Frame")

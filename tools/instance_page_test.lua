@@ -1,4 +1,4 @@
--- An instance's page (Instance.lua, InstanceScaling.lua, Overview.lua, Loot.lua, CoreBossView.lua) on the smoke test's stand-in for the game: the card, the mode button and the pop-up, the slider, Overview's parts and links, the lore and tips, a fight's numbers for the group, the stage, Loot's menus and sections, a rare's places, Generic Drops, sets linked from loot, and Back. Run: lua tools/instance_page_test.lua addon/Journal (Lua 5.3 or later); expected: instance page test OK. It cuts the smoke test at its step "the Map tab": keep it.
+-- An instance's page (Instance.lua, InstanceScaling.lua, Overview.lua, Loot.lua, CoreBossView.lua) on the smoke test's stand-in for the game: the card, the line with the mode, the slider, Overview's parts and links, the lore and tips, a fight's numbers for the group, the stage, Loot's menus and sections, a rare's places, Generic Drops, sets linked from loot, and Back. Run: lua tools/instance_page_test.lua addon/Journal (Lua 5.3 or later); expected: instance page test OK. It cuts the smoke test at its step "the Map tab": keep it.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -70,10 +70,10 @@ function CHECK(t)
 		assert(slider, "no slider")
 		slider.__scripts.OnValueChanged(slider, 4)
 		tick(1)
-		assert(J.ctx.players == 4 and textShown("^4 players$") and textShown("^40%%$") == nil and textShown("^80%%$") and buttonShown("1-10M, 4 players"), "four players looked at")
+		assert(J.ctx.players == 4 and textShown("^4 players$") and textShown("^40%%$") == nil and textShown("^80%%$") and textShown("^1%-10M |cffffd200%(4 players%)|r$"), "four players looked at")
 		slider.__scripts.OnValueChanged(slider, 1)
 		tick(1)
-		assert(J.ctx.players == nil and textShown("^20%%$") and buttonShown("1-10M, 1 player"), "back to the group's own")
+		assert(J.ctx.players == nil and textShown("^20%%$") and textShown("^1%-10M |cff40ff40%(1 player%)|r$"), "back to the group's own")
 		local link = t.find(function (f) return rawget(f, "go") and rawget(f, "name") and f:IsVisible() and f.name.__text == "Location" end)
 		local asked
 		local open = J.OpenEntrance
@@ -150,27 +150,29 @@ function CHECK(t)
 		assert(not textShown("^At 66%%"), "the marks stay without a boss")
 	end)
 
-	t.step("the mode button and the pop-up", function ()
+	t.step("the line over the name", function ()
 		PLAYERS = 2
 		pick("Edwin VanCleef")
 		newScale()
-		press("1-10M, 2 players")
-		assert(textShown("^Deadmines, 1%-10M$") and textShown("^2 players$") and textShown("^40%%$"), "the pop-up's lines")
+		assert(textShown("^1%-10M |cff40ff40%(2 players%)|r$") and not buttonShown("1-10M"), "the group's own number, with a boss picked")
+		J.Show({ boss = false })
+		tick(1)
 		local ten = t.find(function (f) return rawget(f, "players") == 10 and f.__kind == "Button" and f:IsVisible() end)
 		ten.__scripts.OnClick(ten)
 		tick(1)
-		assert(J.ctx.players == 10 and textShown("^200%%$"), "a number under the ramp")
+		assert(J.ctx.players == 10 and textShown("^200%%$") and textShown("^1%-10M |cffffd200%(10 players%)|r$"), "a number under the ramp")
 		J.LookAtPlayers(nil)
 		tick(1)
-		press("1-10M, 2 players")
-		assert(not textShown("^Deadmines, 1%-10M$"), "a second click didn't close it")
-		J.OpenInstance(159)
+		J.OpenInstance(159, { variant = 0 })
 		tick(1)
-		local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f.__text or ""):find("^1%-%d+M") end), "no mode button on a raid")
+		local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f.__text or ""):find("^1%-%d+M") end), "no menu on a raid with several modes")
+		assert(not b.__text:find("player"), "a raid with a number of players")
 		b.__scripts.OnClick(b)
-		if not textShown("always at full strength") then t.menu()[#t.menu()].func() end
+		for _, e in ipairs(t.menu()) do assert(e.text:find("^1%-%d+M") and e.text ~= "Scaling", "the menu: " .. e.text) end
+		t.menu()[2].func()
 		tick(1)
-		assert(textShown("Raids are always at full strength"), "a raid's pop-up")
+		assert(J.view.variant == J.VariantsFor(J.Instance(159), J.view.tier)[2].id, "the menu doesn't change the mode")
+		assert(textShown("Raids are always at full strength"), "a raid's Overview")
 		local back = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and rawget(f, "Set") and rawget(f, "text") and f.text.__text == "Dungeons & Raids" end)
 		back.__scripts.OnClick(back)
 		tick(1)
