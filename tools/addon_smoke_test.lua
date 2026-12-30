@@ -2994,7 +2994,7 @@ step("PvP cards that open and close, the bounty achievements, and the ladder's m
 	assert(textShown("Brannoc"), "ganker row missing")
 	assert(not textShown("^All Bounties$") and textShown("^Gankers$"), "the guilds' cards")
 	assert(#findAll(function (f) return f.__kind == "FontString" and f:IsVisible() and f.__text:find("Achievements %d / %d") end) == 1, "one achievement card for all bounties")
-	assert(not textShown("^Still to Come$") and not textShown("^Work in Progress$"), "a to-do card on Bounties")
+	assert(textShown("^Bounties to Come$") and textShown("^Work in Progress$"), "the to-do card on Bounties")
 	J.SetMasterView("E")
 	tick(1)
 	-- sorting: A to Z, Z to A, and the same order on the page
