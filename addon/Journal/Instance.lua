@@ -1,6 +1,6 @@
--- An instance's page, in three parts. Left: the way back (Dungeons & Raids > Classic), and a card with the instance's art, its name in the color of the faction whose land its entrance is in, under it whether it is a dungeon or a raid and its levels, how many of its bosses are defeated, and the button for its mode; under it the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Trash drops. A click on the card is the whole instance, a click on a row that boss alone. Middle: the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, large; under it a card with a small model, one sentence of lore, and tips. Right: Overview (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), always the same three, about what is picked at the left.
+-- An instance's page, in three parts. Left: the way back (Dungeons & Raids > Classic), and a card with the instance's art, its name in the color of the faction whose land its entrance is in, under it whether it is a dungeon or a raid and its levels, how many of its bosses are defeated, and the button for its mode; under it the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Generic Drops. A click on the card is the whole instance, a click on a row that boss alone. Middle: the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, large; under it a card with a small model, one sentence of lore, and tips. Right: Overview (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), always the same three, about what is picked at the left.
 --
--- J.view.tab is what the right side shows: "overview", "loot", or "quests". "map" and "abilities" are asked for by pins and links: the first puts the map on the stage and keeps the tab, the second means "overview". J.view.trash = true: Trash drops is picked. JournalCharDB.instanceStage = "model" while the player prefers the model on the stage.
+-- J.view.tab is what the right side shows: "overview", "loot", or "quests". "map" and "abilities" are asked for by pins and links: the first puts the map on the stage and keeps the tab, the second means "overview". J.view.trash = true: Generic Drops is picked. JournalCharDB.instanceStage = "model" while the player prefers the model on the stage.
 -- J.ctx, for the panes: inst, variant, locked, bosses, boss, trash, status = { inst, value }, scale (J.LoadScale's, or nil), players (how many are looked at when that isn't the group's own number; InstanceScaling.lua), unit (the creature whose model is shown, when it isn't the boss's own).
 
 local J = Journal
@@ -379,7 +379,7 @@ local function layoutBosses(inst, bosses, variant, st)
 	local currentWing
 	local number = 0
 	local killedCount, total = 0, 0
-	-- A row that isn't a boss: Trash drops.
+	-- A row that isn't a boss: Generic Drops.
 	local function plain(name, icon, note, tip, selected, go)
 		local b = bossRows:Get()
 		b.boss, b.go, b.tip = nil, go, tip
@@ -446,7 +446,7 @@ local function layoutBosses(inst, bosses, variant, st)
 		end
 	end
 	if (trashCount or 0) > 0 then
-		plain("Trash drops", "Interface\\Icons\\INV_Misc_Bag_10", trashCount, "What only the other creatures in here drop: nothing a boss or a rare of it has, and no world drops.", J.view.trash and true or false, function () J.Show({ boss = false, trash = true, tab = "loot" }) end)
+		plain("Generic Drops", "Interface\\Icons\\INV_Misc_Bag_10", trashCount, "What only the other creatures in here drop: nothing a boss or a rare of it has, and no world drops.", J.view.trash and true or false, function () J.Show({ boss = false, trash = true, tab = "loot" }) end)
 	end
 	list:SetContentHeight(y)
 	return killedCount, total
@@ -551,7 +551,7 @@ function page:Refresh()
 		if v.boss and not ctx.boss then v.boss = nil end
 		if ctx.boss ~= before then ctx.unit = nil end
 		tabs.Set(TABS, v.tab)
-		picked:SetText(ctx.trash and "Trash drops" or ctx.boss and ctx.boss.name or inst.name)
+		picked:SetText(ctx.trash and "Generic Drops" or ctx.boss and ctx.boss.name or inst.name)
 		local function rows() ctx.killed, ctx.total = layoutBosses(inst, bosses, variant, ctx.status and ctx.status.inst == inst.id and ctx.status.value or nil) end
 		rows()
 		refreshPane()

@@ -1,4 +1,4 @@
--- An instance's page (Instance.lua, InstanceScaling.lua, Overview.lua, Loot.lua, CoreBossView.lua) on the smoke test's stand-in for the game: the card, the mode button and the pop-up, the slider, Overview's parts and links, the lore and tips, a fight's numbers for the group, the stage, Loot's menus and sections, a rare's places, Trash drops, sets linked from loot, and Back. Run: lua tools/instance_page_test.lua addon/Journal (Lua 5.3 or later); expected: instance page test OK. It cuts the smoke test at its step "the Map tab": keep it.
+-- An instance's page (Instance.lua, InstanceScaling.lua, Overview.lua, Loot.lua, CoreBossView.lua) on the smoke test's stand-in for the game: the card, the mode button and the pop-up, the slider, Overview's parts and links, the lore and tips, a fight's numbers for the group, the stage, Loot's menus and sections, a rare's places, Generic Drops, sets linked from loot, and Back. Run: lua tools/instance_page_test.lua addon/Journal (Lua 5.3 or later); expected: instance page test OK. It cuts the smoke test at its step "the Map tab": keep it.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -54,7 +54,7 @@ function CHECK(t)
 		J.Instance(6).variants[1].players = 10 -- as on this server
 		J.RefreshPage()
 		tick(1)
-		assert(not textShown("^About the dungeon$") and textShown("^Bosses$") and textShown("^Rares$") and row("Trash drops"), "the rows at the left")
+		assert(not textShown("^About the dungeon$") and textShown("^Bosses$") and textShown("^Rares$") and row("Generic Drops"), "the rows at the left")
 		assert(textShown("^Dungeons & Raids$") and textShown("^Classic$"), "the way back")
 		assert(textShown("^Deadmines$") and textShown("^Dungeon, level %d+%-%d+$") and textShown("%d ?/ ?%d bosses"), "the card's name, levels, or count")
 		assert(textShown("^Scaling$") and textShown("^1 player$") and not textShown("[Dd]efault"), "the scaling")
@@ -185,9 +185,9 @@ function CHECK(t)
 		assert(not textShown("Place 3"), "a place of another mode or stage")
 	end)
 
-	t.step("Trash drops, and Back", function ()
-		pick("Trash drops")
-		assert(J.view.trash and not J.view.boss and tabsThere() and J.view.tab == "loot", "Trash drops didn't open its loot")
+	t.step("Generic Drops, and Back", function ()
+		pick("Generic Drops")
+		assert(J.view.trash and not J.view.boss and tabsThere() and J.view.tab == "loot", "Generic Drops didn't open its loot")
 		J.RefreshPage()
 		tick(1)
 		assert(textShown("^Mage Blade$") and textShown("Goblin Craftsman"), "a trash drop")
@@ -195,7 +195,7 @@ function CHECK(t)
 		assert(hover(r):find("Likeliest from Goblin Engineer (12 in here), and from 2 other kinds", 1, true), t.tip())
 		Journal.Back()
 		tick(1)
-		assert(not J.view.trash and J.view.boss == 100, "Back from Trash drops")
+		assert(not J.view.trash and J.view.boss == 100, "Back from Generic Drops")
 		Journal.Back()
 	end)
 

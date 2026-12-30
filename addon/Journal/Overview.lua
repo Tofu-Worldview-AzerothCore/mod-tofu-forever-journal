@@ -1,4 +1,4 @@
--- The first tab on the right of an instance's page. Of the instance: how strong its enemies are for a number of players, from when it is open, where it is, your lockout, what it takes to get in, what progression says about it, and how much of it is done. A boss: the fight, by core's boss view (CoreBossView.lua). A rare: the same under the places it can stand at. Trash drops: what they are.
+-- The first tab on the right of an instance's page. Of the instance: how strong its enemies are for a number of players, from when it is open, where it is, your lockout, what it takes to get in, what progression says about it, and how much of it is done. A boss: the fight, by core's boss view (CoreBossView.lua). A rare: the same under the places it can stand at. Generic Drops: what they are.
 
 local J = Journal
 
@@ -325,7 +325,7 @@ end
 local function aboutTrash()
 	d.Begin()
 	ramp:Hide()
-	d.Line("Trash drops", 1, 0.82, 0, "GameFontNormal")
+	d.Line("Generic Drops", 1, 0.82, 0, "GameFontNormal")
 	d.Line("What only the other creatures in here drop: nothing that a boss or a rare of it has, and no world drops.")
 	d.Gap(4)
 	buttonRow({ { "Show the loot", function () J.Show({ tab = "loot" }) end } })
