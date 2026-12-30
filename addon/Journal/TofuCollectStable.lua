@@ -205,16 +205,7 @@ local function loadLooks(done)
 end
 
 -- test: which looks to count, every one without it.
-local function countLooks(view, test)
-	local done, total = 0, 0
-	for _, e in ipairs(looks and looks.list or {}) do
-		if not test or test(e) then
-			local d, t = J.CountIn(e, view)
-			done, total = done + d, total + t
-		end
-	end
-	return done, total
-end
+local function countLooks(view, test) return J.SumCounts(looks and looks.list, test, function (e) return J.CountIn(e, view) end) end
 
 local function report()
 	local view = J.ViewFor(KEY)

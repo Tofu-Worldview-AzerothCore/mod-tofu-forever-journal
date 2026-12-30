@@ -137,13 +137,7 @@ local function build(panel)
 	})
 	local function view() return J.ViewFor(KEY) end
 
-	local function shown()
-		local out, v = {}, view()
-		for _, c in ipairs(D and D.chars or {}) do
-			if v == "E" or (v == "C" and c.me) or c.team == v then table.insert(out, c) end
-		end
-		return out
-	end
+	local function shown() return J.CharactersIn(D and D.chars, view()) end
 
 	-- left: the characters
 	local left = J.CreateInset(body)

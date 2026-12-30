@@ -69,17 +69,7 @@ NEAR = 0.8
 NEAR_TOKENS = 60
 NEAR_LINES = range(6, 81)
 # Pairs of functions still to merge into one shared function. Take a pair off once it is merged; never add one.
-NEAR_KNOWN = {
-    ("Collections.lua:holders", "TofuCabinet.lua:d.Holders"),
-    ("Core.lua:J.SpellDescription", "TofuCabinet.lua:J.ItemUseText"),
-    ("CoreDetail.lua:d.Line", "TofuReputations.lua:line"),
-    ("Data.lua:J.LoadQuestHeadings", "Lore.lua:J.LoadLoreZones"),
-    ("TofuCollectStable.lua:countLooks", "TofuProfessions.lua:countPage"),
-    ("TofuPatches.lua:line", "TofuServer.lua:line"),
-    ("TofuProfessionOverview.lua:shown", "TofuProfessions.lua:knownBy"),
-    ("TofuReputations.lua:loadFaction", "TofuWorldEvents.lua:loadEvent"),
-    ("TofuServices.lua:act", "TofuTalents.lua:act"),
-}
+NEAR_KNOWN = set()
 CPP_RULES = [
     (r"IsRandomBot\(player\) \|\| .*IsAddclassBot\(player\)", {"JournalAccount.cpp"}, "Account::Tracked"),
     (r"GetPlayerbotAI\(player\)", {"JournalShared.cpp"}, "Shared::PlayedByBot"),

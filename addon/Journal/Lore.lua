@@ -30,27 +30,15 @@ end
 
 -- Tofu: whose lore counts is the view's ("C", "E", "A", or "H"); answers are kept per view.
 -- Every zone with lore: { list = { { id, group, known, total, era, name } }, byId, known, total, here }.
-local zones, zonesAt = {}, {}
+local zones = {}
 function J.LoadLoreZones(done, view, force)
 	if not J.Has(J.HELLO_LORE) then done(nil) return end
 	view = view or "C"
-	if not force and zones[view] and GetTime() - zonesAt[view] < 5 then done(zones[view]) return end
-	J.Fetch("Y" .. view, "Y", { view }, function (result)
-		local out = { list = {}, byId = {}, known = tonumber(result.meta[1]) or 0, total = tonumber(result.meta[2]) or 0,
-			here = tonumber(result.meta[3]) or 0 }
-		for _, r in ipairs(result.rows) do
-			if r[1] == "Z" then
-				local z = { id = r[2], group = tostring(r[3]), known = r[4], total = r[5], era = r[6],
-					name = Unescape(tostring(r[7] or "-")) }
-				table.insert(out.list, z)
-				out.byId[z.id] = z
-			end
-		end
-		return out
-	end, function (out)
-		if out then zones[view], zonesAt[view] = out, J.Now() end
-		done(out)
-	end)
+	J.FetchHeadings(zones, view, "Y", { view }, "Z", function (meta)
+		return { known = tonumber(meta[1]) or 0, total = tonumber(meta[2]) or 0, here = tonumber(meta[3]) or 0 }
+	end, function (r)
+		return { id = r[2], group = tostring(r[3]), known = r[4], total = r[5], era = r[6], name = Unescape(tostring(r[7] or "-")) }
+	end, done, force)
 end
 
 -- A zone's entries: { { id, kind, state, era, title, hint, areas } }, by kind and the zone's own order; areas: the places it is about, by area ID.
@@ -96,7 +84,7 @@ function J.LoadLoreEntry(id, done)
 end
 
 J.On("LORE_FOUND", function ()
-	for k in pairs(zonesAt) do zonesAt[k] = 0 end
+	J.Outdate(zones)
 	for k in pairs(zoneEntriesAt) do zoneEntriesAt[k] = 0 end
 end)
 

@@ -55,13 +55,7 @@ local function inView(r, view)
 end
 
 -- The characters of the view that know it, this character first.
-local function knownBy(r, view)
-	local out = {}
-	for _, c in ipairs(r.who) do
-		if view == "E" or (view == "C" and c.me) or c.team == view then table.insert(out, c.me and 1 or #out + 1, c) end
-	end
-	return out
-end
+local function knownBy(r, view) return J.CharactersIn(r.who, view, true) end
 
 local function knownIn(r, view)
 	for _, c in ipairs(r.who) do
@@ -188,16 +182,7 @@ local function countOf(s, view)
 end
 
 -- done, total of a page's professions in a view.
-local function countPage(page, view)
-	local done, total = 0, 0
-	for _, s in ipairs(P.skills or {}) do
-		if s.group == page.group then
-			local d, t = countOf(s, view)
-			done, total = done + (d or 0), total + (t or 0)
-		end
-	end
-	return done, total
-end
+local function countPage(page, view) return J.SumCounts(P.skills, function (s) return s.group == page.group end, function (s) return countOf(s, view) end) end
 
 local function report()
 	local view = J.MasterView()

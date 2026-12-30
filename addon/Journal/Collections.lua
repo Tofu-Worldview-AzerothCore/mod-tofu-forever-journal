@@ -800,23 +800,7 @@ local function buildTab(kind, panel)
 	end
 
 	-- Tofu (C1): the names of the view's characters that have an entry, asked once; nil until they are here, and then the page is drawn again.
-	local held = {}
-	J.On("COLLECTION_OWNED", function (k) if k == kind then held = {} end end)
-	local function holders(e)
-		local view = J.ViewFor(kind)
-		local key = view .. e.id
-		if held[key] == nil then
-			held[key] = false
-			J.Account.Who("S", e.id, function (list)
-				local names = {}
-				for i, w in ipairs(list or {}) do if i <= 3 and w.name then table.insert(names, w.name) end end
-				if #names == 0 then return end
-				held[key] = table.concat(names, ", ") .. (#list > 3 and (", and " .. (#list - 3) .. " more") or "")
-				if state.selected == e and panel:IsVisible() then render() end
-			end, view)
-		end
-		return held[key] or nil
-	end
+	local holders = J.Account.Holders(kind, "S", function (e) if state.selected == e and panel:IsVisible() then render() end end)
 
 	local function renderDetail()
 		local e = state.selected

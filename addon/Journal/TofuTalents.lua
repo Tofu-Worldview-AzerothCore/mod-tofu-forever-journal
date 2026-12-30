@@ -384,15 +384,7 @@ local function compare(set, keep)
 end
 
 -- Runs a button; the server answers with a yellow line. The lists are asked for again, also a moment later, when a load has settled.
-local function act(...)
-	local fields = { ... }
-	for i = 1, #fields do fields[i] = tostring(fields[i]) end
-	J.Request("SVCX", fields, function ()
-		if not panel:IsVisible() then return end
-		loadSets()
-		J.Debounce("tofu-talent-sets", 1.5, function () if panel:IsVisible() then loadSets() end end)
-	end)
-end
+local function act(...) J.RunService("tofu-talent-sets", function () return panel:IsVisible() end, loadSets, ...) end
 
 -- Points to add and to take off to get from the shown talents to the picked set.
 local function difference(v)

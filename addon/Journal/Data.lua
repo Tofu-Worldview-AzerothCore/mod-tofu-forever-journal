@@ -25,6 +25,28 @@ local function fetch(key, cmd, fields, parse, done, raw)
 end
 J.Fetch = fetch
 
+-- A page's headings, asked again only after 5 seconds: out.list and out.byId of what read(row) makes of the rows of a letter, over what start(meta) gives. kept: the caller's table of answers by key; J.Outdate(kept) makes all of them old, and they are still there to draw from.
+function J.FetchHeadings(kept, key, cmd, fields, letter, start, read, done, force)
+	local have = kept[key]
+	if not force and have and GetTime() - have.at < 5 then done(have.out) return end
+	fetch(cmd .. key, cmd, fields, function (result)
+		local out = start(result.meta)
+		out.list, out.byId = {}, {}
+		for _, r in ipairs(result.rows) do
+			if r[1] == letter then
+				local h = read(r)
+				table.insert(out.list, h)
+				out.byId[h.id] = h
+			end
+		end
+		return out
+	end, function (out)
+		if out then kept[key] = { out = out, at = J.Now() } end
+		done(out)
+	end)
+end
+function J.Outdate(kept) for _, have in pairs(kept) do have.at = 0 end end
+
 -----------------------------------------
 -- instances
 
@@ -864,27 +886,15 @@ end
 
 -- The Quests tab's headings: { list = { { group, id, total, countable, done, era, low, high, name, territory } }, here = id }.
 -- territory (Tofu): "A" or "H" for a faction's zone, nil for a contested one or no zone.
-local headings, headingsAt = {}, {}
+local headings = {}
 function J.LoadQuestHeadings(done, force, view, order)
 	if not J.Has(J.HELLO_QUESTS) then done(nil) return end
 	local fields, key = look(view, order)
-	if not force and headings[key] and GetTime() - headingsAt[key] < 5 then done(headings[key]) return end
-	fetch("G" .. key, "G", fields, function (result)
-		local out = { list = {}, byId = {}, here = tonumber(result.meta[2]) or 0 }
-		for _, r in ipairs(result.rows) do
-			if r[1] == "G" then
-				local h = { group = tostring(r[2]), id = r[3], total = r[4], countable = r[5], done = r[6], era = r[7],
-					low = r[8], high = r[9], name = Unescape(tostring(r[10] or "-")),
-					territory = (r[11] == "A" or r[11] == "H") and r[11] or nil }
-				table.insert(out.list, h)
-				out.byId[h.id] = h
-			end
-		end
-		return out
-	end, function (out)
-		if out then headings[key], headingsAt[key] = out, J.Now() end
-		done(out)
-	end)
+	J.FetchHeadings(headings, key, "G", fields, "G", function (meta) return { here = tonumber(meta[2]) or 0 } end, function (r)
+		return { group = tostring(r[2]), id = r[3], total = r[4], countable = r[5], done = r[6], era = r[7],
+			low = r[8], high = r[9], name = Unescape(tostring(r[10] or "-")),
+			territory = (r[11] == "A" or r[11] == "H") and r[11] or nil }
+	end, done, force)
 end
 
 -- Every quest under a heading (list.total: how many there are, when the server sent fewer).
@@ -982,7 +992,7 @@ J.On("QUESTS_CHANGED", function ()
 	for k in pairs(resetsAt) do resetsAt[k] = 0 end
 	for k in pairs(questsAt) do questsAt[k] = 0 end
 	for k in pairs(headingQuestsAt) do headingQuestsAt[k] = 0 end
-	for k in pairs(headingsAt) do headingsAt[k] = 0 end
+	J.Outdate(headings)
 	J.Fire("QUESTS_STALE")
 end)
 

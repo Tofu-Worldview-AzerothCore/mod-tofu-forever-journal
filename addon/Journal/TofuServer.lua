@@ -142,28 +142,11 @@ end
 
 -- Draws blocks into a scroll area's content. write(blocks, y, width, links) returns the y below them; reset() starts a page.
 local function createWriter(content)
-	local lines, bands = {}, {}
-	local usedLines, usedBands = 0, 0
+	local lines, bands = J.CreateLines(content, 3), {}
+	local usedBands = 0
 	local writer = {}
 
-	local function line(font, text, x, y, width)
-		usedLines = usedLines + 1
-		local fs = lines[usedLines]
-		if not fs then
-			fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-			fs:SetJustifyH("LEFT")
-			fs:SetJustifyV("TOP")
-			fs:SetSpacing(3)
-			lines[usedLines] = fs
-		end
-		fs:SetFontObject(font)
-		fs:ClearAllPoints()
-		fs:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
-		fs:SetWidth(width)
-		fs:SetText(text)
-		fs:Show()
-		return fs:GetStringHeight(), fs
-	end
+	local line = lines.Line
 
 	local function band(y, height, header)
 		usedBands = usedBands + 1
@@ -189,7 +172,7 @@ local function createWriter(content)
 				local _, fs = line(r == 1 and GameFontNormal or GameFontHighlight, inline(cell), 0, 0, 0)
 				wants[i] = math.max(wants[i] or 0, fs:GetStringWidth() + 18)
 				fs:Hide()
-				usedLines = usedLines - 1
+				lines.used = lines.used - 1
 			end
 		end
 		for _, w in ipairs(wants) do total = total + w end
@@ -202,9 +185,9 @@ local function createWriter(content)
 	end
 
 	function writer.reset()
-		for i = 1, usedLines do lines[i]:Hide() end
+		lines.Reset()
 		for i = 1, usedBands do bands[i]:Hide() end
-		usedLines, usedBands = 0, 0
+		usedBands = 0
 	end
 
 	function writer.write(blocks, y, width, links)

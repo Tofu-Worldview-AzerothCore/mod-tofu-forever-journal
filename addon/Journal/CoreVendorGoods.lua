@@ -263,6 +263,28 @@ function J.GoodFilters()
 	return out
 end
 
+-- The details of an entry together with its goods (Reputations, World Events). asks: functions (got), each asks the server for one thing and calls got(details or nil); the first details that come are the answer. kept: the caller's goods by entry id, asked again when the character's stage has changed. goods(list), optional, makes what is kept of them. done gets the details with .goods, or { failed = true }.
+function J.LoadWithGoods(kept, id, kind, ids, asks, done, goods)
+	local out, waiting = nil, #asks + 1
+	local function got(details)
+		out = out or details
+		waiting = waiting - 1
+		if waiting > 0 then return end
+		if out then out.goods = kept[id] end
+		done(out or { failed = true })
+	end
+	for _, ask in ipairs(asks) do ask(got) end
+	if kept[id] and kept[id].stage == J.state then got() return end
+	J.LoadGoods(kind, ids, function (list)
+		if list then
+			list = goods and goods(list) or list
+			list.stage = J.state
+			kept[id] = list
+		end
+		got()
+	end)
+end
+
 -----------------------------------------
 -- the purse
 

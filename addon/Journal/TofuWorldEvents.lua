@@ -246,28 +246,10 @@ end
 
 local function loadEvent(e, done)
 	if e.plain then done({ plain = true }) return end
-	local out, waiting = nil, 3
-	local function ready()
-		waiting = waiting - 1
-		if waiting > 0 then return end
-		if out then out.goods = goodsOf[e.id] end
-		done(out or { failed = true })
-	end
-	local ids = table.concat(e.events, ".")
-	J.Request("WEVI", { ids }, function (result)
-		out = result and parseEvent(result)
-		ready()
-	end)
-	J.Accomplish.Load(function () ready() end)
-	if goodsOf[e.id] and goodsOf[e.id].stage == J.state then ready() return end
-	J.LoadGoods("E", e.events, function (goods)
-		if goods then
-			goods = mergeGoods(e, goods)
-			goods.stage = J.state
-			goodsOf[e.id] = goods
-		end
-		ready()
-	end)
+	J.LoadWithGoods(goodsOf, e.id, "E", e.events, {
+		function (got) J.Request("WEVI", { table.concat(e.events, ".") }, function (result) got(result and parseEvent(result)) end) end,
+		function (got) J.Accomplish.Load(function () got() end) end,
+	}, done, function (goods) return mergeGoods(e, goods) end)
 end
 
 local function achievementsOf(e)

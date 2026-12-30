@@ -16,6 +16,17 @@
 
 local J = Journal
 
+-- Writes text on fs, a font string of the caller's pool, at x, y of host and width wide: returns fs and the y under it. Without a color it is white, without a font small. d.Line is the one for a detail panel; a page calls this for texts on a frame of its own (Reputations' card).
+function J.WriteText(fs, host, x, y, width, text, r, g, b, font)
+	fs:SetFontObject(_G[font or "GameFontHighlightSmall"])
+	fs:SetWidth(width)
+	fs:ClearAllPoints()
+	fs:SetPoint("TOPLEFT", host, "TOPLEFT", x, -y)
+	fs:SetText(text)
+	fs:SetTextColor(r or 1, g or 1, b or 1)
+	return fs, y + fs:GetStringHeight() + 4
+end
+
 function J.CreateDetailPanel(parent, opts)
 	opts = opts or {}
 	local d = { y = 0, width = 0 }
@@ -80,14 +91,8 @@ function J.CreateDetailPanel(parent, opts)
 	end
 	function d.Line(text, r, g, b, font, indent)
 		indent = indent or 0
-		local fs = texts:Get()
-		fs:SetFontObject(_G[font or "GameFontHighlightSmall"])
-		fs:SetWidth(d.width - indent)
-		fs:ClearAllPoints()
-		fs:SetPoint("TOPLEFT", d.content, "TOPLEFT", indent, -d.y)
-		fs:SetText(text)
-		fs:SetTextColor(r or 1, g or 1, b or 1)
-		d.y = d.y + fs:GetStringHeight() + 4
+		local fs
+		fs, d.y = J.WriteText(texts:Get(), d.content, indent, d.y, d.width - indent, text, r, g, b, font)
 		return fs
 	end
 	function d.Heading(text) return d.Line(text, 1, 0.82, 0, "GameFontNormal") end

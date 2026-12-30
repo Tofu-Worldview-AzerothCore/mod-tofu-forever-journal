@@ -8,6 +8,7 @@
 --   J.Account.InView(guid, view)               -- whether that character's records count in a view ("C", "E", "A", "H"; nil is "E")
 --   J.Account.Who(kind, id, function (list) end, view) -- every character of the view that has the entry, earliest first: { guid, date, name }; date 0 = not kept
 --   J.Account.Fill(entry, list)                -- sets an entry's doneHere, first, and by from a Who list of the whole account; returns the entry
+--   J.Account.Holders(kind, letter, draw)      -- the names of an entry's holders, for a page's card
 --   J.Account.Refresh()                        -- forget the roster (it is asked for again at the next call)
 --
 -- kind is the server's letter: A achievement, Q quest, T title, S spell, K kill, L love, G gear seen, U used, H held, N lore, B book, P ganker, O world PvP objective, M arena games, W arena wins, R arena rank, D duel honor, V PvP figure, Y achievement copied by Sync.
@@ -112,6 +113,27 @@ function Account.Who(kind, id, done, view)
 			if done then done(list) end
 		end)
 	end)
+end
+
+-- Who has the entries of a Collections page: a function (entry) that gives the names of the view's characters, three at most, or nil until the server has answered; then draw(entry) runs. Each is asked once, until what is owned changes. letter: the kind for Who.
+function Account.Holders(kind, letter, draw)
+	local held = {}
+	J.On("COLLECTION_OWNED", function (k) if k == kind then held = {} end end)
+	return function (e)
+		local view = J.ViewFor(kind)
+		local key = view .. e.id
+		if held[key] == nil then
+			held[key] = false
+			Account.Who(letter, e.id, function (list)
+				local names = {}
+				for i, w in ipairs(list or {}) do if i <= 3 and w.name then table.insert(names, w.name) end end
+				if #names == 0 then return end
+				held[key] = table.concat(names, ", ") .. (#list > 3 and ", and " .. (#list - 3) .. " more" or "")
+				draw(e)
+			end, view)
+		end
+		return held[key] or nil
+	end
 end
 
 -- A new character list (login, a swap) means a new roster.

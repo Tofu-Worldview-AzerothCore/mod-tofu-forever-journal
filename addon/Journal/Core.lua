@@ -237,28 +237,31 @@ function J.ItemLink(entry, name, quality)
 	return string.format("%s|Hitem:%d:0:0:0:0:0:0:0:0|h[%s]|h|r", hex, entry, name or ("item " .. entry))
 end
 
--- A spell's description, as its tooltip shows it (the gold text under name, cost and cast time).
--- nil for spells without one: internal helpers the journal leaves out.
-local descriptions = {}
-function J.SpellDescription(spell)
-	local cached = descriptions[spell]
-	if cached ~= nil then return cached or nil end
+-- The lines of a link's tooltip under its name whose color wants(r, g, b) takes, one under the other; nil when it takes none.
+function J.TooltipText(link, wants)
 	scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
 	scanTip:ClearLines()
-	scanTip:SetHyperlink("spell:" .. spell)
+	scanTip:SetHyperlink(link)
 	local parts = {}
 	for i = 2, scanTip:NumLines() do
 		local line = _G["JournalScanTooltipTextLeft" .. i]
 		local text = line and line:GetText()
 		if text and text ~= "" then
 			local r, g, b = line:GetTextColor()
-			-- NORMAL_FONT_COLOR: the description. White lines are cost, range and cast time.
-			if r and r > 0.95 and g > 0.75 and g < 0.9 and b < 0.15 then
-				table.insert(parts, text)
-			end
+			if r and wants(r, g, b) then table.insert(parts, text) end
 		end
 	end
-	local text = #parts > 0 and table.concat(parts, "\n") or nil
+	return #parts > 0 and table.concat(parts, "\n") or nil
+end
+
+-- A spell's description, as its tooltip shows it (the gold text under name, cost and cast time).
+-- nil for spells without one: internal helpers the journal leaves out.
+local descriptions = {}
+function J.SpellDescription(spell)
+	local cached = descriptions[spell]
+	if cached ~= nil then return cached or nil end
+	-- NORMAL_FONT_COLOR: the description. White lines are cost, range and cast time.
+	local text = J.TooltipText("spell:" .. spell, function (r, g, b) return r > 0.95 and g > 0.75 and g < 0.9 and b < 0.15 end)
 	descriptions[spell] = text or false
 	return text
 end

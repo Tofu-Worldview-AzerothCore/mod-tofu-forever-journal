@@ -32,21 +32,8 @@ local function itemModel(e)
 end
 
 -- What an item does when used: the green "Use:" lines of its tooltip.
-local scanTip = CreateFrame("GameTooltip", "JournalToyScanTooltip", nil, "GameTooltipTemplate")
 function J.ItemUseText(item)
-	scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
-	scanTip:ClearLines()
-	scanTip:SetHyperlink("item:" .. item)
-	local parts = {}
-	for i = 2, scanTip:NumLines() do
-		local line = _G["JournalToyScanTooltipTextLeft" .. i]
-		local text = line and line:GetText()
-		if text and text ~= "" then
-			local r, g, b = line:GetTextColor()
-			if g and g > 0.9 and r < 0.2 and b < 0.2 then table.insert(parts, text) end
-		end
-	end
-	return #parts > 0 and table.concat(parts, "\n") or nil
+	return J.TooltipText("item:" .. item, function (r, g, b) return g > 0.9 and r < 0.2 and b < 0.2 end)
 end
 
 -----------------------------------------
@@ -438,23 +425,10 @@ local function buildPanel(d, page, kind, panel)
 	d.frame:HookScript("OnHide", function () d.use.Sync(nil) end)
 
 	-- The names of the view's characters that used a consumable, asked once.
-	local held = {}
-	J.On("COLLECTION_OWNED", function (k) if k == kind then held = {} end end)
+	local usedBy = J.Account.Holders(kind, "U", function (e) if page.slot == e and panel:IsVisible() then page.DrawDetail() end end)
 	function d.Holders(e)
-		local view = J.ViewFor(kind)
-		if not info.consumable or not J.UsedIn(e, view) or J.UsedIn(e, "C") then return nil end
-		local key = view .. e.id
-		if held[key] == nil then
-			held[key] = false
-			J.Account.Who("U", e.id, function (list)
-				local names = {}
-				for i, w in ipairs(list or {}) do if i <= 3 and w.name then table.insert(names, w.name) end end
-				if #names == 0 then return end
-				held[key] = table.concat(names, ", ") .. (#list > 3 and ", and " .. (#list - 3) .. " more" or "")
-				if page.slot == e and panel:IsVisible() then page.DrawDetail() end
-			end, view)
-		end
-		return held[key] or nil
+		if not info.consumable or not J.UsedIn(e, J.ViewFor(kind)) or J.UsedIn(e, "C") then return nil end
+		return usedBy(e)
 	end
 end
 

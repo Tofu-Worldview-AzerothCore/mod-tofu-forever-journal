@@ -235,6 +235,34 @@ function J.CreateBadge(host, size)
 	return badge
 end
 
+-- The lines of a page of running text (the Wiki, Patch Notes): lines.Line(font, text, x, y, width) writes one and returns its height and its text, lines.used is how many are out, and lines.Reset() hides them all and starts again. spacing: between the rows of one text.
+function J.CreateLines(content, spacing)
+	local lines, made = { used = 0 }, {}
+	function lines.Line(font, text, x, y, width)
+		lines.used = lines.used + 1
+		local fs = made[lines.used]
+		if not fs then
+			fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+			fs:SetJustifyH("LEFT")
+			fs:SetJustifyV("TOP")
+			fs:SetSpacing(spacing)
+			made[lines.used] = fs
+		end
+		fs:SetFontObject(font)
+		fs:ClearAllPoints()
+		fs:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+		fs:SetWidth(width)
+		fs:SetText(text)
+		fs:Show()
+		return fs:GetStringHeight(), fs
+	end
+	function lines.Reset()
+		for i = 1, lines.used do made[i]:Hide() end
+		lines.used = 0
+	end
+	return lines
+end
+
 -- Darkens host and keeps clicks from it, for a box over it: cover, and cover.box (width by height, in the middle, y above it). small: the thin border, and the mouse wheel still scrolls what is under it.
 function J.CreateCover(host, width, height, y, small)
 	local cover = CreateFrame("Frame", nil, host)

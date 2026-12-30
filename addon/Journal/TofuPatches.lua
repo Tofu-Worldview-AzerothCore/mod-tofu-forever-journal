@@ -36,27 +36,10 @@ end
 
 -- Draws patches into a scroll area's content, one under the other; returns the height used.
 local function createWriter(content)
-	local lines = {}
-	local used = 0
-	local function line(font, text, x, y, width)
-		used = used + 1
-		local fs = lines[used]
-		if not fs then
-			fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-			fs:SetJustifyH("LEFT")
-			fs:SetSpacing(2)
-			lines[used] = fs
-		end
-		fs:SetFontObject(font)
-		fs:ClearAllPoints()
-		fs:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
-		fs:SetWidth(width - x)
-		fs:SetText(text)
-		fs:Show()
-		return fs:GetStringHeight()
-	end
+	local lines = J.CreateLines(content, 2)
+	local function line(font, text, x, y, width) return (lines.Line(font, text, x, y, width - x)) end
 	return function (patches, width)
-		used = 0
+		lines.Reset()
 		local y = 0
 		for i, p in ipairs(patches) do
 			if i > 1 then y = y + 16 end
@@ -67,7 +50,6 @@ local function createWriter(content)
 				y = y + line(GameFontHighlight, noteText(note), 18, y, width) + 5
 			end
 		end
-		for i = used + 1, #lines do lines[i]:Hide() end
 		return y
 	end
 end

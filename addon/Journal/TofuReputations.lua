@@ -321,25 +321,9 @@ local function parseFaction(result)
 end
 
 local function loadFaction(e, done)
-	local out, waiting = nil, 2
-	local function ready()
-		waiting = waiting - 1
-		if waiting > 0 then return end
-		if out then out.goods = goodsOf[e.id] end
-		done(out or { failed = true })
-	end
-	J.Request("REPI", { tostring(e.id), tostring(e.home or 0) }, function (result)
-		out = result and parseFaction(result)
-		ready()
-	end)
-	if goodsOf[e.id] and goodsOf[e.id].stage == J.state then ready() return end
-	J.LoadGoods("F", { e.id }, function (goods)
-		if goods then
-			goods.stage = J.state
-			goodsOf[e.id] = goods
-		end
-		ready()
-	end)
+	J.LoadWithGoods(goodsOf, e.id, "F", { e.id }, {
+		function (got) J.Request("REPI", { tostring(e.id), tostring(e.home or 0) }, function (result) got(result and parseFaction(result)) end) end,
+	}, done)
 end
 
 -----------------------------------------
@@ -724,14 +708,8 @@ local function drawHead(d, e, x, own)
 	local big = large == e.id
 	local wide = spec and not big and math.floor(full * 0.54) or full
 	local function line(text, r, g, b, font, left, width)
-		local fs = d.texts:Get()
-		fs:SetFontObject(_G[font or "GameFontHighlightSmall"])
-		fs:SetWidth(width or wide)
-		fs:ClearAllPoints()
-		fs:SetPoint("TOPLEFT", head, "TOPLEFT", left or 0, -y)
-		fs:SetText(text)
-		fs:SetTextColor(r or 1, g or 1, b or 1)
-		y = y + fs:GetStringHeight() + 4
+		local _
+		_, y = J.WriteText(d.texts:Get(), head, left or 0, y, width or wide, text, r, g, b, font)
 	end
 	local c = e.faction and J.FACTION_RGB[e.faction] or { 1, 0.82, 0 }
 	local kinds = {}

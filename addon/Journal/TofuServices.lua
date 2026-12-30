@@ -132,21 +132,23 @@ local confirm, askText = J.Confirm, J.AskText
 -----------------------------------------
 -- the server
 
-local function act(...)
+-- Runs a service (mod-tofu-character-services); the server answers with a yellow line. reload() then asks for the page's data again, also a moment later, when an answer has settled (a teleport, a talent load), while shown() says the page is still there. key: the page's own, for the wait.
+function J.RunService(key, shown, reload, ...)
 	local fields = { ... }
 	for i = 1, #fields do fields[i] = tostring(fields[i]) end
-	J.Request("SVCX", fields, function (result)
-		if not (panel and panel:IsVisible()) then return end
+	local function again() if shown() then reload() end end
+	J.Request("SVCX", fields, function ()
+		if not shown() then return end
+		reload()
+		J.Debounce(key, 1.5, again)
+	end)
+end
+
+local function act(...)
+	J.RunService("tofu-services-after", function () return panel and panel:IsVisible() end, function ()
 		loadState()
 		loadView()
-		-- Some answers settle a moment later (a teleport).
-		J.Debounce("tofu-services-after", 1.5, function ()
-			if panel:IsVisible() then
-				loadState()
-				loadView()
-			end
-		end)
-	end)
+	end, ...)
 end
 
 -- Text the wire can carry: ':' ends a field, '|' starts a color code.

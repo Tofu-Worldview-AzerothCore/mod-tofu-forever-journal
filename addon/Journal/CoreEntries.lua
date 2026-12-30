@@ -476,6 +476,27 @@ function J.SetCompletionView(key, view)
 	J.SetMasterView(view, key)
 end
 
+-- done and total added up over what test takes of a list (all of it without one); count(entry) gives an entry's two, nil for none.
+function J.SumCounts(list, test, count)
+	local done, total = 0, 0
+	for _, e in ipairs(list or {}) do
+		if not test or test(e) then
+			local d, t = count(e)
+			done, total = done + (d or 0), total + (t or 0)
+		end
+	end
+	return done, total
+end
+
+-- The characters of a list ({ me, team = "A" or "H" }) that a view shows. meFirst: this one before the others.
+function J.CharactersIn(list, view, meFirst)
+	local out = {}
+	for _, c in ipairs(list or {}) do
+		if view == "E" or (view == "C" and c.me) or c.team == view then table.insert(out, meFirst and c.me and 1 or #out + 1, c) end
+	end
+	return out
+end
+
 function J.CountDone(list, view)
 	if view then
 		local c = { done = 0, total = 0 }
