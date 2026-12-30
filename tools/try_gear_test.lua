@@ -198,11 +198,22 @@ function CHECK(t)
 	t.step("the target is in the Damage card, and a new one gives a new search", function ()
 		local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f:GetText() or ""):find("^Against: Raid Boss") end), "no Against menu")
 		b.__scripts.OnClick(b)
-		for _, m in ipairs(menu) do if m.text == "Dungeon Boss" then CloseDropDownMenus = function () end m.func() end end t.tick(3)
+		assert(JournalTargetMenu:IsVisible(), "the menu stays closed")
+		for _, r in ipairs(JournalTargetMenu.rows) do if r.option.key == "D" then r.__scripts.OnClick(r) end end t.tick(3)
+		assert(not JournalTargetMenu:IsVisible() and b:GetText() == "Against: Dungeon Boss, Behind", b:GetText())
 		assert(last("CSTM")[9] == "D" and last("CSTG")[4] == "D", table.concat(last("CSTM"), ":"))
 		local seen = {}
 		for _, a in ipairs(ASKED) do if a[1] == "CSTD" then table.insert(seen, a[3]) end end
 		assert(table.concat(seen):find("RD$"), "the caps stay with a raid boss: " .. table.concat(seen))
+		b.__scripts.OnClick(b)
+		for _, r in ipairs(JournalTargetMenu.rows) do if r.option.key == "P" then r.__scripts.OnClick(r) end end
+		local armor, resilience = JournalTargetMenu.boxes[1], JournalTargetMenu.boxes[2]
+		assert(JournalTargetMenu:IsVisible() and armor:IsVisible() and armor:GetText() == "5000" and resilience:GetText() == "500", "a player's armor and resilience")
+		resilience:SetText("99999") t.tick(3)
+		assert(JournalCharDB.stats.resilience == 3000 and last("CSTM")[9] == "P" and last("CSTM")[12] == "3000", table.concat(last("CSTM"), ":"))
+		for _, r in ipairs(JournalTargetMenu.rows) do if r.option.text == "Front" then r.__scripts.OnClick(r) end end t.tick(3)
+		assert(b:GetText() == "Against: Arena and PvP, Front" and last("CSTM")[10] == "0", b:GetText())
+		JournalCharDB.stats.behind, JournalCharDB.stats.resilience = true, 500
 		JournalCharDB.stats.target = "T" J.Fire("STATS_TARGET") J.StatsShared.loadAll() t.tick(3)
 		has("or pick another target above") assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f:GetText() or ""):find("^Against: ") end), "no way back from a missing target")
 		JournalCharDB.stats.target = "R" J.Fire("STATS_TARGET") J.StatsShared.loadAll() t.tick(3)

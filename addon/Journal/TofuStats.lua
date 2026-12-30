@@ -13,13 +13,6 @@ local SLOT = 36
 
 local SCHOOLS = { "holy", "fire", "nature", "frost", "shadow", "arcane" }
 local SCHOOL_NAME = { phys = "Physical", holy = "Holy", fire = "Fire", nature = "Nature", frost = "Frost", shadow = "Shadow", arcane = "Arcane" }
-local TARGETS = {
-	{ key = "S", text = "Same Level", tip = "A creature of your own level." },
-	{ key = "D", text = "Dungeon Boss", tip = "A creature 2 levels above you, as heroic dungeon bosses are at level 80." },
-	{ key = "R", text = "Raid Boss", tip = "A boss 3 levels above you, as raid bosses are at level 80." },
-	{ key = "P", text = "Arena and PvP", tip = "A player of your own level, with the armor and resilience you type in." },
-	{ key = "T", text = "My Target", tip = "What you have targeted, friend or enemy, with its real armor, resilience, avoidance, and buffs." },
-}
 local POWER = { [0] = "Mana", [1] = "Rage", [2] = "Focus", [3] = "Energy", [6] = "Runic Power" }
 
 local function color(code, text) return "|c" .. code .. text .. "|r" end
@@ -238,10 +231,6 @@ end
 local function saved()
 	JournalCharDB.stats = JournalCharDB.stats or {}
 	local s = JournalCharDB.stats
-	s.target = s.target or "R"
-	if s.behind == nil then s.behind = true end
-	s.armor = s.armor or 5000
-	s.resilience = s.resilience or 500
 	s.pins = s.pins or {} -- the stats ticked in the list, by key
 	s.closed = s.closed or {} -- the sections folded in the list
 	if s.raid == nil then s.raid = false end -- caps with the raid buffs the character is missing
@@ -255,11 +244,6 @@ local function tellPin()
 	if pinTold or not J.serverReady or next(saved().pins) == nil then return end
 	pinTold = true
 	J.Request("CSTP")
-end
-
-local function targetFields()
-	local s = saved()
-	return s.target, s.behind and "1" or "0", tostring(s.armor), tostring(s.resilience)
 end
 
 -- Rows of numbers by their first value.
@@ -322,7 +306,7 @@ local function loadStats()
 end
 
 local function loadTarget()
-	local t, behind, armor, resilience = targetFields()
+	local t, behind, armor, resilience = J.Target.Fields()
 	local s = saved()
 	local spell = s.spell and s.spell.mode == "D" and tostring(s.spell.id) or "0" -- its own talents count for the spell hit cap
 	local same = t == "R" and s.behind
@@ -346,7 +330,7 @@ local function loadAbility(card)
 		state.work[card] = nil
 		return
 	end
-	local t, behind, armor, resilience = targetFields()
+	local t, behind, armor, resilience = J.Target.Fields()
 	ask(card, "CSTB", { tostring(pick.id), pick.mode, t, behind, armor, resilience }, function (result, err)
 		if err == "unknown" then -- not known any more: a respec or a higher rank
 			saved()[card] = nil
@@ -700,7 +684,6 @@ end
 
 local LABEL_WIDTH, ROW_HEIGHT = 96, 16
 local HEAD = 28 -- the line at the top of the Damage card, with its title and the Against menu
-local targetMenu, targetText
 local ENEMIES, FULL_DAMAGE, SLIDER_WIDTH = 40, 10, 224 -- the slider's end, and up to how many enemies the core gives each the full damage
 local GROUPS = { { key = "weapon", name = "Melee", hands = { 1, 2 } }, { key = "ranged", name = "Ranged", hands = { 3 } }, { key = "spell", name = "Spell", hands = {} } }
 
@@ -708,30 +691,14 @@ local GROUPS = { { key = "weapon", name = "Melee", hands = { 1, 2 } }, { key = "
 local function buildCards(content)
 	local damage, health = createCard(content, "Damage"), createCard(content, "Effective Health")
 	-- What the two cards are worked out against, and from which side.
-	local function retarget()
+	local against = J.CreateTargetMenu(damage, 210)
+	against:SetPoint("TOPRIGHT", damage, "TOPRIGHT", -8, -6)
+	J.On("STATS_TARGET", function ()
+		if not damage:IsVisible() then return end
 		loadTarget()
 		for _, slot in pairs(SLOT_OF) do loadAbility(slot) end
 		renderAll()
-		J.Fire("STATS_TARGET")
-	end
-	local against = J.CreateDropdown(damage, 210, function () return targetMenu(retarget) end)
-	against:SetPoint("TOPRIGHT", damage, "TOPRIGHT", -8, -6)
-	local boxes = {}
-	for i, spec in ipairs({ { "resilience", "Resilience", 3000 }, { "armor", "Armor", 60000 } }) do
-		local box = J.CreateEditBox(damage, 40, true)
-		box:SetMaxLetters(5)
-		box:SetPoint("RIGHT", i == 1 and against or boxes[1].label, "LEFT", -8, 0)
-		local label = text(damage, "GameFontNormalSmall")
-		label:SetText(spec[2])
-		label:SetPoint("RIGHT", box, "LEFT", -7, 0)
-		box:SetScript("OnTextChanged", function (self)
-			local value = math.min(spec[3], tonumber(self:GetText()) or 0)
-			if value == saved()[spec[1]] then return end
-			saved()[spec[1]] = value
-			J.Debounce("tofu-stats-boxes", 0.5, function () if damage:IsVisible() then retarget() end end)
-		end)
-		boxes[i] = { label = label, box = box, key = spec[1] }
-	end
+	end)
 	local message = text(damage)
 	message:SetPoint("TOPLEFT", damage, "TOPLEFT", 12, -HEAD - 12)
 	message:SetPoint("RIGHT", damage, "RIGHT", -12, 0)
@@ -1054,13 +1021,7 @@ local function buildCards(content)
 	end
 
 	return function (width, top)
-		local d, s = not state.failed and state.target or nil, saved()
-		against:SetText(targetText())
-		for _, b in ipairs(boxes) do
-			J.SetShown(b.label, s.target == "P")
-			J.SetShown(b.box, s.target == "P")
-			if not b.box:HasFocus() and tonumber(b.box:GetText()) ~= s[b.key] then b.box:SetText(tostring(s[b.key])) end
-		end
+		local d = not state.failed and state.target or nil
 		damage:ClearAllPoints()
 		damage:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -top)
 		J.SetShown(health, d ~= nil)
@@ -2025,41 +1986,14 @@ end
 -----------------------------------------
 -- the page
 
--- The menu of what the numbers are worked out against, and from which side. changed(): something else was picked.
-function targetMenu(changed)
-	local s = saved()
-	local items = { { text = "Against", isTitle = true, notCheckable = true } }
-	for _, t in ipairs(TARGETS) do
-		table.insert(items, { text = t.text, checked = s.target == t.key, tooltipTitle = t.text, tooltipText = t.tip, func = function ()
-			s.target = t.key
-			CloseDropDownMenus()
-			changed()
-		end })
-	end
-	table.insert(items, { text = "Attacking From", isTitle = true, notCheckable = true })
-	for _, side in ipairs({ { true, "Behind", "Nothing can parry or block, and players can't dodge." }, { false, "Front", "Creatures and players can also parry and block." } }) do
-		table.insert(items, { text = side[2], checked = s.behind == side[1], tooltipTitle = side[2], tooltipText = side[3], func = function ()
-			s.behind = side[1]
-			CloseDropDownMenus()
-			changed()
-		end })
-	end
-	return items
-end
-function targetText()
-	local s, name = saved(), ""
-	for _, t in ipairs(TARGETS) do if t.key == s.target then name = t.text end end
-	return "Against: " .. name .. ", " .. (s.behind and "Behind" or "Front")
-end
-
--- What the Equipment page (TofuTryGear.lua) takes from here: the cards, the pins, the target, the abilities, and how a stat is written.
+-- What the Equipment page (TofuTryGear.lua) takes from here: the cards, the pins, the abilities, and how a stat is written.
 local statByKey = {}
 for _, g in ipairs(LIST) do for _, r in ipairs(g.rows) do statByKey[r.key] = r end end
 J.StatsShared = {
 	buildCards = buildCards, buildPins = buildPins, loadAll = loadAll, loadTarget = loadTarget, tellPin = tellPin,
 	addPage = function (frame, draw) table.insert(pages, { frame = frame, draw = draw }) end, -- draw() at every change, while frame is on the screen
 	leave = function () if picker then picker:Hide() end if partsPanel then partsPanel:Hide() end end,
-	saved = saved, targetFields = targetFields, targetMenu = targetMenu, targetText = targetText, caps = CAPS, num = num, pct = pct,
+	saved = saved, caps = CAPS, num = num, pct = pct,
 	abilities = function () return state.abilities end, -- nil until loadAbilities is answered
 	loadAbilities = loadAbilities, -- fires STATS_ABILITIES
 	forgetAbilities = function () state.abilities = nil end,

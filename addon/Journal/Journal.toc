@@ -17,6 +17,7 @@ CoreMapModel.lua
 CoreMapViewer.lua
 CoreAchievementBox.lua
 Parts.lua
+CoreTarget.lua
 CoreFacets.lua
 CoreOrganize.lua
 CoreColumns.lua

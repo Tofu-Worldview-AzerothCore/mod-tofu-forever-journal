@@ -148,7 +148,7 @@ local function ability()
 end
 
 local function goalFields()
-	local target, behind, armor, resilience = S.targetFields()
+	local target, behind, armor, resilience = J.Target.Fields()
 	local a = ability()
 	return target, behind, armor, resilience, a and tostring(a.id) or "0", a and a.mode or "D"
 end
