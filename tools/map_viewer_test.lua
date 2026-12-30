@@ -230,7 +230,7 @@ function CHECK(t)
 		local id = row.quest.id
 		row.__scripts.OnClick(row)
 		t.tick(1)
-		local b = t.find(function (f) return f.__kind == "Button" and f.__text == "Show in Westfall" and f:IsVisible() end)
+		local b = t.find(function (f) return f.__kind == "Button" and f.__text == "Show in quest list" and f:IsVisible() end)
 		assert(b, "no button to the quest's zone")
 		b.__scripts.OnClick(b)
 		t.tick(1)

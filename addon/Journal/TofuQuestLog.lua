@@ -312,12 +312,12 @@ function J.CreateQuestPane(host, list)
 	end)
 
 	-- In a search: to the quest in the list it belongs to.
-	local toZone = J.CreateButton(c, "", 110, 22)
+	local toZone = J.CreateButton(c, "Show in quest list", 150, 22)
 	toZone:SetScript("OnClick", function ()
 		PlaySound("igMainMenuOptionCheckBoxOn")
 		if list.ToZone then list.ToZone(pane.quest) else Journal.OpenQuest(pane.quest.id) end
 	end)
-	J.SetTooltip(toZone, "Ends the search and opens this quest among the others of its heading.")
+	J.SetTooltip(toZone, function (tip) tip:SetText("Ends the search and opens this quest in the list of " .. (pane.quest and pane.quest.note or "its zone") .. ".", 1, 1, 1, 1, true) end)
 	pane.toZone = toZone
 
 	-- For a quest done inside an instance, in place of the map: its picture, and a click opens its own map.
@@ -448,7 +448,7 @@ function J.CreateQuestPane(host, list)
 		if inst then return J.HasInstanceMap(inst) and "Click to open the map of " .. inst.name .. "." or "Click to open the page of " .. inst.name .. ".", function () pane:OpenDungeon(inst, s.what) end end
 	end
 
-	-- What the map shows (J.CreateQuestMap's spec), with a note for under it; or nil and why there is none, once that is known.
+	-- What the map shows (J.CreateQuestMap's spec); or nil and why there is none, once that is known.
 	local function mapOf(list_, steps, ends)
 		if not J.CreateMapCanvas or not J.WORLD_ZONES then return nil end
 		local d = pane.data
@@ -461,11 +461,11 @@ function J.CreateQuestPane(host, list)
 			end
 		end
 		-- a quest without any: who takes it back, else what starts it
-		local pins, what = {}, nil
+		local pins = {}
 		if #areas == 0 and (d.places or d.placesFailed) then
-			for i, group in ipairs({ ends, list_ }) do
+			for _, group in ipairs({ ends, list_ }) do
 				if #pins == 0 then
-					for _, s in ipairs(group) do if onMap(s) then table.insert(pins, s) what = i == 1 and "who takes it back" or "where it starts" end end
+					for _, s in ipairs(group) do if onMap(s) then table.insert(pins, s) end end
 				end
 			end
 		end
@@ -479,9 +479,7 @@ function J.CreateQuestPane(host, list)
 			spec.zone = step and J.WORLD_ZONES[step.zone] and step.zone or best or first and first.zone
 		end
 		if not spec.zone then return nil, (d.places or d.placesFailed) and d.src and "No map of a zone to show: this one isn't at a place in the open world." or nil end
-		local inside, work
-		for _, s in ipairs(steps) do if s.group == "do" then work = true inside = inside or s.inside end end
-		return spec, what and (inside and "The work is inside " .. inside .. ". The map shows " .. what .. "." or work and "The game has no area for this one's work. The map shows " .. what .. ".") or nil
+		return spec
 	end
 
 	-- The instance a quest is wholly done in, and its one target there, or nil.
@@ -653,8 +651,6 @@ function J.CreateQuestPane(host, list)
 			line("|cffc8c8c8Resets in " .. J.Duration(math.max(0, q.reset.at - GetTime())) .. (cap and ". " .. cap or "") .. ".|r")
 		end
 		if home then
-			toZone:SetText("Show in " .. home)
-			toZone:SetWidth(math.min(width, 230))
 			toZone:ClearAllPoints()
 			toZone:SetPoint("TOPLEFT", c, "TOPLEFT", from, -y - 1)
 			y = y + 27
@@ -689,7 +685,7 @@ function J.CreateQuestPane(host, list)
 				spec.small, spec.left, spec.full = true, left, full
 				below = questMap:Draw(spec, wide, 0)
 				local zones = J.QuestMapZones(spec)
-				local caption = "|cffd8c890" .. J.WORLD_ZONES[spec.zone].name .. (#zones > 1 and ", and " .. (#zones - 1) .. " more zone" .. (#zones > 2 and "s" or "") or "") .. "|r" .. (note and "\n" .. note or "")
+				local caption = "|cffd8c890" .. J.WORLD_ZONES[spec.zone].name .. (#zones > 1 and ", and " .. (#zones - 1) .. " more zone" .. (#zones > 2 and "s" or "") or "") .. "|r"
 				noMap:SetText(caption)
 				noMap:ClearAllPoints()
 				noMap:SetPoint("TOPLEFT", c, "TOPLEFT", left, -(below - 4))
