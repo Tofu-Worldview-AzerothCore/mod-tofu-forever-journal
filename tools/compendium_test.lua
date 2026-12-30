@@ -39,7 +39,7 @@ function COMPENDIUM(cmd, req, args, list)
 	elseif cmd == "CMPU" then
 		list(cmd, req, "3", { "U,202,3922,4359,1,30,-", "U,164,2741,2870,6,20,Zhaal/Selwyn", "U,164,2663,2853,2,1,-" })
 	elseif cmd == "CMPS" then
-		list(cmd, req, "2", { "K,393,12,10,20,Wolf%2C Bear", "D,2,16,20" })
+		list(cmd, req, "1", { "D,2,16,20" })
 	else
 		local id = tonumber(args[3])
 		local message = "-"
@@ -131,7 +131,7 @@ function CHECK(t)
 		GetCursorInfo = function () return nil end
 		tick(1)
 		assert(asked.CMPP == 1 and filled[2840] and textShown("2 / 9"), "dragging onto the slot didn't put it in")
-		assert(textShown("In its slot") and textShown("^WHERE TO GET IT$") and textShown("^MADE FROM$") and textShown("^TURNS INTO$") and textShown("^REAGENT FOR .*1 / 3") and textShown("Skinned from 12 kinds of creature, level 10 to 20, such as Wolf, Bear"), "the panel")
+		assert(textShown("In its slot") and textShown("^WHERE TO GET IT$") and textShown("^MADE FROM$") and textShown("^TURNS INTO$") and textShown("^REAGENT FOR .*1 / 3") and textShown("Disenchant .*item level 16 to 20"), "the panel")
 		-- Reagent for: closed by profession, the one with the most first; it opens into recipes that lead to their page.
 		local function row(text) return find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == text and f:IsVisible() end) end
 		Journal.OpenRecipe = function (skill, spell) opened = skill .. ":" .. tostring(spell) end

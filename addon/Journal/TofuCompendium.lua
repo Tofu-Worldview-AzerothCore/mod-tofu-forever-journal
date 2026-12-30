@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: Professions' Compendium (key profcatalog; Chris, 2026-12-26; claude/cj/professions.md): one of every trade good, each the real item in a slot of its own, on a map of how materials turn into each other. Server prefix CMP (src/JournalTofuCompendium.cpp, whose header has every message); the slots are the account's.
 --
--- Left: a search box, Organize, and core's sidebar, by material or by level. Middle: a card per expansion (by level: per material), and one for what was never released, that folds. In it the map, read left to right, from low levels to high: everything that goes in, each in a slot of its own, an arrow, and what it is made into (Chris, 2026-12-29). An arrow shows its recipe and opens it. An item can stand in several places: all its slots are the same one, and it counts once. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page. The levels under a name are those of the gear made from it (SetLevels in the rules).
+-- Left: a search box, Organize, and core's sidebar, by material or by level. Middle: a card per expansion (by level: per material), and one for what was never released, that folds. In it the map, read left to right, from low levels to high: everything that goes in, each in a slot of its own, an arrow, and what it is made into (Chris, 2026-12-29). An arrow shows its recipe and opens it. An item can stand in several places: all its slots are the same one, and it counts once. Items that give the same things, such as the herbs of one pigment, have a faint border around them and one arrow from their middle. What nothing leads to or from stands in rows under it. A search shows the slots it finds on every page. The levels under a name are those of the gear made from it (SetLevels in the rules).
 --
 -- Right: the item picked, with its slot as on the Collections pages (Chris, 2026-12-28): an item dragged onto it, or anywhere on the page, goes into its own slot, and a click on the filled slot takes it out. Under it, divided as the quest pane is (Chris, 2026-12-29): where to get it (CoreSources.lua), what it is made from, what it turns into (the server's TurnsInto says what does), and what it is a reagent for by profession, with how many of those recipes the account knows. Deposit spares puts in one of everything the page misses and the character has two of.
 
@@ -43,9 +43,8 @@ local EXPANSIONS = { "Classic", "The Burning Crusade", "Wrath of the Lich King",
 local UNRELEASED = 4
 local SKILLS = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting", [755] = "Jewelcrafting", [773] = "Inscription", [776] = "Runeforging" }
 -- What a corpse is worked with, by skill line, and what that is called.
-local CORPSE = { [393] = "Skinned from", [182] = "Picked from the corpses of", [186] = "Mined from the corpses of", [202] = "Salvaged from the remains of" }
 
-local SLOT_W, SLOT_H = 80, 98 -- a place of J.CreateShelfCell, with a line more for the levels
+local SLOT_W, SLOT_H = J.SHELF_CELL_WIDTH, J.SHELF_CELL_HEIGHT -- a place of J.CreateShelfCell
 local INSET = 10 -- from a card's side to its slots
 local ARROW_W = 40
 local CARD_W = 290
@@ -460,8 +459,6 @@ local function build(panel)
 		local b = J.CreateShelfCell(content)
 		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		b.compendium = true
-		b:SetSize(SLOT_W - 4, SLOT_H - 4)
-		b.name:SetHeight(34)
 		b:SetScript("OnEnter", function (self) if self.entry then slotTooltip(self, self.entry, self.leads and "Click to open its own page." or "Click to show it at the right.") end end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		b:SetScript("OnReceiveDrag", drop)
@@ -534,6 +531,14 @@ local function build(panel)
 		draw()
 	end
 
+	-- Around the items that give the same things.
+	local frames = J.CreatePool(function ()
+		local f = J.CreateCard(content)
+		f:SetBackdropColor(0.5, 0.45, 0.3, 0.06)
+		f:SetBackdropBorderColor(0.6, 0.5, 0.3, 0.45)
+		return f
+	end)
+
 	-- A card: an expansion, or by level a material, with its count; a click on its head folds it.
 	local boxes = J.CreatePool(function ()
 		local f = CreateFrame("Frame", nil, content)
@@ -587,8 +592,10 @@ local function build(panel)
 		return bottom + 8
 	end
 
+	local measuring = false -- true: nothing is drawn, only the height is worked out
 	-- leads: the item belongs to another page and only starts a row here.
 	local function slot(e, x, y, leads)
+		if measuring then return end
 		local b = slots:Get()
 		b:ClearAllPoints()
 		b:SetPoint("TOPLEFT", content, "TOPLEFT", INSET + x, -y)
@@ -600,6 +607,7 @@ local function build(panel)
 
 	-- way: the recipe it stands for; text: what its hover says when it stands for none.
 	local function arrow(x, y, text, way)
+		if measuring then return end
 		local f = arrows:Get()
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", content, "TOPLEFT", INSET + x, -y)
@@ -608,13 +616,13 @@ local function build(panel)
 	end
 
 	-- What goes into an item, each in a slot of its own, from x on: first the one the row comes from, drawn already when there. In several lines where one has no room. Returns the x and y the arrow stands at.
-	local right = 0 -- how far a line may go
+	local left, right = 0, 0 -- where a line starts that has no room in its own, and how far one may go
 	local function inputs(from, w, x, y, there)
 		local start, at = x, x
 		local function put(e)
 			if at > start and at + SLOT_W + ARROW_W + SLOT_W > right then at, y = start, y + SLOT_H end
 			if e ~= from or not there then slot(e, at, y, not on(e, page)) end
-			if e ~= from then
+			if e ~= from and not measuring then
 				local plus = pluses:Get()
 				plus:ClearAllPoints()
 				plus:SetPoint("TOPLEFT", content, "TOPLEFT", INSET + at - 8, -(y + 20))
@@ -644,8 +652,8 @@ local function build(panel)
 			local w = wayBetween(e.id, kid.id)
 			local from, there = x, first
 			if x + (w and #w.parts or 1) * SLOT_W + ARROW_W + SLOT_W > right then
-				from, there = 0, first and x == 0
-				if first and x > 0 then y = y + SLOT_H end
+				from, there = left, first and x == left
+				if first and x > left then y = y + SLOT_H end
 			end
 			local ax, ay = inputs(e, w, from, y, there)
 			arrow(ax, ay, w and wayText(w) or "", w)
@@ -678,6 +686,31 @@ local function build(panel)
 		return grid(loose, x, y, n)
 	end
 
+	-- Several items that give the same things: a faint border around them, one arrow from their middle, and what comes out at the right (after(x, y) draws it and returns the y under it), each half in the middle of the other.
+	local PAD = 6
+	local function group(list, n, text, after, y, alone, leads)
+		local x = n * SLOT_W + PAD + ARROW_W
+		local high = math.ceil(#list / n) * SLOT_H
+		left = x
+		measuring = true
+		local out = alone and 0 or after(x, 0)
+		measuring = false
+		local tall = math.max(high, out)
+		local top = y + PAD + math.floor((tall - high) / 2)
+		local f = frames:Get()
+		f:ClearAllPoints()
+		f:SetPoint("TOPLEFT", content, "TOPLEFT", INSET - PAD, PAD - top)
+		f:SetSize(math.min(n, #list) * SLOT_W + PAD, high + PAD)
+		f:SetFrameLevel(content:GetFrameLevel() + 2)
+		for i, e in ipairs(list) do slot(e, ((i - 1) % n) * SLOT_W, top + math.floor((i - 1) / n) * SLOT_H, leads) end
+		if not alone then
+			arrow(n * SLOT_W + PAD, y + PAD + math.floor((tall - SLOT_H) / 2), text)
+			after(x, y + PAD + math.floor((tall - out) / 2))
+		end
+		left = 0
+		return y + tall + 2 * PAD
+	end
+
 	-- What milling or prospecting gives: the herbs, or the ore, and behind them their pigments or gems.
 	local function yields(set, list, y, wide)
 		local from, out = {}, {}
@@ -685,14 +718,9 @@ local function build(panel)
 		if #from == 0 then
 			local ore = D.byId[set]
 			if not ore or not D.gives[set] then return rows(out, 1, 0, y, wide) end
-			slot(ore, 0, y, true)
-			arrow(SLOT_W, y, "Prospecting: 5 " .. ore.name)
-			return rows(out, 2, SLOT_W + ARROW_W, y, wide - 2)
+			return group({ ore }, 1, "Prospecting: 5 " .. ore.name, function (x, top) return rows(out, 2, x, top, wide - 2) end, y, false, true)
 		end
-		local under = grid(from, 0, y, 2)
-		if #out == 0 then return under end
-		arrow(2 * SLOT_W, y, "Milling: 5 of any of these herbs")
-		return math.max(under, rows(out, 3, 2 * SLOT_W + ARROW_W, y, 1))
+		return group(from, 2, "Milling: 5 of any of these herbs", function (x, top) return rows(out, 3, x, top, 1) end, y, #out == 0)
 	end
 
 	local function section(list, y, wide)
@@ -920,11 +948,8 @@ local function build(panel)
 			if not sources or not extra then line("Loading...") return end
 			local any = false
 			for _, r in ipairs(extra) do
-				any = true
-				if r[1] == "K" then
-					local kinds = tonumber(r[3]) or 0
-					line((CORPSE[tonumber(r[2])] or CORPSE[393]) .. " " .. kinds .. (kinds == 1 and " kind" or " kinds") .. " of creature, level " .. (r[4] == r[5] and r[4] or (r[4] .. " to " .. r[5])) .. ", such as " .. Unescape(tostring(r[6] or "-")) .. ".", { icon = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01" })
-				elseif r[1] == "D" then
+				if r[1] == "D" then
+					any = true
 					local quality = tonumber(r[2]) or 2
 					line("Disenchant " .. (_G["ITEM_QUALITY" .. quality .. "_DESC"] or "") .. " armor and weapons, item level " .. (r[3] == r[4] and r[3] or (r[3] .. " to " .. r[4])) .. ".", { icon = "Interface\\Icons\\INV_Enchant_Disenchant" })
 				end
@@ -934,11 +959,11 @@ local function build(panel)
 			for _, l in ipairs(J.SourceLines(J.GroupSources(list, "I", e.id), folds, redraw)) do
 				any = true
 				if l.head then
-					line(l.text, { icon = l.icon, side = l.side, fold = l.fold, click = l.click })
+					line(l.text, { icon = l.icon, indent = 14 * l.depth, side = l.side, fold = l.fold, click = l.click })
 				elseif l.more then
-					line("|cffffd200" .. l.text .. "|r", { indent = 14, click = l.click })
+					line("|cffffd200" .. l.text .. "|r", { indent = 14 * l.depth, click = l.click })
 				else
-					line(l.text .. (l.detail and ("\n|cffb0b0b0" .. l.detail .. "|r") or ""), { icon = l.loose and l.icon or nil, indent = not l.loose and 14 or nil, side = l.side, link = l.click ~= nil, tip = l.tip, click = l.click })
+					line(l.text .. (l.detail and ("\n|cffb0b0b0" .. l.detail .. "|r") or ""), { icon = l.loose and l.icon or nil, indent = 14 * l.depth, fold = l.fold, side = l.side, link = l.click ~= nil and l.fold == nil, tip = l.tip, click = l.click })
 				end
 			end
 			if not any then line((made or by) and "Only as below." or e.expansion == UNRELEASED and "Blizzard made it and never released it. No creature, vendor, quest, or recipe gives it." or "No source found.") end
@@ -1000,7 +1025,7 @@ local function build(panel)
 
 	draw = function ()
 		if not D then return end
-		slots:Reset() arrows:Reset() pluses:Reset() boxes:Reset()
+		slots:Reset() arrows:Reset() pluses:Reset() boxes:Reset() frames:Reset()
 		local searching = #query >= 2
 		local passes = J.FilterTest(KEY)
 		rail:Set(railTree(), not searching and page or nil)
@@ -1009,7 +1034,7 @@ local function build(panel)
 		J.SetEnabled(all, ready > 0)
 		setShown(all, not searching)
 		local wide = area:GetWidth() or 0
-		local width = wide < 2 * SLOT_W and 7 or math.floor((wide - 2 * INSET) / SLOT_W) -- before the first layout: what the window has room for
+		local width = wide < 2 * SLOT_W and 6 or math.floor((wide - 2 * INSET) / SLOT_W) -- before the first layout: what the window has room for
 		local y = 0
 		if searching then
 			local found = 0

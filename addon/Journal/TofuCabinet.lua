@@ -10,11 +10,12 @@ local J = Journal
 local setShown = J.SetShown
 local band = bit.band
 
-local CELL_WIDTH, CELL_HEIGHT, ICON = 80, 86, 44
+local CELL_WIDTH, CELL_HEIGHT, ICON = 94, 108, 44 -- room for a name of four lines under the icon, and the pips
+J.SHELF_CELL_WIDTH, J.SHELF_CELL_HEIGHT = CELL_WIDTH, CELL_HEIGHT -- the Compendium's places are the same
 local MINI = 28
 local EFFECT = 92 -- the least room for what an item does
 -- Five places to a row in a window of 980; a wider one gives most of the rest to more of them.
-local ACROSS = 5 + math.floor(math.max(0, (J.frame:GetWidth() or 980) - 980) * 0.7 / CELL_WIDTH)
+local ACROSS = math.floor((400 + math.max(0, (J.frame:GetWidth() or 980) - 980) * 0.7) / CELL_WIDTH)
 
 -- Tofu: how an item shows as a 3D model. A weapon, a shield, or a held thing is by itself (WeaponModels.lua); what else can be seen when worn is put on the player's character; one that summons or turns you into a creature shows that creature (item:creature, the first one its spells name in the server's Spell.dbc; the ones the client draws nothing for are left out); the rest has only its icon.
 local WORN = {}
@@ -198,8 +199,7 @@ function J.CreateShelfCell(row)
 	b.lock:SetPoint("TOPRIGHT", b.slot, "TOPRIGHT", 5, 5)
 	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.name:SetPoint("TOP", b.slot, "BOTTOM", 0, -3)
-	b.name:SetWidth(CELL_WIDTH - 8)
-	b.name:SetHeight(22)
+	b.name:SetWidth(CELL_WIDTH - 4) -- as high as it needs: a name is never cut
 	b.name:SetJustifyV("TOP")
 	b.pips = {}
 	function b:Look(o)

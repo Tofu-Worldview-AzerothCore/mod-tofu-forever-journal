@@ -1,7 +1,7 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: the Compendium (Professions, R8; Chris, 2026-12-26), one of every trade good in a slot of its own, on a map of how materials turn into each other. Addon side: addon/Journal/TofuCompendium.lua. Which items are in it, on which page, and what stands behind what: JournalTofuCompendiumRules.h. How an item goes into its slot and comes out: JournalTofuSlots.h; the slots are the account's.
  *
- * Everything is worked out at startup from the server's own data: the items something gives (the collections' source lookup, and here skinning, disenchanting, prospecting, and milling, which that lookup doesn't read), the recipes somebody can learn (JournalTofuProfessions.h), the items that combine on use, and the prospecting and milling loot.
+ * Everything is worked out at startup from the server's own data: the items something gives (the collections' source lookup, and here disenchanting, prospecting, and milling, which that lookup doesn't read), the recipes somebody can learn (JournalTofuProfessions.h), the items that combine on use, and the prospecting and milling loot.
  *
  *   CMPI:<req>              -> CMPIR:<req>:<rows>:<stamp>, CMPID rows, CMPIE    what is in it; the addon keeps it until the stamp changes
  *       I,<item>,<page>,<expansion>,<group>,<quality>,<era>,<uses>,<parent>,<set>,<low>,<high>,<band>,<name>   in the order of the pages; page, expansion, group, parent, set, the levels it is used at (0 when unknown), and their band as in the rules (expansion 4: never released, outside every count); uses: how many rows CMPU has for it; era: mod-individual-progression's state it opens at
@@ -15,7 +15,6 @@
  *   CMPA:<req>:<page>:<spares 0/1>  -> CMPAR:<req>:0:<ok|err>:<how many, or why not>, CMPAE    put in one of each, of a page (0: every page; 100 and a band: every item of those levels); spares: only of what the character has two of or more. Only items of its last CMPL answer, so nothing goes in that the player was not shown.
  *   CMPW:<req>:<item>       -> CMPWR:<req>:0:<ok|err>:<message>, CMPWE    take it out
  *   CMPS:<req>:<item>       -> CMPSR:<req>:<rows>, CMPSD rows, CMPSE    sources the W command doesn't know
- *       K,<skill>,<kinds of creature>,<lowest level>,<highest level>,<a few names>   skinned, or picked, mined, or salvaged from a corpse, by skill line
  *       D,<quality>,<lowest item level>,<highest>    disenchanted from armor and weapons
  *   CMPU:<req>:<item>       -> CMPUR:<req>:<rows>, CMPUD rows, CMPUE    what it is a reagent for: every recipe that takes it but the ones that turn it into another material (W), the highest skill first
  *       U,<skill>,<recipe>,<item made, 0 for an enchant or rune>,<how many of it>,<learned at>,<name>[/...]   the characters of the account that know it, at most 5, - for nobody
@@ -58,15 +57,6 @@ namespace
 
     constexpr uint32 SRC_CRAFTED = 0x10;            // Journal::Sources::SourceBits
     constexpr std::size_t MAX_KNOWN_NAMES = 5;      // of who knows a recipe
-    constexpr std::size_t MAX_CREATURE_NAMES = 5;   // of one item's skinning source
-
-    // Skinned, or picked, mined, or salvaged from the corpse.
-    struct Skinned
-    {
-        std::map<std::string, uint32> creatures;    // name -> spawns
-        uint32 low = 0;
-        uint32 high = 0;
-    };
 
     std::vector<uint32> sItems;                     // every item with a slot, in the order of the pages
     struct Where { Page page; Band band; };
@@ -74,7 +64,6 @@ namespace
     constexpr uint32 BAND_PAGE = 100;               // CMPA's page for a band: this and the band
     std::vector<std::string> sRows;                 // the CMPI answer
     std::string sStamp = "0";
-    std::unordered_map<uint32, std::map<uint32, Skinned>> sSkinned;     // item -> skill line -> creatures
     std::unordered_map<uint32, std::map<uint32, std::pair<uint32, uint32>>> sDisenchanted;     // item -> quality -> item levels
 
     // A recipe that takes a trade good and makes no other one: what the item is a reagent for.
@@ -155,30 +144,6 @@ namespace
             }
         }
         return out;
-    }
-
-    void ReadSkinning()
-    {
-        std::unordered_map<uint32, uint32> spawns;
-        for (auto const& [spawnId, data] : sObjectMgr->GetAllCreatureData())
-            ++spawns[data.id];
-        LootItems const loot = ReadLoot("skinning_loot_template");
-        for (auto const& [entry, count] : spawns)
-        {
-            CreatureTemplate const* c = sObjectMgr->GetCreatureTemplate(entry);
-            if (!c || !c->SkinLootId)
-                continue;
-            auto const items = loot.find(c->SkinLootId);
-            if (items == loot.end())
-                continue;
-            for (uint32 item : items->second)
-            {
-                Skinned& s = sSkinned[item][c->GetRequiredLootSkill()];
-                s.creatures[c->Name] += count;
-                s.low = s.low ? std::min<uint32>(s.low, c->minlevel) : c->minlevel;
-                s.high = std::max<uint32>(s.high, c->maxlevel);
-            }
-        }
     }
 
     void ReadDisenchanting()
@@ -286,7 +251,6 @@ namespace
     // After the source lookup and the recipe list.
     void Build()
     {
-        ReadSkinning();
         ReadDisenchanting();
         std::vector<Way> const allWays = ReadWays();
         std::vector<Yield> yields;
@@ -296,8 +260,6 @@ namespace
                     yields.push_back({ via, in, { items.begin(), items.end() } });
 
         std::unordered_set<uint32> given;   // by what the source lookup doesn't read
-        for (auto const& [item, by] : sSkinned)
-            given.insert(item);
         for (auto const& [item, by] : sDisenchanted)
             given.insert(item);
         for (Yield const& l : yields)
@@ -463,18 +425,6 @@ namespace
     void HandleSources(Player* player, std::string const& req, uint32 item)
     {
         std::vector<std::string> rows;
-        if (auto const itr = sSkinned.find(item); itr != sSkinned.end())
-            for (auto const& [skill, s] : itr->second)
-            {
-                std::vector<std::pair<uint32, std::string>> common;     // the most spawned first
-                for (auto const& [name, spawns] : s.creatures)
-                    common.emplace_back(spawns, name);
-                std::sort(common.begin(), common.end(), [](auto const& a, auto const& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
-                std::string names;
-                for (std::size_t i = 0; i < common.size() && i < MAX_CREATURE_NAMES; ++i)
-                    names += (names.empty() ? "" : ", ") + common[i].second;
-                rows.push_back("K," + std::to_string(skill) + "," + std::to_string(common.size()) + "," + std::to_string(s.low) + "," + std::to_string(s.high) + "," + Escape(names, 150));
-            }
         if (auto const itr = sDisenchanted.find(item); itr != sDisenchanted.end())
             for (auto const& [quality, levels] : itr->second)
                 rows.push_back("D," + std::to_string(quality) + "," + std::to_string(levels.first) + "," + std::to_string(levels.second));
