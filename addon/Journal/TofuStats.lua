@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Character Stats tab, and the Stats and Titles buttons on the game's character window. Server prefix CST (src/JournalTofuStats.cpp).
+-- Tofu Worldview fork: the Attributes tab, and the Stats and Titles buttons on the game's character window. Server prefix CST (src/JournalTofuStats.cpp).
 --
 -- A snapshot of the character: the Damage card at the top is a table of what each weapon, an ability, and spells do to a target, beside Effective Health; under them stand the stats the player pinned, then every stat with its rating, what the rating is worth, everything else, and its cap: a bar for the one worth reaching, or a gray Max for what is only a limit, with every limit in the hover. The title bar's Filter picks the stats and the sections. The server works every number out; nothing is measured in a fight. GearScore and the average item level are TofuGearScore.lua's; inspecting enemies is TofuInspect.lua's.
 
@@ -56,7 +56,7 @@ local function hidden(extra)
 	return r
 end
 
-group("Attributes")
+group("Primary Stats")
 stat("str", "Strength", "n", "Raises attack power for classes that fight in melee, and how much a shield blocks.")
 stat("agi", "Agility", "n", "Raises crit and dodge chance and armor, and attack power for some classes.")
 stat("sta", "Stamina", "n", "Raises health.")
@@ -70,7 +70,7 @@ stat("hpPct", "Health Bonus", "s", "Multiplies your health.", hidden())
 stat("power", "Mana, Rage, or Energy", "n", "The most you can hold of what your abilities use.", { always = true, title = function (s) return POWER[s.powerType and s.powerType[1] or 0] end })
 
 group("Melee")
-stat("ap", "Attack Power", "n", "Every 14 attack power add 1 damage per second to your weapon.")
+stat("ap", "Attack Power", "n", "Adds damage to your weapon swings, and to many abilities.")
 stat("apPct", "Attack Power Bonus", "s", "Multiplies your attack power.", hidden())
 stat("mhDmg", "Main Hand Damage", "range", "What one swing does before the target's armor.")
 stat("mhSpeed", "Main Hand Speed", "sec", "Seconds between swings, haste counted.")
@@ -91,7 +91,7 @@ stat("enemyDodge", "Enemy Dodge", "s", "Changes the target's chance to dodge you
 stat("rage", "Rage from Damage Dealt", "s", "How much more rage your swings give.", hidden())
 
 group("Ranged")
-stat("rap", "Ranged Attack Power", "n", "Every 14 ranged attack power add 1 damage per second to your ranged weapon.")
+stat("rap", "Ranged Attack Power", "n", "Adds damage to your shots, and to many abilities.")
 stat("rapPct", "Ranged Attack Power Bonus", "s", "Multiplies your ranged attack power.", hidden())
 stat("rwDmg", "Ranged Damage", "range", "What one shot does before the target's armor.")
 stat("rwSpeed", "Ranged Speed", "sec", "Seconds between shots, haste counted.")
@@ -137,9 +137,8 @@ stat("reflect", "Spell Reflect", "p", "Your chance to send a spell back.", hidde
 stat("deflect", "Spell Deflect", "p", "Your chance to deflect a spell from the front.", hidden())
 
 group("Taking Damage")
-stat("armor", "Armor", "n", "Lowers physical damage. How much depends on the attacker's level: see Effective Health.")
-stat("resilience", "Resilience", "n", "Protects you against other players and their pets.")
-stat("resilCut", "Damage from Players", "less", "What resilience takes off everything players do to you.", hidden())
+stat("armor", "Armor", "n", "Stops a part of physical damage. How much depends on the attacker's level.")
+stat("resilience", "Resilience", "n", "Takes a part off everything other players and their pets do to you.")
 stat("resilCritCut", "Crit Damage from Players", "less", "What resilience takes off the damage of a player's crit, before the cut above.", hidden())
 stat("critTakenMelee", "Enemy Melee Crit Chance", "s", "Changes the chance of melee attacks to crit you, defense not counted.", hidden())
 stat("critTakenRanged", "Enemy Ranged Crit Chance", "s", "Changes the chance of ranged attacks to crit you, defense not counted.", hidden())
@@ -152,17 +151,17 @@ stat("takenMeleeFlat", "Melee Damage Taken, Each Hit", "n", "Added to every mele
 stat("takenRangedFlat", "Ranged Damage Taken, Each Hit", "n", "Added to every ranged hit you take.", hidden())
 stat("takenBleed", "Bleed Damage Taken", "s", "Multiplies the damage bleeds do to you.", hidden())
 stat("aoeAvoid", "Area Damage Taken", "s", "Multiplies the damage you take from area attacks.", hidden())
-for _, s in ipairs(SCHOOLS) do stat("res_" .. s, "Resistance, " .. SCHOOL_NAME[s], "n", "Stops a part of " .. s .. " damage. How much depends on the caster's level: see Effective Health.") end
+for _, s in ipairs(SCHOOLS) do stat("res_" .. s, "Resistance, " .. SCHOOL_NAME[s], "n", "Stops a part of " .. s .. " damage. How much depends on the caster's level.") end
 stat("absorb", "Absorb Shields", "n", "Damage your shields still take in.", hidden())
 stat("thorns", "Damage to Attackers", "n", "What each melee attacker takes when it hits you.", hidden())
 stat("healTaken", "Healing Received", "s", "Multiplies the healing you get.", hidden())
 
 group("Regeneration")
-stat("hpRegen", "Health, Out of Combat", "n", "Health per second while standing. Sitting gives a third more from spirit.", hidden({ decimals = 1, unit = " per sec" }))
-stat("hpRegenCombat", "Health, In Combat", "n", "Health per second.", hidden({ decimals = 1, unit = " per sec" }))
+stat("hpRegen", "Health, Out of Combat", "n", "The health you get back while standing. Sitting gives a third more from spirit.", hidden({ decimals = 1, unit = " HP5" }))
+stat("hpRegenCombat", "Health, In Combat", "n", "The health you get back in a fight.", hidden({ decimals = 1, unit = " HP5" }))
 stat("regenCombat", "Health Kept in Combat", "p", "How much of your health regeneration from spirit goes on in combat.", hidden())
-stat("mana5", "Mana, Not Casting", "n", "Mana every 5 seconds, once you have not cast for 5 seconds.", { unit = " per 5 sec" })
-stat("mana5c", "Mana, While Casting", "n", "Mana every 5 seconds within 5 seconds of a cast.", { unit = " per 5 sec" })
+stat("mana5", "Mana, Not Casting", "n", "The mana you get back once you have not cast for 5 seconds.", { unit = " MP5" })
+stat("mana5c", "Mana, While Casting", "n", "The mana you get back within 5 seconds of a cast.", { unit = " MP5" })
 stat("regenCast", "Mana Kept While Casting", "p", "How much of your mana regeneration from spirit goes on while you cast.", hidden())
 stat("energy", "Energy", "n", "Energy per second.", hidden({ decimals = 1, unit = " per sec" }))
 
@@ -197,19 +196,21 @@ stat("reach", "Reach", "n", "How far your body reaches in melee, in yards. It gr
 stat("water", "Water Breathing", "yes", "Whether you can breathe under water.", hidden())
 stat("breath", "Breath under Water", "s", "How much longer you can hold your breath.", hidden())
 stat("petDmg", "Pet Damage", "s", "Multiplies your pet's damage.", hidden())
-stat("xp", "Experience from Kills", "s", "More experience from kills.", hidden())
-stat("xpQuest", "Experience from Quests", "s", "More experience from quests.", hidden())
-stat("rep", "Reputation Gained", "s", "More reputation.", hidden())
-stat("honor", "Honor Gained", "s", "More honor.", hidden())
+stat("xp", "Experience from Kills", "s", "Against what the original game gives, rested experience not counted.", hidden())
+stat("xpQuest", "Experience from Quests", "s", "Against what the original game gives.", hidden())
+stat("xpExplore", "Experience from Exploration", "s", "Against what the original game gives.", hidden())
+stat("rep", "Reputation Gained", "s", "Against what the original game gives.", hidden())
+stat("honor", "Honor Gained", "s", "Against what the original game gives.", hidden())
+stat("arena", "Arena Points Gained", "s", "Against what the original game gives.", hidden())
 
 local SHOW = {
 	n = function (r, v) return num(v[1], r.decimals or (r.points and 1 or 0)) .. (r.unit or "") end,
 	p = function (_, v) return pct(v[1]) end,
 	s = function (_, v) return signed(v[1]) end,
 	less = function (_, v) return v[1] > 0 and "-" .. pct(v[1]) or "0%" end,
-	range = function (_, v) return (v[2] or 0) > 0 and num(v[1]) .. " to " .. num(v[2]) or "None" end,
+	range = function (_, v) return (v[2] or 0) > 0 and num(v[1]) .. "-" .. num(v[2]) or "None" end,
 	sec = function (_, v) return v[1] > 0 and num(v[1], 2) .. " sec" or "None" end,
-	speed = function (_, v) return num(v[2]) .. "%, " .. num(v[1], 1) .. " yd/sec" end,
+	speed = function (_, v) return num(v[2]) .. "% (" .. num(v[1], 1) .. " yd/sec)" end,
 	yes = function (_, v) return v[1] ~= 0 and "Yes" or "No" end,
 }
 
@@ -463,14 +464,22 @@ local function createCard(parent, title)
 end
 
 -- Where a stat comes from, in the order of the list and of a cap's bar. id: the server's enum Group.
+local function spellIcon(id) return function () return (select(3, GetSpellInfo(id))) end end
 local FROM = {
-	{ id = 1, name = "Gear", rgb = { 0.9, 0.7, 0.1 } },
-	{ id = 2, name = "Talents and racials", rgb = { 0.3, 0.55, 0.9 } },
-	{ id = 3, name = "Buffs on you", rgb = { 0.18, 0.71, 0.6 } },
-	{ id = 4, name = "Debuffs on you", rgb = { 0.85, 0.3, 0.25 } },
-	{ id = 5, name = "Debuffs on target", rgb = { 0.65, 0.45, 0.95 } },
-	{ id = 6, name = "Base and attributes", rgb = { 0.55, 0.55, 0.55 }, tip = "What your class and level start with, and what your attributes add. For dodge and parry, also what is lost because each point adds less than the one before." },
+	{ id = 1, name = "Gear", rgb = { 0.9, 0.7, 0.1 }, icon = ICONS .. "INV_Chest_Plate16", tip = "What you wear, with its gems and enchants." },
+	{ id = 2, name = "Talents and racials", rgb = { 0.3, 0.55, 0.9 }, icon = ICONS .. "Ability_Marksmanship", tip = "Your talents, your race, and what your class always has." },
+	{ id = 3, name = "Buffs on you", rgb = { 0.18, 0.71, 0.6 }, icon = spellIcon(1243), tip = "Everything helpful on you now that runs out or can be taken off." },
+	{ id = 4, name = "Debuffs on you", rgb = { 0.85, 0.3, 0.25 }, icon = spellIcon(702), tip = "Everything harmful on you now." },
+	{ id = 5, name = "Debuffs on target", rgb = { 0.65, 0.45, 0.95 }, icon = spellIcon(1130), tip = "What is on your target and helps you." },
+	{ id = 6, name = "Base and attributes", rgb = { 0.55, 0.55, 0.55 }, icon = ICONS .. "INV_Misc_Book_09", tip = "What your class and level start with, and what your attributes add. For dodge and parry, also what is lost because each point adds less than the one before." },
 }
+local function groupIcon(g) return type(g.icon) == "function" and g.icon() or g.icon end
+local FROM_BY_ID = {}
+for _, g in ipairs(FROM) do FROM_BY_ID[g.id] = g end
+-- Not in a cap's bar: 7 a rate of the server's config, 8 the character's own rate, its challenges, and what stops all of its experience.
+local SERVER_ICON, OWN_ICON = ICONS .. "INV_Misc_Gear_01", ICONS .. "INV_Misc_PocketWatch_01"
+local SERVER_CHANGES = { run = "all movement speed", swim = "all movement speed", fly = "all movement speed", xp = "experience from kills", xpQuest = "experience from quests", xpExplore = "experience from exploration", rep = "reputation gained", honor = "honor gained", arena = "arena points", hpRegen = "health regeneration", mana5 = "mana regeneration", mana5c = "mana regeneration", energy = "energy regeneration" }
+local function serverTip(key, up) return up and "A server-wide buff to " .. (SERVER_CHANGES[key] or "this stat") .. "." or "A server-wide reduction of " .. (SERVER_CHANGES[key] or "this stat") .. "." end
 
 -- A cap's bar: a part for each group that fills it. Only the colored part itself answers the mouse. showParts(part) opens what it is made of; click is the row's own.
 local BAR_HEIGHT = 7
@@ -647,7 +656,7 @@ local ROWS = {
 local function range(least, most)
 	if not most or most <= 0 then return nil end
 	local a, b = num(least), num(most)
-	return a == b and a or a .. " - " .. b
+	return a == b and a or a .. "-" .. b
 end
 local function times(value) return value and num(value, 2) .. "x" or nil end
 
@@ -1095,7 +1104,7 @@ local MAXIMUM = {
 	expMh = parryLimit("maxParry"),
 	expOh = parryLimit("maxParryOff"),
 	arp = function (d) if d.maxArp[2] > 0 then return nil, { { "100%: ignores " .. num(d.maxArp[1]) .. " of the target's " .. num(d.maxArp[2]) .. " armor" } } end end,
-	armor = function (d) return "Max: " .. num(d.maxArmor[1]), { { num(d.maxArmor[1]) .. ": stops 75% of physical damage", "Not a goal for most characters." } } end,
+	armor = function (d) return "Max: 75% (" .. num(d.maxArmor[1]) .. ")", { { num(d.maxArmor[1]) .. ": stops 75% of physical damage", "Not a goal for most characters." } } end,
 	shaste = function (d)
 		local have, need, missing = capNumbers(d.maxHaste)
 		return "Max: " .. pct(need), { { pct(need) .. ": the global cooldown is 1 second, as short as it gets", (missing > 0 and "You have " .. pct(have) .. ", " .. num(missing) .. " more rating. " or "You have it. ") .. "Longer casts still get faster." } }
@@ -1113,22 +1122,77 @@ local MAXIMUM = {
 }
 for _, school in ipairs(SCHOOLS) do
 	MAXIMUM["scrit_" .. school] = critLimit("maxCritSpell", "spells")
-	MAXIMUM["res_" .. school] = function (d) return "Max: " .. num(d.maxResist[1]), { { num(d.maxResist[1]) .. ": stops 75% on average", "Not a goal outside of special fights." } } end
+	MAXIMUM["res_" .. school] = function (d) return "Max: 75% (" .. num(d.maxResist[1]) .. ")", { { num(d.maxResist[1]) .. ": stops 75% on average", "Not a goal outside of special fights." } } end
 end
 local function maximumOf(r, v)
 	local f = state.target and MAXIMUM[r.key]
 	if f then return f(state.target, v, r) end
 end
 
+-- Stats that are worth more as something else: worth(v) gives the total as that (nil until it is known, and the plain number stands), unit what follows it, flat what follows the plain number in parentheses, sign whether the total is an addition, and tell(worth, v) the hover's explanation.
+local function stopped(key, what)
+	return {
+		unit = "%", flat = "",
+		worth = function () local row = state.target and state.target["ehp_" .. key] return row and row[2] end,
+		tell = function (worth, v) return "Stops " .. pct(worth) .. " of the " .. SCHOOL_NAME[key]:lower() .. " damage from an attacker of level " .. num(state.target.target[1]) .. (key == "phys" and "" or ", on average") .. ". The number in parentheses is your " .. what .. ": " .. num(v[1]) .. ". Each point stops a little less than the one before, so every source is shown with its share of the whole." end,
+	}
+end
+local function regained(name, short, most)
+	return {
+		unit = "% per sec", flat = " " .. short,
+		worth = function (v) local all = state.stats and state.stats[most] return all and all[1] > 0 and v[1] / 5 / all[1] * 100 or nil end,
+		tell = function (worth, v) return "You get back " .. pct(worth) .. " of your maximum " .. name .. " every second. " .. short .. " is " .. name .. " per 5 seconds: you get " .. num(v[1], 1) .. " every 5 seconds." end,
+	}
+end
+local function harder(hands)
+	return {
+		unit = " DPS", flat = "", sign = true,
+		worth = function (v) return v[2] end,
+		tell = function (worth, v) return "Adds " .. num(worth, 1) .. " damage per second to " .. hands .. " with the weapons, haste, and damage bonuses you have now, before the target's armor, misses, and crits. The number in parentheses is your attack power: " .. num(v[1]) .. "." end,
+	}
+end
+local WORTH = {
+	armor = stopped("phys", "armor"),
+	resilience = {
+		unit = "%", flat = " rating", less = true,
+		worth = function () local cut = state.stats and state.stats.resilCut return cut and cut[1] end,
+		tell = function (worth, v) return "Takes " .. pct(worth) .. " off the damage players do to you. The number in parentheses is your resilience rating: " .. num(v[1]) .. "." end,
+	},
+	hpRegen = regained("health", "HP5", "hp"),
+	hpRegenCombat = regained("health", "HP5", "hp"),
+	mana5 = regained("mana", "MP5", "manaMax"),
+	mana5c = regained("mana", "MP5", "manaMax"),
+	ap = harder("your white swings"),
+	rap = harder("your shots"),
+}
+for _, school in ipairs(SCHOOLS) do WORTH["res_" .. school] = stopped(school, "resistance") end
+
+-- A stat's worth in its own unit, or nil for one that is only its number.
+local function worthOf(r, v)
+	local w = WORTH[r.key]
+	local worth = w and v[1] and math.abs(v[1]) >= 0.005 and w.worth(v)
+	if worth then return worth, w end
+end
+local function plus(value) return value > 0 and "+" or "" end
+-- "+1.61% (74 rating)": worth in its unit, then the plain number.
+local function both(worth, w, flat, sign)
+	return (sign and plus(worth) or "") .. num(worth, w.unit == " DPS" and 1 or 2) .. w.unit .. " " .. color(GRAY, "(" .. num(flat, w.flat == "" and 0 or 1) .. w.flat .. ")")
+end
+-- The total of a stat, as the list, the pins, and the hover write it.
+local function total(r, v)
+	local worth, w = worthOf(r, v)
+	return worth and both(worth, w, v[1], w.sign) or SHOW[r.kind](r, v)
+end
+J.StatsTotal = total -- tools/stats_test.lua
+
 local CLASSES = {
 	{ "Warrior", "Arms", "Fury", "Protection" }, { "Paladin", "Holy", "Protection", "Retribution" }, { "Hunter", "Beast Mastery", "Marksmanship", "Survival" }, { "Rogue", "Assassination", "Combat", "Subtlety" }, { "Priest", "Discipline", "Holy", "Shadow" }, { "Death Knight", "Blood", "Frost", "Unholy" }, { "Shaman", "Elemental", "Enhancement", "Restoration" }, { "Mage", "Arcane", "Fire", "Frost" }, { "Warlock", "Affliction", "Demonology", "Destruction" }, [11] = { "Druid", "Balance", "Feral Combat", "Restoration" },
 }
 -- What a source is: its icon, its name in its color, its amount, the hover of the real thing, and its link for the chat. s: a row of the server's answer to CSTH; a class and a tree after it add "Priest talent, Shadow" to the hover.
-local EVERYONE_ICON = ICONS .. "Ability_Rogue_Sprint" -- only the speed of the server comes from no spell
 local function sourceOf(s)
 	local spell, kind, id, rank = s[1], s[4], s[5], s[6]
 	local name, _, icon = GetSpellInfo(spell)
-	local out = { icon = icon or EVERYONE_ICON, name = spell == 0 and "Tofu Worldview (everyone)" or name or ("Spell " .. spell), amount = (s[2] > 0 and "+" or "") .. num(s[2]) .. (s[3] == "p" and "%" or "") }
+	local out = { icon = icon or ICONS .. "INV_Misc_QuestionMark", name = name or ("Spell " .. spell) }
 	if kind == "I" then
 		local itemName, link, quality = GetItemInfo(id)
 		if not itemName then J.QueryItem(id) end
@@ -1153,14 +1217,17 @@ local function sourceOf(s)
 			GameTooltip:SetHyperlink(target)
 			local class = CLASSES[s[7]]
 			if class then GameTooltip:AddLine(class[1] .. (kind == "T" and " talent, " .. (class[(s[8] or 0) + 2] or "") or " spell"), 0.6, 0.6, 0.6) end
-		else
-			GameTooltip:SetText("Tofu Worldview", 1, 0.82, 0)
-			GameTooltip:AddLine("This server gives it to everyone.", 1, 1, 1, 1)
+			if kind == "T" and J.HasTalent(id) then GameTooltip:AddLine("Click to see it on the Talents page.", 0.6, 0.6, 0.6) end
 		end
 		GameTooltip:Show()
 	end
 	out.click = function ()
-		if out.link and IsModifiedClick("CHATLINK") and not ChatEdit_InsertLink(out.link) then ChatFrame_OpenChat(out.link) end
+		if IsModifiedClick("CHATLINK") then
+			if out.link and not ChatEdit_InsertLink(out.link) then ChatFrame_OpenChat(out.link) end
+		elseif kind == "T" then
+			GameTooltip:Hide()
+			J.ShowTalent(id)
+		end
 	end
 	return out
 end
@@ -1300,13 +1367,19 @@ function showParts(b)
 	if not cap or not state.target then return end
 	GameTooltip:Hide()
 	local key, unit = cap[1][1], cap[1][2]
-	local shares, rating, worth = capShares(cap)
-	local lines, points = {}, rating[b.part] or 0
-	if points > 0 then table.insert(lines, { num(points) .. " rating", "+" .. num(points * worth, 2) .. unit }) end
+	local shares, rating = capShares(cap)
+	-- First the group and all of it, then what it is made of. Gear stops there: its pieces are in the list.
+	local g, points = FROM_BY_ID[b.part], rating[b.part] or 0
+	local function nothing() end
+	local lines = { { { { icon = groupIcon(g), name = g.name .. ":", click = nothing, tip = function (owner)
+		GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+		GameTooltip:SetText(g.name, 1, 0.82, 0)
+		GameTooltip:AddLine(g.tip, 1, 1, 1, 1)
+		GameTooltip:Show()
+	end } }, "+" .. num(shares[b.part], 2) .. unit .. (points > 0 and color(GRAY, " (" .. num(points) .. " rating)") or "") } }
 	for _, more in ipairs({ ownLines(key, unit, b.part), raidLines(key, unit, b.part) }) do
 		for _, line in ipairs(more) do table.insert(lines, line) end
 	end
-	if #lines == 0 then lines = { { "Base and attributes", "+" .. num(shares[b.part], 2) .. unit } } end
 	openParts(b, lines)
 end
 
@@ -1318,7 +1391,7 @@ end
 
 -- The stats whose parts add up to the total (times the percents), so that what is left over is the base.
 local ADDS_UP = {}
-for _, key in ipairs({ "str", "agi", "sta", "int", "spi", "hp", "power", "ap", "rap", "mhit", "rhit", "shit", "mcrit", "rcrit", "expMh", "expOh", "arp", "spen", "heal", "dodge", "parry", "block", "blockValue", "defense", "armor", "resilience", "mana5", "mana5c" }) do ADDS_UP[key] = true end
+for _, key in ipairs({ "str", "agi", "sta", "int", "spi", "hp", "power", "ap", "rap", "mhit", "rhit", "shit", "mcrit", "rcrit", "expMh", "expOh", "arp", "spen", "heal", "dodge", "parry", "block", "blockValue", "defense", "armor", "resilience", "hpRegen", "hpRegenCombat", "mana5", "mana5c" }) do ADDS_UP[key] = true end
 for _, school in ipairs(SCHOOLS) do for _, head in ipairs({ "sp_", "res_", "scrit_" }) do ADDS_UP[head .. school] = true end end
 
 local ENCHANT_ICON = ICONS .. "Trade_Engraving"
@@ -1361,22 +1434,31 @@ local function breakdown(r, v, list)
 		groups[id] = groups[id] or newSum({ id = id, lines = {}, pieces = {} })
 		return groups[id]
 	end
+	local own = {}
 	for _, s in ipairs(list) do
 		local id = s[7] or s[4] == "T" and 2 or s[4] == "I" and 1 or 3
-		local g, slot = group(id), s[8] or 0
-		local line = newSum({ from = (id == 1 and s[7]) and partOf(s) or sourceOf({ s[1], s[2], s[3], s[4], s[5], s[6] }), itself = (s[9] or 0) == 0 })
-		addTo(line, s) addTo(g, s) addTo(whole, s)
-		if slot > 0 then
-			local piece = g.pieces[slot]
-			if not piece then
-				piece = newSum({ slot = slot, lines = {} })
-				g.pieces[slot] = piece
-			end
-			if s[9] ~= 3 then piece.item = s[5] end
-			addTo(piece, s)
-			table.insert(piece.lines, line)
+		if id >= 7 then
+			local up = s[2] > 0
+			local words = J.Unescape(tostring(s[10]))
+			local line = newSum({ id = id, lines = {}, sorted = {}, is = id == 7 and { id = 7, name = "Server Adjustment", icon = SERVER_ICON, tip = serverTip(r.key, up) } or { id = 8, name = words, icon = OWN_ICON, tip = up and "Raises what this character gets." or "Lowers what this character gets." } })
+			addTo(line, s) addTo(whole, s)
+			table.insert(own, line)
 		else
-			table.insert(g.lines, line)
+			local g, slot = group(id), s[8] or 0
+			local line = newSum({ from = (id == 1 and s[7]) and partOf(s) or sourceOf({ s[1], s[2], s[3], s[4], s[5], s[6] }), itself = (s[9] or 0) == 0 })
+			addTo(line, s) addTo(g, s) addTo(whole, s)
+			if slot > 0 then
+				local piece = g.pieces[slot]
+				if not piece then
+					piece = newSum({ slot = slot, lines = {} })
+					g.pieces[slot] = piece
+				end
+				if s[9] ~= 3 then piece.item = s[5] end
+				addTo(piece, s)
+				table.insert(piece.lines, line)
+			else
+				table.insert(g.lines, line)
+			end
 		end
 	end
 	if ADDS_UP[r.key] then
@@ -1413,12 +1495,24 @@ local function breakdown(r, v, list)
 			table.insert(out, g)
 		end
 	end
+	for _, line in ipairs(own) do table.insert(out, line) end
+	-- A stat with a worth: each source has its share of it, by its plain number. What multiplies the rest shares what multiplying added, so that all of them add up to the total.
+	local is, w = worthOf(r, v)
+	local each = is and is / v[1]
 	return out, function (sum)
 		local words, added = {}, sum.flat + sum.rating * worth
-		if math.abs(added) >= 0.005 then table.insert(words, (added > 0 and "+" or "") .. num(added, 2) .. unit) end
+		local rating = sum.rating > 0 and color(GRAY, " (" .. num(sum.rating) .. " rating)") or ""
+		if math.abs(added) >= 0.005 then table.insert(words, each and both(added * each, w, added, true) or plus(added) .. num(added, 2) .. unit .. rating) end
 		local percent = (sum.times - 1) * 100
-		if math.abs(percent) >= 0.005 then table.insert(words, (percent > 0 and "+" or "") .. num(percent, 2) .. "%") end
-		if sum.toward then table.insert(words, (sum.toward > 0 and "+" or "") .. num(sum.toward, 2) .. (cap and cap[1][2] or "%") .. color(GRAY, " toward the cap")) end
+		if math.abs(percent) >= 0.005 then
+			if each and sum.times > 0 and whole.times > 0 and math.abs(math.log(whole.times)) > 0.0001 then
+				local part = (v[1] - v[1] / whole.times) * math.log(sum.times) / math.log(whole.times) * each
+				table.insert(words, plus(part) .. num(part, w.unit == " DPS" and 1 or 2) .. w.unit .. color(GRAY, " (x" .. num(sum.times, 2) .. ")"))
+			else
+				table.insert(words, plus(percent) .. num(percent, 2) .. "%")
+			end
+		end
+		if sum.toward then table.insert(words, plus(sum.toward) .. num(sum.toward, 2) .. (cap and cap[1][2] or "%") .. color(GRAY, " toward the cap")) end
 		return table.concat(words, ", ")
 	end
 end
@@ -1428,7 +1522,11 @@ local function statTooltip(row, r, v)
 	GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
 	GameTooltip:SetText(r.title and r.title(state.stats) or r.name, 1, 0.82, 0)
 	GameTooltip:AddLine(r.tip, 1, 1, 1, 1)
-	GameTooltip:AddDoubleLine("Total", SHOW[r.kind](r, v), 0.8, 0.8, 0.8, 1, 1, 1)
+	local worth, w = worthOf(r, v)
+	if worth then GameTooltip:AddLine(w.tell(worth, v), 1, 1, 1, 1) end
+	if r.rating and not r.points and (v[2] or 0) > 0 then GameTooltip:AddLine(num(v[2]) .. " rating of yours is worth " .. pct(v[3]) .. ".", 1, 1, 1, 1) end
+	if r.kind == "speed" then GameTooltip:AddLine("Now " .. num(v[2]) .. "% of it: " .. num(v[1], 1) .. " yards per second.", 1, 1, 1, 1) end
+	GameTooltip:AddDoubleLine("Total", total(r, v), 0.8, 0.8, 0.8, 1, 1, 1)
 	local cap = capOf(r, v)
 	if cap then
 		local _, done = capText(cap[1], cap[2])
@@ -1449,7 +1547,7 @@ local function statTooltip(row, r, v)
 		local groups, amount = breakdown(r, v, list)
 		if #groups > 0 then GameTooltip:AddLine(" ") end
 		for _, g in ipairs(groups) do
-			GameTooltip:AddDoubleLine(g.is.name, amount(g), g.is.rgb[1], g.is.rgb[2], g.is.rgb[3], 1, 1, 1)
+			GameTooltip:AddDoubleLine("|T" .. (groupIcon(g.is) or "") .. ":12|t " .. g.is.name, amount(g), 1, 0.82, 0, 1, 1, 1)
 		end
 	end
 	GameTooltip:Show()
@@ -1544,7 +1642,7 @@ local function buildPins(content)
 					b:SetPoint("TOPLEFT", card, "TOPLEFT", 8 + i * each, -y)
 					b:SetSize(each - 8, p.cap and 40 or 18)
 					b.name:SetText(p.name)
-					b.value:SetText(SHOW[p.r.kind](p.r, p.v))
+					b.value:SetText(total(p.r, p.v))
 					b.name:SetWidth(math.max(40, each - 28 - (b.value:GetStringWidth() or 0)))
 					b.name:SetHeight(12)
 					b.words:SetWidth(each - 16)
@@ -1663,7 +1761,7 @@ local function buildList(parent)
 		b.caret:SetPoint("LEFT", b, "LEFT", 2, 0)
 		b.swatch = b:CreateTexture(nil, "ARTWORK")
 		b.swatch:SetSize(8, 8)
-		b.swatch:SetPoint("LEFT", b, "LEFT", 19, 0)
+		b.swatch:SetPoint("LEFT", b, "LEFT", 37, 0)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(14, 14)
 		b.icon:SetPoint("LEFT", b, "LEFT", 18, 0)
@@ -1687,7 +1785,7 @@ local function buildList(parent)
 		end)
 		return b
 	end)
-	-- l: { name, amount, indent, fold = its key in state.unfolded, rgb = a group's color, icon, tip, click, rule }.
+	-- l: { name, amount, indent, fold = its key in state.unfolded, rgb = a group's color in the caps' bars, icon, tip, click, rule }.
 	local function drawLine(width, y, l)
 		local b = lines:Get()
 		b.fold, b.tip, b.click = l.fold, l.tip, l.click
@@ -1702,7 +1800,7 @@ local function buildList(parent)
 		if l.rgb then b.swatch:SetTexture(l.rgb[1], l.rgb[2], l.rgb[3], 1) end
 		J.SetShown(b.icon, l.icon ~= nil)
 		if l.icon then b.icon:SetTexture(l.icon) end
-		local at, amount = l.rgb and 33 or l.icon and 37 or 19, 6 + COLUMNS[2] * width - x
+		local at, amount = l.rgb and 50 or l.icon and 37 or 19, 6 + COLUMNS[2] * width - x
 		b.name:ClearAllPoints()
 		b.name:SetPoint("LEFT", b, "LEFT", at, 0)
 		b.name:SetWidth(amount - at - 8)
@@ -1720,7 +1818,7 @@ local function buildList(parent)
 	local function drawSource(width, y, indent, line, amount)
 		if line.from then
 			local from = line.from
-			return drawLine(width, y, { name = from.name .. (line.rating > 0 and color(GRAY, "  " .. num(line.rating) .. " rating") or ""), amount = amount(line), indent = indent, icon = from.icon, tip = from.tip, click = from.click })
+			return drawLine(width, y, { name = from.name, amount = amount(line), indent = indent, icon = from.icon, tip = from.tip, click = from.click })
 		end
 		if type(line[1]) == "string" then return drawLine(width, y, { name = line[1], amount = line[2] .. color(GRAY, " toward the cap"), indent = indent }) end
 		for k, from in ipairs(line[1]) do
@@ -1735,7 +1833,7 @@ local function buildList(parent)
 		for _, g in ipairs(groups) do
 			local key = r.key .. "/" .. g.id
 			local more = #g.lines + #g.sorted > 0
-			y = drawLine(width, y, { name = g.is.name .. (g.rating > 0 and color(GRAY, "  " .. num(g.rating) .. " rating") or ""), amount = amount(g), fold = more and key or nil, rgb = g.is.rgb, rule = true, tip = g.is.tip and function (owner)
+			y = drawLine(width, y, { name = g.is.name, amount = amount(g), fold = more and key or nil, icon = groupIcon(g.is), rgb = g.is.rgb, rule = true, tip = g.is.tip and function (owner)
 				GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 				GameTooltip:SetText(g.is.name, 1, 0.82, 0)
 				GameTooltip:AddLine(g.is.tip, 1, 1, 1, 1)
@@ -1745,7 +1843,7 @@ local function buildList(parent)
 				for _, piece in ipairs(g.sorted) do
 					local from, inside = pieceOf(piece.slot, piece.item), key .. "/" .. piece.slot
 					local parts = #piece.lines > 1 or not piece.lines[1].itself
-					y = drawLine(width, y, { name = from.name .. (piece.rating > 0 and color(GRAY, "  " .. num(piece.rating) .. " rating") or ""), amount = amount(piece), indent = 1, fold = parts and inside or nil, icon = from.icon, tip = from.tip, click = from.click })
+					y = drawLine(width, y, { name = from.name, amount = amount(piece), indent = 1, fold = parts and inside or nil, icon = from.icon, tip = from.tip, click = from.click })
 					if parts and state.unfolded[inside] then
 						for _, line in ipairs(piece.lines) do y = drawSource(width, y, 2, line, amount) end
 					end
@@ -1766,7 +1864,7 @@ local function buildList(parent)
 		b:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
 		b:SetWidth(width)
 		local name = r.title and r.title(state.stats) or r.name
-		local cells = { name .. (r.hidden and color(GOLD, " *") or ""), SHOW[r.kind](r, v) }
+		local cells = { name .. (r.hidden and color(GOLD, " *") or ""), total(r, v) }
 		local bar = b.bar
 		J.SetShown(bar, cap ~= nil)
 		b.pin:SetChecked(saved().pins[r.key] and true or false)
@@ -2074,7 +2172,7 @@ local function windowButton(name, parent, size, icon, title, tip, key)
 end
 
 if PaperDollFrame and MagicResFrame5 then
-	windowButton("JournalStatsButton", PaperDollFrame, 28, "INV_Misc_Spyglass_02", "Character Stats", "Opens every stat of your character in the Journal, with caps, damage, and effective health.", "stats"):SetPoint("TOP", MagicResFrame5, "BOTTOM", 0, -14)
+	windowButton("JournalStatsButton", PaperDollFrame, 28, "INV_Misc_Spyglass_02", "Attributes", "Opens every stat of your character in the Journal, with caps, damage, and effective health.", "stats"):SetPoint("TOP", MagicResFrame5, "BOTTOM", 0, -14)
 end
 if PlayerTitleFrame then
 	-- At the left end of the title dropdown (its art starts 16 pixels in), so it hides with it when the character has no title.

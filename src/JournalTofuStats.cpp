@@ -1,13 +1,14 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: the Character Stats tab, server side. Addon side: addon/Journal/TofuStats.lua.
+ * mod-forever-journal, Tofu Worldview fork: the Attributes tab, server side. Addon side: addon/Journal/TofuStats.lua.
  *
  * A snapshot of a character from the core's own numbers: every stat with its hidden parts, what they come to against a target, what one ability does. It also answers the game's own inspect window for players the character can attack (InspectEnemies). Nothing is stored and nothing is measured in a fight.
  *
  *   CSTS:<req>              -> CSTSR:<req>:<rows>, CSTSD rows, CSTSE
  *       <key>,<total>[,<rating>,<percent from rating>,<percent from everything else>]    every stat of the character
+ *       ap and rap: <total>,<white damage per second it adds>. manaMax is the most mana, whatever the character's power is. hpRegen, hpRegenCombat, mana5, and mana5c are per 5 seconds
  *   CSTH:<req>:<key>        -> CSTHD rows <spell>,<amount>,<how>,<T, I, or S>,<ID>,<rank>,<group>,<slot>,<part>,<text>    what is behind a stat
- *       how: f adds the amount, p multiplies by a percent, r adds that much of the stat's rating. T is a talent (its Talent.dbc ID and its rank from 0), I an item (its entry), S any other spell (0, 0); spell 0 is what this server gives everyone.
- *       group (enum Group): 1 gear, 2 talents, racials, and other passives, 3 buffs, 4 debuffs on the character, 6 what everyone has. For gear, slot is the client's inventory slot (0 for a set) and part (enum Part) what of the piece it is; text is an enchant's, suffix's, or set's name, else -.
+ *       how: f adds the amount, p multiplies by a percent, r adds that much of the stat's rating. T is a talent (its Talent.dbc ID and its rank from 0), I an item (its entry), S any other spell (0, 0); spell 0 is no spell.
+ *       group (enum Group): 1 gear, 2 talents, racials, and other passives, 3 buffs, 4 debuffs on the character, 6 what everyone has, 7 a rate of worldserver.conf, 8 the character's own rate, a challenge, or a stop (text says which). For gear, slot is the client's inventory slot (0 for a set) and part (enum Part) what of the piece it is; text is an enchant's, suffix's, or set's name, else -.
  *   CSTD:<req>:<target>:<behind 0 or 1>:<armor>:<resilience>:<spell or 0> -> CSTDD rows <key>,<value>[,<value>...]    caps, swings, and effective health against a target. The spell is the one whose own talents count for the spell hit cap; with 0 the one they help most (row hitSpell says which)
  *       cap..., maxDual, maxParry, maxHaste: <have>,<need>,<rating missing, negative when over>,<what raid buffs would add>,<rating missing with them>
  *       by_<cap>_<n>: <spell>,<amount>,<kind>,<ID>,<rank>,<class>,<tree>,<flags>,<group>    what a cap's part besides rating comes from. Kind: 0 a spell, 1 a talent, 2 a worn item, 3 the defense skill, 4 resilience. Flags: 1 CSTH does not list it for the stat, 2 somebody else's buff. Then its group, 5 for a debuff on the target
@@ -43,6 +44,7 @@
 #include "Journal.h"
 #include "JournalTofu.h"
 #include "JournalTofuDressing.h"
+#include "JournalTofuExperience.h"
 #include "JournalTofuServiceGoals.h"
 #include "JournalTofuStatsMath.h"
 #include "ObjectAccessor.h"
@@ -185,10 +187,6 @@ namespace
                 { "minSpeed", SPELL_AURA_MOD_MINIMUM_SPEED },
                 { "petDmg", SPELL_AURA_PET_DAMAGE_MULTI, true },
                 { "water", SPELL_AURA_WATER_BREATHING },
-                { "xp", SPELL_AURA_MOD_XP_PCT, true },
-                { "xpQuest", SPELL_AURA_MOD_XP_QUEST_PCT, true },
-                { "rep", SPELL_AURA_MOD_REPUTATION_GAIN },
-                { "honor", SPELL_AURA_MOD_HONOR_GAIN_PCT },
                 { "rage", SPELL_AURA_MOD_RAGE_FROM_DAMAGE_DEALT, true },
                 { "regenCast", SPELL_AURA_MOD_MANA_REGEN_INTERRUPT },
                 { "regenCombat", SPELL_AURA_MOD_REGEN_DURING_COMBAT },
@@ -279,6 +277,7 @@ namespace
                 { "swim", SPELL_AURA_MOD_INCREASE_SWIM_SPEED },
                 { "fly", SPELL_AURA_MOD_INCREASE_FLIGHT_SPEED }, { "fly", SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED }, { "fly", SPELL_AURA_MOD_MOUNTED_FLIGHT_SPEED_ALWAYS }, { "fly", SPELL_AURA_MOD_FLIGHT_SPEED_NOT_STACKING },
                 { "slow", SPELL_AURA_MOD_DECREASE_SPEED },
+                { "xp", SPELL_AURA_MOD_XP_PCT, true }, { "xpQuest", SPELL_AURA_MOD_XP_QUEST_PCT, true }, { "rep", SPELL_AURA_MOD_REPUTATION_GAIN }, { "honor", SPELL_AURA_MOD_HONOR_GAIN_PCT },
                 { "size", SPELL_AURA_MOD_SCALE }, { "size", SPELL_AURA_MOD_SCALE_2 },
             };
             for (Lasting const& lasting : LASTING)
@@ -358,11 +357,48 @@ namespace
         return std::max(0.1f, unit->GetFloatValue(static_cast<uint16>(UNIT_FIELD_BASEATTACKTIME) + type) / 1000.0f);
     }
 
+    // What worldserver.conf multiplies behind a stat, with every rate read as it is now, so .reload config shows at once. 1 for a stat without one.
+    double ServerRate(std::string_view key)
+    {
+        static std::map<std::string, ServerConfigs, std::less<>> const RATES =
+        {
+            { "run", RATE_MOVESPEED_PLAYER }, { "swim", RATE_MOVESPEED_PLAYER }, { "fly", RATE_MOVESPEED_PLAYER }, { "xp", RATE_XP_KILL }, { "xpQuest", RATE_XP_QUEST }, { "xpExplore", RATE_XP_EXPLORE },
+            { "rep", RATE_REPUTATION_GAIN }, { "honor", RATE_HONOR }, { "arena", RATE_ARENA_POINTS }, { "hpRegen", RATE_HEALTH }, { "mana5", RATE_POWER_MANA }, { "mana5c", RATE_POWER_MANA }, { "energy", RATE_POWER_ENERGY },
+        };
+        auto const found = RATES.find(key);
+        return found == RATES.end() ? 1.0 : sWorld->getRate(found->second);
+    }
+
+    // The character's own changes to a kind of experience, none for any other stat.
+    std::vector<ExperienceChange> OwnChanges(Player* player, std::string_view key)
+    {
+        if (key == "xp")
+            return ExperienceChanges(player, ExperienceFrom::KILLS);
+        if (key == "xpQuest")
+            return ExperienceChanges(player, ExperienceFrom::QUESTS);
+        if (key == "xpExplore")
+            return ExperienceChanges(player, ExperienceFrom::EXPLORATION);
+        return {};
+    }
+
+    double LowLevelBoost(Player* player)
+    {
+        return sWorld->getBoolConfig(CONFIG_LOW_LEVEL_REGEN_BOOST) && player->GetLevel() < 15 ? 2.066 - player->GetLevel() * 0.066 : 1.0;
+    }
+
+    // White damage per second that a point of attack power is worth with the weapons in hand, before the target's armor (Player::CalculateMinMaxDamage).
+    double DamagePerPower(Player* player, WeaponAttackType type)
+    {
+        if (type != BASE_ATTACK && !HasWeapon(player, type))
+            return 0.0;
+        UnitMods const mod = type == BASE_ATTACK ? UNIT_MOD_DAMAGE_MAINHAND : type == OFF_ATTACK ? UNIT_MOD_DAMAGE_OFFHAND : UNIT_MOD_DAMAGE_RANGED;
+        return player->GetAPMultiplier(type, false) / 14.0 * player->GetPctModifierValue(mod, BASE_PCT) * player->GetPctModifierValue(mod, TOTAL_PCT) / SwingSeconds(player, type);
+    }
+
     // The health that spirit gives back every 2 seconds out of combat (Player::RegenerateHealth).
     double SpiritHealth(Player* player)
     {
-        double const boost = sWorld->getBoolConfig(CONFIG_LOW_LEVEL_REGEN_BOOST) && player->GetLevel() < 15 ? 2.066 - player->GetLevel() * 0.066 : 1.0;
-        return player->OCTRegenHPPerSpirit() * sWorld->getRate(RATE_HEALTH) * boost * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_HEALTH_REGEN_PERCENT);
+        return player->OCTRegenHPPerSpirit() * sWorld->getRate(RATE_HEALTH) * LowLevelBoost(player) * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_HEALTH_REGEN_PERCENT);
     }
 
     std::vector<std::string> Collect(Player* player)
@@ -385,8 +421,9 @@ namespace
         add("hp", player->GetMaxHealth());
         add("power", player->GetMaxPower(player->getPowerType()) / (player->getPowerType() == POWER_RAGE || player->getPowerType() == POWER_RUNIC_POWER ? 10.0 : 1.0));
         add("powerType", player->getPowerType());
-        add("ap", player->GetTotalAttackPowerValue(BASE_ATTACK));
-        add("rap", player->GetTotalAttackPowerValue(RANGED_ATTACK));
+        double const melee = player->GetTotalAttackPowerValue(BASE_ATTACK), ranged = player->GetTotalAttackPowerValue(RANGED_ATTACK);
+        rows.push_back("ap," + Num(melee) + "," + Num(melee * (DamagePerPower(player, BASE_ATTACK) + DamagePerPower(player, OFF_ATTACK))));
+        rows.push_back("rap," + Num(ranged) + "," + Num(ranged * DamagePerPower(player, RANGED_ATTACK)));
 
         // Weapons.
         struct Hand { WeaponAttackType type; char const* key; };
@@ -453,7 +490,7 @@ namespace
             thorns += std::max(0, effect->GetAmount());
         add("thorns", thorns);
 
-        // Regeneration, per second (Player::RegenerateHealth runs every 2 seconds).
+        // Regeneration, per 5 seconds (Player::RegenerateHealth runs every 2 seconds).
         double const spirit = SpiritHealth(player);
         // The core keeps the gear's health regeneration to itself, so it is read from the items (an enchant's is not counted).
         int32 gear = 0;
@@ -463,12 +500,14 @@ namespace
                     if (item->GetTemplate()->ItemStat[i].ItemStatType == ITEM_MOD_HEALTH_REGEN)
                         gear += item->GetTemplate()->ItemStat[i].ItemStatValue;
         double const always = player->GetTotalAuraModifier(SPELL_AURA_MOD_HEALTH_REGEN_IN_COMBAT) + gear / 2.5;
-        add("hpRegen", (spirit + player->GetTotalAuraModifier(SPELL_AURA_MOD_REGEN) * 0.4 + always) / 2.0);
-        add("hpRegenCombat", ((player->HasRegenDuringCombatAura() ? spirit * player->GetTotalAuraModifier(SPELL_AURA_MOD_REGEN_DURING_COMBAT) / 100.0 : 0.0) + always) / 2.0);
+        add("hpRegen", (spirit + player->GetTotalAuraModifier(SPELL_AURA_MOD_REGEN) * 0.4 + always) * 2.5);
+        add("hpRegenCombat", ((player->HasRegenDuringCombatAura() ? spirit * player->GetTotalAuraModifier(SPELL_AURA_MOD_REGEN_DURING_COMBAT) / 100.0 : 0.0) + always) * 2.5);
         bool const mana = player->GetMaxPower(POWER_MANA) > 0;
-        add("mana5", mana ? player->GetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER) + POWER_MANA) * 5.0 : 0);
-        add("mana5c", mana ? player->GetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_REGEN_INTERRUPTED_FLAT_MODIFIER) + POWER_MANA) * 5.0 : 0);
-        add("energy", player->getPowerType() == POWER_ENERGY ? 10.0 + player->GetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER) + POWER_ENERGY) : 0);
+        double const manaRate = ServerRate("mana5") * LowLevelBoost(player) * 5.0;
+        add("manaMax", player->GetMaxPower(POWER_MANA));
+        add("mana5", mana ? player->GetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER) + POWER_MANA) * manaRate : 0);
+        add("mana5c", mana ? player->GetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_REGEN_INTERRUPTED_FLAT_MODIFIER) + POWER_MANA) * manaRate : 0);
+        add("energy", player->getPowerType() == POWER_ENERGY ? (10.0 + player->GetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER) + POWER_ENERGY)) * ServerRate("energy") : 0);
 
         // Movement in yards a second, and how much of the game's stock speed that is.
         struct Move { UnitMoveType type; char const* key; double stock; };
@@ -477,6 +516,21 @@ namespace
         add("slow", player->GetMaxNegativeAuraModifier(SPELL_AURA_MOD_DECREASE_SPEED));
         add("size", player->GetObjectScale() * 100.0);
         add("reach", player->GetCombatReach());
+
+        // What the character gets more or less of: the server's rate, its own choices, and its auras, in percent on top of the game's own.
+        auto gains = [&](char const* key, double auras)
+        {
+            double factor = auras * ServerRate(key);
+            for (ExperienceChange const& change : OwnChanges(player, key))
+                factor *= 1.0 + change.percent / 100.0;
+            add(key, (factor - 1.0) * 100.0);
+        };
+        gains("xp", player->GetTotalAuraMultiplier(SPELL_AURA_MOD_XP_PCT));
+        gains("xpQuest", player->GetTotalAuraMultiplier(SPELL_AURA_MOD_XP_QUEST_PCT));
+        gains("xpExplore", 1.0);
+        gains("rep", 1.0 + player->GetTotalAuraModifier(SPELL_AURA_MOD_REPUTATION_GAIN) / 100.0);
+        gains("honor", 1.0 + player->GetMaxPositiveAuraModifier(SPELL_AURA_MOD_HONOR_GAIN_PCT) / 100.0);
+        gains("arena", 1.0);
 
         for (AuraStat const& stat : PureStats())
             add(stat.key, PureTotal(player, stat));
@@ -492,7 +546,7 @@ namespace
 
     // ---- where a stat comes from ---------------------------------------------------------------
 
-    enum Group : uint8 { GROUP_GEAR = 1, GROUP_TALENTS, GROUP_BUFFS, GROUP_DEBUFFS, GROUP_TARGET, GROUP_BASE };
+    enum Group : uint8 { GROUP_GEAR = 1, GROUP_TALENTS, GROUP_BUFFS, GROUP_DEBUFFS, GROUP_TARGET, GROUP_BASE, GROUP_SERVER, GROUP_OWN };
     enum Part : uint8 { PART_ITEM, PART_ENCHANT, PART_TEMPORARY, PART_GEM, PART_SOCKETS, PART_SUFFIX, PART_EFFECT, PART_SET };
 
     // What item stats don't have a number for, past the last ITEM_MOD_*.
@@ -636,7 +690,7 @@ namespace
         {
             { "str", { ITEM_MOD_STRENGTH } }, { "agi", { ITEM_MOD_AGILITY } }, { "sta", { ITEM_MOD_STAMINA } }, { "int", { ITEM_MOD_INTELLECT } }, { "spi", { ITEM_MOD_SPIRIT } },
             { "hp", { ITEM_MOD_HEALTH } }, { "ap", { ITEM_MOD_ATTACK_POWER, GEAR_FERAL_POWER } }, { "rap", { ITEM_MOD_ATTACK_POWER, ITEM_MOD_RANGED_ATTACK_POWER } },
-            { "heal", { ITEM_MOD_SPELL_POWER, ITEM_MOD_SPELL_HEALING_DONE } }, { "mana5", { ITEM_MOD_MANA_REGENERATION } }, { "mana5c", { ITEM_MOD_MANA_REGENERATION } },
+            { "heal", { ITEM_MOD_SPELL_POWER, ITEM_MOD_SPELL_HEALING_DONE } }, { "hpRegen", { ITEM_MOD_HEALTH_REGEN } }, { "hpRegenCombat", { ITEM_MOD_HEALTH_REGEN } }, { "mana5", { ITEM_MOD_MANA_REGENERATION } }, { "mana5c", { ITEM_MOD_MANA_REGENERATION } },
             { "spen", { ITEM_MOD_SPELL_PENETRATION } }, { "blockValue", { ITEM_MOD_BLOCK_VALUE } }, { "armor", { GEAR_ARMOR } }, { "resilience", { ITEM_MOD_RESILIENCE_RATING, ITEM_MOD_CRIT_TAKEN_RATING, ITEM_MOD_CRIT_TAKEN_MELEE_RATING } },
         };
         for (Flat const& f : FLAT)
@@ -731,10 +785,9 @@ namespace
             case SPELL_AURA_MOD_ATTACKER_MELEE_HIT_CHANCE:
             case SPELL_AURA_MOD_ATTACKER_RANGED_HIT_CHANCE:
             case SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE: return -amount;
-            // The page counts health regeneration per second.
-            case SPELL_AURA_MOD_REGEN: return amount * 0.2;
-            case SPELL_AURA_MOD_HEALTH_REGEN_IN_COMBAT: return amount * 0.5;
-            case SPELL_AURA_MOD_REGEN_DURING_COMBAT: return key == "hpRegenCombat" ? SpiritHealth(player) * amount / 200.0 : amount;
+            // Every 2 seconds in the core, every 5 on the page. SPELL_AURA_MOD_REGEN counts 5 seconds itself.
+            case SPELL_AURA_MOD_HEALTH_REGEN_IN_COMBAT: return amount * 2.5;
+            case SPELL_AURA_MOD_REGEN_DURING_COMBAT: return key == "hpRegenCombat" ? SpiritHealth(player) * amount / 40.0 : amount;
             // A share of the mana from spirit, all of it at 100% (Player::UpdateManaRegen).
             case SPELL_AURA_MOD_MANA_REGEN_INTERRUPT:
                 if (key != "mana5c")
@@ -788,10 +841,15 @@ namespace
                     if (effect->GetMiscValue() & (1 << rating))
                         amounts[{ OriginOf(player, effect), effect->GetId(), key == "resilience" ? 'f' : 'r' }] += AmountOf(player, key, effect);
         std::vector<std::string> rows;
-        // Rate.MoveSpeed.Player speeds up every way of moving and comes from no aura, so it has a row of its own.
-        if (key == "run" || key == "swim" || key == "fly")
-            if (int32 const everyone = int32(std::lround((sWorld->getRate(RATE_MOVESPEED_PLAYER) - 1.0f) * 100.0f)))
-                rows.push_back("0," + std::to_string(everyone) + ",p,S,0,0," + std::to_string(GROUP_BASE) + ",0,0,-");
+        // What comes from no aura and no item.
+        auto rate = [&rows](double percent, Group group, std::string const& name)
+        {
+            if (std::fabs(percent) >= 0.005)
+                rows.push_back("0," + Num(percent) + ",p,S,0,0," + std::to_string(group) + ",0,0," + (name.empty() ? "-" : Escape(name)));
+        };
+        rate((ServerRate(key) - 1.0) * 100.0, GROUP_SERVER, "");
+        for (ExperienceChange const& change : OwnChanges(player, key))
+            rate(change.percent, GROUP_OWN, change.name);
         for (auto const& [what, amount] : amounts)
         {
             if (std::fabs(amount) < 0.005)

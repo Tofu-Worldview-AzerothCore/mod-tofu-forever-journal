@@ -53,6 +53,18 @@ function CHECK(t)
 		assert(T.trees[1].heads.used == 3 and T.trees[1].lines.used == 4, "lines " .. T.trees[1].lines.used)
 		assert(not T.controls.learn:IsEnabled() and t.textShown("3 points to place"))
 	end)
+	step("another page shows a talent", function ()
+		local link = GetTalentLink
+		GetTalentLink = function (tab, i) return tab == 1 and "|Htalent:" .. 1000 + i .. ":1|h[x]|h" or nil end
+		J.OpenSection("dungeons", true) tick(0.5)
+		assert(J.HasTalent(1002) and not J.HasTalent(5) and not J.ShowTalent(5), "another class's talent")
+		assert(J.ShowTalent(1002)) tick(0.5)
+		local T = J.Talents
+		assert(J.IsTabShown("talents") and talent(T.trees[1], "Ignite").found:IsShown() and not talent(T.trees[1], "Beside").found:IsShown(), "not lit up")
+		J.OpenSection("dungeons", true) tick(0.5) J.OpenTab("talents") tick(0.5)
+		assert(not talent(T.trees[1], "Ignite").found:IsShown(), "still lit up")
+		GetTalentLink = link
+	end)
 	step("points are planned, taken back, cleared, and learned after a question", function ()
 		local T = J.Talents
 		press(talent(T.trees[1], "Ignite"))

@@ -14,6 +14,7 @@ local panel, message
 local trees, specTabs, glyphs, controls = {}, {}, {}, {}
 local picked -- the view: { pet =, group = }
 local wasPreview
+local found -- the talent another page asked for: { tab =, index = }, in the specialization in use
 
 local function views()
 	local out = {}
@@ -67,6 +68,12 @@ local function makeTalent(tree)
 		GameTooltip:Show()
 	end
 	b.tip = tip
+	b.found = b:CreateTexture(nil, "OVERLAY")
+	b.found:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+	b.found:SetBlendMode("ADD")
+	b.found:SetVertexColor(1, 0.82, 0)
+	b.found:SetSize(66, 66)
+	b.found:SetPoint("CENTER", b, "CENTER", 0, 0)
 	b:SetScript("OnEnter", tip)
 	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 	b:SetScript("OnClick", function (self, button)
@@ -203,6 +210,7 @@ local function drawTree(tree, v, points)
 			b.rank:SetText(rank)
 			J.SetShown(b.rank, open or rank > 0)
 			J.SetShown(b.border, open or rank > 0)
+			J.SetShown(b.found, found and active and not v.pet and found.tab == tree.tab and found.index == i)
 			if GameTooltip:IsOwned(b) then b:tip() end
 		end
 	end
@@ -294,7 +302,7 @@ local function build(p)
 	local prev
 	for i = 1, 3 do
 		local tab = J.CreateTab(p, "", function ()
-			picked = views()[i]
+			picked, found = views()[i], nil
 			draw()
 		end)
 		if prev then tab:SetPoint("LEFT", prev, "RIGHT", 0, 0) else tab:SetPoint("TOPLEFT", p, "TOPLEFT", 6, -2) end
@@ -374,6 +382,7 @@ local function build(p)
 		draw()
 	end)
 	p:HookScript("OnHide", function ()
+		found = nil
 		if wasPreview ~= nil then SetCVar("previewTalents", wasPreview) end
 		wasPreview = nil
 	end)
@@ -384,6 +393,32 @@ local function build(p)
 		if event == "ACTIVE_TALENT_GROUP_CHANGED" then picked = nil end
 		J.Debounce("tofu-talents", 0.05, draw)
 	end)
+end
+
+-- Where a talent of the class is, by its ID in Talent.dbc: its tree and its place in it, nil for one of another class.
+local places
+local function placeOf(id)
+	if not places then
+		places = {}
+		for tab = 1, GetNumTalentTabs(false, false) or 0 do
+			for i = 1, GetNumTalents(tab, false, false) or 0 do
+				local talent = tonumber((GetTalentLink(tab, i, false, false) or ""):match("talent:(%d+)"))
+				if talent then places[talent] = { tab = tab, index = i } end
+			end
+		end
+		if not next(places) then places = nil end -- too early
+	end
+	return places and places[id]
+end
+function J.HasTalent(id) return placeOf(id) ~= nil end
+
+-- Opens the page on the specialization in use, with a talent lit up until the page is left.
+function J.ShowTalent(id)
+	local place = placeOf(id)
+	if not place or not J.OpenSection("talents") then return false end
+	picked, found = nil, place
+	draw()
+	return true
 end
 
 Journal.TofuTab("talents", { enabled = true, icon = "Interface\\Icons\\Ability_Marksmanship", build = build })
