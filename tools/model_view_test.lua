@@ -275,6 +275,30 @@ function CHECK(t)
 		assert(x > 32 and x < 48 and y > 24 and y < 37, "a right drag of 40, 30 moves it by " .. x .. ", " .. y)
 	end)
 
+	t.step("a camera far off: the model comes closer, and looks as when it is enlarged where it is", function ()
+		-- Hakkar the Soulflayer's: 38.4 yards before the feet and 1.94 up, looking at 4.661 over them.
+		local function place(near)
+			ModelViewLib.LoadFits({ { 1.26, 4.661, 0.146, 0.215, "308", false, near and 38.4 or nil, near and 1.94 or nil } }, {})
+			local m = CreateModelView(host)
+			local depth
+			local set = m.SetPosition
+			function m:SetPosition(d, ...) depth = d return set(self, d, ...) end
+			J.ShowCreature(m, 308)
+			t.tick(2)
+			ModelViewLib.Zoom(m, 2)
+			m.mvView.x, m.mvView.y = 1.5, -0.7
+			ModelViewLib.Turn(m, 0.1)
+			-- a point 3 yards over the feet and 1 to the side: how far to the side and up it is seen, and how far off
+			local x, y, z = depth, m.__x + m.__scale, m.__y + 3 * m.__scale
+			return y / (38.4 - x), (z - 1.94) / (38.4 - x), 38.4 - x, m.__scale
+		end
+		local side, up, off, scale = place(false)
+		local side2, up2, off2, scale2 = place(true)
+		assert(math.abs(side - side2) < 1e-6 and math.abs(up - up2) < 1e-6, "it is seen elsewhere: " .. side .. ", " .. up .. " and " .. side2 .. ", " .. up2)
+		assert(scale > 4 and scale2 == 1 and off == 38.4 and off2 > 4 and off2 < 9, "it isn't closer at its own size: " .. scale2 .. ", " .. off2)
+		ModelViewLib.LoadFits({}, {})
+	end)
+
 	t.step("the options", function ()
 		local m = CreateModelView(host, { wheel = false, raise = 20 })
 		assert(m:GetFrameLevel() == host:GetFrameLevel() + 21 and m.backdrop:GetFrameLevel() == host:GetFrameLevel() + 20, "raise")
