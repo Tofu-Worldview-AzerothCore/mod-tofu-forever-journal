@@ -3,7 +3,7 @@
 -- Views (the master view), all four: Character this character's own figures, Horde and Alliance the faction's characters added up, Account both factions added up (P.Figure). Achievements count by the view as on Battlegrounds: Character counts the player's own faction, the account view each neutral achievement once per faction.
 -- From the top: the Sync row (core's J.CreateSyncBar); this character's honor points with Honor Vendors (pg:PointsCard); Combat, with enemy faction kills and honor gained (Account or faction, Character, Today, Yesterday), kills of and deaths to Players and NPCs, and the enemy faction kill achievements; then Duels. Figures of one battleground or arena are on their own pages.
 -- Enemy faction kills (PvP kills until 2026-12-26) are every kill of the enemy faction, NPCs too; honorable kills, which the ranks count, are on Honor Rank. A bot counts as a player: it plays a character.
--- Honor from duels, and the figures of P.OWN, are counted from the day the server began to: the game keeps no total of them. No hover says so (Chris, 2026-12-26).
+-- Honor from duels, and the figures of P.OWN, are counted from the day the server began to: the game keeps no total of them. No hover says so (Chris, 2026-12-26). The honor gained starts with what a character held before that, and the four cells split it into kills and other sources (Chris, 2026-12-29; the server's P rows honor-<source>); honor whose source was never recorded is under battlegrounds.
 
 local J = Journal
 local P = J.Pvp
@@ -81,12 +81,13 @@ local function build(panel)
 
 	-- A cell of figures: a framed icon, a title, and lines of { icon, text, hover }.
 	local CELL_HEIGHT = 66
-	local function cell(x, top, w, icon, title, lines)
-		pg:CellCard(x, top, w, CELL_HEIGHT)
+	local LINE_HEIGHT = 17
+	local function cell(x, top, w, icon, title, lines, height)
+		pg:CellCard(x, top, w, height or CELL_HEIGHT)
 		pg:FramedIcon(icon, x + 13, top - 17, 32)
 		pg:Cell(title, x + 58, top - 9, w - 64, GameFontNormal, 1, 0.82, 0)
 		for i, l in ipairs(lines) do
-			pg.y = top - 10 - i * 17
+			pg.y = top - 10 - i * LINE_HEIGHT
 			pg:Stats({ l }, x + 58, w - 64, 14)
 		end
 	end
@@ -110,6 +111,9 @@ local function build(panel)
 		end
 	end
 
+	-- Where honor other than from kills comes from: the server's name, and the label in the hover.
+	local SOURCES = { { "battles", "Battlegrounds and Wintergrasp" }, { "quests", "Quests" }, { "duels", "Duels" }, { "other", "Items and the Rest" } }
+
 	local PVP_KILL = "Enemy players of any level and the enemy faction's NPCs, killed by you or by your group near you. Honorable kills are counted in."
 
 	local function combat(v)
@@ -123,18 +127,36 @@ local function build(panel)
 		local faction = v == "C" and P.Own() or v
 		local top, w = pg.y, math.floor((pg.width - TILE_GAP * 3) / 4)
 		local function day(tip) tip:AddLine(P.DAY_LINE, 0.7, 0.7, 0.7, true) end
-		local function card(i, icon, title, view, kills, honor, own)
-			cell((i - 1) * (w + TILE_GAP), top, w, icon, title, {
+		-- an older server doesn't send the sources
+		local split = figures.stats["honor-kills"] ~= nil
+		local height = CELL_HEIGHT + (split and 2 * LINE_HEIGHT or 0)
+		-- the two lines that split a cell's honor; when: the end of the server's names for that day
+		local function sources(lines, view, when, more)
+			local others = {}
+			for _, s in ipairs(SOURCES) do table.insert(others, "honor-" .. s[1] .. when) end
+			local kills = figure("blows", "Honor from Kills", "Honor for honorable kills, wherever they were made, and for killing the enemy's city leaders.", view, of("honor-kills" .. when), more)
+			local rest = figure("battlegrounds", "Honor from Other Sources", "Everything but kills. The quests of battlegrounds and Wintergrasp count with them. Arenas pay no honor.", view, of(unpack(others)), function (tip)
+				for i, s in ipairs(SOURCES) do tip:AddDoubleLine(s[2], J.Number(P.Figure(figures, others[i], view)), 1, 0.82, 0, 1, 1, 1) end
+				if more then more(tip) end
+			end)
+			kills[2], rest[2] = kills[2] .. " |cffccbf99From Kills|r", rest[2] .. " |cffccbf99Other Sources|r"
+			table.insert(lines, kills)
+			table.insert(lines, rest)
+		end
+		local function card(i, icon, title, view, kills, honor, own, when)
+			local lines = {
 				figure("kills", "Enemy Faction Kills", PVP_KILL, view, of(kills), not own and day or nil),
 				figure("honor", "Honor Gained", "Every point of honor gained, spent or not: kills, battlegrounds, quests, and duels.", view, of(honor), not own and day or nil),
-			})
+			}
+			if split then sources(lines, view, when, not own and day or nil) end
+			cell((i - 1) * (w + TILE_GAP), top, w, icon, title, lines, height)
 		end
-		card(1, faction == "E" and "account" or faction == "H" and "leadersH" or "leadersA", faction == "E" and "Account" or P.NAME[faction], faction, P.PVP.ALL, P.OWN.HONOR_EARNED, true)
-		card(2, P.Own() == "H" and "leadersH" or "leadersA", "Character", "C", P.PVP.ALL, P.OWN.HONOR_EARNED, true)
-		card(3, "today", "Today", v, P.PVP.TODAY, P.PVP.HONOR_TODAY)
-		card(4, "yesterday", "Yesterday", v, P.PVP.YESTERDAY, P.PVP.HONOR_YESTERDAY)
+		card(1, faction == "E" and "account" or faction == "H" and "leadersH" or "leadersA", faction == "E" and "Account" or P.NAME[faction], faction, P.PVP.ALL, P.OWN.HONOR_EARNED, true, "")
+		card(2, P.Own() == "H" and "leadersH" or "leadersA", "Character", "C", P.PVP.ALL, P.OWN.HONOR_EARNED, true, "")
+		card(3, "today", "Today", v, P.PVP.TODAY, P.PVP.HONOR_TODAY, false, "-today")
+		card(4, "yesterday", "Yesterday", v, P.PVP.YESTERDAY, P.PVP.HONOR_YESTERDAY, false, "-yesterday")
 		-- what was killed, and what killed: bots are players, as they play characters
-		top, w = top - CELL_HEIGHT - 8, math.floor((pg.width - TILE_GAP) / 2)
+		top, w = top - height - 8, math.floor((pg.width - TILE_GAP) / 2)
 		cell(0, top, w, "blows", "Players", {
 			figure("kills", "Players Killed", "Enemy players of any level, in the world, battlegrounds, and arenas. Every honorable kill is one.", v, of(P.PVP.PLAYERS)),
 			figure("deaths", "Deaths to Players", "Times another player killed you, anywhere, by hand or through a pet.", v, of(DEATHS, P.OWN.PET_DEATHS)),

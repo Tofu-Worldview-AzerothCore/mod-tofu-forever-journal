@@ -27,11 +27,27 @@ namespace Journal::PvpFigures
         PLAYER_KILLS       = 7,     // enemy players killed without an honorable kill for it: too low a level, or in an arena
         NPC_KILLS          = 8,     // NPCs of the enemy faction killed
         NPC_DEATHS         = 9,     // deaths to NPCs of the enemy faction
+        HONOR_BEFORE       = 10,    // honor a character held above HONOR_EARNED when it was first looked at: from before honor was recorded; written once
+        HONOR_KILLS        = 11,    // honor from honorable kills and city leaders, part of HONOR_EARNED
+        HONOR_QUESTS       = 12,    // honor from quests of the open world, part of HONOR_EARNED
+        HONOR_OTHER        = 13,    // honor from anything else outside battlegrounds and Wintergrasp (items, Silithyst), part of HONOR_EARNED
         BATTLEGROUND_BLOWS = 100,   // + battleground type: honorable killing blows there
         ARENA_BLOWS        = 200,   // + team size: killing blows on enemy players in arenas
         ARENA_KILLS        = 300,   // + team size: honorable kills in arenas
         BATTLEGROUND_DEATHS = 400,  // + battleground type: deaths to enemy players there
         KILLS_ON_DAY = 100000,      // + the day (unix time / DAY, as the core's honor days): PLAYER_KILLS and NPC_KILLS of that day; only today's and yesterday's are kept, and never sent as J rows
+        HONOR_ON_DAY = 1000000,     // * an HonorSource, + the day: the honor from that source on that day; kept and sent as KILLS_ON_DAY
+    };
+
+    // Where honor came from, as far as it is recorded. What is in none of these came from battlegrounds and Wintergrasp, their quests included.
+    enum HonorSource : uint32
+    {
+        SOURCE_UNKNOWN = 0,         // decided by where the character is
+        SOURCE_KILLS   = 1,
+        SOURCE_QUESTS  = 2,
+        SOURCE_OTHER   = 3,
+        SOURCE_DUELS   = 4,         // by day only: the total is KIND_DUEL_HONOR
+        SOURCE_BATTLES = 5,         // never recorded: the rest of the honor earned
     };
 
     // A player killed another, itself or through a pet (byPet): the killing blow, arena honorable kills, and the victim's death to the opposite faction and to a pet. Map threads.

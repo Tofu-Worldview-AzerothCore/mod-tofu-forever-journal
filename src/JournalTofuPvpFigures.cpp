@@ -6,6 +6,7 @@
  *       D,<character>,<Horde>,<Alliance>                    honor gained from duels won
  *       J,<figure>,<character>,<Horde>,<Alliance>           a count the Journal keeps itself, by Figure (JournalTofuPvpFigures.h); 0 is not sent
  *       P,<what>,<character>,<Horde>,<Alliance>             PvP kills and honor by day: all, today, yesterday (kills), players (kills), honor-today, honor-yesterday
+ *       P,honor-<source>[-today|-yesterday],...             the honor by source: kills, quests, duels, other, and battles (battlegrounds and Wintergrasp: the rest of the honor gained)
  *       H,<honor held>,<honor cap>                          the asking character's
  *
  * PvP kills (Chris, 2026-12-25), apart from the honorable kills that the honor ranks count: every enemy player or bot of any level, in the world, a battleground, or an arena, and every NPC that belongs to the enemy faction, of any level (guards, townsfolk, battleground troops, leaders). Wild creatures, monsters, neutral NPCs, summoned and player-controlled creatures, and duels never count. Each living group member near enough to share a kill (IsAtGroupRewardDistance) gets one, as with honorable kills.
@@ -22,7 +23,8 @@
  *   deaths to a player's pet or totem: the game's deaths to other players (1501) counts only a player's own blow, so the page adds these to it.
  *   the kill that ends a match counts (Counting, below).
  *   arena honorable kills: the core rewards none in an arena (Player::RewardHonor). The killer and each team mate near enough to share it (IsAtGroupRewardDistance), as Battleground::HandleKillPlayer keeps the scoreboard.
- *   honor earned: the core has no hook and no total, but adds every honor gain to the character's honor of today (PLAYER_FIELD_TODAY_CONTRIBUTION), also past the honor cap. What it rose by since the last look is recorded at each save, so the count is exactly as durable as the honor itself; what the asking character earned since its save is added to the answer.
+ *   honor earned: the core has no hook and no total, but adds every honor gain to the character's honor of today (PLAYER_FIELD_TODAY_CONTRIBUTION), also past the honor cap. What it rose by since the last look is recorded at each save, so the count is exactly as durable as the honor itself; what the asking character earned since its save is added to the answer. The honor a character held before that (HONOR_BEFORE) is written once at its login and added to J,2.
+ *   honor by source (Chris, 2026-12-29): every rise is given to a source as it is looked at (Settle), right after the core pays for a kill, a duel, or a quest, and at each zone change and save. Battlegrounds and Wintergrasp, with their quests, are never recorded: they are the honor gained less the other sources, so honor from before the sources were recorded shows there too (Chris). Arenas pay no honor.
  *   Wintergrasp workshops and towers: JournalTofuPvpWintergrasp.cpp.
  *
  * Released under the MIT License.
@@ -33,6 +35,8 @@
 #include "AchievementMgr.h"
 #include "Battleground.h"
 #include "DBCStores.h"
+#include "ObjectAccessor.h"
+#include "QuestDef.h"
 #include "DatabaseEnv.h"
 #include "Creature.h"
 #include "GameTime.h"
@@ -167,12 +171,27 @@ namespace
                 for (auto const& [figure, value] : itr->second)
                     add(counts[figure], c, value);
         for (auto const& [figure, f] : counts)
-            if (figure < PvpFigures::KILLS_ON_DAY)
+            if (figure < PvpFigures::KILLS_ON_DAY && (figure < PvpFigures::HONOR_BEFORE || figure > PvpFigures::HONOR_OTHER) && figure != PvpFigures::HONOR_EARNED)
                 rows.push_back("J," + std::to_string(figure) + "," + Row(f));
 
         // PvP kills: the honorable ones and the rest.
         uint32 const day = Today();
-        Figures all{}, players{}, today{}, yesterday{}, honorToday{}, honorYesterday{};
+        Figures all{}, players{}, today{}, yesterday{}, honorToday{}, honorYesterday{}, honorAll{};
+        // The honor by source: of all time, of today, and of yesterday.
+        struct Span { char const* suffix; std::array<Figures, 5> by; };
+        std::array<Span, 3> spans{ { { "", {} }, { "-today", {} }, { "-yesterday", {} } } };
+        // From one character's honor gained and what is recorded of each source; the rest is from battles.
+        auto split = [&add](Span& span, Account::Character const& c, uint64 gained, std::array<uint64, 4> const& parts)
+        {
+            uint64 left = gained;
+            for (std::size_t i = 0; i < parts.size(); ++i)
+            {
+                uint64 const part = std::min(parts[i], left);
+                add(span.by[i], c, part);
+                left -= part;
+            }
+            add(span.by[4], c, left);
+        };
         for (Account::Character const& c : snap.characters)
         {
             auto const total = totals.find(c.guid);
@@ -185,7 +204,25 @@ namespace
             add(yesterday, c, t.yesterdayKills + extra(PvpFigures::KILLS_ON_DAY + day - 1));
             add(honorToday, c, t.todayHonor);
             add(honorYesterday, c, t.yesterdayHonor);
+            uint64 const gained = extra(PvpFigures::HONOR_EARNED) + extra(PvpFigures::HONOR_BEFORE);
+            add(honorAll, c, gained);
+            auto const duel = honor.find(c.guid);
+            split(spans[0], c, gained, { extra(PvpFigures::HONOR_KILLS), extra(PvpFigures::HONOR_QUESTS), extra(PvpFigures::HONOR_OTHER), duel == honor.end() ? uint64(0) : duel->second });
+            auto onDay = [&extra](uint32 when)
+            {
+                std::array<uint64, 4> parts{};
+                for (uint32 source = PvpFigures::SOURCE_KILLS; source <= PvpFigures::SOURCE_DUELS; ++source)
+                    parts[source - 1] = extra(uint32(PvpFigures::HONOR_ON_DAY) * source + when);
+                return parts;
+            };
+            split(spans[1], c, t.todayHonor, onDay(day));
+            split(spans[2], c, t.yesterdayHonor, onDay(day - 1));
         }
+        rows.push_back("J," + std::to_string(PvpFigures::HONOR_EARNED) + "," + Row(honorAll));
+        static constexpr std::array<char const*, 5> SOURCES = { "kills", "quests", "other", "duels", "battles" };
+        for (Span const& span : spans)
+            for (std::size_t i = 0; i < SOURCES.size(); ++i)
+                rows.push_back(std::string("P,honor-") + SOURCES[i] + span.suffix + "," + Row(span.by[i]));
         rows.push_back("P,all," + Row(all));
         rows.push_back("P,players," + Row(players));
         rows.push_back("P,today," + Row(today));
@@ -207,6 +244,8 @@ namespace
         return held >= cap ? 0 : std::min(paid, cap - held);
     }
 
+    void Expect(Player* player, PvpFigures::HonorSource source);
+
     class JournalTofuPvpDuels : public PlayerScript
     {
     public:
@@ -215,8 +254,12 @@ namespace
         // Map threads. Record leaves out random and addclass bots; a duel against one counts for its winner.
         void OnPlayerDuelEnd(Player* winner, Player* /*loser*/, DuelCompleteType type) override
         {
-            if (winner && type == DUEL_WON)
-                Account::Record(winner, Account::KIND_DUEL_HONOR, 0, DuelHonor(winner));
+            if (!winner || type != DUEL_WON)
+                return;
+            uint32 const honor = DuelHonor(winner);
+            if (honor)
+                Expect(winner, PvpFigures::SOURCE_DUELS);
+            Account::Record(winner, Account::KIND_DUEL_HONOR, 0, honor);
         }
     };
 
@@ -255,6 +298,7 @@ namespace
                 tCredit.players.clear();
             }
             tCredit.players.push_back(player->GetGUID());
+            Expect(player, PvpFigures::SOURCE_KILLS);
         }
     };
 
@@ -321,36 +365,112 @@ namespace
 
     // ---- honor earned ----
 
-    // The core's honor of today and of yesterday as last looked at, and the day it was, by online character; random and addclass bots have none.
-    struct HonorSeen { uint32 today = 0; uint32 yesterday = 0; uint32 day = 0; };
+    // The core's honor of today and of yesterday as last looked at, and the day it was, by online character; random and addclass bots have none. expected: what the core is about to pay for; battle: whether the character was in a battleground or Wintergrasp then; unsaved: what was earned since the last save, by figure.
+    struct HonorSeen
+    {
+        uint32 today = 0;
+        uint32 yesterday = 0;
+        uint32 day = 0;
+        PvpFigures::HonorSource expected = PvpFigures::SOURCE_UNKNOWN;
+        bool battle = false;
+        std::map<uint32, uint32> unsaved;
+    };
     std::mutex sHonorLock;
     std::unordered_map<uint32, HonorSeen> sHonorSeen;
 
     HonorSeen ReadHonor(Player* player)
     {
-        return { player->GetUInt32Value(PLAYER_FIELD_TODAY_CONTRIBUTION), player->GetUInt32Value(PLAYER_FIELD_YESTERDAY_CONTRIBUTION), Today() };
+        HonorSeen now;
+        now.today = player->GetUInt32Value(PLAYER_FIELD_TODAY_CONTRIBUTION);
+        now.yesterday = player->GetUInt32Value(PLAYER_FIELD_YESTERDAY_CONTRIBUTION);
+        now.day = Today();
+        return now;
     }
 
-    // The honor earned between two looks, each taken right after Player::UpdateHonorFields. A new day moves today into yesterday there, so what is above the last look is then in yesterday and all of today is new.
-    uint32 Earned(HonorSeen const& before, HonorSeen const& now)
+    bool InBattle(Player* player, uint32 zone)
     {
-        if (now.day == before.day)
-            return now.today > before.today ? now.today - before.today : 0;
-        return now.today + (now.yesterday > before.today ? now.yesterday - before.today : 0);
+        return player->InBattleground() || zone == AREA_WINTERGRASP;
     }
 
-    // The honor a character earned since it was last recorded. look: from now on it is recorded. 0 for one not seen logging in.
-    uint32 EarnedSince(Player* player, bool look)
+    // Whether a quest belongs to a battleground or Wintergrasp, by the heading of the quest log it is under.
+    bool IsBattleQuest(Quest const* quest)
     {
-        HonorSeen const now = ReadHonor(player);
+        int32 const sort = quest->GetZoneOrSort();
+        if (sort <= 0)
+            return sort == -QUEST_SORT_BATTLEGROUNDS;
+        if (uint32(sort) == AREA_WINTERGRASP)
+            return true;
+        AreaTableEntry const* area = sAreaTableStore.LookupEntry(uint32(sort));
+        MapEntry const* map = area ? sMapStore.LookupEntry(area->mapid) : nullptr;
+        return map && map->IsBattleground();
+    }
+
+    // Gives the honor earned since the last look to a source: what was expected, else the one named, else by where the character was. A look comes right after Player::UpdateHonorFields. A new day moves today into yesterday there, so what is above the last look is then in yesterday and all of today is new. Under sHonorLock.
+    void SettleSeen(HonorSeen& seen, HonorSeen const& now, PvpFigures::HonorSource source)
+    {
+        bool const sameDay = now.day == seen.day;
+        uint32 const late = !sameDay && now.yesterday > seen.today ? now.yesterday - seen.today : 0;
+        uint32 const fresh = !sameDay ? now.today : now.today > seen.today ? now.today - seen.today : 0;
+        if (seen.expected != PvpFigures::SOURCE_UNKNOWN)
+            source = seen.expected;
+        else if (source == PvpFigures::SOURCE_UNKNOWN)
+            source = seen.battle ? PvpFigures::SOURCE_BATTLES : PvpFigures::SOURCE_OTHER;
+        seen.today = now.today;
+        seen.yesterday = now.yesterday;
+        seen.day = now.day;
+        seen.expected = PvpFigures::SOURCE_UNKNOWN;
+        if (!late && !fresh)
+            return;
+        seen.unsaved[PvpFigures::HONOR_EARNED] += late + fresh;
+        if (source == PvpFigures::SOURCE_BATTLES)
+            return;
+        if (source == PvpFigures::SOURCE_KILLS)
+            seen.unsaved[PvpFigures::HONOR_KILLS] += late + fresh;
+        else if (source == PvpFigures::SOURCE_QUESTS)
+            seen.unsaved[PvpFigures::HONOR_QUESTS] += late + fresh;
+        else if (source == PvpFigures::SOURCE_OTHER)
+            seen.unsaved[PvpFigures::HONOR_OTHER] += late + fresh;
+        if (late)
+            seen.unsaved[uint32(PvpFigures::HONOR_ON_DAY) * source + now.day - 1] += late;
+        if (fresh)
+            seen.unsaved[uint32(PvpFigures::HONOR_ON_DAY) * source + now.day] += fresh;
+    }
+
+    // As above, for a character seen logging in; then calls after(seen), still under the lock.
+    template <typename After>
+    void Settle(Player* player, PvpFigures::HonorSource source, After after)
+    {
         std::lock_guard<std::mutex> guard(sHonorLock);
         auto itr = sHonorSeen.find(player->GetGUID().GetCounter());
         if (itr == sHonorSeen.end())
-            return 0;
-        uint32 const earned = Earned(itr->second, now);
-        if (look)
-            itr->second = now;
-        return earned;
+            return;
+        player->UpdateHonorFields();
+        SettleSeen(itr->second, ReadHonor(player), source);
+        after(itr->second);
+    }
+
+    void Settle(Player* player, PvpFigures::HonorSource source)
+    {
+        Settle(player, source, [](HonorSeen&) { });
+    }
+
+    // The core pays this character for source next.
+    void Expect(Player* player, PvpFigures::HonorSource source)
+    {
+        Settle(player, PvpFigures::SOURCE_UNKNOWN, [source](HonorSeen& seen) { seen.expected = source; });
+    }
+
+    // What a character earned since it was last recorded, by figure; none for one not seen logging in. take: from now on it is recorded.
+    std::map<uint32, uint32> Unsaved(Player* player, bool take)
+    {
+        std::map<uint32, uint32> out;
+        Settle(player, PvpFigures::SOURCE_UNKNOWN, [&out, take](HonorSeen& seen)
+        {
+            out = seen.unsaved;
+            if (take)
+                seen.unsaved.clear();
+        });
+        return out;
     }
 
     // The core leaves today's honor standing for a character that was away for a whole day or more (the last branch of Player::UpdateHonorFields clears only the kills and yesterday), so an old day's would show as today's. No kills, nothing yesterday, and honor today is what that leaves; a battleground without a kill looks the same, so the last logout decides. Before the first save, which writes a new one.
@@ -366,16 +486,35 @@ namespace
     class JournalTofuPvpHonor : public PlayerScript
     {
     public:
-        JournalTofuPvpHonor() : PlayerScript("JournalTofuPvpHonor", { PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_SAVE, PLAYERHOOK_ON_LOGOUT }) { }
+        JournalTofuPvpHonor() : PlayerScript("JournalTofuPvpHonor", { PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_SAVE, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_ON_UPDATE_ZONE, PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST }) { }
 
         void OnPlayerLogin(Player* player) override
         {
             if (!Account::Tracked(player))
                 return;
             DropOldDay(player);
-            HonorSeen const now = ReadHonor(player);
+            // Before anything is earned or spent: the honor held from before it was recorded, once.
+            CharacterDatabase.Execute("INSERT IGNORE INTO `mod_forever_journal_tofu_account_record` (`guid`, `kind`, `id`, `count`, `first`, `last`) "
+                "SELECT c.`guid`, {0}, {1}, IF(c.`totalHonorPoints` > IFNULL(r.`count`, 0), c.`totalHonorPoints` - IFNULL(r.`count`, 0), 0), UNIX_TIMESTAMP(), UNIX_TIMESTAMP() "
+                "FROM `characters` c LEFT JOIN `mod_forever_journal_tofu_account_record` r ON r.`guid` = c.`guid` AND r.`kind` = {0} AND r.`id` = {2} WHERE c.`guid` = {3}",
+                uint32(Account::KIND_PVP_FIGURE), uint32(PvpFigures::HONOR_BEFORE), uint32(PvpFigures::HONOR_EARNED), player->GetGUID().GetCounter());
+            HonorSeen now = ReadHonor(player);
+            now.battle = InBattle(player, player->GetZoneId());
             std::lock_guard<std::mutex> guard(sHonorLock);
             sHonorSeen[player->GetGUID().GetCounter()] = now;
+        }
+
+        // What was earned since the last look came from where the character was.
+        void OnPlayerUpdateZone(Player* player, uint32 newZone, uint32 /*newArea*/) override
+        {
+            Settle(player, PvpFigures::SOURCE_UNKNOWN, [battle = InBattle(player, newZone)](HonorSeen& seen) { seen.battle = battle; });
+        }
+
+        // After the quest's honor was paid.
+        void OnPlayerCompleteQuest(Player* player, Quest const* quest) override
+        {
+            if (quest && quest->CalculateHonorGain(player->GetLevel()))
+                Settle(player, IsBattleQuest(quest) ? PvpFigures::SOURCE_BATTLES : PvpFigures::SOURCE_QUESTS);
         }
 
         void OnPlayerSave(Player* player) override
@@ -387,8 +526,8 @@ namespace
                 sHonorSeen.erase(player->GetGUID().GetCounter());
                 return;
             }
-            if (uint32 const earned = EarnedSince(player, true))
-                Account::Record(player, Account::KIND_PVP_FIGURE, PvpFigures::HONOR_EARNED, earned);
+            for (auto const& [figure, amount] : Unsaved(player, true))
+                Account::Record(player, Account::KIND_PVP_FIGURE, figure, amount);
         }
 
         // After the last save.
@@ -408,6 +547,11 @@ namespace Journal::PvpFigures
             return;
         if (byPet)
             Account::Record(victim, Account::KIND_PVP_FIGURE, PET_DEATHS);
+        // The core has paid everyone it credited.
+        if (tCredit.victim == victim->GetGUID() && tCredit.at == GameTime::GetGameTimeMS())
+            for (ObjectGuid const& guid : tCredit.players)
+                if (Player* paid = ObjectAccessor::GetPlayer(*killer, guid))
+                    Settle(paid, SOURCE_KILLS);
         Battleground* bg = killer->GetBattleground();
         bool const arena = bg && bg->isArena();
         if ((!bg || Counting(bg)) && SideOf(killer) != SideOf(victim))
@@ -449,8 +593,15 @@ namespace Journal::PvpFigures
         if (!player || side == TEAM_NEUTRAL || side == SideOf(player) || !killed->GetCharmerOrOwnerGUID().IsEmpty() || killed->IsVehicle())
             return;
         Battleground* bg = player->GetBattleground();
+        // A city leader pays honor as an honorable kill does, and the core has paid it by now.
+        bool const leader = killed->IsRacialLeader();
         if (!bg || Counting(bg))
-            ShareKill(player, killed, side, NPC_KILLS, [](Player*) { return false; });
+            ShareKill(player, killed, side, NPC_KILLS, [leader](Player* sharer)
+            {
+                if (leader)
+                    Settle(sharer, SOURCE_KILLS);
+                return false;
+            });
     }
 
     void RecordNpcDeath(Creature* killer, Player* killed)
@@ -468,6 +619,8 @@ namespace Journal::PvpFigures
     void ForgetOldDays()
     {
         CharacterDatabase.Execute("DELETE FROM `mod_forever_journal_tofu_account_record` WHERE `kind` = {} AND `id` >= {} AND `id` < {}", uint32(Account::KIND_PVP_FIGURE), uint32(KILLS_ON_DAY), KILLS_ON_DAY + Today() - 1);
+        for (uint32 source = SOURCE_KILLS; source <= SOURCE_DUELS; ++source)
+            CharacterDatabase.Execute("DELETE FROM `mod_forever_journal_tofu_account_record` WHERE `kind` = {} AND `id` >= {} AND `id` < {}", uint32(Account::KIND_PVP_FIGURE), uint32(HONOR_ON_DAY) * source, uint32(HONOR_ON_DAY) * source + Today() - 1);
     }
 
     void Handle(Player* player, std::string const& req)
@@ -500,12 +653,16 @@ namespace Journal::PvpFigures
 
             // Rolls today's kills and honor over if the day changed since the last honor or save, as Honor Rank does.
             viewer->UpdateHonorFields();
-            uint32 const unsaved = EarnedSince(viewer, false);
+            std::map<uint32, uint32> const unsaved = Unsaved(viewer, false);
             auto totals = std::make_shared<std::unordered_map<uint32, PvpProgress::Totals>>(PvpProgress::LoadTotals(snap.characters));
 
             // Three parts with the same columns: 1 the duel honor (guid, 0, count), 3 the Journal's own counts (guid, figure, count), 2 the statistics' progress of the characters but the viewer (guid, criterion, counter).
             std::string query = Acore::StringFormat("SELECT CAST(IF(`kind` = {}, 1, 3) AS UNSIGNED), CAST(`guid` AS UNSIGNED), CAST(`id` AS UNSIGNED), CAST(`count` AS UNSIGNED) FROM `mod_forever_journal_tofu_account_record` WHERE `guid` IN ({}) AND `kind` IN ({}, {})",
                 uint32(Account::KIND_DUEL_HONOR), guids, uint32(Account::KIND_DUEL_HONOR), uint32(Account::KIND_PVP_FIGURE));
+            // A character that has not logged in since HONOR_BEFORE was added has no row of it yet, and cannot have spent anything since.
+            query += Acore::StringFormat(" UNION ALL SELECT CAST(3 AS UNSIGNED), CAST(c.`guid` AS UNSIGNED), CAST({1} AS UNSIGNED), CAST(IF(c.`totalHonorPoints` > IFNULL(r.`count`, 0), c.`totalHonorPoints` - IFNULL(r.`count`, 0), 0) AS UNSIGNED) FROM `characters` c "
+                "LEFT JOIN `mod_forever_journal_tofu_account_record` r ON r.`guid` = c.`guid` AND r.`kind` = {0} AND r.`id` = {2} LEFT JOIN `mod_forever_journal_tofu_account_record` b ON b.`guid` = c.`guid` AND b.`kind` = {0} AND b.`id` = {1} WHERE c.`guid` IN ({3}) AND b.`guid` IS NULL",
+                uint32(Account::KIND_PVP_FIGURE), uint32(HONOR_BEFORE), uint32(HONOR_EARNED), guids);
             if (!others.empty() && !criteria.empty())
                 query += Acore::StringFormat(" UNION ALL SELECT CAST(2 AS UNSIGNED), CAST(`guid` AS UNSIGNED), CAST(`criteria` AS UNSIGNED), CAST(`counter` AS UNSIGNED) FROM `character_achievement_progress` WHERE `guid` IN ({}) AND `criteria` IN ({})", others, criteria);
 
@@ -518,8 +675,8 @@ namespace Journal::PvpFigures
                     return;
                 std::unordered_map<uint32, uint64> honor;
                 std::unordered_map<uint32, Progress> own;
-                if (unsaved)
-                    own[roster->viewer][HONOR_EARNED] = unsaved;
+                for (auto const& [figure, amount] : unsaved)
+                    own[roster->viewer][figure] = amount;
                 if (result)
                     do
                     {
