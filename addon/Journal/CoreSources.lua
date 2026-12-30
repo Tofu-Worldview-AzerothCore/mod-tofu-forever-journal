@@ -121,11 +121,17 @@ local function openInside(s)
 	end
 end
 
--- What a click on a source does: the hover's line and the function, or nil. A container's opens its own sources instead (SourceLines).
-local function clickOf(s, letter, id, name)
-	if (s.kind == "D" or s.kind == "G") and (s.instance or 0) > 0 then return "Click to open it in the dungeon journal.", function () J.OpenSource(nil, nil, s) end end
+-- What a click on a source leads to on another page of the Journal, for every page that lists sources: the hover's line and the function, or nil. A chest or creature in a dungeon opens the dungeon, a quest its own page.
+function J.SourcePage(s)
+	if (s.kind == "D" or s.kind == "G") and (s.instance or 0) > 0 then return "Click to open it in the dungeon journal.", function () J.OpenInstance(s.instance, { boss = s.boss and s.boss > 0 and s.boss or nil, tab = "loot", variant = s.variant }) end end
 	if (s.inside or 0) > 0 then return s.kind == "G" and "Click to see the chests on the dungeon's map." or "Click to open its dungeon.", function () openInside(s) end end
 	if s.kind == "Q" and s.how ~= 2 and J.Has(J.HELLO_QUESTS) and J.Has(J.HELLO_QUEST_LINKS) then return "Click to open this quest.", function () Journal.OpenQuest(s.quest) end end
+end
+
+-- What a click on a source does: the hover's line and the function, or nil. A container's opens its own sources instead (SourceLines).
+local function clickOf(s, letter, id, name)
+	local tip, open = J.SourcePage(s)
+	if tip then return tip, open end
 	local place = s.zones and s.zones[1]
 	if place and hasMap(place.zone) then return "Click to see it on Exploration.", function () openSpots(letter, id, place.zone, { s.index }, name) end end
 	if s.kind == "A" then return "Click to open the achievement.", function () J.OpenSource(nil, nil, s) end end

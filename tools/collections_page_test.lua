@@ -108,6 +108,17 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 	assert(not said:find("about 1 in"), "a chance is a percentage alone")
 	local best, does = J.LikeliestSource({ { kind = "H" }, { kind = "D", placed = true, name = "Somebody", ppm = 20000 }, { kind = "D", placed = true, name = "Another", ppm = 50000 } })
 	assert(best.name == "Another" and does == "Click to flag Another on your map.", "the likeliest drop")
+	-- A creature in a dungeon opens the dungeon, never a flag on the map.
+	do
+		local open, id, opts = J.OpenInstance
+		J.OpenInstance = function (i, o) id, opts = i, o end
+		local inside = { kind = "D", placed = true, name = "Somebody", ppm = 20000, inside = 47 }
+		local _, line = J.LikeliestSource({ inside })
+		assert(line == "Click to open its dungeon.", tostring(line))
+		J.OpenSource("mounts", { id = 470 }, inside)
+		assert(id == 47 and opts.trash == true, "the Source button opens the dungeon of a creature in it")
+		J.OpenInstance = open
+	end
 	assert(J.LikeliestSource({ { kind = "H" }, { kind = "R" } }) == nil, "the auction house opens nothing")
 	best, does = J.LikeliestSource({ { kind = "I", item = 54218, ppm = 4490, from = { kind = "V", placed = true, name = "Meezlo" } }, { kind = "A", achievement = 1234 } })
 	assert(best.kind == "A" and does == "Click to open the achievement.", "an achievement before a box")

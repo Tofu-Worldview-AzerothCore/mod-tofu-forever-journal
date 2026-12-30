@@ -277,7 +277,8 @@ J.DescribeSource = describe
 
 -- Tofu: what a click on a source does, as the hover's last line, or nil when it does nothing (the auction house, a world drop); and what does it.
 local function opens(s, name)
-	if (s.kind == "D" or s.kind == "G") and s.instance and s.instance > 0 then return "Click to open it in the dungeon journal." end
+	local page = J.SourcePage(s)
+	if page then return page end
 	if s.kind == "A" then return "Click to open the achievement." end
 	if s.kind == "I" then
 		local link = J.CollectionLink(s.item)
@@ -301,11 +302,12 @@ function J.LikeliestSource(list)
 	return best, does
 end
 
--- Opens a source of an entry: its achievement, its boss in the dungeon journal, the page or the source of its box, or a flag on the map. say(text) is told where the flag went; the chat is when there's none.
+-- Opens a source of an entry: its achievement, its quest, its boss or dungeon in the dungeon journal, the page or the source of its box, or a flag on the map. say(text) is told where the flag went; the chat is when there's none.
 function J.OpenSource(kind, e, s, say)
 	if not s then return end
-	if (s.kind == "D" or s.kind == "G") and s.instance and s.instance > 0 then
-		J.OpenInstance(s.instance, { boss = s.boss and s.boss > 0 and s.boss or nil, tab = "loot", variant = s.variant })
+	local page, open = J.SourcePage(s)
+	if page then
+		open()
 	elseif s.kind == "A" then
 		if Journal.OpenAchievement and Journal.OpenAchievement(s.achievement) then return end
 		if not AchievementFrame and AchievementFrame_LoadUI then AchievementFrame_LoadUI() end
