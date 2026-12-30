@@ -170,7 +170,7 @@ local function columns(own)
 end
 local function zoneColumn(left, width) return { key = "zone", name = "Zone", left = left, width = width, text = function (p) return p.zone end, value = function (p) return p.zone ~= "" and p.zone or nil end } end
 local function noteColumn(left, width) return { key = "note", name = "Note", left = left, width = width, text = function (p) return p.note end, value = function (p) return p.note ~= "" and p.note or nil end } end
-local function lastColumn(left) return { key = "last", name = "Last Online", left = left, width = 92, text = function (p) return p.last end, value = function (p) return p.away end } end
+local function lastColumn(left) return { key = "last", name = "Last Online", left = left, width = 84, text = function (p) return p.last end, value = function (p) return p.away end } end
 
 -----------------------------------------
 -- guild
@@ -240,35 +240,34 @@ local function guildCard(p)
 	return { name = p.name, class = p.class, sub = levelLine(p), actions = actions, lines = { { "Officer note", CanViewOfficerNote() and p.officer or nil } } }
 end
 
+-- What the bar over a view says at its right; online nil where it isn't counted.
+local function figure(online, all, shown)
+	return (online and J.Number(online) .. " online, " or "") .. J.Number(all) .. " in all" .. (shown < all and ", " .. J.Number(shown) .. " listed" or "")
+end
+
 local function buildGuild(host)
-	local bar = CreateFrame("Frame", nil, host)
-	bar:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
-	bar:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
-	bar:SetHeight(46)
-	local title = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, -4)
-	title:SetSize(560, 14)
-	title:SetJustifyH("LEFT")
-	local motd = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	motd:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, -20)
-	motd:SetSize(780, 24)
-	motd:SetJustifyH("LEFT")
-	motd:SetJustifyV("TOP")
-	local invite = J.CreateButton(bar, "Invite to Guild", 120, 22)
-	invite:SetPoint("RIGHT", bar, "RIGHT", -4, 0)
+	local top, below = J.CreatePeopleTop(host)
+	local invite = J.CreateButton(top.body, "Invite to Guild", 120, 22)
+	invite:SetPoint("RIGHT", top.body, "RIGHT", -10, 1)
 	invite:SetScript("OnClick", function () J.AskText("Invite which player to the guild?", "Invite", "", 12, function (name) GuildInvite(name) end) end)
-	local edit = J.CreateButton(bar, "Edit Message", 110, 22)
+	local edit = J.CreateButton(top.body, "Edit Message", 110, 22)
 	edit:SetPoint("RIGHT", invite, "LEFT", -4, 0)
 	edit:SetScript("OnClick", function () J.AskText("Message of the day:", SAVE or "Save", GetGuildRosterMOTD() or "", 128, function (text) GuildSetMOTD(text) end, true) end)
-	local below = CreateFrame("Frame", nil, host)
-	below:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
-	below:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
+	local head = top.body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	head:SetPoint("TOPLEFT", top.body, "TOPLEFT", 12, -5)
+	head:SetText("Message of the Day")
+	local motd = top.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	motd:SetPoint("TOPLEFT", top.body, "TOPLEFT", 12, -19)
+	motd:SetPoint("RIGHT", edit, "LEFT", -12, 0)
+	motd:SetHeight(12)
+	motd:SetJustifyH("LEFT")
 	local people = J.CreatePeople(below, {
+		title = "Members", cardTitle = "Member",
 		hint = "Click a member for their notes and what you can do.",
 		before = onlineFirst, rows = guildRows, card = guildCard,
 		columns = columns({
 			{ key = "rank", name = "Rank", left = 364, width = 100, text = function (p) return p.rank end, value = function (p) return p.rankIndex end },
-			zoneColumn(468, 136), noteColumn(608, 166), lastColumn(778),
+			zoneColumn(468, 136), noteColumn(608, 162), lastColumn(774),
 		}),
 	})
 	local draw = people.Draw
@@ -280,7 +279,8 @@ local function buildGuild(host)
 		J.SetShown(edit, CanEditMOTD())
 		J.SetEnabled(invite, CanGuildInvite())
 		draw()
-		title:SetText((GetGuildInfo("player") or "") .. "  |cffffffff" .. J.Number(online) .. " online, " .. J.Number(all) .. " in all" .. (#people.rows < all and ", " .. J.Number(#people.rows) .. " listed" or "") .. "|r")
+		top.title:SetText(GetGuildInfo("player") or "")
+		top.figure:SetText(figure(online, all, #people.rows))
 	end
 	function people.Ask() GuildRoster() end
 	return people
@@ -315,27 +315,37 @@ local function friendCard(p)
 	return { name = p.name, class = p.class, sub = levelLine(p), actions = actions }
 end
 
--- A view whose bar has one button at the right and what the list is at the left.
-local function simpleView(host, text, button, click, spec)
-	local label = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	label:SetPoint("TOPLEFT", host, "TOPLEFT", 8, -10)
+-- A view whose top card says what the list is and has one button. count() gives how many are online (nil: not counted) and how many there are.
+local function simpleView(host, name, text, button, click, count, spec)
+	local top, below = J.CreatePeopleTop(host, name)
+	local label = top.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	label:SetPoint("LEFT", top.body, "LEFT", 12, 1)
 	label:SetText(text)
-	local b = J.CreateButton(host, button, 130, 22)
-	b:SetPoint("TOPRIGHT", host, "TOPRIGHT", -4, -4)
+	local b = J.CreateButton(top.body, button, 130, 22)
+	b:SetPoint("RIGHT", top.body, "RIGHT", -10, 1)
 	b:SetScript("OnClick", click)
-	local below = CreateFrame("Frame", nil, host)
-	below:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -30)
-	below:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
-	return J.CreatePeople(below, spec)
+	local people = J.CreatePeople(below, spec)
+	local draw = people.Draw
+	function people.Draw()
+		draw()
+		local online, all = count()
+		top.figure:SetText(figure(online, all, #people.rows))
+	end
+	return people
 end
 
 local function buildFriends(host)
-	local people = simpleView(host, "Characters on your friends list.", "Add Friend", function ()
+	local people = simpleView(host, "Friends List", "Characters on your friends list.", "Add Friend", function ()
 		J.AskText("Add which player as a friend?", "Add", "", 12, function (name) AddFriend(name) end)
+	end, function ()
+		local online, all = 0, GetNumFriends() or 0
+		for i = 1, all do if select(5, GetFriendInfo(i)) then online = online + 1 end end
+		return online, all
 	end, {
+		title = "Friends", cardTitle = "Friend",
 		hint = "Click a friend for their note and what you can do.",
 		before = onlineFirst, rows = friendRows, card = friendCard,
-		columns = columns({ zoneColumn(364, 150), noteColumn(518, 256), lastColumn(778) }),
+		columns = columns({ zoneColumn(364, 150), noteColumn(518, 252), lastColumn(774) }),
 	})
 	function people.Ask() ShowFriends() end
 	return people
@@ -345,9 +355,10 @@ end
 -- ignored
 
 local function buildIgnored(host)
-	local people = simpleView(host, "You don't see what these characters say, and they can't invite you.", "Ignore Player", function ()
+	local people = simpleView(host, "Ignore List", "You don't see what these characters say, and they can't invite you.", "Ignore Player", function ()
 		J.AskText("Ignore which player?", "Ignore", "", 12, function (name) AddIgnore(name) end)
-	end, {
+	end, function () return nil, GetNumIgnores() or 0 end, {
+		title = "Ignored", cardTitle = "Character",
 		hint = "Click a name to take it off the list.",
 		rows = function ()
 			local rows = {}
@@ -400,7 +411,7 @@ local function build(p)
 		if prev then tab:SetPoint("LEFT", prev, "RIGHT", 0, 0) else tab:SetPoint("TOPLEFT", p, "TOPLEFT", 4, -2) end
 		prev, tabs[v.key] = tab, tab
 		v.host = CreateFrame("Frame", nil, p)
-		v.host:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -28)
+		v.host:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -34)
 		v.host:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
 		views[v.key] = v.build(v.host)
 	end

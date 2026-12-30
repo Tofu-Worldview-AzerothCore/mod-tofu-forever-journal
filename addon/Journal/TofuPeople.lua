@@ -6,12 +6,15 @@
       before    the order without a column (J.CreateOrder)
       card(p)   the card (below); hint = what stands there while nobody is picked
       pick(p)   (optional) called when a row is clicked
+      title, cardTitle   what the blue bars over the table and over the card say
   people.Draw() lists again and keeps the person picked, by name; people.Pick(name); people.picked is the name
 
   J.CreatePersonCard(host)       card.Show(c), or card.Show(nil, hint). c:
       name, class (file name), sub
       lines     { label, text } each; one without a text is left out
       actions   { text, run, why } each, in two columns: why, when set, grays the button and is its hover
+
+  J.CreatePeopleTop(host, name)  the card over such a table, for what belongs to the whole list, and the frame under it for J.CreatePeople
 
   J.PersonColored(name, class, dim)   a name in its class's color, darker with dim
 
@@ -22,6 +25,7 @@ Released under the MIT License. ]]
 local J = Journal
 
 local CARD_WIDTH, ROW = 270, 18
+local GAP, TOP_HEIGHT = 8, 64 -- between the cards of a page, and the height of the one over the table
 local BUTTON_WIDTH, BUTTON_GAP = 121, 4 -- two beside each other on the card
 
 -- A name in its class's color; class is the client's file name (WARRIOR).
@@ -150,16 +154,28 @@ function J.CreatePersonCard(host)
 	return card
 end
 
--- The two frames of such a page: the card's at the right, and all that is left of it.
-function J.CreatePeopleFrames(host)
-	local right = J.CreateInset(host)
+-- The two frames of such a page: the card's at the right, and all that is left of it. With names both are cards under blue bars, else plain panes (Group, whose left side is cards of its own).
+function J.CreatePeopleFrames(host, name, cardName)
+	local make = name and J.CreateTitledCard or J.CreateInset
+	local right = make(host, cardName)
 	right:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
 	right:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
 	right:SetWidth(CARD_WIDTH)
-	local left = J.CreateInset(host)
+	local left = make(host, name)
 	left:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
-	left:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", -6, 0)
+	left:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", name and -GAP or -6, 0)
 	return left, right
+end
+
+function J.CreatePeopleTop(host, name)
+	local top = J.CreateTitledCard(host, name)
+	top:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+	top:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
+	top:SetHeight(TOP_HEIGHT)
+	local below = CreateFrame("Frame", nil, host)
+	below:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -GAP)
+	below:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
+	return top, below
 end
 
 -----------------------------------------
@@ -167,8 +183,9 @@ end
 
 function J.CreatePeople(host, spec)
 	local people = { rows = {} }
-	local left, right = J.CreatePeopleFrames(host)
-	people.card = J.CreatePersonCard(right)
+	local leftCard, rightCard = J.CreatePeopleFrames(host, spec.title, spec.cardTitle)
+	local left = leftCard.body
+	people.card = J.CreatePersonCard(rightCard.body)
 	local order = J.CreateOrder(spec.columns)
 	people.order = order
 	local list
@@ -177,8 +194,8 @@ function J.CreatePeople(host, spec)
 		people.Draw()
 		list.Top()
 	end)
-	heads:SetPoint("TOPLEFT", left, "TOPLEFT", 6, -5)
-	heads:SetPoint("RIGHT", left, "RIGHT", -26, 0)
+	heads:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -4)
+	heads:SetPoint("TOPRIGHT", left, "TOPRIGHT", -28, -4)
 	local message
 
 	local function showCard()
@@ -209,7 +226,7 @@ function J.CreatePeople(host, spec)
 				if spec.pick then spec.pick(self.person) end
 			end)
 		end)
-	end, function () draw() end, { y = 24, pad = 30, box = { 4, -24, -26, 4 } })
+	end, function () draw() end, { x = 8, y = 24, pad = 32, box = { 4, -24, -28, 6 } })
 
 	draw = function ()
 		local count, offset = list.Begin()

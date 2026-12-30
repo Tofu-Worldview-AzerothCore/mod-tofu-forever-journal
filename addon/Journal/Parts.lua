@@ -24,6 +24,8 @@
 --   J.CreateBar(host, height, edged, texture)  a progress bar on a dark track; edged: with the border of the achievement bars, gold until full; texture: another art than the flat one. bar:SetCount(done, total) fills it, brighter once full; bar:SetTint(r, g, b) gives it a color of its own
 --   J.CreateSearch(host, width, opts) a search box, which says "Search" on every page (Chris, 2026-12-29). opts: inset (left of the text), least (letters a search needs), delay (seconds, 0: at once). The page sets box.onText = function (text) ... end, called with "" below least letters. box:Text() what is searched for; box:Fill(text) and box:Clear() change it without a call
 --   J.CreateCard(host, solid)         a box with a thin border for one thing of a page; solid: darker, for the one with the buttons
+--   J.CreateHeadRow(host, y, height, under, x)   a row with a name and a figure, and the frame under it: see there
+--   J.CreateTitledCard(host, name)    a solid card under the blue bar: card.title, card.figure (a text at the bar's right), and card.body, the frame under the bar for what is in it
 --   J.CreateCover(host, width, height, y, small)   darkens host under a box: see there
 --   J.CreateSide(host, width)         the frame at the left of a page
 --   J.CreateList(host, rowHeight, makeRow, draw, opts)   a list that scrolls by rows, as many as fit: see there
@@ -222,6 +224,32 @@ end
 function J.CreateCard(host, solid)
 	local card = CreateFrame("Frame", nil, host)
 	return J.SetBox(card, 10, 2, solid and { 0.13, 0.11, 0.07, 0.95 } or { 0.09, 0.08, 0.06, 0.8 }, { 0.42, 0.36, 0.26, 1 })
+end
+
+-- A row at the top of host (y from its top, height) with a name and a figure, and the frame for what stands under it, which starts at under: head (head.name, head.figure), body. The name is x from the row's left; the caller places the figure.
+function J.CreateHeadRow(host, y, height, under, x)
+	local head = CreateFrame("Frame", nil, host)
+	head:SetPoint("TOPLEFT", host, "TOPLEFT", 8, -y)
+	head:SetPoint("TOPRIGHT", host, "TOPRIGHT", -8, -y)
+	head:SetHeight(height)
+	head.name = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	head.name:SetPoint("LEFT", head, "LEFT", x, 0)
+	head.figure = head:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	local body = CreateFrame("Frame", nil, host)
+	body:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -under)
+	body:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
+	return head, body
+end
+
+-- A card under the blue bar that heads every list of the Journal (Guild, Who, Talents). The page places it.
+function J.CreateTitledCard(host, name)
+	local card = J.CreateCard(host, true)
+	local bar, body = J.CreateHeadRow(card, 7, 18, 25, 10)
+	J.CreateHeaderBand(bar)
+	bar.name:SetText(name or "")
+	bar.figure:SetPoint("RIGHT", bar, "RIGHT", -10, 0)
+	card.title, card.figure, card.body = bar.name, bar.figure, body
+	return card
 end
 
 -- The dark box with an icon at the top left of a detail panel, beside its title (the quest pane, Reputations): badge.icon, size by size, which the page places and fills.

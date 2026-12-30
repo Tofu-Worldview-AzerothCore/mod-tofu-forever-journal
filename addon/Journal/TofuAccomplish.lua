@@ -605,17 +605,9 @@ end
 
 -- A stage's title row and the frame for the list under it: header (with header.name and header.count) and that frame.
 function A.CreateHeader(stage)
-	local header = CreateFrame("Frame", nil, stage)
-	header:SetPoint("TOPLEFT", stage, "TOPLEFT", 8, -6)
-	header:SetPoint("TOPRIGHT", stage, "TOPRIGHT", -8, -6)
-	header:SetHeight(22)
-	header.name = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	header.name:SetPoint("LEFT", header, "LEFT", 2, 0)
-	header.count = header:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	local header, host = J.CreateHeadRow(stage, 6, 22, 26, 2)
+	header.count = header.figure
 	header.count:SetPoint("LEFT", header.name, "RIGHT", 8, 0)
-	local host = CreateFrame("Frame", nil, stage)
-	host:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -26)
-	host:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 0)
 	return header, host
 end
 

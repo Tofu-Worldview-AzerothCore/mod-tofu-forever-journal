@@ -464,21 +464,12 @@ local function drawSets(v)
 	end
 end
 
--- A card of the panel at the right, under the blue bar that heads every list of the Journal: its name, and at the right a figure.
+-- A card of the panel at the right, under the one above it.
 local function makeCard(side, above, height)
-	local card = J.CreateCard(side, true)
+	local card = J.CreateTitledCard(side)
 	if above then card:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -8) else card:SetPoint("TOPLEFT", side, "TOPLEFT", 0, 0) end
 	card:SetPoint("RIGHT", side, "RIGHT", 0, 0)
 	if height then card:SetHeight(height) else card:SetPoint("BOTTOM", side, "BOTTOM", 0, 0) end
-	local bar = CreateFrame("Frame", nil, card)
-	bar:SetPoint("TOPLEFT", card, "TOPLEFT", PAD - 4, -7)
-	bar:SetPoint("RIGHT", card, "RIGHT", -PAD + 4, 0)
-	bar:SetHeight(18)
-	J.CreateHeaderBand(bar)
-	card.title = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	card.title:SetPoint("LEFT", bar, "LEFT", 10, 0)
-	card.figure = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	card.figure:SetPoint("RIGHT", bar, "RIGHT", -10, 0)
 	return card
 end
 

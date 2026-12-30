@@ -60,12 +60,10 @@ end
 
 local function build(p)
 	panel = p
-	local bar = CreateFrame("Frame", nil, p)
-	bar:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
-	bar:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, 0)
-	bar:SetHeight(30)
+	local top, below = J.CreatePeopleTop(p, "Who")
+	local bar = top.body
 	box = J.CreateEditBox(bar, 360) -- own: it asks the server on Enter alone, never while typing
-	box:SetPoint("LEFT", bar, "LEFT", 12, 0)
+	box:SetPoint("LEFT", bar, "LEFT", 16, 1)
 	box:SetScript("OnEnterPressed", function (self) search(self:GetText() or "") end)
 	J.SetTooltip(box, function (tip)
 		tip:AddLine("What to search for")
@@ -78,13 +76,9 @@ local function build(p)
 	local near = J.CreateButton(bar, "Near My Level Here", 150, 22)
 	near:SetPoint("LEFT", go, "RIGHT", 4, 0)
 	near:SetScript("OnClick", function () search(WhoFrame_GetDefaultWhoCommand()) end)
-	total = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	total:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
-
-	local below = CreateFrame("Frame", nil, p)
-	below:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
-	below:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
+	total = top.figure
 	people = J.CreatePeople(below, {
+		title = "Found", cardTitle = "Character",
 		hint = "Click somebody for what you can do.",
 		rows = rows,
 		card = function (q)

@@ -87,6 +87,12 @@ function CHECK(t)
 		assert(names(g) == "Abe", "search: " .. names(g))
 		J.Guild.search:SetText("") tick(1)
 	end)
+	step("the views stand in cards with gaps between them", function ()
+		assert(t.textShown("Message of the Day") and t.textShown("Members") and t.textShown("2 online, 4 in all"), "the guild's cards")
+		local left, right = J.CreatePeopleFrames(CreateFrame("Frame"), "List", "Card")
+		local _, beside, _, x = left:GetPoint()
+		assert(beside == right and x == -8 and left.title:GetText() == "List" and right.title:GetText() == "Card", "no gap between the two cards")
+	end)
 	step("the guild's icons, item levels, and accounts, and what the Filter hides", function ()
 		local g = J.Guild.views.guild
 		local by = {} for _, p in ipairs(g.rows) do by[p.name] = p end
@@ -145,6 +151,7 @@ function CHECK(t)
 		local f = J.Guild.views.friends
 		assert(names(f) == "Pal Gone", names(f))
 		local gone = f.rows[2]
+		assert(t.textShown("Friends List") and t.textShown("1 online, 2 in all"), "the friends' cards")
 		assert(gone.level == 23 and gone.classText and gone.zone == "Ghostlands" and gone.itemLevel == 27 and gone.last == "0 days" and gone.away == 18, "an offline friend's details")
 		f.Pick("Gone") assert(action(f.card, "Invite to Group").act.why, "an offline friend can be invited")
 		press(f.card, "Remove Friend") assert(last() == "RemoveFriend(Gone)")
