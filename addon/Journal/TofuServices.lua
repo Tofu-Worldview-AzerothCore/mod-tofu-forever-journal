@@ -1,6 +1,6 @@
--- Tofu Worldview fork: the Services & Settings page of the Character tab (Character Services, on the Server tab, until 2026-12-29). Every service the Archivist used to sell by talking to her: Unstuck, Leave Combat, Refresh Cooldowns, Change Character (name, race, gender, and look on the client's one race change screen), faction and account changes, restoring deleted characters, AoE loot, Realm Firsts, node tracking and glow, the experience rate, the character screen's order and shelf, talent sets, and autonomous alts. Identity's settings share one card, Character Settings (Chris, 2026-12-25). Server side: src/JournalTofuServices.cpp (commands SVCS, SVCC, SVCL, SVCT, SVCD, SVCA, SVCX), which only carries mod-tofu-character-services' answers; the rules, costs, and cooldowns are that module's.
+-- Tofu Worldview fork: the Services & Settings page of the Character tab (Character Services, on the Server tab, until 2026-12-29). Every service the Archivist used to sell by talking to her: Unstuck, Leave Combat, Refresh Cooldowns, Change Character (name, race, gender, and look on the client's one race change screen), faction and account changes, restoring deleted characters, AoE loot, Realm Firsts, node tracking and glow, the experience rate, the character screen's order and shelf, and autonomous alts. Talent sets are on the Talents page (TofuTalents.lua). Identity's settings share one card, Character Settings (Chris, 2026-12-25). Server side: src/JournalTofuServices.cpp (commands SVCS, SVCC, SVCL, SVCA, SVCX), which only carries mod-tofu-character-services' answers; the rules, costs, and cooldowns are that module's.
 --
--- Layout: the rail at the left shows on every view (the character on its race's backdrop, then the Character Commands card: three icons and buttons with live countdowns, their text in the hovers); the view buttons at the top right pick Identity, My Characters, Talent Sets, or Autonomous Alts. The Autonomous Alts view is a preview: a notice covers it each time it opens and none of its buttons do anything (Chris, 2026-12-23).
+-- Layout: the rail at the left shows on every view (the character on its race's backdrop, then the Character Commands card: three icons and buttons with live countdowns, their text in the hovers); the view buttons at the top right pick Identity, My Characters, or Autonomous Alts. The Autonomous Alts view is a preview: a notice covers it each time it opens and none of its buttons do anything (Chris, 2026-12-23).
 --
 -- Every button is sent as SVCX and the server answers with a yellow line, so this file never repeats a rule: it grays out what the last state says is refused, and asks for the state again after each action, after combat, a zone change, or a death, and when Unstuck is hovered.
 
@@ -19,11 +19,10 @@ local RACES = { [1] = "Human", [2] = "Orc", [3] = "Dwarf", [4] = "Night Elf", [5
 local VIEWS = {
 	{ key = "identity", text = "Identity", icon = ICON .. "Ability_Rogue_Disguise" },
 	{ key = "characters", text = "My Characters", icon = ICON .. "Achievement_General" },
-	{ key = "talents", text = "Talent Sets", icon = ICON .. "INV_Misc_Book_11" },
 	{ key = "alts", text = "Autonomous Alts", icon = ICON .. "Spell_Holy_PrayerOfSpirit" },
 }
 
-local state = { view = "identity", s = {}, readyAt = {}, roster = nil, sets = nil, setId = nil, details = {}, showDetails = false, swap = nil, realm = nil, restoring = false, deleted = nil }
+local state = { view = "identity", s = {}, readyAt = {}, roster = nil, swap = nil, realm = nil, restoring = false, deleted = nil }
 local panel
 local renderAll, loadState, loadView, showView
 
@@ -141,10 +140,9 @@ local function act(...)
 	for i = 1, #fields do fields[i] = tostring(fields[i]) end
 	J.Request("SVCX", fields, function (result)
 		if not (panel and panel:IsVisible()) then return end
-		state.details = {}
 		loadState()
 		loadView()
-		-- Some answers settle a moment later (a talent set's cast, a teleport).
+		-- Some answers settle a moment later (a teleport).
 		J.Debounce("tofu-services-after", 1.5, function ()
 			if panel:IsVisible() then
 				loadState()
@@ -213,49 +211,10 @@ local function loadRealm()
 	end)
 end
 
-local function setById(id)
-	for _, set in ipairs(state.sets or {}) do if set.id == id then return set end end
-end
-
-local function loadSets()
-	J.Request("SVCT", nil, function (result)
-		if not result then return end
-		state.sets = {}
-		for _, row in ipairs(result.rows) do
-			table.insert(state.sets, { id = num(row[1]), name = tostring(J.Unescape(row[2])), points = { num(row[3]), num(row[4]), num(row[5]) }, active = num(row[6]) == 1 })
-		end
-		if not setById(state.setId) then
-			state.setId = state.sets[1] and state.sets[1].id or nil
-			for _, set in ipairs(state.sets) do if set.active then state.setId = set.id break end end
-			state.showDetails = false
-		end
-		renderAll()
-	end)
-end
-
-local function loadDetails(id)
-	if not id or state.details[id] then return end
-	local details = { ranks = {}, glyphs = { [0] = {}, [1] = {} } }
-	state.details[id] = details
-	J.Request("SVCD", { id }, function (result)
-		if not result then
-			if state.details[id] == details then state.details[id] = nil end
-			return
-		end
-		for _, row in ipairs(result.rows) do
-			if row[1] == "T" then details.ranks[num(row[2])] = num(row[3])
-			elseif row[1] == "G" then table.insert(details.glyphs[num(row[2]) == 1 and 1 or 0], num(row[3])) end
-		end
-		details.ready = true
-		renderAll()
-	end)
-end
-
 loadView = function ()
 	if state.view == "identity" then
 		if state.restoring then loadDeleted() end
 	elseif state.view == "characters" then loadRoster()
-	elseif state.view == "talents" then loadSets()
 	elseif state.view == "alts" then
 		loadRoster()
 		loadRealm()
@@ -977,293 +936,6 @@ local function buildCharacters(v)
 end
 
 -----------------------------------------
--- Talent Sets
-
-local function pointsText(set) return table.concat(set.points, "/") end
-
-local function specTip()
-	local second = GetActiveTalentGroup and GetActiveTalentGroup() == 2
-	tipLines("Active talents: " .. (second and "secondary" or "primary"),
-		"Sets are saved from, compared with, and loaded into the talents you are using right now.",
-		"To save or load the other talents, activate them first (your Talents window, Activate These Talents).")
-end
-
-local function treeArt(host, background)
-	-- A talent tree's picture is four pieces; the top left holds most of it.
-	local t = host:CreateTexture(nil, "BORDER")
-	t:SetPoint("TOPLEFT", host, "TOPLEFT", 4, -4)
-	t:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -4, 4)
-	if background then t:SetTexture("Interface\\TalentFrame\\" .. background .. "-TopLeft") end
-	return t
-end
-
-local function buildTalents(v)
-	local list = card(v)
-	list:SetPoint("TOPLEFT", v, "TOPLEFT", 0, 0)
-	list:SetPoint("BOTTOMLEFT", v, "BOTTOMLEFT", 0, 0)
-	list:SetWidth(208)
-	local head = label(list, "GameFontNormalLarge")
-	head:SetPoint("TOPLEFT", list, "TOPLEFT", 12, -12)
-	head:SetText("My Sets")
-	local count = label(list, "GameFontHighlight", "RIGHT")
-	count:SetPoint("TOPRIGHT", list, "TOPRIGHT", -12, -14)
-
-	local save = button(list, "Save Current as New Set", 186, 28, function ()
-		askText("Name the new set:", SAVE or "Save", "", 24, function (text)
-			local name = clean(text)
-			if name ~= "" then act("setsave", name) end
-		end)
-	end, function () tipLines("Save Current as New Set", "Saves the talents you are using right now, their glyphs, and your action bars.") end)
-	save:SetPoint("BOTTOM", list, "BOTTOM", 0, 10)
-
-	local spec = CreateFrame("Frame", nil, list)
-	spec:SetHeight(20)
-	spec:SetPoint("BOTTOMLEFT", list, "BOTTOMLEFT", 10, 42)
-	spec:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -10, 42)
-	spec:EnableMouse(true)
-	local specText = label(spec, "GameFontHighlightSmall", "CENTER")
-	specText:SetAllPoints(spec)
-	specText:SetJustifyV("MIDDLE")
-	J.SetTooltip(spec, specTip)
-
-	local area = J.CreateScrollArea(list)
-	area:SetPoint("TOPLEFT", list, "TOPLEFT", 8, -38)
-	area:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -30, 66)
-	local rows = J.CreatePool(function ()
-		local r = CreateFrame("Button", nil, area.content)
-		r:SetHeight(42)
-		r.bg = r:CreateTexture(nil, "BACKGROUND")
-		r.bg:SetAllPoints(r)
-		r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		r.icon = icon(r, ICON .. "INV_Misc_Book_11", 32)
-		r.icon:SetPoint("LEFT", r, "LEFT", 5, 0)
-		r.name = label(r, "GameFontNormal")
-		r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 7, 0)
-		r.name:SetPoint("RIGHT", r, "RIGHT", -2, 0)
-		r.name:SetHeight(14)
-		r.line = label(r, "GameFontHighlightSmall")
-		r.line:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
-		r:SetScript("OnClick", function (self)
-			state.setId = self.id
-			renderAll()
-		end)
-		return r
-	end)
-
-	local right = card(v)
-	right:SetPoint("TOPLEFT", list, "TOPRIGHT", 7, 0)
-	right:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 0, 0)
-	local empty = label(right, "GameFontHighlight", "CENTER")
-	empty:SetPoint("LEFT", right, "LEFT", 40, 0)
-	empty:SetPoint("RIGHT", right, "RIGHT", -40, 0)
-	local page = CreateFrame("Frame", nil, right)
-	page:SetAllPoints(right)
-	local name = label(page, "GameFontNormalLarge")
-	name:SetPoint("TOPLEFT", page, "TOPLEFT", 14, -13)
-	local points = label(page, "GameFontHighlight")
-	points:SetPoint("LEFT", name, "RIGHT", 10, 0)
-	local detailsButton = button(page, "Details", 90, 24, function ()
-		state.showDetails = not state.showDetails
-		if state.showDetails then loadDetails(state.setId) end
-		renderAll()
-	end, function () tipLines(state.showDetails and "Summary" or "Details", state.showDetails and "Back to this set's summary." or "Shows every talent and glyph in this set.") end)
-	detailsButton:SetPoint("TOPRIGHT", page, "TOPRIGHT", -10, -9)
-
-	-- The three trees: the summary's cards and the details' talents share them.
-	local trees = {}
-	for i = 1, 3 do
-		local c = card(page)
-		c.tree = treeArt(c)
-		c.dark = shade(c, "VERTICAL", 0.85, 0.1)
-		c.icon = icon(c, nil, 42)
-		c.icon:SetPoint("CENTER", c, "CENTER", 0, -10)
-		c.big = label(c, "GameFontHighlightLarge", "CENTER")
-		c.big:SetPoint("TOP", c.icon, "BOTTOM", 0, -6)
-		c.name = label(c, "GameFontNormal", "CENTER")
-		c.talents = J.CreatePool(function ()
-			local t = CreateFrame("Frame", nil, c)
-			t:SetSize(24, 24)
-			t:EnableMouse(true)
-			t.icon = icon(t, nil, 24)
-			t.icon:SetAllPoints(t)
-			t.rank = label(t, "GameFontNormalSmall", "CENTER")
-			t.rank:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 5, -4)
-			J.SetTooltip(t, function (tooltip, self)
-				tooltip:SetHyperlink("talent:" .. self.id .. ":" .. (math.max(1, self.has) - 1))
-				tooltip:AddLine(self.has > 0 and ("In this set: " .. self.has .. " of " .. self.max) or "Not in this set", 0.3, 1, 0.3)
-			end)
-			return t
-		end)
-		trees[i] = c
-	end
-
-	local glyphs = {}
-	for major = 1, 0, -1 do
-		local g = label(page, "GameFontHighlightSmall")
-		g:SetSpacing(2)
-		glyphs[major] = g
-	end
-
-	local note = label(page, "GameFontHighlightSmall")
-	note:SetTextColor(0.78, 0.78, 0.78)
-
-	local function current() return setById(state.setId) end
-	local load = button(page, "Load This Set", 150, 28, function ()
-		local set = current()
-		if not set then return end
-		local cost = costText(S("loadCost"))
-		confirm("Load |cffffd200" .. set.name .. "|r?" .. (cost ~= "" and ("\n\nCost: " .. cost) or "") .. "\n\nYour current talents, glyphs, and action bars are replaced by the set's.", "Load", function () act("setload", set.id) end)
-	end, specTip)
-	local over = button(page, "Overwrite", 95, 28, function ()
-		local set = current()
-		if set then confirm("Replace |cffffd200" .. set.name .. "|r with the talents you are using right now?", "Overwrite", function () act("setover", set.id) end) end
-	end, specTip)
-	local rename = button(page, "Rename", 85, 28, function ()
-		local set = current()
-		if not set then return end
-		askText("New name for this set:", ACCEPT, set.name, 24, function (text)
-			local newName = clean(text)
-			if newName ~= "" then act("setname", set.id, newName) end
-		end)
-	end)
-	local delete = button(page, "Delete", 80, 28, function ()
-		local set = current()
-		if set then confirm("Delete |cffffd200" .. set.name .. "|r?", "Delete", function () act("setdel", set.id) end) end
-	end)
-	load:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 11, 11)
-	over:SetPoint("LEFT", load, "RIGHT", 6, 0)
-	rename:SetPoint("LEFT", over, "RIGHT", 6, 0)
-	delete:SetPoint("LEFT", rename, "RIGHT", 6, 0)
-	note:SetPoint("BOTTOMLEFT", load, "TOPLEFT", 3, 8)
-	note:SetPoint("RIGHT", page, "RIGHT", -12, 0)
-	note:SetText("Also saves your action bars. Loading a set empties your rage, energy, or mana and removes your own buffs.")
-
-	-- Talent.dbc id to its place, read from the client's own links once (they carry the id; GetTalentInfo does not).
-	local layoutOf
-	local function talentLayout()
-		if layoutOf and #layoutOf[1] > 0 then return layoutOf end
-		layoutOf = { {}, {}, {} }
-		for tab = 1, 3 do
-			for i = 1, (GetNumTalents(tab) or 0) do
-				local link = GetTalentLink(tab, i)
-				local id = link and tonumber(link:match("talent:(%d+)"))
-				local _, path, tier, column, _, max = GetTalentInfo(tab, i)
-				if id then table.insert(layoutOf[tab], { id = id, icon = path, tier = tier, column = column, max = max }) end
-			end
-		end
-		return layoutOf
-	end
-
-	local function glyphLines(title, spells)
-		local out = { "|cffffd200" .. title .. "|r" }
-		for _, spell in ipairs(spells) do
-			local spellName = GetSpellInfo(spell)
-			table.insert(out, spellName or ("Glyph " .. spell))
-		end
-		if #spells == 0 then table.insert(out, "|cff9d9d9dNone|r") end
-		return table.concat(out, "\n")
-	end
-
-	function v.Render()
-		local sets, max = state.sets, num(S("maxSets"))
-		local offered = on("talents")
-		specText:SetText("|cffffd200Active:|r " .. ((GetActiveTalentGroup and GetActiveTalentGroup() == 2) and "secondary" or "primary") .. " talents  |cff6aa8ff(?)|r")
-		count:SetText(sets and max > 0 and (#sets .. " of " .. max) or "")
-		J.SetEnabled(save, offered and sets ~= nil and #sets < max)
-		rows:Reset()
-		for i, set in ipairs(sets or {}) do
-			local r = rows:Get()
-			r.id = set.id
-			r:ClearAllPoints()
-			r:SetPoint("TOPLEFT", area.content, "TOPLEFT", 0, -(i - 1) * 44)
-			r:SetWidth(area.content:GetWidth())
-			if set.id == state.setId then r.bg:SetTexture(0.47, 0.31, 0.04, 0.75) else r.bg:SetTexture(1, 1, 1, 0.06) end
-			local best = 1
-			for tab = 2, 3 do if set.points[tab] > set.points[best] then best = tab end end
-			local _, path = GetTalentTabInfo(best)
-			r.icon:SetTexture(path or (ICON .. "INV_Misc_Book_11"))
-			r.name:SetText(set.name)
-			r.line:SetText(pointsText(set) .. (set.active and "  |cff4cff4cActive|r" or ""))
-		end
-		area:SetContentHeight(#(sets or {}) * 44)
-
-		local set = current()
-		setShown(page, set ~= nil)
-		setShown(empty, set == nil)
-		if not set then
-			empty:SetText(not sets and "Loading..." or not offered and "Talent sets are not offered now." or "You have no saved sets yet. Save the talents, glyphs, and action bars you are using now as your first one.")
-			return
-		end
-		loadDetails(set.id)
-		local details = state.details[set.id]
-		local full = state.showDetails
-		name:SetText(set.name)
-		points:SetText(pointsText(set) .. (set.active and "   |cff4cff4cActive|r" or ""))
-		detailsButton:SetText(full and "Summary" or "Details")
-
-		local w, h = right:GetWidth(), right:GetHeight()
-		local top, bottom = 42, 64
-		local glyphHeight = 60
-		local treeHeight = full and (h - top - 46 - glyphHeight - 6) or math.min(210, h - top - bottom - glyphHeight - 14)
-		if full then note:Hide() else note:Show() end
-		local tw = (w - 20 - 12) / 3
-		local places = full and talentLayout()
-		for tab = 1, 3 do
-			local c = trees[tab]
-			local tabName, path, _, background = GetTalentTabInfo(tab)
-			c:ClearAllPoints()
-			c:SetSize(tw, treeHeight)
-			c:SetPoint("TOPLEFT", page, "TOPLEFT", 10 + (tab - 1) * (tw + 6), -top)
-			c.tree:SetTexture(background and ("Interface\\TalentFrame\\" .. background .. "-TopLeft") or nil)
-			c.icon:SetTexture(path)
-			c.big:SetText(set.points[tab])
-			setShown(c.icon, not full)
-			setShown(c.big, not full)
-			c.name:ClearAllPoints()
-			if full then
-				c.name:SetPoint("TOP", c, "TOP", 0, -8)
-				c.name:SetText((tabName or "") .. " |cffffffff" .. set.points[tab] .. "|r")
-				c.dark:SetGradientAlpha("VERTICAL", 0, 0, 0, 0.6, 0, 0, 0, 0.6)
-			else
-				c.name:SetPoint("BOTTOM", c, "BOTTOM", 0, 10)
-				c.name:SetText(tabName or "")
-				c.dark:SetGradientAlpha("VERTICAL", 0, 0, 0, 0.85, 0, 0, 0, 0.1)
-			end
-			c.talents:Reset()
-			if full then
-				-- Eleven rows of four, as the talent window has them.
-				local rowStep = (treeHeight - 32) / 11
-				local size = math.max(16, math.min(26, rowStep - 4))
-				local columnStep = (tw - 16) / 4
-				for _, place in ipairs(places[tab]) do
-					local t = c.talents:Get()
-					t.id, t.max, t.has = place.id, place.max, details and details.ranks[place.id] or 0
-					t:ClearAllPoints()
-					t:SetSize(size, size)
-					t:SetPoint("CENTER", c, "TOPLEFT", 8 + (place.column - 0.5) * columnStep, -(26 + (place.tier - 0.5) * rowStep))
-					t.icon:SetTexture(place.icon)
-					t.icon:SetDesaturated(t.has == 0)
-					t:SetAlpha(t.has == 0 and 0.45 or 1)
-					t.rank:SetText(t.has > 0 and ((t.has >= t.max and "|cffffd200" or "|cff4cff4c") .. t.has .. "|r") or "")
-				end
-			end
-		end
-		for major = 0, 1 do
-			local g = glyphs[major]
-			g:ClearAllPoints()
-			g:SetPoint("TOPLEFT", page, "TOPLEFT", major == 1 and 14 or (w / 2 + 4), -(top + treeHeight + 8))
-			g:SetWidth(w / 2 - 20)
-			g:SetText(details and details.ready and glyphLines(major == 1 and "Major Glyphs" or "Minor Glyphs", details.glyphs[major]) or (major == 1 and "Loading..." or ""))
-		end
-		J.SetEnabled(load, offered)
-		J.SetEnabled(over, offered)
-		J.SetEnabled(rename, offered)
-		J.SetEnabled(delete, offered)
-	end
-	v:SetScript("OnSizeChanged", function () if state.view == "talents" and panel then v.Render() end end)
-end
-
------------------------------------------
 -- Autonomous Alts: a preview. No button here does anything.
 
 local function buildAlts(v)
@@ -1378,7 +1050,7 @@ end
 -----------------------------------------
 -- the page
 
-local BUILD = { identity = buildIdentity, characters = buildCharacters, talents = buildTalents, alts = buildAlts }
+local BUILD = { identity = buildIdentity, characters = buildCharacters, alts = buildAlts }
 
 local function build(p)
 	panel = p
@@ -1412,7 +1084,7 @@ local function build(p)
 	end
 	host:SetScript("OnSizeChanged", function (_, w)
 		if w < 50 then return end
-		local tw = (w - 18) / 4
+		local tw = (w - (#VIEWS - 1) * 6) / #VIEWS
 		for i, b in ipairs(tabs) do
 			b:ClearAllPoints()
 			b:SetWidth(tw)
@@ -1477,13 +1149,12 @@ local function build(p)
 
 	-- What the state depends on, while the page is open.
 	local watch = CreateFrame("Frame", nil, p)
-	for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ZONE_CHANGED_NEW_AREA", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE" }) do watch:RegisterEvent(event) end
+	for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ZONE_CHANGED_NEW_AREA", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do watch:RegisterEvent(event) end
 	watch:SetScript("OnEvent", function (_, event)
 		if not p:IsVisible() or not J.serverReady then return end
 		J.Debounce("tofu-services-state", 0.7, function ()
 			if not p:IsVisible() then return end
 			loadState()
-			if state.view == "talents" then loadSets() end
 			if event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then rail.ShowModel() end
 		end)
 	end)

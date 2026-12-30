@@ -1,13 +1,13 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: the Character Services page, server side. Addon side: addon/Journal/TofuServices.lua.
+ * mod-forever-journal, Tofu Worldview fork: the Services & Settings page and the talent sets of the Talents page, server side. Addon side: addon/Journal/TofuServices.lua and TofuTalents.lua.
  *
  * The services themselves are mod-tofu-character-services' own (tofu_character_services_api.h, included behind __has_include): this file only carries its rows to the addon and the addon's buttons to it. Built without that module, SVCS answers 0 for available and the page says so. Every value is escaped (Journal::Escape), so an empty one arrives as "-".
  *
  *   SVCS:<req>                    -> SVCSR:<req>:<rows>:<available 0/1>, SVCSD rows <key>,<value>, SVCSE          the state of every service (keys: that header's Overview)
  *   SVCC:<req>                    -> SVCCR:<req>:<rows>, SVCCD rows, SVCCE    <guid>,<name>,<level>,<race>,<gender>,<class>,<shelved>,<being played>,<autonomous>
  *   SVCL:<req>                    -> SVCLR:<req>:<rows>, SVCLD rows, SVCLE    the account's deleted characters that can be restored: <guid>,<name>,<level>,<race>,<gender>,<class>,<seconds left, 0 forever>,<name taken>
- *   SVCT:<req>                    -> SVCTR:<req>:<rows>, SVCTD rows, SVCTE    <set id>,<name>,<points>,<points>,<points>,<active>
- *   SVCD:<req>:<set id>           -> SVCDR:<req>:<rows>:<set id>, SVCDD rows, SVCDE    T,<talent>,<rank> and G,<major>,<spell>
+ *   SVCB:<req>:<scope>            -> SVCBR:<req>:<rows>:<offered 0/1>:<load cost>:<reset cost>:<name of the equipped build>, SVCBD rows, SVCBE    talent builds of the character's class, scope c (its own sets), a (the account's), or s (everyone's): <owner guid>,<set, 0 what the owner uses right now>,<name>,<owner name>,<owner level>,<points>,<points>,<points>,<in use>,<may delete>
+ *   SVCD:<req>:<owner guid>:<set> -> SVCDR:<req>:<rows>, SVCDD rows, SVCDE    one build: T,<talent>,<rank>, and for one of the character's own sets G,<slot 1 to 6>,<spell, 0 empty>
  *   SVCA:<req>                    -> SVCAR:<req>:<rows>, SVCAD rows, SVCAE    every autonomous alt on the realm: <name>,<level>,<class>,<in the world>
  *   SVCX:<req>:<action>[:<a>[:<b>]] -> SVCXR:<req>:0, SVCXE    runs a button (actions: that header's Act); its answer comes as a yellow line on screen and in chat, and the addon asks for the state again
  *
@@ -75,9 +75,8 @@ namespace
         }
         else if (action == "setload")
         {
-            for (TofuCharServices::Row const& row : TofuCharServices::TalentSets(player))
-                if (!row.empty() && row[0] == a)
-                    return "active " + row.back();
+            TofuCharServices::Row const talents = TofuCharServices::TalentState(player);
+            return "equipped " + talents.back();
         }
         return "";
     }
@@ -104,14 +103,17 @@ namespace
             Answer(player, "SVCC", req, TofuCharServices::Roster(player));
         else if (command == "SVCL")
             Answer(player, "SVCL", req, TofuCharServices::DeletedCharacters(player));
-        else if (command == "SVCT")
-            Answer(player, "SVCT", req, TofuCharServices::TalentSets(player));
+        else if (command == "SVCB")
+        {
+            TofuCharServices::Row const talents = TofuCharServices::TalentState(player);
+            Answer(player, "SVCB", req, TofuCharServices::TalentBuilds(player, field(2)), ":" + talents[0] + ":" + talents[1] + ":" + talents[2] + ":" + Escape(talents[3]));
+        }
         else if (command == "SVCD")
         {
-            uint32 id = 0;
-            if (args.size() > 2)
-                ParseUInt(args[2], id);
-            Answer(player, "SVCD", req, TofuCharServices::TalentSet(player, id), ":" + std::to_string(id));
+            uint32 owner = 0, set = 0;
+            ParseUInt(field(2), owner);
+            ParseUInt(field(3), set);
+            Answer(player, "SVCD", req, TofuCharServices::TalentBuild(player, owner, set));
         }
         else if (command == "SVCA")
             Answer(player, "SVCA", req, TofuCharServices::Realm(player));

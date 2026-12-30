@@ -1,10 +1,26 @@
--- The Talents page (TofuTalents.lua) on the smoke test's stand-in for the game: three trees with ranks and the lines between talents, points planned, taken back, and learned after a question, the second specialization, the pet's tree, glyphs, and the game's own preview option put back. Run: lua tools/talents_test.lua addon/Journal (Lua 5.3 or later); expected: talents test OK.
+-- The Talents page (TofuTalents.lua) on the smoke test's stand-in for the game: three trees with ranks and the lines between talents, points planned, taken back, and learned after a question, the second specialization, the pet's tree, glyphs, the talent sets (lists, comparing, planning, and every button), and the game's own preview option put back. Run: lua tools/talents_test.lua addon/Journal (Lua 5.3 or later); expected: talents test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
 local source = read("tools/addon_smoke_test.lua")
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
-source = source:sub(1, first) .. "\nCHECK({ step = step, tick = tick, textShown = textShown, fire = fire, popup = function () return popup end, errors = function () return errors end })\n"
+local a = source:find('	elseif cmd == "SVCB" then', 1, true) or assert(source:find('	elseif cmd == "SVCS" then', 1, true), "addon_smoke_test.lua no longer has its SVCS answer")
+source = source:sub(1, a - 1) .. [==[
+	elseif cmd == "SVCB" then
+		local rows = SETS[msg:match("^SVCB:%d+:(%a)")]
+		list("SVCB", req, #rows .. ":1:0:0:" .. EQUIPPED, rows)
+	elseif cmd == "SVCD" then
+		list("SVCD", req, "", BUILDS[msg:match("^SVCD:%d+:(.+)$")])
+]==] .. source:sub(a)
+first = assert(source:find('\nstep("raids tab', 1, true))
+SETS = {
+	c = { "7,1,Raid,Tester,80,7,0,0,1,1", "7,2,Solo,Tester,80,6,0,0,0,1" },
+	a = { "7,1,Raid,Tester,80,7,0,0,1,1", "8,0,Alt 9/0/0,Alt,80,9,0,0,0,0" },
+	s = { "9,4,Deep,Friend,80,9,0,0,0,0", "7,1,Raid,Tester,80,7,0,0,1,1" },
+}
+BUILDS = { ["7:2"] = { "T,1001,5", "T,1002,1", "G,1,58", "G,2,0" }, ["9:4"] = { "T,1001,5", "T,1002,3", "T,1003,1" }, ["8:0"] = { "T,1001,5" }, ["7:1"] = { "T,1001,5", "T,1002,2" } }
+EQUIPPED = "Raid"
+source = source:sub(1, first) .. "\nCHECK({ step = step, tick = tick, textShown = textShown, fire = fire, popup = function () return popup end, sent = sent, errors = function () return errors end })\n"
 date = date or os.date
 
 function CHECK(t)
@@ -97,6 +113,51 @@ function CHECK(t)
 		assert(T.trees[1]:IsShown() and not T.trees[2]:IsShown() and t.textShown("^Ferocity$") and not T.glyphs[1]:IsShown())
 		pet = false t.fire("UNIT_PET", "player") tick(0.3)
 		assert(T.trees[2]:IsShown() and T.glyphs[1]:IsShown(), "the pet's tree stays without a pet")
+	end)
+	step("talent sets: the lists, and what each may do", function ()
+		local T = J.Talents
+		UnitName = function (u) return u == "player" and "Tester" or nil end
+		GetTalentLink = function (tab, i) return tab == 1 and "|Htalent:" .. 1000 + i .. ":1|h[x]|h" or nil end
+		active = 1 t.fire("ACTIVE_TALENT_GROUP_CHANGED") tick(1.5)
+		J.OpenTab("who") tick(0.3) J.OpenTab("talents") tick(1)
+		local C = T.controls
+		local function row(name) for i = 1, C.rows.used do local r = C.rows.items[i] if r.name:GetText() == name then return r end end end
+		local function last(p) for i = #t.sent, 1, -1 do if t.sent[i]:find(p) then return true end end return false end
+		assert(C.rows.used == 2 and row("Raid").line:GetText():find("Equipped") and C.equipped:GetText():find("Raid", 1, true), "the character's sets")
+		assert(not C.load:IsEnabled() and not C.over:IsShown() and not C.copy:IsShown() and not C.stop:IsShown())
+		-- One of its own: two points less, none more, and a glyph.
+		press(row("Solo")) tick(0.5)
+		assert(C.compare:GetText():find("0 to add", 1, true) and C.compare:GetText():find("1 to take off", 1, true), C.compare:GetText())
+		assert(talent(T.trees[1], "Ignite").change:GetText() == "2 > 1" and talent(T.trees[1], "Ignite").change:IsShown() and not talent(T.trees[1], "Ignite").rank:IsShown())
+		assert(talent(T.trees[1], "Improved Fireball").rank:IsShown() and not talent(T.trees[1], "Improved Fireball").change:IsShown())
+		assert(T.trees[1].spent:GetText():find("7 > ", 1, true), T.trees[1].spent:GetText())
+		assert(T.glyphs[1].kind:GetText() == "Major, changes" and T.glyphs[4].kind:GetText() == "Minor")
+		assert(C.over:IsShown() and C.rename:IsShown() and C.delete:IsShown() and not C.copy:IsShown() and not C.missing:IsEnabled())
+		press(C.load) assert(not last("setload")) t.popup().data.run() tick(2) assert(last("^SVCX:%d+:setload:2:7$"), "load")
+		press(C.over) t.popup().data.run() tick(2) assert(last("^SVCX:%d+:setover:2$"), "overwrite")
+		press(row("Solo")) tick(0.5)
+		press(C.rename) t.popup().data.run("So:lo|2") tick(2) assert(last("^SVCX:%d+:setname:2:Solo2$"), "rename")
+		press(C.stop) assert(not C.stop:IsShown() and talent(T.trees[1], "Ignite").rank:IsShown() and T.glyphs[1].name:GetText() == "Fireball")
+		-- Everyone's: a friend's set is copied and loaded, never deleted, and the missing points are planned.
+		press(C.scopes.s) tick(0.5)
+		press(row("Deep")) tick(0.5)
+		assert(C.compare:GetText():find("2 to add", 1, true) and C.copy:IsShown() and not C.over:IsShown() and not C.delete:IsShown() and T.glyphs[1].kind:GetText() == "Major")
+		assert(row("Deep").line:GetText() == "Saved by Friend, level 80")
+		press(C.copy) tick(2) assert(last("^SVCX:%d+:setcopy:4:9$"), "copy")
+		press(C.missing)
+		assert(plan[2] == 1 and plan[3] == 1 and not plan[1], "planned wrong")
+		assert(C.compare:GetText():find("same talents") and C.learn:IsEnabled())
+		press(C.reset)
+		press(row("Deep")) assert(not C.stop:IsShown(), "a second click keeps it")
+		press(C.scopes.a) tick(0.5)
+		assert(row("Alt 9/0/0").line:GetText() == "In use now by Alt")
+		-- A new set's usual name, and the reset.
+		press(C.save) tick(0.5) assert(t.popup().data.value == "Tester 7/0/0", t.popup().data.value)
+		t.popup().data.run("Tester 7/0/0") tick(2) assert(last("^SVCX:%d+:setsave:Tester 7/0/0$"), "save")
+		press(C.resetAll) assert(not last("talentreset")) t.popup().data.run() tick(2) assert(last("^SVCX:%d+:talentreset$"), "reset")
+		-- The other specialization can be compared, not loaded.
+		press(T.tabs[2]) press(row("Raid")) tick(0.5)
+		assert(C.compare:GetText():find("7 to add", 1, true) and not C.load:IsEnabled() and not C.save:IsEnabled() and not C.resetAll:IsEnabled())
 	end)
 	step("too young, and the game's option put back", function ()
 		level = 9 t.fire("PLAYER_LEVEL_UP") tick(0.3)
