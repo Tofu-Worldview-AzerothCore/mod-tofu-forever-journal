@@ -401,39 +401,6 @@ local function difference(v)
 	return add, cut
 end
 
--- Plans the points that can still be placed toward the picked set: its biggest tree first, from the top row down, in passes, because a talent can need another one first.
-local function planMissing()
-	local v = picked
-	local order = {}
-	for tab = 1, 3 do
-		local total = 0
-		for _, rank in pairs(compared.ranks[tab]) do total = total + rank end
-		for i, rank in pairs(compared.ranks[tab]) do
-			local _, _, tier, column = GetTalentInfo(tab, i, false, false, v.group)
-			table.insert(order, { tab = tab, index = i, rank = rank, total = total, at = tier * 10 + column })
-		end
-	end
-	table.sort(order, function (a, b)
-		if a.total ~= b.total then return a.total > b.total end
-		if a.tab ~= b.tab then return a.tab < b.tab end
-		return a.at < b.at
-	end)
-	local placed = true
-	while placed and left(v) > 0 do
-		placed = false
-		for _, t in ipairs(order) do
-			while left(v) > 0 do
-				local before = select(9, GetTalentInfo(t.tab, t.index, false, false, v.group))
-				if before >= t.rank then break end
-				AddPreviewTalentPoints(t.tab, t.index, 1, false, v.group)
-				if select(9, GetTalentInfo(t.tab, t.index, false, false, v.group)) <= before then break end
-				placed = true
-			end
-		end
-	end
-	draw()
-end
-
 -- What a new set is called until the player says otherwise: "Tofu 18/0/53", with a number behind it when that is taken.
 local function usualName(taken)
 	local parts = {}
@@ -469,6 +436,7 @@ local function drawSets(v)
 		J.SetShown(r.selected, same(set, compared))
 		if same(set, compared) then r:SetBackdropBorderColor(1, 0.82, 0, 1) else r:SetBackdropBorderColor(0.42, 0.36, 0.26, 1) end
 	end
+	c.Room(compared ~= nil)
 	c.area:SetContentHeight(#(rows or {}) * ROW)
 	J.SetShown(c.none, not rows or #rows == 0)
 	c.none:SetText(not J.serverReady and J.LoadingText() or sets and sets.failed and "Talent sets couldn't be loaded. Try again in a moment." or not rows and "Loading..." or not sets.offered and "Talent sets are not offered to this character." or EMPTY[scope])
@@ -479,7 +447,6 @@ local function drawSets(v)
 	J.SetEnabled(c.save, ok and active)
 	J.SetEnabled(c.resetAll, ok and active)
 	J.SetEnabled(c.load, ok and active and set ~= nil)
-	J.SetEnabled(c.missing, active and set and set.ranks and left(v) > 0 and difference(v) > 0)
 	J.SetShown(c.over, own)
 	J.SetShown(c.rename, own)
 	J.SetShown(c.copy, set and not own)
@@ -487,10 +454,9 @@ local function drawSets(v)
 	J.SetEnabled(c.over, ok and active)
 
 	J.SetShown(c.load, set ~= nil)
-	J.SetShown(c.missing, set ~= nil)
 	J.SetShown(c.pick, set == nil and rows and #rows > 0)
 
-	J.SetShown(c.stop, set and not v.pet)
+	J.SetShown(c.stop, set ~= nil)
 	J.SetShown(c.compare, set and not v.pet)
 	if set and not v.pet then
 		local add, cut = difference(v)
@@ -498,23 +464,28 @@ local function drawSets(v)
 	end
 end
 
--- A card of the panel at the right: its name at the left of its top line, and room for a button at the right.
+-- A card of the panel at the right, under the blue bar that heads every list of the Journal: its name, and at the right a figure.
 local function makeCard(side, above, height)
 	local card = J.CreateCard(side, true)
 	if above then card:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -8) else card:SetPoint("TOPLEFT", side, "TOPLEFT", 0, 0) end
 	card:SetPoint("RIGHT", side, "RIGHT", 0, 0)
 	if height then card:SetHeight(height) else card:SetPoint("BOTTOM", side, "BOTTOM", 0, 0) end
-	card.title = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	card.title:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -13)
+	local bar = CreateFrame("Frame", nil, card)
+	bar:SetPoint("TOPLEFT", card, "TOPLEFT", PAD - 4, -7)
+	bar:SetPoint("RIGHT", card, "RIGHT", -PAD + 4, 0)
+	bar:SetHeight(18)
+	J.CreateHeaderBand(bar)
+	card.title = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	card.title:SetPoint("LEFT", bar, "LEFT", 10, 0)
+	card.figure = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	card.figure:SetPoint("RIGHT", bar, "RIGHT", -10, 0)
 	return card
 end
 
--- A button of a card. where: "head" (its top line, at the right), or "left", "right", or "all" of a row, y above the bottom.
+-- A button of a card, y above its bottom: "left", "right", or "all" of a row; with a width, at that end or in the "middle".
 local function cardButton(card, key, text, where, y, click, tip, width)
 	local b = J.CreateButton(card, text, width or 110, 24)
-	if where == "head" then
-		b:SetPoint("TOPRIGHT", card, "TOPRIGHT", -PAD + 2, -7)
-	elseif width then
+	if width then
 		b:SetPoint("BOTTOM" .. (where == "middle" and "" or where:upper()), card, "BOTTOM" .. (where == "middle" and "" or where:upper()), where == "left" and PAD - 2 or where == "right" and -PAD + 2 or 0, y)
 	else
 		if where == "right" then b:SetPoint("BOTTOMLEFT", card, "BOTTOM", 3, y) else b:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", PAD - 2, y) end
@@ -524,12 +495,13 @@ local function cardButton(card, key, text, where, y, click, tip, width)
 	if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
 	if tip then J.SetTooltip(b, tip) end
 	controls[key] = b
+	return b
 end
 
 local function buildSets(card)
-	local function button(...) cardButton(card, ...) end
+	local function button(...) return cardButton(card, ...) end
 	card.title:SetText("Talent Sets")
-	button("save", "Save Current", "head", 0, function ()
+	local save = button("save", "Save Current", "right", 0, function ()
 		J.Request("SVCB", { "c" }, function (result)
 			local taken = {}
 			for _, r in ipairs(result and result.rows or {}) do table.insert(taken, { name = tostring(J.Unescape(r[3])) }) end
@@ -538,15 +510,19 @@ local function buildSets(card)
 				act("setsave", clean(text))
 			end)
 		end)
-	end, "Save the talents you are using now, with your glyphs, action bars, and pet")
+	end, "Save the talents you are using now, with your glyphs, action bars, and pet", 112)
+	save:ClearAllPoints()
+	save:SetPoint("TOPRIGHT", card, "TOPRIGHT", -PAD + 2, -29)
 	controls.equipped = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	controls.equipped:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -36)
-	controls.equipped:SetPoint("RIGHT", card, "RIGHT", -PAD, 0)
+	controls.equipped:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -35)
+	controls.equipped:SetPoint("RIGHT", save, "LEFT", -6, 0)
 	controls.equipped:SetHeight(12)
 	controls.equipped:SetJustifyH("LEFT")
 	local box = J.CreateInset(card)
-	box:SetPoint("TOPLEFT", card, "TOPLEFT", PAD - 4, -78)
-	box:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -PAD + 4, 66)
+	box:SetPoint("TOPLEFT", card, "TOPLEFT", PAD - 4, -81)
+	-- The list gives way to the buttons of a picked set.
+	controls.Room = function (picks) box:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -PAD + 4, picks and 86 or 28) end
+	controls.Room(false)
 	controls.scopes = {}
 	local prev
 	for _, s in ipairs(SCOPES) do
@@ -572,9 +548,12 @@ local function buildSets(card)
 	end
 	text("none", box, 20, -16, -20, 16)
 	local foot = CreateFrame("Frame", nil, card)
-	foot:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -4)
-	foot:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -PAD + 4, 6)
-	text("pick", foot, 12, 0, -12, 0)
+	foot:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -5)
+	foot:SetPoint("RIGHT", box, "RIGHT", 0, 0)
+	foot:SetHeight(14)
+	text("pick", foot, 6, 0, -6, 0)
+	controls.compare = foot:CreateFontString(nil, "OVERLAY", "GameFontHighlight") -- what the picked set would change
+	controls.compare:SetPoint("CENTER", foot, "CENTER", 0, 0)
 	controls.pick:SetText("Click a set to see on the trees what it would change.")
 	controls.rows = J.CreatePool(function ()
 		local r = CreateFrame("Button", nil, area.content)
@@ -607,7 +586,10 @@ local function buildSets(card)
 		local set = compared
 		J.Confirm("Load |cffffd200" .. set.name .. "|r?" .. cost(sets.loadCost) .. (mine(set) and "\n\nYour talents, glyphs, and action bars become the set's." or "\n\nYour talents become the set's. Your glyphs and action bars stay.") .. GOES, "Load", function () act("setload", set.id, set.guid) end)
 	end, "Put these talents on, in the specialization in use")
-	button("missing", "Plan Missing", "right", 37, planMissing, "Plan the points you still have toward this set, without a reset")
+	button("stop", "Stop Comparing", "right", 37, function ()
+		compared = nil
+		draw()
+	end)
 	button("over", "Overwrite", "left", 9, function ()
 		local set = compared
 		J.Confirm("Replace |cffffd200" .. set.name .. "|r with the talents, glyphs, and action bars you are using now?", "Overwrite", function ()
@@ -633,7 +615,6 @@ draw = function ()
 	if not (panel and panel:IsVisible()) then return end
 	local young = (UnitLevel("player") or 0) < OPEN_AT
 	J.SetShown(message, young)
-	if young then controls.compare:Hide() controls.stop:Hide() end
 	J.SetShown(controls.card, not young)
 	local list = views()
 	-- What was picked may be gone (the pet, a specialization).
@@ -670,6 +651,7 @@ draw = function ()
 	J.SetShown(controls.learn, active)
 	J.SetShown(controls.reset, active)
 	J.SetShown(controls.use, not active)
+	J.SetShown(controls.resetAll, active)
 	J.SetEnabled(controls.learn, planned > 0)
 	J.SetEnabled(controls.reset, planned > 0)
 	J.SetEnabled(controls.use, not (TALENT_ACTIVATION_SPELLS and IsCurrentSpell(TALENT_ACTIVATION_SPELLS[picked.group])))
@@ -699,26 +681,30 @@ local function build(p)
 	side:SetPoint("RIGHT", p, "RIGHT", -6, 0)
 	side:SetHeight(28 + HEAD + 11 * STEP_Y + 6)
 	controls.card = side
-	local card = makeCard(side, nil, 102)
-	controls.points = card.title
+	local card = makeCard(side, nil, 98)
+	card.title:SetText("Points")
+	controls.points = card.figure
 	controls.hint = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	controls.hint:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -37)
+	controls.hint:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -31)
 	controls.hint:SetPoint("RIGHT", card, "RIGHT", -PAD, 0)
 	controls.hint:SetHeight(26)
 	controls.hint:SetJustifyH("LEFT")
 	controls.hint:SetJustifyV("TOP")
-	cardButton(card, "learn", "Learn", "left", 9, function ()
+	local learn = cardButton(card, "learn", "Learn", "left", 9, function ()
 		local v = picked
 		local planned = GetGroupPreviewTalentPointsSpent(v.pet, v.group) or 0
 		J.Confirm("Spend " .. planned .. (planned == 1 and " point" or " points") .. " as planned?", "Learn", function () LearnPreviewTalents(v.pet) end)
-	end)
-	cardButton(card, "reset", "Clear Plan", "right", 9, function () ResetGroupPreviewTalentPoints(picked.pet, picked.group) end)
+	end, nil, 92)
+	local clear = cardButton(card, "reset", "Clear Plan", "right", 9, function () ResetGroupPreviewTalentPoints(picked.pet, picked.group) end)
 	cardButton(card, "use", "Switch to This One", "all", 9, function () SetActiveTalentGroup(picked.group) end)
-	cardButton(card, "resetAll", "Reset Talents", "head", 0, function ()
+	local reset = cardButton(card, "resetAll", "Reset Talents", "right", 9, function ()
 		J.Confirm("Take back every point of the talents you are using now?" .. cost(sets.resetCost) .. GOES, "Reset", function () act("talentreset") end)
-	end)
+	end, nil, 112)
+	clear:ClearAllPoints()
+	clear:SetPoint("LEFT", learn, "RIGHT", 4, 0)
+	clear:SetPoint("RIGHT", reset, "LEFT", -4, 0)
 
-	card = makeCard(side, card, 132)
+	card = makeCard(side, card, 128)
 	card.title:SetText("Glyphs")
 	controls.glyphs = card.title
 	for i = 1, 6 do
@@ -759,16 +745,6 @@ local function build(p)
 		glyphs[i] = g
 	end
 	buildSets(makeCard(side, card))
-	-- Above the trees: what the picked set would change.
-	controls.stop = J.CreateButton(p, "Stop Comparing", 120, 22)
-	controls.stop:SetPoint("TOPRIGHT", p, "TOPLEFT", 3 * (TREE_WIDTH + 6), -5)
-	controls.stop:SetScript("OnClick", function ()
-		compared = nil
-		draw()
-	end)
-	controls.compare = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	controls.compare:SetPoint("RIGHT", controls.stop, "LEFT", -10, 0)
-
 	J.Talents = { compare = compare, trees = trees, tabs = specTabs, controls = controls, glyphs = glyphs } -- for the tests
 	p:HookScript("OnShow", function ()
 		if wasPreview == nil then wasPreview = GetCVar("previewTalents") or "0" end

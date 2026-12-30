@@ -1,4 +1,4 @@
--- The Talents page (TofuTalents.lua) on the smoke test's stand-in for the game: three trees with ranks and the lines between talents, points planned, taken back, and learned after a question, the second specialization, the pet's tree, glyphs, the talent sets (lists, comparing, planning, and every button), and the game's own preview option put back. Run: lua tools/talents_test.lua addon/Journal (Lua 5.3 or later); expected: talents test OK.
+-- The Talents page (TofuTalents.lua) on the smoke test's stand-in for the game: three trees with ranks and the lines between talents, points planned, taken back, and learned after a question, the second specialization, the pet's tree, glyphs, the talent sets (lists, comparing, and every button), and the game's own preview option put back. Run: lua tools/talents_test.lua addon/Journal (Lua 5.3 or later); expected: talents test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -144,22 +144,18 @@ function CHECK(t)
 		assert(talent(T.trees[1], "Improved Fireball").rank:IsShown() and not talent(T.trees[1], "Improved Fireball").change:IsShown())
 		assert(T.trees[1].spent:GetText():find("7 > ", 1, true), T.trees[1].spent:GetText())
 		assert(T.glyphs[1].kind:GetText() == "Major, changes" and T.glyphs[4].kind:GetText() == "Minor")
-		assert(C.over:IsShown() and C.rename:IsShown() and C.delete:IsShown() and not C.copy:IsShown() and not C.missing:IsEnabled())
+		assert(C.over:IsShown() and C.rename:IsShown() and C.delete:IsShown() and not C.copy:IsShown())
 		press(C.load) assert(not last("setload")) t.popup().data.run() tick(2) assert(last("^SVCX:%d+:setload:2:7$"), "load")
 		press(C.over) t.popup().data.run() tick(2) assert(last("^SVCX:%d+:setover:2$"), "overwrite")
 		press(row("Solo")) tick(0.5)
 		press(C.rename) t.popup().data.run("So:lo|2") tick(2) assert(last("^SVCX:%d+:setname:2:Solo2$"), "rename")
 		press(C.stop) assert(not C.stop:IsShown() and talent(T.trees[1], "Ignite").rank:IsShown() and T.glyphs[1].name:GetText() == "Fireball")
-		-- Everyone's: a friend's set is copied and loaded, never deleted, and the missing points are planned.
+		-- Everyone's: a friend's set is copied and loaded, never deleted.
 		press(C.scopes.s) tick(0.5)
 		press(row("Deep")) tick(0.5)
 		assert(C.compare:GetText():find("2 to add", 1, true) and C.copy:IsShown() and not C.over:IsShown() and not C.delete:IsShown() and T.glyphs[1].kind:GetText() == "Major")
 		assert(row("Deep").line:GetText() == "Saved by Friend, level 80")
 		press(C.copy) tick(2) assert(last("^SVCX:%d+:setcopy:4:9$"), "copy")
-		press(C.missing)
-		assert(plan[2] == 1 and plan[3] == 1 and not plan[1], "planned wrong")
-		assert(C.compare:GetText():find("same talents") and C.learn:IsEnabled())
-		press(C.reset)
 		press(row("Deep")) assert(not C.stop:IsShown(), "a second click keeps it")
 		press(C.scopes.a) tick(0.5)
 		assert(row("Alt 9/0/0").line:GetText() == "In use now by Alt")
