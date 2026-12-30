@@ -42,6 +42,7 @@
 #include "MapMgr.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include "PoolMgr.h"
 #include "QuestDef.h"
 #include "ScriptMgr.h"
 #include "SpellInfo.h"
@@ -55,6 +56,7 @@
 #include <cmath>
 #include <ctime>
 #include <map>
+#include <set>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -959,7 +961,7 @@ namespace Journal::Index
                 uint32 questLevel = 0;
                 for (uint32 questId : inst.quests)
                     if (Quest const* q = sObjectMgr->GetQuestTemplate(questId))
-                        if (q->GetZoneOrSort() >= 0 && q->GetType() != QUEST_TYPE_HEROIC && !q->IsRepeatable()
+                        if (QuestMap(questId) == inst.map && q->GetZoneOrSort() >= 0 && q->GetType() != QUEST_TYPE_HEROIC && !q->IsRepeatable()
                             && !q->IsDailyOrWeekly() && q->GetMinLevel() <= lastHi)
                             questLevel = std::max(questLevel, q->GetMinLevel());
                 last->targetLevel = uint8(std::min<uint32>(cap, std::max<uint32>(last->targetLevel, questLevel)));
@@ -1142,6 +1144,11 @@ namespace Journal::Index
                 creatureStarter.emplace(quest, creature);
             for (auto const& [object, quest] : *sObjectMgr->GetGOQuestRelationMap())
                 objectStarter.emplace(quest, object);
+            // Tofu: the quests of a rotation that aren't on offer now (the weekly raid quests, Shattrath's dungeon dailies) are only in the pool manager's lists.
+            for (auto const& [quest, creature] : sPoolMgr->mQuestCreatureRelation)
+                creatureStarter.emplace(quest, creature);
+            for (auto const& [quest, object] : sPoolMgr->mQuestGORelation)
+                objectStarter.emplace(quest, object);
             for (auto const& [entry, proto] : *sObjectMgr->GetItemTemplateStore())
                 if (proto.StartQuest)
                 {
@@ -1231,6 +1238,7 @@ namespace Journal::Index
 
                 int64 map = -1;
                 std::size_t instHint = SIZE_MAX;
+                std::set<std::size_t> asked; // Tofu: every instance with a boss it asks for
                 if (quest->GetZoneOrSort() > 0)
                     if (AreaTableEntry const* area = sAreaTableStore.LookupEntry(uint32(quest->GetZoneOrSort())))
                         if (sData.journalMaps.count(area->mapid))
@@ -1245,8 +1253,12 @@ namespace Journal::Index
                     if (m >= 0 && map < 0)
                         map = m;
                     auto b = bossInstance.find(BaseEntry(uint32(target)));
-                    if (b != bossInstance.end() && instHint == SIZE_MAX)
-                        instHint = b->second;
+                    if (b != bossInstance.end())
+                    {
+                        asked.insert(b->second);
+                        if (instHint == SIZE_MAX)
+                            instHint = b->second;
+                    }
                 }
                 for (uint8 i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; ++i)
                 {
@@ -1259,6 +1271,9 @@ namespace Journal::Index
                     auto boss = questItemBoss.find(item);
                     if (boss != questItemBoss.end() && instHint == SIZE_MAX)
                         instHint = bossInstance[boss->second];
+                    // Only what comes from one instance alone: a boss's share of a common item is no reason.
+                    if (boss != questItemBoss.end() && itr != questItemMap.end() && itr->second >= 0)
+                        asked.insert(bossInstance[boss->second]);
                 }
 
                 // Sorted under a subzone of Eastern Kingdoms or Kalimdor named after the dungeon.
@@ -1300,6 +1315,10 @@ namespace Journal::Index
                 if (chosen == SIZE_MAX)
                     continue;
                 perInstance[chosen].push_back(quest);
+                // Tofu: a quest for bosses of two instances (The Vials of Eternity) is on both pages.
+                for (std::size_t other : asked)
+                    if (other != chosen)
+                        perInstance[other].push_back(quest);
                 sData.questMaps[questId] = sData.instances[chosen].map;
 
                 Giver g;

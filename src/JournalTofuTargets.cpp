@@ -73,9 +73,28 @@ namespace
         Page page;
         std::string name;
         bool alone = true;
+        // The one boss that always drops it, whatever else may drop it now and then (the Head of Arugal, Ramstein's Frayed Abomination Stitching).
+        Page sure;
+        std::string sureName;
+        bool oneBoss = true;
+        Page boss;
 
-        void Add(Page const& other, std::string const& otherName)
+        void Add(Page const& other, std::string const& otherName, float chance)
         {
+            if (other.boss || other.world)
+            {
+                if (boss && !(boss == other))
+                    oneBoss = false;
+                boss = other;
+                if (chance >= 100.0f)
+                {
+                    if (sure && sure.variant != other.variant)
+                        sure.variant = 0;
+                    else if (!sure)
+                        sure = other;
+                    sureName = otherName;
+                }
+            }
             if (!other || (page && !(page == other)))
                 alone = false;
             else if (!page)
@@ -102,7 +121,7 @@ namespace
             if (t.lootid)
                 for (Journal::Loot::Drop const& d : Journal::Loot::For(Journal::Loot::Store::Creature, t.lootid))
                     if (items.count(d.item))
-                        out[d.item].Add(BossPage(entry), t.Name);
+                        out[d.item].Add(BossPage(entry), t.Name, d.chance);
 
         // Of the objects it has the bosses' chests; any other object that holds one of them comes from the table itself.
         std::unordered_set<uint32> chests;
@@ -113,7 +132,7 @@ namespace
                     {
                         chests.insert(loot);
                         Index::Place place;
-                        out[d.item].Add(Index::FindBossOfChest(entry, place) ? InJournal(place) : Page(), t.name);
+                        out[d.item].Add(Index::FindBossOfChest(entry, place) ? InJournal(place) : Page(), t.name, d.chance);
                     }
 
         auto others = [&](char const* table, char const* column, char const* key)
@@ -124,7 +143,7 @@ namespace
                     Field* f = result->Fetch();
                     int64 const item = f[1].Get<int64>();
                     if (item > 0 && items.count(uint32(item)) && !chests.count(uint32(f[0].Get<uint64>())))
-                        out[uint32(item)].alone = false;
+                        out[uint32(item)].alone = out[uint32(item)].oneBoss = false;
                 }
                 while (result->NextRow());
         };
@@ -135,6 +154,13 @@ namespace
         others("skinning_loot_template", "Item", "Entry");
         others("fishing_loot_template", "Item", "Entry");
         others("npc_vendor", "item", "entry");
+        for (auto& [item, giver] : out)
+            if (!giver.alone && giver.oneBoss && giver.sure)
+            {
+                giver.page = giver.sure;
+                giver.name = giver.sureName;
+                giver.alone = true;
+            }
         return out;
     }
 
