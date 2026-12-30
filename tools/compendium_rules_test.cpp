@@ -187,6 +187,33 @@ int main(int argc, char** argv)
             printf("wrong: %s is not in its pigment's band\n", m.name.c_str());
             ++errors;
         }
+    auto group = [&](std::uint32_t id, Group wanted)
+    {
+        if (!byId.count(id) || byId[id]->group != wanted)
+        {
+            printf("wrong: %u is in section %d, not %d\n", id, byId.count(id) ? byId[id]->group : -1, wanted);
+            ++errors;
+        }
+    };
+    group(769, NO_GROUP);       // Chunk of Boar Meat
+    group(6889, EGGS);          // Small Egg
+    group(2678, SPICES);        // Mild Spices
+    group(6358, OILS);          // Oily Blackmouth and its oil
+    group(6370, OILS);
+    group(6289, NO_GROUP);      // Raw Longjaw Mud Snapper
+    group(13468, UNMILLED);     // Black Lotus
+    group(765, NO_GROUP);       // Silverleaf
+    group(10285, SILK);         // Shadow Silk
+    group(4306, NO_GROUP);      // Silk Cloth
+    group(4291, THREADS);       // Silken Thread
+    group(4289, SALTS);         // Salt, beside the hides it cures
+    group(4231, HIDES);
+    for (Material const& m : all)
+        if (m.parent && byId[m.parent]->group != m.group)
+        {
+            printf("wrong: %s's row goes into another section\n", m.name.c_str());
+            ++errors;
+        }
     level(40248, LEVELS_68);    // Eternal Might, never released: by its item level
     for (Unreleased const& u : NEVER_RELEASED)
         if (!byId.count(u.id) || byId[u.id]->expansion != UNRELEASED || byId[u.id]->page != u.page || byId[u.id]->low || byId[u.id]->parent || byId[u.id]->set)

@@ -23,8 +23,8 @@ namespace Journal::Compendium
     // The pages, in the order of the sidebar. The addon has the same numbers (TofuProfessions.lua, PAGES).
     enum Page : std::uint8_t { NO_PAGE = 0, ORE = 1, STONE = 2, HERBS = 3, CLOTH = 4, LEATHER = 5, GEMS = 6, FISH = 7, MEAT = 8, ELEMENTALS = 9, ENCHANTING = 10, PARTS = 11 };
 
-    // What stands together under one heading of a page; NO_GROUP has none. The addon has the same numbers (GROUPS).
-    enum Group : std::uint8_t { NO_GROUP = 0, DUSTS = 1, ESSENCES = 2, SHARDS = 3, RODS = 4, HIDES = 5, SCALES = 6, CREATURE_PARTS = 7, THREADS = 8, DYES = 9, VIALS = 10, PARCHMENT = 11, PEARLS = 12, CLAMS = 13, SPICES = 14, ORBS = 15, POWDERS = 16, SETTINGS = 17, FLUXES = 18 };
+    // The section of a card an item stands in; NO_GROUP is the page's main one (Meat's is game meat). The addon has the same numbers, with their names and order (SECTIONS). A row never goes from one section into another.
+    enum Group : std::uint8_t { NO_GROUP = 0, DUSTS = 1, ESSENCES = 2, SHARDS = 3, RODS = 4, HIDES = 5, SCALES = 6, CREATURE_PARTS = 7, THREADS = 8, DYES = 9, VIALS = 10, PARCHMENT = 11, PEARLS = 12, CLAMS = 13, SPICES = 14, ORBS = 15, POWDERS = 16, SETTINGS = 17, FLUXES = 18, SILK = 19, SALTS = 20, OILS = 21, UNMILLED = 22, BIRDS = 23, REPTILES = 24, SHORE = 25, CRAWLERS = 26, EGGS = 27, ODDITIES = 28 };
 
     // UNRELEASED: no expansion, but a card of its own after them on each page (NEVER_RELEASED). The addon has the same numbers (EXPANSIONS).
     enum Expansion : std::uint8_t { VANILLA = 1, OUTLAND = 2, NORTHREND = 3, UNRELEASED = 4 };
@@ -86,12 +86,18 @@ namespace Journal::Compendium
         { 1288, LEATHER, CREATURE_PARTS }, { 1475, LEATHER, CREATURE_PARTS }, { 3164, LEATHER, CREATURE_PARTS }, { 4402, LEATHER, CREATURE_PARTS }, { 4589, LEATHER, CREATURE_PARTS }, { 5635, LEATHER, CREATURE_PARTS }, { 5637, LEATHER, CREATURE_PARTS },
         { 18512, LEATHER, CREATURE_PARTS }, { 19441, LEATHER, CREATURE_PARTS }, { 8151, LEATHER, CREATURE_PARTS }, { 8152, LEATHER, CREATURE_PARTS }, { 12804, LEATHER, CREATURE_PARTS }, { 19943, LEATHER, CREATURE_PARTS }, { 878, LEATHER, CREATURE_PARTS },
         { 5116, LEATHER, CREATURE_PARTS }, { 8168, LEATHER, CREATURE_PARTS }, { 18240, LEATHER, CREATURE_PARTS }, { 7072, LEATHER, SCALES },
-        { 4289, LEATHER, HIDES }, { 8150, LEATHER, HIDES }, { 15409, LEATHER, HIDES },                  // the salts that cure hides
+        { 4289, LEATHER, SALTS }, { 8150, LEATHER, SALTS }, { 15409, LEATHER, SALTS },                  // the salts that cure hides
         { 4611, GEMS, PEARLS }, { 36784, GEMS, PEARLS },                                                // Blue Pearl, Siren's Tear
         { 6358, FISH, NO_GROUP }, { 6359, FISH, NO_GROUP }, { 13422, FISH, NO_GROUP }, { 13757, FISH, NO_GROUP }, { 40199, FISH, NO_GROUP }, { 6370, FISH, NO_GROUP }, { 6371, FISH, NO_GROUP }, { 13423, FISH, NO_GROUP }, { 40195, FISH, NO_GROUP }, { 44958, FISH, NO_GROUP },
         { 27439, FISH, NO_GROUP }, { 6522, FISH, NO_GROUP }, { 13755, FISH, NO_GROUP }, { 13893, FISH, NO_GROUP },     // Furious Crawdad; Deviate Fish, Winter Squid, and Large Raw Mightfish are food
         { 5523, FISH, CLAMS }, { 5524, FISH, CLAMS }, { 7973, FISH, CLAMS }, { 15874, FISH, CLAMS }, { 24476, FISH, CLAMS }, { 36781, FISH, CLAMS }, { 44700, FISH, CLAMS }, { 45909, FISH, CLAMS },
         { 2665, MEAT, SPICES }, { 2678, MEAT, SPICES }, { 2692, MEAT, SPICES }, { 3713, MEAT, SPICES }, { 30817, MEAT, SPICES }, { 43007, MEAT, SPICES }, { 44835, MEAT, SPICES }, { 44853, MEAT, SPICES },
+        { 44834, MEAT, BIRDS }, { 729, MEAT, BIRDS }, { 5469, MEAT, BIRDS }, { 1080, MEAT, BIRDS }, { 3404, MEAT, BIRDS }, { 27671, MEAT, BIRDS }, { 12223, MEAT, BIRDS }, { 27669, MEAT, BIRDS },   // Wild Turkey, Stringy Vulture Meat, Strider Meat, Tough Condor Meat, Buzzard Wing, Buzzard Meat, Meaty Bat Wing, Bat Flesh
+        { 2924, MEAT, REPTILES }, { 3667, MEAT, REPTILES }, { 5470, MEAT, REPTILES }, { 12184, MEAT, REPTILES }, { 31670, MEAT, REPTILES }, { 31671, MEAT, REPTILES }, { 27677, MEAT, REPTILES }, { 21024, MEAT, REPTILES },   // Crocolisk Meat, Tender Crocolisk Meat, Thunder Lizard Tail, Raptor Flesh, Raptor Ribs, Serpent Flesh, Chunk o' Basilisk, Chimaerok Tenderloin
+        { 730, MEAT, SHORE }, { 2674, MEAT, SHORE }, { 2675, MEAT, SHORE }, { 5468, MEAT, SHORE }, { 1468, MEAT, SHORE }, { 12206, MEAT, SHORE }, { 3712, MEAT, SHORE },   // Murloc Eye, Crawler Meat, Crawler Claw, Soft Frenzy Flesh, Murloc Fin, Tender Crab Meat, Turtle Meat
+        { 5465, MEAT, CRAWLERS }, { 5466, MEAT, CRAWLERS }, { 3174, MEAT, CRAWLERS }, { 1081, MEAT, CRAWLERS }, { 22644, MEAT, CRAWLERS }, { 2251, MEAT, CRAWLERS }, { 12205, MEAT, CRAWLERS }, { 20424, MEAT, CRAWLERS }, { 43010, MEAT, CRAWLERS },   // Small Spider Leg, Scorpid Stinger, Spider Ichor, Crisp Spider Meat, Crunchy Spider Leg, Gooey Spider Leg, White Spider Meat, Sandworm Meat, Worm Meat
+        { 6889, MEAT, EGGS }, { 3685, MEAT, EGGS }, { 12207, MEAT, EGGS }, { 43501, MEAT, EGGS },   // Small Egg, Raptor Egg, Giant Egg, Northern Egg
+        { 3172, MEAT, ODDITIES }, { 723, MEAT, ODDITIES }, { 731, MEAT, ODDITIES }, { 2296, MEAT, ODDITIES }, { 12037, MEAT, ODDITIES }, { 27676, MEAT, ODDITIES }, { 27681, MEAT, ODDITIES }, { 43013, MEAT, ODDITIES },   // Boar Intestines, Goretusk Liver, Goretusk Snout, Great Goretusk Snout, Mystery Meat, Strange Spores, Warped Flesh, Chilled Meat
         { 12662, ELEMENTALS, ORBS }, { 20520, ELEMENTALS, ORBS }, { 12811, ELEMENTALS, ORBS }, { 17010, ELEMENTALS, ORBS }, { 17011, ELEMENTALS, ORBS }, { 32428, ELEMENTALS, ORBS }, { 34664, ELEMENTALS, ORBS }, { 22682, ELEMENTALS, ORBS },
         { 43102, ELEMENTALS, ORBS }, { 45087, ELEMENTALS, ORBS }, { 47556, ELEMENTALS, ORBS }, { 49908, ELEMENTALS, ORBS }, { 23572, ELEMENTALS, ORBS }, { 30183, ELEMENTALS, ORBS },
         { 34055, ENCHANTING, ESSENCES },                                                                // Greater Cosmic Essence is filed as an elemental
@@ -170,7 +176,7 @@ namespace Journal::Compendium
                     return { HERBS, NO_GROUP };
                 return { PARTS, Has(n, "Blasting Powder") ? POWDERS : NO_GROUP };
             case 5:
-                return { CLOTH, Has(n, "Thread") || Has(n, "Silk") ? (Has(n, "Silk Cloth") ? NO_GROUP : THREADS) : NO_GROUP };
+                return { CLOTH, Has(n, "Thread") ? THREADS : Has(n, "Silk") && !Has(n, "Silk Cloth") ? SILK : NO_GROUP };
             case 6:
                 if (Has(n, "Hide"))
                     return { LEATHER, HIDES };
@@ -319,6 +325,14 @@ namespace Journal::Compendium
         for (auto const& [id, ore] : oreOf)
             if (Material& gem = *byId[id]; !gem.parent && gem.page == GEMS && gem.expansion == ore->expansion)
                 gem.set = ore->id;
+
+        // Two sections the data tells: fish with the oils made from them, and herbs that no pigment comes from.
+        for (Material& m : materials)
+            if (m.page == FISH && m.parent && m.group == NO_GROUP)
+                m.group = byId[m.parent]->group = OILS;
+        for (Material& m : materials)
+            if (m.page == HERBS && m.group == NO_GROUP && m.expansion != UNRELEASED && !m.set && !m.parent && !Has(m.name, " Ink") && !Starts(m.name, "Ink ") && !Has(m.name, " Pigment"))
+                m.group = UNMILLED;
     }
 
     // What goes along with an ingredient and never turns into anything itself: Coal, Elemental Flux, and the salts.

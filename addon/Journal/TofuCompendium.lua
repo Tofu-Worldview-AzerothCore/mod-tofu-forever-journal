@@ -41,6 +41,20 @@ local BANDS = {
 -- The last is no expansion: trade goods Blizzard made and never released (NEVER_RELEASED in the rules), a card of their own at the end of a page, outside every count.
 local EXPANSIONS = { "Classic", "The Burning Crusade", "Wrath of the Lich King", "|cffc08cffNever Released|r" }
 local UNRELEASED = 4
+-- The sections of a page's cards, in their order, by the server's group (Group in the rules): 0 is the page's main one. A page that is not here has none. "From vendors" stands only where a vendor sells every one of them.
+local VENDORS = "  |cffb0b0b0from vendors|r"
+local SECTIONS = {
+	[2] = { { 0, "Stones and Grinding Stones" }, { 18, "Fluxes and Powders" } },
+	[3] = { { 0, "Herbs, Pigments, and Inks" }, { 22, "Herbs That Can't Be Milled" }, { 10, "Vials" .. VENDORS }, { 11, "Vellum and Parchment" } },
+	[4] = { { 0, "Cloth and Bolts" }, { 19, "Spider Silk" }, { 8, "Thread" .. VENDORS }, { 9, "Dyes and Bleach" } },
+	[5] = { { 0, "Leather" }, { 5, "Hides" }, { 20, "Salts" }, { 6, "Scales" }, { 7, "Creature Parts" } },
+	[6] = { { 0, "Gems" }, { 12, "Pearls" } },
+	[7] = { { 0, "Fish" }, { 21, "Fish for Oils" }, { 13, "Clams and Clam Meat" } },
+	[8] = { { 0, "Game Meat" }, { 23, "Birds and Bats" }, { 24, "Reptiles" }, { 25, "Murlocs, Crabs, and Turtles" }, { 26, "Spiders, Scorpids, and Worms" }, { 27, "Eggs" }, { 28, "Organs and Oddities" }, { 14, "Spices and Flour" .. VENDORS } },
+	[9] = { { 0, "Elementals" }, { 15, "Orbs and Raid Materials" } },
+	[10] = { { 1, "Dusts" }, { 2, "Essences" }, { 3, "Shards and Crystals" }, { 4, "Rods" } },
+	[11] = { { 0, "Engineering Parts" }, { 16, "Blasting Powder" }, { 17, "Settings and Wire" } },
+}
 local SKILLS = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting", [755] = "Jewelcrafting", [773] = "Inscription", [776] = "Runeforging" }
 -- What a corpse is worked with, by skill line, and what that is called.
 
@@ -474,13 +488,14 @@ local function build(panel)
 		end)
 		return b
 	end)
+	-- What a section is remembered by when folded: its card's key and its group.
+	local function sectionKey(card, group) return card .. ":" .. group end
 	rail.pick = function (e)
 		page, picked, query = byLevel() and BAND + e.band or e.page, e, ""
 		local closed = JournalCharDB.compendiumClosed
-		if closed and byLevel() then
-			closed[e.expansion == UNRELEASED and "expansion" .. UNRELEASED or "page" .. e.page] = nil
-		elseif closed then
-			closed["expansion" .. e.expansion] = nil
+		if closed then
+			local card = byLevel() and e.expansion ~= UNRELEASED and "page" .. e.page or "expansion" .. e.expansion
+			closed[card], closed[sectionKey(card, e.group)] = nil, nil
 		end
 		JournalCharDB.compendiumPage = page
 		search:SetText("")
@@ -521,15 +536,23 @@ local function build(panel)
 		return f
 	end)
 
-	-- Which cards are folded, by key ("expansion1", "page1").
+	-- Which cards and sections are folded, by key ("expansion1", "page1", "expansion1:13").
 	local function isOpen(key) return not (key and JournalCharDB.compendiumClosed and JournalCharDB.compendiumClosed[key]) end
-	local function fold(key)
-		PlaySound("igMainMenuOptionCheckBoxOn")
+	local function flip(key)
 		local closed = JournalCharDB.compendiumClosed or {}
 		JournalCharDB.compendiumClosed = closed
 		closed[key] = not closed[key] or nil
 		draw()
 	end
+	local function fold(key)
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		flip(key)
+	end
+	local bars = J.CreatePool(function ()
+		local b = J.CreateSectionBar(content, function (self) if not drop() then flip(self.key) end end)
+		b:SetScript("OnReceiveDrag", drop)
+		return b
+	end)
 
 	-- Around the items that give the same things.
 	local frames = J.CreatePool(function ()
@@ -738,6 +761,35 @@ local function build(panel)
 		end
 		for _, set in ipairs(order) do y = yields(set, sets[set], y, wide) + 8 end
 		return rows(rest, 1, 0, y, wide)
+	end
+
+	-- What a card of one material holds: a section for each kind of thing in it, or none when all are of one kind. key: the card's.
+	local function sections(key, list, y, wide)
+		local names = SECTIONS[list[1].page] or {}
+		local of, kinds = {}, 0
+		for _, s in ipairs(names) do of[s[1]] = {} end
+		for _, e in ipairs(list) do
+			local into = of[e.group] or names[1] and of[names[1][1]] -- a group this addon doesn't know yet: the first
+			if not into then return section(list, y, wide) end
+			if #into == 0 then kinds = kinds + 1 end
+			table.insert(into, e)
+		end
+		if kinds < 2 then return section(list, y, wide) end
+		for _, s in ipairs(names) do
+			local part = of[s[1]]
+			if #part > 0 then
+				local b = bars:Get()
+				b.key = sectionKey(key, s[1])
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", content, "TOPLEFT", 6, -y)
+				b:SetPoint("RIGHT", content, "RIGHT", -8, 0)
+				b:SetFrameLevel(content:GetFrameLevel() + 3)
+				b:Set(s[2], J.Count(filledOf(part), #part), isOpen(b.key))
+				y = y + J.SECTION_BAR + 6
+				if isOpen(b.key) then y = section(part, y, wide) + 4 end
+			end
+		end
+		return y
 	end
 
 	-- The item picked: its slot, its name and state, and a list under them.
@@ -1023,7 +1075,7 @@ local function build(panel)
 
 	draw = function ()
 		if not D then return end
-		slots:Reset() arrows:Reset() pluses:Reset() boxes:Reset() frames:Reset()
+		slots:Reset() arrows:Reset() pluses:Reset() boxes:Reset() bars:Reset() frames:Reset()
 		local searching = #query >= 2
 		local passes = J.FilterTest(KEY)
 		rail:Set(railTree(), not searching and page or nil)
@@ -1056,7 +1108,7 @@ local function build(panel)
 				for _, p in ipairs(PAGES) do
 					local list = {}
 					for _, e in ipairs(D.list) do if e.page == p.id and on(e, page) and e.expansion ~= UNRELEASED then table.insert(list, e) end end
-					if #list > 0 then y = box("page" .. p.id, p.name, list, y, function (top) return section(list, top, width) end) end
+					if #list > 0 then y = box("page" .. p.id, p.name, list, y, function (top) return sections("page" .. p.id, list, top, width) end) end
 				end
 				local list = {}
 				for _, e in ipairs(D.list) do if on(e, page) and e.expansion == UNRELEASED and passes(e) then table.insert(list, e) end end
@@ -1068,7 +1120,7 @@ local function build(panel)
 					if #list > 0 then
 						y = box("expansion" .. expansion, name, list, y, function (top)
 							if expansion == UNRELEASED then return grid(list, 0, top, width) end
-							return section(list, top, width)
+							return sections("expansion" .. expansion, list, top, width)
 						end)
 					end
 				end
