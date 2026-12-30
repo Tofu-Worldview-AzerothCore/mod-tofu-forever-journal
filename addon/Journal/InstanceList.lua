@@ -646,6 +646,16 @@ local function saved()
 	return JournalCharDB.dungeonList
 end
 
+-- The two views of the sub-tab: this list, and the Dungeon Finder with the lockouts (TofuFinder.lua). For both pages.
+J.DUNGEON_VIEWS = {
+	choices = {
+		{ "home", "Instance Record", "Every dungeon and raid, and what was ever defeated in it." },
+		{ "finder", "Finder & Progress", "The Dungeon Finder, and what is locked, in progress, or fresh." },
+	},
+	now = function () return J.view.page == "finder" and "finder" or "home" end,
+	pick = function (view) if J.view.page ~= view then J.Show({ page = view }) end end,
+}
+
 local function build()
 	page = J.CreateCatalogPage(home, {
 		key = KEY, saved = saved, loading = "Loading the dungeons and raids...", itemInfo = true,
@@ -672,6 +682,7 @@ local function build()
 			end,
 		},
 		search = { least = 2, delay = 0.35, match = matches },
+		switch = J.DUNGEON_VIEWS,
 		list = { width = 10 },
 		detail = {},
 		scene = { build = buildWall, mode = function () return "full" end, draw = drawWall },

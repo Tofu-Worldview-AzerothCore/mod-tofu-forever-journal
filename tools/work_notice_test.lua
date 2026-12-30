@@ -49,13 +49,13 @@ function CHECK(t)
 				end
 			end
 		end
-		assert(seen == 7, seen .. " sub-tabs have it")
+		assert(seen == 6, seen .. " sub-tabs have it")
 	end)
 	t.step("it stays closed while the sub-tab stays open, and comes back at the next opening", function ()
 		J.OpenSection("dungeons", true) t.tick(1) close()
 		J.OpenSection("dungeons", true) t.tick(1)
 		assert(not J.NoticeShown(), "back after a click on the shown sub-tab")
-		J.OpenSection("lfd", true) t.tick(1)
+		J.OpenSection("emblems", true) t.tick(1)
 		assert(J.NoticeShown(), "not on the next sub-tab") close()
 		J.OpenSection("dungeons", true) t.tick(1)
 		assert(J.NoticeShown(), "not back on Dungeons & Raids") close()

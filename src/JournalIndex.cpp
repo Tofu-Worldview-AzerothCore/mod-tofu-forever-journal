@@ -2207,6 +2207,42 @@ namespace Journal::Index
         return TemplateFor(base, difficulty, raid);
     }
 
+    std::vector<SavedRun> SavedRuns(uint32 map, uint8 difficulty, uint32 mask)
+    {
+        std::vector<SavedRun> out;
+        for (Instance const& inst : sData.instances)
+        {
+            if (inst.map != map)
+                continue;
+            Variant const* tab = nullptr;
+            for (Variant const& v : inst.variants)
+                if (v.difficulty == difficulty && (!tab || v.id < tab->id))
+                    tab = &v;
+            if (!tab)
+                continue;
+            SavedRun run;
+            run.instance = inst.id;
+            run.variant = tab->id;
+            uint32 killed = 0;
+            for (uint32 bit = 0; bit < 32; ++bit)
+                if (mask & (1u << bit))
+                    killed |= 1u << KeyOf(map, difficulty, bit);
+            for (Boss const& b : inst.bosses)
+            {
+                if (b.rare || b.key >= 32 || !b.uncredited.empty() || !(b.difficulties & (1 << difficulty)))
+                    continue;
+                ++run.bosses;
+                if (killed & (1u << b.key))
+                {
+                    ++run.down;
+                    run.killed |= 1u << b.key;
+                }
+            }
+            out.push_back(run);
+        }
+        return out;
+    }
+
     uint32 MapOf(uint32 instance)
     {
         auto itr = sData.byId.find(instance);

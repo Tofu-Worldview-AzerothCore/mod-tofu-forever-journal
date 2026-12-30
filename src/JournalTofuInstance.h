@@ -87,6 +87,19 @@ namespace Journal
         // The creature a map difficulty puts in the place of a base entry.
         CreatureTemplate const* CreatureOn(uint32 base, uint8 difficulty, bool raid);
 
+        // A saved run of a map, as one instance has it: the lowest tab of its difficulty, the bosses that are down by boss key, and how many of how many that a lockout knows.
+        struct SavedRun
+        {
+            uint32 instance = 0;
+            uint32 variant = 0;
+            uint32 killed = 0;
+            uint32 down = 0;
+            uint32 bosses = 0;
+        };
+
+        // Of every instance on the map (Blackrock Spire is two); mask: the core's completed encounters.
+        std::vector<SavedRun> SavedRuns(uint32 map, uint8 difficulty, uint32 mask);
+
         // An instance's map, 0 for none.
         uint32 MapOf(uint32 instance);
     }

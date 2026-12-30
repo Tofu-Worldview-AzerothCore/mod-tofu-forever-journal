@@ -1,12 +1,12 @@
--- Tofu Worldview fork: the Dungeon Finder tab (batch dec18-journal, T7). No server side (the reserved prefix LFD in src/JournalTofuRedirect.cpp stays unused).
+-- Tofu Worldview fork: the game's own Dungeon Finder inside the Journal, for the page Finder & Progress (TofuFinder.lua). No server side.
 --
--- The tab shows the game's own Dungeon Finder queue frame (LFDQueueFrame: roles, random or specific dungeon, the dungeon list, Find Group and Leave Queue) moved into the journal while the tab is shown, with its window art hidden, plus a status column on the right. Every button in it runs Blizzard's own code, and on 3.3.5a none of the calls it makes needs a hardware event: only AcceptProposal does, and that is in the ready-check pop-up, which stays where it is (as does the role check pop-up). The frame goes back to the stock window (LFDParentFrame) when the tab hides, and whenever the stock window opens (minimap eye, a dungeon finder gossip, the "Default window" button).
+-- J.CreateDungeonFinder(host, onStatus): moves the game's queue frame (LFDQueueFrame: roles, random or specific dungeon, the dungeon list, Find Group and Leave Queue) onto host, J.FINDER_WIDTH x J.FINDER_HEIGHT, while host is visible, with its window art hidden. onStatus(state, details) gets what the queue is doing, as text, once a second and at every change. Every button in it runs Blizzard's own code, and on 3.3.5a none of the calls it makes needs a hardware event: only AcceptProposal does, and that is in the ready-check pop-up, which stays where it is (as does the role check pop-up). The frame goes back to the stock window (LFDParentFrame) when host hides, and whenever the stock window opens (minimap eye, a dungeon finder gossip, the Stock button).
 --
--- The stock code refreshes the queue frame only while LFDParentFrame is shown (LFG_UpdateFramesIfShown), so this tab refreshes it itself on the same events.
+-- The stock code refreshes the queue frame only while LFDParentFrame is shown (LFG_UpdateFramesIfShown), so this file refreshes it itself on the same events.
 
 local J = Journal
 
-local HOLDER_W, HOLDER_H = 355, 440 -- LFDParentFrame's size
+J.FINDER_WIDTH, J.FINDER_HEIGHT = 355, 440 -- LFDParentFrame's size
 local HIDDEN = { "LFDQueueFrameLayout", "LFDQueueFrameTitleText", "LFDQueueFrameCancelButton" }
 
 local MODE_TEXT = {
@@ -18,7 +18,7 @@ local MODE_TEXT = {
 	abandonedInDungeon = "You left your Dungeon Finder group.",
 }
 
-local panel, holder, note, stateText, detailText
+local holder, note, tell
 local embedded = false
 
 local function minLevel() return SHOW_LFD_LEVEL or 15 end
@@ -39,9 +39,7 @@ end
 local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
 local function updateStatus()
-	if not panel then return end
 	local mode = GetLFGMode and GetLFGMode()
-	stateText:SetText(MODE_TEXT[mode or ""] or "You are not in the queue.")
 	local lines = {}
 	if (mode == "queued" or mode == "proposal") and GetLFGQueueStats then
 		local hasData, _, tankNeeds, healerNeeds, dpsNeeds, _, instanceName, _, _, _, _, myWait, queuedTime = GetLFGQueueStats()
@@ -61,7 +59,7 @@ local function updateStatus()
 			table.insert(lines, "Waiting for the first queue update.")
 		end
 	end
-	detailText:SetText(table.concat(lines, "\n"))
+	tell(MODE_TEXT[mode or ""] or "You are not in the queue.", table.concat(lines, "\n"))
 end
 
 local function embed()
@@ -103,40 +101,21 @@ local function release()
 	end
 end
 
-local function build(p)
-	panel = p
-	holder = CreateFrame("Frame", nil, p)
-	holder:SetSize(HOLDER_W, HOLDER_H)
-	holder:SetPoint("TOPLEFT", p, "TOPLEFT", 10, 0)
-
-	note = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	note:SetPoint("CENTER", holder, "CENTER", 0, 0)
-	note:SetWidth(HOLDER_W - 40)
+function J.CreateDungeonFinder(host, onStatus)
+	holder, tell = host, onStatus
+	note = host:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	note:SetPoint("CENTER", host, "CENTER", 0, 0)
+	note:SetWidth(J.FINDER_WIDTH - 40)
 	note:Hide()
 
-	local column = CreateFrame("Frame", nil, p)
-	column:SetPoint("TOPLEFT", holder, "TOPRIGHT", 30, -20)
-	column:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -20, 20)
-	local header = column:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	header:SetPoint("TOPLEFT", column, "TOPLEFT", 0, 0)
-	header:SetText("Queue")
-	stateText = column:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	stateText:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -10)
-	stateText:SetPoint("RIGHT", column, "RIGHT", 0, 0)
-	stateText:SetJustifyH("LEFT")
-	detailText = column:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	detailText:SetPoint("TOPLEFT", stateText, "BOTTOMLEFT", 0, -8)
-	detailText:SetPoint("RIGHT", column, "RIGHT", 0, 0)
-	detailText:SetJustifyH("LEFT")
-	local help = column:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	help:SetPoint("BOTTOMLEFT", column, "BOTTOMLEFT", 0, 0)
-	help:SetPoint("RIGHT", column, "RIGHT", 0, 0)
-	help:SetJustifyH("LEFT")
-	help:SetText("Pick your roles and a dungeon on the left, then Find Group. The ready check and role check still pop up on their own, even with the Journal closed.")
-
-	-- Time in queue, once a second while the tab is shown.
+	host:SetScript("OnShow", function ()
+		embed()
+		updateStatus()
+	end)
+	host:SetScript("OnHide", release)
+	-- Time in queue, once a second while the page is shown.
 	local since = 0
-	p:SetScript("OnUpdate", function (_, elapsed)
+	host:SetScript("OnUpdate", function (_, elapsed)
 		since = since + elapsed
 		if since >= 1 then
 			since = 0
@@ -145,14 +124,18 @@ local function build(p)
 	end)
 
 	if LFDParentFrame then
-		-- The stock window takes its frame back; the tab gets it again when the stock window closes.
+		-- The stock window takes its frame back; the page gets it again when the stock window closes.
 		LFDParentFrame:HookScript("OnShow", function ()
 			release()
-			if panel:IsVisible() then embed() end
+			if host:IsVisible() then embed() end
 		end)
 		LFDParentFrame:HookScript("OnHide", function ()
-			if panel:IsVisible() then embed() end
+			if host:IsVisible() then embed() end
 		end)
+	end
+	if host:IsVisible() then
+		embed()
+		updateStatus()
 	end
 end
 
@@ -162,24 +145,12 @@ for _, e in ipairs({ "LFG_UPDATE", "LFG_LOCK_INFO_RECEIVED", "PARTY_MEMBERS_CHAN
 	events:RegisterEvent(e)
 end
 events:SetScript("OnEvent", function ()
-	if not (panel and panel:IsVisible()) then return end
+	if not (holder and holder:IsVisible()) then return end
 	-- After the stock handlers have updated their lists.
 	J.Debounce("tofuLfd", 0.1, function ()
-		if not (panel and panel:IsVisible()) then return end
+		if not (holder and holder:IsVisible()) then return end
 		if not embedded then embed() end
 		refreshQueue()
 		updateStatus()
 	end)
 end)
-
-Journal.TofuTab("lfd", {
-	enabled = true,
-	build = build,
-	onShow = function ()
-		embed()
-		updateStatus()
-	end,
-	onHide = function ()
-		release()
-	end,
-})

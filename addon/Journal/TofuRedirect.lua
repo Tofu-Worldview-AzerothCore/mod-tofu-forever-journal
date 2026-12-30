@@ -286,7 +286,7 @@ stockButton:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
 local openWith = J.CreateCheck(bar, "")
 openWith:SetPoint("RIGHT", stockButton, "LEFT", -80, 0)
 
--- The window a section stands for: its own key (lfd), the key whose section it is (services), or the key whose top tab holds it (every sub-tab of Achievements and PvP).
+-- The window a section stands for: its own key (lfd, the view Finder & Progress of Dungeons & Raids), the key whose section it is (services), or the key whose top tab holds it (every sub-tab of Achievements and PvP).
 local function windowKeyOf(section)
 	if not section then return nil end
 	if WINDOWS[section] and not WINDOWS[section].top then return section end
@@ -371,6 +371,7 @@ local function updateBar()
 		return
 	end
 	local section = J.view.section
+	if section == "dungeons" and J.view.page == "finder" then section = "lfd" end -- a view, not a sub-tab (J.OpenSection in Frame.lua)
 	local key = windowKeyOf(section)
 	shownKey = WINDOWS[key or ""] and key or nil
 	stockKey = STOCK_OF[section or ""] or shownKey

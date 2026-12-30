@@ -848,13 +848,19 @@ J.RefreshPage = refresh
 -- back to its list.
 function J.OpenSection(key, fromTab)
 	if key == "raids" then key = "dungeons" end -- one sub-tab since 2026-12-28
+	-- The Dungeon Finder is a view of Dungeons & Raids since 2026-12-30 (TofuFinder.lua). Its key closes the Journal when that view is open.
+	local finder = key == "lfd"
+	if finder then
+		key = "dungeons"
+		if not fromTab and frame:IsShown() and J.view.section == key and J.view.page == "finder" then frame:Hide() return true end
+	end
 	local s = sections[key]
 	if not s or not s.listed then return false end
 	-- Clicking the tab that's already shown runs its onShow again (the Appearances tab reopens
 	-- the transmog window that way).
 	if fromTab and frame:IsShown() and shownSection == s and s.onShow then pcall(s.onShow, s.panel) end
 	local changes = { section = key }
-	if key == "dungeons" and fromTab then changes.page = "home" end
+	if finder then changes.page = "finder" elseif key == "dungeons" and fromTab then changes.page = "home" end
 	if not frame:IsShown() then
 		placeFrame()
 		frame:Show()
@@ -1003,8 +1009,8 @@ J.On("LOGIN", function ()
 	local saved = JournalCharDB and JournalCharDB.view
 	if saved then for k, val in pairs(saved) do J.view[k] = val end end
 	local last = J.view.lastSub
-	if last and last.pve == "raids" then last.pve = "dungeons" end
-	if (J.view.section or "raids") == "raids" then J.view.section = "dungeons" end -- one sub-tab since 2026-12-28
+	if last and (last.pve == "raids" or last.pve == "lfd") then last.pve = "dungeons" end
+	if (J.view.section or "raids") == "raids" or J.view.section == "lfd" then J.view.section = "dungeons" end -- one sub-tab since 2026-12-28
 	if J.view.section == "progression" then J.view.section = "challenges" end -- one sub-tab since 2026-12-25
 end)
 

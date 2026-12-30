@@ -1047,6 +1047,8 @@ local function serve(msg)
 		list("PPL", req, "0", {})
 	elseif cmd == "SVCB" then
 		list("SVCB", req, "0", {})
+	elseif cmd == "LFDL" then
+		list("LFDL", req, FINDER or "3:60:2520:2:1:2500000:0:0", FINDER_ROWS or {})
 	elseif cmd == "GRPB" or cmd == "GRPS" then
 		list(cmd, req, "0", {})
 	else
@@ -3815,7 +3817,7 @@ end)
 step("two-level tabs", function ()
 	local tops = {}
 	for _, t in ipairs(J.TopTabs()) do tops[t.key] = t end
-	assert(tops.pve and tops.pve.shown and table.concat(tops.pve.subs, ",") == "dungeons,lfd,emblems", "PvE's sub-tabs")
+	assert(tops.pve and tops.pve.shown and table.concat(tops.pve.subs, ",") == "dungeons,emblems", "PvE's sub-tabs")
 	assert(tops.achievements and tops.achievements.name == "Accomplishments" and table.concat(tops.achievements.subs, ",") == "achievements,titles,challenges,statistics", "Accomplishments' sub-tabs")
 	assert(tops.world and table.concat(tops.world.subs, ",") == "explore,quests,rares,critters,bosses,library,reputations,events", "World's sub-tabs")
 	assert(tops.collections and tops.collections.subs[1] == "mounts" and tops.collections.subs[3] == "stable" and tops.collections.subs[4] == "toys", "Collections doesn't hold Mounts, Pets, Stable, Toys")
@@ -3832,16 +3834,16 @@ step("two-level tabs", function ()
 	assert(not subShown("Dungeons & Raids"), "PvE's sub-tabs shown under Collections")
 	J.OpenSection("raids", true)
 	tick(0.5)
-	assert(J.view.section == "dungeons" and subShown("Dungeons & Raids") and subShown("Dungeon Finder") and not subShown("Mounts"), "PvE's sub-tabs not shown, or the old key of Raids")
+	assert(J.view.section == "dungeons" and subShown("Dungeons & Raids") and not subShown("Dungeon Finder") and not subShown("Mounts"), "PvE's sub-tabs not shown, or the old key of Raids")
 	J.OpenSection("lfd", true)
 	tick(0.5)
 	J.OpenSection("pets", true)
 	tick(0.5)
-	assert(J.OpenTop("pve") and J.view.section == "lfd", "PvE didn't reopen on Dungeon Finder")
+	assert(J.OpenTop("pve") and J.view.section == "dungeons" and J.view.page == "finder", "PvE didn't reopen on the Dungeon Finder's view")
 	tick(0.5)
 	assert(J.OpenTop("collections") and J.view.section == "pets", "Collections didn't reopen on Pets")
-	assert(JournalCharDB.view.lastSub.pve == "lfd", "last sub-tab not saved per character")
-	assert(J.TopTabOf("lfd") == "pve" and J.TopTabOf("achievements") == "achievements" and J.TopTabOf("nope") == "info", "TopTabOf")
+	assert(JournalCharDB.view.lastSub.pve == "dungeons", "last sub-tab not saved per character")
+	assert(J.TopTabOf("dungeons") == "pve" and J.TopTabOf("achievements") == "achievements" and J.TopTabOf("nope") == "info", "TopTabOf")
 	-- lock helpers: the test server's stage is 3
 	assert(not J.StageLocked(3) and J.StageLocked(8) and not J.StageLocked(0), "StageLocked")
 	assert(J.LockLine(9) == "Advance to progression stage 9/18 (Serpentshrine Cavern and Tempest Keep) to unlock." and J.EraName(13) == "Wrath of the Lich King", "LockLine")
@@ -3915,7 +3917,7 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	end
 	local function click(cb) cb:SetChecked(not cb:GetChecked()) cb.__scripts.OnClick(cb) end
 	-- A page with none is grayed, one that still draws its own has only that one.
-	J.OpenSection("lfd", true)
+	J.OpenSection("talents", true)
 	tick(0.5)
 	assert(fb:IsVisible() and not fb:IsEnabled(), "Filter not grayed on a page without one")
 	fb.__scripts.OnClick(fb)
@@ -4089,7 +4091,7 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 end)
 
 step("the redirected keys open one page each", function ()
-	for key, page in pairs({ achievements = "achievements", pvp = "pvpcombat", lfd = "lfd", help = "services", reputation = "reputations", social = "guild", raid = "group", who = "who", spells = "spells", talents = "talents", calendar = "events" }) do
+	for key, page in pairs({ achievements = "achievements", pvp = "pvpcombat", lfd = "dungeons", help = "services", reputation = "reputations", social = "guild", raid = "group", who = "who", spells = "spells", talents = "talents", calendar = "events" }) do
 		local other = ({ achievements = "titles", pvp = "pvpbg", lfd = "emblems", help = "who", reputation = "rares", social = "who", raid = "guild", who = "rares", spells = "talents", talents = "rares", calendar = "rares" })[key]
 		J.OpenSection(other, true)
 		tick(0.3)
