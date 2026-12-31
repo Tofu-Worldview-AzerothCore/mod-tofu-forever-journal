@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: World's World Events sub-tab: a calendar in the look of the game's own, with every holiday, fair, contest, and Call to Arms, and what the game's calendar has of this character's (guild events, invitations, raid resets). A click on one gives its card, in the look of the Quests and Reputations panels: when it is on, its bosses, its quests, what its vendors sell, and its achievements. A row that leads somewhere is its own link: a boss opens on its dungeon's page, which has its model and loot; only what stands in the open world has its loot here. The calendar button at the minimap opens it (TofuRedirect.lua). Nothing here has a count: Quests and Accomplishments count the same things. The month is drawn by TofuWorldCalendar.lua, the card by core's detail panel (CoreDetail.lua) with core's goods (CoreVendorGoods.lua, kind E). Server side: src/JournalTofuWorldEvents.cpp (WEV, WEVI, WEVF).
 --
--- An entry is core's (era) with { id, name, short (in a day, when the name is too long there), group, icon, about, events (its game_event IDs, the ones its dates are read from first), dated (how many of them those are, 1 when nil), labels (what each of them is, by ID), art (its picture in the game's calendar, by event when there are several), once (true, or by event: only its first day has it), often (it comes every few hours: on no day), plain (no card on the server), feast (its plain consumables are drinks), category or achievements (the client's category, or IDs), windows = { { start, stop, event } } in the client's clock, a year back and ahead, endless }.
+-- An entry is core's (era) with { id, name, short (in a day, when the name is too long there), group, icon, about, events (its game_event IDs, the ones its dates are read from first), dated (how many of them those are, 1 when nil), labels (what each of them is, by ID), art (its picture in the game's calendar, by event when there are several), stamp (true: its icon stands on its days, in place of a picture), once (true, or by event: only its first day has it), often (it comes every few hours: on no day), plain (no card on the server), feast (its plain consumables are drinks), category or achievements (the client's category, or IDs), windows = { { start, stop, event } } in the client's clock, a year back and ahead, endless }.
 -- What the game's calendar has is an entry too, with own = true and { year, month, day, hour, minute, kind (its calendarType), title, status, by }.
 
 local J = Journal
@@ -31,8 +31,8 @@ local list = {
 
 	{ id = "faire", art = { [4] = "DarkmoonFaireElwynn", [5] = "DarkmoonFaireMulgore", [3] = "DarkmoonFaireTerokkar" }, name = "Darkmoon Faire", group = "faire", events = { 4, 5, 3 }, dated = 3, labels = { [4] = "Elwynn Forest", [5] = "Mulgore", [3] = "Terokkar Forest" }, feast = true, icon = "INV_Misc_Ticket_Tarot_Maelstrom_01", about = "Silas Darkmoon's traveling fair, for a week of every month." },
 
-	{ id = "stranglethorn", short = "Stranglethorn Fishing", art = "FishingExtravaganza", name = "Stranglethorn Fishing Extravaganza", group = "fishing", events = { 15, 14, 62, 90 }, achievements = { 306 }, icon = "Trade_Fishing", about = "The first to bring 40 Speckled Tastyfish from the coast of Stranglethorn to Booty Bay wins." },
-	{ id = "kaluak", art = "FishingExtravaganza", name = "Kalu'ak Fishing Derby", group = "fishing", events = { 64, 63 }, icon = "Trade_Fishing", about = "The first to bring a Blacktip Shark to Elder Clearwater in Dalaran wins." },
+	{ id = "stranglethorn", short = "Stranglethorn Fishing", stamp = true, name = "Stranglethorn Fishing Extravaganza", group = "fishing", events = { 15, 14, 62, 90 }, achievements = { 306 }, icon = "Trade_Fishing", about = "The first to bring 40 Speckled Tastyfish from the coast of Stranglethorn to Booty Bay wins." },
+	{ id = "kaluak", stamp = true, name = "Kalu'ak Fishing Derby", group = "fishing", events = { 64, 63 }, icon = "Trade_Fishing", about = "The first to bring a Blacktip Shark to Elder Clearwater in Dalaran wins." },
 
 	{ id = "brews", once = true, name = "Brew of the Month", group = "round", events = { 37, 38, 39, 40, 41, 42, 43, 44, 45, 34, 35, 36 }, dated = 12, labels = {}, icon = "INV_Drink_05", about = "The Brew of the Month Club's vendors in Ironforge and Orgrimmar have another brew every month." },
 	{ id = "booty", often = true, name = "Gurubashi Arena Booty Run", group = "round", events = { 16 }, icon = "INV_Box_01", about = "Short John Mithril puts a chest in the middle of the Gurubashi Arena, where everyone may fight everyone for it." },
@@ -665,6 +665,7 @@ local function build(panel)
 			local text, art = labelText(o.e, o.w, cell), artOf(o.e, o.w)
 			if text then
 				label(text, o.e, o.w)
+				if o.e.stamp then out.icon = out.icon or o.e.icon end
 				if art and not out.art then out.art = HOLIDAYS .. art .. (art == "DefaultHoliday" and "" or o.w.stop <= cell.to and o.w.start < cell.from and "End" or "Start") end
 			end
 			-- The game's calendar runs a ribbon through what lasts longer than two days.

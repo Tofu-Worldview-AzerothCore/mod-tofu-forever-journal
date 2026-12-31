@@ -2,7 +2,7 @@
 --
 -- J.CreateMonthGrid(parent, width, height, spec) returns a frame of that size. spec: fill(cell) gives what a day has, pickDay(cell) and pickLabel(label, cell) run at a click, step(n) at the arrows, limits() -> whether there is a month before, and one after.
 --   cell = { from, to (unix time, the player's own midnights), year, month, day, offset (-1, 0, or 1: the month before, the one shown, or the next) }
---   fill returns { labels = { { text, r, g, b, picked, ... } }, art, overlay (paths of the game's holiday pictures, or nil), picked (the day itself is), tip(tooltip) }
+--   fill returns { labels = { { text, r, g, b, picked, ... } }, art, overlay (paths of the game's holiday pictures, or nil), icon (path of an icon over the names, for a day without art, or nil), picked (the day itself is), tip(tooltip) }
 -- J.MONTHS and J.WEEKDAYS (Sunday first) are the names, J.DayStart(year, month, day) a day's first second.
 -- grid:Draw(year, month) shows a month; grid.cells are the 42 days, each with .cell and .labels (the buttons shown are .labels[1] to .labels[.shown]).
 
@@ -13,6 +13,7 @@ local PLAIN = ART .. "Holidays\\Calendar_DefaultHoliday"
 local HEAD, WEEK = 36, 22 -- the row with the month's name, and the weekdays
 local MOST = 4 -- names on a day
 local SMALL, BIG = 12, 24 -- a name's height: one line, or two when a day has one or two of them
+local ICON = 40 -- the side of a day's icon, at most
 -- The game's days are 91 pixels wide and high; ours take the room there is.
 local STOCK_DAY = 91
 
@@ -85,6 +86,9 @@ local function createDay(grid, index, w, h, spec)
 	day.art = day:CreateTexture(nil, "BORDER")
 	day.art:SetAllPoints(day)
 	day.art:SetTexCoord(0, 0.7109375, TOP, BOTTOM)
+	-- Under the shade, the ribbon, and the dark of another month.
+	day.icon = day:CreateTexture(nil, "BORDER")
+	day.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 	day.shade = picture(day, "ARTWORK", "CalendarEventBackground", 0, 0.671875, 0, 0.671875)
 	day.shade:SetPoint("BOTTOMLEFT", day, "BOTTOMLEFT", 0, 0)
 	day.shade:SetPoint("BOTTOMRIGHT", day, "BOTTOMRIGHT", 0, 0)
@@ -126,6 +130,13 @@ local function createDay(grid, index, w, h, spec)
 		local shown = math.min(#o.labels, MOST)
 		local height = shown <= 2 and BIG or SMALL
 		self.shown = shown
+		-- In the middle of the room over the names.
+		local room = h - 3 - shown * height
+		local size = math.min(ICON, room - 6)
+		J.SetShown(self.icon, o.icon ~= nil and o.art == nil)
+		self.icon:SetTexture(o.icon)
+		self.icon:SetSize(size, size)
+		self.icon:SetPoint("TOP", self, "TOP", 0, -(room - size) / 2)
 		self.more:SetText(#o.labels > MOST and "+" .. #o.labels - MOST or "")
 		J.SetShown(self.shade, shown > 0)
 		self.shade:SetHeight(math.min(h, shown * height + 24))
