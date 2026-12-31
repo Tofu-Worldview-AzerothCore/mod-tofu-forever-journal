@@ -23,6 +23,7 @@ CoreFacets.lua
 CoreOrganize.lua
 CoreColumns.lua
 CoreDetail.lua
+CoreRows.lua
 CorePage.lua
 CoreVendorGoods.lua
 CoreBossView.lua
