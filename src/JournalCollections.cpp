@@ -304,22 +304,23 @@ namespace Journal::Collections
         constexpr uint32 RETIRED_FIRST = 90600;
         constexpr uint32 RETIRED_LAST = 90678;
 
-        // Tofu: the Dungeon Finder's holiday quests and their holiday. LFGMgr pays them out whatever `disables` says.
-        constexpr std::array<std::pair<uint32, std::string_view>, 4> FINDER_HOLIDAYS = { { { 25482, "Hallow's End" }, { 25483, "Brewfest" }, { 25484, "Midsummer Fire Festival" }, { 25485, "Love is in the Air" } } };
+        // Tofu: the Dungeon Finder's holiday quests, their holiday, and the map of its boss. LFGMgr pays them out whatever `disables` says.
+        struct FinderHoliday { uint32 quest; std::string_view holiday; uint32 map; };
+        constexpr std::array<FinderHoliday, 4> FINDER_HOLIDAYS = { { { 25482, "Hallow's End", 189 }, { 25483, "Brewfest", 230 }, { 25484, "Midsummer Fire Festival", 547 }, { 25485, "Love is in the Air", 33 } } };
 
-        // Tofu: what only a script does, by item, with where it belongs. The proof of each is in the internal repo's tools/mount-origins/here_notes.tsv.
-        struct ScriptedWay { uint32 item; uint32 theme; uint32 sub; char const* holiday; char const* text; };
+        // Tofu: what only a script does, by item, with where it belongs, and the map where it happens when that isn't open from the start (its era counts as a vendor's place does). The proof of each is in the internal repo's tools/mount-origins/here_notes.tsv.
+        struct ScriptedWay { uint32 item; uint32 theme; uint32 sub; char const* holiday; char const* text; uint32 map = 0; };
         constexpr std::array<ScriptedWay, 25> SCRIPTED_WAYS =
         { {
             { 6948, Homes::NOTE, Homes::OTHER_WAYS, "", "Any innkeeper gives you one when you make the inn your home" },
             { 20393, Homes::EVENT, 0, "Hallow's End", "Trick or treat with an innkeeper (50%), during Hallow's End" },
             { 21746, Homes::EVENT, 0, "Lunar Festival", "Mailed after honoring an elder, during the Lunar Festival" },
-            { 27445, Homes::FISHING, 0, "", "One of Mr. Pinchy's wishes (20% each); he is in a Highland Mixed School (0.5%)" },
+            { 27445, Homes::FISHING, 0, "", "One of Mr. Pinchy's wishes (20% each); he is in a Highland Mixed School (0.5%)", 530 },
             { 33096, Homes::EVENT, 0, "Brewfest", "Wave at a Brewfest Reveler, during Brewfest" },
-            { 33993, Homes::DROP, Homes::DUNGEONS, "", "Free a Forest Frog in Zul'Aman with an Amani Hex Stick (2%)" },
-            { 37925, Homes::NOTE, Homes::OTHER_WAYS, "", "Junior Apothecary Lawrence in Dragonblight gives it" },
-            { 44738, Homes::NOTE, Homes::OTHER_WAYS, "", "Archmage Vargoth in Dalaran gives it, after the achievement Higher Learning" },
-            { 44817, Homes::NOTE, Homes::OTHER_WAYS, "", "Mailed by Minigob Manabonk, who picks random players in Dalaran" },
+            { 33993, Homes::DROP, Homes::DUNGEONS, "", "Free a Forest Frog in Zul'Aman with an Amani Hex Stick (2%)", 568 },
+            { 37925, Homes::NOTE, Homes::OTHER_WAYS, "", "Junior Apothecary Lawrence in Dragonblight gives it", 571 },
+            { 44738, Homes::NOTE, Homes::OTHER_WAYS, "", "Archmage Vargoth in Dalaran gives it, after the achievement Higher Learning", 571 },
+            { 44817, Homes::NOTE, Homes::OTHER_WAYS, "", "Mailed by Minigob Manabonk, who picks random players in Dalaran", 571 },
             { 45061, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Gift Box" },
             { 45176, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Gift Box" },
             { 45177, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Gift Box" },
@@ -328,7 +329,7 @@ namespace Journal::Collections
             { 46735, Homes::EVENT, 0, "Brewfest", "Goldark Snipehunter in Dun Morogh and Glodrak Huntsniper in Durotar give it, during Brewfest" },
             { 46783, Homes::CONTAINER, 54218, "", "In the Pile of Candy an Ogre Pinata leaves; the pinata is in Landro's Gift Box" },
             { 46767, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Threadbare challenge at level 80" },
-            { 49278, Homes::DROP, Homes::RAIDS, "", "Zafod Boombox lends it during the Gunship Battle in Icecrown Citadel" },
+            { 49278, Homes::DROP, Homes::RAIDS, "", "Zafod Boombox lends it during the Gunship Battle in Icecrown Citadel", 631 },
             { 49343, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Long Road challenge at level 80" },
             { 49662, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Wayfarer challenge at level 80" },
             { 49663, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Exiled challenge at level 80" },
@@ -2427,6 +2428,8 @@ namespace Journal::Collections
                     src.sub = way.sub;
                     if (*way.holiday)
                         src.holiday = src.sub = Homes::HolidayOf(way.holiday);
+                    if (way.map)
+                        src.reqState = WorldEra(way.map, 0);
                     pending.emplace_back(way.item, std::move(src));
                 }
         }
@@ -2528,6 +2531,28 @@ namespace Journal::Collections
                 [&](Field* f) { gives(f, 'C'); });
             QueryIn("SELECT CAST(quest AS UNSIGNED), CAST(id AS UNSIGNED) FROM game_event_gameobject_quest WHERE quest IN ({})", quests,
                 [&](Field* f) { gives(f, 'G'); });
+            // Tofu: who takes each back. A giver that stands nowhere (an orphan its whistle calls) or an item that starts the quest has no place, so the quest opens with theirs.
+            std::unordered_map<uint32, std::vector<std::pair<char, uint32>>> takers;
+            for (auto const& [table, type] : { std::pair{ "creature_questender", 'C' }, std::pair{ "gameobject_questender", 'G' } })
+                QueryIn("SELECT CAST(quest AS UNSIGNED), CAST(id AS UNSIGNED) FROM " + std::string(table) + " WHERE quest IN ({})", quests,
+                    [&, type = type](Field* f)
+                    {
+                        uint32 const id = uint32(f[1].Get<uint64>());
+                        takers[uint32(f[0].Get<uint64>())].emplace_back(type, id);
+                        if (type == 'C')
+                            spots.WantCreature(id);
+                        else
+                            spots.WantObject(id);
+                    });
+            auto takerEra = [&](uint32 questId)
+            {
+                uint8 era = 255;
+                if (auto itr = takers.find(questId); itr != takers.end())
+                    for (auto const& [type, id] : itr->second)
+                        if (Spot const spot = type == 'C' ? spots.Creature(id) : spots.Object(id); spot.placed)
+                            era = std::min(era, SpotEra(spot));
+                return era == 255 ? uint8(0) : era;
+            };
             for (auto const& [quest, g] : giver)
             {
                 if (g.first == 'C')
@@ -2623,7 +2648,7 @@ namespace Journal::Collections
                     }
                 }
                 src.where = PlaceName(src.spot);
-                src.reqState = std::max(src.reqState, SpotEra(src.spot));
+                src.reqState = std::max(src.reqState, src.spot.placed ? SpotEra(src.spot) : takerEra(questId));
                 if (auto itr = eras.find({ 0u, questId }); itr != eras.end())
                     src.reqState = std::max(src.reqState, itr->second);
                 src.repeats = q->IsDaily() ? 1 : q->IsWeekly() ? 2 : 0;
@@ -2637,9 +2662,12 @@ namespace Journal::Collections
                 if (finder.count(questId))
                 {
                     src.how = 2;
-                    for (auto const& [quest, holiday] : FINDER_HOLIDAYS)
-                        if (quest == questId)
-                            src.holiday = Homes::HolidayOf(holiday);
+                    for (FinderHoliday const& h : FINDER_HOLIDAYS)
+                        if (h.quest == questId)
+                        {
+                            src.holiday = Homes::HolidayOf(h.holiday);
+                            src.reqState = std::max(src.reqState, WorldEra(h.map, 0));
+                        }
                 }
                 Homes::Theme const standing = src.faction ? Homes::ThemeOfFaction(src.faction) : Homes::NONE;
                 if (standing == Homes::PVP)
@@ -2954,6 +2982,20 @@ namespace Journal::Collections
                         }
         }
 
+        // Tofu: a craft that no recipe or trainer teaches, only quests, one of them of level 60 or less.
+        bool OldQuestCraft(uint32 spell, bool hasRecipe)
+        {
+            constexpr int32 OLD_WORLD_LEVEL = 60;
+            auto const itr = sQuestsBySpell.find(spell);
+            if (hasRecipe || !sQuestTaught.count(spell) || sTrainerRows.count(spell) || itr == sQuestsBySpell.end())
+                return false;
+            return std::any_of(itr->second.begin(), itr->second.end(), [](uint32 id)
+            {
+                Quest const* quest = sObjectMgr->GetQuestTemplate(id);
+                return quest && quest->GetQuestLevel() > 0 && quest->GetQuestLevel() <= OLD_WORLD_LEVEL;
+            });
+        }
+
         void BuildCrafted()
         {
             // Craft spell -> the recipe item that teaches it (its RequiredSpell is the
@@ -3004,7 +3046,8 @@ namespace Journal::Collections
                     // A recipe past 300 skill is Burning Crusade's, past 375 Wrath's. Recipes at
                     // exactly 300 are both eras'; flying mounts made at 300 (the Flying Machine)
                     // still come out as Burning Crusade's, since every flying mount is (Finish).
-                    if (GetConfig().progressionEnabled && GetConfig().eraLocks)
+                    // Tofu: what only a quest of the old world teaches is the old world's, whatever skill it needs.
+                    if (GetConfig().progressionEnabled && GetConfig().eraLocks && !OldQuestCraft(sla->Spell, recipes.count(sla->Spell) != 0))
                         src.reqState = SkillEra(src.b);
                     if (auto recipe = recipes.find(sla->Spell); recipe != recipes.end())
                     {
@@ -3518,10 +3561,10 @@ namespace Journal::Collections
         // What an entry's list says about it: the filters its sources belong to, the stage it opens at, and whether nothing gives it.
         void Summarize(Entry& e)
         {
-            // Containers and world drops carry no era of their own: they only open an entry when
-            // it has no other source to go by. (Achievements carry theirs: AchievementEra.)
+            // Containers and world drops only open an entry when it has no other source to go by;
+            // a container's era is that of its own sources (DateContainers). (Achievements carry theirs: AchievementEra.)
             // Tofu: a world drop that stands for known creatures (b) has theirs.
-            auto eraless = [](Source const& s) { return s.kind == 'N' || s.kind == 'I' || (s.kind == 'R' && !s.b) || s.kind == 'H' || s.kind == '+'; };
+            auto eraless = [](Source const& s) { return (s.kind == 'N' && !s.reqState) || s.kind == 'I' || (s.kind == 'R' && !s.b) || s.kind == 'H' || s.kind == '+'; };
             bool anyDated = std::any_of(e.list.begin(), e.list.end(), [&](Source const& s) { return !eraless(s); });
             e.sources = 0;
             uint8 era = 255;
@@ -3539,9 +3582,13 @@ namespace Journal::Collections
                     if ((s.kind == 'V' || s.kind == 'Q') && s.theme == Homes::PVP)
                         e.sources |= SRC_PVP;
                 }
-                if (s.kind != 'N' && (!anyDated || !eraless(s)))
+                if ((s.kind != 'N' || s.reqState) && (!anyDated || !eraless(s)))
                     era = std::min(era, s.reqState);
             }
+            if (!anyDated) // Tofu: the containers there was no room for
+                for (Source const& s : e.rest)
+                    if (s.kind == 'I')
+                        era = std::min(era, s.reqState);
             e.reqState = era == 255 ? 0 : era;
             // There is nowhere to fly before Outland, wherever the mount comes from. (Mounts that
             // scale run on the ground too.)
@@ -3593,6 +3640,35 @@ namespace Journal::Collections
             e.rest.shrink_to_fit();
 
             Summarize(e);
+        }
+
+        // Tofu: a container opens when its own first source does, and what only containers give opens with the first of them. In rounds, because a container can be in another, up to four deep (AddBoxes).
+        void DateContainers()
+        {
+            for (int round = 0; round < 6; ++round)
+            {
+                bool changed = false;
+                for (auto& list : sData.entries)
+                    for (Entry& e : list)
+                    {
+                        bool moved = false;
+                        for (std::vector<Source>* sources : { &e.list, &e.rest })
+                            for (Source& s : *sources)
+                                if (s.kind == 'I')
+                                    if (Entry const* box = Find(KIND_ITEM, s.id); box && !box->list.empty() && s.reqState != box->reqState)
+                                    {
+                                        s.reqState = box->reqState;
+                                        moved = true;
+                                    }
+                        if (!moved)
+                            continue;
+                        SortSources(e.list);
+                        Summarize(e);
+                        changed = true;
+                    }
+                if (!changed)
+                    break;
+            }
         }
 
         // Tofu: where each thing is listed by source. After every Finish, because a thing's theme can be its container's.
@@ -3678,9 +3754,11 @@ namespace Journal::Collections
                         SortSources(e.list);
                         e.stays = e.stays && !e.more.empty();
                         Summarize(e);
-                        sEnds = Fnv(Fnv(sEnds, e.id), e.sources);
+                        sEnds = Fnv(Fnv(Fnv(sEnds, e.id), e.sources), e.reqState);
                     }
             }
+            if (changed)
+                DateContainers();
             return changed;
         }
     }
@@ -3799,6 +3877,7 @@ namespace Journal::Collections
             for (Entry& e : list)
                 Finish(e);
         }
+        DateContainers();
         PickHomes();
         for (MountAbility const& a : sMountAbilities) // Tofu: a renamed one reaches the addons too
         {
