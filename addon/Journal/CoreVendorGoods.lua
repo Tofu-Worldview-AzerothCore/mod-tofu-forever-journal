@@ -7,12 +7,12 @@
 --   J.GoodSlot(good)                   the sidebar's node for where it is worn: one of J.GOOD_SLOTS
 --   J.GoodType(good)                   "Head, item level 245"
 --   J.OpenVendor(kind, id, vendor, wanted)  opens Exploration where a vendor { entry, name, zone } stands: kind and id as J.LoadGoods takes them, or H and P without an id for honor and arena points. wanted(), when given, is asked once the server has answered: false when the player has gone elsewhere meanwhile. Without a map of ours it is flagged on the game's own
---   J.FlagVendor(good, vendor)          flags one of its vendors on the map, and says where in chat
 --   J.CanAfford(good)                  whether this character carries the items, honor, arena points, and gold it costs
 --   J.PriceText(good)                  the price in icons, green when it can be paid, else red
 --   J.DrawGoodRow(row, good)           a row of core's list (J.CreateEntryRow)
---   J.BuildGoodDetail(d, kind)         once: what J.DrawGood needs of a detail panel (J.CreateDetailPanel)
---   J.DrawGood(d, good)                the panel of a good: how it looks, its price with what is carried, the standing it needs, and who sells it, each with a Map button
+--   J.GoodRow(good, more)              a good as a row of a side panel (CoreRows.lua)
+--   J.BuildGoodDetail(d, page, redraw)  once: what J.DrawGood needs of a detail panel (J.CreateDetailPanel)
+--   J.DrawGood(d, good)                the panel of a good: how it looks, its price with what is carried, the standing it needs, and who sells it, each a row that opens Exploration where it stands
 --   J.GoodFilters()                    options for J.UseFilter: can be paid, and for this class
 --   J.OnPurse(fn)                      fn() a moment after the bags, the currencies, or the gold changed
 
@@ -118,16 +118,6 @@ function J.OpenVendor(kind, id, vendor, wanted)
 	end)
 end
 
-function J.FlagVendor(good, vendor)
-	J.Request("VNDM", { good.kind, tostring(good.asked), tostring(vendor.entry) }, function (result)
-		if result and tostring(result.meta[1]) == "ok" then
-			J.Print(vendor.name .. ": " .. J.Unescape(tostring(result.meta[2])) .. ". Flagged on your map when you are on the same one.")
-		else
-			J.Print(vendor.name .. " can't be found right now.")
-		end
-	end)
-end
-
 -----------------------------------------
 -- prices
 
@@ -170,30 +160,23 @@ function J.DrawGoodRow(b, good)
 	b:Fill({ icon = J.ItemIcon(good.item), name = GetItemInfo(good.item) or good.name, color = { r, g, blue }, figure = J.PriceText(good), locked = J.StageLocked(good.era), desc = kind, marks = good })
 end
 
-function J.BuildGoodDetail(d)
+-- A good as a row of a side panel (J.CreatePanelRows).
+function J.GoodRow(good, more)
+	local r, g, blue = J.QualityColor(good.quality)
+	local kind, locked = J.GoodType(good), J.StageLocked(good.era)
+	if locked then kind = kind .. (kind ~= "" and "  " or "") .. J.StageTag(good.era) end
+	return J.ItemRow(good.item, J.Derive({ name = good.name, quality = good.quality, color = { r, g, blue }, figure = J.PriceText(good), locked = locked, desc = J.NonEmpty(kind) }, more or {}))
+end
+
+-- page: the sub-tab's key, redraw(): draws the panel again.
+function J.BuildGoodDetail(d, page, redraw)
+	J.CreatePanelRows(d, { page = page, redraw = redraw })
+	d.goodPage = page
 	d.goodIcons = d.Pool(function ()
 		local b = J.CreateItemButton(d.content, 34)
 		b:SetScript("OnEnter", function (self) J.ShowItemTooltip(self, self.good.item) end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		b:SetScript("OnClick", function (self) J.OpenItemClick(self.good.item, self.good.name, self.good.quality) end)
-		return b
-	end)
-	-- Over a price's lines: a currency opens its own page.
-	d.goodPrices = d.Pool(function ()
-		local b = CreateFrame("Button", nil, d.content)
-		J.CreateHighlight(b, 0.2)
-		b:SetScript("OnClick", function (self) J.CurrencyClick(self.currency, J.CurrencyOf(self.currency).name, 1) end)
-		b:SetScript("OnEnter", function (self)
-			J.ShowItemTooltip(self, self.currency)
-			J.AddCurrencyLine(GameTooltip, self.currency)
-			GameTooltip:Show()
-		end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		return b
-	end)
-	d.goodMaps = d.Pool(function ()
-		local b = J.CreateButton(d.content, "Map", 44, 18)
-		b:SetScript("OnClick", function (self) J.FlagVendor(self.good, self.vendor) end)
 		return b
 	end)
 end
@@ -238,37 +221,24 @@ function J.DrawGood(d, good)
 	if good.reqLevel > 1 then d.Line("Requires level " .. good.reqLevel, 0.8, 0.8, 0.8) end
 	if J.StageLocked(good.era) then d.Line(J.LockLine(good.era), unpack(J.LOCK_LINE_COLOR)) end
 
-	d.Heading("Price")
-	for _, p in ipairs(priceParts(good)) do
-		local ok, start = paid(p), d.y
-		d.Line(p.text or "|T" .. p.icon .. ":14:14:0:-1|t " .. J.Number(p.need) .. " " .. p.name)
-		d.Line(p.text and (ok and "You have enough." or "You don't have enough gold.") or ok and "You have " .. J.Number(p.have) .. "." or "You have " .. J.Number(p.have) .. ", " .. J.Number(p.need - p.have) .. " short.", ok and 0.4 or 1, ok and 1 or 0.4, 0.4, nil, 18)
-		if p.currency then
-			local b, ends = d.goodPrices:Get(), d.y
-			b.currency = p.currency
-			b:SetSize(d.width, ends - start)
-			d.y = start
-			d.Put(b, 0)
-			d.y = ends
+	if d.Fold("price", "Price") then
+		for _, p in ipairs(priceParts(good)) do
+			local ok = paid(p)
+			local says = p.text and (ok and "You have enough." or "You don't have enough gold.") or "You have " .. J.Number(p.have) .. (ok and "." or ", " .. J.Number(p.need - p.have) .. " short.")
+			local name = p.text or J.Number(p.need) .. " " .. p.name
+			d.Row({ text = name, name = p.name or name, icon = p.icon or "Interface\\Icons\\INV_Misc_Coin_01", item = p.currency, desc = (ok and "|cff66ff66" or "|cffff6666") .. says .. "|r" })
+		end
+		local s = good.standing
+		if s then
+			local faction, _, standing = GetFactionInfoByID and GetFactionInfoByID(s.faction)
+			local label = _G["FACTION_STANDING_LABEL" .. math.min(s.rank, STANDINGS) + 1] or ""
+			local met = J.NeedsNoStanding(s) or standing and standing > s.rank
+			local opens = J.IsReputation and J.IsReputation(s.faction)
+			d.Row({ text = "Requires " .. label .. (faction and " with " .. faction or ""), done = met and true or false, color = met and { 0.4, 1, 0.4 } or { 1, 0.4, 0.4 }, click = opens and function () Journal.OpenReputation(s.faction) end or nil, tip = opens and "Click to open this faction on Reputations." or nil })
 		end
 	end
-	local s = good.standing
-	if s then
-		local faction, _, standing = GetFactionInfoByID and GetFactionInfoByID(s.faction)
-		local label = _G["FACTION_STANDING_LABEL" .. math.min(s.rank, STANDINGS) + 1] or ""
-		local met = J.NeedsNoStanding(s) or standing and standing > s.rank
-		d.Line("Requires " .. label .. (faction and " with " .. faction or ""), met and 0.4 or 1, met and 1 or 0.4, 0.4)
-	end
-
-	d.Heading("Sold by")
-	for _, v in ipairs(good.vendors) do
-		local map, start = d.goodMaps:Get(), d.y
-		map.good, map.vendor = good, v
-		d.Put(map, 0, 2)
-		d.Line(v.faction and J.FactionText(v.faction, v.name) or v.name, 1, 1, 1, nil, 52)
-		d.Line((v.title and v.title .. ", " or "") .. v.zone, 0.7, 0.7, 0.7, nil, 52)
-		if J.StageLocked(v.era) and v.era ~= good.era then d.Line(J.StageTag(v.era), 1, 1, 1, nil, 52) end
-		d.y = math.max(start + 24, d.y + 2)
+	if d.Fold("sellers", "Sold by", J.Number(#good.vendors), nil, #good.vendors) then
+		for _, v in ipairs(good.vendors) do d.Row(J.VendorRow(good.kind, good.asked, v, function () return Journal.IsTabShown(d.goodPage) end)) end
 	end
 end
 

@@ -436,7 +436,7 @@ end
 -----------------------------------------
 -- the card: at the top, always in view, the standing beside the map; under it the sections, all of them rows that fold
 
-local LINE, TALL = 22, 36
+local LINE = 22
 local MOST_ROWS = 40
 local STEP = 16 -- how far a row stands in from the one that opens it
 local GRAY = "|cffb0b0b0"
@@ -445,14 +445,12 @@ local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 local QUEST, DAILY = "Interface\\GossipFrame\\AvailableQuestIcon", "Interface\\GossipFrame\\DailyQuestIcon"
 local VENDOR = "Interface\\GossipFrame\\VendorGossipIcon"
 
-local opened = {}  -- [faction] = { [a row that opens] = true or false }
 local personZone = {} -- [faction] = the zone last picked for its people
 local large        -- the faction whose map is large
 local shown        -- what the map shows in place of the people: { id = the faction, key, name, what, areas (nil while it loads), clicked, zone }
 local spots = {}   -- places asked for before, by what was asked
 J.On("CACHE_RESET", function () spots = {} end)
 J.On("START_OVER", function ()
-	wipe(opened)
 	wipe(personZone)
 	large, shown = nil, nil
 end)
@@ -478,98 +476,7 @@ local function stageNote(x) return J.StageLocked(x.era) and J.StageTag(x.era) or
 local function hasMap(zone) return zone and J.WORLD_ZONES[zone] ~= nil end
 
 local function buildDetail(d, page)
-	-- One row: { text, figure, icon, desc, indent, item, tip(tooltip), click, dim, lit, fold (open or not) and toggle }. A row that folds does so at a click anywhere, or at its arrow alone when it has a click of its own.
-	d.lines = d.Pool(function ()
-		local b = CreateFrame("Button", nil, d.content)
-		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-		b.band = b:CreateTexture(nil, "BACKGROUND")
-		b.band:SetAllPoints(b)
-		b.band:SetTexture(1, 0.82, 0, 0.16)
-		b.caret = b:CreateTexture(nil, "ARTWORK")
-		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		b.caret:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -5)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.figure = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.figure:SetPoint("TOPRIGHT", b, "TOPRIGHT", -2, -5)
-		b.figure:SetJustifyH("RIGHT")
-		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		b.text:SetPoint("RIGHT", b.figure, "LEFT", -6, 0)
-		b.text:SetHeight(14)
-		b.text:SetJustifyH("LEFT")
-		b.desc = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.desc:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -1)
-		b.desc:SetPoint("RIGHT", b, "RIGHT", -2, 0)
-		b.desc:SetHeight(12)
-		b.desc:SetJustifyH("LEFT")
-		b.desc:SetTextColor(0.72, 0.72, 0.72)
-		b.glow = J.CreateHighlight(b, 0.2)
-		b:SetScript("OnEnter", function (self)
-			local o = self.line
-			if o.item then
-				J.ShowItemTooltip(self, o.item)
-				if o.tip then o.tip(GameTooltip) GameTooltip:Show() end
-			elseif o.tip then
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				o.tip(GameTooltip)
-				GameTooltip:Show()
-			end
-		end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function (self)
-			local o = self.line
-			if o.item and J.HandleItemClick(o.item, o.name, o.quality) then return end
-			if o.click then o.click() elseif o.toggle then o.toggle() elseif o.item then J.OpenItemClick(o.item, o.name, o.quality) end
-		end)
-		b.arrow = CreateFrame("Button", nil, b)
-		b.arrow:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
-		b.arrow:SetSize(STEP, LINE)
-		b.arrow:SetScript("OnClick", function () b.line.toggle() end)
-		return b
-	end)
-	function d.Row(o)
-		local b, indent = d.lines:Get(), o.indent or 0
-		b.line = o
-		local left, size = o.fold ~= nil and STEP or 0, o.icon and (o.desc and 28 or 18) or 0
-		J.SetShown(b.caret, o.fold ~= nil)
-		if o.fold ~= nil then J.SetCaret(b.caret, o.fold) end
-		J.SetShown(b.arrow, o.fold ~= nil and o.click ~= nil)
-		J.SetShown(b.band, o.lit)
-		J.SetShown(b.icon, o.icon ~= nil)
-		if o.icon then
-			b.icon:SetTexture(o.icon)
-			b.icon:SetSize(size, size)
-			b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", left + 1, o.desc and -4 or -2)
-			b.icon:SetDesaturated(o.dim and true or false)
-		end
-		b.text:SetPoint("TOPLEFT", b, "TOPLEFT", left + (o.icon and size + 6 or 0), -4)
-		b.text:SetText(o.text)
-		local c = o.dim and J.LOCKED_TEXT_COLOR or o.color or { 1, 1, 1 }
-		b.text:SetTextColor(c[1], c[2], c[3])
-		b.figure:SetText(o.figure or "")
-		b.desc:SetText(o.desc or "")
-		J.SetShown(b.desc, o.desc ~= nil)
-		local acts = o.item ~= nil or o.click ~= nil or o.toggle ~= nil
-		J.SetShown(b.glow, acts)
-		b:EnableMouse(acts or o.tip ~= nil)
-		local height = o.desc and TALL or LINE
-		b:SetSize(d.width - indent, height)
-		d.Put(b, indent, height)
-		return b
-	end
-	-- A row that opens and closes; true when it is open. A lone one starts open.
-	function d.Opens(id, key, o, alone)
-		opened[id] = opened[id] or {}
-		local open = opened[id][key]
-		if open == nil then open = alone and true or false end
-		o.fold = open
-		o.toggle = function ()
-			PlaySound("igMainMenuOptionCheckBoxOn")
-			opened[id][key] = not open
-			page.DrawDetail()
-		end
-		d.Row(o)
-		return open
-	end
+	J.CreatePanelRows(d, { page = KEY, redraw = function () page.DrawDetail() end })
 
 	local head = CreateFrame("Frame", nil, d.frame)
 	head:SetPoint("TOPLEFT", d.frame, "TOPLEFT", 8, -8)
@@ -578,7 +485,7 @@ local function buildDetail(d, page)
 	local badge = J.CreateBadge(head, 26)
 	badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
 	d.badge = badge
-	d.rules = J.CreateDividers(head)
+	d.rules = J.CreateDividers(head) -- own: the heading over the bar, with nothing to fold
 	local bar = J.CreateBar(head, 14, false, "Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
 	bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	bar.text:SetPoint("CENTER", bar, "CENTER", 0, 0)
@@ -847,7 +754,7 @@ local function drawRewards(d, e, x, own)
 		for _, r in ipairs(ranks[rank]) do free = free and r.good ~= nil and r.good.standing ~= nil and J.NeedsNoStanding(r.good.standing) end
 		local state = rank == 0 and "" or free and "|cff66ff66your race needs none|r  " or own and own.standing >= BOTTOM[rank] and "|cff66ff66reached|r  " or ""
 		local n = #ranks[rank]
-		if d.Opens(e.id, "rank" .. rank, { text = rank == 0 and "Without a standing" or colored(rank), figure = state .. GRAY .. J.Number(n) .. (n == 1 and " item" or " items") .. "|r" }, #order == 1) then
+		if d.Opens(e.id .. "/" .. "rank" .. rank, { text = rank == 0 and "Without a standing" or colored(rank), figure = state .. GRAY .. J.Number(n) .. (n == 1 and " item" or " items") .. "|r" }, #order == 1) then
 			table.sort(ranks[rank], function (a, b)
 				local x, y = gone(a.good or a.reward), gone(b.good or b.reward)
 				if x ~= y then return y end
@@ -930,7 +837,7 @@ local function drawKills(d, e, x, own)
 		end
 		local n = #k.creatures
 		local stops = til and (til < EXALTED and " " .. until_(til + 1) or "") or ", some stop earlier"
-		local open = d.Opens(e.id, "kill" .. k.place .. (k.difficulty or ""), { icon = SKULL, dim = over or locked, text = k.place .. (k.difficulty and ", " .. k.difficulty or "") .. "  " .. GRAY .. J.Number(n) .. (n == 1 and " creature" or " creatures") .. "|r" .. (locked and "  " .. J.StageTag(k.era) or ""),
+		local open = d.Opens(e.id .. "/" .. "kill" .. k.place .. (k.difficulty or ""), { icon = SKULL, dim = over or locked, text = k.place .. (k.difficulty and ", " .. k.difficulty or "") .. "  " .. GRAY .. J.Number(n) .. (n == 1 and " creature" or " creatures") .. "|r" .. (locked and "  " .. J.StageTag(k.era) or ""),
 			figure = (k.fewest < k.most and plus(k.fewest) .. " to " or "") .. plus(k.most) .. GRAY .. stops .. "|r" .. (over and OVER or "") }, #x.kills == 1)
 		for at = 1, open and math.min(MOST_ROWS, n) or 0 do
 			local c = k.creatures[at]
@@ -979,22 +886,16 @@ local function drawGivers(d, e, item, name)
 		d.Line(g.list == nil and "Loading..." or "Nothing in the game's data says what gives it.", 0.6, 0.6, 0.6, nil, STEP * 3)
 		return
 	end
-	for _, l in ipairs(J.SourceLines(J.GroupSources(g.list, "I", item), g.state, function () d.page.DrawDetail() end)) do
-		if l.head then
-			d.Row({ indent = STEP * 3, icon = l.icon, text = l.text, figure = GRAY .. l.side .. "|r", fold = l.fold, toggle = l.click })
-		elseif l.more then
-			d.Row({ indent = STEP * 4, text = l.text, color = { 1, 0.82, 0 }, click = l.click })
-		else
-			local s, click, key = l.source, l.click, nil
-			local zone = s and s.zones and s.zones[1] and s.zones[1].zone
-			if zone and hasMap(zone) then
-				key = "S" .. item .. "/" .. s.index
-				local what = (s.kind == "D" or s.kind == "P") and "K" .. item or "K-" .. item -- a skull, or the diamond
-				click = function () show(d, e, { key = key, name = s.name ~= "" and s.name or name, what = what, zone = zone }, askSpots("NEARP", { "I", tostring(item), tostring(zone), tostring(s.index) }, zone, what)) end
-			end
-			d.Row({ indent = STEP * 4, text = l.text, figure = l.side, desc = J.NonEmpty(l.detail), lit = key and isShown(e, key), click = click, tip = l.tip and function (tip) l.tip(tip, key and (isShown(e, key) and "Click to take it off the map." or "Click to see it on the map.") or nil) end })
-		end
-	end
+	d.Sources(J.GroupSources(g.list, "I", item), g.state, STEP * 3, function (o, l)
+		local s = l.source
+		local zone = s and s.zones and s.zones[1] and s.zones[1].zone
+		if not zone or not hasMap(zone) then return end
+		local key = "S" .. item .. "/" .. s.index
+		local what = (s.kind == "D" or s.kind == "P") and "K" .. item or "K-" .. item -- a skull, or the diamond
+		o.lit = isShown(e, key)
+		o.click = function () show(d, e, { key = key, name = s.name ~= "" and s.name or name, what = what, zone = zone }, askSpots("NEARP", { "I", tostring(item), tostring(zone), tostring(s.index) }, zone, what)) end
+		if l.tip then o.tip = function (tip) l.tip(tip, isShown(e, key) and "Click to take it off the map." or "Click to see it on the map.") end end
+	end)
 end
 
 -- What a quest asks for, each with its places on the map.
@@ -1042,7 +943,7 @@ local function drawWork(d, e, q)
 				if hint then tip:AddLine(isShown(e, key) and "Click to take it off the map." or hint, 0.6, 0.8, 1, true) end
 			end }
 			if s.item then
-				if d.Opens(e.id, key, o) then drawGivers(d, e, s.item, s.name) end
+				if d.Opens(e.id .. "/" .. key, o) then drawGivers(d, e, s.item, s.name) end
 			else
 				d.Row(o)
 			end
@@ -1062,7 +963,7 @@ local function drawQuests(d, e, x, own)
 		local q = x.quests[i]
 		local over = own ~= nil and q.stop ~= nil and own.standing >= q.stop
 		local early = own ~= nil and rankOf(own.standing) < q.from
-		if d.Opens(e.id, "quest" .. q.quest, { icon = DAILY, dim = over or early or J.StageLocked(q.era), color = { 1, 0.82, 0 }, text = J.QuestText({ name = q.name, team = q.faction, plain = not q.faction or over or early or J.StageLocked(q.era), bare = true }, 12) .. "  " .. GRAY .. (REPEATS[q.repeats] or REPEATS.R) .. "|r" .. (J.StageLocked(q.era) and "  " .. J.StageTag(q.era) or ""),
+		if d.Opens(e.id .. "/" .. "quest" .. q.quest, { icon = DAILY, dim = over or early or J.StageLocked(q.era), color = { 1, 0.82, 0 }, text = J.QuestText({ name = q.name, team = q.faction, plain = not q.faction or over or early or J.StageLocked(q.era), bare = true }, 12) .. "  " .. GRAY .. (REPEATS[q.repeats] or REPEATS.R) .. "|r" .. (J.StageLocked(q.era) and "  " .. J.StageTag(q.era) or ""),
 			figure = plus(q.amount) .. GRAY .. (early and " from " .. label(q.from) or "") .. (q.stop and " " .. stopText(q.stop) or "") .. "|r" .. (over and OVER or ""), click = function () Journal.OpenQuest(q.quest) end, tip = function (tip)
 				tip:SetText(q.name, 1, 0.82, 0)
 				if q.stop then tip:AddLine((over and "This character can't take it any more. " or "") .. "It is offered " .. stopText(q.stop) .. ".", 1, 0.6, 0.4, true) end

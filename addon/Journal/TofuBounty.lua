@@ -258,17 +258,15 @@ local function killLines(e)
 	return out
 end
 
-local function buildDetail(d)
-	d.mapButtons = d.Pool(function ()
-		local b = J.CreateButton(d.content, "Map", 44, 18)
-		b:SetScript("OnClick", function (self) J.FlagSpot(self.entry.entry, self.entry.name, self.entry.group, self.index) end)
-		return b
-	end)
-	d.dungeonButtons = d.Pool(function ()
-		local b = J.CreateButton(d.content, "Open dungeon page", 140, 20)
-		b:SetScript("OnClick", function (self) J.OpenInstance(self.instance) end)
-		return b
-	end)
+local HEART, SPOT = "Interface\\Icons\\INV_ValentinesCandy", "Interface\\Icons\\INV_Misc_Map_01"
+local zoneIds
+-- The zone of a spawn by its English name, or nil: a dungeon, or land without a map.
+local function zoneOf(name)
+	if not zoneIds then
+		zoneIds = {}
+		for id, z in pairs(J.WORLD_ZONES) do zoneIds[z.name] = id end
+	end
+	return zoneIds[name]
 end
 
 -- where: what BTYW answered, nil until it is here.
@@ -280,39 +278,27 @@ local function drawDetail(d, e, where, page)
 	if rank then table.insert(info, 2, rank) end
 	d.Line(table.concat(info, "   "), 0.75, 0.75, 0.75)
 	if J.StageLocked(e.era) then d.Line(J.LockLine(e.era), unpack(J.LOCK_LINE_COLOR)) end
-	d.Gap(4)
-
-	for _, l in ipairs(killLines(e)) do d.Line(l[1], unpack(l[2])) end
-	if e.section == "C" then
-		if loved(e.state) then
-			local who = e.lovedBy and byWhom(e.lovedBy, e.lovedAt) or byWhom(nil, e.firstLove)
-			d.Line("|cffff99ccLoved|r" .. (who ~= "" and who or has(e.state, STATE_LOVED) and "" or " (a squirrel achievement shows it)"))
-		else
-			d.Line("Not loved yet: target it and type /love")
+	if d.Fold("progress", "Progress") then
+		for i, l in ipairs(killLines(e)) do d.Row({ text = l[1], color = l[2], done = i == 1 and killed(e.state) or i > 1 and nil }) end
+		if e.section == "C" then
+			local who = loved(e.state) and (e.lovedBy and byWhom(e.lovedBy, e.lovedAt) or byWhom(nil, e.firstLove)) or ""
+			d.Row({ icon = HEART, dim = not loved(e.state), text = loved(e.state) and "|cffff99ccLoved|r" .. (who ~= "" and who or has(e.state, STATE_LOVED) and "" or " (a squirrel achievement shows it)") or "Not loved yet: target it and type /love" })
 		end
 	end
-	d.Gap(6)
 
+	if not d.Fold("where", "Where", where and #where.spots > 0 and J.Number(#where.spots) or nil, nil, where and #where.spots) then return end
 	local g = page.data and page.data.byId[e.group]
-	if g and (g.instance or 0) > 0 then
-		local b = d.dungeonButtons:Get()
-		b.instance = g.instance
-		d.Put(b, 0, 26)
-	end
-
-	d.Heading("Where")
+	if g and (g.instance or 0) > 0 then d.Row(J.InstanceRow(g.instance, g.label)) end
 	if not where then d.Note("Loading...") return end
 	if where.how ~= "" then d.Line(where.how, 0.85, 0.85, 1) end
 	if #where.spots == 0 and where.how == "" then d.Note("No fixed spawn.") end
 	for _, s in ipairs(where.spots) do
-		local place = s.zone ~= "" and s.zone or ("Map " .. s.map)
-		if s.area ~= "" then place = place .. ", " .. s.area end
-		if s.x >= 0 and s.y >= 0 then place = place .. string.format("  |cffffffff%.1f, %.1f|r", s.x / 10, s.y / 10) end
-		local b, top = d.mapButtons:Get(), d.y
-		b.entry, b.index = e, s.index
-		d.Put(b, 0, 3)
-		d.Line(place, 0.9, 0.9, 0.9, nil, 50)
-		d.y = math.max(top + 20, d.y - 1)
+		local zone, mapped = zoneOf(s.zone), s.x >= 0 and s.y >= 0
+		local name = s.area ~= "" and s.area or s.zone ~= "" and s.zone or "Map " .. s.map
+		d.Row({ icon = SPOT, text = name, desc = s.area ~= "" and J.NonEmpty(s.zone) or nil, figure = mapped and string.format("%.1f, %.1f", s.x / 10, s.y / 10) or nil, action = "Map",
+			click = function ()
+				if zone and mapped then J.OpenExploreSpot(zone, { x = s.x / 1000, y = s.y / 1000, name = e.name, place = name, icon = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" }) else J.FlagSpot(e.entry, e.name, e.group, s.index) end
+			end, tip = zone and mapped and "Click to see it on Exploration." or "Click to flag it on your map." })
 	end
 	if #where.spots >= 60 then d.Note("Only the first 60 spawns are listed.") end
 	if not e.summoned and e.spawns > e.spawnsHere and page.search:Text() == "" then
@@ -405,7 +391,7 @@ local function build(panel, SECTION)
 			end or nil,
 		},
 		detail = {
-			model = 170, build = buildDetail, draw = drawDetail, steady = true,
+			model = 170, build = function (d, page) J.CreatePanelRows(d, { page = KEY, redraw = function () page.DrawDetail() end }) end, draw = drawDetail, steady = true,
 			load = function (e, done) loadWhere(e.entry, e.group, function (where) done(where or { how = "", spots = {} }) end) end,
 		},
 	})
@@ -750,7 +736,7 @@ do
 			end },
 			list = { width = 330, draw = drawRow },
 			detail = {
-				model = 170, build = buildDetail, draw = drawDetail, steady = true,
+				model = 170, build = function (d, page) J.CreatePanelRows(d, { page = KEY, redraw = function () page.DrawDetail() end }) end, draw = drawDetail, steady = true,
 				load = function (e, done) loadWhere(e.entry, 0, function (places) done(places or { how = "", spots = {}, at = GetTime() }) end) end,
 				-- The row picked is the boss itself; what a search finds is listed until one is picked.
 				default = function (page) return not page.Searching() and page.entries[1] or nil end,

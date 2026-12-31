@@ -247,9 +247,6 @@ function J.CreateQuestPane(host, list)
 		tip:AddLine(stateHover.reason .. ".", 1, 1, 1, true)
 	end)
 	pane.title, pane.state, pane.stateHover = title, state, stateHover
-	local heads = J.CreateDividers(c)
-	local details = J.CreateQuestDetails(c)
-	pane.details = details
 	-- the quest's own mark, large, in a dark box beside the title
 	local badge = J.CreateBadge(c, 24)
 	badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
@@ -257,44 +254,11 @@ function J.CreateQuestPane(host, list)
 	local questMap
 	local noMap = text(c, "GameFontDisableSmall")
 
-	local rows = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, c)
-		b.band = b:CreateTexture(nil, "BACKGROUND")
-		b.band:SetAllPoints(b)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(18, 18)
-		b.check = b:CreateTexture(nil, "ARTWORK")
-		b.check:SetSize(16, 16)
-		b.check:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -4)
-		b.caret = b:CreateTexture(nil, "ARTWORK")
-		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		b.caret:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -5)
-		b.title = text(b, "GameFontHighlight")
-		b.detail = text(b, "GameFontHighlightSmall")
-		b.detail:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -1)
-		b.detail:SetTextColor(0.72, 0.72, 0.72)
-		quietHighlight(b)
-		b:SetScript("OnClick", function (self) if self.click then self.click() end end)
-		b:SetScript("OnEnter", function (self)
-			if self.what and questMap then questMap:Light(self.what) end
-			if self.tip then
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				if type(self.tip) == "function" then self.tip(GameTooltip) else GameTooltip:SetText(self.tip, 1, 1, 1, 1, true) end
-				GameTooltip:Show()
-			end
-			if not self.item then return end
-			J.ShowItemTooltip(self, self.item)
-			if self.choice then GameTooltip:AddLine("One of these rewards, your choice.", 0.8, 0.8, 0.8) end
-			J.AddCurrencyLine(GameTooltip, self.item)
-			if self.tip then GameTooltip:AddLine(self.tip, 0.5, 0.8, 0.5) end
-			GameTooltip:Show()
-		end)
-		b:SetScript("OnLeave", function (self)
-			if self.what and questMap then questMap:Light(nil) end
-			GameTooltip:Hide()
-		end)
-		return b
-	end)
+	local turned = {} -- the sections that were closed or opened, until the Journal closes
+	J.On("START_OVER", function () wipe(turned) end)
+	local rows = { content = c }
+	J.CreatePanelRows(rows, { page = "quests", folds = function () return turned end, redraw = function () pane:Draw() end })
+	pane.rows = rows
 
 	-- In a search: to the quest in the list it belongs to.
 	local toZone = J.CreateButton(c, "Show in quest list", 150, 22)
@@ -495,10 +459,8 @@ function J.CreateQuestPane(host, list)
 		local d = self.data
 		local full = math.max(200, scroll:GetWidth() - 6)
 		local width, from = full, 0 -- of the column being drawn, and where it starts
-		heads:Reset()
 		lines:Reset()
-		rows:Reset()
-		details:Reset()
+		rows.Reset()
 		local y = 0
 		local function put(fs, gap, x)
 			fs:ClearAllPoints()
@@ -506,38 +468,30 @@ function J.CreateQuestPane(host, list)
 			fs:SetWidth(width - (x or 0))
 			y = y + (fs:GetStringHeight() or 12) + (gap or 3)
 		end
-		local function head(str) y = heads:Put(str, y, width, from) end
+		-- Core's rows in the column being drawn.
+		local function core(name, ...)
+			rows.x, rows.y, rows.width = from, y, width
+			local got = rows[name](...)
+			y = rows.y
+			return got
+		end
+		-- The heading of a section; whether it is open.
+		local function head(key, str, count) return core("Fold", key, str, count and count > 1 and J.Number(count) or nil, nil, count) end
 		local function line(str) local fs = lines:Get() fs:SetText(str) put(fs, 3) end
-		-- a line with an icon: spec = { icon, title, columns (a quest's two icons, L.columnsOf, in place of icon), detail, item, choice, what, lit, click, tip, fold, indent }; what: the step of the map it lights up; fold: a drop-down, open or not; tip: a text, or a function that fills the hover
+		-- spec: core's row, and columns (a quest's two icons, L.columnsOf, in place of icon), choice (a reward to choose), and what (the step of the map it lights up)
 		local function row(spec)
-			local b = rows:Get()
-			b.item, b.choice, b.what, b.click, b.tip = spec.item, spec.choice, spec.what, spec.click, spec.tip
-			local shift = spec.indent or 0
-			local left = shift + (spec.columns and 19 or spec.fold ~= nil and 13 or 0)
-			b.caret:SetPoint("TOPLEFT", b, "TOPLEFT", 2 + shift, -5)
-			setShown(b.caret, spec.fold ~= nil)
-			if spec.fold ~= nil then J.SetCaret(b.caret, spec.fold) end
-			if spec.columns then
-				L.paintColumns(b.check, b.icon, unpack(spec.columns, 1, 4))
-			else
-				L.paintColumns(b.check, b.icon, nil, false, spec.icon, false)
+			local columns, what, choice = spec.columns, spec.what, spec.choice
+			if columns then spec.columns = function (mark, icon) L.paintColumns(mark, icon, unpack(columns, 1, 4)) end end
+			if what then
+				spec.enter = function () if questMap then questMap:Light(what) end end
+				spec.leave = function () if questMap then questMap:Light(nil) end end
 			end
-			b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 3 + left, -3)
-			b.title:SetPoint("TOPLEFT", b, "TOPLEFT", 26 + left, -3)
-			b.title:SetText(spec.title)
-			b.title:SetWidth(width - 30 - left)
-			b.detail:SetText(spec.detail or "")
-			b.detail:SetWidth(width - 30 - left)
-			b.band:SetTexture(1, 0.82, 0, spec.lit and 0.14 or 0)
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", c, "TOPLEFT", from, -y)
-			local h = math.max(22, 7 + (b.title:GetStringHeight() or 12) + ((spec.detail or "") ~= "" and ((b.detail:GetStringHeight() or 10) + 1) or 0))
-			b:SetSize(width, h)
-			y = y + h + 1
+			if choice then spec.tip = function (tip) tip:AddLine("One of these rewards, your choice.", 0.8, 0.8, 0.8) end end
+			core("Row", spec)
 		end
 		-- another quest of its chain or rotation, a click away
 		local function member(m)
-			row({ columns = { L.columnsOf(m) }, title = (m.id == q.id and "|cffffd200" or "|cffe0e0e0") .. m.name .. "|r", lit = m.id == q.id, click = function () list:Pick(m.id) end })
+			row({ columns = { L.columnsOf(m) }, text = (m.id == q.id and "|cffffd200" or "|cffe0e0e0") .. m.name .. "|r", lit = m.id == q.id, click = function () list:Pick(m.id) end })
 		end
 
 		local list_, ends = sourceList(), {}
@@ -574,7 +528,7 @@ function J.CreateQuestPane(host, list)
 		put(sub, 4, 44)
 		y = math.max(y, 42)
 		local function objectives()
-			head("Objectives")
+			if not head("objectives", "Objectives") then return end
 			if not d.detail then line(d.detailFailed and "The objectives couldn't be loaded." or "|cff9d9d9dLoading...|r") return end
 			if d.detail.objectives ~= "" then line(d.detail.objectives) end
 			local any = false
@@ -596,7 +550,7 @@ function J.CreateQuestPane(host, list)
 					end
 					local tip, click = page and page.tip, page and page.open
 					if not page and s.inside then tip, click = linkOf(s) end
-					row({ icon = s.icon, title = title, detail = detail, item = s.item, what = s.placed and s.what or nil, tip = tip, click = click })
+					row({ icon = s.icon, text = title, name = s.name, desc = detail, item = s.item, what = s.placed and s.what or nil, tip = tip, click = click })
 				end
 			end
 			if not any and d.detail.objectives == "" then line("|cff9d9d9dNone: turning it in is enough.|r") end
@@ -644,12 +598,12 @@ function J.CreateQuestPane(host, list)
 		-- who has it, and what else to know
 		local function some(name, all)
 			if #all == 0 then return end
-			head(name)
+			if not head(name:lower(), name) then return end
 			local most = beside and not self.allNotes and #all > MOST_NOTES + 1 and MOST_NOTES or #all
 			for i = 1, most do line(all[i]) end
-			if most < #all then row({ title = "|cffffd200+" .. (#all - most) .. " more|r", click = function () self.allNotes = true self:Draw() end }) end
+			if most < #all then row({ text = "|cffffd200+" .. (#all - most) .. " more|r", click = function () self.allNotes = true self:Draw() end }) end
 		end
-		if q.reset and not q.reset.own then some(q.reset.weekly and "THIS WEEK" or "TODAY", L.resetLines(q)) end
+		if q.reset and not q.reset.own then some(q.reset.weekly and "This week" or "Today", L.resetLines(q)) end
 		some("Progress", L.notesOf(q, list.view))
 
 		if beside then
@@ -688,50 +642,40 @@ function J.CreateQuestPane(host, list)
 		-- a source or a turn-in: a click opens it on Exploration, or on the map of the instance it is in
 		local function spot(s)
 			local tip, click = linkOf(s)
-			row({ icon = s.icon, title = s.title, detail = s.detail, item = s.item, tip = tip or not s.item and s.placed and "It isn't at a place on a map." or nil, click = click })
+			row({ icon = s.icon, text = s.title, name = s.name, desc = s.detail, item = s.item, tip = tip or not s.item and s.placed and "It isn't at a place on a map." or nil, click = click })
 		end
 		-- two columns: what starts it and what to do, and beside them who takes it back and what it gives
 		local top = y
 		width = half
-		head(#list_ > 1 and "Sources" or "Source")
-		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
-		-- what gives the item that starts it: grouped, as everywhere (CoreSources.lua)
-		local grouped = d.src and d.src.item and d.near and #d.near > 0
-		local function groups()
-			self.folds = self.folds or {}
-			for _, l in ipairs(J.SourceLines(J.GroupSources(d.near, "I", d.src.item), self.folds, function () self:Draw() end)) do
-				if l.head then
-					row({ icon = l.icon, title = l.text .. "  |cffb0b0b0" .. l.side .. "|r", fold = l.fold, indent = 13 * (l.depth or 0), click = l.click })
-				elseif l.more then
-					row({ title = "|cffffd200" .. l.text .. "|r", indent = 13 * (l.depth or 1), click = l.click })
-				else
-					row({ icon = l.icon, title = l.text, detail = l.detail and l.side and l.detail .. " - " .. l.side or l.detail or l.side, fold = l.fold, indent = 13 * (l.depth or 0), tip = l.tip, click = l.click })
+		if head("sources", #list_ > 1 and "Sources" or "Source") then
+			if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
+			-- what gives the item that starts it: grouped, as everywhere (CoreSources.lua)
+			local grouped = d.src and d.src.item and d.near and #d.near > 0
+			for _, s in ipairs(list_) do
+				if not s.drop then
+					spot(s)
+				elseif grouped then
+					self.folds = self.folds or {}
+					core("Sources", J.GroupSources(d.near, "I", d.src.item), self.folds)
+					grouped = false
+				elseif not d.near or #d.near == 0 then
+					spot(s)
 				end
 			end
-			grouped = false
-		end
-		for _, s in ipairs(list_) do
-			if not s.drop then spot(s) elseif grouped then groups() elseif not d.near or #d.near == 0 then spot(s) end
 		end
 		objectives()
 		local bottom = y
 		y, from, width = top, half + 12, full - half - 12
-		if #ends > 0 then
-			head("Turn in")
+		if #ends > 0 and head("ends", "Turn in") then
 			for _, s in ipairs(ends) do spot(s) end
 		end
 
 		-- what it gives
 		local pay = L.payText(q)
-		if pay ~= "" or #q.rewards + #q.choices > 0 then
-			head("Rewards")
+		if (pay ~= "" or #q.rewards + #q.choices > 0) and head("rewards", "Rewards") then
 			if pay ~= "" then line(pay) end
 			local function reward(it, choice)
-				local name, _, quality = GetItemInfo(it.id)
-				if not name then J.QueryItem(it.id) end -- ITEM_INFO draws the pane again
-				local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-				row({ icon = J.ItemIcon(it.id), title = (color and color.hex or "|cffffffff") .. (name or "Loading...") .. "|r" .. ((it.n or 1) > 1 and (" x" .. it.n) or ""), item = it.id, choice = choice,
-					click = function () J.CurrencyClick(it.id, GetItemInfo(it.id), select(3, GetItemInfo(it.id))) end })
+				row(J.ItemRow(it.id, { choice = choice, figure = (it.n or 1) > 1 and "x" .. it.n or nil }))
 			end
 			for _, it in ipairs(q.rewards) do reward(it) end
 			if #q.choices > 1 then line("|cffc8c8c8" .. (#q.rewards > 0 and "And choose one" or "Choose one") .. "|r") end
@@ -742,14 +686,12 @@ function J.CreateQuestPane(host, list)
 
 		-- what ends it, what it asks for, and how often it comes
 		local known = J.QuestDetails(q, d.src)
-		if #known > 0 then
-			head("Details")
-			y = details:Draw(known, y, full)
+		if #known > 0 and head("details", "Details") then
+			for _, e in ipairs(known) do row({ icon = e.icon, text = e.text, desc = e.note, figure = e.label ~= "" and "|cff" .. e.color .. e.label .. "|r" or nil, click = e.click, tip = e.tip }) end
 		end
 
 		-- its rotation, and its chain
-		if q.reset and q.reset.set then
-			head("Rotation")
+		if q.reset and q.reset.set and head("rotation", "Rotation") then
 			line("|cffc8c8c8" .. L.oneOf(q) .. ".|r")
 			for _, m in ipairs(list.all or {}) do if m.reset and m.reset.set == q.reset.set then member(m) end end
 		end
@@ -757,13 +699,12 @@ function J.CreateQuestPane(host, list)
 		if q.group then
 			for _, m in ipairs(list.all or {}) do if m.group == q.group then table.insert(members, m) end end
 		end
-		if q.group or q.leadsTo then
-			head("Chain")
+		if (q.group or q.leadsTo) and head("chain", "Chain") then
 			if q.group then line("|cffffd200" .. (q.chainName or q.name) .. "|r") end
 			if (q.steps or 0) > 1 then line("|cffc8c8c8Part " .. ((q.step or 0) + 1) .. " of " .. q.steps .. "|r") end
 			local startHere = false
 			for _, m in ipairs(members) do if q.start and m.id == q.start.id then startHere = true end end
-			local function other(id, text) row({ title = "|cffc8c8c8" .. text .. "|r", tip = "Click to open this quest.", click = function () Journal.OpenQuest(id) end }) end
+			local function other(id, text) row({ text = "|cffc8c8c8" .. text .. "|r", tip = "Click to open this quest.", click = function () Journal.OpenQuest(id) end }) end
 			if q.start and not startHere then other(q.start.id, L.chainText(q)) end
 			if q.leadsTo then other(q.leadsTo.id, "Leads to " .. J.QuestText({ name = q.leadsTo.name })) end
 			for _, m in ipairs(#members > 1 and members or {}) do member(m) end

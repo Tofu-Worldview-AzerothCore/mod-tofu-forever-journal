@@ -337,35 +337,34 @@ local function rowFields(e, w)
 	if e.endless then
 		desc = "|cff66ff66On now, until further notice|r"
 	elseif w and w.start <= now and w.stop > now then
-		desc = "|cff66ff66On now|r, until " .. (isShort(w) and clockOf(w.stop) or dayText(w.stop - 1, now))
+		desc, figure = "Until " .. (isShort(w) and clockOf(w.stop) or dayText(w.stop - 1, now)), "|cff66ff66" .. leftText(w.stop - now) .. "|r"
 	elseif w then
 		desc, figure = windowText(w, now), w.start > now and inText(w.start - now) or ""
 	end
 	local label = w and e.labels and e.labels[w.event]
-	return { icon = e.icon, name = e.name, figure = figure, desc = label and desc .. ", " .. label or desc }
+	return { icon = e.icon, name = label and e.name .. ": " .. label or e.name, figure = figure, desc = desc }
 end
 
 -----------------------------------------
 -- the card
 
-local LINE, TALL = 22, 36
 local MOST_ROWS = 40
 local REPEATS = { D = "Daily", W = "Weekly", M = "Monthly", R = "Repeatable", Y = "Once a year" }
 local GROUPS = { holiday = "Holiday", faire = "Traveling fair", fishing = "Fishing contest", arms = "Battleground bonus", round = "Always coming around" }
 local WATCH, SKULL = ICONS .. "INV_Misc_PocketWatch_01", "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 local QUEST, DAILY = "Interface\\GossipFrame\\AvailableQuestIcon", "Interface\\GossipFrame\\DailyQuestIcon"
-local VENDOR, CALENDAR = "Interface\\GossipFrame\\VendorGossipIcon", ICONS .. "INV_Misc_Note_01"
+local CALENDAR = ICONS .. "INV_Misc_Note_01"
 
 local function buildDetail(d, page)
-	J.AddPanelRows(d)
+	J.CreatePanelRows(d, { page = KEY, redraw = function () page.DrawDetail() end })
 	function d.Good(g)
-		J.DrawGoodRow(d.PlaceRow({ item = g.item, name = g.name, quality = g.quality, tip = function (tip)
+		d.Row(J.GoodRow(g, { tip = function (tip)
 			tip:AddLine(" ")
 			for i, v in ipairs(g.vendors) do
 				if i > 8 then tip:AddLine("And " .. #g.vendors - 8 .. " more vendors", 0.8, 0.8, 0.8) break end
 				tip:AddLine("Sold by " .. v.name .. ", " .. v.zone, 0.8, 0.8, 0.8)
 			end
-		end }, true), g)
+		end }))
 	end
 	d.boxes = d.Pool(function ()
 		return J.CreateAchievementBox(d.content, { onResize = function (box) if not box.drawing then page.DrawDetail() end end })
@@ -506,6 +505,8 @@ local function drawHandIns(d, all, tickets)
 	end
 end
 
+local function onScreen() return Journal.IsTabShown(KEY) end
+
 -- What is sold, plain food and drink apart, then who sells it.
 local function drawGoods(d, goods)
 	local plain, food, vendors, seen = {}, {}, {}, {}
@@ -523,13 +524,13 @@ local function drawGoods(d, goods)
 		if a.vendor.zone ~= b.vendor.zone then return a.vendor.zone < b.vendor.zone end
 		return a.vendor.name < b.vendor.name
 	end)
-	if #plain > 0 and d.Fold("goods", "Goods", J.Number(#plain)) then for _, g in ipairs(plain) do d.Good(g) end end
+	if #plain > 0 and d.Fold("goods", "Goods", J.Number(#plain), nil, #plain) then for _, g in ipairs(plain) do d.Good(g) end end
 	if #food > 0 and d.Fold("food", "Food and drink", J.Number(#food)) then for _, g in ipairs(food) do d.Good(g) end end
-	if #vendors > 0 and d.Fold("vendors", "Vendors", J.Number(#vendors)) then
+	if #vendors > 0 and d.Fold("vendors", "Vendors", J.Number(#vendors), nil, #vendors) then
 		for i, v in ipairs(vendors) do
 			if i > MOST_ROWS then d.Note("And " .. #vendors - MOST_ROWS .. " more.") break end
 			local side = v.vendor.faction
-			d.Row({ icon = VENDOR, name = v.vendor.name, color = side and J.FACTION_RGB[side] or nil, figure = "|cffb0b0b0" .. v.vendor.zone .. "|r", click = function () J.FlagVendor(v.good, v.vendor) end, tip = hint("Click to flag it on your map.") })
+			d.Row(J.VendorRow(v.good.kind, v.good.asked, v.vendor, onScreen))
 		end
 	end
 end
@@ -567,13 +568,13 @@ local function drawDetail(d, e, x, window)
 	if #x.bosses > 0 then
 		if d.Fold("bosses", x.bosses[1].creature == 0 and "Treasure" or "Bosses", J.Number(#x.bosses)) then drawBosses(d, e, x) end
 		local b = x.bosses[1]
-		if #b.loot > 0 and d.Fold("loot", "Loot", J.Number(#b.loot)) then drawLoot(d, b) end
+		if #b.loot > 0 and d.Fold("loot", "Loot", J.Number(#b.loot), nil, #b.loot) then drawLoot(d, b) end
 	end
-	if #x.decks > 0 and d.Fold("decks", "Card decks", J.Number(#x.decks)) then drawHandIns(d, x.decks) end
-	if #x.tickets > 0 and d.Fold("tickets", "Prize tickets", "you have " .. J.Number(GetItemCount(TICKET) or 0)) then drawHandIns(d, x.tickets, true) end
+	if #x.decks > 0 and d.Fold("decks", "Card decks", J.Number(#x.decks), nil, #x.decks) then drawHandIns(d, x.decks) end
+	if #x.tickets > 0 and d.Fold("tickets", "Prize tickets", "you have " .. J.Number(GetItemCount(TICKET) or 0), nil, #x.tickets) then drawHandIns(d, x.tickets, true) end
 	if #x.quests > 0 then
 		local rows, done, total = questRows(x, view)
-		if d.Fold("quests", "Quests", J.Count(done, total)) then drawQuests(d, rows) end
+		if d.Fold("quests", "Quests", J.Count(done, total), nil, #rows) then drawQuests(d, rows) end
 	end
 	if not x.goods then
 		d.Gap(6)

@@ -14,7 +14,6 @@ local Unescape = J.Unescape
 local band = bit.band
 
 local SLOT = 37
-local PIECE_ROW = 22
 local LIST_WIDTH = 256 -- as on Mounts and Pets
 local MODEL_WIDTH = 300 -- the least the character gets between the slots of a set
 
@@ -659,7 +658,7 @@ local function buildPanel(d, page)
 	local host = CreateFrame("Frame", nil, d.frame)
 	host:SetPoint("TOPLEFT", d.frame, "TOPLEFT", 12, -12)
 	host:SetPoint("BOTTOMRIGHT", d.frame, "BOTTOMRIGHT", -12, 10)
-	d.host, d.rules = host, J.CreateDividers(host)
+	d.host, d.rules = host, J.CreateDividers(host) -- own: the heading over the slot, with nothing to fold
 	local empty = d.Empty
 	function d.Empty(...)
 		host:Hide()
@@ -696,55 +695,18 @@ local function buildPanel(d, page)
 	d.foot = buildFoot(host, page)
 	d.foot:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
 	d.foot:SetWidth(70 + 4 + 54 + 8 + 4 * 28)
-	d.pieceRows = d.Pool(function ()
-		local b = CreateFrame("Button", nil, d.content)
-		b:SetHeight(PIECE_ROW)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(18, 18)
-		b.icon:SetPoint("LEFT", b, "LEFT", 0, 0)
-		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.label:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
-		b.label:SetPoint("RIGHT", b, "RIGHT", 0, 0)
-		b.label:SetJustifyH("LEFT")
-		b.selectedBg = J.CreateSelected(b)
-		J.CreateHighlight(b)
-		b:SetScript("OnClick", function (self)
-			if J.HandleItemClick(self.item) then return end
-			page.part = page.part ~= self.item and self.item or nil
-			page.DrawDetail()
-		end)
-		J.SetTooltip(b, function (tip, self)
-			tip:SetHyperlink("item:" .. self.item)
-			tip:AddLine("Click it, and Source says where this comes from.", 0.6, 0.8, 1, true)
-		end)
-		return b
-	end)
-	d.questButtons = d.Pool(function ()
-		local b = CreateFrame("Button", nil, d.content)
-		J.CreateHighlight(b, 0.2)
-		J.SetTooltip(b, "Click to open this quest.")
-		b:SetScript("OnClick", function (self) Journal.OpenQuest(self.quest) end)
-		return b
-	end)
+	J.CreatePanelRows(d, { page = KEY, redraw = function () page.DrawDetail() end })
 end
 
 -- A legendary's quest chain, with what each step asks for.
 local function drawChain(d, x, page)
 	for i, step in ipairs(x.chain) do
-		local row, top = d.questButtons:Get(), d.y
-		row.quest = step.quest
-		d.Line(string.format("%d. %s%s", i, J.QuestText(step), step.level > 0 and (" |cff808080(level " .. step.level .. ")|r") or ""), 0.95, 0.95, 0.95, nil, 2)
-		row:SetSize(d.width, math.max(16, d.y - top))
-		row:SetPoint("TOPLEFT", d.content, "TOPLEFT", 0, -top)
+		d.Row(J.QuestRow(step.quest, i .. ". " .. J.QuestText(step), { name = step.name, figure = step.level > 0 and "|cff808080level " .. step.level .. "|r" or nil }))
 		for _, it in ipairs(step.items) do
-			local b = d.pieceRows:Get()
-			b.item = it.item
-			d.Put(b, 20)
-			b:SetWidth(d.width - 20)
-			b.icon:SetTexture(J.ItemIcon(it.item))
-			b.label:SetText((it.count > 1 and (it.count .. " x ") or "") .. coloredItem(it.item))
-			setShown(b.selectedBg, page.part == it.item)
-			d.Gap(PIECE_ROW)
+			d.Row(J.ItemRow(it.item, { indent = 20, figure = it.count > 1 and "x" .. it.count or nil, lit = page.part == it.item, tip = "Click it, and Source says where this comes from.", click = function ()
+				page.part = page.part ~= it.item and it.item or nil
+				page.DrawDetail()
+			end }))
 		end
 	end
 end

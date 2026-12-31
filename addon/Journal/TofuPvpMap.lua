@@ -76,7 +76,8 @@ function P.CreateBattleMap(panel, o)
 	area:SetPoint("TOPLEFT", side, "TOPLEFT", 12, -44)
 	area:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -28, 8)
 	local content = area.content
-	local heads = J.CreateDividers(content)
+	local lines, turned = { content = content }, {}
+	J.CreatePanelRows(lines, { page = o.key, folds = function () return turned end, redraw = function () render() end })
 	local onMap = J.CreateSectionBar(content, function ()
 		open["on the map"] = not open["on the map"] or nil
 		render()
@@ -136,23 +137,7 @@ function P.CreateBattleMap(panel, o)
 		end
 	end
 
-	-- A row: key = what it opens and closes (it has the arrow then), or spot = the thing it stands for; spots = what lights up under the mouse.
-	rows = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, content)
-		b.caret = b:CreateTexture(nil, "ARTWORK")
-		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(16, 16)
-		b.count = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-		b.count:SetPoint("TOPRIGHT", b, "TOPRIGHT", -3, -4)
-		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.text:SetJustifyH("LEFT")
-		J.CreateHighlight(b)
-		b:SetScript("OnEnter", function (self) if self.spots then light(self.spots) end end)
-		b:SetScript("OnLeave", function () light(nil) end)
-		b:SetScript("OnClick", function (self) if self.key then toggle(self.key) else choose(self.spot, true) end end)
-		return b
-	end)
+	rows = lines.rows
 	pins = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, map.top)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -196,34 +181,22 @@ function P.CreateBattleMap(panel, o)
 		light(nil)
 	end
 
-	-- One row at x, y: r = { key or spot, spots, text, icon, count, indent }. A long name takes more lines. Returns the y under it.
+	-- One of core's rows at x, y: r = { key (what it opens and closes) or spot (the thing it stands for), spots (what lights up under the mouse), text, icon, count, indent }. Returns the y under it.
 	local function row(r, x, y, w)
-		local b, at = rows:Get(), r.indent or 0
+		lines.x, lines.y, lines.width = x, y, w
+		local coords, opens = r.icon and { coordsOf(r.icon) }, nil
+		if r.key then opens = open[r.key] or false end
+		local b = lines.Row({ text = r.text, icon = r.icon and (type(r.icon) == "string" and r.icon or POI) or nil, coords = coords, indent = r.indent or not r.key and J.CARET_SIZE + 4 or nil, figure = r.count and r.count > 1 and "|cff808080" .. r.count .. "|r" or nil, lit = r.spot ~= nil and r.spot == pick,
+			open = opens, toggle = r.key and function () toggle(r.key) end or nil, click = r.spot and function () choose(r.spot, true) end or nil,
+			enter = function () if r.spots then light(r.spots) end end, leave = function () light(nil) end })
 		b.key, b.spot, b.spots = r.key, r.spot, r.spots
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
-		J.SetShown(b.caret, r.key)
-		if r.key then
-			J.SetCaret(b.caret, open[r.key])
-			b.caret:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -(20 - J.CARET_SIZE) / 2)
-		end
-		if not r.indent then at = J.CARET_SIZE + 4 end
-		J.SetShown(b.icon, r.icon)
-		if r.icon then
-			setIcon(b.icon, r.icon)
-			b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", at, -2)
-			at = at + 21
-		end
-		local count = r.count and r.count > 1 and r.count or ""
-		b.count:SetText(count)
-		b.text:ClearAllPoints()
-		b.text:SetPoint("TOPLEFT", b, "TOPLEFT", at, -4)
-		b.text:SetWidth(w - at - (count == "" and 2 or 22))
-		b.text:SetText(r.text)
-		if r.spot and r.spot == pick then b.text:SetTextColor(1, 0.82, 0) else b.text:SetTextColor(1, 1, 1) end
-		local high = math.max(20, math.ceil(b.text:GetStringHeight() or 12) + 8)
-		b:SetSize(w, high)
-		return y + high
+		return lines.y
+	end
+	-- The heading of a section at x, y; whether it is open, and the y under it.
+	local function head(key, str, x, y, w)
+		lines.x, lines.y, lines.width = x, y, w
+		local shows = lines.Fold(key, str)
+		return shows, lines.y
 	end
 
 	local function text(str, x, y, w, r, g, b, align)
@@ -280,10 +253,10 @@ function P.CreateBattleMap(panel, o)
 		m.Refresh()
 
 		local cw = w - wide - GAP - 14 - 44
-		heads:Reset() texts:Reset() rows:Reset()
+		texts:Reset() lines.Reset()
 		local from, to
-		local y = heads:Put("Objective", -4, cw)
-		for _, line in ipairs(current.objective) do
+		local shows, y = head("objective", "Objective", 0, -4, cw)
+		for _, line in ipairs(shows and current.objective or {}) do
 			if type(line) == "table" then line = "|cffffd100" .. line[1] .. ":|r " .. line[2] end
 			y = text(line, 0, y, cw, 1, 1, 1) + 4
 		end
@@ -305,8 +278,9 @@ function P.CreateBattleMap(panel, o)
 		-- features at the left and the places at the right, or below each other in a narrow window
 		local both = cw >= COLUMNS
 		local colw = both and math.floor((cw - BETWEEN) / 2) or cw
-		local left = heads:Put("Features", y + 2, colw)
-		for _, f in ipairs(current.features) do
+		local left
+		shows, left = head("features", "Features", 0, y + 2, colw)
+		for _, f in ipairs(shows and current.features or {}) do
 			left = text(f[1], 0, left, colw, 1, 0.82, 0) + 1
 			left = text(f[2], 0, left, colw, 0.85, 0.81, 0.7) + 7
 		end

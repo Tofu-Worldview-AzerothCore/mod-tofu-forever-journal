@@ -826,107 +826,60 @@ local function build(panel)
 	nothing:SetSpacing(3)
 	nothing:SetText("One of every trade good, each in a slot of its own.\n\nClick an item to see its slot, the recipes it belongs to, and where to get it. Drag an item anywhere onto this page to put it in.")
 	local cardArea = J.CreateScrollArea(head)
-	local dividers = J.CreateDividers(cardArea.content)
 	cardArea:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", -20, 0)
-	local lines = J.CreatePool(function ()
-		local f = CreateFrame("Button", nil, cardArea.content)
-		f.icon = f:CreateTexture(nil, "ARTWORK")
-		f.icon:SetSize(16, 16)
-		f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.text:SetJustifyH("LEFT")
-		f.side = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.side:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
-		f.caret = f:CreateTexture(nil, "ARTWORK")
-		f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		f.caret:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -3)
-		J.CreateHighlight(f)
-		return f
-	end)
-	local cardY = 0
 	local LINE_W = CARD_W - 52
-	-- The heading of a division, as the quest pane has them.
-	local function divide(text) cardY = dividers:Put(text, cardY, LINE_W) end
-	-- opts: gap, icon, indent, side (at the right), fold (true or false: open or not), link (blue, a click goes somewhere), gray, click, tip (a text, or a function that fills the hover)
-	local function line(text, opts)
-		opts = opts or {}
-		local f = lines:Get()
-		f:ClearAllPoints()
-		cardY = cardY + (opts.gap or 0)
-		f:SetPoint("TOPLEFT", cardArea.content, "TOPLEFT", 0, -cardY)
-		local at = opts.indent or 0
-		local caret = opts.fold ~= nil and J.CARET_SIZE + 4 or 0
-		local x = at + (opts.icon and caret + MINI + 6 or caret > 0 and caret + 2 or 4)
-		f.icon:SetTexture(opts.icon)
-		f.icon:SetDesaturated(opts.gray or false)
-		f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", at + caret + 2, -1)
-		setShown(f.icon, opts.icon ~= nil)
-		setShown(f.caret, opts.fold ~= nil)
-		if opts.fold ~= nil then J.SetCaret(f.caret, opts.fold) end
-		f.side:SetText(opts.side or "")
-		f.text:ClearAllPoints()
-		f.text:SetPoint("TOPLEFT", f, "TOPLEFT", x, -2)
-		if opts.gray then f.text:SetTextColor(0.55, 0.55, 0.55) elseif opts.link then f.text:SetTextColor(0.5, 0.75, 1) else f.text:SetTextColor(1, 1, 1) end
-		f.side:SetTextColor(opts.gray and 0.55 or 1, opts.gray and 0.55 or 1, opts.gray and 0.55 or 1)
-		f.text:SetWidth(LINE_W - x - (opts.side and (f.side:GetStringWidth() or 0) + 6 or 0))
-		f.text:SetText(text)
-		local h = math.max(opts.icon and 19 or 0, (f.text:GetStringHeight() or 12) + 4)
-		f:SetSize(LINE_W, h)
-		f:EnableMouse(opts.click ~= nil or opts.tip ~= nil)
-		f:SetScript("OnClick", opts.click)
-		if opts.tip then
-			J.SetTooltip(f, opts.tip, "ANCHOR_LEFT")
-		else
-			f:SetScript("OnEnter", nil)
-			f:SetScript("OnLeave", nil)
-		end
-		cardY = cardY + h
-	end
+	local turned = {} -- the sections and drop-downs that were closed or opened, until the Journal closes
+	local redraw -- of the item shown
+	local card = { content = cardArea.content, width = LINE_W }
+	J.CreatePanelRows(card, { page = KEY, folds = function () return turned end, redraw = function () if redraw then redraw() end end })
+	local function say(text) card.Row({ text = text }) end
 
 	-- A link to another item of the Compendium: its page, with it picked.
-	local function link(id, text, indent)
+	local function link(id, prefix, indent)
 		local e = D.byId[id]
-		line(text or itemName(id), { indent = indent, icon = J.ItemIcon(id), link = e ~= nil, tip = function (tip) tip:SetHyperlink("item:" .. id) if e then tip:AddLine("Click to open it here.", 0.6, 0.8, 1) end end, click = e and function ()
-			J.RememberPlace(KEY)
-			rail.pick(e)
-		end })
+		local o = J.ItemRow(id, { name = itemName(id), indent = indent })
+		if prefix then o.text = "|cffb0b0b0" .. prefix .. "|r" .. o.name end
+		if e then
+			o.click = function ()
+				J.RememberPlace(KEY)
+				rail.pick(e)
+			end
+			o.tip = "Click to open it here."
+		end
+		card.Row(o)
 	end
 
-	-- A link to a recipe on its own page of Professions.
-	local function recipe(skill, spell, made, opts)
-		opts.icon = made and made > 0 and J.ItemIcon(made) or "Interface\\Icons\\INV_Scroll_03"
-		opts.link = true
-		opts.tip = function (tip)
+	-- A link to a recipe on its own page of Professions. more: figure, indent, known (who knows it), dim.
+	local function recipe(skill, spell, made, more)
+		local name = GetSpellInfo(spell) or (made and made > 0 and itemName(made)) or ("Recipe " .. spell)
+		card.Row(J.Derive({ name = name, icon = made and made > 0 and J.ItemIcon(made) or "Interface\\Icons\\INV_Scroll_03", click = function () Journal.OpenRecipe(skill, spell) end, tip = function (tip)
 			tip:SetHyperlink("enchant:" .. spell)
-			if opts.known then
-				tip:AddLine("Known by " .. opts.known .. ".", GREEN[1], GREEN[2], GREEN[3], true)
-			elseif opts.gray then
+			if more.known then
+				tip:AddLine("Known by " .. more.known .. ".", GREEN[1], GREEN[2], GREEN[3], true)
+			elseif more.dim then
 				tip:AddLine("None of your characters knows it.", 0.7, 0.7, 0.7, true)
 			end
 			tip:AddLine("Click to open the recipe.", 0.6, 0.8, 1)
-		end
-		opts.click = function () Journal.OpenRecipe(skill, spell) end
-		line(GetSpellInfo(spell) or (made and made > 0 and itemName(made)) or ("Recipe " .. spell), opts)
+		end }, more))
 	end
 
 	-- One way between trade goods: its recipe, and under it what goes in and comes out. of: the item shown, which needs no link to itself.
 	local function way(w, of)
-		if w.spell > 0 then recipe(w.skill, w.spell, w.out, { side = SKILLS[w.skill] }) else line("Combine", { icon = J.ItemIcon(w.out) }) end
-		line(partsText(w), { indent = MINI + 6 })
+		if w.spell > 0 then recipe(w.skill, w.spell, w.out, { figure = SKILLS[w.skill], desc = partsText(w) }) else card.Row({ text = "Combine", icon = J.ItemIcon(w.out), desc = partsText(w) }) end
 		for _, p in ipairs(w.parts) do if p.id ~= of then link(p.id, nil, MINI + 6) end end
 		if w.out ~= of then link(w.out, nil, MINI + 6) end
 	end
 
 	-- What an item is a reagent for, by profession: the one with the most recipes first, with how many of them the account knows. Each opens into its recipes; what is open stays open for the next item.
-	local usesOf, openUses = {}, {} -- item -> { at, rows }, the CMPU rows; skill -> true
+	local usesOf = {} -- item -> { at, rows }, the CMPU rows
 	local function knownBy(r)
 		local names = Unescape(tostring(r[7] or "-"))
 		return names ~= "" and (names:gsub("/", ", ")) or nil
 	end
-	local function reagentFor(e, redraw)
+	local function reagentFor(e)
 		local list = usesOf[e.id] and usesOf[e.id].rows
 		if not list then
-			divide("Reagent for")
-			line("Loading...")
+			if card.Fold("uses", "Reagent for") then say("Loading...") end
 			return
 		end
 		local bySkill, order, all = {}, {}, 0
@@ -942,18 +895,13 @@ local function build(panel)
 				all = all + 1
 			end
 		end
-		divide("Reagent for   |cffffffff" .. J.Count(all, #list) .. "|r")
+		if not card.Fold("uses", "Reagent for", J.Count(all, #list)) then return end
 		table.sort(order, function (a, b) if #bySkill[a] ~= #bySkill[b] then return #bySkill[a] > #bySkill[b] end return a < b end)
 		for _, skill in ipairs(order) do
-			line(SKILLS[skill] or "Other", { fold = openUses[skill] == true, side = J.Count(bySkill[skill].known, #bySkill[skill]), tip = "How many of these recipes the characters of your account know, all of them together.", click = function ()
-				PlaySound("igMainMenuOptionCheckBoxOn")
-				openUses[skill] = not openUses[skill] or nil
-				redraw()
-			end })
-			if openUses[skill] then
+			if card.Opens("skill" .. skill, { text = SKILLS[skill] or "Other", figure = J.Count(bySkill[skill].known, #bySkill[skill]), tip = "How many of these recipes the characters of your account know, all of them together." }) then
 				for _, r in ipairs(bySkill[skill]) do
 					local known = knownBy(r)
-					recipe(skill, tonumber(r[3]) or 0, tonumber(r[4]) or 0, { indent = 14, side = "x" .. (tonumber(r[5]) or 1), known = known, gray = not known })
+					recipe(skill, tonumber(r[3]) or 0, tonumber(r[4]) or 0, { indent = 14, figure = "x" .. (tonumber(r[5]) or 1), known = known, dim = not known })
 				end
 			end
 		end
@@ -992,50 +940,37 @@ local function build(panel)
 
 		local sources, extra = nearOf[e.id], otherSources[e.id]
 		local made, by, into, gives = D.madeBy[e.id], D.givenBy[e.id], D.into[e.id], D.gives[e.id]
-		local redraw
 		local function whereFrom()
-			divide("Where to get it")
-			if not sources or not extra then line("Loading...") return end
+			if not card.Fold("where", "Where to get it") then return end
+			if not sources or not extra then say("Loading...") return end
 			local any = false
 			for _, r in ipairs(extra) do
 				if r[1] == "D" then
 					any = true
 					local quality = tonumber(r[2]) or 2
-					line("Disenchant " .. (_G["ITEM_QUALITY" .. quality .. "_DESC"] or "") .. " armor and weapons, item level " .. (r[3] == r[4] and r[3] or (r[3] .. " to " .. r[4])) .. ".", { icon = "Interface\\Icons\\INV_Enchant_Disenchant" })
+					card.Row({ text = "Disenchant " .. (_G["ITEM_QUALITY" .. quality .. "_DESC"] or "") .. " armor and weapons, item level " .. (r[3] == r[4] and r[3] or (r[3] .. " to " .. r[4])) .. ".", icon = "Interface\\Icons\\INV_Enchant_Disenchant" })
 				end
 			end
 			local list = {}
 			for _, src in ipairs(sources) do if src.kind ~= "C" then table.insert(list, src) end end -- the recipes are under Made from
-			for _, l in ipairs(J.SourceLines(J.GroupSources(list, "I", e.id), folds, redraw)) do
-				any = true
-				if l.head then
-					line(l.text, { icon = l.icon, indent = 14 * l.depth, side = l.side, fold = l.fold, click = l.click })
-				elseif l.more then
-					line("|cffffd200" .. l.text .. "|r", { indent = 14 * l.depth, click = l.click })
-				else
-					line(l.text .. (l.detail and ("\n|cffb0b0b0" .. l.detail .. "|r") or ""), { icon = l.loose and l.icon or nil, indent = 14 * l.depth, fold = l.fold, side = l.side, link = l.click ~= nil and l.fold == nil, tip = l.tip, click = l.click })
-				end
-			end
-			if not any then line((made or by) and "Only as below." or e.expansion == UNRELEASED and "Blizzard made it and never released it. No creature, vendor, quest, or recipe gives it." or "No source found.") end
+			any = card.Sources(J.GroupSources(list, "I", e.id), folds) > 0 or any
+			if not any then say((made or by) and "Only as below." or e.expansion == UNRELEASED and "Blizzard made it and never released it. No creature, vendor, quest, or recipe gives it." or "No source found.") end
 		end
 		redraw = function ()
 			if token ~= cardFor then return end
-			lines:Reset()
-			dividers:Reset()
-			cardY = 0
+			card.Reset()
+			card.y = 0
 			whereFrom()
-			if made or by then
-				divide("Made from")
+			if (made or by) and card.Fold("made", "Made from") then
 				for _, w in ipairs(made or {}) do way(w, e.id) end
-				for _, l in ipairs(by or {}) do link(l.from, (l.via == "M" and "Milling: " or "Prospecting: ") .. itemName(l.from)) end
+				for _, l in ipairs(by or {}) do link(l.from, l.via == "M" and "Milling: " or "Prospecting: ") end
 			end
-			if into or gives then
-				divide("Turns into")
+			if (into or gives) and card.Fold("into", "Turns into") then
 				for _, w in ipairs(into or {}) do way(w, e.id) end
-				for _, id in ipairs(gives and gives.out or {}) do link(id, (gives.via == "M" and "Milling: " or "Prospecting: ") .. itemName(id)) end
+				for _, id in ipairs(gives and gives.out or {}) do link(id, gives.via == "M" and "Milling: " or "Prospecting: ") end
 			end
-			if e.uses > 0 then reagentFor(e, function () redraw() end) end
-			cardArea:SetContentHeight(cardY)
+			if e.uses > 0 then reagentFor(e) end
+			cardArea:SetContentHeight(card.y)
 		end
 		redraw()
 		if cardShows ~= e.id then cardArea:ScrollToTop() end
@@ -1161,8 +1096,8 @@ local function build(panel)
 
 	J.On("START_OVER", function ()
 		page, picked, query = 1, nil, ""
-		wipe(openUses)
 		wipe(folds)
+		wipe(turned)
 	end)
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY and panel:IsVisible() then draw() end end)
 	J.On("TOFU_COMPENDIUM", function ()

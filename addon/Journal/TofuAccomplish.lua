@@ -959,12 +959,11 @@ A.DETAIL_WIDTH = 258
 -- detail:Show(blocks, keepScroll). A block is one of:
 --   { kind = "head", name, icon, done }                       icon and title
 --   { kind = "text", text, color = { r, g, b }, font }        a paragraph
---   { kind = "title", text }                                  a small heading over a rule
+--   { kind = "title", text, figure, count, key }              the heading of a section, which folds what follows it; key: what it is kept under when its text changes
 --   { kind = "bar", have, need, text, toggle = { open, click } }   a status bar; toggle: a caret after it that opens or closes a list
---   { kind = "row", text, sub, done, check, tip, click, item } a line with a check mark; sub: a gray second line; check = false: no mark
---   { kind = "button", text, click }
+--   { kind = "row", text, name, sub, note, done, check, icon, tip, click, item, quality } a row of core's (J.CreatePanelRows); sub: its second line; note: at its right; check = false: no mark
 -- A row: text, done, sub, tip, click, item (its tooltip on hover) with note (a line under that tooltip), and icon (in place of the check mark; check = false for neither).
-function A.CreateDetail(body, top)
+function A.CreateDetail(body, top, page)
 	local pane = J.CreateInset(body)
 	pane:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, -(top or A.TOP))
 	pane:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
@@ -984,59 +983,17 @@ function A.CreateDetail(body, top)
 	J.SetTooltip(footer, function (tip) if footer.tip then tip:AddLine(footer.tip) end end)
 	local WIDTH = A.DETAIL_WIDTH - 46
 
-	local icon = content:CreateTexture(nil, "ARTWORK")
-	icon:SetSize(36, 36)
-	local frame = texture(content, "OVERLAY", "UI-Achievement-IconFrame", 0, 0.5625, 0, 0.5625)
-	frame:SetSize(52, 52)
-	frame:SetPoint("CENTER", icon, "CENTER", -1, 0)
-	local texts = J.CreatePool(function ()
-		local fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		fs:SetJustifyH("LEFT")
-		return fs
-	end)
-	local dividers = J.CreateDividers(content)
+	local turned, blocks_ = {}, nil
+	local detail = { pane = pane }
+	J.On("START_OVER", function () wipe(turned) end)
+	local host = { content = content, width = WIDTH }
+	J.CreatePanelRows(host, { page = page or "achievements", folds = function () return turned end, redraw = function () if blocks_ then detail:Show(blocks_, true) end end })
 	local bars = J.CreatePool(function ()
 		local b = J.CreateBar(content, 14, false, "Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
 		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
 		return b
 	end)
-	local buttons = J.CreatePool(function ()
-		local b = J.CreateButton(content, "", WIDTH, 22)
-		b:SetScript("OnClick", function (self) if self.block.click then self.block.click() end end)
-		return b
-	end)
-	local rows = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, content)
-		b.check = b:CreateTexture(nil, "ARTWORK")
-		b.check:SetSize(14, 14)
-		b.check:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
-		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.text:SetJustifyH("LEFT")
-		b.sub = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-		b.sub:SetJustifyH("LEFT")
-		b.sub:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -1)
-		J.CreateHighlight(b)
-		b:SetScript("OnEnter", function (self)
-			local r = self.block
-			if r.item then
-				J.ShowItemTooltip(self, r.item)
-				if r.note then GameTooltip:AddLine(r.note, 0.5, 0.85, 1, true) end
-				local linked = r.opens and J.AddCollectionLine(GameTooltip, r.item)
-				if r.note or linked then GameTooltip:Show() end
-				return
-			end
-			if not r.tip then return end
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText(r.text, 1, 0.82, 0, 1, true)
-			GameTooltip:AddLine(r.tip, 1, 1, 1, true)
-			GameTooltip:Show()
-		end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function (self) if self.block.click then self.block.click() end end)
-		return b
-	end)
-
 	local toggles = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, content)
 		b:SetSize(16, 16)
@@ -1046,50 +1003,30 @@ function A.CreateDetail(body, top)
 		J.SetTooltip(b, function (tip, self) tip:AddLine(self.block.toggle.open and "Hide what counts" or "Show everything that counts") end)
 		return b
 	end)
-	local detail = { pane = pane }
 	function detail:SetFooter(text, tip)
 		footer.text:SetText(text or "")
 		footer.tip = tip
 	end
 	function detail:Show(blocks, keepScroll)
-		for _, pool in ipairs({ texts, dividers, bars, buttons, rows, toggles }) do pool:Reset() end
-		icon:Hide()
-		frame:Hide()
-		local y = 0
-		local function place(f, x)
-			f:ClearAllPoints()
-			f:SetPoint("TOPLEFT", content, "TOPLEFT", x or 0, -y)
-		end
+		blocks_ = blocks
+		host.Reset()
+		bars:Reset()
+		toggles:Reset()
+		host.y = 2
+		local open = true -- the section being drawn
 		for _, b in ipairs(blocks) do
 			if b.kind == "head" then
-				y = y + 6
-				place(icon, 6)
-				icon:SetTexture(b.icon or QUESTION)
-				local v = b.done and 1 or 0.6
-				icon:SetVertexColor(v, v, v)
-				icon:Show()
-				frame:Show()
-				local fs = texts:Get()
-				place(fs, 56)
-				fs:SetFontObject(GameFontNormal)
-				fs:SetTextColor(1, 0.82, 0)
-				fs:SetWidth(WIDTH - 56)
-				fs:SetText(b.name)
-				y = y + math.max(44, fs:GetStringHeight() + 8)
-			elseif b.kind == "text" then
-				local fs = texts:Get()
-				place(fs)
-				fs:SetFontObject(b.font or GameFontHighlightSmall)
-				local c = b.color or { 1, 1, 1 }
-				fs:SetTextColor(c[1], c[2], c[3])
-				fs:SetWidth(WIDTH)
-				fs:SetText(b.text)
-				y = y + fs:GetStringHeight() + 6
+				host.Head(b.icon or QUESTION, b.name, b.under, nil, not b.done)
 			elseif b.kind == "title" then
-				y = dividers:Put(b.text, y, WIDTH)
+				open = host.Fold(b.key or b.text, b.text, b.figure, nil, b.count)
+			elseif not open then -- closed
+			elseif b.kind == "text" then
+				local c = b.color or { 1, 1, 1 }
+				host.Text(b.text, c[1], c[2], c[3], nil, b.font)
 			elseif b.kind == "bar" then
 				local f = bars:Get()
-				place(f)
+				f:ClearAllPoints()
+				f:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -host.y)
 				f:SetWidth(b.toggle and WIDTH - 20 or WIDTH)
 				if b.toggle then
 					local arrow = toggles:Get()
@@ -1100,37 +1037,12 @@ function A.CreateDetail(body, top)
 				end
 				f:SetCount(b.have, b.need)
 				f.text:SetText(b.text)
-				y = y + 20
-			elseif b.kind == "button" then
-				local f = buttons:Get()
-				f.block = b
-				place(f)
-				f:SetText(b.text)
-				y = y + 28
+				host.y = host.y + 20
 			elseif b.kind == "row" then
-				local f = rows:Get()
-				f.block = b
-				place(f)
-				local x = b.icon and 20 or b.check == false and 0 or 18
-				f:SetWidth(WIDTH)
-				f.text:ClearAllPoints()
-				f.text:SetPoint("TOPLEFT", f, "TOPLEFT", x, -1)
-				f.text:SetWidth(WIDTH - x)
-				f.text:SetText(b.text)
-				if b.done then f.text:SetTextColor(0.4, 1, 0.4) else f.text:SetTextColor(0.85, 0.85, 0.85) end
-				setShown(f.check, x > 0)
-				f.check:SetTexture(b.icon or b.done and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\Buttons\\UI-CheckBox-Up")
-				f.check:SetSize(b.icon and 16 or 14, b.icon and 16 or 14)
-				if b.icon then f.check:SetTexCoord(0.07, 0.93, 0.07, 0.93) else f.check:SetTexCoord(0, 1, 0, 1) end
-				f.sub:SetWidth(WIDTH - x)
-				f.sub:SetText(b.sub or "")
-				local h = f.text:GetStringHeight() + ((b.sub or "") ~= "" and (f.sub:GetStringHeight() + 1) or 0) + 4
-				h = math.max(b.icon and 19 or 16, h)
-				f:SetHeight(h)
-				y = y + h
+				host.Row({ text = b.text, name = b.name, desc = b.sub, figure = b.note and "|cffb0b0b0" .. b.note .. "|r" or nil, icon = b.icon, done = not b.icon and b.check ~= false and (b.done or false) or nil, item = b.item, quality = b.quality, click = b.click, tip = b.tip }).block = b
 			end
 		end
-		area:SetContentHeight(y + 6)
+		area:SetContentHeight(host.y + 6)
 		if not keepScroll then area:ScrollToTop() end
 	end
 	return detail

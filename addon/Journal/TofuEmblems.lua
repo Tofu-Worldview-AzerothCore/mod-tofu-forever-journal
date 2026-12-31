@@ -122,14 +122,7 @@ local function drawRow(b, e)
 	b:Fill({ icon = e.from == "I" and "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" or J.QuestIcon(e.repeats ~= "N"), name = J.CurrencySourceName(e, 14, true), color = { 1, 0.82, 0 }, figure = amountText(e) .. " |T" .. J.ItemIcon(e.asked) .. ":13:13:0:-1|t", locked = J.StageLocked(e.era), desc = desc })
 end
 
-local function buildDetail(d)
-	J.BuildGoodDetail(d)
-	d.opens = d.Pool(function ()
-		local b = J.CreateButton(d.content, "", 140, 20)
-		b:SetScript("OnClick", function (self) J.OpenCurrencySource(self.source) end)
-		return b
-	end)
-end
+local function buildDetail(d, page) J.BuildGoodDetail(d, KEY, function () page.DrawDetail() end) end
 
 local function drawSource(d, e)
 	local c = byItem[e.asked]
@@ -144,12 +137,10 @@ local function drawSource(d, e)
 	end
 	if J.StageLocked(e.era) then d.Line(J.LockLine(e.era), unpack(J.LOCK_LINE_COLOR)) end
 	if J.LeaveTag(e.ends, false) then d.Line(J.LeaveNote(e.ends), unpack(J.PROGRESSION_COLOR)) end
-	d.Gap(6)
-	local b = d.opens:Get()
-	b.source = e
-	b:SetText(e.from == "I" and "Open dungeon page" or "Open quest")
-	d.Put(b, 0, 26)
 	d.Line("You have " .. J.Number(held(c)) .. " " .. c.name .. ".", 0.8, 0.8, 0.8)
+	if not d.Fold("from", "Where to get it") then return end
+	local more = { text = J.CurrencySourceName(e, 12, true), figure = amountText(e), locked = J.StageLocked(e.era), click = function () J.OpenCurrencySource(e) end }
+	d.Row(e.from == "I" and J.InstanceRow(e.instance, e.name, nil, more) or J.QuestRow(e.quest, e.name, J.Derive({ icon = J.QuestIcon(e.repeats ~= "N") }, more)))
 end
 
 local function sort(list)

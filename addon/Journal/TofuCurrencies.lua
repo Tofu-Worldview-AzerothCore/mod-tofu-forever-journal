@@ -211,7 +211,7 @@ end
 -- one that is open
 
 local GRAY = "|cffb0b0b0"
-local VENDOR, SKULL = "Interface\\GossipFrame\\VendorGossipIcon", "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 local IN, DEEP, DEEPER = 24, 38, 56 -- how far a heading, what is in it, and what is in that stand to the right
 local function hint(text) return function (tip) tip:AddLine(text, 0.6, 0.8, 1, true) end end
 
@@ -266,15 +266,11 @@ local function onScreen() return shown and Journal.IsTabShown(KEY) end
 
 local function drawVendors(d, c, f, loading)
 	local list = f and f.vendors
-	if not d.Fold(c.id .. "/vendors", "Vendors", list and J.Number(#list) or nil, IN) then return end
+	if not d.Fold(c.id .. "/vendors", "Vendors", list and J.Number(#list) or nil, IN, list and #list) then return end
 	if c.home == BADGES then drawHome(d, c) end
 	if not list then d.Line(loading and J.LoadingText() or "Its vendors couldn't be loaded.", 0.6, 0.6, 0.6, nil, DEEP) return end
 	if #list == 0 then d.Line("No vendor takes it from this character.", 0.6, 0.6, 0.6, nil, DEEP) end
-	for _, v in ipairs(list) do
-		local locked = J.StageLocked(v.era)
-		d.Row({ indent = DEEP, icon = VENDOR, name = v.name, color = not locked and v.faction and J.FACTION_RGB[v.faction] or nil, desc = J.NonEmpty((v.title or "") .. (locked and (v.title and "  " or "") .. J.StageTag(v.era) or "")), figure = GRAY .. v.zone .. "|r", locked = locked,
-			click = function () J.OpenVendor(POINTS[c.id] or "T", not POINTS[c.id] and c.id or nil, v, onScreen) end, tip = hint("Click to see it on the map.") })
-	end
+	for _, v in ipairs(list) do d.Row(J.VendorRow(POINTS[c.id] or "T", not POINTS[c.id] and c.id or nil, v, onScreen, { indent = DEEP })) end
 end
 
 local function drawOpened(d, c)
@@ -379,7 +375,7 @@ function J.CreateCurrencyView(parent)
 	host:SetPoint("TOPLEFT", heads, "BOTTOMLEFT", -8, -2)
 	host:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
 	local d = J.CreateDetailPanel(host, { folds = function () return turned end, redraw = redraw })
-	J.AddPanelRows(d)
+	J.CreatePanelRows(d, { page = KEY, redraw = redraw })
 	local rows = d.Pool(function () return makeRow(d.content) end)
 	view.rows = rows
 

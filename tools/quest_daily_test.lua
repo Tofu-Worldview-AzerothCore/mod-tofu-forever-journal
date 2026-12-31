@@ -231,13 +231,12 @@ function CHECK(t)
 		versions[1].state, versions[2].state = J.QUEST.DONE, J.QUEST.ERA
 		local host, paneHost = CreateFrame("Frame"), CreateFrame("Frame")
 		host:SetWidth(356) host:SetHeight(400) paneHost:SetWidth(300) paneHost:SetHeight(400)
-		local create, order = J.CreateDividers, ""
-		J.CreateDividers = function (parent)
-			local d = create(parent)
-			local put, reset = d.Put, d.Reset
-			function d:Reset() order = "" reset(self) end
-			function d:Put(text, ...) order = order .. (order ~= "" and " " or "") .. text return put(self, text, ...) end
-			return d
+		local create, order = J.CreatePanelRows, ""
+		J.CreatePanelRows = function (host, opts)
+			create(host, opts)
+			local fold, reset = host.Fold, host.Reset
+			function host.Reset() order = "" reset() end
+			function host.Fold(key, text, ...) order = order .. (order ~= "" and " " or "") .. text return fold(key, text, ...) end
 		end
 		local list = J.CreateQuestLog(host, paneHost)
 		list.heading, list.view = "test", "E"
@@ -250,7 +249,7 @@ function CHECK(t)
 		assert(list.pane.quest == late and pool.items[2]:GetText():find("ffd200Stage 18", 1, true), "a button doesn't show its version")
 		list:Pick(550)
 		assert(order == "Progress Source Objectives Rewards", "the pane's order: " .. order)
-		J.CreateDividers, J.flags = create, flags
+		J.CreatePanelRows, J.flags = create, flags
 	end)
 
 	t.step("what ends a quest, and what it asks for", function ()
@@ -301,7 +300,7 @@ function CHECK(t)
 		Journal.OpenQuest = function (id) opened = id end
 		local pane = J.CreateQuestPane(paneHost, { all = {}, view = "C" })
 		pane:Show(q({}))
-		local rows = pane.details.rows
+		local rows = pane.rows.rows
 		assert(rows.used == 3 and rows.items[1].text:GetText():find("The Valiant's Charge", 1, true), "the pane's details: " .. rows.used)
 		rows.items[1].__scripts.OnClick(rows.items[1])
 		assert(opened == 13718, "a click doesn't open the quest that ends it")

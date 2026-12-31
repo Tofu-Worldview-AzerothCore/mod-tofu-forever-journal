@@ -577,7 +577,8 @@ local function build(panel)
 			local _, _, _, hex = J.QualityColor(quality or 1)
 			row.text = action .. string.format("|T%s:14:14:0:0:64:64:5:59:5:59|t ", J.ItemIcon(h.id)) .. hex .. target .. "|r"
 			row.item = h.id
-			row.click = function () J.HandleItemClick(h.id, target, quality or 1) end
+			row.name, row.quality = name or target, quality or 1
+			row.click = function () J.OpenItemClick(h.id, target, quality or 1) end
 		elseif kind == "A" and A.byId[h.id] then
 			row.text = action .. LINK .. target .. "|r"
 			row.tip = "Click to open this achievement."
@@ -681,7 +682,7 @@ local function build(panel)
 		local have, need, kind, of = A.AmountIn(e, v)
 		local own = A.Criteria(e.id)
 		local list_ = listKind(how)
-		table.insert(blocks, { kind = "title", text = "Criteria" .. (side and (" (" .. J.FactionText(side) .. ")") or "") })
+		table.insert(blocks, { kind = "title", key = "criteria", text = "Criteria" .. (side and (" (" .. J.FactionText(side) .. ")") or "") })
 		if not have then
 			if #own > 0 and not (how and how.need == 1 and #how.ordered > 1) then ownRows(e, v, blocks)
 			elseif not how then table.insert(blocks, { kind = "text", text = "Loading...", color = { 0.6, 0.6, 0.6 } })
@@ -717,7 +718,8 @@ local function build(panel)
 		end } or nil })
 		if not (expandable and state.open) then return end
 		if list_ == "mounts" or list_ == "pets" then
-			table.insert(blocks, { kind = "button", text = "Open " .. (list_ == "mounts" and "Mounts" or "Pets"), click = function () J.OpenSection(list_, true) end })
+			local name = list_ == "mounts" and "Mounts" or "Pets"
+			table.insert(blocks, { kind = "row", check = false, text = "Every one that counts", note = name, tip = "Click to open " .. name .. ".", click = function () J.OpenSection(list_, true) end })
 		elseif list_ then
 			eligibleRows(e, v, blocks)
 		elseif #own > 1 and not anyOf then
@@ -755,15 +757,13 @@ local function build(panel)
 		end
 		if reward.item then
 			local _, _, _, hex = J.QualityColor(reward.quality)
-			table.insert(blocks, { kind = "row", icon = J.ItemIcon(reward.item), text = hex .. reward.itemName .. "|r", item = reward.item, note = "Sent by mail", opens = true,
-				click = function () J.OpenItemClick(reward.item, reward.itemName, reward.quality) end })
+			table.insert(blocks, { kind = "row", icon = J.ItemIcon(reward.item), text = hex .. reward.itemName .. "|r", item = reward.item, name = reward.itemName, quality = reward.quality, note = "Sent by mail", tip = "Sent by mail" })
 		end
 		for _, x in ipairs(reward.extras or {}) do
 			local name, _, quality = GetItemInfo(x.item)
 			if not name then J.QueryItem(x.item) end
 			local _, _, _, hex = J.QualityColor(quality or 1)
-			table.insert(blocks, { kind = "row", icon = J.ItemIcon(x.item), text = hex .. (name or "Loading...") .. "|r" .. (x.count > 1 and (" x " .. x.count) or ""), item = x.item, note = "Sent by mail", opens = true,
-				click = function () J.OpenItemClick(x.item, name or "", quality or 1) end })
+			table.insert(blocks, { kind = "row", icon = J.ItemIcon(x.item), text = hex .. (name or "Loading...") .. "|r" .. (x.count > 1 and (" x " .. x.count) or ""), item = x.item, name = name, quality = quality, note = "Sent by mail", tip = "Sent by mail" })
 		end
 		if reward.buff then
 			local name, _, icon = GetSpellInfo(reward.buff)
@@ -775,20 +775,18 @@ local function build(panel)
 		if J.DoneIn(e, v) then return end
 		local how = state.howTo[e.id]
 		if not how then return end
-		local rows, mapped = {}, nil
+		local rows = {}
 		for _, g in ipairs(groupsOf(e, v)) do
 			local h = g.lead
 			local where = h.where ~= "" and h.where or nil
 			if where and not g.done and #rows < 4 then
 				table.insert(rows, { kind = "row", check = false, text = h.name ~= "" and h.name or where, sub = h.name ~= "" and (where .. (h.conditions ~= "" and (". " .. h.conditions) or "")) or nil,
 					tip = h.pin and "Click to flag it on your map." or nil, click = h.pin and function () pin(h.criterion) end or nil })
-				if h.pin and not mapped then mapped = h.criterion end
 			end
 		end
 		if #rows == 0 then return end
 		table.insert(blocks, { kind = "title", text = "Where" })
 		for _, r in ipairs(rows) do table.insert(blocks, r) end
-		if mapped then table.insert(blocks, { kind = "button", text = "Map", click = function () pin(mapped) end }) end
 	end
 
 	drawDetail = function (keepScroll)
@@ -800,9 +798,8 @@ local function build(panel)
 		end
 		local v = view()
 		local inf = A.Info(e.id)
-		local blocks = { { kind = "head", name = inf.name, icon = inf.icon, done = J.DoneIn(e, v) } }
-		if inf.points > 0 then table.insert(blocks, { kind = "text", text = inf.points .. " points", color = { 1, 0.82, 0 } }) end
-		table.insert(blocks, { kind = "text", text = inf.description, font = GameFontHighlight })
+		local blocks = { { kind = "head", name = inf.name, icon = inf.icon, done = J.DoneIn(e, v), under = inf.points > 0 and inf.points .. " points" or nil } }
+		table.insert(blocks, { kind = "text", text = inf.description, font = "GameFontHighlight" })
 		if J.StageLocked(e.era) and not J.DoneIn(e, v) then table.insert(blocks, { kind = "text", text = J.LockLine(e.era), color = J.LOCK_LINE_COLOR }) end
 		local c, f = e, focus(e, v)
 		if A.Has(e.flags, A.FLAG_FEAT) then table.insert(blocks, { kind = "text", text = A.FEAT_NOTE, color = A.FEAT_COLOR }) end

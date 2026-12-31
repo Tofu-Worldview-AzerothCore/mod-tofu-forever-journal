@@ -1,7 +1,6 @@
 -- Tofu Worldview fork: what there is to know about a quest besides its work and its rewards: what ends it, what it asks for, how often it comes, and its rotation. The one place that says it, for every list and pane of quests:
 --   J.LoadQuestSource(id, done)          what the server knows of where a quest comes from and what ends it (QSTI, src/JournalQuests.cpp); done(nil) when it can't say
 --   J.QuestDetails(q, src)               the entries, a list of { key, icon, label, color, text, note, click, tip }; key: "limited", "gone", "choice", "event", "needs", "repeats", or "rotation". src nil: only what the quest's own row says
---   J.CreateQuestDetails(parent)         draws them in three columns: view:Reset(), view:Draw(entries, y, width, x) returns the y below them
 -- The V row's bits (Data.lua): 128 something besides a stage or a level ends the quest, 256 which it has for this character.
 
 local J = Journal
@@ -177,55 +176,4 @@ function J.QuestDetails(q, src)
 	elseif bit.band(flags, 2) ~= 0 then add("repeats", "Weekly.")
 	elseif bit.band(flags, 4) ~= 0 then add("repeats", "It can be turned in again and again.") end
 	return out
-end
-
------------------------------------------
--- drawing them
-
-local TEXT_X, MARGIN = 118, 6
-function J.CreateQuestDetails(parent)
-	local view = {}
-	local rows = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, parent)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(16, 16)
-		b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -3)
-		local function text(font)
-			local fs = b:CreateFontString(nil, "OVERLAY", font)
-			fs:SetJustifyH("LEFT")
-			fs:SetJustifyV("TOP")
-			return fs
-		end
-		b.label, b.text, b.note = text("GameFontHighlight"), text("GameFontHighlight"), text("GameFontHighlightSmall")
-		b.label:SetPoint("TOPLEFT", b, "TOPLEFT", 26, -4)
-		b.label:SetWidth(TEXT_X - 28)
-		b.text:SetPoint("TOPLEFT", b, "TOPLEFT", TEXT_X, -4)
-		b.note:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -1)
-		J.CreateHighlight(b, 0.2)
-		b:SetScript("OnClick", function (self) if self.click then self.click() end end)
-		J.SetTooltip(b, function (tip, self) if self.tip then tip:SetText(self.tip, 0.5, 0.8, 0.5) end end)
-		return b
-	end)
-	view.rows = rows
-	function view:Reset() rows:Reset() end
-	function view:Draw(entries, y, width, x)
-		for _, e in ipairs(entries) do
-			local b = rows:Get()
-			b.click, b.tip = e.click, e.tip
-			b:EnableMouse(e.click ~= nil)
-			b.icon:SetTexture(e.icon)
-			b.label:SetText(e.label ~= "" and paint(e.color, e.label) or "")
-			b.text:SetWidth(width - TEXT_X - MARGIN)
-			b.text:SetText(e.text)
-			b.note:SetWidth(width - TEXT_X - MARGIN)
-			b.note:SetText(e.note and paint(GRAY, e.note) or "")
-			local h = math.max(22, 8 + (b.text:GetStringHeight() or 12) + (e.note and (b.note:GetStringHeight() or 10) + 1 or 0))
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", parent, "TOPLEFT", x or 0, -y)
-			b:SetSize(width, h)
-			y = y + h
-		end
-		return y + 2
-	end
-	return view
 end

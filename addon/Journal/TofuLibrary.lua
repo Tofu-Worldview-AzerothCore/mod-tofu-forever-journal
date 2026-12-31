@@ -626,7 +626,7 @@ local function createPage(host, opts, switch)
 		},
 		detail = {
 			steady = true,
-			build = J.AddPanelRows,
+			build = function (d, p) J.CreatePanelRows(d, { page = "library", redraw = function () p.DrawDetail() end }) end,
 			draw = function (d, e, extra, p) opts.detail(d, e, extra, p, drawReadButton) end,
 			load = opts.load,
 			start = function () if page and not openText() then reading = nil end end,
@@ -894,7 +894,7 @@ local function createLeaf(host, switch)
 			end
 			for _, s in ipairs(extra.quests) do if not had[s.quest] then table.insert(list, s) end end
 			open[e.item] = open[e.item] or {}
-			if not d.Sources(list, "I", e.item, open[e.item]) then d.Note("No source found.") end
+			if d.Sources(J.GroupSources(list, "I", e.item), open[e.item]) == 0 then d.Note("No source found.") end
 		end,
 	}, switch)
 	J.On("BAGS", function () if host:IsVisible() then J.Debounce("tofu-library-slots", 0.6, function () if host:IsVisible() then outdate() page.Again() end end) end end)

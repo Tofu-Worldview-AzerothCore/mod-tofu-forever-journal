@@ -237,7 +237,7 @@ function CHECK(t)
 			assert(textShown("^1%. |T.-|cff%x+The Balance of Light and Shadow|r") and textShown("^2%. |T.-|cff%x+An Introduction|r |T.-UI%-PVP%-Horde"), "the chain's quests")
 			local real, went = Journal.OpenQuest, nil
 			Journal.OpenQuest = function (id) went = id end
-			local b = find(function (f) return rawget(f, "quest") == 7633 and f:IsVisible() end)
+			local b = find(function (f) return rawget(f, "line") and f.line.name == "An Introduction" and f:IsVisible() end)
 			b.__scripts.OnClick(b)
 			Journal.OpenQuest = real
 			assert(went == 7633, "a click on a quest of the chain")

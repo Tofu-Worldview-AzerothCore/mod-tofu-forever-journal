@@ -900,9 +900,6 @@ function kit.recipePanel(right, ctx)
 	local function makeTile(parent)
 		local f = CreateFrame("Button", nil, parent)
 		f.edge = f:CreateTexture(nil, "BORDER")
-		f.caret = f:CreateTexture(nil, "ARTWORK")
-		f.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		f.caret:SetPoint("LEFT", f, "LEFT", 4, 0)
 		f.icon = f:CreateTexture(nil, "ARTWORK")
 		f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 		f.edge:SetPoint("TOPLEFT", f.icon, "TOPLEFT", -1, 1)
@@ -917,14 +914,12 @@ function kit.recipePanel(right, ctx)
 		f:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		return f
 	end
-	-- opts: icon, size, text, font, sub, value, edge { r, g, b }, fold (a drop-down, open or not), indent, tip (fn of the tile), click
+	-- opts: icon, size, text, font, sub, value, edge { r, g, b }, indent, tip (fn of the tile), click
 	local function fillTile(f, opts)
 		local size = opts.size or TILE - 6
 		f:SetHeight(size + 6)
 		f.icon:ClearAllPoints()
-		local from = 4 + (opts.indent or 0) + (opts.fold ~= nil and J.CARET_SIZE + 5 or 0)
-		setShown(f.caret, opts.fold ~= nil)
-		if opts.fold ~= nil then J.SetCaret(f.caret, opts.fold) end
+		local from = 4 + (opts.indent or 0)
 		f.icon:SetPoint("LEFT", f, "LEFT", from, 0)
 		f.icon:SetSize(size, size)
 		f.icon:SetTexture(opts.icon)
@@ -957,6 +952,10 @@ function kit.recipePanel(right, ctx)
 		return c
 	end)
 	local tiles = J.CreatePool(function () return makeTile(content) end)
+	local turned, folds = {}, {} -- the rows that were opened, and what is open under Learned from
+	J.On("START_OVER", function () wipe(turned) wipe(folds) end)
+	local rows, card = { content = content }, nil -- card: the one being filled
+	J.CreatePanelRows(rows, { page = ctx.page, folds = function () return turned end, redraw = function () out.Show(shown) end, level = function () return card:GetFrameLevel() + 2 end })
 	local texts = J.CreatePool(function ()
 		local fs = over:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		fs:SetJustifyH("LEFT")
@@ -964,8 +963,8 @@ function kit.recipePanel(right, ctx)
 		return fs
 	end)
 
-	-- card: the one being filled, y: how far down it goes, top: where it starts on the page.
-	local card, y, top
+	-- y: how far down the card goes, top: where it starts on the page.
+	local y, top
 	local function open(title, info)
 		card, y = cards:Get(), title and 28 or 8
 		card:ClearAllPoints()
@@ -991,6 +990,13 @@ function kit.recipePanel(right, ctx)
 		fillTile(f, opts)
 		if half ~= 1 then y = y + f:GetHeight() + 2 end
 		return f
+	end
+	-- Core's rows in the card, over all of it or half.
+	local function core(name, half, ...)
+		rows.x, rows.y, rows.width = half == 2 and math.floor(width() / 2) + 3 or 6, top + y, half and math.floor(width() / 2) - 9 or width() - 16
+		local got = rows[name](...)
+		if half ~= 1 then y = rows.y - top end
+		return got
 	end
 	local function text(words, font)
 		local fs = texts:Get()
@@ -1155,28 +1161,29 @@ function kit.recipePanel(right, ctx)
 		local times = not enchant and canMake(r, v) and count() or 1
 		local missing = canMake(r, v) and not r.poison and select(2, planFor(r, times, v)) or nil
 		open("Materials", r.poison and "Before Wrath, rogues make their poisons from materials." or times > 1 and "for " .. times or "")
+		local from, tallest = y, 0
 		for i, g in ipairs(r.reagents) do
 			local name, _, quality = GetItemInfo(g.item)
 			if not name then J.QueryItem(g.item) end
 			local need, bags = g.count * times, GetItemCount(g.item) or 0
 			local bank = (GetItemCount(g.item, true) or 0) - bags
 			local enough, comes = bags >= need, missing and not missing[g.item]
-			local hex = kit.qualityColor(quality)
-			tile({ icon = J.ItemIcon(g.item), text = hex .. (name or "item " .. g.item) .. "|r", edge = enough and { 0.25, 0.6, 0.25 } or comes and { 0.85, 0.65, 0.1 } or { 0.75, 0.2, 0.15 },
-				sub = (enough and "|cff66ff66" or comes and "|cffffd200" or "|cffff6666") .. J.Count(bags, need) .. "|r" .. (not enough and (comes and "  crafted first" or bank > 0 and "  |cffc0c0c0" .. bank .. " in the bank|r") or ""),
-				tip = function (self) J.ShowItemTooltip(self, g.item) end, click = function () J.HandleItemClick(g.item) end }, i % 2 == 1 and 1 or 2)
+			core("Row", i % 2 == 1 and 1 or 2, J.ItemRow(g.item, {
+				desc = (enough and "|cff66ff66" or comes and "|cffffd200" or "|cffff6666") .. J.Count(bags, need) .. "|r" .. (not enough and (comes and "  crafted first" or bank > 0 and "  |cffc0c0c0" .. bank .. " in the bank|r") or "") }))
+			tallest = math.max(tallest, rows.y - top - y)
+			if i % 2 == 0 or i == #r.reagents then
+				y = math.max(y, from + tallest)
+				from, tallest = y, 0
+			end
 		end
-		if #r.reagents % 2 == 1 then y = y + TILE + 2 end
 		close()
 	end
 
-	local folds = {} -- what is open under Learned from
-	J.On("START_OVER", function () wipe(folds) end)
 	local function drawSources(r)
 		open("Learned from")
 		local start = y
-		if has(r.flags, RECIPE_AUTO) then tile({ icon = "Interface\\Icons\\INV_Misc_Book_09", text = "Learned on its own", sub = "with the profession's skill" }) end
-		if has(r.flags, RECIPE_DISCOVERY) then tile({ icon = "Interface\\Icons\\INV_Misc_QuestionMark", text = "Discovery", sub = "a chance when you craft other recipes of this profession" }) end
+		if has(r.flags, RECIPE_AUTO) then core("Row", nil, { icon = "Interface\\Icons\\INV_Misc_Book_09", text = "Learned on its own", desc = "with the profession's skill" }) end
+		if has(r.flags, RECIPE_DISCOVERY) then core("Row", nil, { icon = "Interface\\Icons\\INV_Misc_QuestionMark", text = "Discovery", desc = "a chance when you craft other recipes of this profession" }) end
 		local mine, at, before = card, y, top
 		local wait = texts:Get()
 		wait:ClearAllPoints()
@@ -1194,20 +1201,7 @@ function kit.recipePanel(right, ctx)
 			answered = true
 			wait:SetText("")
 			card, y, top = mine, at, before
-			for _, l in ipairs(J.SourceLines(J.GroupSources(list or {}, kind, id), folds, function () out.Show(r) end)) do
-				local tip = l.tip and function (self)
-					GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-					l.tip(GameTooltip)
-					GameTooltip:Show()
-				end or nil
-				if l.head then
-					tile({ icon = l.icon, size = 18, text = l.text, value = l.side, indent = 14 * l.depth, fold = l.fold, click = l.click })
-				elseif l.more then
-					tile({ size = 14, text = "|cffffd200" .. l.text .. "|r", indent = 14 * l.depth, click = l.click })
-				else
-					tile({ icon = l.loose and (l.icon or "Interface\\Icons\\INV_Misc_QuestionMark") or nil, size = l.detail and TILE - 6 or 14, text = l.text, sub = l.detail, value = l.side, indent = 14 * l.depth, fold = l.fold, tip = tip, click = l.click })
-				end
-			end
+			core("Sources", nil, J.GroupSources(list or {}, kind, id), folds)
 			if y == start then text("No source found on this server.", GameFontDisableSmall) end
 			close()
 		end)
@@ -1220,7 +1214,7 @@ function kit.recipePanel(right, ctx)
 		for _, l in ipairs(s and P.levels[s.id] or {}) do
 			if charInView(l.char, v) then
 				any = true
-				tile({ text = J.ClassIcon(l.char.class, 18) .. "  " .. J.ClassColored(l.char.name, l.char.class), value = J.Count(l.value, l.max) })
+				core("Row", nil, { text = J.ClassIcon(l.char.class, 18) .. "  " .. J.ClassColored(l.char.name, l.char.class), figure = J.Count(l.value, l.max) })
 			end
 		end
 		if s and not any and s.id ~= POISONS and s.id ~= RUNEFORGING then text(v == "C" and "This character has not trained it." or "Nobody in this view has trained it.", GameFontDisable) end
@@ -1510,6 +1504,7 @@ function kit.recipePanel(right, ctx)
 		cards:Reset()
 		tiles:Reset()
 		texts:Reset()
+		rows.Reset()
 		needs:Reset()
 		hideSkill()
 		top = 0
@@ -1773,7 +1768,7 @@ local function build(panel, page)
 		local s = P.skills and profession()
 		return s and s.id
 	end
-	local detail = kit.recipePanel(right, { view = view, profession = profession })
+	local detail = kit.recipePanel(right, { page = page.key, view = view, profession = profession })
 
 	-----------------------------------------
 	-- the recipes nobody can learn have a notice of their own over the list and the recipe

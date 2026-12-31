@@ -40,7 +40,7 @@ function CHECK(t)
 		for _, f in ipairs(t.frames) do
 			if f:IsVisible() and inside(f, J.content) then
 				local kind = f.__kind
-				if kind == "FontString" and f.__text ~= "" then table.insert(out, "text " .. (f.__text:gsub("%d+[dhms] ?%d*[hms]?", "a time"):gsub("in %d+ days?", "in days")))
+				if kind == "FontString" and f.__text ~= "" then table.insert(out, "text " .. (f.__text:gsub("%d+[dhms] ?%d*[hms]?", "a time"):gsub("in %d+ days?", "in days"):gsub("%d+ days? left", "days left")))
 				elseif kind == "Button" and (rawget(f, "__text") or "") ~= "" then table.insert(out, "button " .. f.__text .. (rawget(f, "__selected") and " (picked)" or ""))
 				elseif kind == "CheckButton" then table.insert(out, "check " .. tostring(rawget(f, "__checked")))
 				elseif kind == "EditBox" then table.insert(out, "box " .. (f.__text or ""))

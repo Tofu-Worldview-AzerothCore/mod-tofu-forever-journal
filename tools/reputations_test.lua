@@ -204,7 +204,7 @@ function CHECK(t)
 		assert(line("Steam Pump Overseer").figure:GetText():find("until Friendly") and line("Steam Pump Overseer").figure:GetText():find("over"), "a kill that stopped")
 		eq(line("Steam Pump Overseer").line.dim, true)
 		assert(not line("Warlord Kalithresh").figure:GetText():find("until"), "a kill that never stops")
-		for i = 1, page().detail.lines.used do local o = page().detail.lines.items[i].line if o.tip then o.tip(GameTooltip) end end
+		for i = 1, page().detail.rows.used do local o = page().detail.rows.items[i].line if o.tip then o.tip(GameTooltip) end end
 	end)
 	t.step("a creature on the map, off it, one without a place, and one in a dungeon", function ()
 		local m = map()
@@ -245,7 +245,7 @@ function CHECK(t)
 		eq(asked.NEARP, "I:3637:40:0")
 		eq(#m.spec.areas, 1)
 		assert(m.shapes.spots[1].click == false, "a skull")
-		for i = 1, page().detail.lines.used do local o = page().detail.lines.items[i].line if o.tip then o.tip(GameTooltip) end end
+		for i = 1, page().detail.rows.used do local o = page().detail.rows.items[i].line if o.tip then o.tip(GameTooltip) end end
 		local real, went = Journal.OpenQuest, nil
 		Journal.OpenQuest = function (id) went = id end
 		click(line("Plants of Zangarmarsh"))
