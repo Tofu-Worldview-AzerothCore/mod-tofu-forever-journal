@@ -57,7 +57,15 @@ local RING, DOT = 11, 12
 local SPOT_COVER = 0.3
 -- the ground circled around the places of a creature: how far from each in map pixels; its edge, the strips it is drawn in, and the gaps it closes, in pixels of the screen
 local GROUND, GROUND_EDGE, GROUND_STEP, GROUND_GAP = 33, 3, 2, 8
-local SANCTUARY = { [3703] = true, [4395] = true }
+local SANCTUARY = { [3703] = true, [4395] = true, [876] = true }
+
+-- Ways that no boat or portal of the world is, by zone: { icon, name, what the tooltip says }.
+local OWN_WAYS = {
+	[876] = {
+		{ J.ItemIcon and J.ItemIcon(900000) or "Interface\\Icons\\INV_Misc_Rune_01", "Pocket Portal, to GM Island", "From anywhere: use your Pocket Portal and pick Guild Hub." },
+		{ "Interface\\Icons\\Spell_Arcane_PortalDalaran", "A.R.T.H.A.S, to every destination", "The teleporter on the manor's upper floor, beside Kreemo the innkeeper." },
+	},
+}
 
 local CONTINENT = {}
 for _, c in ipairs(J.WORLD_CONTINENTS) do CONTINENT[c.key] = c end
@@ -135,8 +143,12 @@ local function endOf(map, x, y, zone, place)
 	else
 		-- the blood elves' and draenei's lands are on Outland's map in the world, and on the old continents' when painted
 		if map == 530 and c.key ~= "out" then x, y = x + c.moved[1], y + c.moved[2] end
-		local left, right, up, down = unpack(c.world)
-		e.cx, e.cy = (left - y) / (left - right) * MAP_WIDTH, (up - x) / (up - down) * MAP_HEIGHT
+		-- a zone with a world of its own is drawn apart from its place, larger (GM Island)
+		local own = z and z.world
+		local left, right, up, down = unpack(own or c.world)
+		local across, along = (left - y) / (left - right), (up - x) / (up - down)
+		if own then e.cx, e.cy = z.on[1] + across * z.on[3], z.on[2] + along * z.on[4]
+		else e.cx, e.cy = across * MAP_WIDTH, along * MAP_HEIGHT end
 		-- a land painted beside its place
 		if z and z.moved_by then e.cx, e.cy = e.cx + z.moved_by[1], e.cy + z.moved_by[2] end
 	end
@@ -1624,7 +1636,11 @@ local function build(panel)
 			})
 		end
 		if #places > 0 and d.Fold("instances", "Dungeons and raids", #places) then for _, way in ipairs(places) do wayRow(way) end end
-		if #ways > 0 and d.Fold("transit", "Transit", #ways) then for _, way in ipairs(ways) do wayRow(way) end end
+		local own = OWN_WAYS[zone] or {}
+		if #ways + #own > 0 and d.Fold("transit", "Transit", #ways + #own) then
+			for _, o in ipairs(own) do d.Row({ icon = o[1], name = o[2], color = WHITE, tip = function (tip) tip:AddLine(o[2], 1, 1, 1) tip:AddLine(o[3], 1, 0.82, 0, true) end }) end
+			for _, way in ipairs(ways) do wayRow(way) end
+		end
 
 		-- The places, then the people and the history of the zone's lore.
 		if state.zone then

@@ -25,6 +25,7 @@ put('\telseif cmd == "EXPZ" then', '\telseif cmd == "EXPZ" and args[3] == "4395"
 TRAVEL = {
 	"I,608,D,571,5690,498,4395,0,The Violet Hold", "T,P,A,0,13,571,5810,588,4395,-1,0,0,1657,-,-,-", "T,P,H,0,13,571,5810,588,4395,-1,0,0,1637,-,-,-",
 	"T,P,N,0,13,571,5686,731,4395,-1,0,0,4197,-,-,-", "T,P,N,0,13,571,5930,549,4395,-1,0,0,4197,-,-,-", "T,P,A,0,13,571,5718,719,4395,-1,0,0,3703,-,-,-", "T,P,H,0,13,571,5925,593,4395,-1,0,0,3703,-,-,-",
+	"T,P,N,0,0,1,7900,-2500,493,1,16244,16303,876,-,-,-", -- no such portal: GM Island's place in the world
 }
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. "CHECK({ step = step, tick = tick, find = find, findAll = findAll, errors = function () return errors end })\n"
@@ -87,6 +88,27 @@ function CHECK(t)
 		t.tick(0.5)
 		p = t.find(function (f) local o = rawget(f, "line") return type(o) == "table" and o.name == "Dalaran" and o.enter and f:IsVisible() end)
 		assert(p.band:IsShown(), "the picked place isn't marked")
+	end)
+	t.step("GM Island, drawn larger and apart from its place: its panel, its places in the world, its size, and its squares of Kalimdor", function ()
+		local z = J.WORLD_ZONES[876]
+		x.open(876)
+		t.tick(1)
+		assert(text("Sanctuary") and row("Pocket Portal, to GM Island") and row("A.R.T.H.A.S, to every destination"), "its panel")
+		x.open(493)
+		t.tick(1)
+		local open, to = J.OpenExploreSpot
+		J.OpenExploreSpot = function (zone, spot) to = { zone, spot.x, spot.y } end
+		local r = row("Portal to GM Island")
+		r.__scripts.OnClick(r)
+		J.OpenExploreSpot = open
+		-- by the box of its zone map: (16633 - 16303) / 600 and (16450 - 16244) / 400
+		assert(to and to[1] == 876 and math.abs(to[2] - 0.55) < 0.001 and math.abs(to[3] - 0.515) < 0.001, "its place: " .. tostring(to and to[2]) .. ", " .. tostring(to and to[3]))
+		assert(J.WorldCell(z.look, to[2] * 1002, to[3] * 668) == 876, "the manor isn't on the island")
+		local size = J.ZoneArea(876) -- km2; the island is about 370 by 260 yards
+		assert(size > 0.03 and size < 0.08, "its size: " .. tostring(size))
+		local kal = J.WORLD_CONTINENTS[1]
+		assert(J.WorldCell(kal.look, z.at[1], z.at[2]) == 876, "it can't be pointed at on Kalimdor")
+		assert(J.WorldCell(kal.look, J.WORLD_ZONES[141].at[1], J.WORLD_ZONES[141].at[2]) == 141, "Teldrassil's squares")
 	end)
 	assert(t.errors() == 0, "errors")
 	print("exploration panel test OK")

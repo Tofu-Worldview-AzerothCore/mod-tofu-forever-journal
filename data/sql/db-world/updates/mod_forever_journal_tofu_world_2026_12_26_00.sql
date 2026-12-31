@@ -409,6 +409,7 @@ INSERT INTO `mod_forever_journal_tofu_place` (`Area`, `Zone`) VALUES
 (837, 38),
 (838, 38),
 (856, 10),
+(876, 876),
 (878, 16),
 (879, 331),
 (880, 45),

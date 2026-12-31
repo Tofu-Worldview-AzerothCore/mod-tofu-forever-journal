@@ -32,6 +32,7 @@ function J.ZoneArea(zone)
 				end
 			end
 		end
+		for id, z in pairs(J.WORLD_ZONES or {}) do if z.times and areas[id] then areas[id] = areas[id] / (z.times * z.times) end end -- drawn larger than it is
 	end
 	return areas[zone]
 end

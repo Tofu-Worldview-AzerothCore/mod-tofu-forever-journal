@@ -5,7 +5,8 @@ Run it after a change to data/world_map/places.json (which places a zone has) or
 
     python3 tools/build_world_map.py --dbc <Data/dbc> --maps <Data/maps> --painted <Interface/WorldMap>
     python3 tools/build_world_map.py --dbc <Data/dbc> --boxes      only where the maps lie (add_boxes); a full run does it too
-    python3 tools/build_world_map.py --painted <Interface/WorldMap> --fit      only the cut to the painted maps (fit_painted); a full run does it too
+    python3 tools/build_world_map.py --painted <Interface/WorldMap> --fit      only the cut to the painted maps (fit_painted); a full run does it too. Run --insets after it
+    python3 tools/build_world_map.py --dbc <Data/dbc> --maps <Data/maps> --insets      only the zones off the painted maps (add_insets): GM Island; a full run does it too
 
 --painted: the folders Azeroth, Kalimdor, and Expansion01 of Interface\\WorldMap from the client's locale-enUS.MPQ and expansion-locale-enUS.MPQ (client-patches/tools/mpqread.py of the internal repo reads them).
 
@@ -34,6 +35,8 @@ SKIP = {3540, 3479, 3455, 214, 308, 408, 332, 3979, 4258, 2037, 616, 876, 3478, 
 CITIES = (1519, 1537, 1657, 3557, 1637, 1638, 1497, 3487, 3703, 4395)
 DALARAN_BOX = (1052.510009765625, 222.4949951171875, 6066.669921875, 5513.330078125)  # DungeonMap.dbc 27: WorldMapArea has none for Dalaran
 FOLDER = {4395: ('Dalaran', 'Dalaran1_')}
+# Zones that no painted continent has, or that would be too small to see on it: drawn larger, at a place of our choice in its sea. box = their zone map's left, right, top, and bottom in yards of the world (the WorldMapArea row, which is custom SQL: internal repo, tofu_2026_12_30_04_gm_island_zone_map); on = where that map lies on the continent's: x, y, width, height.
+INSETS = {876: {'continent': 'kal', 'map': 'GMIsland', 'box': (16633, 16033, 16450, 16050), 'on': (302.7, 39.2, 92.6, 61.73)}}
 # Off the terrain or without ground of their own; their place on the map: x, y in map pixels.
 CITY_AT = {1537: (0, -5000, -900), 1497: (0, 1600, 240), 4395: (571, 5800, 640)}
 # Gilneas, never built in 3.3.5a: drawn by hand behind the Greymane Wall (column, row in chunks).
@@ -55,10 +58,11 @@ def floats(ints):
     return struct.unpack('<%df' % len(ints), struct.pack('<%dI' % len(ints), *ints))
 
 
-def read_grids(folder, mapid):
-    """Area IDs (1024 x 1024 chunks) and heights (4096 x 4096) of a continent."""
+def read_grids(folder, mapid, every=2):
+    """Area IDs (1024 x 1024 chunks) and heights (4096 x 4096; twice that with every = 1) of a continent."""
+    side = 128 // every
     areas = np.zeros((1024, 1024), np.int32)
-    heights = np.full((4096, 4096), -500, np.float32)
+    heights = np.full((64 * side, 64 * side), -500, np.float32)
     for path in glob.glob(os.path.join(folder, '%03d*.map' % mapid)):
         b, n = open(path, 'rb').read(), os.path.basename(path)
         gx, gy = int(n[3:5]), int(n[5:7])
@@ -75,7 +79,7 @@ def read_grids(folder, mapid):
             v = low + np.frombuffer(b, np.uint8, 129 * 129, ground + 16).reshape(129, 129) * ((high - low) / 255)
         else:
             v = np.frombuffer(b, np.float32, 129 * 129, ground + 16).reshape(129, 129)
-        heights[gx * 64:gx * 64 + 64, gy * 64:gy * 64 + 64] = v[0:128:2, 0:128:2]
+        heights[gx * side:gx * side + side, gy * side:gy * side + side] = v[0:128:every, 0:128:every]
     return areas, heights
 
 
@@ -319,7 +323,7 @@ def add_boxes(folder):
             key = land.group(1)
             row, column = SHIFT.get(key, (0, 0))
             line = re.sub(r' world = \{.*?\}, moved = \{.*?\},', '', line) + ' world = { %.1f, %.1f, %.1f, %.1f }, moved = { %.1f, %.1f },' % (*boxes[CONTINENTS[key][1]], -row * CHUNK, -column * CHUNK)
-        elif zone:
+        elif zone and int(zone.group(1)) not in INSETS:
             z, key = int(zone.group(1)), zone.group(2)
             row, column = SHIFT[key] if z in MOVED.get(key, ()) else (0, 0)
             left, right, up, down = boxes[CONTINENTS[key][1]]
@@ -335,6 +339,104 @@ def add_boxes(folder):
         out.append(line)
     open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(out))
     print('where', count, 'maps lie')
+
+
+# ---- zones off the painted maps ----------------------------------------------------------------------
+
+def unrle(text):
+    """The numbers of a row that rle wrote."""
+    value = lambda c: ord(c) - (36 if ord(c) > 92 else 35)
+    return [value(text[i]) for i in range(0, len(text), 2) for _ in range(value(text[i + 1]))]
+
+
+def inset_art(mask, height, scale):
+    """A cell to be seen on painted sea: hardly transparent, its relief under the state's color."""
+    art = cell_art(mask, scale, 2.0).astype(np.float32)
+    h, w = art.shape[:2]
+    ground = cv2.resize(cv2.GaussianBlur(np.maximum(height, 0), (0, 0), 1.6), (w, h), interpolation=cv2.INTER_CUBIC)
+    down, right = np.gradient(ground)
+    light = np.clip(.6 - (down + right) * .05 * scale / 1.5, .3, .9)
+    art[..., :3] *= light[..., None]
+    solid = np.clip(art[..., 3] / FILL, 0, 1)
+    art[..., 3] = solid * 215
+    return np.clip(art, 0, 255).astype(np.uint8)
+
+
+def add_insets(dbc, maps):
+    """Writes the zones of INSETS into WorldMapData.lua, with their cells and their squares of the continent's hover rows. They take the place of what an earlier run wrote."""
+    d = Dbc(dbc, 'AreaTable.dbc')
+    names = {r[0]: d.text(r[11]) for r in d.rows}
+    path = os.path.join(HERE, 'addon', 'Journal', 'WorldMapData.lua')
+    art = os.path.join(HERE, 'addon', 'Journal', 'Art', 'World')
+    lines = open(path, encoding='utf-8').read().rstrip('\n').split('\n')
+    f1 = lambda v: ('%.1f' % v).rstrip('0').rstrip('.')
+    parts = 2 * FINE        # squares per chunk: every height of the terrain
+    step = CHUNK / parts
+    for z, inset in INSETS.items():
+        key, (left, right, up, down), (ox, oy, ow, oh) = inset['continent'], inset['box'], inset['on']
+        areas, heights = read_grids(maps, CONTINENTS[key][0], 1)
+        r0, r1 = int((512 * CHUNK - up) / step), int(np.ceil((512 * CHUNK - down) / step))
+        c0, c1 = int((512 * CHUNK - left) / step), int(np.ceil((512 * CHUNK - right) / step))
+        rows, columns = np.mgrid[r0:r1, c0:c1]
+        height = heights[r0:r1, c0:c1]
+        mask = (areas[rows // parts, columns // parts] == z) & (height > .5)
+        a, b, l, r = bounds(mask, 2)
+        mask, height = mask[a:b, l:r], height[a:b, l:r]
+        a, l = a - .5, l - .5     # a height is that of its square's corner
+        r, b = l + mask.shape[1], a + mask.shape[0]
+        sx, sy = step / (left - right) * MAP_W, step / (up - down) * MAP_H   # map pixels of a square
+        x, y = (left - 512 * CHUNK) / (left - right) * MAP_W + (c0 + l) * sx, (up - 512 * CHUNK) / (up - down) * MAP_H + (r0 + a) * sy
+        w, h = (r - l) * sx, (b - a) * sy
+        mx, my, room = middle(mask)
+        ax, ay, room = x + mx * sx, y + my * sy, room * sx
+
+        def sheet(name, img):
+            high, wide = img.shape[:2]
+            full = np.zeros((pow2(high), pow2(wide), 4), np.uint8)
+            full[..., :3] = 34, 22, 12
+            full[:high, :wide] = img
+            open(os.path.join(art, name + '.blp'), 'wb').write(dxt5(full))
+            return wide / full.shape[1], high / full.shape[0]
+
+        kx, ky = ow / MAP_W, oh / MAP_H
+        u, v = sheet('z%d' % z, inset_art(mask, height, 1.5))
+        pu, pv = sheet('p%d' % z, cell_art(mask, sx * .75, 1.6))
+        soft = cv2.GaussianBlur(mask.astype(np.float32), (0, 0), 1.9) > .5
+        cl = next(n for n, line in enumerate(lines) if line.startswith('\t{ key = "%s"' % key))
+        world = [float(n) for n in re.search(r' world = \{(.*?)\}', lines[cl]).group(1).split(',')]
+        times = ow / ((left - right) / (world[0] - world[1]) * MAP_W)
+        entry = ['\t[%d] = { name = %s, continent = "%s", on = { %.2f, %.2f, %.3f, %.3f }, map = "%s", world = { %d, %d, %d, %d }, times = %.3f,' % (z, lua_text(names[z]), key, ox, oy, ow, oh, inset['map'], left, right, up, down, times),
+                 '\t\tcell = { %s, %s, %s, %s, %.4f, %.4f }, at = { %s, %s, %s },' % (f1(ox + x * kx), f1(oy + y * ky), f1(w * kx), f1(h * ky), u, v, f1(ox + ax * kx), f1(oy + ay * ky), f1(room * kx)),
+                 '\t\toverlays = {  },',
+                 '\t\tplaces = {', '\t\t\t[%d] = { %s, %s, %s, %s, 0.0000, %.4f, 0.0000, %.4f, %s, %s, %s },' % (z, f1(x), f1(y), f1(w), f1(h), pu, pv, f1(ax), f1(ay), f1(room)), '\t\t},',
+                 '\t\tlook = { x = %.3f, y = %.3f, w = %.5f, h = %.5f, ids = { %d }, rows = {' % (x, y, sx, sy, z)]
+        entry += ['\t\t\t"%s",' % rle(row) for row in soft.astype(int)] + ['\t\t} },', '\t},']
+        old = next((n for n, line in enumerate(lines) if line.startswith('\t[%d] = { name = ' % z)), None)
+        if old is not None:
+            del lines[old:next(n for n in range(old, len(lines)) if lines[n] == '\t},') + 1]
+        lines[-1:-1] = entry
+
+        # the continent's hover rows
+        at = next(n for n in range(cl, len(lines)) if lines[n].startswith('\t\tlook = '))
+        gx, gy, gw, gh = (float(re.search(r' %s = (-?[\d.]+)' % k, lines[at]).group(1)) for k in 'xywh')
+        ids = [int(i) for i in re.search(r'ids = \{ (.*?) \}', lines[at]).group(1).split(',')]
+        if z not in ids:
+            ids.append(z)
+            lines[at] = re.sub(r'ids = \{ .*? \}', 'ids = { %s }' % ', '.join(map(str, ids)), lines[at])
+        mine = ids.index(z) + 1
+        for n in range(at + 1, next(n for n in range(at, len(lines)) if lines[n].startswith('\t\t} },'))):
+            row = [0 if i == mine else i for i in unrle(lines[n].split('"')[1])]
+            fy = ((gy + (n - at - 1 + .5) * gh - oy) / ky - y) / sy
+            if 0 <= fy < soft.shape[0]:
+                for i in range(len(row)):
+                    fx = ((gx + (i + .5) * gw - ox) / kx - x) / sx
+                    if 0 <= fx < soft.shape[1] and soft[int(fy), int(fx)]:
+                        if row[i]:
+                            sys.exit('%s lies over zone %d' % (names[z], ids[row[i] - 1]))
+                        row[i] = mine
+            lines[n] = '\t\t\t"%s",' % rle(row)
+        print(names[z], 'drawn', round(times, 2), 'times its size on', CONTINENTS[key][2])
+    open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
 
 # ---- the painted maps -------------------------------------------------------------------------------
@@ -368,7 +470,7 @@ def fit_painted(folder):
         if shut:
             closed += 1
             cells.append((shut.group(1), n, key, -closed))
-        if zone and lines[n + 1].startswith('\t\tcell = '):
+        if zone and int(zone.group(1)) not in INSETS and lines[n + 1].startswith('\t\tcell = '):
             cells.append(('z' + zone.group(1), n + 1, zone.group(2), int(zone.group(1))))
 
     for key, (reach, spit) in FITTED.items():
@@ -501,6 +603,7 @@ def main():
     p.add_argument('--boxes', action='store_true')
     p.add_argument('--painted')
     p.add_argument('--fit', action='store_true')
+    p.add_argument('--insets', action='store_true')
     p.add_argument('--sql', default='mod_forever_journal_tofu_world_2026_12_26_00.sql')
     p.add_argument('--preview', help='a folder for pictures of the cells')
     args = p.parse_args()
@@ -508,6 +611,8 @@ def main():
         return add_boxes(args.dbc)
     if args.fit:
         return fit_painted(args.painted)
+    if args.insets:
+        return add_insets(args.dbc, args.maps)
     if not args.maps or not args.painted:
         p.error('--maps and --painted are needed for a full run')
 
@@ -611,7 +716,7 @@ def main():
         lua += ['\t\t\t"%s",' % rle(row).replace('"', '') for row in look[r0:r1, c0:c1]]
         lua.append('\t\t} },\n\t},')
         print(c.name, 'zones', len([o for o in order if o > 0]), 'closed', len(closed), 'land', lx0, ly0, (c1 - c0) * sx, (r1 - r0) * sy)
-    missing = set(places) - seen
+    missing = set(places) - seen - set(INSETS)
     if missing:
         sys.exit('zones without a cell: %s' % sorted(missing))
     lua += ['}', ''] + zones_lua + ['}', '']
@@ -621,6 +726,7 @@ def main():
 
     fit_painted(args.painted)
     add_boxes(args.dbc)
+    add_insets(args.dbc, args.maps)
 
     rows = sorted((a, z) for z, l in places.items() for a in l)
     sql = '-- mod-forever-journal, Tofu Worldview fork: the places of each zone on the Exploration map (src/JournalTofuExplore.cpp). Made by tools/build_world_map.py from data/world_map/places.json.\n\nCREATE TABLE IF NOT EXISTS `mod_forever_journal_tofu_place` (\n  `Area` INT UNSIGNED NOT NULL COMMENT \'AreaTable.dbc\',\n  `Zone` INT UNSIGNED NOT NULL COMMENT \'AreaTable.dbc\',\n  PRIMARY KEY (`Area`),\n  KEY `Zone` (`Zone`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT=\'mod-forever-journal: places of the Exploration map\';\n\nDELETE FROM `mod_forever_journal_tofu_place`;\nINSERT INTO `mod_forever_journal_tofu_place` (`Area`, `Zone`) VALUES\n' + ',\n'.join('(%d, %d)' % r for r in rows) + ';\n'

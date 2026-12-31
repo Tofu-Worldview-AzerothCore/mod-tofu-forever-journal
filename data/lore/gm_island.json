@@ -1,0 +1,128 @@
+{
+  "zone": 876,
+  "name": "GM Island",
+  "entries": [
+    {
+      "id": 876000,
+      "kind": "zone",
+      "title": "GM Island",
+      "triggers": [{ "areaId": 876 }],
+      "body": [
+        "A green rock with a stone back, far out in the Veiled Sea, northwest of anything an honest chart shows. The Coinwhistle family found it, named it the Gilded Moorings, and told nobody who couldn't pay.",
+        "The dockhands had no time for a name that long. They painted \"G.M.\" on every crate and piling, and the initials outlived the name.",
+        "Goblin gold paid for it, the Kirin Tor warded it, and the Tofu Worldview guild made it a home. Alliance and Horde eat at the same table here, and the only blades drawn between them are for a friendly duel."
+      ],
+      "sources": ["Tofu Worldview lore, approved by Chris 2026-12-30: the name Gilded Moorings, the Coinwhistles, the Kirin Tor, and the guild", "area 876 flags (sanctuary, rest zone)"]
+    },
+    {
+      "id": 876001,
+      "kind": "place",
+      "title": "Tofu Manor",
+      "triggers": [{ "talk": 900003 }, { "talk": 900079 }],
+      "body": [
+        "Half guild hall and half fortress, with a lighthouse on top. The Tofu Worldview guild raised it in the middle of the island and has not stopped filling it since: an inn upstairs, trainers and counters below, a wine cellar, and dinner on the porch.",
+        "Kreemo keeps the beds warm and Hilda Stoutladle keeps the bellies full. Invitations are rare enough that Kiki Pilton brags about hers."
+      ],
+      "sources": ["npc 900079 gossip", "spawns of tofu_2026_11_23_05_gm_island_spawns", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+    },
+    {
+      "id": 876002,
+      "kind": "place",
+      "title": "The Fishing Dock",
+      "triggers": [{ "talk": 900028 }, { "talk": 900026 }],
+      "body": [
+        "The last of the old moorings. The Coinwhistles' clients once tied up here at night, with heavy chests and no names. Now there is a mailbox, a guild vault, and a line in the water.",
+        "Marlin Brackwater teaches fishing beside it, and Mae Hearthfield cooks what comes up. Somewhere off the shore lies a pool where people throw coins for luck, and other people fish them out again."
+      ],
+      "sources": ["npcs 900028, 900026 places and lines", "gameobject 900000 Wishing Pool", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+    },
+    {
+      "id": 876300,
+      "kind": "person",
+      "title": "Guard-Captain Doran Violetmere",
+      "triggers": [{ "talk": 900067 }],
+      "body": [
+        "A battle-mage of the Kirin Tor, sent from Dalaran to see to the island's wards. The posting was meant to be short. He commands the manor's guards to this day, and answers to the Tofu.",
+        "He takes his duty seriously and his dinner on the porch, across the table from Kiki Pilton, who has questions about everything on the island. Listen long enough and he answers some of them."
+      ],
+      "sources": ["npc 900067 gossip and lines", "npc 900079 lines", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+    },
+    {
+      "id": 876301,
+      "kind": "person",
+      "title": "Guard-Lieutenant Selise Ashmere",
+      "triggers": [{ "talk": 900089 }],
+      "body": [
+        "She came with the Captain and the wards, and stayed with both. Officially she guards his meetings with Miss Pilton, from a seated position, with a mug and a turkey leg.",
+        "Any report can wait until the meeting is over, she says. If something is on fire, she would like to be told quietly."
+      ],
+      "sources": ["npc 900089 gossip", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+    },
+    {
+      "id": 876302,
+      "kind": "person",
+      "title": "Gizzlo Coinwhistle",
+      "triggers": [{ "talk": 900080 }],
+      "body": [
+        "The family's banker. Gizzlo sells bonds of the Kirin Tor, the Steamwheedle Cartel, and the Venture Company from one counter, and he sleeps a little worse after each.",
+        "He also lends gold, mints doubloons too big for an ordinary purse, and sells club memberships to people who break their armor often. He never forgets a loan."
+      ],
+      "sources": ["npc 900080 gossip (mod-tofu-exchange)", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+    },
+    {
+      "id": 876303,
+      "kind": "person",
+      "title": "Meezlo Coinwhistle",
+      "triggers": [{ "talk": 900084 }],
+      "body": [
+        "Gizzlo keeps the ledgers, and Meezlo keeps the customers. She sells boxes with a surprise inside, books with a lifetime of trade secrets, and no refunds.",
+        "By her own count, half her cousins are thieves and the other half are bankers, which is the same trade with better hats. If something odd happens on the island, she has a rumor about it."
+      ],
+      "sources": ["npc 900084 gossip"]
+    },
+    {
+      "id": 876304,
+      "kind": "person",
+      "title": "Frizzmo Coinwhistle",
+      "triggers": [{ "talk": 900080 }, { "talk": 900084 }],
+      "body": [
+        "The Coinwhistle with the hammer. Frizzmo runs the family's auctions, open to Alliance and Horde alike, and the house takes its cut of every sale.",
+        "He has no small talk for anyone who isn't bidding. His relatives are happy to talk about him instead, since a full auction house brings customers to their counters too."
+      ],
+      "sources": ["npc 900081 (auctioneer without gossip)", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+    },
+    {
+      "id": 876400,
+      "kind": "history",
+      "title": "The Gilded Moorings",
+      "triggers": [{ "talk": 900080 }, { "talk": 900084 }],
+      "body": [
+        "Every goblin port has two things a rich client dislikes: a crowd, and a clerk who writes things down. The Coinwhistles wanted a harbor with neither. They found it past the edge of the charts and called it the Gilded Moorings.",
+        "Ships tied up after dark. Their owners banked their gold, answered no questions, and sailed before dawn. Most of the crates are long gone, but the letters painted on them are what everyone calls the island today."
+      ],
+      "sources": ["Tofu Worldview lore, approved by Chris 2026-12-30"]
+    },
+    {
+      "id": 876401,
+      "kind": "history",
+      "title": "The Kirin Tor's Stake",
+      "triggers": [{ "talk": 900067 }, { "talk": 900089 }],
+      "body": [
+        "A vault that rich needed better locks than goblins make, so the Coinwhistles went to Dalaran with an offer. They would find buyers for the city's treasury notes. In return, the Kirin Tor would ward the island and hide it from mapmakers.",
+        "Both sides kept the bargain. Gizzlo still sells the notes, and the guards sent with the wards still walk the halls. The hiding worked so well that the island had no map of its own until its new owners drew one."
+      ],
+      "sources": ["Kirin Tor Treasury Note, item 900011 on", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+    },
+    {
+      "id": 876402,
+      "kind": "history",
+      "title": "The Landing of the Guild",
+      "triggers": [{ "talk": 900031 }, { "talk": 900032 }],
+      "body": [
+        "The Tofu Worldview guild came ashore with Alliance and Horde in the same boats. The Coinwhistles counted heads, counted purses, and decided that neighbors might pay better than secrets. The manor went up on the grass, and the family kept its counters inside.",
+        "Others followed, among them the Tofu Challengers, who swear to do everything the hard way. Registrar Alden Quillfeather writes every guild on the island into one ledger."
+      ],
+      "sources": ["npc 900031 services", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+    }
+  ]
+}
