@@ -500,6 +500,7 @@ local trophyOrb = false -- Tofu (C8): the fake server's trophy slot for Orb of D
 local ownedByHorde = false -- the fake server: a Horde character has the Wind Rider
 local sent = {}
 -- Sync's fake server state (TofuSync.lua), and the game's pop-up frame it mutes
+local syncMap = { auto = false, places = 231, achievements = 3, paths = 1 } -- Exploration's own Sync
 local syncAuto, syncMissing = true, 0
 local takenChallenge -- the fake server gave Tester the challenge Exiled
 local refused = {} -- the commands the fake server says no to
@@ -983,6 +984,15 @@ local function serve(msg)
 		list("ACHN", req, "2", { "6,7", "166,201" })
 	elseif cmd == "ACHA" then
 		list("ACHA", req, "5", { "6,1,1766102400,2,1766016000,1", "611,0,0,2,1766016000,0", "900,0,0,2,1766016000,0", "700,0,0,2,1766016000,0", "60001,3,1766016000,0,0,1", "166,0,0,2,1766016000,0" })
+	elseif cmd == "SYNCS" and args[3] == "map" then
+		list("SYNCS", req, (syncMap.auto and "1" or "0") .. ":" .. syncMap.achievements .. ":2:" .. syncMap.places .. ":" .. syncMap.paths, {})
+	elseif cmd == "SYNCU" and args[3] == "map" then
+		syncMap.auto = args[4] == "1"
+		list("SYNCU", req, args[4], {})
+	elseif cmd == "SYNCY" and args[3] == "map" then
+		local go = args[4] == "now" or syncMap.auto
+		list("SYNCY", req, (go and syncMap.achievements or 0) .. ":" .. (go and 2 or 0) .. ":0:" .. (go and syncMap.places or 0) .. ":" .. (go and syncMap.paths or 0), {})
+		if go then syncMap.places, syncMap.achievements, syncMap.paths = 0, 0, 0 end
 	elseif cmd == "SYNCS" then
 		list("SYNCS", req, (syncAuto and "1" or "0") .. ":" .. syncMissing .. ":3", {})
 	elseif cmd == "SYNCU" then

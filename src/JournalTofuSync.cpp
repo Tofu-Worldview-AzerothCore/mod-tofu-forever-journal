@@ -1,9 +1,9 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: Sync (JournalTofuSync.h).
  *
- * Wire (prefix SYNC, cost 2); <what> is what to sync, so far only "ach":
- *   SYNCS:<req>:<what>             the state. SYNCSR:<req>:<Auto-sync 0/1>:<missing>:<held back by the progression stage>, SYNCSE
- *   SYNCY:<req>:<what>:<now|auto>  Sync now, or the same at login (does nothing with Auto-sync off, and leaves out the achievements of each PvP sub-tab whose own Auto-sync is off). SYNCYR:<req>:<copied>:<held back>:<in GM mode 0/1>, SYNCYE
+ * Wire (prefix SYNC, cost 2); <what> is what to sync: "ach", or "map" for what the Exploration page syncs (Chris, 2026-12-31: explored zones, the exploration achievements, and flight paths; the first and the last are Journal::Explore's):
+ *   SYNCS:<req>:<what>             the state. SYNCSR:<req>:<Auto-sync 0/1>:<missing>:<held back by the progression stage>, and for map :<missing places>:<missing flight paths>, SYNCSE; map's first two count achievements, and held back places and flight paths too
+ *   SYNCY:<req>:<what>:<now|auto>  Sync now, or the same at login (does nothing with Auto-sync off, and leaves out the achievements of each PvP sub-tab and of Exploration where their own Auto-sync is off). SYNCYR:<req>:<copied>:<held back>:<in GM mode 0/1>, and for map :<places>:<flight paths>, SYNCYE
  *   SYNCU:<req>:<what>:<0|1>       turns Auto-sync off or on. SYNCUR:<req>:<Auto-sync 0/1>, SYNCUE
  *
  * The addon asks for the login run itself (addon/Journal/TofuSync.lua), because only it can mute the pop-ups while the copies arrive. An altbot has no addon, so the server starts its login run, by the same switch (Chris, 2026-12-26).
@@ -24,6 +24,7 @@
 #include "JournalTofuGoals.h"
 #include "JournalTofuPaths.h"
 #include "JournalTofuPvpProgress.h"
+#include "JournalTofuWorld.h"
 #include "Log.h"
 #include "ObjectMgr.h"
 #include "Opcodes.h"
@@ -49,9 +50,10 @@ namespace
 {
     using namespace Journal;
 
-    // Auto-sync, one switch per kind and character, on by default (Chris, 2026-12-21): player setting AUTO_SETTING, at the kind's index, holds 1 when the character turned it off.
+    // Auto-sync, one switch per kind and character: player setting AUTO_SETTING, at the kind's index, holds 1 when the character changed it from its default: on for achievements (Chris, 2026-12-21), off for the map, because copied places pay no discovery experience (Chris, 2026-12-31).
     std::string const AUTO_SETTING = "mod-forever-journal-sync";
     constexpr uint32 AUTO_ACHIEVEMENTS = 1;
+    constexpr uint32 AUTO_MAP = 2;
     constexpr Milliseconds ALTBOT_LOGIN_DELAY = 12s; // the addon's own wait after login
 
     // The session a grant is running for, on this thread; the packets it sends out are filtered while it is set.
@@ -144,14 +146,14 @@ namespace
     };
 
     // What the account's characters earned and the viewer lacks. A PvP achievement comes only from the viewer's own faction, because each faction earns those by itself; every other one both can earn is done once for the account (Chris, 2026-12-27). CanEarn keeps out the other faction's versions. A copy is no source: the character that earned it must still be on the account.
-    Missing MissingOf(Player* viewer, Account::Snapshot const& snap)
+    Missing MissingOf(Player* viewer, Account::Snapshot const& snap, bool map)
     {
         Missing out;
         Account::View const own = viewer->GetTeamId(true) == TEAM_HORDE ? Account::View::HORDE : Account::View::ALLIANCE;
         for (auto const& [id, who] : snap.done[Account::KIND_ACHIEVEMENT])
         {
             AchievementEntry const* ach = sAchievementStore.LookupEntry(id);
-            if (!Copyable(ach) || viewer->HasAchieved(id) || !CanEarn(viewer, ach))
+            if ((map && !Explore::IsAchievement(id)) || !Copyable(ach) || viewer->HasAchieved(id) || !CanEarn(viewer, ach))
                 continue;
             Account::View const from = PvpProgress::IsPvp(id) ? own : Account::View::ACCOUNT;
             if (std::none_of(who.begin(), who.end(), [&](Account::Done const& d) { return !d.copied && snap.InView(d.guid, from); }))
@@ -165,9 +167,9 @@ namespace
         return out;
     }
 
-    bool AutoOn(Player* player)
+    bool AutoOn(Player* player, bool map)
     {
-        return player->GetPlayerSetting(AUTO_SETTING, AUTO_ACHIEVEMENTS).value == 0;
+        return (player->GetPlayerSetting(AUTO_SETTING, map ? AUTO_MAP : AUTO_ACHIEVEMENTS).value == 0) != map;
     }
 
     void Answer(Player* player, std::string const& command, std::string const& req, std::string const& fields)
@@ -178,65 +180,91 @@ namespace
         Send(player, command + "E:" + req);
     }
 
-    void HandleState(Player* player, std::string const& req)
+    void HandleState(Player* player, std::string const& req, bool map)
     {
-        Account::Load(player, { { Account::KIND_ACHIEVEMENT, {} } }, [req](Player* viewer, Account::Snapshot const& snap)
+        Account::Load(player, { { Account::KIND_ACHIEVEMENT, {} } }, [req, map](Player* viewer, Account::Snapshot const& snap)
         {
-            Missing const missing = MissingOf(viewer, snap);
-            Answer(viewer, "SYNCS", req, std::string(AutoOn(viewer) ? "1" : "0") + ":" + std::to_string(missing.ready.size()) + ":" + std::to_string(missing.held));
+            Missing const missing = MissingOf(viewer, snap, map);
+            std::string const fields = std::string(AutoOn(viewer, map) ? "1" : "0") + ":" + std::to_string(missing.ready.size()) + ":";
+            if (!map)
+            {
+                Answer(viewer, "SYNCS", req, fields + std::to_string(missing.held));
+                return;
+            }
+            Explore::Load(viewer, snap, [req, fields, held = missing.held](Player* still, Explore::Known const& known)
+            {
+                Answer(still, "SYNCS", req, fields + std::to_string(held + known.heldPlaces + known.heldStops) + ":" + std::to_string(known.places) + ":" + std::to_string(known.stops.size()));
+            });
         });
     }
 
-    void HandleRun(Player* player, std::string const& req, bool automatic)
+    void HandleRun(Player* player, std::string const& req, bool automatic, bool map)
     {
-        if (automatic && !AutoOn(player))
+        std::string const none = map ? ":0:0" : "";
+        if (automatic && !AutoOn(player, map))
         {
-            Answer(player, "SYNCY", req, "0:0:0");
+            Answer(player, "SYNCY", req, "0:0:0" + none);
             return;
         }
         if (Sync::Closed(player))
         {
             if (!automatic)
                 ChatHandler(player->GetSession()).SendSysMessage("An Oathfallen character gets nothing from Sync.");
-            Answer(player, "SYNCY", req, "0:0:0");
+            Answer(player, "SYNCY", req, "0:0:0" + none);
             return;
         }
-        Account::Load(player, { { Account::KIND_ACHIEVEMENT, {} } }, [req, automatic](Player* viewer, Account::Snapshot const& snap)
+        Account::Load(player, { { Account::KIND_ACHIEVEMENT, {} } }, [req, automatic, map, none](Player* viewer, Account::Snapshot const& snap)
         {
             // The core gives no achievement in GM mode, and says so once for each.
             if (viewer->IsGameMaster())
             {
-                Answer(viewer, "SYNCY", req, "0:0:1");
+                Answer(viewer, "SYNCY", req, "0:0:1" + none);
                 return;
             }
-            Missing const missing = MissingOf(viewer, snap);
+            Missing const missing = MissingOf(viewer, snap, map);
             sGranted = 0;
             for (AchievementEntry const* ach : missing.ready)
-                if (!automatic || PvpProgress::MayAutoSync(viewer, ach->ID))
+                if (map || !automatic || (PvpProgress::MayAutoSync(viewer, ach->ID) && (AutoOn(viewer, true) || !Explore::IsAchievement(ach->ID))))
                     Sync::Grant(viewer, ach);
             uint32 const copied = sGranted;
             if (copied)
                 LOG_INFO("module", "mod-forever-journal: achievement {}: {} got {} achievement(s) from its account, {} held back by its progression stage", automatic ? "Auto-sync" : "Sync", viewer->GetName(), copied, missing.held);
-            Answer(viewer, "SYNCY", req, std::to_string(copied) + ":" + std::to_string(missing.held) + ":0");
+            if (!map)
+            {
+                Answer(viewer, "SYNCY", req, std::to_string(copied) + ":" + std::to_string(missing.held) + ":0");
+                return;
+            }
+            Explore::Load(viewer, snap, [req, automatic, copied, held = missing.held](Player* still, Explore::Known const& known)
+            {
+                // The places can complete an achievement together with the character's own: a copy too, and as quiet as one.
+                sGranted = 0;
+                sGranting = still->GetSession();
+                Explore::Give(still, known);
+                sGranting = nullptr;
+                if (!known.areas.empty() || !known.stops.empty())
+                    LOG_INFO("module", "mod-forever-journal: map {}: {} got {} place(s) and {} flight path(s) from its account, {} and {} held back by its progression stage", automatic ? "Auto-sync" : "Sync", still->GetName(), known.places, known.stops.size(), known.heldPlaces, known.heldStops);
+                Answer(still, "SYNCY", req, std::to_string(copied + sGranted) + ":" + std::to_string(held + known.heldPlaces + known.heldStops) + ":0:" + std::to_string(known.places) + ":" + std::to_string(known.stops.size()));
+            });
         });
     }
 
     void HandleSync(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
-        if (args.size() < 3 || args[2] != "ach")
+        if (args.size() < 3 || (args[2] != "ach" && args[2] != "map"))
         {
             SendError(player, req, "bad request");
             return;
         }
+        bool const map = args[2] == "map";
         std::string_view const option = args.size() > 3 ? args[3] : std::string_view();
         if (command == "SYNCS")
-            HandleState(player, req);
+            HandleState(player, req, map);
         else if (command == "SYNCY" && (option == "now" || option == "auto"))
-            HandleRun(player, req, option == "auto");
+            HandleRun(player, req, option == "auto", map);
         else if (command == "SYNCU" && (option == "0" || option == "1"))
         {
-            player->UpdatePlayerSetting(AUTO_SETTING, AUTO_ACHIEVEMENTS, option == "1" ? 0 : 1);
-            Answer(player, "SYNCU", req, AutoOn(player) ? "1" : "0");
+            player->UpdatePlayerSetting(AUTO_SETTING, map ? AUTO_MAP : AUTO_ACHIEVEMENTS, (option == "1") != map ? 0 : 1);
+            Answer(player, "SYNCU", req, AutoOn(player, map) ? "1" : "0");
         }
         else
             SendError(player, req, "bad request");
@@ -251,7 +279,7 @@ namespace
         void OnPlayerLogin(Player* player) override
         {
             if (GetConfig().enabled && IsBot(player) && Account::Tracked(player))
-                player->m_Events.AddEventAtOffset([player] { HandleRun(player, "0", true); }, ALTBOT_LOGIN_DELAY);
+                player->m_Events.AddEventAtOffset([player] { HandleRun(player, "0", true, false); HandleRun(player, "0", true, true); }, ALTBOT_LOGIN_DELAY);
         }
 
         bool OnPlayerBeforeAchievementComplete(Player* /*player*/, AchievementEntry const* ach) override

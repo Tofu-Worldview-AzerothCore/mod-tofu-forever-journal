@@ -168,7 +168,7 @@ local function build(panel)
 					sync:Refresh()
 				end)
 			end,
-			tip = "Runs the same Sync each time you log in with this character. The achievements of a PvP page follow the Auto-sync on that page: off there, none of them come by themselves.",
+			tip = "Runs the same Sync each time you log in with this character. The achievements of a PvP page and the exploration ones follow the Auto-sync on their own page: off there, none of them come by themselves. It starts off on Exploration.",
 		},
 	})
 

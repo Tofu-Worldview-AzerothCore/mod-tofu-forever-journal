@@ -724,7 +724,54 @@ local function build(panel)
 
 	local render, load, open
 
-	local rail = J.CreateRail(body, function (id) open(id) end, { width = J.RAIL_WIDE })
+	-- Sync row: what the account's characters explored, with the exploration achievements and flight paths (src/JournalTofuSync.h)
+	local sync, syncState
+	local function missing() return syncState and J.Sync.Amounts(syncState.places, syncState.missing, syncState.paths) end
+	local function loadSync()
+		J.Sync.State("map", function (s)
+			syncState = s or syncState
+			sync:Refresh()
+		end)
+	end
+	local NO_EXPERIENCE = "Copied places give no discovery experience when you visit them."
+	local function runSync()
+		J.Sync.Run("map", function (result) J.Sync.ReportMap(result) end)
+		sync:Refresh()
+	end
+	sync = J.CreateSyncBar(body, {
+		notice = function () if missing() and not J.Sync.Running("map") then return "Your character is out of sync with the Journal. Sync?" end end,
+		tip = function ()
+			local text = "Copies to this character what your account has explored: each zone from whichever character has explored the most of it, and the exploration achievements. Flight paths come only from your characters of the same faction. Nothing past this character's progression stage is copied.\n\n|cffff9040" .. NO_EXPERIENCE .. "|r"
+			if missing() then text = text .. "\n\nMissing here: " .. missing() .. "." end
+			if syncState and syncState.held > 0 then text = text .. "\n\nSome wait for a later progression stage." end
+			return text
+		end,
+		blocked = function ()
+			local v = J.ViewFor(KEY)
+			if (v == "A" or v == "H") and v ~= J.OwnFaction() then return "This is the other faction's view; Sync copies to the character you are playing." end
+			if J.Sync.Running("map") then return "Sync is running." end
+			if not syncState then return "Waiting for the server." end
+		end,
+		run = function ()
+			if syncState.places > 0 and UnitLevel("player") < 80 then
+				J.Confirm(NO_EXPERIENCE .. " Sync " .. missing() .. " to this character?", "Sync", runSync)
+			else
+				runSync()
+			end
+		end,
+		auto = {
+			get = function () return syncState and syncState.auto end,
+			set = function (on)
+				J.Sync.SetAuto("map", on, function (now)
+					if syncState and now ~= nil then syncState.auto = now end
+					sync:Refresh()
+				end)
+			end,
+			tip = "Runs the same Sync each time you log in with this character. Off until you turn it on. " .. NO_EXPERIENCE,
+		},
+	})
+
+	local rail = J.CreateRail(body, function (id) open(id) end, { width = J.RAIL_WIDE, top = J.SYNC_BAR_HEIGHT })
 	local stage = CreateFrame("Frame", nil, body)
 	stage:SetPoint("TOPLEFT", rail, "TOPRIGHT", GAP, 0)
 	stage:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
@@ -1808,12 +1855,17 @@ local function build(panel)
 		more.zones, more.quests = {}, {}
 		if shown() then J.Debounce("tofu-explore", 1.0, function () if shown() then load() end end) end
 	end
+	J.On("SYNCED", function (what)
+		if what ~= "map" then return end
+		again()
+		if shown() then loadSync() end
+	end)
 	J.On("LORE_FOUND", again)
 	J.On("BOOK_FOUND", again)
 	J.On("START_OVER", function () state.page, state.pick, state.spot, state.zone, state.entries, map.key = "world", nil, nil, nil, nil, nil end)
 	J.On("EXPLORE_TARGET", function () if shown() then load() end end)
-	J.On("READY", function () if shown() then load() end end)
-	J.On("MASTER_VIEW", function () if shown() then Info.Leave() load() end end)
+	J.On("READY", function () if shown() then load() loadSync() end end)
+	J.On("MASTER_VIEW", function () if shown() then Info.Leave() sync:Refresh() load() end end)
 	J.On("FILTER_CHANGED", function (scope) if scope == KEY and shown() then Info.Leave() render() end end)
 	panel:SetScript("OnHide", function () Info.Leave() end)
 	-- a place found while the page is open
@@ -1863,9 +1915,9 @@ local function build(panel)
 		end,
 	})
 
-	panel.Load = load
+	panel.Load = function () load() loadSync() end
 	-- for tools/addon_smoke_test.lua
-	panel.Explore = { state = state, maps = maps, map = map, strip = strip, rows = d.rows, lines = lines, follow = follow, open = open, pins = pins, marks = marks, spotMark = spotMark, card = function () return card end, idle = idle, info = Info, title = title, text = text }
+	panel.Explore = { sync = sync, state = state, maps = maps, map = map, strip = strip, rows = d.rows, lines = lines, follow = follow, open = open, pins = pins, marks = marks, spotMark = spotMark, card = function () return card end, idle = idle, info = Info, title = title, text = text }
 end
 
 Journal.TofuTab(KEY, {

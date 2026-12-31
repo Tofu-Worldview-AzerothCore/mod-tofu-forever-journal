@@ -8,6 +8,7 @@
 #define MOD_JOURNAL_TOFU_WORLD_H
 
 #include "JournalAccount.h"
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,28 @@ namespace Journal::Lore
 
     // A character read a text, by its first page: recorded the first time, with the banner. For a text it can read without the thing itself (the Library's copies).
     void Read(Player* player, uint32 page);
+}
+
+namespace Journal::Explore
+{
+    // What Sync can bring one character of the land the account knows (Chris, 2026-12-31). A zone comes from the one character that explored the most of it, whatever its side; flight paths come from characters of the same side alone.
+    struct Known
+    {
+        std::vector<uint32> areas;  // to mark as explored, places the maps don't name included
+        uint32 places = 0;          // those of them the Exploration page lists
+        std::vector<uint32> stops;  // flight paths (TaxiNodes.dbc)
+        uint32 heldPlaces = 0;      // past the character's progression stage
+        uint32 heldStops = 0;
+    };
+
+    // Works it out from the account's characters and calls answer on the player's session, unless the player is gone by then. Other characters are read as of their last save.
+    void Load(Player* player, Account::Snapshot const& snapshot, std::function<void(Player*, Known const&)> answer);
+
+    // Marks the areas explored and the flight paths known. The core pays no discovery experience for an area marked like this. Criteria that ask for these areas are met too, so an achievement can complete.
+    void Give(Player* player, Known const& known);
+
+    // Whether an achievement asks for explored places, or for nothing but such achievements (Explore Kalimdor, World Explorer).
+    bool IsAchievement(uint32 achievement);
 }
 
 // Exploration (JournalTofuExplore.cpp) and the Library (JournalTofuLibrary.cpp); the loader calls them.

@@ -110,6 +110,28 @@ function CHECK(t)
 		assert(J.WorldCell(kal.look, z.at[1], z.at[2]) == 876, "it can't be pointed at on Kalimdor")
 		assert(J.WorldCell(kal.look, J.WORLD_ZONES[141].at[1], J.WORLD_ZONES[141].at[2]) == 141, "Teldrassil's squares")
 	end)
+	t.step("the Sync row: what is missing, the warning below level 80, and Auto-sync off until it is turned on", function ()
+		local sync = x.sync
+		x.open("world")
+		t.tick(1)
+		assert(sync.text:GetText():find("out of sync", 1, true), "no notice: " .. tostring(sync.text:GetText()))
+		assert(not sync.auto:GetChecked(), "Auto-sync is on from the start")
+		local asked
+		local confirm = J.Confirm
+		J.Confirm = function (words, _, run) asked = words run() end
+		sync.button.__scripts.OnClick(sync.button)
+		J.Confirm = confirm
+		assert(asked and asked:find("no discovery experience", 1, true) and asked:find("231 places, 3 achievements, and 1 flight path", 1, true), "the warning: " .. tostring(asked))
+		t.tick(2)
+		assert(sync.text:GetText() == "", "still out of sync: " .. sync.text:GetText())
+		J.Confirm = function () error("asked although no place is missing") end
+		sync.button.__scripts.OnClick(sync.button)
+		J.Confirm = confirm
+		sync.auto:SetChecked(true)
+		sync.auto.__scripts.OnClick(sync.auto)
+		t.tick(1)
+		assert(sync.auto:GetChecked(), "Auto-sync didn't stay on")
+	end)
 	assert(t.errors() == 0, "errors")
 	print("exploration panel test OK")
 end

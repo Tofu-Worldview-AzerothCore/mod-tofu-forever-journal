@@ -26,6 +26,7 @@
 #include "JournalTofu.h"
 #include "JournalTofuSpawnEras.h"
 #include "JournalTofuWorld.h"
+#include "AchievementMgr.h"
 #include "CreatureData.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
@@ -75,6 +76,7 @@ namespace
         uint8 era = 0;
         uint32 achievement = 0;
         std::vector<AreaTableEntry const*> places;
+        std::vector<AreaTableEntry const*> all;                 // every area of the zone the game can mark explored, for Sync
         std::vector<std::vector<AreaTableEntry const*>> points; // each point's areas: any one completes it
         std::unordered_set<uint32> asked;                       // the areas in points
         std::vector<Pin> pins;                                  // inns and flight masters
@@ -83,6 +85,17 @@ namespace
     // Written at startup, read on the world thread and in session callbacks.
     std::vector<Zone> sZones;
     std::unordered_map<uint32, std::size_t> sZoneOf;
+
+    // A flight path that a side can use, and the stage its zone opens at.
+    struct Stop
+    {
+        uint32 id = 0;
+        uint8 era = 0;
+        bool alliance = false;
+        bool horde = false;
+    };
+    std::vector<Stop> sStops;
+    std::unordered_set<uint32> sAchievements; // the exploration achievements, and those made of them alone
 
     // The test of AchievementMgr and Player::CheckAreaExploreAndOutdoor.
     bool Explored(Bits const& bits, AreaTableEntry const* area)
@@ -139,6 +152,60 @@ namespace
                     z.asked.insert(area->ID);
             z.points = std::move(points);
         }
+    }
+
+    // For Sync: every area of the zones, the flight paths, and the exploration achievements. Reads terrain: only at startup.
+    void LoadSync()
+    {
+        sStops.clear();
+        sAchievements.clear();
+        std::unordered_set<uint32> taken;
+        for (Zone& z : sZones)
+        {
+            z.all = z.places;
+            for (auto const& areas : z.points)
+                z.all.insert(z.all.end(), areas.begin(), areas.end());
+            for (AreaTableEntry const* area : z.all)
+                taken.insert(area->ID);
+        }
+        for (AreaTableEntry const* area : sAreaTableStore)
+            if (area->exploreFlag && !taken.count(area->ID))
+                if (auto zone = sZoneOf.find(Shared::TopZone(area->ID)); zone != sZoneOf.end())
+                    sZones[zone->second].all.push_back(area);
+        for (TaxiNodesEntry const* node : sTaxiNodesStore)
+        {
+            uint32 const at = (node->ID - 1) / 32;
+            uint32 const bit = 1u << ((node->ID - 1) % 32);
+            if (at >= TaxiMaskSize || !(sTaxiNodesMask[at] & bit) || !Shared::IsOpenMap(node->map_id))
+                continue;
+            Stop stop;
+            stop.id = node->ID;
+            stop.alliance = (sAllianceTaxiNodesMask[at] & bit) != 0;
+            stop.horde = (sHordeTaxiNodesMask[at] & bit) != 0;
+            if (!stop.alliance && !stop.horde) // the Death Knights' own
+                continue;
+            stop.era = Era::Zone(node->map_id, Shared::ZoneAt(node->map_id, node->x, node->y, node->z));
+            sStops.push_back(stop);
+        }
+        for (Zone const& z : sZones)
+            if (z.achievement)
+                sAchievements.insert(z.achievement);
+        for (bool more = true; more;)
+        {
+            more = false;
+            for (AchievementEntry const* ach : sAchievementStore)
+            {
+                if (sAchievements.count(ach->ID))
+                    continue;
+                AchievementCriteriaEntryList const* criteria = sAchievementMgr->GetAchievementCriteriaByAchievement(ach->ID);
+                if (!criteria || criteria->empty() || !std::all_of(criteria->begin(), criteria->end(), [](AchievementCriteriaEntry const* c)
+                    { return c->requiredType == ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_ACHIEVEMENT && sAchievements.count(c->complete_achievement.linkedAchievement); }))
+                    continue;
+                sAchievements.insert(ach->ID);
+                more = true;
+            }
+        }
+        LOG_INFO("server.loading", ">> mod-forever-journal: {} flight paths and {} exploration achievements that Sync can copy", sStops.size(), sAchievements.size());
     }
 
     // Reads terrain for the zones of innkeepers and flight masters: only at startup.
@@ -463,6 +530,7 @@ namespace
         }
         LoadPoints();
         LoadPins();
+        LoadSync();
         LOG_INFO("server.loading", ">> mod-forever-journal: {} places in {} zones on the Exploration map", places, sZones.size());
         LoadTravel();
     }
@@ -568,6 +636,17 @@ namespace
         std::string who;
     };
 
+    // How much of a zone somebody explored: the places, and the points of its achievement.
+    std::pair<uint32, uint32> ExploredOf(Bits const& bits, Zone const& z)
+    {
+        uint32 places = 0, points = 0;
+        for (AreaTableEntry const* area : z.places)
+            places += Explored(bits, area) ? 1 : 0;
+        for (auto const& areas : z.points)
+            points += std::any_of(areas.begin(), areas.end(), [&bits](AreaTableEntry const* area) { return Explored(bits, area); }) ? 1 : 0;
+        return { places, points };
+    }
+
     Standing StandingOf(Look const& look, Zone const& z)
     {
         Standing s;
@@ -577,11 +656,7 @@ namespace
         uint32 most = 0;
         for (Explorer const& e : look.explorers)
         {
-            uint32 places = 0, points = 0;
-            for (AreaTableEntry const* area : z.places)
-                places += Explored(e.bits, area) ? 1 : 0;
-            for (auto const& areas : z.points)
-                points += std::any_of(areas.begin(), areas.end(), [&e](AreaTableEntry const* area) { return Explored(e.bits, area); }) ? 1 : 0;
+            auto const [places, points] = ExploredOf(e.bits, z);
             if (places + points > most)
             {
                 most = places + points;
@@ -718,6 +793,128 @@ namespace
                 Build();
         }
     };
+
+    // Somebody of the account, for Sync.
+    struct Traveler
+    {
+        Bits bits{};
+        TaxiMask taxi{};
+        bool sameSide = false;
+    };
+
+    Explore::Known KnownFrom(Player* player, std::vector<Traveler> const& others)
+    {
+        Explore::Known out;
+        Bits const mine = BitsOf(player);
+        for (Zone const& z : sZones)
+        {
+            // Whoever has the most of it; the character itself when nobody has more.
+            auto const own = ExploredOf(mine, z);
+            uint32 most = own.first + own.second;
+            Traveler const* best = nullptr;
+            for (Traveler const& t : others)
+                if (auto const has = ExploredOf(t.bits, z); has.first + has.second > most)
+                {
+                    most = has.first + has.second;
+                    best = &t;
+                }
+            if (!best)
+                continue;
+            uint32 places = 0;
+            for (AreaTableEntry const* area : z.places)
+                places += Explored(best->bits, area) && !Explored(mine, area) ? 1 : 0;
+            if (Era::On() && Era::Locked(player, z.era))
+            {
+                out.heldPlaces += places;
+                continue;
+            }
+            out.places += places;
+            for (AreaTableEntry const* area : z.all)
+                if (Explored(best->bits, area) && !Explored(mine, area))
+                    out.areas.push_back(area->ID);
+        }
+        bool const horde = player->GetTeamId(true) == TEAM_HORDE;
+        for (Stop const& s : sStops)
+        {
+            uint32 const at = (s.id - 1) / 32;
+            uint32 const bit = 1u << ((s.id - 1) % 32);
+            if (!(horde ? s.horde : s.alliance) || player->m_taxi.IsTaximaskNodeKnown(s.id))
+                continue;
+            if (std::none_of(others.begin(), others.end(), [at, bit](Traveler const& t) { return t.sameSide && (t.taxi[at] & bit); }))
+                continue;
+            if (Era::On() && Era::Locked(player, s.era))
+                ++out.heldStops;
+            else
+                out.stops.push_back(s.id);
+        }
+        return out;
+    }
+}
+
+void Journal::Explore::Load(Player* player, Account::Snapshot const& snapshot, std::function<void(Player*, Known const&)> answer)
+{
+    uint32 const me = player->GetGUID().GetCounter();
+    uint8 const side = player->GetTeamId(true);
+    std::string others;
+    auto sideOf = std::make_shared<std::unordered_map<uint32, bool>>();
+    for (Account::Character const& c : snapshot.characters)
+    {
+        if (c.guid == me)
+            continue;
+        others += (others.empty() ? "" : ",") + std::to_string(c.guid);
+        sideOf->emplace(c.guid, c.team == side);
+    }
+    if (others.empty())
+    {
+        answer(player, {});
+        return;
+    }
+    WorldSession* session = player->GetSession();
+    session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery("SELECT `guid`, `exploredZones`, `taximask` FROM `characters` WHERE `guid` IN (" + others + ")")
+        .WithCallback([session, guid = player->GetGUID(), sideOf, answer = std::move(answer)](QueryResult result)
+        {
+            Player* still = session->GetPlayer();
+            if (!still || still->GetGUID() != guid)
+                return;
+            std::vector<Traveler> travelers;
+            if (result)
+            {
+                do
+                {
+                    Field* f = result->Fetch();
+                    Traveler t;
+                    t.bits = BitsFrom(f[1].Get<std::string>());
+                    std::string const mask = f[2].Get<std::string>();
+                    std::size_t i = 0;
+                    for (std::string_view token : Acore::Tokenize(mask, ' ', false))
+                    {
+                        if (i >= t.taxi.size())
+                            break;
+                        t.taxi[i++] = Acore::StringTo<uint32>(token).value_or(0);
+                    }
+                    t.sameSide = (*sideOf)[f[0].Get<uint32>()];
+                    travelers.push_back(std::move(t));
+                } while (result->NextRow());
+            }
+            answer(still, KnownFrom(still, travelers));
+        }));
+}
+
+void Journal::Explore::Give(Player* player, Known const& known)
+{
+    for (uint32 id : known.areas)
+        if (AreaTableEntry const* area = sAreaTableStore.LookupEntry(id); area && area->exploreFlag / 32 < PLAYER_EXPLORED_ZONES_SIZE)
+            player->SetFlag(PLAYER_EXPLORED_ZONES_1 + area->exploreFlag / 32, 1u << (area->exploreFlag % 32));
+    // The core looks at these criteria only when it marks an area itself, so without this a zone finished later would never complete its achievement.
+    for (uint32 id : known.areas)
+        player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_EXPLORE_AREA, id);
+    for (uint32 id : known.stops)
+        player->m_taxi.SetTaximaskNode(id);
+}
+
+bool Journal::Explore::IsAchievement(uint32 achievement)
+{
+    return sAchievements.count(achievement) != 0;
 }
 
 void AddJournalTofuExplore()

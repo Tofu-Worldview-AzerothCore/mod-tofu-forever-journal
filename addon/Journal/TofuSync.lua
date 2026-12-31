@@ -1,9 +1,12 @@
 -- Tofu Worldview fork: Sync, client side (claude/cj/core.md, Sync): asks the server to copy what the account has to this character (src/JournalTofuSync.cpp) and runs Auto-sync at login. The controls are core's Sync row (J.CreateSyncBar), drawn by the page.
 --
---   J.Sync.State(what, function (state) end)          -- { auto, missing, held } or nil; what: "ach" (achievements). held = waiting for a later progression stage
---   J.Sync.Run(what, function (result, err) end, auto) -- { copied, held, gm }; auto: the login run, which the server skips while Auto-sync is off
+--   what: "ach" (achievements), or "map" (what the Exploration page syncs: explored zones, exploration achievements, and flight paths)
+--   J.Sync.State(what, function (state) end)          -- { auto, missing, held } or nil, for "map" with places and paths, and missing the achievements alone. held = waiting for a later progression stage
+--   J.Sync.Run(what, function (result, err) end, auto) -- { copied, held, gm }, for "map" with places and paths; auto: the login run, which the server skips while Auto-sync is off
 --   J.Sync.SetAuto(what, on, function (on) end)       -- turns Auto-sync on or off for this character; nil when the server didn't answer
 --   J.Sync.Running(what)
+--   J.Sync.Report(result, auto), J.Sync.ReportMap(result, auto)   -- what a run of "ach" or "map" did, as one chat line
+--   J.Sync.Amounts(places, copied, paths)             -- "12 places, 3 achievements, and 1 flight path", or nil for nothing
 --
 -- Fires SYNCED (what, copied) at the end of every run.
 
@@ -31,7 +34,7 @@ function S.Running(what) return running[what] or false end
 function S.State(what, done)
 	J.Request("SYNCS", { what }, function (result)
 		local m = result and result.meta
-		done(m and m[3] and { auto = m[1] == "1", missing = tonumber(m[2]) or 0, held = tonumber(m[3]) or 0 } or nil)
+		done(m and m[3] and { auto = m[1] == "1", missing = tonumber(m[2]) or 0, held = tonumber(m[3]) or 0, places = tonumber(m[4]) or 0, paths = tonumber(m[5]) or 0 } or nil)
 	end)
 end
 
@@ -50,7 +53,7 @@ function S.Run(what, done, auto)
 		running[what] = nil
 		mute(false)
 		local m = result and result.meta
-		local out = m and m[3] and { copied = tonumber(m[1]) or 0, held = tonumber(m[2]) or 0, gm = m[3] == "1" } or nil
+		local out = m and m[3] and { copied = tonumber(m[1]) or 0, held = tonumber(m[2]) or 0, gm = m[3] == "1", places = tonumber(m[4]) or 0, paths = tonumber(m[5]) or 0 } or nil
 		if done then done(out, err) end
 		J.Fire("SYNCED", what, out and out.copied or 0)
 	end)
@@ -71,10 +74,34 @@ function S.Report(result, auto)
 	end
 end
 
+function S.Amounts(places, copied, paths)
+	local parts = {}
+	local function add(n, one) if n > 0 then table.insert(parts, J.Number(n) .. " " .. one .. (n == 1 and "" or "s")) end end
+	add(places, "place")
+	add(copied, "achievement")
+	add(paths, "flight path")
+	if #parts == 3 then return parts[1] .. ", " .. parts[2] .. ", and " .. parts[3] end
+	return #parts > 0 and table.concat(parts, " and ") or nil
+end
+
+function S.ReportMap(result, auto)
+	local got = result and S.Amounts(result.places, result.copied, result.paths)
+	if auto and not got then return end
+	if not result then J.Print("Sync got no answer from the server. Try again in a moment.") return end
+	if result.gm then J.Print("Sync does nothing in GM mode. Type .gm off, then Sync again.") return end
+	local held = result.held > 0 and " Some wait for a later progression stage." or ""
+	J.Print((got and "Sync copied " .. got .. " from your account to this character." or "This character already has all the exploration and flight paths Sync can copy.") .. held)
+end
+
 -- Auto-sync: once after login, a while after the other login requests.
 local asked = false
 J.On("READY", function ()
 	if asked then return end
 	asked = true
-	J.After(12, function () S.Run("ach", function (result) S.Report(result, true) end, true) end)
+	J.After(12, function ()
+		S.Run("ach", function (result)
+			S.Report(result, true)
+			S.Run("map", function (got) S.ReportMap(got, true) end, true)
+		end, true)
+	end)
 end)
