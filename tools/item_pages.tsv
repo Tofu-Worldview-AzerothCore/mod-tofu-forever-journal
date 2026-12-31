@@ -28,6 +28,7 @@ toys	form	1973	Orb of Deception
 toys	form	32782	Time-Lost Figurine
 toys	form	37254	Super Simian Sphere
 toys	form	45854	Rituals of the New Moon
+toys	form	54822	Sen'jin Overcloak
 toys	gadget	5507	Ornate Spyglass
 toys	gadget	22728	Steam Tonk Controller
 toys	gadget	23831	Goblin Tonk Controller
@@ -53,6 +54,7 @@ toys	gadget	46735	Synthebrew Goggles
 toys	gadget	43555	Deputy Pa'trolla Badge
 toys	gadget	40895	Gnomish X-Ray Specs
 toys	gadget	45631	High-powered Flashlight
+toys	gadget	40725	Steam-Powered Auctioneer
 toys	game	32542	Imp in a Ball
 toys	game	32566	Picnic Basket
 toys	game	33219	Goblin Gumbo Kettle
@@ -85,6 +87,7 @@ toys	game	45177	Foam Sword
 toys	game	45178	Foam Sword
 toys	game	45179	Foam Sword
 toys	game	39769	Arcanite Ripper
+toys	game	31665	Toy RC Mortar Tank
 toys	holiday	17712	Winter Veil Disguise Kit
 toys	holiday	17716	Snowmaster 9000
 toys	holiday	21328	Wand of Holiday Cheer
@@ -206,6 +209,7 @@ curiosities	summon	10587	Goblin Bomb Dispenser
 curiosities	summon	3456	Dog Whistle
 curiosities	summon	15778	Mechanical Yeti
 curiosities	summon	21325	Mechanical Greench
+curiosities	summon	44866	Faithful Mule
 curiosities	control	1404	Tidal Charm
 curiosities	control	50741	Vile Fumigator's Mask
 curiosities	control	13382	Cannonball Runner
@@ -1166,6 +1170,60 @@ treasures	story	1386	Thistlewood Axe
 treasures	story	12447	Thistlewood Bow
 treasures	story	12448	Light Hunting Rifle
 treasures	story	12449	Primitive Bow
+treasures	deck-lords	42975	Ace of Lords
+treasures	deck-lords	42977	Two of Lords
+treasures	deck-lords	42978	Three of Lords
+treasures	deck-lords	42979	Four of Lords
+treasures	deck-lords	42980	Five of Lords
+treasures	deck-lords	42981	Six of Lords
+treasures	deck-lords	42982	Seven of Lords
+treasures	deck-lords	42983	Eight of Lords
+treasures	deck-lords	42976	Lords Deck
+treasures	deck-lords	42953	Strange Envelope
+treasures	bag	1623	Raptor Skin Pouch
+treasures	bag	3762	Librarian's Satchel
+treasures	bag	4981	Agmond's Belt Pouch
+treasures	bag	6754	Large Moneybag
+treasures	developer	17	Martin Fury
+treasures	developer	192	Martin's Broken Staff
+treasures	developer	2586	Gamemaster's Robe
+treasures	developer	11508	Gamemaster's Slippers
+treasures	developer	12064	Gamemaster Hood
+treasures	developer	12904	Shawn's Super Special Swami Hat
+treasures	developer	12947	Alex's Ring of Audacity
+treasures	developer	13330	Dereks Radish Bag
+treasures	developer	23162	Foror's Crate of Endless Resist Gear Storage
+treasures	developer	23578	Diet McWeaksauce
+treasures	developer	23579	The McWeaksauce Classic
+treasures	developer	32760	The Macho Gnome's Arrow
+treasures	developer	32761	The Sarge's Bullet
+treasures	developer	32762	Rulkster's Brain Juice
+treasures	developer	32763	Rulkster's Secret Sauce
+treasures	developer	32764	Flaskataur's Celestial Brew
+treasures	developer	32765	Flaskataur's Tears
+treasures	developer	32766	Flaskataur's Flask of Flaskocity
+treasures	developer	32767	Flaskataur's Flask of Pretty Good Power
+treasures	developer	32824	Tigole's Trashbringer
+treasures	developer	33987	Indalamar's Ring of 200 Spell Crit
+treasures	developer	33997	Indalamar's Ring of 400 Attack Power
+treasures	developer	35722	Foror's Wipe Neutralizer
+treasures	developer	38307	Crafty's Bottomless Inscription Bag
+treasures	developer	43651	Crafty's Pole
+treasures	developer	44333	Ghostcrawler's Greaves
+treasures	developer	44807	Indalamar's Holy Hand Grenade
+treasures	developer	45006	Jillian's Tonic of Endless Rage
+treasures	developer	45007	Jillian's Tonic of Pure Mojo
+treasures	developer	45008	Jillian's Tonic of Stoneblood
+treasures	developer	45009	Jillian's Tonic of the Frost Wyrm
+treasures	developer	45276	Jillian's Genius Juice
+treasures	developer	45277	Jillian's Savior Sauce
+treasures	developer	45279	Jillian's Gourmet Fish Feast
+treasures	developer	45280	Shirt of Uber
+treasures	developer	45924	Certificate of Appreciation
+treasures	developer	46103	Shirt of Titanic Scaling
+treasures	developer	46104	Shirt of the Yogg-Slayer
+treasures	developer	46105	Shirt of the Future Champion
+treasures	developer	49917	Brazie's Gnomish Pleasure Device
 consumables	meat	5473	Scorpid Surprise
 consumables	meat	6888	Herb Baked Egg
 consumables	meat	20452	Smoked Desert Dumplings
@@ -1268,6 +1326,7 @@ consumables	meat	43001	Tracker Snacks
 consumables	meat	43005	Spiced Mammoth Treats
 consumables	meat	44072	Roasted Mystery Beast
 consumables	meat	44953	Worg Tartare
+consumables	meat	5845	Flank of Meat
 consumables	fish	6299	Sickly Looking Fish
 consumables	fish	6522	Deviate Fish
 consumables	fish	33004	Clamlette Magnifique
@@ -1343,6 +1402,8 @@ consumables	fish	43000	Dragonfin Filet
 consumables	fish	44049	Freshly-Speared Emperor Salmon
 consumables	fish	44071	Slow-Roasted Eel
 consumables	fish	43572	Magic Eater
+consumables	fish	16971	Clamlette Surprise
+consumables	fish	45901	Homemade Fish Fry
 consumables	bread	13724	Enriched Manna Biscuit
 consumables	bread	19301	Alterac Manna Biscuit
 consumables	bread	38428	Rock-Salted Pretzel
@@ -1461,6 +1522,7 @@ consumables	sweet	42438	Lovely Cake
 consumables	sweet	42439	Big Berry Pie
 consumables	sweet	43490	Tasty Cupcake
 consumables	sweet	28486	Moser's Magnificent Muffin
+consumables	sweet	7808	Chocolate Square
 consumables	stew	733	Westfall Stew
 consumables	stew	1082	Redridge Goulash
 consumables	stew	3663	Murloc Fin Soup
@@ -1637,6 +1699,9 @@ consumables	alcohol	44623	Bottle of Dalaran Red
 consumables	alcohol	44625	Bottle of Aged Dalaran Red
 consumables	alcohol	44626	Cask of Aged Dalaran Red
 consumables	alcohol	44632	Cask of Dalaran Red
+consumables	alcohol	44620	Glass of Vintage Dalaran Red
+consumables	alcohol	44627	Bottle of Peaked Dalaran Red
+consumables	alcohol	44629	Cask of Peaked Dalaran Red
 consumables	conjured	1113	Conjured Bread
 consumables	conjured	1114	Conjured Rye
 consumables	conjured	1487	Conjured Pumpernickel
@@ -1726,6 +1791,10 @@ consumables	firework	21569	Firework Launcher
 consumables	firework	11325	Dark Iron Ale Mug
 consumables	firework	46029	Magnetic Core
 consumables	firework	46693	Small Paper Zeppelin
+consumables	firework	21560	Small Purple Rocket
+consumables	firework	21577	White Rocket Cluster
+consumables	firework	21578	Yellow Rocket Cluster
+consumables	firework	21591	Large Purple Rocket
 consumables	strange	9197	Elixir of Dream Vision
 consumables	strange	13506	Potion of Petrification
 consumables	strange	3387	Limited Invulnerability Potion
@@ -1775,6 +1844,16 @@ consumables	strange	25884	Primal Stone Statue
 consumables	strange	12662	Demonic Rune
 consumables	strange	20520	Dark Rune
 consumables	strange	22682	Frozen Rune
+consumables	strange	5859	Party Grenade
+consumables	strange	5878	Super Snuff
+consumables	strange	23840	Remote Mail Terminal
+consumables	strange	41178	ZX-5103 Mechanical Suit
+consumables	strange	43614	Broken Wrath Elixir
+consumables	strange	43620	Broken Spellpower Elixir
+consumables	strange	43621	Broken Noggenfogger Elixir
+consumables	strange	45705	Argent Tournament Invitation
+consumables	strange	46765	Blue War Fuel
+consumables	strange	46766	Red War Fuel
 consumables	holiday	17196	Holiday Spirits
 consumables	holiday	17197	Gingerbread Cookie
 consumables	holiday	17198	Egg Nog

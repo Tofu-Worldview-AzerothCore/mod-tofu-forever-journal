@@ -290,8 +290,8 @@ namespace Journal::Collections
         // Tofu: what an item turns into when its time runs out (the core's item_scripts.cpp, and the Unhatched Jubling Egg): the new item, the old one.
         constexpr std::array<std::pair<uint32, uint32>, 3> BECOMES = { { { 39883, 39878 }, { 44718, 44717 }, { 19450, 19462 } } };
 
-        // Tofu: shirts and tabards that are a developer's or a tester's, whose names don't say so: Martin Fury, two placeholders, and the shirts that stand for a raid's gear; on no page. Real things nobody can get stay listed as unobtainable (Chris, 2026-12-30).
-        constexpr std::array<uint32, 7> DEVELOPER_CLOTHES = { 17, 23710, 34158, 45280, 46103, 46104, 46105 };
+        // Tofu: placeholder tabards whose names don't say so; on no page. Real things nobody can get stay listed as unobtainable (Chris, 2026-12-30), and the developers' jokes are on Treasures (Chris, 2026-12-31).
+        constexpr std::array<uint32, 2> PLACEHOLDER_CLOTHES = { 23710, 34158 };
 
         // Tofu: mount spells Blizzard never finished: the first Swift Zhevra (its item is named OLD) and the Swift Mooncloth Carpet; on no page while nothing gives them.
         constexpr std::array<uint32, 2> UNFINISHED_MOUNTS = { 48954, 61442 };
@@ -1251,7 +1251,7 @@ namespace Journal::Collections
                     continue;
                 if (proto.HasFlag(ITEM_FLAG_DEPRECATED) || Find(KIND_TOY, itemId) || Find(KIND_CONSUMABLE, itemId) || listed(itemId))
                     continue;
-                if (proto.Name1.empty() || std::find(DEVELOPER_CLOTHES.begin(), DEVELOPER_CLOTHES.end(), itemId) != DEVELOPER_CLOTHES.end()
+                if (proto.Name1.empty() || std::find(PLACEHOLDER_CLOTHES.begin(), PLACEHOLDER_CLOTHES.end(), itemId) != PLACEHOLDER_CLOTHES.end()
                     || Shared::IsMarked(proto.Name1, { " test", "(test", "deprecated", "unused", "[ph]", "dnd", "qa ", "(old)", "npc equip" }, { "test", "zz", "old ", "monster -" }))
                     continue;
                 Entry e;

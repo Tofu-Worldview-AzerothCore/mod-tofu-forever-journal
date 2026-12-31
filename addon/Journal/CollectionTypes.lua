@@ -106,11 +106,14 @@ J.COLLECTION_TYPES = {
 			{ "deck-beasts", "Beasts Deck", "INV_Misc_Ticket_Tarot_Beasts_01" }, { "deck-warlords", "Warlords Deck", "INV_Misc_Ticket_Tarot_Warlord_01" }, { "deck-portals", "Portals Deck", "INV_Misc_Ticket_Tarot_Portal_01" }, { "deck-elementals", "Elementals Deck", "INV_Misc_Ticket_Tarot_Elemental_01" },
 			{ "deck-blessings", "Blessings Deck", "INV_Misc_Ticket_Tarot_Blessings" }, { "deck-storms", "Storms Deck", "INV_Misc_Ticket_Tarot_Storms" }, { "deck-furies", "Furies Deck", "INV_Misc_Ticket_Tarot_Furies" }, { "deck-lunacy", "Lunacy Deck", "INV_Misc_Ticket_Tarot_Lunacy" },
 			{ "deck-rogues", "Rogues Deck", "INV_Misc_Ticket_Tarot_Stack_01" }, { "deck-swords", "Swords Deck", "INV_Sword_27" }, { "deck-mages", "Mages Deck", "INV_Misc_Ticket_Tarot_BlueDragon_01" }, { "deck-demons", "Demons Deck", "INV_Misc_Ticket_Tarot_Madness" },
-			{ "deck-nobles", "Nobles Deck", "INV_Inscription_TarotGreatness" }, { "deck-prisms", "Prisms Deck", "INV_Inscription_TarotPrism" }, { "deck-chaos", "Chaos Deck", "INV_Inscription_TarotChaos" }, { "deck-undeath", "Undeath Deck", "INV_Inscription_TarotUndeath" } } },
+			{ "deck-lords", "Lords Deck", "INV_Misc_Ticket_Tarot_Warlord_01" }, { "deck-nobles", "Nobles Deck", "INV_Inscription_TarotGreatness" }, { "deck-prisms", "Prisms Deck", "INV_Inscription_TarotPrism" }, { "deck-chaos", "Chaos Deck", "INV_Inscription_TarotChaos" }, { "deck-undeath", "Undeath Deck", "INV_Inscription_TarotUndeath" } } },
 		{ "key", "Keys", "INV_Misc_Key_03" },
 		{ "joke", "Joke Items", "INV_Misc_Dice_02" },
 		{ "keepsake", "Gifts and Keepsakes", "INV_ValentinesCard01" },
 		{ "story", "Gear with a Story", "INV_Helmet_41" },
+		{ "bag", "Unreleased Bags", "INV_Misc_Bag_10" },
+		-- The developers' own jokes: nobody was ever given one (Chris, 2026-12-31).
+		{ "developer", "Developer Items", "INV_Chest_Samurai" },
 		OTHER,
 	},
 }
