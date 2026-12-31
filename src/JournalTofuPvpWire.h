@@ -88,10 +88,10 @@ namespace Journal::PvpWire
         return { static_cast<unsigned char>(size ? size - '0' : 0), Letter(args, 1, "SGR") };
     }
 
-    // PVPV: H the vendors that take honor, P arena points; 0 when missing or wrong. Then the vendor to flag on the map, empty for the list.
+    // PVPV: H the vendors that take honor, P arena points, O the Arena Organizers; 0 when missing or wrong. Then the one to flag on the map, empty for the list.
     inline char Points(Args const& args)
     {
-        return Letter(args, 0, "HP");
+        return Letter(args, 0, "HPO");
     }
 
     inline std::string_view Vendor(Args const& args)

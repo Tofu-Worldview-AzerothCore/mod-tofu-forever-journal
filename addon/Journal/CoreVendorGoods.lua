@@ -6,7 +6,7 @@
 --       a vendor is { entry, era, faction, zone, name, title, ends, together = { { faction, rank } }, the standings it asks for all at once }; one row for vendors nobody can tell apart
 --   J.GoodSlot(good)                   the sidebar's node for where it is worn: one of J.GOOD_SLOTS
 --   J.GoodType(good)                   "Head, item level 245"
---   J.OpenVendor(kind, id, vendor, wanted)  opens Exploration where a vendor { entry, name, zone } stands: kind and id as J.LoadGoods takes them, or H and P without an id for honor and arena points. wanted(), when given, is asked once the server has answered: false when the player has gone elsewhere meanwhile. Without a map of ours it is flagged on the game's own
+--   J.OpenVendor(kind, id, vendor, wanted)  opens Exploration where a vendor { entry, name, zone } stands: kind and id as J.LoadGoods takes them, or H, P, and O without an id for honor vendors, arena vendors, and Arena Organizers (P.LoadVendors). wanted(), when given, is asked once the server has answered: false when the player has gone elsewhere meanwhile. Without a map of ours it is flagged on the game's own
 --   J.CanAfford(good)                  whether this character carries the items, honor, arena points, and gold it costs
 --   J.PriceText(good)                  the price in icons, green when it can be paid, else red
 --   J.DrawGoodRow(row, good)           a row of core's list (J.CreateEntryRow)

@@ -1,5 +1,5 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: the PvP tab's "where to spend" lists: every vendor that takes honor or arena points (JournalTofuPvpSpend.cpp).
+ * mod-forever-journal, Tofu Worldview fork: the PvP tab's lists of people: every vendor that takes honor or arena points, and every Arena Organizer (JournalTofuPvpSpend.cpp).
  *
  * Released under the MIT License.
  */
@@ -15,7 +15,7 @@ class Player;
 
 namespace Journal::PvpSpend
 {
-    // PVPV:<req>:<H honor | P arena points>[:<vendor>]: the vendors the character can buy from, or with a vendor a flag on the map where it stands.
+    // PVPV:<req>:<H honor | P arena points | O Arena Organizers>[:<vendor>[:<zone name>]]: the ones the character can deal with, or with a vendor where it stands and a flag on the map.
     void Handle(Player* player, std::string const& req, std::vector<std::string_view> const& args);
 }
 

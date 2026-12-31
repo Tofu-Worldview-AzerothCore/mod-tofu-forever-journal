@@ -32,8 +32,8 @@
  *   PVPL: Cities: the enemy city leaders, killed or not (JournalTofuPvpBosses.cpp).
  *   PVPW:<req>:<S|G> -> PVPWR:<req>:<result word>, PVPWE: joins the Wintergrasp battle, or its queue in the last 15 minutes before one, alone (S) or with the group (G). mod-tofubots-adjustments does it (TofuBattlefieldJoin.h, which lists the words), so that the player's own bots follow by its pull; "stage" and "bad" are this file's. Built without that module, the W row says that joining isn't possible.
  *   PVPG: the PvP statistics the pages show, the Journal's own counts, and the honor gained from duels, by character and faction (JournalTofuPvpFigures.cpp).
- *   PVPV: where to spend honor or arena points (JournalTofuPvpSpend.cpp).
- *   PVPF, PVPQ, PVPT: the nearest Arena Organizer, joining the arena queue, and results by arena with best ranks (JournalTofuPvpArena.cpp).
+ *   PVPV: where to spend honor or arena points, and the Arena Organizers (JournalTofuPvpSpend.cpp).
+ *   PVPQ, PVPT: joining the arena queue, and results by arena with best ranks (JournalTofuPvpArena.cpp).
  *
  * Statistics are counter achievements whose one criterion plays or wins on the battleground's map; the addon reads their values with GetStatistic, as the stock window does. 0 when none is found.
  * Bounties' kills: mod_forever_journal_tofu_pvp_kills counts, from install, each character's kills of and deaths to the random bots of mod-autonomous-altbots' two ganker guilds and of the elite guild (PvpProgress::IsBountyTarget). A kill counts when one side is a real player and the other such a bot, killer and victim themselves; a pet's or totem's kill counts for its owner. No group credit. The bounty achievements count different targets by kind (JournalTofuGoals.cpp).
@@ -664,11 +664,6 @@ namespace
             PvpFigures::Handle(player, req);
             return;
         }
-        if (command == "PVPF")
-        {
-            PvpArena::HandleOrganizer(player, req);
-            return;
-        }
         if (command == "PVPQ")
         {
             PvpArena::HandleQueue(player, req, args);
@@ -896,7 +891,7 @@ namespace
 
 void AddJournalTofuPvp()
 {
-    // PVP and its sub-commands (PVPA, PVPB, PVPC, PVPF, PVPG, PVPK, PVPL, PVPM, PVPQ, PVPS, PVPT, PVPU, PVPV, PVPW, PVPY), read live each time a sub-tab opens.
+    // PVP and its sub-commands (PVPA, PVPB, PVPC, PVPG, PVPK, PVPL, PVPM, PVPQ, PVPS, PVPT, PVPU, PVPV, PVPW, PVPY), read live each time a sub-tab opens.
     Journal::RegisterCommand("PVP", HandlePvp, 2.0f);
     new JournalTofuPvpPlayer();
     new JournalTofuPvpGameObject();

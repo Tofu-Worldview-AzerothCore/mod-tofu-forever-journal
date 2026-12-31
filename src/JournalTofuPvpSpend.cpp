@@ -1,12 +1,13 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: where to spend honor and arena points, server side (Chris, 2026-12-25). Addon side: pg:PointsCard and P.LoadVendors (addon/Journal/TofuPvp.lua), used by World (honor) and Arena (arena points).
+ * mod-forever-journal, Tofu Worldview fork: where to spend honor and arena points, and where Arena Organizers stand, server side (Chris, 2026-12-25 and 2026-12-30). Addon side: pg:PointsCard and P.LoadVendors (addon/Journal/TofuPvp.lua), used by World (honor) and Arena (arena points and organizers).
  *
- *   PVPV:<req>:<H|P>          -> PVPVR:<req>:<rows>, PVPVD rows, PVPVE: the vendors whose goods cost honor (H) or arena points (P)
+ *   PVPV:<req>:<H|P|O>        -> PVPVR:<req>:<rows>, PVPVD rows, PVPVE: the vendors whose goods cost honor (H) or arena points (P), or the Arena Organizers (O), whose goods are 0
  *       V,<vendor>,<goods that cost it>,<stage locked 0/1>,<stage>,<zone>,<name>,<title>       sorted by zone, then name; one row for vendors of one zone with the same name and title, the goods those of all of them
- *   PVPV:<req>:<H|P>:<vendor>[:<zone name>] -> PVPVR:<req>:<ok|none>:<where>:<zone>:<x>:<y>, PVPVE (the place as VNDM's answer has it): flags the vendor on the world map, the nearest one when it, or another of its row, stands in several places
+ *   PVPV:<req>:<H|P|O>:<vendor>[:<zone name>] -> PVPVR:<req>:<ok|none>:<where>:<zone>:<x>:<y>, PVPVE (the place as VNDM's answer has it): flags the vendor on the world map, the nearest one when it, or another of its row, stands in several places
  *
  * Listed: vendors spawned in the world now (a game event's only while it runs: the arena seasons have their own), not of the enemy faction or hostile to the character. The core's vendor lists are read, so the database decides, not this file. Where they stand and from which stage: JournalTofuVendorGoods.h.
  * A spawn mod-individual-progression hides is left out when the character is past its stages or its arena season is not the live one, and is listed as locked when its stage is still to come: the arena seasons' vendors all stand on one spot, and only the season of IndividualProgression.WotLK.ArenaSeason (or TBC.ArenaSeason) shows.
+ * An Arena Organizer is a petitioner that isn't a tabard designer, as the core's petition handler tells arena charters from guild charters. Those of the Arena Tournament event stand near every starting area and capital while it runs, and share one name: one row a zone.
  * GM Island's two twink vendors that take honor (mod-tofu-buff-vendor) keep their goods in vendor lists of their own numbers, which only that module opens; those are read as theirs (TWINK_VENDORS).
  *
  * Released under the MIT License.
@@ -32,6 +33,8 @@ namespace
 {
     using namespace Journal;
 
+    constexpr char ORGANIZERS = 'O'; // a kind of PvpWire::Points
+
     // A vendor of mod-tofu-buff-vendor and the vendor lists it opens, first to last.
     struct TwinkVendor { uint32 entry; uint32 firstList; uint32 lastList; };
     constexpr TwinkVendor TWINK_VENDORS[] =
@@ -41,43 +44,55 @@ namespace
     };
 
     // Adds the goods of a vendor list that cost honor, or arena points.
-    void AddGoods(uint32 list, bool arena, std::set<uint32>& out)
+    void AddGoods(uint32 list, char kind, std::set<uint32>& out)
     {
         if (VendorItemData const* goods = sObjectMgr->GetNpcVendorItemList(list))
             for (VendorItem const* item : goods->m_items)
                 if (ItemExtendedCostEntry const* cost = item && item->ExtendedCost ? sItemExtendedCostStore.LookupEntry(item->ExtendedCost) : nullptr)
-                    if (arena ? cost->reqarenapoints : cost->reqhonorpoints)
+                    if (kind == 'P' ? cost->reqarenapoints : cost->reqhonorpoints)
                         out.insert(item->item);
     }
 
-    std::set<uint32> Goods(uint32 entry, bool arena)
+    // What a vendor sells for the points; nothing for organizers.
+    std::set<uint32> Goods(uint32 entry, char kind)
     {
         std::set<uint32> out;
+        if (kind == ORGANIZERS)
+            return out;
         for (TwinkVendor const& v : TWINK_VENDORS)
             if (v.entry == entry)
             {
                 for (uint32 list = v.firstList; list <= v.lastList; ++list)
-                    AddGoods(list, arena, out);
+                    AddGoods(list, kind, out);
                 return out;
             }
-        AddGoods(entry, arena, out);
+        AddGoods(entry, kind, out);
         return out;
     }
 
-    // Every vendor that takes honor, or arena points.
-    std::vector<uint32> Takers(bool arena)
+    // Whether a creature belongs on the list of a kind.
+    bool Listed(uint32 entry, char kind)
+    {
+        if (kind != ORGANIZERS)
+            return !Goods(entry, kind).empty();
+        CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
+        return t && (t->npcflag & UNIT_NPC_FLAG_PETITIONER) && !(t->npcflag & UNIT_NPC_FLAG_TABARDDESIGNER);
+    }
+
+    // Every creature of a kind.
+    std::vector<uint32> Takers(char kind)
     {
         std::vector<uint32> out;
         for (auto const& [entry, t] : *sObjectMgr->GetCreatureTemplates())
-            if (!Goods(entry, arena).empty())
+            if (Listed(entry, kind))
                 out.push_back(entry);
         std::sort(out.begin(), out.end());
         return out;
     }
 
-    void Flag(Player* player, std::string const& req, uint32 entry, bool arena, std::string_view place)
+    void Flag(Player* player, std::string const& req, uint32 entry, char kind, std::string_view place)
     {
-        Send(player, "PVPVR:" + req + ":" + Vendors::Flag(player, entry, [arena](uint32 vendor) { return !Goods(vendor, arena).empty(); }, false, place));
+        Send(player, "PVPVR:" + req + ":" + Vendors::Flag(player, entry, [kind](uint32 vendor) { return Listed(vendor, kind); }, false, place));
         Send(player, "PVPVE:" + req);
     }
 }
@@ -97,16 +112,16 @@ namespace Journal::PvpSpend
         {
             if (!ParseUInt(field, vendor))
                 vendor = 0;
-            Flag(player, req, vendor, kind == 'P', PvpWire::Field(args, 2));
+            Flag(player, req, vendor, kind, PvpWire::Field(args, 2));
             return;
         }
 
         // By zone, name, and title, so vendors a player can't tell apart are one row.
         struct Row { uint32 vendor; uint8 stage; std::set<uint32> goods; };
         std::map<std::tuple<std::string, std::string, std::string>, Row> sorted;
-        for (uint32 entry : Takers(kind == 'P'))
+        for (uint32 entry : Takers(kind))
         {
-            std::set<uint32> const goods = Goods(entry, kind == 'P');
+            std::set<uint32> const goods = Goods(entry, kind);
             CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
             for (Vendors::Spot const& s : Vendors::SpotsOf(entry))
             {

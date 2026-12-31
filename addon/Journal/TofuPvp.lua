@@ -4,7 +4,7 @@
 --   the faction view: core's master view (the button at the left of the title bar, J.MasterView) picks which faction's account records every sub-tab shows (P.View, P.SetView). Which views a sub-tab has: J.RegisterViews below and in its own file. Horde and Alliance never mix.
 --   Sync: each sub-tab with achievements has a Sync row at its top (core's J.CreateSyncBar) drawn by P.CreateSyncRow, with its own Sync (P.SyncTab, or Honor Rank's P.SyncRank) and Auto-sync (P.LoadAutoSync, PVPU), both grayed out while the other faction is shown. A sub-tab calls P.OnShow(key) and P.OnHide(key).
 --   completion: PVPC gives every sub-tab's done/total for both factions; each sub-tab's label shows the viewed faction's count, both factions' on the account view (J.ReportProgress), and the window title both factions' average of the sub-tabs' percentages.
---   the data requests (PVP, PVPK, PVPA, PVPM, PVPB, PVPS, PVPU, PVPY, PVPG, PVPL, and Arena's PVPF, PVPQ, PVPT), a page layout helper (P.Page), achievement boxes (pg:AchBox, on core's J.CreateAchievementBox), mark chips (P.MarkCounts), the tab's icons (P.ICON, P.Icon), and the Buffian tooltip lines.
+--   the data requests (PVP, PVPK, PVPA, PVPM, PVPB, PVPS, PVPU, PVPY, PVPG, PVPL, PVPV, and Arena's PVPQ, PVPT), a page layout helper (P.Page), achievement boxes (pg:AchBox, on core's J.CreateAchievementBox), mark chips (P.MarkCounts), the tab's icons (P.ICON, P.Icon), and the Buffian tooltip lines.
 
 local J = Journal
 local P = {}
@@ -271,7 +271,7 @@ P.DAY_LINE = "A new day starts at midnight UTC: 7 PM Eastern, 8 PM in summer."
 -- Enemy faction kills (once PvP kills) and honor by day (P rows): keys of P.Figure. They are honorable kills and every other kill of the enemy faction, NPCs too (JournalTofuPvpFigures.cpp).
 P.PVP = { ALL = "all", PLAYERS = "players", TODAY = "today", YESTERDAY = "yesterday", HONOR_TODAY = "honor-today", HONOR_YESTERDAY = "honor-yesterday" }
 
--- The vendors that take honor (kind H) or arena points (P) and deal with this character (PVPV): { { entry, goods, locked, stage, zone, name, title }, ... }, by zone and name. done(list) or done(nil).
+-- The vendors that take honor (kind H) or arena points (P), or the Arena Organizers (O), and deal with this character (PVPV): { { entry, goods, locked, stage, zone, name, title }, ... }, by zone and name. done(list) or done(nil).
 function P.LoadVendors(kind, done)
 	J.Request("PVPV", { kind }, function (result)
 		if not result then done(nil) return end
@@ -283,14 +283,6 @@ function P.LoadVendors(kind, done)
 			end
 		end
 		done(out)
-	end)
-end
-
--- Flags one of them on the map. done(found, where) or done(nil).
-function P.FlagVendor(kind, entry, done)
-	J.Request("PVPV", { kind, entry }, function (result)
-		if not result then done(nil) return end
-		done(tostring(result.meta[1]) == "ok", J.Unescape(tostring(result.meta[2] or "-")))
 	end)
 end
 
@@ -306,14 +298,6 @@ end
 function P.JoinArena(size, mode, done)
 	J.Request("PVPQ", { size, mode }, function (result)
 		done(result and tostring(result.meta[1] or "") or nil)
-	end)
-end
-
--- Flags the nearest Arena Organizer on this map (PVPF). done(found, where) or done(nil).
-function P.FindOrganizer(done)
-	J.Request("PVPF", nil, function (result)
-		if not result then done(nil) return end
-		done(n(result.meta[1]) == 1, J.Unescape(tostring(result.meta[2] or "-")))
 	end)
 end
 
@@ -1016,7 +1000,7 @@ function P.Page(panel)
 	-- A clickable text; at = { x, top, w } places it without moving down the page.
 	function pg:Link(str, x, onClick, tip, at)
 		local b = links:Get()
-		b.fold, b.sort = nil, nil
+		b.fold, b.sort, b.person = nil, nil, nil
 		b:SetFrameLevel(content:GetFrameLevel() + 1)
 		local w = at and at[3] or (self.width - (x or 0))
 		b:ClearAllPoints()
@@ -1435,11 +1419,45 @@ function P.Page(panel)
 		return open
 	end
 
-	-- The card of a currency this character holds (Chris, 2026-12-25): its icon, amount, and cap over a picture, any buttons, and a button that opens the list of vendors who take it, each with a Map button.
-	-- spec: kind (H honor, P arena points), icon, label, value, cap, vendors (the button's name), screens (the picture, pg:Screens), redraw, buttons ({ text, width, onClick, tip }, left of the vendors' one), and note() for lines under the amount.
-	local SPEND_WIDTH, POINTS_HEIGHT = 150, 60
-	local spend = {}
-	J.On("START_OVER", function () wipe(spend) end)
+	-- The card of a currency this character holds (Chris, 2026-12-25): its icon, amount, and cap over a picture, and at the right a button for each list of people, who take it or have to do with it. One list is open at a time; a row opens the map where that person stands (J.OpenVendor; Chris, 2026-12-30).
+	-- spec: key (the sub-tab's), icon, label, value, cap, currency (J.HONOR or J.ARENA), screens (the picture, pg:Screens), redraw, note() for lines under the amount, and lists from the right: { kind (P.LoadVendors'), text and hide (the button while closed and open), head (the column of names), who (what they are, as "vendors"), tip, none (the line of an empty list), goods (true: with what they sell) }.
+	local LIST_WIDTH, POINTS_HEIGHT, PERSON_HEIGHT = 150, 60, 20
+	local people = {} -- by sub-tab: which list is open, and what the server answered
+	J.On("START_OVER", function () wipe(people) end)
+
+	local function peopleRows(self, spec, list, found)
+		local wide = self.width - 24
+		local c = list.goods and { 12, 12 + math.floor(wide * 0.26), 12 + math.floor(wide * 0.56), 12 + math.floor(wide * 0.92) } or { 12, 12 + math.floor(wide * 0.36), 12 + math.floor(wide * 0.66), 12 + wide }
+		local heads = { { "Where", c[1], c[2] - c[1] - 6 }, { list.head, c[2], c[3] - c[2] - 6 } }
+		if list.goods then
+			table.insert(heads, { "Sells", c[3], c[4] - c[3] - 6 })
+			table.insert(heads, { "Items", c[4], wide - c[4] + 12 })
+		end
+		self:Row(heads, GameFontNormalSmall, 0.7, 0.7, 0.7)
+		local zone
+		for _, v in ipairs(found) do
+			local top = self.y
+			local cells = {
+				{ v.zone ~= zone and v.zone or "", c[1], c[2] - c[1] - 6, 1, 0.82, 0 },
+				{ v.name, c[2], c[3] - c[2] - 6 },
+				{ v.locked and P.LockText(v.stage) or list.goods and v.title or "", c[3], c[4] - c[3] - 6, 0.8, 0.75, 0.6 },
+			}
+			if list.goods then table.insert(cells, { J.Number(v.goods), c[4], wide - c[4] + 12 }) end
+			self:Row(cells, GameFontHighlightSmall)
+			zone = v.zone
+			self.y = math.min(self.y, top - PERSON_HEIGHT)
+			local b = self:Link("", nil, function ()
+				J.OpenVendor(list.kind, nil, v, function () return Journal.IsTabShown(spec.key) end)
+			end, function (tip)
+				tip:AddLine(v.name)
+				tip:AddLine("Click to see it on the map.", 0.6, 0.6, 0.6)
+			end, { 4, top + 4, self.width - 8 })
+			b:SetWidth(self.width - 8)
+			b:SetHeight(top - self.y)
+			b.person = v.name -- for tools/addon_smoke_test.lua
+		end
+	end
+
 	function pg:PointsCard(spec)
 		local start = self.y
 		self:FramedIcon(spec.icon, 12, start - 9, 38)
@@ -1447,69 +1465,44 @@ function P.Page(panel)
 		local h, fs = self:Cell(J.Number(spec.value), 68, start - 24, 300, GameFontNormalHuge or GameFontNormalLarge, 1, 1, 1)
 		local w = fs:GetStringWidth() or 60
 		self:Cell("/ " .. J.Number(spec.cap), 68 + w + 8, start - 24 - math.max(0, h - 14), 150, GameFontHighlight, 0.8, 0.75, 0.6)
-		local open = self:Link("", nil, P.OpenCurrency(spec.kind == "H" and J.HONOR or J.ARENA), P.CURRENCY_TIP, { 0, start, 60 })
+		local open = self:Link("", nil, P.OpenCurrency(spec.currency), P.CURRENCY_TIP, { 0, start, 60 })
 		open:SetWidth(68 + w + 100)
 		open:SetHeight(56)
-		local s = spend[spec.kind] or {}
-		spend[spec.kind] = s
-		local what = spec.label:lower()
-		local right = self.width - 4 - SPEND_WIDTH
-		local b = self:Button(s.open and "Hide Vendors" or spec.vendors, right, start - 16, SPEND_WIDTH, function ()
-			s.open = not s.open
-			if s.open then
-				-- asked each time it opens: the arena seasons' vendors come and go
-				s.list, s.failed = nil, nil
-				P.LoadVendors(spec.kind, function (list)
-					s.list, s.failed = list, not list
-					spec.redraw()
-				end)
-			end
-			spec.redraw()
-		end, "Lists every vendor who takes " .. what .. " from this character, with a Map button for each.")
-		b:SetHeight(26)
-		for _, x in ipairs(spec.buttons or {}) do
-			right = right - 8 - x[2]
-			self:Button(x[1], right, start - 16, x[2], x[3], x[4]):SetHeight(26)
+		local s = people[spec.key] or {}
+		people[spec.key] = s
+		local shown
+		local right = self.width - 4
+		for _, list in ipairs(spec.lists) do
+			local on = s.open == list.kind
+			if on then shown = list end
+			right = right - LIST_WIDTH
+			self:Button(on and list.hide or list.text, right, start - 16, LIST_WIDTH, function ()
+				s.open = not on and list.kind or nil
+				if s.open then
+					-- asked each time it opens: an event's people and the arena seasons' vendors come and go
+					local ask = {}
+					s.ask, s.found, s.failed = ask, nil, nil
+					P.LoadVendors(list.kind, function (found)
+						if s.ask ~= ask then return end
+						s.found, s.failed = found, not found
+						spec.redraw()
+					end)
+				end
+				spec.redraw()
+			end, list.tip):SetHeight(26)
+			right = right - 8
 		end
 		self.y = start - POINTS_HEIGHT
 		if spec.note then spec.note() end
 		local closed = start - self.y + CARD_TOP + CARD_BOTTOM
-		if s.open then
-			if not s.list then
-				self:Line(s.failed and "The vendors couldn't be loaded. Close the list and open it again." or "Loading the vendors...", GameFontHighlightSmall, 12, 0.8, 0.8, 0.8)
-			elseif #s.list == 0 then
-				self:Line("No vendor takes " .. what .. " from this character right now.", GameFontHighlightSmall, 12, 0.8, 0.8, 0.8)
+		if shown then
+			if s.found and #s.found > 0 then
+				peopleRows(self, spec, shown, s.found)
 			else
-				local MAP_WIDTH = 50
-				local wide = self.width - 12 - MAP_WIDTH - 12
-				local c = { 12, 12 + math.floor(wide * 0.26), 12 + math.floor(wide * 0.56), 12 + math.floor(wide * 0.9) }
-				self:Row({ { "Where", c[1], c[2] - c[1] - 6 }, { "Vendor", c[2], c[3] - c[2] - 6 }, { "Sells", c[3], c[4] - c[3] - 6 }, { "Items", c[4], wide - c[4] + 12 } }, GameFontNormalSmall, 0.7, 0.7, 0.7)
-				local zone
-				for _, v in ipairs(s.list) do
-					local top = self.y
-					self:Row({
-						{ v.zone ~= zone and v.zone or "", c[1], c[2] - c[1] - 6, 1, 0.82, 0 },
-						{ v.name, c[2], c[3] - c[2] - 6 },
-						{ v.locked and P.LockText(v.stage) or v.title, c[3], c[4] - c[3] - 6, 0.8, 0.75, 0.6 },
-						{ J.Number(v.goods), c[4], wide - c[4] + 12 },
-					}, GameFontHighlightSmall)
-					zone = v.zone
-					self:Button("Map", self.width - 4 - MAP_WIDTH, top + 3, MAP_WIDTH, function ()
-						P.FlagVendor(spec.kind, v.entry, function (found, where)
-							if found == nil then
-								J.Print("The server didn't answer. Try again in a moment.")
-							elseif found then
-								J.Print(v.name .. ": " .. where .. ". A red flag marks the spot on your map.")
-							else
-								J.Print(v.name .. " isn't there right now.")
-							end
-						end)
-					end, "Marks " .. v.name .. " with a flag on your map.")
-					self.y = math.min(self.y, top - 22)
-				end
+				self:Line(s.found and shown.none or s.failed and "The " .. shown.who .. " couldn't be loaded. Close the list and open it again." or "Loading the " .. shown.who .. "...", GameFontHighlightSmall, 12, 0.8, 0.8, 0.8)
 			end
 		end
-		self:Screens(self:Box(start), spec.screens, nil, s.open and closed or nil)
+		self:Screens(self:Box(start), spec.screens, nil, shown and closed or nil)
 	end
 
 	-- A button placed at an exact spot.

@@ -1,7 +1,7 @@
--- Tofu Worldview fork: the PvP top tab's Arena sub-tab (key pvparena; views and layout from Chris's draft, 2026-12-21). Shared code: TofuPvp.lua. Server: PVP (arena points, the stage lock), PVPA (achievement boxes), PVPY arena (Sync), PVPG (killing blows and deaths, P.LoadFigures), and PVPF, PVPQ, and PVPT (JournalTofuPvpArena.cpp).
+-- Tofu Worldview fork: the PvP top tab's Arena sub-tab (key pvparena; views and layout from Chris's draft, 2026-12-21). Shared code: TofuPvp.lua. Server: PVP (arena points, the stage lock), PVPA (achievement boxes), PVPY arena (Sync), PVPG (killing blows and deaths, P.LoadFigures), PVPV (arena vendors and organizers), and PVPQ and PVPT (JournalTofuPvpArena.cpp).
 --
 -- Views (the master view), all four. PVPT brings the whole account's record once, and the page picks from it: Character shows this character's own teams, peaks, and results; Horde, Alliance, and Account show, for each team size, the highest rated team any of the view's characters is on, with those characters' names, and their results added up (a match two of them played on the same side counts once, by the server's repeats). Achievements count by the view as on Battlegrounds: Character counts the player's own faction, the account view each achievement once per faction. Every arena achievement is neutral.
--- From the top: the Sync row (core's J.CreateSyncBar); all the arena achievements; this character's arena points with Nearest Arena Organizer and Arena Vendors (pg:PointsCard); a box per team size with its own queue buttons, the members, that size's figures and achievements; and the results by arena.
+-- From the top: the Sync row (core's J.CreateSyncBar); all the arena achievements; this character's arena points with Arena Organizers and Arena Vendors (pg:PointsCard); a box per team size with its own queue buttons, the members, that size's figures and achievements; and the results by arena.
 -- A box's figures cover all the view's characters, not only the team's: all rated games (the Journal's own record) and deaths (the game's statistic, which counts skirmishes and games from before that record too, as its hover says), and honorable kills and killing blows on players (P.OwnArenaKills and P.OwnArenaBlows, the Journal's own). A size without a team also shows the best ratings those characters reached.
 -- The queue buttons belong to the character played: they are gray on a team it isn't on (Chris: the skirmishes too). Without a team a skirmish still works. The server joins the queue, so no arena battlemaster is needed; entering a ready game stays with the game's own pop-up and minimap icon.
 
@@ -47,7 +47,6 @@ local QUEUE_WIDTH = 64 + 76 + 128 + 2 * QUEUE_GAP
 local BANNER_X = J.CARET_SIZE + 8   -- the banner, right of the arrow
 local TEXT_X = BANNER_X + 60       -- where a team box's text starts, right of the banner
 local BANNER_HEIGHT = 94   -- the least height of a team box, for its banner
-local ORGANIZER_WIDTH = 170
 
 -- The members' columns: head, share of the width; the first holds the race and class icons.
 local MEMBER_COLUMNS = {
@@ -471,23 +470,14 @@ local function build(panel)
 		pg:Box(start)
 	end
 
-	local function findOrganizer()
-		P.FindOrganizer(function (found, where)
-			if found == nil then
-				J.Print("The server didn't answer. Try again in a moment.")
-			elseif found then
-				J.Print("Nearest Arena Organizer: " .. where .. ". A red flag marks the spot on your map.")
-			else
-				J.Print("There is no Arena Organizer on this continent. Look in Gadgetzan, at the Ring of Trials in Nagrand, at the Circle of Blood in Blade's Edge Mountains, or in Dalaran.")
-			end
-		end)
-	end
-
-	-- This character's arena points, in every view, the organizer who sells team charters, and the vendors.
+	-- This character's arena points, in every view, the organizers who sell team charters, and the vendors.
 	local function pointsBox()
 		pg:PointsCard({
-			kind = "P", icon = "arena", label = "Arena Points", value = data.arenaPoints, cap = data.arenaCap, vendors = "Arena Vendors", screens = { ART[559] }, redraw = render,
-			buttons = { { "Nearest Arena Organizer", ORGANIZER_WIDTH, findOrganizer, "Marks the nearest Arena Organizer with a flag on your map. The organizer sells the team charter." } },
+			key = "pvparena", icon = "arena", label = "Arena Points", value = data.arenaPoints, cap = data.arenaCap, currency = J.ARENA, screens = { ART[559] }, redraw = render,
+			lists = {
+				{ kind = "P", text = "Arena Vendors", hide = "Hide Vendors", head = "Vendor", who = "vendors", goods = true, tip = "Lists every vendor who takes arena points from this character. Click one to see it on the map.", none = "No vendor takes arena points from this character right now." },
+				{ kind = "O", text = "Arena Organizers", hide = "Hide Organizers", head = "Organizer", who = "organizers", tip = "Lists every Arena Organizer, who sells the team charter. Click one to see it on the map.", none = "No Arena Organizer deals with this character right now." },
+			},
 			note = function ()
 				if data.arena.locked then pg:Line(P.LockText(data.arena.era), GameFontHighlightSmall, 4) end
 			end,

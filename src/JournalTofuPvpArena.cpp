@@ -13,7 +13,6 @@
  *     A repeat is a game another character of the account had already counted on the same side: a faction's games are its characters' games less their faction repeats, the account's all games less the account repeats, so a match played by two of them counts once (Chris, 2026-12-21).
  *   PVPQ:<req>:<size 2|3|5>:<mode S|G|R>  -> PVPQR:<req>:<result>, PVPQE: joins the queue: S a skirmish alone, G a skirmish with the group, R a rated game with the arena team
  *       result: ok; stage (progression), level, disabled, battle (in a battleground or arena), queued (already in a queue), leader (no group, or not its leader), team (no arena team of that size), season (no season running), refused (the game's own message says why), bad
- *   PVPF:<req>  -> PVPFR:<req>:<found 0/1>:<where>, PVPFE: the nearest Arena Organizer on the character's map, with a flag on the world map
  *
  * Queueing: WorldSession::HandleBattlemasterJoinArena (core, BattleGroundHandler.cpp) with the same checks and packets in the same order, less the arena battlemaster it needs, plus the arena's progression stage. Runs on the world thread, as the core's handler does. After a core update, compare the two.
  *
@@ -506,55 +505,6 @@ namespace Journal::PvpArena
                 Send(asker, "PVPTE:" + req);
             }));
         });
-    }
-
-    void HandleOrganizer(Player* player, std::string const& req)
-    {
-        // Every spawned Arena Organizer: a petitioner that isn't a tabard designer, as the core's petition handler tells arena charters from guild charters. World thread only.
-        // event: the game event that spawns it (Arena Tournament, 31, has some near every starting area and capital), negative when the event takes it away, 0 for none.
-        struct Organizer { uint32 entry; uint32 map; uint32 phaseMask; float x; float y; int32 event; };
-        static std::vector<Organizer> const organizers = []()
-        {
-            std::unordered_map<uint32, int32> events;
-            if (QueryResult result = WorldDatabase.Query("SELECT CAST(`guid` AS UNSIGNED), CAST(`eventEntry` AS SIGNED) FROM `game_event_creature`"))
-                do
-                    events[uint32(result->Fetch()[0].Get<uint64>())] = int32(result->Fetch()[1].Get<int64>());
-                while (result->NextRow());
-            std::vector<Organizer> out;
-            for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
-                if (CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(data.id))
-                    if ((t->npcflag & UNIT_NPC_FLAG_PETITIONER) && !(t->npcflag & UNIT_NPC_FLAG_TABARDDESIGNER))
-                        out.push_back({ data.id, data.mapid, data.phaseMask, data.posX, data.posY, events.count(uint32(spawn)) ? events[uint32(spawn)] : 0 });
-            return out;
-        }();
-
-        Organizer const* best = nullptr;
-        float bestDistance = 0.0f;
-        FactionTemplateEntry const* own = player->GetFactionTemplateEntry();
-        for (Organizer const& o : organizers)
-        {
-            if (o.map != player->GetMapId() || !(o.phaseMask & player->GetPhaseMask()) || (o.event && sGameEventMgr->IsActiveEvent(uint16(std::abs(o.event))) != (o.event > 0)))
-                continue;
-            CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(o.entry);
-            FactionTemplateEntry const* faction = t ? sFactionTemplateStore.LookupEntry(t->faction) : nullptr;
-            if (!t || (faction && own && faction->IsHostileTo(*own)))
-                continue;
-            float const distance = player->GetDistance2d(o.x, o.y);
-            if (!best || distance < bestDistance)
-            {
-                best = &o;
-                bestDistance = distance;
-            }
-        }
-        std::string where = "-";
-        if (best)
-        {
-            std::string const& name = sObjectMgr->GetCreatureTemplate(best->entry)->Name;
-            where = Escape(name + ", " + std::to_string(uint32(bestDistance)) + " yards away");
-            Index::SendPoi(player, best->map, best->x, best->y, name);
-        }
-        Send(player, "PVPFR:" + req + ":" + (best ? "1" : "0") + ":" + where);
-        Send(player, "PVPFE:" + req);
     }
 
     void AddScripts()

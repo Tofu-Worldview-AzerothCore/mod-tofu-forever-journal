@@ -957,13 +957,10 @@ local function serve(msg)
 	elseif cmd == "PVPG" then -- field order as src/JournalTofuPvpFigures.cpp sends it
 		list("PVPG", req, "34", { "S,319,3,30,4", "S,320,1,10,2", "S,381,2,20,3", "S,1501,5,50,6", "S,839,10,39,10", "S,840,4,22,4", "S,382,20,80,20", "S,52,6,39,6", "S,105,3,22,3", "S,1115,12,61,12", "S,395,1,9,1", "S,586,2,8,2", "S,55,0,0,0", "S,51,0,0,0", "S,1114,0,0,0", "S,1057,7,16,7", "S,1107,0,4,0", "S,1108,0,0,0", "J,102,4,33,4", "J,402,5,27,5", "J,202,6,21,6", "J,302,9,34,9",  "D,6,60,8", "J,2,700,7000,900", "J,6,1,2,3", "J,8,40,400,50", "J,9,7,70,9", "P,all,650,3340,120", "P,players,610,2940,70", "P,today,14,21,2", "P,yesterday,31,44,0", "P,honor-today,410,555,60", "P,honor-yesterday,980,1300,0", "H,8400,750000" })
 	elseif cmd == "PVPV" and args[4] then
-		reply("PVPVR:" .. req .. ":" .. (args[4] == "12784" and "ok:Orgrimmar (40%2C 68)" or "none:-"))
+		reply("PVPVR:" .. req .. ":" .. (args[4] == "12784" and "ok:Orgrimmar (40%2C 68):1637:400:680" or args[4] == "900044" and "ok:GM Island:0:0:0" or args[4] == "19861" and "ok:Tanaris (52%2C 27):440:520:270" or "none:-:0:0:0"))
 		reply("PVPVE:" .. req)
 	elseif cmd == "PVPV" then -- field order as src/JournalTofuPvpSpend.cpp sends it
-		list("PVPV", req, "3", args[3] == "H" and { "V,900044,20,0,0,GM Island,Perrin Gravecamp,Twink Buffs", "V,12784,5,0,0,Orgrimmar,Raider Bork,War Mount Quartermaster", "V,34043,51,1,13,Orgrimmar,Doris Volanthius,Veteran Armor Quartermaster" } or { "V,33915,129,0,0,Dalaran,Nargle Lashcord,Veteran Arena Vendor" })
-	elseif cmd == "PVPF" then
-		reply("PVPFR:" .. req .. ":1:Bip Nigstrom%2C 40 yards away")
-		reply("PVPFE:" .. req)
+		list("PVPV", req, "3", args[3] == "O" and { "V,29534,0,1,13,Dalaran,Baroness Llana,Arena Organizer", "V,32329,0,1,13,Dalaran,Kanika Goldwell,Arena Organizer", "V,19861,0,0,0,Tanaris,Bip Nigstrom,Arena Organizer" } or args[3] == "H" and { "V,900044,20,0,0,GM Island,Perrin Gravecamp,Twink Buffs", "V,12784,5,0,0,Orgrimmar,Raider Bork,War Mount Quartermaster", "V,34043,51,1,13,Orgrimmar,Doris Volanthius,Veteran Armor Quartermaster" } or { "V,33915,129,0,0,Dalaran,Nargle Lashcord,Veteran Arena Vendor" })
 	elseif cmd == "PVPY" then
 		reply("PVPYR:" .. req .. ":1:2")
 		reply("PVPYE:" .. req)
@@ -2919,9 +2916,6 @@ step("PvP Arena: teams, peaks, results, queueing, and the organizer", function (
 	J.Pvp.JoinArena(2, "R", function (result) said = result end)
 	tick(1)
 	assert(said == "team", "PVPQ refusal not read")
-	J.Pvp.FindOrganizer(function (found, where) said = found and where end)
-	tick(1)
-	assert(said == "Bip Nigstrom, 40 yards away", "PVPF answer not read")
 	J.OpenSection("dungeons", true)
 	tick(0.5)
 	-- a view switched while the page loads ends on the view shown
@@ -3115,15 +3109,21 @@ step("PvP World: honor points and where to spend them, Combat above Duels, and t
 	-- account: all PvP kills, honor gained, today's, players killed and deaths to them (their pets too), NPCs killed and deaths to them
 	for _, value in ipairs({ "3,460", "7,900", "23", "615", "3,010", "61", "450", "79" }) do assert(find(function (f) return f:IsVisible() and tostring(f.__text or ""):find("|cffffffff" .. value .. "|r", 1, true) end), "the account's " .. value) end
 	assert(not textShown("Faction Leaders") and not textShown("Honorable Kills"), "old labels on World")
-	-- the vendors: asked for when the list opens, one zone once, a locked one says so, and Map flags the one pressed
+	-- the vendors: asked for when the list opens, one zone once, a locked one says so, and a click on a row opens Exploration where that one stands
 	press(button("Honor Vendors"))
 	assert(textShown("^Raider Bork$") and textShown("^War Mount Quartermaster$") and textShown("^Perrin Gravecamp$") and #findAll(function (f) return f.__kind == "FontString" and f:IsVisible() and f.__text == "Orgrimmar" end) == 1, "the honor vendors")
-	local maps = findAll(function (f) return f.__kind == "Button" and f.__text == "Map" and f:IsVisible() end)
-	assert(#maps == 3, #maps .. " Map buttons")
+	local function person(name) return find(function (f) return f.__kind == "Button" and rawget(f, "person") == name and f:IsVisible() end) end
+	assert(not button("Map") and person("Raider Bork") and person("Perrin Gravecamp") and person("Doris Volanthius"), "the rows of the vendors")
+	local spot, openSpot = nil, J.OpenExploreSpot
+	J.OpenExploreSpot = function (zone, s) spot = { zone, s.name, s.x, s.y } end
 	local before, asked = #sent, false
-	press(maps[2])
-	for i = before + 1, #sent do asked = asked or sent[i]:find("^PVPV:%d+:H:12784$") end
-	assert(asked, "Map didn't ask for the vendor")
+	press(person("Raider Bork"))
+	for i = before + 1, #sent do asked = asked or sent[i]:find("^PVPV:%d+:H:12784:Orgrimmar$") end
+	assert(asked and spot and spot[1] == 1637 and spot[2] == "Raider Bork" and spot[3] == 0.4 and spot[4] == 0.68, "a click on a vendor's row")
+	-- without a map of ours the game's own map gets the flag
+	spot = nil
+	press(person("Perrin Gravecamp"))
+	assert(not spot, "a vendor without a map opened one")
 	press(button("Hide Vendors"))
 	assert(not textShown("^Raider Bork$") and button("Honor Vendors"), "the list didn't close")
 	J.SetMasterView("C")
@@ -3132,10 +3132,16 @@ step("PvP World: honor points and where to spend them, Combat above Duels, and t
 	J.OpenSection("pvparena", true)
 	tick(2)
 	drawn("Arena")
-	assert(button("Nearest Arena Organizer"), "the organizer's button is gone")
 	press(button("Arena Vendors"))
-	assert(textShown("^Nargle Lashcord$"), "the arena point vendors")
-	press(button("Hide Vendors"))
+	assert(person("Nargle Lashcord"), "the arena point vendors")
+	-- the organizers take the vendors' place, and a click opens the map
+	press(button("Arena Organizers"))
+	assert(not person("Nargle Lashcord") and button("Arena Vendors") and person("Baroness Llana") and person("Kanika Goldwell") and textShown("^Organizer$") and not textShown("^Items$"), "the organizers")
+	press(person("Bip Nigstrom"))
+	assert(spot and spot[1] == 440 and spot[2] == "Bip Nigstrom", "a click on an organizer's row")
+	J.OpenExploreSpot = openSpot
+	press(button("Hide Organizers"))
+	assert(not person("Bip Nigstrom") and button("Arena Organizers"), "the organizers didn't close")
 	J.SetMasterView("H")
 	J.OpenSection("pvpbg", true)
 	tick(2)
