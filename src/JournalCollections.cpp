@@ -18,7 +18,7 @@
  *      items, gold only when the core asks for it; vendors only spawned by a world event say so)
  *   D  creature drops, G chests, P pickpocketing, F fishing, I containers, with the chance per
  *      kill, chest, pocket, cast or container worked out like the dungeon journal's loot. Drops of
- *      a dungeon journal boss link to it. R: only through a world drop table, or mod-companion-auras'
+ *      a dungeon journal boss link to it. R: creatures summed up as a world drop, or mod-companion-auras'
  *      world drops (companions nothing else gives, from any creature, 1 in <chance> kills).
  *   Q  quest rewards (items, choices, reward spells), with who starts the quest
  *   A  achievement rewards (achievement_reward)
@@ -78,7 +78,7 @@
  *   K,<i>,<creature>,<chance x100>,<era>,<placed>,<name>,<where>,<base>,<ppm>,<until>,<holiday>,<skill>,<inside>    Tofu: gathered from its corpse with that profession (skill line)
  *   F,<i>,<area>,<chance x100>,<era>,<zone>
  *   I,<i>,<container item>,<chance x100>,...,<its name>,<1 something gives it, 0 nothing, 2 not looked up>
- *   R,<i>,<1 in this many kills: mod-companion-auras' world drop, 0 a world drop table>
+ *   R,<i>,<1 in this many kills: mod-companion-auras' world drop, else 0>,<creatures that drop it too seldom to be named (JournalTofuDrops.h)>,<their lowest level>,<highest level>,<1 no other creature drops it>
  *   Q,<i>,<quest>,<level>,<era>,<placed>,<faction 0/1 Alliance/2 Horde>,<title>,<giver>,<where>
  *   A,<i>,<achievement>
  *   C,<i>,<spell>,<skill>,<rank>,<profession>,<recipe item>,<specialisation spell>,<era>
