@@ -110,8 +110,21 @@ local function try(slot, id)
 	end
 end
 
-J.On("START_OVER", function () state.best, state.bestKey = nil, nil end) -- the goal and the target start over too
+J.On("START_OVER", function () state.best, state.bestKey, state.wanted = nil, nil, nil end) -- the goal and the target start over too
 local function stopSearch() state.search = nil hunt = hunt + 1 end
+
+-- The suggestion goes on the character by itself once it is found, when another page asked for it (J.ShowSuggestedSet).
+local function showWanted()
+	if not state.wanted or not state.best or state.search then return end
+	state.wanted = nil
+	if next(state.tried) or not next(state.best) then return end
+	state.tried, state.showing = readSet(writeSet(state.best)), true
+end
+function J.ShowSuggestedSet()
+	state.wanted = true
+	if J.CurrenciesShown() then J.ShowCurrencies(false) end
+	J.OpenTab("trygear")
+end
 
 local function changed()
 	state.note, state.failed = nil, nil
@@ -165,7 +178,7 @@ end
 
 local function goalFields()
 	local target, behind, armor, resilience = J.Target.Fields()
-	return target, behind, armor, resilience, tostring(healTime()), S.saved().tryRaid and "1" or "0"
+	return target, behind, armor, resilience, tostring(healTime()), S.saved().raid and "1" or "0"
 end
 
 local function goal()
@@ -196,13 +209,14 @@ end
 
 local function refused(err)
 	state.failed = true
+	state.wanted = nil
 	state.note = color(RED, WHY[err] or "The server refused (" .. tostring(err) .. "). Try again in a moment.")
 end
 
 -- The cards show the same set as the slots, with the same buffs. They are asked for only when one of the two changed.
 local cards
 local function loadCards()
-	local now = writeSet(state.tried) .. (S.saved().tryRaid and "+" or "")
+	local now = writeSet(state.tried) .. (S.saved().raid and "+" or "")
 	if now == cards then return end
 	cards = now
 	S.loadCards()
@@ -277,6 +291,7 @@ loadItems = function ()
 		end
 		if not next(state.tried) then state.showing = nil end -- all of it is worn now
 		suggest()
+		showWanted()
 		loadFigures(true)
 		loadRanks()
 		renderAll()
@@ -326,6 +341,7 @@ suggest = function (again)
 			state.best = readSet(r.set)
 			-- Suggestions that are shown follow the new set.
 			if state.showing then state.tried = readSet(r.set) state.showing = next(state.tried) ~= nil end
+			showWanted()
 			loadFigures()
 			loadRanks()
 			renderAll()
@@ -946,16 +962,14 @@ local function changes()
 	return items, stats
 end
 
--- Returns draw(width), which gives the card's height. One row: whom the numbers are against, the goal, what counts, and the button, whose hover says what the set comes to. Under it, while a set is shown, all that changes.
+-- The settings that Equipment and Attributes & Skills share, in one row: whom the numbers are against, the goal, what the set keeps (for Healing the time), and the raid buffs. STATS_SETTINGS (what changed) fires after every change but the target's, which has its own (CoreTarget.lua). f:Draw() after anything they show changes; the page places f.
 local ROW = 38
-local function createCard(content)
-	local card = J.CreateInset(content)
-	card:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
-	card:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
-	local against = J.CreateTargetMenu(card, 152, true)
-	against:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -8)
+function J.CreateGearSettings(host)
+	local f = CreateFrame("Frame", nil, host)
+	local against = J.CreateTargetMenu(f, 152, true)
+	against:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
 	local pickGoal
-	pickGoal = J.CreateDropdown(card, 126, function ()
+	pickGoal = J.CreateDropdown(f, 126, function ()
 		local menu, group = {}, nil
 		for _, g in ipairs(GOALS) do
 			if g.group ~= group then
@@ -964,10 +978,7 @@ local function createCard(content)
 			end
 			table.insert(menu, { text = g.name, checked = goal() == g, disabled = not has(g) or nil, tooltipTitle = g.name, tooltipText = g.tip, func = function ()
 				S.saved().tryGoal = g.key
-				state.ranged = nil
-				changed()
-				suggest()
-				renderAll()
+				J.Fire("STATS_SETTINGS", "goal")
 			end })
 		end
 		return menu
@@ -977,16 +988,13 @@ local function createCard(content)
 		tooltip:SetText("Goal: " .. goal().name, 1, 0.82, 0)
 		tooltip:AddLine(goal().tip, 1, 1, 1, 1)
 	end)
-	card.pickGoal = pickGoal
-	local function createCheck(label, title, key, ...)
+	local function createCheck(title, key, ...)
 		local lines = { ... }
-		local check = J.CreateCheck(card, label)
+		local check = J.CreateCheck(f, title)
 		check:SetScript("OnClick", function (self)
 			PlaySound(self:GetChecked() and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
 			S.saved()[key] = self:GetChecked() and true or false
-			changed()
-			suggest()
-			renderAll()
+			J.Fire("STATS_SETTINGS", key)
 		end)
 		J.SetTooltip(check, function (tooltip)
 			tooltip:SetText(title, 1, 0.82, 0)
@@ -994,33 +1002,57 @@ local function createCard(content)
 		end)
 		return check
 	end
-	local keep = createCheck("Keep My Caps", "Keep My Caps", "keepCaps", "The set keeps every cap that your worn gear reaches against this target: hit, expertise, armor penetration, and defense. For Spell Damage only spell hit counts.")
+	local keep = createCheck("Keep My Caps", "keepCaps", "The suggested set keeps every cap that your worn gear reaches against this target: hit, expertise, armor penetration, and defense. For Spell Damage only spell hit counts.")
 	keep:SetPoint("LEFT", pickGoal, "RIGHT", 4, 0)
-	local raid = createCheck("Assume Raid Buffs", "Assume Raid Buffs", "tryRaid", "Counts the buffs that other players in a full raid would give you, and what they would put on the boss, where you don't have it yet. The suggestions and the cards below both use it.", "Flasks, food, and Bloodlust are not counted.")
+	local raid = createCheck("Assume Raid Buffs", "raid", "Counts the buffs that other players in a full raid would give you, and what they would put on the boss, where you don't have it yet. The suggestions and cards on Equipment and the caps on Attributes & Skills use it. The other numbers there stay as they are now.", "Flasks, food, and Bloodlust are not counted.")
+	raid:SetPoint("LEFT", pickGoal, "RIGHT", 104, 0)
 	-- Healing has no caps: its time stands there.
-	local slider = CreateFrame("Slider", "JournalEquipmentHealTime", card, "OptionsSliderTemplate")
+	local sliderName = J.UniqueName("HealTime")
+	local slider = CreateFrame("Slider", sliderName, f, "OptionsSliderTemplate")
 	slider:SetPoint("LEFT", pickGoal, "RIGHT", 8, 0)
 	slider:SetSize(60, 16)
 	slider:SetMinMaxValues(1, #TIMES)
 	slider:SetValueStep(1)
-	for _, part in ipairs({ "Low", "High", "Text" }) do _G["JournalEquipmentHealTime" .. part]:SetText("") end
+	for _, part in ipairs({ "Low", "High", "Text" }) do _G[sliderName .. part]:SetText("") end
 	slider.label = text(slider)
 	slider.label:SetPoint("LEFT", slider, "RIGHT", 4, 0)
 	slider:SetScript("OnValueChanged", function (_, value)
 		local seconds = TIMES[math.floor(value + 0.5)]
 		if slider.drawing or not seconds or seconds == healTime() then return end
 		S.saved().healTime = seconds
-		changed()
-		suggest()
-		renderAll()
+		J.Fire("STATS_SETTINGS", "time")
 	end)
 	J.SetTooltip(slider, function (tooltip)
 		tooltip:SetText("Time to Heal", 1, 0.82, 0)
 		tooltip:AddLine("Burst is your biggest single heal. 5 seconds favors fast heals, 10 big ones cast again and again, and 30 gives heals over time their full length.", 1, 1, 1, 1)
 		tooltip:AddLine("Mana does not count, so the set may run dry in a long fight.", 0.6, 0.6, 0.6, 1)
 	end)
-	card.time = slider
-	raid:SetPoint("LEFT", pickGoal, "RIGHT", 104, 0)
+	f:SetSize(152 + 5 + 126 + 104 + 26 + J.TextWidth("Assume Raid Buffs"), 22)
+	f.pickGoal, f.time = pickGoal, slider
+
+	function f:Draw()
+		local g = goal()
+		pickGoal:SetText(g.name)
+		keep:SetChecked(S.saved().keepCaps ~= false)
+		raid:SetChecked(S.saved().raid == true)
+		J.SetShown(keep, g.key ~= "H")
+		J.SetShown(slider, g.key == "H")
+		slider.drawing = true
+		for i, seconds in ipairs(TIMES) do if seconds == healTime() then slider:SetValue(i) end end
+		slider.drawing = nil
+		slider.label:SetText(healTime() == 0 and "Burst" or healTime() .. "s")
+	end
+	return f
+end
+
+-- Returns draw(width), which gives the card's height. One row: the settings, and the button, whose hover says what the set comes to. Under it, while a set is shown, all that changes.
+local function createCard(content)
+	local card = J.CreateInset(content)
+	card:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	card:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
+	local settings = J.CreateGearSettings(card)
+	settings:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -8)
+	card.pickGoal, card.time = settings.pickGoal, settings.time
 
 	-- What the number rests on, or what stands beside it.
 	local function beside(g)
@@ -1130,18 +1162,9 @@ local function createCard(content)
 	end)
 
 	return card, function (width)
-		local g = goal()
 		local shown = next(state.tried) ~= nil
 		local said, n = describe()
-		pickGoal:SetText(g.name)
-		keep:SetChecked(S.saved().keepCaps ~= false)
-		raid:SetChecked(S.saved().tryRaid == true)
-		J.SetShown(keep, g.key ~= "H")
-		J.SetShown(slider, g.key == "H")
-		slider.drawing = true
-		for i, seconds in ipairs(TIMES) do if seconds == healTime() then slider:SetValue(i) end end
-		slider.drawing = nil
-		slider.label:SetText(healTime() == 0 and "Burst" or healTime() .. "s")
+		settings:Draw()
 		show:SetText(shown and "Cancel" or state.failed and "Try Again" or state.search and "Searching..." or "Show Suggestions")
 		J.SetEnabled(show, not busy and (shown or state.failed or not state.search and n > 0) and true or false)
 		if GameTooltip:IsOwned(show) then show:GetScript("OnEnter")(show) end
@@ -1309,7 +1332,7 @@ local function build(p)
 	end
 	S.addPage(p, function () renderAll() end)
 	S.setDress({
-		on = function () if not p:IsVisible() then return "0", "=" end return S.saved().tryRaid and "1" or "0", writeSet(state.tried) end,
+		on = function () if not p:IsVisible() then return "0", "=" end return S.saved().raid and "1" or "0", writeSet(state.tried) end,
 		item = function (inv) if state.tried[inv - 1] and p:IsVisible() then local item = on(inv - 1) return item and item.link or false end end,
 	})
 
@@ -1340,7 +1363,7 @@ local function build(p)
 		same("gear")
 		same("auras")
 		loadItems()
-		cards = writeSet(state.tried) .. (S.saved().tryRaid and "+" or "")
+		cards = writeSet(state.tried) .. (S.saved().raid and "+" or "")
 		if J.serverReady then S.loadAll() end
 		S.tellPin()
 		renderAll()
@@ -1348,11 +1371,16 @@ local function build(p)
 	J.On("ITEM_INFO", function () if p:IsVisible() then J.Debounce("tofu-trygear-items", 0.3, renderAll) end end)
 	J.On("CURRENCY_VIEW", function () renderAll() end)
 	J.On("STATS_ABILITIES", function () if p:IsVisible() then renderAll() end end)
-	J.On("STATS_TARGET", function ()
+	local function chosen()
 		if not p:IsVisible() then return end
 		changed()
 		suggest()
 		renderAll()
+	end
+	J.On("STATS_TARGET", chosen)
+	J.On("STATS_SETTINGS", function (what)
+		if what == "goal" then state.ranged = nil end
+		chosen()
 	end)
 
 	-- What only changes how a slot looks: at once, without the server.
@@ -1415,6 +1443,7 @@ Journal.TofuTab("trygear", {
 	onShow = function (p) if p.Open then p.Open() end end,
 	onHide = function ()
 		stopSearch()
+		state.wanted = nil
 		state.bestKey = state.best and state.bestKey or nil
 		if picker then picker:Hide() end
 		S.leave()

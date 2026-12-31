@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Skills card of the Attributes page (TofuStats.lua): everything the game's own Skills window lists, a group for each of its headings (Chris, 2026-12-29). The client's own data; no server side.
 --
--- J.CreateSkillsCard(host, changed): card:Draw(width, top) lays it out and returns its height, card:Open() unfolds it for the next drawing; changed() is called when that has to happen again (a skill was learned or raised, or the card was folded).
+-- J.CreateSkillsCard(host, changed): card:Draw(width, top) lays it out and returns its height, card:Unfold() opens it for the next drawing; changed() is called when that has to happen again (a skill was learned or raised, or the card was folded).
 --
 -- Unlearning a profession stays in the game's own window.
 
@@ -54,41 +54,23 @@ local function hover(self)
 end
 
 function J.CreateSkillsCard(host, changed)
-	local card = CreateFrame("Frame", nil, host)
-	J.SetBox(card, 14, 3, nil, { 0.75, 0.62, 0.35, 1 })
-	local function saved()
-		JournalCharDB.skills = JournalCharDB.skills or {}
-		return JournalCharDB.skills
-	end
+	local groups -- what was read last
+	local card = J.CreateListCard(host, "All Skills", {
+		saved = function ()
+			JournalCharDB.skills = JournalCharDB.skills or {}
+			return JournalCharDB.skills
+		end,
+		names = function ()
+			local names = {}
+			for i, group in ipairs(groups or {}) do names[i] = group.name end
+			return names
+		end,
+		changed = changed, tip = "Search your skills by name.",
+	})
+	local content = card.content
 
-	local head = CreateFrame("Button", nil, card)
-	head:SetPoint("TOPLEFT", card, "TOPLEFT", 6, -6)
-	head:SetPoint("RIGHT", card, "RIGHT", -6, 0)
-	head:SetHeight(22)
-	head.caret = head:CreateTexture(nil, "ARTWORK")
-	head.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-	head.caret:SetPoint("LEFT", head, "LEFT", 4, 0)
-	head.title = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	head.title:SetPoint("LEFT", head.caret, "RIGHT", 6, 0)
-	head.title:SetText("Skills")
-	J.CreateHighlight(head)
-	head:SetScript("OnClick", function ()
-		PlaySound("igMainMenuOptionCheckBoxOn")
-		saved().folded = not saved().folded or nil
-		changed()
-	end)
-
-	-- The groups; saved().closed: which are.
-	local names = J.CreatePool(function ()
-		return J.CreateSectionBar(card, function (self)
-			local s = saved()
-			s.closed = s.closed or {}
-			s.closed[self.group] = not s.closed[self.group] or nil
-			changed()
-		end)
-	end)
 	local cells = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, card)
+		local b = CreateFrame("Button", nil, content)
 		b.amount = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.amount:SetPoint("TOPRIGHT", b, "TOPRIGHT", -2, -3)
 		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -111,39 +93,34 @@ function J.CreateSkillsCard(host, changed)
 		return b
 	end)
 
-	function card:IsOpen() return not saved().folded end
-	function card:Open() saved().folded = nil end
-
-	local groups -- what was read last
 	function card:Draw(width, top)
 		self:ClearAllPoints()
 		self:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -top)
 		self.top = top
 		-- With the game's own Skills window open, its folds are the player's.
 		if not groups or not (SkillFrame and SkillFrame:IsVisible()) then groups = readSkills() end
-		names:Reset()
 		cells:Reset()
-		local open, y = not saved().folded, 32
-		J.SetCaret(head.caret, open)
+		local open, y = self:Begin(width)
+		local want, listed, all = open and self:Want() or "", 0, 0
 		local each = math.floor((width - 24 - GAP * (COLUMNS - 1)) / COLUMNS)
-		for _, group in ipairs(open and groups or {}) do
-			local t = names:Get()
-			local shown = not (saved().closed and saved().closed[group.name])
-			t.group = group.name
-			t:ClearAllPoints()
-			t:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -y)
-			t:SetPoint("RIGHT", card, "RIGHT", -12, 0)
-			t:Set(group.name, #group.skills, shown)
-			y = y + J.SECTION_BAR + 4
-			for first = 1, shown and #group.skills or 0, COLUMNS do
+		for _, group in ipairs(groups) do
+			local found = {}
+			for _, s in ipairs(group.skills) do
+				all = all + 1
+				if want == "" or (s.name .. " " .. group.name):lower():find(want, 1, true) then table.insert(found, s) end
+			end
+			listed = listed + #found
+			local shown = false
+			if open and #found > 0 then shown, y = self:Section(group.name, #found, y + 4) end
+			for first = 1, shown and #found or 0, COLUMNS do
 				local tall = 0
 				for i = 0, COLUMNS - 1 do
-					local s = group.skills[first + i]
+					local s = found[first + i]
 					if s then
 						local b = cells:Get()
 						b.skill = s
 						b:ClearAllPoints()
-						b:SetPoint("TOPLEFT", card, "TOPLEFT", 12 + i * (each + GAP), -y)
+						b:SetPoint("TOPLEFT", content, "TOPLEFT", 4 + i * (each + GAP), -y)
 						b:SetSize(each, s.plain and 18 or 26)
 						b.amount:SetText(amount(s))
 						b.name:SetText(s.name)
@@ -155,11 +132,8 @@ function J.CreateSkillsCard(host, changed)
 				end
 				y = y + tall
 			end
-			y = y + 6
 		end
-		local height = open and y + 6 or 34
-		self:SetSize(width, height)
-		return height
+		return self:Finish(y, listed .. " of " .. all)
 	end
 
 	local watch = CreateFrame("Frame", nil, card)

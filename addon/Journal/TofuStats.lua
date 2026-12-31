@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Attributes tab, and the Stats and Titles buttons on the game's character window. Server prefix CST (src/JournalTofuStats.cpp).
 --
--- The page lists every stat with its rating, what the rating is worth, everything else, and its cap: a bar for the one worth reaching, or a gray Max for what is only a limit, with every limit in the hover. What depends on an enemy is worked out against a raid boss. This file also has the cards of the Equipment page (TofuTryGear.lua): Damage, a table of what each weapon, an ability, and spells do to the target picked in it, Effective Health, and the stats the player pinned. The title bar's Filter picks the stats and the sections. The server works every number out; nothing is measured in a fight. GearScore and the average item level are TofuGearScore.lua's; inspecting enemies is TofuInspect.lua's.
+-- The page lists every stat with its rating, what the rating is worth, everything else, and its cap: a bar for the one worth reaching, or a gray Max for what is only a limit, with every limit in the hover. What depends on an enemy is worked out against the target picked in the header, whose settings are Equipment's own bar (J.CreateGearSettings of TofuTryGear.lua). This file also has the cards of the Equipment page (TofuTryGear.lua): Damage, a table of what each weapon, an ability, and spells do to the target picked in it, Effective Health, and the stats the player pinned. The title bar's Filter picks the stats and the sections. The server works every number out; nothing is measured in a fight. GearScore and the average item level are TofuGearScore.lua's; inspecting enemies is TofuInspect.lua's.
 
 local J = Journal
 
@@ -32,7 +32,7 @@ local function signed(value) return (value > 0 and "+" or "") .. pct(value) end
 -----------------------------------------
 -- the list of every stat
 --
--- key: the server's. show(v) turns its numbers into the Total text; without one it is a number (kind "n"), a percent ("p"), or a percent that adds to or takes from what is normal ("s"). hidden: the game's own character window does not show it. always: listed without "Stats you don't have" even at its normal value. rating: the row has the rating columns.
+-- key: the server's. show(v) turns its numbers into the Total text; without one it is a number (kind "n"), a percent ("p"), or a percent that adds to or takes from what is normal ("s"). always: listed without "Stats you don't have" even at its normal value. rating: the row has the rating columns.
 
 local LIST = {}
 local function group(name) table.insert(LIST, { group = name, rows = {} }) end
@@ -41,13 +41,6 @@ local function stat(key, name, kind, tip, opts)
 	r.key, r.name, r.kind, r.tip = key, name, kind, tip
 	table.insert(LIST[#LIST].rows, r)
 end
-local H = { hidden = true }
-local function hidden(extra)
-	local r = { hidden = true }
-	for k, v in pairs(extra or {}) do r[k] = v end
-	return r
-end
-
 group("Primary Stats")
 stat("str", "Strength", "n", "Raises attack power for classes that fight in melee, and how much a shield blocks.")
 stat("agi", "Agility", "n", "Raises crit and dodge chance and armor, and attack power for some classes.")
@@ -55,43 +48,43 @@ stat("sta", "Stamina", "n", "Raises health.")
 stat("int", "Intellect", "n", "Raises mana and spell crit chance.")
 stat("spi", "Spirit", "n", "Raises health and mana regeneration.")
 for _, a in ipairs({ { "str", "Strength" }, { "agi", "Agility" }, { "sta", "Stamina" }, { "int", "Intellect" }, { "spi", "Spirit" } }) do
-	stat(a[1] .. "Pct", a[2] .. " Bonus", "s", "Multiplies your " .. a[2]:lower() .. " after gear and buffs.", hidden())
+	stat(a[1] .. "Pct", a[2] .. " Bonus", "s", "Multiplies your " .. a[2]:lower() .. " after gear and buffs.")
 end
 stat("hp", "Health", "n", "How much damage you can take.")
-stat("hpPct", "Health Bonus", "s", "Multiplies your health.", hidden())
+stat("hpPct", "Health Bonus", "s", "Multiplies your health.")
 stat("power", "Mana, Rage, or Energy", "n", "The most you can hold of what your abilities use.", { always = true, title = function (s) return POWER[s.powerType and s.powerType[1] or 0] end })
 
 group("Melee")
 stat("ap", "Attack Power", "n", "Adds damage to your weapon swings, and to many abilities.")
-stat("apPct", "Attack Power Bonus", "s", "Multiplies your attack power.", hidden())
+stat("apPct", "Attack Power Bonus", "s", "Multiplies your attack power.")
 stat("mhDmg", "Main Hand Damage", "range", "What one swing does before the target's armor.")
 stat("mhSpeed", "Main Hand Speed", "sec", "Seconds between swings, haste counted.")
 stat("ohDmg", "Off Hand Damage", "range", "What one swing does before the target's armor, the off hand penalty counted.")
 stat("ohSpeed", "Off Hand Speed", "sec", "Seconds between swings, haste counted.")
-stat("ohPenalty", "Off Hand Penalty", "s", "What your off hand's damage loses. Talents make it smaller.", hidden())
+stat("ohPenalty", "Off Hand Penalty", "s", "What your off hand's damage loses. Talents make it smaller.")
 stat("mhit", "Melee Hit", "p", "Takes away from your chance to miss. Includes hit from talents and buffs.", { rating = true })
 stat("mcrit", "Melee Crit", "p", "Your chance for double damage, before the target's defense.", { rating = true })
 stat("mhaste", "Melee Haste", "p", "How much faster you swing.", { rating = true })
 stat("expMh", "Expertise, Main Hand", "n", "Each point takes 0.25% off the target's chance to dodge and to parry.", { rating = true, points = true })
 stat("expOh", "Expertise, Off Hand", "n", "Each point takes 0.25% off the target's chance to dodge and to parry.", { rating = true, points = true })
 stat("arp", "Armor Penetration", "p", "How much of the target's armor you ignore, up to a limit set by its level.", { rating = true })
-stat("critDmg", "Critical Strike Damage", "s", "On top of the double damage of a normal crit.", hidden())
-stat("done_phys", "Physical Damage Done", "s", "Multiplies your physical damage.", hidden())
-stat("mhSkill", "Weapon Skill, Main Hand", "n", "Below 5 times your level you miss and glance more.", hidden())
-stat("ohSkill", "Weapon Skill, Off Hand", "n", "Below 5 times your level you miss and glance more.", hidden())
-stat("enemyDodge", "Enemy Dodge", "s", "Changes the target's chance to dodge you.", hidden())
-stat("rage", "Rage from Damage Dealt", "s", "How much more rage your swings give.", hidden())
+stat("critDmg", "Critical Strike Damage", "s", "On top of the double damage of a normal crit.")
+stat("done_phys", "Physical Damage Done", "s", "Multiplies your physical damage.")
+stat("mhSkill", "Weapon Skill, Main Hand", "n", "Below 5 times your level you miss and glance more.")
+stat("ohSkill", "Weapon Skill, Off Hand", "n", "Below 5 times your level you miss and glance more.")
+stat("enemyDodge", "Enemy Dodge", "s", "Changes the target's chance to dodge you.")
+stat("rage", "Rage from Damage Dealt", "s", "How much more rage your swings give.")
 
 group("Ranged")
 stat("rap", "Ranged Attack Power", "n", "Adds damage to your shots, and to many abilities.")
-stat("rapPct", "Ranged Attack Power Bonus", "s", "Multiplies your ranged attack power.", hidden())
+stat("rapPct", "Ranged Attack Power Bonus", "s", "Multiplies your ranged attack power.")
 stat("rwDmg", "Ranged Damage", "range", "What one shot does before the target's armor.")
 stat("rwSpeed", "Ranged Speed", "sec", "Seconds between shots, haste counted.")
 stat("rhit", "Ranged Hit", "p", "Takes away from your chance to miss with ranged attacks.", { rating = true })
 stat("rcrit", "Ranged Crit", "p", "Your chance for double damage with ranged attacks, before the target's defense.", { rating = true })
 stat("rhaste", "Ranged Haste", "p", "How much faster you shoot.", { rating = true })
-stat("ammo", "Ammunition Damage", "n", "Damage per second your arrows or bullets add.", hidden({ decimals = 1 }))
-stat("rwSkill", "Weapon Skill, Ranged", "n", "Below 5 times your level you miss more.", hidden())
+stat("ammo", "Ammunition Damage", "n", "Damage per second your arrows or bullets add.", { decimals = 1 })
+stat("rwSkill", "Weapon Skill, Ranged", "n", "Below 5 times your level you miss more.")
 
 group("Spells and Healing")
 for _, s in ipairs(SCHOOLS) do stat("sp_" .. s, "Spell Power, " .. SCHOOL_NAME[s], "n", "Added to your " .. s .. " spells, each by its own share.") end
@@ -100,100 +93,100 @@ stat("shit", "Spell Hit", "p", "Takes away from your chance to miss with spells.
 for _, s in ipairs(SCHOOLS) do stat("scrit_" .. s, "Spell Crit, " .. SCHOOL_NAME[s], "p", "Your chance for a critical " .. s .. " spell.", { rating = true }) end
 stat("shaste", "Spell Haste", "p", "How much faster you cast.", { rating = true })
 stat("spen", "Spell Penetration", "n", "Takes away from the target's magic resistances.")
-stat("critDmgSpell", "Critical Spell Damage", "s", "On top of the 1.5 times damage of a normal spell crit.", hidden())
-stat("critHeal", "Critical Healing", "s", "On top of the 1.5 times healing of a normal crit.", hidden())
-stat("healPct", "Healing Done", "s", "Multiplies your healing.", hidden())
-for _, s in ipairs(SCHOOLS) do stat("done_" .. s, SCHOOL_NAME[s] .. " Damage Done", "s", "Multiplies your " .. s .. " damage.", hidden()) end
-stat("costPct", "Ability Cost", "s", "Changes what your abilities cost.", hidden())
+stat("critDmgSpell", "Critical Spell Damage", "s", "On top of the 1.5 times damage of a normal spell crit.")
+stat("critHeal", "Critical Healing", "s", "On top of the 1.5 times healing of a normal crit.")
+stat("healPct", "Healing Done", "s", "Multiplies your healing.")
+for _, s in ipairs(SCHOOLS) do stat("done_" .. s, SCHOOL_NAME[s] .. " Damage Done", "s", "Multiplies your " .. s .. " damage.") end
+stat("costPct", "Ability Cost", "s", "Changes what your abilities cost.")
 
 group("Against Certain Enemies")
-stat("dmgVs", "Damage", "s", "Only against some kinds of creatures. The hover lists where it comes from.", hidden())
-stat("dmgVsFlat", "Weapon Damage", "n", "Only against some kinds of creatures.", hidden())
-stat("apVs", "Attack Power", "n", "Only against some kinds of creatures.", hidden())
-stat("rapVs", "Ranged Attack Power", "n", "Only against some kinds of creatures.", hidden())
-stat("spVs", "Spell Power", "n", "Only against some kinds of creatures.", hidden())
-stat("critVs", "Critical Damage", "s", "Only against some kinds of creatures.", hidden())
+stat("dmgVs", "Damage", "s", "Only against some kinds of creatures. The hover lists where it comes from.")
+stat("dmgVsFlat", "Weapon Damage", "n", "Only against some kinds of creatures.")
+stat("apVs", "Attack Power", "n", "Only against some kinds of creatures.")
+stat("rapVs", "Ranged Attack Power", "n", "Only against some kinds of creatures.")
+stat("spVs", "Spell Power", "n", "Only against some kinds of creatures.")
+stat("critVs", "Critical Damage", "s", "Only against some kinds of creatures.")
 
 group("Avoiding Attacks")
-stat("missMelee", "Enemy Melee Miss Chance", "s", "Added to the 5% every enemy has to miss you. This is not dodge: the attack never reaches you. Defense and some talents and racials give it, such as Frigid Dreadplate and Quickness.", hidden())
-stat("missRanged", "Enemy Ranged Miss Chance", "s", "Added to the 5% every enemy has to miss you with ranged attacks.", hidden())
-stat("missSpell", "Enemy Spell Miss Chance", "s", "Added to the chance of enemy spells to miss you.", hidden())
+stat("missMelee", "Enemy Melee Miss Chance", "s", "Added to the 5% every enemy has to miss you. This is not dodge: the attack never reaches you. Defense and some talents and racials give it, such as Frigid Dreadplate and Quickness.")
+stat("missRanged", "Enemy Ranged Miss Chance", "s", "Added to the 5% every enemy has to miss you with ranged attacks.")
+stat("missSpell", "Enemy Spell Miss Chance", "s", "Added to the chance of enemy spells to miss you.")
 stat("dodge", "Dodge", "p", "Your chance to dodge a melee attack. The more you have, the less each point adds; that is counted.", { rating = true })
 stat("parry", "Parry", "p", "Your chance to parry a melee attack from the front. The more you have, the less each point adds; that is counted.", { rating = true })
 stat("block", "Block", "p", "Your chance to block an attack from the front. Needs a shield.", { rating = true })
 stat("blockValue", "Block Value", "n", "Damage a block stops.")
-stat("blockPct", "Block Value Bonus", "s", "Multiplies your block value.", hidden())
-stat("blockCrit", "Critical Block", "p", "Your chance to block twice as much.", hidden())
+stat("blockPct", "Block Value Bonus", "s", "Multiplies your block value.")
+stat("blockCrit", "Critical Block", "p", "Your chance to block twice as much.")
 stat("defense", "Defense", "n", "Each point above 5 times your level adds 0.04% to miss, dodge, parry, and block, and takes 0.04% off enemy crits.", { rating = true, points = true })
-stat("reflect", "Spell Reflect", "p", "Your chance to send a spell back.", hidden())
-stat("deflect", "Spell Deflect", "p", "Your chance to deflect a spell from the front.", hidden())
+stat("reflect", "Spell Reflect", "p", "Your chance to send a spell back.")
+stat("deflect", "Spell Deflect", "p", "Your chance to deflect a spell from the front.")
 
 group("Taking Damage")
 stat("armor", "Armor", "n", "Stops a part of physical damage. How much depends on the attacker's level.")
 stat("resilience", "Resilience", "n", "Takes a part off everything other players and their pets do to you.")
-stat("resilCritCut", "Crit Damage from Players", "less", "What resilience takes off the damage of a player's crit, before the cut above.", hidden())
-stat("critTakenMelee", "Enemy Melee Crit Chance", "s", "Changes the chance of melee attacks to crit you, defense not counted.", hidden())
-stat("critTakenRanged", "Enemy Ranged Crit Chance", "s", "Changes the chance of ranged attacks to crit you, defense not counted.", hidden())
-stat("critTakenSpell", "Enemy Spell Crit Chance", "s", "Changes the chance of spells to crit you.", hidden())
-for _, s in ipairs({ "phys", "holy", "fire", "nature", "frost", "shadow", "arcane" }) do stat("taken_" .. s, SCHOOL_NAME[s] .. " Damage Taken", "s", "Multiplies the " .. SCHOOL_NAME[s]:lower() .. " damage you take.", hidden()) end
-for _, s in ipairs({ "phys", "holy", "fire", "nature", "frost", "shadow", "arcane" }) do stat("takenFlat_" .. s, SCHOOL_NAME[s] .. " Damage Taken, Each Hit", "n", "Added to every " .. SCHOOL_NAME[s]:lower() .. " hit you take.", hidden()) end
-stat("takenMelee", "Melee Damage Taken", "s", "Multiplies the melee damage you take.", hidden())
-stat("takenRanged", "Ranged Damage Taken", "s", "Multiplies the ranged damage you take.", hidden())
-stat("takenMeleeFlat", "Melee Damage Taken, Each Hit", "n", "Added to every melee hit you take.", hidden())
-stat("takenRangedFlat", "Ranged Damage Taken, Each Hit", "n", "Added to every ranged hit you take.", hidden())
-stat("takenBleed", "Bleed Damage Taken", "s", "Multiplies the damage bleeds do to you.", hidden())
-stat("aoeAvoid", "Area Damage Taken", "s", "Multiplies the damage you take from area attacks.", hidden())
+stat("resilCritCut", "Crit Damage from Players", "less", "What resilience takes off the damage of a player's crit, before the cut above.")
+stat("critTakenMelee", "Enemy Melee Crit Chance", "s", "Changes the chance of melee attacks to crit you, defense not counted.")
+stat("critTakenRanged", "Enemy Ranged Crit Chance", "s", "Changes the chance of ranged attacks to crit you, defense not counted.")
+stat("critTakenSpell", "Enemy Spell Crit Chance", "s", "Changes the chance of spells to crit you.")
+for _, s in ipairs({ "phys", "holy", "fire", "nature", "frost", "shadow", "arcane" }) do stat("taken_" .. s, SCHOOL_NAME[s] .. " Damage Taken", "s", "Multiplies the " .. SCHOOL_NAME[s]:lower() .. " damage you take.") end
+for _, s in ipairs({ "phys", "holy", "fire", "nature", "frost", "shadow", "arcane" }) do stat("takenFlat_" .. s, SCHOOL_NAME[s] .. " Damage Taken, Each Hit", "n", "Added to every " .. SCHOOL_NAME[s]:lower() .. " hit you take.") end
+stat("takenMelee", "Melee Damage Taken", "s", "Multiplies the melee damage you take.")
+stat("takenRanged", "Ranged Damage Taken", "s", "Multiplies the ranged damage you take.")
+stat("takenMeleeFlat", "Melee Damage Taken, Each Hit", "n", "Added to every melee hit you take.")
+stat("takenRangedFlat", "Ranged Damage Taken, Each Hit", "n", "Added to every ranged hit you take.")
+stat("takenBleed", "Bleed Damage Taken", "s", "Multiplies the damage bleeds do to you.")
+stat("aoeAvoid", "Area Damage Taken", "s", "Multiplies the damage you take from area attacks.")
 for _, s in ipairs(SCHOOLS) do stat("res_" .. s, "Resistance, " .. SCHOOL_NAME[s], "n", "Stops a part of " .. s .. " damage. How much depends on the caster's level.") end
-stat("absorb", "Absorb Shields", "n", "Damage your shields still take in.", hidden())
-stat("thorns", "Damage to Attackers", "n", "What each melee attacker takes when it hits you.", hidden())
-stat("healTaken", "Healing Received", "s", "Multiplies the healing you get.", hidden())
+stat("absorb", "Absorb Shields", "n", "Damage your shields still take in.")
+stat("thorns", "Damage to Attackers", "n", "What each melee attacker takes when it hits you.")
+stat("healTaken", "Healing Received", "s", "Multiplies the healing you get.")
 
 group("Regeneration")
-stat("hpRegen", "Health, Out of Combat", "n", "The health you get back while standing. Sitting gives a third more from spirit.", hidden({ decimals = 1, unit = " HP5" }))
-stat("hpRegenCombat", "Health, In Combat", "n", "The health you get back in a fight.", hidden({ decimals = 1, unit = " HP5" }))
-stat("regenCombat", "Health Kept in Combat", "p", "How much of your health regeneration from spirit goes on in combat.", hidden())
+stat("hpRegen", "Health, Out of Combat", "n", "The health you get back while standing. Sitting gives a third more from spirit.", { decimals = 1, unit = " HP5" })
+stat("hpRegenCombat", "Health, In Combat", "n", "The health you get back in a fight.", { decimals = 1, unit = " HP5" })
+stat("regenCombat", "Health Kept in Combat", "p", "How much of your health regeneration from spirit goes on in combat.")
 stat("mana5", "Mana, Not Casting", "n", "The mana you get back once you have not cast for 5 seconds.", { unit = " MP5" })
 stat("mana5c", "Mana, While Casting", "n", "The mana you get back within 5 seconds of a cast.", { unit = " MP5" })
-stat("regenCast", "Mana Kept While Casting", "p", "How much of your mana regeneration from spirit goes on while you cast.", hidden())
-stat("energy", "Energy", "n", "Energy per second.", hidden({ decimals = 1, unit = " per sec" }))
+stat("regenCast", "Mana Kept While Casting", "p", "How much of your mana regeneration from spirit goes on while you cast.")
+stat("energy", "Energy", "n", "Energy per second.", { decimals = 1, unit = " per sec" })
 
 group("Movement")
-stat("run", "Ground Speed", "speed", "Your speed on foot, or on your mount while you ride. 100% is the game's original running speed.", hidden({ always = true }))
-stat("fly", "Flying Speed", "speed", "Your speed in the air. 100% is the game's original running speed.", hidden({ always = true }))
-stat("swim", "Swimming Speed", "speed", "100% is the game's original swimming speed.", hidden({ always = true }))
-stat("slow", "Strongest Slow", "s", "The strongest slow on you now.", hidden())
-stat("minSpeed", "Slowest You Can Get", "p", "Slows cannot take you below this.", hidden())
-stat("safeFall", "Safe Fall", "n", "Yards you can fall further without being hurt.", hidden({ unit = " yd" }))
+stat("run", "Ground Speed", "speed", "Your speed on foot, or on your mount while you ride. 100% is the game's original running speed.", { always = true })
+stat("fly", "Flying Speed", "speed", "Your speed in the air. 100% is the game's original running speed.", { always = true })
+stat("swim", "Swimming Speed", "speed", "100% is the game's original swimming speed.", { always = true })
+stat("slow", "Strongest Slow", "s", "The strongest slow on you now.")
+stat("minSpeed", "Slowest You Can Get", "p", "Slows cannot take you below this.")
+stat("safeFall", "Safe Fall", "n", "Yards you can fall further without being hurt.", { unit = " yd" })
 
 group("Resisting Effects")
 for _, r in ipairs({ { "Stun", "stuns" }, { "Fear", "fears" }, { "Charm", "charms" }, { "Poly", "polymorphs" }, { "Root", "roots" }, { "Snare", "slows" }, { "Silence", "silences" }, { "Interrupt", "interrupts" }, { "Disarm", "disarms" }, { "Bleed", "bleeds" }, { "Magic", "magic effects" }, { "Curse", "curses" }, { "Disease", "diseases" }, { "Poison", "poisons" } }) do
-	stat("res" .. r[1], "Resist " .. r[2]:gsub("^%l", string.upper):gsub(" %l", string.upper), "p", "Your chance to resist " .. r[2] .. " outright.", hidden())
+	stat("res" .. r[1], "Resist " .. r[2]:gsub("^%l", string.upper):gsub(" %l", string.upper), "p", "Your chance to resist " .. r[2] .. " outright.")
 end
 for _, r in ipairs({ { "Stun", "Stun" }, { "Fear", "Fear" }, { "Root", "Root" }, { "Snare", "Slow" }, { "Silence", "Silence" }, { "Interrupt", "Interrupt" }, { "Disarm", "Disarm" }, { "Magic", "Magic Effect" }, { "Curse", "Curse" }, { "Disease", "Disease" }, { "Poison", "Poison" } }) do
-	stat("dur" .. r[1], r[2] .. " Duration", "s", "How much longer or shorter these last on you.", hidden())
+	stat("dur" .. r[1], r[2] .. " Duration", "s", "How much longer or shorter these last on you.")
 end
-stat("dispel", "Dispel Resistance", "p", "The chance of your effects to resist being dispelled.", hidden())
+stat("dispel", "Dispel Resistance", "p", "The chance of your effects to resist being dispelled.")
 
 group("Threat and Stealth")
-for _, s in ipairs({ "phys", "holy", "fire", "nature", "frost", "shadow", "arcane" }) do stat("threat_" .. s, "Threat, " .. SCHOOL_NAME[s], "s", "Multiplies the threat of your " .. SCHOOL_NAME[s]:lower() .. " damage.", hidden()) end
-stat("threatCrit", "Threat of Crits", "s", "Multiplies the threat of your critical hits.", hidden())
-stat("stealth", "Stealth", "n", "Makes you harder to notice while you sneak.", hidden())
-stat("stealthDet", "Stealth Detection", "n", "Helps you notice others who sneak.", hidden())
-stat("invisDet", "Invisibility Detection", "n", "Helps you see the invisible.", hidden())
-stat("notice", "Notice Distance", "n", "Changes how far away creatures notice you.", hidden({ unit = " yd" }))
+for _, s in ipairs({ "phys", "holy", "fire", "nature", "frost", "shadow", "arcane" }) do stat("threat_" .. s, "Threat, " .. SCHOOL_NAME[s], "s", "Multiplies the threat of your " .. SCHOOL_NAME[s]:lower() .. " damage.") end
+stat("threatCrit", "Threat of Crits", "s", "Multiplies the threat of your critical hits.")
+stat("stealth", "Stealth", "n", "Makes you harder to notice while you sneak.")
+stat("stealthDet", "Stealth Detection", "n", "Helps you notice others who sneak.")
+stat("invisDet", "Invisibility Detection", "n", "Helps you see the invisible.")
+stat("notice", "Notice Distance", "n", "Changes how far away creatures notice you.", { unit = " yd" })
 
 group("Appearance and Rewards")
-stat("size", "Character Size", "p", "The size of your model, with every buff that grows or shrinks it.", hidden({ always = true }))
-stat("reach", "Reach", "n", "How far your body reaches in melee, in yards. It grows with your size.", hidden({ always = true, decimals = 2, unit = " yd" }))
-stat("water", "Water Breathing", "yes", "Whether you can breathe under water.", hidden())
-stat("breath", "Breath under Water", "s", "How much longer you can hold your breath.", hidden())
-stat("petDmg", "Pet Damage", "s", "Multiplies your pet's damage.", hidden())
-stat("xp", "Experience from Kills", "s", "Against what the original game gives, rested experience not counted.", hidden())
-stat("xpQuest", "Experience from Quests", "s", "Against what the original game gives.", hidden())
-stat("xpExplore", "Experience from Exploration", "s", "Against what the original game gives.", hidden())
-stat("rep", "Reputation Gained", "s", "Against what the original game gives.", hidden())
-stat("honor", "Honor Gained", "s", "Against what the original game gives.", hidden())
-stat("arena", "Arena Points Gained", "s", "Against what the original game gives.", hidden())
+stat("size", "Character Size", "p", "The size of your model, with every buff that grows or shrinks it.", { always = true })
+stat("reach", "Reach", "n", "How far your body reaches in melee, in yards. It grows with your size.", { always = true, decimals = 2, unit = " yd" })
+stat("water", "Water Breathing", "yes", "Whether you can breathe under water.")
+stat("breath", "Breath under Water", "s", "How much longer you can hold your breath.")
+stat("petDmg", "Pet Damage", "s", "Multiplies your pet's damage.")
+stat("xp", "Experience from Kills", "s", "Against what the original game gives, rested experience not counted.")
+stat("xpQuest", "Experience from Quests", "s", "Against what the original game gives.")
+stat("xpExplore", "Experience from Exploration", "s", "Against what the original game gives.")
+stat("rep", "Reputation Gained", "s", "Against what the original game gives.")
+stat("honor", "Honor Gained", "s", "Against what the original game gives.")
+stat("arena", "Arena Points Gained", "s", "Against what the original game gives.")
 
 local SHOW = {
 	n = function (r, v) return num(v[1], r.decimals or (r.points and 1 or 0)) .. (r.unit or "") end,
@@ -217,7 +210,7 @@ J.StatsList, J.StatsHas = LIST, has -- tools/stats_test.lua
 -----------------------------------------
 -- state and requests
 
--- target: the figures against the target of the cards (the Equipment page). caps: those against a raid boss, which the caps and the percents of the list and the pins rest on, whatever the cards are set to.
+-- target: the figures for the cards (the Equipment page): the set its slots show, with the raid buffs that are assumed. caps: those of what is worn now, without any, against the same target; the caps and the percents of the list and the pins rest on them.
 -- sources: by stat, for the hovers, asked again after every change. opened: the stats whose sources stand under their row. listed: what stands there now, kept until the new answer is in. unfolded: the groups and pieces of gear that are open in them, as "<stat>/<group>[/<slot>]".
 local state = { stats = nil, target = nil, caps = nil, abilities = nil, work = {}, sources = {}, opened = {}, listed = {}, unfolded = {} }
 -- What draws from this state: the Attributes page and the cards of the Equipment page. Each has a frame and a draw().
@@ -234,7 +227,7 @@ local function saved()
 	local s = JournalCharDB.stats
 	s.pins = s.pins or {} -- the stats ticked in the list, by key
 	s.closed = s.closed or {} -- the sections folded in the list
-	if s.raid == nil then s.raid = false end -- caps with the raid buffs the character is missing
+	if s.raid == nil then s.raid = false end -- Assume Raid Buffs, one choice for the caps here and for Equipment
 	s.every, s.hands = nil, nil -- from older versions of the page
 	return s
 end
@@ -318,9 +311,9 @@ local function loadTarget()
 	local raid, set = dressed()
 	local s = saved()
 	local spell = s.spell and s.spell.mode == "D" and tostring(s.spell.id) or "0" -- its own talents count for the spell hit cap
-	local same = t == "R" and s.behind and raid == "0" and set == "="
+	local same = raid == "0" and set == "="
 	if not same then
-		ask("caps", "CSTD", { "R", "1", armor, resilience, spell }, function (result) state.caps = result and byKey(result.rows) or nil end)
+		ask("caps", "CSTD", { t, behind, armor, resilience, spell }, function (result) state.caps = result and byKey(result.rows) or nil end)
 	end
 	ask("target", "CSTD", { t, behind, armor, resilience, spell, raid, set }, function (result, err)
 		state.target = result and byKey(result.rows) or nil
@@ -1076,7 +1069,7 @@ end
 
 local COLUMNS = { 0, 0.44, 0.66 }
 local SOURCE_HEIGHT = 18
-local NAME_AT = 42 -- where a stat's name begins, after its check box and its arrow
+local NAME_AT = 60 -- where a stat's name begins, after its check box under Pinned and its arrow
 
 -- The cap of a stat that is worth reaching: the server's key, the unit, what is so once it is reached, and whether only those who gather the stat see it.
 local CAPS = {
@@ -1088,6 +1081,20 @@ local CAPS = {
 	arp = { "capArp", "%", "more does nothing", true },
 	defense = { "capDefense", "", "enemies can't crit you in melee", true },
 }
+-- From the front the target parries too, and that takes the most expertise. from: the cap whose sources count, without what only takes from dodge.
+local FRONT = {
+	expMh = { "maxParry", "", "the target can't dodge or parry you", from = "capDodge" },
+	expOh = { "maxParryOff", "", "the target can't dodge or parry you", from = "capDodgeOff" },
+}
+-- The entry of a stat's cap against the target and from the side that are picked, or nil.
+local function capFor(key)
+	local front, caps = FRONT[key], state.caps
+	if front and caps and saved().behind == false then
+		local parry, dodge = caps[front[1]], caps[front.from]
+		if parry and (not dodge or parry[2] >= dodge[2]) then return front end
+	end
+	return CAPS[key]
+end
 
 -- What a cap comes to, with the raid buffs when they are assumed: what the stat has, what is needed, the rating still missing (negative when over), and the part of the buffs. nums: the server's have, need, missing, what raid buffs add, and missing with them.
 local function capNumbers(nums)
@@ -1110,9 +1117,9 @@ local function capText(c, nums)
 end
 J.StatsCapText = capText -- tools/stats_test.lua
 
--- The cap of a stat against a raid boss: { its CAPS entry, the server's numbers, the stat's own numbers }, or nil.
+-- The cap of a stat against the target: { its CAPS entry, the server's numbers, the stat's own numbers }, or nil.
 local function capOf(r, v)
-	local c = CAPS[r.key]
+	local c = capFor(r.key)
 	local nums = c and state.caps and state.caps[c[1]]
 	if nums and (not c[4] or (v[2] or 0) > 0) then return { c, nums, v } end
 end
@@ -1122,10 +1129,10 @@ local function further(nums, remark)
 	local _, _, missing = capNumbers(nums)
 	return (missing > 0 and num(missing) .. " more rating. " or "You have it. ") .. remark
 end
-local function parryLimit(key)
+local function parryLimit(stat, key)
 	return function (d)
 		local n = d[key]
-		if n then return nil, { { num(n[2], 1) .. ": the target can't parry you", further(n, "Only matters from the front.") } } end
+		if n and capFor(stat) ~= FRONT[stat] then return nil, { { num(n[2], 1) .. ": the target can't parry you", further(n, "Only matters from the front.") } } end
 	end
 end
 local function critLimit(key, what)
@@ -1141,10 +1148,10 @@ local MAXIMUM = {
 	mhit = function (d)
 		if d.maxDual then return nil, { { pct(d.maxDual[2]) .. ": white swings with two weapons never miss", further(d.maxDual, "Costs too much of your other stats.") } } end
 	end,
-	expMh = parryLimit("maxParry"),
-	expOh = parryLimit("maxParryOff"),
+	expMh = parryLimit("expMh", "maxParry"),
+	expOh = parryLimit("expOh", "maxParryOff"),
 	arp = function (d) if d.maxArp[2] > 0 then return nil, { { "100%: ignores " .. num(d.maxArp[1]) .. " of the target's " .. num(d.maxArp[2]) .. " armor" } } end end,
-	armor = function (d) return "Max: 75% (" .. num(d.maxArmor[1]) .. ")", { { num(d.maxArmor[1]) .. ": stops 75% of physical damage", "Not a goal for most characters." } } end,
+	armor = function (d) return "Max: 75% (" .. num(d.maxArmor[1]) .. ")", { { num(d.maxArmor[1]) .. ": stops 75% of physical damage" } } end,
 	shaste = function (d)
 		local have, need, missing = capNumbers(d.maxHaste)
 		return "Max: " .. pct(need), { { pct(need) .. ": the global cooldown is 1 second, as short as it gets", (missing > 0 and "You have " .. pct(have) .. ", " .. num(missing) .. " more rating. " or "You have it. ") .. "Longer casts still get faster." } }
@@ -1162,7 +1169,7 @@ local MAXIMUM = {
 }
 for _, school in ipairs(SCHOOLS) do
 	MAXIMUM["scrit_" .. school] = critLimit("maxCritSpell", "spells")
-	MAXIMUM["res_" .. school] = function (d) return "Max: 75% (" .. num(d.maxResist[1]) .. ")", { { num(d.maxResist[1]) .. ": stops 75% on average", "Not a goal outside of special fights." } } end
+	MAXIMUM["res_" .. school] = function (d) return "Max: 75% (" .. num(d.maxResist[1]) .. ")", { { num(d.maxResist[1]) .. ": stops 75% on average" } } end
 end
 local function maximumOf(r, v)
 	local f = state.caps and MAXIMUM[r.key]
@@ -1276,15 +1283,15 @@ end
 local KIND = { [0] = "S", "T", "I" }
 local function sourceRow(n, unit) return { n[1], n[2], unit == "%" and "p" or "f", KIND[n[3]], n[4], n[5], n[6], n[7] } end
 local function groupOf(n) return n[9] or n[3] == 1 and 2 or n[3] == 2 and 1 or 3 end
--- group: only what belongs to it, or nil for all.
-local function ownLines(key, unit, group)
-	local lines = {}
+-- c: the entry of CAPS or FRONT. group: only what belongs to it, or nil for all.
+local function ownLines(c, group)
+	local key, unit, lines = c.from or c[1], c[2], {}
 	for i = 1, 60 do
 		local n = state.caps["by_" .. key .. "_" .. i]
 		if not n then break end
 		local amount = (n[2] > 0 and "+" or "") .. num(n[2], 2) .. unit
-		if group and groupOf(n) ~= group then
-			-- another part's
+		if group and groupOf(n) ~= group or c.from and n[8] % 2 == 1 then
+			-- another part's, or only against dodge
 		elseif n[3] > 2 then
 			table.insert(lines, { n[3] == 3 and "Defense skill" or "Resilience", amount, value = n[2], extra = n[3] == 4, group = groupOf(n) })
 		else
@@ -1387,12 +1394,12 @@ end
 
 -- How much of a cap each group fills, by its id, with the raid buffs that are assumed; what no group explains is the base. Also the rating of each group and what a point of it is worth.
 local function capShares(cap)
-	local key, unit, v = cap[1][1], cap[1][2], cap[3]
+	local c, v = cap[1], cap[3]
 	local worth = (v[2] or 0) > 0 and (v[3] or 0) / v[2] or 0
-	local rating = state.caps["gr_" .. key] or { v[2] or 0 }
+	local rating = state.caps["gr_" .. (c.from or c[1])] or { v[2] or 0 }
 	local shares, sum = {}, 0
 	for _, g in ipairs(FROM) do shares[g.id] = (rating[g.id] or 0) * worth end
-	for _, lines in ipairs({ ownLines(key, unit), raidLines(key, unit) }) do
+	for _, lines in ipairs({ ownLines(c), raidLines(c[1], c[2]) }) do
 		for _, line in ipairs(lines) do shares[line.group] = shares[line.group] + line.value end
 	end
 	for _, share in pairs(shares) do sum = sum + share end
@@ -1415,7 +1422,7 @@ function showParts(b)
 		GameTooltip:AddLine(g.tip, 1, 1, 1, 1)
 		GameTooltip:Show()
 	end } }, "+" .. num(shares[b.part], 2) .. unit .. (points > 0 and color(GRAY, " (" .. num(points) .. " rating)") or "") } }
-	for _, more in ipairs({ ownLines(key, unit, b.part), raidLines(key, unit, b.part) }) do
+	for _, more in ipairs({ ownLines(cap[1], b.part), raidLines(key, unit, b.part) }) do
 		for _, line in ipairs(more) do table.insert(lines, line) end
 	end
 	openParts(b, lines)
@@ -1511,7 +1518,7 @@ local function breakdown(r, v, list)
 	local key = cap and cap[1][1] or r.key == "shaste" and "maxHaste"
 	if key and state.caps then
 		local capUnit = cap and cap[1][2] or "%"
-		for _, more in ipairs({ cap and ownLines(key, capUnit) or {}, raidLines(key, capUnit) }) do
+		for _, more in ipairs({ cap and ownLines(cap[1]) or {}, raidLines(key, capUnit) }) do
 			for _, line in ipairs(more) do
 				if line.extra or line.assumed then
 					local g = group(line.group)
@@ -1571,10 +1578,11 @@ local function statTooltip(row, r, v)
 		GameTooltip:AddLine("At " .. num(cap[2][2], cap[1][2] == "%" and 2 or 1) .. cap[1][2] .. ", " .. cap[1][3] .. ".", done and 0.25 or 0.6, done and 1 or 0.6, done and 0.25 or 0.6, 1)
 		if r.key == "shit" and state.caps.hitSpell then GameTooltip:AddLine("Counts your talents for " .. (GetSpellInfo(state.caps.hitSpell[1]) or "your spells") .. ".", 0.6, 0.6, 0.6, 1) end
 	end
-	local _, most = maximumOf(r, v)
+	local short, most = maximumOf(r, v)
 	if most then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine("Maximum", 1, 0.82, 0)
+		if short and not cap then GameTooltip:AddLine("A limit, not a goal.", 0.6, 0.6, 0.6) end
 		for _, line in ipairs(most) do
 			GameTooltip:AddLine(line[1], 1, 1, 1, 1)
 			if line[2] then GameTooltip:AddLine(line[2], 0.6, 0.6, 0.6, 1) end
@@ -1708,52 +1716,29 @@ end
 -- The title bar's Filter: which stats and which sections. An entry is { stat, its values, its section }.
 local cats = {
 	{ key = "zero", text = "Stats you don't have", section = "Show", default = false, test = function (e) return not has(e.r, e.v) end, tip = "Every stat there is, also those you have nothing in." },
-	{ key = "stock", text = "Stats the game shows", section = "Show", test = function (e) return not e.r.hidden end },
-	{ key = "hidden", text = "Stats the game hides", section = "Show", test = function (e) return e.r.hidden end },
 }
 for i, g in ipairs(LIST) do table.insert(cats, { key = "group" .. i, text = g.group, section = "Sections", test = function (e) return e.group == g end }) end
 J.UseFilter("stats", cats)
 
 -- parent: the frame the list's card stands on. Returns draw(width, top), which gives where the card ends.
 local function buildList(parent)
-	local card = createCard(parent)
-	local content = CreateFrame("Frame", nil, card)
-	content:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -6)
-	content:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -8, 6)
-	local title = text(content, "GameFontNormalLarge")
-	title:SetText("All Stats")
-	local count = text(content, "GameFontDisableSmall")
-	count:SetPoint("LEFT", title, "RIGHT", 10, -1)
-	local search = J.CreateSearch(content, 150, { delay = 0.15 })
-	search.onText = function () renderAll() end
-	J.SetTooltip(search, "Search the stats by name.")
-	local function closed() return saved().closed end
-	local fold = J.CreateFoldButton(content, function () return next(closed()) == nil end, function (open)
-		saved().closed = {}
-		if not open then for _, g in ipairs(LIST) do saved().closed[g.group] = true end end
-		renderAll()
-	end)
+	local names = {}
+	for i, g in ipairs(LIST) do names[i] = g.group end
+	local card = J.CreateListCard(parent, "All Stats", { saved = saved, names = function () return names end, changed = function () renderAll() end, tip = "Search the stats by name." })
+	local content = card.content
 	local titles = {}
-	for i, label in ipairs({ "Stat", "Total", "Cap" }) do
+	for i, label in ipairs({ "Stat", "Total", "Cap", "Pinned" }) do
 		titles[i] = text(content, "GameFontNormalSmall")
 		titles[i]:SetText(label)
 	end
-	local legend = text(content, "GameFontDisableSmall")
-	legend:SetText(color(GOLD, "*") .. " not in the game's own character window. Tick a stat to pin it above. Click it for what it comes from. A gray Max is a limit, not a goal.")
 
-	local heads = J.CreatePool(function ()
-		return J.CreateSectionBar(content, function (self)
-			closed()[self.group] = not closed()[self.group] or nil
-			renderAll()
-		end)
-	end)
 	local rows = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, content)
 		b.cells = {}
 		for i = 1, 3 do b.cells[i] = text(b) end
 		b.caret = b:CreateTexture(nil, "ARTWORK")
 		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		b.caret:SetPoint("LEFT", b, "LEFT", 25, 0)
+		b.caret:SetPoint("LEFT", b, "LEFT", 43, 0)
 		b.bar = createBar(b, "LeftButtonUp")
 		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 		b:SetScript("OnEnter", function (self) hoverStat(self, state.opened[self.r.key] and "Click to close what it comes from." or "Click to list what it comes from.") end)
@@ -1767,7 +1752,7 @@ local function buildList(parent)
 		end)
 		b.pin = J.CreateCheck(b)
 		b.pin:SetSize(20, 20)
-		b.pin:SetPoint("LEFT", b, "LEFT", 2, 0)
+		b.pin:SetPoint("LEFT", b, "LEFT", 11, 0)
 		b.pin:SetScript("OnClick", function (self)
 			PlaySound(self:GetChecked() and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
 			saved().pins[b.r.key] = self:GetChecked() and true or nil
@@ -1896,7 +1881,7 @@ local function buildList(parent)
 		b:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
 		b:SetWidth(width)
 		local name = r.title and r.title(state.stats) or r.name
-		local cells = { name .. (r.hidden and color(GOLD, " *") or ""), total(r, v) }
+		local cells = { name, total(r, v) }
 		local bar = b.bar
 		J.SetShown(bar, cap ~= nil)
 		b.pin:SetChecked(saved().pins[r.key] and true or false)
@@ -1925,64 +1910,45 @@ local function buildList(parent)
 	end
 
 	return function (outer, top)
-		local width, y = outer - 16, 0
-		heads:Reset()
+		local width = outer - 16
 		rows:Reset()
 		lines:Reset()
-		title:ClearAllPoints()
-		title:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -(y + 5))
-		fold:ClearAllPoints()
-		fold:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, -y)
-		fold:Update()
-		search:ClearAllPoints()
-		search:SetPoint("RIGHT", fold, "LEFT", -8, 0)
-		y = y + 30
+		card:ClearAllPoints()
+		card:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -top)
+		local open, y = card:Begin(outer)
 		for i, t in ipairs(titles) do
+			J.SetShown(t, open)
 			t:ClearAllPoints()
-			t:SetPoint("TOPLEFT", content, "TOPLEFT", (i == 1 and NAME_AT or 6) + COLUMNS[i] * width, -y)
+			t:SetPoint("TOPLEFT", content, "TOPLEFT", i == 4 and 2 or (i == 1 and NAME_AT or 6) + COLUMNS[i] * width, -y)
 		end
-		y = y + 16
-		local shown, total = 0, 0
+		titles[3]:SetText("Cap" .. (saved().target == "T" and state.noTarget and color(GRAY, "   Target a creature or a player to see your caps.") or ""))
+		if open then y = y + 16 end
+		local shown, all = 0, 0
 		if state.stats then
-			local want = (search:GetText() or ""):lower()
+			local want = open and card:Want() or ""
 			local passes = J.FilterTest("stats")
 			for _, g in ipairs(LIST) do
 				local found = {}
 				for _, r in ipairs(g.rows) do
 					local v = state.stats[r.key]
 					if v and #v > 0 then
-						total = total + 1
+						all = all + 1
 						local name = r.title and r.title(state.stats) or r.name
 						if passes({ r = r, v = v, group = g }) and (want == "" or (name .. " " .. g.group):lower():find(want, 1, true)) then table.insert(found, { r = r, v = v }) end
 					end
 				end
-				if #found > 0 then
-					shown = shown + #found
-					-- A search looks into closed sections too.
-					local open = want ~= "" or not closed()[g.group]
-					local h = heads:Get()
-					h.group = g.group
-					h:ClearAllPoints()
-					h:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(y + 4))
-					h:SetWidth(width)
-					h:Set(g.group, #found, open)
-					y = y + 28
-					for _, f in ipairs(open and found or {}) do
+				shown = shown + #found
+				if open and #found > 0 then
+					local unfolded
+					unfolded, y = card:Section(g.group, #found, y + 4)
+					for _, f in ipairs(unfolded and found or {}) do
 						y = drawRow(width, y, f.r, f.v)
 						if state.opened[f.r.key] then y = drawSources(width, y, f.r, f.v) end
 					end
 				end
 			end
 		end
-		count:SetText(state.stats and shown .. " of " .. total or "")
-		J.SetShown(legend, shown > 0)
-		legend:ClearAllPoints()
-		legend:SetPoint("TOPLEFT", content, "TOPLEFT", 6, -(y + 10))
-		legend:SetWidth(width - 12)
-		card:ClearAllPoints()
-		card:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -top)
-		card:SetSize(outer, y + 40)
-		return top + y + 44
+		return top + card:Finish(y, state.stats and shown .. " of " .. all or "")
 	end
 end
 
@@ -2012,35 +1978,36 @@ local function build(p)
 	status:SetPoint("CENTER", p, "CENTER", 0, 20)
 	status:SetWidth(560)
 
-	local who = text(body, "GameFontHighlight")
+	-- Who this is, and the settings of Equipment's bar: the same choices, so a change on one page is there on the other.
+	local head = J.CreateInset(body)
+	head:SetBackdropBorderColor(0.75, 0.62, 0.35, 1)
+	head:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -4)
+	head:SetPoint("TOPRIGHT", body, "TOPRIGHT", -26, -4)
+	head:SetHeight(38)
+	head:EnableMouse(true)
+	local who = text(head, "GameFontHighlight")
 	who:SetHeight(14)
-	who:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -8)
-	local gear = CreateFrame("Frame", nil, body)
+	who:SetPoint("LEFT", head, "LEFT", 12, 0)
+	J.HoverWhole(head, { who })
+	local gear = CreateFrame("Frame", nil, head)
 	gear:SetPoint("LEFT", who, "RIGHT", 14, 0)
 	gear:SetHeight(16)
 	gear:EnableMouse(true)
 	gear.text = text(gear)
 	gear.text:SetPoint("LEFT", gear, "LEFT", 0, 0)
 	J.SetTooltip(gear, J.GearScoreTooltip)
-
-	local about = text(body, "GameFontDisableSmall", "RIGHT")
-	about:SetPoint("TOPRIGHT", body, "TOPRIGHT", -8, -9)
-	about:SetText("Caps are for a raid boss")
-	local raid = J.CreateCheck(body, "Assume Raid Buffs")
-	raid:SetPoint("RIGHT", about, "LEFT", -128, 0)
-	raid:SetScript("OnClick", function (self)
-		PlaySound(self:GetChecked() and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
-		saved().raid = self:GetChecked() and true or false
-		if partsPanel then partsPanel:Hide() end
-		renderAll()
+	local suggest = J.CreateButton(head, "Show Suggestions", 122, 22)
+	suggest:SetPoint("TOPRIGHT", head, "TOPRIGHT", -8, -8)
+	suggest:SetScript("OnClick", function ()
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		J.ShowSuggestedSet()
 	end)
-	J.SetTooltip(raid, function (tooltip)
-		tooltip:SetText("Assume Raid Buffs", 1, 0.82, 0)
-		tooltip:AddLine("Caps count the raid buffs you are missing. Your other numbers stay as they are now.", 1, 1, 1, 1)
-	end)
+	J.SetTooltip(suggest, "Opens Equipment with the best set for this goal on your character. Nothing is equipped yet.")
+	local settings = J.CreateGearSettings(head)
+	settings:SetPoint("TOPRIGHT", suggest, "TOPLEFT", -8, 0)
 
 	local area = J.CreateScrollArea(body)
-	area:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -34)
+	area:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -50)
 	area:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -26, 4)
 	local content = area.content
 	local note = text(content, "GameFontHighlight")
@@ -2060,7 +2027,7 @@ local function build(p)
 			return
 		end
 		wanted = true
-		skills:Open()
+		skills:Unfold()
 		if p:IsVisible() then renderAll() else J.OpenSection("stats") end
 	end
 
@@ -2073,16 +2040,18 @@ local function build(p)
 		end
 		status:Hide()
 		body:Show()
-		who:SetText((UnitPVPName and UnitPVPName("player") or UnitName("player")) or "")
-		gear.text:SetText(J.GearScoreText("player"))
-		gear:SetWidth(math.max(10, gear.text:GetStringWidth() or 10))
-		-- A long title gives way to the scores and the controls at the right.
-		who:SetWidth(0)
-		who:SetWidth(math.min((who:GetStringWidth() or 0) + 2, math.max(80, body:GetWidth() - gear:GetWidth() - 360)))
-		raid:SetChecked(saved().raid)
+		local scores = J.GearScoreText("player")
+		gear.text:SetText(scores)
+		gear:SetWidth(J.TextWidth(scores))
+		-- A long title gives way to the scores and the settings.
+		local name = UnitPVPName and UnitPVPName("player") or UnitName("player") or ""
+		local room = math.max(80, head:GetWidth() - gear:GetWidth() - settings:GetWidth() - suggest:GetWidth() - 56)
+		J.FitText(who, name, room, "GameFontHighlight", "GameFontHighlightSmall")
+		who:SetWidth(math.min(room, J.TextWidth(name, "GameFontHighlight")))
+		settings:Draw()
 		local width = math.max(300, content:GetWidth())
 		note:SetText(state.failed and color(RED, "The stats couldn't be loaded. Try again in a moment.") or "")
-		local y = drawList(width, state.failed and 34 or 0) + 4
+		local y = drawList(width, state.failed and 34 or 0) + 8
 		area:SetContentHeight(y + skills:Draw(width, y) + 6)
 		if wanted then
 			toSkills()
@@ -2098,16 +2067,24 @@ local function build(p)
 		renderAll()
 		tellPin()
 	end
+	local function chosen(target)
+		if not p:IsVisible() then return end
+		if partsPanel then partsPanel:Hide() end
+		if target then loadTarget() end
+		renderAll()
+	end
+	J.On("STATS_TARGET", function () chosen(true) end)
+	J.On("STATS_SETTINGS", function () chosen(false) end)
 	J.On("FILTER_CHANGED", function (scope) if scope == "stats" and p:IsVisible() then renderAll() end end)
 	J.On("ITEM_INFO", function () if p:IsVisible() then J.Debounce("tofu-stats-items", 0.3, renderAll) end end)
 
 	-- Everything the numbers depend on, while the page is open.
 	local watch = CreateFrame("Frame", nil, p)
-	for _, event in ipairs({ "UNIT_AURA", "UNIT_STATS", "UNIT_INVENTORY_CHANGED", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "UNIT_ATTACK_SPEED", "UNIT_MAXHEALTH", "COMBAT_RATING_UPDATE", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "GLYPH_ADDED", "GLYPH_REMOVED", "GLYPH_UPDATED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "SPELLS_CHANGED" }) do watch:RegisterEvent(event) end
+	for _, event in ipairs({ "UNIT_AURA", "UNIT_STATS", "UNIT_INVENTORY_CHANGED", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "UNIT_ATTACK_SPEED", "UNIT_MAXHEALTH", "COMBAT_RATING_UPDATE", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "GLYPH_ADDED", "GLYPH_REMOVED", "GLYPH_UPDATED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "PLAYER_TARGET_CHANGED" }) do watch:RegisterEvent(event) end
 	watch:SetScript("OnEvent", function (_, event, unit)
 		if event == "SPELLS_CHANGED" or event == "PLAYER_TALENT_UPDATE" or event == "ACTIVE_TALENT_GROUP_CHANGED" then state.abilities = nil end
 		if not p:IsVisible() or not J.serverReady then return end
-		if event:find("^UNIT_") and unit ~= "player" then return end
+		if event:find("^UNIT_") and unit ~= "player" or event == "PLAYER_TARGET_CHANGED" and saved().target ~= "T" then return end
 		-- Buffs come and go all the time in a fight: ask less often there.
 		if watch.waiting then return end
 		watch.waiting = true

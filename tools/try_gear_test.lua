@@ -178,7 +178,15 @@ function CHECK(t)
 		shows("Small Sword") shows("Shield") shows("Strength") shows("-50") shows("Lost") assert(button("Equip Suggested") and not button("Show Suggestions")) assert(calls() == "")
 		assert(last("CSTD")[8] == "0" and last("CSTD")[9] == "=Linf.P1e5.Qc", "the cards stay with what is worn: " .. table.concat(last("CSTD"), ":")) shows("Damage  with the suggested set")
 		press("Cancel")
-		assert(set() == "=" and not pink(15)) hides("Small Sword") press("Show Suggestions")
+		assert(set() == "=" and not pink(15)) hides("Small Sword")
+		-- From the header of Attributes & Skills, with the best set known, and with a goal that first needs a search.
+		assert(J.OpenTab("stats")) t.tick(1) press("Show Suggestions") t.tick(3)
+		assert(J.IsTabShown("trygear") and set() == writeBest() and set() ~= "=" and button("Cancel"), "the set isn't shown: " .. set())
+		press("Cancel")
+		assert(J.OpenTab("stats")) t.tick(1) JournalCharDB.stats.keepCaps = false J.Fire("STATS_SETTINGS", "keepCaps") press("Show Suggestions") t.tick(3)
+		assert(set() ~= "=" and button("Cancel") and last("CSTM")[4] == "0", "no set after a search: " .. set())
+		press("Cancel") JournalCharDB.stats.keepCaps = nil J.Fire("STATS_SETTINGS", "keepCaps") t.tick(3)
+		assert(calls() == "", "something was equipped") press("Show Suggestions")
 		click(16, "RightButton")
 		assert(set() == "=Linf.P1e5" and calls() == "", "a right-click doesn't drop it: " .. set())
 		press("Cancel")
@@ -246,7 +254,7 @@ function CHECK(t)
 		assert(last("CSTM")[9] == "D" and last("CSTG")[5] == "D", table.concat(last("CSTM"), ":"))
 		local seen = {}
 		for _, a in ipairs(ASKED) do if a[1] == "CSTD" then table.insert(seen, a[3]) end end
-		assert(table.concat(seen):find("RD$"), "the caps stay with a raid boss: " .. table.concat(seen))
+		assert(table.concat(seen):find("D$"), "the caps don't follow the target: " .. table.concat(seen))
 		b.__scripts.OnClick(b)
 		for _, r in ipairs(JournalTargetMenu.rows) do if r.option.key == "P" then r.__scripts.OnClick(r) end end
 		local armor, resilience = JournalTargetMenu.boxes[1], JournalTargetMenu.boxes[2]

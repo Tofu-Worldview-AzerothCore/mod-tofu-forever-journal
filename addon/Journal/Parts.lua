@@ -282,6 +282,89 @@ function J.CreateSectionBar(parent, toggle)
 	return b
 end
 
+-- A card that lists things in sections under one header: an arrow that folds the whole card, its name, a count, a search, and the button that closes or opens every section (All Stats and All Skills on Attributes & Skills). The page draws the rows on card.content.
+-- o: saved() gives the table that keeps .folded and .closed (sections by name), names() every section's name, changed() draws the page again, tip the hover of the search.
+-- card:Begin(width) starts a drawing and returns whether the card is open and the y under the header; card:Section(name, figure, y) puts a section's blue bar there and returns whether it is open and the y under it; card:Finish(y, count) ends it and returns the card's height. card:Want() is what is searched, in lower case. card:Unfold() opens the card for the next drawing.
+function J.CreateListCard(host, name, o)
+	local card = CreateFrame("Frame", nil, host)
+	J.SetBox(card, 14, 3, nil, { 0.75, 0.62, 0.35, 1 })
+	local content = CreateFrame("Frame", nil, card)
+	content:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -6)
+	content:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -8, 6)
+	card.content = content
+	local head = CreateFrame("Button", nil, content)
+	head:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
+	head:SetSize(28 + J.TextWidth(name, "GameFontNormalLarge"), 24)
+	head.caret = head:CreateTexture(nil, "ARTWORK")
+	head.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+	head.caret:SetPoint("LEFT", head, "LEFT", 4, 0)
+	head.title = head:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	head.title:SetPoint("LEFT", head.caret, "RIGHT", 6, 0)
+	head.title:SetText(name)
+	J.CreateHighlight(head)
+	head:SetScript("OnClick", function ()
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		o.saved().folded = not o.saved().folded or nil
+		o.changed()
+	end)
+	local count = content:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	count:SetPoint("LEFT", head.title, "RIGHT", 10, -1)
+	local function closed()
+		local s = o.saved()
+		s.closed = s.closed or {}
+		return s.closed
+	end
+	local fold = J.CreateFoldButton(content, function () return next(closed()) == nil end, function (open)
+		o.saved().closed = {}
+		if not open then for _, section in ipairs(o.names()) do closed()[section] = true end end
+		o.changed()
+	end)
+	fold:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
+	local search = J.CreateSearch(content, 150, { delay = 0.15 })
+	search:SetPoint("RIGHT", fold, "LEFT", -8, 0)
+	search.onText = function () o.changed() end
+	J.SetTooltip(search, o.tip)
+	card.search = search
+	local bars = J.CreatePool(function ()
+		return J.CreateSectionBar(content, function (self)
+			closed()[self.group] = not closed()[self.group] or nil
+			o.changed()
+		end)
+	end)
+
+	function card:IsOpen() return not o.saved().folded end
+	function card:Unfold() o.saved().folded = nil end
+	function card:Want() return search:Text():lower() end
+	function card:Begin(width)
+		local open = self:IsOpen()
+		self:SetWidth(width)
+		bars:Reset()
+		J.SetCaret(head.caret, open)
+		J.SetShown(search, open)
+		J.SetShown(fold, open)
+		fold:Update()
+		return open, 30
+	end
+	-- A search looks into closed sections too.
+	function card:Section(section, figure, y)
+		local open = self:Want() ~= "" or not closed()[section]
+		local bar = bars:Get()
+		bar.group = section
+		bar:ClearAllPoints()
+		bar:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+		bar:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+		bar:Set(section, figure, open)
+		return open, y + J.SECTION_BAR + 2
+	end
+	function card:Finish(y, words)
+		count:SetText(words or "")
+		local height = self:IsOpen() and y + 16 or 36
+		self:SetHeight(height)
+		return height
+	end
+	return card
+end
+
 function J.CreateBar(host, height, edged, texture)
 	local bar = CreateFrame("StatusBar", nil, host)
 	bar:SetStatusBarTexture(texture or "Interface\\TargetingFrame\\UI-StatusBar")
