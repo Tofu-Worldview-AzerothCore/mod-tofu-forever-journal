@@ -1,21 +1,27 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: World's Library tab (key library), server side. Addon side: addon/Journal/TofuLibrary.lua.
  *
- * Everything in the game that can be read: objects that show a page (books, plaques, gravestones) with a spawn players can reach, and items with page text that something gives (the source lookup, JournalSources.h) or that a listed quest hands out when it is taken. A book is its first page, so the same book in several places, or as an object and an item, is one. The texts and what a character has read are Lore's (JournalLore.cpp: commands P and J, table mod_forever_journal_book_read).
+ * Two lists (Chris, 2026-12-30). The Archive: what is read where it stands, objects that show a page (books, plaques, gravestones, scrolls on a wall) with a spawn players can reach. The Loose Leaf: letters, notes, and books that are items and that a character can keep. An item is no Loose Leaf when a turn-in destroys it (Player::RewardQuest: what the quest asks for, and its listed side drops) or when it starts a quest, which uses it up. One that a quest only hands out stays in the bags, so it is in, with that quest as its source.
  *
- * A book counts once for the account, whoever reads it. One that only the quests of one faction give counts for that faction alone (Chris, 2026-12-26).
+ * A text is its first page: the same one in several places is one book. The texts and what a character has read are Lore's (JournalLore.cpp: commands P and J, table mod_forever_journal_book_read). A book counts once for the account, whoever reads it. One that only the quests of one faction give counts for that faction alone (Chris, 2026-12-26).
+ *
+ * Every Loose Leaf item has a slot that holds the item for the whole account, by the rules of the trophy slots (JournalTofuSlots.h; table mod_forever_journal_tofu_library_letter, named after the twelve letters that were the only ones until 2026-12-30). The Library's progress is the Archive's books read and the slots filled.
  *
  * Built at startup, while the map files may be read for zones; what is left out, and why, is in journal_library_audit.tsv in the server's logs folder.
  *
- * Letters: what a person wrote about their own life, and no quest gives, asks for, or opens (LETTERS, checked by hand), has a slot that holds the item for the whole account, by the rules of the trophy slots (JournalTofuSlots.h; table mod_forever_journal_tofu_library_letter). The filled slots are a count of their own; the books read stay the Library's progress (Chris, 2026-12-26).
- *
- *   LIB:<req>                -> LIBR:<req>:<rows>, LIBD rows, LIBE        the shelves: the same for everyone, so the addon asks once
- *       Z,<place>,<group>,<name>      a place books are in: a zone, or 200000 + the map of an instance; group as Quests::GroupOfZone
- *       B,<book>,<O object, I item>,<item, 0 for an object>,<pages>,<team 0 both, 1 Alliance, 2 Horde>,<era>,<title>,<p and its places, by dots, or ->
- *   LIBS:<req>:<view>        -> LIBSR:<req>:<rows>, LIBSD rows, LIBSE     the books a view has read (view: C, A, H, or E)
+ *   LIB:<req>                -> LIBR:<req>:<rows>, LIBD rows, LIBE        both lists: the same for everyone, so the addon asks once
+ *       Z,<place>,<group>,<name>,<era>      a place they are in: a zone, or 200000 + the map of an instance; group as Quests::GroupOfZone
+ *       B,<book>,O,0,<pages>,<team 0 both, 1 Alliance, 2 Horde>,<era>,<title>,<p and its places, by dots, or ->,<look: LookOf>
+ *       L,<item>,<book>,<pages>,<team>,<era>,<quality>,<how it is had: Q quest, V vendor, D drop, C anything else>,<title>,<p and its places, or ->
+ *   LIBS:<req>:<view>        -> LIBSR:<req>:<rows>, LIBSD rows, LIBSE     the books of both lists a view has read (view: C, A, H, or E)
  *       <book>,<when>,<who read it first>
- *   LIBM:<req>:<book>        -> LIBMR:<req>:<ok or none>:<where>, LIBME   flags the nearest copy of an object on the map (an item: the source command M:<req>:S:I)
- *   LIBL:<req>               -> LIBLR:<req>:<rows>, LIBLD rows, LIBLE        the letters
+ *   LIBW:<req>:O:<book>      -> LIBWR:<req>:<rows>, LIBWD rows, LIBWE     where an object stands, the nearest place first
+ *       P,<place>,<copies there>,<yards to the nearest, -1 on another map>,<the instance's journal ID, 0 for a zone>
+ *       S,<place>,<x>,<y>    a copy, in tenths of a percent of its zone's map
+ *   LIBW:<req>:I:<item>      -> the same with rows Q: the quests that hand an item out when they are taken, which the source lookup doesn't tell of one that is no collectible
+ *       Q,<quest>,<level>,<team>,<races>,<classes>,<zone it is listed under, 0 for none>,<name>
+ *   LIBM:<req>:<book>        -> LIBMR:<req>:<ok or none>:<where>, LIBME   flags the nearest copy of an object on the map
+ *   LIBL:<req>               -> LIBLR:<req>:<rows>, LIBLD rows, LIBLE        the slots
  *       <item>,<book>,<filled 0/1>,<the character carries or banks one 0/1>,<who put it in>,<unix time>
  *   LIBP:<req>:<item>        -> LIBPR:<req>:0:<ok or err>:<message>, LIBPE        puts one in its slot, from the bags or the bank
  *   LIBT:<req>:<item>        -> LIBTR:<req>:0:<ok or err>:<message>, LIBTE        takes it out
@@ -57,30 +63,27 @@ namespace
 
     constexpr uint32 MAX_PAGES = 100;             // more is a loop in page_text
     constexpr std::size_t MAX_PLACES = 8;         // a book's places sent
-    constexpr std::size_t MAX_COPIES = 40;        // an object's spawns kept for the map flag
+    constexpr std::size_t MAX_COPIES = 40;        // an object's spawns kept for the map
+    constexpr uint32 ALLIANCE_RACES = 1101;
+    constexpr uint32 HORDE_RACES = 690;
+    constexpr uint32 ALL_CLASSES = 0x5FF;
 
-    // The letters, in the order their page lists them. A new one is checked by hand first: no quest hands it out, asks for it, or opens it, directly or through a condition, a container, or the object that gives it.
-    constexpr uint32 LETTERS[] = {
-        4100,  // Crumpled Note
-        4101,  // Ripped Note
-        4102,  // Torn Note
-        6304,  // Damp Diary Page (Day 4)
-        6305,  // Damp Diary Page (Day 87)
-        6306,  // Damp Diary Page (Day 512)
-        3711,  // Belamoore's Research Journal
-        5839,  // Journal Page (Athrikus Narassin's)
-        34838, // Mariner's Log
-        39204, // Barely Readable Diary
-        44468, // Water Soaked Letter
-        36877, // Folded Letter: in the gift that Smash the Pumpkin rewards (Chris, 2026-12-26: in)
+    // Items with a text that nobody would call a paper.
+    constexpr uint32 NO_PAPER[] = {
+        18646, // The Eye of Divinity, a trinket
     };
+
+    // The twelve that had a slot before every Loose Leaf item got one (Chris, 2026-12-26): they keep it, whatever the rules say, so that nothing is shut in.
+    constexpr uint32 LETTERS[] = { 4100, 4101, 4102, 6304, 6305, 6306, 3711, 5839, 34838, 39204, 44468, 36877 };
 
     bool IsLetter(uint32 item)
     {
         return std::find(std::begin(LETTERS), std::end(LETTERS), item) != std::end(LETTERS);
     }
 
-    Slots::Store sLetters{ "mod_forever_journal_tofu_library_letter", IsLetter, "letter slot" };
+    bool HasSlot(uint32 item);
+
+    Slots::Store sLetters{ "mod_forever_journal_tofu_library_letter", HasSlot, "Loose Leaf slot" };
 
     struct Copy
     {
@@ -93,18 +96,52 @@ namespace
     struct Book
     {
         uint32 page = 0;
-        uint32 item = 0;                          // the item it is read from, 0 for an object
+        uint32 item = 0;                          // the item it is, 0 for an object
         uint32 pages = 0;
+        uint32 quality = 0;
         uint8 team = 0;
         uint8 era = 0;
+        char how = 'C';
+        std::string look = "c";
         std::string title;
         std::vector<uint32> places;
         std::vector<Copy> copies;
     };
 
     // Written at startup, read on the world thread.
-    std::vector<Book> sBooks;
-    std::unordered_map<uint32, std::size_t> sBookOf; // first page -> index into sBooks
+    std::vector<Book> sBooks;                                       // the Archive
+    std::unordered_map<uint32, std::size_t> sBookOf;                // first page -> index into sBooks
+    std::vector<Book> sLeaves;                                      // the Loose Leaf
+    std::unordered_map<uint32, std::size_t> sLeafOf;                // item -> index into sLeaves
+    std::unordered_map<uint32, std::vector<uint32>> sHandedOut;     // item -> the listed quests that hand it out when they are taken
+
+    bool HasSlot(uint32 item)
+    {
+        return sLeafOf.count(item) != 0;
+    }
+
+    // What an object looks like, by the name of its model: b a book (bg green, bn brown, bu blue, bk black, br red, b any other), s a scroll, p a plaque (pb bronze, pv silver, ps stone), g a gravestone, w a poster, c a curio.
+    std::string LookOf(GameObjectTemplate const& info)
+    {
+        GameObjectDisplayInfoEntry const* display = sGameObjectDisplayInfoStore.LookupEntry(info.displayId);
+        std::string model = display && display->filename ? display->filename : "";
+        std::size_t const slash = model.find_last_of("\\/");
+        if (slash != std::string::npos)
+            model.erase(0, slash + 1);
+        model = Lower(model);
+        auto has = [&model](std::string_view word) { return model.find(word) != std::string::npos; };
+        if (has("poster"))
+            return "w";
+        if (has("tombstone") || has("gravestone"))
+            return "g";
+        if (has("plaque") || has("tablet") || has("statue") || has("monument") || has("pedestal") || has("plate"))
+            return has("bronze") ? "pb" : has("silver") || has("steel") || has("dalaran") ? "pv" : "ps";
+        if (has("scroll"))
+            return "s";
+        if (has("book"))
+            return has("green") ? "bg" : has("brown") ? "bn" : has("blue") ? "bu" : has("black") || has("trap") ? "bk" : has("red") ? "br" : "b";
+        return "c";
+    }
 
     // Books of the database that nobody is meant to see.
     bool Unlisted(std::string const& name)
@@ -185,6 +222,9 @@ namespace
         uint32 const start = getMSTime();
         sBooks.clear();
         sBookOf.clear();
+        sLeaves.clear();
+        sLeafOf.clear();
+        sHandedOut.clear();
         std::map<uint32, std::string> leftOut;
 
         std::unordered_map<uint32, std::vector<Copy>> copies = CopiesByPage();
@@ -205,6 +245,7 @@ namespace
             b.page = page;
             b.pages = PagesOf(page);
             b.title = info->name;
+            b.look = LookOf(*info);
             std::map<uint32, uint32> count; // place -> copies
             for (Copy const& c : copies[page])
                 ++count[Shared::IsOpenMapOrEnclave(c.map) ? c.zone : Sources::INSTANCE_PLACE + c.map];
@@ -219,116 +260,216 @@ namespace
             sBooks.push_back(std::move(b));
         }
 
-        // Quests that hand an item out when they are taken: the source lookup knows only what they reward.
-        std::unordered_map<uint32, std::vector<uint32>> handedOut;
+        // What quests do with an item: hand it out when they are taken (the source lookup knows only what they reward), or destroy it at the turn-in.
+        std::unordered_set<uint32> destroyed;
         for (auto const& [questId, quest] : sObjectMgr->GetQuestTemplates())
-            if (uint32 item = quest->GetSrcItemId())
-                handedOut[item].push_back(questId);
+        {
+            uint32 zone = 0;
+            int8 side = -1;
+            if (uint32 item = quest->GetSrcItemId(); item && Quests::PlaceOf(questId, zone, side))
+                sHandedOut[item].push_back(questId);
+            for (uint32 item : quest->RequiredItemId)
+                if (item)
+                    destroyed.insert(item);
+            for (uint8 i = 0; i < QUEST_SOURCE_ITEM_IDS_COUNT; ++i)
+                if (quest->ItemDrop[i] && quest->ItemDropQuantity[i])
+                    destroyed.insert(quest->ItemDrop[i]);
+        }
+        for (auto& [item, quests] : sHandedOut)
+            std::sort(quests.begin(), quests.end());
 
         std::vector<ItemTemplate const*> items;
         for (auto const& [entry, item] : *sObjectMgr->GetItemTemplateStore())
             if (item.PageText && sObjectMgr->GetPageText(item.PageText))
                 items.push_back(&item);
         std::sort(items.begin(), items.end(), [](ItemTemplate const* a, ItemTemplate const* b) { return a->ItemId < b->ItemId; });
+        std::unordered_set<uint32> texts; // a text that two items have is one leaf, the first's
+        std::map<uint32, std::string> noLeaf;
         for (ItemTemplate const* item : items)
         {
+            std::string why;
+            auto handed = sHandedOut.find(item->ItemId);
+            uint32 const bits = Sources::SourceBits(Sources::KIND_ITEM, item->ItemId);
             if (Unlisted(item->Name1))
+                why = "test item: ";
+            else if (std::find(std::begin(NO_PAPER), std::end(NO_PAPER), item->ItemId) != std::end(NO_PAPER))
+                why = "no paper: ";
+            else if (!bits && handed == sHandedOut.end() && !IsLetter(item->ItemId))
+                why = "nothing gives the item: ";
+            else if (destroyed.count(item->ItemId) && !IsLetter(item->ItemId))
+                why = "a quest takes it: ";
+            else if (item->StartQuest && !IsLetter(item->ItemId))
+                why = "it starts a quest, which uses it up: ";
+            else if (!texts.insert(item->PageText).second)
+                why = "the same text as another item: ";
+            if (!why.empty())
             {
-                leftOut.emplace(item->PageText, "test item: " + item->Name1);
-                continue;
-            }
-            std::vector<uint32> places = Sources::Places(Sources::KIND_ITEM, item->ItemId);
-            bool given = Sources::SourceBits(Sources::KIND_ITEM, item->ItemId) != 0;
-            uint8 team = given ? Sources::TeamOf(Sources::KIND_ITEM, item->ItemId) : 0;
-            bool first = !given;
-            for (uint32 questId : handedOut[item->ItemId])
-            {
-                uint32 zone = 0;
-                int8 side = -1;
-                if (!Quests::PlaceOf(questId, zone, side))
-                    continue;
-                uint8 const wire = side == TEAM_ALLIANCE ? 1 : side == TEAM_HORDE ? 2 : 0;
-                team = first || team == wire ? wire : 0;
-                first = false;
-                given = true;
-                if (zone && std::find(places.begin(), places.end(), zone) == places.end())
-                    places.push_back(zone);
-            }
-            if (!given)
-            {
-                leftOut.emplace(item->PageText, "nothing gives the item: " + item->Name1);
-                continue;
-            }
-            auto known = sBookOf.find(item->PageText);
-            if (known != sBookOf.end())
-            {
-                // The same text from another item (or already an object): one book, in the places of both.
-                Book& b = sBooks[known->second];
-                if (b.team != team)
-                    b.team = 0;
-                for (uint32 place : places)
-                    if (std::find(b.places.begin(), b.places.end(), place) == b.places.end())
-                        b.places.push_back(place);
+                noLeaf.emplace(item->ItemId, why + item->Name1);
                 continue;
             }
             Book b;
             b.page = item->PageText;
             b.item = item->ItemId;
             b.pages = PagesOf(item->PageText);
-            b.team = team;
+            b.quality = item->Quality;
             b.title = item->Name1;
-            b.places = std::move(places);
-            sBookOf[b.page] = sBooks.size();
-            sBooks.push_back(std::move(b));
+            b.places = Sources::Places(Sources::KIND_ITEM, item->ItemId);
+            // The bits: 1 vendor, 2 drop, 4 quest (Source bits in src/JournalCollections.cpp).
+            b.how = bits & 0x1 ? 'V' : (bits & 0x4) || handed != sHandedOut.end() ? 'Q' : bits & 0x2 ? 'D' : 'C';
+            bool first = !bits;
+            b.team = first ? 0 : Sources::TeamOf(Sources::KIND_ITEM, item->ItemId);
+            if (handed != sHandedOut.end())
+                for (uint32 questId : handed->second)
+                {
+                    uint32 zone = 0;
+                    int8 side = -1;
+                    Quests::PlaceOf(questId, zone, side);
+                    uint8 const wire = side == TEAM_ALLIANCE ? 1 : side == TEAM_HORDE ? 2 : 0;
+                    b.team = first || b.team == wire ? wire : 0;
+                    first = false;
+                    if (zone && std::find(b.places.begin(), b.places.end(), zone) == b.places.end())
+                        b.places.push_back(zone);
+                }
+            sLeafOf[b.item] = sLeaves.size();
+            sLeaves.push_back(std::move(b));
         }
 
-        for (Book& b : sBooks)
-        {
-            uint8 era = b.places.empty() ? 0 : Era::MAX;
-            for (uint32 place : b.places)
-                era = std::min(era, PlaceEra(place));
-            b.era = era;
-            if (b.places.size() > MAX_PLACES)
-                b.places.resize(MAX_PLACES);
-            leftOut.erase(b.page);
-        }
+        for (std::vector<Book>* list : { &sBooks, &sLeaves })
+            for (Book& b : *list)
+            {
+                uint8 era = b.places.empty() ? 0 : Era::MAX;
+                for (uint32 place : b.places)
+                    era = std::min(era, PlaceEra(place));
+                b.era = era;
+                if (b.places.size() > MAX_PLACES)
+                    b.places.resize(MAX_PLACES);
+            }
 
         std::ofstream audit(sLog->GetLogsDir() + "journal_library_audit.tsv", std::ios::trunc);
-        audit << "page\tkind\titem\tpages\tteam\tera\ttitle\tplaces\n";
-        for (Book const& b : sBooks)
-        {
-            audit << b.page << '\t' << (b.item ? "item" : "object") << '\t' << b.item << '\t' << b.pages << '\t' << uint32(b.team) << '\t' << uint32(b.era) << '\t' << b.title << '\t';
-            for (std::size_t i = 0; i < b.places.size(); ++i)
-                audit << (i ? ", " : "") << PlaceName(b.places[i]);
-            audit << '\n';
-        }
+        audit << "page\tkind\titem\tpages\tteam\tera\ttitle\tplaces\tlook or how\n";
+        for (std::vector<Book> const* list : { &sBooks, &sLeaves })
+            for (Book const& b : *list)
+            {
+                audit << b.page << '\t' << (b.item ? "item" : "object") << '\t' << b.item << '\t' << b.pages << '\t' << uint32(b.team) << '\t' << uint32(b.era) << '\t' << b.title << '\t';
+                for (std::size_t i = 0; i < b.places.size(); ++i)
+                    audit << (i ? ", " : "") << PlaceName(b.places[i]);
+                audit << '\t' << (b.item ? std::string(1, b.how) : b.look) << '\n';
+            }
         for (auto const& [page, why] : leftOut)
-            audit << page << "\tleft out\t\t\t\t\t" << why << "\t\n";
+            audit << page << "\tleft out\t\t\t\t\t" << why << "\t\t\n";
+        for (auto const& [item, why] : noLeaf)
+            audit << "\tleft out\t" << item << "\t\t\t\t" << why << "\t\t\n";
 
-        LOG_INFO("server.loading", ">> mod-forever-journal: {} books in the Library ({} left out, see journal_library_audit.tsv) in {} ms", sBooks.size(), leftOut.size(), GetMSTimeDiffToNow(start));
+        LOG_INFO("server.loading", ">> mod-forever-journal: {} books in the Library's Archive and {} papers in its Loose Leaf ({} left out, see journal_library_audit.tsv) in {} ms", sBooks.size(), sLeaves.size(), leftOut.size() + noLeaf.size(), GetMSTimeDiffToNow(start));
     }
 
     // ---- requests --------------------------------------------------------------------------------
+
+    std::string PlacesText(Book const& b)
+    {
+        std::string at;
+        for (std::size_t i = 0; i < b.places.size(); ++i)
+            at += (i ? "." : "p") + std::to_string(b.places[i]);
+        return at.empty() ? "-" : at;
+    }
+
+    void Answer(Player* player, std::string_view command, std::string const& req, std::vector<std::string> const& rows)
+    {
+        Send(player, Acore::StringFormat("{}R:{}:{}", command, req, rows.size()));
+        SendRows(player, Acore::StringFormat("{}D:{}", command, req), rows);
+        Send(player, Acore::StringFormat("{}E:{}", command, req));
+    }
 
     void HandleShelves(Player* player, std::string const& req)
     {
         std::vector<std::string> rows;
         std::unordered_set<uint32> places;
+        for (std::vector<Book> const* list : { &sBooks, &sLeaves })
+            for (Book const& b : *list)
+                for (uint32 place : b.places)
+                    if (places.insert(place).second)
+                        rows.push_back(Acore::StringFormat("Z,{},{},{},{}", place, PlaceGroup(place), Escape(PlaceName(place), 48), uint32(PlaceEra(place))));
         for (Book const& b : sBooks)
-            for (uint32 place : b.places)
-                if (places.insert(place).second)
-                    rows.push_back(Acore::StringFormat("Z,{},{},{}", place, PlaceGroup(place), Escape(PlaceName(place), 48)));
-        for (Book const& b : sBooks)
+            rows.push_back(Acore::StringFormat("B,{},O,0,{},{},{},{},{},{}", b.page, b.pages, uint32(b.team), uint32(b.era), Escape(b.title, 60), PlacesText(b), b.look));
+        for (Book const& b : sLeaves)
+            rows.push_back(Acore::StringFormat("L,{},{},{},{},{},{},{},{},{}", b.item, b.page, b.pages, uint32(b.team), uint32(b.era), b.quality, b.how, Escape(b.title, 60), PlacesText(b)));
+        Answer(player, "LIB", req, rows);
+    }
+
+    // Where an object stands, or which quests hand an item out.
+    void HandleWhere(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        uint32 id = 0;
+        if (args.size() < 4 || !ParseUInt(args[3], id) || (args[2] != "O" && args[2] != "I"))
         {
-            std::string at;
-            for (std::size_t i = 0; i < b.places.size(); ++i)
-                at += (i ? "." : "p") + std::to_string(b.places[i]);
-            rows.push_back(Acore::StringFormat("B,{},{},{},{},{},{},{},{}", b.page, b.item ? 'I' : 'O', b.item, b.pages, uint32(b.team), uint32(b.era),
-                Escape(b.title, 60), at.empty() ? "-" : at));
+            SendError(player, req, "bad");
+            return;
         }
-        Send(player, Acore::StringFormat("LIBR:{}:{}", req, rows.size()));
-        SendRows(player, "LIBD:" + req, rows);
-        Send(player, "LIBE:" + req);
+        std::vector<std::string> rows;
+        if (args[2] == "I")
+        {
+            if (auto itr = sHandedOut.find(id); itr != sHandedOut.end())
+                for (uint32 questId : itr->second)
+                {
+                    Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+                    uint32 zone = 0;
+                    int8 side = -1;
+                    if (!quest || !Quests::PlaceOf(questId, zone, side))
+                        continue;
+                    uint32 races = quest->GetAllowableRaces() & (ALLIANCE_RACES | HORDE_RACES);
+                    if (races == ALLIANCE_RACES || races == HORDE_RACES || races == (ALLIANCE_RACES | HORDE_RACES))
+                        races = 0;
+                    uint32 classes = quest->GetRequiredClasses() & ALL_CLASSES;
+                    if (classes == ALL_CLASSES)
+                        classes = 0;
+                    rows.push_back(Acore::StringFormat("Q,{},{},{},{},{},{},{}", questId, quest->GetQuestLevel(), side == TEAM_ALLIANCE ? 1 : side == TEAM_HORDE ? 2 : 0, races, classes, zone, Escape(quest->GetTitle(), 80)));
+                }
+            Answer(player, "LIBW", req, rows);
+            return;
+        }
+        auto itr = sBookOf.find(id);
+        if (itr == sBookOf.end())
+        {
+            Answer(player, "LIBW", req, rows);
+            return;
+        }
+        struct Here { uint32 place = 0; uint32 copies = 0; int32 yards = -1; uint32 instance = 0; };
+        std::vector<Here> here;
+        std::vector<std::string> spots;
+        for (Copy const& c : sBooks[itr->second].copies)
+        {
+            uint32 const place = Shared::IsOpenMapOrEnclave(c.map) ? c.zone : Sources::INSTANCE_PLACE + c.map;
+            if (!place)
+                continue;
+            auto known = std::find_if(here.begin(), here.end(), [place](Here const& h) { return h.place == place; });
+            if (known == here.end())
+            {
+                Here h;
+                h.place = place;
+                if (place >= Sources::INSTANCE_PLACE)
+                    if (Index::Place instance; Index::FindInstanceOnMap(c.map, instance))
+                        h.instance = instance.instance;
+                here.push_back(h);
+                known = std::prev(here.end());
+            }
+            ++known->copies;
+            if (c.map == player->GetMapId())
+                if (int32 const yards = int32(player->GetDistance2d(c.x, c.y)); known->yards < 0 || yards < known->yards)
+                    known->yards = yards;
+            float x = 0.0f, y = 0.0f;
+            if (!known->instance && Shared::ZonePercent(place, c.x, c.y, x, y) && x >= 0.0f && x <= 100.0f && y >= 0.0f && y <= 100.0f)
+                spots.push_back(Acore::StringFormat("S,{},{},{}", place, uint32(x * 10.0f + 0.5f), uint32(y * 10.0f + 0.5f)));
+        }
+        std::stable_sort(here.begin(), here.end(), [](Here const& a, Here const& b)
+        {
+            if ((a.yards < 0) != (b.yards < 0))
+                return b.yards < 0;
+            return a.yards != b.yards ? a.yards < b.yards : a.copies > b.copies;
+        });
+        for (Here const& h : here)
+            rows.push_back(Acore::StringFormat("P,{},{},{},{}", h.place, h.copies, h.yards, h.instance));
+        rows.insert(rows.end(), spots.begin(), spots.end());
+        Answer(player, "LIBW", req, rows);
     }
 
     void HandleRead(Player* player, std::string const& req, std::vector<std::string_view> const& args)
@@ -339,17 +480,19 @@ namespace
             if (!viewer)
                 return;
             std::vector<std::string> rows;
-            for (Book const& b : sBooks)
+            std::unordered_set<uint32> pages; // an object and an item can have the same text
+            for (std::vector<Book> const* list : { &sBooks, &sLeaves })
+                for (Book const& b : *list)
+                    pages.insert(b.page);
+            for (uint32 page : pages)
             {
-                std::vector<Account::Done> who = snapshot.Who(Account::KIND_BOOK, b.page, view);
+                std::vector<Account::Done> who = snapshot.Who(Account::KIND_BOOK, page, view);
                 if (who.empty())
                     continue;
                 Account::Character const* c = snapshot.Find(who.front().guid);
-                rows.push_back(Acore::StringFormat("{},{},{}", b.page, who.front().date, c ? Escape(c->name, 20) : std::string("-")));
+                rows.push_back(Acore::StringFormat("{},{},{}", page, who.front().date, c ? Escape(c->name, 20) : std::string("-")));
             }
-            Send(viewer, Acore::StringFormat("LIBSR:{}:{}", req, rows.size()));
-            SendRows(viewer, "LIBSD:" + req, rows);
-            Send(viewer, "LIBSE:" + req);
+            Answer(viewer, "LIBS", req, rows);
         });
     }
 
@@ -377,23 +520,19 @@ namespace
         std::map<uint32, Slots::Kept> const filled = Slots::Filled(sLetters, player->GetSession()->GetAccountId());
         std::map<uint32, Slots::Place> const carried = Slots::Missing(player, sLetters);
         std::vector<std::string> rows;
-        for (uint32 item : LETTERS)
+        for (Book const& b : sLeaves)
         {
-            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
-            if (!proto || !sBookOf.count(proto->PageText))
-                continue;
+            uint32 const item = b.item;
             auto const kept = filled.find(item);
             bool const in = kept != filled.end();
-            rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", item, proto->PageText, in ? 1 : 0, carried.count(item) ? 1 : 0, in ? Escape(kept->second.name, 24) : std::string("-"), in ? kept->second.at : 0));
+            rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", item, b.page, in ? 1 : 0, carried.count(item) ? 1 : 0, in ? Escape(kept->second.name, 24) : std::string("-"), in ? kept->second.at : 0));
         }
-        Send(player, "LIBLR:" + req + ":" + std::to_string(rows.size()));
-        SendRows(player, "LIBLD:" + req, rows);
-        Send(player, "LIBLE:" + req);
+        Answer(player, "LIBL", req, rows);
     }
 
     void HandlePutIn(Player* player, std::string_view command, std::string const& req, uint32 item)
     {
-        if (!IsLetter(item))
+        if (!HasSlot(item))
             Slots::Reply(player, command, req, false, "That item has no slot in the Library.");
         else if (Slots::Filled(sLetters, player->GetSession()->GetAccountId()).count(item))
             Slots::Reply(player, command, req, false, "Its slot already holds one.");
@@ -414,6 +553,8 @@ namespace
             HandleShelves(player, req);
         else if (command == "LIBS")
             HandleRead(player, req, args);
+        else if (command == "LIBW")
+            HandleWhere(player, req, args);
         else if (command == "LIBM")
             HandleMap(player, req, args);
         else if (command == "LIBL")
@@ -440,7 +581,7 @@ namespace
         // After the module's own startup (registered first), which builds the index, the source lookup, and the quests.
         void OnStartup() override
         {
-            LOG_INFO("server.loading", ">> mod-forever-journal: {} letters in their slots in the Library", Slots::Purge(sLetters));
+            LOG_INFO("server.loading", ">> mod-forever-journal: {} papers in their slots in the Library", Slots::Purge(sLetters));
             if (GetConfig().enabled && Lore::Ready())
                 Build();
         }

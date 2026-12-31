@@ -19,6 +19,8 @@
 --                                      o.indent moves it to the right
 --     d.Opens(key, o)                  a row that a click opens and closes, closed at first, with an arrow in place of the icon; whether it is open, as d.Fold
 --     d.PlaceRow(o, tall)              such a row, empty, for a caller that fills it by itself
+--     d.SlotHead(o)                    the top for an item with a slot of its own, in place of d.Head: { item, state ("in", "have", or nil: J.CreateItemSlot's Set), name, color = { r, g, b }, text (under the name), tip(tooltip), click, drop (what a drag onto the slot does) }
+--     d.Sources(list, letter, id, state)   where a thing comes from, core's drop-downs (CoreSources.lua): list from J.LoadSourcesNear, state a table of the page's that keeps what is open. Whether there was anything to write
 
 local J = Journal
 
@@ -35,7 +37,7 @@ end
 
 function J.CreateDetailPanel(parent, opts)
 	opts = opts or {}
-	local d = { y = 0, width = 0 }
+	local d = { y = 0, width = 0, opts = opts }
 	local right = J.CreateInset(parent)
 	right:SetPoint("TOPLEFT", opts.left or parent, opts.left and "TOPRIGHT" or "TOPLEFT", opts.left and 6 or 0, 0)
 	right:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
@@ -171,6 +173,7 @@ local LINE, TALL = 22, 36
 local WHITE = { 1, 1, 1 }
 
 function J.AddPanelRows(d)
+	local opts = d.opts
 	d.rows = d.Pool(function ()
 		local b = CreateFrame("Button", nil, d.content)
 		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -240,5 +243,42 @@ function J.AddPanelRows(d)
 		d.y = d.y - 2
 		d.Line(kind, 0.8, 0.74, 0.6, nil, 44)
 		d.y = math.max(d.y, 42)
+	end
+	d.slots = d.Pool(function ()
+		local b = J.CreateItemSlot(d.content, 40)
+		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		b:SetScript("OnClick", function (self) if self.line.click then self.line.click() end end)
+		b:SetScript("OnReceiveDrag", function (self) if self.line.drop then self.line.drop() end end)
+		J.SetTooltip(b, function (tip, self)
+			tip:SetText(self.line.name, 1, 0.82, 0)
+			if self.line.tip then self.line.tip(tip) end
+		end)
+		return b
+	end)
+	function d.SlotHead(o)
+		local b = d.Put(d.slots:Get(), 2, 0)
+		b.line = o
+		b:Set(J.ItemIcon(o.item), o.state)
+		d.Gap(3)
+		local c = o.color or { 1, 0.82, 0 }
+		d.Line(o.name, c[1], c[2], c[3], "GameFontNormalLarge", 52)
+		d.y = d.y - 2
+		d.Line(o.text, 1, 1, 1, nil, 52)
+		d.y = math.max(d.y, 48)
+	end
+	local STEP = 14
+	function d.Sources(list, letter, id, state)
+		local lines = J.SourceLines(J.GroupSources(list, letter, id), state, opts.redraw)
+		for _, l in ipairs(lines) do
+			local indent = STEP * l.depth
+			if l.head then
+				d.Row({ indent = indent, name = "|T" .. l.icon .. ":16:16:0:0|t " .. l.text, color = WHITE, figure = l.side, open = l.fold, click = l.click })
+			elseif l.more then
+				d.Row({ indent = indent, name = l.text, click = l.click })
+			else
+				d.Row({ indent = indent, name = l.text, desc = J.NonEmpty(((l.detail or ""):gsub("\n", ". "))), icon = l.icon or l.fold == nil and "Interface\\QuestFrame\\UI-Quest-BulletPoint" or nil, figure = l.side, open = l.fold, click = l.click, tip = l.tip and function (tip) l.tip(tip) end or nil })
+			end
+		end
+		return #lines > 0
 	end
 end

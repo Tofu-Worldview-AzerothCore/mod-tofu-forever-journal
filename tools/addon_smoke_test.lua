@@ -753,9 +753,16 @@ local function serve(msg)
 			list("V", req, args[3] .. ":12:0:Elwynn Forest", { "Green hills%2C old forest." })
 		end
 	elseif cmd == "LIB" then
-		-- Tofu: the shelves: a book in two zones, a letter no place gives, a gravestone, one only the Horde's quests give, one in a dungeon.
-		list("LIB", req, "8", { "Z,1519,E,Stormwind City", "Z,12,E,Elwynn Forest", "Z,200036,D,The Deadmines", "B,1001,O,0,2,0,0,The Kaldorei and the Well of Eternity,p1519.12", "B,2002,I,777,1,0,0,A Letter,-",
-			"B,3003,O,0,1,0,0,Old Gravestone,p12", "B,4004,I,778,1,2,0,Horde Orders,p12", "B,5005,O,0,3,0,0,Mine Ledger,p200036" })
+		-- Tofu: the Archive: a book in two zones, a gravestone, a scroll, a plaque, one in a dungeon. The Loose Leaf: a letter no place gives, and one only the Horde's quests hand out.
+		list("LIB", req, "10", { "Z,1519,E,Stormwind City,0", "Z,12,E,Elwynn Forest,0", "Z,200036,D,The Deadmines,0", "B,1001,O,0,2,0,0,The Kaldorei and the Well of Eternity,p1519.12,bn",
+			"B,3003,O,0,1,0,0,Old Gravestone,p12,g", "B,5005,O,0,3,0,0,Mine Ledger,p200036,bk", "B,6006,O,0,1,0,0,First History Scroll,p12,s", "B,7007,O,0,1,0,0,Uther the Lightbringer,p1519,ps",
+			"L,777,2002,1,0,0,1,D,A Letter,-", "L,778,4004,1,2,0,1,Q,Horde Orders,p12" })
+	elseif cmd == "LIBW" then
+		if args[3] == "O" then
+			list("LIBW", req, "5", { "P,1519,1,120,0", "P,12,2,-1,0", "S,1519,405,551", "S,12,300,310", "S,12,450,460" })
+		else
+			list("LIBW", req, args[4] == "778" and "1" or "0", args[4] == "778" and { "Q,167,12,2,0,0,12,Oh Brother. . ." } or {})
+		end
 	elseif cmd == "LIBS" then
 		list("LIBS", req, "2", emptyLibrary and {} or { "1001,1700000000,Tester", "2002,1700000100,Altchar" })
 	elseif cmd == "LIBM" then
@@ -1005,7 +1012,7 @@ local function serve(msg)
 	elseif cmd == "BTYW" then
 		list("BTYW", req, args[3] .. ":1:-", { "0,0,781,179,Stormwind City,Stormwind Keep" })
 	elseif cmd == "LIBL" then
-		list("LIBL", req, "1", { "777,2002,0,0,-,0" })
+		list("LIBL", req, "2", { "777,2002,0,0,-,0", "778,4004,0,0,-,0" })
 	elseif cmd == "STATJ" then -- a point captured, bounty targets, the arena rank, and mounts
 		list("STATJ", req, "4", { "O182097,0,0,12,12,Eastwall Tower Banner", "K0,0,0,5,5", "R2,0,0,22,22", "C1,1,2,1,2" })
 	elseif cmd == "EXPT" then -- TRAVEL: tools/map_viewer_test.lua's own
@@ -2625,44 +2632,42 @@ step("exploration: the world, a zone, lore, the discovery banner", function ()
 	tick(0.5)
 end)
 
-step("library: the shelves, reading, the banner", function ()
+step("library: the Archive, reading, the banner", function ()
 	JournalCharDB.tofuLibrary = nil
 	SlashCmdList.JOURNALLORE("library")
 	tick(1)
 	assert(J.view.section == "library", "/lore library didn't open the Library")
-	clickRail("all")
-	assert(railRow("all").category.done == 2 and railRow("all").category.total == 5 and railRow("carried").category.total == 1, "a book in two zones counts once")
-	local function spine(id) return find(function (f) local b = rawget(f, "book") return type(b) == "table" and b.id == id and f:IsVisible() end) end
-	assert(spine(1001) and spine(1001).title:IsShown() and spine(3003) and not spine(3003).title:IsShown(), "a read book has its title, an unread one is a gap")
-	spine(3003).__scripts.OnEnter(spine(3003))
-	-- an unread one flags its place and never opens
+	local function thing(id) return find(function (f) local e = rawget(f, "entry") return type(e) == "table" and type(e.book) == "table" and e.book.id == id and f:IsVisible() end) end
+	local function pick(id) local b = assert(thing(id), "not there: " .. id) b.__scripts.OnClick(b) tick(0.5) end
+	assert(not railRow("all") and not railRow("letters") and railRow("E").category.total == 4 and railRow("E").category.done == 1, "a book in two zones counts once for its continent")
+	clickRail(12)
+	assert(thing(1001) and thing(1001).title:IsShown() and thing(3003) and not thing(3003).text:IsShown() and not thing(7007), "a read book has its title, an unread one is dark")
+	thing(3003).__scripts.OnEnter(thing(3003))
+	-- an unread one shows where it is and never opens
 	local pages = counts.P or 0
-	spine(3003).__scripts.OnClick(spine(3003))
+	pick(3003)
+	assert((counts.P or 0) == pages and textShown("^Not read yet%.$") and textShown("^Where to read it$") and textShown("^Stormwind City$"), "an unread book's panel")
+	local read = buttonShown("Read")
+	assert(not read.__enabled or read.why:IsShown(), "an unread book can be opened")
+	pick(1001)
+	assert(textShown("^Read by Tester on ") and not buttonShown("Read").why:IsShown(), "a read book's panel")
+	buttonShown("Read").__scripts.OnClick(buttonShown("Read"))
 	tick(0.5)
-	assert((counts.P or 0) == pages and sent[#sent]:match("^LIBM:%d+:3003$"), "an unread book: " .. sent[#sent])
-	spine(1001).__scripts.OnClick(spine(1001))
-	tick(0.5)
-	assert(textShown("^|cffffd200Page 1|r\n\nLong ago, the night elves%.\n\nHello Tester%.\n\n|cffffd200Page 2|r\n\nIt fell in 10000%.$"), "pages not joined in order, placeholders not filled in, or read as numbers")
+	assert(textShown("Page 1|r\n\nLong ago, the night elves%.\n\nHello Tester%.\n\n|cff%x+Page 2|r\n\nIt fell in 10000%.$"), "pages not joined in order, placeholders not filled in, or read as numbers")
 	assert(JournalCharDB.loreRead.b1001, "reading a book didn't mark it read")
 	buttonShown("Back to the shelf").__scripts.OnClick()
-	assert(spine(1001), "back to the shelf")
-	-- the filter, the search, and a faction's own books
+	assert(not buttonShown("Back to the shelf") and thing(1001), "back to the shelf")
+	-- the filter and the search
 	J.SetFilterShown("library", "read", false)
-	assert(not spine(1001) and spine(3003), "Read unticked")
+	assert(not thing(1001) and thing(3003), "Read unticked")
 	J.ResetFilters("library")
-	J.SetMasterView("A")
-	tick(1)
-	assert(not spine(4004) and railRow("all").category.total == 4, "the Horde's own book on Alliance")
-	J.SetMasterView("E")
-	tick(1)
-	assert(spine(4004), "the Horde's own book on Account")
 	local box = find(isSearch)
 	box:SetText("ledger")
 	tick(0.5)
-	assert(spine(5005) and not spine(1001), "the search")
+	assert(thing(5005) and not thing(1001), "the search")
 	box:SetText("")
 	tick(0.5)
-	-- a book read while playing: its banner opens it
+	-- a book read while playing: its banner opens it, on the view it is on
 	J.OpenSection("dungeons", true)
 	tick(0.5)
 	reply("BN:0:2002:A Letter")
@@ -2670,7 +2675,8 @@ step("library: the shelves, reading, the banner", function ()
 	assert(textShown("^Added to your library$") and textShown("^A Letter$"), "book banner not shown")
 	JournalLoreBanner.__scripts.OnClick(JournalLoreBanner, "LeftButton")
 	tick(1)
-	assert(J.view.section == "library" and buttonShown("Back to the shelf"), "the banner's book not opened")
+	assert(J.view.section == "library" and buttonShown("Back to the shelf") and railRow("anywhere"), "the banner's paper not opened in the Loose Leaf")
+	J.StartOver()
 	J.OpenSection("dungeons", true)
 	tick(0.5)
 end)
@@ -4478,7 +4484,7 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 	roundTrip("quests", railOf(12, "ZE"), railOf(40, "ZE"))
 	roundTrip("quests", function () Journal.OpenQuest(167) end, railOf(12, "ZE"))
 	roundTrip("explore", function () J.OpenLore(12) end, function () J.OpenLore(40) end)
-	roundTrip("library", function () J.OpenLibrary(1001) end, railOf("all"))
+	roundTrip("library", function () J.OpenLibrary(1001) end, railOf(12, "E"))
 	roundTrip("gear", railOf("R:Tier 1", "R"), railOf("R:Tier 2", "R")) -- a tier shows the set of the character's class at once
 	roundTrip("rares", textClick("Slark"), textClick("Master Digger"))
 	roundTrip("directory", railOf("c7"), railOf("c" .. 1))

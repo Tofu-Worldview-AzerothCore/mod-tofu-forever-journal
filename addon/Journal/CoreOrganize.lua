@@ -6,6 +6,7 @@
 --       saved()       the page's own table in JournalCharDB; the organizer keeps organize (the order) and at (the row picked in each order) in it
 --       keep(item)    whether the view has the item (all without it)
 --       count(item)   its done and total
+--       unit(item)    what the item is a copy of, for a page whose things can stand in several rows (a book in two zones, an item for each): a row counts each unit once, however many copies are under it; nil without it
 --       filter()      a function (item) -> whether the Filter leaves anything of it, asked for once a build: a row the Filter empties leaves the sidebar, and the bars go on counting everything
 --       tops          true: a top row is a page of its own, which lists everything under it; without it such a row only opens and closes
 --       all           { name, icon, tip } for a first row that lists everything, or nil
@@ -104,7 +105,12 @@ function J.CreateOrganizer(spec)
 					byId[id] = row
 					table.insert(list, row)
 				end
-				row.done, row.total = row.done + done, row.total + total
+				local unit = spec.unit and spec.unit(item)
+				if unit then row.units = row.units or {} end
+				if not unit or not row.units[unit] then
+					row.done, row.total = row.done + done, row.total + total
+					if unit then row.units[unit] = true end
+				end
 				row.era = math.min(row.era, item.era or 0)
 				row.shown = row.shown or shown
 				list = row.children
