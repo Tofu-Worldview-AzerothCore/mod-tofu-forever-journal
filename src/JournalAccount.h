@@ -39,7 +39,7 @@ namespace Journal::Account
     enum Kind : uint8
     {
         KIND_ACHIEVEMENT = 0, // achievement id; date: completion
-        KIND_QUEST       = 1, // quest id (rewarded, active rows only); no date
+        KIND_QUEST       = 1, // quest id (rewarded, active rows only, and KIND_KEPT_QUEST); no date
         KIND_TITLE       = 2, // CharTitles.dbc id; no date
         KIND_SPELL       = 3, // spell id the character knows (mounts, companions, recipes); no date; ids required
         KIND_KILL        = 4, // creature entry killed (Bounty table); date: first kill
@@ -67,6 +67,7 @@ namespace Journal::Account
         KIND_LOAN_REPAID = 24,   // gold paid back to Blackwater Lending, the fee included, id 0, count in copper (JournalTofuIsland.cpp); date: the first payment
         KIND_BOSS = 25,          // dungeon or raid boss defeated on any difficulty, by Journal::Counts::BossId (JournalTofuCounts.cpp), earlier kills by what proves them (SetBossProofs); date: the first recorded one, 0 when only a proof is left
         KIND_CURRENCY = 26,      // currency obtained, by item, count how many (JournalTofuEmblems.cpp); arena points (43307) alone are written there by hand: count is what the character held when last looked at, last 0 until it earned some
+        KIND_KEPT_QUEST = 27,    // quest turned in that a spell can take off the core's list again (TurnedIn), count 1; read as KIND_QUEST; date: when it was first recorded
         KIND_COUNT
     };
 
@@ -183,11 +184,14 @@ namespace Journal::Account
     // Keeps the best value a character reached in its row of a record kind: count holds the value, last when it was reached, first when any value was first recorded. An equal or worse value changes nothing. Safe from map threads. False as Record. A kind uses Record or RecordBest, never both.
     bool RecordBest(Player* player, Kind kind, uint32 id, uint32 value, Best best);
 
+    // Whether a character that is in the world has ever turned a quest in. The core forgets some: a spell with effect 139 takes them off its list, such as the ten quests that taking Troll Patrol clears. The Journal records those at the turn-in, and at login the ones the core still knows. For what is done, never for what can be taken: that is the core's list alone. Safe from map threads.
+    bool TurnedIn(Player* player, uint32 questId);
+
     // The wire letter of a view (C E A H), and back; fallback for an unknown letter.
     char ViewLetter(View view);
     View ViewFromLetter(char letter, View fallback);
 
-    // The wire letter of a kind (A Q T S K L G U H N B P O M W R D V Y I X Z J F C E c), and back; KIND_COUNT for an unknown letter.
+    // The wire letter of a kind (A Q T S K L G U H N B P O M W R D V Y I X Z J F C E c k), and back; KIND_COUNT for an unknown letter.
     char KindLetter(Kind kind);
     Kind KindFromLetter(char letter);
 }

@@ -236,8 +236,8 @@ namespace Journal::Quests
 
         // Tofu: givers that no spawn and no script brings (checked by hand, 2026-12-25): a rule can't tell them from the ones a script does bring. One that gets a spawn leaves the list by itself.
         constexpr uint32 GIVER_NEVER_THERE[] = { 4118, 6846, 6847, 6848, 6901, 7001, 7002, 8900, 8901, 8902, 9165, 11022, 11242, 11403, 11454, 12062, 12318, 13481, 13482 };
-        // Tofu: quests nobody gets that share a listed quest's title but have a text of their own, and two whose title only looks like a developer's note (10061 has "nyi" in it, 2018 ends in " test"). Read by hand, 2026-12-31.
-        constexpr uint32 LISTED_ALL_THE_SAME[] = { 2018, 5383, 8329, 8896, 9347, 10046, 10061, 10080, 10088, 10214, 10404, 10529, 10530, 10933, 10934 };
+        // Tofu: quests nobody gets that share a listed quest's title but have a text of their own, and two whose title only looks like a developer's note (10061 has "nyi" in it, 2018 ends in " test"). Read by hand, 2026-12-31. The last two are mod-uac's one-step Call of Earth, which nobody starts any more: listed for the shamans who did it.
+        constexpr uint32 LISTED_ALL_THE_SAME[] = { 2018, 5383, 8329, 8896, 9347, 10046, 10061, 10080, 10088, 10214, 10404, 10529, 10530, 10933, 10934, 6000000, 6000001 };
         // Tofu: quests that ask for something only the level 60 Onyxia's Lair or the level 60 Naxxramas gives (the Head of Onyxia, the Mature Black Dragon Sinew, Atiesh's splinters, the Corrupted Ashbringer), so they end when those doors close.
         constexpr uint32 NEEDS_LEVEL_60_RAID[] = { 7490, 7495, 7635, 9250, 9251, 9501300, 9501301 };
         // Tofu: the ones of those that start with something only the level 60 Naxxramas gives (Atiesh's splinters, the Corrupted Ashbringer), so they open with its door. The rest of their chains follows (StagesByNeed).
@@ -838,7 +838,7 @@ namespace Journal::Quests
         bool IsMissedBreadcrumb(Player* player, Quest const* q)
         {
             uint32 target = q->GetBreadcrumbForQuestId();
-            if (!target || player->IsQuestRewarded(q->GetQuestId()))
+            if (!target || Account::TurnedIn(player, q->GetQuestId()))
                 return false;
             QuestStatus own = player->GetQuestStatus(q->GetQuestId());
             if (own == QUEST_STATUS_INCOMPLETE || own == QUEST_STATUS_COMPLETE || own == QUEST_STATUS_FAILED)
@@ -877,7 +877,7 @@ namespace Journal::Quests
                 return QSTATE_COMPLETE;
             if (status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_FAILED)
                 return QSTATE_ACTIVE;
-            bool rewarded = player->IsQuestRewarded(questId);
+            bool rewarded = Account::TurnedIn(player, questId); // Tofu: also what a spell has cleared since
             if (rewarded && !q->IsRepeatable())
                 return QSTATE_DONE;
             // Tofu: a repeatable turned in before is done, unless it can be taken again now (then
@@ -926,11 +926,11 @@ namespace Journal::Quests
         {
             QuestState state = StateOf(player, q, EraFor(player, q, e), e.eraEnd, e.minLevel, e.maxLevel);
             // Tofu: nobody can take it; one in the log or turned in keeps its state.
-            if (e.unobtainable && state != QSTATE_COMPLETE && state != QSTATE_ACTIVE && !player->IsQuestRewarded(q->GetQuestId()))
+            if (e.unobtainable && state != QSTATE_COMPLETE && state != QSTATE_ACTIVE && !Account::TurnedIn(player, q->GetQuestId()))
                 return QSTATE_LOCKED;
             // Tofu: a quest of a rotation that isn't on offer today.
             if (state == QSTATE_AVAILABLE && RestsToday(q->GetQuestId()))
-                return player->IsQuestRewarded(q->GetQuestId()) ? QSTATE_DONE : QSTATE_LOCKED;
+                return Account::TurnedIn(player, q->GetQuestId()) ? QSTATE_DONE : QSTATE_LOCKED;
             if ((state == QSTATE_LOCKED || state == QSTATE_PREREQ || state == QSTATE_LOW_LEVEL) && EndedForGood(player, e))
                 return QSTATE_MISSED;
             return state;
@@ -1362,7 +1362,7 @@ namespace Journal::Quests
 
         bool DoneIn(Look const& look, uint32 questId)
         {
-            return look.snapshot ? look.snapshot->Has(Account::KIND_QUEST, questId, look.view) : look.player->IsQuestRewarded(questId);
+            return look.snapshot ? look.snapshot->Has(Account::KIND_QUEST, questId, look.view) : Account::TurnedIn(look.player, questId);
         }
 
         // Whether the player can do a quest and their progress counts in the view.
@@ -2648,7 +2648,7 @@ namespace Journal::Quests
             auto entry = sData.entries.find(id);
             if (!q || entry == sData.entries.end() || entry->second.unobtainable || !Mine(player, q))
                 continue;
-            if (player->IsQuestRewarded(id))
+            if (Account::TurnedIn(player, id))
                 return id;
             if (!first || id < first)
                 first = id;
@@ -2694,7 +2694,7 @@ namespace Journal::Quests
                     continue;
                 else if (e.twin)
                     for (uint32 version : sData.twins[e.twin])
-                        done = done || look.player->IsQuestRewarded(version);
+                        done = done || Account::TurnedIn(look.player, version);
             }
             else
                 ++c.total;

@@ -9,7 +9,7 @@
  *                                 W,<guid>,<date> (earliest first, dates of 0 last), then ACCTWE.
  *                                 <kind> is a letter: A achievement, Q quest, T title, S spell,
  *                                 K kill, L love, G gear seen, U used, H held, N lore, B book, P ganker, O world PvP objective,
- *                                 M arena games, W arena wins, R arena rank, D duel honor, V PvP figure, Y achievement copied by Sync, I bounty target by kind, X twink item used, Z bigger victim, J twink item bought, F gold lost to Asmongold, C gold paid back on loans, E dungeon or raid boss defeated.
+ *                                 M arena games, W arena wins, R arena rank, D duel honor, V PvP figure, Y achievement copied by Sync, I bounty target by kind, X twink item used, Z bigger victim, J twink item bought, F gold lost to Asmongold, C gold paid back on loans, E dungeon or raid boss defeated, c currency obtained, k quest turned in that a spell can clear.
  *
  * Released under the MIT License.
  */
@@ -23,15 +23,20 @@
 #include "GameTime.h"
 #include "Log.h"
 #include "ObjectAccessor.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "QueryResult.h"
 #include "ScriptMgr.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "StringFormat.h"
 #include "WorldSession.h"
 #include <algorithm>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <sstream>
+#include <unordered_set>
 
 #if __has_include("RandomPlayerbotMgr.h")
 #include "RandomPlayerbotMgr.h"
@@ -46,13 +51,19 @@ namespace Journal::Account
         constexpr uint8 STATE_MAX = 18;
         constexpr uint32 KNOWN_TITLE_WORDS = 6;          // characters.knownTitles: KNOWN_TITLES_SIZE * 2 uint32 words
 
-        constexpr std::array<char, KIND_COUNT> LETTERS = { 'A', 'Q', 'T', 'S', 'K', 'L', 'G', 'U', 'H', 'N', 'B', 'P', 'O', 'M', 'W', 'R', 'D', 'V', 'Y', 'I', 'X', 'Z', 'J', 'F', 'C', 'E', 'c' };
+        constexpr std::array<char, KIND_COUNT> LETTERS = { 'A', 'Q', 'T', 'S', 'K', 'L', 'G', 'U', 'H', 'N', 'B', 'P', 'O', 'M', 'W', 'R', 'D', 'V', 'Y', 'I', 'X', 'Z', 'J', 'F', 'C', 'E', 'c', 'k' };
 
         // SetBossProofs. Their rows come with these in place of a kind.
         std::unordered_map<uint32, uint32> sBossByCriterion;
         std::unordered_map<uint32, std::vector<uint32>> sBossByAchievement;
         constexpr uint32 PROOF_CRITERION = 1000;
         constexpr uint32 PROOF_ACHIEVEMENT = 1001;
+
+        // The quests a spell can take off the core's list of those turned in (effect 139), without the hidden tracking ones. Once, at startup.
+        std::unordered_set<uint32> sClearable;
+        // Which of them each character in the world turned in (TurnedIn). Map threads write, so under the lock.
+        std::mutex sKeptLock;
+        std::unordered_map<uint32, std::unordered_set<uint32>> sKept;
 
         std::string IdList(std::vector<uint32> const& ids)
         {
@@ -136,6 +147,7 @@ namespace Journal::Account
             };
             add(KIND_ACHIEVEMENT, "`character_achievement` x JOIN `characters` c ON c.`guid` = x.`guid`", "x.`achievement`", "x.`date`", "");
             add(KIND_QUEST, "`character_queststatus_rewarded` x JOIN `characters` c ON c.`guid` = x.`guid`", "x.`quest`", "0", " AND x.`active` = 1");
+            add(KIND_QUEST, "`mod_forever_journal_tofu_account_record` x JOIN `characters` c ON c.`guid` = x.`guid`", "x.`id`", "0", Acore::StringFormat(" AND x.`kind` = {}", uint32(KIND_KEPT_QUEST)));
             add(KIND_SPELL, "`character_spell` x JOIN `characters` c ON c.`guid` = x.`guid`", "x.`spell`", "0", "");
             if (wanted[KIND_SPELL].first)
                 if (std::string rewarded = RewardedQuery(owned, wanted[KIND_SPELL].second); !rewarded.empty())
@@ -227,6 +239,14 @@ namespace Journal::Account
                 for (uint32 id : viewer->getRewardedQuests())
                     if (Wants(wanted, KIND_QUEST, id))
                         AddDone(snap, KIND_QUEST, id, guid, 0);
+            if (wanted[KIND_QUEST].first)
+            {
+                std::lock_guard<std::mutex> guard(sKeptLock);
+                if (auto itr = sKept.find(guid); itr != sKept.end())
+                    for (uint32 id : itr->second)
+                        if (Wants(wanted, KIND_QUEST, id))
+                            AddDone(snap, KIND_QUEST, id, guid, 0);
+            }
             if (wanted[KIND_TITLE].first)
                 for (CharTitlesEntry const* title : sCharTitlesStore)
                     if (title && viewer->HasTitle(title) && Wants(wanted, KIND_TITLE, title->ID))
@@ -417,6 +437,68 @@ namespace Journal::Account
             "ON DUPLICATE KEY UPDATE `last` = IF(VALUES(`count`) {} `count`, VALUES(`last`), `last`), `count` = {}(`count`, VALUES(`count`))",
             player->GetGUID().GetCounter(), uint32(kind), id, value, now, now, best == Best::LOWEST ? "<" : ">", best == Best::LOWEST ? "LEAST" : "GREATEST");
         return true;
+    }
+
+    bool TurnedIn(Player* player, uint32 questId)
+    {
+        if (player->IsQuestRewarded(questId))
+            return true;
+        if (!sClearable.count(questId))
+            return false;
+        std::lock_guard<std::mutex> guard(sKeptLock);
+        auto itr = sKept.find(player->GetGUID().GetCounter());
+        return itr != sKept.end() && itr->second.count(questId);
+    }
+
+    namespace
+    {
+        void FindClearable()
+        {
+            for (uint32 i = 0; i < sSpellMgr->GetSpellInfoStoreSize(); ++i)
+                if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(i))
+                    for (SpellEffectInfo const& effect : spell->Effects)
+                        if (effect.Effect == SPELL_EFFECT_CLEAR_QUEST)
+                            if (Quest const* quest = sObjectMgr->GetQuestTemplate(uint32(effect.MiscValue)); quest && !quest->HasFlag(QUEST_FLAGS_TRACKING))
+                                sClearable.insert(quest->GetQuestId());
+            LOG_INFO("module", "mod-forever-journal: keeps the turn-ins of {} quests that a spell can clear", sClearable.size());
+        }
+
+        // A turn-in of one of them. The row is written once and stays.
+        void Keep(Player* player, uint32 questId)
+        {
+            {
+                std::lock_guard<std::mutex> guard(sKeptLock);
+                if (!sKept[player->GetGUID().GetCounter()].insert(questId).second)
+                    return;
+            }
+            RecordBest(player, KIND_KEPT_QUEST, questId, 1, Best::HIGHEST);
+        }
+
+        // At login: those the core still knows are recorded, and those recorded before are read.
+        void LoadKept(Player* player)
+        {
+            for (uint32 questId : sClearable)
+                if (player->IsQuestRewarded(questId))
+                    Keep(player, questId);
+            WorldSession* session = player->GetSession();
+            ObjectGuid const guid = player->GetGUID();
+            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT `id` FROM `mod_forever_journal_tofu_account_record` WHERE `guid` = {} AND `kind` = {}", guid.GetCounter(), uint32(KIND_KEPT_QUEST)))
+                .WithCallback([session, guid](QueryResult result)
+                {
+                    Player* player = session->GetPlayer();
+                    if (!result || !player || player->GetGUID() != guid)
+                        return;
+                    std::lock_guard<std::mutex> guard(sKeptLock);
+                    do
+                        sKept[guid.GetCounter()].insert(result->Fetch()[0].Get<uint32>());
+                    while (result->NextRow());
+                }));
+        }
+
+        bool KeepsFor(Player* player)
+        {
+            return player && player->GetSession() && Journal::GetConfig().enabled && Tracked(player);
+        }
     }
 
     char ViewLetter(View view)
@@ -635,7 +717,26 @@ namespace
     class JournalAccountRecordPlayer : public PlayerScript
     {
     public:
-        JournalAccountRecordPlayer() : PlayerScript("JournalAccountRecordPlayer", { PLAYERHOOK_ON_DELETE_FROM_DB }) { }
+        JournalAccountRecordPlayer() : PlayerScript("JournalAccountRecordPlayer", { PLAYERHOOK_ON_DELETE_FROM_DB, PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST }) { }
+
+        void OnPlayerLogin(Player* player) override
+        {
+            if (KeepsFor(player))
+                LoadKept(player);
+        }
+
+        void OnPlayerLogout(Player* player) override
+        {
+            std::lock_guard<std::mutex> guard(sKeptLock);
+            sKept.erase(player->GetGUID().GetCounter());
+        }
+
+        // Map threads, altbots too.
+        void OnPlayerCompleteQuest(Player* player, Quest const* quest) override
+        {
+            if (quest && sClearable.count(quest->GetQuestId()) && KeepsFor(player))
+                Keep(player, quest->GetQuestId());
+        }
 
         void OnPlayerDeleteFromDB(CharacterDatabaseTransaction trans, uint32 guid) override
         {
@@ -651,6 +752,7 @@ namespace
         // Rows of characters deleted with plain SQL, before their GUIDs are reused.
         void OnStartup() override
         {
+            FindClearable();
             if (Journal::GetConfig().enabled)
                 CharacterDatabase.Execute("DELETE r FROM `mod_forever_journal_tofu_account_record` r LEFT JOIN `characters` c ON c.`guid` = r.`guid` WHERE c.`guid` IS NULL");
         }
