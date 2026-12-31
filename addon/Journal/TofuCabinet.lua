@@ -378,11 +378,9 @@ local function buildPanel(d, page, kind, panel)
 
 	d.name = host:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	d.name:SetPoint("TOPLEFT", slot, "TOPRIGHT", 10, -2)
-	d.name:SetPoint("RIGHT", host, "RIGHT", 0, 0)
 	d.name:SetJustifyH("LEFT")
 	d.sub = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	d.sub:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", 0, -3)
-	d.sub:SetPoint("RIGHT", host, "RIGHT", 0, 0)
 	d.sub:SetJustifyH("LEFT")
 
 	d.minis = d.Pool(function ()
@@ -481,7 +479,7 @@ local function drawPanel(d, p, page, kind, catalog)
 	if J.LeaveTag(e.ends, e.mine) then table.insert(bits, J.LeaveTag(e.ends, e.mine)) end
 	if band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 then table.insert(bits, "|cff9d9d9dUnobtainable|r") end
 	d.sub:SetText(table.concat(bits, "\n"))
-	local y = math.max(48, (d.name:GetStringHeight() or 0) + (d.sub:GetStringHeight() or 0) + 6)
+	local y = math.max(48, J.TextHeight(d.name, width - 58) + J.TextHeight(d.sub, width - 58) + 6)
 
 	-- the slots of a chain
 	if #p.slots > 1 then

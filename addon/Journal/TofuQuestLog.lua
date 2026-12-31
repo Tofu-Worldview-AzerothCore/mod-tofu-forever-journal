@@ -465,8 +465,7 @@ function J.CreateQuestPane(host, list)
 		local function put(fs, gap, x)
 			fs:ClearAllPoints()
 			fs:SetPoint("TOPLEFT", c, "TOPLEFT", from + (x or 0), -y)
-			fs:SetWidth(width - (x or 0))
-			y = y + (fs:GetStringHeight() or 12) + (gap or 3)
+			y = y + J.TextHeight(fs, width - (x or 0)) + (gap or 3)
 		end
 		-- Core's rows in the column being drawn.
 		local function core(name, ...)
@@ -581,7 +580,7 @@ function J.CreateQuestPane(host, list)
 			stateHover.reason = reason
 			stateHover:ClearAllPoints()
 			stateHover:SetPoint("TOPLEFT", c, "TOPLEFT", from, -y)
-			stateHover:SetSize(math.min(width, state:GetStringWidth() + 4), 14)
+			stateHover:SetSize(math.min(width, J.TextWidth(status, GameFontHighlight)), 14)
 			stateHover:Show()
 		end
 		put(state, 3)
@@ -627,9 +626,8 @@ function J.CreateQuestPane(host, list)
 				noMap:SetText(caption)
 				noMap:ClearAllPoints()
 				noMap:SetPoint("TOPLEFT", c, "TOPLEFT", left, -(below - 4))
-				noMap:SetWidth(wide)
 				noMap:Show()
-				below = below + noMap:GetStringHeight()
+				below = below + J.TextHeight(noMap, wide)
 			end
 			y, width = math.max(y, below), full
 		elseif note then
@@ -868,9 +866,11 @@ function J.CreateQuestLog(listHost, paneHost)
 			r.side:SetText(side)
 			r.side:ClearAllPoints()
 			r.side:SetPoint("RIGHT", r, "RIGHT", -right, 0)
-			if side ~= "" then right = right + (r.side:GetStringWidth() or 0) + 5 end
+			if side ~= "" then right = right + J.TextWidth(side) + 5 end
 			right = r:SetMarks(not crumb and q or nil, right)
-			r.name:SetWidth(math.max(40, width - NAME_X - right))
+			local room = math.max(40, width - NAME_X - right)
+			r.name:SetWidth(room)
+			J.FitText(r.name, q.name, room, GameFontNormal, GameFontNormalSmall)
 			y = y + ROW + GAP
 		end
 
@@ -925,12 +925,13 @@ function J.CreateQuestLog(listHost, paneHost)
 				right = 14 + item.total * 8
 			else
 				g.count:SetText(item.done .. "/" .. item.total)
-				right = 14 + (g.count:GetStringWidth() or 30)
+				right = 14 + J.TextWidth(g.count:GetText())
 			end
 			g.limit = chainLimit(item, self.all)
 			right = g:SetMarks(g.limit, math.max(right, PIPS_WIDTH))
-			g.name:SetText(g.chain)
-			g.name:SetWidth(math.max(40, full - NAME_X - right))
+			local room = math.max(40, full - NAME_X - right)
+			g.name:SetWidth(room)
+			J.FitText(g.name, g.chain, room, GameFontNormal, GameFontNormalSmall)
 			y = y + ROW + GAP
 			if open then
 				for _, m in ipairs(members) do if m.crumb then place(m.crumb, INDENT, true) else place(m, INDENT) end end

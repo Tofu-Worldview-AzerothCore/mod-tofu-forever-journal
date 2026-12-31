@@ -15,6 +15,7 @@
 --                                       item with quality (its tooltip, Shift, Ctrl, and its page at a click), click, tip (a text, or a function that adds to the tooltip)
 --                                       color, dim (gray, the icon too), locked (gray with a padlock), lit (a gold band)
 --                                       open (true or false: the arrow) with toggle(); with a click of its own only the arrow opens it
+--                                       bar = { done, total } (a progress bar under it), tint (the icon's color)
 --                                       enter, leave (what else happens under the mouse), action (the word on its button in a look with buttons)
 --     host.Opens(key, o, open)        a row that a click opens and closes, closed at first unless open; returns whether it is open
 --     host.Sources(list, state, indent, change)   J.SourceLines (CoreSources.lua) as rows: list is J.GroupSources', state the page's table; change(o, line), optional, changes a row before it is drawn
@@ -102,6 +103,9 @@ local function makeRow(content)
 	b.lock = J.CreateLock(b, 12)
 	b.name, b.desc = text("GameFontNormal"), text("GameFontHighlightSmall")
 	b.desc:SetTextColor(0.72, 0.72, 0.72)
+	b.bar = J.CreateBar(b, 3)
+	b.bar:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 2, 0)
+	b.bar:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 0)
 	b.icon, b.text, b.title, b.detail, b.sub, b.side = b.check, b.name, b.name, b.desc, b.desc, b.figure -- the names the pages' tests know them by
 	b.tags = J.CreatePool(function () return J.CreateTag(b) end)
 	b.glow = J.CreateHighlight(b, 0.2)
@@ -160,7 +164,7 @@ local function fill(b, o, L, width)
 	elseif pictured then
 		b.check:SetTexture(o.icon or o.done and READY or NOT_READY)
 		b.check:SetTexCoord(unpack(o.coords or { 0, 1, 0, 1 }))
-		b.check:SetVertexColor(1, 1, 1)
+		b.check:SetVertexColor(unpack(o.tint or WHITE))
 		b.check:SetDesaturated(o.dim and o.icon ~= nil or false)
 		b.check:SetAlpha((o.icon or o.done) and 1 or 0.35)
 	end
@@ -176,7 +180,7 @@ local function fill(b, o, L, width)
 	b.figure:SetWidth(0)
 	b.figure:SetText(figure)
 	b.figure:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -math.floor((L.least - 11) / 2))
-	local right = figure ~= "" and math.min(math.ceil(b.figure:GetStringWidth() or 0), math.floor((width - left) * 0.6)) + 10 or 4
+	local right = figure ~= "" and math.min(J.TextWidth(figure), math.floor((width - left) * 0.6)) + 10 or 4
 	if figure ~= "" then b.figure:SetWidth(right - 9) end
 	J.SetShown(b.lock, o.locked)
 	if o.locked then
@@ -198,14 +202,12 @@ local function fill(b, o, L, width)
 	end
 	local wide = room - taken
 	if taken > 0 then
-		b.name:SetWidth(0)
-		wide = math.max(40, math.min(wide, math.ceil(b.name:GetStringWidth() or wide) + 2))
+		wide = math.max(40, math.min(wide, J.TextWidth(o.text or o.name, _G[L.font])))
 	end
 	b.name:SetWidth(wide)
 	b.name:ClearAllPoints()
 	local line = math.max(3, math.floor((L.least - 13) / 2))
 	b.name:SetPoint("TOPLEFT", b, "TOPLEFT", left, -((two and size > 20) and 3 or line))
-	b.name:SetHeight(L.wrap and 0 or 14)
 	local x = left + wide + 4
 	for i, w in ipairs(widths) do
 		local tag = b.tags.items[i]
@@ -213,19 +215,24 @@ local function fill(b, o, L, width)
 		tag:SetPoint("TOPLEFT", b, "TOPLEFT", x, -3)
 		x = x + w + 4
 	end
-	local high = L.wrap and math.ceil(b.name:GetStringHeight() or 12) or 14
+	local high = L.wrap and J.TextHeight(b.name, wide) or 14
+	if not L.wrap then b.name:SetHeight(14) end
 	J.SetShown(b.desc, two)
 	b.desc:SetText(two and desc or "")
 	local height = high + line + 4
 	if two then
 		b.desc:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -1)
-		b.desc:SetWidth(width - left - 4)
-		b.desc:SetHeight(L.wrap and 0 or 12)
-		height = height + 1 + (L.wrap and math.ceil(b.desc:GetStringHeight() or 11) or 12)
+		height = height + 1 + (L.wrap and J.TextHeight(b.desc, width - left - 4) or 12)
+		if not L.wrap then b.desc:SetSize(width - left - 4, 12) end
 	end
 	J.SetShown(b.glow, acts and not pressed)
 	b:EnableMouse(acts or o.tip ~= nil or o.enter ~= nil)
 	height = math.max(L.least, height, pictured and size + top + 2 or 0)
+	J.SetShown(b.bar, o.bar ~= nil)
+	if o.bar then
+		b.bar:SetCount(o.bar[1], o.bar[2])
+		height = height + 3
+	end
 	b:SetSize(width, height)
 	b.arrow:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
 	b.arrow:SetSize(STEP, L.least)
@@ -307,7 +314,8 @@ function J.CreatePanelRows(host, opts)
 	end
 	function host.Row(o)
 		local b, indent = host.rows:Get(), o.indent or 0
-		place(b, indent, fill(b, o, look(), host.width - indent))
+		place(b, indent, 0) -- first, because a text of a row that is nowhere yet has no height to ask for
+		host.y = host.y + fill(b, o, look(), host.width - indent)
 		return b
 	end
 	function host.Opens(key, o, open)

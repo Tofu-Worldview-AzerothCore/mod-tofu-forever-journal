@@ -733,7 +733,7 @@ local function renderSide()
 	end
 	side.text:SetText(table.concat(lines, "\n"))
 	side.craft:SetText((running or job) and "Stop" or "Resume")
-	side:SetHeight(math.max(90, side.text:GetStringHeight() + 74))
+	side:SetHeight(math.max(90, J.TextHeight(side.text, 190) + 74))
 	side:Show()
 end
 
@@ -1002,10 +1002,9 @@ function kit.recipePanel(right, ctx)
 		local fs = texts:Get()
 		fs:ClearAllPoints()
 		fs:SetFontObject(font or GameFontHighlight)
-		fs:SetWidth(width() - 24)
 		fs:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -y)
 		fs:SetText(words)
-		y = y + fs:GetStringHeight() + 6
+		y = y + J.TextHeight(fs, width() - 24) + 6
 	end
 
 	-----------------------------------------
@@ -1053,7 +1052,7 @@ function kit.recipePanel(right, ctx)
 		elseif known then
 			state = r.poison and "|cff66ff66Usable|r" or "|cff66ff66Known|r"
 		elseif locked then
-			state = "|cffff5555" .. J.LockLine(r.era) .. "|r"
+			state = J.StageTag(r.era)
 		else
 			state = r.poison and "|cffffd200Not usable yet|r" or "|cffffd200" .. (kit.whyNot(r, v) or "Not known") .. "|r"
 		end
@@ -2084,9 +2083,9 @@ local function build(panel, page)
 		tools:SetWidth(140)
 		listPane:SetPoint("TOPLEFT", middle, "TOPLEFT", 0, (#shown > 0 and -68 or -44) - J.COLUMN_HEAD)
 		-- The check box follows the name, which gives way when both don't fit beside the count.
-		title:SetWidth(0)
-		local room = LIST_WIDTH - 20 - 112 - (totals:GetStringWidth() or 0)
-		local named = math.min(room, (title:GetStringWidth() or 0) + 2)
+		local room = LIST_WIDTH - 20 - 112 - J.TextWidth(totals:GetText(), GameFontHighlight)
+		local named = math.min(room, J.TextWidth(title:GetText(), GameFontNormalLarge))
+		J.FitText(title, title:GetText(), named, GameFontNormalLarge, GameFontNormal)
 		title:SetWidth(named)
 		hasMats:SetPoint("TOPLEFT", middle, "TOPLEFT", named + 6, -1)
 		setShown(hasMats, state.skill ~= GONE and not NO_RECIPES[state.skill])

@@ -203,11 +203,10 @@ function P.CreateBattleMap(panel, o)
 		local fs = texts:Get()
 		fs:ClearAllPoints()
 		fs:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
-		fs:SetWidth(w)
 		fs:SetJustifyH(align or "LEFT")
 		fs:SetTextColor(r, g, b)
 		fs:SetText(str)
-		return y + (fs:GetStringHeight() or 12)
+		return y + J.TextHeight(fs, w)
 	end
 
 	function m.Refresh()

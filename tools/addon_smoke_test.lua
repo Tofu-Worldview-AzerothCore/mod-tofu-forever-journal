@@ -300,6 +300,7 @@ local function chatShown(pattern)
 	return false
 end
 GameFontHighlightSmall, GameFontNormal, GameFontHighlight = {}, {}, {}
+GameFontNormalSmall, GameFontNormalLarge, GameFontHighlightLarge, GameFontDisable, GameFontDisableSmall = {}, {}, {}, {}, {}
 function GameFontNormal:GetFont() return "Fonts\\FRIZQT__.TTF", 12 end
 SlashCmdList, UISpecialFrames = {}, {}
 

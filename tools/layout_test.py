@@ -31,7 +31,7 @@ KNOWN = {
 }
 
 # Files whose CUT, MORE, and "by measuring" texts still wait, because another thread held them when the rule came (2026-12-30): only take files off. Every other kind of finding counts in them too.
-WAITING = {"CorePage.lua", "TofuAccomplish.lua", "TofuCabinet.lua", "TofuCompendium.lua", "TofuProfessions.lua", "TofuPvpMap.lua", "TofuQuestLog.lua", "TofuReputations.lua"}
+WAITING = {"CorePage.lua"}
 
 GEOMETRY_AT = "math.atan2 = math.atan2 or math.atan"
 STEP = 'local function step(name, fn)\n'
