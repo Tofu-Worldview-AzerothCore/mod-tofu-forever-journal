@@ -248,6 +248,7 @@ function CHECK(t)
 	end)
 	step("the status buffs of challenges stand under General, Other, while they last, and cast nothing", function ()
 		assert(J.GeneralGroup("Homeland Flying", "") == "riding")
+		assert(J.GeneralGroup("Northern Cloth Scavenging", "Tailoring") == "professions")
 		local old, shown, on = UnitAura, nil, true
 		UnitAura = function (_, i, filter)
 			if filter == "HELPFUL" and i == 1 then return "Well Fed", nil, "food", 0, nil, 0, 0, "player", nil, nil, 57399 end
