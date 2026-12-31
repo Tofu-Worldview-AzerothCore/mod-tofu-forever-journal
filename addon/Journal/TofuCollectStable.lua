@@ -9,7 +9,7 @@ local setShown = J.SetShown
 
 local KEY = "stable"
 local PET_PINS = "stablePets" -- pinned pets, by number; pinned looks are under KEY
-local PET_ROW, LOOK_ROW = 24, 36 -- a look's as high as the eagle around its icon
+local PET_ROW = 24
 local LIST_WIDTH = 290
 local FREE_SLOT = 5 -- STBT: the first free stable slot
 local TALENT, TALENT_STEP, TALENT_ROW = 26, 32, 40
@@ -56,52 +56,11 @@ local ORDERS = {
 	{ key = "expansion", name = "By expansion", tip = "Which part of the progression opens each look on this server." },
 }
 
--- Who has a look (STBL): the server's number, the eagle's color, and what it means. The eagle is the client's own nameplate mark for elites, gray for silver.
-local SCARCE = {
-	[1] = { silver = true, text = "Only rare beasts have this look." },
-	[2] = { text = "Only elite beasts have this look." },
-	[3] = { text = "No ordinary beast has this look, only elites and rares." },
-}
--- The art curls around what is at its left; mirrored, around what is at its right. A pet's icon sits in the middle of the curl.
-local EAGLE = "Interface\\Tooltips\\EliteNameplateIcon"
-local EAGLE_RIGHT, EAGLE_BOTTOM = 37 / 64, 27 / 32
-local EAGLE_WIDTH, EAGLE_HEIGHT, EAGLE_X, EAGLE_Y = 46, 33.5, -3.7, -1
 local EXOTIC_ICON = "Interface\\Icons\\Ability_Hunter_BeastMastery"
 local EXOTIC_TEXT = "Exotic: only a hunter with the Beast Mastery talent can tame this pet or have it out. Without the talent, it can still wait in the stable."
-local ICON, EXOTIC, MARK_GAP = 18, 16, 14
-
-local function drawEagle(texture, scarce)
-	local s = SCARCE[scarce or 0]
-	setShown(texture, s ~= nil)
-	if s then texture:SetDesaturated(s.silver or false) end
-end
-
--- A pet's icon, the eagle around it, and the Beast Mastery icon in a column of its own, which stays empty for an ordinary pet.
-local function newBadge(parent)
-	local icon = parent:CreateTexture(nil, "ARTWORK")
-	icon:SetSize(ICON, ICON)
-	icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	local eagle = parent:CreateTexture(nil, "OVERLAY")
-	eagle:SetTexture(EAGLE)
-	eagle:SetTexCoord(EAGLE_RIGHT, 0, 0, EAGLE_BOTTOM)
-	eagle:SetSize(EAGLE_WIDTH, EAGLE_HEIGHT)
-	eagle:SetPoint("CENTER", icon, "CENTER", EAGLE_X, EAGLE_Y)
-	eagle:Hide()
-	local exotic = parent:CreateTexture(nil, "ARTWORK")
-	exotic:SetSize(EXOTIC, EXOTIC)
-	exotic:SetPoint("LEFT", icon, "RIGHT", MARK_GAP, 0)
-	exotic:SetTexture(EXOTIC_ICON)
-	exotic:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	exotic:Hide()
-	return icon, eagle, exotic
-end
-local NAME_X = ICON + MARK_GAP + EXOTIC + 6 -- from the icon's left to the name's
--- In the Bestiary, from the row's left: the arrow and icon of a kind, those of a color, and the cell of a place.
-local KIND_CARET, KIND_X, COLOR_CARET, COLOR_X, PLACE_X = 6, 38, 24, 58, 44
-
 -- The hover's lines on what the two marks mean; false when there is none.
 local function addMarks(tip, scarce, exotic)
-	local s = SCARCE[scarce or 0]
+	local s = J.SCARCE[scarce or 0]
 	if s then tip:AddLine(s.text, 1, 0.82, 0, true) end
 	if exotic then tip:AddLine(EXOTIC_TEXT, 1, 0.82, 0, true) end
 	return s ~= nil or exotic
@@ -451,49 +410,10 @@ local function build(panel)
 	middle:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
 
 	local function makeRow(b)
-		b.fill = b:CreateTexture(nil, "BACKGROUND")
-		b.fill:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -1)
-		b.fill:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 1)
-		b.fill:SetTexture(0.13, 0.36, 0.12, 0.85)
-		b.selectedBg = J.CreateSelected(b)
-		J.CreateHighlight(b)
-		b.caret = b:CreateTexture(nil, "ARTWORK")
-		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		b.caret:SetPoint("LEFT", b, "LEFT", 6, 0)
-		b.icon, b.eagle, b.exotic = newBadge(b)
-		b.check = b:CreateTexture(nil, "OVERLAY")
-		b.check:SetSize(14, 14)
-		b.check:SetPoint("CENTER", b.icon, "BOTTOMRIGHT", -2, 3)
-		b.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-		b.side = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.side:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-		b.side:SetHeight(12)
-		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		b.label:SetPoint("RIGHT", b.side, "LEFT", -4, 0)
-		b.label:SetHeight(14)
-		b.label:SetJustifyH("LEFT")
-		-- A place under a look: a cell with the beast's name over the zone's.
-		b.cell = b:CreateTexture(nil, "BACKGROUND")
-		b.cell:SetPoint("TOPLEFT", b, "TOPLEFT", PLACE_X, -1)
-		b.cell:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 1)
-		b.cell:SetTexture(1, 1, 1, 0.06)
-		b.beast = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.beast:SetPoint("TOPLEFT", b, "TOPLEFT", PLACE_X + 8, -5)
-		b.beast:SetPoint("RIGHT", b.side, "LEFT", -4, 0)
-		b.zone = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.zone:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", PLACE_X + 8, 5)
-		b.zone:SetPoint("RIGHT", b, "RIGHT", -6, 0)
-		b.zone:SetTextColor(0.65, 0.62, 0.57)
-		for _, fs in ipairs({ b.beast, b.zone }) do
-			fs:SetHeight(12)
-			fs:SetJustifyH("LEFT")
-		end
-		b.section = J.CreateSectionBar(b, function ()
-			state.closed[b.row.section] = not state.closed[b.row.section] or nil
+		J.CreateOpeningRow(b, { mark = EXOTIC_ICON, fold = function (row)
+			state.closed[row.row.section] = not state.closed[row.row.section] or nil
 			renderList()
-		end)
-		b.section:SetPoint("LEFT", b, "LEFT", 0, 0)
-		b.section:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+		end })
 		b:SetScript("OnClick", function (self)
 			local r = self.row
 			if not r or r.head or r.wait then return end
@@ -536,55 +456,19 @@ local function build(panel)
 
 	-- right: the picked one
 
-	local right = J.CreateInset(body)
+	local pane = J.CreateShowcase(body, {
+		pins = { PET_PINS, KEY }, mark = EXOTIC_ICON,
+		marks = function (tip, o) return addMarks(tip, o.scarce, o.mark) end,
+		-- Every pet with the look, since the line has room for one.
+		facts = function (tip, o)
+			if not o.owners or #o.owners == 0 then return end
+			tip:SetText("Collected", 0.4, 1, 0.4)
+			for _, owner in ipairs(o.owners) do tip:AddLine(owner.pet .. ", " .. owner.name .. "'s", 1, 1, 1) end
+		end,
+	})
+	local right = pane.frame
 	right:SetPoint("TOPLEFT", column, "TOPRIGHT", 6, 0)
 	right:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
-	local title = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	local pins = { mine = J.CreatePinButton(right, PET_PINS), looks = J.CreatePinButton(right, KEY) }
-	for _, b in pairs(pins) do
-		b:SetHeight(22)
-		b:SetPoint("TOPRIGHT", right, "TOPRIGHT", -8, -7)
-	end
-	title:SetPoint("RIGHT", right, "RIGHT", -68, 0)
-	title:SetHeight(18)
-	title:SetJustifyH("LEFT")
-	-- As on a row of the list, and with the same hover.
-	local badge = CreateFrame("Frame", nil, right)
-	badge:SetPoint("TOPLEFT", right, "TOPLEFT", 6, -5)
-	badge:SetSize(24 + NAME_X, 36)
-	badge:EnableMouse(true)
-	badge.icon, badge.eagle, badge.exotic = newBadge(badge)
-	badge.icon:SetPoint("LEFT", badge, "LEFT", 20, 0)
-	J.SetTooltip(badge, function (tip)
-		if not badge.name or not (SCARCE[badge.scarce or 0] or badge.isExotic) then return end
-		tip:SetText(badge.name, 1, 1, 1)
-		addMarks(tip, badge.scarce, badge.isExotic)
-	end)
-	local info = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	info:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
-	info:SetPoint("RIGHT", right, "RIGHT", -12, 0)
-	info:SetHeight(12)
-	info:SetJustifyH("LEFT")
-	-- Every pet with the look, since the line has room for one.
-	local owners = CreateFrame("Frame", nil, right)
-	owners:SetPoint("TOPLEFT", info, "TOPLEFT", 0, 2)
-	owners:SetPoint("BOTTOMRIGHT", info, "BOTTOMRIGHT", 0, -2)
-	owners:EnableMouse(true)
-	J.SetTooltip(owners, function (tip)
-		local e = db.view == "looks" and state.look
-		if not e or #e.owners == 0 then return end
-		tip:SetText("Collected", 0.4, 1, 0.4)
-		for _, o in ipairs(e.owners) do tip:AddLine(o.pet .. ", " .. o.name .. "'s", 1, 1, 1) end
-	end)
-	J.HoverWhole(owners, { info })
-	local model = J.CreateModelView(right)
-	-- The model fills the pane, as on Mounts and Pets; beside a pet's stand its moves and talents.
-	local function layPane(pet)
-		model:ClearAllPoints()
-		model:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -46)
-		model:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", pet and -MOVES_WIDTH - 16 or -8, 8)
-	end
-	layPane(false)
 
 	-- The Stables, beside the model: the moves, a line that says why not, and the talents
 	local moves = CreateFrame("Frame", nil, right)
@@ -900,42 +784,21 @@ local function build(panel)
 			if r then
 				local e, p = r.look, r.pet
 				local cannot = p and own() and p.exotic and not mine.exotic or false
-				-- A pet has no eagle here (the pane shows it), so its marks stand closer.
-				local x, gap = p and 6 or r.indent and COLOR_X or KIND_X, p and 5 or MARK_GAP
 				local w = r.place
-				local cell = w or r.wait
-				setShown(b.section, r.head ~= nil)
-				if r.head then b.section:Set(r.head, r.count, r.open) end
-				setShown(b.icon, not r.head and not cell)
-				setShown(b.cell, cell ~= nil)
-				setShown(b.label, not cell)
-				b.beast:SetText(w and w.name or r.wait or "")
-				b.zone:SetText(w and w.place .. (J.StageLocked(w.era) and "  |cffff6655(stage " .. w.era .. ")|r" or "") or "")
-				b.icon:SetPoint("LEFT", b, "LEFT", x, 0)
-				if not r.head and not cell then b.icon:SetTexture(family(p and p.family or e and e.family or r.family).icon) end
-				b.icon:SetDesaturated(cannot)
-				b.label:SetPoint("LEFT", b, "LEFT", x + NAME_X - MARK_GAP + gap, 0)
-				b.exotic:SetPoint("LEFT", b.icon, "RIGHT", gap, 0)
-				b.label:SetText(r.label or "")
-				-- A place's level stands beside the beast's name, so that the zone has the line under it to itself.
-				b.side:ClearAllPoints()
-				if w then b.side:SetPoint("TOPRIGHT", b, "TOPRIGHT", -6, -5) else b.side:SetPoint("RIGHT", b, "RIGHT", -6, 0) end
-				b.side:SetText(not r.head and r.count or w and levelOf(w) or p and (not own() and whereIs(p) or p.other and p.owner and p.owner.name or family(p.family).name .. " " .. p.level) or "")
-				local done = r.done or r.full
-				if done then b.label:SetTextColor(0.4, 1, 0.4) elseif r.kind then b.label:SetTextColor(1, 0.82, 0) elseif cannot then b.label:SetTextColor(0.6, 0.6, 0.6) else b.label:SetTextColor(1, 1, 1) end
-				if r.full then b.side:SetTextColor(0.4, 1, 0.4) else b.side:SetTextColor(0.7, 0.7, 0.7) end
-				setShown(b.fill, done or false)
-				setShown(b.check, r.full or false)
-				setShown(b.caret, r.kind ~= nil or e ~= nil)
-				if r.kind or e then
-					J.SetCaret(b.caret, r.open)
-					b.caret:SetPoint("LEFT", b, "LEFT", r.indent and COLOR_CARET or KIND_CARET, 0)
+				if r.head then
+					b:Fill({ section = r.head, figure = r.count, open = r.open })
+				elseif w then
+					b:Fill({ cell = w.name, side = levelOf(w), sub = w.place .. (J.StageLocked(w.era) and "  |cffff6655(stage " .. w.era .. ")|r" or "") })
+				elseif r.wait then
+					b:Fill({ cell = r.wait })
+				elseif p then
+					-- A pet has no eagle here (the pane shows it), so its marks stand closer.
+					b:Fill({ label = r.label, icon = family(p.family).icon, near = true, mark = r.exotic, gray = cannot, locked = cannot, color = cannot and { 0.6, 0.6, 0.6 } or nil, picked = p == state.pet, side = not own() and whereIs(p) or p.other and p.owner and p.owner.name or family(p.family).name .. " " .. p.level })
+				else
+					-- A closed kind stands for the picked look inside it.
+					b:Fill({ label = r.label, icon = family(e and e.family or r.family).icon, level = r.indent and 1 or 0, open = r.open, side = r.count, color = r.kind and { 1, 0.82, 0 } or nil, done = r.done, full = r.full, scarce = r.scarce, mark = r.exotic,
+						locked = e and J.StageLocked(e.era) and not r.done or r.kind and r.locked, picked = e and e == state.look or r.kind and not r.open and state.look ~= nil and r.looks[state.look] })
 				end
-				drawEagle(b.eagle, r.scarce)
-				setShown(b.exotic, r.exotic or false)
-				J.SetLocked(b, e and J.StageLocked(e.era) and not r.done or r.kind and r.locked or cannot, { size = 12, point = { "CENTER", b.icon, "BOTTOMRIGHT", -2, 4 } })
-				-- A closed kind stands for the picked look inside it.
-				setShown(b.selectedBg, p ~= nil and p == state.pet or e ~= nil and e == state.look or r.kind ~= nil and not r.open and state.look ~= nil and r.looks[state.look] or false)
 			end
 		end
 		local message
@@ -956,7 +819,7 @@ local function build(panel)
 	end
 	-- One list for each view, because a list's rows are all of one height.
 	local lists = {}
-	for view, height in pairs({ mine = PET_ROW, looks = LOOK_ROW }) do
+	for view, height in pairs({ mine = PET_ROW, looks = J.OPENING_ROW }) do
 		local host = CreateFrame("Frame", nil, middle)
 		host:SetAllPoints(middle)
 		host:Hide()
@@ -989,15 +852,13 @@ local function build(panel)
 	local function drawPet(p)
 		local f = family(p.family)
 		local list, points, tree = talentsOf(p)
-		title:SetText(p.name)
 		local parts = { f.name, "level " .. p.level }
 		if p.owner and (p.other or not own()) then table.insert(parts, 1, p.owner.name .. "'s") end
 		if tree then table.insert(parts, tree) end
 		local look = looks and looks.byId[p.look]
 		if look then table.insert(parts, look.name) end
 		if p.stored > 0 then table.insert(parts, "stored " .. J.FormatDate(p.stored)) end
-		J.FitText(info, table.concat(parts, "  |cff808080-|r  "), right:GetWidth() - NAME_X - 40, GameFontHighlightSmall)
-		J.ShowCreature(model, p.creature, false)
+		pane.Set({ id = p.number, name = p.name, pin = PET_PINS, icon = f.icon, scarce = look and look.scarce, mark = p.exotic, facts = parts }, p.creature, false)
 
 		local stored = p.home == "J"
 		local why = mine.why
@@ -1053,14 +914,12 @@ local function build(panel)
 
 	local function drawLook(e)
 		local view = J.ViewFor(KEY)
-		title:SetText(e.name)
 		local parts = { family(e.family).name }
 		if e.exotic then table.insert(parts, "exotic, needs Beast Mastery") end
 		local first, more = e.owners[1], #e.owners - 1
 		table.insert(parts, first and "|cff66ff66Collected: " .. first.pet .. ", " .. first.name .. "'s" .. (more > 0 and " and " .. more .. " more" or "") .. "|r" or "|cffff6666Not collected yet|r")
 		if J.StageLocked(e.era) then table.insert(parts, J.StageTag(e.era)) end
-		J.FitText(info, table.concat(parts, "  |cff808080-|r  "), right:GetWidth() - NAME_X - 40, GameFontHighlightSmall)
-		J.ShowCreature(model, e.creature, J.StageLocked(e.era) and not collected(e, view))
+		pane.Set({ id = e.id, name = e.name, pin = KEY, icon = family(e.family).icon, scarce = e.scarce, mark = e.exotic, facts = parts, owners = e.owners }, e.creature, J.StageLocked(e.era) and not collected(e, view))
 	end
 
 	renderDetail = function ()
@@ -1068,32 +927,10 @@ local function build(panel)
 		local pet = db.view == "mine" and state.pet or nil
 		local look = db.view == "looks" and state.look or nil
 		setShown(moves, pet ~= nil)
-		-- Another size: the model is fitted to its frame when it loads.
-		if state.beside ~= (pet ~= nil) then
-			state.beside = pet ~= nil
-			J.ShowCreature(model, nil)
-			layPane(state.beside)
-		end
-		setShown(model, pet ~= nil or look ~= nil)
-		setShown(badge, pet ~= nil or look ~= nil)
-		if pet or look then
-			local of = look or looks and looks.byId[pet.look]
-			badge.name, badge.scarce, badge.isExotic = pet and pet.name or look.name, of and of.scarce, (pet or look).exotic
-			badge.icon:SetTexture(family((pet or look).family).icon)
-			drawEagle(badge.eagle, badge.scarce)
-			setShown(badge.exotic, badge.isExotic)
-			setShown(pins.mine, pet ~= nil)
-			setShown(pins.looks, look ~= nil)
-			if pet then pins.mine:SetEntry(pet.number) else pins.looks:SetEntry(look.id) end
-			title:SetPoint("TOPLEFT", right, "TOPLEFT", 26 + (badge.isExotic and NAME_X or ICON + 16), -10)
-		end
+		pane.Beside(pet and MOVES_WIDTH or 0)
 		if pet then drawPet(pet) return end
 		if look then drawLook(look) return end
-		pins.mine:Hide()
-		pins.looks:Hide()
-		J.ShowCreature(model, nil)
-		title:SetText("")
-		info:SetText("")
+		pane.Set(nil)
 	end
 
 	choose = function (row)
@@ -1132,17 +969,8 @@ local function build(panel)
 		if w.inside then J.OpenInstance(w.at) return end
 		local asked = {}
 		state.asked = asked
-		J.Request("STBP", { tostring(e.id), tostring(w.index) }, function (result)
-			-- Gone elsewhere meanwhile, or another place clicked.
-			if state.asked ~= asked or not panel:IsVisible() then return end
-			local ground = {}
-			for _, row in ipairs(result and result.rows or {}) do
-				for x, y in tostring(row[1]):gmatch("(%d+)_(%d+)") do table.insert(ground, { x / 1000, y / 1000 }) end
-			end
-			if not result then J.Print(w.name .. ": its places couldn't be loaded. Try again in a moment.") return end
-			if #ground == 0 or not J.WORLD_ZONES[w.at] then J.Print(w.name .. ": " .. w.place .. " isn't on any map the Journal has.") return end
-			J.OpenExploreSpot(w.at, { name = w.name .. ", level " .. levelOf(w), ground = ground })
-		end)
+		-- Gone elsewhere meanwhile, or another place clicked: nothing opens.
+		J.OpenGround("STBP", { tostring(e.id), tostring(w.index) }, { zone = w.at, name = w.name, label = w.name .. ", level " .. levelOf(w), place = w.place, wanted = function () return state.asked == asked and panel:IsVisible() end })
 	end
 
 	-- The first pet or look of the list, when none is picked.

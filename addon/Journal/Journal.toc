@@ -25,6 +25,7 @@ CoreColumns.lua
 CoreDetail.lua
 CoreRows.lua
 CorePage.lua
+CoreOpeningList.lua
 CoreVendorGoods.lua
 CoreBossView.lua
 CategoryPage.lua

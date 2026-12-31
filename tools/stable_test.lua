@@ -230,7 +230,7 @@ function CHECK(t)
 		local wolf = kind("Wolf")
 		assert(wolf and wolf.side.__text == "1/1" and wolf.check:IsShown() and wolf.eagle:IsShown() and row("Wolf: timber").label.__text == "Timber" and row("Wolf: timber").fill:IsShown(), "a kind with one look")
 		family("Devilsaur")
-		assert(not row("Devilsaur: white").fill:IsShown() and row("Devilsaur: white").exotic:IsShown(), "the exotic mark")
+		assert(not row("Devilsaur: white").fill:IsShown() and row("Devilsaur: white").mark:IsShown(), "the exotic mark")
 		family("Cat")
 		tiger = kind("Tiger")
 		press(tiger) press(row("Tiger: black")) press(kind("Tiger"))
@@ -240,7 +240,7 @@ function CHECK(t)
 		assert(row("Tiger: white").label.__text == "White" and row("Tiger: black").label.__text == "Black" and row("Tiger: white").fill:IsShown() and not row("Tiger: white").check:IsShown(), "the colors of a kind")
 		assert(not tiger.selectedBg:IsShown() and row("Tiger: black").selectedBg:IsShown(), "the picked look of an open kind")
 		-- The Beast Mastery icon, in its column, and what it means.
-		assert(not tiger.exotic:IsShown() and not row("Tiger: black").exotic:IsShown(), "the exotic mark on what is not")
+		assert(not tiger.mark:IsShown() and not row("Tiger: black").mark:IsShown(), "the exotic mark on what is not")
 		-- A look opens to its places at the first click and closes at the next; they count nothing.
 		local function place(name) return find(function (f) local r = f.__kind == "Button" and rawget(f, "side") and rawget(f, "row") return r and r.place and r.place.name == name and f:IsVisible() end) end
 		press(row("Tiger: black")) -- opened above
@@ -392,7 +392,7 @@ function CHECK(t)
 		press(railRow("Cat"))
 		assert(row("Mochi") and not row("Rexy"), "the pets of a family")
 		press(railRow("Journal Stable"))
-		assert(row("Rexy").exotic:IsShown() and not row("Mochi").exotic:IsShown(), "an exotic pet's mark")
+		assert(row("Rexy").mark:IsShown() and not row("Mochi").mark:IsShown(), "an exotic pet's mark")
 		-- A server from before the eagles and the places.
 		server.old = true
 		press(find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^|c%x+Bestiary|r$") and f:IsVisible() end))
