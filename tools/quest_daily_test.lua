@@ -170,6 +170,39 @@ function CHECK(t)
 		shown, count, g = line(3, nil)
 		assert(shown == 3 and not (g.marks[1] and g.marks[1].icon:IsShown()), "a crest on a chain for both factions")
 	end)
+	t.step("on Account a quest both factions can do counts for each, in its section and its chain too", function ()
+		local L = J.QuestLook
+		local list = J.CreateQuestLog(CreateFrame("Frame"), CreateFrame("Frame"))
+		list.heading, list.view = 4243, "E"
+		L.setSectionOpen("4243:Chains", true)
+		L.setSectionOpen("4243:Started by an item", true)
+		local function q(id, bits, o)
+			local out = { id = id, name = "Quest " .. id, state = bit.band(bits, 96) ~= 0 and J.QUEST.DONE or J.QUEST.AVAILABLE, level = 10, minLevel = 1, flags = 0, bits = bits, races = 0, classes = 0, giver = "", giverEntry = 1, where = "", giverKind = "I", era = 0, rewards = {}, choices = {}, breadcrumbs = {}, unobtainable = 0 }
+			if bits == 48 then out.half = "A" elseif bits == 80 then out.half = "H" end
+			for k, v in pairs(o or {}) do out[k] = v end
+			return out
+		end
+		local function lineOf(id) return find(function (f) return f.__kind == "Button" and type(rawget(f, "quest")) == "table" and f.quest.id == id and rawget(f, "marks") and f:IsVisible() end) end
+		local function crests(id)
+			local out, marks = "", L.marksOf(lineOf(id).quest) -- the stand-in keeps no alpha, so that comes from the marks themselves
+			for i, m in ipairs(lineOf(id).marks) do if m.icon:IsShown() then out = out .. m.icon:GetTexture():match("PVP%-(%a)") .. (marks[i].dim and "-" or "+") end end
+			return out
+		end
+		local function render(...) list:Render({ ... }, { ... }) end
+		render(q(1, 16))
+		assert(textShown("^0/2$") and crests(1) == "H-A-", "nobody did it: " .. crests(1))
+		render(q(1, 48), q(2, 112), q(3, 0, { team = "H" }))
+		assert(textShown("^3/5$") and crests(1) == "H-A+" and crests(2) == "H+A+" and crests(3) == "H+", "one side, both, and one faction's: " .. crests(1) .. " " .. crests(2) .. " " .. crests(3))
+		assert(lineOf(1).side:GetText() == "", "the faction in words beside its crest")
+		assert(L.sidesText(q(1, 48)) == "Done on Alliance. Still to do on Horde." and L.sidesText(q(3, 0)) == nil, "its text")
+		local function part(i, bits) return q(900000 + i, bits, { group = 900001, step = i, steps = 3, chainName = "Both", giverKind = "-" }) end
+		render(part(1, 112), part(2, 48), part(3, 16))
+		local g = find(function (f) return f.__kind == "Button" and rawget(f, "pips") and rawget(f, "chain") == "Both" and f:IsVisible() end)
+		assert(g.done == 3 and g.total == 6 and not g.pips[1].half:IsShown() and g.pips[2].half:IsShown() and not g.pips[3].half:IsShown(), "the chain's squares")
+		-- the other views send no bit 16: once each, and no crests
+		render(q(1, 0))
+		assert(textShown("^0/1$") and crests(1) == "", "counted twice in another view")
+	end)
 	t.step("a quest's boss opens its page", function ()
 		pick(7778)
 		local function paneRow(what) return find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "detail") and f:IsVisible() and (f.title:GetText() or ""):find(what, 1, true) end) end

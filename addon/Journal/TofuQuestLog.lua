@@ -889,7 +889,7 @@ function J.CreateQuestLog(listHost, paneHost)
 			for _, m in ipairs(item.quests) do table.insert(members, m) end
 			local open = L.groupOpen(item.group)
 			local g = groups:Get()
-			g.key, g.open, g.chain, g.done, g.total = item.group, open, first.chainName or first.name, item.done, item.total
+			g.key, g.open, g.chain, g.done, g.total = item.group, open, first.chainName or first.name, item.countDone, item.countTotal
 			local startHere = false
 			for _, m in ipairs(item.quests) do if first.start and m.id == first.start.id then startHere = true end end
 			g.startsAt = first.start and not startHere and L.chainText(first) or nil
@@ -898,7 +898,7 @@ function J.CreateQuestLog(listHost, paneHost)
 			g:SetWidth(full)
 			J.SetCaret(g.toggle, open)
 			L.paintColumns(g.check, g.icon, L.chainColumns(item))
-			-- a square per quest, or the numbers for a long chain
+			-- a square per quest, half of it green when one of its two factions did it, or the numbers for a long chain
 			local pips, right = item.total <= MAX_PIPS, 6
 			for i = 1, math.max(#g.pips, pips and item.total or 0) do
 				local p = g.pips[i]
@@ -906,6 +906,10 @@ function J.CreateQuestLog(listHost, paneHost)
 					if not p then
 						p = g:CreateTexture(nil, "ARTWORK")
 						p:SetSize(6, 6)
+						p.half = g:CreateTexture(nil, "OVERLAY")
+						p.half:SetSize(3, 6)
+						p.half:SetPoint("LEFT", p, "LEFT", 0, 0)
+						p.half:SetTexture(0.44, 0.78, 0.32, 1)
 						g.pips[i] = p
 					end
 					local k = item.total - i
@@ -913,15 +917,17 @@ function J.CreateQuestLog(listHost, paneHost)
 					p:SetPoint("RIGHT", g, "RIGHT", -8 - k * 8, 0)
 					if i <= item.done then p:SetTexture(0.44, 0.78, 0.32, 1) else p:SetTexture(0.42, 0.36, 0.24, 1) end
 					p:Show()
+					if i > item.done and i <= item.done + item.half then p.half:Show() else p.half:Hide() end
 				elseif p then
 					p:Hide()
+					p.half:Hide()
 				end
 			end
 			if pips then
 				g.count:SetText("")
 				right = 14 + item.total * 8
 			else
-				g.count:SetText(item.done .. "/" .. item.total)
+				g.count:SetText(item.countDone .. "/" .. item.countTotal)
 				right = 14 + J.TextWidth(g.count:GetText())
 			end
 			g.limit = chainLimit(item, self.all)
@@ -976,9 +982,12 @@ function J.CreateQuestLog(listHost, paneHost)
 			return sections[a].at < sections[b].at
 		end)
 		for _, section in ipairs(order) do
-			local s, done = sections[section], 0
-			for _, q in ipairs(s.quests) do if L.memberDone(q) then done = done + 1 end end
-			if hub(keyOf(section), section, done .. "/" .. #s.quests) then
+			local s, done, total = sections[section], 0, 0
+			for _, q in ipairs(s.quests) do
+				local did, of = L.countOf(q)
+				done, total = done + did, total + of
+			end
+			if hub(keyOf(section), section, done .. "/" .. total) then
 				for _, q in ipairs(s.quests) do place(q, 0) end
 			end
 		end

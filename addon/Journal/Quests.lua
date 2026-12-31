@@ -12,7 +12,7 @@
 -- difficulty color. Special quests have a tag (Group, Dungeon, Raid, PvP, ...). One that leaves for good
 -- (at a later progression stage, near its highest level, or by something the player does) has a violet hourglass.
 -- Tofu: on the Account view a quest both factions can do counts once for each; done by one of them only
--- (q.half), it says which faction still has it to do, and is not done.
+-- (q.half), it is not done; both crests stand on it, each bright once that faction did it (sidesOf).
 
 local J = Journal
 local Q = J.QUEST
@@ -83,9 +83,25 @@ function J.SetAllQuestGroups(open)
 	J.SetAllQuestSections(open)
 end
 
+-- Tofu: a quest that counts once for each faction (the Account view, bit 16 of the V row): { A, H }, whether each did it; nil for any other.
+local function sidesOf(q)
+	local bits = q.bits or 0
+	if q.reset or bit.band(bits, 16) == 0 or (q.unobtainable or 0) > 0 then return nil end
+	return { A = bit.band(bits, 32) ~= 0, H = bit.band(bits, 64) ~= 0 }
+end
+
 -- Tofu: a quest or breadcrumb that counts as done in its group.
 local function memberDone(m)
+	local sides = sidesOf(m)
+	if sides then return sides.A and sides.H end
 	return m.state == Q.DONE and not m.half or doneBefore(m)
+end
+
+-- What it adds to a count, as the server's for a zone (CountHeading): done, total.
+local function countOf(m)
+	local sides = sidesOf(m)
+	if sides then return (sides.A and 1 or 0) + (sides.H and 1 or 0), 2 end
+	return memberDone(m) and 1 or 0, 1
 end
 J.QUEST_STATES = STATE
 
@@ -319,11 +335,20 @@ local function whoOf(q)
 	return text:sub(1, 1):upper() .. text:sub(2)
 end
 
+-- Where a quest that counts once for each faction still is to do, or nil for any other.
+local function sidesText(q)
+	local sides = sidesOf(q)
+	if not sides then return nil end
+	if sides.A and sides.H then return "Done on both factions." end
+	if not sides.A and not sides.H then return "Counts once for each faction." end
+	return "Done on " .. TEAM[sides.A and "A" or "H"].name .. ". Still to do on " .. TEAM[sides.A and "H" or "A"].name .. "."
+end
+
 -- Who has done a quest, a line each. What ends it and what it asks for is in J.QuestDetails.
 local function notesOf(q, view)
 	local lines = {}
 	local function add(label, text) table.insert(lines, "|cffffd200" .. label .. ":|r " .. text) end
-	if q.half then table.insert(lines, "Done on " .. TEAM[q.half].name .. ". Still to do on " .. TEAM[q.half == "A" and "H" or "A"].name .. ".") end
+	if q.half then table.insert(lines, sidesText(q)) end
 	if view and view ~= "C" and not q.reset then
 		if (q.doneCount or 0) > 0 and q.doneBy then
 			add("Done by", q.doneBy .. (q.doneCount > 1 and (" and " .. (q.doneCount - 1) .. " more") or ""))
@@ -442,11 +467,13 @@ local function markOf(r, n)
 	return m
 end
 
--- The icons of who a quest is limited to: the faction's crest, then its races and classes as raceLimit and classLimit have them. Each { path, l, r, t, b, no = left out, drawn with a red slash }.
+-- The icons of who a quest is limited to: the faction's crest, or both for a quest that counts once for each, then its races and classes as raceLimit and classLimit have them. Each { path, l, r, t, b, no = left out, drawn with a red slash, dim = this faction still has it to do }.
 local SLASH = "Interface\\AddOns\\Journal\\Art\\QuestExcept"
 local function marksOf(q)
 	local out = {}
+	local sides = sidesOf(q)
 	if q.team then table.insert(out, { TEAM[q.team].crest, 0, 0.62, 0, 0.62 }) end
+	if sides then for _, team in ipairs({ "H", "A" }) do table.insert(out, { TEAM[team].crest, 0, 0.62, 0, 0.62, dim = not sides[team] }) end end
 	local races, notRaces = raceLimit(q)
 	for _, id in ipairs(races) do table.insert(out, { J.RaceIconPath(id), 0.07, 0.93, 0.07, 0.93, no = notRaces }) end
 	local classes, notClasses = classLimit(q)
@@ -460,6 +487,8 @@ local function paintMark(icon, slash, mark)
 	icon:SetTexture(mark[1])
 	icon:SetTexCoord(mark[2], mark[3], mark[4], mark[5])
 	icon:SetVertexColor(mark.no and 0.6 or 1, mark.no and 0.6 or 1, mark.no and 0.6 or 1)
+	icon:SetDesaturated(mark.dim and true or false)
+	icon:SetAlpha(mark.dim and 0.4 or 1)
 	icon:Show()
 	slash:SetTexture(SLASH)
 	J.SetShown(slash, mark.no and true or false)
@@ -475,7 +504,7 @@ end
 
 -- Fills a row's icons and tags, and places them after its name, which gets what is left of width.
 local function placeMarks(r, q, width)
-	local marks, tags, who = marksOf(q), tagsOf(q), whoOf(q)
+	local marks, tags, who = marksOf(q), tagsOf(q), whoOf(q) or sidesText(q)
 	local taken = #marks * 18
 	for n, text in ipairs(tags) do
 		taken = taken + tagOf(r, n):Set(text) + 4
@@ -614,7 +643,7 @@ local function buildItems(quests, all)
 	local function groupFor(key)
 		local g = groups[key]
 		if not g then
-			g = { group = key, quests = {}, crumbs = {}, seen = {}, counted = {}, total = 0, done = 0 }
+			g = { group = key, quests = {}, crumbs = {}, seen = {}, counted = {}, total = 0, done = 0, half = 0, countDone = 0, countTotal = 0 }
 			groups[key] = g
 			table.insert(items, g)
 		end
@@ -642,13 +671,16 @@ local function buildItems(quests, all)
 			if not g.counted[q.id] then
 				g.counted[q.id] = true
 				g.total = g.total + 1
-				if memberDone(q) then g.done = g.done + 1 end
+				local did, of = countOf(q)
+				g.countDone, g.countTotal = g.countDone + did, g.countTotal + of
+				if memberDone(q) then g.done = g.done + 1 elseif did > 0 then g.half = g.half + 1 end
 			end
 			for _, b in ipairs(q.breadcrumbs or {}) do
 				if not g.counted[b.id] then
 					g.counted[b.id] = true
 					g.total = g.total + 1
-					if b.state == Q.DONE then g.done = g.done + 1 end
+					g.countTotal = g.countTotal + 1
+					if b.state == Q.DONE then g.done, g.countDone = g.done + 1, g.countDone + 1 end
 				end
 				if not g.seen[b.id] then
 					g.seen[b.id] = true
@@ -761,14 +793,9 @@ local function placeRewards(r, q, width, y, lazy)
 	return y + 28
 end
 
--- The short word at the right of a line of the Quests page (TofuQuestLog.lua): which faction still has it to do, else its kind.
+-- The short word at the right of a line of the Quests page (TofuQuestLog.lua): its kind. Which faction still has it to do, its crests say.
 local SHORT = { ["World event"] = "Event", ["Dungeon Finder"] = "Finder" }
 local function sideText(q)
-	if q.half and q.state == Q.DONE then
-		local other = q.half == "A" and "H" or "A"
-		local c = TEAM[other].color
-		return string.format("|cff%02x%02x%02x%s|r", c[1] * 255, c[2] * 255, c[3] * 255, TEAM[other].name)
-	end
 	local stages = stagesOf(q)
 	if stages then return "|cffc299ff" .. stages .. "|r" end
 	if leaving(q) then return "|cffc299ffLeaves soon|r" end
@@ -883,7 +910,7 @@ local function hoverOf(tip, q, view)
 	tip:AddLine(status, color[1], color[2], color[3])
 	local tags = tagsOf(q)
 	if #tags > 0 then tip:AddLine(table.concat(tags, ", "), 0.94, 0.86, 0.66) end
-	local who = whoOf(q)
+	local who = whoOf(q) or not q.half and sidesText(q)
 	if who then tip:AddLine(who, 1, 1, 1, true) end
 	local from = giverText(q)
 	if from ~= "" then tip:AddLine(from, 0.75, 0.75, 0.75, true) end
@@ -923,7 +950,7 @@ J.QuestLook = {
 	hoverOf = hoverOf, linkClick = linkClick,
 	statusOf = statusOf, iconOf = iconOf, columnsOf = columnsOf, crumbColumns = crumbColumns, chainColumns = chainColumns, paintColumns = paintColumns, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf,
 	sideText = sideText, marksOf = marksOf, paintMark = paintMark, sectionOpen = sectionOpen, setSectionOpen = setSectionOpen,
-	doneBefore = doneBefore, memberDone = memberDone, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
+	doneBefore = doneBefore, memberDone = memberDone, countOf = countOf, sidesText = sidesText, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
 	whoDid = whoDid, resetLines = resetLines, oneOf = oneOf,
 	stagesText = stagesText, stagesOf = stagesOf,
 	payText = payText, giverText = giverText, chainText = chainText,
@@ -1057,7 +1084,7 @@ function J.CreateQuestList(parent, lazyItems)
 			local levels = low and (low == high and (" [" .. low .. "]") or (" [" .. low .. "-" .. high .. "]")) or ""
 			g.name:SetText((first.chainName or first.name) .. "|cff9d9d9d" .. levels .. "|r")
 			g.name:SetWidth(full - 185)
-			local text = item.done .. "/" .. item.total .. " done"
+			local text = item.countDone .. "/" .. item.countTotal .. " done"
 			g.count:SetText(item.done >= item.total and ("|cff40ff40" .. text .. "|r") or text)
 			-- where the chain starts, when its first quest isn't in this group
 			local startHere = false
