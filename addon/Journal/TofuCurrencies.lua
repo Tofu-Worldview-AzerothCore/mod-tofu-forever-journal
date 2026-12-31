@@ -1,4 +1,4 @@
--- Tofu Worldview fork: Equipment's Currencies view (Chris, 2026-12-30; a sub-tab of its own before): the game's Currency pane with what it can do (how many, on the backpack, a link in chat), and where each currency comes from and who takes it. This character's alone. Every currency the Journal shows elsewhere leads here (J.OpenCurrency); its home stays where it was (Honor Rank, Arena, Badges and Emblems, ...), one click away.
+-- Tofu Worldview fork: Equipment's Currencies view (Chris, 2026-12-30; a sub-tab of its own before): the game's Currency pane with what it can do (how many, on the backpack, a link in chat), and where each currency comes from and who takes it. This character's alone. Every currency the Journal shows elsewhere leads here (J.OpenCurrency); its home stays where it was (Honor Rank, Arena, Badges & Emblems, ...), one click away.
 --
 -- One list whose columns sort (CoreColumns.lua) on core's panel (CoreDetail.lua). A click on a currency opens it in place: Sources, with a drop-down for each kind, and Vendors. TofuTryGear.lua has the switch and gives the view its room.
 --
@@ -22,7 +22,7 @@ local MOST = 3 -- the game's own limit on the backpack
 local SOURCES = { pve = { order = 1, name = "PvE" }, pvp = { order = 2, name = "PvP" }, other = { order = 3, name = "Other" } }
 
 -- stage: from which one there is any. how: what no list of the server says. home: the page of the Journal it belongs to, the name of the row that opens it, and where that page is. plain: the game calls it an item, so it can't go on the backpack and EMB doesn't take it.
-local BADGES = { "emblems", "Everything it buys", "Badges and Emblems" }
+local BADGES = { "emblems", "Everything it buys", "Badges & Emblems" }
 local BATTLES = { "pvpbg", "Battlegrounds", "PvP" }
 local OBJECTIVES = { "pvpworld", "Objectives", "PvP" }
 local MARK = "Given at the end of the battleground, more to the winning side."

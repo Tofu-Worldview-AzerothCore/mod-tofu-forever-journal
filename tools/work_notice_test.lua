@@ -17,7 +17,7 @@ CHECK({ step = step, tick = tick, find = find, errors = function () return error
 ]==]
 
 -- By top tab, or by sub-tab where only one has it.
-local NOTICED = { statistics = "Statistics", pve = "Dungeons & Raids", emblems = "Badges and Emblems", profpath = "Leveling Path", report = "Report an Issue" }
+local NOTICED = { statistics = "Statistics", emblems = "Badges & Emblems", profpath = "Leveling Path", report = "Report an Issue" }
 
 date = os.date
 
@@ -29,7 +29,7 @@ function CHECK(t)
 	local function close() local b = assert(okay(), "no Okay button") b.__scripts.OnClick(b) t.tick(1) end
 	local function under(f, host) while f do if f == host then return true end f = f.__parent end end
 
-	t.step("the notice shows on every sub-tab of PvE: Dungeons & Raids, on each page that is not finished, and on no other", function ()
+	t.step("the notice shows on each page that is not finished, and on no other", function ()
 		local seen = 0
 		for _, top in ipairs(J.TopTabs()) do
 			for _, key in ipairs(top.subs) do
@@ -49,16 +49,18 @@ function CHECK(t)
 				end
 			end
 		end
-		assert(seen == 5, seen .. " sub-tabs have it")
+		assert(seen == 4, seen .. " sub-tabs have it")
 	end)
 	t.step("it stays closed while the sub-tab stays open, and comes back at the next opening", function ()
-		J.OpenSection("dungeons", true) t.tick(1) close()
-		J.OpenSection("dungeons", true) t.tick(1)
-		assert(not J.NoticeShown(), "back after a click on the shown sub-tab")
+		J.OpenSection("emblems", true) t.tick(1) close()
 		J.OpenSection("emblems", true) t.tick(1)
-		assert(J.NoticeShown(), "not on the next sub-tab") close()
+		assert(not J.NoticeShown(), "back after a click on the shown sub-tab")
 		J.OpenSection("dungeons", true) t.tick(1)
-		assert(J.NoticeShown(), "not back on Dungeons & Raids") close()
+		assert(not J.NoticeShown(), "on Dungeons & Raids")
+		J.OpenSection("lfd", true) t.tick(1)
+		assert(not J.NoticeShown(), "on Finder & Progress")
+		J.OpenSection("emblems", true) t.tick(1)
+		assert(J.NoticeShown(), "not back on Badges & Emblems") close()
 		J.frame:Hide() J.frame:Show() t.tick(1)
 		assert(J.NoticeShown(), "not back when the window opens again") close()
 		J.OpenInstance(6) t.tick(1)

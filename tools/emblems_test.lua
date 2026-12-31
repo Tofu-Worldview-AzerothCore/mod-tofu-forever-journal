@@ -1,4 +1,4 @@
--- Badges and Emblems (TofuEmblems.lua) and core's goods (CoreVendorGoods.lua) on the smoke test's stand-in for the game: the two orders, prices and what is carried, the views, the Filter, the search, who sells it with Map, where a currency comes from with its links, stages, links to a currency, and no answer. Run: lua tools/emblems_test.lua addon/Journal (Lua 5.3 or later); expected: emblems test OK.
+-- Badges & Emblems (TofuEmblems.lua) and core's goods (CoreVendorGoods.lua) on the smoke test's stand-in for the game: the two orders, prices and what is carried, the views, the Filter, the search, who sells it with Map, where a currency comes from with its links, stages, links to a currency, and no answer. Run: lua tools/emblems_test.lua addon/Journal (Lua 5.3 or later); expected: emblems test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end

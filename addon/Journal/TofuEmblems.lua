@@ -1,4 +1,4 @@
--- Tofu Worldview fork: PvE's Badges and Emblems sub-tab: every badge and emblem of the dungeons and raids, where it comes from, how many this character has, and what it buys and from whom. Nothing here is completed, so it has no count. Core's catalog page (CorePage.lua) with core's goods (CoreVendorGoods.lua); where a currency comes from is asked of src/JournalTofuEmblems.cpp (EMB).
+-- Tofu Worldview fork: PvE's Badges & Emblems sub-tab: every badge and emblem of the dungeons and raids, where it comes from, how many this character has, and what it buys and from whom. Nothing here is completed, so it has no count. Core's catalog page (CorePage.lua) with core's goods (CoreVendorGoods.lua); where a currency comes from is asked of src/JournalTofuEmblems.cpp (EMB).
 --
 -- Entries: the goods, and with from = "I" or "Q" the instances and quests that give a currency, which stand in a row of their own under it.
 

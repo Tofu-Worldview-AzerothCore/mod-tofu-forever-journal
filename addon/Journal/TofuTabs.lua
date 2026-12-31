@@ -24,7 +24,7 @@ J.SUB_DIVIDER = "|"
 J.TOP_TABS = {
 	{ key = "achievements", name = "Accomplishments", subs = { "achievements", "titles", "challenges", "progression", "statistics" } },
 	{ key = "world", name = "PvE: World", subs = { "explore", "quests", "reputations", "library", "|", "rares", "critters", "bosses", "|", "events" }, shared = true, split = { quests = true } },
-	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "emblems" }, shared = true, notice = "Dungeons & Raids is still being built. You can look around and use it, but some things may be missing or wrong." },
+	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "emblems" }, shared = true },
 	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
 	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
 	{ key = "professions", name = "Professions", subs = { "profoverview", "professions", "profsecondary", "profother", "profpath", "profcatalog" }, shared = true },
@@ -72,7 +72,7 @@ J.TOFU_TABS = {
 	pvpbounty = { name = "Bounties", order = 84, prefixes = {}, file = "TofuPvpBounty.lua" },
 	pvpcombat = { name = "World", order = 84, prefixes = {}, file = "TofuPvpCombat.lua" },
 	pvpbosses = { name = "Faction Bosses", order = 84, prefixes = {}, file = "TofuPvpBosses.lua" },
-	emblems = { name = "Badges and Emblems", order = 86, prefixes = { "EMB" }, file = "TofuEmblems.lua", notice = "Badges and Emblems is still being built. You can look around and use it, but some things may be missing or wrong." },
+	emblems = { name = "Badges & Emblems", order = 86, prefixes = { "EMB" }, file = "TofuEmblems.lua", notice = "Badges & Emblems is still being built. You can look around and use it, but some things may be missing or wrong." },
 	services = { name = "Services & Settings", order = 89, prefixes = { "SVC" }, file = "TofuServices.lua" },
 	stats = { name = "Attributes & Skills", order = 89, prefixes = { "CST" }, file = "TofuStats.lua" },
 	trygear = { name = "Equipment", order = 89, prefixes = { "CST" }, file = "TofuTryGear.lua" },
