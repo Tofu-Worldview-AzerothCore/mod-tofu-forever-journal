@@ -133,7 +133,7 @@ for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (
 		click("   Expand all") shows("Strength")
 	end)
 	t.step("pinned stats", function ()
-		J.OpenTab("trygear") t.tick(1) shows("Tick a stat in Attributes to pin it here.") J.OpenTab("stats") t.tick(1)
+		J.OpenTab("trygear") t.tick(1) shows("Tick a stat in Attributes & Skills to pin it here.") J.OpenTab("stats") t.tick(1)
 		local function pin(key)
 			local row = t.find(function (f) return f.pin and f.r and f.r.key == key and f.pin:IsVisible() end)
 			row.pin:SetChecked(not JournalCharDB.stats.pins[key])
@@ -142,7 +142,7 @@ for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (
 		local function pinned(key) return t.find(function (f) return f.words and f.r and f.r.key == key and f:IsVisible() end) end
 		pin("shit") pin("str")
 		J.OpenTab("trygear") t.tick(1)
-		hides("Tick a stat in Attributes to pin it here.")
+		hides("Tick a stat in Attributes & Skills to pin it here.")
 		assert(pinned("str") and pinned("shit") and pinned("shit").bar:IsVisible() and not pinned("str").bar:IsVisible(), "not pinned, or without its cap")
 		J.SetFilterShown("stats", "stock", false) t.tick(0.5)
 		assert(pinned("str"), "the Filter hides a pinned stat")

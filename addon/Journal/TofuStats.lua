@@ -1629,7 +1629,7 @@ local function buildPins(content)
 	local card = createCard(content, "Pinned Stats")
 	local empty = text(card, "GameFontDisableSmall")
 	empty:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -30)
-	empty:SetText("Tick a stat in Attributes to pin it here.")
+	empty:SetText("Tick a stat in Attributes & Skills to pin it here.")
 	local all = J.CreateButton(card, "All Attributes", 110, 20)
 	all:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -6)
 	all:SetScript("OnClick", function ()
@@ -2160,7 +2160,7 @@ local function windowButton(name, parent, size, icon, title, tip, key)
 end
 
 if PaperDollFrame and MagicResFrame5 then
-	windowButton("JournalStatsButton", PaperDollFrame, 28, "INV_Misc_Spyglass_02", "Attributes", "Opens every stat of your character in the Journal, with its caps and where it comes from.", "stats"):SetPoint("TOP", MagicResFrame5, "BOTTOM", 0, -14)
+	windowButton("JournalStatsButton", PaperDollFrame, 28, "INV_Misc_Spyglass_02", "Attributes & Skills", "Opens every stat of your character in the Journal, with its caps and where it comes from.", "stats"):SetPoint("TOP", MagicResFrame5, "BOTTOM", 0, -14)
 end
 if PlayerTitleFrame then
 	-- At the left end of the title dropdown (its art starts 16 pixels in), so it hides with it when the character has no title.

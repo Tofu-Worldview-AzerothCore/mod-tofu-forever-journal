@@ -68,7 +68,7 @@ J.TOFU_TABS = {
 	pvpbosses = { name = "Faction Bosses", order = 84, prefixes = {}, file = "TofuPvpBosses.lua" },
 	emblems = { name = "Badges and Emblems", order = 86, prefixes = { "EMB" }, file = "TofuEmblems.lua", notice = "Badges and Emblems is still being built. You can look around and use it, but some things may be missing or wrong." },
 	services = { name = "Services & Settings", order = 89, prefixes = { "SVC" }, file = "TofuServices.lua" },
-	stats = { name = "Attributes", order = 89, prefixes = { "CST" }, file = "TofuStats.lua" },
+	stats = { name = "Attributes & Skills", order = 89, prefixes = { "CST" }, file = "TofuStats.lua" },
 	trygear = { name = "Equipment", order = 89, prefixes = { "CST" }, file = "TofuTryGear.lua" },
 	spells = { name = "Spellbook", order = 89, prefixes = {}, file = "TofuSpells.lua" }, -- no server side, as Talents, Group, and Who
 	talents = { name = "Talents", order = 89, prefixes = {}, file = "TofuTalents.lua" },
