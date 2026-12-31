@@ -405,6 +405,47 @@ function J.CreatePinButton(parent, kind)
 	return b
 end
 
+-- Tofu: the Favorite button of a mount or pet, in place of Pin (Chris, 2026-12-31): the same record, but only for what one of the account's characters has learned, and gray with the reason for the rest. A tooltip can't hold a link, so a right-click opens the page it names; onPage leaves that out on the page itself. b:SetEntry(kind, entry).
+function J.CreateFavoriteButton(parent, onPage)
+	local b = J.CreateButton(parent, "Favorite", 86, 24)
+	if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	b:SetScript("OnClick", function (self, button)
+		if button == "RightButton" and not onPage then
+			J.OpenSection("companions")
+		elseif self.fav and button ~= "RightButton" then
+			J.TogglePin(self.kind, self.fav.id)
+			if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end
+		end
+	end)
+	J.SetTooltip(b, function (tip)
+		local e = b.fav
+		if not e then return end
+		local noun = J.KINDS[b.kind].noun
+		if J.IsPinned(b.kind, e.id) then
+			tip:SetText("Unfavorite", 1, 1, 1)
+			tip:AddLine("Takes it out of Favorites, here and on " .. (onPage and "Collections, " .. J.KINDS[b.kind].name or "Character, Mounts & Companions") .. ", for all your characters.", 1, 0.82, 0, true)
+		else
+			tip:SetText("Favorite", 1, 1, 1)
+			if not J.CanFavorite(b.kind, e) then
+				tip:AddLine("Collect this " .. noun .. " first. Only one you have learned can be a favorite.", 1, 0.3, 0.3, true)
+				return
+			end
+			tip:AddLine("Keeps it in Favorites, " .. (onPage and "here and on Collections, " .. J.KINDS[b.kind].name or "the first category of this page") .. ", for all your characters.", 1, 0.82, 0, true)
+			if not onPage then tip:AddLine("It also appears on Character, Mounts & Companions, on every character that has learned it.", 1, 0.82, 0, true) end
+		end
+		if not onPage then tip:AddLine("Right-click to open Mounts & Companions.", 0.1, 1, 0.1, true) end
+	end, "ANCHOR_TOP")
+	function b:SetEntry(kind, e)
+		self.kind, self.fav = kind, e
+		local on = e ~= nil and J.IsPinned(kind, e.id)
+		self:SetText(on and "Unfavorite" or "Favorite")
+		-- One that is a favorite already can always be taken out.
+		J.SetEnabled(self, on or J.CanFavorite(kind, e))
+	end
+	return b
+end
+
 -----------------------------------------
 -- one tab
 
@@ -496,12 +537,6 @@ local function buildTab(kind, panel)
 	listInset:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -head.height)
 	listInset:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", 0, 0)
 
-	-- Dragged onto an action bar like the stock companion buttons: one you own, by the index the client lists it at right now.
-	local function pickup(e)
-		local c = e and e.here and J.CompanionNow(kind, e)
-		if c then PickupCompanion(info.companion, c.index) end
-	end
-
 	-- One the catalog leaves out but the character has sits in its extras (CollectionData.lua).
 	local function entryById(id)
 		local c = state.catalog
@@ -540,20 +575,10 @@ local function buildTab(kind, panel)
 		b:SetScript("OnClick", function (self, button)
 			local e = self.entry
 			if not e then return end
-			-- Tofu: a right-click summons it.
-			if button == "RightButton" then
-				J.SummonCompanion(kind, e)
-				return
-			end
-			if IsModifiedClick("CHATLINK") then
-				local link = GetSpellLink and GetSpellLink(e.id)
-				J.LinkInChat(link)
-				return
-			end
-			J.Step(select, e)
+			if not J.CompanionClick(kind, e, button) then J.Step(select, e) end
 		end)
 		b:RegisterForDrag("LeftButton")
-		b:SetScript("OnDragStart", function (self) pickup(self.entry) end)
+		b:SetScript("OnDragStart", function (self) J.PickupCompanion(kind, self.entry) end)
 		b:SetScript("OnEnter", function (self)
 			local e = self.entry
 			if not e then return end
@@ -643,7 +668,7 @@ local function buildTab(kind, panel)
 	local iconDrag = CreateFrame("Button", nil, right)
 	iconDrag:SetAllPoints(bigIcon)
 	iconDrag:RegisterForDrag("LeftButton")
-	iconDrag:SetScript("OnDragStart", function () pickup(state.selected) end)
+	iconDrag:SetScript("OnDragStart", function () J.PickupCompanion(kind, state.selected) end)
 	J.SetTooltip(iconDrag, function (tip)
 		local e = state.selected
 		if not e then return end
@@ -741,8 +766,8 @@ local function buildTab(kind, panel)
 		if can or action:IsShown() then sourceButton:SetPoint("RIGHT", action, "LEFT", -4, 0) else sourceButton:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6) end
 	end
 
-	-- Tofu: what is pinned stands in the sidebar's first row.
-	local pin = J.CreatePinButton(right, kind)
+	-- Tofu: favorites stand in the sidebar's first row.
+	local pin = J.CreateFavoriteButton(right)
 	pin:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -10)
 	title:SetPoint("RIGHT", pin, "LEFT", -8, 0)
 
@@ -863,7 +888,7 @@ local function buildTab(kind, panel)
 		syncGoal()
 		syncRename()
 		sourceButton:SetEntry(e)
-		pin:SetEntry(e.id)
+		pin:SetEntry(kind, e)
 	end
 
 	render = function ()

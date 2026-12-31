@@ -389,6 +389,24 @@ function J.SummonCompanion(kind, e)
 	summoner:Show()
 end
 
+-- Onto the cursor, for an action bar, as the stock companion buttons do: one this character has, by the index the client lists it at right now.
+function J.PickupCompanion(kind, e)
+	local c = e and J.CompanionNow(kind, e)
+	if c then PickupCompanion(J.KINDS[kind].companion, c.index) end
+end
+
+-- What a click on a mount or pet does wherever one is listed: a right-click summons it, Shift links it in chat. False for a plain click, which is the page's own.
+function J.CompanionClick(kind, e, button)
+	if button == "RightButton" then
+		J.SummonCompanion(kind, e)
+		return true
+	elseif IsModifiedClick("CHATLINK") then
+		J.LinkInChat(GetSpellLink and GetSpellLink(e.id))
+		return true
+	end
+	return false
+end
+
 -- Tofu: the newest of a kind this character has, newest first, count at most. What it had before the Journal kept count (0) is left out.
 function J.RecentEntries(kind, catalog, count)
 	local list = {}

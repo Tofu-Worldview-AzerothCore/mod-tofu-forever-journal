@@ -6,7 +6,7 @@
 --   J.CollectionTree(kind, order, catalog)    the sidebar's tree for the view shown, its rows by id, and the count of them all; only what has entries is in it. No row lists the whole page (Chris, 2026-12-28)
 --   J.FirstCategory(tree)                    the row a page opens on when none was picked
 --   J.InCategory(kind, id, entry)             whether a category (a row's id) lists an entry; no id lists every one, "pinned" what the player pinned
---   J.IsPinned(kind, id), J.TogglePin(kind, id)   what the player keeps in the row Pinned, for the whole account; event COLLECTION_PINS (kind)
+--   J.IsPinned(kind, id), J.TogglePin(kind, id)   what the player keeps in the row Pinned, for the whole account; event COLLECTION_PINS (kind). Mounts and Pets call it Favorites (J.FAVORITE_KINDS, J.CanFavorite)
 --   J.CollectionOrdersOf(kind, catalog)       the item pages' orders for core's organizer (TofuCabinet.lua): by effect, then the three above; catalog() gives the page's
 --   J.CategoryHome(kind, order, entry)        the id of the category that lists an entry
 --   J.HomeText(catalog, entry)                "PvP: Honor", what an entry's row says under its name
@@ -95,6 +95,15 @@ function J.TogglePin(kind, id)
 end
 
 J.PINNED = { name = "Pinned", icon = ICONS .. "INV_Misc_Note_01", tip = "What you pinned, on any character. Each is in its own category too." }
+
+-- Mounts and pets are favorites instead (Chris, 2026-12-31): the same record under another name, only for what is collected, and shown on Character, Mounts & Companions too (TofuCompanions.lua).
+J.FAVORITE_KINDS = { mounts = true, pets = true }
+J.FAVORITES = { name = "Favorites", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", tip = "Your favorites, on any character. Each is in its own category too, and those a character has learned are on its Mounts & Companions page." }
+
+-- Whether an entry can become a favorite: this character has learned it, or another of the account has.
+function J.CanFavorite(kind, e)
+	return e ~= nil and J.OwnedIn(kind, e, "E") and true or false
+end
 
 function J.InCategory(kind, id, e)
 	if id == "pinned" then return J.IsPinned(kind, e.id) end
@@ -193,7 +202,7 @@ function J.CollectionTree(kind, order, catalog)
 	local byId = {}
 	local tree = {}
 	if pins.any then
-		byId.pinned = J.Derive(J.PINNED, { id = "pinned", done = pins.done, total = pins.total })
+		byId.pinned = J.Derive(J.FAVORITE_KINDS[kind] and J.FAVORITES or J.PINNED, { id = "pinned", done = pins.done, total = pins.total })
 		table.insert(tree, 1, byId.pinned)
 	end
 	local tip = order == "E" and EXPANSION_TIP or nil

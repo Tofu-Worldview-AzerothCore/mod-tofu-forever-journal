@@ -82,7 +82,7 @@ J.TOFU_TABS = {
 	group = { name = "Group", order = 89, prefixes = { "GRP" }, file = "TofuGroup.lua" },
 	who = { name = "Who", order = 89, prefixes = {}, file = "TofuWho.lua" },
 	charpet = { name = "Pet", order = 89, prefixes = {}, file = "TofuCharPet.lua", notice = "Pet is still being built. None of it works yet; the page says what it will do." }, -- not pets, which is Collections' page of companions
-	companions = { name = "Mounts & Companions", order = 89, prefixes = {}, file = "TofuCompanions.lua", notice = "Mounts & Companions is still being built. None of it works yet; the page says what it will do." },
+	companions = { name = "Mounts & Companions", order = 89, prefixes = {}, file = "TofuCompanions.lua" },
 	report = { name = "Report an Issue", order = 89, prefixes = {}, file = "TofuReport.lua", notice = "Report an Issue is still being built. None of it works yet; the page says what it will do." },
 	patches = { name = "Patch Notes", order = 89, prefixes = { "PNT" }, file = "TofuPatches.lua" },
 	server = { name = "Wiki", order = 90, prefixes = { "SRV" }, file = "TofuServer.lua" },
