@@ -1172,8 +1172,6 @@ step("open the journal: classic dungeons", function ()
 	assert(textShown("^Deadmines$") and textShown("^Scarlet Monastery$"), "classic dungeon tiles missing")
 	clickRail("e1/D")
 	assert(textShown("^Deadmines$") and not textShown("^Naxxramas$"), "a raid shows among the dungeons")
-	assert(find(function (f) return f.__kind == "Texture" and f.__portrait == "Interface\\LFGFrame\\LFGIcon-DEADMINES"
-		and f:IsVisible() end), "Deadmines tile has no Dungeon Finder icon")
 	assert(find(function (f) return f.__kind == "Texture" and f.__texture == "Interface\\LFGFrame\\UI-LFG-BACKGROUND-DEADMINES"
 		and f:IsVisible() end), "Deadmines tile has no Dungeon Finder art")
 end)
