@@ -23,6 +23,8 @@
  *       P,<number>,<home>,<slot>,<creature to show: DISPLAY_CREATURES (Journal.h) and the display, or a real one>,<look>,<family>,<level>,<exotic 0/1>,<stored, unix time>,<name>     home: A with the hunter, D dismissed, S stable slot, J the Journal stable
  *       Q,<owner guid>,<the fields of P>  a pet of another hunter of the account; an addon from before these rows ignores them
  *       T,<number>,<spell>/<spell>...     the pet's talents, by the spell of every rank it has
+ *       S,<number>,<happiness>,<experience>,<experience the next level takes>,<health>     how the pet is, of any of them; the core keeps no other figure of a pet that is away
+ *       A,<number>,<spell>*<casts it by itself 0/1>/...     what the pet can cast; one with many has several rows
  *       H,<guid>,<team A or H>,<level>,<this character 0/1>,<may swap pets with this character 0/1>,<name>     every hunter of the account, in the order of the character list
  *   STBL                        -> STBLR:<req>:<rows>
  *       L,<look>,<family>,<era>,<exotic 0/1>,<listed 0/1>,<creature to show: DISPLAY_CREATURES (Journal.h) and the display, or a real one>,<name>,<who has it: 0 an ordinary beast, 1 only rares, 2 only elites, 3 only rares and elites>
@@ -32,6 +34,8 @@
  *       C,<index>,<creature>,<level from>,<level to>,<rank>,<era>,<name>,<place>,<inside an instance 0/1>,<zone, or the Journal's id of the instance>,<spawns there>
  *   STBP:<look>:<index>         -> STBPR:<req>:<look>:<rows>: the spots of that creature in that zone, for Exploration's map; nothing inside an instance
  *       <x>_<y>_<x>_<y>...      in tenths of a percent of the zone's map; spots close together are one
+ *   STBF                        -> STBFR:<req>:<rows>:<what it eats, CreatureFamily.dbc petFoodMask: a bit for each kind of food>: the food in the bags that the pet with this hunter eats, out or not
+ *       <item>,<how many>,<kind of food, item_template.FoodType>,<happiness every 2 seconds; 0: too low for it>
  *   STBS:<pet>                  -> put a pet in the Journal stable
  *   STBT:<pet>:<slot>           -> take one out, whichever hunter of the account stored it: slot 0 to go with the hunter, 5 for the first free stable slot
  *   STBX:<stored pet>:<pet>     -> swap a stored pet with one of the other five
@@ -42,6 +46,7 @@
 #include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "Bag.h"
 #include "CellImpl.h"
 #include "Config.h"
 #include "Creature.h"
@@ -50,6 +55,7 @@
 #include "DisableMgr.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
+#include "Item.h"
 #include "Log.h"
 #include "Map.h"
 #include "MapMgr.h"
@@ -60,6 +66,8 @@
 #include "QueryResult.h"
 #include "ScriptMgr.h"
 #include "ScriptedGossip.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "StringFormat.h"
 #include "World.h"
 #include "WorldPacket.h"
@@ -782,16 +790,24 @@ namespace
         bool stores = false;    // has a pet in the Journal stable
     };
 
+    constexpr std::size_t ABILITIES_IN_A_ROW = 20;
+
+    // How a pet is: S,<number>,<happiness>,<experience>,<experience the next level takes>,<health>. The core keeps no other figure of a pet that is away.
+    std::string StateRow(uint32 number, uint32 level, uint32 happiness, uint32 experience, uint32 health)
+    {
+        return Acore::StringFormat("S,{},{},{},{},{}", number, happiness, experience, uint32(sObjectMgr->GetXPForLevel(uint8(level)) * sWorld->getRate(RATE_XP_PET_NEXT_LEVEL)), health);
+    }
+
     void HandleList(Player* player, std::string const& req)
     {
         uint32 const account = player->GetSession()->GetAccountId();
         // Numbers are cast to one type, or the union makes them decimals. Kind 0: a hunter of the account. Kind 1: one of its five pets. Kind 2: a pet it stored. Kind 3: a spell of any of those. The two names are in columns of their own, because their collations differ.
         std::string const hunters = Acore::StringFormat("(SELECT `guid` FROM `characters` WHERE `account` = {} AND `class` = {} AND `deleteInfos_Name` IS NULL)", account, uint32(CLASS_HUNTER));
-        std::string const sql = "SELECT CAST(0 AS UNSIGNED) AS `kind`, CAST(COALESCE(`order`, `guid`) AS SIGNED) AS `rank`, CAST(`guid` AS UNSIGNED) AS `id`, CAST(`race` AS UNSIGNED) AS `a`, CAST(`level` AS UNSIGNED) AS `b`, CAST(0 AS UNSIGNED) AS `c`, CAST(0 AS UNSIGNED) AS `d`, CAST(0 AS UNSIGNED) AS `e`, `name` AS `hunter`, '' AS `pet` FROM `characters` WHERE `guid` IN " + hunters +
-            " UNION ALL SELECT CAST(1 AS UNSIGNED), 0, CAST(`id` AS UNSIGNED), CAST(`entry` AS UNSIGNED), CAST(`modelid` AS UNSIGNED), CAST(`level` AS UNSIGNED), CAST(`slot` AS UNSIGNED), CAST(`owner` AS UNSIGNED), '', `name` FROM `character_pet` WHERE `PetType` = 1 AND `owner` IN " + hunters +
-            " UNION ALL SELECT CAST(2 AS UNSIGNED), 0, CAST(`id` AS UNSIGNED), CAST(`entry` AS UNSIGNED), CAST(`modelid` AS UNSIGNED), CAST(`level` AS UNSIGNED), CAST(`stored` AS UNSIGNED), CAST(`owner` AS UNSIGNED), '', `name` FROM `mod_forever_journal_tofu_stable_pet` WHERE `owner` IN " + hunters +
-            " UNION ALL SELECT CAST(3 AS UNSIGNED), 0, CAST(k.`pet` AS UNSIGNED), CAST(k.`spell` AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), '', '' FROM `mod_forever_journal_tofu_stable_spell` k JOIN `mod_forever_journal_tofu_stable_pet` s ON s.`id` = k.`pet` WHERE s.`owner` IN " + hunters +
-            " UNION ALL SELECT CAST(3 AS UNSIGNED), 0, CAST(p.`guid` AS UNSIGNED), CAST(p.`spell` AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), '', '' FROM `pet_spell` p JOIN `character_pet` c ON c.`id` = p.`guid` WHERE c.`PetType` = 1 AND c.`owner` IN " + hunters +
+        std::string const sql = "SELECT CAST(0 AS UNSIGNED) AS `kind`, CAST(COALESCE(`order`, `guid`) AS SIGNED) AS `rank`, CAST(`guid` AS UNSIGNED) AS `id`, CAST(`race` AS UNSIGNED) AS `a`, CAST(`level` AS UNSIGNED) AS `b`, CAST(0 AS UNSIGNED) AS `c`, CAST(0 AS UNSIGNED) AS `d`, CAST(0 AS UNSIGNED) AS `e`, `name` AS `hunter`, '' AS `pet`, CAST(0 AS UNSIGNED) AS `f`, CAST(0 AS UNSIGNED) AS `g`, CAST(0 AS UNSIGNED) AS `h` FROM `characters` WHERE `guid` IN " + hunters +
+            " UNION ALL SELECT CAST(1 AS UNSIGNED), 0, CAST(`id` AS UNSIGNED), CAST(`entry` AS UNSIGNED), CAST(`modelid` AS UNSIGNED), CAST(`level` AS UNSIGNED), CAST(`slot` AS UNSIGNED), CAST(`owner` AS UNSIGNED), '', `name`, CAST(`curhappiness` AS UNSIGNED), CAST(`exp` AS UNSIGNED), CAST(`curhealth` AS UNSIGNED) FROM `character_pet` WHERE `PetType` = 1 AND `owner` IN " + hunters +
+            " UNION ALL SELECT CAST(2 AS UNSIGNED), 0, CAST(`id` AS UNSIGNED), CAST(`entry` AS UNSIGNED), CAST(`modelid` AS UNSIGNED), CAST(`level` AS UNSIGNED), CAST(`stored` AS UNSIGNED), CAST(`owner` AS UNSIGNED), '', `name`, CAST(`curhappiness` AS UNSIGNED), CAST(`exp` AS UNSIGNED), CAST(`curhealth` AS UNSIGNED) FROM `mod_forever_journal_tofu_stable_pet` WHERE `owner` IN " + hunters +
+            " UNION ALL SELECT CAST(3 AS UNSIGNED), 0, CAST(k.`pet` AS UNSIGNED), CAST(k.`spell` AS UNSIGNED), CAST(k.`active` AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), '', '', CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED) FROM `mod_forever_journal_tofu_stable_spell` k JOIN `mod_forever_journal_tofu_stable_pet` s ON s.`id` = k.`pet` WHERE s.`owner` IN " + hunters +
+            " UNION ALL SELECT CAST(3 AS UNSIGNED), 0, CAST(p.`guid` AS UNSIGNED), CAST(p.`spell` AS UNSIGNED), CAST(p.`active` AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), '', '', CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED), CAST(0 AS UNSIGNED) FROM `pet_spell` p JOIN `character_pet` c ON c.`id` = p.`guid` WHERE c.`PetType` = 1 AND c.`owner` IN " + hunters +
             " ORDER BY `kind`, `rank`, `id`, `a`";
         Current const current = CurrentOf(player);
         player->GetSession()->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(sql).WithCallback([current, req](QueryResult result)
@@ -804,19 +820,36 @@ namespace
             std::vector<Hunter> hunters;
             std::vector<std::string> rows;
             std::map<uint32, std::vector<uint32>> talents;
+            std::map<uint32, std::vector<std::pair<uint32, bool>>> abilities; // what a pet can cast, and whether it does so by itself
+            auto learn = [&talents, &abilities](uint32 pet, uint32 spell, bool active)
+            {
+                if (sTalentSpells.count(spell))
+                    talents[pet].push_back(spell);
+                if (SpellInfo const* info = sSpellMgr->GetSpellInfo(spell); info && !info->IsPassive())
+                    abilities[pet].emplace_back(spell, active);
+            };
             // This hunter's five come from memory, which is ahead of the database.
             if (PetStable const* stable = hunter ? player->GetPetStable() : nullptr)
             {
                 auto add = [&rows](char home, uint32 slot, PetStable::PetInfo const& pet)
                 {
                     if (pet.Type == HUNTER_PET)
+                    {
                         rows.push_back("P," + PetFields(home, slot, pet.PetNumber, pet.CreatureId, pet.DisplayId, pet.Level, 0, pet.Name));
+                        rows.push_back(StateRow(pet.PetNumber, pet.Level, pet.Happiness, pet.Experience, pet.Health));
+                    }
                 };
                 if (stable->CurrentPet)
                 {
                     PetStable::PetInfo pet = *stable->CurrentPet;
                     if (Pet* outside = player->GetPet(); outside && outside->GetCharmInfo()->GetPetNumber() == pet.PetNumber)
-                        pet.Level = outside->GetLevel(); // memory's copy waits for the next save
+                    {
+                        // memory's copy waits for the next save
+                        pet.Level = outside->GetLevel();
+                        pet.Happiness = outside->GetPower(POWER_HAPPINESS);
+                        pet.Experience = outside->GetUInt32Value(UNIT_FIELD_PETEXPERIENCE);
+                        pet.Health = outside->GetHealth();
+                    }
                     add('A', 0, pet);
                 }
                 for (PetStable::PetInfo const& pet : stable->UnslottedPets)
@@ -848,27 +881,30 @@ namespace
                     else if (kind == 1 && owner != me)
                     {
                         bool const slotted = d >= PET_SAVE_FIRST_STABLE_SLOT && d <= PET_SAVE_LAST_STABLE_SLOT;
+                        rows.push_back(StateRow(id, c, uint32(f[10].Get<uint64>()), uint32(f[11].Get<uint64>()), uint32(f[12].Get<uint64>())));
                         rows.push_back(Acore::StringFormat("Q,{},{}", owner, PetFields(d == PET_SAVE_AS_CURRENT ? 'A' : slotted ? 'S' : 'D', slotted ? d : 0, id, a, b, c, 0, f[9].Get<std::string>())));
                     }
                     else if (kind == 2)
                     {
                         std::string const fields = PetFields('J', 0, id, a, b, c, d, f[9].Get<std::string>());
+                        rows.push_back(StateRow(id, c, uint32(f[10].Get<uint64>()), uint32(f[11].Get<uint64>()), uint32(f[12].Get<uint64>())));
                         rows.push_back(owner == me ? "P," + fields : Acore::StringFormat("Q,{},{}", owner, fields));
                         for (Hunter& one : hunters)
                             if (one.guid == owner)
                                 one.stores = true;
                     }
-                    else if (kind == 3 && sTalentSpells.count(a))
-                        talents[id].push_back(a);
+                    else if (kind == 3)
+                        learn(id, a, b == ACT_ENABLED);
                 } while (result->NextRow());
             // The pet that is out: what it knows now.
             if (Pet* pet = player->GetPet(); pet && pet->getPetType() == HUNTER_PET && !pet->isBeingLoaded())
             {
-                std::vector<uint32>& list = talents[pet->GetCharmInfo()->GetPetNumber()];
-                list.clear();
+                uint32 const number = pet->GetCharmInfo()->GetPetNumber();
+                talents.erase(number);
+                abilities.erase(number);
                 for (auto const& [spell, state] : pet->m_spells)
-                    if (state.state != PETSPELL_REMOVED && sTalentSpells.count(spell))
-                        list.push_back(spell);
+                    if (state.state != PETSPELL_REMOVED)
+                        learn(number, spell, state.active == ACT_ENABLED);
             }
             for (auto const& [number, spells] : talents)
             {
@@ -878,6 +914,14 @@ namespace
                 if (!line.empty())
                     rows.push_back(Acore::StringFormat("T,{},{}", number, line));
             }
+            for (auto const& [number, spells] : abilities)
+                for (std::size_t i = 0; i < spells.size(); i += ABILITIES_IN_A_ROW)
+                {
+                    std::string line;
+                    for (std::size_t k = i; k < std::min(spells.size(), i + ABILITIES_IN_A_ROW); ++k)
+                        line += (line.empty() ? "" : "/") + std::to_string(spells[k].first) + (spells[k].second ? "*1" : "*0");
+                    rows.push_back(Acore::StringFormat("A,{},{}", number, line));
+                }
             // The challenge rule reads the other character from the database, so it is asked only where it matters.
             for (Hunter const& one : hunters)
                 rows.push_back(Acore::StringFormat("H,{},{},{},{},{},{}", one.guid, one.team, one.level, one.guid == me ? 1 : 0, one.guid == me || !hunter || !one.stores || MaySwapWith(player, one.guid) ? 1 : 0, Escape(one.name, 24)));
@@ -888,6 +932,46 @@ namespace
             SendRows(player, "STBD:" + req, rows);
             Send(player, "STBE:" + req);
         }));
+    }
+
+    // The food in the bags for the pet with the hunter.
+    void HandleFood(Player* player, std::string const& req)
+    {
+        std::vector<std::string> rows;
+        PetStable const* stable = player->getClass() == CLASS_HUNTER ? player->GetPetStable() : nullptr;
+        PetStable::PetInfo const* kept = stable ? stable->CurrentPet ? &*stable->CurrentPet : stable->GetUnslottedHunterPet() : nullptr;
+        CreatureTemplate const* creature = kept && kept->Type == HUNTER_PET ? sObjectMgr->GetCreatureTemplate(kept->CreatureId) : nullptr;
+        CreatureFamilyEntry const* family = creature ? sCreatureFamilyStore.LookupEntry(creature->family) : nullptr;
+        if (family)
+        {
+            Pet const* pet = player->GetPet();
+            uint32 const level = pet && pet->getPetType() == HUNTER_PET ? pet->GetLevel() : kept->Level;
+            std::map<uint32, uint32> found;
+            auto see = [&](Item const* item)
+            {
+                if (!item || item->IsInTrade())
+                    return;
+                ItemTemplate const* proto = item->GetTemplate();
+                if (proto->FoodType && (family->petFoodMask & (1 << (proto->FoodType - 1)))) // Pet::HaveInDiet
+                    found[proto->ItemId] += item->GetCount();
+            };
+            for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
+                see(player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
+            for (uint8 slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
+                if (Bag const* bag = player->GetBagByPos(slot))
+                    for (uint32 i = 0; i < bag->GetBagSize(); ++i)
+                        see(bag->GetItemByPos(uint8(i)));
+            for (auto const& [entry, count] : found)
+            {
+                ItemTemplate const* proto = sObjectMgr->GetItemTemplate(entry);
+                uint32 const at = proto->ItemLevel;
+                uint32 const gain = level <= at + 5 ? 35000 : level <= at + 10 ? 17000 : level <= at + 14 ? 8000 : 0; // Pet::GetCurrentFoodBenefitLevel
+                rows.push_back(Acore::StringFormat("{},{},{},{}", entry, count, proto->FoodType, gain));
+            }
+        }
+        Send(player, "STBFR:" + req + ":" + std::to_string(rows.size()) + ":" + std::to_string(family ? family->petFoodMask : 0));
+        SendRows(player, "STBFD:" + req, rows);
+        Send(player, "STBFE:" + req);
     }
 
     // ---- Looks ---------------------------------------------------------------------------------------
@@ -1045,6 +1129,8 @@ namespace
             HandleWhere(player, req, args);
         else if (command == "STBP")
             HandleSpots(player, req, args);
+        else if (command == "STBF")
+            HandleFood(player, req);
         else if (command == "STBS" || command == "STBT" || command == "STBX")
             HandleMove(player, command, req, args);
         else
@@ -1166,7 +1252,7 @@ namespace
             if (sender != GOSSIP_SENDER_STABLE || action != GOSSIP_ACTION_OPEN)
                 return false;
             CloseGossipMenuFor(player);
-            Send(player, "OPEN:0:stable");
+            Send(player, "OPEN:0:stable:pets"); // an addon from before the Pet page has the pets on that tab
             return true;
         }
     };

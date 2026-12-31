@@ -20,6 +20,10 @@
  *   CSTB:<req>:<spell>:<D or H>:<target>:<behind>:<armor>:<resilience>[:<raid>:<=set>] -> CSTBD rows <key>,<value>    one ability against a target, raid and set as for CSTD
  *   CSTP:<req>              -> CSTPR, CSTPE    the character has a stat pinned; the addon keeps which
  *
+ * The pet that is out (addon/Journal/TofuCharPet.lua), a hunter's, a warlock's demon, and any other the core keeps as a Pet. No rows without one; the core keeps no stats of a pet that is away.
+ *   CSTA:<req>              -> CSTAD rows    pet,<number>,<happiness>,<most happiness, 0 for a pet without>,<creature>; then <key>,<total> as in CSTS (mhDmg: <least>,<most>; run: <yards a second>,<percent>), and cap_<key>,<have>,<need> against a raid boss 3 levels above the pet
+ *   CSTE:<req>:<key>        -> CSTED rows as CSTHD, with the groups 2 the pet's own talents, 3 buffs, 4 debuffs, 6 what the pet has by itself, 9 what its owner gives it, and 10 its happiness
+ *
  * Try Gear (addon/Journal/TofuTryGear.lua). The figures come from a character dressed in the tried gear for the length of the request (JournalTofuDressing.h); nothing is equipped. Refused in combat and the like: error combat, dead, later (casting, trading, and so on), or off (Journal.TryGear.Enable, or a character that came out different). Other errors: gone when an item isn't there any more, together when the set can't be worn at once.
  *   CSTI:<req>              -> CSTID rows <=ID>,<entry>,<slots>,<where>,<bag>,<bound 0, 1, or 2>,<enchant>,<gem>,<gem>,<gem>,<suffix>,<seed>,<alone>    everything the character could wear, worn or not. The ID is the item's number in base 36. Slots: a bit for each slot it fits, by equipment slot. Where: E worn, B bags, K bank. Bag: for a worn item its slot; else 0 for the backpack or the bank itself, or the bag's place. Ammunition in the bags is there too, as =T<entry> with no slots; for what is loaded, where is E and bag -1. Bound: 1 soulbound or bound to the account, 2 would bind if it were equipped (also what binds when picked up and came from a GM command, which the core leaves unbound). The enchant to the seed are as in an item link. Alone: 1 when nothing fits in the off hand beside it
  *   CSTG:<req>:<goal>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds>:<raid> -> CSTGD rows    worn gear against the set
@@ -56,6 +60,7 @@
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "Opcodes.h"
+#include "Pet.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "SpellAuraEffects.h"
@@ -3170,6 +3175,163 @@ namespace
         Answer(player, "CSTM", req, "", { std::string("more,") + (idle < SEARCH_STEPS ? "1" : "0"), "at," + std::to_string(at), "idle," + std::to_string(idle), "value," + Num(value.value), "set," + WriteSet(worn, best, NeedsAmmo(best[EQUIPMENT_SLOT_RANGED]) && ammo != loaded ? ammo : 0) });
     }
 
+    // ---- the pet that is out -------------------------------------------------------------------
+
+    // Groups of CSTE past those of the enum Group.
+    enum PetGroup : uint8 { PET_GROUP_OWNER = 9, PET_GROUP_HAPPINESS = 10 };
+
+    // What gives a pet a share of its owner's stats. The core puts most of them on in the pet's own name.
+    bool IsScaling(uint32 spell)
+    {
+        static std::set<uint32> const list =
+        {
+            SPELL_PET_SCALING_MASTER_03, SPELL_PET_SCALING_MASTER_06, SPELL_HUNTER_PET_SCALING_01, SPELL_HUNTER_PET_SCALING_02, SPELL_HUNTER_PET_SCALING_03, SPELL_HUNTER_PET_SCALING_04,
+            SPELL_WARLOCK_PET_SCALING_01, SPELL_WARLOCK_PET_SCALING_02, SPELL_WARLOCK_PET_SCALING_03, SPELL_WARLOCK_PET_SCALING_04, SPELL_WARLOCK_PET_SCALING_05,
+            SPELL_INFERNAL_SCALING_01, SPELL_INFERNAL_SCALING_02, SPELL_INFERNAL_SCALING_03, SPELL_INFERNAL_SCALING_04, SPELL_MAGE_PET_SCALING_01, SPELL_MAGE_PET_SCALING_02, SPELL_MAGE_PET_SCALING_03, SPELL_MAGE_PET_SCALING_04,
+            SPELL_SHADOWFIEND_SCALING_01, SPELL_SHADOWFIEND_SCALING_02, SPELL_SHADOWFIEND_SCALING_03, SPELL_SHADOWFIEND_SCALING_04, SPELL_DK_PET_SCALING_01, SPELL_DK_PET_SCALING_02, SPELL_DK_PET_SCALING_03,
+        };
+        return list.count(spell) > 0;
+    }
+
+    // The words for a share of the owner's stats.
+    char const* OwnerStat(Player* owner, std::string_view key)
+    {
+        bool const hunter = owner->getClass() == CLASS_HUNTER;
+        if (key == "str") return "Your Strength";
+        if (key == "agi") return "Your Agility";
+        if (key == "sta") return "Your Stamina";
+        if (key == "int") return "Your Intellect";
+        if (key == "spi") return "Your Spirit";
+        if (key == "armor") return "Your Armor";
+        if (key.starts_with("res_")) return "Your Resistance";
+        if (key == "ap" || key == "sp") return hunter ? "Your Ranged Attack Power" : owner->getPowerType() == POWER_MANA ? "Your Spell Power" : "Your Attack Power";
+        if (key == "mhit" || key == "shit" || key == "expMh") return hunter ? "Your Ranged Hit" : owner->getPowerType() == POWER_MANA ? "Your Spell Hit" : "Your Melee Hit";
+        return "Your Own Stats";
+    }
+
+    // The school a pet has the most spell power in, for the one row of it.
+    uint8 PetSchool(Pet* pet)
+    {
+        uint8 best = SPELL_SCHOOL_HOLY;
+        for (uint8 i = SPELL_SCHOOL_HOLY + 1; i < MAX_SPELL_SCHOOL; ++i)
+            if (pet->SpellBaseDamageBonusDone(SpellSchoolMask(1 << i)) > pet->SpellBaseDamageBonusDone(SpellSchoolMask(1 << best)))
+                best = i;
+        return best;
+    }
+
+    void HandlePetStats(Player* player, std::string const& req)
+    {
+        std::vector<std::string> rows;
+        Pet* pet = player->GetPet();
+        if (!pet || !pet->IsInWorld() || pet->isBeingLoaded())
+            return Answer(player, "CSTA", req, "", rows);
+        auto add = [&rows](std::string const& key, std::initializer_list<double> values)
+        {
+            std::string row = key;
+            for (double value : values)
+                row += "," + Num(value);
+            rows.push_back(row);
+        };
+        bool const hunted = pet->getPetType() == HUNTER_PET;
+        rows.push_back("pet," + std::to_string(pet->GetCharmInfo() ? pet->GetCharmInfo()->GetPetNumber() : 0) + "," + std::to_string(hunted ? pet->GetPower(POWER_HAPPINESS) : 0) + "," + std::to_string(hunted ? pet->GetMaxPower(POWER_HAPPINESS) : 0) + "," + std::to_string(pet->GetEntry()));
+        for (uint8 i = 0; i < MAX_STATS; ++i)
+            add(STAT_KEY[i], { pet->GetStat(Stats(i)) });
+        add("hp", { double(pet->GetMaxHealth()) });
+        add("power", { double(pet->GetMaxPower(pet->getPowerType())) });
+        add("powerType", { double(pet->getPowerType()) });
+        add("ap", { pet->GetTotalAttackPowerValue(BASE_ATTACK) });
+        add("mhDmg", { pet->GetFloatValue(UNIT_FIELD_MINDAMAGE), pet->GetFloatValue(UNIT_FIELD_MAXDAMAGE) });
+        add("mhSpeed", { SwingSeconds(pet, BASE_ATTACK) });
+        add("mhaste", { (1.0 / std::max(0.01f, pet->m_modAttackSpeedPct[BASE_ATTACK]) - 1.0) * 100.0 });
+        add("mhit", { pet->m_modMeleeHitChance });
+        double const crit = pet->GetTotalAuraModifier(SPELL_AURA_MOD_CRIT_PCT);
+        add("mcrit", { 5.0 + pet->GetTotalAuraModifier(SPELL_AURA_MOD_WEAPON_CRIT_PERCENT) + crit }); // Unit::GetUnitCriticalChance
+        double const expertise = pet->GetTotalAuraModifier(SPELL_AURA_MOD_EXPERTISE);
+        add("expMh", { expertise });
+        uint8 const school = PetSchool(pet);
+        add("sp", { double(pet->SpellBaseDamageBonusDone(SpellSchoolMask(1 << school))) });
+        add("shit", { pet->m_modSpellHitChance });
+        add("scrit", { double(pet->m_baseSpellCritChance + pet->GetTotalAuraModifierByMiscMask(SPELL_AURA_MOD_SPELL_CRIT_CHANCE_SCHOOL, 1 << school)) }); // Unit::SpellDoneCritChance
+        add("dodge", { pet->GetUnitDodgeChance() });
+        add("parry", { pet->GetUnitParryChance() });
+        add("armor", { double(pet->GetArmor()) });
+        for (uint8 i = SPELL_SCHOOL_HOLY; i < MAX_SPELL_SCHOOL; ++i)
+            add(std::string("res_") + SCHOOL_KEY[i], { double(pet->GetResistance(SpellSchools(i))) });
+        add("run", { pet->GetSpeed(MOVE_RUN), pet->GetSpeed(MOVE_RUN) / 7.0 * 100.0 });
+        for (AuraStat const& stat : PureStats())
+            if (float const total = PureTotal(pet, stat); std::fabs(total) >= 0.005f)
+                add(stat.key, { total });
+
+        // The raid boss of ReadTarget, by the pet's level.
+        Target boss;
+        ReadTarget(player, { "R" }, 0, boss);
+        int32 const diff = -15; // a boss is 3 levels up, 5 points of skill each
+        add("cap_mhit", { pet->m_modMeleeHitChance, boss.missMelee + SkillMiss(diff, false) });
+        add("cap_expMh", { expertise, (boss.dodge - diff * 0.04f) * 4.0f });
+        add("cap_shit", { pet->m_modSpellHitChance, SpellBaseMiss(3, sWorld->getRate(RATE_MISS_CHANCE_MULTIPLIER_TARGET_CREATURE)) });
+        Answer(player, "CSTA", req, "", rows);
+    }
+
+    void HandlePetSources(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        Pet* pet = player->GetPet();
+        if (args.size() < 3 || !pet || !pet->IsInWorld() || pet->isBeingLoaded())
+            return SendError(player, req, "none");
+        std::string const asked(args[2]);
+        std::string const key = asked == "sp" || asked == "scrit" ? asked + "_" + SCHOOL_KEY[PetSchool(pet)] : asked;
+        struct Source
+        {
+            uint32 group = GROUP_BUFFS;
+            uint32 spell = 0;
+            char how = 'f';
+            std::string text;
+            auto operator<=>(Source const&) const = default;
+        };
+        std::map<Source, double> amounts;
+        for (std::vector<AuraStat> const* list : { &PureStats(), &PartStats() })
+            for (AuraStat const& stat : *list)
+                if (key == stat.key)
+                    for (AuraEffect const* effect : pet->GetAuraEffectsByType(stat.type))
+                    {
+                        if (!Counts(stat, effect) || !effect->GetAmount())
+                            continue;
+                        // What the core asks of a player only is not in a pet's total.
+                        AuraType const type = effect->GetAuraType();
+                        if (type == SPELL_AURA_MOD_SPELL_DAMAGE_OF_STAT_PERCENT || type == SPELL_AURA_MOD_SPELL_DAMAGE_OF_ATTACK_POWER || type == SPELL_AURA_MOD_SPELL_CRIT_CHANCE || type == SPELL_AURA_MOD_ATTACK_POWER_OF_STAT_PERCENT || (asked == "scrit" && type == SPELL_AURA_MOD_CRIT_PCT))
+                            continue;
+                        Aura const* aura = effect->GetBase();
+                        Source source{ GROUP_BUFFS, effect->GetId(), stat.multiplies ? 'p' : 'f', "" };
+                        AuraApplication const* applied = aura->GetApplicationOfTarget(pet->GetGUID());
+                        if (IsScaling(effect->GetId()))
+                        {
+                            source.group = PET_GROUP_OWNER;
+                            source.spell = 0;
+                            source.text = OwnerStat(player, asked);
+                        }
+                        else if (GetTalentSpellPos(effect->GetId()) && effect->GetCasterGUID() == pet->GetGUID())
+                            source.group = GROUP_TALENTS;
+                        else if (aura->IsPassive() || aura->IsPermanent())
+                            source.group = effect->GetCasterGUID() == pet->GetGUID() ? uint32(GROUP_BASE) : uint32(PET_GROUP_OWNER);
+                        else if (applied && !applied->IsPositive())
+                            source.group = GROUP_DEBUFFS;
+                        amounts[source] += effect->GetAmount();
+                    }
+        if (asked == "mhDmg")
+        {
+            amounts[{ GROUP_BASE, 0, 'f', "Its level" }] = (pet->GetWeaponDamageRange(BASE_ATTACK, MINDAMAGE) + pet->GetWeaponDamageRange(BASE_ATTACK, MAXDAMAGE)) / 2.0;
+            amounts[{ GROUP_BASE, 0, 'f', "Its attack power" }] = pet->GetTotalAttackPowerValue(BASE_ATTACK) / 14.0 * pet->GetAttackTime(BASE_ATTACK) / 1000.0;
+            // Guardian::UpdateDamagePhysical
+            if (pet->getPetType() == HUNTER_PET)
+                if (HappinessState const mood = pet->GetHappinessState(); mood != CONTENT)
+                    amounts[{ PET_GROUP_HAPPINESS, 0, 'p', mood == HAPPY ? "Happy" : "Unhappy" }] = mood == HAPPY ? 25.0 : -25.0;
+        }
+        std::vector<std::string> rows;
+        for (auto const& [what, amount] : amounts)
+            if (std::fabs(amount) >= 0.005)
+                rows.push_back(std::to_string(what.spell) + "," + Num(amount) + "," + what.how + ",S,0,0," + std::to_string(what.group) + ",0,0," + (what.text.empty() ? "-" : Escape(what.text)));
+        Answer(player, "CSTE", req, "", rows);
+    }
+
     void HandleCharacterStats(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
         if (command == "CSTS")
@@ -3190,6 +3352,10 @@ namespace
             HandleBest(player, req, args);
         else if (command == "CSTO")
             HandleOptions(player, req, args);
+        else if (command == "CSTA")
+            HandlePetStats(player, req);
+        else if (command == "CSTE")
+            HandlePetSources(player, req, args);
         else if (command == "CSTP")
         {
             ServiceGoals::OnStatPinned(player);

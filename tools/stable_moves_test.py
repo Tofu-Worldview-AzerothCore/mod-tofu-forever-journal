@@ -192,13 +192,14 @@ def page_query(connection, core):
         with connection.cursor() as cursor:
             cursor.execute(sql)
             rows = cursor.fetchall()
-            types = {cursor.description[i][1] for i in (0, 2, 3, 4, 5, 6, 7)}
+            types = {cursor.description[i][1] for i in (0, 2, 3, 4, 5, 6, 7, 10, 11, 12)}
         assert types <= {pymysql.constants.FIELD_TYPE.LONG, pymysql.constants.FIELD_TYPE.LONGLONG}, f"a number of the page's query is no integer: {types}"
         assert [r[8] for r in rows if r[0] == 0] == wanted, [r[8] for r in rows if r[0] == 0]
     assert [r[0] for r in rows] == sorted(r[0] for r in rows), "kinds out of order"
     assert {(r[2], r[6], r[7], r[9]) for r in rows if r[0] == 1} == {(1, 100, OWNER, "Pét 1"), (2, 1, OWNER, "Pét 2"), (3, 2, OWNER, "Pét 3"), (4, 3, OWNER, "Pét 4"), (5, 4, OWNER, "Pét 5"), (20, 0, OTHER, "Theirs")}
     assert {(r[2], r[6], r[7], r[9]) for r in rows if r[0] == 2} == {(11, 5, OWNER, "Pét 11"), (12, 5, OWNER, "Pét 12")}
     assert sum(r[0] == 3 for r in rows) == 3 * 8, "abilities"
+    assert all(r[10] > 0 or r[11] > 0 or r[12] > 0 for r in rows if r[0] in (1, 2)) and {r[4] for r in rows if r[0] == 3} - {0}, "how a pet is, and what it casts by itself"
 
 
 def main():

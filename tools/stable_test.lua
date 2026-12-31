@@ -1,4 +1,4 @@
--- The Stable sub-tab (TofuCollectStable.lua) on the smoke test's stand-in for the game, as a hunter: every hunter of the account on the views that show them and what each lets you do, the message for a character that is no hunter, a pet taken from another hunter and what bars it, the five stock pets and the stored ones, every move's message and what the page does with its answer, talents by family, why a move is refused, the looks in each view, every order of Organize, the search, the filter, the eagles, an older server without them, and Back. Its own fake server keeps the pets, so a move changes the next list. Run: lua tools/stable_test.lua addon/Journal (Lua 5.3 or later); expected: stable test OK.
+-- The Stable sub-tab, the Bestiary (TofuCollectStable.lua), on the smoke test's stand-in for the game, as a hunter. The pets themselves: tools/char_pet_test.lua. Run from the module's root: lua5.4 tools/stable_test.lua addon/Journal
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -112,110 +112,10 @@ function CHECK(t)
 		J.OpenSection("stable", true)
 		tick(3)
 		if J.NoticeShown() then buttonShown("Okay").__scripts.OnClick() end
-		-- Account: every hunter with its pets, and nothing to move them with.
-		assert(railRow("Tester") and railRow("Zhaal") and railRow("Grimm") and railRow("Newbie") and not railRow("Everything") and not railRow("Pinned") and textShown("^Tester, level 80$") and not textShown("^Zhaal, level 74$"), "the hunters of the account, the first one open")
-		assert(row("Biscuit").side.__text == "Summoned" and row("Mochi").side.__text == "Slot 1" and row("Noodle").side.__text == "Journal Stable" and at("Zhaal", "Rex").side.__text == "Summoned" and row("Fang").side.__text == "Slot 3", "where each hunter's pets are")
-		press(row("Fang"))
-		assert(textShown("^Zhaal's") and textShown("switch the view to Character") and not buttonShown("Swap With Mine") and not buttonShown("Put in Journal Stable") and not buttonShown("Swap With..."), "a pet can be moved on Account")
-		-- Pinned: first, for looks and pets apart, and gone with the last one.
-		press(buttonShown("Pin"))
-		assert(railRow("Pinned") and JournalDB.pins.stablePets[22] and not JournalDB.pins.stable, "a pinned pet")
-		press(railRow("Pinned"))
-		assert(row("Fang") and not row("Rex"), "Pinned doesn't list it alone")
-		press(buttonShown("Unpin"))
-		assert(not railRow("Pinned") and row("Biscuit"), "unpinned, and back to the first hunter")
-		press(row("Noodle"))
-		assert(not buttonShown("Swap With Mine") and not buttonShown("Take Out"), "this hunter's own pet can be moved on Account")
-		J.SetMasterView("H")
-		tick(1)
-		assert(textShown("^Zhaal, level 74$") and not row("Biscuit") and not textShown("^Tester, level"), "the Horde's hunters")
-		J.SetMasterView("A")
-		tick(1)
-		assert(row("Biscuit") and at("Grimm", "Oathcat") and not railRow("Zhaal"), "the Alliance's hunters")
-		assert(not t.popup(), "the message on a view that is no character's")
-		J.SetMasterView("C")
-		tick(1)
-		assert(not t.popup(), "a hunter is told it is none")
-		assert(railRow("With Me") and row("Biscuit") and at("Other Hunters", "Howler") and textShown("^Stored by Your Other Hunters$") and row("Howler").side.__text == "Zhaal" and not row("Rex") and not row("Fang"), "what this hunter can reach of the others' pets")
-		press(row("Giant"))
-		assert(textShown("at least level 81") and not buttonShown("Swap With Mine"):IsEnabled() and not buttonShown("Swap With..."):IsEnabled() and not buttonShown("To a Stable Slot"):IsEnabled(), "a pet above the hunter's level")
-		press(row("Oathcat"))
-		assert(textShown("^Challenge characters can only swap") and not buttonShown("Swap With Mine"):IsEnabled(), "a pet across the challenge line")
-		assert(at("Stable Slots", "Mochi") and bar("Stable Slots", "2/2") and at("Journal Stable", "Noodle") and row("Rexy") and not row("Mochi"), "the three groups")
-		press(at("Stable Slots", "Beaky"))
-		press(bar("Stable Slots"))
-		assert(bar("Stable Slots", "2/2") and not row("Beaky"), "a closed section keeps its pets")
-		press(bar("Stable Slots"))
-		assert(row("Beaky"), "a section opened again")
-		press(at("With Me", "Biscuit"))
-		-- The pet with the hunter: its talents, and the one move it has.
-		assert(textShown("^Ferocity Talents: 3 points spent$") and talentShown("2/2") and talentShown("1/1"), "Biscuit's talents")
-		assert(buttonShown("Put in Journal Stable") and not buttonShown("Take Out") and not buttonShown("Swap With Mine"), "Biscuit's moves")
-		-- A bird has Dive where a wolf has Dash.
-		press(at("Stable Slots", "Beaky"))
-		assert(textShown("^Ferocity Talents: 1 point spent$"), "Beaky's talents")
-		for _, x in ipairs(J.PetTalentsOf({ family = 7, spells = { [23145] = true } })) do assert(x.talent.id ~= 2109, "a bird has a wolf's talent") end
-		for id, f in pairs(J.PET_FAMILIES) do
-			local places = {}
-			for _, x in ipairs(J.PetTalentsOf({ family = id, spells = {} })) do
-				local place = x.talent.row .. "," .. x.talent.col
-				assert(not places[place], f.name .. " has two talents at " .. place)
-				places[place] = true
-			end
-		end
-		-- A stored pet, with a pet out and the slots full.
-		press(at("Journal Stable", "Noodle"))
-		local swapMine = assert(buttonShown("Swap With Mine"), "no swap")
-		assert(swapMine:IsEnabled() and not buttonShown("To a Stable Slot"):IsEnabled(), "a full stable takes another pet")
-		press(swapMine)
-		assert(last() == "STBX:11:1" and pets[11][1] == "A" and pets[1][1] == "J", "the swap: " .. tostring(last()))
-		assert(buttonShown("Put in Journal Stable") and row("Noodle") and not row("Rexy"), "Noodle isn't followed to where it is now")
-		-- Swapping with a pet in a slot, from the menu.
-		press(at("Journal Stable", "Biscuit"))
-		press(buttonShown("Swap With..."))
-		local menu = t.menu()
-		assert(#menu == 4 and menu[3].text:find("Mochi") and menu[4].text:find("Beaky"), "the swap menu")
-		menu[3].func()
-		tick(1.5)
-		assert(last() == "STBX:1:2" and pets[1][1] == "S" and pets[1][2] == 1, "the swap with a slot")
-		-- Storing one, then taking one out to the free slot and one to go along.
-		press(at("Stable Slots", "Beaky"))
-		press(buttonShown("Put in Journal Stable"))
-		assert(last() == "STBS:3" and railRow("Stable Slots") and row("Beaky") and row("Rexy"), "storing")
-		press(buttonShown("To a Stable Slot"))
-		assert(last() == "STBT:3:5" and bar("Stable Slots", "2/2"), "to a free slot")
-		press(at("With Me", "Noodle"))
-		press(buttonShown("Put in Journal Stable"))
-		press(buttonShown("Take Out"))
-		assert(last() == "STBT:11:0" and pets[11][1] == "A", "taking out")
-		-- An exotic pet without Beast Mastery.
-		press(at("Journal Stable", "Rexy"))
-		assert(not buttonShown("Swap With Mine"):IsEnabled() and buttonShown("Swap With..."):IsEnabled() and textShown("Beast Mastery"), "an exotic pet")
-		-- Another hunter's pet: it comes, and is this one's from then on.
-		press(at("Other Hunters", "Howler"))
-		assert(textShown("^Stored by Zhaal") and buttonShown("Swap With Mine"):IsEnabled(), "another hunter's pet can't be taken")
-		press(buttonShown("Swap With Mine"))
-		assert(last() == "STBX:23:11" and pets[23][1] == "A" and pets[11][1] == "J" and at("With Me", "Howler").side.__text == "Wolf 74" and buttonShown("Put in Journal Stable"), "a pet from another hunter: " .. tostring(last()))
-		-- The server refuses, and its words show; the list is asked for again.
-		press(at("Journal Stable", "Mochi"))
-		server.fail = "Your last move isn't done yet."
-		press(buttonShown("Swap With Mine"))
-		assert(textShown("^Your last move isn't done yet%.$") and pets[2][1] == "J" and row("Mochi"), "a refusal")
-		server.fail = nil
-		-- Away from a stable master: everything shows, nothing moves.
-		server.why = "Visit a stable master to move pets."
-		J.OpenSection("mounts", true)
-		tick(1)
-		J.OpenSection("stable", true)
-		tick(1.5)
-		if J.NoticeShown() then buttonShown("Okay").__scripts.OnClick() end
-		press(row("Mochi"))
-		assert(textShown("^Visit a stable master") and not buttonShown("Swap With Mine"):IsEnabled() and not buttonShown("Swap With..."):IsEnabled(), "away from a stable master")
-
+		assert(railRow("Cat") and railRow("Wolf") and textShown("^Bestiary$") and not railRow("With Me"), "the Bestiary alone")
 		-- Looks.
 		J.SetMasterView("E")
 		tick(1)
-		press(find(function (f) return f.__kind == "Button" and rawget(f, "key") == "looks" and type(rawget(f, "text")) == "table" and f:IsVisible() end))
 		-- A kind is one row that opens to its colors, whether it has one or more.
 		local tiger = kind("Tiger")
 		assert(tiger and tiger.row.open and railRow("Cat") and not railRow("Everything") and not row("Wolf: timber"), "it opens on the first family, whose one kind is open")
@@ -223,7 +123,7 @@ function CHECK(t)
 		tiger = kind("Tiger")
 		assert(tiger and not tiger.row.open and tiger.side.__text == "2/2" and tiger.fill:IsShown() and tiger.check:IsShown() and tiger.caret:IsShown() and not row("Tiger: white"), "a finished kind, closed")
 		press(buttonShown("Pin"))
-		assert(railRow("Pinned") and next(JournalDB.pins.stable) and next(JournalDB.pins.stablePets) == nil, "a pinned look")
+		assert(railRow("Pinned") and next(JournalDB.pins.stable) and next(JournalDB.pins.stablePets or {}) == nil, "a pinned look")
 		press(buttonShown("Unpin"))
 		assert(not railRow("Pinned"), "an unpinned look")
 		family("Wolf")
@@ -376,73 +276,14 @@ function CHECK(t)
 		tick(1.5)
 		assert(textShown("Collected: Mochi, Tester's"), "Back to the look")
 		assert(railRow("Cat") and row("Tiger: black") and not row("Devilsaur: white"), "Back to the category")
-		-- Every look and category picked since is a step; a filter, a search, and Organize are none.
-		local back = 0
-		while not textShown("^Tester, level 80$") and back < 60 and Journal.Back() do
-			back = back + 1
-			tick(0.5)
-		end
-		assert(J.view.section == "stable" and back > 1 and textShown("^Tester, level 80$"), "Back to the Stables")
-		J.SetMasterView("C")
-		tick(1)
-		assert(railRow("Journal Stable"), "the Stables of this character")
-		-- The Stables have one order, by group under the homes, and so no Organize.
-		assert(not buttonShown("Organize") and railRow("With Me") and railRow("Ferocity"), "the Stables by group")
-		if not railRow("Cat") then press(railRow("Ferocity")) end
-		press(railRow("Cat"))
-		assert(row("Mochi") and not row("Rexy"), "the pets of a family")
-		press(railRow("Journal Stable"))
-		assert(row("Rexy").mark:IsShown() and not row("Mochi").mark:IsShown(), "an exotic pet's mark")
 		-- A server from before the eagles and the places.
 		server.old = true
-		press(find(function (f) return f.__kind == "Button" and rawget(f, "key") == "looks" and type(rawget(f, "text")) == "table" and f:IsVisible() end))
 		J.OpenSection("mounts", true) tick(1) J.OpenSection("stable", true) tick(3)
 		press(buttonShown("Organize"))
 		family("Cat")
 		assert(#t.menu() == 1 and row("Tiger: black") and not row("Tiger: black").eagle:IsShown(), "an older server")
-		press(find(function (f) return f.__kind == "Button" and rawget(f, "key") == "mine" and type(rawget(f, "text")) == "table" and f:IsVisible() end))
-		assert(railRow("Journal Stable") and not railRow("Other Hunters"), "an older server's stable")
-		press(railRow("Journal Stable"))
-		assert(row("Rexy"), "an older server's pets")
-		J.SetMasterView("E")
-		tick(1)
-		assert(textShown(", level 80$") and row("Rexy"), "an older server's hunters")
-		HUNTER_OK = t.errors() == 0
+		if t.errors() == 0 then print("stable test OK") end
 	end)
 end
 
--- The same page for a character that is no hunter.
-function CHECKOTHER(t)
-	local J = Journal
-	t.step("Stable, not a hunter", function ()
-		server.nohunter = true
-		JournalCharDB.tofuStable = { view = "mine" }
-		J.OpenSection("stable", true)
-		t.tick(3)
-		assert(t.textShown("^Zhaal, level 74$") and t.textShown("^Rex$") and t.textShown("Character on a hunter") and not t.popup(), "the hunters of the account")
-		J.SetMasterView("C")
-		t.tick(1)
-		assert(t.popup() and t.popup().which == "JOURNAL_STABLE_NOT_HUNTER" and t.textShown("^This character isn't a hunter") and not t.textShown("^Rex$"), "no message at the change to Character")
-		J.OpenSection("mounts", true)
-		t.tick(1)
-		assert(not t.popup(), "the message stays on another page")
-		J.OpenSection("stable", true)
-		t.tick(2)
-		assert(t.popup(), "no message at the next visit")
-		t.popups()["JOURNAL_STABLE_NOT_HUNTER"].OnAccept()
-		t.tick(1)
-		assert(J.MasterView() == "E" and t.textShown("^Rex$"), "View Account")
-		if t.errors() == 0 and HUNTER_OK then print("stable test OK") end
-	end)
-end
-
--- The second run gets the globals as they were before the first.
-local before = {}
-for k, v in pairs(_G) do before[k] = v end
 assert(load(source, "smoke"))()
-local ok = HUNTER_OK
-for k in pairs(_G) do if before[k] == nil then _G[k] = nil end end
-for k, v in pairs(before) do _G[k] = v end
-HUNTER_OK = ok
-local first2 = plain:find('\nstep("raids tab', 1, true)
-assert(load(plain:sub(1, first2) .. tail:gsub("CHECK%(", "CHECKOTHER(", 1), "smoke"))()

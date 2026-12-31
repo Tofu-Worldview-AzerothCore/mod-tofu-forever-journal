@@ -436,6 +436,7 @@ J.AddSection({
 
 -- The Town Guide spell (OPEN:<token>:directory) toggles the tab; .find <words> opens it on a search.
 J.On("OPEN", function (key, argument)
+	if key == "stable" and argument == "pets" then J.Pets.OpenStables() return end -- a stable master
 	if key ~= "directory" then
 		if J.OpenSection then J.OpenSection(key) end
 		return

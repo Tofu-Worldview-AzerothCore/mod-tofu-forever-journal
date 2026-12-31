@@ -13,6 +13,7 @@ local KEEP = {
 	kept = true, counts = true, acquired = true, loreRead = true, -- what the server or the player's play filled
 	goal = true, goalPos = true,
 	stats = { pins = true },
+	petStats = true, -- the last stats seen of each pet, for while it is away
 	spells = { plain = true, basics = true }, -- the Spellbook's Show Dividers and Hide Basic Passives (Chris, 2026-12-31)
 	tofuProfessions = { line = true, queue = true }, -- the crafting queue
 	tofuEvents = { ahead = true }, -- the server's clock

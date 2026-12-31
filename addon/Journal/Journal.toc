@@ -76,6 +76,7 @@ WeaponList.lua
 WeaponModels.lua
 TofuGear.lua
 PetTalentData.lua
+TofuPets.lua
 TofuCollectStable.lua
 TofuProfessionGroups.lua
 TofuProfessions.lua
@@ -107,10 +108,13 @@ TofuWorldEvents.lua
 TofuServices.lua
 TofuGearScore.lua
 TofuInspect.lua
+CoreStatList.lua
 CoreTalentTree.lua
+CoreSecure.lua
 TofuSkills.lua
 TofuStats.lua
 TofuTryGear.lua
+TofuPetStable.lua
 TofuCharPet.lua
 TofuCompanions.lua
 TofuSpellTypes.lua

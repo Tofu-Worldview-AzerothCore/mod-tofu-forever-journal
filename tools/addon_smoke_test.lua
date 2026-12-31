@@ -277,6 +277,9 @@ for _, name in ipairs({ "IsInGuild", "GetFriendInfo", "GetIgnoreName", "ShowFrie
 UnitIsConnected = UnitIsConnected or function () return 1 end
 -- A character without spells, talents, or a pet; tools/spells_test.lua and tools/talents_test.lua have their own.
 BOOKTYPE_SPELL, BOOKTYPE_PET = "spell", "pet"
+-- No pet is out; tools/char_pet_test.lua has one.
+UnitExists = UnitExists or function (unit) return unit == "player" end
+for _, name in ipairs({ "HasPetUI", "HasPetSpells", "GetPetActionInfo", "IsSpellKnown", "UnitIsDead", "PetCanBeRenamed", "PetCanBeDismissed", "GetPetHappiness" }) do _G[name] = _G[name] or function () return nil end end
 for _, name in ipairs({ "GetNumSpellTabs", "GetNumTalentTabs", "GetUnspentTalentPoints", "GetGroupPreviewTalentPointsSpent", "GetNumTalents" }) do _G[name] = _G[name] or function () return 0 end end
 for _, name in ipairs({ "GetNumTalentGroups", "GetActiveTalentGroup" }) do _G[name] = _G[name] or function () return 1 end end
 for _, name in ipairs({ "GetCVarBool", "HasPetSpells", "RegisterStateDriver", "SecureHandlerSetFrameRef", "SecureHandlerWrapScript", "GetGlyphSocketInfo", "IsCurrentSpell", "UnitAura", "ToggleTalentFrame", "ToggleSpellBook" }) do _G[name] = _G[name] or function () end end
@@ -462,6 +465,8 @@ local function serve(msg)
 	elseif cmd == "SVCS" then
 		-- Character Services: what the Unstuck step sets (nothing by default: the page is closed)
 		list("SVCS", req, servicesState and (#servicesState .. ":1") or "0:0", servicesState or {})
+	elseif PETSTATS and (cmd == "CSTA" or cmd == "CSTE") then -- tools/char_pet_test.lua
+		PETSTATS(cmd, req, args, list)
 	elseif cmd:find("^CST") then
 		-- No answer: Equipment and Attributes have tests of their own.
 	elseif cmd == "SVCX" then
@@ -972,6 +977,8 @@ local function serve(msg)
 	-- The Stable (field order as src/JournalTofuCollectStable.cpp sends it); its own test is tools/stable_test.lua.
 	elseif cmd == "STB" then
 		list("STB", req, "0:0:0:0:0:-", {})
+	elseif cmd == "STBF" then -- the Pet page; its own test is tools/char_pet_test.lua
+		list(cmd, req, "0", {})
 	elseif cmd == "STBL" then
 		list("STBL", req, nil, { "L,2000001,2,0,0,1,308,Tiger%3A white", "L,1000002,1,8,0,1,639,Wolf%3A black", "O,2000001,9,H,Zhaal,Noodle" })
 	elseif cmd == "STBW" then
@@ -1926,9 +1933,14 @@ step("the Stable tab: a character that is no hunter sees the account's looks", f
 	assert(textShown("^White$") and textShown("Noodle, Zhaal's") and textShown("^Test Tiger$") and textShown("^Westfall$"), "the looks and who has one")
 	local function view(name) local b = find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == name and f:IsVisible() end) b.__scripts.OnClick(b) end
 	view("Stables")
-	tick(1)
-	assert(textShown("^There are no hunters here"), "the Stables without a hunter")
-	view("Bestiary")
+	tick(2)
+	assert(Journal.IsTabShown("charpet") and textShown("^There are no hunters here"), "the Stables without a hunter, on the Pet page: " .. tostring(J.view.section))
+
+	view("Pet")
+	tick(2)
+	assert(textShown("^No Pet Active$") and popup and popup.which == "JOURNAL_NO_PET", "the Pet page without a pet")
+	StaticPopup_Hide("JOURNAL_NO_PET")
+	J.OpenSection("stable", true)
 	tick(1)
 end)
 

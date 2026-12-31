@@ -275,21 +275,7 @@ local function loadSources(key, done)
 	end)
 end
 
--- The sources of the opened stats, one after the other so that the server isn't asked for all at once.
-local function loadOpened()
-	for key in pairs(state.opened) do
-		if state.sources[key] == nil then
-			loadSources(key, function ()
-				state.listed[key] = state.sources[key]
-				renderAll()
-				loadOpened()
-			end)
-			return
-		elseif state.sources[key] then
-			state.listed[key] = state.sources[key]
-		end
-	end
-end
+local function loadOpened() J.LoadOpenedStats(state, loadSources, renderAll) end
 
 local function loadStats()
 	ask("stats", "CSTS", nil, function (result, err)
@@ -1067,8 +1053,6 @@ end
 -----------------------------------------
 -- the list of every stat, with the caps
 
-local COLUMNS = { 0, 0.44, 0.66 }
-local SOURCE_HEIGHT = 18
 local NAME_AT = 60 -- where a stat's name begins, after its check box under Pinned and its arrow
 
 -- The cap of a stat that is worth reaching: the server's key, the unit, what is so once it is reached, and whether only those who gather the stat see it.
@@ -1469,7 +1453,7 @@ end
 -- The kinds of stat whose total is a percent, so that everything they come from is one too.
 local PERCENT = { p = true, s = true, less = true, speed = true }
 
--- list: the server's rows. Returns the groups that have something, in order, and text(sum) for an amount.
+-- list: the server's rows. Returns the groups that have something, in order, and text(sum) for an amount. A stat of the Pet page brings its own groups (r.from) and says itself whether its parts add up (r.adds).
 local function breakdown(r, v, list)
 	local rated = r.rating and #v >= 4
 	local unit = PERCENT[r.kind] and "%" or r.unit or ""
@@ -1482,7 +1466,7 @@ local function breakdown(r, v, list)
 	local own = {}
 	for _, s in ipairs(list) do
 		local id = s[7] or s[4] == "T" and 2 or s[4] == "I" and 1 or 3
-		if id >= 7 then
+		if id == 7 or id == 8 then
 			local up = s[2] > 0
 			local words = J.Unescape(tostring(s[10]))
 			local line = newSum({ id = id, lines = {}, sorted = {}, is = id == 7 and { id = 7, name = "Server Adjustment", icon = SERVER_ICON, tip = serverTip(r.key, up) } or { id = 8, name = words, icon = OWN_ICON, tip = up and "Raises what this character gets." or "Lowers what this character gets." } })
@@ -1490,7 +1474,7 @@ local function breakdown(r, v, list)
 			table.insert(own, line)
 		else
 			local g, slot = group(id), s[8] or 0
-			local line = newSum({ from = (id == 1 and s[7]) and partOf(s) or sourceOf({ s[1], s[2], s[3], s[4], s[5], s[6] }), itself = (s[9] or 0) == 0 })
+			local line = newSum({ from = (id == 1 and s[7]) and partOf(s) or s[1] == 0 and { name = J.Unescape(tostring(s[10] or "-")) } or sourceOf({ s[1], s[2], s[3], s[4], s[5], s[6] }), itself = (s[9] or 0) == 0 })
 			addTo(line, s) addTo(g, s) addTo(whole, s)
 			if slot > 0 then
 				local piece = g.pieces[slot]
@@ -1506,7 +1490,7 @@ local function breakdown(r, v, list)
 			end
 		end
 	end
-	if ADDS_UP[r.key] then
+	if r.adds or ADDS_UP[r.key] then
 		local left = v[1] / math.max(0.01, whole.times) - whole.flat - whole.rating * worth
 		if math.abs(left) >= math.max(unit == "%" and 0.05 or 0.5, math.abs(v[1]) * 0.002) then
 			local g = group(6)
@@ -1530,7 +1514,7 @@ local function breakdown(r, v, list)
 		end
 	end
 	local out = {}
-	for _, f in ipairs(FROM) do
+	for _, f in ipairs(r.from or FROM) do
 		local g = groups[f.id]
 		if g then
 			g.is, g.sorted = f, {}
@@ -1726,203 +1710,35 @@ local function buildList(parent)
 	for i, g in ipairs(LIST) do names[i] = g.group end
 	local card = J.CreateListCard(parent, "All Stats", { saved = saved, names = function () return names end, changed = function () renderAll() end, tip = "Search the stats by name." })
 	local content = card.content
-	local titles = {}
-	for i, label in ipairs({ "Stat", "Total", "Cap", "Pinned" }) do
-		titles[i] = text(content, "GameFontNormalSmall")
-		titles[i]:SetText(label)
-	end
-
-	local rows = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, content)
-		b.cells = {}
-		for i = 1, 3 do b.cells[i] = text(b) end
-		b.caret = b:CreateTexture(nil, "ARTWORK")
-		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		b.caret:SetPoint("LEFT", b, "LEFT", 43, 0)
-		b.bar = createBar(b, "LeftButtonUp")
-		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		b:SetScript("OnEnter", function (self) hoverStat(self, state.opened[self.r.key] and "Click to close what it comes from." or "Click to list what it comes from.") end)
-		b:SetScript("OnClick", function (self)
-			local key = self.r.key
-			PlaySound("igMainMenuOptionCheckBoxOn")
-			state.opened[key] = not state.opened[key] or nil
+	local list = J.CreateStatList(content, {
+		nameAt = NAME_AT, redraw = renderAll,
+		opened = function () return state.opened end, unfolded = function () return state.unfolded end, listed = function (key) return state.listed[key] end,
+		breakdown = breakdown, icon = groupIcon, piece = pieceOf,
+		title = function (r) return r.title and r.title(state.stats) or r.name end, total = total, lit = has,
+		bar = function (row) return createBar(row, "LeftButtonUp") end, cap = capOf, showCap = showCap, limit = maximumOf,
+		hover = function (row) hoverStat(row, state.opened[row.r.key] and "Click to close what it comes from." or "Click to list what it comes from.") end,
+		toggled = function (key)
 			state.listed[key] = state.sources[key] or nil
 			loadOpened()
-			renderAll()
-		end)
-		b.pin = J.CreateCheck(b)
-		b.pin:SetSize(20, 20)
-		b.pin:SetPoint("LEFT", b, "LEFT", 11, 0)
-		b.pin:SetScript("OnClick", function (self)
-			PlaySound(self:GetChecked() and "igMainMenuOptionCheckBoxOn" or "igMainMenuOptionCheckBoxOff")
-			saved().pins[b.r.key] = self:GetChecked() and true or nil
-			tellPin()
-			renderAll()
-		end)
-		J.SetTooltip(b.pin, "Shows this stat in Pinned Stats, on the Equipment page.")
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		return b
-	end)
-
-	-- What an opened stat comes from: a line for each group, and under an opened one its pieces of gear, talents, and buffs, each with the hover of the real thing.
-	local lines = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, content)
-		b:SetHeight(SOURCE_HEIGHT)
-		b.rule = b:CreateTexture(nil, "BACKGROUND")
-		b.rule:SetTexture(0.75, 0.62, 0.35, 0.3)
-		b.rule:SetHeight(1)
-		b.rule:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
-		b.rule:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, 0)
-		b.caret = b:CreateTexture(nil, "ARTWORK")
-		b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-		b.caret:SetPoint("LEFT", b, "LEFT", 2, 0)
-		b.swatch = b:CreateTexture(nil, "ARTWORK")
-		b.swatch:SetSize(8, 8)
-		b.swatch:SetPoint("LEFT", b, "LEFT", 37, 0)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(14, 14)
-		b.icon:SetPoint("LEFT", b, "LEFT", 18, 0)
-		b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		b.name = text(b)
-		b.name:SetHeight(12)
-		b.amount = text(b)
-		b.amount:SetHeight(12)
-		b.glow = J.CreateHighlight(b)
-		b:SetScript("OnEnter", function (self) if self.tip then self.tip(self) end end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:SetScript("OnClick", function (self)
-			if self.fold and not IsModifiedClick() then
-				PlaySound("igMainMenuOptionCheckBoxOn")
-				state.unfolded[self.fold] = not state.unfolded[self.fold] or nil
-				GameTooltip:Hide()
-				renderAll()
-			elseif self.click then
-				self.click()
-			end
-		end)
-		return b
-	end)
-	-- l: { name, amount, indent, fold = its key in state.unfolded, rgb = a group's color in the caps' bars, icon, tip, click, rule }.
-	local function drawLine(width, y, l)
-		local b = lines:Get()
-		b.fold, b.tip, b.click = l.fold, l.tip, l.click
-		local x = NAME_AT + (l.indent or 0) * 18
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
-		b:SetWidth(width - x)
-		J.SetShown(b.rule, l.rule)
-		J.SetShown(b.caret, l.fold ~= nil)
-		if l.fold then J.SetCaret(b.caret, state.unfolded[l.fold]) end
-		J.SetShown(b.swatch, l.rgb ~= nil)
-		if l.rgb then b.swatch:SetTexture(l.rgb[1], l.rgb[2], l.rgb[3], 1) end
-		J.SetShown(b.icon, l.icon ~= nil)
-		if l.icon then b.icon:SetTexture(l.icon) end
-		local at, amount = l.rgb and 50 or l.icon and 37 or 19, 6 + COLUMNS[2] * width - x
-		b.name:ClearAllPoints()
-		b.name:SetPoint("LEFT", b, "LEFT", at, 0)
-		b.name:SetWidth(amount - at - 8)
-		b.name:SetText(l.name)
-		b.amount:ClearAllPoints()
-		b.amount:SetPoint("LEFT", b, "LEFT", amount, 0)
-		b.amount:SetWidth(width - x - amount - 4)
-		b.amount:SetText(l.amount or "")
-		local live = l.fold ~= nil or l.tip ~= nil
-		J.SetShown(b.glow, live)
-		b:EnableMouse(live)
-		return y + SOURCE_HEIGHT
-	end
-	-- A talent, a buff, or a part of a piece; a line of the caps can name several buffs of which one is enough.
-	local function drawSource(width, y, indent, line, amount)
-		if line.from then
-			local from = line.from
-			return drawLine(width, y, { name = from.name, amount = amount(line), indent = indent, icon = from.icon, tip = from.tip, click = from.click })
-		end
-		if type(line[1]) == "string" then return drawLine(width, y, { name = line[1], amount = line[2] .. color(GRAY, " toward the cap"), indent = indent }) end
-		for k, from in ipairs(line[1]) do
-			y = drawLine(width, y, { name = from.name, amount = k > 1 and color(GRAY, "or this instead") or line[2] .. color(GRAY, line.assumed and " assumed" or line.others and " active now" or " toward the cap"), indent = indent, icon = from.icon, tip = from.tip, click = from.click })
-		end
-		return y
-	end
-	local function drawSources(width, y, r, v)
-		local list = state.listed[r.key]
-		if not list then return drawLine(width, y, { name = color(GRAY, "Loading...") }) + 4 end
-		local groups, amount = breakdown(r, v, list)
-		for _, g in ipairs(groups) do
-			local key = r.key .. "/" .. g.id
-			local more = #g.lines + #g.sorted > 0
-			y = drawLine(width, y, { name = g.is.name, amount = amount(g), fold = more and key or nil, icon = groupIcon(g.is), rgb = g.is.rgb, rule = true, tip = g.is.tip and function (owner)
-				GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-				GameTooltip:SetText(g.is.name, 1, 0.82, 0)
-				GameTooltip:AddLine(g.is.tip, 1, 1, 1, 1)
-				GameTooltip:Show()
-			end })
-			if more and state.unfolded[key] then
-				for _, piece in ipairs(g.sorted) do
-					local from, inside = pieceOf(piece.slot, piece.item), key .. "/" .. piece.slot
-					local parts = #piece.lines > 1 or not piece.lines[1].itself
-					y = drawLine(width, y, { name = from.name, amount = amount(piece), indent = 1, fold = parts and inside or nil, icon = from.icon, tip = from.tip, click = from.click })
-					if parts and state.unfolded[inside] then
-						for _, line in ipairs(piece.lines) do y = drawSource(width, y, 2, line, amount) end
-					end
-				end
-				for _, line in ipairs(g.lines) do y = drawSource(width, y, 1, line, amount) end
-			end
-		end
-		if #groups == 0 then y = drawLine(width, y, { name = color(GRAY, "Nothing adds to it.") }) end
-		return y + 4
-	end
-
-	-- One row: the stat's cells, and its cap when it has one, else its limit.
-	local function drawRow(width, y, r, v)
-		local cap = capOf(r, v)
-		local b = rows:Get()
-		b.r, b.v = r, v
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-		b:SetWidth(width)
-		local name = r.title and r.title(state.stats) or r.name
-		local cells = { name, total(r, v) }
-		local bar = b.bar
-		J.SetShown(bar, cap ~= nil)
-		b.pin:SetChecked(saved().pins[r.key] and true or false)
-		local tall = cap and 28 or 18
-		b:SetHeight(tall)
-		if cap then
-			cells[3] = showCap(bar, cap, width - 14 - COLUMNS[3] * width)
-			bar:ClearAllPoints()
-			bar:SetPoint("TOPLEFT", b, "TOPLEFT", 6 + COLUMNS[3] * width, -4)
-			bar:SetPoint("RIGHT", b, "RIGHT", -8, 0)
-		else
-			local most = maximumOf(r, v)
-			cells[3] = most and color(GRAY, most) or nil
-		end
-		J.SetCaret(b.caret, state.opened[r.key])
-		local lit = has(r, v)
-		for i, cell in ipairs(b.cells) do
-			cell:ClearAllPoints()
-			if i == 3 then cell:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6 + COLUMNS[3] * width, 2) else cell:SetPoint("LEFT", b, "LEFT", (i == 1 and NAME_AT or 6) + COLUMNS[i] * width, 0) end
-			cell:SetWidth(((COLUMNS[i + 1] or 1) - COLUMNS[i]) * width - (i == 1 and NAME_AT or i == 3 and 14 or 6))
-			cell:SetHeight(12)
-			cell:SetText(cells[i] or "")
-			if lit then cell:SetTextColor(1, 1, 1) else cell:SetTextColor(0.5, 0.5, 0.5) end
-		end
-		return y + tall
-	end
+		end,
+		pin = {
+			tip = "Shows this stat in Pinned Stats, on the Equipment page.",
+			get = function (key) return saved().pins[key] end,
+			set = function (key, on)
+				saved().pins[key] = on
+				tellPin()
+			end,
+		},
+	})
 
 	return function (outer, top)
 		local width = outer - 16
-		rows:Reset()
-		lines:Reset()
+		list.Begin()
 		card:ClearAllPoints()
 		card:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -top)
 		local open, y = card:Begin(outer)
-		for i, t in ipairs(titles) do
-			J.SetShown(t, open)
-			t:ClearAllPoints()
-			t:SetPoint("TOPLEFT", content, "TOPLEFT", i == 4 and 2 or (i == 1 and NAME_AT or 6) + COLUMNS[i] * width, -y)
-		end
-		titles[3]:SetText("Cap" .. (saved().target == "T" and state.noTarget and color(GRAY, "   Target a creature or a player to see your caps.") or ""))
-		if open then y = y + 16 end
+		y = list.Titles(width, y, open)
+		list.titles[3]:SetText("Cap" .. (saved().target == "T" and state.noTarget and color(GRAY, "   Target a creature or a player to see your caps.") or ""))
 		local shown, all = 0, 0
 		if state.stats then
 			local want = open and card:Want() or ""
@@ -1941,10 +1757,7 @@ local function buildList(parent)
 				if open and #found > 0 then
 					local unfolded
 					unfolded, y = card:Section(g.group, #found, y + 4)
-					for _, f in ipairs(unfolded and found or {}) do
-						y = drawRow(width, y, f.r, f.v)
-						if state.opened[f.r.key] then y = drawSources(width, y, f.r, f.v) end
-					end
+					for _, f in ipairs(unfolded and found or {}) do y = list.Stat(width, y, f.r, f.v) end
 				end
 			end
 		end
@@ -1968,6 +1781,7 @@ J.StatsShared = {
 	loadAbilities = loadAbilities, -- fires STATS_ABILITIES
 	forgetAbilities = function () state.abilities = nil end,
 	stat = function (key) return statByKey[key] end,
+	breakdown = breakdown, groups = FROM_BY_ID, icon = groupIcon, total = total, has = has, byKey = byKey, outOf = outOf, -- for the Pet page
 	show = function (r, value) return SHOW[r.kind](r, { value }) end,
 }
 
