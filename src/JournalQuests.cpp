@@ -357,6 +357,13 @@ namespace Journal::Quests
             auto const [min, end] = PhaseWindow(spot.phases, spot.zone);
             spot.eraMin = std::max(spot.eraMin, min);
             spot.eraEnd = std::min(spot.eraEnd, end);
+            // Tofu: and when every spawn is in nothing but the phases of the eras (IndividualProgressionEras.cpp).
+            constexpr uint32 VANILLA = 4194304, TBC = 8388608, WOTLK = 16777216;
+            if (GetConfig().progressionEnabled && GetConfig().eraLocks && spot.phases && !(spot.phases & ~(VANILLA | TBC | WOTLK)))
+            {
+                spot.eraMin = std::max(spot.eraMin, spot.phases & VANILLA ? uint8(0) : spot.phases & TBC ? Era::TBC : Era::WOTLK);
+                spot.eraEnd = std::min(spot.eraEnd, spot.phases & WOTLK ? uint8(255) : spot.phases & TBC ? Era::WOTLK : Era::TBC);
+            }
         }
 
         // The states a script id shows its creature or object to; [0, 255) for everything else.
@@ -556,14 +563,44 @@ namespace Journal::Quests
             return h;
         }
 
+        // Tofu: the zone an area belongs to, 0 for none.
+        uint32 TopZone(uint32 area)
+        {
+            AreaTableEntry const* zone = area ? Shared::TopArea(area) : nullptr;
+            return zone ? zone->ID : 0;
+        }
+
+        // Tofu: where each race starts, and its capital.
+        struct RaceHome
+        {
+            uint8 race;
+            uint32 zone;
+            uint32 city;
+        };
+        constexpr RaceHome RACE_HOMES[] = {
+            { RACE_HUMAN, 12, 1519 }, { RACE_ORC, 14, 1637 }, { RACE_DWARF, 1, 1537 }, { RACE_NIGHTELF, 141, 1657 }, { RACE_UNDEAD_PLAYER, 85, 1497 },
+            { RACE_TAUREN, 215, 1638 }, { RACE_GNOME, 1, 1537 }, { RACE_TROLL, 14, 1637 }, { RACE_BLOODELF, 3430, 3487 }, { RACE_DRAENEI, 3524, 3557 },
+        };
+
+        // Tofu: whether an area is home to one of the races of a mask.
+        bool IsHome(uint32 raceMask, uint32 area)
+        {
+            uint32 const zone = TopZone(area);
+            return zone && std::any_of(std::begin(RACE_HOMES), std::end(RACE_HOMES), [&](RaceHome const& h)
+            {
+                return (raceMask & (1u << (h.race - 1))) && (h.zone == zone || h.city == zone);
+            });
+        }
+
         // Where each giver stands: of its spawns, one in the normal phase on an open map in the
         // most open era (a Darkmoon Faire barker in Elwynn rather than Terokkar), else the first.
         // Its era window covers all its spawns: one spawn for classic and one for later is there
         // for good. templateScript: the giver's own script id.
+        // Tofu: of equally good spawns the one with the lowest ID, so that a quest keeps its zone from one start to the next. places: for the entries in it, a spot in each other zone they stand in.
         template <class Spawns, class TemplateScript>
-        void ChooseSpots(Spawns const& spawns, std::unordered_map<uint32, Spot>& wanted, TemplateScript&& templateScript)
+        void ChooseSpots(Spawns const& spawns, std::unordered_map<uint32, Spot>& wanted, TemplateScript&& templateScript, std::unordered_map<uint32, std::vector<Spot>>* places = nullptr)
         {
-            std::unordered_map<uint32, uint32> best;
+            std::unordered_map<uint32, std::pair<uint32, uint32>> best; // entry -> the score and the spawn ID of its spot
             auto score = [](uint32 map, uint32 phaseMask)
             {
                 MapEntry const* entry = sMapStore.LookupEntry(map);
@@ -576,7 +613,21 @@ namespace Journal::Quests
                 if (itr == wanted.end())
                     continue;
                 auto [eraMin, eraEnd] = EraWindow(data.ScriptId ? data.ScriptId : templateScript(data.id));
-                uint32 s = score(data.mapid, data.phaseMask);
+                std::pair<uint32, uint32> const s(score(data.mapid, data.phaseMask), uint32(spawnId));
+                if (places)
+                    if (auto more = places->find(data.id); more != places->end())
+                    {
+                        Spot place;
+                        place.map = data.mapid;
+                        place.x = data.posX;
+                        place.y = data.posY;
+                        place.z = data.posZ;
+                        place.placed = true;
+                        place.phases = data.phaseMask;
+                        place.eraMin = eraMin;
+                        place.eraEnd = eraEnd;
+                        more->second.push_back(place);
+                    }
                 auto [b, inserted] = best.emplace(data.id, s);
                 itr->second.phases |= data.phaseMask;
                 if (!inserted)
@@ -605,6 +656,23 @@ namespace Journal::Quests
                     spot.zone = Shared::ZoneAt(spot.map, spot.x, spot.y, spot.z, &spot.area);
                     ApplyEraPhase(spot);
                 }
+            if (!places)
+                return;
+            for (auto& [entry, spots] : *places)
+            {
+                std::sort(spots.begin(), spots.end(), [](Spot const& a, Spot const& b) { return std::tie(a.map, a.x, a.y) < std::tie(b.map, b.x, b.y); });
+                std::set<uint32> zones{ TopZone(wanted[entry].zone) };
+                std::vector<Spot> kept;
+                for (Spot& spot : spots)
+                {
+                    spot.zone = Shared::ZoneAt(spot.map, spot.x, spot.y, spot.z, &spot.area);
+                    if (!spot.zone || !zones.insert(TopZone(spot.zone)).second)
+                        continue;
+                    ApplyEraPhase(spot);
+                    kept.push_back(spot);
+                }
+                spots = std::move(kept);
+            }
         }
 
         // Tofu: a quest title without its part marker ("(Part 2)", "Part II", a trailing numeral),
@@ -876,27 +944,40 @@ namespace Journal::Quests
             return entry && entry->Instanceable() && entry->GetEntrancePos(entrance, x, y) ? uint32(entrance) : map;
         }
 
-        // The giver to show the player: one their faction can talk to, one on their continent first.
-        GiverOption PickGiver(Player* player, Entry const& e)
+        // Tofu: how good a giver is to show the player: first of all one their faction can talk to, then one in the zone asked for (0: any), one that is there at their stage, one in the zone they are in, one on their continent, and one at their race's home.
+        uint32 GiverScore(Player* player, GiverOption const& g, uint32 zone)
+        {
+            uint32 score = Friendly(player, g.faction) ? 32 : 0;
+            if (!g.spot.placed)
+                return score;
+            uint32 const top = TopZone(g.spot.zone);
+            uint8 const state = Era::State(player);
+            if (zone && top == zone)
+                score += 16;
+            if (g.spot.eraMin <= state && state < g.spot.eraEnd)
+                score += 8;
+            if (top && top == TopZone(player->GetZoneId()))
+                score += 4;
+            if (ContinentOf(g.spot.map) == ContinentOf(player->GetMapId()))
+                score += 2;
+            if (IsHome(player->getRaceMask(), g.spot.zone))
+                score += 1;
+            return score;
+        }
+
+        // The giver to show the player (GiverScore), the quest's first one of equally good ones.
+        GiverOption PickGiver(Player* player, Entry const& e, uint32 zone = 0)
         {
             GiverOption best{ e.giverKind, e.giverEntry, e.giver, e.spot, e.giverFaction };
             if (e.others.empty())
                 return best;
-            uint32 continent = ContinentOf(player->GetMapId());
-            auto here = [&](GiverOption const& g) { return g.spot.placed && ContinentOf(g.spot.map) == continent; };
-            bool bestFriendly = Friendly(player, best.faction);
-            bool bestHere = here(best);
+            uint32 bestScore = GiverScore(player, best, zone);
             for (GiverOption const& g : e.others)
-            {
-                bool friendly = Friendly(player, g.faction);
-                bool onContinent = here(g);
-                if ((friendly && !bestFriendly) || (friendly == bestFriendly && onContinent && !bestHere))
+                if (uint32 score = GiverScore(player, g, zone); score > bestScore)
                 {
                     best = g;
-                    bestFriendly = friendly;
-                    bestHere = onContinent;
+                    bestScore = score;
                 }
-            }
             return best;
         }
 
@@ -1777,16 +1858,44 @@ namespace Journal::Quests
             addQuest(questId, quest);
             sData.entries[questId].unobtainable = reason;
         }
+        // Tofu: a trainer can stand in several cities (mod-uac's capital trainers are copies of stock ones), and gives the quest in each.
+        std::unordered_map<uint32, std::vector<Spot>> trainerPlaces;
+        for (auto const& [entry, spot] : creatureSpots)
+            if (sObjectMgr->GetTrainer(entry))
+                trainerPlaces.emplace(entry, std::vector<Spot>());
         ChooseSpots(sObjectMgr->GetAllCreatureData(), creatureSpots, [](uint32 entry)
         {
             CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
             return t ? t->ScriptID : 0u;
-        });
+        }, &trainerPlaces);
         ChooseSpots(sObjectMgr->GetAllGOData(), objectSpots, [](uint32 entry)
         {
             GameObjectTemplate const* t = sObjectMgr->GetGameObjectTemplate(entry);
             return t ? t->ScriptId : 0u;
         });
+
+        // Tofu: which of a quest's creatures is its first giver, whose zone lists it and whose stage opens it: one that is there, the earliest stage, the home of a race the quest is for, then the lowest entry.
+        for (Quest const* q : quests)
+        {
+            Entry& e = sData.entries[q->GetQuestId()];
+            if (e.giverKind != 'C' || e.others.empty())
+                continue;
+            uint32 const races = q->GetAllowableRaces() & (RACES_ALLIANCE | RACES_HORDE);
+            bool const someRaces = races && (races & RACES_ALLIANCE) != RACES_ALLIANCE && (races & RACES_HORDE) != RACES_HORDE;
+            auto rank = [&](uint32 entry)
+            {
+                Spot const& spot = creatureSpots[entry];
+                uint8 const era = spot.placed ? std::max(spot.eraMin, Collections::ZoneEra(spot.map, spot.zone)) : uint8(255);
+                return std::make_tuple(!spot.placed, era, !(someRaces && spot.placed && IsHome(races, spot.zone)), entry);
+            };
+            auto first = std::min_element(e.others.begin(), e.others.end(), [&](GiverOption const& a, GiverOption const& b) { return rank(a.entry) < rank(b.entry); });
+            if (rank(first->entry) < rank(e.giverEntry))
+            {
+                std::swap(e.giverEntry, first->entry);
+                std::swap(e.giver, first->name);
+                std::swap(e.giverFaction, first->faction);
+            }
+        }
 
         // Tofu: a quest whose first giver has no spawn takes another that has; with none it stays listed
         // (a script may bring its giver, as with Brann Bronzebeard's in the Storm Peaks).
@@ -1911,6 +2020,21 @@ namespace Journal::Quests
             {
                 return !g.spot.placed && !Index::IsSummonable(g.entry);
             }), e.others.end());
+            // Tofu: a trainer's other cities, each as a giver of its own.
+            if (e.giverKind == 'C')
+            {
+                std::vector<GiverOption> elsewhere;
+                auto addPlaces = [&](uint32 entry, std::string const& name, uint32 faction)
+                {
+                    if (auto more = trainerPlaces.find(entry); more != trainerPlaces.end())
+                        for (Spot const& spot : more->second)
+                            elsewhere.push_back({ 'C', entry, name, spot, faction });
+                };
+                addPlaces(e.giverEntry, e.giver, e.giverFaction);
+                for (GiverOption const& g : e.others)
+                    addPlaces(g.entry, g.name, g.faction);
+                e.others.insert(e.others.end(), elsewhere.begin(), elsewhere.end());
+            }
 
             AreaTableEntry const* zone = nullptr;
             int32 sort = q->GetZoneOrSort();
@@ -2332,9 +2456,9 @@ namespace Journal::Quests
             Index::ItemList(q->RewardItemId, q->RewardItemIdCount, QUEST_REWARDS_COUNT),
             Index::ItemList(q->RewardChoiceItemId, q->RewardChoiceItemCount, QUEST_REWARD_CHOICES_COUNT)));
 
-        // Tofu: the subzone of the giver the player is shown, named once per answer.
+        // Tofu: the subzone of the giver the player is shown, named once per answer. By zone the list has a section for each, so it is the giver's in that zone.
         uint32 area = 0;
-        if (GiverOption g = PickGiver(player, e); g.spot.placed && g.spot.area)
+        if (GiverOption g = PickGiver(player, e, look.byZone ? e.zoneHeading : 0); g.spot.placed && g.spot.area)
         {
             area = g.spot.area;
             if (look.named.insert(area).second)
@@ -2835,27 +2959,24 @@ namespace Journal::Quests
         return { int32(std::lround(zx * 10.0f)), int32(std::lround(zy * 10.0f)) };
     }
 
-    uint32 ZoneOf(uint32 areaId)
-    {
-        AreaTableEntry const* zone = areaId ? Shared::TopArea(areaId) : nullptr;
-        return zone ? zone->ID : 0;
-    }
-
-    // The givers with a spot, the one to show first.
+    // The givers with a spot, the best one for the player first (GiverScore).
     std::vector<GiverOption> GiversOf(Player* player, Entry const& e)
     {
-        std::vector<GiverOption> out;
-        GiverOption const best = PickGiver(player, e);
-        if (best.kind == 'C' || best.kind == 'G')
-            out.push_back(best);
+        constexpr std::size_t MAX_GIVERS = 8;
+        std::vector<std::pair<uint32, GiverOption>> all;
         auto add = [&](GiverOption const& g)
         {
-            if ((g.kind == 'C' || g.kind == 'G') && g.spot.placed && g.entry != best.entry && out.size() < 6)
-                out.push_back(g);
+            if (g.kind == 'C' || g.kind == 'G')
+                all.emplace_back(GiverScore(player, g, 0), g);
         };
         add({ e.giverKind, e.giverEntry, e.giver, e.spot, e.giverFaction });
         for (GiverOption const& g : e.others)
             add(g);
+        std::stable_sort(all.begin(), all.end(), [](auto const& a, auto const& b) { return a.first > b.first; });
+        std::vector<GiverOption> out;
+        for (auto const& [score, g] : all)
+            if ((out.empty() || g.spot.placed) && out.size() < MAX_GIVERS)
+                out.push_back(g);
         return out;
     }
 
@@ -3100,7 +3221,7 @@ namespace Journal::Quests
         for (std::size_t i = 0; i < givers.size(); ++i)
         {
             GiverOption const& g = givers[i];
-            uint32 const zone = ZoneOf(g.spot.zone);
+            uint32 const zone = TopZone(g.spot.zone);
             auto [x, y] = g.spot.placed ? OnZoneMap(zone, g.spot.x, g.spot.y) : std::pair<int32, int32>(-1, -1);
             rows.push_back(Acore::StringFormat("G,{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, g.kind, g.entry, g.spot.map, zone, g.spot.area, x, y,
                 g.spot.placed && g.spot.map == player->GetMapId() ? 1 : 0, Escape(g.name, 40),
@@ -3111,7 +3232,7 @@ namespace Journal::Quests
             rows.push_back(Acore::StringFormat("I,{}", e.giverEntry));
             for (Sources::SourceSpot const& s : Sources::Spots(Sources::KIND_ITEM, e.giverEntry))
             {
-                uint32 const zone = ZoneOf(s.zone);
+                uint32 const zone = TopZone(s.zone);
                 auto [x, y] = OnZoneMap(zone, s.x, s.y);
                 rows.push_back(Acore::StringFormat("P,{},{},{},{},{},{}", s.index, s.map, zone, x, y, s.map == player->GetMapId() ? 1 : 0));
             }
@@ -3226,7 +3347,7 @@ namespace Journal::Quests
             Entry const& e = sData.entries[questId];
             if (!ShowsRow(look, q, e))
                 continue;
-            GiverOption g = PickGiver(player, e);
+            GiverOption g = PickGiver(player, e, zoneId);
             if (!g.spot.placed || g.kind == '-')
                 continue;
             AreaTableEntry const* top = g.spot.zone ? Shared::TopArea(g.spot.zone) : nullptr;
