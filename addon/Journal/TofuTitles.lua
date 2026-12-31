@@ -1,13 +1,13 @@
 -- Tofu Worldview fork: the Titles sub-tab of Accomplishments (claude/cj/achievements.md): every title the server has, who on the account has it, and where it comes from. Shared parts: TofuAccomplish.lua. Server prefix TTL (src/JournalTofuAchievements.cpp).
 --
--- Top: the title in use with the count, and the Recently earned card. Below: core's sidebar with the categories, and the list with its search; its Filter is the title bar's. A card's Equip button puts on a title this character has, grayed for the one in use; Remove at the top takes it off; Source opens where a title comes from. A click on the card itself does nothing.
+-- Top: the title in use with the count, and the Recently earned card. Below, core's catalog page (CorePage.lua) without a detail panel: the sidebar with All titles, the categories or the expansions (Organize), and one table. Its headings are the sidebar's rows under the one picked; a column sorts everything listed and takes them away until another click in the sidebar. The box in Equipped puts a title on or takes it off; a click on a row opens where the title comes from.
 
 local J = Journal
 local A = J.Accomplish
 
 local KEY = "titles"
 local ICONS = "Interface\\Icons\\"
-local TOP = A.SUMMARY + 6
+local TITLE_END = 520 -- where the title's column ends
 
 -- The categories in the sidebar's order. A leaf's id is the server's group (GroupOf in src/JournalTofuAchievements.cpp).
 local GROUPS = {
@@ -32,9 +32,13 @@ local GROUPS = {
 	{ id = "C", name = "Challenge Runs", icon = ICONS .. "INV_Misc_Bone_HumanSkull_01" },
 	{ id = "X", name = "Unobtainable", icon = ICONS .. "INV_Misc_Bone_Skull_02", tip = "Arena season titles are given only when an arena season ends, and this server doesn't end seasons. Nothing in the game gives the others." },
 }
-local LEAVES = {}
-for _, g in ipairs(GROUPS) do
-	for _, leaf in ipairs(g.children or { g }) do LEAVES[leaf.id] = leaf end
+local LEAVES, PATHS = {}, {} -- a leaf by its id, and the rows of the sidebar on the way to it
+for i, g in ipairs(GROUPS) do
+	g.order = i
+	for k, leaf in ipairs(g.children or { g }) do
+		if leaf ~= g then leaf.order = k end
+		LEAVES[leaf.id], PATHS[leaf.id] = leaf, leaf == g and { g } or { g, leaf }
+	end
 end
 -- For a server older than this addon, which sends no group.
 local GROUP_OF_KIND = { H = "PH", A = "Q", Q = "Q" }
@@ -57,6 +61,8 @@ local function loadTitles(done)
 					faction = faction ~= "-" and faction or nil, name = J.Unescape(tostring(r[8] or "-")), sourceName = J.Unescape(tostring(r[9] or "-")), era = tonumber(r[10]) or 0,
 					group = LEAVES[tostring(r[13])] and tostring(r[13]) or GROUP_OF_KIND[kind] or "X", classMask = mask(r[14]), raceMask = mask(r[15]),
 				}
+				t.points, t.parts = tonumber(r[20]), tonumber(r[21]) or 0 -- of its achievement and all that it takes; none on an older server
+				if t.parts == 0 then t.points = nil end
 				t.scope = A.ScopeOf(tonumber(r[19]) == 1, t.faction) -- a title of PvP, as its achievement
 				if t.name == "" then t.name = GetTitleName and GetTitleName(t.bit) or ("Title " .. t.id) end
 				-- "%s the Diplomat" reads "<name> the Diplomat"; the list sorts by the title itself.
@@ -79,14 +85,16 @@ end
 
 local data -- the last answer
 
--- The obtainable ones, and their label.
-local function report()
-	local counted, view = {}, J.ViewFor(KEY)
-	for _, t in ipairs(data.list) do if t.group ~= "X" then table.insert(counted, t) end end
-	return A.ReportList(KEY, counted, view, "Obtainable titles held.")
-end
-
 local function gone(t) return t.group == "X" end
+
+-- The obtainable ones, and their label.
+local function counted()
+	local out = {}
+	for _, t in ipairs(data.list) do if not gone(t) then table.insert(out, t) end end
+	return out
+end
+local function report() A.ReportList(KEY, counted(), J.ViewFor(KEY), "Obtainable titles held.") end
+
 J.UseFilter(KEY, { J.Filters.ByWhom(), J.Filters.Locked(J.DoneIn), J.Filters.Unobtainable(J.DoneIn, gone) })
 
 J.ProvideProgress(KEY, function (fresh)
@@ -111,48 +119,70 @@ local function firstText(t, view)
 	return (first.name or "?") .. (when and (" " .. when) or "")
 end
 
------------------------------------------
--- a title's card: the Achievements card with an Equip button (or whose title it is) over a Source button where the points are
-
-local WORN = { 1, 0.82, 0 }
-local function createCard(parent)
-	local p = A.CreateCell(parent)
-	p.shield:Hide()
-	p.points:Hide()
-	p.shieldFrame:SetSize(112, 48)
-	p.state = p.shieldFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	p.state:SetPoint("TOPRIGHT", p.shieldFrame, "TOPRIGHT", -4, -3)
-	p.state:SetHeight(12)
-	p.state:SetJustifyH("RIGHT")
-	p.equip = J.CreateButton(p.shieldFrame, "Equip", 70, 20)
-	p.equip:SetPoint("TOPRIGHT", p.shieldFrame, "TOPRIGHT", -2, -2)
-	p.equip:SetScript("OnClick", function () if p.spec and p.spec.equip then p.spec.equip() end end)
-	p.source = J.CreateButton(p.shieldFrame, "Source", 70, 20)
-	p.source:SetPoint("BOTTOMRIGHT", p.shieldFrame, "BOTTOMRIGHT", -2, 2)
-	p.source:SetScript("OnClick", function () if p.spec and p.spec.source then p.spec.source() end end)
-	local color, fill = p.Color, p.Fill
-	function p:Color()
-		if self.spec and self.spec.worn then self:SetBackdropBorderColor(WORN[1], WORN[2], WORN[3]) else color(self) end
+-- The character whose name a row shows: the first of the view, on the account view of a title that each faction earns by itself the first of either.
+local function shownFirst(t, view)
+	local first
+	for _, side in ipairs(A.EarnedViews(t, view)) do
+		local f = firstIn(t, side)
+		if f and (not first or (f.date or 0) > 0 and ((first.date or 0) == 0 or f.date < first.date)) then first = f end
 	end
-	function p:Fill(spec)
-		fill(self, spec)
-		self.state:SetText(spec.status or "")
-		J.SetShown(self.equip, spec.equip ~= nil)
-		self.equip:SetText(spec.worn and "Equipped" or "Equip")
-		if spec.worn then self.equip:Disable() else self.equip:Enable() end
-		J.SetShown(self.source, spec.source ~= nil)
-	end
-	return p
+	return first
 end
 
 -----------------------------------------
+-- where a title comes from
+
+local function sourceText(t)
+	if t.kind == "A" then return t.sourceName ~= "" and t.sourceName or A.Info(t.source).name end
+	if t.kind == "Q" then return J.QuestText({ name = t.sourceName ~= "" and t.sourceName or "#" .. t.source, team = t.faction }) end
+	if t.kind == "H" then return J.Number(t.need) .. " lifetime honorable kills" end
+	if t.kind == "X" then return "Given at the end of an arena season" end
+	return "Nothing in the game gives it"
+end
+
+local function fromAchievement(t) return (t.kind == "A" or t.kind == "H") and t.source > 0 end
+
+local function iconOf(t)
+	if fromAchievement(t) then
+		local inf = A.Info(t.source)
+		if not inf.missing then return inf.icon end
+	end
+	return LEAVES[t.group].icon
+end
+
+-- Opens it; false when there is nothing to open.
+local function openSource(t)
+	if fromAchievement(t) then Journal.OpenAchievement(t.source) return true end
+	if t.kind == "Q" and Journal.OpenQuest then Journal.OpenQuest(t.source) return true end
+	return false
+end
+
+local function tooltip(t, tip)
+	tip:AddLine(t.text, 1, 0.82, 0)
+	tip:AddLine(sourceText(t), 1, 1, 1, true)
+	local about = fromAchievement(t) and A.Info(t.source).description or ""
+	if about ~= "" then tip:AddLine(about, 1, 1, 1, true) end
+	if t.points and t.parts > 1 then tip:AddLine(J.Number(t.points) .. " achievement points over the " .. J.Number(t.parts) .. " achievements it takes", 1, 0.82, 0, true) end
+	J.AddAccountLines(tip, t)
+	if t.kind == "H" and not t.doneHere and t.faction == J.OwnFaction() and data.kills > 0 then tip:AddLine("This character: " .. J.Count(math.min(data.kills, t.need), t.need), 1, 1, 1) end
+	if t.first and not t.doneHere then tip:AddLine("This character does not have it.", 0.7, 0.7, 0.7) end
+	if J.OtherFaction(t) then tip:AddLine("Only " .. (t.faction == "H" and "Horde" or "Alliance") .. " characters can have it.", 0.7, 0.7, 0.7) end
+	if t.group:sub(1, 1) == "F" then tip:AddLine(A.REALM_FIRST_NOTE, 0.7, 0.7, 0.7, true) end
+	for _, text in ipairs(t.kind == "A" and A.SpecialNotes(t.source) or {}) do tip:AddLine(text, 0.7, 0.7, 0.7, true) end
+	if t.kind == "H" then tip:AddLine("Every honorable kill counts, bots included. Ranks are kept for life.", 0.7, 0.7, 0.7, true) end
+	if fromAchievement(t) or t.kind == "Q" then tip:AddLine("Click to open the " .. (t.kind == "Q" and "quest" or "achievement") .. ".", 0.6, 0.6, 0.6) end
+end
+
+-----------------------------------------
+-- the page
+
+local function saved()
+	JournalCharDB.tofuTitles = JournalCharDB.tofuTitles or {}
+	return JournalCharDB.tofuTitles
+end
 
 local function build(panel)
-	local db = JournalCharDB.tofuTitles or {}
-	JournalCharDB.tofuTitles = db
-	local page = J.CreatePageBody(panel)
-	local body = page.body
-	local render, load
+	local page
 	local function view() return J.ViewFor(KEY) end
 
 	-- The title in use. The client learns of a change from the server a moment after the click, so the click's own choice shows until then.
@@ -162,132 +192,154 @@ local function build(panel)
 		if asked and (current == asked or GetTime() > askedUntil) then asked = nil end
 		return asked or current
 	end
+	local function redraw() if page and page.data and panel:IsVisible() then page.Draw() end end
 	local function wear(bit_)
 		if not SetCurrentTitle then return end
 		PlaySound("igMainMenuOptionCheckBoxOn")
 		SetCurrentTitle(bit_)
 		asked, askedUntil = bit_, GetTime() + 3
-		render(true)
-		J.After(3.2, function () if panel:IsVisible() then render(true) end end)
+		redraw()
+		J.After(3.2, redraw)
+	end
+
+	local orders = {
+		{ key = "category", name = "By category", tip = "What each title is given for.", path = function (t) return PATHS[t.group] end },
+		J.OrderBy(J.Derive(J.FACETS.expansion, { of = function (_, t) return gone(t) and J.Derive(LEAVES.X, { order = 9 }) or J.FACETS.expansion:of(t) end }), function () return {} end),
+	}
+	local function pathOf(t)
+		for _, o in ipairs(orders) do if o.key == page.org.Order() then return o.path(t) or {} end end
+		return {}
+	end
+
+	local closed = {} -- the headings the player closed
+	J.On("START_OVER", function () closed = {} end)
+	-- The rows of the sidebar right under the one picked, each with its titles.
+	local function headings(entries)
+		if page.Searching() then return nil end
+		local row, list, byId = page.org.Row(), {}, {}
+		for _, t in ipairs(entries) do
+			local path = pathOf(t)
+			local node = row == "all" and path[1] or path[1] and path[1].id == row and path[2]
+			if not node then return nil end
+			local h = byId[node.id]
+			if not h then
+				h = { key = node.id, name = node.name, order = node.order or 0, open = not closed[node.id], entries = {} }
+				h.click = function ()
+					closed[h.key] = not closed[h.key] or nil
+					page.DrawList()
+				end
+				byId[node.id] = h
+				table.insert(list, h)
+			end
+			table.insert(h.entries, t)
+		end
+		table.sort(list, function (a, b) return a.order < b.order end)
+		-- What is counted is what there is, whatever the Filter leaves of it.
+		for _, h in ipairs(list) do
+			local all = {}
+			for _, t in ipairs(page.all) do
+				local path = pathOf(t)
+				local node = path[row == "all" and 1 or 2]
+				if node and node.id == h.key then table.insert(all, t) end
+			end
+			h.figure = A.CountText(all, view())
+		end
+		return list
+	end
+
+	local columns = {
+		{ key = "title", name = "Title", left = 36, width = 120, value = function (t) return t.sort end },
+		{ key = "first", name = "First by", title = "First earned by", tip = "Who of the characters shown has had it longest.", left = 540, width = 130, value = function (t) local f = shownFirst(t, view()) return f and f.name end },
+		{ key = "date", name = "Date", tip = "When its achievement was earned.", first = "down", left = 680, width = 66, value = function (t) local f = shownFirst(t, view()) return f and (f.date or 0) > 0 and f.date or nil end },
+		{ key = "points", name = "Points", title = "Achievement points", tip = "The points of its achievement and of every achievement it takes to get there, each counted once. Feats of Strength give none.", first = "down", left = 758, width = 50, value = function (t) return t.points end },
+		{ key = "worn", name = "Equipped", tip = "Tick a title to wear it, and untick it to wear none.", first = "down", left = 822, width = 70, center = true, value = function (t) return worn() == t.bit and 2 or t.doneHere and 1 or nil end },
+	}
+
+	local function makeRow(b)
+		-- Core's row, held inside the title's column.
+		b.figure:ClearAllPoints()
+		b.figure:SetPoint("TOPRIGHT", b, "TOPLEFT", TITLE_END, -4)
+		b.marks:ClearAllPoints()
+		b.marks:SetPoint("BOTTOMRIGHT", b, "BOTTOMLEFT", TITLE_END, 2)
+		b.worn = b:CreateTexture(nil, "BACKGROUND")
+		b.worn:SetAllPoints(b)
+		b.worn:SetTexture("Interface\\Buttons\\WHITE8X8")
+		b.worn:SetVertexColor(0.1, 0.5, 0.1, 0.5)
+		b.cells = {}
+		for i = 2, 4 do
+			local c = columns[i]
+			local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			fs:SetPoint("LEFT", b, "LEFT", c.left, 0)
+			fs:SetSize(c.width - (c.key == "points" and 12 or 0), 12)
+			fs:SetJustifyH(c.key == "points" and "RIGHT" or "LEFT")
+			b.cells[c.key] = fs
+		end
+		b.wear = J.CreateCheck(b)
+		b.wear:SetPoint("CENTER", b, "LEFT", columns[5].left + columns[5].width / 2, 0)
+		b.wear:SetScript("OnClick", function ()
+			local t = b.entry
+			if t then wear(worn() == t.bit and -1 or t.bit) end
+		end)
+		J.SetTooltip(b.wear, function (tip) tip:AddLine(b.entry and worn() == b.entry.bit and "Click to take this title off." or "Click to wear this title.") end)
+		J.SetTooltip(b, function (tip, self) if self.entry then tooltip(self.entry, tip) end end)
+		-- A heading has nothing of a title's.
+		local heading = b.Heading
+		function b:Heading(h)
+			heading(self, h)
+			self.worn:Hide()
+			self.wear:Hide()
+			for _, fs in pairs(self.cells) do fs:SetText("") end
+		end
+	end
+
+	local function drawRow(b, t)
+		local first, on = shownFirst(t, view()), worn() == t.bit
+		local shade = not first and 0.55
+		b:Fill({ icon = iconOf(t), name = t.text, color = shade and { shade, shade, shade }, desc = sourceText(t), marks = t, locked = not first and J.StageLocked(t.era) })
+		b.check:SetDesaturated(not first)
+		b.cells.first:SetText(first and (first.name or "?") or "-")
+		b.cells.date:SetText(first and J.FormatDate(first.date) or "-")
+		b.cells.points:SetText(t.points and J.Number(t.points) or "-")
+		for _, fs in pairs(b.cells) do fs:SetTextColor(shade or 1, shade or 1, shade or 1) end
+		J.SetShown(b.worn, on)
+		J.SetShown(b.wear, t.doneHere == true)
+		b.wear:SetChecked(on)
 	end
 
 	-----------------------------------------
 	-- the title in use, and the Recently earned card
 
-	local use = J.CreateInset(body)
-	use:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-	use:SetSize(256, A.SUMMARY)
-	local useHead = use:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	useHead:SetPoint("TOPLEFT", use, "TOPLEFT", 10, -9)
-	useHead:SetText("Current title")
-	local useText = use:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	useText:SetPoint("TOPLEFT", useHead, "BOTTOMLEFT", 0, -4)
-	useText:SetPoint("RIGHT", use, "RIGHT", -10, 0)
-	useText:SetHeight(14)
-	useText:SetJustifyH("LEFT")
-	local remove = J.CreateButton(use, "Remove", 66, 18)
-	remove:SetPoint("TOPRIGHT", use, "TOPRIGHT", -8, -5)
-	remove:SetScript("OnClick", function () wear(-1) end)
-	local countText = use:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	countText:SetPoint("BOTTOMLEFT", use, "BOTTOMLEFT", 10, 23)
-	local countBar = A.CreateCountBar(use)
-	countBar:SetPoint("BOTTOMLEFT", use, "BOTTOMLEFT", 10, 10)
-	countBar:SetPoint("RIGHT", use, "RIGHT", -12, 0)
-
-	local recent = A.CreateRecent(body)
-	recent:SetPoint("TOPLEFT", use, "TOPRIGHT", 6, 0)
-	recent:SetPoint("RIGHT", body, "RIGHT", 0, 0)
-
-	-----------------------------------------
-	-- the sidebar and the list
-
-	local search
-	local marked -- the title a link opened, with a blue border until another category or search
-	local function choose(id)
-		db.group, marked = id, nil
-		search:Clear()
-		render()
-	end
-	local rail = A.CreateRail(body, choose, { top = TOP })
-	local stage = A.CreateStage(body, rail)
-	local header, listHost = A.CreateHeader(stage)
-	local headerName, headerCount = header.name, header.count
-	search = J.CreateSearch(header, 140, {})
-	search.onText = function ()
-		marked = nil
-		if panel:IsVisible() then render() end
-	end
-	search:SetPoint("RIGHT", header, "RIGHT", 0, 0)
-	local list = A.CreateList(listHost, { title = { make = createCard, fill = function (f, i) f:Fill(i.spec) end }, note = A.NOTE, bars = A.BARS })
-
-	local function sourceText(t)
-		if t.kind == "A" then
-			local inf = A.Info(t.source)
-			local name = t.sourceName ~= "" and t.sourceName or inf.name
-			return name .. (inf.description ~= "" and (": " .. inf.description) or "")
-		end
-		if t.kind == "Q" then return J.QuestText({ name = t.sourceName ~= "" and t.sourceName or "#" .. t.source, team = t.faction }) end
-		if t.kind == "H" then return J.Number(t.need) .. " lifetime honorable kills" end
-		if t.kind == "X" then return "Given at the end of an arena season" end
-		return "Nothing in the game gives it"
+	local useText, countText, countBar, recent
+	local function buildTop(strip, made)
+		page = made -- its first draw comes before J.CreateCatalogPage returns
+		local use = J.CreateInset(strip)
+		use:SetPoint("TOPLEFT", strip, "TOPLEFT", 0, 0)
+		use:SetSize(256, A.SUMMARY)
+		local useHead = use:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		useHead:SetPoint("TOPLEFT", use, "TOPLEFT", 10, -9)
+		useHead:SetText("Current title")
+		useText = use:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		useText:SetPoint("TOPLEFT", useHead, "BOTTOMLEFT", 0, -4)
+		useText:SetPoint("RIGHT", use, "RIGHT", -10, 0)
+		useText:SetHeight(14)
+		useText:SetJustifyH("LEFT")
+		countText = use:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		countText:SetPoint("BOTTOMLEFT", use, "BOTTOMLEFT", 10, 23)
+		countBar = A.CreateCountBar(use)
+		countBar:SetPoint("BOTTOMLEFT", use, "BOTTOMLEFT", 10, 10)
+		countBar:SetPoint("RIGHT", use, "RIGHT", -12, 0)
+		recent = A.CreateRecent(strip)
+		recent:SetPoint("TOPLEFT", use, "TOPRIGHT", 6, 0)
+		recent:SetPoint("RIGHT", strip, "RIGHT", 0, 0)
 	end
 
-	local function iconOf(t)
-		if (t.kind == "A" or t.kind == "H") and t.source > 0 then
-			local inf = A.Info(t.source)
-			if not inf.missing then return inf.icon end
-		end
-		return LEAVES[t.group].icon
-	end
-
-	local function opener(t)
-		if (t.kind == "A" or t.kind == "H") and t.source > 0 then return function () Journal.OpenAchievement(t.source) end end
-		if t.kind == "Q" and Journal.OpenQuest then return function () Journal.OpenQuest(t.source) end end
-	end
-
-	local function tooltip(t, tip)
-		tip:AddLine(t.text, 1, 0.82, 0)
-		tip:AddLine(sourceText(t), 1, 1, 1, true)
-		J.AddAccountLines(tip, t)
-		if t.first and not t.doneHere then tip:AddLine("This character does not have it.", 0.7, 0.7, 0.7) end
-		if J.OtherFaction(t) then tip:AddLine("Only " .. (t.faction == "H" and "Horde" or "Alliance") .. " characters can have it.", 0.7, 0.7, 0.7) end
-		if t.group:sub(1, 1) == "F" then tip:AddLine(A.REALM_FIRST_NOTE, 0.7, 0.7, 0.7, true) end
-		for _, text in ipairs(t.kind == "A" and A.SpecialNotes(t.source) or {}) do tip:AddLine(text, 0.7, 0.7, 0.7, true) end
-		if t.kind == "H" then tip:AddLine("Every honorable kill counts, bots included. Ranks are kept for life.", 0.7, 0.7, 0.7, true) end
-	end
-
-	local function item(t, v)
-		local current = worn() == t.bit
-		local state, line, amount = "open", nil, nil
-		local sides = v == "E" and t.scope == "faction" and A.EarnedViews(t, v) or {}
-		if J.DoneIn(t, v) then
-			state, line = "done", firstText(t, v)
-		elseif #sides == 1 then
-			local has = sides[1]
-			state, line = "started", J.FACTION_NAME[has] .. ": " .. firstText(t, has) .. " · " .. J.FACTION_NAME[has == "H" and "A" or "H"] .. ": not yet"
-		elseif J.StageLocked(t.era) then
-			state, line = "locked", J.LockLine(t.era)
-		elseif t.kind == "H" and t.faction == J.OwnFaction() and data.kills > 0 then
-			local have = math.min(data.kills, t.need)
-			state, line, amount = "started", J.Count(have, t.need), { have = have, need = t.need }
-		end
-		return { kind = "title", height = 62, gap = 4, id = t.id, spec = {
-			name = t.text, description = sourceText(t), icon = iconOf(t), state = state, line = line, amount = amount, tag = v == "E" and t.faction and J.FactionText(t.faction) or nil,
-			worn = current, selected = marked == t.id, status = not t.doneHere and t.first and "On another character" or "",
-			equip = t.doneHere and function () wear(t.bit) end or nil, source = opener(t), tip = function (tip) tooltip(t, tip) end,
-		} }
-	end
-
-	local function drawTop(v)
-		local current, text = worn(), nil
+	local function drawTop()
+		local v, current, text = view(), worn(), nil
 		for _, t in ipairs(data.list) do if t.bit == current then text = t.text end end
 		useText:SetText(text or "None")
-		J.SetShown(remove, text ~= nil)
-		report()
-		local counted = {}
-		for _, t in ipairs(data.list) do if t.group ~= "X" then table.insert(counted, t) end end
-		countText:SetText(A.CountText(counted, v) .. " titles earned")
-		countBar:Set(counted, v)
+		local some = counted()
+		countText:SetText(A.CountText(some, v) .. " titles earned")
+		countBar:Set(some, v)
 
 		-- Newest first; the ones without a date (quest rewards) after the dated ones.
 		local held = {}
@@ -302,130 +354,102 @@ local function build(panel)
 		local latest = {}
 		for i = 1, math.min(5, #held) do
 			local t, side = held[i].t, held[i].side
-			table.insert(latest, { name = t.short, icon = iconOf(t), who = firstText(t, side), tip = function (tip) tooltip(t, tip) end, click = function ()
-				choose(t.group)
-				list:ScrollTo(function (i_) return i_.id == t.id end)
-			end })
+			table.insert(latest, { name = t.short, icon = iconOf(t), who = firstText(t, side), tip = function (tip) tooltip(t, tip) end, click = function () J.Step(page.ShowEntry, t) end })
 		end
 		recent:Set(latest)
 	end
 
-	render = function (keepScroll)
-		if not page.Ready() then return end
-		if not data then page.Say("Loading titles...") return end
-		page.Show()
-		local v = view()
-		local text = (search:GetText() or ""):lower()
-		local byGroup = {}
-		for id in pairs(LEAVES) do byGroup[id] = {} end
-		for _, t in ipairs(data.list) do table.insert(byGroup[t.group], t) end
+	-----------------------------------------
 
-		-- The categories by core's rule (CategoryPage.lua), and one list by name, without headings; a search goes through every category.
-		local nodes = {}
-		for _, g in ipairs(GROUPS) do
-			local node = { id = g.id, name = g.name, icon = g.icon, tip = g.tip, list = byGroup[g.id], children = {} }
-			for _, leaf in ipairs(g.children or {}) do table.insert(node.children, { id = leaf.id, name = leaf.name, icon = leaf.icon, tip = leaf.tip, list = byGroup[leaf.id] }) end
-			table.insert(nodes, node)
-		end
-		local showGone = J.FilterShown(KEY, "unobtainable")
-		local tree, byId, home = J.BuildCategories(nodes, { keep = function (t) return select(2, J.CountIn(t, v)) > 0 and (showGone or not gone(t) or J.DoneIn(t, v)) end, count = function (some) return A.Count(some, v) end })
-		A.SplitCounts(byId, v)
-		local selected = byId[home[db.group or ""] or ""] or tree[1]
-		local pool, bars = {}, nil
-		if text ~= "" then
-			for _, c in pairs(byId) do for _, t in ipairs(c.list) do table.insert(pool, t) end end
-			headerName:SetText("Search")
-			headerCount:SetText("")
-		elseif selected then
-			local titles, children, _, _, counted = J.CategoryPage(selected)
-			pool, bars = titles or {}, children
-			headerName:SetText(selected.name)
-			headerCount:SetText(A.CountText(counted, v))
-		end
-		table.sort(pool, function (a, b)
-			if a.sort ~= b.sort then return a.sort < b.sort end
-			return a.id < b.id
-		end)
-		local items = {}
-		for _, t in ipairs(J.FilterEntries(pool, KEY, nil, v)) do
-			if text == "" or t.text:lower():find(text, 1, true) or t.sourceName:lower():find(text, 1, true) then table.insert(items, item(t, v)) end
-		end
-		if bars then items = A.CategoryBars(bars, choose, v) end
-		if #items == 0 then table.insert(items, { kind = "note", height = 40, text = "No titles match." }) end
-		rail:Set(tree, text == "" and selected and selected.id or nil)
-		list:Set(items, keepScroll)
-		drawTop(v)
-	end
-
-	-- A link to one title (Journal.OpenTitle), kept until the list is loaded. A view or a filter that would hide it gives way.
+	-- A link to one title (Journal.OpenTitle), kept until the list is loaded. A view that would hide it gives way, and so does the Filter (page.ShowEntry).
 	local wanted
 	local function reveal()
-		if not wanted or not data or not page.Ready() then return end
+		if not wanted or not data or not page or not page.data then return end
 		local t
 		for _, x in ipairs(data.list) do if x.id == wanted then t = x end end
 		wanted = nil
 		if not t then return end
 		if select(2, J.CountIn(t, view())) == 0 then J.SetMasterView("E") end
-		if #J.FilterEntries({ t }, KEY, nil, view()) == 0 then J.ShowAll(KEY) end
-		choose(t.group)
-		marked = t.id
-		render()
-		list:ScrollTo(function (i) return i.id == t.id end)
+		page.ShowEntry(t)
 	end
+
+	J.CreateCatalogPage(panel, {
+		key = KEY, saved = saved, loading = "Loading titles...",
+		top = { height = A.SUMMARY + 6, build = buildTop, draw = drawTop },
+		data = {
+			peek = function () return data end,
+			load = function (_, done)
+				loadTitles(function (d)
+					if d then data = d end
+					done(d)
+					reveal()
+				end)
+			end,
+			outdated = function () return true end,
+			items = function (d) return d.list end,
+			report = report,
+		},
+		organize = {
+			orders = orders, tops = true,
+			all = { name = "All titles", icon = ICONS .. "INV_Scroll_11", tip = "Every title there is, under a heading for each part of this list." },
+			keep = function (t, v) return select(2, J.CountIn(t, v or view())) > 0 end,
+			count = function (t)
+				if gone(t) then return 0, 0 end
+				return J.CountIn(t, view())
+			end,
+		},
+		-- The hover of a row counts by faction too.
+		mark = function (tree)
+			local lists = { all = {} }
+			for _, t in ipairs(data.list) do
+				if not gone(t) then
+					table.insert(lists.all, t)
+					for _, node in ipairs(pathOf(t)) do
+						lists[node.id] = lists[node.id] or {}
+						table.insert(lists[node.id], t)
+					end
+				end
+			end
+			local function add(rows)
+				for _, c in ipairs(rows) do
+					c.countText = function () return A.CountText(lists[c.id] or {}, view()) end
+					add(c.children or {})
+				end
+			end
+			add(tree)
+		end,
+		search = { match = function (t, words) return (t.text:lower():find(words, 1, true) or t.sourceName:lower():find(words, 1, true)) ~= nil end },
+		list = {
+			columns = columns, headings = headings, make = makeRow, draw = drawRow, click = openSource,
+			before = function (a, b)
+				if a.sort ~= b.sort then return a.sort < b.sort end
+				return a.id < b.id
+			end,
+		},
+	})
 	function panel.Open(id)
 		wanted = id
 		reveal()
 	end
 
-	J.RegisterPlace(KEY, {
-		get = function ()
-			local name
-			for _, t in ipairs(marked and data and data.list or {}) do if t.id == marked then name = t.text end end
-			return { group = db.group, title = marked, name = name }
-		end,
-		set = function (p)
-			choose(p.group)
-			marked = p.title
-			render()
-		end,
-	})
-
-	load = function ()
-		if not page.Ready() then return end
-		render(true)
-		loadTitles(function (d)
-			if not d then
-				if not data then page.Say("The titles couldn't be loaded. Try again in a moment with /journal refresh.") end
-				return
-			end
-			data = d
-			if panel:IsVisible() then render(true) reveal() end
-		end)
-	end
-	panel.Load = load
 	local events = CreateFrame("Frame", nil, panel)
 	events:RegisterEvent("KNOWN_TITLES_UPDATE")
 	events:RegisterEvent("UNIT_NAME_UPDATE") -- a title put on or taken off, here or in the character window
-	events:SetScript("OnEvent", function (self, event, unit)
+	events:SetScript("OnEvent", function (_, event, unit)
 		if not panel:IsVisible() then return end
 		if event == "KNOWN_TITLES_UPDATE" then
-			J.Debounce("tofu-titles-update", 1.0, function () if panel:IsVisible() then load() end end)
+			J.Debounce("tofu-titles-update", 1.0, function () if panel:IsVisible() then page.Refresh() end end)
 		elseif unit == "player" then
-			render(true)
+			redraw()
 		end
 	end)
-	J.On("MASTER_VIEW", function () if panel:IsVisible() then render() end end)
-	J.On("FILTER_CHANGED", function (scope) if scope == KEY and panel:IsVisible() then render() end end)
-	J.On("READY", function () if panel:IsVisible() then load() end end)
-	J.On("CACHE_RESET", function () if panel:IsVisible() then load() end end)
-	J.On("START_OVER", function () marked = nil end)
 end
 
 local titlesPanel = Journal.TofuTab(KEY, {
 	enabled = true,
 	icon = "Interface\\Icons\\INV_Scroll_11",
 	build = build,
-	onShow = function (p) if p.Load then p.Load() end end,
+	onShow = function (p) if p.Page then p.Page.Open() end end,
 })
 
 -- Opens the page on one title, by its id (CharTitles.dbc). Used by the rewards of an achievement.

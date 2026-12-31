@@ -930,7 +930,7 @@ local function serve(msg)
 		list("ACHW", req, args[3] .. ":2", { "71,0,U,639,1,1,Edwin,Westfall (30%2C 70),-", "72,8,A,6,0,0,Level 10,-,-" })
 	elseif cmd == "TTL" then
 		list("TTL", req, "5:120", {
-			"1,1,1,H,6,50,A,Private %25s,Level 10,0,1,0,PH,0,0,1766016000,0,1766016000", "15,15,0,H,0,50,H,Scout %25s,-,0,0,2,PH,0,0,0,1766102400,0", "125,90,0,A,6,0,-,Loremaster %25s,Level 10,9,0,2,Q,0,0,0,1766188800,0,1",
+			"1,1,1,H,6,50,A,Private %25s,Level 10,0,1,0,PH,0,0,1766016000,0,1766016000,1,15,2", "15,15,0,H,0,50,H,Scout %25s,-,0,0,2,PH,0,0,0,1766102400,0", "125,90,0,A,6,0,-,Loremaster %25s,Level 10,9,0,2,Q,0,0,0,1766188800,0,1",
 			"42,28,0,X,0,0,-,Gladiator %25s,-,0,0,0,X,0,0,0,0,0", "87,62,0,A,701,0,-,%25s the Dreamwalker,Realm First! Miner,0,0,0,F2,1024,0,0,0,0,1",
 		})
 	elseif cmd == "STAT" then
@@ -3481,49 +3481,56 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	local tiles = {}
 	find(function (f) if f.__kind == "Button" and rawget(f, "recent") and f:IsVisible() then table.insert(tiles, f.recent.name) end end)
 	assert(#tiles == 3, "recent titles: " .. table.concat(tiles, ", "))
-	-- the sidebar: an icon and a count on every row, no All Titles, a class's title left out of the character view
-	assert(not rail("All Titles") and not rail("No Known Source") and rail("Realm Firsts").progress:IsShown() and rail("Realm Firsts").shownIcon, "the sidebar's rows")
-	rail("Realm Firsts").__scripts.OnClick(rail("Realm Firsts"))
-	tick(1)
-	assert(not rail("Classes") and cell("Tester the Dreamwalker") and cell("Tester the Dreamwalker").spec.description:find("^Realm First! Miner"), "a Realm First's title and its source")
+	do
+	-- one table: a row per title, a heading for each category; the page opens on All titles
+	local function titleRow(name) return find(function (f) return f.__kind == "Button" and rawget(f, "wear") and f.entry and f.entry.text == name and f:IsVisible() end) end
+	local function heads() local out = {} find(function (f) if f.__kind == "Button" and rawget(f, "wear") and type(rawget(f, "heading")) == "table" and f:IsVisible() then table.insert(out, f.heading.name) end end) return table.concat(out, ", ") end
+	local function names() local out = {} find(function (f) if f.__kind == "Button" and rawget(f, "wear") and f.entry and f:IsVisible() then table.insert(out, f.entry.short) end end) return table.concat(out, ", ") end
+	local function head(key) return find(function (f) return f.__kind == "Button" and rawget(f, "column") and f.column.key == key and f:IsVisible() end) end
+	local function click(f) assert(f, "nothing to click").__scripts.OnClick(f) tick(1) end
+	assert(rail("All titles") and rail("Realm Firsts").progress:IsShown() and rail("Realm Firsts").shownIcon and not rail("Honor Ranks"), "the sidebar's rows")
+	assert(heads() == "Player vs. Player, Realm Firsts, Quests and Exploration, Unobtainable", "the headings: " .. heads())
+	assert(titleRow("Tester the Dreamwalker").desc.__text:find("^Realm First! Miner") and titleRow("Private Tester").cells.points.__text == "15" and titleRow("Scout Tester").cells.points.__text == "-", "a row's source and points")
+	assert(titleRow("Loremaster Tester").cells.first.__text ~= "-" and titleRow("Gladiator Tester").cells.first.__text == "-", "who had it first")
+	-- a column sorts everything and takes the headings away; the sidebar brings them back
+	click(head("date"))
+	assert(heads() == "" and names():find("^Loremaster, Scout, Private"), "sorted by date: " .. names())
+	click(head("date"))
+	assert(names():find("^Private, Scout, Loremaster"), "the other way: " .. names())
+	click(head("points"))
+	assert(names():find("^Private"), "by points: " .. names())
+	click(rail("All titles"))
+	assert(heads():find("^Player vs"), "All titles without its headings")
+	-- a heading closes and opens
+	local bar = find(function (f) return f.__kind == "Button" and rawget(f, "wear") and type(rawget(f, "heading")) == "table" and f.heading.name == "Player vs. Player" and f:IsVisible() end)
+	click(bar)
+	assert(not titleRow("Private Tester") and titleRow("Loremaster Tester"), "a closed heading")
+	click(find(function (f) return f.__kind == "Button" and rawget(f, "wear") and type(rawget(f, "heading")) == "table" and f.heading.name == "Player vs. Player" and f:IsVisible() end))
+	-- one category alone, with its subcategories as headings
+	click(rail("Player vs. Player"))
+	assert(heads() == "Honor Ranks" and titleRow("Scout Tester") and not titleRow("Loremaster Tester"), "a category with subcategories: " .. heads())
+	click(rail("Unobtainable"))
+	assert(heads() == "" and titleRow("Gladiator Tester") and not titleRow("Loremaster Tester"), "a category alone")
 	J.SetMasterView("C")
 	tick(1)
 	assert(not rail("Realm Firsts"), "a druid's title in the character view")
 	J.SetMasterView("E")
-	rail("Unobtainable").__scripts.OnClick(rail("Unobtainable"))
-	tick(1)
-	assert(cell("Gladiator Tester") and not cell("Loremaster Tester"), "title groups")
-	rail("Player vs. Player").__scripts.OnClick(rail("Player vs. Player"))
-	tick(1)
-	assert(not cell("Scout Tester"), "a category lists its subcategory's titles")
-	rail("Honor Ranks").__scripts.OnClick(rail("Honor Ranks"))
-	tick(1)
-	assert(cell("Scout Tester").spec.status == "On another character", "a title another character has")
-	assert(not cell("Scout Tester").equip:IsShown() and not cell("Scout Tester").source:IsShown(), "Equip on a title this character lacks, or Source without an achievement")
-	-- Equip puts a title on, and the page shows the choice at once; Remove takes it off; a click on the card does nothing
-	cell("Private Tester").__scripts.OnClick(cell("Private Tester"))
-	tick(1)
-	assert(title ~= 1 and cell("Private Tester").equip:IsShown() and cell("Private Tester").equip:IsEnabled() and cell("Private Tester").equip:GetText() == "Equip", "the Equip button, or a click on the card put the title on")
-	cell("Private Tester").equip.__scripts.OnClick(cell("Private Tester").equip)
-	tick(1)
-	assert(not cell("Private Tester").equip:IsEnabled() and cell("Private Tester").equip:GetText() == "Equipped" and cell("Private Tester").source:IsShown(), "the title in use")
-	assert(title == 1 and textShown("^Private Tester$") and buttonShown("Remove"), "putting a title on")
-	local remove = find(function (f) return f.__kind == "Button" and f.__text == "Remove" and f:IsVisible() end)
-	remove.__scripts.OnClick(remove)
+	click(rail("Honor Ranks") or rail("All titles"))
+	-- the box puts a title on and takes it off; a title this character lacks has none
+	assert(not titleRow("Scout Tester").wear:IsShown() and titleRow("Private Tester").wear:IsShown() and not titleRow("Private Tester").worn:IsShown(), "the boxes")
+	click(titleRow("Private Tester").wear)
+	assert(title == 1 and textShown("^Private Tester$") and titleRow("Private Tester").worn:IsShown() and titleRow("Private Tester").wear:GetChecked() and not buttonShown("Remove"), "putting a title on")
+	click(titleRow("Private Tester").wear)
 	tick(4)
-	assert(title == -1 and textShown("^None$") and cell("Private Tester").equip:IsEnabled(), "taking a title off")
-	-- the source: an honor rank's is the achievement for holding it
-	cell("Private Tester").source.__scripts.OnClick(cell("Private Tester").source)
-	tick(1)
+	assert(title == -1 and textShown("^None$") and not titleRow("Private Tester").worn:IsShown(), "taking a title off")
+	-- a click on a row opens where it comes from: an honor rank's is the achievement for holding it
+	click(titleRow("Private Tester"))
 	assert(J.view.section == "achievements" and textShown("^Reach level 10%.$"), "an honor rank's source")
 	J.OpenSection("titles", true)
 	tick(1)
-	rail("Quests and Exploration").__scripts.OnClick(rail("Quests and Exploration"))
-	tick(1)
-	assert(buttonShown("Source"), "the Source button")
-	cell("Loremaster Tester").source.__scripts.OnClick(cell("Loremaster Tester").source)
-	tick(1)
+	click(titleRow("Loremaster Tester"))
 	assert(J.view.section == "achievements" and textShown("^Reach level 10%.$"), "a title's source")
+	end
 
 	-- one Filter, in the title bar, on both pages with a list
 	for _, key in ipairs({ "achievements", "titles" }) do
@@ -4346,12 +4353,13 @@ step("rewards open their own pages: a mount, a pet, a title, an item without a p
 	-- a title: its category, though another one, a search, and the filter hide it; the second time the page is built and loaded already
 	for _, group in ipairs({ "PH", "X" }) do
 		JournalCharDB.tofuTitles = JournalCharDB.tofuTitles or {}
-		JournalCharDB.tofuTitles.group = group
+		JournalCharDB.tofuTitles.at = JournalCharDB.tofuTitles.at or {}
+		JournalCharDB.tofuTitles.at.category = group
 		J.SetFilterShown("titles", "doneAccount", false)
 		press("title")
 		tick(1)
-		local card = find(function (f) return f.__kind == "Button" and rawget(f, "spec") and f.spec.selected and f:IsVisible() and tostring(f.spec.name):find("Loremaster") end)
-		assert(J.view.section == "titles" and JournalCharDB.tofuTitles.group == "Q" and card, "the title, from " .. group)
+		local row = find(function (f) return f.__kind == "Button" and rawget(f, "wear") and f.entry and f.entry.short == "Loremaster" and f.selectedBg:IsShown() and f:IsVisible() end)
+		assert(J.view.section == "titles" and JournalCharDB.tofuTitles.at.category == "Q" and row, "the title, from " .. group)
 		back()
 	end
 	J.ResetFilters("titles")

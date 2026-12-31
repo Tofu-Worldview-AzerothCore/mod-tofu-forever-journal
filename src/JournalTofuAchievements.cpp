@@ -37,7 +37,7 @@
  *            a criterion that table disables turns off has no row, unless all of them are off
  *   ACHM:<req>:<criterion>      -> ACHMR:<req>:<ok|none>:<where>, ACHME   flags the criterion's creature or object on the map
  *   TTL:<req>                   -> TTLR:<req>:<rows>:<lifetime honorable kills>, TTLD rows, TTLE   every title
- *       row  <title id>,<bit index>,<known 0/1>,<kind>,<id>,<need>,<faction>,<name>,<source name>,<era>,<Alliance guid>,<Horde guid>,<group>,<class mask>,<race mask>,<Alliance date>,<Horde date>,<viewer's date>,<each faction earns it by itself 0/1>
+ *       row  <title id>,<bit index>,<known 0/1>,<kind>,<id>,<need>,<faction>,<name>,<source name>,<era>,<Alliance guid>,<Horde guid>,<group>,<class mask>,<race mask>,<Alliance date>,<Horde date>,<viewer's date>,<each faction earns it by itself 0/1>,<points>,<achievements>
  *            kind    A achievement reward, from achievement_reward or mod-realm-first-titles (id = achievement, the viewer's faction's own when each faction has one), Q quest reward (id = quest), H honor rank (Journal::PvpRank; id = the achievement for holding the rank, 0 when the data has none; need = lifetime honorable kills), X unobtainable on this server (the arena season titles), - no source in this server's data
  *            faction A or H when only that faction can get the title, else -
  *            name    the male name (%s is the character), for clients without the title in their CharTitles.dbc; source name: the achievement's or quest's name
@@ -45,6 +45,7 @@
  *            group   the category and subcategory it is listed under (GroupOf)
  *            masks   the classes and races that can get it, bit 1 << (id - 1), 0 for all
  *            dates   when that character earned the title's achievement (Unix time), 0 when nothing keeps a date (quest rewards)
+ *            points  of the title's achievement and all that it takes, over how many achievements (PointsToward); 0 and 0 without an achievement
  *
  * Released under the MIT License.
  */
@@ -158,6 +159,7 @@ namespace
     bool sBuilt = false;
     std::vector<std::string> sIndexRows;
     std::map<uint32, TitleSource> sTitleSources; // CharTitles id -> where it comes from
+    std::unordered_map<uint32, std::vector<uint32>> sStepBefore; // achievement -> the earlier steps of its series
     std::map<uint32, uint32> sRankAchievements;  // CharTitles id of an honor rank -> the achievement for holding it
 
     bool Listed(AchievementEntry const* ach)
@@ -425,11 +427,43 @@ namespace
         }
     }
 
+    // The achievements that one takes for a character of a team, itself included, each once: those its criteria ask for, and the earlier steps of every series on the way.
+    void AddNeeded(uint32 id, TeamId team, std::set<uint32>& needed)
+    {
+        AchievementEntry const* ach = sAchievementStore.LookupEntry(id);
+        if (!Listed(ach) || ach->requiredFaction == (team == TEAM_ALLIANCE ? 0 : 1) || !needed.insert(id).second)
+            return;
+        if (auto itr = sStepBefore.find(id); itr != sStepBefore.end())
+            for (uint32 step : itr->second)
+                AddNeeded(step, team, needed);
+        if (AchievementCriteriaEntryList const* criteria = CriteriaOf(ach))
+            for (AchievementCriteriaEntry const* c : *criteria)
+                if (c->requiredType == ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_ACHIEVEMENT)
+                    AddNeeded(c->complete_achievement.linkedAchievement, team, needed);
+    }
+
+    // The points of an achievement and all that it takes, and how many achievements that is, as the last two fields of a TTL row.
+    std::string PointsToward(uint32 id, TeamId team)
+    {
+        std::set<uint32> needed;
+        if (id)
+            AddNeeded(id, team, needed);
+        uint32 points = 0;
+        for (uint32 step : needed)
+            points += sAchievementStore.LookupEntry(step)->points;
+        return "," + std::to_string(points) + "," + std::to_string(needed.size());
+    }
+
     // Honor rank titles are not here: their thresholds can change with .reload config, so HandleTitles asks Journal::PvpRank each time.
     void BuildTitleSources()
     {
         sTitleSources.clear();
         sRankAchievements.clear();
+        sStepBefore.clear();
+        // The steps before each one of a series; both factions' versions of a step stand side by side, and AddNeeded leaves out the other faction's.
+        for (std::vector<uint32> const& steps : Series::All())
+            for (std::size_t i = 1; i < steps.size(); ++i)
+                sStepBefore[steps[i]].assign(steps.begin(), steps.begin() + i);
         for (auto const& [criterion, conditions] : sConditions)
             for (CriteriaCondition const& d : conditions)
                 if (d.type == ACHIEVEMENT_CRITERIA_DATA_TYPE_S_KNOWN_TITLE)
@@ -472,6 +506,12 @@ namespace
             uint8 const horde = s.id[TEAM_HORDE] ? Era::Achievement(s.id[TEAM_HORDE]) : 0xFF;
             s.era = std::min(alliance, horde);
         }
+        // A quest that gives a title can have an achievement of its own (Scarab Lord), which then stands for it: it has an icon and a date.
+        std::map<uint32, uint32> questAchievements;
+        for (uint32 id = 0; id < sAchievementStore.GetNumRows(); ++id)
+            if (AchievementEntry const* ach = sAchievementStore.LookupEntry(id); Listed(ach) && ach->requiredFaction == -1)
+                if (AchievementCriteriaEntryList const* criteria = CriteriaOf(ach); criteria && criteria->size() == 1 && criteria->front()->requiredType == ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_QUEST)
+                    questAchievements.emplace(criteria->front()->complete_quest.questID, id);
         for (auto const& [questId, quest] : sObjectMgr->GetQuestTemplates())
         {
             uint32 title = quest ? quest->GetCharTitleId() : 0;
@@ -483,6 +523,13 @@ namespace
             s.id[TEAM_ALLIANCE] = s.id[TEAM_HORDE] = questId;
             if (uint32 map = Index::QuestMap(questId))
                 s.era = Era::Map(map);
+            if (auto itr = questAchievements.find(questId); itr != questAchievements.end())
+            {
+                s.kind = 'A';
+                s.id[TEAM_ALLIANCE] = s.id[TEAM_HORDE] = itr->second;
+                s.achievements.insert(itr->second);
+                s.era = std::max(s.era, Era::Achievement(itr->second));
+            }
             sTitleSources[title] = s;
         }
         // Arena season titles (Chris, 2026-12-18): stock gives them only at a season's end to the top of the ladder, and this server ends no season, so they are unobtainable here whatever achievement rewards them. Matched by the title's name with "%s" taken out. Bringing them back: claude/todo/ideas.md, Arena season titles.
@@ -1226,7 +1273,8 @@ namespace
                 Account::Done const alliance = EarliestHolder(snap, id, s, Account::View::ALLIANCE);
                 Account::Done const horde = EarliestHolder(snap, id, s, Account::View::HORDE);
                 tail += "," + std::to_string(alliance.guid) + "," + std::to_string(horde.guid) + "," + s.group + "," + std::to_string(s.classMask) + "," + std::to_string(s.raceMask) + "," + std::to_string(alliance.date) + "," + std::to_string(horde.date)
-                    + "," + std::to_string(EarliestHolder(snap, id, s, Account::View::CHARACTER).date) + "," + (s.kind == 'H' || (s.kind == 'A' && PvpProgress::IsPvp(sourceId)) ? "1" : "0");
+                    + "," + std::to_string(EarliestHolder(snap, id, s, Account::View::CHARACTER).date) + "," + (s.kind == 'H' || (s.kind == 'A' && PvpProgress::IsPvp(sourceId)) ? "1" : "0")
+                    + PointsToward(s.kind == 'A' || s.kind == 'H' ? sourceId : 0, s.id[team] ? TeamId(team) : team == TEAM_HORDE ? TEAM_ALLIANCE : TEAM_HORDE);
                 std::string source = s.kind == 'A' || (s.kind == 'H' && sourceId) ? AchievementName(sourceId) : s.kind == 'Q' ? QuestName(sourceId) : "";
                 std::string row = head + Escape(DbcString(title->nameMale), 60) + "," + Escape(source, 60) + tail;
                 if (row.size() > budget)
