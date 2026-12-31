@@ -363,7 +363,7 @@ end
 
 -- The questions a page asks when it opens, none of which changes anything.
 local KEEP = {}
-for cmd in ("ACCT ACHA ACHF ACHG ACHI ACHN ACHP ACHR ACHT BTY BTYB BTYG CHL CMPH CMPL CRFO EXP EXPT G GEAR LIB LIBL LIBS O OWN PNTL PROF PROFL PVP PVPA PVPB PVPG PVPK PVPL PVPM PVPT QSTR REP STAT STATJ STB STBL TRPL TTL U W WEV Y Z"):gmatch("%u+") do KEEP[cmd] = true end
+for cmd in ("ACCT ACHA ACHF ACHG ACHI ACHN ACHP ACHR ACHT BTY BTYB BTYC BTYG CHL CMPH CMPL CRFO EXP EXPT G GEAR LIB LIBL LIBS O OWN PNTL PROF PROFL PVP PVPA PVPB PVPG PVPK PVPL PVPM PVPT QSTR REP STAT STATJ STB STBL TRPL TTL U W WEV Y Z"):gmatch("%u+") do KEEP[cmd] = true end
 -- Of these, what pages ask once a session: a new answer starts every page over.
 local ONCE = {}
 for cmd in ("ACHF ACHG ACHI ACHN ACHT EXPT LIB"):gmatch("%u+") do ONCE[cmd] = true end

@@ -623,7 +623,7 @@ local ROWS = {
 	{ key = "points", text = "Achievement places" },
 	{ key = "quests", text = "Quests", tab = "Quests" },
 	{ key = "rares", text = "Rares killed", tab = "Rares" },
-	{ key = "critters", text = "Critters loved", tab = "Critters" },
+	{ key = "critters", text = "Critters", tab = "Critters" },
 	{ key = "bosses", text = "World bosses", tab = "World Bosses" },
 	{ key = "books", text = "Books read", tab = "Library" },
 	{ key = "lore", text = "Lore found" },
@@ -650,7 +650,7 @@ local function numbersOf(data, zone, continent)
 		if data.bounty then
 			local t = data.bounty.totals
 			add("rares", t.R.killed, t.R.total)
-			add("critters", t.C.loved, t.C.total)
+			add("critters", t.C.done, t.C.total)
 			add("bosses", t.W.killed, t.W.total)
 		end
 		if data.books then add("books", J.CountBooks(data.view, data.books)) end
@@ -658,7 +658,7 @@ local function numbersOf(data, zone, continent)
 		for id, h in pairs(data.quests and data.quests.byId or {}) do if J.WORLD_ZONES[id] and here(id) then add("quests", h.done, h.countable) end end
 		for _, g in ipairs(data.bounty and data.bounty.groups or {}) do
 			if g.zone and g.zone > 0 and here(g.zone) then
-				add(g.section == "R" and "rares" or g.section == "C" and "critters" or "bosses", g.section == "C" and g.loved or g.killed, g.total)
+				add(g.section == "R" and "rares" or g.section == "C" and "critters" or "bosses", g.section == "C" and g.done or g.killed, g.total)
 			end
 		end
 		if data.books then for id in pairs(J.WORLD_ZONES) do if here(id) then add("books", J.CountBooks(data.view, data.books, id)) end end end
@@ -1214,7 +1214,7 @@ local function build(panel)
 				b:SetPoint("RIGHT", countBox, "RIGHT", -6, 0)
 				b:SetHeight(STRIP - 2)
 			end
-			b.text:SetText((r.text:gsub(" explored$", ""):gsub(" killed$", ""):gsub(" loved$", ""):gsub(" read$", ""):gsub(" found$", ""):gsub("^Achievement places$", "Achievement")))
+			b.text:SetText((r.text:gsub(" explored$", ""):gsub(" killed$", ""):gsub(" read$", ""):gsub(" found$", ""):gsub("^Achievement places$", "Achievement")))
 			setCount(b, n[r.key])
 		end
 	end

@@ -1,8 +1,8 @@
--- Tofu Worldview fork: World's Rares, Critters, and World Bosses tabs (keys rares, critters, and bosses). Server prefix BTY (src/JournalTofuBounty.cpp).
+-- Tofu Worldview fork: World's Rares and World Bosses tabs (keys rares and bosses), and what they share with Critters (J.Bounty; TofuCritters.lua). Server prefix BTY (src/JournalTofuBounty.cpp).
 --
--- Two checklists on the same page layout: every rare players can reach and every critter, each creature entry its own row; World Bosses, at the end of this file, is a page like a dungeon boss's. The faction leaders are on PvP's Cities (TofuPvpBosses.lua), which shows them on Exploration through J.OpenCreatureSpot below. Each list is grouped by where the creatures live: open world by continent and zone, dungeons and raids by instance. Each creature shows who of the view killed it (and, for critters, gave it a /love), counting from install plus what the achievements already prove, and every spawn with its zone map coordinates and a Map button.
+-- The faction leaders are on PvP's Cities (TofuPvpBosses.lua), which shows them on Exploration through J.OpenCreatureSpot below. Who of the view killed what counts from install plus what the achievements already prove.
 --
--- Counted: every entry once for the account, whichever faction did it (Chris, 2026-12-26).
+-- Counted: every entry once for the account, whichever faction did it (Chris, 2026-12-26). A critter counts once it was killed or given a /love (Chris, 2026-12-30).
 
 local J = Journal
 local Unescape = J.Unescape
@@ -10,12 +10,10 @@ local Unescape = J.Unescape
 local STATE_KILLED, STATE_KILLED_ACH, STATE_LOVED, STATE_LOVED_ACH = 0x1, 0x2, 0x4, 0x8
 local RANK_ELITE, RANK_RARE_ELITE, RANK_BOSS, RANK_RARE = 1, 2, 3, 4
 
-local LIST_WIDTH = 330
-
 -- The three pages by the server's section letter.
 local SECTIONS = {
 	R = { key = "rares", name = "Rares", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_01", tip = "Rares killed, in the view shown. One kill counts for the whole account." },
-	C = { key = "critters", name = "Critters", icon = "Interface\\Icons\\Spell_Magic_PolymorphRabbit", tip = "Critters given a /love, in the view shown. One counts for the whole account." },
+	C = { key = "critters", name = "Critters", icon = "Interface\\Icons\\Spell_Magic_PolymorphRabbit", tip = "Critters killed or given a /love, in the view shown. One counts for the whole account." },
 	W = { key = "bosses", name = "World Bosses", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", tip = "World bosses killed, in the view shown. One kill counts for the whole account." },
 }
 local PLACE_ICONS = { ["Dungeons and raids"] = "Interface\\Icons\\Achievement_Boss_EdwinVancleef", ["Summoned"] = "Interface\\Icons\\INV_Misc_Rune_01" }
@@ -23,13 +21,14 @@ local PLACE_ICONS = { ["Dungeons and raids"] = "Interface\\Icons\\Achievement_Bo
 local function has(flags, b) return bit.band(flags or 0, b) ~= 0 end
 local function killed(state) return has(state, STATE_KILLED) or has(state, STATE_KILLED_ACH) end
 local function loved(state) return has(state, STATE_LOVED) or has(state, STATE_LOVED_ACH) end
+local function critterDone(e) return killed(e.state) or loved(e.state) end
 
 -- The Filter's options, per page.
 for letter, s in pairs(SECTIONS) do
 	local function isKilled(e) return killed(e.state) end
 	local function isLoved(e) return loved(e.state) end
 	local love = letter == "C" and J.Filters.Choices("Love", { { "loved", "Loved", isLoved }, { "notLoved", "Not loved", function (e) return not isLoved(e) end } }) or {}
-	J.UseFilter(s.key, { J.Filters.Progress(isKilled, { "killed", "Killed" }, { "notKilled", "Not killed" }), love, J.Filters.Locked(isKilled), letter ~= "C" and J.Filters.Leaves(isKilled) or {} })
+	J.UseFilter(s.key, { J.Filters.Progress(isKilled, { "killed", "Killed" }, { "notKilled", "Not killed" }), love, J.Filters.Locked(letter == "C" and critterDone or isKilled), letter ~= "C" and J.Filters.Leaves(isKilled) or {} })
 	J.RegisterViews(s.key, { E = true, A = true, H = true, C = true })
 end
 
@@ -78,7 +77,7 @@ function J.LoadBounty(view, done, force)
 				view = view, at = J.Now(), groups = {}, byId = {},
 				totals = {
 					R = { total = tonumber(m[2]) or 0, killed = tonumber(m[3]) or 0 },
-					C = { total = tonumber(m[6]) or 0, loved = tonumber(m[7]) or 0, killed = tonumber(m[8]) or 0 },
+					C = { total = tonumber(m[6]) or 0, done = tonumber(m[11]) or tonumber(m[7]) or 0 }, -- killed or loved; an older server sends the loved ones alone
 					W = { total = tonumber(m[9]) or 0, killed = tonumber(m[10]) or 0 },
 				},
 			}
@@ -86,7 +85,7 @@ function J.LoadBounty(view, done, force)
 				if r[1] == "G" and SECTIONS[tostring(r[3])] then
 					local g = {
 						id = tonumber(r[2]) or 0, section = tostring(r[3]), where = tostring(r[4]),
-						era = tonumber(r[6]) or 0, total = tonumber(r[7]) or 0, killed = tonumber(r[8]) or 0, loved = tonumber(r[9]) or 0,
+						era = tonumber(r[6]) or 0, total = tonumber(r[7]) or 0, killed = tonumber(r[8]) or 0, done = tonumber(r[12]) or tonumber(r[9]) or 0,
 						label = text(r[10]), parent = text(r[11]),
 					}
 					g[g.where == "I" and "instance" or "zone"] = tonumber(r[5]) or 0
@@ -115,25 +114,6 @@ do
 	f:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
 	f:RegisterEvent("CHAT_MSG_TEXT_EMOTE")
 	f:SetScript("OnEvent", function (_, event, _, what) if event == "CHAT_MSG_TEXT_EMOTE" or what == "PARTY_KILL" then changedAt = GetTime() end end)
-end
-
-local function loadGroup(id, section, view, done)
-	J.Request("BTYG", { tostring(id), view }, function (result)
-		if not result then done(nil) return end
-		local out = {}
-		for _, r in ipairs(result.rows) do table.insert(out, parseEntry(r, section, view)) end
-		done(out)
-	end)
-end
-
-local function search(textValue, section, view, done)
-	local cleaned = textValue:gsub("[:;,|%%]", " ")
-	J.Request("BTYF", { cleaned, view, section }, function (result)
-		if not result then done(nil) return end
-		local out = {}
-		for _, r in ipairs(result.rows) do table.insert(out, parseEntry(r, section, view)) end
-		done(out)
-	end)
 end
 
 local function loadWhere(entry, group, done)
@@ -190,12 +170,12 @@ end
 -----------------------------------------
 -- the tab
 
--- The sub-tabs' labels: rares and world bosses killed, critters loved.
+-- The sub-tabs' labels: rares and world bosses killed, critters killed or loved.
 local function report(overview)
 	for letter, s in pairs(SECTIONS) do
 		local function count(o)
 			local t = o.totals[letter]
-			return letter == "C" and t.loved or t.killed, t.total
+			return letter == "C" and t.done or t.killed, t.total
 		end
 		local done, total = count(overview)
 		J.ReportProgress(s.key, overview.view, done, total, s.tip)
@@ -212,6 +192,7 @@ for _, s in pairs(SECTIONS) do J.ProvideProgress(s.key, provide) end
 local wanted = {}
 function J.OpenBounty(section, zone, boss)
 	wanted[section], wanted.boss = zone, boss
+	if section == "C" then J.Bounty.WantCritters(zone) end
 	local key = SECTIONS[section].key
 	J.RememberPlace(key)
 	local wasShown = Journal.IsTabShown(key)
@@ -258,7 +239,7 @@ local function killLines(e)
 	return out
 end
 
-local HEART, SPOT = "Interface\\Icons\\INV_ValentinesCandy", "Interface\\Icons\\INV_Misc_Map_01"
+local SPOT = "Interface\\Icons\\INV_Misc_Map_01"
 local zoneIds
 -- The zone of a spawn by its English name, or nil: a dungeon, or land without a map.
 local function zoneOf(name)
@@ -280,10 +261,6 @@ local function drawDetail(d, e, where, page)
 	if J.StageLocked(e.era) then d.Line(J.LockLine(e.era), unpack(J.LOCK_LINE_COLOR)) end
 	if d.Fold("progress", "Progress") then
 		for i, l in ipairs(killLines(e)) do d.Row({ text = l[1], color = l[2], done = i == 1 and killed(e.state) or i > 1 and nil }) end
-		if e.section == "C" then
-			local who = loved(e.state) and (e.lovedBy and byWhom(e.lovedBy, e.lovedAt) or byWhom(nil, e.firstLove)) or ""
-			d.Row({ icon = HEART, dim = not loved(e.state), text = loved(e.state) and "|cffff99ccLoved|r" .. (who ~= "" and who or has(e.state, STATE_LOVED) and "" or " (a squirrel achievement shows it)") or "Not loved yet: target it and type /love" })
-		end
 	end
 
 	if not d.Fold("where", "Where", where and #where.spots > 0 and J.Number(#where.spots) or nil, nil, where and #where.spots) then return end
@@ -319,94 +296,13 @@ local function drawRow(b, e, page)
 	local g = page.search:Text() ~= "" and page.data and page.data.byId[e.group]
 	if g then where = g.label .. (where ~= "" and (": " .. where) or "") end
 	b:Fill({ done = killed(e.state), name = e.name, color = RANK_COLORS[e.rank] or PLAIN, figure = "Lv " .. levelText(e), locked = J.StageLocked(e.era), desc = where })
-	if b.love then
-		b.love:SetDesaturated(not loved(e.state))
-		b.love:SetAlpha(loved(e.state) and 1 or 0.35)
-	end
 end
 
-local function build(panel, SECTION)
-	local KEY, loves = SECTIONS[SECTION].key, SECTION == "C"
-	local function doneIn(g) return loves and g.loved or g.killed end
-	local function itemsOf(overview)
-		local out = {}
-		for _, g in ipairs(overview.groups) do if g.section == SECTION then table.insert(out, g) end end
-		return out
-	end
-	local function countLine(tip, dead, total) tip:AddLine(loves and ("Loved. Killed: " .. J.Count(dead, total)) or "Killed", 1, 1, 1) end
+-- What a zone or dungeon is in, for Organize: a continent, dungeons and raids, or summoned.
+local function landNode(section, parent, tip) return { id = section .. ":" .. parent, name = parent, order = ORDER[parent] or 5, icon = PLACE_ICONS[parent] or J.NameIcon(parent), tip = tip } end
 
-	-- A zone, dungeon, or way to summon, and what it is in: a continent, dungeons and raids, or summoned. Critters count the loved ones.
-	local function placeNode(g)
-		return { id = g.id, name = g.label, icon = J.NameIcon(g.label), tip = function (tip) countLine(tip, g.killed, g.total) end }
-	end
-	local function parentNode(g)
-		return { id = SECTION .. ":" .. g.parent, name = g.parent, order = ORDER[g.parent] or 5, icon = PLACE_ICONS[g.parent] or J.NameIcon(g.parent), tip = function (tip)
-			local dead, total = 0, 0
-			for _, x in ipairs(panel.Page.data and itemsOf(panel.Page.data) or {}) do if x.parent == g.parent then dead, total = dead + x.killed, total + x.total end end
-			countLine(tip, dead, total)
-		end }
-	end
-
-	J.CreateCatalogPage(panel, {
-		key = KEY, saved = function () return saved(KEY) end, loading = "Loading the lists...",
-		data = {
-			perView = true,
-			peek = function (view) return overviews[view] end,
-			load = function (view, done) J.LoadBounty(view, done, outdated(view)) end,
-			outdated = outdated,
-			items = itemsOf,
-			loadRow = function (id, view, done) loadGroup(id, SECTION, view, done) end,
-			groupOf = function (e, overview) return overview and overview.byId[e.group] end,
-			report = report,
-		},
-		target = function (overview)
-			local zone = wanted[SECTION]
-			wanted[SECTION] = nil
-			for _, g in ipairs(zone and itemsOf(overview) or {}) do if g.zone == zone then return g end end
-		end,
-		organize = {
-			orders = {
-				{ key = "place", name = "By place", tip = "Where they live: continents and their zones, dungeons and raids, and what is summoned.", path = function (g) return { parentNode(g), placeNode(g) } end },
-				J.OrderBy(J.FACETS.expansion, function (g) return { placeNode(g) } end, { tip = "Which part of the progression opens each place on this server." }),
-			},
-			count = function (g) return doneIn(g), g.total end,
-			-- The server counts a place without its creatures, so a place leaves only when the Filter surely leaves nothing of it.
-			filter = function ()
-				local function on(key) return J.FilterShown(KEY, key) end
-				return function (g)
-					local open = on("notKilled") and (on("locked") or not J.StageLocked(g.era)) and g.total - g.killed or 0
-					if (on("killed") and g.killed or 0) + open <= 0 then return false end
-					return not loves or (on("loved") and g.loved or 0) + (on("notLoved") and g.total - g.loved or 0) > 0
-				end
-			end,
-		},
-		search = { least = 2, delay = 0.4, ask = function (value, view, done) search(value, SECTION, view, done) end },
-		list = {
-			width = LIST_WIDTH, draw = drawRow,
-			make = loves and function (b)
-				b.love = b:CreateTexture(nil, "ARTWORK")
-				b.love:SetSize(14, 14)
-				b.love:SetPoint("TOPLEFT", b.check, "BOTTOMLEFT", 0, -2)
-				b.love:SetTexture("Interface\\Icons\\INV_ValentinesCandy")
-			end or nil,
-		},
-		detail = {
-			model = 170, build = function (d, page) J.CreatePanelRows(d, { page = KEY, redraw = function () page.DrawDetail() end }) end, draw = drawDetail, steady = true,
-			load = function (e, done) loadWhere(e.entry, e.group, function (where) done(where or { how = "", spots = {} }) end) end,
-		},
-	})
-	J.On("BOUNTY_TARGET", function (section) if section == SECTION and panel:IsVisible() then panel.Page.Open() end end)
-end
-
-for _, letter in ipairs({ "C" }) do
-	local s = SECTIONS[letter]
-	Journal.TofuTab(s.key, {
-		enabled = true,
-		icon = s.icon,
-		build = function (panel) build(panel, letter) end,
-		onShow = function (panel) if panel.Page then panel.Page.Open() end end,
-	})
-end
+-- For Critters (TofuCritters.lua).
+J.Bounty = { SECTIONS = SECTIONS, ORDER = ORDER, Killed = killed, Loved = loved, CritterDone = critterDone, Outdated = old, Saved = saved, ByWhom = byWhom, KillLines = killLines, LandNode = landNode }
 
 -----------------------------------------
 -- World Bosses and Rares (keys bosses and rares): one page for both, laid out as a dungeon's (Chris, 2026-12-28 and 2026-12-30). Left: every world boss with loot, or every rare under its zone, by place, expansion, or progression stage. Middle: the zone's map with a skull on each spawn, or the creature's model, large; under it a card with a small model, a sentence or two of lore, and for a world boss tips. Right: Overview (when it is there and where, how long it takes to come back, who killed it, and core's boss view) and Loot (the instance page's list, Loot.lua). The list is server command BTYB (src/JournalTofuBounty.cpp), the fight and the loot INSC, INSA, INSW, and INSL (src/JournalTofuInstance.cpp). The rares' lore and icons are J.RARE_LORE (RareLore.lua, generated).
@@ -777,7 +673,7 @@ do
 			return { id = "stage" .. from, name = from == 0 and "From the start" or "Stage " .. from .. ": " .. (J.TIER_NAMES[from] or J.EraName(from)), order = from, icon = "Interface\\Icons\\INV_Misc_Book_09", tip = "Killed" }
 		end
 		local function parentNode(e)
-			return { id = SECTION .. ":" .. e.parent, name = e.parent, order = ORDER[e.parent] or 5, icon = PLACE_ICONS[e.parent] or J.NameIcon(e.parent), tip = "Killed" }
+			return landNode(SECTION, e.parent, "Killed")
 		end
 		local orders = {
 			J.OrderBy(J.FACETS.expansion, under, { tip = "Which part of the progression opens each one on this server.", when = false }),

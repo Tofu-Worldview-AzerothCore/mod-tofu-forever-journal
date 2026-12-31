@@ -82,6 +82,7 @@ TofuProfessionOverview.lua
 TofuCompendium.lua
 RareLore.lua
 TofuBounty.lua
+TofuCritters.lua
 BookTitles.lua
 TofuLibrary.lua
 WorldMapData.lua

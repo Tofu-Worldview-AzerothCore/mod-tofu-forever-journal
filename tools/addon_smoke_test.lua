@@ -980,10 +980,9 @@ local function serve(msg)
 	elseif cmd == "STBW" then
 		list("STBW", req, args[3], { "C,0,308,20,21,0,0,Test Tiger,Westfall,0" })
 	elseif cmd == "BTY" then
-		list("BTY", req, "3:2:1:0:0:2:1:1:4:1", { "G,1,R,O,40,0,2,1,0,Westfall,Eastern Kingdoms", "G,2,C,O,12,0,2,1,1,Elwynn Forest,Eastern Kingdoms", "G,3,W,O,16,0,4,1,0,Azshara,Kalimdor" })
+		list("BTY", req, "3:2:1:0:0:2:1:1:4:1:1", { "G,1,R,O,40,0,2,1,0,Westfall,Eastern Kingdoms,1", "G,2,C,O,12,0,2,1,1,Elwynn Forest,Eastern Kingdoms,1", "G,3,W,O,16,0,4,1,0,Azshara,Kalimdor,1" })
 	elseif cmd == "BTYG" then
-		list("BTYG", req, args[3], args[3] == "1" and { "1,519,4,15,15,0,1,3,1766200000,0,1,1,0,Slark,-,Altchar,1766100000,-,0", "1,1424,4,15,15,9,0,0,0,0,1,1,0,Master Digger,-,-,0,-,0" }
-			or { "2,721,0,1,1,0,5,1,1766200000,1766200000,9,9,0,Rabbit,-", "2,883,0,1,1,0,0,0,0,0,9,9,0,Deer,-" })
+		list("BTYG", req, args[3], { "1,519,4,15,15,0,1,3,1766200000,0,1,1,0,Slark,-,Altchar,1766100000,-,0", "1,1424,4,15,15,9,0,0,0,0,1,1,0,Master Digger,-,-,0,-,0" })
 	elseif cmd:match("^INS[CWAL]$") then -- a world boss's fight and loot; their own test is tools/world_bosses_test.lua
 		list(cmd, req, "0", {})
 	elseif cmd == "BTYB" and args[4] == "R" then
@@ -1012,6 +1011,8 @@ local function serve(msg)
 	-- What a test that cuts this file answers itself: these stand last, so that its own answer, put in further up, comes first.
 	elseif cmd == "ACHR" then
 		list("ACHR", req, "2", { "F,701,1620,32400,W", "P,60594" })
+	elseif cmd == "BTYC" then -- the test of Critters is tools/critters_test.lua
+		list("BTYC", req, "4", { "C,721,1,1,5,1,1766200000,Rabbit,Tester,1766200000,Tester,1766200000,-", "P,721,2,O,12,0,9,Elwynn Forest,Eastern Kingdoms,-", "C,883,1,1,0,0,0,Deer,-,0,-,0,-", "P,883,2,O,12,0,9,Elwynn Forest,Eastern Kingdoms,-" })
 	elseif cmd == "BTYW" then
 		list("BTYW", req, args[3] .. ":1:-", { "0,0,781,179,Stormwind City,Stormwind Keep" })
 	elseif cmd == "LIBL" then
@@ -2552,7 +2553,7 @@ step("exploration: the world, a zone, lore, the discovery banner", function ()
 	-- hover: the card tells the state and the tabs' numbers; a closed land says so; a click opens the zone
 	local at = J.WORLD_ZONES[12].at
 	x.maps.ek.over(at[1], at[2])
-	assert(x.card():IsShown() and textShown("^In progress$") and textShown("^Level 1%-10, Alliance$") and textShown("^2 / 3$") and textShown("^Critters loved$") and textShown("find them all"), "Elwynn's card")
+	assert(x.card():IsShown() and textShown("^In progress$") and textShown("^Level 1%-10, Alliance$") and textShown("^2 / 3$") and textShown("^Critters$") and textShown("find them all"), "Elwynn's card")
 	assert(x.maps.ek.glow:IsShown(), "the cell under the mouse isn't lit")
 	local gil
 	for _, n in ipairs(x.maps.ek.continent.closed) do if n.name == "Gilneas" then gil = n end end
@@ -2594,7 +2595,7 @@ step("exploration: the world, a zone, lore, the discovery banner", function ()
 	assert(textShown("^Nothing is written about this place%.$"), "a place without an entry")
 	-- the rows open the other tabs on the zone
 	local function row(text) return find(function (f) return type(rawget(f, "line")) == "table" and f.line.click and f.line.name == text and f:IsVisible() end) end
-	row("Critters loved").__scripts.OnClick(row("Critters loved"))
+	row("Critters").__scripts.OnClick(row("Critters"))
 	tick(1)
 	assert(J.view.section == "critters" and textShown("^Rabbit$"), "Critters didn't open on Elwynn")
 	J.OpenSection("explore", true)
