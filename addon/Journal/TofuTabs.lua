@@ -15,12 +15,15 @@ local J = Journal
 
 -- The window's two levels (Shell S1): eight top tabs along the bottom, and each top tab's sub-tabs in a row under the window title. Every section (built-in, Tofu, or another addon's) keeps its own key and registers as before; this map alone places it. subs lists the sub-tabs in the order they show; a sub-tab that is not registered (its file disabled or not written yet) is skipped, and a top tab with none is hidden. A key with no row here goes to Server (key info), after Server's own sub-tabs, with a log line.
 --
+-- A J.SUB_DIVIDER ("|") in subs draws a divider there, on any top tab; Frame.lua (layoutSubs) has its look and size. It never starts or ends a row, whatever is hidden beside it.
+--
 -- This file loads before Frame.lua (Journal.toc), so the map is in place when Frame.lua adds the upstream tabs.
 -- notice: the text of the Work in Progress notice that covers the page each time one of the top tab's sub-tabs opens (Chris, 2026-12-25; showNotice in Frame.lua). A finished tab loses it. A row of J.TOFU_TABS can have one too, for that sub-tab alone.
 -- shared: Horde and Alliance characters add to one progress there, so its labels and title are never split by faction, except on the sub-tabs in split (Chris, 2026-12-26; Frame.lua, isShared).
+J.SUB_DIVIDER = "|"
 J.TOP_TABS = {
 	{ key = "achievements", name = "Accomplishments", subs = { "achievements", "titles", "challenges", "progression", "statistics" } },
-	{ key = "world", name = "PvE: World", subs = { "explore", "quests", "rares", "critters", "bosses", "library", "reputations", "events" }, shared = true, split = { quests = true } },
+	{ key = "world", name = "PvE: World", subs = { "explore", "quests", "reputations", "library", "|", "rares", "critters", "bosses", "|", "events" }, shared = true, split = { quests = true } },
 	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "emblems" }, shared = true, notice = "Dungeons & Raids is still being built. You can look around and use it, but some things may be missing or wrong." },
 	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
 	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
@@ -30,10 +33,13 @@ J.TOP_TABS = {
 }
 J.TOP_TAB_DEFAULT = "info"
 
--- Section key to { top = top tab key, rank = place in its row }.
+-- Section key to { top = top tab key, rank = place in its row, group = how many dividers come before it }.
 J.TAB_GROUP = {}
 for _, top in ipairs(J.TOP_TABS) do
-	for rank, key in ipairs(top.subs) do J.TAB_GROUP[key] = { top = top.key, rank = rank } end
+	local group = 0
+	for rank, key in ipairs(top.subs) do
+		if key == J.SUB_DIVIDER then group = group + 1 else J.TAB_GROUP[key] = { top = top.key, rank = rank, group = group } end
+	end
 	-- Its line in the Key Bindings window; Bindings.xml has a JOURNAL_TAB_<KEY> for each.
 	_G["BINDING_NAME_JOURNAL_TAB_" .. top.key:upper()] = "Tab: " .. top.name
 end

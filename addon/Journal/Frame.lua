@@ -485,7 +485,7 @@ local SIDES = { "H", "A" }
 
 local function groupOf(key)
 	local g = J.TAB_GROUP and J.TAB_GROUP[key]
-	if g then return g.top, g.rank end
+	if g then return g.top, g.rank, g.group end
 	return J.TOP_TAB_DEFAULT or "info", 1000
 end
 J.TopTabOf = function (key) return (groupOf(key)) end
@@ -525,10 +525,22 @@ end
 -- The sub-tabs of the shown top tab, in as many rows as the window's width needs (one, unless another addon adds tabs): the last one sits on the pane's edge. A top tab with one section still shows it, so every tab's content area is the same size.
 local SUB_GAP = -8
 local SUB_ROOM = WIDTH - 2 * 16 - 4
+-- The divider between two groups of sub-tabs (J.SUB_DIVIDER in a top tab's subs, TofuTabs.lua), the same on every top tab: a gold line with a diamond (tools/build_divider_art.py), in the middle of a wider gap.
+local DIVIDED_GAP, DIVIDER_W, DIVIDER_H = 10, 12, 24
+local subDividers = J.CreatePool(function ()
+	local t = subBar:CreateTexture(nil, "ARTWORK")
+	t:SetTexture("Interface\\AddOns\\Journal\\Art\\SubTabDivider")
+	t:SetSize(DIVIDER_W, DIVIDER_H)
+	return t
+end)
+J.subDividers = subDividers
+-- Whether a divider stands between two neighbors. A sub-tab of another addon has no group, so none stands beside it.
+local function divided(a, b) return a and b and a.group and b.group and a.group ~= b.group or false end
+local function gapBetween(a, b) return divided(a, b) and DIVIDED_GAP or SUB_GAP end
 -- Whether a top tab's sub-tabs fit in one row as they are labeled now.
 local function subsFit(top)
-	local used = -SUB_GAP
-	for _, s in ipairs(top.subs) do used = used + SUB_GAP + s.subTab:GetWidth() end
+	local used = 0
+	for i, s in ipairs(top.subs) do used = used + (i > 1 and gapBetween(top.subs[i - 1], s) or 0) + s.subTab:GetWidth() end
 	return used <= SUB_ROOM
 end
 
@@ -538,15 +550,16 @@ local function layoutSubs(top)
 			if t ~= top then s.subTab:Hide() end
 		end
 	end
+	subDividers:Reset()
 	if not top then return end
 	local rows, used = {}, 0
-	for _, s in ipairs(top.subs) do
-		local width = s.subTab:GetWidth()
-		if #rows == 0 or used + SUB_GAP + width > SUB_ROOM then
+	for i, s in ipairs(top.subs) do
+		local width, gap = s.subTab:GetWidth(), gapBetween(top.subs[i - 1], s)
+		if #rows == 0 or used + gap + width > SUB_ROOM then
 			table.insert(rows, {})
 			used = width
 		else
-			used = used + SUB_GAP + width
+			used = used + gap + width
 		end
 		table.insert(rows[#rows], s)
 	end
@@ -555,7 +568,13 @@ local function layoutSubs(top)
 		for j, s in ipairs(row) do
 			s.subTab:ClearAllPoints()
 			if j > 1 then
-				s.subTab:SetPoint("LEFT", row[j - 1].subTab, "RIGHT", SUB_GAP, 0)
+				local before = row[j - 1]
+				s.subTab:SetPoint("LEFT", before.subTab, "RIGHT", gapBetween(before, s), 0)
+				if divided(before, s) then
+					local line = subDividers:Get()
+					line:ClearAllPoints()
+					line:SetPoint("BOTTOM", before.subTab, "BOTTOMRIGHT", DIVIDED_GAP / 2, 2)
+				end
 			else
 				s.subTab:SetPoint("BOTTOMLEFT", subBar, "BOTTOMLEFT", 2, (#rows - i) * SUB_ROW)
 			end
@@ -683,13 +702,13 @@ local function addSection(spec)
 		s.panel:SetAllPoints(content)
 	end
 	s.panel:Hide()
-	local topKey, rank = groupOf(s.key)
+	local topKey, rank, group = groupOf(s.key)
 	if not (J.TAB_GROUP and J.TAB_GROUP[s.key]) and not loggedUnmapped[s.key] then
 		loggedUnmapped[s.key] = true
 		J.tabLog = J.tabLog or {}
 		table.insert(J.tabLog, "tab '" .. s.key .. "' has no top tab in J.TOP_TABS; shown under Info")
 	end
-	s.top, s.rank = topKey, rank
+	s.top, s.rank, s.group = topKey, rank, group
 	s.subTab = J.CreateTab(subBar, s.name, function () J.OpenSection(s.key, true) end)
 	s.subTab:Hide()
 	s.subTab:HookScript("OnEnter", function (self)

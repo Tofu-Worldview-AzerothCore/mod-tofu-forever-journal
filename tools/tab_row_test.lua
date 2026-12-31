@@ -1,4 +1,4 @@
--- The sub-tabs of every top tab in one row (fitSubs in Frame.lua), with the widths they have in the game: at small counts, at two digits, and with everything complete, whichever sub-tab is shown; that the shown one gives up its percentages only when the row would be too long, that a second row is still there for a row nothing else fits, and that a narrow screen gets the window smaller. On the smoke test's stand-in for the game, with its own steps in place of the others. Run: lua tools/tab_row_test.lua addon/Journal (Lua 5.3 or later); expected: tab row test OK.
+-- The sub-tabs of every top tab in one row (fitSubs in Frame.lua), with the widths they have in the game: at small counts, at two digits, and with everything complete, whichever sub-tab is shown; that the shown one gives up its percentages only when the row would be too long, that a second row is still there for a row nothing else fits, that dividers stand only between two groups of sub-tabs, and that a narrow screen gets the window smaller. On the smoke test's stand-in for the game, with its own steps in place of the others. Run: lua tools/tab_row_test.lua addon/Journal (Lua 5.3 or later); expected: tab row test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -72,6 +72,43 @@ function CHECK(t)
 		WIDER = 1
 		fill(1)
 		assert(J.subBar:GetHeight() == oneRow, "the second row stays")
+	end)
+	t.step("dividers stand between groups, never at an end or beside another", function ()
+		-- The names on both sides of each divider shown.
+		local function sides()
+			local list = {}
+			for i = 1, J.subDividers.used do
+				local line = J.subDividers.items[i]
+				assert(line:IsShown(), "a divider in use is hidden")
+				local _, before = line:GetPoint(1)
+				local after = t.find(function (f)
+					if f.__kind ~= "Button" or rawget(f, "__parent") ~= J.subBar or not f:IsVisible() then return false end
+					local _, to = f:GetPoint(1)
+					return to == before
+				end)
+				table.insert(list, (plain(before:GetText()):gsub(" %(.*$", "")) .. ">" .. (plain(after:GetText()):gsub(" %(.*$", "")))
+			end
+			return table.concat(list, ",")
+		end
+		J.OpenSection("explore", true)
+		assert(sides() == "Library>Rares,World Bosses>World Events", sides())
+		J.OpenSection("mounts", true)
+		assert(sides() == "", "dividers left on Collections: " .. sides())
+		for i = 1, #J.subDividers.items do assert(not J.subDividers.items[i]:IsShown(), "a divider stays on Collections") end
+		local sections
+		for i = 1, 10 do local name, value = debug.getupvalue(J.SectionName, i) if name == "sections" then sections = value end end
+		-- Groups that lose every sub-tab leave no divider at an end and one, not two, in the middle.
+		local world
+		for _, top in ipairs(J.TOP_TABS) do if top.key == "world" then world = top end end
+		assert(world.subs[5] == J.SUB_DIVIDER and world.subs[9] == J.SUB_DIVIDER, "World's dividers moved")
+		for _, hide in ipairs({ { { "events" }, "Library>Rares" }, { { "rares", "critters", "bosses" }, "Library>World Events" }, { { "explore", "quests", "reputations", "library" }, "World Bosses>World Events" } }) do
+			for _, key in ipairs(hide[1]) do sections[key].available = function () return false end end
+			J.Fire("READY")
+			J.OpenSection(hide[1][1] == "events" and "rares" or "events", true)
+			assert(sides() == hide[2], hide[2] .. " wanted: " .. sides())
+			for _, key in ipairs(hide[1]) do sections[key].available = function () return true end end
+			J.Fire("READY")
+		end
 	end)
 	t.step("a screen narrower than the window gets it smaller, a wider one doesn't", function ()
 		local scale

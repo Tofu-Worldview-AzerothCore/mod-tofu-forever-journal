@@ -3819,7 +3819,7 @@ step("two-level tabs", function ()
 	for _, t in ipairs(J.TopTabs()) do tops[t.key] = t end
 	assert(tops.pve and tops.pve.shown and table.concat(tops.pve.subs, ",") == "dungeons,emblems", "PvE's sub-tabs")
 	assert(tops.achievements and tops.achievements.name == "Accomplishments" and table.concat(tops.achievements.subs, ",") == "achievements,titles,challenges,statistics", "Accomplishments' sub-tabs")
-	assert(tops.world and table.concat(tops.world.subs, ",") == "explore,quests,rares,critters,bosses,library,reputations,events", "World's sub-tabs")
+	assert(tops.world and table.concat(tops.world.subs, ",") == "explore,quests,reputations,library,rares,critters,bosses,events", "World's sub-tabs")
 	assert(tops.collections and tops.collections.subs[1] == "mounts" and tops.collections.subs[3] == "stable" and tops.collections.subs[4] == "toys", "Collections doesn't hold Mounts, Pets, Stable, Toys")
 	assert(tops.character and tops.character.name == "Character" and table.concat(tops.character.subs, ",") == "trygear,charpet,stats,companions,spells,talents,group,guild,who,services", "Character's sub-tabs")
 	local infoSubs = table.concat(tops.info and tops.info.subs or {}, ",")
