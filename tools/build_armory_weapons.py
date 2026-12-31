@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tofu Worldview fork: writes the Armory's Final Boss Weapons and Famous Weapons (tables mod_forever_journal_tofu_gear_card and mod_forever_journal_tofu_gear_weapon, read by src/JournalTofuGear.cpp), each card with the reason it is collected.
+"""Tofu Worldview fork: writes the Gear Vault's Final Boss Weapons, Famous Weapons, and PvP Weapons (tables mod_forever_journal_tofu_gear_card and mod_forever_journal_tofu_gear_weapon, read by src/JournalTofuGear.cpp), each card with the reason it is collected.
 
-Final Boss Weapons are a rule, not a list: every epic item for the main hand, the off hand, or the ranged slot (weapons, shields, held items, relics) that the last boss of a raid drops, or that lies in the chest its death opens, read from this server's own loot. BOSSES names the bosses and chests. Legendaries are left out: they have a group of their own. Famous Weapons are the hand-made list FAMOUS, at most 100 cards. No item is here and on another page of Collections (tools/item_pages.tsv); the tool stops on one. A final boss weapon or a legendary is taken off the other page, a famous weapon gives way to it (Chris, 2026-12-27).
+Final Boss Weapons are a rule, not a list: every epic item for the main hand, the off hand, or the ranged slot (weapons, shields, held items, relics) that the last boss of a raid drops, or that lies in the chest its death opens, read from this server's own loot. BOSSES names the bosses and chests. Legendaries are left out: they have a group of their own. Famous Weapons are the hand-made list FAMOUS, at most 100 cards. PvP Weapons are a rule too: every weapon, shield, held item, and relic whose name starts with a rank or a season (PVP), those that nothing on this server gives included (Chris, 2026-12-31). No item is here and on another page of Collections (tools/item_pages.tsv); the tool stops on one. A final boss weapon or a legendary is taken off the other page, a famous weapon gives way to it (Chris, 2026-12-27).
 
 Usage: python3 -I tools/build_armory_weapons.py --here <internal repo>/tools/mount-origins/here.py --backup <tofu_server_*.tar.gz> --dbc <Data/dbc> [--cache FILE] [--report] > data/sql/db-world/updates/mod_forever_journal_tofu_gear_2026_12_26_00.sql
 here.py reads the backup's acore_world (never another schema) and works out the loot chances. --report prints the cards to read through instead of the SQL. Standard library only.
@@ -59,10 +59,36 @@ for card, names in {
 }.items():
     CARD_OF.update((name, card) for name in names)
 
+# A card of Onyxia's level 80 makes: its original, which another boss drops, and what the card says then.
+ORIGINALS = {
+    "Azuresong Mageblade": (17103, "Molten Core"), "Obsidian Edged Blade": (18822, "Molten Core"), "Shadowstrike": (17074, "Molten Core"), "Blastershot Launcher": (17072, "Molten Core"), "Gutgore Ripper": (17071, "Molten Core"),
+    "Fang of the Mystics": (17070, "Azuregos, the blue dragon of Azshara"),
+}
+
+# PvP Weapons: (start of the name, quality or 0 for any, category, order, reason). The categories are those of the sets (src/JournalTofuGear.cpp, SEASONS). The first that fits counts.
+RANK = "High Warlord, Grand Marshal (Rank 14)"
+PVP = [
+    ("High Warlord's ", 4, RANK, 1, "For the highest rank of the old honor system, High Warlord or Grand Marshal."),
+    ("Grand Marshal's ", 4, RANK, 1, "For the highest rank of the old honor system, High Warlord or Grand Marshal."),
+    ("High Warlord's ", 3, "Burning Crusade Honor", 2, "The arms of the old highest rank, made again for the honor of the Burning Crusade."),
+    ("Grand Marshal's ", 3, "Burning Crusade Honor", 2, "The arms of the old highest rank, made again for the honor of the Burning Crusade."),
+    ("Merciless Gladiator's ", 0, "Merciless (S2)", 4, "From arena Season 2."),
+    ("Vengeful Gladiator's ", 0, "Vengeful (S3)", 5, "From arena Season 3."),
+    ("Brutal Gladiator's ", 0, "Brutal (S4)", 6, "From arena Season 4."),
+    ("Savage Gladiator's ", 3, "Savage Honor (S5)", 7, "The first of three makes from arena Season 5."),
+    ("Hateful Gladiator's ", 0, "Hateful Honor (S5)", 8, "The second of three makes from arena Season 5."),
+    ("Deadly Gladiator's ", 0, "Deadly (S5)", 9, "The best of three makes from arena Season 5."),
+    ("Furious Gladiator's ", 0, "Furious (S6)", 10, "From arena Season 6."),
+    ("Relentless Gladiator's ", 0, "Relentless (S7)", 11, "From arena Season 7."),
+    ("Wrathful Gladiator's ", 0, "Wrathful (S8)", 12, "From arena Season 8."),
+    ("Gladiator's ", 0, "Gladiator (S1)", 3, "From arena Season 1."),
+    ("Chancellor's ", 0, "Chancellor's (never released)", 20, "Part of a whole season of PvP gear that nothing on this server gives."),
+]
+
 # The other half of a pair that the last boss drops only one of: item -> (category, reason of the card).
 PAIRS = {19866: ("Zul'Gurub", "A pair of swords: Hakkar, the last boss of Zul'Gurub, drops the main hand, and Bloodlord Mandokir the off hand.")}
 
-QUESTS, CRAFTING, CLASSIC, LATER, WORLD, EVENTS = ("Quests", 1), ("Crafting", 2), ("Classic Dungeons", 3), ("Outland and Northrend Dungeons", 4), ("World", 5), ("Alterac Valley", 6)
+QUESTS, CRAFTING, CLASSIC, LATER, WORLD, EVENTS, RAIDS = ("Quests", 1), ("Crafting", 2), ("Classic Dungeons", 3), ("Outland and Northrend Dungeons", 4), ("World", 5), ("Alterac Valley", 6), ("Raids", 7)
 
 # Items made by using another item, which the source lookup does not know: item -> what it is made from.
 MADE = {18608: [18659, 18665, 18646], 18609: [18659, 18665, 18646], 18713: [18707, 18724], 9372: [9379, 11086]}
@@ -76,6 +102,7 @@ FAMOUS = [
     (QUESTS, "Sword of Omen", "The Horde's reward for ending all four leaders of the Scarlet Monastery.", [6802]),
     (QUESTS, "Quel'Serrar", "The High Blade: an ancient elven sword that is made whole again in Onyxia's fire.", [18348]),
     (QUESTS, "Rhok'delar", "The hunter's epic quest bow, for hunters who bring down four demons alone.", [18713]),
+    (QUESTS, "Lok'delar", "The hunter's staff that belongs with the bow Rhok'delar. Nothing on this server gives it.", [18715]),
     (QUESTS, "Benediction and Anathema", "The priest's epic quest staff. It turns from Benediction, for healing, into Anathema, for shadow, and back.", [18608, 18609]),
     (QUESTS, "Quel'Delar", "The sister blade of Quel'Serrar, found broken in Icecrown's halls and made whole at the Sunwell.", [([50046], "Cunning of the Shadows"), ([50047], "Lens of the Mind"), ([50048], "Might of the Faithful"), ([50049], "Ferocity of the Scorned")]),
     (QUESTS, "Staff of Westfall", "One of the Alliance's rewards for ending the Defias Brotherhood, the long story that starts in Westfall.", [2042]),
@@ -126,7 +153,7 @@ FAMOUS = [
     (CLASSIC, "Rod of the Ogre Magi", "Part of the Gordok Tribute in Dire Maul, for becoming king of the ogres.", [18534]),
     (LATER, "Hellreaver", "From the last chest of Hellfire Ramparts, the first dungeon of Outland.", [24044]),
     (LATER, "Sonic Spear", "From Murmur, the elemental of sound at the end of the Shadow Labyrinth.", [27903]),
-    (LATER, "Latro's Shifting Sword", "From Aeonus, the last boss of the Black Morass, where the Dark Portal is opened.", [28189]),
+    (LATER, "Latro's Flurry", "A pair of swords, two dungeons apart: Aeonus drops one in the Black Morass, and Vexallus the other in Magisters' Terrace.", [28189, 34703]),
     (LATER, "Warp Splinter's Thorn", "A thorn of Warp Splinter, the great tree at the end of the Botanica.", [28345]),
     (LATER, "Red Sword of Courage", "From King Ymiron, the last boss of Utgarde Pinnacle, on heroic.", [37401]),
     (LATER, "Black Knight's Rondel", "The dagger of the Black Knight, who dies three times in the Trial of the Champion.", [49682]),
@@ -158,6 +185,7 @@ FAMOUS = [
     (WORLD, "The Night Blade", "An epic world drop of level 70, a dagger that finds the gaps in armor.", [31331]),
     (EVENTS, "The Immovable Object", "One of a pair with The Unstoppable Force, for those who are Exalted with their side in Alterac Valley.", [19321]),
     (EVENTS, "The Unstoppable Force", "One of a pair with The Immovable Object, for those who are Exalted with their side in Alterac Valley.", [19323]),
+    (RAIDS, "The Fists of Fury", "A pair of burning fist weapons, very rare drops from the creatures of Mount Hyjal.", [32946, 32945]),
 ]
 
 
@@ -203,6 +231,13 @@ def cards(world):
                 if (item, version) in c[5]:
                     continue  # the same chest for another number of attempts
                 put(c, item, version)
+    for name, (item, place) in ORIGINALS.items():
+        c = by_name["B", "Onyxia's Lair", name]
+        c[4] = f"The level 80 Onyxia drops two new makings of it. The first one is from {place}."
+        put(c, item, "Level 60")
+    held = [(item, p, next((r for r in PVP if p["name"].startswith(r[0]) and r[1] in (0, p["Quality"])), None)) for item, p in world.items.items() if p["InventoryType"] in HANDS and p["class"] in (2, 4) and p["Quality"] in (3, 4)]
+    for item, p, rule in sorted((x for x in held if x[2]), key=lambda x: (x[2][3], x[1]["name"], x[0])):
+        put(card("W", *rule[2:4], p["name"].strip(), rule[4]), item, "")
     for item, (category, reason) in PAIRS.items():
         c = by_name["B", category, world.items[item]["name"]]
         c[4] = reason
@@ -252,14 +287,14 @@ def main():
         for group, category, _, name, reason, items in found:
             if (group, category) != last:
                 last = (group, category)
-                print(f"\n## {'Final Boss' if group == 'B' else 'Famous'} Weapons, {category} ({sum(c[0] == group and c[1] == category for c in found)})")
+                print(f"\n## {dict(B='Final Boss', F='Famous', W='PvP')[group]} Weapons, {category} ({sum(c[0] == group and c[1] == category for c in found)})")
             print(f"{name}: {', '.join(str(i) + (' ' + label if label else '') for i, _, label in items)}. {reason}")
-        print(f"\n{sum(c[0] == 'B' for c in found)} final boss cards, {sum(c[0] == 'F' for c in found)} famous cards, {sum(len(c[5]) for c in found)} items")
+        print(f"\n{sum(c[0] == 'B' for c in found)} final boss cards, {sum(c[0] == 'F' for c in found)} famous cards, {sum(c[0] == 'W' for c in found)} PvP cards, {sum(len(c[5]) for c in found)} items")
         return
     w = sys.stdout.write
-    w("-- mod-forever-journal, Tofu Worldview fork: the Armory's Final Boss Weapons and Famous Weapons (src/JournalTofuGear.cpp). Generated by tools/build_armory_weapons.py; edit the tool, not this file.\n")
+    w("-- mod-forever-journal, Tofu Worldview fork: the Gear Vault's Final Boss Weapons, Famous Weapons, and PvP Weapons (src/JournalTofuGear.cpp). Generated by tools/build_armory_weapons.py; edit the tool, not this file.\n")
     w("DROP TABLE IF EXISTS `mod_forever_journal_tofu_gear_card`;\n")
-    w("CREATE TABLE `mod_forever_journal_tofu_gear_card` (\n  `Card` SMALLINT UNSIGNED NOT NULL,\n  `Group` CHAR(1) NOT NULL COMMENT 'B Final Boss Weapons, F Famous Weapons',\n  `Tier` VARCHAR(40) NOT NULL COMMENT 'the category shown',\n  `Sort` SMALLINT UNSIGNED NOT NULL COMMENT 'order of the category',\n  `Name` VARCHAR(48) NOT NULL,\n  `Reason` VARCHAR(200) NOT NULL COMMENT 'why it is collected, shown on its card',\n  PRIMARY KEY (`Card`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): the Armory''s weapon cards';\n\n")
+    w("CREATE TABLE `mod_forever_journal_tofu_gear_card` (\n  `Card` SMALLINT UNSIGNED NOT NULL,\n  `Group` CHAR(1) NOT NULL COMMENT 'B Final Boss Weapons, F Famous Weapons, W PvP Weapons',\n  `Tier` VARCHAR(40) NOT NULL COMMENT 'the category shown',\n  `Sort` SMALLINT UNSIGNED NOT NULL COMMENT 'order of the category',\n  `Name` VARCHAR(48) NOT NULL,\n  `Reason` VARCHAR(200) NOT NULL COMMENT 'why it is collected, shown on its card',\n  PRIMARY KEY (`Card`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): the Armory''s weapon cards';\n\n")
     w("DROP TABLE IF EXISTS `mod_forever_journal_tofu_gear_weapon`;\n")
     w("CREATE TABLE `mod_forever_journal_tofu_gear_weapon` (\n  `ItemID` INT UNSIGNED NOT NULL,\n  `Card` SMALLINT UNSIGNED NOT NULL,\n  `Version` TINYINT UNSIGNED NOT NULL COMMENT 'items of one version count together',\n  `Label` VARCHAR(40) NOT NULL COMMENT 'the version, empty for none',\n  `MadeFrom` VARCHAR(40) NOT NULL COMMENT 'items it is made from by use, by spaces',\n  `Comment` VARCHAR(100) NOT NULL,\n  PRIMARY KEY (`ItemID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): the items of the Armory''s weapon cards';\n\n")
     w("INSERT INTO `mod_forever_journal_tofu_gear_card` (`Card`, `Group`, `Tier`, `Sort`, `Name`, `Reason`) VALUES\n")

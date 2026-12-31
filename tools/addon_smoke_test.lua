@@ -4068,9 +4068,9 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.OpenSection("gear", true)
 	tick(0.5)
 	local function classes() return #findAll(function (f) return f.__kind == "Button" and rawget(f, "entry") and rawget(f, "desc") and f:IsVisible() end) end
-	assert(textShown("^Battlegear of Might$") and classes() == 1 and railRow("R").category.done == 1 and railRow("R").category.total == 5, "the Armory on Account")
+	assert(textShown("^Battlegear of Might$") and classes() == 3 and railRow("R").category.done == 1 and railRow("R").category.total == 5, "the Armory on Account")
 	J.SetMasterView("A")
-	assert(classes() == 1 and railRow("R").category.total == 4, "the Armory on Alliance")
+	assert(classes() == 2 and railRow("R").category.total == 4, "the Armory on Alliance")
 	J.SetMasterView("C")
 	assert(textShown("^Battlegear of Might$") and classes() == 1 and railRow("R").category.total == 2, "the Armory on Character")
 	J.SetFilterShown("gear", "complete", false)

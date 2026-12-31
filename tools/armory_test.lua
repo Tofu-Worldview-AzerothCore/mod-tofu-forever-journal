@@ -37,8 +37,15 @@ table.insert(CARDS, "C," .. #CARDS + 1 .. ",S,11,0,8,0,1,0,1,Ruins of Ahn'Qiraj,
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",S,11,0,1,0,1,0,1,Ruins of Ahn'Qiraj,Sickle of Unyielding Strength,1,0,1,0,1,0,4,4,21392")
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",H,2,0,0,13,1,0,1,Shoulders and Chests,Polished Spaulders of Valor,1,0,1,0,1,0,7,4096,42949")
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",C,21,0,0,0,3,0,1,Burning Crusade: Leather,Fel Skin,3,0,3,0,3,0,4,1,16866")
+-- What nothing gives (the last field), a relic, and jewelry.
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",W,6,0,0,8,1,0,1,Brutal (S4),Brutal Gladiator's Greatsword,1,0,1,0,1,0,4,2,35015,0,8,0")
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",W,6,0,0,8,1,0,1,Brutal (S4),Brutal Gladiator's Blade of Alacrity,1,0,1,0,1,0,4,2,37739,0,8,1")
+RELICCARD = #CARDS + 1
+table.insert(CARDS, "C," .. RELICCARD .. ",W,6,0,0,8,1,0,1,Brutal (S4),Brutal Gladiator's Idol of Resolve,1,0,1,0,1,0,4,2048,35019,0,8,0")
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",J,10,0,0,0,2,0,1,Zul'Gurub,Zanzil's Concentration,2,0,2,0,2,0,3,1,19893,0,4,0")
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",P,70,0,1,8,5,0,1,Chancellor's (never released),Chancellor's Plate,5,0,5,0,5,0,4,1,32165,0,8,1")
 local OLD = {}
-for i, row in ipairs(CARDS) do OLD[i] = row:match("^(.*),%d+,%d+,%d+$") end
+for i, row in ipairs(CARDS) do OLD[i] = row:match("^" .. ("[^,]*,"):rep(17) .. "[^,]*") end
 -- N,E,card,item,date: the piece of a card put in last
 for _, row in ipairs({ "S,1,0,16866", "S,3,0,18816", "N,E,1,16866,1766000000", "N,E,3,18816,1766100000" }) do table.insert(CARDS, row) end
 
@@ -67,6 +74,8 @@ function ARMORY(cmd, req, args, list, reply)
 	local id = args[3]
 	if id == "5" then
 		list(cmd, req, id .. ":3", { "V,0,75,4,-", "P,0,17,18608,0,0,0,0,18659.18665,0,-", "W,The priest's epic quest staff%2C and back.", "Q,0,7622,60,18646*1,The Balance of Light and Shadow,0,0,16", "Q,1,7633,60,-,An Introduction,2,0,0" })
+	elseif id == tostring(RELICCARD) then
+		list(cmd, req, id .. ":2", { "V,0,154,4,-", "P,0,28,35019,0,8,1,0,-,0,-", "W,From arena Season 4." })
 	elseif id == "3" and not OLDSERVER then
 		list(cmd, req, id .. ":1", { "V,0,66,4,Level 60", "P,0,13,18816,1,0,2,0,-,7,-", "K,18816,Zhaal,1766100000", "W,Dropped by Ragnaros the Firelord." })
 	else
@@ -278,6 +287,24 @@ function CHECK(t)
 		J.Fire("START_OVER") J.OpenSection("mounts", true) tick(1) J.OpenSection("gear", true) tick(1)
 		assert(row("R") and not row("B"), "it doesn't start over on Armory")
 	end)
+	t.step("what nothing gives, a relic, and jewelry", function ()
+		Journal.OpenGear("W", "Brutal (S4)") tick(1)
+		assert(row("W:Brutal (S4)") and card("Brutal Gladiator's Greatsword") and card("Brutal Gladiator's Blade of Alacrity"), "the season's weapons")
+		assert(textShown("^Complete: |cffffffff0 / 2|r$") and textShown("^Sword, |cff9d9d9dunobtainable|r$"), "it is in the total, or the row doesn't say so")
+		open("Brutal Gladiator's Blade of Alacrity")
+		assert(textShown("Unobtainable: nothing on this server gives it"), "the panel doesn't say so")
+		J.SetFilterShown("gear", "unobtainable", false) tick(1)
+		assert(not card("Brutal Gladiator's Blade of Alacrity") and card("Brutal Gladiator's Greatsword"), "the filter Unobtainable")
+		J.SetFilterShown("gear", "unobtainable", true) tick(1)
+		open("Brutal Gladiator's Idol of Resolve")
+		assert(textShown("^From arena Season 4%.$") and not page().detail.model:IsShown(), "a relic has a model")
+		open("Brutal Gladiator's Greatsword")
+		assert(page().detail.model:IsShown(), "the model doesn't come back")
+		Journal.OpenGear("J", "Zul'Gurub") tick(1)
+		assert(stand("Zanzil's Concentration") and not page().detail.model:IsShown() and not choice("Full set"), "jewelry has a model")
+		Journal.OpenGear("P", "Chancellor's (never released)") tick(1)
+		assert(stand("Chancellor's Plate") and textShown("^Complete: |cffffffff0 / 0|r$") and page().detail.model:IsShown(), "the sets nothing gives")
+	end)
 	t.step("Organize", function ()
 		Journal.OpenGear("F", "Quests") tick(1)
 		assert(organize("By rarity"), "no By rarity")
@@ -287,7 +314,7 @@ function CHECK(t)
 		assert(card("Smite's Mighty Hammer") and not card("Benediction and Anathema"), "the rare weapons")
 		assert(textShown("Weapons that players remember"), "the group's words when organized by rarity")
 		if organize("By expansion") then
-			assert(row("e1") and row("e3") and not row("e2"), "the expansions")
+			assert(row("e1") and row("e2") and row("e3"), "the expansions")
 			pick("e3") pick("e3/B") pick("e3/B:Icecrown Citadel")
 			assert(card("Heaven's Fall, Kryss of a Thousand Lies"), "Icecrown under Wrath")
 		else

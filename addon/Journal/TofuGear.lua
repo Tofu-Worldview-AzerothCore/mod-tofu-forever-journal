@@ -6,7 +6,7 @@
 --
 -- Two views, by the switch under the search (Chris, 2026-12-30): Armory, what is worn, and Arsenal, what is held (weapons, shields, and off-hands). A weapon that belongs to a set is a card of its own in Arsenal (group "S"; the server takes it out of the set). A search goes through both.
 --
--- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "C", "P", "L", "B", "F", "S", "H"), in its view, and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
+-- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "C", "J", "P", "L", "B", "F", "W", "S", "H"), in its view, and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
 
 local J = Journal
 local setShown = J.SetShown
@@ -14,6 +14,7 @@ local Unescape = J.Unescape
 local band = bit.band
 
 local SLOT, RACK_SLOT = 37, 34
+local RELIC = 28 -- InventoryType
 local LIST_WIDTH = 256 -- as on Mounts and Pets
 local RACK, RACK_GAP = 68, 6 -- a rack's height, and what is between two
 local RACKS_LEAST, RACKS_MOST = 270, 360 -- how wide the racks may be; the character has the rest
@@ -22,10 +23,12 @@ local GROUPS = {
 	{ key = "R", name = "Raid Tiers", icon = "Interface\\Icons\\INV_Chest_Plate16", sets = true, why = "The armor each class earned in the raids of its time, one set for each step on the way to the Lich King." },
 	{ key = "D", name = "Dungeon Sets", icon = "Interface\\Icons\\Achievement_Boss_EdwinVancleef", sets = true, why = "The sets that dungeons drop or that their tokens buy, worn on the way to the raids." },
 	{ key = "C", name = "Crafted Sets", icon = "Interface\\Icons\\Trade_BlackSmithing", sets = true, why = "The sets that tailors, leatherworkers, and blacksmiths make, for anyone who can wear the armor." },
+	{ key = "J", name = "Jewelry Sets", icon = "Interface\\Icons\\INV_Jewelry_Ring_03", sets = true, plain = true, why = "Rings, necks, and trinkets that belong together. They have no look on a character." },
 	{ key = "P", name = "PvP", icon = "Interface\\Icons\\Achievement_BG_winWSG", sets = true, why = "The armor of the battlegrounds and arenas, one set for each season and rank." },
 	{ key = "L", arms = true, name = "Legendary Weapons", icon = "Interface\\Icons\\INV_Hammer_Unique_Sulfuras", why = "The orange weapons, the rarest in the game. Each has a story, and most a long quest." },
 	{ key = "B", arms = true, name = "Final Boss Weapons", icon = "Interface\\Icons\\Achievement_Boss_LichKing", why = "Every epic weapon, shield, and off-hand that the last boss of a raid drops: proof that the raid was finished." },
 	{ key = "F", arms = true, name = "Famous Weapons", icon = "Interface\\Icons\\INV_Sword_39", why = "Weapons that players remember, for their quest, their maker, their story, or what they do." },
+	{ key = "W", arms = true, name = "PvP Weapons", icon = "Interface\\Icons\\Achievement_Arena_2v2_7", why = "What fighters of the battlegrounds and arenas hold, by rank and season." },
 	{ key = "S", arms = true, name = "Set Weapons", icon = "Interface\\Icons\\INV_Sword_27", why = "Weapons that belong to a class's set. The rest of the set is in Armory." },
 	{ key = "H", name = "Heirlooms", icon = "Interface\\Icons\\INV_Axe_09", why = "Gear that grows with its bearer from level 1 to 80, and that is handed on to the next character." },
 }
@@ -80,6 +83,9 @@ local function complete(c)
 	local have, slots = countIn(c)
 	return slots > 0 and have >= slots
 end
+-- Nothing on this realm gives any of it: listed, and in no total until it is complete all the same.
+local function lost(c) return c.lost == true end
+local function counted(c) return complete(c) and 1 or 0, (complete(c) or not lost(c)) and 1 or 0 end
 
 -- The Filter's options.
 local kinds = {}
@@ -91,6 +97,7 @@ J.UseFilter(KEY, {
 	J.Filters.Progress(complete, { "complete", "Complete" }, { "notStarted", "Not started" }, { "started", "Started", function (c, view) return countIn(c) > 0 and not complete(c) end }),
 	J.Filters.Locked(complete),
 	J.Filters.Leaves(complete),
+	J.Filters.Unobtainable(complete, lost),
 	J.Filters.Choices("Kind", kinds, true),
 })
 
@@ -104,7 +111,7 @@ local function placeOf(group, tier)
 end
 
 -- The groups whose rows stand by the progression stage that opens them. The others are in the order of their time already: a season's pieces may be had at several stages.
-local STAGED = { R = true, B = true, S = true, L = true, F = true, H = true }
+local STAGED = { R = true, J = true, B = true, S = true, L = true, F = true, H = true }
 
 -- The group and the tier of a card, as rows of the sidebar.
 local function groupNodes(c)
@@ -155,7 +162,7 @@ local function parseCatalog(result)
 				id = tonumber(r[2]) or 0, group = tostring(r[3]), sort = tonumber(r[4]) or 0, faction = ({ "A", "H" })[tonumber(r[5]) or 0],
 				classMask = tonumber(r[6]) or 0, era = tonumber(r[7]) or 0, slots = tonumber(r[8]) or 0, have = tonumber(r[9]) or 0,
 				quality = tonumber(r[19]) or ({ L = 5, H = 7 })[tostring(r[3])] or 4, kinds = tonumber(r[20]),
-				variants = tonumber(r[10]) or 0, tier = text(r[11]), name = text(r[12]), item = tonumber(r[21]) or 0, ends = tonumber(r[22]), stage = tonumber(r[23]) or tonumber(r[7]) or 0, wears = {},
+				variants = tonumber(r[10]) or 0, tier = text(r[11]), name = text(r[12]), item = tonumber(r[21]) or 0, ends = tonumber(r[22]), stage = tonumber(r[23]) or tonumber(r[7]) or 0, lost = r[24] == "1" or r[24] == 1, wears = {},
 			}
 			c.place, c.part = placeOf(c.group, c.tier)
 			table.insert(out.cards, c)
@@ -197,15 +204,15 @@ local function report()
 		local done, total = 0, 0
 		for _, c in ipairs(catalog.cards) do
 			if J.InView(c, view) then
-				total = total + 1
-				if complete(c) then done = done + 1 end
+				local have, of = counted(c)
+				done, total = done + have, total + of
 			end
 		end
 		return done, total
 	end
 	local view = J.ViewFor(KEY)
 	local done, total = count(view)
-	J.ReportProgress(KEY, view, done, total, "Sets, weapons, and heirlooms with every piece in its slot, in every group.")
+	J.ReportProgress(KEY, view, done, total, "Sets, weapons, and heirlooms with every piece in its slot, in every group. What nothing on this server gives isn't counted.")
 end
 
 J.ProvideProgress(KEY, function (fresh)
@@ -523,6 +530,7 @@ end
 -- What the card's text says besides why it is collected: a stage that locks it, or one it leaves at.
 local function notesOf(c)
 	local out = {}
+	if lost(c) then table.insert(out, "|cff9d9d9dUnobtainable: nothing on this server gives it. It counts in no total.|r") end
 	if J.StageLocked(c.era) then table.insert(out, "|cffff5555" .. J.LockLine(c.era) .. "|r") end
 	leaveLine(function (t) table.insert(out, "|cffc299ff" .. t .. "|r") end, c)
 	return out
@@ -548,6 +556,7 @@ end
 -- What a row says of when a card can be had, or nil.
 local function stageOf(c)
 	if complete(c) then return nil end
+	if lost(c) then return "|cff9d9d9dunobtainable|r" end
 	if J.StageLocked(c.era) then return "Opens at stage " .. c.era end
 	local leaving = J.LeaveState(c.ends)
 	return leaving and (leaving == "gone" and "|cffff5555gone since stage " or "|cffc299ffbefore stage ") .. c.ends .. "|r" or nil
@@ -578,15 +587,17 @@ end
 
 -- A room: its class or armor type, how many of its sets are complete, and its pieces.
 local function drawRoom(b, room)
-	local done, have, slots = 0, 0, 0
+	local done, of, have, slots = 0, 0, 0, 0
 	for _, c in ipairs(room.holds) do
-		have, slots = have + c.have, slots + c.slots
-		if complete(c) then done = done + 1 end
+		local one, total = counted(c)
+		done, of = done + one, of + total
+		if total > 0 or lost(room.holds[1]) then have, slots = have + c.have, slots + c.slots end
 	end
-	local first, full = room.holds[1], done == #room.holds
+	local first, full = room.holds[1], of > 0 and done == of
+	for _, c in ipairs(room.holds) do if not lost(c) then first = c break end end
 	local words = { (full and "|cff66ff66" or have > 0 and "|cffffffff" or "") .. J.Count(have, slots) .. " pieces" .. ((full or have > 0) and "|r" or ""), stageOf(first) }
 	local icon, coords = J.NameIcon(room.word)
-	b:Fill({ icon = icon or J.ItemIcon(first.item), name = room.name, figure = #room.holds > 1 and (full and "|cff66ff66" or "") .. J.Count(done, #room.holds) .. (full and "|r" or "") or nil, locked = J.StageLocked(first.era) and not full, desc = table.concat(words, ", ") })
+	b:Fill({ icon = icon or J.ItemIcon(first.item), name = room.name, figure = of > 1 and (full and "|cff66ff66" or "") .. J.Count(done, of) .. (full and "|r" or "") or nil, locked = J.StageLocked(first.era) and not full, desc = table.concat(words, ", ") })
 	b.check:SetTexCoord(unpack(coords or { 0, 1, 0, 1 }))
 	b.check:SetDesaturated(false)
 	b.check:SetAlpha(1)
@@ -599,6 +610,7 @@ local function drawRow(b, c, page)
 	local where = page.Searching()
 	local r, g, bl = setColor(c)
 	if not set then r, g, bl = J.QualityColor(c.quality) end
+	if lost(c) and not full then r, g, bl = 0.62, 0.62, 0.62 end
 	local kind
 	for _, k in ipairs(KINDS) do kind = kind or k.one and c.kinds and band(c.kinds, k.bit) ~= 0 and k.one end
 	local words = {}
@@ -832,7 +844,7 @@ local function drawRacks(d, c, v, page, y, foot)
 		most = math.max(most, version and #version.slots or o.slots)
 		if not x and not asked[o.id] then table.insert(missing, o.id) end
 	end
-	local column = math.min(RACKS_MOST, math.max(RACKS_LEAST, most * (RACK_SLOT + 4) + 12 + 24))
+	local column = GROUP_OF[c.group].plain and d.host:GetWidth() >= 200 and d.host:GetWidth() or math.min(RACKS_MOST, math.max(RACKS_LEAST, most * (RACK_SLOT + 4) + 12 + 24))
 	d.area:ClearAllPoints()
 	d.area:SetPoint("TOPRIGHT", d.host, "TOPRIGHT", -20, -y)
 	d.area:SetPoint("BOTTOMLEFT", d.host, "BOTTOMRIGHT", -column, foot)
@@ -909,13 +921,14 @@ local function drawPanel(d, c, x, page)
 	end
 
 	local foot, worn, carried = 32, c.wears, 0
+	local seen = not GROUP_OF[c.group].plain -- whether there is something to show: jewelry and relics have no look
 	d.area:ClearAllPoints()
 	d.model:ClearAllPoints()
 	if set then
 		d.area:Show()
 		local column = drawRacks(d, c, v, page, y, foot)
 		d.model:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
-		d.model:SetSize(width - column - 10, math.max(110, height - y - foot))
+		d.model:SetSize(math.max(1, width - column - 10), math.max(110, height - y - foot))
 		if v then worn, carried = outfit(v, page.whole) end
 		d.model.Wear(c.id, worn)
 	else
@@ -927,6 +940,7 @@ local function drawPanel(d, c, x, page)
 		-- By itself when the client has a model for that (WeaponModels.lua), else in the hand of the bare character. Of two weapons that belong together, the one picked.
 		local alone = piece and piece.item or c.item
 		if not J.ShowWeapon(d.model, alone) then d.model.Wear(c.id, { alone }) end
+		seen = not (piece and piece.slot == RELIC)
 		setShown(d.area, chain)
 		if chain then
 			d.area:SetPoint("TOPLEFT", host, "TOPLEFT", width - column, -(y - 6))
@@ -936,7 +950,8 @@ local function drawPanel(d, c, x, page)
 		end
 	end
 	d.dress:Set({ { "in", "In slots", "The character in what is in the slots." }, { "whole", "Full set", "The character in every piece, also those still to find." } }, page.whole and "whole" or "in")
-	setShown(d.dress, set and v ~= nil)
+	setShown(d.model, seen)
+	setShown(d.dress, set and seen and v ~= nil)
 	setShown(d.all, set and carried > 0)
 	d.foot.Set(piece)
 end
@@ -989,7 +1004,7 @@ local function build(panel)
 				ofPart(J.OrderBy(J.FACETS.expansion, groupNodes)),
 			},
 			keep = function (c) return J.InView(c, J.ViewFor(KEY)) end,
-			count = function (c) return complete(c) and 1 or 0, 1 end,
+			count = counted,
 		},
 		switch = {
 			choices = {
@@ -1040,7 +1055,7 @@ local gearPanel = Journal.TofuTab(KEY, {
 	onShow = function (panel) if panel.Page then panel.Page.Open() end end,
 })
 
--- Opens the tab on a group ("D", "R", "C", "P", "L", "B", "F", "S", "H"), in the view it is in, and, optionally, a tier label.
+-- Opens the tab on a group ("D", "R", "C", "J", "P", "L", "B", "F", "W", "S", "H"), in the view it is in, and, optionally, a tier label.
 function Journal.OpenGear(group, tier)
 	if not gearPanel then return false end
 	J.RememberPlace(KEY)

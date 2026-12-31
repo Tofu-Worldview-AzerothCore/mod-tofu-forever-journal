@@ -1,18 +1,19 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: the Gear Vault tab (Gear, then Armory, until 2026-12-30), server side (batch dec18-journal, T4). Addon side: addon/Journal/TofuGear.lua.
  *
- * Nine groups of cards, each card a set (or a weapon, or an heirloom) with its pieces, where each piece comes from, and which ones the character has collected:
+ * Eleven groups of cards, each card a set (or a weapon, or an heirloom) with its pieces, where each piece comes from, and which ones the character has collected:
  *
  *   D  Dungeon sets 1 to 3                     from mod_forever_journal_tofu_gear_set (world database; tools/build_gear_sets.py)
  *   R  Raid tiers 1 to 10 (and 2.5), Zul'Gurub, and Ruins of Ahn'Qiraj   the same table; a set with split = 1 has one variant per item level (10 player, 25 player, heroic)
  *   C  Crafted sets, by expansion and armor type   the same table; no class of their own
- *   P  PvP: vanilla ranks, Burning Crusade honor, arena seasons 1 to 8 and their honor sets; one card per set and season, the season read from each piece's name (SEASONS below)
+ *   J  Jewelry sets: necks, rings, and trinkets that belong together; the same table
+ *   P  PvP: vanilla ranks, Burning Crusade honor, arena seasons 1 to 8 and their honor sets; one card per set and season, the season read from each piece's name (SEASONS below). Chancellor's sets, a season nothing gives, are sets of our own
  *   L  Legendary weapons: every quality 5 weapon that can be kept and has a source on this realm, one card per name (Atiesh's class versions are one card), with the quest chain that rewards it. Their parts, and legendary mounts and other items, are not gear (Chris, 2026-12-27)
- *   B  Final Boss Weapons: every epic for the main hand, the off hand, or the ranged slot from the last boss of a raid; F  Famous Weapons: picked by hand. Both from mod_forever_journal_tofu_gear_card and _gear_weapon (world database; tools/build_armory_weapons.py), each card with the reason it is collected
+ *   B  Final Boss Weapons: every epic for the main hand, the off hand, or the ranged slot from the last boss of a raid; F  Famous Weapons: picked by hand; W  PvP Weapons: everything held of the ranks and the arena seasons. All three from mod_forever_journal_tofu_gear_card and _gear_weapon (world database; tools/build_armory_weapons.py), each card with the reason it is collected
  *   S  Set Weapons: the weapons, shields, and off-hands that belong to a listed set (Ruins of Ahn'Qiraj), a card each. They are taken out of the set's own card, which is about the armor (Chris, 2026-12-30)
  *   H  Heirlooms
  *
- * Pieces are every item_template row whose itemset is a listed set, read at startup. Within a variant, pieces are grouped by equipment slot; a slot counts as collected when any of its items is. A variant with no piece that has a source on this realm is left out (stock test copies), and so is a card left with no variant.
+ * Pieces are every item_template row whose itemset is a listed set, read at startup; those of a set that ItemSet.dbc lacks (IDs from 100000) are in mod_forever_journal_tofu_gear_set_item. Within a variant, pieces are grouped by equipment slot; a slot counts as collected when any of its items is. A variant with no piece that has a source on this realm is left out, unless the card has no other: then nobody can get it, and it is listed as unobtainable (Chris, 2026-12-30), or left out with Journal.Collections.ShowUnobtainable off.
  *
  * Sources come from the shared lookup (JournalSources.h): the provider adds every piece, every legendary candidate, the tokens a piece is bought or turned in with (vendor extended costs and quest required items; currencies left out), and the items the legendary quest chains ask for. The addon asks for an item's sources with the upstream W command (kind I) and flags one on the map with M.
  *
@@ -20,9 +21,9 @@
  * "Had before" is only shown: mod_forever_journal_tofu_gear_seen (characters database), written when a listed item is stored, bought, equipped, or taken from the mail, and by a scan of the character's items at login, at logout, and at every GEAR request. Random and addclass bots are never recorded.
  *
  *   GEAR:<req>              -> GEARR:<req>:<cards>:<complete>, GEARD rows, GEARE
- *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<slots>,<have>,<slots>,<have>,<slots>,<have>,<quality>,<kinds>,<item>,<end>,<stage>
- *            group D, R, C, P, L, B, F, S, H; quality the best of its pieces; kinds: what it is, KIND_ bits below; sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
- *            era the most open era of its pieces with a source; slots and have: of the variant with the most filled slots, the same for every view (sent for each, as older addons read them); item: its first piece, for an icon; end: the progression stage from which it can not be completed any more, and of a piece from which nothing gives it, 0 for never; stage: the progression stage it belongs to, that of its raid (RAID_MAPS) or else era
+ *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<slots>,<have>,<slots>,<have>,<slots>,<have>,<quality>,<kinds>,<item>,<end>,<stage>,<lost>
+ *            group D, R, C, J, P, L, B, F, W, S, H; quality the best of its pieces; kinds: what it is, KIND_ bits below; sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
+ *            era the most open era of its pieces with a source; slots and have: of the variant with the most filled slots, the same for every view (sent for each, as older addons read them); item: its first piece, for an icon; end: the progression stage from which it can not be completed any more, and of a piece from which nothing gives it, 0 for never; stage: the progression stage it belongs to, that of its raid (RAID_MAPS) or else era; lost: 1 when nothing on this realm gives any of it
  *       row  S,<card>,<variant>,<item.item...>   the items in the slots of that variant, only when there are some
  *       row  N,E,<card>,<item>,<date>            the piece of a card that was put in last, and when (Unix time)
  *   GEARC:<req>:<card[.card...]> -> GEARCR:<req>:<card[.card...]>:<rows>, GEARCD rows, GEARCE      up to 16 cards, for the sets that stand in one room
@@ -30,7 +31,7 @@
  *       row  V,<variant>,<item level>,<quality>,<label>
  *       row  P,<variant>,<slot>,<item>,<in its slot>,<era>,<source bits>,<class mask>,<tokens>,<who>,<place>,<end>       tokens: "id/id" or "-"; who has had it: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; place: where the viewer has one now, B bags, K bank, E worn, or "-"
  *       row  K,<item>,<name>,<date>                                                    who put it in its slot, and when
- *       row  W,<reason>                                                               why it is collected (groups B, F, and S; the addon has the words of the others)
+ *       row  W,<reason>                                                               why it is collected (groups B, F, W, and S; the addon has the words of the others)
  *       row  Q,<step>,<quest>,<level>,<items>,<title>,<who it is for: Quests::WhoFields>                                         legendaries: the chain, first step first; items: "id*count/id*count" or "-"
  *   GEARP:<req>:<item>[:<where>:<bag>:<slot>]   -> GEARPR:<req>:0:<ok|err>:<message>, GEARPE      puts one in its slot, from the place named (as TRPD), else from the bags, the bank, or off the character
  *   GEARA:<req>:<card>:<variant>                -> the same; puts in everything of that variant that the character carries or has in its bank, and answers how many
@@ -76,16 +77,19 @@ namespace
     constexpr char GROUP_DUNGEON = 'D';
     constexpr char GROUP_RAID = 'R';
     constexpr char GROUP_CRAFTED = 'C';
+    constexpr char GROUP_JEWELRY = 'J';
     constexpr char GROUP_PVP = 'P';
     constexpr char GROUP_LEGENDARY = 'L';
     constexpr char GROUP_FINAL_BOSS = 'B';
     constexpr char GROUP_FAMOUS = 'F';
+    constexpr char GROUP_PVP_WEAPON = 'W';
     constexpr char GROUP_SET_WEAPON = 'S';
     constexpr char GROUP_HEIRLOOM = 'H';
 
     constexpr uint32 CLASSMASK_ALL = 0x5FF;
     constexpr uint32 ITEM_QUALITY_LEGEND = 5;
     constexpr uint32 ITEM_CLASS_CURRENCY = 10;
+    constexpr uint32 OWN_SETS = 100000; // set IDs from here on are not in ItemSet.dbc (tools/build_gear_sets.py, OWN)
     constexpr std::size_t MAX_TOKENS = 4;
     constexpr std::size_t MAX_CHAIN = 25;
     constexpr std::size_t MAX_REASON = 200;
@@ -199,6 +203,12 @@ namespace
         return Shared::IsMarked(name, { "unused", "[ph]", "(ph)", "zzold", "(dnd)", "[dnd]", "test", "deprecated", "monster -", "qa " }, { "zz", "old ", "[" });
     }
 
+    // Legendaries that were only ever developers' items, whose names don't say so: Crafty's Pole, and Ashbringer with "Extra Effects".
+    bool IsDevelopers(uint32 item)
+    {
+        return item == 43651 || item == 50442;
+    }
+
     // ---- filled at startup by the provider (never changed after, so map threads may read them) ------
 
     struct SetRow
@@ -209,6 +219,14 @@ namespace
         bool split = false;
         uint8 faction = 0;
         uint32 classMask = 0;
+        std::string name;              // of a set of our own
+    };
+
+    struct OwnPiece
+    {
+        uint32 item = 0;
+        uint32 version = 0;
+        std::string label;
     };
 
     struct ChainStep
@@ -274,6 +292,7 @@ namespace
         std::string reason;
         uint32 quality = 0;
         uint32 kinds = 0;
+        bool lost = false;         // nothing on this realm gives any of it
     };
 
     // The raid of a row of Raid Tiers, Final Boss Weapons, and Set Weapons, by its place in the row's order (tools/build_gear_sets.py, tools/build_armory_weapons.py): a card belongs to the stage of its raid even when a piece of it can be had sooner. The level 60 Naxxramas has none, because its map is that of the level 80 one.
@@ -314,7 +333,7 @@ namespace
     std::map<uint32, SetRow> LoadSetRows()
     {
         std::map<uint32, SetRow> rows;
-        QueryResult result = WorldDatabase.Query("SELECT `set_id`, `group`, `tier`, `sort`, `split`, `faction`, `class_mask` FROM `mod_forever_journal_tofu_gear_set`");
+        QueryResult result = WorldDatabase.Query("SELECT `set_id`, `group`, `tier`, `sort`, `split`, `faction`, `class_mask`, `name` FROM `mod_forever_journal_tofu_gear_set`");
         if (!result)
         {
             LOG_ERROR("module", "mod-forever-journal: Gear tab: mod_forever_journal_tofu_gear_set is empty or missing; only legendaries are listed");
@@ -331,8 +350,27 @@ namespace
             r.split = f[4].Get<uint8>() != 0;
             r.faction = f[5].Get<uint8>();
             r.classMask = f[6].Get<uint32>();
+            r.name = f[7].Get<std::string>();
         } while (result->NextRow());
         return rows;
+    }
+
+    // The pieces of the sets of our own.
+    std::map<uint32, std::vector<OwnPiece>> LoadOwnPieces()
+    {
+        std::map<uint32, std::vector<OwnPiece>> out;
+        if (QueryResult result = WorldDatabase.Query("SELECT `set_id`, `item`, `version`, `label` FROM `mod_forever_journal_tofu_gear_set_item` ORDER BY `item`"))
+        {
+            do
+            {
+                Field* f = result->Fetch();
+                if (sObjectMgr->GetItemTemplate(f[1].Get<uint32>()))
+                    out[f[0].Get<uint32>()].push_back({ f[1].Get<uint32>(), f[2].Get<uint8>(), f[3].Get<std::string>() });
+            } while (result->NextRow());
+        }
+        else
+            LOG_ERROR("module", "mod-forever-journal: Gear tab: mod_forever_journal_tofu_gear_set_item is empty or missing; Shard of the Gods and the Chancellor's sets are not listed");
+        return out;
     }
 
     std::string SetName(uint32 set)
@@ -431,6 +469,28 @@ namespace
             for (auto& [sort, c] : bySeason)
                 sCandidates.push_back(std::move(c));
         }
+
+        for (auto const& [set, pieces] : LoadOwnPieces())
+        {
+            auto const itr = rows.find(set);
+            if (set < OWN_SETS || itr == rows.end())
+                continue;
+            SetRow const& row = itr->second;
+            Candidate c;
+            c.group = row.group;
+            c.tier = row.tier;
+            c.sort = row.sort;
+            c.set = set;
+            c.faction = row.faction;
+            c.classMask = row.classMask;
+            c.name = row.name;
+            for (OwnPiece const& p : pieces)
+            {
+                c.variants[p.version].push_back(p.item);
+                c.labels[p.version] = p.label;
+            }
+            sCandidates.push_back(std::move(c));
+        }
     }
 
     bool IsHeld(ItemTemplate const* proto)
@@ -508,7 +568,7 @@ namespace
         for (auto const& [entry, proto] : *sObjectMgr->GetItemTemplateStore())
         {
             // One that is gone after some minutes is a boss fight's tool (Kael'thas' weapons, Andonisus).
-            if (proto.Quality != ITEM_QUALITY_LEGEND || proto.Class != ITEM_CLASS_WEAPON || proto.Duration || Unlisted(proto.Name1))
+            if (proto.Quality != ITEM_QUALITY_LEGEND || proto.Class != ITEM_CLASS_WEAPON || proto.Duration || Unlisted(proto.Name1) || IsDevelopers(entry))
                 continue;
             Candidate& c = byName[proto.Name1];
             if (c.name.empty())
@@ -572,14 +632,14 @@ namespace
             sCandidates.push_back(std::move(c));
     }
 
-    // Final Boss Weapons (B) and Famous Weapons (F): the cards of mod_forever_journal_tofu_gear_card with the items of mod_forever_journal_tofu_gear_weapon (tools/build_armory_weapons.py).
+    // Final Boss Weapons (B), Famous Weapons (F), and PvP Weapons (W): the cards of mod_forever_journal_tofu_gear_card with the items of mod_forever_journal_tofu_gear_weapon (tools/build_armory_weapons.py).
     void AddWeaponCandidates()
     {
         QueryResult cards = WorldDatabase.Query("SELECT `Card`, `Group`, `Tier`, `Sort`, `Name`, `Reason` FROM `mod_forever_journal_tofu_gear_card`");
         QueryResult items = WorldDatabase.Query("SELECT `Card`, `ItemID`, `Version`, `Label`, `MadeFrom` FROM `mod_forever_journal_tofu_gear_weapon` ORDER BY `ItemID`");
         if (!cards || !items)
         {
-            LOG_ERROR("module", "mod-forever-journal: mod_forever_journal_tofu_gear_card or mod_forever_journal_tofu_gear_weapon is empty or missing; the Gear Vault has no Final Boss Weapons and no Famous Weapons");
+            LOG_ERROR("module", "mod-forever-journal: mod_forever_journal_tofu_gear_card or mod_forever_journal_tofu_gear_weapon is empty or missing; the Gear Vault has no Final Boss Weapons, Famous Weapons, or PvP Weapons");
             return;
         }
         std::map<uint32, Candidate> byCard;
@@ -588,7 +648,7 @@ namespace
             Field* f = cards->Fetch();
             std::string const group = f[1].Get<std::string>();
             Candidate& c = byCard[f[0].Get<uint32>()];
-            c.group = group == "B" ? GROUP_FINAL_BOSS : GROUP_FAMOUS;
+            c.group = group == "B" ? GROUP_FINAL_BOSS : group == "W" ? GROUP_PVP_WEAPON : GROUP_FAMOUS;
             c.tier = f[2].Get<std::string>();
             c.sort = f[3].Get<uint16>();
             c.name = f[4].Get<std::string>();
@@ -720,7 +780,13 @@ namespace
         return last;
     }
 
-    // After startup: keep what has a source on this realm.
+    // The stage of what nothing gives: the first of the expansion it was made for.
+    uint8 StageOfLost(ItemTemplate const* proto)
+    {
+        return proto->Quality == ITEM_QUALITY_HEIRLOOM || proto->RequiredLevel > 70 ? 13 : proto->RequiredLevel > 60 ? 8 : 0;
+    }
+
+    // After startup: keep what has a source on this realm, and mark what has none.
     void Ensure()
     {
         if (sBuilt || !Sources::Ready())
@@ -738,11 +804,12 @@ namespace
             card.name = c.name;
             card.chain = c.chain;
             card.reason = c.reason;
-            bool const isSet = c.group == GROUP_DUNGEON || c.group == GROUP_RAID || c.group == GROUP_CRAFTED || c.group == GROUP_PVP;
+            bool const isSet = c.group == GROUP_DUNGEON || c.group == GROUP_RAID || c.group == GROUP_CRAFTED || c.group == GROUP_JEWELRY || c.group == GROUP_PVP;
             if (isSet)
                 card.kinds = KIND_SET;
             uint32 classes = 0;
             bool anyEra = false;
+            std::vector<Variant> lost; // the versions that nothing gives
             for (auto const& [key, list] : c.variants)
             {
                 Variant v;
@@ -787,8 +854,21 @@ namespace
                     }
                     v.pieces.push_back(p);
                 }
-                if (!sourced)
-                    continue;
+                // The second of a pair of one-hand weapons has a slot of its own.
+                if (!isSet)
+                {
+                    ItemTemplate const* first = nullptr;
+                    for (Piece& p : v.pieces)
+                    {
+                        if (p.slot != INVTYPE_WEAPON)
+                            continue;
+                        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(p.item);
+                        if (!first)
+                            first = proto;
+                        else if (proto->Name1 != first->Name1)
+                            p.slot = INVTYPE_WEAPONOFFHAND;
+                    }
+                }
                 // Slot order: the item's slot; within a slot the sourced items first.
                 std::stable_sort(v.pieces.begin(), v.pieces.end(), [](Piece const& a, Piece const& b)
                 {
@@ -803,12 +883,30 @@ namespace
                     if (p.bits)
                         classes |= p.classMask;
                 }
+                if (!sourced)
+                {
+                    lost.push_back(std::move(v));
+                    continue;
+                }
+                card.variants.push_back(std::move(v));
+            }
+            // A card of which nothing on this realm gives anything is listed as it is.
+            card.lost = card.variants.empty() && !lost.empty() && GetConfig().showUnobtainable;
+            if (card.lost)
+            {
+                card.variants = std::move(lost);
+                card.era = StageOfLost(sObjectMgr->GetItemTemplate(card.variants[0].pieces[0].item));
+                for (Variant const& v : card.variants)
+                    for (Piece const& p : v.pieces)
+                        classes |= p.classMask;
+            }
+            for (Variant const& v : card.variants)
+            {
                 for (Piece const& p : v.pieces)
                     for (Piece const& other : v.pieces)
                         if (other.slot == p.slot)
                             sSharing[p.item].push_back(other.item);
                 card.quality = std::max(card.quality, v.quality);
-                card.variants.push_back(std::move(v));
             }
             if (card.variants.empty())
             {
@@ -822,7 +920,7 @@ namespace
             card.id = uint32(sCards.size()) + 1;
             sCards.push_back(std::move(card));
         }
-        LOG_INFO("module", "mod-forever-journal: Gear tab: {} cards", sCards.size());
+        LOG_INFO("module", "mod-forever-journal: Gear tab: {} cards, {} of them unobtainable", sCards.size(), std::count_if(sCards.begin(), sCards.end(), [](Card const& c) { return c.lost; }));
     }
 
     // ---- what the character has ---------------------------------------------------------------------
@@ -1015,8 +1113,8 @@ namespace
             uint32 const got = HaveSlots(shown, have);
             if (slots && got == slots)
                 ++complete;
-            rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
-                slots, got, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48), slots, got, slots, got, slots, got, c.quality, c.kinds, c.variants[0].pieces[0].item, uint32(c.until), uint32(StageOf(c))));
+            rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
+                slots, got, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48), slots, got, slots, got, slots, got, c.quality, c.kinds, c.variants[0].pieces[0].item, uint32(c.until), uint32(StageOf(c)), c.lost ? 1 : 0));
             std::string in;
             for (Piece const& p : shown.pieces)
                 if (have.count(p.item))

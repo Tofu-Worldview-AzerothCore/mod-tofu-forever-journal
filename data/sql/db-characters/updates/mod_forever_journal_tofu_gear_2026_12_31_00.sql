@@ -1,0 +1,3 @@
+-- mod-forever-journal, Tofu Worldview fork: Shadowstrike and Shard of the Defiler moved from Curiosities, and Gladiator's Greatsword from Treasures, to the Gear Vault: one already in its trophy slot moves along.
+INSERT IGNORE INTO `mod_forever_journal_tofu_gear_slot` (`account`, `item`, `item_guid`, `depositor`, `depositor_name`, `deposited`) SELECT `account`, `item`, `item_guid`, `depositor`, `depositor_name`, `deposited` FROM `mod_forever_journal_tofu_collections_trophy` WHERE `item` IN (17074, 17142, 24550);
+DELETE t FROM `mod_forever_journal_tofu_collections_trophy` t JOIN `mod_forever_journal_tofu_gear_slot` g ON g.`item_guid` = t.`item_guid`;
