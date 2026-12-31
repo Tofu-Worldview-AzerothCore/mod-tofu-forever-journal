@@ -1,7 +1,7 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: the Gear tab, server side (batch dec18-journal, T4). Addon side: addon/Journal/TofuGear.lua.
+ * mod-forever-journal, Tofu Worldview fork: the Gear Vault tab (Gear, then Armory, until 2026-12-30), server side (batch dec18-journal, T4). Addon side: addon/Journal/TofuGear.lua.
  *
- * Eight groups of cards, each card a set (or a weapon, or an heirloom) with its pieces, where each piece comes from, and which ones the character has collected:
+ * Nine groups of cards, each card a set (or a weapon, or an heirloom) with its pieces, where each piece comes from, and which ones the character has collected:
  *
  *   D  Dungeon sets 1 to 3                     from mod_forever_journal_tofu_gear_set (world database; tools/build_gear_sets.py)
  *   R  Raid tiers 1 to 10 (and 2.5), Zul'Gurub, and Ruins of Ahn'Qiraj   the same table; a set with split = 1 has one variant per item level (10 player, 25 player, heroic)
@@ -9,6 +9,7 @@
  *   P  PvP: vanilla ranks, Burning Crusade honor, arena seasons 1 to 8 and their honor sets; one card per set and season, the season read from each piece's name (SEASONS below)
  *   L  Legendary weapons: every quality 5 weapon that can be kept and has a source on this realm, one card per name (Atiesh's class versions are one card), with the quest chain that rewards it. Their parts, and legendary mounts and other items, are not gear (Chris, 2026-12-27)
  *   B  Final Boss Weapons: every epic for the main hand, the off hand, or the ranged slot from the last boss of a raid; F  Famous Weapons: picked by hand. Both from mod_forever_journal_tofu_gear_card and _gear_weapon (world database; tools/build_armory_weapons.py), each card with the reason it is collected
+ *   S  Set Weapons: the weapons, shields, and off-hands that belong to a listed set (Ruins of Ahn'Qiraj), a card each. They are taken out of the set's own card, which is about the armor (Chris, 2026-12-30)
  *   H  Heirlooms
  *
  * Pieces are every item_template row whose itemset is a listed set, read at startup. Within a variant, pieces are grouped by equipment slot; a slot counts as collected when any of its items is. A variant with no piece that has a source on this realm is left out (stock test copies), and so is a card left with no variant.
@@ -20,7 +21,7 @@
  *
  *   GEAR:<req>              -> GEARR:<req>:<cards>:<complete>, GEARD rows, GEARE
  *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<slots>,<have>,<slots>,<have>,<slots>,<have>,<quality>,<kinds>,<item>,<end>
- *            group D, R, C, P, L, B, F, H; quality the best of its pieces; kinds: what it is, KIND_ bits below; sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
+ *            group D, R, C, P, L, B, F, S, H; quality the best of its pieces; kinds: what it is, KIND_ bits below; sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
  *            era the most open era of its pieces with a source; slots and have: of the variant with the most filled slots, the same for every view (sent for each, as older addons read them); item: its first piece, for an icon; end: the progression stage from which it can not be completed any more, and of a piece from which nothing gives it, 0 for never
  *       row  S,<card>,<variant>,<item.item...>   the items in the slots of that variant, only when there are some
  *       row  N,E,<card>,<item>,<date>            the piece of a card that was put in last, and when (Unix time)
@@ -28,7 +29,7 @@
  *       row  V,<variant>,<item level>,<quality>,<label>
  *       row  P,<variant>,<slot>,<item>,<in its slot>,<era>,<source bits>,<class mask>,<tokens>,<who>,<place>,<end>       tokens: "id/id" or "-"; who has had it: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; place: where the viewer has one now, B bags, K bank, E worn, or "-"
  *       row  K,<item>,<name>,<date>                                                    who put it in its slot, and when
- *       row  W,<reason>                                                               why it is collected (groups B and F; the addon has the words of the others)
+ *       row  W,<reason>                                                               why it is collected (groups B, F, and S; the addon has the words of the others)
  *       row  Q,<step>,<quest>,<level>,<items>,<title>                                         legendaries: the chain, first step first; items: "id*count/id*count" or "-"
  *   GEARP:<req>:<item>[:<where>:<bag>:<slot>]   -> GEARPR:<req>:0:<ok|err>:<message>, GEARPE      puts one in its slot, from the place named (as TRPD), else from the bags, the bank, or off the character
  *   GEARA:<req>:<card>:<variant>                -> the same; puts in everything of that variant that the character carries or has in its bank, and answers how many
@@ -57,6 +58,7 @@
 #include "Tokenize.h"
 #include "WorldSession.h"
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <set>
@@ -76,6 +78,7 @@ namespace
     constexpr char GROUP_LEGENDARY = 'L';
     constexpr char GROUP_FINAL_BOSS = 'B';
     constexpr char GROUP_FAMOUS = 'F';
+    constexpr char GROUP_SET_WEAPON = 'S';
     constexpr char GROUP_HEIRLOOM = 'H';
 
     constexpr uint32 CLASSMASK_ALL = 0x5FF;
@@ -404,6 +407,56 @@ namespace
         }
     }
 
+    bool IsHeld(ItemTemplate const* proto)
+    {
+        return proto->Class == ITEM_CLASS_WEAPON || proto->InventoryType == INVTYPE_SHIELD || proto->InventoryType == INVTYPE_HOLDABLE || proto->InventoryType == INVTYPE_RELIC;
+    }
+
+    // Takes what is held out of the sets among the candidates and gives it cards of its own, one for each name. A set of nothing else stays as it is.
+    void SplitSetWeapons()
+    {
+        std::vector<Candidate> weapons;
+        for (Candidate& c : sCandidates)
+        {
+            bool armor = false;
+            for (auto const& [key, items] : c.variants)
+                for (uint32 item : items)
+                    armor |= !IsHeld(sObjectMgr->GetItemTemplate(item));
+            if (!armor)
+                continue;
+            std::map<std::string, Candidate> byName;
+            for (auto itr = c.variants.begin(); itr != c.variants.end();)
+            {
+                std::vector<uint32>& items = itr->second;
+                for (uint32 item : items)
+                {
+                    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
+                    if (!IsHeld(proto))
+                        continue;
+                    Candidate& w = byName[proto->Name1];
+                    if (w.name.empty())
+                    {
+                        w.group = GROUP_SET_WEAPON;
+                        w.tier = c.tier;
+                        w.sort = c.sort;
+                        w.faction = c.faction;
+                        w.classMask = c.classMask;
+                        w.name = proto->Name1;
+                        w.reason = Acore::StringFormat("Belongs to the set {}, whose armor is in Armory.", c.name);
+                    }
+                    w.variants[itr->first].push_back(item);
+                    if (auto label = c.labels.find(itr->first); label != c.labels.end())
+                        w.labels[itr->first] = label->second;
+                }
+                items.erase(std::remove_if(items.begin(), items.end(), [](uint32 item) { return IsHeld(sObjectMgr->GetItemTemplate(item)); }), items.end());
+                itr = items.empty() ? c.variants.erase(itr) : std::next(itr);
+            }
+            for (auto& [name, w] : byName)
+                weapons.push_back(std::move(w));
+        }
+        std::move(weapons.begin(), weapons.end(), std::back_inserter(sCandidates));
+    }
+
     // Every quality 5 item worth a look, one card per name, with the quest chain that rewards it.
     void AddLegendaryCandidates()
     {
@@ -500,7 +553,7 @@ namespace
         QueryResult items = WorldDatabase.Query("SELECT `Card`, `ItemID`, `Version`, `Label`, `MadeFrom` FROM `mod_forever_journal_tofu_gear_weapon` ORDER BY `ItemID`");
         if (!cards || !items)
         {
-            LOG_ERROR("module", "mod-forever-journal: mod_forever_journal_tofu_gear_card or mod_forever_journal_tofu_gear_weapon is empty or missing; the Armory has no Final Boss Weapons and no Famous Weapons");
+            LOG_ERROR("module", "mod-forever-journal: mod_forever_journal_tofu_gear_card or mod_forever_journal_tofu_gear_weapon is empty or missing; the Gear Vault has no Final Boss Weapons and no Famous Weapons");
             return;
         }
         std::map<uint32, Candidate> byCard;
@@ -589,6 +642,7 @@ namespace
         sTracked.clear();
         sTokens.clear();
         AddSetCandidates(LoadSetRows());
+        SplitSetWeapons(); // before the others, which are weapons themselves
         AddLegendaryCandidates();
         AddWeaponCandidates();
         AddHeirloomCandidates();
@@ -733,7 +787,7 @@ namespace
             if (card.variants.empty())
             {
                 if (!c.reason.empty())
-                    LOG_WARN("module", "mod-forever-journal: Armory: no source found for {}, so its card is hidden", c.name);
+                    LOG_WARN("module", "mod-forever-journal: Gear Vault: no source found for {}, so its card is hidden", c.name);
                 continue;
             }
             std::sort(card.variants.begin(), card.variants.end(), [](Variant const& a, Variant const& b) { return a.key < b.key; });
@@ -849,7 +903,7 @@ namespace
         return sSharing.count(item) != 0;
     }
 
-    Slots::Store sSlots{ "mod_forever_journal_tofu_gear_slot", HasSlot, "Armory slot" };
+    Slots::Store sSlots{ "mod_forever_journal_tofu_gear_slot", HasSlot, "Gear Vault slot" };
 
     // Where an item's slot is: with the trophy slots when it has one there.
     Slots::Store& StoreOf(uint32 item)
@@ -1037,7 +1091,7 @@ namespace
         }
         if (!HasSlot(item))
         {
-            Slots::Reply(player, command, req, false, "That item has no slot in the Armory.");
+            Slots::Reply(player, command, req, false, "That item has no slot in the Gear Vault.");
             return;
         }
         if (uint32 const other = Occupant(InSlots(player), item))
@@ -1204,7 +1258,7 @@ namespace
         void OnStartup() override
         {
             // Rows of characters deleted with plain SQL (random bot accounts), before their GUIDs are reused.
-            LOG_INFO("server.loading", ">> mod-forever-journal: {} items in Armory slots", Slots::Purge(sSlots));
+            LOG_INFO("server.loading", ">> mod-forever-journal: {} items in Gear Vault slots", Slots::Purge(sSlots));
             CharacterDatabase.Execute("DELETE g FROM `mod_forever_journal_tofu_gear_seen` g LEFT JOIN `characters` c ON c.`guid` = g.`guid` WHERE c.`guid` IS NULL");
         }
     };

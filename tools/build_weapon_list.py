@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Tofu Worldview fork: lists every weapon, shield, and held thing that the Armory and the item pages of Collections show by themselves.
+"""Tofu Worldview fork: lists every weapon, shield, and held thing that the Gear Vault and the item pages of Collections show by themselves.
 
     python3 tools/build_weapon_list.py --items <item_template.sql of the core's data/sql/base/db_world> --internal <clone of the internal repo>
 
-From the Armory's weapon cards (the SQL of tools/build_armory_weapons.py), every legendary and heirloom that is held, and tools/item_pages.tsv. Writes two files, to be pushed together:
+From the Gear Vault's weapon cards (the SQL of tools/build_armory_weapons.py), what is held of its sets (the SQL of tools/build_gear_sets.py), every legendary and heirloom that is held, and tools/item_pages.tsv. Writes two files, to be pushed together:
   addon/Journal/WeaponList.lua                       item:display of each, for WeaponModels.lua
   <internal>/client-patches/data/weapon_models.tsv   each display once, with the name of one item that has it, for the client patches (step 1u)
 Run it after a change to those cards or to that list. Prints "<n> items, <n> displays".
@@ -16,6 +16,7 @@ import build_collection_categories as base
 
 HELD = {13, 14, 15, 17, 21, 22, 23, 25, 26}  # inventory types: one-hand, shield, bow, two-hand, main hand, off hand, held, thrown, gun and wand
 CARDS = os.path.join(base.UPDATES, "mod_forever_journal_tofu_gear_2026_12_26_00.sql")
+SETS = os.path.join(base.UPDATES, "mod_forever_journal_tofu_gear_2026_12_18_00.sql")
 ADDON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "addon", "Journal", "WeaponList.lua")
 
 
@@ -28,6 +29,10 @@ def main():
     with open(CARDS, encoding="utf-8") as f:
         wanted = {int(m[1]) for m in re.finditer(r"^\((\d+), \d+, \d+, '", f.read(), re.M)}
     assert len(wanted) > 300, "%s has another shape" % CARDS
+    with open(SETS, encoding="utf-8") as f:
+        sets = {m[1] for m in re.finditer(r"^\((\d+), '[A-Z]', '", f.read(), re.M)}
+    assert len(sets) > 400, "%s has another shape" % SETS
+    wanted |= {i for i, r in items.items() if r["itemset"] in sets}
     wanted |= {r["item"] for r in base.read_pages()}
     wanted |= {i for i, r in items.items() if r["Quality"] in ("5", "7") and not re.search("test|deprecated", r["name"], re.I)}
     listed = {i: int(items[i]["displayid"]) for i in sorted(wanted) if i in items and int(items[i]["InventoryType"]) in HELD and items[i]["displayid"] != "0"}

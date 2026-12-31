@@ -1,4 +1,4 @@
--- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), a tier's sets under a heading for each class and in its color, crafted ones by armor type, a weapon's one slot and large model, the reason each card is collected, Pinned, Organize, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
+-- The Gear Vault (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), a tier's sets under a heading for each class and in its color, crafted ones by armor type, the views Armory and Arsenal, a weapon's one slot and large model, the reason each card is collected, Pinned, Organize, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -33,6 +33,9 @@ local CARDS = {
 -- A tier of crafted sets, which are for no class.
 local CRAFTED = { "Arcanoweave Vestments", "Battlecast Garb", "Imbued Netherweave", "Netherweave Vestments", "Primal Mooncloth", "Shadow's Embrace", "Soulcloth Embrace", "Spellstrike Infusion", "The Unyielding", "Whitemend Wisdom", "Wrath of Spellfire" }
 for _, name in ipairs(CRAFTED) do table.insert(CARDS, "C," .. #CARDS + 1 .. ",C,20,0,0,0,3,0,1,Burning Crusade: Cloth," .. name .. ",3,0,3,0,3,0,4,1,16866") end
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",S,11,0,8,0,1,0,1,Ruins of Ahn'Qiraj,Dagger of Veiled Shadows,1,0,1,0,1,0,4,16,21404")
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",S,11,0,1,0,1,0,1,Ruins of Ahn'Qiraj,Sickle of Unyielding Strength,1,0,1,0,1,0,4,4,21392")
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",H,2,0,0,13,1,0,1,Shoulders and Chests,Polished Spaulders of Valor,1,0,1,0,1,0,7,4096,42949")
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",C,21,0,0,0,3,0,1,Burning Crusade: Leather,Fel Skin,3,0,3,0,3,0,4,1,16866")
 local OLD = {}
 for i, row in ipairs(CARDS) do OLD[i] = row:match("^(.*),%d+,%d+,%d+$") end
@@ -87,6 +90,10 @@ function CHECK(t)
 		local c, r, g, b = RAID_CLASS_COLORS[class] or { r = 1, g = 0.82, b = 0 }, text:GetTextColor()
 		return r == c.r and g == c.g and b == c.b
 	end
+	local function view(name)
+		local b = assert(find(function (f) return f.__kind == "Button" and (rawget(f, "key") == "armor" or rawget(f, "key") == "arms") and f.text.__text == name and f:IsVisible() end), "no view " .. name)
+		b.__scripts.OnClick(b) tick(1)
+	end
 	local function headings() return #t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "heading")) == "table" and f:IsVisible() end) end
 	local function choice(text) return find(function (f) return f.__kind == "Button" and f:IsVisible() and type(rawget(f, "text")) == "table" and tostring(f.text.__text or ""):find(text, 1, true) and rawget(f, "key") ~= nil end) end
 	local function page() return find(function (f) return type(rawget(f, "Page")) == "table" and f.Page.key == "gear" end).Page end
@@ -98,7 +105,7 @@ function CHECK(t)
 		J.SetMasterView("E")
 		J.OpenSection("gear", true) tick(2)
 		assert(row("R:Tier 1") and stand("Battlegear of Might"), "a saved group that is gone doesn't open Raid Tiers on a set of the character's class")
-		assert(row("B") and row("F") and not row("W") and not row("all"), "the groups, or a row for everything")
+		assert(row("H") and not row("B") and not row("F") and not row("S") and not row("W") and not row("all"), "the groups of Armory, or a row for everything")
 		assert(not textShown("^Recent pieces$") and textShown("^Complete: "), "Recent pieces, or no count")
 		assert(dressed("^1=:16866"), "the stand doesn't wear what is in its slots")
 		assert(headings() == 2 and heading("Warrior").heading.open and not heading("Shaman").heading.open and heading("Warrior").heading.figure:find("0 / 2"), "a heading for each class, the character's open")
@@ -114,6 +121,9 @@ function CHECK(t)
 		assert(card("The Earthfury"), "it doesn't open again")
 		click(heading("Warrior"))
 		assert(stand("Battlegear of Might"), "back to the first class")
+		view("Arsenal")
+		assert(row("L") and row("B") and row("F") and row("S") and row("H") and not row("R") and not row("C"), "the groups of Arsenal")
+		pick("H") assert(row("H:Weapons") and not row("H:Shoulders and Chests"), "heirlooms that are held")
 		pick("B") assert(row("B:Molten Core"), "the group didn't open")
 		pick("B:Molten Core")
 		assert(card("Perdition's Blade") and headings() == 0, "the weapons, or none is picked by itself")
@@ -126,7 +136,8 @@ function CHECK(t)
 		assert(not textShown("proof that the raid was finished"), "the group's words over the card's")
 	end)
 	t.step("a set's slots", function ()
-		pick("R") pick("R:Tier 1")
+		view("Armory")
+		pick("R:Tier 1")
 		assert(textShown("^Head: In its slot") and textShown("^Chest: In your bags$") and textShown("Had before$") and textShown("1 / 3 in their slots"), "the states of the slots")
 		REFUSE = true click(slot(16865)) REFUSE = nil
 		assert(textShown("1 / 3 in their slots"), "a refusal changed a slot")
@@ -226,7 +237,28 @@ function CHECK(t)
 		assert(#parts == 2, "what it is made of: " .. #parts)
 		assert(not textShown("no source on this realm"), "said to have no source")
 	end)
+	t.step("the two views", function ()
+		Journal.OpenGear("S", "Ruins of Ahn'Qiraj") tick(1)
+		assert(card("Dagger of Veiled Shadows") and headings() == 0 and textShown("^|cffc69b6dWarrior|r, Axe") and textShown("^R%a+, Dagger$"), "the sets' weapons with their classes")
+		assert(page().picked.name == "Sickle of Unyielding Strength", "the character's class first")
+		view("Armory")
+		assert(row("R") and stand("Battlegear of Might") and not row("S"), "Armory as it was left")
+		pick("H") assert(row("H:Shoulders and Chests") and not row("H:Weapons"), "heirlooms that are worn")
+		pick("H:Shoulders and Chests") assert(card("Polished Spaulders of Valor"), "the shoulders")
+		view("Arsenal")
+		assert(card("Sickle of Unyielding Strength"), "Arsenal as it was left")
+		Journal.Back() tick(1)
+		assert(row("R") and card("Polished Spaulders of Valor") and textShown("^Polished Spaulders of Valor$"), "Back doesn't go to the view before")
+		page().search:SetText("sickle") tick(1)
+		assert(card("Sickle of Unyielding Strength"), "a search from Armory doesn't find a weapon")
+		page().search:SetText("") tick(1)
+		Journal.OpenGear("H", "Weapons") tick(1)
+		assert(card("Bloodied Arcanite Reaper"), "a link to the held heirlooms")
+		J.Fire("START_OVER") J.OpenSection("mounts", true) tick(1) J.OpenSection("gear", true) tick(1)
+		assert(row("R") and not row("B"), "it doesn't start over on Armory")
+	end)
 	t.step("Organize", function ()
+		Journal.OpenGear("F", "Quests") tick(1)
 		assert(organize("By rarity"), "no By rarity")
 		assert(row("q4") and row("q4/F") and row("q4/F:Quests") and row("q3") and row("q5") and row("q7"), "the rarities, or not on the row of the picked card")
 		assert(card("Benediction and Anathema") and not card("Smite's Mighty Hammer") and textShown("^The priest's epic"), "the cards under it, or the picked card was dropped")
@@ -247,10 +279,10 @@ function CHECK(t)
 		Journal.OpenGear("B", "Molten Core") tick(1)
 		for _, c in ipairs(J.FilterOf("gear")) do if c.section == "Kind" and c.key ~= "kind2" then J.SetFilterShown("gear", c.key, false) end end
 		tick(1)
-		assert(not row("B:Molten Core") and row("B:Argent Crusade Tribute Chest") and card("A Horde Sword") and not row("R"), "only swords are left")
+		assert(not row("B:Molten Core") and row("B:Argent Crusade Tribute Chest") and card("A Horde Sword") and not row("F"), "only swords are left")
 		for _, c in ipairs(J.FilterOf("gear")) do J.SetFilterShown("gear", c.key, true) end
 		tick(1)
-		assert(row("R") and row("B:Molten Core"), "the filter didn't clear")
+		assert(row("F") and row("B:Molten Core"), "the filter didn't clear")
 	end)
 	t.step("a server without quality and kinds", function ()
 		OLDSERVER = true

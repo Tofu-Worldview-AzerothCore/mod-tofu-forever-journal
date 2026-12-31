@@ -45,7 +45,7 @@ J.TOFU_TABS = {
 	challenges = { name = "Challenges", order = 63, prefixes = { "CHL" }, file = "TofuChallenges.lua" },
 	progression = { name = "Progression", order = 64, prefixes = {}, file = "TofuProgression.lua" }, -- shares CHL
 	stable = { name = "Stable", order = 45, prefixes = { "STB" }, file = "TofuCollectStable.lua" },
-	gear = { name = "Armory", order = 65, prefixes = { "GEAR" }, file = "TofuGear.lua" },
+	gear = { name = "Gear Vault", order = 65, prefixes = { "GEAR" }, file = "TofuGear.lua" },
 	professions = { name = "Primary", order = 70, prefixes = { "PROF" }, file = "TofuProfessions.lua" },
 	profsecondary = { name = "Secondary", order = 71, prefixes = {}, file = "TofuProfessions.lua" }, -- shares PROF
 	profother = { name = "Other", order = 72, prefixes = {}, file = "TofuProfessions.lua" }, -- shares PROF

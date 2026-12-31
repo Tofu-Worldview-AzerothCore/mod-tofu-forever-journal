@@ -1,10 +1,12 @@
--- Tofu Worldview fork: the Armory tab, named Gear until 2026-12-26 (its key, file names, and server prefix still are; batch dec18-journal, T4). Server prefix GEAR (src/JournalTofuGear.cpp).
+-- Tofu Worldview fork: the Gear Vault tab, named Gear until 2026-12-26 and Armory until 2026-12-30 (its key, file names, and server prefix are still gear; batch dec18-journal, T4). Server prefix GEAR (src/JournalTofuGear.cpp).
 --
 -- Every dungeon set, raid tier set, crafted set, PvP set by season, legendary weapon, weapon of a raid's last boss, famous weapon, and heirloom, as cards, each with a slot for every piece it has. A slot holds the real item for the whole account, by the rules of the trophy slots, and a card is complete when each slot of one version is full (Chris, 2026-12-27). "Had before" is only said.
 --
 -- Core's catalog page (CorePage.lua) with one layout for every group (Chris, 2026-12-29): the sidebar, a list of 256 pixels, and a panel that has the rest of the window, because the page is about the model. A set's panel is an armor stand: the character in what is in the slots, which are at its sides. A weapon's is the weapon by itself, with its one slot beside its name. A tier's sets stand under a heading for each class when a class has several, crafted ones under their armor type; one heading is open at a time. The character wears nothing but the pieces (Chris, 2026-12-28).
 --
--- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "C", "P", "L", "B", "F", "H") and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
+-- Two views, by the switch under the search (Chris, 2026-12-30): Armory, what is worn, and Arsenal, what is held (weapons, shields, and off-hands). A weapon that belongs to a set is a card of its own in Arsenal (group "S"; the server takes it out of the set). A search goes through both.
+--
+-- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "C", "P", "L", "B", "F", "S", "H"), in its view, and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
 
 local J = Journal
 local setShown = J.SetShown
@@ -21,13 +23,21 @@ local GROUPS = {
 	{ key = "D", name = "Dungeon Sets", icon = "Interface\\Icons\\Achievement_Boss_EdwinVancleef", sets = true, why = "The sets that dungeons drop or that their tokens buy, worn on the way to the raids." },
 	{ key = "C", name = "Crafted Sets", icon = "Interface\\Icons\\Trade_BlackSmithing", sets = true, why = "The sets that tailors, leatherworkers, and blacksmiths make, for anyone who can wear the armor." },
 	{ key = "P", name = "PvP", icon = "Interface\\Icons\\Achievement_BG_winWSG", sets = true, why = "The armor of the battlegrounds and arenas, one set for each season and rank." },
-	{ key = "L", name = "Legendary Weapons", icon = "Interface\\Icons\\INV_Hammer_Unique_Sulfuras", why = "The orange weapons, the rarest in the game. Each has a story, and most a long quest." },
-	{ key = "B", name = "Final Boss Weapons", icon = "Interface\\Icons\\Achievement_Boss_LichKing", why = "Every epic weapon, shield, and off-hand that the last boss of a raid drops: proof that the raid was finished." },
-	{ key = "F", name = "Famous Weapons", icon = "Interface\\Icons\\INV_Sword_39", why = "Weapons that players remember, for their quest, their maker, their story, or what they do." },
+	{ key = "L", arms = true, name = "Legendary Weapons", icon = "Interface\\Icons\\INV_Hammer_Unique_Sulfuras", why = "The orange weapons, the rarest in the game. Each has a story, and most a long quest." },
+	{ key = "B", arms = true, name = "Final Boss Weapons", icon = "Interface\\Icons\\Achievement_Boss_LichKing", why = "Every epic weapon, shield, and off-hand that the last boss of a raid drops: proof that the raid was finished." },
+	{ key = "F", arms = true, name = "Famous Weapons", icon = "Interface\\Icons\\INV_Sword_39", why = "Weapons that players remember, for their quest, their maker, their story, or what they do." },
+	{ key = "S", arms = true, name = "Set Weapons", icon = "Interface\\Icons\\INV_Sword_27", why = "Weapons that belong to a class's set. The rest of the set is in Armory." },
 	{ key = "H", name = "Heirlooms", icon = "Interface\\Icons\\INV_Axe_09", why = "Gear that grows with its bearer from level 1 to 80, and that is handed on to the next character." },
 }
 local GROUP_OF = {}
 for i, g in ipairs(GROUPS) do g.order = i GROUP_OF[g.key] = g end
+
+-- The view a group's cards are in; heirlooms are in both, by their tier.
+local HELD_HEIRLOOMS = "Weapons" -- the server's word (src/JournalTofuGear.cpp)
+local function partOf(group, tier)
+	if group == "H" then return tier == HELD_HEIRLOOMS and "arms" or "armor" end
+	return GROUP_OF[group] and GROUP_OF[group].arms and "arms" or "armor"
+end
 
 -- What a card holds (KIND_ in src/JournalTofuGear.cpp): the Filter's words, and those of a card.
 local KINDS = {
@@ -390,7 +400,20 @@ local function saved()
 	return db
 end
 
+local part = "armor" -- the view that is open: "armor" or "arms"
+local left = {} -- [view] = the rows it was left on
+local function inPart(c) return partOf(c.group, c.tier) == part end
+local function setPart(new)
+	if new == part then return end
+	local db = saved()
+	left[part] = db.at
+	part, db.at = new, left[new] or {}
+	if armory then armory.picked, armory.extra = nil, nil end
+end
+
 local function isSet(c) return c ~= nil and GROUP_OF[c.group].sets == true end
+-- Whether a card is one of several a tier has, one for each class.
+local function isClassed(c) return isSet(c) or c ~= nil and c.group == "S" end
 
 local function newestAt(c)
 	local n = newestOf(c)
@@ -535,7 +558,7 @@ local function drawRow(b, c, page)
 	for _, k in ipairs(KINDS) do kind = kind or k.one and c.kinds and band(c.kinds, k.bit) ~= 0 and k.one end
 	local words = {}
 	if where then table.insert(words, c.tier) end
-	if set and not where and not page.headed and c.classMask ~= 0 then
+	if (set and not page.headed or c.group == "S") and not where and c.classMask ~= 0 then
 		for _, id in ipairs(CLASSES) do if hasClass(c, id) then table.insert(words, J.ClassColored(J.ClassName(id), id)) end end
 	end
 	if not set and not where then table.insert(words, kind) end
@@ -553,7 +576,7 @@ end
 -- A click on a row: an item on the cursor goes to its slot, a link into the chat, and a set of another class makes that the class looked at.
 local function clickRow(c)
 	if putCursor() or not isSet(c) and J.HandleItemClick(c.item) then return true end
-	if isSet(c) and c.classMask ~= 0 and not hasClass(c, wanted or J.PlayerClass()) then wanted = firstClass(c) end
+	if isClassed(c) and c.classMask ~= 0 and not hasClass(c, wanted or J.PlayerClass()) then wanted = firstClass(c) end
 	return false
 end
 
@@ -620,11 +643,11 @@ end
 -- What shows while no card is picked: of sets the first of the class looked at, or of the armor type a link asked for.
 local function firstCard(page)
 	local entries = page.entries
-	local part = wantedPart
+	local armorType = wantedPart
 	wantedPart = nil
-	if page.Searching() or not isSet(entries[1]) then return entries[1] end
+	if page.Searching() or not isClassed(entries[1]) then return entries[1] end
 	for _, c in ipairs(entries) do
-		if part and c.part == part or not part and (c.classMask == 0 or hasClass(c, wanted or J.PlayerClass())) then return c end
+		if armorType and c.part == armorType or not armorType and (c.classMask == 0 or hasClass(c, wanted or J.PlayerClass())) then return c end
 	end
 	return entries[1]
 end
@@ -857,6 +880,10 @@ local function startDetail(x, page)
 end
 
 local function build(panel)
+	-- An order of Organize, of what the open view has.
+	local function ofPart(order)
+		return J.Derive(order, { path = function (c) return GROUP_OF[c.group] and inPart(c) and order.path(c) or nil end })
+	end
 	armory = J.CreateCatalogPage(panel, {
 		key = KEY, saved = saved, loading = "Loading the gear lists...", itemInfo = true,
 		data = {
@@ -868,14 +895,29 @@ local function build(panel)
 		},
 		organize = {
 			orders = {
-				{ key = "source", name = "By source", tip = "The groups: sets, legendaries, bosses' weapons, and the rest.", path = function (c) return GROUP_OF[c.group] and groupNodes(c) or nil end },
-				J.OrderBy(J.FACETS.rarity, groupNodes),
-				J.OrderBy(J.FACETS.expansion, groupNodes),
+				ofPart({ key = "source", name = "By source", tip = "The groups: sets, legendaries, bosses' weapons, and the rest.", path = groupNodes }),
+				ofPart(J.OrderBy(J.FACETS.rarity, groupNodes)),
+				ofPart(J.OrderBy(J.FACETS.expansion, groupNodes)),
 			},
-			pinned = J.Derive(J.PINNED, { is = function (c) return J.IsPinned(KEY, c.pin) end }),
+			pinned = J.Derive(J.PINNED, { is = function (c) return inPart(c) and J.IsPinned(KEY, c.pin) end }),
 			keep = function (c) return J.InView(c, J.ViewFor(KEY)) end,
 			count = function (c) return complete(c) and 1 or 0, 1 end,
 		},
+		switch = {
+			choices = {
+				{ "armor", "Armory", "What is worn: armor sets, and heirlooms for the shoulders, the chest, and the fingers." },
+				{ "arms", "Arsenal", "What is held: weapons, shields, and off-hands." },
+			},
+			now = function () return part end,
+			pick = function (new)
+				if new == part then return end
+				J.Step(function ()
+					setPart(new)
+					armory.OpenAt(armory.org.Order(), armory.org.Row())
+				end)
+			end,
+		},
+		place = { get = function () return part end, set = function (p) setPart(p or "armor") end },
 		search = { least = 2, delay = 0, match = function (c, text) return c.name:lower():find(text, 1, true) ~= nil end },
 		list = {
 			width = LIST_WIDTH, sort = sortCards, make = makeRow, draw = drawRow, headings = headings, click = clickRow,
@@ -888,7 +930,10 @@ local function build(panel)
 			load = function (c, done) loadCard(c.id, function (x) done(x or { variants = {}, chain = {}, kept = {} }) end) end,
 		},
 	})
-	J.On("START_OVER", function () wanted, wantedPart, shut, armory.whole = nil, nil, nil, nil end)
+	J.On("START_OVER", function ()
+		wanted, wantedPart, shut, armory.whole = nil, nil, nil, nil
+		part, left, saved().at = "armor", {}, {}
+	end)
 	J.On("COLLECTION_PINS", function (key) if key == KEY and panel:IsVisible() and armory.data then armory.Draw() end end)
 end
 
@@ -907,12 +952,13 @@ local gearPanel = Journal.TofuTab(KEY, {
 	onShow = function (panel) if panel.Page then panel.Page.Open() end end,
 })
 
--- Opens the Armory tab on a group ("D", "R", "C", "P", "L", "B", "F", "H") and, optionally, a tier label.
+-- Opens the tab on a group ("D", "R", "C", "P", "L", "B", "F", "S", "H"), in the view it is in, and, optionally, a tier label.
 function Journal.OpenGear(group, tier)
 	if not gearPanel then return false end
 	J.RememberPlace(KEY)
-	local place, part = placeOf(group or "R", tier or "")
-	wantedPart = part
+	local place, armorType = placeOf(group or "R", tier or "")
+	wantedPart = armorType
+	setPart(partOf(group or "R", tier))
 	local id = (group or "R") .. (tier and ":" .. place or "")
 	local db = saved()
 	if gearPanel.Page then gearPanel.Page.OpenAt("source", id) else db.organize, db.at.source = nil, id end

@@ -393,7 +393,7 @@ function J.CreateLootPane(source)
 			local set = setOf and setOf[d.item]
 			if set then
 				GameTooltip:AddLine("Part of " .. set.name, 1, 0.82, 0)
-				GameTooltip:AddLine("Click to open the set in Armory.", 0.1, 1, 0.1)
+				GameTooltip:AddLine("Click to open the set in Gear Vault.", 0.1, 1, 0.1)
 			end
 			J.AddCurrencyLine(GameTooltip, d.item, true)
 			if isToken(d) then
