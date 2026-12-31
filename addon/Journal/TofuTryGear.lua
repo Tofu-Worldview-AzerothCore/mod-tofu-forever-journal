@@ -1,5 +1,5 @@
 -- Tofu Worldview fork: the Equipment page (Character tab), the game's character pane with more in it. The slots around the character work as the game's own: a click or a drag picks an item up or puts one on, a right-click uses it. The arrow at a slot lists everything that fits there, the best for the goal first. The server looks for the best set for the goal by itself, in the worn gear, the bags, and the bank; Show Suggestions puts it on the character without equipping it, with a pink edge around each slot that changes, and Equip Set equips it for real. Under the character are the game's equipment sets. The Damage, Effective Health, and Pinned Stats cards are TofuStats.lua's and show what is worn.
--- A switch at the right shows the numbers or the character's currencies (TofuCurrencies.lua); it opens on the numbers.
+-- A switch in the picture's corner makes the right side show the numbers or the character's currencies (TofuCurrencies.lua); it opens on the numbers.
 --
 -- Server side: the Try Gear part of src/JournalTofuStats.cpp (CSTI, CSTG, CSTO, CSTM; the wire is at its top). The server never equips anything: that is the client's own calls here, as in the game's window.
 
@@ -617,6 +617,7 @@ end
 -- the slots around the character
 
 local SIZE, EDGE, GAP = 37, 12, 10
+local NARROWEST, WIDEST = 240, 300 -- the character's picture
 local FLYOUT = "Interface\\PaperDollInfoFrame\\UI-GearManager-FlyoutButton"
 local NUDE = { [-1] = "Ammo", [0] = "Head", [1] = "Neck", [2] = "Shoulder", [3] = "Shirt", [4] = "Chest", [5] = "Waist", [6] = "Legs", [7] = "Feet", [8] = "Wrists", [9] = "Hands", [10] = "Finger", [11] = "Finger", [12] = "Trinket", [13] = "Trinket", [14] = "Chest", [15] = "MainHand", [16] = "SecondaryHand", [17] = "Ranged", [18] = "Tabard" }
 
@@ -764,7 +765,7 @@ end
 -----------------------------------------
 -- the game's equipment sets, under the character
 
-local MOST_SETS = 10
+local SHOWN_SETS = 6 -- of the 10 the game keeps (Chris, 2026-12-31); Stock has the rest
 -- What SaveEquipmentSet takes for an icon: a worn slot as a negative number, or a macro icon's number.
 local function iconNumber(texture)
 	for inv = 1, 19 do if GetInventoryItemTexture("player", inv) == texture then return -inv end end
@@ -785,7 +786,7 @@ local function createSets(parent)
 	name:SetHeight(12)
 	local picked
 	local buttons = {}
-	for i = 1, MOST_SETS do
+	for i = 1, SHOWN_SETS do
 		local b = CreateFrame("Button", nil, f)
 		b:SetSize(32, 32)
 		local under = b:CreateTexture(nil, "BACKGROUND")
@@ -841,7 +842,7 @@ local function createSets(parent)
 	end)
 	local new
 	new = button("New Set", "Saves what you wear now as a new set. Pick its icon first, then its name.", function ()
-		if GetNumEquipmentSets() >= MOST_SETS then J.Print("You have " .. MOST_SETS .. " sets, as many as the game keeps.") return end
+		if GetNumEquipmentSets() >= SHOWN_SETS then J.Print("This page has room for " .. SHOWN_SETS .. " sets. The game's own window, behind Stock, keeps up to 10.") return end
 		openPicker(new, "Icon of the New Set", function ()
 			local rows = {}
 			for _, b in ipairs(f.slots) do
@@ -879,7 +880,7 @@ local function createSets(parent)
 			J.SetShown(b.on, set ~= nil and set == picked)
 			found = found or set ~= nil and set == picked
 			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (width - 32) / (MOST_SETS - 1), -20)
+			b:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (width - 32) / (SHOWN_SETS - 1), -20)
 		end
 		if not found then picked = nil end
 		name:SetText(picked or color(GRAY, n == 0 and "No sets yet" or "Pick a set"))
@@ -1198,7 +1199,7 @@ local function build(p)
 	-- The character between its slots, the weapons under it, then the equipment sets.
 	local doll = J.CreateInset(body)
 	local stage = CreateFrame("Frame", nil, doll)
-	local room = J.CreateDressingRoom(stage)
+	local room = J.CreateDressingRoom(stage, true)
 	local model = J.CreateStand(stage, "scene")
 	model:SetPoint("TOPLEFT", stage, "TOPLEFT", 4, -4)
 	model:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -4, 4)
@@ -1214,14 +1215,14 @@ local function build(p)
 		return links
 	end, true)
 	-- Swaps the weapons in the picture, never the gear.
-	local swap = J.CreateButton(stage, "", 100, 20)
-	swap:SetFrameLevel(model:GetFrameLevel() + 3)
-	swap:SetPoint("TOPRIGHT", model, "TOPRIGHT", -4, -4)
-	swap:SetScript("OnClick", function ()
+	local swap = model.bar:Add(function (tip)
+		tip:SetText(showsRanged() and "Show your melee weapons" or "Show your ranged weapon", 1, 0.82, 0)
+		tip:AddLine("Changes only this picture. What you wear stays the same.", 1, 1, 1, true)
+	end, function ()
+		PlaySound("igMainMenuOptionCheckBoxOn")
 		state.ranged = not showsRanged()
 		renderAll()
 	end)
-	J.SetTooltip(swap, "Changes which weapons your character holds in this picture. What you wear stays the same.")
 	local sets = createSets(doll)
 	sets.slots = slots
 
@@ -1230,21 +1231,21 @@ local function build(p)
 	local drawCards, drawPins = S.buildCards(area.content), S.buildPins(area.content)
 	-- What the right side shows: the numbers, or the character's currencies (TofuCurrencies.lua).
 	local side = CreateFrame("Frame", nil, body)
-	local switch = J.CreateSwitch(side, function (key) J.Step(J.ShowCurrencies, key == "currencies") end)
-	switch:SetPoint("TOPLEFT", side, "TOPLEFT", 0, 0)
+	local switch = J.CreateSwitch(stage, function (key) J.Step(J.ShowCurrencies, key == "currencies") end)
+	switch:SetFrameLevel(model:GetFrameLevel() + 4)
+	switch:SetPoint("TOPLEFT", model, "TOPLEFT", 4, -4)
 	local currencies = J.CreateCurrencyView(side)
-	currencies:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -28)
-	currencies:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", 0, 0)
+	currencies:SetAllPoints(side)
 	local VIEWS = { { "stats", "Stats", "The suggested set, your damage, your effective health, and the stats you pinned." }, { "currencies", "Currencies", "Every badge, emblem, mark, token, and point: how many you have, where they come from, and who takes them." } }
 
 	local function layout()
 		local height = body:GetHeight() or 0
 		if height < 100 then height = 540 end
-		-- The height decides how large the character is; its picture is 318 by 332.
+		-- The height decides how large the character is, and its race how wide the picture has to be for that; the stats get the rest.
 		local FOOT, SETS = 60, 92
 		local step = math.max(SIZE + 2, math.min(48, math.floor((height - 4 - EDGE - FOOT - SETS + 6) / 8)))
 		local tall = 7 * step + SIZE
-		local wide = math.floor(tall * 318 / 332)
+		local wide = math.floor(math.max(NARROWEST, math.min(WIDEST, tall * ModelViewLib.PlayerShape() + 8)))
 		local width = 2 * (EDGE + SIZE + GAP) + wide
 		doll:ClearAllPoints()
 		doll:SetPoint("TOPLEFT", body, "TOPLEFT", 2, -2)
@@ -1272,7 +1273,7 @@ local function build(p)
 		side:ClearAllPoints()
 		side:SetPoint("TOPLEFT", doll, "TOPRIGHT", 6, 0)
 		side:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -2, 2)
-		area:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -28)
+		area:SetPoint("TOPLEFT", side, "TOPLEFT", 0, 0)
 		area:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -26, 2)
 		local all = body:GetWidth() or 0
 		if all < 100 then all = 1180 end
@@ -1292,8 +1293,9 @@ local function build(p)
 		local width = layout()
 		for _, b in ipairs(slots) do drawSlot(b) end
 		model.Wear("trygear", look())
-		J.SetShown(swap, rangedItem() ~= nil)
-		swap:SetText(showsRanged() and "Show Melee" or "Show Ranged")
+		-- The icon is what a click puts in its hands.
+		local shown = showsRanged() and (on(MAIN) or on(OFF)) or rangedItem()
+		swap:SetIcon(rangedItem() and (shown and GetItemIcon(shown.entry) or "Interface\\Icons\\INV_Misc_QuestionMark"))
 		corner:Update()
 		sets.Draw()
 		switch:Set(VIEWS, coins and "currencies" or "stats")

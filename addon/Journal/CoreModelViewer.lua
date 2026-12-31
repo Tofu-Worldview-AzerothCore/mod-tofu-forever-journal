@@ -123,6 +123,26 @@ local function viewButtons(model, over)
 		end
 		bar.buttons[i] = b
 	end
+	-- One more button after them, for a page's own: tip(tooltip) and click(). b:SetIcon(texture) says what it shows, nil hides it.
+	function bar:Add(tip, click)
+		local b = CreateFrame("Button", nil, self)
+		b:SetSize(VIEW_BUTTON, VIEW_BUTTON)
+		b:SetPoint("LEFT", self, "LEFT", #self.buttons * (VIEW_BUTTON + 2), 0)
+		b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+		b:SetScript("OnClick", click)
+		J.SetTooltip(b, tip)
+		function b:SetIcon(texture)
+			if texture then
+				self:SetNormalTexture(texture)
+				self:SetPushedTexture(texture)
+			end
+			J.SetShown(self, texture ~= nil)
+			if GameTooltip:IsOwned(self) then if texture then self:GetScript("OnEnter")(self) else GameTooltip:Hide() end end
+		end
+		table.insert(self.buttons, b)
+		self:SetWidth(#self.buttons * (VIEW_BUTTON + 2))
+		return b
+	end
 	-- Asked every frame, because the buttons lie over the model and take its OnLeave.
 	bar:SetScript("OnUpdate", function (self, elapsed)
 		if self.turning and IsMouseButtonDown("LeftButton") then
@@ -319,8 +339,8 @@ function J.MakeStand(model)
 end
 function J.CreateStand(parent, kind) return J.MakeStand(J.CreateModelView(parent, kind)) end
 
--- The dressing room's picture of the player's race behind a frame, 4 px in from its edges: four pieces of one 318 by 384 picture, stretched to the frame at every change of its size. For a viewer of the kind "scene". Returns the function that lays it out, for a frame that got its size before.
-function J.CreateDressingRoom(host)
+-- The dressing room's picture of the player's race behind a frame, 4 px in from its edges: four pieces of one 318 by 384 picture, stretched to the frame at every change of its size; crop: a frame narrower than the picture cuts its sides off instead. For a viewer of the kind "scene". Returns the function that lays it out, for a frame that got its size before.
+function J.CreateDressingRoom(host, crop)
 	-- The picture is 318 by 332. The two lower files are 128 high, but only their first 76 rows hold any of it.
 	local SHOWN = 76 / 128
 	local pieces = {}
@@ -329,16 +349,22 @@ function J.CreateDressingRoom(host)
 	pieces[2]:SetPoint("TOPLEFT", pieces[1], "TOPRIGHT", 0, 0)
 	pieces[3]:SetPoint("TOPLEFT", pieces[1], "BOTTOMLEFT", 0, 0)
 	pieces[4]:SetPoint("TOPLEFT", pieces[1], "BOTTOMRIGHT", 0, 0)
-	pieces[2]:SetTexCoord(0, 62 / 64, 0, 1)
-	pieces[3]:SetTexCoord(0, 1, 0, SHOWN)
-	pieces[4]:SetTexCoord(0, 62 / 64, 0, SHOWN)
 	local function layout(_, w, h)
 		w, h = math.max(10, (w or host:GetWidth() or 0) - 8), math.max(10, (h or host:GetHeight() or 0) - 8)
-		local a, b = w * 256 / 318, h * 256 / 332
+		-- What shows of the picture's width, and where that starts.
+		local seen = crop and math.min(318, w * 332 / h) or 318
+		local from = (318 - seen) / 2
+		local a, b = math.min(w, w * (256 - from) / seen), h * 256 / 332
+		for i = 1, 3, 2 do
+			local low = i == 1 and 1 or SHOWN
+			pieces[i]:SetTexCoord(from / 256, math.min(256, from + seen) / 256, 0, low)
+			pieces[i + 1]:SetTexCoord(0, math.max(0, from + seen - 256) / 64, 0, low)
+			J.SetShown(pieces[i + 1], w - a >= 0.5)
+		end
 		pieces[1]:SetSize(a, b)
-		pieces[2]:SetSize(w - a, b)
+		pieces[2]:SetSize(math.max(1, w - a), b)
 		pieces[3]:SetSize(a, h - b)
-		pieces[4]:SetSize(w - a, h - b)
+		pieces[4]:SetSize(math.max(1, w - a), h - b)
 	end
 	host:SetScript("OnSizeChanged", layout)
 	local path = DressUpTexturePath and DressUpTexturePath() or "Interface\\DressUpFrame\\DressUpBackground-Orc"

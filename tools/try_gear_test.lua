@@ -213,21 +213,29 @@ function CHECK(t)
 		local swap, model, bank = J.TryGear.swap, J.TryGear.model, ITEMS[6]
 		local function wears(id) return model.worn:find(":" .. id, 1, true) ~= nil end
 		local function bow(row, link) ITEMS[6], WORN[18] = row, link t.fire("UNIT_INVENTORY_CHANGED", "player") t.tick(3) end
+		local shows, icon = nil, GetItemIcon
+		GetItemIcon = function (id) return "icon " .. tostring(id) end
+		swap.SetNormalTexture = function (_, texture) shows = texture end
+		J.TryGear.model.bar:Show()
 		assert(not swap:IsVisible(), "a button without a ranged weapon")
+		-- The icon is the weapon a click puts in the character's hands.
+		local function offers(id) return shows == GetItemIcon(id) end
+		local function click() swap.__scripts.OnClick(swap) t.tick(1) J.TryGear.model.bar:Show() end
 		bow(bank:gsub("K,3,2", "E,17,1"), "item:106:0:0:0:0:0:0:0:80")
-		assert(swap:IsVisible() and swap:GetText() == "Show Ranged" and wears(101) and not wears(106), model.worn)
+		assert(swap:IsShown() and offers(106) and wears(101) and not wears(106), model.worn)
 		local before = set()
-		press("Show Ranged")
-		assert(swap:GetText() == "Show Melee" and wears(106) and not wears(101) and set() == before and calls() == "", model.worn)
+		click()
+		assert(offers(101) and wears(106) and not wears(101) and set() == before and calls() == "", model.worn)
 		aim("Tank")
-		assert(swap:GetText() == "Show Ranged" and wears(101) and not wears(106), "a new goal keeps the old pick: " .. model.worn)
+		assert(offers(106) and wears(101) and not wears(106), "a new goal keeps the old pick: " .. model.worn)
 		aim("Ranged Damage")
-		assert(swap:GetText() == "Show Melee" and wears(106) and not wears(101), "Ranged Damage starts on melee: " .. model.worn)
-		press("Show Melee")
+		assert(offers(101) and wears(106) and not wears(101), "Ranged Damage starts on melee: " .. model.worn)
+		click()
 		assert(wears(101) and not wears(106), model.worn)
 		aim("Melee Damage")
 		bow(bank, nil)
-		assert(not swap:IsVisible() and wears(101), model.worn)
+		assert(not swap:IsShown() and wears(101), model.worn)
+		GetItemIcon = icon
 	end)
 	t.step("the target is beside the goal, and a new one gives a new search", function ()
 		local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f:GetText() or ""):find("^Raid Boss") end), "no target menu")

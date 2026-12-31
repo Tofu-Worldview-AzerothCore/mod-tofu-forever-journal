@@ -73,6 +73,12 @@ local function fitOf(entry)
 	return { MIDDLE }
 end
 
+-- How wide the player's own character is for its height, arms and shoulders included.
+function M.PlayerShape()
+	local fit = fitOf("player")
+	return fit[3] and fit[4] / fit[3] or 1
+end
+
 local function frameSize(model)
 	local left, right, bottom, top = model:GetLeft(), model:GetRight(), model:GetBottom(), model:GetTop()
 	if not (left and right and bottom and top) or right - left < 1 or top - bottom < 1 then return 1, 1 end
