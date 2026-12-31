@@ -351,7 +351,7 @@ local function buildPanel(d, page, kind, panel)
 	local host = CreateFrame("Frame", nil, d.frame)
 	host:SetPoint("TOPLEFT", d.frame, "TOPLEFT", 12, -12)
 	host:SetPoint("BOTTOMRIGHT", d.frame, "BOTTOMRIGHT", -12, 10)
-	d.host, d.rules = host, J.CreateDividers(host)
+	d.host, d.rules = host, J.CreateDividers(host) -- own: the heading over the slot, with nothing to fold
 
 	-- The slot shown: the item itself, or the one picked of a chain.
 	local slot = J.CreateItemSlot(host, 48)

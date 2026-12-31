@@ -8,7 +8,7 @@ Five checks:
   1. What addon/Journal/Parts.lua and Widgets.lua make (progress bars, search boxes, padlocks, lists that scroll by rows, dates, percentages, lock texts, the factions' names and colors) is made nowhere else. RULES has each with the call to use instead.
   2. No block of BLOCK or more lines is in two places of the addon, or of src: move it to Parts.lua (or the page family's own shared file: TofuAccomplish.lua, TofuPvp.lua), or to src/JournalShared.h.
 
-  3. The master systems (Filter, Organize, the sidebar, the model viewer, the detail panel, the page) are used through the core's templates. MASTERS has each with the pages that still put it together by hand: a page not on its list fails, and so does a listed page that no longer needs to be, so the lists only get shorter.
+  3. The master systems (Filter, Organize, the sidebar, the model viewer, the detail panel, a side panel's headings, rows, and links, the page) are used through the core's templates. MASTERS has each with the pages that still put it together by hand: a page not on its list fails, and so does a listed page that no longer needs to be, so the lists only get shorter.
   4. Bordered boxes and links put into the chat are not made by hand. BY_HAND has each with how many lines of it every file still has: more fails, and so does fewer until the number here is lowered.
   5. No function of the addon is a reworded copy of one in another file: two of NEAR_TOKENS or more tokens that are NEAR alike once their own names, texts, and numbers are left out. NEAR_KNOWN has the pairs still to merge; it only gets shorter. It sees neither copies inside one file nor C++.
 
@@ -58,6 +58,8 @@ MASTERS = [
     (r"J\.CreateRail\(", "J.CreateCatalogPage", {"Collections.lua", "DirectoryTab.lua", "QuestTab.lua", "TofuCollectStable.lua", "TofuCompendium.lua", "TofuExplore.lua", "TofuProfessions.lua", "TofuServer.lua"}),
     (r"J\.CreateListHead\(", "J.CreateCatalogPage's list.head", {"Collections.lua", "TofuCollectStable.lua"}),
     (r"J\.CreateModelView\(", "J.CreateDetailPanel, or a kind of J.MODEL_KINDS", {"Collections.lua", "TofuCollectStable.lua", "TofuPvpBosses.lua", "TofuServices.lua"}),
+    (r"J\.CreateDividers\(|\.Heading\(|J\.AddDividerLook\(|J\.AddPanelRows\(?", "J.CreatePanelRows (CoreRows.lua): host.Fold for a heading, host.Row and the link rows for what is under it", {"Overview.lua", "TofuExplore.lua"}),
+    (r'"(Open [a-z]+( page)?|Show (quest|boss|achievement|on map))"', "a row that is a link, of J.CreatePanelRows (CoreRows.lua), not a button", {"Overview.lua"}),
     (r'"INV_Misc_Map_01" \}|name = "The Burning Crusade", icon', "J.EXPANSIONS and J.FACETS.expansion", set()),
 ]
 # (what is made by hand, the files whose job it is, the core's way, the lines each file still has). Lower or remove a number once its lines are moved; never raise one or add a file.
