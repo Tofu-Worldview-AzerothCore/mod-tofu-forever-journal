@@ -5,6 +5,7 @@
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuGoalsQuests.h"
 #include "JournalTofuPaths.h"
+#include "JournalTofuWorldBossGoals.h"
 #include <algorithm>
 #include <cstdio>
 #include <array>
@@ -84,7 +85,7 @@ static void CheckTables(char const* achievements, char const* criteria)
         }
 
     std::map<uint32, uint32> next;   // the next criterion of an all-classes achievement
-    std::size_t seen = 0, credits = 0, finals = 0;
+    std::size_t seen = 0, credits = 0, finals = 0, worldBosses = 0;
     for (Row const& r : Read(criteria))
     {
         uint32 const id = uint32(std::stoul(r[0])), of = uint32(std::stoul(r[1])), type = uint32(std::stoul(r[2])), asset = uint32(std::stoul(r[3]));
@@ -99,7 +100,7 @@ static void CheckTables(char const* achievements, char const* criteria)
         {
             // A made-up creature needs its line in JournalTofuDungeons.h, or nothing ever counts it.
             bool const final = starts("DEATHLESS:") || starts("TIMED:");
-            CHECK(IsMadeUpAsset(asset) == (final || starts("CREDIT:")) && (type == 8 || (type == 0 && r[7] == "0" && r[4] == "1")));
+            CHECK(IsMadeUpAsset(asset) == (final || starts("CREDIT:") || starts("WORLDBOSS:")) && (type == 8 || (type == 0 && r[7] == "0" && r[4] == "1")));
             if (final)
             {
                 ++finals;
@@ -107,6 +108,13 @@ static void CheckTables(char const* achievements, char const* criteria)
                 for (Journal::Dungeons::Final const& f : Journal::Dungeons::FINALS)
                     known |= f.creature == number() && (starts("DEATHLESS:") ? f.deathless == id : f.timed == id && f.seconds == uint32(std::stoul(goal.substr(goal.rfind(':') + 1))));
                 CHECK(known);
+            }
+            if (starts("WORLDBOSS:"))
+            {
+                Journal::WorldBossGoals::Boss const* b = Journal::WorldBossGoals::Find(number());
+                CHECK(b && (of == Journal::WorldBossGoals::ALL ? b->all : b->set) == id);
+                CHECK(of == Journal::WorldBossGoals::ALL || of == (number() == 17711 || number() == 18728 ? Journal::WorldBossGoals::OUTLAND : Journal::WorldBossGoals::AZEROTH));
+                ++worldBosses;
             }
             if (!starts("CREDIT:"))
                 continue;
@@ -280,6 +288,7 @@ static void CheckTables(char const* achievements, char const* criteria)
             if (criterion >= 60010) // 20134 and 20183 are retail's (tools/tofu-achievements/retail_kills.tsv)
                 timed.insert(criterion);
     CHECK(finals == timed.size());
+    CHECK(worldBosses == 15); // eight for all, and seven in the two sets
     std::printf("%zu achievements and %zu criteria checked\n", ach.size(), seen);
 }
 
@@ -408,6 +417,7 @@ int main(int argc, char** argv)
     for (Journal::Dungeons::Beaten const& b : Journal::Dungeons::BEATEN)
         CHECK(b.spell && Journal::Dungeons::FinalOf(b.final) == b.final);
     CHECK(Journal::Dungeons::FinalOf(17537) == 17536 && !Journal::Dungeons::FinalOf(1) && !Journal::Dungeons::HasFinal(0));
+    CHECK(Journal::WorldBossGoals::Allows(63, 60) && !Journal::WorldBossGoals::Allows(63, 61) && Journal::WorldBossGoals::Allows(73, 70) && !Journal::WorldBossGoals::Allows(73, 71));
     CHECK(Journal::Dungeons::Is(9390) && Journal::Dungeons::Is(9423) && !Journal::Dungeons::Is(9391));
 
     if (argc > 2)

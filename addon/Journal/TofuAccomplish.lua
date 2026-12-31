@@ -1224,6 +1224,7 @@ end
 -- Achievements whose stage limit is on one part only; the rest can be done at any later stage.
 local GONE_PART = {
 	[9391] = "Lord Kazzak must be killed",
+	[61912] = "Lord Kazzak must be killed",
 	[60388] = "Lord Kazzak, for Memories of Fel, Frost and Fire, must be killed",
 }
 

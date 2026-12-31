@@ -109,6 +109,7 @@
 #include "JournalTofuGoalsQuests.h"
 #include "JournalTofuGoals.h"
 #include "JournalTofuPaths.h"
+#include "JournalTofuWorldBossGoals.h"
 #include "JournalTofuHomes.h"
 #include "JournalTofuStarts.h"
 #include "JournalTofuProfessions.h"
@@ -2618,6 +2619,10 @@ namespace Journal::Collections
             {
                 case 62002: // Herald of the Portal: Highlord Kruul comes at stage 7
                     return 7;
+                case Journal::WorldBossGoals::AZEROTH: // the Emerald Dragons come at stage 2
+                    return 2;
+                case Journal::WorldBossGoals::OUTLAND:
+                    return IP_TBC;
                 case 560: // Deadliest Catch: Gahz'ranka
                     return Index::MapEra(MAP_ZUL_GURUB);
                 case 144: // The Lurker Above
