@@ -383,20 +383,25 @@ function J.CreateSyncBar(parent, spec)
 	return bar
 end
 
--- The headings that divide a detail panel, small gold capitals over a thin rule: the achievement panel's (TofuAccomplish.lua) and the quest pane's (TofuQuestLog.lua). J.CreateDividers(parent): d:Reset(), then d:Put(text, y, width, x) places one y below parent's top (x from its left, 0 when left out) and returns the y under it.
+-- The look of a heading that divides a detail panel, for J.CreateDividers and for the ones that fold (d.Fold in CoreDetail.lua): h.text, small and gold, and h.rule, a thin gold line under it. The caller places the text.
+function J.AddDividerLook(h)
+	h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	h.text:SetJustifyH("LEFT")
+	h.text:SetTextColor(1, 0.82, 0)
+	h.rule = h:CreateTexture(nil, "ARTWORK")
+	h.rule:SetTexture(1, 0.82, 0, 0.25)
+	h.rule:SetHeight(1)
+	h.rule:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 0, 0)
+	h.rule:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 0, 0)
+end
+
+-- The headings that divide a detail panel, in normal case, small and gold over a thin rule: the achievement panel's (TofuAccomplish.lua) and the quest pane's (TofuQuestLog.lua). J.CreateDividers(parent): d:Reset(), then d:Put(text, y, width, x) places one y below parent's top (x from its left, 0 when left out) and returns the y under it.
 function J.CreateDividers(parent)
 	local d = {}
 	local pool = J.CreatePool(function ()
 		local h = CreateFrame("Frame", nil, parent)
-		h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		J.AddDividerLook(h)
 		h.text:SetPoint("TOPLEFT", h, "TOPLEFT", 0, 0)
-		h.text:SetJustifyH("LEFT")
-		h.text:SetTextColor(1, 0.82, 0)
-		h.rule = h:CreateTexture(nil, "ARTWORK")
-		h.rule:SetTexture(1, 0.82, 0, 0.25)
-		h.rule:SetHeight(1)
-		h.rule:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 0, 0)
-		h.rule:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 0, 0)
 		return h
 	end)
 	function d:Reset() pool:Reset() end

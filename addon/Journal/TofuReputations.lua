@@ -1086,7 +1086,8 @@ local function drawDetail(d, e, x)
 	for _, q in ipairs(x.quests) do stops = stops or q.stop ~= nil end
 	local any = #x.kills > 0 or #x.quests > 0 or x.once or items > 0 or others > 0
 	d.Gap(4)
-	if #x.kills > 0 or #x.quests > 0 then d.Note(stops and "Kills and quests count through Exalted, unless the line says where it stops." or "Kills and quests count through Exalted.") end
+	local kills, quests = #x.kills > 0, #x.quests > 0 or x.once
+	if kills or quests then d.Note((kills and quests and "Kills and quests" or kills and "Kills" or "Quests") .. " count through Exalted" .. (stops and ", unless the line says where it stops." or ".")) end
 	if e.group == "P" then d.Note("What the team achieves in its battleground raises it" .. (any and " too." or ".")) elseif not any then d.Note("Nothing this character can do raises it.") end
 	if #x.kills > 0 and d.Fold("kills", "Kills", J.Number(#x.kills)) then drawKills(d, e, x, own) end
 	if (#x.quests > 0 or x.once) and d.Fold("quests", "Quests", #x.quests > 0 and J.Number(#x.quests) or nil) then drawQuests(d, e, x, own) end

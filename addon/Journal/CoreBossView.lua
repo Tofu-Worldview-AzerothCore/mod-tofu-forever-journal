@@ -458,7 +458,6 @@ function J.CreateBossView(parent)
 		end
 		if #spec.units == 0 then d.Note("This encounter has no creature the Journal knows.") end
 		if spec.units.rewards and #spec.units.rewards > 0 then
-			d.Gap(6)
 			d.Heading("Also rewards")
 			for _, r in ipairs(spec.units.rewards) do d.Line(r) end
 		end
