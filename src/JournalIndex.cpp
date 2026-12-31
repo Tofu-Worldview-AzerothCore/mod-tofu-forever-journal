@@ -23,6 +23,7 @@
  */
 
 #include "Journal.h"
+#include "JournalTofuBountyList.h"
 #include "JournalTofuDrops.h"
 #include "JournalShared.h"
 #include "JournalSources.h"
@@ -2071,6 +2072,21 @@ namespace Journal::Index
             if (t.lootid)
                 creatureLoot.insert(t.lootid);
         }
+
+        // The bosses the page names by hand: elites, and those that are only called.
+        auto addBoss = [&](uint32 entry)
+        {
+            CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
+            if (!t || !sData.loneFights.insert(entry).second)
+                return;
+            bases.insert(entry);
+            if (t->lootid)
+                creatureLoot.insert(t->lootid);
+        };
+        for (BountyList::Boss const& b : BountyList::BOSSES)
+            addBoss(b.creature);
+        for (BountyList::Called const& c : BountyList::CALLED)
+            addBoss(c.creature);
 
         // Summoned adds are shown (and learned) too.
         Abilities::Load(std::vector<uint32>(bases.begin(), bases.end()));

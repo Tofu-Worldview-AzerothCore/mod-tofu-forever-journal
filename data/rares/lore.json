@@ -3394,5 +3394,33 @@
   "basis": "known",
   "from": "family; from recall: spirit beast bear of Grizzly Hills",
   "icon": "Ability_Druid_PrimalPrecision"
+ },
+ "614697": {
+  "name": "Lumbering Horror",
+  "lore": "One of the abominations that the Scourge sends to guard its necrotic shards. It stands among the lesser dead of the invasion and must fall before the shard's camp does.",
+  "basis": "known",
+  "from": "module SQL ipp_si.sql, level 61 version",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "616379": {
+  "name": "Spirit of the Damned",
+  "lore": "A wailing shade among the invaders around a necrotic shard. Whoever comes close is driven off in terror, so keep something between it and the healers.",
+  "basis": "known",
+  "from": "smart_scripts: Psychic Scream, Ribbon of Souls",
+  "icon": "Spell_Shadow_AntiShadow"
+ },
+ "616380": {
+  "name": "Bone Witch",
+  "lore": "A skeletal sorceress who fights beside the necrotic shards of the Scourge Invasion, throwing bolts of arcane magic at the living.",
+  "basis": "known",
+  "from": "smart_scripts: Arcane Bolt, Scourge Strike",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "900069": {
+  "name": "Present Thief",
+  "lore": "A thief who turns up on GM Island now and then with goods that belong to somebody else. It takes luck to be there when he is, and quick hands to stop him.",
+  "basis": "place",
+  "from": "name, pool at 5%",
+  "icon": "INV_Misc_Gift_02"
  }
 }

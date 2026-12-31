@@ -39,6 +39,9 @@ namespace Journal::Shared
     // The zone of a place on an open map in the normal phase, 0 in an instance. Startup only: it reads the map files, and keeps the freeze detector quiet meanwhile.
     uint32 ZoneAt(uint32 map, float x, float y, float z, uint32* areaOut = nullptr);
 
+    // The stages a spawn is there for when it stands in nothing but the phases of the eras (mod-individual-progression's IndividualProgressionEras.cpp): from the first until the second, 255 for good. { 0, 255 } for any other phase, and while era locks are off.
+    std::pair<uint8, uint8> ErasOfPhases(uint32 phaseMask);
+
     // A spot in percent of its zone's map, which it may lie off; false for a zone without a map.
     bool ZonePercent(uint32 zone, float x, float y, float& zx, float& zy);
 

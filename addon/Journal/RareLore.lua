@@ -468,4 +468,8 @@ Journal.RARE_LORE = {
 	[33776] = { "A spectral tiger, one of the spirit beasts, that prowls Mam'toth Crater and the Altar of Har'koa in the troll land of Zul'Drak.", "Ability_Druid_PrimalPrecision" }, -- Gondria
 	[35189] = { "A great spectral wolf that hunters speak of in hushed tones, prowling the hard high slopes of the Foot Steppes where ice rhinos graze.", "Ability_Druid_PrimalPrecision" }, -- Skoll
 	[38453] = { "A spectral bear, one of the rare spirit beasts, that pads through the Grizzly Hills, the land where the furbolgs revere the bear god Ursoc.", "Ability_Druid_PrimalPrecision" }, -- Arcturis
+	[614697] = { "One of the abominations that the Scourge sends to guard its necrotic shards. It stands among the lesser dead of the invasion and must fall before the shard's camp does.", "INV_Misc_Bone_HumanSkull_01" }, -- Lumbering Horror
+	[616379] = { "A wailing shade among the invaders around a necrotic shard. Whoever comes close is driven off in terror, so keep something between it and the healers.", "Spell_Shadow_AntiShadow" }, -- Spirit of the Damned
+	[616380] = { "A skeletal sorceress who fights beside the necrotic shards of the Scourge Invasion, throwing bolts of arcane magic at the living.", "INV_Misc_Bone_HumanSkull_01" }, -- Bone Witch
+	[900069] = { "A thief who turns up on GM Island now and then with goods that belong to somebody else. It takes luck to be there when he is, and quick hands to stop him.", "INV_Misc_Gift_02" }, -- Present Thief
 }

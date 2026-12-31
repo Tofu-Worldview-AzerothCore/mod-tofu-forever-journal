@@ -11,6 +11,7 @@
 #include "DatabaseEnv.h"
 #include "Item.h"
 #include "Journal.h"
+#include "JournalSources.h"
 #include "JournalTofuGoals.h"
 #include "MapMgr.h"
 #include "ObjectAccessor.h"
@@ -71,6 +72,14 @@ namespace Journal::Shared
         if (areaOut)
             *areaOut = area;
         return zone;
+    }
+
+    std::pair<uint8, uint8> ErasOfPhases(uint32 phaseMask)
+    {
+        constexpr uint32 VANILLA = 4194304, TBC = 8388608, WOTLK = 16777216;
+        if (!Era::On() || !phaseMask || (phaseMask & ~(VANILLA | TBC | WOTLK)))
+            return { 0, 255 };
+        return { phaseMask & VANILLA ? uint8(0) : phaseMask & TBC ? Era::TBC : Era::WOTLK, phaseMask & WOTLK ? uint8(255) : phaseMask & TBC ? Era::WOTLK : Era::TBC };
     }
 
     bool ZonePercent(uint32 zone, float x, float y, float& zx, float& zy)

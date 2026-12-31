@@ -1006,7 +1006,7 @@ end)
 function J.TargetPage(r, at)
 	local instance, boss, variant, world = tonumber(r[at]) or 0, tonumber(r[at + 1]) or 0, tonumber(r[at + 2]) or 0, tonumber(r[at + 3]) or 0
 	if world > 0 then
-		return { tip = "Click to open this world boss.", open = function () J.OpenWorldBoss(world) end }
+		return { tip = "Click to open this boss.", open = function () J.OpenWorldBoss(world) end }
 	elseif instance > 0 then
 		return { instance = instance, boss = boss > 0 and boss - 1 or nil, tip = boss > 0 and "Click to open this boss." or "Click to open the dungeon or raid it is in.",
 			open = function () J.OpenInstance(instance, { boss = boss > 0 and boss - 1 or false, variant = variant > 0 and variant or nil }) end }

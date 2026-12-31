@@ -19,7 +19,7 @@ CHECK({ step = step, tick = tick, find = find, textShown = textShown, buttonShow
 ]==]
 date = date or os.date
 
--- group,entry,rank,min,max,era,state,kills,last,love,here,all,summoned,name,areas,by,at,lovedBy,lovedAt,from,until
+-- group,entry,rank,min,max,era,state,kills,last,love,here,all,summoned,name,areas,by,at,lovedBy,lovedAt,from,until,gone,brought by,holiday; the last three are missing from an older server
 local ROWS = {
 	"1,519,4,15,15,0,1,3,1766200000,0,1,1,0,Slark,Longshore,Altchar,1766100000,-,0,0,0",
 	"1,520,2,19,20,0,0,0,0,0,3,4,0,Brack,Longshore,-,0,-,0,0,0",
@@ -27,16 +27,19 @@ local ROWS = {
 	"5,18679,2,60,63,8,0,0,0,0,1,1,0,Vorakem Doomspeaker,-,-,0,-,0,8,0",
 	"6,3872,2,25,25,0,0,0,0,0,1,1,0,Deathsworn Captain,-,-,0,-,0,0,0",
 	"7,14506,4,62,62,0,0,0,0,0,0,0,1,Lord Hel'nurath,Summoned by Warlock,-,0,-,0,0,0",
-	"4,999999,4,30,30,0,0,0,0,0,1,1,0,Someone New,Darkshire,-,0,-,0,0,5",
+	"4,999999,4,30,30,0,0,0,0,0,1,1,0,Someone New,Darkshire,-,0,-,0,0,5,0,-,-",
+	"4,13602,4,30,30,0,0,0,0,0,1,1,0,Greench,-,-,0,-,0,0,0,0,-,Winter Veil",
+	"0,601,4,30,30,0,0,0,0,0,0,0,1,Capo the Mean,Never released,-,0,-,0,0,0,1,-,-",
 }
 local PLACES = {
 	["519"] = { "-", { "0,0,300,400,Westfall,Longshore,86400,-" } },
 	["520"] = { "-", { "0,0,300,400,Westfall,Longshore,3600,-", "1,0,310,500,Westfall,-,7200,-", "2,0,-1,-1,Westfall,-,7200,-" } },
 	["3872"] = { "-", { "0,33,-1,-1,Shadowfang Keep,-" } },
 	["14506"] = { "Summoned by Warlock", {} },
+	["601"] = { "Never released", {} },
 }
 local ANSWERS = {
-	BTY = function () return "5:6:1:0:0:0:0:0:0:0", { "G,1,R,O,40,0,2,1,0,Westfall,Eastern Kingdoms", "G,4,R,O,10,0,2,0,0,Duskwood,Eastern Kingdoms", "G,5,R,O,3483,8,1,0,0,Hellfire Peninsula,Outland", "G,6,R,I,33,0,1,0,0,Shadowfang Keep,Dungeons and raids", "G,7,R,S,0,0,1,0,0,Summoned%2C place unknown,Summoned" } end,
+	BTY = function () return "5:7:1:0:0:0:0:0:0:0", { "G,1,R,O,40,0,2,1,0,Westfall,Eastern Kingdoms", "G,4,R,O,10,0,3,0,0,Duskwood,Eastern Kingdoms", "G,5,R,O,3483,8,1,0,0,Hellfire Peninsula,Outland", "G,6,R,I,33,0,1,0,0,Shadowfang Keep,Dungeons and raids", "G,7,R,S,0,0,1,0,0,Summoned%2C place unknown,Summoned" } end,
 	BTYB = function (args) assert(args[4] == "R", "the rares aren't asked for as rares") return nil, ROWS end,
 	BTYW = function (args) local p = PLACES[args[3]] or { "-", { "0,0,500,500,Duskwood,Darkshire,300,-" } } return args[3] .. ":1:" .. p[1], p[2] end,
 	INSC = function (args) return "1", { "C," .. args[3] .. ",15,15,1234,0,456,20,30,2000,1,0,0,Slark" } end,
@@ -51,7 +54,7 @@ end
 
 function CHECK(t)
 	local J, tick, find, textShown, buttonShown = Journal, t.tick, t.find, t.textShown, t.buttonShown
-	local function id(group, entry) return group * 1000000 + entry end
+	local function id(group, entry) return (group + 1) * 10000000 + entry end
 	local function row(key) return find(function (f) return f.__kind == "Button" and rawget(f, "category") and f.category.id == key and f:IsVisible() end) end
 	local function press(b, ...) assert(b, "nothing to press").__scripts.OnClick(b, ...) tick(1) end
 	-- Opens the rows over one that aren't open, then picks it.
@@ -71,7 +74,7 @@ function CHECK(t)
 		J.SetMasterView("E")
 		J.OpenSection("rares", true) tick(2)
 		assert(row(EK) and row("R:Outland") and row("R:Dungeons and raids") and row("R:Summoned"), "the top rows")
-		assert(row(EK).category.total == 3 and row(EK).category.done == 1, "a rare of two zones counts twice: " .. row(EK).category.total)
+		assert(row(EK).category.total == 4 and row(EK).category.done == 1, "a rare of two zones counts twice: " .. row(EK).category.total)
 		pick(id(1, 519), EK, "g1")
 		assert(row(id(1, 519)).category.note == "Lv 15" and row(id(1, 520)).category.note == "Lv 19-20", "the levels")
 		assert(textShown("^By Altchar") and textShown("^At every stage$") and textShown("^Longshore, Westfall$") and textShown("^1d.* after a kill$"), "the facts")
@@ -101,6 +104,21 @@ function CHECK(t)
 		pick(id(4, 999999), EK, "g4")
 		assert(textShown("^A rare creature seen around Darkshire, in Duskwood%.$"), "the plain sentence")
 		assert(textShown("^Only before stage 5"), "its stages")
+	end)
+
+	t.step("a holiday's rare, and one that nobody can meet", function ()
+		pick(id(4, 13602), EK, "g4")
+		assert(textShown("^Holiday$") and textShown("^Winter Veil$"), "the holiday")
+		assert(row("gone") and row("gone").category.total == 0, "Unobtainable counts: " .. tostring(row("gone") and row("gone").category.total))
+		pick(id(0, 601), "gone")
+		assert(textShown("^Unobtainable$") and textShown("^Never released$") and not textShown("^Killed$") and not textShown("^Location$"), "the reason")
+		J.SetFilterShown("rares", "unobtainable", false)
+		assert(not row("gone"), "the Filter's Unobtainable")
+		J.ResetFilters("rares")
+		for _, order in ipairs({ "expansion", "stage", "place" }) do
+			page().org.SetOrder(order) page().Draw() tick(1)
+			assert(row("gone"), "Unobtainable is missing in the order " .. order)
+		end
 	end)
 
 	t.step("Loot, the orders, the Filter, and the search", function ()

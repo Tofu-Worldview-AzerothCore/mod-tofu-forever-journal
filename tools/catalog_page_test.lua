@@ -59,7 +59,7 @@ function CHECK(t)
 	local function hover(b) b.__scripts.OnEnter(b) local out = table.concat(t.tip(), "\n") b.__scripts.OnLeave(b) return out end
 
 	-- A rare's row: its group and its entry (TofuBounty.lua, ZONE_ID).
-	local function rare(group, entry) return group * 1000000 + entry end
+	local function rare(group, entry) return (group + 1) * 10000000 + entry end
 	t.step("a page of entries under their places: what was saved, and the page of one", function ()
 		JournalCharDB.tofuCreatures = { rares = { group = 4 } } -- as saved before Organize
 		J.SetMasterView("E")

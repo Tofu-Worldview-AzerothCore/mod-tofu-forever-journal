@@ -135,7 +135,7 @@ function CHECK(t)
 		J.OpenSection("rares", true)
 		-- the counts come, and the pick is made before the list does
 		SKIP = "BTYB" t.tick(0.5)
-		pick(1001424) t.tick(0.5)
+		pick(20001424) t.tick(0.5)
 		SKIP = nil t.tick(1)
 		assert(shown("Jangolode Mine"), "the places stay on Loading")
 	end)

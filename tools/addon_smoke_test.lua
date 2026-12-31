@@ -3856,8 +3856,8 @@ step("sub-tab labels and averaged titles fill in when a top tab opens", function
 	J.OpenSection("explore", true)
 	tick(12) -- each faction's counts are asked one at a time
 	assert(subLabel("Exploration"):find("^Exploration %(4/%d+, %d+%%%)$"), "Exploration's own label: " .. subLabel("Exploration"))
-	assert(subLabel("Quests"):find("^Quests %(%d+%% | %d+%%%)$") and subLabel("Rares"):find("^Rares %(50%%%)$") and subLabel("Critters"):find("^Critters %(50%%%)$") and subLabel("World Bosses"):find("^World Bosses %(25%%%)$") and subLabel("Library"):find("^Library %(%d+%%%)$"),
-		"World's other labels: " .. table.concat({ subLabel("Quests"), subLabel("Rares"), subLabel("Critters"), subLabel("World Bosses"), subLabel("Library") }, "; "))
+	assert(subLabel("Quests"):find("^Quests %(%d+%% | %d+%%%)$") and subLabel("Rares"):find("^Rares %(50%%%)$") and subLabel("Critters"):find("^Critters %(50%%%)$") and subLabel("Elite & World Bosses"):find("^Elite & World Bosses %(25%%%)$") and subLabel("Library"):find("^Library %(%d+%%%)$"),
+		"World's other labels: " .. table.concat({ subLabel("Quests"), subLabel("Rares"), subLabel("Critters"), subLabel("Elite & World Bosses"), subLabel("Library") }, "; "))
 	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("^PvE: World %(%d+%.%d%% | %d+%.%d%%%)$"), "World's title: " .. tostring(JournalFrame.title:GetText()))
 	J.OpenSection("mounts", true)
 	tick(4)
@@ -4085,13 +4085,13 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.SetFilterShown("gear", "locked", false)
 	assert(not textShown("^Tier 5$"), "the Armory's Locked")
 	J.ResetFilters("gear")
-	-- Rares, Critters, World Bosses: a page each, from the continents; Loved and Not loved only on Critters; a world boss once, whoever killed it.
+	-- Rares, Critters, Elite & World Bosses: a page each, from the continents; Loved and Not loved only on Critters; a world boss once, whoever killed it.
 	J.OpenSection("rares", true)
 	tick(0.5)
 	fb.__scripts.OnClick(fb)
 	assert(check("Killed") and not check("Loved"), "love filters outside Critters")
 	J.filterMenu:Hide()
-	local slark, digger = 1000519, 1001424
+	local slark, digger = 20000519, 20001424
 	assert(railRow("R:Eastern Kingdoms").category.total == 2 and railRow("g1") and not railRow("g2") and not railRow("R:Kalimdor"), "Rares' sidebar, and the first zone opened")
 	assert(railRow(slark) and railRow(digger) and buttonShown("Overview"), "Rares' rows, and the first one's page")
 	J.SetFilterShown("rares", "killed", false)
@@ -4107,11 +4107,11 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.ResetFilters("critters")
 	J.OpenSection("bosses", true)
 	tick(0.5)
-	assert(railRow("e1").category.done == 2 and railRow("e1").category.total == 2 and railRow(6109) and railRow(6110), "World Bosses' sidebar")
+	assert(railRow("kindworld").category.done == 2 and railRow("kindworld").category.total == 2 and railRow(40006109) and railRow(40006110), "Elite & World Bosses' sidebar")
 	J.SetFilterShown("bosses", "killed", false)
 	assert(not textShown("^Azuregos$") and not textShown("^Twice Slain$"), "a boss killed by either faction is Killed")
 	J.ResetFilters("bosses")
-	railRow(6109).__scripts.OnClick(railRow(6109))
+	railRow(40006109).__scripts.OnClick(railRow(40006109))
 	tick(0.5)
 	assert(textShown("^By Hordechar") and buttonShown("Overview"), "a killed boss's page")
 	-- Professions: a recipe from several sources shows while one is ticked; a locked one the view doesn't know can be hidden.

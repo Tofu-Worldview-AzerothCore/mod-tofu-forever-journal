@@ -636,7 +636,7 @@ local ROWS = {
 	{ key = "quests", text = "Quests", tab = "Quests" },
 	{ key = "rares", text = "Rares killed", tab = "Rares" },
 	{ key = "critters", text = "Critters", tab = "Critters" },
-	{ key = "bosses", text = "World bosses", tab = "World Bosses" },
+	{ key = "bosses", text = "Elite and world bosses", tab = "Elite & World Bosses" },
 	{ key = "books", text = "Books read", tab = "Library" },
 	{ key = "lore", text = "Lore found" },
 }

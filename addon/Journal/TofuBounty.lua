@@ -1,4 +1,4 @@
--- Tofu Worldview fork: World's Rares and World Bosses tabs (keys rares and bosses), and what they share with Critters (J.Bounty; TofuCritters.lua). Server prefix BTY (src/JournalTofuBounty.cpp).
+-- Tofu Worldview fork: World's Rares and Elite & World Bosses tabs (keys rares and bosses), and what they share with Critters (J.Bounty; TofuCritters.lua). Server prefix BTY (src/JournalTofuBounty.cpp).
 --
 -- The faction leaders are on PvP's Cities (TofuPvpBosses.lua), which shows them on Exploration through J.OpenCreatureSpot below. Who of the view killed what counts from install plus what the achievements already prove.
 --
@@ -14,7 +14,7 @@ local RANK_ELITE, RANK_RARE_ELITE, RANK_BOSS, RANK_RARE = 1, 2, 3, 4
 local SECTIONS = {
 	R = { key = "rares", name = "Rares", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_01", tip = "Rares killed, in the view shown. One kill counts for the whole account." },
 	C = { key = "critters", name = "Critters", icon = "Interface\\Icons\\Spell_Magic_PolymorphRabbit", tip = "Critters killed or given a /love, in the view shown. One counts for the whole account." },
-	W = { key = "bosses", name = "World Bosses", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", tip = "World bosses killed, in the view shown. One kill counts for the whole account." },
+	W = { key = "bosses", name = "Elite & World Bosses", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", tip = "World bosses and outdoor elite bosses killed, in the view shown. One kill counts for the whole account." },
 }
 local PLACE_ICONS = { ["Dungeons and raids"] = "Interface\\Icons\\Achievement_Boss_EdwinVancleef", ["Elsewhere"] = "Interface\\Icons\\INV_Misc_Map_01", ["Summoned"] = "Interface\\Icons\\INV_Misc_Rune_01" }
 
@@ -28,7 +28,8 @@ for letter, s in pairs(SECTIONS) do
 	local function isKilled(e) return killed(e.state) end
 	local function isLoved(e) return loved(e.state) end
 	local love = letter == "C" and J.Filters.Choices("Love", { { "loved", "Loved", isLoved }, { "notLoved", "Not loved", function (e) return not isLoved(e) end } }) or {}
-	J.UseFilter(s.key, { J.Filters.Progress(isKilled, { "killed", "Killed" }, { "notKilled", "Not killed" }), love, J.Filters.Locked(letter == "C" and critterDone or isKilled), letter ~= "C" and J.Filters.Leaves(isKilled) or J.Filters.Unobtainable(critterDone, function (e) return e.gone end) })
+	local kinds = letter == "W" and J.Filters.Choices("Kind", { { "world", "World bosses", function (e) return e.rank == RANK_BOSS end }, { "elite", "Elite bosses", function (e) return e.rank ~= RANK_BOSS end } }) or {}
+	J.UseFilter(s.key, { J.Filters.Progress(isKilled, { "killed", "Killed" }, { "notKilled", "Not killed" }), love, kinds, J.Filters.Locked(letter == "C" and critterDone or isKilled), letter ~= "C" and J.Filters.Leaves(isKilled) or {}, J.Filters.Unobtainable(letter == "C" and critterDone or isKilled, function (e) return e.gone end) })
 	J.RegisterViews(s.key, { E = true, A = true, H = true, C = true })
 end
 
@@ -305,7 +306,7 @@ local function landNode(section, parent, tip) return { id = section .. ":" .. pa
 J.Bounty = { SECTIONS = SECTIONS, ORDER = ORDER, Killed = killed, Loved = loved, CritterDone = critterDone, Outdated = old, Saved = saved, ByWhom = byWhom, KillLines = killLines, LandNode = landNode }
 
 -----------------------------------------
--- World Bosses and Rares (keys bosses and rares): one page for both, laid out as a dungeon's (Chris, 2026-12-28 and 2026-12-30). Left: every world boss with loot, or every rare under its zone, by place, expansion, or progression stage. Middle: the zone's map with a skull on each spawn, or the creature's model, large; under it a card with a small model, a sentence or two of lore, and for a world boss tips. Right: Overview (when it is there and where, how long it takes to come back, who killed it, and core's boss view) and Loot (the instance page's list, Loot.lua). The list is server command BTYB (src/JournalTofuBounty.cpp), the fight and the loot INSC, INSA, INSW, and INSL (src/JournalTofuInstance.cpp). The rares' lore and icons are J.RARE_LORE (RareLore.lua, generated).
+-- Elite & World Bosses and Rares (keys bosses and rares): one page for both, laid out as a dungeon's (Chris, 2026-12-28, 30, and 31). Left: every boss or rare under its zone, by place, expansion, or progression stage, the bosses first by kind; what nobody can meet stands under Unobtainable, in no total. Middle: the zone's map with a skull on each spawn, or the creature's model, large; under it a card with a small model, a sentence or two of lore, and for a world boss tips. Right: Overview (when it is there and where, how long it takes to come back, who killed it, and core's boss view) and Loot (the instance page's list, Loot.lua). The list is server command BTYB (src/JournalTofuBounty.cpp), the fight and the loot INSC, INSA, INSW, and INSL (src/JournalTofuInstance.cpp). The rares' lore and icons are J.RARE_LORE (RareLore.lua, generated).
 --
 -- A rare of several zones is an entry in each and counts once. One in a dungeon has no map here: its model stands in the middle, and Location opens the dungeon's page. Whether a rare is up is not told (Chris, 2026-12-30).
 --
@@ -319,7 +320,7 @@ do
 	local MOST_SPOTS = 60 -- the server sends no more places of a creature
 	local ASK_AGAIN = 20 -- seconds until Overview asks again whether the boss is up
 
-	-- Each boss's icon, its place in the lore (zone, entry), and the card's texts. By hand, 2026-12-29, from data/lore and the boss scripts and spells at core 020e207.
+	-- Each world boss's icon, its place in the lore (zone, entry), and the card's texts. By hand, 2026-12-29 and 31, from data/lore and the boss scripts and spells at core 020e207. An elite boss gets a plain sentence (about).
 	local BOSSES = {
 		[6109] = { icon = "INV_Misc_Head_Dragon_Blue", zone = 16, entry = 16304, lore = "A great dragon of the blue flight, who ranges the south of Azshara and guards the secrets of the arcane.", bring = "a magic dispel for Chill.", watch = "for Reflection: hold your spells while it is up. Whoever dies to him is marked, and stunned if they come back to the fight." },
 		[12397] = { icon = "Spell_Shadow_SummonFelGuard", zone = 4, entry = 4009, lore = "A demon lord driven back to the Tainted Scar after the Legion's defeat in the Third War, until the Dark Portal opened again.", bring = "curse removal for Mark of Kazzak, and a magic dispel for Twisted Reflection, which heals him.", watch = "for your mana: Mark of Kazzak drains it, and whoever has none left explodes." },
@@ -329,12 +330,32 @@ do
 		[14890] = { icon = "INV_Misc_Head_Dragon_Green", zone = 10, entry = 10015, lore = "A green dragon lost to the Nightmare, who rages in the Twilight Grove that peace is a fleeting thing.", watch = "for his shades: at 75, 50, and 25% health he leaves the fight to three of them. He fears, and the green fog puts you to sleep." },
 		[17711] = { icon = "Spell_Shadow_SummonInfernal", zone = 3520, lore = "A war machine of the Burning Legion that walks the ground before the Black Temple.", watch = "for Earthquake, which hits everyone, and Crush Armor on the tank. Whoever he kills is marked, and dies again if they come back to the fight." },
 		[18728] = { icon = "Spell_Shadow_SummonFelGuard", zone = 3483, entry = 3483304, lore = "The doom lord who reopened the Dark Portal and commands the Burning Legion in Outland from the Throne of Kil'jaeden.", bring = "a magic dispel for Twisted Reflection, which heals him.", watch = "for your mana: Mark of Kazzak drains it, and whoever has none left explodes. Every death heals him." },
+		[14435] = { icon = "INV_Sword_39", zone = 1377, entry = 1377305, lore = "The Windseeker, prince of the air elementals, whose essence was split and bound. Highlord Demitrian calls him back for whoever holds both halves of the bindings." },
+		[14862] = { icon = "INV_Misc_Bone_HumanSkull_01", lore = "An emissary of the Qiraji who comes to Silithus when somebody draws the ancient glyphs for the quest The Calling." },
+		[15203] = { icon = "Spell_Fire_Fire", lore = "Prince of the Abyssal Council's fire, called at a Greater Wind Stone in Silithus by those who wear the full disguise and signet of the Twilight's Hammer.", watch = "for Blast Wave, and for Mark of Flames, which makes fire hurt more." },
+		[15204] = { icon = "Spell_Nature_Cyclone", lore = "High marshal of the Abyssal Council's air, called at a Greater Wind Stone in Silithus by those who wear the full disguise and signet of the Twilight's Hammer.", watch = "for Enveloping Winds, which takes a player out of the fight, and Updraft." },
+		[15205] = { icon = "Spell_Nature_EarthShock", lore = "Baron of the Abyssal Council's earth, called at a Greater Wind Stone in Silithus by those who wear the full disguise and signet of the Twilight's Hammer.", watch = "for Massive Tremor, which hits everyone near him, and Mortal Strike on the tank." },
+		[15305] = { icon = "Spell_Frost_SummonWaterElemental", lore = "Lord of the Abyssal Council's water, called at a Greater Wind Stone in Silithus by those who wear the full disguise and signet of the Twilight's Hammer.", bring = "a poison cure for Venom Spit.", watch = "for Sunder Armor on the tank." },
+		[15467] = { icon = "Ability_Hunter_Pet_CoreHound", lore = "A two-headed hound of the old war, who rises from Lake Elune'ara in Moonglade during the Lunar Festival when enough fireworks are lit and his minions fall.", watch = "for Starfall and his cleave. The light that is left where he dies gives a blessing: stand in it." },
+		[15571] = { icon = "INV_Misc_Fish_01", zone = 16, entry = 16022, lore = "A monster of the deep in Azshara's Bay of Storms, who carries a shard of the Scepter of the Shifting Sands and comes to an arcanite buoy.", watch = "for the water: the fight is on and under the waves." },
+		[18338] = { icon = "Spell_Shadow_SummonFelGuard", lore = "A doom lord who led the Burning Legion's attack on the cities of Azeroth in the days before the Dark Portal opened again." },
+		[9503000] = { icon = "INV_Misc_Bone_HumanSkull_01", lore = "What the Corrupted Ashbringer keeps of Highlord Mograine. Tirion Fordring draws it out in the Eastern Plaguelands, and it must be beaten to cleanse the blade.", bring = "about ten players.", watch = "for Mortal Strike, Shadow Bolt Volley, and a frenzy below 30% health." },
+		[28103] = { icon = "INV_Misc_Bone_HumanSkull_01", zone = 3711, entry = 3711037, lore = "One of the three who lead the Scourge down the Avalanche into Sholazar Basin.", bring = "Freya's Horn and the Etymidian, which the quest Reclamation lends you.", watch = "for Mortal Strike and Shadow Barrage." },
+		[28208] = { icon = "INV_Misc_Head_Dragon_01", zone = 3711, entry = 3711037, lore = "The frost wyrm among the three who lead the Scourge down the Avalanche into Sholazar Basin.", bring = "Freya's Horn and the Etymidian, which the quest Reclamation lends you.", watch = "for Wing Buffet and the skeletons he calls." },
+		[28212] = { icon = "INV_Misc_Bone_HumanSkull_01", zone = 3711, entry = 3711037, lore = "The sculptor of flesh among the three who lead the Scourge down the Avalanche into Sholazar Basin.", bring = "Freya's Horn and the Etymidian, which the quest Reclamation lends you.", watch = "for Poison Spray." },
+		[31099] = { icon = "INV_Misc_Bone_HumanSkull_01", lore = "The abomination of Naxxramas, whom the Lich King sends to Acherus when the Knights of the Ebon Blade turn on him. Only a Death Knight on the last quests of the Scarlet Enclave meets him here.", watch = "for Hateful Strike, and a frenzy at 5% health." },
+		[31565] = { icon = "Spell_Shadow_AntiShadow", zone = 1497, entry = 1497402, lore = "The dreadlord who served Sylvanas and betrayed her at the Wrath Gate. Thrall and the Horde fight their way to him in the Undercity.", watch = "for Shadow Bolt Volley. Thrall's strength carries you through the battle: stay near him." },
+		[31844] = { icon = "INV_Misc_Bone_HumanSkull_01", zone = 1497, entry = 1497402, lore = "The first thing that Putress's plague throws at Thrall and the Horde in the courtyard over the Undercity.", watch = "for where Thrall is: his strength carries you through the battle." },
+		[32483] = { icon = "Ability_Hunter_Pet_Worm", zone = 1497, entry = 1497402, lore = "A worm grown fat on blight, which bars King Varian's way through the sewers of the Undercity.", watch = "for Blight Breath, and for Ingest, which swallows a player." },
+		[32511] = { icon = "INV_Misc_Bone_HumanSkull_01", zone = 1497, entry = 1497402, lore = "The gatekeeper of the traitors in the Undercity, who stands before the inner rooms.", watch = "for Veil of Shadow, which cuts healing." },
+		[32588] = { icon = "Achievement_Boss_Illidan", lore = "A vision of the past. As Arthas you fight the duel at the foot of Icecrown again, on the quest The Hunter and the Prince.", watch = "for your health: you have only what the vision lends you." },
 	}
 	local TIPS = { { "bring", "Bring", "80d67a" }, { "watch", "Watch", "ff997a" } }
 
 	-- What the card says of a creature: { lore, bring, watch, zone and entry of its lore, icon (a file) }.
 	local function about(e)
-		if e.section == "W" then return BOSSES[e.entry] or {} end
+		if BOSSES[e.entry] then return BOSSES[e.entry] end
+		if e.section == "W" then return { lore = "An elite boss" .. (e.zoneName ~= "" and " of " .. e.zoneName or "") .. (e.brings == "Q" and ", there for a quest." or e.brings == "S" and ", who comes only when called." or ".") } end
 		local known = J.RARE_LORE[e.entry]
 		if known then return { lore = known[1], icon = known[2], zone = known[3], entry = known[4] } end
 		-- One the generated list doesn't have, from a module or a later core.
@@ -360,6 +381,8 @@ do
 					e.zone, e.zoneName, e.parent, e.instance = g and g.zone, g and g.label or "", g and g.parent or "Elsewhere", g and g.instance
 					-- the stages it is there for; a server without them knows only its zone's
 					e.era, e.ends = tonumber(r[20]) or e.era, tonumber(r[21]) or 0
+					-- what nobody can meet, what brings it (Q a quest, S somebody calls it), and its holiday; a server without them lists only what stands there
+					e.gone, e.brings, e.event = tonumber(r[22]) == 1, J.NonEmpty(text(r[23])), J.NonEmpty(text(r[24]))
 					table.insert(out.entries, e)
 				end
 				known[section][view] = out
@@ -371,18 +394,18 @@ do
 	-----------------------------------------
 	-- progression
 
-	local function gone(e) return J.LeaveState(e.ends) == "gone" end
+	local function past(e) return J.LeaveState(e.ends) == "gone" end
 
 	-- The stages in a few words, for the sidebar: "stage 8+", "before stage 8"; nil without any.
 	local function stagesShort(e)
 		if not J.Has(J.HELLO_PROGRESSION) then return nil end
-		if e.ends > 0 then return "|cff" .. (gone(e) and "ff5555" or "c299ff") .. "before stage " .. e.ends .. "|r" end
+		if e.ends > 0 then return "|cff" .. (past(e) and "ff5555" or "c299ff") .. "before stage " .. e.ends .. "|r" end
 		return e.era > 0 and "stage " .. e.era .. "+" or nil
 	end
 
 	-- For Overview: a text and its color.
 	local function stagesLong(e)
-		if e.ends > 0 then return "Only before stage " .. e.ends .. (gone(e) and ": gone for this character" or ""), gone(e) and DOWN or J.PROGRESSION_COLOR end
+		if e.ends > 0 then return "Only before stage " .. e.ends .. (past(e) and ": gone for this character" or ""), past(e) and DOWN or J.PROGRESSION_COLOR end
 		if e.era == 0 then return "At every stage" end
 		local how = J.STAGE_OPENED_BY[e.era]
 		return "From stage " .. e.era .. " on (" .. (J.TIER_NAMES[e.era] or J.EraName(e.era)) .. ")" .. (J.StageLocked(e.era) and how and ": " .. how:sub(1, 1):lower() .. how:sub(2) or ""), J.StageLocked(e.era) and DOWN or nil
@@ -512,13 +535,20 @@ do
 		-- When it is there, where, whether it is up, and who killed it.
 		local function facts(e, places)
 			local fact = overview.Fact
-			if J.Has(J.HELLO_PROGRESSION) then
+			if e.gone then
+				fact("Unobtainable", e.areas, function (tip) tip:AddLine("Nobody can meet it on this server. It counts in no total.", 1, 1, 1, true) end, DOWN)
+				if not killed(e.state) then return end
+			elseif J.Has(J.HELLO_PROGRESSION) then
 				local text, color = stagesLong(e)
 				fact("Stage", text, function (tip) tip:AddLine("You are at progression stage " .. (J.state or 0) .. "/18. A character outside of its stages can't see it.", 1, 1, 1, true) end, color) -- own: a sentence
 			end
 			local s = places and places.spots[1]
 			local how = places and J.NonEmpty(places.how)
-			if how then fact("Summoned", (how:gsub("^Summoned:? ?", ""):gsub("^%l", string.upper)), function (tip) tip:AddLine("It has no place of its own: it comes when something calls it.", 1, 1, 1, true) end) end
+			if how and not e.gone then
+				local quest = e.brings == "Q"
+				fact("Brought by", (how:gsub("^Summoned:? ?", ""):gsub("^%l", string.upper)), function (tip) tip:AddLine(quest and "It is there to fight while somebody is on this quest." or "It has no place of its own: it comes when something calls it.", 1, 1, 1, true) end)
+			end
+			if e.event then fact("Holiday", e.event, function (tip) tip:AddLine("It is there only during this holiday.", 1, 1, 1, true) end, J.PROGRESSION_COLOR) end
 			if (e.instance or 0) > 0 then
 				fact("Location", e.zoneName, function (tip) tip:AddLine("Click to open its page.", 1, 1, 1) end, nil, function () J.OpenInstance(e.instance) end)
 			elseif not s then
@@ -533,15 +563,15 @@ do
 					if #places.spots > 1 and e.areas ~= "" then tip:AddLine(e.areas, 1, 1, 1, true) end
 					tip:AddLine(mapped and "Click to see it on Exploration's map." or "Click to flag it on your map.", 1, 1, 1)
 				end, nil, function ()
-					if not mapped then J.FlagSpot(e.entry, e.name, SECTION == "W" and 0 or e.group, s.index) return end
+					if not mapped then J.FlagSpot(e.entry, e.name, e.group, s.index) return end
 					if #places.spots == 1 then J.OpenExploreSpot(e.zone, { x = s.x / 1000, y = s.y / 1000, name = e.name, place = place }) return end
 					local ground = {}
 					for _, x in ipairs(places.spots) do if x.x >= 0 and x.zone == s.zone then table.insert(ground, { x.x / 1000, x.y / 1000 }) end end
 					J.OpenExploreSpot(e.zone, { name = e.name, ground = ground })
 				end)
-				if SECTION == "W" then
+				if SECTION == "W" and s.delay then
 					local left = s.back and s.back - (GetTime() - places.at)
-					local hidden = J.StageLocked(e.era) or gone(e)
+					local hidden = J.StageLocked(e.era) or past(e)
 					if not left then
 						fact("Right now", "Nobody can tell")
 					elseif left <= 0 then
@@ -566,7 +596,7 @@ do
 			end
 			n.Begin()
 			n.Line(e.name, 1, 0.82, 0)
-			if SECTION == "R" then n.Line(rankText(e.rank) .. ", level " .. levelText(e) .. ", ID " .. e.entry, 0.75, 0.75, 0.75, "GameFontHighlightSmall") end
+			if not BOSSES[e.entry] then n.Line(rankText(e.rank) .. ", level " .. levelText(e) .. ", ID " .. e.entry, 0.75, 0.75, 0.75, "GameFontHighlightSmall") end
 			if about.lore then n.Line(about.lore, 1, 1, 1, "GameFontHighlightSmall") end
 			for _, t in ipairs(TIPS) do
 				if about[t[1]] then
@@ -592,7 +622,7 @@ do
 			drawNotes(e)
 
 			local width = math.floor(middle:GetWidth() or 0)
-			local hidden = J.StageLocked(e.era) or gone(e)
+			local hidden = J.StageLocked(e.era) or past(e)
 			local hasMap = J.WORLD_ZONES[e.zone or 0] ~= nil and width > 60
 			local onMap = stage.Show({ name = e.name, creature = unit or e.entry, locked = hidden, map = hasMap, model = db.stage == "model" })
 			J.SetShown(map, onMap)
@@ -640,32 +670,41 @@ do
 	-----------------------------------------
 	-- the pages
 
-	local ZONE_ID = 1000000 -- a sidebar row of a creature: its group times this and its entry, a number, so that it is the same row in every order
+	local ZONE_ID = 10000000 -- a sidebar row of a creature: its group times this and its entry, a number, so that it is the same row in every order
+	local KINDS = {
+		[true] = { id = "kindworld", name = "World Bosses", icon = SECTIONS.W.icon, order = 1, tip = "Killed. Creatures of boss rank, for a group or a raid." },
+		[false] = { id = "kindelite", name = "Elite Bosses", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01", order = 2, tip = "Killed. Outdoor elites with many times the health of their level, or the target of a group quest." },
+	}
+	-- What nobody can meet: in every order under this row, and in no total.
+	local GONE = { id = "gone", name = "Unobtainable", icon = "Interface\\Icons\\INV_Misc_Bone_Skull_02", order = 99, tip = "Never released, or of an event that doesn't run on this server." }
 
 	local function create(panel, SECTION)
 		local KEY, rares = SECTIONS[SECTION].key, SECTION == "R"
 		local function kept()
 			local db = saved(KEY)
-			if rares and type(db.at.place) == "number" and db.at.place < ZONE_ID then db.at.place = nil end -- a zone, from before 2026-12-31
+			if type(db.at.place) == "number" and db.at.place < ZONE_ID then db.at.place = nil end -- a zone or a boss, from before 2027
 			return db
 		end
 		local draw
 		local function creatureNode(e)
 			local icon = about(e).icon
-			return { id = rares and e.group * ZONE_ID + e.entry or e.entry, name = e.name, order = rares and e.minLevel or nil, icon = icon and "Interface\\Icons\\" .. icon or J.NameIcon(e.name), note = rares and e.ends == 0 and "Lv " .. levelText(e) or stagesShort(e), tip = function (tip)
-				tip:AddLine((rares and rankText(e.rank) .. ", " or "") .. e.zoneName .. ", level " .. levelText(e), 1, 1, 1)
-				if rares then tip:AddLine(killed(e.state) and "Killed" .. byWhom(e.killedBy, e.killedAt) or "Not killed yet", 0.8, 0.8, 0.8, true) end
+			return { id = (e.group + 1) * ZONE_ID + e.entry, name = e.name, order = e.minLevel, icon = icon and "Interface\\Icons\\" .. icon or J.NameIcon(e.name), note = not (rares and e.ends == 0) and stagesShort(e) or "Lv " .. levelText(e), tip = function (tip)
+				tip:AddLine(rankText(e.rank) .. (e.zoneName ~= "" and ", " .. e.zoneName or "") .. ", level " .. levelText(e), 1, 1, 1)
+				if e.gone then tip:AddLine(e.areas .. ". It counts in no total.", 1, 0.33, 0.33, true) return end
+				tip:AddLine(killed(e.state) and "Killed" .. byWhom(e.killedBy, e.killedAt) or "Not killed yet", 0.8, 0.8, 0.8, true)
+				if e.brings and e.areas ~= "" and e.spawns == 0 then tip:AddLine(e.areas, 0.8, 0.8, 0.8, true) end
+				if e.event then tip:AddLine("Limited time: " .. e.event, J.PROGRESSION_COLOR[1], J.PROGRESSION_COLOR[2], J.PROGRESSION_COLOR[3], true) end
 				if J.LeaveNote(e.ends) then tip:AddLine("Progression: here only for a character before stage " .. e.ends .. "/18.", J.PROGRESSION_COLOR[1], J.PROGRESSION_COLOR[2], J.PROGRESSION_COLOR[3], true) end
 			end }
 		end
-		-- What stands under a top row: a world boss itself, and a rare under its zone, dungeon, or way to be summoned.
+		-- What stands under a top row: a creature under its zone, dungeon, or way to be summoned; one that nobody can meet has none.
 		local function under(e)
-			if not rares then return { creatureNode(e) } end
+			if e.gone then return { creatureNode(e) } end
 			return { { id = "g" .. e.group, name = e.zoneName, icon = J.NameIcon(e.zoneName), tip = "Killed" }, creatureNode(e) }
 		end
 		local function path(top, e)
 			local out = under(e)
-			table.insert(out, 1, top)
+			table.insert(out, 1, e.gone and GONE or top)
 			return out
 		end
 		local function stageNode(e)
@@ -676,17 +715,27 @@ do
 			return landNode(SECTION, e.parent, "Killed")
 		end
 		local orders = {
-			J.OrderBy(J.FACETS.expansion, under, { tip = "Which part of the progression opens each one on this server.", when = false }),
+			J.OrderBy(J.Derive(J.FACETS.expansion, { of = function (_, e) return e.gone and GONE or J.FACETS.expansion:of(e) end }), under, { tip = "Which part of the progression opens each one on this server.", when = false }),
 			{ key = "stage", name = "By progression stage", tip = "The stage each one is there from.", when = function () return J.Has(J.HELLO_PROGRESSION) end, path = function (e)
 				local out = path(stageNode(e), e)
-				if rares then out[2].id = out[1].id .. "/" .. out[2].id end -- a zone can stand under several stages
+				if not e.gone then out[2].id = out[1].id .. "/" .. out[2].id end -- a zone can stand under several stages
 				return out
 			end },
-			{ key = "place", name = "By place", tip = rares and "Where they live: continents and their zones, dungeons and raids, and what is summoned." or "The continents they are on.", path = function (e) return path(parentNode(e), e) end },
+			{ key = "place", name = "By place", tip = rares and "Where they live: continents and their zones, dungeons and raids, and what is summoned." or "Where they are fought: continents and their zones.", path = function (e) return path(parentNode(e), e) end },
 		}
-		if rares then table.insert(orders, 1, table.remove(orders)) end
+		if rares then
+			table.insert(orders, 1, table.remove(orders))
+		else
+			table.insert(orders, 1, { key = "kind", name = "By kind", tip = "World bosses, and the elite bosses of each zone.", path = function (e)
+				local world = e.rank == RANK_BOSS
+				local out = path(KINDS[world], e)
+				if e.gone then return out end
+				if world then table.remove(out, 2) else out[2].id = "elite/" .. out[2].id end
+				return out
+			end })
+		end
 		J.CreateCatalogPage(panel, {
-			key = KEY, saved = kept, loading = rares and "Loading the rares..." or "Loading the world bosses...",
+			key = KEY, saved = kept, loading = rares and "Loading the rares..." or "Loading the bosses...",
 			place = { get = function () return kept().tab end, set = function (tab) kept().tab = tab end },
 			data = {
 				perView = true,
@@ -704,16 +753,19 @@ do
 			end,
 			organize = {
 				orders = orders,
-				count = function (e) return killed(e.state) and 1 or 0, 1 end,
-				unit = rares and function (e) return e.entry end or nil,
+				count = function (e)
+					if e.gone then return 0, 0 end
+					return killed(e.state) and 1 or 0, 1
+				end,
+				unit = function (e) return e.entry end,
 			},
 			search = { match = function (e, words)
-				return e.name:lower():find(words, 1, true) ~= nil or e.zoneName:lower():find(words, 1, true) ~= nil or rares and e.areas:lower():find(words, 1, true) ~= nil or tostring(e.entry) == words
+				return e.name:lower():find(words, 1, true) ~= nil or e.zoneName:lower():find(words, 1, true) ~= nil or e.areas:lower():find(words, 1, true) ~= nil or tostring(e.entry) == words
 			end },
 			list = { width = 330, draw = drawRow },
 			detail = {
 				model = 170, build = function (d, page) J.CreatePanelRows(d, { page = KEY, redraw = function () page.DrawDetail() end }) end, draw = drawDetail, steady = true,
-				load = function (e, done) loadWhere(e.entry, rares and e.group or 0, function (places) done(places or { how = "", spots = {}, at = GetTime() }) end) end,
+				load = function (e, done) loadWhere(e.entry, e.group, function (places) done(places or { how = "", spots = {}, at = GetTime() }) end) end,
 				-- The row picked is the creature itself; what a search finds is listed until one is picked.
 				default = function (page) return not page.Searching() and page.entries[1] or nil end,
 			},

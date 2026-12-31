@@ -61,7 +61,7 @@ J.TOFU_TABS = {
 	explore = { name = "Exploration", order = 72, prefixes = { "EXP" }, file = "TofuExplore.lua" },
 	rares = { name = "Rares", order = 75, prefixes = { "BTY" }, file = "TofuBounty.lua" },
 	critters = { name = "Critters", order = 76, prefixes = {}, file = "TofuBounty.lua" }, -- shares BTY
-	bosses = { name = "World Bosses", order = 77, prefixes = {}, file = "TofuBounty.lua" }, -- shares BTY
+	bosses = { name = "Elite & World Bosses", order = 77, prefixes = {}, file = "TofuBounty.lua" }, -- shares BTY
 	library = { name = "Library", order = 78, prefixes = { "LIB" }, file = "TofuLibrary.lua" },
 	reputations = { name = "Reputations", order = 79, prefixes = { "REP" }, file = "TofuReputations.lua" },
 	events = { name = "World Events", order = 79.5, prefixes = { "WEV" }, file = "TofuWorldEvents.lua" },

@@ -91,7 +91,7 @@ function CHECK(t)
 			return table.concat(list, ",")
 		end
 		J.OpenSection("explore", true)
-		assert(sides() == "Library>Rares,World Bosses>World Events", sides())
+		assert(sides() == "Library>Rares,Elite & World Bosses>World Events", sides())
 		-- Every tab: its sub-tabs in order, and between which its dividers stand (Chris, 2026-12-31).
 		for _, want in ipairs({
 			{ "professions", "profoverview,professions,profsecondary,profother,profcatalog,profpath", "Overview>Primary,Other>Compendium,Compendium>Leveling Path" },
@@ -122,7 +122,7 @@ function CHECK(t)
 		local world
 		for _, top in ipairs(J.TOP_TABS) do if top.key == "world" then world = top end end
 		assert(world.subs[5] == J.SUB_DIVIDER and world.subs[9] == J.SUB_DIVIDER, "World's dividers moved")
-		for _, hide in ipairs({ { { "events" }, "Library>Rares" }, { { "rares", "critters", "bosses" }, "Library>World Events" }, { { "explore", "quests", "reputations", "library" }, "World Bosses>World Events" } }) do
+		for _, hide in ipairs({ { { "events" }, "Library>Rares" }, { { "rares", "critters", "bosses" }, "Library>World Events" }, { { "explore", "quests", "reputations", "library" }, "Elite & World Bosses>World Events" } }) do
 			for _, key in ipairs(hide[1]) do sections[key].available = function () return false end end
 			J.Fire("READY")
 			J.OpenSection(hide[1][1] == "events" and "rares" or "events", true)

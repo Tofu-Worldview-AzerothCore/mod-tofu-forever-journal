@@ -1,10 +1,10 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: World's Rares, Critters, and World Bosses tabs (keys rares, critters, and bosses; one tab, Bounty and then Rares and Critters, until 2026-12-26), server side (batch dec18-journal, T6). Addon side: addon/Journal/TofuBounty.lua, and TofuCritters.lua for Critters.
+ * mod-forever-journal, Tofu Worldview fork: World's Rares, Critters, and Elite & World Bosses tabs (keys rares, critters, and bosses; one tab, Bounty and then Rares and Critters, until 2026-12-26), server side (batch dec18-journal, T6). Addon side: addon/Journal/TofuBounty.lua, and TofuCritters.lua for Critters.
  *
  * Three lists, each a checklist for the character:
  *
- *   Rares            every rare and rare elite (creature_template.rank 4 and 2) players can reach: a spawn on an open map or in an instance the journal lists, or a summon by something they can reach (SmartAI, a summon group, an item, a boss or script the journal knows of)
- *   World bosses     every boss-rank creature (creature_template.rank 3) with a reachable open-world spawn and loot, whose faction is hostile to every player or neutral, as Azuregos is (so the faction leaders, friendly city NPCs, and the bosses of quests and scenes are not in it)
+ *   Rares            every rare and rare elite (creature_template.rank 4 and 2) players can reach: a spawn on an open map or in an instance the journal lists, or a summon by something they can reach (SmartAI, a summon group, an item, a boss or script the journal knows of, or JournalTofuBountyList.h); and those nobody can meet, which are in no total
+ *   Bosses           every boss-rank creature (creature_template.rank 3) with a reachable open-world spawn and loot, whose faction is hostile to every player or neutral, as Azuregos is (so the faction leaders and friendly city NPCs are not in it), and what JournalTofuBountyList.h adds by hand: outdoor elites, and bosses that a quest, a holiday, an object, or a script brings. Loot is not asked of those (Chris, 2026-12-31)
  *   Critters         every critter (creature_template.type 8) players can reach, by spawn or by a SmartAI or summon group summon (companion pets have neither, so they stay out), and what JournalTofuCritterList.h adds by hand: small creatures of another type, critters that a spell, an item, or a script brings, and those nobody can meet, which are in no total; one row per creature entry
  *
  * The faction bosses (JournalTofuPvpBosses.h) are recorded and placed here too, but listed only by PvP's Cities (Chris, 2026-12-24): they are in no group, total, or search answer of this tab.
@@ -26,7 +26,7 @@
  *            kills, last kill, first love: the player's own character's; who was first ("-", 0 when unknown) is not sent for the view C
  *            summoned 1 when it has no spawn of its own in this group (it is summoned there)
  *            areas    the subzones it spawns in here, most spawns first, or how it is summoned
- *   BTYB:<req>[:<view>[:<section>]]  -> BTYBR:<req>:<rows>, BTYBD rows as BTYG's with ,<stage it is there from>,<stage it is gone at, 0 for never> at the end, BTYBE      every world boss, or with section R every rare, one in several groups once for each
+ *   BTYB:<req>[:<view>[:<section>]]  -> BTYBR:<req>:<rows>, BTYBD rows as BTYG's with ,<stage it is there from>,<stage it is gone at, 0 for never> at the end, and ,<1 when nobody can meet it, else 0>,<Q a quest brings it, S it is called, - it is there>,<the holiday it is there for, - for none> after them, BTYBE      every boss, or with section R every rare, one in several groups once for each; one that nobody can meet and that has no place is in group 0, with the reason as its areas
  *   BTYC:<req>[:<view>]              -> BTYCR:<req>:<rows>, BTYCD rows, BTYCE                every critter, each followed by the groups it is in
  *       row  C,<entry>,<min level>,<max level>,<state>,<kills>,<last kill>,<name>,<killed first by>,<when>,<loved first by>,<when>,<how it is summoned>,<1 when nobody can meet it, else 0>,<the event it is there for, - for none>
  *            for the view C who is "-" and when the character's own
@@ -44,6 +44,7 @@
 #include "JournalAccount.h"
 #include "JournalShared.h"
 #include "JournalSources.h"
+#include "JournalTofuBountyList.h"
 #include "JournalTofuCritterList.h"
 #include "JournalTofu.h"
 #include "JournalTofuSpawnEras.h"
@@ -113,6 +114,8 @@ namespace
         float y = 0.0f;
         uint32 spawn = 0;       // a creature's spawn, and the seconds it takes to come back
         uint32 delay = 0;
+        uint8 from = 0;         // of a place where it is called: the stages it comes at (BountyList::Called)
+        uint8 until = 0;
     };
 
     // Who summons a creature that has no spawn of its own.
@@ -129,6 +132,7 @@ namespace
         char section = SECTION_RARE;
         std::vector<Spot> spots;
         std::vector<Summoner> summoners;
+        std::vector<Spot> called;       // where BountyList::CALLED says it appears
     };
 
     std::unordered_map<uint32, uint32> sBaseOf;             // difficulty entry -> its normal entry
@@ -160,8 +164,8 @@ namespace
         std::vector<Spot> summonSpots;  // where its summoners are, when it has no spot of its own
         std::string how;                // how it is summoned, when it has no spot of its own
         std::vector<Placement> placements;
-        bool noSource = false;          // a critter nothing gives (CritterList::NO_SOURCE)
-        std::vector<uint32> events;     // the game events that bring a critter, when all its spawns are theirs
+        bool noSource = false;          // nobody can meet it (CritterList::NO_SOURCE, BountyList::GONE)
+        std::vector<uint32> events;     // the game events that bring it, when all its spawns are theirs; of a rare or a boss only holidays
     };
 
     struct GroupData
@@ -345,8 +349,8 @@ namespace
     }
 
     // A spawn players can reach, with its zone and area. False for spawns on test and unused maps,
-    // maps turned off in `disables`, GM Island, and spawns that never appear (spawnMask 0).
-    bool ReachableSpot(SpawnData const& data, std::unordered_map<uint32, std::pair<uint32, uint32>> const& savedZones, Spot& out)
+    // maps turned off in `disables`, GM Island (but for BountyList::ON_GM_ISLAND; creature is 0 for an object), and spawns that never appear (spawnMask 0).
+    bool ReachableSpot(SpawnData const& data, uint32 creature, std::unordered_map<uint32, std::pair<uint32, uint32>> const& savedZones, Spot& out)
     {
         if (!data.spawnMask || sDisabledMaps.count(data.mapid))
             return false;
@@ -372,7 +376,7 @@ namespace
             sMapMgr->GetZoneAndAreaId(PHASEMASK_NORMAL, out.zone, out.area, data.mapid, data.posX, data.posY, data.posZ);
             BumpLoop();
         }
-        return !(open && out.zone == GM_ISLAND_ZONE);
+        return !(open && out.zone == GM_ISLAND_ZONE) || std::find(std::begin(BountyList::ON_GM_ISLAND), std::end(BountyList::ON_GM_ISLAND), creature) != std::end(BountyList::ON_GM_ISLAND);
     }
 
     // Players of both teams can fight it (world bosses): it attacks them all, or it is neutral until someone attacks it (Azuregos). Not one team's leaders or a city's own NPCs.
@@ -393,6 +397,11 @@ namespace
         sSummonerSpots.clear();
         LoadDisabledMaps();
 
+        std::unordered_set<uint32> listed; // the bosses named by hand
+        for (BountyList::Boss const& b : BountyList::BOSSES)
+            listed.insert(b.creature);
+        for (BountyList::Called const& c : BountyList::CALLED)
+            listed.insert(c.creature);
         CreatureTemplateContainer const* templates = sObjectMgr->GetCreatureTemplates();
         for (auto const& [entry, t] : *templates)
             for (uint32 variant : t.DifficultyEntry)
@@ -405,7 +414,7 @@ namespace
                 continue;
             if (t.rank == CREATURE_ELITE_RARE || t.rank == CREATURE_ELITE_RAREELITE)
                 sCandidates[entry].section = SECTION_RARE;
-            else if (t.rank == CREATURE_ELITE_WORLDBOSS && FightsAllPlayers(t.faction) && t.lootid && LootTemplates_Creature.HaveLootFor(t.lootid))
+            else if (listed.count(entry) || (t.rank == CREATURE_ELITE_WORLDBOSS && FightsAllPlayers(t.faction) && t.lootid && LootTemplates_Creature.HaveLootFor(t.lootid)))
                 sCandidates[entry].section = SECTION_WORLD_BOSS;
             else if ((t.type == CREATURE_TYPE_CRITTER || CritterList::In(CritterList::OTHER_TYPES, entry)) && !(t.unit_flags & UNIT_FLAG_NOT_SELECTABLE) && !(t.flags_extra & CREATURE_FLAG_EXTRA_TRIGGER))
                 sCandidates[entry].section = SECTION_CRITTER;
@@ -451,6 +460,24 @@ namespace
             }
         }
 
+        for (BountyList::Called const& c : BountyList::CALLED)
+        {
+            auto itr = sCandidates.find(c.creature);
+            if (itr == sCandidates.end())
+            {
+                LOG_ERROR("module", "mod-forever-journal: Bounty: creature {} of JournalTofuBountyList.h has no creature_template row", c.creature);
+                continue;
+            }
+            Spot spot;
+            spot.map = c.map;
+            spot.x = c.x;
+            spot.y = c.y;
+            spot.from = c.from;
+            spot.until = c.until;
+            spot.zone = Shared::ZoneAt(c.map, c.x, c.y, c.z, &spot.area);
+            itr->second.called.push_back(spot);
+        }
+
         for (auto const& [spawnId, data] : sObjectMgr->GetAllCreatureData())
         {
             for (uint32 id : { data.id, data.id2, data.id3 })
@@ -463,7 +490,7 @@ namespace
                 if (c == sCandidates.end() && !summoner)
                     continue;
                 Spot spot;
-                if (!ReachableSpot(data, savedZones, spot))
+                if (!ReachableSpot(data, id, savedZones, spot))
                     continue;
                 spot.spawn = uint32(spawnId);
                 spot.delay = data.spawntimesecs;
@@ -485,7 +512,7 @@ namespace
             if (list.size() >= SUMMONER_SPOTS)
                 continue;
             Spot spot;
-            if (ReachableSpot(data, savedZones, spot))
+            if (ReachableSpot(data, 0, savedZones, spot))
                 list.push_back(spot);
         }
         LOG_INFO("module", "mod-forever-journal: Bounty: {} candidate rares, world bosses, faction bosses and critters", sCandidates.size());
@@ -679,7 +706,7 @@ namespace
                     p.summoned = true;
                     p.areas = e.how;
                 }
-            if (byGroup.empty() && e.noSource)
+            if (e.noSource && (byGroup.empty() || e.section != SECTION_CRITTER))
                 return; // in no place at all
             if (byGroup.empty())
             {
@@ -786,8 +813,44 @@ namespace
         return found;
     }
 
-    // The game events that each critter's spawns belong to, for those whose every spawn is an event's.
-    void LoadCritterEvents()
+    // What JournalTofuBountyList.h says of a rare or a boss: that nobody can meet it, which side it is for, what the player needs for it, and where it is called.
+    void AddListed(Entry& e, Candidate const& c)
+    {
+        for (BountyList::Gone const& g : BountyList::GONE)
+            if (g.creature == e.entry)
+            {
+                e.noSource = true;
+                e.how = g.why;
+                return;
+            }
+        for (BountyList::Boss const& b : BountyList::BOSSES)
+            if (b.creature == e.entry && b.how)
+                e.how = b.how;
+        // A scene's boss is a friend of both sides until the quest turns it.
+        if (!e.alliance && !e.horde)
+            e.alliance = e.horde = true;
+        for (BountyList::Side const& s : BountyList::ONE_SIDE)
+            if (s.creature == e.entry)
+            {
+                e.alliance = s.alliance;
+                e.horde = !s.alliance;
+            }
+        if (!e.spots.empty())
+            return;
+        for (Spot const& s : c.called)
+            if (Reachable(s))
+                e.summonSpots.push_back(s);
+        for (BountyList::Called const& b : BountyList::CALLED)
+            if (b.creature == e.entry && !e.summonSpots.empty())
+            {
+                e.how = b.how;
+                if (b.event && std::find(e.events.begin(), e.events.end(), b.event) == e.events.end())
+                    e.events.push_back(b.event);
+            }
+    }
+
+    // The game events that the spawns of a rare, a boss, or a critter belong to, for those whose every spawn is an event's. Of the first two only a holiday counts: other events are the machinery of a quest.
+    void LoadEvents()
     {
         std::unordered_map<uint32, uint32> eventOf; // spawn -> event
         if (QueryResult result = WorldDatabase.Query("SELECT CAST(guid AS UNSIGNED), CAST(eventEntry AS SIGNED) FROM game_event_creature WHERE eventEntry > 0"))
@@ -800,7 +863,7 @@ namespace
         }
         for (Entry& e : sEntries)
         {
-            if (e.section != SECTION_CRITTER)
+            if (e.section == SECTION_LEADER)
                 continue;
             if (e.entry == CritterList::ATTUNED_FROG)
                 e.events.push_back(CritterList::ATTUNED_FROG_EVENT);
@@ -815,6 +878,12 @@ namespace
                 if (std::find(e.events.begin(), e.events.end(), itr->second) == e.events.end())
                     e.events.push_back(itr->second);
             }
+            if (e.section != SECTION_CRITTER)
+                std::erase_if(e.events, [](uint32 event)
+                {
+                    GameEventMgr::GameEventDataMap const& events = sGameEventMgr->GetEventMap();
+                    return event >= events.size() || events[event].HolidayId == HOLIDAY_NONE;
+                });
         }
     }
 
@@ -882,10 +951,12 @@ namespace
             for (Spot const& s : c.spots)
                 if ((c.section == SECTION_CRITTER ? ReachableCritter(s) : Reachable(s)) && (c.section != SECTION_WORLD_BOSS || Shared::IsOpenMapOrEnclave(s.map)))
                     e.spots.push_back(s);
-            if (e.spots.empty() && c.section == SECTION_WORLD_BOSS)
+            if (c.section == SECTION_RARE || c.section == SECTION_WORLD_BOSS)
+                AddListed(e, c);
+            if (e.spots.empty() && c.section == SECTION_WORLD_BOSS && e.summonSpots.empty())
                 continue; // a raid boss, or one no player can reach
 
-            if (e.spots.empty())
+            if (e.spots.empty() && e.summonSpots.empty() && !(c.section == SECTION_RARE && e.noSource))
             {
                 // Reachable only through a summoner players can reach.
                 std::vector<std::string> names;
@@ -955,7 +1026,7 @@ namespace
             });
 
         LoadLoveCriteria();
-        LoadCritterEvents();
+        LoadEvents();
 
         std::size_t gone = 0;
         for (Entry const& e : sEntries)
@@ -1151,6 +1222,7 @@ namespace
             Build();
     }
 
+    // p.group is 0 for one that nobody can meet and that has no place.
     std::string EntryRow(View const& v, uint32 index, Placement const& p)
     {
         Entry const& e = sEntries[index];
@@ -1163,9 +1235,9 @@ namespace
             auto f = all.find(entry);
             return f == all.end() ? "-,0" : Escape(f->second.name, 14) + "," + std::to_string(f->second.date);
         };
-        GroupData const& g = sGroups[p.group - 1];
+        uint8 const era = p.group ? sGroups[p.group - 1].era : 0;
         return Acore::StringFormat("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
-            p.group, e.entry, uint32(e.rank), uint32(e.minLevel), uint32(e.maxLevel), uint32(g.era), uint32(v.state[index]),
+            p.group, e.entry, uint32(e.rank), uint32(e.minLevel), uint32(e.maxLevel), uint32(era), uint32(v.state[index]),
             r.kills, r.lastKill, r.firstLove, uint32(p.summoned ? 0 : p.spots.size()), uint32(e.spots.size()), p.summoned ? 1 : 0,
             Escape(e.name, 40), Escape(p.areas, 48), first(v.kills, e.entry), first(v.loves, e.entry));
     }
@@ -1283,13 +1355,20 @@ namespace
         uint32 const era = sGroups[p.group - 1].era;
         CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(e.entry);
         uint32 from = 255, until = 0;
+        if (p.summoned)
+            for (Spot const& s : e.summonSpots)
+                if (s.map == sGroups[p.group - 1].map && s.zone == sGroups[p.group - 1].zone)
+                {
+                    from = std::min<uint32>(from, std::max<uint32>(era, Era::On() ? s.from : 0));
+                    until = std::max<uint32>(until, Era::On() && s.until ? s.until : 255);
+                }
         for (uint32 i : p.spots)
         {
             CreatureData const* data = sObjectMgr->GetCreatureData(e.spots[i].spawn);
             if (!data)
                 continue;
             uint32 first = era, last = 255;
-            for (auto const& [opens, ends] : { Quests::SpawnEras(data->ScriptId ? data->ScriptId : t ? t->ScriptID : 0), Quests::PhaseEras(data->phaseMask, e.spots[i].zone) })
+            for (auto const& [opens, ends] : { Quests::SpawnEras(data->ScriptId ? data->ScriptId : t ? t->ScriptID : 0), Quests::PhaseEras(data->phaseMask, e.spots[i].zone), Shared::ErasOfPhases(data->phaseMask) })
             {
                 first = std::max<uint32>(first, opens);
                 last = std::min<uint32>(last, ends);
@@ -1313,12 +1392,24 @@ namespace
                 Entry const& e = sEntries[i];
                 if (e.section != section || !Weight(v, viewer, e))
                     continue;
+                bool const gone = IsGone(e);
+                std::string const event = Escape(EventName(e), 24);
+                auto add = [&](Placement const& p, uint32 from, uint32 until)
+                {
+                    char const how = e.how.find("uest") != std::string::npos ? 'Q' : p.summoned ? 'S' : '-';
+                    rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", EntryRow(v, i, p), from, until, gone ? 1 : 0, how, event));
+                };
                 for (Placement const& p : e.placements)
                 {
                     auto const [from, until] = Stages(e, p);
-                    rows.push_back(Acore::StringFormat("{},{},{}", EntryRow(v, i, p), from, until));
-                    if (section == SECTION_WORLD_BOSS)
-                        break; // one row for each, by its first place
+                    add(p, from, until);
+                }
+                if (e.placements.empty() && gone)
+                {
+                    Placement nowhere;
+                    nowhere.summoned = true;
+                    nowhere.areas = e.how;
+                    add(nowhere, 0, 0);
                 }
             }
             Send(viewer, Acore::StringFormat("BTYBR:{}:{}", req, rows.size()));
