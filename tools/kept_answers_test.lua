@@ -118,8 +118,8 @@ function CHECK(t)
 		J.OpenFromKept("a page", open, function () again = again + 1 end)
 		t.tick(1)
 		assert(again == 0 and count("TRPL") == 1, again .. " openings, " .. count("TRPL") .. " questions")
-		JournalCharDB.kept.answers["OWN:M"].text = "1,1"
-		J.OpenFromKept("a page", function () J.Request("OWN", { "M" }, function (result) seenRows = #result.rows end) end, function () again = again + 1 end)
+		JournalCharDB.kept.answers["OWN:K"].text = "1,1"
+		J.OpenFromKept("a page", function () J.Request("OWN", { "K" }, function (result) seenRows = #result.rows end) end, function () again = again + 1 end)
 		assert(seenRows == 1, "not from disk")
 		t.tick(1)
 		assert(again == 1, again .. " openings")

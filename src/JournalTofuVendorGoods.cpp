@@ -3,11 +3,11 @@
  *
  *   VND:<req>:<kind>:<id>[.<id>...]  -> VNDR:<req>:<rows>, VNDD rows, VNDE
  *       kind T: what costs one of these items (a badge, an emblem); F: what asks for a standing with one of these factions; E: what the vendors of one of these game events sell, while it runs
- *       G,<item>,<asked id>,<quality>,<class>,<subclass>,<inventory type>,<item level>,<level>,<classes>,<races>,<side 0 both, 1 Alliance, 2 Horde>,<stage>,<price "item*count/...", or ->,<honor>,<arena points>,<copper>,<faction>,<standing>,<vendors "n/n/n">,<races that need no standing>,<name>
- *       V,<n>,<vendor>,<stage>,<side>,<zone>,<name>,<title>       one row for vendors of one zone with the same name and title, before the goods that name it
+ *       G,<item>,<asked id>,<quality>,<class>,<subclass>,<inventory type>,<item level>,<level>,<classes>,<races>,<side 0 both, 1 Alliance, 2 Horde>,<stage>,<price "item*count/...", or ->,<honor>,<arena points>,<copper>,<faction>,<standing>,<vendors "n/n/n">,<races that need no standing>,<name>,<the stage it is gone at, 0 for never>,<the profession of the recipe it teaches, or 0>,<that recipe's spell>
+ *       V,<n>,<vendor>,<stage>,<side>,<zone>,<name>,<title>,<the stage it is gone at, 0 for never>,<the standings its list asks for all at once "faction*rank/...", or ->       one row for vendors of one zone with the same name and title, before the goods that name it
  *   VNDM:<req>:<kind>:<id>:<vendor>[:<zone name>]  -> VNDMR:<req>:<ok|none>:<where>:<zone>:<x>:<y>, VNDME: flags the vendor on the world map; x and y in tenths of a percent of the zone's map, the zone 0 inside an instance or without a map
  *
- * The core's vendor lists are read, so the database decides, not this file. Listed: vendors spawned in the world (an event's only while it runs, but for kind E), of both factions, each with its side. A spawn or an item that mod-individual-progression has taken away by the character's stage is left out; one still to come has its stage. An item that costs several of the asked ones stands under each.
+ * The core's vendor lists are read, so the database decides, not this file. Listed: vendors spawned in the world (an event's only while it runs, but for kind E), of both factions, each with its side. A spawn or an item that mod-individual-progression has taken away by the character's stage is left out, but for kind F, which lists it with the stage it left at; one still to come has its stage. A vendor that a fight or a script calls is listed where that is (JournalTofuSummonedHomes.h). An item that costs several of the asked ones stands under each.
  * A standing is the item's own, the one a condition on the vendor's row asks for, or the one a condition on the dialogue option that opens the list asks for (NeedsOf). Kind F also lists what Glowcaps and Apexis pieces buy and the cities' tabards at the Argent Tournament, with the standing 0 when none is asked for.
  *
  * Released under the MIT License.
@@ -21,14 +21,20 @@
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GameEventMgr.h"
+#include "GameObject.h"
+#include "GameObjectData.h"
 #include "Journal.h"
 #include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "JournalTofuProfessions.h"
 #include "JournalTofuSpawnEras.h"
+#include "JournalTofuSummonedHomes.h"
 #include "MapMgr.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -79,6 +85,38 @@ namespace
         return spawns;
     }
 
+    // Where each creature of SUMMONED_HOMES lives.
+    Vendors::SummonedHome const* SummonedHomeOf(uint32 entry)
+    {
+        static std::unordered_map<uint32, Vendors::SummonedHome const*> const homes = []()
+        {
+            std::unordered_map<uint32, Vendors::SummonedHome const*> out;
+            for (Vendors::SummonedHome const& h : Vendors::SUMMONED_HOMES)
+                out[h.entry] = &h;
+            return out;
+        }();
+        auto const itr = homes.find(entry);
+        return itr == homes.end() ? nullptr : itr->second;
+    }
+
+    // The spawns of the objects that call a creature.
+    std::unordered_map<uint32, std::vector<GameObjectData const*>> const& CallingObjects()
+    {
+        static std::unordered_map<uint32, std::vector<GameObjectData const*>> const objects = []()
+        {
+            std::set<uint32> wanted;
+            for (Vendors::SummonedHome const& h : Vendors::SUMMONED_HOMES)
+                if (h.object)
+                    wanted.insert(h.object);
+            std::unordered_map<uint32, std::vector<GameObjectData const*>> out;
+            for (auto const& [spawn, data] : sObjectMgr->GetAllGOData())
+                if (wanted.count(data.id))
+                    out[data.id].push_back(&data);
+            return out;
+        }();
+        return objects;
+    }
+
     // Whether a spot is there now and its vendor deals with the character. Vendors that belong to the other side turn it away even where they don't attack.
     bool Open(Player* player, Spot const& s, bool bothSides)
     {
@@ -94,9 +132,10 @@ namespace
     }
 
     // mod-individual-progression's era phases (IndividualProgressionEras.cpp): one bit each for vanilla, TBC, and Wrath. A spawn of some eras only has just their bits, and every player has one.
+    constexpr uint32 ERA_BIT_VANILLA = 1u << 22;
     constexpr uint32 ERA_BIT_TBC = 1u << 23;
     constexpr uint32 ERA_BIT_WRATH = 1u << 24;
-    constexpr uint32 ERA_BITS = (1u << 22) | ERA_BIT_TBC | ERA_BIT_WRATH;
+    constexpr uint32 ERA_BITS = ERA_BIT_VANILLA | ERA_BIT_TBC | ERA_BIT_WRATH;
 
     // The arena season a spawn's script belongs to is the live one; true for every other script.
     bool InSeason(uint32 script)
@@ -156,14 +195,15 @@ namespace
         needs.push_back({ faction, rank, freeRaces });
     }
 
-    // What the dialogue option that opens a vendor's goods asks for: any one of these. Empty when it is open to all.
-    std::vector<Need> OptionNeeds(uint32 vendor)
+    // What the dialogue option that opens a vendor's goods asks for. Empty when it is open to all. Its conditions are alternatives, each of which may ask for several standings at once: those go into together when there is a single such alternative.
+    std::vector<Need> OptionNeeds(uint32 vendor, std::vector<Need>* together = nullptr)
     {
         CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(vendor);
         std::vector<Need> out;
         if (!t || !t->GossipMenuId)
             return out;
         uint32 freeRaces = 0;
+        std::vector<std::vector<Condition const*>> asked;
         auto const bounds = sObjectMgr->GetGossipMenuItemsMapBounds(t->GossipMenuId);
         for (auto itr = bounds.first; itr != bounds.second; ++itr)
         {
@@ -171,23 +211,28 @@ namespace
                 continue;
             if (itr->second.Conditions.empty())
                 return {};
-            std::map<uint32, std::pair<Condition const*, uint32>> groups; // by alternative: its standing, and the races it is for
+            std::map<uint32, std::pair<std::vector<Condition const*>, uint32>> groups; // by alternative: its standings, and the races it is for
             for (Condition const* c : itr->second.Conditions)
             {
-                auto& [standing, races] = groups[c->ElseGroup];
+                auto& [standings, races] = groups[c->ElseGroup];
                 if (RankOf(c) > REP_NEUTRAL)
-                    standing = c;
+                    standings.push_back(c);
                 else if (c->ConditionType == CONDITION_RACE && !c->NegativeCondition)
                     races |= c->ConditionValue1;
             }
-            for (auto const& [group, asked] : groups)
-                if (asked.first)
-                    AddNeed(out, asked.first->ConditionValue1, RankOf(asked.first), ~0u);
+            for (auto const& [group, needs] : groups)
+                if (needs.first.empty())
+                    freeRaces |= needs.second;
                 else
-                    freeRaces |= asked.second;
+                    asked.push_back(needs.first);
         }
+        for (std::vector<Condition const*> const& standings : asked)
+            for (Condition const* c : standings)
+                AddNeed(out, c->ConditionValue1, RankOf(c), ~0u);
         for (Need& n : out)
             n.freeRaces = freeRaces;
+        if (together && asked.size() == 1 && asked.front().size() > 1)
+            *together = out;
         return out;
     }
 
@@ -300,9 +345,19 @@ namespace
         return false;
     }
 
-    struct VendorRow { std::size_t index = 0; uint32 entry = 0; uint8 stage = 0; uint8 side = 0; };
-    struct Good { uint8 stage = FOR_GOOD; uint8 sides = 0; std::set<std::size_t> vendors; std::optional<Need> need; };
+    struct VendorRow { std::size_t index = 0; uint32 entry = 0; uint8 stage = 0; uint8 until = 0; uint8 side = 0; };
+    struct Good { uint8 stage = FOR_GOOD; uint8 until = 0; uint8 sides = 0; std::set<std::size_t> vendors; std::optional<Need> need; };
     constexpr uint8 BOTH_SIDES = 3;
+
+    uint32 UntilField(uint8 until) { return until == FOR_GOOD ? 0 : until; }
+
+    std::string TogetherField(uint32 vendor)
+    {
+        std::string out;
+        for (Need const& n : Vendors::TogetherAt(vendor))
+            out += (out.empty() ? "" : "/") + std::to_string(n.faction) + "*" + std::to_string(uint32(n.rank));
+        return out.empty() ? "-" : out;
+    }
 
     void HandleGoods(Player* player, std::string const& req, Ask const& ask)
     {
@@ -313,27 +368,29 @@ namespace
         std::sort(sellers.begin(), sellers.end());
 
         uint8 const own = Era::State(player);
+        bool const past = ask.kind == 'F'; // Reputations also lists what an earlier stage sold (Chris, 2026-12-30)
         std::map<std::tuple<std::string, std::string, std::string>, VendorRow> vendors;
         std::map<std::tuple<uint32, uint32, uint32>, Good> goods; // the id asked for, the item, its extended cost
         for (uint32 entry : sellers)
         {
             CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
             uint8 const side = Vendors::SideOf(entry);
-            for (Spot const& s : Vendors::SpotsOf(entry))
+            for (Spot const& s : Vendors::HomesOf(entry))
             {
                 uint32 const event = ask.EventOf(s);
                 std::optional<Spot> const meant = ask.Meant(s);
-                std::optional<uint8> const seen = meant ? Vendors::StageOf(player, *meant, true) : std::nullopt;
-                if (!seen)
+                std::optional<Vendors::Stages> const seen = meant ? Vendors::StagesAt(player, *meant, true) : std::nullopt;
+                if (!seen || (!past && own >= seen->until))
                     continue;
-                auto const [itr, added] = vendors.try_emplace({ Vendors::PlaceName(s), t->Name, t->SubName }, VendorRow{ vendors.size(), entry, *seen, side });
+                auto const [itr, added] = vendors.try_emplace({ Vendors::PlaceName(s), t->Name, t->SubName }, VendorRow{ vendors.size(), entry, seen->from, seen->until, side });
                 VendorRow& row = itr->second;
                 // the row is open as soon as one of its vendors is
-                if (*seen < row.stage)
+                if (seen->from < row.stage)
                 {
                     row.entry = entry;
-                    row.stage = *seen;
+                    row.stage = seen->from;
                 }
+                row.until = std::max(row.until, seen->until);
                 if (row.side != side)
                     row.side = 0;
                 for (VendorItem const* v : sObjectMgr->GetNpcVendorItemList(entry)->m_items)
@@ -346,12 +403,13 @@ namespace
                     if (matches.empty())
                         continue;
                     auto const [from, until] = StagesOf(entry, v->item);
-                    if (until != FOR_GOOD && own >= until)
+                    if (!past && own >= until)
                         continue;
                     for (uint32 id : matches)
                     {
                         Good& g = goods[{ id, v->item, v->ExtendedCost }];
-                        g.stage = std::min(g.stage, std::max(*seen, from));
+                        g.stage = std::min(g.stage, std::max(seen->from, from));
+                        g.until = std::max(g.until, std::min(seen->until, until));
                         g.sides |= side ? side : BOTH_SIDES;
                         g.vendors.insert(row.index);
                         // several vendors: the one that asks for the least
@@ -370,7 +428,7 @@ namespace
         {
             auto const& [zone, name, title] = key;
             if (used.count(row.index))
-                rows.push_back("V," + std::to_string(row.index) + "," + std::to_string(row.entry) + "," + std::to_string(row.stage) + "," + std::to_string(row.side) + "," + Escape(zone, 40) + "," + Escape(name, 40) + "," + Escape(title, 40));
+                rows.push_back("V," + std::to_string(row.index) + "," + std::to_string(row.entry) + "," + std::to_string(row.stage) + "," + std::to_string(row.side) + "," + Escape(zone, 40) + "," + Escape(name, 40) + "," + Escape(title, 40) + "," + std::to_string(UntilField(row.until)) + "," + TogetherField(row.entry));
         }
         for (auto const& [key, g] : goods)
         {
@@ -390,7 +448,8 @@ namespace
             row += "," + (cost ? Index::ItemList(cost->reqitem, cost->reqitemcount, MAX_ITEM_EXTENDED_COST_REQUIREMENTS) : std::string("-"));
             for (uint32 value : { cost ? cost->reqhonorpoints : 0u, cost ? cost->reqarenapoints : 0u, copper, g.need ? g.need->faction : 0u, g.need ? uint32(g.need->rank) : 0u })
                 row += "," + std::to_string(value);
-            rows.push_back(row + "," + sellersOf + "," + std::to_string(g.need ? g.need->freeRaces & BOTH_RACES : 0) + "," + Escape(proto->Name1, 60));
+            auto const [skill, spell] = Vendors::RecipeOf(*proto);
+            rows.push_back(row + "," + sellersOf + "," + std::to_string(g.need ? g.need->freeRaces & BOTH_RACES : 0) + "," + Escape(proto->Name1, 60) + "," + std::to_string(UntilField(g.until)) + "," + std::to_string(skill) + "," + std::to_string(spell));
         }
         Send(player, "VNDR:" + req + ":" + std::to_string(rows.size()));
         SendRows(player, "VNDD:" + req, rows);
@@ -452,7 +511,7 @@ namespace Journal::Vendors
             FactionGoods out;
             for (auto const& [entry, t] : *sObjectMgr->GetCreatureTemplates())
             {
-                VendorItemData const* list = Spawns().count(entry) ? sObjectMgr->GetNpcVendorItemList(entry) : nullptr;
+                VendorItemData const* list = Spawns().count(entry) || SummonedHomeOf(entry) ? sObjectMgr->GetNpcVendorItemList(entry) : nullptr;
                 if (!list)
                     continue;
                 for (VendorItem const* v : list->m_items)
@@ -506,6 +565,70 @@ namespace Journal::Vendors
         return itr->second;
     }
 
+    std::vector<Spot> const& HomesOf(uint32 entry)
+    {
+        std::vector<Spot> const& spawns = SpotsOf(entry);
+        SummonedHome const* home = spawns.empty() ? SummonedHomeOf(entry) : nullptr;
+        if (!home)
+            return spawns;
+        static std::unordered_map<uint32, std::vector<Spot>> known;
+        auto const [itr, added] = known.try_emplace(entry);
+        if (!added)
+            return itr->second;
+        CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
+        if (!t)
+            return itr->second;
+        if (home->creature)
+        {
+            for (Spot s : SpotsOf(home->creature))
+            {
+                s.entry = entry;
+                itr->second.push_back(s);
+            }
+        }
+        else if (home->object)
+        {
+            auto const objects = CallingObjects().find(home->object);
+            if (objects != CallingObjects().end())
+                for (GameObjectData const* data : objects->second)
+                {
+                    MapEntry const* map = sMapStore.LookupEntry(data->mapid);
+                    uint32 const zone = map && !map->Instanceable() ? sMapMgr->GetZoneId(data->phaseMask, data->mapid, data->posX, data->posY, data->posZ) : 0;
+                    itr->second.push_back({ entry, data->mapid, data->phaseMask, zone, data->posX, data->posY, t->ScriptID, 0 });
+                }
+        }
+        else
+            itr->second.push_back({ entry, home->map, PHASEMASK_NORMAL, 0, 0.0f, 0.0f, t->ScriptID, 0 });
+        return itr->second;
+    }
+
+    std::vector<Need> const& TogetherAt(uint32 vendor)
+    {
+        static std::unordered_map<uint32, std::vector<Need>> known;
+        auto const [itr, added] = known.try_emplace(vendor);
+        if (added)
+            OptionNeeds(vendor, &itr->second);
+        return itr->second;
+    }
+
+    std::pair<uint32, uint32> RecipeOf(ItemTemplate const& proto)
+    {
+        if (proto.Class == ITEM_CLASS_RECIPE)
+            for (auto const& s : proto.Spells)
+                if (s.SpellId > 0)
+                {
+                    std::vector<uint32> spells{ uint32(s.SpellId) };
+                    if (SpellInfo const* info = sSpellMgr->GetSpellInfo(uint32(s.SpellId)))
+                        for (SpellEffectInfo const& effect : info->Effects)
+                            if (effect.Effect == SPELL_EFFECT_LEARN_SPELL && effect.TriggerSpell)
+                                spells.push_back(effect.TriggerSpell);
+                    for (uint32 spell : spells)
+                        if (uint32 const skill = Recipes::SkillOf(spell))
+                            return { skill, spell };
+                }
+        return { 0, 0 };
+    }
+
     uint8 SideOf(uint32 entry)
     {
         CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
@@ -514,25 +637,30 @@ namespace Journal::Vendors
         return sides == FACTION_MASK_ALLIANCE ? 1 : sides == FACTION_MASK_HORDE ? 2 : 0;
     }
 
-    std::optional<uint8> StageOf(Player* player, Spot const& s, bool bothSides)
+    std::optional<Stages> StagesAt(Player* player, Spot const& s, bool bothSides)
     {
         if (!Open(player, s, bothSides) || !InSeason(s.script))
             return std::nullopt;
         auto const [scriptFrom, scriptUntil] = Quests::SpawnEras(s.script);
         auto const [phaseFrom, phaseUntil] = Quests::PhaseEras(s.phaseMask, s.zone);
-        uint8 const until = std::min(scriptUntil, phaseUntil);
-        if (until != FOR_GOOD && Era::State(player) >= until)
-            return std::nullopt;
-        uint8 stage = std::max({ Era::Zone(s.map, s.zone), scriptFrom, phaseFrom });
-        uint32 const own = player->GetPhaseMask() & ERA_BITS;
-        if (own && !(s.phaseMask & ~ERA_BITS) && !(s.phaseMask & own))
+        Stages out{ std::max({ Era::Zone(s.map, s.zone), scriptFrom, phaseFrom }), std::min(scriptUntil, phaseUntil) };
+        if (uint32 const own = player->GetPhaseMask() & ERA_BITS; own && s.phaseMask && !(s.phaseMask & ~ERA_BITS))
         {
-            // of other eras only: gone when they are all before the character's
-            if (s.phaseMask < own)
-                return std::nullopt;
-            stage = std::max(stage, own < ERA_BIT_TBC && (s.phaseMask & ERA_BIT_TBC) ? Era::TBC : Era::WOTLK);
+            // of some eras only
+            if (!(s.phaseMask & ERA_BIT_VANILLA))
+                out.from = std::max(out.from, s.phaseMask & ERA_BIT_TBC ? Era::TBC : Era::WOTLK);
+            if (!(s.phaseMask & ERA_BIT_WRATH))
+                out.until = std::min(out.until, s.phaseMask & ERA_BIT_TBC ? Era::WOTLK : Era::TBC);
         }
-        return stage;
+        return out;
+    }
+
+    std::optional<uint8> StageOf(Player* player, Spot const& s, bool bothSides)
+    {
+        std::optional<Stages> const stages = StagesAt(player, s, bothSides);
+        if (!stages || (stages->until != FOR_GOOD && Era::State(player) >= stages->until))
+            return std::nullopt;
+        return stages->from;
     }
 
     std::string PlaceName(Spot const& s)

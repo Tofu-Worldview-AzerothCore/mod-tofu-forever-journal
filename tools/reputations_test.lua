@@ -49,14 +49,16 @@ local CARDS = {
 	["942"] = { "2:5", {
 		"V,17904,8,0,3521,790,638,0,Zangarmarsh,Fedryen Swiftspear,Cenarion Expedition Quartermaster", "V,20916,8,0,3483,-1,-1,0,Hellfire Peninsula,Mortog Steamhead,-", "V,5191,0,1,1657,500,500,1,Darnassus,Shalumon,Tabard Vendor",
 		"K,0,8,0,41,Heroic,The Steamvault", "M,0,17798,250,7,41,3,2,0,Warlord Kalithresh", "M,0,17803,15,7,41,0,0,0,Coilfang Oracle", "K,1,8,3521,0,-,Zangarmarsh", "M,1,18088,15,4,0,0,0,0,Bloodscale Enchantress", "M,1,18089,15,4,0,0,0,0,Bloodscale Slavedriver", "M,1,18087,15,4,0,0,0,0,Bloodscale Enchantress", "M,1,18340,5,3,0,0,0,0,Steam Pump Overseer",
-		"Q,167,250,R,8,0,9000,0,Plants of Zangarmarsh", "Q,9784,75,R,8,5,-,0,Identify Plant Parts", "Q,9999,75,R,8,0,3500,0,Early Work", "R,28000,9999,7,3,8,0,1,Reed Staff,Preparing for War",
+		"Q,167,250,R,8,0,9000,0,Plants of Zangarmarsh", "Q,9784,75,R,8,5,-,0,Identify Plant Parts", "Q,9999,75,R,8,0,3500,0,Early Work", "R,28000,9999,7,3,8,0,1,Reed Staff,Preparing for War,0,0,0",
 	} },
 	["21"] = { "1:0", { "H,2496,0,0,33,272,770,0,Stranglethorn Vale,Baron Revilgaz,-" } },
 }
 local GOODS = {
-	["76"] = { "V,0,3362,0,2,Orgrimmar,Ogunaro Wolfrunner,Kennel Master", "V,1,33553,15,2,Icecrown,Freka Bloodaxe,Orgrimmar Quartermaster",
+	["76"] = { "V,0,3362,0,2,Orgrimmar,Ogunaro Wolfrunner,Kennel Master", "V,1,33553,15,2,Icecrown,Freka Bloodaxe,Orgrimmar Quartermaster,0,-",
+		"G,12330,76,4,15,5,0,60,60,0,0,2,0,-,0,0,10000000,76,7,0,2,Horn of the Red Wolf,2,0,0",
 		"G,1132,76,3,15,5,0,40,20,0,0,2,0,-,0,0,10000,76,7,0,2,Horn of the Timber Wolf", "G,45581,76,1,4,0,19,1,0,0,0,2,15,44990*50,0,0,0,76,0,1,0,Orgrimmar Tabard" },
-	["942"] = { "V,0,17904,8,0,Zangarmarsh,Fedryen Swiftspear,Cenarion Expedition Quartermaster", "V,1,5191,0,1,Darnassus,Shalumon,Tabard Vendor",
+	["942"] = { "V,0,17904,8,0,Zangarmarsh,Fedryen Swiftspear,Cenarion Expedition Quartermaster,0,-", "V,1,5191,0,1,Darnassus,Shalumon,Tabard Vendor,0,-", "V,2,23484,8,0,Shattrath City,Haldor the Compulsive,Aldor Apothecary,0,932*7/935*7/942*7",
+		"G,32898,942,1,0,2,0,70,65,0,0,0,8,24245*2,0,0,0,942,7,2,0,Shattrath Flask of Fortification,0,0,0", "G,25527,942,2,9,4,0,60,0,0,0,0,8,-,0,0,50000,942,7,0,0,Plans: Test Rune,0,333,42613",
 		"G,33999,942,4,15,5,0,70,70,0,0,0,8,-,0,0,20000000,942,7,0,0,Cenarion War Hippogryph", "G,25526,942,2,9,4,0,60,0,0,0,0,8,-,0,0,50000,942,5,0,0,Plans: Greater Rune of Warding", "G,31804,942,1,4,0,19,20,0,0,0,0,0,-,0,0,10000,942,7,0/1,0,Cenarion Expedition Tabard" },
 	["21"] = {},
 }
@@ -78,6 +80,7 @@ function CHECK(t)
 	UnitRace = function () return "Orc", "Orc" end
 	UnitFactionGroup = function () return "Horde", "Horde" end
 	local J, tick, find, textShown = Journal, t.tick, t.find, t.textShown
+	HAS = J.Has
 	local function page() return find(function (f) return type(rawget(f, "Page")) == "table" and f.Page.key == "reputations" end).Page end
 	local function pick(id) page().OpenRow(id) tick(1) end
 	local function names() local out = {} for _, e in ipairs(page().entries) do table.insert(out, e.name) end return table.concat(out, "; ") end
@@ -147,9 +150,14 @@ function CHECK(t)
 		assert(textShown("10%% less") and line("Ogunaro Wolfrunner") and line("Freka Bloodaxe") and line("Champion's Seals"), "the vendors")
 		assert(not line("Bone") and not textShown("OTHER CHARACTERS") and textShown("^Quests$") and textShown("^Other factions$") and not textShown("^Kills$"), "the sections")
 		assert(line("Without a standing") and not line("Horn of the Timber Wolf"), "the standings under Rewards")
-		assert(line("Exalted").figure:GetText():find("1 item") and not line("Exalted").figure:GetText():find("reached"), line("Exalted").figure:GetText())
+		assert(line("Exalted").figure:GetText():find("2 items") and not line("Exalted").figure:GetText():find("reached"), line("Exalted").figure:GetText())
 		click(line("Exalted"))
 		assert(line("Horn of the Timber Wolf"), "a standing's rewards")
+		J.Has = function (flag) return flag == J.HELLO_PROGRESSION or HAS(flag) end
+		page().DrawDetail()
+		assert(line("Horn of the Red Wolf").desc:GetText():find("Gone since stage 2") and line("Horn of the Red Wolf").line.dim and not line("Horn of the Timber Wolf").line.dim, "what an earlier stage sold")
+		J.Has = HAS
+		page().DrawDetail()
 		assert(textShown("25%% of what is gained with Undercity, Thunder Bluff counts here too."), "what the others give")
 		assert(line("Quests done once: 40 / 120") and line("Orgrimmar Commendation Badge") and textShown("^Quests count through Exalted%."), "what raises it")
 	end)
@@ -249,6 +257,38 @@ function CHECK(t)
 		assert(line("Reed Staff").figure:GetText() == "quest", "a quest's reward")
 		assert(line("Cenarion Expedition Tabard") and not line("Plans: Greater Rune of Warding"), "a standing that is closed")
 		eq(#page().extra.own, 2)
+	end)
+	t.step("a vendor that wants several standings at once, a recipe, and a mount the account has", function ()
+		assert(line("Shattrath Flask of Fortification").desc:GetText():find("also Exalted with The Aldor and The Sha'tar", 1, true), line("Shattrath Flask of Fortification").desc:GetText())
+		local real, went = Journal.OpenRecipe, nil
+		Journal.OpenRecipe = function (skill, spell) went = skill .. ":" .. spell end
+		click(line("Plans: Test Rune"))
+		Journal.OpenRecipe = real
+		eq(went, "333:42613")
+		-- the item the catalog names, and another that teaches the same
+		local link, show, has = nil, Journal.ShowCollection, J.OwnedIn
+		Journal.ShowCollection = function (kind, id) went = kind .. " " .. id end
+		J.Has = function (flag) return flag == J.HELLO_COLLECTIONS or HAS(flag) end
+		J.Fire("CACHE_RESET")
+		J.Cache().collections = nil
+		local request = J.Request
+		J.Request = function (cmd, a, done)
+			if cmd ~= "C" then return request(cmd, a, done) end
+			J.After(0.2, function () done({ meta = {}, rows = a[1] == "M" and { { "N", "item-33999", 43927 }, { 43927, 1, 5, 4, 3, 0, 1, 8, "-", "1-1", 0 } } or {} }) end)
+		end
+		J.OpenItemClick(33999, "Cenarion War Hippogryph", 4)
+		eq(went, "333:42613")
+		tick(1)
+		eq(went, "mounts 43927")
+		eq(J.CollectionLink(33999).id, J.CollectionLink(5).id)
+		J.OwnedIn = function (kind, e, view) return kind == "mounts" and e.id == 43927 and view == "E" end
+		page().DrawDetail()
+		assert(line("Cenarion War Hippogryph").text:GetText():find("ReadyCheck%-Ready") and not line("Shattrath Flask of Fortification").text:GetText():find("ReadyCheck"), "the check")
+		local b = line("Cenarion War Hippogryph")
+		b.__scripts.OnEnter(b)
+		J.Request, J.OwnedIn, Journal.ShowCollection, J.Has = request, has, show, HAS
+		page().Refresh()
+		tick(1)
 	end)
 	t.step("a faction without a vendor", function ()
 		pick("cities/G")

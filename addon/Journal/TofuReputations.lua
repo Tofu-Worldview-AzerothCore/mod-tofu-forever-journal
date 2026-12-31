@@ -263,7 +263,7 @@ local function parseFaction(result)
 		local function s(i) return J.Unescape(tostring(r[i])) end
 		local side = ({ "A", "H" })[n(4)]
 		if r[1] == "V" or r[1] == "H" then
-			local v = { entry = n(2), era = n(3), faction = side, zone = n(5), x = n(6) / 1000, y = n(7) / 1000, many = n(8) == 1, place = s(9), name = s(10), title = J.NonEmpty(s(11)) }
+			local v = { entry = n(2), era = n(3), faction = side, zone = n(5), x = n(6) / 1000, y = n(7) / 1000, many = n(8) == 1, place = s(9), name = s(10), title = J.NonEmpty(s(11)), ends = n(12) }
 			if r[1] == "H" then out.home = v else table.insert(out.vendors, v) end
 		elseif r[1] == "K" then
 			at[n(2)] = { era = n(3), zone = n(4), instance = n(5), difficulty = J.NonEmpty(s(6)), place = s(7), most = 0, fewest = 0, creatures = {} }
@@ -287,7 +287,8 @@ local function parseFaction(result)
 		elseif r[1] == "S" then
 			table.insert(out.spill, { from = n(2), percent = n(3), til = n(4) })
 		elseif r[1] == "R" then
-			table.insert(out.rewards, { item = n(2), quest = n(3), rank = n(4), quality = n(5), era = n(6), faction = ({ "A", "H" })[n(7)], choice = n(8) == 1, name = s(9), questName = s(10) })
+			table.insert(out.rewards, { item = n(2), quest = n(3), rank = n(4), quality = n(5), era = n(6), faction = ({ "A", "H" })[n(7)], choice = n(8) == 1, name = s(9), questName = s(10), ends = n(11) })
+			J.NoteRecipe(n(2), n(12), n(13))
 		end
 	end
 	-- The character's own side first, then what is open, then by place and name.
@@ -296,6 +297,7 @@ local function parseFaction(result)
 		local x, y = a.faction and a.faction ~= own and 1 or 0, b.faction and b.faction ~= own and 1 or 0
 		if x ~= y then return x < y end
 		if a.era ~= b.era then return a.era < b.era end
+		if a.ends ~= b.ends then return (a.ends == 0 and 99 or a.ends) > (b.ends == 0 and 99 or b.ends) end
 		if a.place ~= b.place then return a.place < b.place end
 		return a.name < b.name
 	end)
@@ -467,6 +469,11 @@ local function plus(amount) return "|cff66ff66+" .. J.Number(amount) .. "|r" end
 local OVER = " |cffff9966(over)|r"
 -- A kill counts through the rank the database gives, but never takes a character into the next one: it ends one point short of it.
 local function killOver(own, til) return own ~= nil and til < EXALTED and own.standing >= BOTTOM[til + 1] - 1 end
+
+-- What an earlier stage took away for this character.
+local function gone(x) return J.LeaveState(x.ends) == "gone" end
+-- What a stage changes about a vendor, a good, or a quest, in the words the other pages use: still to come, gone, or leaving.
+local function stageNote(x) return J.StageLocked(x.era) and J.StageTag(x.era) or J.LeaveTag(x.ends, false) end
 
 local function hasMap(zone) return zone and J.WORLD_ZONES[zone] ~= nil end
 
@@ -784,7 +791,7 @@ local function drawVendors(d, e, x)
 	for _, v in ipairs(people) do
 		local mapped = onMap(v)
 		d.Row({ icon = VENDOR, text = (#x.own > 1 and "|cffffd200" .. v.number .. ".|r " or "") .. (v.faction and J.FactionText(v.faction, v.name) or v.name),
-			desc = J.NonEmpty((v.title or "") .. (J.StageLocked(v.era) and (v.title and "  " or "") .. J.StageTag(v.era) or "")), figure = v.place, dim = J.StageLocked(v.era), click = mapped and function () openPerson(v) end or nil,
+			desc = J.NonEmpty((v.title or "") .. (stageNote(v) and (v.title and "  " or "") .. stageNote(v) or "")), figure = v.place, dim = J.StageLocked(v.era) or gone(v), click = mapped and function () openPerson(v) end or nil,
 			tip = function (tip)
 				tip:SetText(v.name, 1, 0.82, 0)
 				tip:AddLine(mapped and "Click to see it on Exploration." or "It isn't at a place on a map.", 0.6, 0.8, 1)
@@ -796,6 +803,21 @@ local function drawVendors(d, e, x)
 			tip:AddLine("Who takes them, where they come from, and what they buy. Click to open them in Currencies.", 1, 1, 1, true)
 		end })
 	end
+end
+
+local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:13:13:0:0|t "
+
+local function factionName(id) return byId[id] and byId[id].name or GetFactionInfoByID and GetFactionInfoByID(id) or "faction " .. id end
+-- The standings a vendor asks for besides this faction's, when it wants them all at once: "Exalted with The Aldor and The Sha'tar", or nil.
+local function besides(e, v)
+	local names, rank = {}, nil
+	for _, s in ipairs(v.together or {}) do
+		if s.faction ~= e.id then
+			table.insert(names, factionName(s.faction))
+			rank = math.max(rank or 0, s.rank)
+		end
+	end
+	return rank and label(rank) .. " with " .. table.concat(names, #names > 2 and ", " or " and ") or nil
 end
 
 -- Goods and quest rewards by the standing they ask for.
@@ -827,6 +849,8 @@ local function drawRewards(d, e, x, own)
 		local n = #ranks[rank]
 		if d.Opens(e.id, "rank" .. rank, { text = rank == 0 and "Without a standing" or colored(rank), figure = state .. GRAY .. J.Number(n) .. (n == 1 and " item" or " items") .. "|r" }, #order == 1) then
 			table.sort(ranks[rank], function (a, b)
+				local x, y = gone(a.good or a.reward), gone(b.good or b.reward)
+				if x ~= y then return y end
 				if (a.good ~= nil) ~= (b.good ~= nil) then return a.good ~= nil end
 				if a.quality ~= b.quality then return a.quality > b.quality end
 				if a.name ~= b.name then return a.name < b.name end
@@ -848,21 +872,37 @@ local function drawRewards(d, e, x, own)
 					if kind ~= "" then table.insert(parts, kind) end
 					if g.faction and not e.faction then table.insert(parts, J.FactionText(g.faction)) end
 					if #at > 0 and #x.own > 1 then table.insert(parts, "vendor " .. table.concat(at, ", ")) elseif #at == 0 and sellers.many then table.insert(parts, "tabard and ammunition vendors") end
-					if J.StageLocked(g.era) then table.insert(parts, J.StageTag(g.era)) end
-					o.desc, o.dim = table.concat(parts, "  "), J.StageLocked(g.era)
+					local also = {}
+					for _, v in ipairs(g.vendors) do table.insert(also, besides(e, v)) end
+					if #also > 0 and #also == #g.vendors then table.insert(parts, "|cffff9966" .. (#also == 1 and "also " .. also[1] or "also asks for other factions") .. "|r") end
+					if stageNote(g) then table.insert(parts, stageNote(g)) end
+					o.desc, o.dim = table.concat(parts, "  "), J.StageLocked(g.era) or gone(g)
 					o.tip = function (tip)
 						tip:AddLine(" ")
-						for _, v in ipairs(g.vendors) do tip:AddLine("Sold by " .. v.name .. ", " .. v.zone, 0.8, 0.8, 0.8) end
+						for _, v in ipairs(g.vendors) do
+							tip:AddLine("Sold by " .. v.name .. ", " .. v.zone, 0.8, 0.8, 0.8)
+							if besides(e, v) then tip:AddLine("Also asks for " .. besides(e, v) .. ".", 1, 0.6, 0.4, true) end
+						end
+						if J.LeaveNote(g.ends) then tip:AddLine(J.LeaveNote(g.ends), J.PROGRESSION_COLOR[1], J.PROGRESSION_COLOR[2], J.PROGRESSION_COLOR[3], true) end
+						J.AddCollectionLine(tip, g.item)
 					end
 				else
 					local w = r.reward
 					o.item, o.name, o.text, o.figure = w.item, w.name, GetItemInfo(w.item) or w.name, "quest"
-					o.desc = (w.choice and "A choice of " or "From ") .. J.QuestText({ name = w.questName, plain = true }, 12) .. (r.quests > 1 and " and " .. r.quests - 1 .. " more" or "") .. (J.StageLocked(w.era) and "  " .. J.StageTag(w.era) or "")
-					o.dim = J.StageLocked(w.era)
+					o.desc = (w.choice and "A choice of " or "From ") .. J.QuestText({ name = w.questName, plain = true }, 12) .. (r.quests > 1 and " and " .. r.quests - 1 .. " more" or "") .. (stageNote(w) and "  " .. stageNote(w) or "")
+					o.dim = J.StageLocked(w.era) or gone(w)
 					o.click = function () Journal.OpenQuest(w.quest) end
 					o.tip = function (tip) tip:AddLine("Click to open the quest.", 0.1, 1, 0.1) end
 				end
 				o.icon = J.ItemIcon(o.item)
+				if J.AccountHas(o.item) then
+					local more = o.tip
+					o.text = CHECK .. o.text
+					o.tip = function (tip)
+						tip:AddLine("Your account has it.", 0.4, 1, 0.4)
+						more(tip)
+					end
+				end
 				d.Row(o)
 			end
 		end
@@ -1157,7 +1197,12 @@ local tab = Journal.TofuTab(KEY, {
 	enabled = true,
 	icon = "Interface\\Icons\\Achievement_Reputation_01",
 	build = build,
-	onShow = function (panel) if panel.Page then panel.Page.Open() end end,
+	onShow = function (panel)
+		if not panel.Page then return end
+		panel.Page.Open()
+		-- What the rewards open, and which of them the account has.
+		J.LoadCollected(function () if panel:IsVisible() and panel.Page.picked then panel.Page.DrawDetail() end end)
+	end,
 })
 
 function reveal(e)

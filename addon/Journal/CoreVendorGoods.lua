@@ -2,7 +2,8 @@
 --
 --   J.LoadGoods(kind, ids, done)       asks for the goods of some ids; kind "T": what costs an item (an emblem), "F": what a standing with a faction buys, or its own coin, "E": what an event's vendors sell. done(list of goods), or done(nil) without an answer
 --       a good is what core reads of an entry (era, faction, raceMask, classMask, quality) and { id, item, asked (the id it answers to), name, class, subclass, invType, itemLevel, reqLevel, cost = { { item, count } }, honor, arena, copper, standing = { faction, rank (4 friendly to 7 exalted), free (the races that need none, as raceMask) } or nil, vendors = { vendor } }
---       a vendor is { entry, era, faction, zone, name, title }; one row for vendors nobody can tell apart
+--       ends: the progression stage it is gone at, 0 for never; kind "F" also lists what is gone already (J.LeaveState)
+--       a vendor is { entry, era, faction, zone, name, title, ends, together = { { faction, rank } }, the standings it asks for all at once }; one row for vendors nobody can tell apart
 --   J.GoodSlot(good)                   the sidebar's node for where it is worn: one of J.GOOD_SLOTS
 --   J.GoodType(good)                   "Head, item level 245"
 --   J.OpenVendor(kind, id, vendor, wanted)  opens Exploration where a vendor { entry, name, zone } stands: kind and id as J.LoadGoods takes them, or H and P without an id for honor and arena points. wanted(), when given, is asked once the server has answered: false when the player has gone elsewhere meanwhile. Without a map of ours it is flagged on the game's own
@@ -62,13 +63,15 @@ local function parse(result, kind)
 	local vendors, goods = {}, {}
 	for _, r in ipairs(result.rows) do
 		if r[1] == "V" then
-			vendors[tostring(r[2])] = { entry = tonumber(r[3]) or 0, era = tonumber(r[4]) or 0, faction = SIDES[tonumber(r[5]) or 0], zone = J.Unescape(tostring(r[6])), name = J.Unescape(tostring(r[7])), title = J.NonEmpty(J.Unescape(tostring(r[8] or "-"))) }
+			vendors[tostring(r[2])] = { entry = tonumber(r[3]) or 0, era = tonumber(r[4]) or 0, faction = SIDES[tonumber(r[5]) or 0], zone = J.Unescape(tostring(r[6])), name = J.Unescape(tostring(r[7])), title = J.NonEmpty(J.Unescape(tostring(r[8] or "-"))), ends = tonumber(r[9]) or 0, together = {} }
+			for faction, rank in tostring(r[10] or "-"):gmatch("(%d+)%*(%d+)") do table.insert(vendors[tostring(r[2])].together, { faction = tonumber(faction), rank = tonumber(rank) }) end
 		elseif r[1] == "G" then
 			local function n(i) return tonumber(r[i]) or 0 end
 			local g = {
 				kind = kind, item = n(2), asked = n(3), quality = n(4), class = n(5), subclass = n(6), invType = n(7), itemLevel = n(8), reqLevel = n(9), classMask = n(10), classes = n(10), raceMask = n(11), faction = SIDES[n(12)], era = n(13),
-				cost = {}, honor = n(15), arena = n(16), copper = n(17), standing = n(18) > 0 and n(19) > NEUTRAL and { faction = n(18), rank = n(19), free = n(21) } or nil, vendors = {}, name = J.Unescape(tostring(r[22])),
+				cost = {}, honor = n(15), arena = n(16), copper = n(17), standing = n(18) > 0 and n(19) > NEUTRAL and { faction = n(18), rank = n(19), free = n(21) } or nil, vendors = {}, name = J.Unescape(tostring(r[22])), ends = n(23),
 			}
+			J.NoteRecipe(g.item, n(24), n(25))
 			g.id = g.asked .. "/" .. g.item .. "/" .. tostring(r[14])
 			for item, count in tostring(r[14]):gmatch("(%d+)%*(%d+)") do table.insert(g.cost, { item = tonumber(item), count = tonumber(count) }) end
 			g.sellers = tostring(r[20])

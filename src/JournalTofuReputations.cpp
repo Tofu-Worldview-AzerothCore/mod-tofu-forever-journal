@@ -7,7 +7,7 @@
  *       E,<faction>,<stage>                                     the stage a faction opens at, when it is not 0
  *   REPF:<req>:<text>              -> REPFR:<req>:<rows>, REPFD rows, REPFE: <faction>       whose vendors or quests give an item with this in its name
  *   REPI:<req>:<faction>:<creature> -> REPIR:<req>:<rows>:<vendor discount in percent>, REPID rows, REPIE     creature: one that stands at the faction's home, for a faction without a vendor of its own
- *       V,<vendor>,<stage>,<side 0 both, 1 Alliance, 2 Horde>,<zone>,<x x10>,<y x10>,<1 one who sells for many factions>,<place>,<name>,<title>       zone and x, y (percent of its map) of the instance's entrance for one inside; -1 when unknown
+ *       V,<vendor>,<stage>,<side 0 both, 1 Alliance, 2 Horde>,<zone>,<x x10>,<y x10>,<1 one who sells for many factions>,<place>,<name>,<title>       zone and x, y (percent of its map) of the instance's entrance for one inside; -1 when unknown; then <the stage it is gone at, 0 for never>
  *       H, the same, for the creature asked for
  *       K,<n>,<stage>,<zone, 0 inside an instance>,<instance, 0 for none>,<difficulty, or ->,<place>       a place whose kills raise it
  *       M,<n>,<creature>,<amount>,<last rank a kill counts at>,<instance>,<boss + 1>,<difficulty tab>,<world boss>,<name>       a creature of place n; the four before the name are its page (JournalTofuTargets.h)
@@ -15,7 +15,7 @@
  *       N,<count>,<done>,<amount of all>,<amount of those left>       the quests done once
  *       I,<item>,<amount>,<name>       an item that raises it when used
  *       S,<faction>,<percent>,<last rank it counts at>       what it gets of another faction's gains, less than 0 for a rival
- *       R,<item>,<quest>,<rank>,<quality>,<stage>,<side>,<1 a choice>,<item's name>,<quest's name>       what quests give that ask for a standing
+ *       R,<item>,<quest>,<rank>,<quality>,<stage>,<side>,<1 a choice>,<item's name>,<quest's name>,<the stage the quest can no longer be begun at, 0 for never>,<the profession of the recipe the item teaches, or 0>,<that recipe's spell>       what quests give that ask for a standing
  *   REPS:<req>:<zone>:<creature>[.<creature>...] -> REPSR:<req>:<rows>, REPSD rows, REPSE: <x x10>,<y x10>       where these creatures stand, in percent of the zone's map, at most 150 places
  *
  * Amounts are what this character gets: the server's rates, the faction's own, and the character's level and race are in them. The viewer's standings come from memory, every other character's from the database.
@@ -32,6 +32,7 @@
 #include "JournalSources.h"
 #include "JournalTofu.h"
 #include "JournalTofuTargets.h"
+#include "JournalTofuSpawnEras.h"
 #include "JournalTofuVendorGoods.h"
 #include "JournalTofuWorld.h"
 #include "MapMgr.h"
@@ -58,6 +59,7 @@ namespace
     using namespace Journal;
     using Vendors::Spot;
 
+    constexpr uint8 FOR_GOOD = 255;           // the end of what never goes away
     constexpr std::size_t MANY_FACTIONS = 4;  // a vendor for this many or more is no faction's own: the tabard and ammunition sellers
     constexpr std::size_t MAX_SPOTS = 150;    // of the creatures asked for, in one zone
     constexpr std::size_t MAX_CREATURES = 40; // of one request
@@ -192,7 +194,7 @@ namespace
     // ---- what raises a faction: read once, as it changes only with the database -----------------
 
     // A row of creature_onkill_reputation for one of its two factions.
-    struct Kill { uint32 entry = 0; std::string difficulty; float value = 0.0f; uint8 until = 0; uint8 level = 0; };
+    struct Kill { uint32 entry = 0; std::string difficulty; float value = 0.0f; uint8 until = 0; uint8 level = 0; uint8 side = 0; }; // side: 1 Alliance, 2 Horde alone, 0 both
 
     std::map<uint32, std::vector<Kill>> const& Kills()
     {
@@ -215,16 +217,19 @@ namespace
                 std::string difficulty;
                 if (base != baseOf.end())
                 {
-                    std::vector<Spot> const at = Vendors::SomeSpotsOf(spawned, 1);
+                    std::vector<Spot> at = Vendors::SomeSpotsOf(spawned, 1);
+                    if (at.empty())
+                        at = Vendors::HomesOf(spawned);
                     MapEntry const* map = at.empty() ? nullptr : sMapStore.LookupEntry(at.front().map);
                     if (map && map->IsRaid())
                         difficulty = base->second.second == RAID_DIFFICULTY_25MAN_NORMAL ? "25 Player" : base->second.second == RAID_DIFFICULTY_10MAN_HEROIC ? "10 Player (Heroic)" : "25 Player (Heroic)";
                     else
                         difficulty = "Heroic";
                 }
-                for (auto const& [faction, value, until] : { std::tuple{ rep->RepFaction1, rep->RepValue1, rep->ReputationMaxCap1 }, std::tuple{ rep->RepFaction2, rep->RepValue2, rep->ReputationMaxCap2 } })
+                // Player::RewardReputation: of a row that depends on the team, the first is the Alliance's and the second the Horde's.
+                for (auto const& [faction, value, until, side] : { std::tuple{ rep->RepFaction1, rep->RepValue1, rep->ReputationMaxCap1, uint8(1) }, std::tuple{ rep->RepFaction2, rep->RepValue2, rep->ReputationMaxCap2, uint8(2) } })
                     if (faction && value > 0.0f)
-                        out[faction].push_back({ spawned, difficulty, value, uint8(until), uint8(t.maxlevel) });
+                        out[faction].push_back({ spawned, difficulty, value, uint8(until), uint8(t.maxlevel), rep->TeamDependent ? side : uint8(0) });
             }
             return out;
         }();
@@ -247,7 +252,7 @@ namespace
         auto const kills = added ? Kills().find(faction) : Kills().end();
         if (kills != Kills().end())
             for (Kill const& k : kills->second)
-                for (Spot const& s : Vendors::SpotsOf(k.entry))
+                for (Spot const& s : Vendors::HomesOf(k.entry))
                     itr->second[{ s.map, s.zone, k.difficulty }].emplace(k.entry, &k);
         return itr->second;
     }
@@ -280,7 +285,7 @@ namespace
 
     struct QuestReward { uint32 item = 0; Quest const* quest = nullptr; uint8 rank = 0; bool choice = false; };
 
-    // The items of quests that ask for more than a stranger's standing.
+    // The items of quests that ask for more than a stranger's standing: to be taken, or to be turned in, as the sets of Ahn'Qiraj and Zul'Gurub do.
     std::map<uint32, std::vector<QuestReward>> const& QuestRewards()
     {
         static std::map<uint32, std::vector<QuestReward>> const rewards = []()
@@ -288,16 +293,21 @@ namespace
             std::map<uint32, std::vector<QuestReward>> out;
             for (auto const& [id, quest] : sObjectMgr->GetQuestTemplates())
             {
-                if (!quest->GetRequiredMinRepFaction() || quest->GetRequiredMinRepValue() <= 0)
-                    continue;
-                std::vector<QuestReward>& list = out[quest->GetRequiredMinRepFaction()];
-                uint8 const rank = uint8(ReputationMgr::ReputationToRank(quest->GetRequiredMinRepValue()));
-                for (uint32 i = 0; i < QUEST_REWARDS_COUNT; ++i)
-                    if (quest->RewardItemId[i])
-                        list.push_back({ quest->RewardItemId[i], quest, rank, false });
-                for (uint32 i = 0; i < QUEST_REWARD_CHOICES_COUNT; ++i)
-                    if (quest->RewardChoiceItemId[i])
-                        list.push_back({ quest->RewardChoiceItemId[i], quest, rank, true });
+                std::map<uint32, int32> asked;
+                for (auto const& [faction, value] : { std::pair{ quest->GetRequiredMinRepFaction(), quest->GetRequiredMinRepValue() }, std::pair{ quest->GetRepObjectiveFaction(), quest->GetRepObjectiveValue() } })
+                    if (faction && value > 0)
+                        asked[faction] = std::max(asked[faction], value);
+                for (auto const& [faction, value] : asked)
+                {
+                    std::vector<QuestReward>& list = out[faction];
+                    uint8 const rank = uint8(ReputationMgr::ReputationToRank(value));
+                    for (uint32 i = 0; i < QUEST_REWARDS_COUNT; ++i)
+                        if (quest->RewardItemId[i])
+                            list.push_back({ quest->RewardItemId[i], quest, rank, false });
+                    for (uint32 i = 0; i < QUEST_REWARD_CHOICES_COUNT; ++i)
+                        if (quest->RewardChoiceItemId[i])
+                            list.push_back({ quest->RewardChoiceItemId[i], quest, rank, true });
+                }
             }
             return out;
         }();
@@ -364,11 +374,11 @@ namespace
         return pin;
     }
 
-    std::string SpotRow(char kind, Spot const& s, uint8 stage, bool many)
+    std::string SpotRow(char kind, Spot const& s, Vendors::Stages const& stages, bool many)
     {
         CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(s.entry);
         Pin const pin = PinOf(s);
-        return Acore::StringFormat("{},{},{},{},{},{},{},{},{},{},{}", kind, s.entry, uint32(stage), uint32(Vendors::SideOf(s.entry)), pin.zone, pin.x, pin.y, many ? 1 : 0, Escape(Vendors::PlaceName(s), 40), Escape(t ? t->Name : "", 40), Escape(t ? t->SubName : "", 40));
+        return Acore::StringFormat("{},{},{},{},{},{},{},{},{},{},{},{}", kind, s.entry, uint32(stages.from), uint32(Vendors::SideOf(s.entry)), pin.zone, pin.x, pin.y, many ? 1 : 0, Escape(Vendors::PlaceName(s), 40), Escape(t ? t->Name : "", 40), Escape(t ? t->SubName : "", 40), stages.until == FOR_GOOD ? 0u : uint32(stages.until));
     }
 
     void AddVendors(std::vector<std::string>& rows, Player* player, uint32 faction)
@@ -390,12 +400,12 @@ namespace
             return;
         std::set<std::tuple<std::string, std::string, std::string>> listed;
         for (uint32 vendor : goods->second.vendors)
-            for (Spot const& s : Vendors::SpotsOf(vendor))
-                if (std::optional<uint8> const stage = Vendors::StageOf(player, s, true))
+            for (Spot const& s : Vendors::HomesOf(vendor))
+                if (std::optional<Vendors::Stages> const stages = Vendors::StagesAt(player, s, true))
                 {
                     CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(vendor);
                     if (t && listed.emplace(Vendors::PlaceName(s), t->Name, t->SubName).second)
-                        rows.push_back(SpotRow('V', s, *stage, many.count(vendor) > 0));
+                        rows.push_back(SpotRow('V', s, *stages, many.count(vendor) > 0));
                 }
     }
 
@@ -413,6 +423,7 @@ namespace
     void AddKills(std::vector<std::string>& rows, Player* player, uint32 faction)
     {
         std::size_t index = 0;
+        uint8 const other = player->GetTeamId(true) == TEAM_HORDE ? 1 : 2;
         for (auto const& [place, creatures] : KillPlacesOf(faction))
         {
             Index::Place inside;
@@ -421,7 +432,7 @@ namespace
             for (auto const& [entry, k] : creatures)
             {
                 CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
-                int32 const amount = t ? Gain(player, REPUTATION_SOURCE_KILL, k->level, k->value, faction) : 0;
+                int32 const amount = t && k->side != other ? Gain(player, REPUTATION_SOURCE_KILL, k->level, k->value, faction) : 0;
                 if (amount <= 0)
                     continue;
                 Journal::Targets::Page page = Journal::Targets::OfCreature(entry);
@@ -518,8 +529,10 @@ namespace
         {
             ItemTemplate const* proto = sObjectMgr->GetItemTemplate(r.item);
             auto const place = proto ? Listed(player, r.quest) : std::nullopt;
-            if (place)
-                rows.push_back(Acore::StringFormat("R,{},{},{},{},{},{},{},{},{}", r.item, r.quest->GetQuestId(), uint32(r.rank), uint32(proto->Quality), uint32(place->first), uint32(place->second), r.choice ? 1 : 0, Escape(proto->Name1, 60), Escape(r.quest->GetTitle(), 60)));
+            if (!place)
+                continue;
+            auto const [skill, spell] = Vendors::RecipeOf(*proto);
+            rows.push_back(Acore::StringFormat("R,{},{},{},{},{},{},{},{},{},{},{},{}", r.item, r.quest->GetQuestId(), uint32(r.rank), uint32(proto->Quality), uint32(place->first), uint32(place->second), r.choice ? 1 : 0, Escape(proto->Name1, 60), Escape(r.quest->GetTitle(), 60), uint32(Quests::EndOf(r.quest->GetQuestId())), skill, spell));
         }
     }
 
@@ -545,7 +558,7 @@ namespace
         AddVendors(rows, player, id);
         if (args.size() > 3 && ParseUInt(args[3], home) && home)
             if (std::vector<Spot> const spots = Vendors::SomeSpotsOf(home, 1); !spots.empty())
-                rows.push_back(SpotRow('H', spots.front(), StageAt(spots.front().map, spots.front().zone), false));
+                rows.push_back(SpotRow('H', spots.front(), { StageAt(spots.front().map, spots.front().zone), FOR_GOOD }, false));
         AddKills(rows, player, id);
         AddQuests(rows, player, id);
         AddItems(rows, player, id);
@@ -575,7 +588,7 @@ namespace
                 break;
             if (!ParseUInt(text, entry))
                 continue;
-            for (Spot const& s : Vendors::SpotsOf(entry))
+            for (Spot const& s : Vendors::HomesOf(entry))
             {
                 float x = 0.0f, y = 0.0f;
                 if (s.zone == zone && spots.size() < MAX_SPOTS && Shared::ZonePercent(zone, s.x, s.y, x, y) && x >= 0.0f && x <= 100.0f && y >= 0.0f && y <= 100.0f)

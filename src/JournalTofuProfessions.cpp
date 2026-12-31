@@ -906,6 +906,12 @@ namespace Journal::Recipes
         return itr == sBySpell.end() ? nullptr : &sRecipes.at(itr->second.first)[itr->second.second];
     }
 
+    uint32 SkillOf(uint32 spell)
+    {
+        auto const itr = sBySpell.find(spell);
+        return itr == sBySpell.end() ? 0 : itr->second.first;
+    }
+
     bool ListedMissing(uint32 spell)
     {
         return std::any_of(std::begin(MISSING), std::end(MISSING), [spell](MissingRecipe const& m) { return m.spell == spell; });

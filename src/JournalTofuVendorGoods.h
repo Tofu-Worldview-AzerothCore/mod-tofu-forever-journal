@@ -16,6 +16,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class Player;
@@ -39,11 +40,20 @@ namespace Journal::Vendors
     // Every spawn of a creature. Kept, as spawns change only with the database.
     std::vector<Spot> const& SpotsOf(uint32 entry);
 
+    // Its spawns, or for a creature that has none because a fight, a script, or a quest calls it, where that is (JournalTofuSummonedHomes.h): the places of what calls it, or a spot without coordinates in its instance. Empty when neither is known. Kept.
+    std::vector<Spot> const& HomesOf(uint32 entry);
+
     // The same for a creature of any kind, at most so many of its spawns, spread over them all. Not kept.
     std::vector<Spot> SomeSpotsOf(uint32 entry, std::size_t most);
 
     // The side that alone deals with a creature: 1 Alliance, 2 Horde, 0 both.
     uint8 SideOf(uint32 entry);
+
+    // The progression stages at which a spot is there: from the first until the second, 255 for good.
+    struct Stages { uint8 from = 0; uint8 until = 255; };
+
+    // Those of a spot, whatever the character's own stage, past ones too. None when the character never deals with it. bothSides as below.
+    std::optional<Stages> StagesAt(Player* player, Spot const& spot, bool bothSides = false);
 
     // The stage the character sees a spot from, its zone's, its script's, and its phase's: past the character's own when it is still to come. None when the character never sees it, now or later. bothSides: vendors of the other faction count too.
     std::optional<uint8> StageOf(Player* player, Spot const& spot, bool bothSides = false);
@@ -59,8 +69,14 @@ namespace Journal::Vendors
         uint32 freeRaces = 0;
     };
 
-    // Several: any one of them will do. Kept.
+    // Several: any one of them, unless TogetherAt says that the vendor wants them all. Kept.
     std::vector<Need> const& NeedsOf(uint32 vendor, uint32 item);
+
+    // The standings that a vendor's list asks for all at once; empty when one is enough. Kept.
+    std::vector<Need> const& TogetherAt(uint32 vendor);
+
+    // The recipe an item teaches: its profession and its spell, 0 and 0 for none.
+    std::pair<uint32, uint32> RecipeOf(ItemTemplate const& proto);
 
     // What each faction's standing buys, or its coin, and the spawned vendors that sell it. Kept.
     struct Goods { std::set<uint32> vendors; std::set<uint32> items; };

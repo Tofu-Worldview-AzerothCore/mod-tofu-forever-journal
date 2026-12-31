@@ -130,6 +130,8 @@ namespace Journal::Recipes
     std::vector<uint32> Countable(uint32 skill, Part part = Part::ALL);
     // The recipe of a spell, or nullptr.
     Recipe const* Find(uint32 spell);
+    // The profession of a recipe's spell, 0 for none.
+    uint32 SkillOf(uint32 spell);
     // Whether a recipe is listed as one nobody can learn (MISSING in JournalTofuProfessions.cpp). The list alone, so it can be asked before the recipes are built; the source lookup does.
     bool ListedMissing(uint32 spell);
     // A rogue's poison: a consumable for rogues alone that puts a temporary enchant on a weapon.
