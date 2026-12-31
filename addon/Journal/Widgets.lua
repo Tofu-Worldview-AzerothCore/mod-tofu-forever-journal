@@ -410,9 +410,8 @@ function J.CreateDividers(parent)
 		y = y + 6
 		h:ClearAllPoints()
 		h:SetPoint("TOPLEFT", parent, "TOPLEFT", x or 0, -y)
-		h.text:SetWidth(width)
 		h.text:SetText(text)
-		local height = (h.text:GetStringHeight() or 10) + 3
+		local height = J.TextHeight(h.text, width) + 3
 		h:SetSize(width, height)
 		return y + height + 5
 	end

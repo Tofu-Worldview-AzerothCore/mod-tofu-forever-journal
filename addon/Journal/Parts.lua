@@ -16,6 +16,13 @@
 --   J.LoadingText()                   what a page says until the server part answers
 --   J.ExpansionStage(stage)           0, 8, or 13: the first stage of the expansion a stage is in
 --
+-- Texts that fit. The client draws letters a little wider than GetStringWidth says, so a box as wide as its measured text still wraps or cuts it (the zones on Exploration's Azeroth panel, 2026-12-30). A page never sizes a text by GetStringWidth or a wrapped one by GetStringHeight; it uses these, and tools/layout_test.py finds the rest:
+--   J.TextWidth(text, font)           the room a line needs; font: GameFontHighlightSmall without one
+--   J.TextHeight(fs, width)           gives a wrapped text its width, and returns the height it can need
+--   J.PutPair(name, value, host, x, y, width)   a name at the left and its value at the right of one line; when both don't fit, the value stands under the name. Returns the y under them
+--   J.FitText(fs, text, room, font, small)   one line: in font, else in small, else a size smaller; still too long, it ends in "..." and fs.cut is true
+--   J.HoverWhole(frame, texts)        once per row: a hover with the whole of each text that J.FitText had to cut, under what the row's own hover says
+--
 -- Controls:
 --   J.CreateHighlight(host, a, r, g, b)   the glow of a row under the mouse
 --   J.CreateSelected(host)            the gold bar behind the picked row
@@ -116,6 +123,88 @@ function J.ExpansionStage(stage)
 end
 
 -----------------------------------------
+-- texts that fit
+
+local DRAWN = 1.08 -- how much wider than it says the client may draw a text
+local SMALLEST = 9
+local ruler
+local function needs(text, font, size)
+	if not ruler then
+		ruler = (J.frame or UIParent):CreateFontString(nil, "BACKGROUND")
+		ruler:Hide()
+	end
+	ruler:SetFontObject(font)
+	if size then ruler:SetFont(STANDARD_TEXT_FONT, size) end
+	ruler:SetText(text)
+	return math.ceil((ruler:GetStringWidth() or 0) * DRAWN) + 1
+end
+function J.TextWidth(text, font) return needs(text or "", font or GameFontHighlightSmall) end
+
+function J.TextHeight(fs, width)
+	fs:SetHeight(0)
+	fs:SetWidth(width / DRAWN)
+	local height = math.ceil(fs:GetStringHeight() or 12)
+	fs:SetWidth(width)
+	return height
+end
+
+function J.PutPair(name, value, host, x, y, width)
+	local left, right = J.TextWidth(name:GetText()), J.TextWidth(value:GetText())
+	name:ClearAllPoints()
+	value:ClearAllPoints()
+	name:SetPoint("TOPLEFT", host, "TOPLEFT", x, -y)
+	name:SetJustifyH("LEFT")
+	if left + right + 6 <= width then
+		name:SetSize(width - right - 6, 12)
+		value:SetPoint("TOPRIGHT", host, "TOPLEFT", x + width, -y)
+		value:SetSize(right, 12)
+		value:SetJustifyH("RIGHT")
+		return y + 12
+	end
+	y = y + J.TextHeight(name, width) + 1
+	value:SetPoint("TOPLEFT", host, "TOPLEFT", x + 10, -y)
+	value:SetJustifyH("LEFT")
+	return y + J.TextHeight(value, width - 10)
+end
+
+function J.FitText(fs, text, room, font, small)
+	text = text or ""
+	local r, g, b = fs:GetTextColor()
+	local size
+	if needs(text, font) > room then
+		font = small or font
+		if needs(text, font) > room then size = SMALLEST end
+	end
+	fs:SetFontObject(font)
+	if size then fs:SetFont(STANDARD_TEXT_FONT, size) end
+	fs:SetTextColor(r, g, b) -- a font object brings its own color
+	fs.cut = size ~= nil and needs(text, font, size) > room
+	fs:SetText(text)
+end
+
+function J.HoverWhole(frame, texts)
+	local had = frame:GetScript("OnEnter") ~= nil
+	local function enter(self)
+		local own = had and GameTooltip:IsShown() -- the row's own hover came first
+		for _, fs in ipairs(texts) do
+			if fs.cut and fs:IsVisible() then
+				if not own then
+					GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+					own = true
+				end
+				GameTooltip:AddLine(fs:GetText(), 1, 1, 1, true)
+				GameTooltip:Show()
+			end
+		end
+	end
+	local function leave() GameTooltip:Hide() end
+	for _, fs in ipairs(texts) do fs.whole = frame end -- tools/layout_test.py looks for it
+	frame:EnableMouse(true)
+	if had then frame:HookScript("OnEnter", enter) else frame:SetScript("OnEnter", enter) end
+	if frame:GetScript("OnLeave") then frame:HookScript("OnLeave", leave) else frame:SetScript("OnLeave", leave) end
+end
+
+-----------------------------------------
 -- controls
 
 function J.CreateHighlight(host, a, r, g, b)
@@ -155,7 +244,7 @@ function J.CreateTag(host)
 	t.text:SetTextColor(0.94, 0.86, 0.66)
 	function t:Set(text)
 		self.text:SetText(text)
-		local width = (self.text:GetStringWidth() or 40) + 8
+		local width = J.TextWidth(text) + 6
 		self:SetWidth(width)
 		return width
 	end
@@ -282,7 +371,7 @@ function J.CreateLines(content, spacing)
 		fs:SetWidth(width)
 		fs:SetText(text)
 		fs:Show()
-		return fs:GetStringHeight(), fs
+		return J.TextHeight(fs, width), fs
 	end
 	function lines.Reset()
 		for i = 1, lines.used do made[i]:Hide() end

@@ -12,6 +12,8 @@ end
 do
 	local LONGEST = 40 -- letters: how long the names of quests, items, and achievements get
 	local SHORTER = { Tester = 12, Zhaal = 12, Grimm = 12, Grimtusk = 12, Brannoc = 12, TEST = 20 } -- characters and accounts of the tests
+	-- The client tells a text's width a little smaller than it draws it, so a name in a box of its own measured width can still wrap (Exploration's Azeroth panel, 2026-12-30). How much is not known exactly; what the addon measures is this part of what is drawn here.
+	local TOLD = 0.95
 	local gen, busy = 0, {}
 	local PX = { TOPLEFT = { 0, 0 }, TOP = { 0.5, 0 }, TOPRIGHT = { 1, 0 }, LEFT = { 0, 0.5 }, CENTER = { 0.5, 0.5 }, RIGHT = { 1, 0.5 }, BOTTOMLEFT = { 0, 1 }, BOTTOM = { 0.5, 1 }, BOTTOMRIGHT = { 1, 1 } }
 	local rg = rawget
@@ -26,10 +28,10 @@ do
 		line = line:gsub("|T(.-)|t", function (t) icons = icons + (tonumber(t:match(":%d+:(%d+)")) or tonumber(t:match(":(%d+)")) or 12) return "" end)
 		return TW(line, sizeOf(o)) + icons
 	end
-	local function measure(o, width)
+	local function measure(o, width, part)
 		local widest, count = 0, 0
 		for line in (plain(o.__text) .. "\n"):gmatch("(.-)\n") do
-			local w = lineWidth(o, line)
+			local w = lineWidth(o, line) * (part or 1)
 			widest = math.max(widest, w)
 			count = count + (width and width > 0 and math.max(1, math.ceil(w / width * 1.05 - 0.05)) or 1)
 		end
@@ -67,7 +69,12 @@ do
 			local count
 			o.__need, count = measure(o, w)
 			local line = sizeOf(o) * 1.2
-			if h and h < line * 1.9 then count, o.__one = 1, true else o.__one = nil end
+			-- held by its top and both sides, without a width of its own, the client gives it one line (Talent Sets, 2026-12-30)
+			o.__flat = x[0] and x[1] and not rg(o, "__sw") and not h and not (y[0] and y[1]) or nil
+			-- a height of its own holds only so many lines, and the client cuts the rest
+			local holds = h and math.max(1, math.floor((h + 2) / (sizeOf(o) * 1.12))) or nil
+			o.__lines, o.__holds, o.__one = count, holds, holds == 1 or nil
+			if holds then count = math.min(count, holds) end
 			o.__tall = count * line
 			w, h = w or o.__need, h or o.__tall
 		else
@@ -114,8 +121,14 @@ do
 		for k, v in pairs(_G) do if v == f and type(k) == "string" and k:find("Font") then self.__font, self.__fsize = k, nil end end
 		gen = gen + 1
 	end
-	function methods:GetStringWidth() return (measure(self)) end
-	function methods:GetStringHeight() rect(self) self.__fitted = true return rg(self, "__tall") or sizeOf(self) * 1.2 end
+	function methods:GetStringWidth() return (measure(self)) * TOLD end
+	-- How many lines the client says a text has, and the height of those.
+	local function told(o)
+		local r = rect(o)
+		local _, count = measure(o, r and rg(o, "__bound") and r[3] - r[1] or nil, TOLD)
+		return rg(o, "__holds") and math.min(count, o.__holds) or count
+	end
+	function methods:GetStringHeight() self.__fitted = told(self) return self.__fitted * sizeOf(self) * 1.2 end
 	-- A frame that hides what is under it.
 	function methods:SetFrameStrata() self.__cover = true end
 	function methods:SetBackdropColor(_, _, _, a) if (a or 1) > 0.5 and type(rg(self, "__backdrop")) == "table" and self.__backdrop.bgFile then self.__cover = true end end
@@ -235,6 +248,22 @@ do
 				if l then table.insert(list, { o = o, l = l, t = t, r = right, b = b, place = place, box = place and rect(place), over = over, rect = r }) end
 			end
 		end
+		for _, a in ipairs(list) do
+			local o = a.o
+			-- drawn on more lines than its page made room for: only the measuring is off
+			o.__more = o.__bound and not o.__holds and rg(o, "__fitted") and o.__lines > o.__fitted or nil
+			if o.__more then say("MORE", step, o, string.format("%d lines, room for %d", o.__lines, o.__fitted)) end
+			if o.__flat and o.__lines > select(2, plain(o.__text):gsub("\n", "")) + 1 then say("CUT", step, o, "held by its sides alone: give it a width or a height") end
+			if o.__bound and o.__holds and o.__lines > o.__holds then
+				-- J.FitText made it as small as it may; the whole of it is in a hover
+				local p, hover = rg(o, "__parent"), rg(o, "whole") ~= nil
+				while p and rg(o, "cut") and not hover do
+					hover = rg(p, "__scripts") and p.__scripts.OnEnter ~= nil
+					p = rg(p, "__parent")
+				end
+				if not hover then say("CUT", step, o, string.format("needs %.0f, has %.0f%s", o.__need, a.rect[3] - a.rect[1], rg(o, "cut") and ", and no hover" or "")) end
+			end
+		end
 		for i, a in ipairs(list) do
 			local o, box = a.o, a.box
 			local most = {}
@@ -244,7 +273,7 @@ do
 				elseif most.r > box[3] + 1 or most.l < box[1] - 1 then say("LONG", step, o, string.format("up to %.0f past the side", math.max(most.r - box[3], box[1] - most.l))) end
 				-- a wrapped text in a row of a fixed height
 				local row = rg(o, "__parent")
-				local extra = o.__bound and not o.__one and not rg(o, "__fitted") and rg(row, "__sh") and not rg(row, "__scrollOf") and rg(row, "__backdrop") == nil and growth(o) or 0
+				local extra = o.__bound and not o.__holds and not rg(o, "__fitted") and rg(row, "__sh") and not rg(row, "__scrollOf") and rg(row, "__backdrop") == nil and growth(o) or 0
 				if extra > 0 then
 					local line, inner = sizeOf(o) * 1.2, rect(row)
 					local tall = math.ceil((o.__need + extra) / (a.rect[3] - a.rect[1]) * 1.05 - 0.05) * line
@@ -260,7 +289,7 @@ do
 					local x = math.min(a.r, b.r) - math.max(a.l, b.l)
 					local wide = math.min(most.r, b.r) - math.max(most.l, b.l)
 					if y > 4 and x > 2 then
-						if i < j then say("OVER", step, o, string.format("%.0f x %.0f over '%s' (%s)", x, y, plain(b.o.__text):sub(1, 30):gsub("\n", "/"), b.o.__made), b.o.__made) end
+						if i < j then say("OVER", step, o, string.format("%.0f x %.0f over '%s' (%s)%s", x, y, plain(b.o.__text):sub(1, 30):gsub("\n", "/"), b.o.__made, (o.__more or b.o.__more) and " by measuring" or ""), b.o.__made) end
 					elseif y > 4 and wide > 2 then say("LONG", step, o, string.format("up to %.0f over '%s' (%s)", wide, plain(b.o.__text):sub(1, 30):gsub("\n", "/"), b.o.__made)) end
 				end
 			end
