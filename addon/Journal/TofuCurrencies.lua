@@ -314,7 +314,7 @@ local order = J.CreateOrder({
 	{ key = "name", name = "Name", left = 30, width = 120, value = function (c) return c.name end },
 	{ key = "amount", name = "Amount", right = AMOUNT, width = 80, first = "down", value = function (c) return c.count end, tip = "How many this character has." },
 	{ key = "source", name = "Source", right = SOURCE, width = WIDE, center = true, value = function (c) return c.source.order end, tip = "PvE, PvP, or Other." },
-	{ key = "earned", name = "Last Earned", right = EARNED, width = WIDE_DATE, center = true, first = "down", value = function (c) return c.earned end, tip = "The day this character last got some, by any way. Counted since December 31, 2026; honor since December 23." },
+	{ key = "earned", name = "Last Earned", right = EARNED, width = WIDE_DATE, center = true, first = "down", value = function (c) return c.earned end, tip = "The day this character last got some." },
 	{ key = "backpack", name = "Backpack", right = BACKPACK, width = WIDE, center = true, value = function (c) return c.watched and 0 or 1 end, tip = function () return "Which ones show under your bags when you open the backpack: " .. watchedCount() .. " of " .. MOST .. " picked." end },
 }, { default = "source" })
 
