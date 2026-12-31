@@ -309,7 +309,7 @@ local function build(panel)
 	-- left: the two views, search, Organize, and the categories
 
 	local left = J.CreateSide(body, J.RAIL_WIDE)
-	local tabMine, tabLooks, clearSearch
+	local clearSearch
 
 	local function show(view)
 		if db.view == view then return end
@@ -320,12 +320,8 @@ local function build(panel)
 		J.UpdateFilterButton()
 		renderAll()
 	end
-	tabMine = J.CreateButton(left, "Stables", J.RAIL_WIDE / 2 - 2, 22)
-	tabMine:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -2)
-	tabMine:SetScript("OnClick", function () show("mine") end)
-	tabLooks = J.CreateButton(left, "Bestiary", J.RAIL_WIDE / 2 - 2, 22)
-	tabLooks:SetPoint("LEFT", tabMine, "RIGHT", 4, 0)
-	tabLooks:SetScript("OnClick", function () show("looks") end)
+	local views = J.CreateSwitch(left, show, J.RAIL_WIDE)
+	views:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -2)
 
 	-- From here on the side is as on every page of Collections, 28 lower.
 	local search = J.CreateSearch(left, J.RAIL_WIDE - 110, { delay = 0.2 })
@@ -521,7 +517,7 @@ local function build(panel)
 		if out then add(out, "with you") end
 		for _, p in ipairs(slotted()) do add(p, "slot " .. p.slot) end
 		return list
-	end)
+	end, true)
 	swap:SetText("Swap With...")
 	swap:SetPoint("LEFT", toSlot, "RIGHT", 4, 0)
 
@@ -988,9 +984,8 @@ local function build(panel)
 	renderAll = function ()
 		if not shell.Ready() then return end
 		shell.Show()
-		tabMine:SetText((db.view == "mine" and "|cffffffff" or "|cffb0b0b0") .. "Stables|r")
+		views:Set({ { "mine", "Stables" }, { "looks", "Bestiary" } }, db.view)
 		setShown(organize, db.view == "looks")
-		tabLooks:SetText((db.view == "looks" and "|cffffffff" or "|cffb0b0b0") .. "Bestiary|r")
 		if looks then report() end
 		renderRail(true)
 		renderList(true)

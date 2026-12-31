@@ -196,7 +196,7 @@ menu:SetPoint("RIGHT", after, "LEFT", -2, 0)
 local before = J.CreateButton(bar, "<", 24, 20)
 before:SetPoint("RIGHT", menu, "LEFT", -2, 0)
 before:SetScript("OnClick", function () turnTo(state.page - 1) end)
-local toApart = J.CreateButton(bar, "Floors apart", 108, 20)
+local toApart = J.CreateSettingButton(bar, "Floors apart", 108, 20)
 toApart:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -INSET, INSET)
 J.SetTooltip(toApart, "Lift every floor off the one below, or put them back.")
 

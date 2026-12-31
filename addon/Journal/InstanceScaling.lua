@@ -184,14 +184,14 @@ function J.CreateModeLine(parent, pick)
 	local plain = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	plain:SetPoint("LEFT", host, "LEFT", 0, 0)
 	plain:SetShadowOffset(1, -1)
-	-- Core's menu button without its red art: the same line, with the menu's arrow after it.
+	-- Core's red menu button without its art: the same line, with the menu's arrow after it.
 	local menu = J.CreateDropdown(host, 80, function ()
 		local items = {}
 		for _, v in ipairs(J.VariantsFor(inst, tier)) do
 			table.insert(items, { text = J.ModeLabel(inst, v) .. "  |cffb0b0b0" .. v.label .. "|r" .. (J.IsLocked(v) and "  " .. J.StageTag(v.reqState) or ""), checked = v.id == variant.id, func = function () pick(v) end })
 		end
 		return items
-	end)
+	end, true)
 	menu:SetHeight(LINE)
 	menu:SetPoint("LEFT", host, "LEFT", 0, 0)
 	menu:SetNormalFontObject("GameFontHighlightSmall")

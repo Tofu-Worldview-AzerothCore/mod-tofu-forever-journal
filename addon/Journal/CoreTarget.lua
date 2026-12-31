@@ -161,20 +161,7 @@ end
 
 -- short: without "Against: ", where the button's place says it.
 function J.CreateTargetMenu(host, width, short)
-	local button = CreateFrame("Button", J.UniqueName("Target"), host)
-	button:SetSize(width or 210, 22)
-	J.SetBox(button, 10, 2, { 0.13, 0.1, 0.06, 1 }, { 0.69, 0.55, 0.31, 1 })
-	button.caret = button:CreateTexture(nil, "OVERLAY")
-	button.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
-	button.caret:SetPoint("RIGHT", button, "RIGHT", -7, 0)
-	J.SetCaret(button.caret, true)
-	local text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	text:SetPoint("LEFT", button, "LEFT", 8, 0)
-	text:SetPoint("RIGHT", button.caret, "LEFT", -4, 0)
-	text:SetHeight(12)
-	text:SetJustifyH("LEFT")
-	button:SetFontString(text)
-	J.CreateHighlight(button)
+	local button = J.CreateSettingButton(host, "", width or 210, 22, true)
 	local function draw() button:SetText(J.Target.Text(short)) end
 	button:SetScript("OnShow", draw)
 	button:SetScript("OnHide", function (self) if menu and menu.owner == self then menu:Hide() end end)

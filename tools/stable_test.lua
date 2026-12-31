@@ -215,7 +215,7 @@ function CHECK(t)
 		-- Looks.
 		J.SetMasterView("E")
 		tick(1)
-		press(find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^|c%x+Bestiary|r$") and f:IsVisible() end))
+		press(find(function (f) return f.__kind == "Button" and rawget(f, "key") == "looks" and type(rawget(f, "text")) == "table" and f:IsVisible() end))
 		-- A kind is one row that opens to its colors, whether it has one or more.
 		local tiger = kind("Tiger")
 		assert(tiger and tiger.row.open and railRow("Cat") and not railRow("Everything") and not row("Wolf: timber"), "it opens on the first family, whose one kind is open")
@@ -395,12 +395,12 @@ function CHECK(t)
 		assert(row("Rexy").mark:IsShown() and not row("Mochi").mark:IsShown(), "an exotic pet's mark")
 		-- A server from before the eagles and the places.
 		server.old = true
-		press(find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^|c%x+Bestiary|r$") and f:IsVisible() end))
+		press(find(function (f) return f.__kind == "Button" and rawget(f, "key") == "looks" and type(rawget(f, "text")) == "table" and f:IsVisible() end))
 		J.OpenSection("mounts", true) tick(1) J.OpenSection("stable", true) tick(3)
 		press(buttonShown("Organize"))
 		family("Cat")
 		assert(#t.menu() == 1 and row("Tiger: black") and not row("Tiger: black").eagle:IsShown(), "an older server")
-		press(find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^|c%x+Stables|r$") and f:IsVisible() end))
+		press(find(function (f) return f.__kind == "Button" and rawget(f, "key") == "mine" and type(rawget(f, "text")) == "table" and f:IsVisible() end))
 		assert(railRow("Journal Stable") and not railRow("Other Hunters"), "an older server's stable")
 		press(railRow("Journal Stable"))
 		assert(row("Rexy"), "an older server's pets")

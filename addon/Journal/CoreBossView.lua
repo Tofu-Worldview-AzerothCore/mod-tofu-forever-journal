@@ -491,7 +491,7 @@ function J.CreateBossStage(parent, o)
 	end
 	small:Hide()
 	-- Over the small model, or beside the name of the one on the stage; on a card at its corner, for both.
-	local swap = J.CreateButton(o.card or host, "", o.card and 58 or 120, 20)
+	local swap = J.CreateSettingButton(o.card or host, "", o.card and 58 or 120, 20)
 	swap:SetFrameLevel((o.card or host):GetFrameLevel() + 40)
 	if o.card then
 		swap:SetPoint("TOPRIGHT", o.card, "TOPRIGHT", -4, -4)

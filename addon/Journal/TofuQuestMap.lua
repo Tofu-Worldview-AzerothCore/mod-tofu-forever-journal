@@ -348,7 +348,7 @@ function J.CreateQuestMap(parent)
 		end
 	end
 	local zones = J.CreatePool(function ()
-		local b = J.CreateButton(parent, "", 100, 18)
+		local b = J.CreateSettingButton(parent, "", 100, 18)
 		b:SetScript("OnClick", function (self) PlaySound("igMainMenuOptionCheckBoxOn") qm.spec.onZone(self.zone) end)
 		return b
 	end)
@@ -544,7 +544,7 @@ function J.CreateQuestMap(parent)
 		drawPeople()
 	end
 	-- Expand and Shrink. The wheel does one thing in each size: it scrolls the page over the small map, and zooms the large one, where it stops at the whole zone.
-	local size = J.CreateButton(map.top, "Expand", 62, 20)
+	local size = J.CreateSettingButton(map.top, "Expand", 62, 20)
 	size:SetPoint("TOPRIGHT", map, "TOPRIGHT", -5, -5)
 	size:SetScript("OnClick", function () PlaySound("igMainMenuOptionCheckBoxOn") qm.spec.onSize() end)
 	J.SetTooltip(size, function (tip)
@@ -555,7 +555,7 @@ function J.CreateQuestMap(parent)
 	map.click = function () if qm.spec.small then qm.spec.onSize() end end
 	map.onUp = function () if not qm.spec.small and qm.spec.onSize then qm.spec.onSize() end end
 
-	local gray = J.CreateButton(map.bar, "Gray", 44, 20)
+	local gray = J.CreateSettingButton(map.bar, "Gray", 44, 20)
 	gray:SetPoint("LEFT", map.bar, "RIGHT", 2, 0)
 	gray:SetScript("OnClick", function ()
 		PlaySound("igMainMenuOptionCheckBoxOn")

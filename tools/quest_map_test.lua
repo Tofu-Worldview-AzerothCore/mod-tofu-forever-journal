@@ -32,6 +32,7 @@ local J = Journal
 function J.Unescape(s) return s == "-" and "" or s end
 function J.SetShown(o, on) if on then o:Show() else o:Hide() end end
 function J.CreateButton() return region() end
+function J.CreateSettingButton() return region() end
 function J.SetEnabled() end
 function J.SetTooltip() end
 function J.SetBox(frame) return frame end

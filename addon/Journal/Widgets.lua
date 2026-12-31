@@ -153,11 +153,46 @@ end
 
 function J.SetEnabled(control, enabled)
 	if enabled then control:Enable() else control:Disable() end
+	if control.Dim then control:Dim(not enabled) end
 end
 
+-- The two buttons of the Journal (Chris, 2026-12-31). Red, the game's own: a click does something or leads somewhere. Dark (J.CreateSettingButton): a click only changes how a page looks, or opens a menu of such choices. A choice of which all are in sight is a J.CreateSwitch.
 function J.CreateButton(parent, text, width, height)
 	local btn = CreateFrame("Button", uniqueName("Button"), parent, "UIPanelButtonTemplate")
 	btn:SetSize(width or 100, height or 22)
+	btn:SetText(text or "")
+	return btn
+end
+
+-- menu: with the arrow of a button that opens a menu, and the text at the left. Gray it with J.SetEnabled.
+local SETTING_FILL, SETTING_EDGE, SETTING_OFF = { 0.13, 0.1, 0.06, 1 }, { 0.69, 0.55, 0.31, 1 }, { 0.35, 0.32, 0.28, 1 }
+function J.CreateSettingButton(parent, text, width, height, menu)
+	local btn = CreateFrame("Button", uniqueName("Setting"), parent)
+	btn:SetSize(width or 100, height or 22)
+	J.SetBox(btn, 10, 2, SETTING_FILL, SETTING_EDGE)
+	local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	btn:SetFontString(fs)
+	btn:SetNormalFontObject("GameFontHighlightSmall")
+	btn:SetHighlightFontObject("GameFontHighlightSmall")
+	btn:SetDisabledFontObject("GameFontDisableSmall")
+	fs:ClearAllPoints()
+	if menu then
+		btn.caret = btn:CreateTexture(nil, "OVERLAY")
+		btn.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
+		btn.caret:SetPoint("RIGHT", btn, "RIGHT", -7, 0)
+		J.SetCaret(btn.caret, true)
+		fs:SetPoint("LEFT", btn, "LEFT", 8, 0)
+		fs:SetPoint("RIGHT", btn.caret, "LEFT", -4, 0)
+		fs:SetHeight(12)
+		fs:SetJustifyH("LEFT")
+	else
+		fs:SetPoint("CENTER", btn, "CENTER", 0, 0)
+	end
+	J.CreateHighlight(btn)
+	function btn:Dim(off)
+		self:SetBackdropBorderColor(unpack(off and SETTING_OFF or SETTING_EDGE))
+		if self.caret then self.caret:SetDesaturated(off) self.caret:SetAlpha(off and 0.5 or 1) end
+	end
 	btn:SetText(text or "")
 	return btn
 end
@@ -288,20 +323,22 @@ function J.CreateTab(parent, text, onClick)
 end
 
 -- A button that opens a menu (EasyMenu) under itself: "Classic", "10 Player", "All Classes".
--- items() returns the EasyMenu entries when it opens.
+-- items() returns the EasyMenu entries when it opens. action: a pick in it does something, so the button is red.
 local menuFrame = CreateFrame("Frame", "JournalMenu", UIParent, "UIDropDownMenuTemplate")
 
-function J.CreateDropdown(parent, width, items)
-	local btn = J.CreateButton(parent, "", width or 120, 22)
-	local arrow = btn:CreateTexture(nil, "OVERLAY")
-	arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-	arrow:SetSize(10, 12)
-	arrow:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
-	local fs = btn:GetFontString()
-	if fs then
-		fs:ClearAllPoints()
-		fs:SetPoint("LEFT", btn, "LEFT", 8, 0)
-		fs:SetPoint("RIGHT", arrow, "LEFT", -2, 0)
+function J.CreateDropdown(parent, width, items, action)
+	local btn = action and J.CreateButton(parent, "", width or 120, 22) or J.CreateSettingButton(parent, "", width or 120, 22, true)
+	if action then
+		local arrow = btn:CreateTexture(nil, "OVERLAY")
+		arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+		arrow:SetSize(10, 12)
+		arrow:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
+		local fs = btn:GetFontString()
+		if fs then
+			fs:ClearAllPoints()
+			fs:SetPoint("LEFT", btn, "LEFT", 8, 0)
+			fs:SetPoint("RIGHT", arrow, "LEFT", -2, 0)
+		end
 	end
 	btn:SetScript("OnClick", function (self)
 		if DropDownList1 and DropDownList1:IsShown() and menuFrame.owner == self then
@@ -603,7 +640,7 @@ end
 
 -- The one button that opens or closes everything a page can fold: "Expand all" while isOpen() is false, else "Collapse all"; toggle(open) does it. button:Update() after isOpen's answer changed otherwise.
 function J.CreateFoldButton(parent, isOpen, toggle)
-	local b = J.CreateButton(parent, "", 104, 22)
+	local b = J.CreateSettingButton(parent, "", 104, 22)
 	b.caret = b:CreateTexture(nil, "OVERLAY")
 	b.caret:SetSize(J.CARET_SIZE, J.CARET_SIZE)
 	b.caret:SetPoint("LEFT", b, "LEFT", 8, 0)
