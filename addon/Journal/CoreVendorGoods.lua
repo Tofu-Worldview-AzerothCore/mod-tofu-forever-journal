@@ -49,6 +49,7 @@ function J.GoodType(good)
 	local slot = INVTYPES[good.invType] or ""
 	local _, _, _, _, _, _, kind = GetItemInfo(good.item)
 	kind = J.ItemKindText(good.item, kind)
+	if good.class == 12 and kind ~= "Currency" then kind = nil end -- the game files its head and shoulder enchants under Quest
 	local parts = {}
 	if slot ~= "" then table.insert(parts, _G["INVTYPE_" .. slot] or J.GoodSlot(good).name) end
 	if kind and kind ~= "" and kind ~= "Miscellaneous" and slot ~= "CLOAK" then table.insert(parts, kind) end
@@ -58,6 +59,22 @@ end
 
 -----------------------------------------
 -- talking to the server
+
+-- Some goods are two items alike in everything: a vendor shows one until the standing is reached and the other, which asks for none, from then on. Listed once, as the second, whose number is the lower.
+local function withoutTwins(goods)
+	local out, at = {}, {}
+	for _, g in ipairs(goods) do
+		local key = table.concat({ g.asked, g.name, g.quality, g.class, g.subclass, g.invType, g.itemLevel, g.reqLevel, g.classMask, g.raceMask, g.faction or "-", g.era, g.ends, g.id:match("[^/]*$"), g.honor, g.arena, g.copper, g.standing and g.standing.faction .. "*" .. g.standing.rank or "-", g.sold }, "|")
+		local i = at[key]
+		if not i then
+			table.insert(out, g)
+			at[key] = #out
+		elseif g.item < out[i].item then
+			out[i] = g
+		end
+	end
+	return out
+end
 
 local function parse(result, kind)
 	local vendors, goods = {}, {}
@@ -75,6 +92,7 @@ local function parse(result, kind)
 			g.id = g.asked .. "/" .. g.item .. "/" .. tostring(r[14])
 			for item, count in tostring(r[14]):gmatch("(%d+)%*(%d+)") do table.insert(g.cost, { item = tonumber(item), count = tonumber(count) }) end
 			g.sellers = tostring(r[20])
+			g.sold = g.sellers
 			table.insert(goods, g)
 		end
 	end
@@ -91,7 +109,7 @@ local function parse(result, kind)
 			return a.zone < b.zone
 		end)
 	end
-	return goods
+	return kind == "F" and withoutTwins(goods) or goods
 end
 
 function J.LoadGoods(kind, ids, done)

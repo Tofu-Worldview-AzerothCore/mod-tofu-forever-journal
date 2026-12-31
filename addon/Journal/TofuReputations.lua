@@ -729,8 +729,8 @@ end
 
 -- Goods and quest rewards by the standing they ask for.
 local function drawRewards(d, e, x, own)
-	local numbers, ranks, order = {}, {}, {}
-	for _, v in ipairs(x.own) do numbers[v.name .. "/" .. v.place] = v.number end
+	local names, ranks, order = {}, {}, {}
+	for _, v in ipairs(x.own) do names[v.name .. "/" .. v.place] = v.name end
 	local function add(rank, r)
 		if not ranks[rank] then ranks[rank] = {} table.insert(order, rank) end
 		table.insert(ranks[rank], r)
@@ -769,16 +769,18 @@ local function drawRewards(d, e, x, own)
 				if r.good then
 					local g, sellers, at = r.good, {}, {}
 					for _, v in ipairs(g.vendors) do
-						local n = numbers[v.name .. "/" .. v.zone]
-						if n then table.insert(at, n) else sellers.many = true end
+						local n = names[v.name .. "/" .. v.zone]
+						if not n then sellers.many = true elseif not at[n] then
+							at[n] = true
+							table.insert(at, n)
+						end
 					end
-					table.sort(at)
 					o.item, o.name, o.text, o.figure = g.item, g.name, GetItemInfo(g.item) or g.name, J.PriceText(g)
 					local parts = {}
 					local kind = J.GoodType(g)
 					if kind ~= "" then table.insert(parts, kind) end
 					if g.faction and not e.faction then table.insert(parts, J.FactionText(g.faction)) end
-					if #at > 0 and #x.own > 1 then table.insert(parts, "vendor " .. table.concat(at, ", ")) elseif #at == 0 and sellers.many then table.insert(parts, "tabard and ammunition vendors") end
+					if #at > 0 and #x.own > 1 then table.insert(parts, #at > 2 and at[1] .. " and " .. #at - 1 .. " more" or table.concat(at, ", ")) elseif #at == 0 and sellers.many then table.insert(parts, "tabard and ammunition vendors") end
 					local also = {}
 					for _, v in ipairs(g.vendors) do table.insert(also, besides(e, v)) end
 					if #also > 0 and #also == #g.vendors then table.insert(parts, "|cffff9966" .. (#also == 1 and "also " .. also[1] or "also asks for other factions") .. "|r") end

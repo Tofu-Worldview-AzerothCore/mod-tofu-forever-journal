@@ -51,6 +51,7 @@ local CARDS = {
 		"K,0,8,0,41,Heroic,The Steamvault", "M,0,17798,250,7,41,3,2,0,Warlord Kalithresh", "M,0,17803,15,7,41,0,0,0,Coilfang Oracle", "K,1,8,3521,0,-,Zangarmarsh", "M,1,18088,15,4,0,0,0,0,Bloodscale Enchantress", "M,1,18089,15,4,0,0,0,0,Bloodscale Slavedriver", "M,1,18087,15,4,0,0,0,0,Bloodscale Enchantress", "M,1,18340,5,3,0,0,0,0,Steam Pump Overseer",
 		"Q,167,250,R,8,0,9000,0,Plants of Zangarmarsh", "Q,9784,75,R,8,5,-,0,Identify Plant Parts", "Q,9999,75,R,8,0,3500,0,Early Work", "R,28000,9999,7,3,8,0,1,Reed Staff,Preparing for War,0,0,0",
 	} },
+	["1073"] = { "2:0", { "V,31916,13,0,495,250,600,0,Howling Fjord,Tanaika,Kalu'ak Quartermaster", "V,32763,13,0,65,480,750,0,Dragonblight,Sairuk,Kalu'ak Quartermaster" } },
 	["21"] = { "1:0", { "H,2496,0,0,33,272,770,0,Stranglethorn Vale,Baron Revilgaz,-" } },
 }
 local GOODS = {
@@ -60,6 +61,10 @@ local GOODS = {
 	["942"] = { "V,0,17904,8,0,Zangarmarsh,Fedryen Swiftspear,Cenarion Expedition Quartermaster,0,-", "V,1,5191,0,1,Darnassus,Shalumon,Tabard Vendor,0,-", "V,2,23484,8,0,Shattrath City,Haldor the Compulsive,Aldor Apothecary,0,932*7/935*7/942*7",
 		"G,32898,942,1,0,2,0,70,65,0,0,0,8,24245*2,0,0,0,942,7,2,0,Shattrath Flask of Fortification,0,0,0", "G,25527,942,2,9,4,0,60,0,0,0,0,8,-,0,0,50000,942,7,0,0,Plans: Test Rune,0,333,42613",
 		"G,33999,942,4,15,5,0,70,70,0,0,0,8,-,0,0,20000000,942,7,0,0,Cenarion War Hippogryph", "G,25526,942,2,9,4,0,60,0,0,0,0,8,-,0,0,50000,942,5,0,0,Plans: Greater Rune of Warding", "G,31804,942,1,4,0,19,20,0,0,0,0,0,-,0,0,10000,942,7,0/1,0,Cenarion Expedition Tabard" },
+	-- Two items alike in everything, the pair the other way around, and two that differ in the side alone.
+	["1073"] = { "V,0,31916,13,0,Howling Fjord,Tanaika,Kalu'ak Quartermaster,0,-", "V,1,32763,13,0,Dragonblight,Sairuk,Kalu'ak Quartermaster,0,-",
+		"G,50369,1073,7,12,0,0,80,80,0,0,0,13,-,0,0,1500000,1073,6,0/1,0,Arcanum of Tests,0,0,0", "G,44150,1073,7,12,0,0,80,80,0,0,0,13,-,0,0,1500000,1073,6,0/1,0,Arcanum of Tests,0,0,0",
+		"G,43958,1073,4,15,5,0,40,40,0,1101,1,13,-,0,0,10000000,1073,6,0/1,0,Mammoth of Tests,0,0,0", "G,44080,1073,4,15,5,0,40,40,0,690,2,13,-,0,0,10000000,1073,6,0/1,0,Mammoth of Tests,0,0,0" },
 	["21"] = {},
 }
 local asked = {}
@@ -160,6 +165,21 @@ function CHECK(t)
 		page().DrawDetail()
 		assert(textShown("25%% of what is gained with Undercity, Thunder Bluff counts here too."), "what the others give")
 		assert(line("Quests done once: 40 / 120") and line("Orgrimmar Commendation Badge") and textShown("^Quests count through Exalted%."), "what raises it")
+	end)
+	t.step("twins are one row, and a row names its vendors", function ()
+		pick("world/e3")
+		open(1073)
+		if not line("Revered") then fold("rewards") end
+		assert(line("Revered").figure:GetText():find("3 items"), line("Revered").figure:GetText())
+		if not line("Arcanum of Tests") then click(line("Revered")) end
+		local b = line("Arcanum of Tests")
+		assert(b.desc:GetText() == "Sairuk, Tanaika", tostring(b.desc:GetText()))
+		local got
+		J.LoadGoods("F", { 1073 }, function (goods) got = goods end)
+		tick(1)
+		assert(#got == 3 and got[1].item == 44150, "the one with the lower number")
+		pick("cities/H")
+		open(76)
 	end)
 	t.step("the map: numbered people, a click on a vendor, and large with a button for each zone", function ()
 		local m = map()
