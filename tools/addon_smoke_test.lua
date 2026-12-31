@@ -3757,7 +3757,7 @@ step("sub-tab labels and averaged titles fill in when a top tab opens", function
 	tick(4)
 	local one = " %(%d+%%%)$"
 	assert(subLabel("Mounts"):find("^Mounts %(%d/%d, %d+%%%)$"), "Mounts, one count for the account: " .. subLabel("Mounts"))
-	for _, name in ipairs({ "Pets", "Toys", "Consumables", "Armory" }) do assert(subLabel(name):find("^" .. name .. one), "Collections' label: " .. subLabel(name)) end
+	for _, name in ipairs({ "Pets", "Toys", "Consumables", "Gear Vault" }) do assert(subLabel(name):find("^" .. name .. one), "Collections' label: " .. subLabel(name)) end
 	assert(JournalFrame.title:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("^Collections %(%d+%.%d%%%)$"), "Collections' title: " .. tostring(JournalFrame.title:GetText()))
 	J.OpenSection("professions", true)
 	tick(2)
