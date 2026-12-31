@@ -8,55 +8,55 @@
       "title": "GM Island",
       "triggers": [{ "areaId": 876 }],
       "body": [
-        "A green rock with a stone back, far out in the Veiled Sea, northwest of anything an honest chart shows. The Coinwhistle family found it, named it the Gilded Moorings, and told nobody who couldn't pay.",
+        "A green rock with a stone back, far out in the Veiled Sea, northwest of anything an honest chart shows. The Coinwhistle family found it, named it the Gilded Moorings, and bought the silence of everyone who had seen it.",
         "The dockhands had no time for a name that long. They painted \"G.M.\" on every crate and piling, and the initials outlived the name.",
-        "Goblin gold paid for it, the Kirin Tor warded it, and the Tofu Worldview guild made it a home. Alliance and Horde eat at the same table here, and the only blades drawn between them are for a friendly duel."
+        "Goblins own it, mages guard it, and the guilds who pay for the privilege call it home. Alliance and Horde eat at the same table here."
       ],
-      "sources": ["Tofu Worldview lore, approved by Chris 2026-12-30: the name Gilded Moorings, the Coinwhistles, the Kirin Tor, and the guild", "area 876 flags (sanctuary, rest zone)"]
+      "sources": ["area 876 flags (sanctuary, rest zone)", "Tofu Worldview lore, approved by Chris 2026-12-31"]
     },
     {
       "id": 876001,
       "kind": "place",
-      "title": "Tofu Manor",
+      "title": "The Manor",
       "triggers": [{ "talk": 900003 }, { "talk": 900079 }],
       "body": [
-        "Half guild hall and half fortress, with a lighthouse on top. The Tofu Worldview guild raised it in the middle of the island and has not stopped filling it since: an inn upstairs, trainers and counters below, a wine cellar, and dinner on the porch.",
-        "Kreemo keeps the beds warm and Hilda Stoutladle keeps the bellies full. Invitations are rare enough that Kiki Pilton brags about hers."
+        "Half counting house and half fortress, with a lighthouse on top. The Coinwhistles run everything they own from the top floor, and rent out the rest.",
+        "Below are an inn, the trainers, the counters, and a wine cellar, open to every client guild. The black anvil and the moonwell are working copies, ordered from very discreet craftsmen."
       ],
-      "sources": ["npc 900079 gossip", "spawns of tofu_2026_11_23_05_gm_island_spawns", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+      "sources": ["spawns of tofu_2026_11_23_05_gm_island_spawns and tofu_2026_12_31_03_coinwhistle_household", "Tofu Worldview lore, approved by Chris 2026-12-31"]
     },
     {
       "id": 876002,
       "kind": "place",
       "title": "The Fishing Dock",
-      "triggers": [{ "talk": 900028 }, { "talk": 900026 }],
+      "triggers": [{ "talk": 900154 }, { "talk": 900028 }, { "talk": 900026 }],
       "body": [
-        "The last of the old moorings. The Coinwhistles' clients once tied up here at night, with heavy chests and no names. Now there is a mailbox, a guild vault, and a line in the water.",
-        "Marlin Brackwater teaches fishing beside it, and Mae Hearthfield cooks what comes up. Somewhere off the shore lies a pool where people throw coins for luck, and other people fish them out again."
+        "No ferry stops here and no zeppelin ever will. The dock opens for special shipments alone, on the word of the Warden-Captain or a Coinwhistle.",
+        "Everyone else arrives by Pocket Portal. Between shipments, Marlin Brackwater teaches fishing off the planks, and Mae Hearthfield cooks the catch at a fire up the hill."
       ],
-      "sources": ["npcs 900028, 900026 places and lines", "gameobject 900000 Wishing Pool", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+      "sources": ["npcs 900154, 900028, 900026 places and lines", "Tofu Worldview lore, approved by Chris 2026-12-31"]
     },
     {
       "id": 876300,
       "kind": "person",
-      "title": "Guard-Captain Doran Violetmere",
+      "title": "Warden-Captain Doran Violetmere",
       "triggers": [{ "talk": 900067 }],
       "body": [
-        "A battle-mage of the Kirin Tor, sent from Dalaran to see to the island's wards. The posting was meant to be short. He commands the manor's guards to this day, and answers to the Tofu.",
-        "He takes his duty seriously and his dinner on the porch, across the table from Kiki Pilton, who has questions about everything on the island. Listen long enough and he answers some of them."
+        "A battle-mage of the Kirin Tor, sent from Dalaran to see to the island's wards. The posting was meant to be short. He commands the wardens to this day.",
+        "He takes his orders from Dalaran and his place at the Matriarch's right hand, which means that he hears a great deal and repeats none of it."
       ],
-      "sources": ["npc 900067 gossip and lines", "npc 900079 lines", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+      "sources": ["npc 900067 gossip and place", "Tofu Worldview lore, approved by Chris 2026-12-31"]
     },
     {
       "id": 876301,
       "kind": "person",
-      "title": "Guard-Lieutenant Selise Ashmere",
+      "title": "Warden-Lieutenant Selise Ashmere",
       "triggers": [{ "talk": 900089 }],
       "body": [
-        "She came with the Captain and the wards, and stayed with both. Officially she guards his meetings with Miss Pilton, from a seated position, with a mug and a turkey leg.",
-        "Any report can wait until the meeting is over, she says. If something is on fire, she would like to be told quietly."
+        "She came with the Captain and the wards, and stayed with both. She keeps the peace on the porch, where Bazzmo Coinwhistle and Kiki Pilton have been one signature from a deal for weeks.",
+        "She guards the meeting from a seated position, with a mug and a turkey leg. If something is on fire, she would like to be told quietly."
       ],
-      "sources": ["npc 900089 gossip", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+      "sources": ["npc 900089 gossip", "Tofu Worldview lore, approved by Chris 2026-12-31"]
     },
     {
       "id": 876302,
@@ -92,37 +92,103 @@
       "sources": ["npc 900081 (auctioneer without gossip)", "Tofu Worldview lore, approved by Chris 2026-12-30"]
     },
     {
+      "id": 876305,
+      "kind": "person",
+      "title": "Vezzla Coinwhistle",
+      "triggers": [{ "talk": 900156 }],
+      "body": [
+        "The head of the family. She inherited a chest, a grudge, and a map with one island too many, and made more of the island than of the other two.",
+        "She is the wealthiest goblin alive by her own audit, and nobody has asked for a second one."
+      ],
+      "sources": ["npc 900156 gossip", "Tofu Worldview lore, approved by Chris 2026-12-31"]
+    },
+    {
+      "id": 876306,
+      "kind": "person",
+      "title": "Bazzmo Coinwhistle",
+      "triggers": [{ "talk": 900155 }],
+      "body": [
+        "Bazzmo is the family's Master of Appointments. No one teaches, sells, or duels for pay on the island without his signature.",
+        "He asks three questions of everyone he hires, and has been known to settle for two answers."
+      ],
+      "sources": ["npc 900155 gossip", "Tofu Worldview lore, approved by Chris 2026-12-31"]
+    },
+    {
+      "id": 876307,
+      "kind": "person",
+      "title": "Moorzo Coinwhistle",
+      "triggers": [{ "talk": 900154 }],
+      "body": [
+        "The harbormaster of a harbor with no passengers, and proud of the record.",
+        "He will tell anyone who asks why there is no boat. He will tell no one what was in the last one."
+      ],
+      "sources": ["npc 900154 gossip", "Tofu Worldview lore, approved by Chris 2026-12-31"]
+    },
+    {
+      "id": 876308,
+      "kind": "person",
+      "title": "Mortimo Coinwhistle",
+      "triggers": [{ "talk": 900158 }],
+      "body": [
+        "He tends the graves and never says which ones are full.",
+        "He also keeps an eye on the oathsworn who fell and never left, and he has his own idea of what keeps them here."
+      ],
+      "sources": ["npc 900158 gossip", "Tofu Worldview lore, approved by Chris 2026-12-31"]
+    },
+    {
+      "id": 876309,
+      "kind": "person",
+      "title": "Lorcan Farwander",
+      "triggers": [{ "talk": 900159 }, { "talk": 900161 }],
+      "body": [
+        "Lorcan swore the oath of the Exiled and kept it to the end. When the island opened its doors again, he stayed one evening and then climbed the mountain.",
+        "He lives there still, with a fire, a small drake, and a fishing line of unlikely length. A warden visits for the stories."
+      ],
+      "sources": ["npcs 900159, 900161 gossip", "Tofu Worldview lore, approved by Chris 2026-12-31"]
+    },
+    {
       "id": 876400,
       "kind": "history",
       "title": "The Gilded Moorings",
-      "triggers": [{ "talk": 900080 }, { "talk": 900084 }],
+      "triggers": [{ "talk": 900156 }, { "talk": 900080 }, { "talk": 900084 }],
       "body": [
-        "Every goblin port has two things a rich client dislikes: a crowd, and a clerk who writes things down. The Coinwhistles wanted a harbor with neither. They found it past the edge of the charts and called it the Gilded Moorings.",
-        "Ships tied up after dark. Their owners banked their gold, answered no questions, and sailed before dawn. Most of the crates are long gone, but the letters painted on them are what everyone calls the island today."
+        "The Coinwhistles are a great name in the Steamwheedle Cartel and have never quite belonged to it. The Cartel's ports lend them support. Their own dealings gave them everything else, including secrets worth burying.",
+        "So they went looking for a place to bury them. They found an island past the edge of the charts, hid their treasure in it, and moved the family business on top to keep an eye on it."
       ],
-      "sources": ["Tofu Worldview lore, approved by Chris 2026-12-30"]
+      "sources": ["Tofu Worldview lore, approved by Chris 2026-12-31"]
     },
     {
       "id": 876401,
       "kind": "history",
       "title": "The Kirin Tor's Stake",
-      "triggers": [{ "talk": 900067 }, { "talk": 900089 }],
+      "triggers": [{ "talk": 900067 }, { "talk": 900089 }, { "talk": 900004 }],
       "body": [
-        "A vault that rich needed better locks than goblins make, so the Coinwhistles went to Dalaran with an offer. They would find buyers for the city's treasury notes. In return, the Kirin Tor would ward the island and hide it from mapmakers.",
-        "Both sides kept the bargain. Gizzlo still sells the notes, and the guards sent with the wards still walk the halls. The hiding worked so well that the island had no map of its own until its new owners drew one."
+        "Dalaran was a good client long before it was a neighbor. The mages had things of their own to store, the kind one does not keep in a city full of apprentices.",
+        "The bargain was simple. The Coinwhistles gave them room, and the Kirin Tor gave the island its wards, its wardens, and the Pocket Portal. Neither side asks what the other has buried."
       ],
-      "sources": ["Kirin Tor Treasury Note, item 900011 on", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+      "sources": ["npcs 900004, 900067, 900089 gossip", "Tofu Worldview lore, approved by Chris 2026-12-31"]
     },
     {
       "id": 876402,
       "kind": "history",
-      "title": "The Landing of the Guild",
-      "triggers": [{ "talk": 900031 }, { "talk": 900032 }],
+      "title": "The First Account",
+      "triggers": [{ "talk": 900156 }, { "talk": 900031 }, { "talk": 900032 }],
       "body": [
-        "The Tofu Worldview guild came ashore with Alliance and Horde in the same boats. The Coinwhistles counted heads, counted purses, and decided that neighbors might pay better than secrets. The manor went up on the grass, and the family kept its counters inside.",
-        "Others followed, among them the Tofu Challengers, who swear to do everything the hard way. Registrar Alden Quillfeather writes every guild on the island into one ledger."
+        "For years the island had clients, but no neighbors. Then a guild called the Tofu Worldview asked what it would cost to stay. Vezzla Coinwhistle named a price as a joke, and they paid it.",
+        "They were only the first. Other guilds asked for the same terms and got them: pay on time, keep the peace, and tell no one. Every guild on the island is written into one ledger, and the ledger plays no favorites."
       ],
-      "sources": ["npc 900031 services", "Tofu Worldview lore, approved by Chris 2026-12-30"]
+      "sources": ["npc 900031 services", "Tofu Worldview lore, approved by Chris 2026-12-31"]
+    },
+    {
+      "id": 876403,
+      "kind": "history",
+      "title": "The Masters of the Moorings",
+      "triggers": [{ "talk": 900155 }],
+      "body": [
+        "Paying guests want something to spend on. Bazzmo Coinwhistle went out with a stack of contracts and came back with masters of every craft, class, and arena in the world.",
+        "An economy grew up around them. Asmongold came too. Nobody remembers hiring him."
+      ],
+      "sources": ["npc 900155 gossip", "Tofu Worldview lore, approved by Chris 2026-12-31"]
     }
   ]
 }
