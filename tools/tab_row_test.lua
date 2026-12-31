@@ -1,4 +1,4 @@
--- The sub-tabs of every top tab in one row (fitSubs in Frame.lua), with the widths they have in the game: at small counts, at two digits, and with everything complete, whichever sub-tab is shown; that the shown one gives up its percentages only when the row would be too long, that a second row is still there for a row nothing else fits, that dividers stand only between two groups of sub-tabs, and that a narrow screen gets the window smaller. On the smoke test's stand-in for the game, with its own steps in place of the others. Run: lua tools/tab_row_test.lua addon/Journal (Lua 5.3 or later); expected: tab row test OK.
+-- The sub-tabs of every top tab in one row (fitSubs in Frame.lua), with the widths they have in the game: at small counts, at two digits, and with everything complete, whichever sub-tab is shown; that the shown one gives up its percentages only when the row would be too long, that a second row is still there for a row nothing else fits, where every tab has its dividers, that they stand only between two groups of sub-tabs and closer in a row too long otherwise, and that a narrow screen gets the window smaller. On the smoke test's stand-in for the game, with its own steps in place of the others. Run: lua tools/tab_row_test.lua addon/Journal (Lua 5.3 or later); expected: tab row test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -92,9 +92,30 @@ function CHECK(t)
 		end
 		J.OpenSection("explore", true)
 		assert(sides() == "Library>Rares,World Bosses>World Events", sides())
-		J.OpenSection("mounts", true)
-		assert(sides() == "", "dividers left on Collections: " .. sides())
-		for i = 1, #J.subDividers.items do assert(not J.subDividers.items[i]:IsShown(), "a divider stays on Collections") end
+		-- Every tab: its sub-tabs in order, and between which its dividers stand (Chris, 2026-12-31).
+		for _, want in ipairs({
+			{ "professions", "profoverview,professions,profsecondary,profother,profcatalog,profpath", "Overview>Primary,Other>Compendium,Compendium>Leveling Path" },
+			{ "character", "trygear,charpet,stats,companions,spells,talents,group,guild,services,who", "Attributes & Skills>Mounts & Companions,Talents>Group,Guild>Services & Settings" },
+			{ "collections", "mounts,pets,stable,toys,fish,curiosities,consumables,gear,appearance", "Stable>Toys,Consumables>Gear Vault" },
+			{ "pvp", "pvpcombat,pvp,pvparena,pvpbg,pvpworld,pvpbounty,pvpbosses", "Battlegrounds>Objectives" },
+			{ "achievements", "achievements,titles,challenges,statistics", "Challenges & Progression>Statistics" },
+			{ "pve", "dungeons,emblems", "Dungeons & Raids>Badges & Emblems" },
+			{ "info", nil, "Patch Notes>Report an Issue" },
+		}) do
+			local subs
+			for _, top in ipairs(J.TopTabs()) do if top.key == want[1] then subs = top.subs end end
+			assert(not want[2] or table.concat(subs, ",") == want[2], want[1] .. ": " .. table.concat(subs, ","))
+			J.OpenSection(subs[1], true)
+			assert(sides() == want[3], want[1] .. ": " .. sides())
+			for i = J.subDividers.used + 1, #J.subDividers.items do assert(not J.subDividers.items[i]:IsShown(), want[1] .. ": a divider of another tab stays") end
+		end
+		-- PvP with everything complete needs its divider closer, and gets the wide gap back.
+		J.OpenSection("pvpbg", true)
+		local function gap() local _, _, _, x = J.subDividers.items[1]:GetPoint(1) return x end
+		fill(1)
+		assert(gap() == 0 and J.subBar:GetHeight() == oneRow, "PvP's divider at 100%: " .. gap())
+		fill(0.01)
+		assert(gap() == 5, "the wide gap doesn't come back: " .. gap())
 		local sections
 		for i = 1, 10 do local name, value = debug.getupvalue(J.SectionName, i) if name == "sections" then sections = value end end
 		-- Groups that lose every sub-tab leave no divider at an end and one, not two, in the middle.

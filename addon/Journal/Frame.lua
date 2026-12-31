@@ -525,8 +525,9 @@ end
 -- The sub-tabs of the shown top tab, in as many rows as the window's width needs (one, unless another addon adds tabs): the last one sits on the pane's edge. A top tab with one section still shows it, so every tab's content area is the same size.
 local SUB_GAP = -8
 local SUB_ROOM = WIDTH - 2 * 16 - 4
--- The divider between two groups of sub-tabs (J.SUB_DIVIDER in a top tab's subs, TofuTabs.lua), the same on every top tab: a gold line with a diamond (tools/build_divider_art.py), in the middle of a wider gap.
-local DIVIDED_GAP, DIVIDER_W, DIVIDER_H = 10, 12, 24
+-- The divider between two groups of sub-tabs (J.SUB_DIVIDER in a top tab's subs, TofuTabs.lua), the same on every top tab: a gold line with a diamond (tools/build_divider_art.py), in the middle of a wider gap. dividedGap is the one in use: TIGHT_GAP while the row would be too long otherwise (fitSubs).
+local DIVIDED_GAP, TIGHT_GAP, DIVIDER_W, DIVIDER_H = 10, 0, 12, 24
+local dividedGap = DIVIDED_GAP
 local subDividers = J.CreatePool(function ()
 	local t = subBar:CreateTexture(nil, "ARTWORK")
 	t:SetTexture("Interface\\AddOns\\Journal\\Art\\SubTabDivider")
@@ -536,7 +537,7 @@ end)
 J.subDividers = subDividers
 -- Whether a divider stands between two neighbors. A sub-tab of another addon has no group, so none stands beside it.
 local function divided(a, b) return a and b and a.group and b.group and a.group ~= b.group or false end
-local function gapBetween(a, b) return divided(a, b) and DIVIDED_GAP or SUB_GAP end
+local function gapBetween(a, b) return divided(a, b) and dividedGap or SUB_GAP end
 -- Whether a top tab's sub-tabs fit in one row as they are labeled now.
 local function subsFit(top)
 	local used = 0
@@ -573,7 +574,7 @@ local function layoutSubs(top)
 				if divided(before, s) then
 					local line = subDividers:Get()
 					line:ClearAllPoints()
-					line:SetPoint("BOTTOM", before.subTab, "BOTTOMRIGHT", DIVIDED_GAP / 2, 2)
+					line:SetPoint("BOTTOM", before.subTab, "BOTTOMRIGHT", dividedGap / 2, 2)
 				end
 			else
 				s.subTab:SetPoint("BOTTOMLEFT", subBar, "BOTTOMLEFT", 2, (#rows - i) * SUB_ROW)
@@ -776,11 +777,13 @@ function labelSub(s, selected, short)
 	paintTab(s.subTab, p and p.complete)
 end
 
--- Labels and places the sub-tabs of the shown top tab. The shown one gives up its percentages when the row would be too long (Chris, 2026-12-28).
+-- Labels and places the sub-tabs of the shown top tab. The shown one gives up its percentages when the row would be too long (Chris, 2026-12-28), and then the dividers stand closer.
 function fitSubs(top)
+	dividedGap = DIVIDED_GAP
 	local current = sections[J.view.section]
 	for _, s in ipairs(top.subs) do labelSub(s, s == current) end
 	if current and current.top == top.key and not subsFit(top) then labelSub(current, true, true) end
+	if not subsFit(top) then dividedGap = TIGHT_GAP end
 	layoutSubs(top)
 end
 

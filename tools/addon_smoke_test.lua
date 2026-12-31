@@ -3927,7 +3927,7 @@ step("two-level tabs", function ()
 	assert(tops.achievements and tops.achievements.name == "Accomplishments" and table.concat(tops.achievements.subs, ",") == "achievements,titles,challenges,statistics", "Accomplishments' sub-tabs")
 	assert(tops.world and table.concat(tops.world.subs, ",") == "explore,quests,reputations,library,rares,critters,bosses,events", "World's sub-tabs")
 	assert(tops.collections and tops.collections.subs[1] == "mounts" and tops.collections.subs[3] == "stable" and tops.collections.subs[4] == "toys", "Collections doesn't hold Mounts, Pets, Stable, Toys")
-	assert(tops.character and tops.character.name == "Character" and table.concat(tops.character.subs, ",") == "trygear,charpet,stats,companions,spells,talents,group,guild,who,services", "Character's sub-tabs")
+	assert(tops.character and tops.character.name == "Character" and table.concat(tops.character.subs, ",") == "trygear,charpet,stats,companions,spells,talents,group,guild,services,who", "Character's sub-tabs")
 	local infoSubs = table.concat(tops.info and tops.info.subs or {}, ",")
 	assert(infoSubs:match("directory,beasts$"), "an unmapped tab didn't land last under Info: " .. infoSubs)
 	assert(J.tabLog and J.tabLog[1]:match("beasts"), "no log line for the unmapped tab")
@@ -4222,7 +4222,8 @@ step("a key for each tab along the bottom, on the page last shown there", functi
 		local name = "JOURNAL_TAB_" .. top.key:upper()
 		assert(_G["BINDING_NAME_" .. name] == "Tab: " .. top.name, "no name for the key of " .. top.key)
 		local body = assert(xml:match('<Binding name="' .. name .. '">(.-)</Binding>'), "no key for " .. top.key)
-		assert(J.OpenSection(top.subs[2], true), top.subs[2] .. " didn't open")
+		local second = top.subs[2] == J.SUB_DIVIDER and top.subs[3] or top.subs[2]
+		assert(J.OpenSection(second, true), second .. " didn't open")
 		tick(0.3)
 		local page = J.view.section
 		J.OpenSection(top.key == "pvp" and "mounts" or "pvpbg", true)

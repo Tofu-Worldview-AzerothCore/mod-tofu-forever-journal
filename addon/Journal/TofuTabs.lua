@@ -22,14 +22,14 @@ local J = Journal
 -- shared: Horde and Alliance characters add to one progress there, so its labels and title are never split by faction, except on the sub-tabs in split (Chris, 2026-12-26; Frame.lua, isShared).
 J.SUB_DIVIDER = "|"
 J.TOP_TABS = {
-	{ key = "achievements", name = "Accomplishments", subs = { "achievements", "titles", "challenges", "progression", "statistics" } },
+	{ key = "achievements", name = "Accomplishments", subs = { "achievements", "titles", "challenges", "progression", "|", "statistics" } },
 	{ key = "world", name = "PvE: World", subs = { "explore", "quests", "reputations", "library", "|", "rares", "critters", "bosses", "|", "events" }, shared = true, split = { quests = true } },
-	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "emblems" }, shared = true },
-	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvpbg", "pvparena", "pvp", "pvpworld", "pvpbounty", "pvpbosses" } },
-	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "toys", "consumables", "appearance", "curiosities", "fish", "gear" }, shared = true },
-	{ key = "professions", name = "Professions", subs = { "profoverview", "professions", "profsecondary", "profother", "profpath", "profcatalog" }, shared = true },
-	{ key = "character", name = "Character", subs = { "trygear", "charpet", "stats", "companions", "spells", "talents", "group", "guild", "who", "services" } },
-	{ key = "info", name = "Server", subs = { "server", "patches", "report", "directory" } },
+	{ key = "pve", name = "PvE: Dungeons & Raids", subs = { "dungeons", "|", "emblems" }, shared = true },
+	{ key = "pvp", name = "PvP", subs = { "pvpcombat", "pvp", "pvparena", "pvpbg", "|", "pvpworld", "pvpbounty", "pvpbosses" } },
+	{ key = "collections", name = "Collections", subs = { "mounts", "pets", "stable", "|", "toys", "fish", "curiosities", "consumables", "|", "gear", "appearance" }, shared = true },
+	{ key = "professions", name = "Professions", subs = { "profoverview", "|", "professions", "profsecondary", "profother", "|", "profcatalog", "|", "profpath" }, shared = true },
+	{ key = "character", name = "Character", subs = { "trygear", "charpet", "stats", "|", "companions", "spells", "talents", "|", "group", "guild", "|", "services", "who" } },
+	{ key = "info", name = "Server", subs = { "server", "patches", "|", "report", "directory" } },
 }
 J.TOP_TAB_DEFAULT = "info"
 
