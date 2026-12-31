@@ -42,6 +42,7 @@ CollectionChains.lua
 Companions.lua
 Frame.lua
 TofuHistory.lua
+CoreWindowOrder.lua
 InstanceList.lua
 InstanceScaling.lua
 Instance.lua

@@ -315,6 +315,7 @@ local function createUse(kind, panel, host)
 	use:SetFrameStrata("DIALOG")
 	use:SetAttribute("type", "item")
 	use:Hide()
+	J.RideAlong(use)
 	local e
 	local function hide()
 		use:Hide()
