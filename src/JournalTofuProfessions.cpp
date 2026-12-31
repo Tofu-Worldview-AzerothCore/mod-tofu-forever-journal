@@ -92,12 +92,13 @@ namespace
     constexpr std::size_t MAX_PLACES = 6;       // of one recipe, in the list by place
     constexpr uint32 CLASS_MASK_ROGUE = 1u << (CLASS_ROGUE - 1);
 
-    // Recipes of one faction whose items don't say so: bound items that only one side's Winter Veil and Pilgrim's Bounty vendors sell.
+    // Recipes of one faction whose items don't say so: bound items that only one side's Winter Veil and Pilgrim's Bounty vendors sell, and what only one side's quest teaches.
     struct OneFaction { uint32 spell; TeamId team; };
     constexpr OneFaction ONE_FACTION[] =
     {
         { 44950, TEAM_HORDE }, { 44958, TEAM_ALLIANCE },    // Green and Red Winter Clothes
         { 62044, TEAM_ALLIANCE }, { 62045, TEAM_ALLIANCE }, { 62049, TEAM_ALLIANCE }, { 62050, TEAM_ALLIANCE }, { 62051, TEAM_ALLIANCE },    // the Bountiful Cookbook's
+        { 9957, TEAM_HORDE },       // Orcish War Leggings: only the quest The Old Ways (2756) teaches it
         { 66034, TEAM_HORDE }, { 66035, TEAM_HORDE }, { 66036, TEAM_HORDE }, { 66037, TEAM_HORDE }, { 66038, TEAM_HORDE },
     };
 
