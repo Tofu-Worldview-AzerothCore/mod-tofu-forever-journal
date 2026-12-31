@@ -107,6 +107,7 @@ TofuWorldEvents.lua
 TofuServices.lua
 TofuGearScore.lua
 TofuInspect.lua
+CoreTalentTree.lua
 TofuSkills.lua
 TofuStats.lua
 TofuTryGear.lua
