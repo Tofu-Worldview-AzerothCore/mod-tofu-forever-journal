@@ -30,7 +30,7 @@ BLOCK = 8
 # Tables made by a tool or typed from the game's data, and files that hold nothing else.
 DATA = {"WorldMapData.lua", "InstanceMapData.lua", "PetTalentData.lua", "BookTitles.lua"}
 # Pages still to move, with what is left to do there. Take a file off once it is done; never add one.
-WAITING = {"TofuStats.lua": "the Character Stats page: its bars, highlights, and search box"}
+WAITING = {"TofuStats.lua": "the Character Stats page: its bars and highlights"}
 
 PARTS = {"Parts.lua", "Widgets.lua"} | {p.name for p in ADDON.glob("Core*.lua")}
 RULES = [

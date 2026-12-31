@@ -183,6 +183,34 @@ function J.CreateWorkNotice(host, text, small)
 	return cover
 end
 
+-- Shows a box's text from its first letter whenever all of it fits. The client moves the first letter it shows only when the cursor leaves what is shown (Wow.exe 0x966710), so a text that came while the box was narrower, or that was longer before, stays cut off at the left although there is room.
+-- With the cursor at 0 the client goes back to the first letter at its next update. It says where the cursor is (OnCursorChanged) in that same update, before any key can come, and there the cursor goes back to its place.
+local function showFromStart(eb)
+	local ruler = eb:CreateFontString(nil, "BACKGROUND") -- never placed, so never drawn
+	local text, width, looks, back
+	local function restore(self)
+		local at = back
+		back = nil
+		if at then self:SetCursorPosition(at) end
+	end
+	eb:HookScript("OnCursorChanged", restore)
+	eb:HookScript("OnUpdate", function (self)
+		restore(self)
+		local now, room = self:GetText() or "", self:GetWidth() or 0
+		if now ~= text or room ~= width then text, width, looks = now, room, 3 end -- the client may know a new width a frame later
+		if (looks or 0) == 0 then return end
+		looks = looks - 1
+		local font, size, flags = self:GetFont()
+		if not font or now == "" then return end
+		ruler:SetFont(font, size, flags)
+		ruler:SetText(now)
+		local left, right = self:GetTextInsets()
+		if ruler:GetStringWidth() + 6 > room - (left or 0) - (right or 0) then return end -- too long: the client follows the cursor
+		back = self:GetCursorPosition()
+		self:SetCursorPosition(0)
+	end)
+end
+
 function J.CreateEditBox(parent, width, numeric)
 	local eb = CreateFrame("EditBox", uniqueName("EditBox"), parent, "InputBoxTemplate")
 	eb:SetSize(width or 120, 20)
@@ -192,6 +220,7 @@ function J.CreateEditBox(parent, width, numeric)
 	if numeric then eb:SetNumeric(true) end
 	eb:SetScript("OnEscapePressed", function (self) self:ClearFocus() end)
 	eb:SetScript("OnEnterPressed", function (self) self:ClearFocus() end)
+	showFromStart(eb)
 	return eb
 end
 
@@ -415,11 +444,32 @@ function J.CreateScrollArea(parent)
 	if bar then bar:SetFrameLevel(scroll:GetFrameLevel() + 1) end
 	content:SetFrameLevel(scroll:GetFrameLevel() + 3)
 
+	-- The bar and the area always agree on where they are. A bar takes no value past its range, and it learns the range a moment after the content changed: without this, an area scrolled in between leaves the bar at 0, and the bar, its buttons, and the wheel can't bring the area back to the top.
+	local setScroll = scroll.SetVerticalScroll
+	local function reach(most) if bar then bar:SetMinMaxValues(0, most) end end
+	function scroll:SetVerticalScroll(y)
+		y = math.max(0, y or 0)
+		local _, most = 0, nil
+		if bar then _, most = bar:GetMinMaxValues() end
+		if y > (most or 0) then reach(y) end
+		setScroll(self, y)
+		if bar and math.abs((bar:GetValue() or y) - y) > 0.01 then bar:SetValue(y) end
+	end
+	scroll:SetScript("OnScrollRangeChanged", function (self, xrange, yrange)
+		yrange = yrange or self:GetVerticalScrollRange() or 0
+		local at = math.min(self:GetVerticalScroll() or 0, yrange)
+		reach(math.max(at, yrange))
+		self:SetVerticalScroll(at)
+		ScrollFrame_OnScrollRangeChanged(self, xrange, yrange)
+	end)
+
 	function scroll:SetContentHeight(h)
 		content:SetHeight(math.max(1, h))
 		self:UpdateScrollChildRect()
 		local maxScroll = math.max(0, h - self:GetHeight())
-		if self:GetVerticalScroll() > maxScroll then self:SetVerticalScroll(maxScroll) end
+		local at = math.min(self:GetVerticalScroll() or 0, maxScroll)
+		reach(maxScroll)
+		self:SetVerticalScroll(at)
 		if bar then
 			if maxScroll > 0 then bar:Show() else bar:Hide() end
 		end

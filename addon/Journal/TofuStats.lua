@@ -1722,9 +1722,8 @@ local function buildList(parent)
 	title:SetText("All Stats")
 	local count = text(content, "GameFontDisableSmall")
 	count:SetPoint("LEFT", title, "RIGHT", 10, -1)
-	local search = J.CreateEditBox(content, 150)
-	search:SetScript("OnTextChanged", function () J.Debounce("tofu-stats-search", 0.15, renderAll) end)
-	J.On("START_OVER", function () search:SetText("") search:ClearFocus() end)
+	local search = J.CreateSearch(content, 150, { delay = 0.15 })
+	search.onText = function () renderAll() end
 	J.SetTooltip(search, "Search the stats by name.")
 	local function closed() return saved().closed end
 	local fold = J.CreateFoldButton(content, function () return next(closed()) == nil end, function (open)
