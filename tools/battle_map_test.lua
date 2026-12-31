@@ -125,9 +125,9 @@ function CHECK(t)
 		click(t.find(function (f) return rawget(f, "pinKind") == "tower" and f:IsVisible() end))
 		assert(shown(m.pins, "Mage Tower"), "Towers don't come back")
 	end)
-	t.step("On the Map closes and opens", function ()
+	t.step("Places closes and opens", function ()
 		m.Open(1)
-		local function bar() return t.find(function (f) return rawget(f, "figure") and rawget(f, "text") and f.text.__text == "On the Map" and f:IsVisible() end) end
+		local function bar() return t.find(function (f) return rawget(f, "figure") and rawget(f, "text") and f.text.__text == "Places" and f:IsVisible() end) end
 		assert(bar() and tonumber(bar().figure.__text) > 0 and head("Graveyards"), "the bar")
 		click(bar())
 		assert(not head("Graveyards") and shown(m.pins, "Snowfall Graveyard"), "closed, with its places on the map")

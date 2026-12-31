@@ -298,7 +298,7 @@ function CHECK(t)
 		pool.items[2].__scripts.OnClick(pool.items[2])
 		assert(list.pane.quest == late and pool.items[2]:GetText():find("ffd200Stage 18", 1, true), "a button doesn't show its version")
 		list:Pick(550)
-		assert(order == "Progress Source Objectives Rewards", "the pane's order: " .. order)
+		assert(order == "Progress Sources Objectives Rewards", "the pane's order: " .. order)
 		J.CreatePanelRows, J.flags = create, flags
 	end)
 

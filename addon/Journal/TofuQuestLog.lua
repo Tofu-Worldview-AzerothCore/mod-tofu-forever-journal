@@ -632,7 +632,7 @@ function J.CreateQuestPane(host, list)
 		-- two columns: what starts it and what to do, and beside them who takes it back and what it gives
 		local top = y
 		width = half
-		if head("sources", #list_ > 1 and "Sources" or "Source") then
+		if head("sources", "Sources") then
 			if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
 			-- what gives the item that starts it: grouped, as everywhere (CoreSources.lua)
 			local grouped = d.src and d.src.item and d.near and #d.near > 0

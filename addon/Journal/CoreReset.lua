@@ -44,7 +44,7 @@ local function dropSettings(fresh)
 		end
 	end
 	for _, k in ipairs(ACCOUNT) do JournalDB[k] = nil end
-	-- World Events' Food and drink starts closed (TofuWorldEvents.lua, saved).
+	-- World Events' Food starts closed (TofuWorldEvents.lua, saved).
 	local events = JournalCharDB.tofuEvents
 	if events then events.folds = { food = true } end
 end

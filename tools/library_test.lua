@@ -99,7 +99,7 @@ function CHECK(t)
 		assert(t.railRow("anywhere") and t.railRow("E").category.total == 4 and textShown("^0 of 1 filled$"), "its sidebar")
 		t.clickRail("anywhere")
 		click(entry("A Letter"))
-		assert(textShown("Missing.|r You have one") and textShown("^Where to get it$"), "the panel")
+		assert(textShown("Missing.|r You have one") and textShown("^Sources$"), "the panel")
 		click(slot())
 		assert(asked.LIBP == 1 and textShown("In its slot.|r Kept by Tester") and textShown("^1 of 1 filled$") and t.railRow("anywhere").category.done == 1, "putting in")
 		FULL = true click(slot()) FULL = nil

@@ -118,7 +118,7 @@ function CHECK(t)
 		-- Coal goes into Steel Bar and doesn't turn into it.
 		slot("Coal").__scripts.OnClick(slot("Coal"), "LeftButton")
 		tick(1)
-		assert(not textShown("^Turns into$"), "Coal turns into Steel Bar")
+		assert(not textShown("^Products$"), "Coal turns into Steel Bar")
 		-- A click picks an item and never puts it in; dragged onto its slot at the right it goes in, and a click there takes it out.
 		slot("Copper Bar").__scripts.OnClick(slot("Copper Bar"), "LeftButton")
 		tick(1)
@@ -131,8 +131,8 @@ function CHECK(t)
 		GetCursorInfo = function () return nil end
 		tick(1)
 		assert(asked.CMPP == 1 and filled[2840] and textShown("2 / 9"), "dragging onto the slot didn't put it in")
-		assert(textShown("In its slot") and textShown("^Where to get it$") and textShown("^Made from$") and textShown("^Turns into$") and find(function (f) return rawget(f, "fold") == "uses" and f:IsVisible() end).figure.__text == "1 / 3" and textShown("Disenchant .*item level 16 to 20"), "the panel")
-		-- Reagent for: closed by profession, the one with the most first; it opens into recipes that lead to their page.
+		assert(textShown("In its slot") and textShown("^Sources$") and textShown("^Ingredients$") and textShown("^Products$") and find(function (f) return rawget(f, "fold") == "uses" and f:IsVisible() end).figure.__text == "1 / 3" and textShown("Disenchant .*item level 16 to 20"), "the panel")
+		-- Uses: closed by profession, the one with the most first; it opens into recipes that lead to their page.
 		local function row(text) return find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == text and f:IsVisible() end) end
 		Journal.OpenRecipe = function (skill, spell) opened = skill .. ":" .. tostring(spell) end
 		assert(row("Blacksmithing").side.__text == "1 / 2" and row("Engineering").side.__text == "0 / 1" and not textShown("^x6$"), "the professions it is a reagent for")
@@ -145,8 +145,8 @@ function CHECK(t)
 		assert(opened == "164:2741", "a recipe's link: " .. tostring(opened))
 		row("Blacksmithing").__scripts.OnClick(row("Blacksmithing"))
 		assert(not textShown("^x6$"), "Blacksmithing didn't close")
-		-- Turns into names the recipe.
-		local smelt = assert(find(function (f) return type(rawget(f, "side")) == "table" and f.side.__text == "Mining" and rawget(f, "caret") and f:IsVisible() and f.__scripts.OnClick end), "no recipe under Made from or Turns into")
+		-- Products names the recipe.
+		local smelt = assert(find(function (f) return type(rawget(f, "side")) == "table" and f.side.__text == "Mining" and rawget(f, "caret") and f:IsVisible() and f.__scripts.OnClick end), "no recipe under Ingredients or Products")
 		smelt.__scripts.OnClick(smelt)
 		assert(opened and opened:find("^186:"), "the way's recipe: " .. tostring(opened))
 		Journal.OpenRecipe = open

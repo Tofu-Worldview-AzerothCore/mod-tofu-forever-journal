@@ -92,7 +92,7 @@ local function parse(rows)
 			local w = { via = f[2], skill = tonumber(f[3]), out = tonumber(f[4]), count = tonumber(f[5]), spell = tonumber(f[7]) or 0, parts = {}, turns = {} }
 			for id, count in f[6]:gmatch("(%d+)%*(%d+)") do table.insert(w.parts, { id = tonumber(id), count = tonumber(count) }) end
 			add(d.madeBy, w.out, w)
-			-- Which of them turn into it; the others only go along, and list it under Reagent for.
+			-- Which of them turn into it; the others only go along, and list it under Uses.
 			if f[8] then
 				for id in f[8]:gmatch("%d+") do w.turns[tonumber(id)] = true end
 			else
@@ -879,7 +879,7 @@ local function build(panel)
 	local function reagentFor(e)
 		local list = usesOf[e.id] and usesOf[e.id].rows
 		if not list then
-			if card.Fold("uses", "Reagent for") then say("Loading...") end
+			if card.Fold("uses", "Uses") then say("Loading...") end
 			return
 		end
 		local bySkill, order, all = {}, {}, 0
@@ -895,7 +895,7 @@ local function build(panel)
 				all = all + 1
 			end
 		end
-		if not card.Fold("uses", "Reagent for", J.Count(all, #list)) then return end
+		if not card.Fold("uses", "Uses", J.Count(all, #list)) then return end
 		table.sort(order, function (a, b) if #bySkill[a] ~= #bySkill[b] then return #bySkill[a] > #bySkill[b] end return a < b end)
 		for _, skill in ipairs(order) do
 			if card.Opens("skill" .. skill, { text = SKILLS[skill] or "Other", figure = J.Count(bySkill[skill].known, #bySkill[skill]), tip = "How many of these recipes the characters of your account know, all of them together." }) then
@@ -908,7 +908,7 @@ local function build(panel)
 	end
 
 	local cardFor, cardShows = 0, nil
-	local otherSources, nearOf, folds = {}, {}, {} -- item -> the CMPS rows, for the session; item -> its sources as last heard; what is open under Where to get it
+	local otherSources, nearOf, folds = {}, {}, {} -- item -> the CMPS rows, for the session; item -> its sources as last heard; what is open under Sources
 	drawCard = function ()
 		local e = picked
 		setShown(head, e)
@@ -941,7 +941,7 @@ local function build(panel)
 		local sources, extra = nearOf[e.id], otherSources[e.id]
 		local made, by, into, gives = D.madeBy[e.id], D.givenBy[e.id], D.into[e.id], D.gives[e.id]
 		local function whereFrom()
-			if not card.Fold("where", "Where to get it") then return end
+			if not card.Fold("where", "Sources") then return end
 			if not sources or not extra then say("Loading...") return end
 			local any = false
 			for _, r in ipairs(extra) do
@@ -952,7 +952,7 @@ local function build(panel)
 				end
 			end
 			local list = {}
-			for _, src in ipairs(sources) do if src.kind ~= "C" then table.insert(list, src) end end -- the recipes are under Made from
+			for _, src in ipairs(sources) do if src.kind ~= "C" then table.insert(list, src) end end -- the recipes are under Ingredients
 			any = card.Sources(J.GroupSources(list, "I", e.id), folds) > 0 or any
 			if not any then say((made or by) and "Only as below." or e.expansion == UNRELEASED and "Blizzard made it and never released it. No creature, vendor, quest, or recipe gives it." or "No source found.") end
 		end
@@ -961,11 +961,11 @@ local function build(panel)
 			card.Reset()
 			card.y = 0
 			whereFrom()
-			if (made or by) and card.Fold("made", "Made from") then
+			if (made or by) and card.Fold("made", "Ingredients") then
 				for _, w in ipairs(made or {}) do way(w, e.id) end
 				for _, l in ipairs(by or {}) do link(l.from, l.via == "M" and "Milling: " or "Prospecting: ") end
 			end
-			if (into or gives) and card.Fold("into", "Turns into") then
+			if (into or gives) and card.Fold("into", "Products") then
 				for _, w in ipairs(into or {}) do way(w, e.id) end
 				for _, id in ipairs(gives and gives.out or {}) do link(id, gives.via == "M" and "Milling: " or "Prospecting: ") end
 			end

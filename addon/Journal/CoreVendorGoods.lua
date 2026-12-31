@@ -255,7 +255,7 @@ function J.DrawGood(d, good)
 			d.Row({ text = "Requires " .. label .. (faction and " with " .. faction or ""), done = met and true or false, color = met and { 0.4, 1, 0.4 } or { 1, 0.4, 0.4 }, click = opens and function () Journal.OpenReputation(s.faction) end or nil, tip = opens and "Click to open this faction on Reputations." or nil })
 		end
 	end
-	if d.Fold("sellers", "Sold by", J.Number(#good.vendors), nil, #good.vendors) then
+	if d.Fold("sellers", "Vendors", J.Number(#good.vendors), nil, #good.vendors) then
 		for _, v in ipairs(good.vendors) do d.Row(J.VendorRow(good.kind, good.asked, v, function () return Journal.IsTabShown(d.goodPage) end)) end
 	end
 end

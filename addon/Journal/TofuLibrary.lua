@@ -787,7 +787,7 @@ end
 
 local function createLeaf(host, switch)
 	local page
-	local open = {} -- [item] = what is open under Where to get it
+	local open = {} -- [item] = what is open under Sources
 	J.On("START_OVER", function () open = {} end)
 
 	-- A slot: a click puts the paper in from the bags or the bank, or takes it out. It is read before it is put away.
@@ -932,7 +932,7 @@ local function createLeaf(host, switch)
 			drawReadButton(d, e)
 			local link = e.shared and extra and J.CollectionLink(e.item)
 			if link and J.KINDS[link.kind] then d.Row({ icon = J.ItemIcon(e.item), name = "Also on " .. J.KINDS[link.kind].name, action = "Open", desc = "The same slot on both pages.", click = link.open, tip = link.tip }) end
-			if not d.Fold("get", "Where to get it") then return end
+			if not d.Fold("get", "Sources") then return end
 			if not extra then d.Note("Loading...") return end
 			local list, had = {}, {}
 			for _, s in ipairs(extra.near) do

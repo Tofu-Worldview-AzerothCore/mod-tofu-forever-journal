@@ -802,7 +802,7 @@ end
 
 -- A legendary's quest chain, with what each step asks for.
 local function drawChain(d, x, page)
-	if not d.Fold("chain", "Quest chain", J.Number(#x.chain)) then return end
+	if not d.Fold("chain", "Chain", J.Number(#x.chain)) then return end
 	for i, step in ipairs(x.chain) do
 		d.Row(J.QuestRow(step.quest, i .. ". " .. J.QuestText(step), { name = step.name, figure = step.level > 0 and "|cff808080level " .. step.level .. "|r" or nil }))
 		for _, it in ipairs(step.items) do

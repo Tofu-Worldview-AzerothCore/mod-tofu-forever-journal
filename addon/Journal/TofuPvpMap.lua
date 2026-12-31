@@ -291,7 +291,7 @@ function P.CreateBattleMap(panel, o)
 		onMap:ClearAllPoints()
 		onMap:SetPoint("TOPLEFT", content, "TOPLEFT", rx, -ry)
 		onMap:SetWidth(colw)
-		onMap:Set("On the Map", places, listed)
+		onMap:Set("Places", places, listed)
 		ry = ry + J.SECTION_BAR + 4
 		local function place(spot, indent, told)
 			if spot == show then from = ry end

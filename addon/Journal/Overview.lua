@@ -50,7 +50,7 @@ local function check(ok, str, optional)
 	d.Line(str, unpack(ok and { GREY[1], GREY[2], GREY[3], nil, 20 } or optional and { 1, 1, 1, nil, 20 } or { RED[1], RED[2], RED[3], nil, 20 }))
 end
 
--- One line of "To enter": what it is, then where to get it and buttons that take you there.
+-- One line of "Requirements": what it is, then where to get it and buttons that take you there.
 -- What a requirement of J.LoadStatus asks for, in words.
 function J.RequirementText(r)
 	local what
@@ -309,7 +309,7 @@ local function about(ctx)
 	local more = {}
 	for _, r in ipairs(reqs) do if r ~= open then table.insert(more, r) end end
 	if #more > 0 then
-		heading("To enter")
+		heading("Requirements")
 		for _, r in ipairs(more) do requirement(r) end
 	end
 	progression(inst, variant)
@@ -346,7 +346,7 @@ local function aboutTarget(ctx)
 		d.Line(t.outside and "Outside, " .. J.INSTANCE_MODELS[t.outside].name or "Inside")
 		if #t.places > 1 then d.Line("One of " .. #t.places .. " places") end
 		if t.places[1].chance < 9995 then d.Line("There " .. J.Chance(t.places[1].chance) .. " of the time") end
-		heading("Killed for")
+		heading("Quests")
 		for _, q in ipairs(list) do fact("Quest", J.QuestText(q), nil, function () Journal.OpenQuest(q.id) end, "Click to open it on Quests.") end
 		if #list == 0 then d.Note(quests and "Its quests aren't on this character's list." or J.LoadingText()) end
 		d.End()
@@ -362,7 +362,7 @@ local function placesOf(places)
 	return function (p)
 		if not places then return end
 		p.Gap(4)
-		p.Heading(#places == 1 and "Where it stands" or "Where it can stand")
+		p.Heading("Location")
 		if #places == 0 then p.Note("The Journal knows no place for it on this difficulty and at your stage.") return end
 		for i, place in ipairs(places) do
 			local chance = place.chance >= 9995 and "always there" or J.Chance(place.chance) .. " of the time"

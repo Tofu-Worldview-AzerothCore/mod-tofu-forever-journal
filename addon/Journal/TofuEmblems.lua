@@ -138,7 +138,7 @@ local function drawSource(d, e)
 	if J.StageLocked(e.era) then d.Line(J.LockLine(e.era), unpack(J.LOCK_LINE_COLOR)) end
 	if J.LeaveTag(e.ends, false) then d.Line(J.LeaveNote(e.ends), unpack(J.PROGRESSION_COLOR)) end
 	d.Line("You have " .. J.Number(held(c)) .. " " .. c.name .. ".", 0.8, 0.8, 0.8)
-	if not d.Fold("from", "Where to get it") then return end
+	if not d.Fold("from", "Sources") then return end
 	local more = { text = J.CurrencySourceName(e, 12, true), figure = amountText(e), locked = J.StageLocked(e.era), click = function () J.OpenCurrencySource(e) end }
 	d.Row(e.from == "I" and J.InstanceRow(e.instance, e.name, nil, more) or J.QuestRow(e.quest, e.name, J.Derive({ icon = J.QuestIcon(e.repeats ~= "N") }, more)))
 end

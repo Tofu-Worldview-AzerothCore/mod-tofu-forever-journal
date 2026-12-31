@@ -127,7 +127,7 @@ end
 local function saved()
 	JournalCharDB.tofuReputations = JournalCharDB.tofuReputations or {}
 	local db = JournalCharDB.tofuReputations
-	-- Every section starts closed; folds holds the closed ones. Before 2026-12-30 Kills to Other factions were one section, raise.
+	-- Every section starts closed; folds holds the closed ones. Before 2026-12-30 Kills to Spillover were one section, raise.
 	if db.sections ~= 2 then
 		local old = db.sections and db.folds or { raise = true, vendors = true, rewards = true }
 		db.sections, db.folds = 2, { kills = old.raise, quests = old.raise, items = old.raise, spill = old.raise, vendors = old.vendors, rewards = old.rewards }
@@ -1035,7 +1035,7 @@ local function drawDetail(d, e, x)
 	if #x.kills > 0 and d.Fold("kills", "Kills", J.Number(#x.kills)) then drawKills(d, e, x, own) end
 	if (#x.quests > 0 or x.once) and d.Fold("quests", "Quests", #x.quests > 0 and J.Number(#x.quests) or nil) then drawQuests(d, e, x, own) end
 	if items > 0 and d.Fold("items", "Items", J.Number(items)) then drawItems(d, e, x) end
-	if others > 0 and d.Fold("spill", "Other factions", J.Number(others)) then drawSpill(d, groups) end
+	if others > 0 and d.Fold("spill", "Spillover", J.Number(others)) then drawSpill(d, groups) end
 	if d.Fold("vendors", "Vendors", J.Number(#x.own)) then drawVendors(d, e, x) end
 	if d.Fold("rewards", "Rewards", J.Number(#(x.goods or {}) + #x.rewards)) then drawRewards(d, e, x, own) end
 end

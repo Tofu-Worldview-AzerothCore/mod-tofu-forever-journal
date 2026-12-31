@@ -998,7 +998,7 @@ function kit.recipePanel(right, ctx)
 		return c
 	end)
 	local tiles = J.CreatePool(function () return makeTile(content) end)
-	local turned, folds = {}, {} -- the rows that were opened, and what is open under Learned from
+	local turned, folds = {}, {} -- the rows that were opened, and what is open under Sources
 	J.On("START_OVER", function () wipe(turned) wipe(folds) end)
 	local rows, card = { content = content }, nil -- card: the one being filled
 	J.CreatePanelRows(rows, { page = ctx.page, folds = function () return turned end, redraw = function () out.Show(shown) end, level = function () return card:GetFrameLevel() + 2 end })
@@ -1154,7 +1154,7 @@ function kit.recipePanel(right, ctx)
 			info = (w.chance % 10 == 0 and "%d%%" or "%.1f%%"):format(w.chance / 10)
 			color = w.value < r.yellow and "ffff8040" or w.value < mid and "ffffff00" or w.value < r.gray and "ff40bf40" or color
 		end
-		open("Skill-up chance" .. (w and " for " .. kit.colored(w.name) .. (later and not knownIn(r, v) and ", once learned" or "") or ""), "|c" .. color .. info .. "|r")
+		open("Skill-up", (w and kit.colored(w.name) .. (later and not knownIn(r, v) and ", once learned" or "") .. (info ~= "" and "  " or "") or "") .. "|c" .. color .. info .. "|r")
 		local from, mid = math.min(r.learnAt, r.yellow), math.floor((r.yellow + r.gray) / 2)
 		local to = r.gray + math.max(8, (r.gray - from) * 0.15)
 		local long = width() - 20
@@ -1225,7 +1225,7 @@ function kit.recipePanel(right, ctx)
 	end
 
 	local function drawSources(r)
-		open("Learned from")
+		open("Sources")
 		local start = y
 		if has(r.flags, RECIPE_AUTO) then core("Row", nil, { icon = "Interface\\Icons\\INV_Misc_Book_09", text = "Learned on its own", desc = "with the profession's skill" }) end
 		if has(r.flags, RECIPE_DISCOVERY) then core("Row", nil, { icon = "Interface\\Icons\\INV_Misc_QuestionMark", text = "Discovery", desc = "a chance when you craft other recipes of this profession" }) end
@@ -1564,7 +1564,7 @@ function kit.recipePanel(right, ctx)
 			text(name)
 			text(note)
 			close()
-			open("Why it can't be learned")
+			open("Unobtainable")
 			text(WHY[r.why] or WHY[1])
 			text("Not counted in any total." .. (r.why < 3 and " It joins its profession's list once the game has a way to learn it." or ""), GameFontDisableSmall)
 			close()

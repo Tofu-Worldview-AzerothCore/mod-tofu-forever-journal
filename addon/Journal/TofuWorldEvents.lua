@@ -55,7 +55,7 @@ for i, e in ipairs(list) do
 end
 
 local function saved()
-	-- Food and drink starts closed: every feast sells the same. ahead: the server's clock against this one.
+	-- Food starts closed: every feast sells the same. ahead: the server's clock against this one.
 	JournalCharDB.tofuEvents = JournalCharDB.tofuEvents or { folds = { food = true } }
 	return JournalCharDB.tofuEvents
 end
@@ -525,7 +525,7 @@ local function drawGoods(d, goods)
 		return a.vendor.name < b.vendor.name
 	end)
 	if #plain > 0 and d.Fold("goods", "Goods", J.Number(#plain), nil, #plain) then for _, g in ipairs(plain) do d.Good(g) end end
-	if #food > 0 and d.Fold("food", "Food and drink", J.Number(#food)) then for _, g in ipairs(food) do d.Good(g) end end
+	if #food > 0 and d.Fold("food", "Food", J.Number(#food)) then for _, g in ipairs(food) do d.Good(g) end end
 	if #vendors > 0 and d.Fold("vendors", "Vendors", J.Number(#vendors), nil, #vendors) then
 		for i, v in ipairs(vendors) do
 			if i > MOST_ROWS then d.Note("And " .. #vendors - MOST_ROWS .. " more.") break end
@@ -555,9 +555,9 @@ local function drawDetail(d, e, x, window)
 	d.Head(e.icon, e.name, GROUPS[e.group] .. ((e.endless or runs) and ", |cff66ff66on now|r" or w and ", " .. inText(w.start - time()) or ""))
 	d.Line(e.about, 0.9, 0.9, 0.9)
 
-	if d.Fold("dates", e.group == "faire" and "Dates and places" or "Dates", "your time") then drawDates(d, e, x, window) end
+	if d.Fold("dates", e.group == "faire" and "Schedule" or "Dates", "your time") then drawDates(d, e, x, window) end
 	if e.plain then
-		if d.Fold("where", "Where") then d.Row({ icon = e.icon, name = e.name:match(": (.+)$") or e.name, figure = "|cffb0b0b0Battlegrounds|r", click = function () J.OpenSection("pvpbg") end, tip = hint("Click to open Battlegrounds.") }) end
+		if d.Fold("where", "Location") then d.Row({ icon = e.icon, name = e.name:match(": (.+)$") or e.name, figure = "|cffb0b0b0Battlegrounds|r", click = function () J.OpenSection("pvpbg") end, tip = hint("Click to open Battlegrounds.") }) end
 		return
 	end
 	if not x or x.failed then
@@ -570,8 +570,8 @@ local function drawDetail(d, e, x, window)
 		local b = x.bosses[1]
 		if #b.loot > 0 and d.Fold("loot", "Loot", J.Number(#b.loot), nil, #b.loot) then drawLoot(d, b) end
 	end
-	if #x.decks > 0 and d.Fold("decks", "Card decks", J.Number(#x.decks), nil, #x.decks) then drawHandIns(d, x.decks) end
-	if #x.tickets > 0 and d.Fold("tickets", "Prize tickets", "you have " .. J.Number(GetItemCount(TICKET) or 0), nil, #x.tickets) then drawHandIns(d, x.tickets, true) end
+	if #x.decks > 0 and d.Fold("decks", "Decks", J.Number(#x.decks), nil, #x.decks) then drawHandIns(d, x.decks) end
+	if #x.tickets > 0 and d.Fold("tickets", "Tickets", "you have " .. J.Number(GetItemCount(TICKET) or 0), nil, #x.tickets) then drawHandIns(d, x.tickets, true) end
 	if #x.quests > 0 then
 		local rows, done, total = questRows(x, view)
 		if d.Fold("quests", "Quests", J.Count(done, total), nil, #rows) then drawQuests(d, rows) end
@@ -709,18 +709,18 @@ local function build(panel)
 		for _, day in pairs(ownDays) do
 			for _, e in ipairs(day) do if passes(e, view) and ownTime(e) >= time() then table.insert(own, { e = e, at = ownTime(e) }) end end
 		end
-		local function section(key, name, all)
+		local function section(key, name, all, more)
 			if #all == 0 then return end
 			table.sort(all, function (a, b)
 				if a.at ~= b.at then return a.at < b.at end
 				return (a.e.order or 0) < (b.e.order or 0) or a.e.order == b.e.order and a.e.id < b.e.id
 			end)
-			if d.Fold(key, name, J.Number(#all)) then for _, o in ipairs(all) do row(o.e, o.w) end end
+			if d.Fold(key, name, J.Number(#all) .. (more or "")) then for _, o in ipairs(all) do row(o.e, o.w) end end
 		end
-		section("on", "On now", on)
-		section("own", "Yours, around " .. J.MONTHS[month], own)
-		section("coming", "Coming up", coming)
-		section("never", "No date", never)
+		section("on", "Active", on)
+		section("own", "Personal", own, ", around " .. J.MONTHS[month])
+		section("coming", "Upcoming", coming)
+		section("never", "Undated", never)
 		if d.y == 0 then d.Note("Nothing here matches the filter.") end
 	end
 
