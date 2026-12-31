@@ -2565,7 +2565,7 @@ step("exploration: the world, a zone, lore, the discovery banner", function ()
 	assert(x.maps.ek:IsVisible() and not x.maps.kal:IsVisible() and buttonShown("Back to Azeroth"), "a continent alone")
 	x.maps.ek.click(at[1], at[2])
 	tick(1)
-	assert(x.state.page == 12 and textShown("^Goldshire$") and textShown("^Places ") and textShown("^People "), "Elwynn's page")
+	assert(x.state.page == 12 and textShown("^Goldshire$") and textShown("^Places$") and textShown("^People$"), "Elwynn's page")
 	assert(textShown("^Green hills, old forest%.$"), "the zone's overview isn't shown")
 	assert(textShown("^2 / 3$"), "the places found")
 	local shownPins = #findAll(function (f) return rawget(f, "pin") and f:IsVisible() end)
@@ -2580,7 +2580,7 @@ step("exploration: the world, a zone, lore, the discovery banner", function ()
 	quests.__scripts.OnClick(quests)
 	assert(J.FilterShown("explore", "givers") and #findAll(function (f) return rawget(f, "pin") and f:IsVisible() end) == 3, "the quest button didn't bring them back")
 	-- an unfound place says how it is found and never asks for its text
-	local function pickPlace(area) local b = find(function (f) return rawget(f, "area") == area and rawget(f, "click") and f:IsVisible() end) b.__scripts.OnClick(b) tick(0.5) end
+	local function pickPlace(area) local b = find(function (f) return type(rawget(f, "line")) == "table" and f.line.area == area and f:IsVisible() end) b.__scripts.OnClick(b) tick(0.5) end
 	local before = counts.V or 0
 	pickPlace(57)
 	assert((counts.V or 0) == before and textShown("Explore Fargodeep Mine to read about it"), "an unfound place's hint")
@@ -2590,7 +2590,7 @@ step("exploration: the world, a zone, lore, the discovery banner", function ()
 	pickPlace(60)
 	assert(textShown("^Nothing is written about this place%.$"), "a place without an entry")
 	-- the rows open the other tabs on the zone
-	local function row(text) return find(function (f) return f.__kind == "Button" and rawget(f, "click") and rawget(f, "name") and f.name.__text == text and f:IsVisible() end) end
+	local function row(text) return find(function (f) return type(rawget(f, "line")) == "table" and f.line.click and f.line.name == text and f:IsVisible() end) end
 	row("Critters loved").__scripts.OnClick(row("Critters loved"))
 	tick(1)
 	assert(J.view.section == "critters" and textShown("^Rabbit$"), "Critters didn't open on Elwynn")

@@ -533,8 +533,7 @@ local function createSheet(parent)
 		local function put(fs, gap, x)
 			fs:ClearAllPoints()
 			fs:SetPoint("TOPLEFT", self, "TOPLEFT", 12 + (x or 0), -y)
-			fs:SetWidth(wide - (x or 0))
-			y = y + math.ceil(fs:GetStringHeight()) + gap
+			y = y + J.TextHeight(fs, wide - (x or 0)) + gap
 		end
 		title:SetWidth(wide)
 		title:SetText(card.title or "")
@@ -563,7 +562,7 @@ local function createSheet(parent)
 		y = y + 6
 		foot:SetWidth(wide)
 		foot:SetText(card.foot or "")
-		local bottom = self.h - 14 - (card.foot and math.ceil(foot:GetStringHeight()) + 4 or 0)
+		local bottom = self.h - 14 - (card.foot and J.TextHeight(foot, wide) + 4 or 0)
 		heads:Reset()
 		lines:Reset()
 		local rows = card.rows or {}
@@ -585,22 +584,11 @@ local function createSheet(parent)
 				put(fs, 3)
 			elseif type(r) == "table" and r[2] then
 				local fs, v = lines:Get(), lines:Get()
-				fs:SetWidth(0)
-				fs:SetJustifyH("LEFT")
 				fs:SetText(r[1])
 				fs:SetTextColor(0.78, 0.74, 0.65)
-				-- the name keeps its line, up to most of the width, and the value gets the rest
-				local left = math.min(math.ceil(fs:GetStringWidth()) + 2, wide - 48)
-				fs:SetWidth(left)
-				fs:ClearAllPoints()
-				fs:SetPoint("TOPLEFT", self, "TOPLEFT", 12, -y)
-				v:ClearAllPoints()
-				v:SetPoint("TOPRIGHT", self, "TOPRIGHT", -12, -y)
-				v:SetWidth(wide - left - 6)
-				v:SetJustifyH("RIGHT")
 				v:SetText(r[2])
 				v:SetTextColor(r[3] or 1, r[4] or 1, r[5] or 1)
-				y = y + math.ceil(math.max(fs:GetStringHeight(), v:GetStringHeight())) + 4
+				y = J.PutPair(fs, v, self, 12, y, wide) + 4
 			else
 				local fs = lines:Get()
 				fs:SetWidth(wide)
@@ -724,7 +712,7 @@ local function build(panel)
 
 	local render, load, open
 
-	local rail = J.CreateRail(body, function (id) open(id) end, { width = J.RAIL_WIDTH })
+	local rail = J.CreateRail(body, function (id) open(id) end, { width = J.RAIL_WIDE })
 	local stage = CreateFrame("Frame", nil, body)
 	stage:SetPoint("TOPLEFT", rail, "TOPRIGHT", GAP, 0)
 	stage:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
@@ -1214,7 +1202,7 @@ local function build(panel)
 		drawWideLines()
 		local shown = {}
 		for _, c in ipairs(J.WORLD_CONTINENTS) do if all or state.page == c.key then table.insert(shown, maps[c.key]) end end
-		wideLegend:Set(kindsOf(shown, { C = true }), w - headline:GetStringWidth() - 20, true)
+		wideLegend:Set(kindsOf(shown, { C = true }), w - J.TextWidth(headline:GetText(), GameFontNormalLarge) - 20, true)
 		for i, r in ipairs(ROWS) do
 			local b = strip[i]
 			b:ClearAllPoints()
@@ -1264,50 +1252,31 @@ local function build(panel)
 	local area = J.CreateScrollArea(reader)
 	area:SetPoint("TOPLEFT", reader, "TOPLEFT", 12, -32)
 	area:SetPoint("BOTTOMRIGHT", reader, "BOTTOMRIGHT", -28, 8)
-	-- A fixed width, set before each text: a string sized by two anchors stops at a few lines.
+	-- A fixed width: a string sized by two anchors stops at a few lines.
 	local text = area.content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	text:SetPoint("TOPLEFT", area.content, "TOPLEFT", 0, -2)
 	text:SetJustifyH("LEFT")
 	text:SetJustifyV("TOP")
 	text:SetSpacing(2)
 	local function setText(str)
-		text:SetWidth(math.max(200, area:GetWidth() - 10))
 		text:SetText(str)
 		area:ScrollToTop()
-		area:SetContentHeight(text:GetStringHeight() + 10)
+		area:SetContentHeight(J.TextHeight(text, math.max(200, area:GetWidth() - 10)) + 10)
 	end
 
-	local side = J.CreateInset(near)
+	-- The zone's panel: core's detail panel in a frame as wide as the map leaves.
+	local side = CreateFrame("Frame", nil, near)
 	side:SetPoint("TOPRIGHT", near, "TOPRIGHT", 0, 0)
 	side:SetPoint("BOTTOMRIGHT", near, "BOTTOMRIGHT", 0, 0)
-	local list = J.CreateScrollArea(side)
-	list:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -8)
-	list:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -26, 8)
-	local rows = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, list.content)
-		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.name:SetJustifyH("LEFT")
-		b.right = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.right:SetPoint("TOPRIGHT", b, "TOPRIGHT", -2, -4)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(12, 12)
-		b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -3)
-		b.bar = J.CreateBar(b, 3)
-		b.bar:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 2, 2)
-		b.bar:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
-		b.chosen = J.CreateSelected(b)
-		J.CreateHighlight(b)
-		b:SetScript("OnClick", function (self) if self.click then J.Step(self.click) end end)
-		b:SetScript("OnEnter", function (self)
-			if self.area and map.lightPlace then map.lightPlace(self.area) end
-			if not self.tip then return end
-			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-			self.tip(GameTooltip)
-			GameTooltip:Show()
-		end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() map.glow:Hide() map.lit = nil end)
-		return b
-	end)
+	local d = J.CreateDetailPanel(side, { folds = function ()
+		db.folds = db.folds or {}
+		return db.folds
+	end, redraw = function () render() end })
+	J.AddPanelRows(d)
+	local function unlight()
+		map.glow:Hide()
+		map.lit = nil
+	end
 
 	-- The lore entry about a place, by its area.
 	local function entryOf(place)
@@ -1590,170 +1559,110 @@ local function build(panel)
 		end)
 	end
 
-	local heads = J.CreateDividers(list.content)
+	local GRAY, WHITE = { 0.55, 0.55, 0.55 }, { 1, 1, 1 }
+	local sideOf -- the zone the panel was last drawn for: another one starts at its top
 	local function renderSide()
-		rows:Reset()
-		heads:Reset()
 		local zone = state.page
 		local info = state.data.world.zones[zone]
-		local y, width = 0, math.max(150, side:GetWidth() - 36)
-		local function row(high)
-			local b = rows:Get()
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", list.content, "TOPLEFT", 0, -y)
-			b:SetSize(width, high)
-			b.click, b.tip, b.area = nil, nil, nil
-			b.icon:Hide()
-			b.bar:Hide()
-			b.chosen:Hide()
-			b.right:SetText("")
-			b.name:ClearAllPoints()
-			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -3)
-			b.name:SetWidth(width - 4)
-			b.name:SetFontObject(GameFontHighlightSmall)
-			b.name:SetTextColor(1, 1, 1)
-			y = y + high
-			return b
-		end
-		-- A name of more than one line makes its row higher, so the next row starts below it.
-		local function fit(b)
-			local more = math.ceil(b.name:GetStringHeight()) + 7 - b:GetHeight()
-			if more > 0 then
-				b:SetHeight(b:GetHeight() + more)
-				y = y + more
-			end
-		end
-		local function head(str, note)
-			y = heads:Put(str .. (note and "   |cffffffff" .. note .. "|r" or ""), y, width) - 2
-		end
 		local s = STATE[info.state]
-		local b = row(22)
-		b.name:SetFontObject(GameFontNormalLarge)
-		b.name:SetTextColor(1, 0.82, 0)
-		b.name:SetText(J.WORLD_ZONES[zone].name)
-		fit(b)
-		b:EnableMouse(false)
-		b = row(16)
-		b.name:SetText(kindOf(zone))
-		fit(b)
-		b.name:SetTextColor(0.75, 0.75, 0.75)
-		b:EnableMouse(false)
-		b = row(17)
-		b.name:SetText(s.text .. (info.who and state.data.view ~= "C" and (info.state == EXPLORED and " by " .. info.who or info.state == STARTED and ", furthest " .. info.who or "") or ""))
-		b.name:SetTextColor(unpack(s.name))
-		if s.mark then
-			b.icon:SetTexture(s.mark)
-			b.icon:SetVertexColor(1, 1, 1)
-			b.icon:SetTexCoord(0, 1, 0, 1)
-			b.icon:Show()
-			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 18, -3)
-			b.name:SetWidth(width - 20)
-		end
-		fit(b)
-		b:EnableMouse(info.together > info.best)
-		if info.together > info.best then
-			b.tip = function (tip) tip:SetText("Your characters have found " .. info.together .. " of " .. info.places .. " places between them. The zone turns green when one character has found them all.", 1, 1, 1, 1, true) end
-		end
+		d.Begin()
+		d.Head(J.NameIcon(J.WORLD_ZONES[zone].name) or "Interface\\Icons\\INV_Misc_Map02", J.WORLD_ZONES[zone].name, kindOf(zone))
+		local who = info.who and state.data.view ~= "C" and (info.state == EXPLORED and " by " .. info.who or info.state == STARTED and ", furthest " .. info.who) or ""
+		d.Line((s.mark and "|T" .. s.mark .. ":14:14|t " or "") .. s.text .. who, s.name[1], s.name[2], s.name[3])
+		if info.together > info.best then d.Note("Your characters have found " .. info.together .. " of " .. info.places .. " places between them. The zone turns green when one character has found them all.") end
 
-		head("Progress")
-		local n = numbersOf(state.data, zone)
-		for _, r in ipairs(ROWS) do
-			local v = n[r.key]
-			if v then
-				b = row(22)
-				b:EnableMouse(true)
-				b.name:SetText(r.text)
-				b.right:SetText(J.Count(v[1], v[2]))
-				if v[1] >= v[2] then b.right:SetTextColor(0.4, 1, 0.4) else b.right:SetTextColor(1, 1, 1) end
-				b.bar:SetCount(v[1], v[2])
-				b.bar:Show()
-				if r.tab then
-					b.tip = function (tip) tip:SetText("Open " .. r.tab .. " on " .. J.WORLD_ZONES[zone].name, 1, 1, 1, 1, true) end
-					b.click = function ()
-						GameTooltip:Hide()
-						if r.key == "quests" then J.OpenQuestHeading(zone)
-						elseif r.key == "books" then J.OpenShelf(zone)
-						else J.OpenBounty(r.key == "rares" and "R" or r.key == "critters" and "C" or "W", zone) end
+		if d.Fold("progress", "Progress") then
+			local n = numbersOf(state.data, zone)
+			for _, r in ipairs(ROWS) do
+				local v = n[r.key]
+				if v then
+					local o = { icon = false, name = r.text, figure = (v[1] >= v[2] and "|cff66ff66" or "|cffffffff") .. J.Count(v[1], v[2]) .. "|r", bar = v, color = WHITE }
+					if r.tab then
+						o.tip = function (tip) tip:AddLine("Click to open " .. r.tab .. " on " .. J.WORLD_ZONES[zone].name .. ".", 0.5, 0.8, 0.5, true) end
+						o.click = function ()
+							GameTooltip:Hide()
+							if r.key == "quests" then J.OpenQuestHeading(zone)
+							elseif r.key == "books" then J.OpenShelf(zone)
+							else J.OpenBounty(r.key == "rares" and "R" or r.key == "critters" and "C" or "W", zone) end
+						end
+					elseif r.key == "points" then
+						local id = info.achievement
+						o.tip = function (tip) tip:AddLine("The places that the game's own achievement asks for" .. (id > 0 and GetAchievementInfo and (": " .. (select(2, GetAchievementInfo(id)) or "")) or "") .. ".", 1, 1, 1, true) end
 					end
-				elseif r.key == "points" then
-					local id = info.achievement
-					b.tip = function (tip) tip:SetText("The places that the game's own achievement asks for" .. (id > 0 and GetAchievementInfo and (": " .. (select(2, GetAchievementInfo(id)) or "")) or "") .. ".", 1, 1, 1, 1, true) end
+					d.Row(o)
 				end
 			end
 		end
 
-		local ways = {}
+		-- Its dungeons and raids, then the ways to other lands. A portal that stands in two places is one row; the map has both.
+		local places, ways, seen = {}, {}, {}
 		for _, t in ipairs(travel or {}) do
-			for _, e in ipairs({ t.a, t.both and t.b or nil }) do if e.zone == zone and forView(t) then table.insert(ways, { t = t, e = e }) end end
-		end
-		if #ways > 0 then head("Ways in and out") end
-		for _, way in ipairs(ways) do
-			local t = way.t
-			b = row(17)
-			b:EnableMouse(true)
-			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 18, -3)
-			b.name:SetWidth(width - 20)
-			b.name:SetText(wayText(t, way.e))
-			fit(b)
-			if J.StageLocked(t.era) then b.name:SetTextColor(0.55, 0.55, 0.55) elseif t.team == "A" or t.team == "H" then b.name:SetTextColor(unpack(J.FACTION_RGB[t.team])) end
-			b.icon:SetTexture(PINS[t.kind].icon)
-			b.icon:SetTexCoord(unpack(PINS[t.kind].teams and PINS[t.kind].teams[t.team] or PINS[t.kind].coords or { 0, 1, 0, 1 }))
-			b.icon:SetVertexColor(1, 1, 1)
-			b.icon:Show()
-			b.tip = function (tip)
-				askWays({ way })
-				cardTip(tip, wayCard({ way }))
+			for _, e in ipairs({ t.a, t.both and t.b or nil }) do
+				if e.zone == zone and forView(t) then
+					local key = wayText(t, e) .. (t.team or "")
+					if t.instance then
+						table.insert(places, { t = t, e = e })
+					elseif not (t.kind == "P" and seen[key]) then
+						seen[key] = true
+						table.insert(ways, { t = t, e = e })
+					end
+				end
 			end
-			b.click = function () follow(t, way.e) end
 		end
+		local function wayRow(way)
+			local t = way.t
+			local pin = PINS[t.kind]
+			d.Row({
+				icon = pin.icon, coords = pin.teams and pin.teams[t.team] or pin.coords, name = t.instance and t.name or wayText(t, way.e), figure = t.instance and "|cff9d9d9d" .. pin.one .. "|r" or nil,
+				color = J.StageLocked(t.era) and GRAY or J.FACTION_RGB[t.team] or WHITE,
+				tip = function (tip)
+					askWays({ way })
+					cardTip(tip, wayCard({ way }))
+				end,
+				click = function () follow(t, way.e) end,
+			})
+		end
+		if #places > 0 and d.Fold("instances", "Dungeons and raids", #places) then for _, way in ipairs(places) do wayRow(way) end end
+		if #ways > 0 and d.Fold("transit", "Transit", #ways) then for _, way in ipairs(ways) do wayRow(way) end end
 
 		-- The places, then the people and the history of the zone's lore.
 		if state.zone then
 			local found = 0
 			for _, p in ipairs(state.zone.places) do if p.found then found = found + 1 end end
-			head("Places", J.Count(found, #state.zone.places))
-			for _, p in ipairs(state.zone.places) do
-				b = row(17)
-				b:EnableMouse(true)
-				b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 18, -3)
-				b.name:SetWidth(width - 20)
-				b.name:SetText(p.name)
-				fit(b)
-				if p.found then b.name:SetTextColor(1, 1, 1) else b.name:SetTextColor(0.55, 0.55, 0.55) end
-				b.icon:SetTexture(ART .. "icons")
-				b.icon:SetTexCoord(iconCoords(DOT))
-				b.icon:SetVertexColor(unpack(STATE[placeState(p)].cell))
-				b.icon:Show()
-				setShown(b.chosen, state.pick ~= nil and state.pick.area == p.area)
-				b.area = p.area
-				b.click = function () state.pick = { area = p.area } render() end
+			if d.Fold("places", "Places", J.Count(found, #state.zone.places)) then
+				for _, p in ipairs(state.zone.places) do
+					d.Row({
+						icon = ART .. "icons", coords = { iconCoords(DOT) }, tint = STATE[placeState(p)].cell, name = p.name, area = p.area, color = p.found and WHITE or GRAY,
+						picked = state.pick ~= nil and state.pick.area == p.area,
+						enter = function () if map.lightPlace then map.lightPlace(p.area) end end, leave = unlight,
+						click = function () state.pick = { area = p.area } render() end,
+					})
+				end
 			end
 		end
 		for k = 2, 3 do
-			local known, total = 0, 0
+			local known, list = 0, {}
 			for _, e in ipairs(state.entries or {}) do
 				if e.kind == k then
-					total = total + 1
+					table.insert(list, e)
 					if e.state ~= LORE.UNKNOWN then known = known + 1 end
 				end
 			end
-			if total > 0 then head(J.LORE_KINDS[k], J.Count(known, total)) end
-			for _, e in ipairs(state.entries or {}) do
-				if e.kind == k then
-					b = row(17)
-					b:EnableMouse(true)
-					b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 6, -3)
-					b.name:SetWidth(width - 40)
-					b.name:SetText(e.title)
-					fit(b)
-					if e.state == LORE.UNKNOWN then b.name:SetTextColor(0.55, 0.55, 0.55) end
-					b.right:SetText(J.LoreIsNew(e) and "|cff40ff40New|r" or "")
-					setShown(b.chosen, state.pick ~= nil and state.pick.entry == e.id)
-					b.click = function () state.pick = { entry = e.id } render() end
+			if #list > 0 and d.Fold("lore" .. k, J.LORE_KINDS[k], J.Count(known, #list)) then
+				for _, e in ipairs(list) do
+					d.Row({
+						icon = false, name = e.title, figure = J.LoreIsNew(e) and "|cff40ff40New|r" or nil, color = e.state == LORE.UNKNOWN and GRAY or WHITE,
+						picked = state.pick ~= nil and state.pick.entry == e.id,
+						click = function () state.pick = { entry = e.id } render() end,
+					})
 				end
 			end
 		end
-		list:SetContentHeight(y + 6)
+		d.End()
+		if sideOf ~= zone then
+			sideOf = zone
+			d.area:ScrollToTop()
+		end
 	end
 
 	-----------------------------------------
@@ -1939,7 +1848,7 @@ local function build(panel)
 
 	panel.Load = load
 	-- for tools/addon_smoke_test.lua
-	panel.Explore = { state = state, maps = maps, map = map, strip = strip, rows = rows, lines = lines, follow = follow, open = open, pins = pins, marks = marks, spotMark = spotMark, card = function () return card end, idle = idle, info = Info, title = title, text = text }
+	panel.Explore = { state = state, maps = maps, map = map, strip = strip, rows = d.rows, lines = lines, follow = follow, open = open, pins = pins, marks = marks, spotMark = spotMark, card = function () return card end, idle = idle, info = Info, title = title, text = text }
 end
 
 Journal.TofuTab(KEY, {

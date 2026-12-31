@@ -1,0 +1,94 @@
+-- Exploration's two panels (addon/Journal/TofuExplore.lua): the zones closest to explored on Azeroth, each on one line, and a zone's panel on core's detail panel with headings that fold, Transit, and one row for a portal that stands twice. On the smoke test's stand-in for the game with the real places of tools/layout_geometry.lua, which says a text a little narrower than it draws it. Run: lua tools/exploration_panel_test.lua addon/Journal (Lua 5.3 or later); expected: exploration panel test OK.
+local dir = arg and arg[1] or "addon/Journal"
+arg = { dir }
+local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
+local source = read("tools/addon_smoke_test.lua")
+local function put(old, new)
+	local a, b = source:find(old, 1, true)
+	assert(a, "addon_smoke_test.lua no longer has: " .. old)
+	source = source:sub(1, a - 1) .. new .. source:sub(b + 1)
+end
+-- (tools/layout_test.py has added the geometry already)
+if not source:find("From where to where a line's letters reach", 1, true) then put("math.atan2 = math.atan2 or math.atan", read("tools/layout_geometry.lua") .. "\nmath.atan2 = math.atan2 or math.atan") end
+-- places, best, together by zone name, as Chris's account had them on 2026-12-30
+local PLACES = { ["The Storm Peaks"] = { 42, 39 }, ["Thousand Needles"] = { 15, 13 }, ["Crystalsong Forest"] = { 10, 7 }, Tanaris = { 23, 16 }, ["Grizzly Hills"] = { 47, 32 }, ["Zul'Drak"] = { 37, 25 }, ["The Barrens"] = { 32, 21 }, ["Sholazar Basin"] = { 39, 23 }, ["Howling Fjord"] = { 51, 27 }, Moonglade = { 4, 2 }, ["Thunder Bluff"] = { 4, 2 }, ["Dustwallow Marsh"] = { 26, 10 } }
+function WORLD_ROWS()
+	local rows = {}
+	for id, z in pairs(Journal.WORLD_ZONES) do
+		local p = PLACES[z.name]
+		table.insert(rows, p and id .. "," .. p[1] .. "," .. p[2] .. "," .. p[2] + 1 .. ",0,0,0,1,0,Lightspeed" or id == 4395 and "4395,1,1,1,0,0,0,2,0,Lightspeed" or id .. ",4,0,0,0,0,0,0,0,-")
+	end
+	return rows
+end
+put('\telseif cmd == "EXP" then', '\telseif cmd == "EXP" then\n\t\tlocal rows = WORLD_ROWS()\n\t\tlist("EXP", req, #rows .. ":1:4395", rows)\n\telseif cmd == "EXP " then')
+put('\telseif cmd == "EXPZ" then', '\telseif cmd == "EXPZ" and args[3] == "4395" then\n\t\tlist("EXPZ", req, "4395:1", { "P,4395,1,1,1,Dalaran" })\n\telseif cmd == "EXPZ" then')
+TRAVEL = {
+	"I,608,D,571,5690,498,4395,0,The Violet Hold", "T,P,A,0,13,571,5810,588,4395,-1,0,0,1657,-,-,-", "T,P,H,0,13,571,5810,588,4395,-1,0,0,1637,-,-,-",
+	"T,P,N,0,13,571,5686,731,4395,-1,0,0,4197,-,-,-", "T,P,N,0,13,571,5930,549,4395,-1,0,0,4197,-,-,-", "T,P,A,0,13,571,5718,719,4395,-1,0,0,3703,-,-,-", "T,P,H,0,13,571,5925,593,4395,-1,0,0,3703,-,-,-",
+}
+local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
+source = source:sub(1, first) .. "CHECK({ step = step, tick = tick, find = find, findAll = findAll, errors = function () return errors end })\n"
+date = os.date
+
+function CHECK(t)
+	local J = Journal
+	local x
+	local function text(s) return t.find(function (f) return f.__kind == "FontString" and f.__text == s and f:IsVisible() end) end
+	local function row(s) return t.find(function (f) local o = rawget(f, "line") return type(o) == "table" and o.name == s and f:IsVisible() end) end
+	local function fold(key) return t.find(function (f) return rawget(f, "fold") == key and f:IsVisible() end) end
+	t.step("Azeroth: every zone and its count stand on one line of their own", function ()
+		J.SetMasterView("E")
+		J.OpenSection("explore", true)
+		t.tick(2)
+		x = t.find(function (f) return type(rawget(f, "Explore")) == "table" end).Explore
+		local seen = {}
+		for name, p in pairs(PLACES) do
+			local fs = nil
+			for _, f in ipairs(t.findAll(function (f) return f.__kind == "FontString" and f.__text == name and f:IsVisible() end)) do if select(2, f:GetPoint()) and f.__sh == 12 then fs = f end end
+			assert(fs, name .. " isn't on one line")
+			local _, _, _, _, y = fs:GetPoint()
+			assert(not seen[y], name .. " shares its line with " .. tostring(seen[y]))
+			seen[y] = name
+			assert(fs.__lines == nil or fs.__lines == 1, name .. " needs " .. tostring(fs.__lines) .. " lines")
+			assert(text(J.Count(p[2], p[1])), "no count of " .. name)
+		end
+		local last
+		for y in pairs(seen) do last = math.min(last or 0, y) end
+		assert(last, "no zones")
+	end)
+	t.step("a zone's panel: core's headings, Transit, and one row for two portals to one place", function ()
+		x.open(4395)
+		t.tick(1)
+		assert(fold("progress") and fold("instances") and fold("places"), "a heading is missing")
+		assert(fold("transit").text.__text == "Transit" and fold("transit").figure.__text == "5", "Transit: " .. tostring(fold("transit").figure.__text))
+		assert(not text("Ways in and out"), "the old heading")
+		assert(row("The Violet Hold").figure.__text:find("Dungeon") and row("Portal to Wintergrasp") and row("Portal to Orgrimmar"), "a row is missing")
+		assert(#t.findAll(function (f) local o = rawget(f, "line") return type(o) == "table" and o.name == "Portal to Shattrath City" and f:IsVisible() end) == 2, "each side's portal is a row of its own")
+		assert(row("Places explored").bar:IsShown() and not row("Portal to Wintergrasp").bar:IsShown(), "the bars")
+	end)
+	t.step("a click folds a heading, on every zone, and a place lights up on the map", function ()
+		local b = fold("transit")
+		b.__scripts.OnClick(b)
+		t.tick(0.5)
+		assert(not row("Portal to Wintergrasp") and row("The Violet Hold") and fold("transit"), "Transit didn't fold")
+		b = fold("transit")
+		b.__scripts.OnClick(b)
+		t.tick(0.5)
+		assert(row("Portal to Wintergrasp"), "Transit didn't open")
+		local lit
+		local light = x.map.lightPlace
+		x.map.lightPlace = function (a) lit = a end
+		local p = t.find(function (f) local o = rawget(f, "line") return type(o) == "table" and o.name == "Dalaran" and o.enter and f:IsVisible() end)
+		p.__scripts.OnEnter(p)
+		assert(lit == 4395, "the place isn't lit")
+		p.__scripts.OnLeave(p)
+		x.map.lightPlace = light
+		p.__scripts.OnClick(p)
+		t.tick(0.5)
+		p = t.find(function (f) local o = rawget(f, "line") return type(o) == "table" and o.name == "Dalaran" and o.enter and f:IsVisible() end)
+		assert(p.chosen:IsShown(), "the picked place isn't marked")
+	end)
+	assert(t.errors() == 0, "errors")
+	print("exploration panel test OK")
+end
+assert(load(source, "=smoke"))()

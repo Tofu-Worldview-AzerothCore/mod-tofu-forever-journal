@@ -16,7 +16,7 @@
 --   J.AddPanelRows(d)                  once, for a panel that lists things: the standard top and rows (World Events, Equipment's Currencies)
 --     d.Head(icon, name, kind)         the top: the icon in its box, the name, and under it what it is
 --     d.Row(o)                         a row that is a link as a whole: the fields of J.CreateEntryRow's Fill with { item, quality, tip(tooltip), click }; without desc it is one line high
---                                      o.indent moves it to the right
+--                                      o.indent moves it to the right; o.icon = false: no icon and no check mark; o.coords, o.tint: the icon's part of its picture, and its color; o.bar = { done, total }: a progress bar under it; o.picked: the gold bar behind it; o.enter(), o.leave(): what else the mouse over it does (Exploration lights the place on its map)
 --     d.Opens(key, o)                  a row that a click opens and closes, closed at first, with an arrow in place of the icon; whether it is open, as d.Fold
 --     d.PlaceRow(o, tall)              such a row, empty, for a caller that fills it by itself
 --     d.SlotHead(o)                    the top for an item with a slot of its own, in place of d.Head: { item, state ("in", "have", or nil: J.CreateItemSlot's Set), name, color = { r, g, b }, text (under the name), tip(tooltip), click, drop (what a drag onto the slot does) }
@@ -27,12 +27,11 @@ local J = Journal
 -- Writes text on fs, a font string of the caller's pool, at x, y of host and width wide: returns fs and the y under it. Without a color it is white, without a font small. d.Line is the one for a detail panel; a page calls this for texts on a frame of its own (Reputations' card).
 function J.WriteText(fs, host, x, y, width, text, r, g, b, font)
 	fs:SetFontObject(_G[font or "GameFontHighlightSmall"])
-	fs:SetWidth(width)
 	fs:ClearAllPoints()
 	fs:SetPoint("TOPLEFT", host, "TOPLEFT", x, -y)
 	fs:SetText(text)
 	fs:SetTextColor(r or 1, g or 1, b or 1)
-	return fs, y + fs:GetStringHeight() + 4
+	return fs, y + J.TextHeight(fs, width) + 4
 end
 
 function J.CreateDetailPanel(parent, opts)
@@ -63,7 +62,6 @@ function J.CreateDetailPanel(parent, opts)
 	title:SetJustifyH("LEFT")
 	local about = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	about:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-	about:SetPoint("RIGHT", right, "RIGHT", -16, 0)
 	about:SetJustifyH("LEFT")
 	about:SetSpacing(3)
 
@@ -155,6 +153,7 @@ function J.CreateDetailPanel(parent, opts)
 		clear()
 		title:SetText(heading or "")
 		about:SetText(text or "")
+		J.TextHeight(about, math.max(200, right:GetWidth() - 32)) -- held by both sides it would be cut to one line
 		J.SetShown(title, heading ~= nil)
 		J.SetShown(about, heading ~= nil)
 		if d.model then
@@ -170,7 +169,7 @@ end
 -- a panel that lists things
 
 local LINE, TALL = 22, 36
-local WHITE = { 1, 1, 1 }
+local WHITE, WHOLE = { 1, 1, 1 }, { 0, 1, 0, 1 }
 
 function J.AddPanelRows(d)
 	local opts = d.opts
@@ -184,6 +183,7 @@ function J.AddPanelRows(d)
 		b.glow = J.CreateHighlight(b, 0.2)
 		b:SetScript("OnEnter", function (self)
 			local o = self.line
+			if o.enter then o.enter() end
 			if o.item then
 				J.ShowItemTooltip(self, o.item)
 			elseif o.tip then
@@ -195,7 +195,15 @@ function J.AddPanelRows(d)
 				GameTooltip:Show()
 			end
 		end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		b:SetScript("OnLeave", function (self)
+			GameTooltip:Hide()
+			if self.line.leave then self.line.leave() end
+		end)
+		J.HoverWhole(b, { b.name, b.desc })
+		b.chosen = J.CreateSelected(b)
+		b.bar = J.CreateBar(b, 3)
+		b.bar:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 2, 1)
+		b.bar:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 1)
 		b:SetScript("OnClick", function (self)
 			local o = self.line
 			if o.item and J.HandleItemClick(o.item, o.name, o.quality) then return end
@@ -207,7 +215,14 @@ function J.AddPanelRows(d)
 		local b, height, indent = d.rows:Get(), tall and TALL or LINE, o.indent or 0
 		b.line = o
 		b:SetSize(d.width - indent, height)
-		J.SetShown(b.check, o.open == nil)
+		J.SetShown(b.check, o.open == nil and o.icon ~= false)
+		J.SetShown(b.chosen, o.picked)
+		J.SetShown(b.bar, o.bar ~= nil)
+		if o.bar then
+			b.bar:SetCount(o.bar[1], o.bar[2])
+			height = height + 3
+			b:SetHeight(height)
+		end
 		J.SetShown(b.caret, o.open ~= nil)
 		if o.open ~= nil then J.SetCaret(b.caret, o.open) end
 		J.SetShown(b.glow, o.click ~= nil or o.item ~= nil)
@@ -220,8 +235,15 @@ function J.AddPanelRows(d)
 		b:Fill(o)
 		if not o.desc then
 			b.check:SetSize(18, 18)
-			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 24, -3)
+			b.name:SetPoint("TOPLEFT", b, "TOPLEFT", o.icon == false and 4 or 24, -3)
 		end
+		local coords, tint = o.coords or WHOLE, o.tint or WHITE
+		b.check:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+		b.check:SetVertexColor(tint[1], tint[2], tint[3])
+		local left = o.icon == false and 4 or not o.desc and 24 or o.icon and 36 or 22
+		J.FitText(b.desc, o.desc, b:GetWidth() - left - (b.marks:SetEntry(o.marks or {}) or 0) - 8, GameFontHighlightSmall)
+		if o.tags and #o.tags > 0 then return end -- Fill placed the name before them
+		J.FitText(b.name, o.name, b:GetWidth() - left - J.TextWidth(o.figure) - (o.locked and 14 or 0) - 8, GameFontNormal, GameFontNormalSmall)
 	end
 	function d.Opens(key, o)
 		o.open = d.Turned(key)
