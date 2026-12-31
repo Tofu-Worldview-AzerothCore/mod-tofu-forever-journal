@@ -1268,11 +1268,12 @@ local function build(panel)
 	local side = CreateFrame("Frame", nil, near)
 	side:SetPoint("TOPRIGHT", near, "TOPRIGHT", 0, 0)
 	side:SetPoint("BOTTOMRIGHT", near, "BOTTOMRIGHT", 0, 0)
-	local d = J.CreateDetailPanel(side, { folds = function ()
+	local kept = { page = KEY, folds = function ()
 		db.folds = db.folds or {}
 		return db.folds
-	end, redraw = function () render() end })
-	J.AddPanelRows(d)
+	end, redraw = function () render() end }
+	local d = J.CreateDetailPanel(side, kept)
+	J.CreatePanelRows(d, kept)
 	local function unlight()
 		map.glow:Hide()
 		map.lit = nil
@@ -1488,7 +1489,7 @@ local function build(panel)
 			local p = found.byArea[place]
 			local s = placeState(p)
 			if p and showsState(s) then
-				local picked = state.pick and state.pick.area == place
+				local lit = state.pick and state.pick.area == place
 				local path, x, y, cw, ch, u1, u2, v1, v2 = placeCell(self.zone, place)
 				self:Cell(path, picked and { 1, 0.95, 0.6 } or STATE[s].cell, s == UNEXPLORED and (spot and (spot.icon or spot.ground) and SPOT_COVER or 0.85) or 1, x, y, cw, ch, u1, u2, v1, v2)
 			end
@@ -1576,7 +1577,7 @@ local function build(panel)
 			for _, r in ipairs(ROWS) do
 				local v = n[r.key]
 				if v then
-					local o = { icon = false, name = r.text, figure = (v[1] >= v[2] and "|cff66ff66" or "|cffffffff") .. J.Count(v[1], v[2]) .. "|r", bar = v, color = WHITE }
+					local o = { name = r.text, figure = (v[1] >= v[2] and "|cff66ff66" or "|cffffffff") .. J.Count(v[1], v[2]) .. "|r", bar = v, color = WHITE }
 					if r.tab then
 						o.tip = function (tip) tip:AddLine("Click to open " .. r.tab .. " on " .. J.WORLD_ZONES[zone].name .. ".", 0.5, 0.8, 0.5, true) end
 						o.click = function ()
@@ -1633,7 +1634,7 @@ local function build(panel)
 				for _, p in ipairs(state.zone.places) do
 					d.Row({
 						icon = ART .. "icons", coords = { iconCoords(DOT) }, tint = STATE[placeState(p)].cell, name = p.name, area = p.area, color = p.found and WHITE or GRAY,
-						picked = state.pick ~= nil and state.pick.area == p.area,
+						lit = state.pick ~= nil and state.pick.area == p.area,
 						enter = function () if map.lightPlace then map.lightPlace(p.area) end end, leave = unlight,
 						click = function () state.pick = { area = p.area } render() end,
 					})
@@ -1651,8 +1652,8 @@ local function build(panel)
 			if #list > 0 and d.Fold("lore" .. k, J.LORE_KINDS[k], J.Count(known, #list)) then
 				for _, e in ipairs(list) do
 					d.Row({
-						icon = false, name = e.title, figure = J.LoreIsNew(e) and "|cff40ff40New|r" or nil, color = e.state == LORE.UNKNOWN and GRAY or WHITE,
-						picked = state.pick ~= nil and state.pick.entry == e.id,
+						name = e.title, figure = J.LoreIsNew(e) and "|cff40ff40New|r" or nil, color = e.state == LORE.UNKNOWN and GRAY or WHITE,
+						lit = state.pick ~= nil and state.pick.entry == e.id,
 						click = function () state.pick = { entry = e.id } render() end,
 					})
 				end

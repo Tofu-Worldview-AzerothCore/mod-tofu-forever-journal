@@ -58,7 +58,7 @@ MASTERS = [
     (r"J\.CreateRail\(", "J.CreateCatalogPage", {"Collections.lua", "DirectoryTab.lua", "QuestTab.lua", "TofuCollectStable.lua", "TofuCompendium.lua", "TofuExplore.lua", "TofuProfessions.lua", "TofuServer.lua"}),
     (r"J\.CreateListHead\(", "J.CreateCatalogPage's list.head", {"Collections.lua", "TofuCollectStable.lua"}),
     (r"J\.CreateModelView\(", "J.CreateDetailPanel, or a kind of J.MODEL_KINDS", {"Collections.lua", "TofuCollectStable.lua", "TofuPvpBosses.lua", "TofuServices.lua"}),
-    (r"J\.CreateDividers\(|\.Heading\(|J\.AddDividerLook\(|J\.AddPanelRows\(?", "J.CreatePanelRows (CoreRows.lua): host.Fold for a heading, host.Row and the link rows for what is under it", {"Overview.lua", "TofuExplore.lua"}),
+    (r"J\.CreateDividers\(|\.Heading\(|J\.AddDividerLook\(", "J.CreatePanelRows (CoreRows.lua): host.Fold for a heading, host.Row and the link rows for what is under it", {"Overview.lua"}),
     (r'"(Open [a-z]+( page)?|Show (quest|boss|achievement|on map))"', "a row that is a link, of J.CreatePanelRows (CoreRows.lua), not a button", {"Overview.lua"}),
     (r'"INV_Misc_Map_01" \}|name = "The Burning Crusade", icon', "J.EXPANSIONS and J.FACETS.expansion", set()),
 ]
