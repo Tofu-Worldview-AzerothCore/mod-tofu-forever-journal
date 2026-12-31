@@ -1,4 +1,4 @@
--- Tofu Worldview fork: Finder & Progress, the second view of Dungeons & Raids (Chris, 2026-12-30; J.view.page = "finder", the switch is J.DUNGEON_VIEWS in InstanceList.lua). At the left the game's own Dungeon Finder (TofuLfd.lua); at the right what the queue is doing, the dungeons entered this hour, Reset Dungeons, Reset Raids, and where every dungeon and raid stands for the characters that are looked at: locked, in progress, or fresh. Server side: LFDL and LFDC (src/JournalTofuRedirect.cpp), whose header has every field. The two buttons with their rules, price, and questions are J.CreateResetButtons, which Group has too.
+-- Tofu Worldview fork: Finder & Progress, the second view of Dungeons & Raids (Chris, 2026-12-30; J.view.page = "finder", the switch is J.DUNGEON_VIEWS in InstanceList.lua). At the left the Dungeon Finder (TofuLfd.lua); at the right what the queue is doing, the dungeons entered this hour, Reset Dungeons, Reset Raids, and where every dungeon and raid stands for the characters that are looked at: locked, in progress, or fresh. Server side: LFDL and LFDC (src/JournalTofuRedirect.cpp), whose header has every field. The two buttons with their rules, price, and questions are J.CreateResetButtons, which Group has too.
 
 local J = Journal
 local setShown = J.SetShown
@@ -281,8 +281,8 @@ local function build()
 	left:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 0, 0)
 	left:SetWidth(J.FINDER_WIDTH + 4)
 	local finder = CreateFrame("Frame", nil, left)
-	finder:SetSize(J.FINDER_WIDTH, J.FINDER_HEIGHT)
 	finder:SetPoint("TOPLEFT", left, "TOPLEFT", 2, -2)
+	finder:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -2, 2)
 
 	local right = CreateFrame("Frame", nil, page)
 	right:SetPoint("TOPLEFT", page, "TOPLEFT", J.FINDER_WIDTH + 4 + GAP, 0)

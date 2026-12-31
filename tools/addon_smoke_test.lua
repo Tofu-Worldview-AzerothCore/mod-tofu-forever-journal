@@ -216,6 +216,73 @@ function GetLFDChoiceInfo(into)
 	return into
 end
 function LFGGetDungeonInfoByID(id) return LFGDungeonInfo[id] end
+-- The Dungeon Finder (TofuLfd.lua): two groups of dungeons and two random ones, as FrameXML's LFDFrame.lua and LFGFrame.lua keep them. LFG is what a test changes; LFG.said, what the addon told the game.
+LFG = { mode = nil, roles = { false, true, false, false }, random = { [258] = true, [261] = true }, said = {}, level = nil }
+do
+	local function say(...) table.insert(LFG.said, table.concat({ ... }, " ")) end
+	local function const(v) return function () return v end end
+	LFG_RETURN_VALUES = { name = 1, typeID = 2, minLevel = 3, maxLevel = 4, recLevel = 5, minRecLevel = 6, maxRecLevel = 7, expansionLevel = 8, groupID = 9, texture = 10, difficulty = 11, maxPlayers = 12 }
+	TYPEID_HEROIC_DIFFICULTY, EXPANSION_LEVEL = 5, 2
+	local INFO = { [-2] = { "Classic Dungeons", 0 }, [-5] = { "Lich King Heroic", 5 }, [6] = { "The Deadmines", 1, 15, 25, 18, 0, 0, 0, -2 }, [18] = { "Scarlet Monastery - Library", 1, 28, 42, 32, 0, 0, 0, -2 }, [204] = { "Ahn'kahet: The Old Kingdom", 5, 80, 80, 80, 0, 0, 2, -5 },
+		[258] = { "Random Classic Dungeon", 6, 15, 60, 20, 0, 0, 0, 0, "", 0, 5, "" }, [261] = { "Random Lich King Heroic", 6, 15, 80, 20, 0, 0, 2, 0, "", 1, 5, "" } }
+	LFGQueuedForList, LFGEnabledList, LFGLockList, LFGCollapseList, LFDHiddenByCollapseList = {}, { [6] = true }, { [18] = 2 }, {}, {}
+	local byId = LFGGetDungeonInfoByID
+	function LFGGetDungeonInfoByID(id) return LFG.on and INFO[id] or byId(id) end
+	function LFGIsIDHeader(id) return id < 0 end
+	local function groups()
+		for _, h in ipairs({ -2, -5 }) do
+			local on, off, open = 0, 0, false
+			for id, i in pairs(INFO) do if i[9] == h and not LFGLockList[id] then open = true if LFGEnabledList[id] then on = on + 1 else off = off + 1 end end end
+			LFGLockList[h], LFGEnabledList[h] = not open, on == 0 and 0 or off == 0 and 2 or 1
+		end
+	end
+	function LFDQueueFrame_Update()
+		LFG.on = true
+		LFDDungeonList, LFDHiddenByCollapseList = {}, {}
+		for _, id in ipairs({ -2, 6, 18, -5, 204 }) do table.insert(id > 0 and LFGCollapseList[INFO[id][9]] and LFDHiddenByCollapseList or LFDDungeonList, id) end
+		groups()
+	end
+	function LFDList_SetHeaderCollapsed(id, on) LFGCollapseList[id] = on LFDQueueFrame_Update() end
+	function LFDList_SetDungeonEnabled(id, on) LFGEnabledList[id] = on end
+	function LFDList_SetHeaderEnabled(id, on) for d, i in pairs(INFO) do if i[9] == id then LFGEnabledList[d] = on end end end
+	function LFDConstructDeclinedMessage() return "You must obtain better gear." end
+	function LFD_IsEmpowered() return GetNumPartyMembers() == 0 or IsPartyLeader() end
+	function GetLFGMode() return LFG.mode end
+	function GetLFGRoles() return table.unpack(LFG.roles) end
+	function SetLFGRoles(...) LFG.roles = { ... } say("roles") end
+	function GetAvailableRoles() return true, false, true end
+	function GetNumRandomDungeons() return 2 end
+	function GetLFGRandomDungeonInfo(i) local id = i == 1 and 258 or 261 return id, INFO[id][1] end
+	function IsLFGDungeonJoinable(id) return LFG.random[id] end
+	function GetRandomDungeonBestChoice() return LFG.random[261] and 261 or 258 end
+	function GetLFGDungeonInfo(id) return table.unpack(INFO[id] or {}, 1, 14) end
+	function GetLFGDungeonRewards(id) return LFG.done, 220000, 500, 0, 1000, 1 end
+	function GetLFGDungeonRewardInfo() return "Emblem of Frost", "Interface\\Icons\\X", 2 end
+	function GetLFGDungeonRewardLink() return "|Hitem:49426|h[Emblem of Frost]|h" end
+	function GetTexCoordsForRole() return 0, 1, 0, 1 end
+	GetBackgroundTexCoordsForRole = GetTexCoordsForRole
+	function GetLFGDeserterExpiration() return LFG.deserter end
+	function GetLFGRandomCooldownExpiration() return LFG.cooldown end
+	UnitHasLFGDeserter, UnitHasLFGRandomCooldown = const(nil), function () return LFG.tired end
+	function CanPartyLFGBackfill() return LFG.lost end
+	function GetPartyLFGBackfillInfo() return "Gundrak", 216, 1 end
+	for _, name in ipairs({ "ClearAllLFGDungeons", "SetLFGDungeon", "JoinLFG", "LeaveLFG", "PartyLFGStartBackfill", "RequestLFDPlayerLockInfo", "RequestLFDPartyLockInfo" }) do _G[name] = function (...) say(name, ...) end end
+	StaticPopup_Hide = StaticPopup_Hide or function () end
+	SecondsToTime = SecondsToTime or function (s) return math.floor(s / 60) .. " Min" end
+	TANK, HEALER, DAMAGER, GUIDE, SPECIFIC_DUNGEONS, YES, HIDE = "Tank", "Healer", "Damage", "Guide", "Specific Dungeons", "Yes", "Hide"
+	ROLE_DESCRIPTION1, ROLE_DESCRIPTION2, ROLE_DESCRIPTION3, GUIDE_TOOLTIP = "Deals damage.", "Protects allies.", "Heals allies.", "Has dungeon experience."
+	YOUR_CLASS_MAY_NOT_PERFORM_ROLE, YOU_MAY_NOT_QUEUE_FOR_THIS, YOU_MAY_NOT_QUEUE_FOR_DUNGEON = "Your class may not perform this role.", "You may not queue for this.", "You may not queue for this dungeon."
+	LFG_TYPE_RANDOM_DUNGEON, LFD_REWARDS, MONEY_COLON, EXPERIENCE_COLON = "Random Dungeon", "Rewards", "Money:", "Experience:"
+	LFD_RANDOM_EXPLANATION = "Using the Dungeon Finder to do a Random Dungeon will earn you extra rewards."
+	LFD_RANDOM_REWARD_EXPLANATION1, LFD_RANDOM_REWARD_EXPLANATION2 = "The first random dungeon that you complete each day will earn you:", "Random dungeons which you complete subsequent to the first each day will earn you:"
+	LFD_RANDOM_REWARD_PUG_EXPLANATION = "You will also receive the following rewards. They scale with the number of random players included in your group:"
+	LFD_LEVEL_FORMAT_SINGLE, LFD_LEVEL_FORMAT_RANGE = "(%d)", "(%d - %d)"
+	LEAVE_QUEUE, JOIN_AS_PARTY, FIND_A_GROUP, DESERTER, ON_COOLDOWN, READY = "Leave Queue", "Join as Party", "Find Group", "Deserter", "On Cooldown", "Ready"
+	NO_LFD_WHILE_LFR = "You may not queue for a Dungeon while you are listed in the Raid Browser."
+	LFG_OFFER_CONTINUE = "A player has left your Dungeon group. Would you like to find another player to finish %s?"
+	LFG_DESERTER_YOU, LFG_DESERTER_OTHER = "You recently deserted a Dungeon Finder group and may not queue again for:", "One of your group members has recently deserted a Dungeon Finder group and may not yet queue for another."
+	LFG_RANDOM_COOLDOWN_YOU, LFG_RANDOM_COOLDOWN_OTHER = "You recently queued for a Random Dungeon.\nYou may queue for another in:", "One of your group members has recently queued for a Random Dungeon and may not yet queue for another."
+end
 local bindings = {}
 function GetBindingAction(key) return bindings[key] or "" end
 function SetBinding(key, action) bindings[key] = action end
@@ -4287,7 +4354,7 @@ step("the Stock button on every kind of page, and no Open with", function ()
 	assert(box, "no Open with where the server lets players choose")
 end)
 
-step("Badges and Emblems, Reputations, World Events, and the Compendium open with what the server sends", function ()
+step("Badges & Emblems, Reputations, World Events, and the Compendium open with what the server sends", function ()
 	date = date or os.date
 	J.SetMasterView("E")
 	local function open(key, ...)
