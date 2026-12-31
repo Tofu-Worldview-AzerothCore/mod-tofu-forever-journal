@@ -24,8 +24,9 @@ local PAGES = {
 	{ id = 9, name = "Elementals", icon = "Interface\\Icons\\Spell_Fire_Fire" },
 	{ id = 10, name = "Enchanting", icon = "Interface\\Icons\\Trade_Engraving" },
 	{ id = 11, name = "Parts", icon = "Interface\\Icons\\INV_Gizmo_02" },
+	{ id = 12, name = "Profession Tools", icon = 6219 },
 }
--- By level: a page's id is BAND and the band's number, as the server's CMPA wants it. icon: the item whose icon it has.
+-- icon: a file, or the item whose icon it has. By level: a page's id is BAND and the band's number, as the server's CMPA wants it.
 local BAND = 100
 local BANDS = {
 	{ id = 1, name = "Levels 1 to 10", icon = 2840 },
@@ -52,8 +53,9 @@ local SECTIONS = {
 	[7] = { { 0, "Fish" }, { 21, "Fish for Oils" }, { 13, "Clams and Clam Meat" } },
 	[8] = { { 0, "Game Meat" }, { 23, "Birds and Bats" }, { 24, "Reptiles" }, { 25, "Murlocs, Crabs, and Turtles" }, { 26, "Spiders, Scorpids, and Worms" }, { 27, "Eggs" }, { 28, "Organs and Oddities" }, { 14, "Spices and Flour" .. VENDORS } },
 	[9] = { { 0, "Elementals" }, { 15, "Orbs and Raid Materials" } },
-	[10] = { { 1, "Dusts" }, { 2, "Essences" }, { 3, "Shards and Crystals" }, { 4, "Rods" } },
+	[10] = { { 1, "Dusts" }, { 2, "Essences" }, { 3, "Shards and Crystals" } },
 	[11] = { { 0, "Engineering Parts" }, { 16, "Blasting Powder" }, { 17, "Settings and Wire" } },
+	[12] = { { 4, "Enchanting Rods" }, { 29, "Engineering Tools" }, { 30, "Tools of Other Professions" } },
 }
 local SKILLS = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting", [755] = "Jewelcrafting", [773] = "Inscription", [776] = "Runeforging" }
 -- What a corpse is worked with, by skill line, and what that is called.

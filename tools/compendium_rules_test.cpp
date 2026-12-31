@@ -208,6 +208,16 @@ int main(int argc, char** argv)
     group(4291, THREADS);       // Silken Thread
     group(4289, SALTS);         // Salt, beside the hides it cures
     group(4231, HIDES);
+    group(6218, RODS);          // Runed Copper Rod
+    group(6219, ENGINEERING_TOOLS);     // Arclight Spanner, a weapon by its class
+    group(10498, ENGINEERING_TOOLS);
+    group(9149, OTHER_TOOLS);   // Philosopher's Stone, a trinket by its class
+    for (std::uint32_t tool : { 6218u, 6217u, 6219u, 10498u, 40772u, 40892u, 40893u, 2901u, 7005u, 5956u, 9149u, 15846u, 4471u, 20815u, 20824u, 39505u })
+        if (!byId.count(tool) || byId[tool]->page != TOOLS)
+        {
+            printf("wrong: %u isn't on Profession Tools\n", tool);
+            ++errors;
+        }
     for (std::uint32_t rune : { 12662u, 20520u, 22682u })
         if (byId.count(rune))
         {

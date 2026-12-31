@@ -1,7 +1,7 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: which items the Compendium of trade goods holds, on which page, and which item each one is made from (Chris, 2026-12-26; claude/cj/professions.md, Compendium). Used by JournalTofuCompendium.cpp; plain C++ without the core, so tools/compendium_rules_test.cpp can run it on exported data.
  *
- * The rule is the item's class and subclass; HAND names what the subclass files wrongly, and LEFT_OUT the finished goods, tools, and containers among the trade goods. To move an item to another page, or to leave one out, edit those two.
+ * The rule is the item's class and subclass; HAND names what the subclass files wrongly, and LEFT_OUT the finished goods, trinkets, and containers among the trade goods. To move an item to another page, or to leave one out, edit those two.
  *
  * Released under the MIT License.
  */
@@ -21,10 +21,10 @@
 namespace Journal::Compendium
 {
     // The pages, in the order of the sidebar. The addon has the same numbers (TofuProfessions.lua, PAGES).
-    enum Page : std::uint8_t { NO_PAGE = 0, ORE = 1, STONE = 2, HERBS = 3, CLOTH = 4, LEATHER = 5, GEMS = 6, FISH = 7, MEAT = 8, ELEMENTALS = 9, ENCHANTING = 10, PARTS = 11 };
+    enum Page : std::uint8_t { NO_PAGE = 0, ORE = 1, STONE = 2, HERBS = 3, CLOTH = 4, LEATHER = 5, GEMS = 6, FISH = 7, MEAT = 8, ELEMENTALS = 9, ENCHANTING = 10, PARTS = 11, TOOLS = 12 };
 
     // The section of a card an item stands in; NO_GROUP is the page's main one (Meat's is game meat). The addon has the same numbers, with their names and order (SECTIONS). A row never goes from one section into another.
-    enum Group : std::uint8_t { NO_GROUP = 0, DUSTS = 1, ESSENCES = 2, SHARDS = 3, RODS = 4, HIDES = 5, SCALES = 6, CREATURE_PARTS = 7, THREADS = 8, DYES = 9, VIALS = 10, PARCHMENT = 11, PEARLS = 12, CLAMS = 13, SPICES = 14, ORBS = 15, POWDERS = 16, SETTINGS = 17, FLUXES = 18, SILK = 19, SALTS = 20, OILS = 21, UNMILLED = 22, BIRDS = 23, REPTILES = 24, SHORE = 25, CRAWLERS = 26, EGGS = 27, ODDITIES = 28 };
+    enum Group : std::uint8_t { NO_GROUP = 0, DUSTS = 1, ESSENCES = 2, SHARDS = 3, RODS = 4, HIDES = 5, SCALES = 6, CREATURE_PARTS = 7, THREADS = 8, DYES = 9, VIALS = 10, PARCHMENT = 11, PEARLS = 12, CLAMS = 13, SPICES = 14, ORBS = 15, POWDERS = 16, SETTINGS = 17, FLUXES = 18, SILK = 19, SALTS = 20, OILS = 21, UNMILLED = 22, BIRDS = 23, REPTILES = 24, SHORE = 25, CRAWLERS = 26, EGGS = 27, ODDITIES = 28, ENGINEERING_TOOLS = 29, OTHER_TOOLS = 30 };
 
     // UNRELEASED: no expansion, but a card of its own after them on each page (NEVER_RELEASED). The addon has the same numbers (EXPANSIONS).
     enum Expansion : std::uint8_t { VANILLA = 1, OUTLAND = 2, NORTHREND = 3, UNRELEASED = 4 };
@@ -77,7 +77,7 @@ namespace Journal::Compendium
     inline constexpr Placed HAND[] =
     {
         { 3857, ORE, NO_GROUP }, { 18567, ORE, NO_GROUP },                                              // Coal, Elemental Flux
-        { 22202, STONE, NO_GROUP }, { 22203, STONE, NO_GROUP }, { 2880, STONE, FLUXES }, { 3466, STONE, FLUXES }, { 4471, STONE, FLUXES }, { 24243, STONE, FLUXES }, { 46849, STONE, FLUXES }, { 9262, STONE, FLUXES },
+        { 22202, STONE, NO_GROUP }, { 22203, STONE, NO_GROUP }, { 2880, STONE, FLUXES }, { 3466, STONE, FLUXES }, { 24243, STONE, FLUXES }, { 46849, STONE, FLUXES }, { 9262, STONE, FLUXES },
         { 3371, HERBS, VIALS }, { 3372, HERBS, VIALS }, { 8925, HERBS, VIALS }, { 18256, HERBS, VIALS }, { 40411, HERBS, VIALS },
         { 39354, HERBS, PARCHMENT }, { 10648, HERBS, PARCHMENT }, { 39501, HERBS, PARCHMENT }, { 39502, HERBS, PARCHMENT },
         { 38682, HERBS, PARCHMENT }, { 37602, HERBS, PARCHMENT }, { 43145, HERBS, PARCHMENT }, { 39349, HERBS, PARCHMENT }, { 39350, HERBS, PARCHMENT }, { 43146, HERBS, PARCHMENT },
@@ -100,6 +100,10 @@ namespace Journal::Compendium
         { 3172, MEAT, ODDITIES }, { 723, MEAT, ODDITIES }, { 731, MEAT, ODDITIES }, { 2296, MEAT, ODDITIES }, { 12037, MEAT, ODDITIES }, { 27676, MEAT, ODDITIES }, { 27681, MEAT, ODDITIES }, { 43013, MEAT, ODDITIES },   // Boar Intestines, Goretusk Liver, Goretusk Snout, Great Goretusk Snout, Mystery Meat, Strange Spores, Warped Flesh, Chilled Meat
         { 12811, ELEMENTALS, ORBS }, { 17010, ELEMENTALS, ORBS }, { 17011, ELEMENTALS, ORBS }, { 32428, ELEMENTALS, ORBS }, { 34664, ELEMENTALS, ORBS },
         { 43102, ELEMENTALS, ORBS }, { 45087, ELEMENTALS, ORBS }, { 47556, ELEMENTALS, ORBS }, { 49908, ELEMENTALS, ORBS }, { 23572, ELEMENTALS, ORBS }, { 30183, ELEMENTALS, ORBS },
+        // What a profession works with and never uses up (Chris, 2026-12-30), whatever its class; the rods are placed by name. No weapon that only serves as a pick or knife, no alchemist's trinket, and no fishing pole.
+        { 6219, TOOLS, ENGINEERING_TOOLS }, { 10498, TOOLS, ENGINEERING_TOOLS }, { 40772, TOOLS, ENGINEERING_TOOLS }, { 40892, TOOLS, ENGINEERING_TOOLS }, { 40893, TOOLS, ENGINEERING_TOOLS },   // Arclight Spanner, Gyromatic Micro-Adjustor, Gnomish Army Knife, Hammer Pick, Bladed Pickaxe
+        { 2901, TOOLS, OTHER_TOOLS }, { 7005, TOOLS, OTHER_TOOLS }, { 5956, TOOLS, OTHER_TOOLS }, { 9149, TOOLS, OTHER_TOOLS }, { 15846, TOOLS, OTHER_TOOLS },     // Mining Pick, Skinning Knife, Blacksmith Hammer, Philosopher's Stone, Salt Shaker
+        { 4471, TOOLS, OTHER_TOOLS }, { 20815, TOOLS, OTHER_TOOLS }, { 20824, TOOLS, OTHER_TOOLS }, { 39505, TOOLS, OTHER_TOOLS },                                  // Flint and Tinder, Jeweler's Kit, Simple Grinder, Virtuoso Inking Set
         { 34055, ENCHANTING, ESSENCES },                                                                // Greater Cosmic Essence is filed as an elemental
         { 4470, PARTS, NO_GROUP }, { 11291, PARTS, NO_GROUP }, { 7071, PARTS, NO_GROUP }, { 20816, PARTS, SETTINGS }, { 20817, PARTS, SETTINGS }, { 20963, PARTS, SETTINGS }, { 21752, PARTS, SETTINGS }, { 31079, PARTS, SETTINGS },
     };
@@ -118,18 +122,20 @@ namespace Journal::Compendium
         { 38625, FISH }, { 39526, FISH }, { 39527, FISH }, { 41804, FISH }, { 41811, FISH },
         { 2693, MEAT }, { 38270, MEAT }, { 38271, MEAT }, { 38272, MEAT },                              // Stormwind Seasoning Salts, Slab of Blubber, Lean Flank, Bloody Giblets
         { 40248, ELEMENTALS },                                                                          // Eternal Might
-        { 41741, ENCHANTING }, { 44451, ENCHANTING }, { 6216, ENCHANTING }, { 6374, ENCHANTING },       // Cobalt Rod and its runed one, Mystical and Enchanted Powder
+        { 6216, ENCHANTING }, { 6374, ENCHANTING },                                                      // Mystical and Enchanted Powder
+        { 41741, TOOLS }, { 44451, TOOLS },                                                             // Cobalt Rod and its runed one
         { 42170, PARTS }, { 42171, PARTS },                                                             // Silver and Emerald Brooch
     };
 
-    // Trade goods that are no material: half-eaten fish, quest pieces, tools, trinkets, containers, Darkmoon cards, and the runes that are consumables (Demonic, Dark, and Frozen; Chris, 2026-12-30). Explosives and devices are left out by their subclass.
-    inline constexpr std::uint32_t LEFT_OUT[] = { 45907, 37588, 23055, 39505, 46888, 20815, 9719, 17204, 13503, 35748, 35749, 35750, 35751, 44322, 44323, 44324, 27511, 27513, 44475, 37145, 37147, 37159, 37160, 37164, 19727, 20824, 12662, 20520, 22682 };
+    // Trade goods that are no material: half-eaten fish, quest pieces, trinkets, containers, Darkmoon cards, and the runes that are consumables (Demonic, Dark, and Frozen; Chris, 2026-12-30). Explosives and devices are left out by their subclass.
+    inline constexpr std::uint32_t LEFT_OUT[] = { 45907, 37588, 23055, 46888, 9719, 17204, 13503, 35748, 35749, 35750, 35751, 44322, 44323, 44324, 27511, 27513, 44475, 37145, 37147, 37159, 37160, 37164, 19727, 12662, 20520, 22682 };
 
     // The expansion where the item's ID and level say something else.
     struct Aged { std::uint32_t id; Expansion expansion; };
     inline constexpr Aged AGED[] =
     {
         { 24478, OUTLAND }, { 24479, OUTLAND },             // Jaggal and Shadow Pearl
+        { 40892, NORTHREND }, { 40893, NORTHREND },         // Hammer Pick, Bladed Pickaxe
         { 22202, VANILLA }, { 22203, VANILLA },
         { 34664, OUTLAND }, { 35128, OUTLAND }, { 35285, OUTLAND },     // Sunmote, Hardened Khorium, Giant Sunfish
         { 43107, VANILLA }, { 39341, VANILLA }, { 43108, OUTLAND }, { 39342, OUTLAND }, { 43124, OUTLAND }, { 43125, OUTLAND },
@@ -197,7 +203,7 @@ namespace Journal::Compendium
                 return { Has(n, " Pigment") ? HERBS : NO_PAGE, NO_GROUP };
             case 12:
                 if (Has(n, "Rod"))
-                    return { ENCHANTING, RODS };
+                    return { TOOLS, RODS };
                 if (Has(n, "Dust"))
                     return { ENCHANTING, DUSTS };
                 if (Has(n, "Essence"))

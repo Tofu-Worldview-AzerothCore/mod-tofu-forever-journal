@@ -17,7 +17,7 @@ date = date or os.date
 local ITEMS = COMPENDIUM_ROWS or {
 	"I,2770,1,1,0,1,0,0,0,0,5,13,1,Copper Ore", "I,2771,1,1,0,1,0,0,0,0,17,21,2,Tin Ore", "I,2840,1,1,0,1,0,35,2770,0,5,13,1,Copper Bar", "I,3576,1,1,0,1,0,0,2771,0,17,21,2,Tin Bar", "I,2841,1,1,0,1,0,36,3576,0,17,21,2,Bronze Bar", "I,3857,1,1,0,1,0,0,0,0,32,35,4,Coal", "I,3575,1,1,0,1,0,9,0,0,26,30,3,Iron Bar", "I,3859,1,1,0,1,0,9,3575,0,32,35,4,Steel Bar", "I,814,11,1,0,1,0,1,0,0,0,0,0,Flask of Oil", "I,36914,1,4,0,1,0,0,0,0,0,0,8,Azurite Bar", "I,40248,9,4,0,3,0,0,0,0,0,0,8,Eternal Might", "I,23424,1,2,0,1,8,0,0,0,61,70,7,Fel Iron Ore",
 	"I,765,3,1,0,1,0,3,0,39151,1,2,1,Silverleaf", "I,2447,3,1,0,1,0,3,0,39151,1,5,1,Peacebloom", "I,39151,3,1,0,1,0,0,0,39151,1,1,1,Alabaster Pigment", "I,39469,3,1,0,1,0,5,39151,0,1,1,1,Moonglow Ink", "I,3371,3,1,10,1,0,9,0,0,2,10,1,Empty Vial",
-	"I,774,6,1,0,2,0,7,0,2770,10,15,2,Malachite", "I,818,6,1,0,2,0,7,0,2770,13,15,2,Tigerseye",
+	"I,6217,12,1,4,1,0,1,0,0,5,5,1,Copper Rod", "I,6219,12,1,29,1,0,1,0,0,10,10,1,Arclight Spanner", "I,2901,12,1,30,1,0,1,0,0,4,4,1,Mining Pick", "I,774,6,1,0,2,0,7,0,2770,10,15,2,Malachite", "I,818,6,1,0,2,0,7,0,2770,13,15,2,Tigerseye",
 	"W,S,186,2840,1,2770*1", "W,S,186,3576,1,2771*1", "W,S,186,2841,2,2840*1/3576*1,2659", "W,S,773,39469,1,39151*1", "W,S,186,3859,1,3575*1/3857*1,3569,3575", "L,M,765,39151", "L,M,2447,39151", "L,P,2770,774/818",
 }
 local filled = { [2770] = "Zhaal" }
@@ -68,7 +68,7 @@ function CHECK(t)
 		if J.NoticeShown() then buttonShown("Okay").__scripts.OnClick() end
 		if COMPENDIUM_LOOK then COMPENDIUM_LOOK(t) return end
 		local tab = assert(find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^Compendium") and f:IsVisible() end), "no sub-tab Compendium")
-		assert(tab.__text:find("1/17", 1, true), "its label: " .. tab.__text)
+		assert(tab.__text:find("1/20", 1, true), "its label: " .. tab.__text)
 		assert(asked.CMPI == 1 and JournalDB.tofuCompendium.stamp == "77", "the items weren't asked once and kept")
 		for _, name in ipairs({ "Copper Ore", "Copper Bar", "Tin Ore", "Tin Bar", "Bronze Bar", "Coal", "Fel Iron Ore" }) do assert(slot(name), "no slot for " .. name) end
 		assert(not slot("Silverleaf") and textShown("^Classic$") and textShown("^The Burning Crusade$") and textShown("^Ore and Bars"), "the page's headings")
@@ -193,6 +193,12 @@ function CHECK(t)
 		t.clickRail(6)
 		tick(1)
 		assert(not head("expansion1:0"), "a card of one kind has a section")
+		-- Every profession's tools on one page.
+		t.clickRail(12)
+		tick(1)
+		assert(textShown("^Profession Tools") and slot("Copper Rod") and slot("Arclight Spanner") and slot("Mining Pick") and head("expansion1:4") and head("expansion1:29") and head("expansion1:30"), "Profession Tools")
+		t.clickRail(6)
+		tick(1)
 		assert(slot("Malachite") and slot("Copper Ore"), "Raw Gems with their ore")
 		slot("Copper Ore").__scripts.OnClick(slot("Copper Ore"), "LeftButton")
 		tick(1)
