@@ -2,6 +2,8 @@
 --
 -- Every look a tameable beast can have, collected while a hunter of the account has a pet with it. A look is a kind and a color ("Bat: brown"), and the list has a row for each kind that opens to its colors, and under each color the places where a beast with it lives, a click from Exploration's map. A silver eagle marks a look only rares have, a gold one a look no beast below elite has; the Beast Mastery icon marks an exotic pet.
 --
+-- A beast that a quest, an object, or a fight calls is a source like any other. Looks nobody can get (e.gone, the reason) stand under Unobtainable, gray and in no total (Chris, 2026-12-31).
+--
 -- The switch's other side, Stables, opens the Pet page (TofuCharPet.lua) with every pet of the hunters listed.
 
 local J = Journal
@@ -21,7 +23,10 @@ local ORDERS = {
 }
 
 -- test: which looks to count, every one without it.
-local function countLooks(view, test) return J.SumCounts(P.looks and P.looks.list, test, function (e) return J.CountIn(e, view) end) end
+local function countLooks(view, test) return J.SumCounts(P.looks and P.looks.list, test, function (e)
+	if e.gone then return 0, 0 end
+	return J.CountIn(e, view)
+end) end
 
 local function report()
 	local view = J.ViewFor(KEY)
@@ -41,7 +46,8 @@ J.RegisterFilter(KEY, {
 	{ key = "collected", section = "Progress", text = "Collected", test = function (e, view) return collected(e, view) end },
 	{ key = "missing", section = "Progress", text = "Not collected", test = function (e, view) return not collected(e, view) end },
 	{ key = "locked", section = "Availability", text = "Locked by a later stage", when = function () return J.Has(J.HELLO_PROGRESSION) end, test = function (e, view) return J.StageLocked(e.era) and not collected(e, view) end },
-	-- A look nothing in the world has (listed only once owned) is in none of these three, and always shows.
+	J.Filters.Unobtainable(function (e, view) return collected(e, view) end, function (e) return e.gone ~= nil end),
+	-- A look nothing in the world has is in none of these three, and always shows.
 	{ key = "common", section = "Found on", any = true, text = "Ordinary beasts", when = hasScarce, test = function (e) return e.listed and e.scarce == 0 end },
 	{ key = "rares", section = "Found on", any = true, text = "Only rares (silver eagle)", when = hasScarce, test = function (e) return e.scarce == 1 end },
 	{ key = "elites", section = "Found on", any = true, text = "Only elites (gold eagle)", when = hasScarce, test = function (e) return e.scarce >= 2 end },
@@ -52,12 +58,13 @@ J.RegisterFilter(KEY, {
 -----------------------------------------
 -- categories: a sidebar row's id and what it lists
 
--- "f<family>", "g<talent tree>", "x<stage>" and "x<stage>:<family>", "none" for looks nothing in the world has; anything else lists all.
+-- "f<family>", "g<talent tree>", "x<stage>" and "x<stage>:<family>", "none" for looks nothing in the world has, "gone" and "gone:<family>" for those nobody can get, which are in no other; anything else lists all.
 local function categoryTest(id)
 	local kind, rest = id:sub(1, 1), id:sub(2)
-	if id == "none" then return function (e) return #e.places == 0 end end
-	if kind == "f" and tonumber(rest) then local f = tonumber(rest) return function (e) return e.family == f end end
-	if kind == "g" then local g = tonumber(rest) return function (e) return family(e.family).tree == g end end
+	if id == "none" then return function (e) return #e.places == 0 and not e.gone end end
+	if id:sub(1, 4) == "gone" then local f = tonumber(id:sub(6)) return function (e) return e.gone ~= nil and (not f or e.family == f) end end
+	if kind == "f" and tonumber(rest) then local f = tonumber(rest) return function (e) return e.family == f and not e.gone end end
+	if kind == "g" then local g = tonumber(rest) return function (e) return family(e.family).tree == g and not e.gone end end
 	if kind == "x" then
 		local stage, f = rest:match("^(%d+):?(%d*)$")
 		f = tonumber(f)
@@ -103,6 +110,7 @@ local function build(panel)
 	local function picked() return state.picks[order().key] or "" end
 	-- The row that lists a look.
 	local function rowOfLook(e)
+		if e.gone then return "gone:" .. e.family end
 		if order().key ~= "expansion" then return "f" .. e.family end
 		return #e.places == 0 and "none" or "x" .. J.ExpansionStage(e.era) .. ":" .. e.family
 	end
@@ -228,6 +236,7 @@ local function build(panel)
 			if w then
 				GameTooltip:SetText(w.name, 1, 1, 1)
 				GameTooltip:AddLine(w.place .. (w.count and ", " .. w.count .. (w.count == 1 and " place" or " places") or ""), 0.75, 0.75, 0.75)
+				if w.how then GameTooltip:AddLine(w.how, 0.85, 0.85, 1, true) end
 				if J.StageLocked(w.era) then GameTooltip:AddLine(J.LockLine(w.era), 1, 0.4, 0.3, true) end
 				if w.at then GameTooltip:AddLine(w.inside and "Click to open its page" or "Click to reveal in map", 0.5, 0.9, 0.5) end
 				GameTooltip:Show()
@@ -272,7 +281,7 @@ local function build(panel)
 			local test, here = categoryTest(id), false
 			for _, e in ipairs(passing) do if test(e) then here = true break end end
 			local done, total = countLooks(view, test)
-			if not here or total == 0 then return nil end
+			if not here or total == 0 and id:sub(1, 4) ~= "gone" then return nil end
 			return { id = id, name = name, icon = icon, done = done, total = total, tip = tip, children = children }
 		end
 		-- The families in what test lists, each with the id prefix .. family.
@@ -300,6 +309,7 @@ local function build(panel)
 				table.insert(tree, row(id, J.PET_TALENTS[g.tree].name, g.icon, nil, familyRows({}, "f", categoryTest(id))))
 			end
 		end
+		table.insert(tree, row("gone", "Unobtainable", "Interface\\Icons\\INV_Misc_Bone_Skull_02", "Looks that nobody can have on this server: never released, or only on creatures that can't be tamed. They count in no total.", familyRows({}, "gone:", categoryTest("gone"))))
 		if P.looks and not inTree(tree, picked()) then
 			local first = J.FirstCategory(tree)
 			state.picks[by], reveal = first and first.id or "", true
@@ -335,7 +345,7 @@ local function build(panel)
 		local list, test, view = {}, state.query and searchTest(state.query) or categoryTest(picked()), J.ViewFor(KEY)
 		for _, e in ipairs(P.looks and P.looks.list or {}) do if test(e) then table.insert(list, e) end end
 		local function lookRow(e, name, indent)
-			return { look = e, name = e.name, label = name, indent = indent, scarce = e.scarce, exotic = e.exotic, done = collected(e, view) }
+			return { look = e, name = e.name, label = name, indent = indent, gray = e.gone ~= nil, scarce = e.scarce, exotic = e.exotic, done = collected(e, view) }
 		end
 		list = J.FilterEntries(list, KEY, nil, view)
 		if J.CollectionDated(KEY) then
@@ -352,7 +362,7 @@ local function build(panel)
 				if state.query then open = state.found[e.kind] else open = state.open[e.kind] end
 				-- A search opens what it finds, and a kind with the list to itself is open from the start.
 				if open == nil then open = only or state.query ~= nil end
-				last = { kind = e.kind, name = e.kindName, label = e.kindName, family = e.family, open = open, scarce = P.looks.kinds[e.kind], exotic = true, locked = true, count = done .. "/" .. total, full = total > 0 and done == total, looks = {} }
+				last = { kind = e.kind, name = e.kindName, label = e.kindName, family = e.family, gray = total == 0, open = open, scarce = P.looks.kinds[e.kind], exotic = true, locked = true, count = total > 0 and done .. "/" .. total or "", full = total > 0 and done == total, looks = {} }
 				table.insert(out, last)
 			end
 			last.looks[e] = true
@@ -375,7 +385,7 @@ local function build(panel)
 				if not known.list then
 					table.insert(out, { wait = known.failed and "Its places couldn't be loaded." or "Loading..." })
 				elseif #known.list == 0 then
-					table.insert(out, { wait = "Nothing in the world has this look." })
+					table.insert(out, { wait = r.look.gone or "Nothing in the world has this look." })
 				end
 			end
 		end
@@ -394,12 +404,12 @@ local function build(panel)
 			if r then
 				local e, w = r.look, r.place
 				if w then
-					b:Fill({ cell = w.name, side = levelOf(w), sub = w.place .. (J.StageLocked(w.era) and "  |cffff6655(stage " .. w.era .. ")|r" or "") })
+					b:Fill({ cell = w.name, side = levelOf(w), sub = w.place .. (w.how and "  |cffc0c0c0" .. w.how .. "|r" or "") .. (J.StageLocked(w.era) and "  |cffff6655(stage " .. w.era .. ")|r" or "") })
 				elseif r.wait then
 					b:Fill({ cell = r.wait })
 				else
 					-- A closed kind stands for the picked look inside it.
-					b:Fill({ label = r.label, icon = family(e and e.family or r.family).icon, level = r.indent and 1 or 0, open = r.open, side = r.count, color = r.kind and { 1, 0.82, 0 } or nil, done = r.done, full = r.full, scarce = r.scarce, mark = r.exotic,
+					b:Fill({ label = r.label, icon = family(e and e.family or r.family).icon, level = r.indent and 1 or 0, open = r.open, side = r.count, gray = r.gray, color = r.gray and { 0.6, 0.6, 0.6 } or r.kind and { 1, 0.82, 0 } or nil, done = r.done, full = r.full, scarce = r.scarce, mark = r.exotic,
 						locked = e and J.StageLocked(e.era) and not r.done or r.kind and r.locked, picked = e and e == state.look or r.kind and not r.open and state.look ~= nil and r.looks[state.look] })
 				end
 			end
@@ -432,7 +442,7 @@ local function build(panel)
 		local parts = { family(e.family).name }
 		if e.exotic then table.insert(parts, "exotic, needs Beast Mastery") end
 		local first, more = e.owners[1], #e.owners - 1
-		table.insert(parts, first and "|cff66ff66Collected: " .. first.pet .. ", " .. first.name .. "'s" .. (more > 0 and " and " .. more .. " more" or "") .. "|r" or "|cffff6666Not collected yet|r")
+		table.insert(parts, first and "|cff66ff66Collected: " .. first.pet .. ", " .. first.name .. "'s" .. (more > 0 and " and " .. more .. " more" or "") .. "|r" or e.gone and "|cffff5555Unobtainable. " .. e.gone .. "|r" or "|cffff6666Not collected yet|r")
 		if J.StageLocked(e.era) then table.insert(parts, J.StageTag(e.era)) end
 		pane.Set({ id = e.id, name = e.name, icon = family(e.family).icon, scarce = e.scarce, mark = e.exotic, facts = parts, owners = e.owners }, e.creature, J.StageLocked(e.era) and not collected(e, view))
 	end
@@ -459,7 +469,7 @@ local function build(panel)
 			for _, r in ipairs(result and result.rows or {}) do
 				if r[1] == "C" then
 					local at = num(r[11])
-					table.insert(asked.list, { index = num(r[2]), low = num(r[4]), high = num(r[5]), rank = num(r[6]), era = num(r[7]), name = text(r[8]), place = text(r[9]), inside = num(r[10]) == 1, at = at > 0 and at or nil, count = r[12] and num(r[12]) })
+					table.insert(asked.list, { index = num(r[2]), low = num(r[4]), high = num(r[5]), rank = num(r[6]), era = num(r[7]), name = text(r[8]), place = text(r[9]), inside = num(r[10]) == 1, at = at > 0 and at or nil, count = r[12] and num(r[12]), how = J.NonEmpty(text(r[13])) })
 				end
 			end
 			if panel:IsVisible() then renderList() end

@@ -34,6 +34,7 @@ KINDS = {
     "woolyrhino": "Rhino", "scorpion": "Scorpid", "serpent": "Serpent", "silithidtank": "Silithid", "bonespider": "Bone spider", "giantspider": "Giant spider", "minespider": "Spider", "minespiderboss": "Spiked spider", "tarantula": "Tarantula",
     "harkoa": "Spirit leopard", "spectralsaberworg": "Spectral worg", "spectraltigerferal": "Spectral tiger", "sporebat": "Sporebat", "tallstrider": "Tallstrider", "seaturtle": "Turtle", "warpstalker": "Warp stalker",
     "fireflygreen": "Firefly", "silithid": "Silithid", "silithidwasp": "Wasp", "silithidwaspboss": "Great wasp", "windserpent": "Wind serpent", "windserpentoutland": "Outland wind serpent",
+    "bearcub": "Bear cub", "bearmount": "War bear", "northrendbearmountarmored": "Armored bear", "dragonhawkmount": "Riding dragonhawk", "jormungar": "Giant jormungar", "pvpridingfrostsabre": "Armored saber", "ridingfrostsabre": "Riding saber", "pvpridingraptor": "Armored raptor", "ridingnetherray": "Riding nether ray",
     "direwolf": "Dire wolf", "dragonwhelp": "Whelp", "magehunter": "Blighthound", "pvpridingdirewolf": "Warhound", "saberworg": "Worg", "wolf": "Wolf", "wolf_ghost": "Ghost wolf", "jormungarlarva": "Jormungar", "worm": "Worm",
 }
 
@@ -51,8 +52,28 @@ SKINS = {
     "spectralsaberworg": "", "spectraltigerpurple": "purple", "seaturtleskin": "green", "warpstalkerskinturquiose": "turquoise", "aurokkskincopper": "copper", "silithidwaspbossskin3": "blue", "silithidwaspbossskin4": "sapphire",
     "windserpentskin": "blue-green", "windserpentskinoarnge": "orange", "windserpentskinoutland": "first pattern", "windserpentskinoutland3": "second pattern", "windserpentskinoutland4": "third pattern", "windserpentskinoutland5": "fourth pattern",
     "direwolfskinbluebrown": "blue-brown", "direwolfskindarkblack": "black", "direwolfskindarkgrey": "dark gray", "direwolfskinlightblue": "light blue", "direwolfskinlightgrey": "light gray", "direwolfskinreddishbrown": "reddish brown",
+    "bearskinbrowndiseased": "brown, diseased", "bearmountarmorgreen": "", "bearmountskinblack": "black", "northrendbearmountskinwhite1": "white", "northrendbearmountskinwhite2": "", "bonespider_brown": "brown", "bonespider_ochre": "ochre", "bonespider_slate": "slate", "carrionbirdskinoutlandgreen": "green", "carrionbirdskinoutlandyellow": "yellow",
+    "chimeraskinoutlandwhite_01": "white", "chimeraskinoutlandyellow_01": "yellow", "crawlervar3": "fifth pattern", "crawlervar4": "sixth pattern", "crawlervar6": "seventh pattern", "crawlervar7": "eighth pattern", "crawlervar9": "ninth pattern", "dragonhawkskin04": "fourth pattern", "dragonhawkskin06": "fifth pattern", "dragonhawksunreavermount": "Sunreaver",
+    "ridingtigerskinwhitenosaddle": "white, riding", "ridingtigerskinwhite": "white", "pvpridingtigerskinwhite": "white", "jormungarblue": "blue", "jormungarpale": "pale", "jormungarlarvagreen": "green", "minespiderskincrystal": "crystal", "minespiderskinviolet": "violet", "owlspirit": "spirit",
+    "pvpridingdirewolfskinfrostwolf": "Frostwolf", "pvpridingdirewolfskinwhite": "white", "tier2ridingdirewolfskinbrown": "brown", "tier2ridingdirewolfskinburgundy": "burgundy", "tier2ridingdirewolfskingray": "gray", "tier2ridingdirewolfskinlightgray": "light gray", "tourneyridingdirewolfskindark": "dark, tournament", "tourneyridingdirewolfskingrey": "gray, tournament",
+    "pvpridingraptorfeathersorange": "", "pvpridingraptorskinorange": "orange", "ridingnetherraysaddle": "", "ridingnetherrayskinpurple": "purple", "serpantskinolive": "olive", "serpantskinviolet": "violet", "silithidwaspbossskin": "crystal", "tigerskingreen": "green", "tigerskinblack": "black", "tigerskindark": "dark",
+    "windserpentskinoutland1": "fifth pattern", "windserpentskinoutland2": "sixth pattern",
     "pvpridingdirewolfskindarkblack": "black", "magehunterred": "red", "wolfskin_ghost": "", "jormungarlarvablue": "blue", "wormskinpurple": "purple",
 }
+# Colors of these models that only creatures nobody can tame have (Chris, 2026-12-31), as display: family, by hand. Listed as unobtainable, with the reason in GONE of src/JournalTofuBeastList.h. Left out: the forms of druids and loas, hydras, slimes, and the blue mage hunter, which are no animals.
+UNTAMABLE = {
+    14776: 1, 19014: 1, 14336: 1, 21896: 1, 14573: 1, 24456: 1, 14335: 1, 24457: 1, 14574: 1, 14575: 1, 29283: 1, 30070: 1, 29260: 1,
+    9956: 2, 14331: 2, 6080: 2, 9993: 2, 9230: 2, 29042: 2, 25501: 2, 29041: 2,
+    27976: 3, 26775: 3, 26776: 3, 26198: 3, 26223: 3, 26273: 3,
+    23964: 4, 30060: 4, 30059: 4, 22467: 4, 26388: 4, 26358: 4,
+    16882: 7, 18094: 7, 16884: 7, 15271: 11,
+    6298: 26, 16428: 26, 5505: 26, 9554: 26, 5865: 26, 5866: 26, 20998: 26, 25081: 26, 9557: 26, 5207: 26, 9555: 26,
+    16898: 27, 16899: 27, 21831: 30, 19663: 30, 29362: 30, 22860: 30, 29695: 30,
+    20067: 31, 19839: 31, 20066: 31, 20068: 31, 19848: 31, 21423: 34, 14557: 35, 26420: 35, 17093: 38, 20850: 38, 17094: 38,
+    29486: 42, 26935: 42, 26968: 42, 29816: 42, 29878: 42, 26359: 44,
+}
+# A look whose one texture skins_of leaves out for its name.
+NAMES = { 21831: "Dragonhawk: sixth pattern" }
 # What a texture name starts with, before its color.
 PREFIX = re.compile(r"^(?:.*skin_?|woolyrhino_|raptor_outland|crawlerelite_|crawler|sporebat|worg|owl|minespiderskin)")
 
@@ -110,14 +131,17 @@ def looks_sql(args):
         entry, display = int(r[0]), int(r[2])
         if entry in family and display in displays:
             looks[(family[entry],) + displays[display]].add(display)
-    names = collections.Counter((k[0], name_of(k[1], k[2])) for k in looks)
+    for display, fam in UNTAMABLE.items():
+        looks[(fam,) + displays[display]].add(display)
+    named = lambda k: next((NAMES[d] for d in looks[k] if d in NAMES), None) or name_of(k[1], k[2])
+    names = collections.Counter((k[0], named(k)) for k in looks)
     twice = [n for n, c in names.items() if c > 1]
     if twice:
         sys.exit(f"names used twice: {twice}")
     rows = []
     for (fam, model, skins), ids in sorted(looks.items()):
         look = fam * 1000000 + min(ids)  # two families can share a display; stays the same while the look's oldest display does
-        name = name_of(model, skins)
+        name = named((fam, model, skins))
         rows += [f"({fam}, {display}, {look}, '{name}')" for display in sorted(ids)]
     head = f"""-- mod-forever-journal, Tofu Worldview: the looks of hunter pets, for the Journal's Stable tab (acore_world).
 -- Generated by tools/build_stable_data.py; do not edit by hand, correct its KINDS or SKINS and rerun it. A look is a model with its textures, in one family; look is the family * 1000000 plus its lowest display ID.

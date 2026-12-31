@@ -112,7 +112,7 @@ function P.LoadLooks(done)
 			local me = UnitName("player")
 			for _, r in ipairs(result.rows) do
 				if r[1] == "L" then
-					local e = { id = num(r[2]), family = num(r[3]), era = num(r[4]), exotic = num(r[5]) == 1, listed = num(r[6]) == 1, creature = num(r[7]), name = text(r[8]), scarce = num(r[9]), places = {}, classMask = 4, owners = {}, by = {} }
+					local e = { id = num(r[2]), family = num(r[3]), era = num(r[4]), exotic = num(r[5]) == 1, listed = num(r[6]) == 1, creature = num(r[7]), name = text(r[8]), scarce = num(r[9]), gone = J.NonEmpty(text(r[10])), places = {}, classMask = 4, owners = {}, by = {} }
 					-- "Owl: black" is a kind and a color; "Kurken" a kind of one.
 					local kind, color = e.name:match("^(.-): (.+)$")
 					e.kindName = kind or e.name
@@ -120,7 +120,7 @@ function P.LoadLooks(done)
 					e.kind = e.family .. ":" .. e.kindName
 					-- A kind has an eagle when each of its looks has one of that color.
 					local all = l.kinds[e.kind]
-					l.kinds[e.kind] = (all == nil or all == e.scarce) and e.scarce or all >= 2 and e.scarce >= 2 and 3 or 0
+					if not e.gone then l.kinds[e.kind] = (all == nil or all == e.scarce) and e.scarce or all >= 2 and e.scarce >= 2 and 3 or 0 end
 					if r[9] ~= nil then l.scarce = true end
 					table.insert(l.list, e)
 					l.byId[e.id] = e

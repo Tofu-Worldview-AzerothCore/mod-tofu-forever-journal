@@ -57,11 +57,11 @@ function STABLE(cmd, req, args, list, reply)
 		table.sort(rows)
 		list("STB", req, #rows .. ":1:1:" .. server.slots .. ":" .. server.exotic .. ":" .. server.why, rows)
 	elseif cmd == "STBL" then
-		list("STBL", req, nil, server.old and { "L,2000001,2,0,0,1,308,Tiger%3A black", "L,39000001,39,13,1,1,308,Devilsaur%3A white" } or { "L,2000001,2,0,0,1,308,Tiger%3A black,0", "L,2000002,2,0,0,1,308,Tiger%3A white,1", "L,1000001,1,0,0,1,308,Wolf%3A timber,3", "L,39000001,39,13,1,1,308,Devilsaur%3A white,2", "L,3000009,3,0,0,0,308,Odd spider,0",
+		list("STBL", req, nil, server.old and { "L,2000001,2,0,0,1,308,Tiger%3A black", "L,39000001,39,13,1,1,308,Devilsaur%3A white" } or { "L,2000001,2,0,0,1,308,Tiger%3A black,0", "L,2000002,2,0,0,1,308,Tiger%3A white,1", "L,1000001,1,0,0,1,308,Wolf%3A timber,3,-", "L,26006298,26,0,0,0,308,Owl%3A blue,0,Not tameable%3A Jia", "L,39000001,39,13,1,1,308,Devilsaur%3A white,2", "L,3000009,3,0,0,0,308,Odd spider,0",
 			"Z,K,618,Winterspring,2000001/2000002", "Z,K,618,Winterspring,1000001", "Z,E,33,Stranglethorn Vale,2000001", "Z,I,309,Zul'Gurub,39000001",
 			"O,2000001,1,A,Tester,Mochi", "O,2000002,1,A,Tester,Noodle", "O,1000001,2,H,Zhaal,Rex", "O,3000009,1,A,Tester,Webs" })
 	elseif cmd == "STBW" then
-		list("STBW", req, args[3], server.old and { "C,0,308,20,21,2,0,Frostsaber,Winterspring,0" } or { "C,0,308,20,21,2,0,Frostsaber,Winterspring,0,618,9", "C,1,308,80,80,1,13,Cave Cat,Zul'Gurub,1,309,1" })
+		list("STBW", req, args[3], server.old and { "C,0,308,20,21,2,0,Frostsaber,Winterspring,0" } or { "C,0,308,20,21,2,0,Frostsaber,Winterspring,0,618,9", "C,1,308,80,80,1,13,Cave Cat,Zul'Gurub,1,309,1,-", "C,2,308,16,16,0,0,Echeyakee,The Barrens,0,17,1,Quest%3A Echeyakee" })
 	elseif cmd == "STBP" then
 		server.asked = args[3] .. ":" .. args[4]
 		list("STBP", req, args[3], { "500_200_520_210", "900_800" })
@@ -191,8 +191,23 @@ function CHECK(t)
 		for n, r in ipairs(order) do if r.name == "Tiger: white" then at = n end end
 		assert(at and order[at + 1].place.name == "Frostsaber" and order[at + 2].place.name == "Cave Cat", "the places left their look")
 		J.SetCollectionSort("stable", nil) tick(1)
+		assert(place("Echeyakee").zone.__text:find("Quest: Echeyakee", 1, true) and not place("Frostsaber").zone.__text:find("Quest"), "what calls a beast")
 		press(row("Tiger: white"))
 		assert(not place("Frostsaber"), "closed again")
+		-- What nobody can get: a row of its own, gray, with the reason, and in no total.
+		assert(not railRow("Bird of Prey") and railRow("Unobtainable"), "Unobtainable's row")
+		press(railRow("Unobtainable"))
+		if not railRow("Bird of Prey") then press(railRow("Unobtainable")) end
+		press(railRow("Bird of Prey"))
+		local owl = open("Owl")
+		assert(owl.side.__text == "" and not owl.check:IsShown() and not row("Owl: blue").fill:IsShown(), "it counts: " .. tostring(owl.side.__text))
+		press(row("Owl: blue"))
+		assert(textShown("Unobtainable. Not tameable: Jia"), "the reason in the pane")
+		J.SetFilterShown("stable", "unobtainable", false) tick(1)
+		assert(not railRow("Unobtainable"), "the Filter's Unobtainable")
+		J.ResetFilters("stable") tick(1)
+		family("Cat")
+		open("Tiger")
 		J.SetMasterView("H")
 		tick(1)
 		assert(kind("Tiger").side.__text == "0/2" and not kind("Tiger").fill:IsShown(), "the Horde view")

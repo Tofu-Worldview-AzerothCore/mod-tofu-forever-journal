@@ -16,7 +16,7 @@
  *
  * BETWEEN HUNTERS. A pet in the Journal stable can be taken out by any hunter of the account: the move writes the taker as its owner in the new row (storer and taker in MoveTransaction). Not a pet above the taker's level, because the core would lower it for good, and not across the line between challenge characters and free ones (ChallengeModes::canDealWith, the rule of trade and mail). Pets with another hunter or in its stable slots are only shown.
  *
- * LOOKS. A look is a model with its textures (mod_forever_journal_tofu_stable_look, tools/build_stable_data.py). It is collected while a hunter of the account has a pet with it, stored ones included. Listed: the looks of tameable beasts that stand somewhere players can go, and any other look the account has.
+ * LOOKS. A look is a model with its textures (mod_forever_journal_tofu_stable_look, tools/build_stable_data.py). It is collected while a hunter of the account has a pet with it, stored ones included. Listed: the looks of tameable beasts that stand somewhere players can go or that something calls (JournalTofuBeastList.h), any other look the account has, and the looks nobody can get, with the reason and in no total.
  *
  * Messages (Tofu list answers, src/JournalTofu.h):
  *   STB                         -> STBR:<req>:<rows>:<hunter 0/1>:<at a stable master 0/1>:<stable slots bought>:<exotic pets 0/1>:<why pets can't be moved, or ->
@@ -27,11 +27,11 @@
  *       A,<number>,<spell>*<casts it by itself 0/1>/...     what the pet can cast; one with many has several rows
  *       H,<guid>,<team A or H>,<level>,<this character 0/1>,<may swap pets with this character 0/1>,<name>     every hunter of the account, in the order of the character list
  *   STBL                        -> STBLR:<req>:<rows>
- *       L,<look>,<family>,<era>,<exotic 0/1>,<listed 0/1>,<creature to show: DISPLAY_CREATURES (Journal.h) and the display, or a real one>,<name>,<who has it: 0 an ordinary beast, 1 only rares, 2 only elites, 3 only rares and elites>
+ *       L,<look>,<family>,<era>,<exotic 0/1>,<listed 0/1>,<creature to show: DISPLAY_CREATURES (Journal.h) and the display, or a real one>,<name>,<who has it: 0 an ordinary beast, 1 only rares, 2 only elites, 3 only rares and elites>,<why nobody can get it, - when somebody can>
  *       O,<look>,<owner guid>,<team A or H>,<owner name>,<pet name>
  *       Z,<continent>,<zone, or map of an instance>,<name>,<look>/<look>...     where looks can be tamed; continent: E Eastern Kingdoms, K Kalimdor, O Outland, N Northrend, I an instance. A place with many looks has several rows
  *   STBW:<look>                 -> STBWR:<req>:<look>:<rows>: where to tame it
- *       C,<index>,<creature>,<level from>,<level to>,<rank>,<era>,<name>,<place>,<inside an instance 0/1>,<zone, or the Journal's id of the instance>,<spawns there>
+ *       C,<index>,<creature>,<level from>,<level to>,<rank>,<era>,<name>,<place>,<inside an instance 0/1>,<zone, or the Journal's id of the instance>,<spawns there>,<what calls it, - when it stands there>
  *   STBP:<look>:<index>         -> STBPR:<req>:<look>:<rows>: the spots of that creature in that zone, for Exploration's map; nothing inside an instance
  *       <x>_<y>_<x>_<y>...      in tenths of a percent of the zone's map; spots close together are one
  *   STBF                        -> STBFR:<req>:<rows>:<what it eats, CreatureFamily.dbc petFoodMask: a bit for each kind of food>: the food in the bags that the pet with this hunter eats, out or not
@@ -46,6 +46,8 @@
 #include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "JournalTofuBeastList.h"
+#include "JournalTofuSpawnEras.h"
 #include "Bag.h"
 #include "CellImpl.h"
 #include "Config.h"
@@ -125,6 +127,7 @@ namespace
         uint8 era = 0;
         bool heroic = false;    // only on Heroic
         std::vector<Spot> spots;
+        char const* how = nullptr; // what calls it there, when it has no spawn
     };
 
     // Which of the beasts that stand in the world have a look.
@@ -145,6 +148,7 @@ namespace
         uint8 era = 0;          // the most open of its haunts
         uint8 scarce = 0;       // which beasts have it: Scarce
         std::vector<Haunt> haunts;
+        char const* gone = nullptr; // why nobody can get it
     };
 
     std::map<uint32, Look> sLooks;                                          // look -> look
@@ -278,18 +282,21 @@ namespace
                     if (spot.zone == GM_ISLAND_ZONE)
                         continue;
                 }
+                // The zone's or the map's stage, or a later one when the spawn's script or phase hides it until then. One that leaves again stays listed at the stage it comes at.
+                uint8 era = open ? Era::Zone(spot.map, spot.zone) : Era::Map(spot.map);
+                for (auto const& [from, until] : { Quests::SpawnEras(data.ScriptId ? data.ScriptId : named->ScriptID), Quests::PhaseEras(data.phaseMask, spot.zone), Shared::ErasOfPhases(data.phaseMask) })
+                    era = std::max(era, from);
                 auto const add = [&](uint32 creature, uint32 id, bool onHeroic)
                 {
                     Look& look = sLooks[id];
-                    uint8 const era = open ? Era::Zone(spot.map, spot.zone) : Era::Map(spot.map);
                     if (look.haunts.empty() || era < look.era)
                         look.era = era;
                     if ((sObjectMgr->GetCreatureTemplate(creature)->type_flags & CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC) != 0)
                         look.exotic = true;
-                    auto haunt = std::find_if(look.haunts.begin(), look.haunts.end(), [&](Haunt const& h) { return h.creature == creature && h.map == spot.map && h.zone == spot.zone && h.heroic == onHeroic; });
+                    auto haunt = std::find_if(look.haunts.begin(), look.haunts.end(), [&](Haunt const& h) { return h.creature == creature && h.map == spot.map && h.zone == spot.zone && h.heroic == onHeroic && h.era == era; });
                     if (haunt == look.haunts.end())
                     {
-                        look.haunts.push_back({ creature, entry, spot.zone, spot.map, era, onHeroic, {} });
+                        look.haunts.push_back({ creature, entry, spot.zone, spot.map, era, onHeroic, {}, nullptr });
                         haunt = look.haunts.end() - 1;
                     }
                     haunt->spots.push_back(spot);
@@ -304,6 +311,50 @@ namespace
                     for (uint32 id : looksFor(heroic))
                         if (!normal || !looksFor(entry).count(id))
                             add(heroic, id, true);
+            }
+        }
+
+        // The beasts that something calls: a source like any other (Chris, 2026-12-31).
+        for (BeastList::Called const& c : BeastList::CALLED)
+        {
+            auto itr = looksOf.find(c.creature);
+            if (itr == looksOf.end())
+            {
+                LOG_ERROR("module", "mod-forever-journal: Stable: creature {} of JournalTofuBeastList.h is no tameable beast", c.creature);
+                continue;
+            }
+            Spot spot;
+            spot.map = c.map;
+            spot.x = c.x;
+            spot.y = c.y;
+            spot.zone = Shared::ZoneAt(c.map, c.x, c.y, c.z);
+            uint8 const era = spot.zone ? Era::Zone(spot.map, spot.zone) : Era::Map(spot.map);
+            for (uint32 id : itr->second)
+            {
+                Look& look = sLooks[id];
+                if (look.haunts.empty() || era < look.era)
+                    look.era = era;
+                if ((sObjectMgr->GetCreatureTemplate(c.creature)->type_flags & CREATURE_TYPE_FLAG_TAMEABLE_EXOTIC) != 0)
+                    look.exotic = true;
+                auto haunt = std::find_if(look.haunts.begin(), look.haunts.end(), [&](Haunt const& h) { return h.how && h.creature == c.creature && h.map == spot.map && h.zone == spot.zone; });
+                if (haunt == look.haunts.end())
+                {
+                    look.haunts.push_back({ c.creature, c.creature, spot.zone, spot.map, era, false, {}, c.how });
+                    haunt = look.haunts.end() - 1;
+                }
+                haunt->spots.push_back(spot);
+            }
+        }
+        std::size_t gone = 0;
+        for (BeastList::Gone const& g : BeastList::GONE)
+        {
+            auto itr = sLooks.find(g.look);
+            if (itr == sLooks.end())
+                LOG_ERROR("module", "mod-forever-journal: Stable: look {} of JournalTofuBeastList.h is not in mod_forever_journal_tofu_stable_look", g.look);
+            else if (itr->second.haunts.empty())
+            {
+                itr->second.gone = g.why;
+                ++gone;
             }
         }
 
@@ -327,7 +378,7 @@ namespace
                 return std::tie(a.era, ca->minlevel, a.creature, a.map, a.zone) < std::tie(b.era, cb->minlevel, b.creature, b.map, b.zone);
             });
         }
-        LOG_INFO("server.loading", ">> mod-forever-journal: {} hunter pet looks to tame, {} known", listed, sLooks.size());
+        LOG_INFO("server.loading", ">> mod-forever-journal: {} hunter pet looks to tame, {} nobody can get, {} known", listed, gone, sLooks.size());
     }
 
     // ---- who may move pets, and where ----------------------------------------------------------------
@@ -1072,8 +1123,8 @@ namespace
                 } while (result->NextRow());
             std::vector<std::string> rows;
             for (auto const& [id, look] : sLooks)
-                if (!look.haunts.empty() || owned.count(id))
-                    rows.push_back(Acore::StringFormat("L,{},{},{},{},{},{},{},{}", id, look.family, look.era, look.exotic ? 1 : 0, look.haunts.empty() ? 0 : 1, ShownFor(id, 0), Escape(look.name, 48), uint32(look.scarce)));
+                if (!look.haunts.empty() || look.gone || owned.count(id))
+                    rows.push_back(Acore::StringFormat("L,{},{},{},{},{},{},{},{},{}", id, look.family, look.era, look.exotic ? 1 : 0, look.haunts.empty() ? 0 : 1, ShownFor(id, 0), Escape(look.name, 48), uint32(look.scarce), Escape(look.gone ? look.gone : "", 60)));
             for (auto const& [id, row] : strange)
                 rows.push_back(row);
             rows.insert(rows.end(), owners.begin(), owners.end());
@@ -1094,7 +1145,7 @@ namespace
             {
                 Haunt const& haunt = itr->second.haunts[i];
                 CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(haunt.creature);
-                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{}", i, haunt.creature, creature->minlevel, creature->maxlevel, creature->rank, haunt.era, Escape(sObjectMgr->GetCreatureTemplate(haunt.named)->Name, 48), Escape(PlaceOf(haunt) + (haunt.heroic ? " (Heroic)" : ""), 48), haunt.zone ? 0 : 1, haunt.zone ? haunt.zone : InstanceOf(haunt), haunt.spots.size()));
+                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{}", i, haunt.creature, creature->minlevel, creature->maxlevel, creature->rank, haunt.era, Escape(sObjectMgr->GetCreatureTemplate(haunt.named)->Name, 48), Escape(PlaceOf(haunt) + (haunt.heroic ? " (Heroic)" : ""), 48), haunt.zone ? 0 : 1, haunt.zone ? haunt.zone : InstanceOf(haunt), haunt.spots.size(), Escape(haunt.how ? haunt.how : "", 60)));
             }
         Send(player, Acore::StringFormat("STBWR:{}:{}:{}", req, id, rows.size()));
         SendRows(player, "STBWD:" + req, rows);
