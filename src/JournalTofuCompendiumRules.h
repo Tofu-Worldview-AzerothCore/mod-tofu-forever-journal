@@ -116,11 +116,13 @@ namespace Journal::Compendium
         { 34645, HERBS }, { 37100, HERBS }, { 34647, HERBS }, { 34663, HERBS },                         // Earthen and Silver Ink, Rough Parchment, Silver Quill
         { 2929, HERBS }, { 2932, HERBS },                                                               // Tomb Rot and Torment Vine, for the rogues' poisons
         { 43557, HERBS }, { 43558, HERBS }, { 43559, HERBS }, { 43560, HERBS }, { 43561, HERBS }, { 43562, HERBS }, { 43563, HERBS },   // the rare finds of milling, Poisonous Ivy Berries to Frozen Beetle Husk
-        { 23854, CLOTH }, { 23855, CLOTH },                                                             // Shadoweave and Spellfire Cloth
+        { 23854, CLOTH }, { 23855, CLOTH }, { 24288, CLOTH },                                           // Shadoweave and Spellfire Cloth, and a rare Rune Thread (the one vendors sell is 14341)
         { 17967, LEATHER }, { 17968, LEATHER }, { 49334, LEATHER },                                     // Refined and Charged Scale of Onyxia, Scale of Onyxia 2.0
-        { 45054, GEMS }, { 34142, GEMS }, { 34143, GEMS },                                              // Prismatic Black Diamond, Infinite and Chromatic Sphere
+        { 34142, GEMS }, { 34143, GEMS },                                                               // Infinite and Chromatic Sphere
+        { 20819, GEMS }, { 20822, GEMS }, { 20825, GEMS }, { 20829, GEMS }, { 20952, GEMS }, { 20953, GEMS }, { 20957, GEMS }, { 20962, GEMS }, { 20965, GEMS }, { 21772, GEMS }, { 21773, GEMS }, { 21785, GEMS }, { 21786, GEMS },   // Cut Malachite to Cut Azerothian Diamond: a step of crafting, for no socket
+        { 23076, GEMS }, { 23157, GEMS },                                                               // Brilliant and Thick Citrine, the same
         { 38625, FISH }, { 39526, FISH }, { 39527, FISH }, { 41804, FISH }, { 41811, FISH },
-        { 2693, MEAT }, { 38270, MEAT }, { 38271, MEAT }, { 38272, MEAT },                              // Stormwind Seasoning Salts, Slab of Blubber, Lean Flank, Bloody Giblets
+        { 2693, MEAT }, { 38270, MEAT }, { 38271, MEAT }, { 38272, MEAT }, { 44852, MEAT }, { 44856, MEAT },   // Stormwind Seasoning Salts, Slab of Blubber, Lean Flank, Bloody Giblets, Cornmeal, Turkey Parts
         { 40248, ELEMENTALS },                                                                          // Eternal Might
         { 6216, ENCHANTING }, { 6374, ENCHANTING },                                                      // Mystical and Enchanted Powder
         { 41741, TOOLS }, { 44451, TOOLS },                                                             // Cobalt Rod and its runed one
