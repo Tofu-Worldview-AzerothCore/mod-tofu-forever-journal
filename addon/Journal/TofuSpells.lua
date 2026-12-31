@@ -125,11 +125,14 @@ local function statusKey()
 	return table.concat(ids, ",")
 end
 
+-- Spells the page leaves out: Summon Friend, which every character knows, needs Refer-A-Friend (Chris, 2026-12-31).
+local LEFT_OUT = { [45927] = true }
+
 -- Every spell of the character and its pet, with its school, its type, and the level it is first learned at.
 local function readBook()
 	local all, out, class = GetCVarBool("ShowAllSpellRanks"), {}, select(2, UnitClass("player"))
 	local function add(s, order, name, icon)
-		if not s then return end
+		if not s or LEFT_OUT[s.id] then return end
 		s.school, s.schoolOrder, s.schoolIcon, s.at = name, order, icon, #out
 		s.kind, s.level = J.SpellType(s.name, class)
 		s.kind = s.kind or "other"

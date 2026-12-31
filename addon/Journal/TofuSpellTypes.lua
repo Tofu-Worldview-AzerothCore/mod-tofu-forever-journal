@@ -131,7 +131,7 @@ local RACIALS = {
 
 -- The cards of the General tab. A race's own say so in their rank.
 local PROFESSIONS = "Alchemy|Blacksmithing|Enchanting|Engineering|Herbalism|Inscription|Jewelcrafting|Leatherworking|Mining|Skinning|Tailoring|Cooking|First Aid|Fishing|Smelting|Disenchant|Prospecting|Milling|Runeforging|Basic Campfire|Find Herbs|Find Minerals|Find Fish|Herb Gathering|Lifeblood|Toughness|Master of Anatomy"
-	.. "|Armorsmith|Weaponsmith|Master Hammersmith|Master Swordsmith|Master Axesmith|Dragonscale Leatherworking|Elemental Leatherworking|Tribal Leatherworking|Gnomish Engineer|Goblin Engineer|Gnomish Engineering|Goblin Engineering|Mooncloth Tailoring|Shadoweave Tailoring|Spellfire Tailoring|Potion Master|Elixir Master|Transmutation Master|Northern Cloth Scavenging"
+	.. "|Armorsmith|Weaponsmith|Master Hammersmith|Master Swordsmith|Master Axesmith|Dragonscale Leatherworking|Elemental Leatherworking|Tribal Leatherworking|Gnomish Engineer|Goblin Engineer|Gnomish Engineering|Goblin Engineering|Mooncloth Tailoring|Shadoweave Tailoring|Spellfire Tailoring|Potion Master|Elixir Master|Transmutation Master|Northern Cloth Scavenging|Auto-Fishing|Mixology|Gem Perfection|Wormhole: Gadgetzan|Pick Lock|Poisons"
 local RIDING = { ["Random Mount"] = 20, ["Random Ground Mount"] = 20, ["Apprentice Riding"] = 20, ["Journeyman Riding"] = 40, ["Expert Riding"] = 60, ["Artisan Riding"] = 70, ["Homeland Flying"] = 60, ["Cold Weather Flying"] = 77,
 	["Summon Warhorse"] = 20, ["Summon Charger"] = 40, ["Warhorse"] = 20, ["Charger"] = 40, ["Felsteed"] = 20, ["Dreadsteed"] = 40, ["Acherus Deathcharger"] = 55 }
 

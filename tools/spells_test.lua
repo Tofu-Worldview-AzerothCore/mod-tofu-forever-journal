@@ -248,7 +248,8 @@ function CHECK(t)
 	end)
 	step("the status buffs of challenges stand under General, Other, while they last, and cast nothing", function ()
 		assert(J.GeneralGroup("Homeland Flying", "") == "riding")
-		assert(J.GeneralGroup("Northern Cloth Scavenging", "Tailoring") == "professions")
+		for _, name in ipairs({ "Northern Cloth Scavenging", "Auto-Fishing", "Mixology", "Gem Perfection", "Wormhole: Gadgetzan", "Pick Lock", "Poisons" }) do assert(J.GeneralGroup(name, "") == "professions", name) end
+		assert(J.GeneralGroup("Dodge", "Passive") == "standard")
 		local old, shown, on = UnitAura, nil, true
 		UnitAura = function (_, i, filter)
 			if filter == "HELPFUL" and i == 1 then return "Well Fed", nil, "food", 0, nil, 0, 0, "player", nil, nil, 57399 end
@@ -266,6 +267,17 @@ function CHECK(t)
 		S.events.__scripts.OnEvent(S.events, "UNIT_AURA", "player") tick(1)
 		assert(#cells("Other") == 0 and headsShown() == "Standard,Riding,Racials", "a buff that is gone: " .. headsShown())
 		UnitAura, GameTooltip.SetUnitAura = old, tip
+		row("Fire")
+	end)
+	step("Summon Friend is left out", function ()
+		local was = BOOK[1]
+		BOOK[1] = { "Summon Friend", "", false, 45927 }
+		t.fire("SPELLS_CHANGED") tick(1)
+		row("General")
+		assert(headsShown() == "Riding,Racials", headsShown())
+		BOOK[1] = was
+		t.fire("SPELLS_CHANGED") tick(1)
+		assert(headsShown() == "Standard,Riding,Racials", headsShown())
 		row("Fire")
 	end)
 	step("every class: a type is one of the nine, and no spell has two", function ()
