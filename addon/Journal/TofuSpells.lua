@@ -103,6 +103,9 @@ local GROUPS = { -- the cards of General
 }
 local TYPES = {}
 for i, kind in ipairs(J.SPELL_TYPES) do TYPES[kind.key] = J.Derive(kind, { order = i }) end
+local WAYS = {}
+for i, way in ipairs(J.SPELL_WAYS) do WAYS[way.key] = J.Derive(way, { order = i }) end
+local PET = 90 -- the place of the pet's row
 
 -- The status buffs of challenges and Progression (mod-challenge-modes, ChallengeStatusBuff, and Oathfallen). They are auras, not spells the character knows, so they stand on General's card Other only while the character has them (Chris, 2026-12-30).
 local STATUS = { [900080] = true, [900081] = true, [900082] = true, [900083] = true, [900084] = true }
@@ -128,20 +131,20 @@ end
 -- Spells the page leaves out: Summon Friend, which every character knows, needs Refer-A-Friend (Chris, 2026-12-31).
 local LEFT_OUT = { [45927] = true }
 
--- Every spell of the character and its pet, with its school, its type, and the level it is first learned at.
+-- Every spell of the character and its pet, with its school, what it is for (kind), how it works (way), and the level it is first learned at. One that stands on two cards is in the list twice, and both have the same one.
 local function readBook()
 	local all, out, class = GetCVarBool("ShowAllSpellRanks"), {}, select(2, UnitClass("player"))
 	local function add(s, order, name, icon)
 		if not s or LEFT_OUT[s.id] then return end
-		s.school, s.schoolOrder, s.schoolIcon, s.at = name, order, icon, #out
-		s.kind, s.level = J.SpellType(s.name, class)
-		s.kind = s.kind or "other"
+		s.school, s.schoolOrder, s.schoolIcon, s.at, s.one = name, order, icon, #out, s
+		local places
+		if order == PET then places = { { "other", s.passive and "passives" or "casts" } } else places, s.level = J.SpellPlaces(s.name, class) end
 		if order == 1 then
 			s.group = J.GeneralGroup(s.name, s.rank)
-			if s.status then s.group, s.kind = "other", "buff" end
+			if s.status then s.group, places = "other", { { "other", "buffs" } } end
 			if s.group == "racials" then s.level = s.level or 1 end
 		end
-		table.insert(out, s)
+		for _, place in ipairs(places or { { "other", s.passive and "passives" or "other" } }) do table.insert(out, J.Derive(s, { kind = place[1], way = place[2] })) end
 	end
 	for i = 1, GetNumSpellTabs() or 0 do
 		local name, icon, offset, count, topOffset, topCount = GetSpellTabInfo(i)
@@ -153,13 +156,14 @@ local function readBook()
 		if i == 1 then eachStatus(function (buff, art, spell) add({ name = buff, rank = "", icon = art, passive = true, status = true, id = spell }, i, name, icon) end) end
 	end
 	local count, token = HasPetSpells()
-	for slot = 1, count or 0 do add(readSpell(slot, BOOKTYPE_PET), 90, _G["PET_TYPE_" .. (token or "")] or "Pet", "Interface\\Icons\\Ability_Hunter_BeastCall") end
+	for slot = 1, count or 0 do add(readSpell(slot, BOOKTYPE_PET), PET, _G["PET_TYPE_" .. (token or "")] or "Pet", "Interface\\Icons\\Ability_Hunter_BeastCall") end
 	return out
 end
 
 -- The ways Organize divides them. top(s): the sidebar's row; card(s): the card it stands on there. inner: the cards are rows of the sidebar too. The pet's spells are a row of their own in every order.
 local function bySchool(s) return { id = s.school, name = s.school, order = s.schoolOrder, icon = s.schoolIcon } end
 local function byKind(s) local k = TYPES[s.kind] return { id = k.key, name = k.name, order = k.order, icon = k.icon, tip = k.tip } end
+local function byWay(s) local w = WAYS[s.way] return { id = w.key, name = w.name, order = w.order, icon = w.icon, tip = w.tip } end
 local function byGroup(s) local g = GROUPS[s.group] return { id = s.group, name = g.name, order = g.order, icon = g.icon } end
 local function byLevel(s)
 	local ten = s.level and math.floor((s.level - 1) / 10)
@@ -167,14 +171,15 @@ local function byLevel(s)
 end
 local ORDERS = {
 	{ key = "tree", name = "By talent tree", tip = "As in the game's own spellbook, and under each tree what its spells are for.", top = bySchool, card = function (s) return s.group and byGroup(s) or byKind(s) end, inner = true },
-	{ key = "type", name = "By type", tip = "What each spell is mainly used for, over all your trees.", top = byKind, card = bySchool },
+	{ key = "type", name = "By type", tip = "What each spell is for and how it works, over all your trees. A few stand on two cards.", top = byKind, card = byWay },
 	{ key = "level", name = "By level", tip = "The level at which its first rank is learned.", top = byLevel, card = byKind },
 }
 for _, o in ipairs(ORDERS) do
 	local top, card = o.top, o.card
-	function o.top(s) return s.schoolOrder == 90 and bySchool(s) or top(s) end
+	function o.top(s) return s.schoolOrder == PET and bySchool(s) or top(s) end
+	function o.card(s) return s.schoolOrder == PET and byWay(s) or card(s) end
 	function o.path(s)
-		local first, last = o.top(s), card(s)
+		local first, last = o.top(s), o.card(s)
 		return o.inner and { first, J.Derive(last, { id = first.id .. "/" .. last.id }) } or { first }
 	end
 end
@@ -340,11 +345,13 @@ local function layout() root:Execute("local root = self " .. LAYOUT) end
 -- The row picked in the sidebar, or the search: its name over the cards, and how many spells it has.
 local function drawTitle()
 	if not title then return end
-	local node, count, name = root:GetAttribute("node"), 0, text ~= "" and "Search" or nil
-	for _, line in ipairs(lines) do
-		if line.count and (line:GetAttribute("top") == node or line:GetAttribute("sub") == node) then
-			count = count + #cards[line.card].spells
-			name = name or (line:GetAttribute("sub") == node and cards[line.card].row .. ": " .. cards[line.card].name or cards[line.card].row)
+	local node, count, name, seen = root:GetAttribute("node"), 0, text ~= "" and "Search" or nil, {}
+	for _, c in ipairs(cards) do
+		if c.top == node or c.key == node then
+			for _, s in ipairs(c.spells) do
+				if not seen[s.one] then seen[s.one], count = true, count + 1 end
+			end
+			name = name or (c.key == node and c.row .. ": " .. c.name or c.row)
 		end
 	end
 	title:SetText(name or "")
@@ -363,11 +370,14 @@ local function setLines()
 			if needle ~= "" then top, card, key = { id = "found", name = "Search", order = 0 }, bySchool(s), "found/" .. s.school end
 			local c = byKey[key]
 			if not c then
-				c = { key = key, top = top.id, row = top.name, name = card.name, topOrder = top.order, order = card.order, spells = {} }
+				c = { key = key, top = top.id, row = top.name, name = card.name, topOrder = top.order, order = card.order, spells = {}, has = {} }
 				byKey[key] = c
 				table.insert(cards, c)
 			end
-			table.insert(c.spells, s)
+			if not c.has[s.one] then -- a spell on two cards stands once under its tree
+				c.has[s.one] = true
+				table.insert(c.spells, s)
+			end
 		end
 	end
 	table.sort(cards, function (a, b)

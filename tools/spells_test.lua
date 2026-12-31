@@ -172,16 +172,16 @@ function CHECK(t)
 		assert(cast(cells("Standard")[1]) == "spell:101", clicked[1])
 		assert(cells("Racials")[1].spell.name == "Shadow Resistance" and not cast(cells("Racials")[1]), "a passive one casts")
 		row("Fire")
-		assert(headsShown() == "Attack,Other", headsShown())
-		local c = cells("Attack")
+		assert(headsShown() == "Offensive,Passives & Other", headsShown())
+		local c = cells("Offensive")
 		assert(#c == 1 and cast(c[1]) == "spell:203", "the highest rank: " .. tostring(clicked[1]))
-		assert(cast(cells("Other")[1]) == "spell:Cooking(Grand Master)", "a spell without an ID: " .. tostring(clicked[1]))
+		assert(cast(cells("Passives & Other")[1]) == "spell:Cooking(Grand Master)", "a spell without an ID: " .. tostring(clicked[1]))
 		assert(c[1]:GetAttribute("shift-type1") == "")
 		local drag = c[1].__wrap.OnDragStart
 		local a, b, slot, book = run(drag[2], c[1], drag[1])
 		assert(a == "clear" and b == "spell" and slot == 6 and book == "spell", "dragging")
-		row("Fire/attack")
-		assert(headsShown() == "Attack" and #cells() == 1 and S.title():GetText() == "Fire: Attack", "one card alone: " .. headsShown() .. S.title():GetText())
+		row("Fire/offensive")
+		assert(headsShown() == "Offensive" and #cells() == 1 and S.title():GetText() == "Fire: Offensive", "one card alone: " .. headsShown() .. S.title():GetText())
 		row("Pet")
 		c = cells()
 		assert(cast(c[1]) == "macro:/cast Growl" and cast(c[1], "RightButton") == "macro:/petautocasttoggle Growl", "the pet: " .. tostring(clicked[1]))
@@ -203,13 +203,13 @@ function CHECK(t)
 	step("folding a card is kept, and a long page scrolls by lines", function ()
 		click(key) tick(0.5)
 		row("Fire")
-		click(head("Attack"))
-		assert(#cells("Attack") == 0 and #cells("Other") == 1 and JournalCharDB.spells.folds["Fire/attack"], "folding")
+		click(head("Offensive"))
+		assert(#cells("Offensive") == 0 and #cells("Passives & Other") == 1 and JournalCharDB.spells.folds["Fire/offensive"], "folding")
 		row("Frost") row("Fire")
 		t.fire("SPELLS_CHANGED") tick(1)
-		assert(#cells("Attack") == 0, "a fold that doesn't last")
-		click(head("Attack"))
-		assert(#cells("Attack") == 1 and not JournalCharDB.spells.folds["Fire/attack"])
+		assert(#cells("Offensive") == 0, "a fold that doesn't last")
+		click(head("Offensive"))
+		assert(#cells("Offensive") == 1 and not JournalCharDB.spells.folds["Fire/offensive"])
 		row("Frost")
 		root:SetAttribute("room", 24 + 38 * 5 + 10)
 		row("Fire") row("Frost")
@@ -231,15 +231,16 @@ function CHECK(t)
 		assert(node() == "Fire" and S.search():GetText() == "", "a row after a search")
 		every = true
 		t.fire("SPELLS_CHANGED") tick(1)
-		assert(#cells("Attack") == 3, "every rank: " .. #cells("Attack"))
+		assert(#cells("Offensive") == 3, "every rank: " .. #cells("Offensive"))
 		every = false
 		t.fire("SPELLS_CHANGED") tick(1)
 	end)
 	step("Organize: by type, and by level", function ()
 		S.order("type")
-		assert(names() == "Attack,Defensive,Other,Pet", names())
-		row("attack") assert(headsShown() == "Fire" and cells()[1].spell.name == "Fireball", headsShown())
-		row("other") assert(headsShown() == "General,Fire,Frost", headsShown())
+		assert(names() == "Offensive,Passives & Other,Pet", names())
+		row("offensive") assert(headsShown() == "Casts" and cells()[1].spell.name == "Fireball", headsShown())
+		row("other") assert(headsShown() == "Other,Passives", headsShown())
+		row("Pet") assert(headsShown() == "Casts,Passives", headsShown())
 		S.order("level")
 		assert(names() == "Levels 1 to 10,Levels 11 to 20,No level,Pet", names())
 		row("L1") assert(cells()[1].spell.name == "Random Mount")
@@ -280,23 +281,45 @@ function CHECK(t)
 		assert(headsShown() == "Standard,Riding,Racials", headsShown())
 		row("Fire")
 	end)
-	step("every class: a type is one of the nine, and no spell has two", function ()
-		local kinds = {}
+	step("a spell that is two things stands on two cards, and counts once", function ()
+		local was = BOOK[8]
+		BOOK[8] = { "Cone of Cold", "Rank 1", false, 300 }
+		t.fire("SPELLS_CHANGED") tick(1)
+		row("Frost")
+		assert(headsShown() == "Offensive,Utility,Passives & Other", headsShown())
+		assert(cast(cells("Offensive")[1]) == "spell:300" and cast(cells("Utility")[1]) == "spell:300", tostring(clicked[1]))
+		assert(S.title().count:GetText() == FROST .. " spells", S.title().count:GetText())
+		S.search():SetText("cone") tick(1)
+		assert(#cells() == 1, "found twice")
+		BOOK[8] = was
+		row("Fire")
+		t.fire("SPELLS_CHANGED") tick(1)
+	end)
+	step("every class: each line is a card and a way there is, no card has a spell twice, and a level is one", function ()
+		local kinds, ways = {}, {}
 		for _, k in ipairs(J.SPELL_TYPES) do kinds[k.key] = true end
-		for _, pair in ipairs({ { "WARRIOR", "Charge", "utility", 4 }, { "PALADIN", "Holy Shock", "healing", 40 }, { "HUNTER", "Wing Clip", "debuff", 12 }, { "ROGUE", "Kick", "control", 12 }, { "PRIEST", "Shadowfiend", "summon", 66 }, { "DEATHKNIGHT", "Death Grip", "utility", 55 }, { "SHAMAN", "Bloodlust", "buff", 70 }, { "MAGE", "Frost Nova", "control", 10 }, { "WARLOCK", "Death Coil", "control", 42 }, { "WARLOCK", "Life Tap", "utility", 6 }, { "PALADIN", "Divine Plea", "utility", 71 }, { "MAGE", "Homeland Flying", "other", 60 }, { "DRUID", "Teleport: Moonglade", "other", 10 } }) do
-			local kind, level = J.SpellType(pair[2], pair[1])
-			assert(kind == pair[3] and level == pair[4] and kinds[kind], pair[1] .. " " .. pair[2] .. ": " .. tostring(kind) .. " " .. tostring(level))
+		for _, w in ipairs(J.SPELL_WAYS) do ways[w.key] = true end
+		for _, at in ipairs({ { "WARRIOR", "Charge", 4, "utility.casts" }, { "WARRIOR", "Taunt", 10, "defensive.casts" }, { "PALADIN", "Holy Shock", 40, "offensive.casts healing.casts" }, { "HUNTER", "Wing Clip", 12, "utility.control" }, { "HUNTER", "Call Pet", 10, "pets.casts" }, { "PRIEST", "Shadowfiend", 66, "offensive.cooldowns utility.cooldowns" }, { "DEATHKNIGHT", "Death Grip", 55, "defensive.casts" }, { "DEATHKNIGHT", "Bone Shield", 55, "defensive.cooldowns" }, { "SHAMAN", "Bloodlust", 70, "offensive.cooldowns" }, { "MAGE", "Frost Nova", 10, "utility.control" }, { "WARLOCK", "Life Tap", 6, "utility.casts" }, { "DRUID", "Teleport: Moonglade", 10, "utility.casts" }, { "MAGE", "Berserking", nil, "offensive.cooldowns" } }) do
+			local places, level = J.SpellPlaces(at[2], at[1])
+			local said = {}
+			for _, p in ipairs(places) do table.insert(said, p[1] .. "." .. p[2]) end
+			assert(table.concat(said, " ") == at[4] and level == at[3], at[1] .. " " .. at[2] .. ": " .. table.concat(said, " ") .. " " .. tostring(level))
 		end
-		assert(J.SpellType("Nothing of the kind", "MAGE") == nil)
-		local source, class, seen = read(dir .. "/TofuSpellTypes.lua")
-		for line in source:gmatch("[^\n]+") do
-			if line:find("^\t[A-Z]+ = {$") then class, seen = line, {} end
-			local kind, list = line:match('^\t\t(%l+) = "(.*)",$')
+		assert(J.SpellPlaces("Nothing of the kind", "MAGE") == nil and select(2, J.SpellPlaces("Homeland Flying", "MAGE")) == 60)
+		local class, seen, levels, count = nil, nil, nil, 0
+		for line in read(dir .. "/TofuSpellTypes.lua"):gmatch("[^\n]+") do
+			if line:find("^\t[A-Z]+ = {$") then class, seen, levels = line, {}, {} end
+			local kind, way, list = line:match('^\t\t%["(%l+)%.(%l+)"%] = "(.*)",$')
 			if kind then
-				assert(kinds[kind], kind)
-				for name in list:gmatch("([^|]+)=%d+") do assert(not seen[name], class .. name .. " twice") seen[name] = true end
+				assert(kinds[kind] and ways[way], line)
+				for name, level in list:gmatch("([^|]+)=(%d+)") do
+					assert(not seen[kind .. name], class .. name .. " twice on " .. kind)
+					assert((levels[name] or level) == level, class .. name .. " has two levels")
+					seen[kind .. name], levels[name], count = true, level, count + 1
+				end
 			end
 		end
+		assert(count == 647, count .. " places")
 	end)
 	step("another sub-tab and closing put the buttons away", function ()
 		J.OpenSection("stats") tick(0.5) assert(not visible())
