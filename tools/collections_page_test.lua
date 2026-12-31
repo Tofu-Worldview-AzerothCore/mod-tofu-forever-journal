@@ -12,7 +12,7 @@ source = source:sub(1, a) .. [==[
 			M = { "458,284,5656,1,1,0,1,0,horse", "470,308,2411,1,1,0,1,0,wolf", "32244,22720,25475,3,6,0,1,8,windrider",
 				"99999,1,1,1,0,0,1,0", -- 99999: a spell the client doesn't have
 				"90615,1,90615,4,20,0,0,0", -- nothing gives it (unobtainable): hidden unless asked for
-				TEMPORARY and "472,23952,33176,3,256,0,64,0,carpet" or nil }, -- an item for a time, by the name of Pinto here
+				TEMPORARY and "472,23952,33176,3,256,0,64,0,carpet" or FORM and "472,6573,0,1,3080,1024,32,0,cat" or nil }, -- an item for a time, by the name of Pinto here
 			P = { "10673,7385,8485,1,0,0,1,0", "10674,7384,8486,1,0,0,3,0" },
 			T = { "1973,0,1973,3,0,0,2,0", "13379,0,13379,3,0,0,2,0" },
 			A = { "5976,0,5976,1,0,0,1,0", "45,0,45,1,0,0,1,0" },
@@ -263,6 +263,37 @@ step("a temporary mount: collected once ridden, never summoned from the page, an
 	assert(not J.LeaveTag(8, false, true):find("Gone") and J.LeaveNote(8, true):find("the rest can be done later"), "it says gone")
 	J.state = state
 	RIDES, TEMPORARY = nil, nil
+	J.OpenSection("fish", true)
+	tick(1)
+end)
+
+step("a druid's form: learned as a spell, dragged from the spellbook, and cast by its button", function ()
+	RIDES, FORM = { [472] = "0-0-0-0-0" }, true
+	J.Fire("CACHE_RESET")
+	J.Cache().collections = nil
+	J.SetMasterView("E")
+	local known, name, link, pickup = IsSpellKnown, GetSpellName, GetSpellLink, PickupSpell
+	local has, book, got = false, true, nil
+	IsSpellKnown = function (id) return has and id == 472 end
+	GetSpellName = function (slot) if slot == 1 then return "Attack" elseif slot == 2 and book then return "Pinto" end end
+	GetSpellLink = function (slot, kind) if kind == BOOKTYPE_SPELL then return "|cff71d5ff|Hspell:" .. (slot == 2 and 472 or 6603) .. "|h[x]|h|r" end return "|cff71d5ff|Hspell:" .. slot .. "|h[x]|h|r" end
+	PickupSpell = function (slot) got = slot end
+	J.OpenSection("mounts", true)
+	tick(3)
+	local e
+	J.LoadCatalog("mounts", function (c) e = c.byId[472] end)
+	assert(e and e.form and e.shapeshift and J.MountFunction(e) == "shapeshift", "not a form")
+	J.PickupCompanion("mounts", e)
+	assert(not J.Owned("mounts", e) and not J.FormSlot(e) and not got, "one it doesn't know is dragged")
+	has = true
+	J.PickupCompanion("mounts", e)
+	assert(J.Owned("mounts", e) and J.FormSlot(e) == 2 and got == 2, "it isn't dragged from the spellbook")
+	J.Fire("COMPANIONS")
+	tick(1)
+	book = false -- a better form took its place there
+	assert(J.Owned("mounts", e) and not J.FormSlot(e), "one that left the spellbook is dragged")
+	IsSpellKnown, GetSpellName, GetSpellLink, PickupSpell = known, name, link, pickup
+	RIDES, FORM = nil, nil
 	J.OpenSection("fish", true)
 	tick(1)
 end)

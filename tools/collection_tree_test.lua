@@ -143,6 +143,12 @@ list = {
 	{ id = 4, home = "0-0", ride = J.ParseRide("30-0-100-0-0") }, { id = 5, home = "8-14801", ride = J.ParseRide("0-0-0-0-0"), mine = true },
 }
 is("F", "Flying 0/1; Ground 1/2 (Vendor 1/1; Drop 0/1); Swimming 0/1; Vanity 1/1")
+-- What you turn into, a form among it, is listed apart from what is slow, and neither by source.
+table.insert(list, { id = 6, home = "2-1", shapeshift = true, ride = J.ParseRide("100-280-0-0-0"), mine = true })
+table.insert(list, { id = 7, home = "4-3", shapeshift = true, form = true, ride = J.ParseRide("0-0-0-0-0") })
+is("F", "Flying 0/1; Ground 1/2 (Vendor 1/1; Drop 0/1); Swimming 0/1; Vanity 2/3 (Shapeshifts 1/2; Slow Mounts 1/1)")
+check("what they are called", J.MountFunctionName(list[6]) == "Shapeshift" and J.MountFunctionName(list[5]) == "Vanity mount" and J.MountFunctionName(list[3]) == "Flying mount")
+check("a form is nobody's best", #J.BestMounts({ list[7] }, { abilities = {} })[1].sections[1].list == 0 and #J.BestMounts({ list[6] }, { abilities = {} })[1].sections[1].list == 1)
 for _, e in ipairs(list) do check("the home of " .. e.id .. " by function", select(2, J.CollectionTree("mounts", "F", catalog))[J.CategoryHome("mounts", "F", e)]) end
 -- The best ones: ties, a rider's skill, and who has an ability.
 local function best(spec, ...)

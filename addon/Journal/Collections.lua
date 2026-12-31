@@ -593,7 +593,8 @@ local function buildTab(kind, panel)
 				GameTooltip:AddLine(J.LeaveNote(e.ends, e.partEnds), c[1], c[2], c[3], true)
 			end
 			if e.temporary then GameTooltip:AddLine(J.TEMPORARY_NOTE, 1, 0.82, 0, true) end
-			if e.here then GameTooltip:AddLine("Right-click to summon it.", 0.6, 0.8, 1) end
+			if e.shapeshift then GameTooltip:AddLine(J.SHAPESHIFT_NOTE, 1, 0.82, 0, true) end
+			if J.FormSlot(e) then GameTooltip:AddLine("Drag to place it on an action bar.", 0.6, 0.8, 1) elseif e.here and not e.form then GameTooltip:AddLine("Right-click to summon it.", 0.6, 0.8, 1) end
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
@@ -603,7 +604,7 @@ local function buildTab(kind, panel)
 	-- Tofu: under a row's name, what it is listed under by source.
 	local function summary(e)
 		if band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 then return "|cff9d9d9dUnobtainable|r" end
-		local tag, home = J.LeaveTag(e.ends, e.mine, e.partEnds) or e.temporary and J.TEMPORARY_TAG, J.HomeText(state.catalog, e)
+		local tag, home = J.LeaveTag(e.ends, e.mine, e.partEnds) or e.temporary and J.TEMPORARY_TAG or e.shapeshift and J.SHAPESHIFT_TAG, J.HomeText(state.catalog, e)
 		return tag and (tag .. (home and home ~= "" and ("  " .. home) or "")) or home
 	end
 
@@ -679,7 +680,7 @@ local function buildTab(kind, panel)
 		local e = state.selected
 		if not e then return end
 		tip:SetHyperlink("spell:" .. e.id)
-		if e.here then tip:AddLine("Drag to place it on an action bar.", 0.6, 0.8, 1, true) end
+		if e.here and (not e.form or J.FormSlot(e)) then tip:AddLine("Drag to place it on an action bar.", 0.6, 0.8, 1, true) end
 	end, "ANCHOR_RIGHT")
 	local subtitle = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
@@ -739,6 +740,11 @@ local function buildTab(kind, panel)
 		-- Tofu: always summons; one that is out makes way.
 		J.SummonCompanion(kind, state.selected)
 	end)
+	-- A form is cast, which only a secure button may do.
+	if kind == "mounts" then
+		action.pressed = true
+		J.MakeCaster(action)
+	end
 
 	local function placeSource()
 		sourceButton:SetFrameLevel(model:GetFrameLevel() + 1)
@@ -822,7 +828,7 @@ local function buildTab(kind, panel)
 		local bits = {}
 		if custom then table.insert(bits, name) end
 		if kind == "mounts" then
-			for _, f in ipairs(J.MOUNT_FUNCTIONS) do if f.key == J.MountFunction(e) then table.insert(bits, f.name .. " mount") end end
+			table.insert(bits, J.MountFunctionName(e))
 		end
 		if band(e.flags, J.ENTRY.ALLIANCE) ~= 0 then table.insert(bits, J.FactionText("A", "Alliance only")) end
 		if band(e.flags, J.ENTRY.HORDE) ~= 0 then table.insert(bits, J.FactionText("H", "Horde only")) end
@@ -861,7 +867,13 @@ local function buildTab(kind, panel)
 		J.ShowCreature(model, e.creature, not e.mine)
 		local c = J.Companion(kind, e)
 		raiseAction()
-		setShown(action, c ~= nil)
+		local slot = J.FormSlot(e)
+		if kind == "mounts" then
+			action:SetText(slot and "Shift" or "Mount")
+			action.casts = slot and { type1 = "spell", spell1 = J.EntryName(kind, e) } or nil
+			J.CastersChanged()
+		end
+		setShown(action, c ~= nil or slot ~= nil)
 		if auto then
 			setShown(auto, c ~= nil and J.autoSummon ~= nil)
 			auto:SetChecked(J.autoSummon == e.id)

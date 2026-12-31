@@ -28,6 +28,7 @@ PAGES = os.path.join(HERE, "item_pages.tsv") # the item pages, one line per item
 OUT = "mod_forever_journal_tofu_collections_2026_12_26_00.sql"
 RETAIL_PETS = 410000 # mod-retail-collection: mounts below, companions from here
 TEMPORARY_MOUNTS = (42667, 42692) # Flying Broom, Rickety Magic Broom
+CLASS_FORMS = (783, 1066, 33943, 40120, 2645) # Travel, Aquatic, Flight, and Swift Flight Form, Ghost Wolf
 
 # ---- mounts and pets: category, then the words that name it, in order of preference. A word matches at a word's start, one with "=" only as a whole word. ----
 
@@ -137,10 +138,13 @@ def hand(kind, category, ids):
 
 hand("M", "critter", "400804 401290 90625 401594 90629 402204 402205 402209 402520 402521 402522 402523 402930 402931 90654 90655")
 hand("M", "serpent", "402315 90640 403058 403060 403061 403062")
-hand("M", "robot", "401346 90632 402278 402802")
-hand("M", "drake", "24576 401223 90626 401240")
-hand("M", "cat", "10788 10792 400864 401576")
-hand("M", "bird", "400543")
+hand("M", "robot", "401346 90632 402278 402802 401217")
+hand("M", "drake", "24576 401223 90626 401240 401727")
+hand("M", "cat", "10788 10792 400864 401576 783 400455")
+hand("M", "bird", "400543 33943 40120 401545")
+hand("M", "wolf", "2645")
+hand("M", "sea", "1066 401025")
+hand("M", "raptor", "402339")
 hand("M", "bat", "401211")
 hand("M", "flyer", "402332")
 hand("M", "carpet", "402832")
@@ -257,7 +261,8 @@ def main():
         entries.append((kind, spell, name, HAND[kind].get(spell) or file_creature(name, icon, by_name[kind], by_icon[kind]), icon))
 
     # The temporary mounts (TEMPORARY_MOUNTS of src/JournalCollections.cpp): items that summon, so no skill line has to name them.
-    for spell in TEMPORARY_MOUNTS:
+    # The forms of druids and shamans (CLASS_FORMS there): on the skill lines of their classes.
+    for spell in TEMPORARY_MOUNTS + CLASS_FORMS:
         creature("M", spell, spells[spell]["name"])
     # Every spell an item teaches as a mount or pet, for the ones on no skill line.
     for line in lines:

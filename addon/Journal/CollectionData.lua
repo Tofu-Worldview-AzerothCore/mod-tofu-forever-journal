@@ -24,11 +24,15 @@ J.KINDS = {
 }
 
 -- Catalog row flags (EntryFlags in JournalCollections.cpp).
-J.ENTRY = { ALLIANCE = 0x01, HORDE = 0x02, FLYING = 0x04, CLASS = 0x08, UNOBTAINABLE = 0x10, SCALING = 0x20, HAD = 0x80, TEMPORARY = 0x100, PART_ENDS = 0x200 }
+J.ENTRY = { ALLIANCE = 0x01, HORDE = 0x02, FLYING = 0x04, CLASS = 0x08, UNOBTAINABLE = 0x10, SCALING = 0x20, HAD = 0x80, TEMPORARY = 0x100, PART_ENDS = 0x200, SHAPESHIFT = 0x400, FORM = 0x800 }
 
 -- Tofu: a mount that is an item for a time (e.temporary; TEMPORARY_MOUNTS in src/JournalCollections.cpp): used from the bags, never learned, and collected once a character of the account has ridden it (Chris, 2026-12-31).
 J.TEMPORARY_TAG = "|cffffd200Temporary|r"
 J.TEMPORARY_NOTE = "Temporary mount: you ride it by using its item, which is gone 14 days after you got it. It counts as collected for good once one of your characters has ridden it."
+
+-- Tofu: a mount the player turns into (e.shapeshift), and among them a class's own form (e.form; CLASS_FORMS in src/JournalCollections.cpp), which is a spell of the spellbook and no companion of the client's (Chris, 2026-12-31).
+J.SHAPESHIFT_TAG = "|cffffd200Shapeshift|r"
+J.SHAPESHIFT_NOTE = "Shapeshift: you turn into it instead of riding it."
 
 -- Source bits (SourceBits), with their names, in the order the sidebar and the Filter list them.
 J.SOURCE = {
@@ -84,6 +88,7 @@ local function buildCatalog(rows)
 				sources = r[7] or 0, reqState = r[8] or 0, category = r[9], home = r[10], ends = tonumber(r[11]), ride = r[12] and J.ParseRide(r[12]) or nil }
 			rides = rides or e.ride ~= nil
 			e.temporary, e.partEnds = band(e.flags, J.ENTRY.TEMPORARY) ~= 0 or nil, band(e.flags, J.ENTRY.PART_ENDS) ~= 0 or nil
+			e.shapeshift, e.form = band(e.flags, J.ENTRY.SHAPESHIFT) ~= 0 or nil, band(e.flags, J.ENTRY.FORM) ~= 0 or nil
 			local a, h = band(e.flags, J.ENTRY.ALLIANCE) ~= 0, band(e.flags, J.ENTRY.HORDE) ~= 0
 			e.faction = a and not h and "A" or h and not a and "H" or nil
 			if band(e.flags, J.ENTRY.CLASS) == 0 then e.classMask = 0 end
@@ -291,7 +296,17 @@ end
 function J.Owned(kind, e)
 	if kind == "consumables" then return trophies[e.id] ~= nil and owned.consumables[e.id] ~= nil end
 	if J.KINDS[kind] and J.KINDS[kind].trophy then return trophies[e.id] ~= nil or usedUp[e.id] == true end
+	if e.form then return IsSpellKnown(e.id) and true or false end
 	return owned[kind][e.id] ~= nil
+end
+
+-- Tofu: where a form is in this character's spellbook; nil when it isn't there, as Flight Form once Swift Flight Form is learned.
+function J.FormSlot(e)
+	if not (e and e.form and J.Owned("mounts", e)) then return nil end
+	for slot = 1, 1024 do
+		if not GetSpellName(slot, BOOKTYPE_SPELL) then return nil end
+		if (GetSpellLink(slot, BOOKTYPE_SPELL) or ""):match("spell:(%d+)") == tostring(e.id) then return slot end
+	end
 end
 
 -- Tofu (C1): who of the account has each mount, pet, and used consumable: id -> 1 this character, 2 a Horde one, 4 an Alliance one, added up (OWN, src/JournalTofuCounts.cpp). nil until the server answered, or for good from one without it.
@@ -400,8 +415,10 @@ function J.SummonCompanion(kind, e)
 	summoner:Show()
 end
 
--- Onto the cursor, for an action bar, as the stock companion buttons do: one this character has, by the index the client lists it at right now.
+-- Onto the cursor, for an action bar, as the stock companion buttons do: one this character has, by the index the client lists it at right now. A form comes from the spellbook.
 function J.PickupCompanion(kind, e)
+	local slot = J.FormSlot(e)
+	if slot then PickupSpell(slot, BOOKTYPE_SPELL) return end
 	local c = e and J.CompanionNow(kind, e)
 	if c then PickupCompanion(J.KINDS[kind].companion, c.index) end
 end
@@ -762,7 +779,8 @@ for kind, info in pairs(J.KINDS) do
 			{ "flying", "Flying", function (e) return J.MountFunction(e) == "flying" end },
 			{ "ground", "Ground", function (e) return J.MountFunction(e) == "ground" end },
 			{ "swimming", "Swimming", function (e) return J.MountFunction(e) == "swimming" end, J.HasRides },
-			{ "vanity", "Vanity", function (e) return J.MountFunction(e) == "vanity" end, J.HasRides },
+			{ "shapeshift", "Vanity: Shapeshifts", function (e) return J.MountFunction(e) == "shapeshift" end, J.HasRides },
+			{ "vanity", "Vanity: Slow Mounts", function (e) return J.MountFunction(e) == "vanity" end, J.HasRides },
 			{ "temporary", "Temporary", function (e) return J.MountFunction(e) == "temporary" end, J.HasRides },
 		} or {}, true),
 		J.Filters.Choices("Source", sources, true),

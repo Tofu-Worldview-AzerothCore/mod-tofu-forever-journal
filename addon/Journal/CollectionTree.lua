@@ -70,12 +70,19 @@ local function homeOf(e)
 	return e.homeTheme, e.homeSub
 end
 
+-- The functions of mounts that are listed as a whole, not by source.
+local WHOLE = {}
+for _, f in ipairs(J.MOUNT_FUNCTIONS) do for _, p in ipairs(f.parts or {}) do WHOLE[p.key] = true end end
+
 -- The id of the one category of an order that lists the entry; nil by best, where it can be in several or in none (J.BestTree).
 local function idOf(order, e)
 	if order == "B" then return nil end
 	local theme, sub = homeOf(e)
 	if order == "R" then return "R:" .. (e.quality or 1) .. "-" .. theme end
-	if order == "F" then return "F:" .. J.MountFunction(e) .. "-" .. theme end
+	if order == "F" then
+		local f = J.MountFunction(e)
+		return WHOLE[f] and "F:" .. f or "F:" .. f .. "-" .. theme
+	end
 	if theme == 0 then return order .. ":none" end
 	if order == "E" then return "E:" .. J.ExpansionStage(e.era) .. "-" .. theme end
 	return "S:" .. theme .. "-" .. sub
@@ -243,10 +250,17 @@ function J.CollectionTree(kind, order, catalog)
 	end
 	if order == "F" then
 		for _, f in ipairs(J.MOUNT_FUNCTIONS) do
-			local children = bySource("F:" .. f.key .. "-")
-			table.insert(children, leaf("F:" .. f.key .. "-0", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
+			local children = {}
+			if f.parts then
+				for _, p in ipairs(f.parts) do
+					tip = p.tip
+					table.insert(children, leaf("F:" .. p.key, p.name, ICONS .. p.icon))
+				end
+			else
+				children = bySource("F:" .. f.key .. "-")
+				table.insert(children, leaf("F:" .. f.key .. "-0", "No Known Source", ICONS .. "INV_Misc_QuestionMark"))
+			end
 			tip = f.tip
-			for _, c in ipairs(children) do c.tip = nil end
 			group(tree, "F:g" .. f.key, f.name, ICONS .. f.icon, children)
 			tip = nil
 		end

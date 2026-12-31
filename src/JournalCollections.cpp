@@ -219,6 +219,8 @@ namespace Journal::Collections
             ENTRY_HAD          = 0x80, // Tofu: collected once a character of the account has had it (CATEGORY_HAD); no trophy slot (0x40 was a used-up curiosity's until 2026-12-26)
             ENTRY_TEMPORARY    = 0x100, // Tofu: a mount that is an item with a time limit (TEMPORARY_MOUNTS), never a spell the character learns: collected once a character of the account has ridden it
             ENTRY_PART_ENDS    = 0x200, // Tofu: only one part of its achievement must be done before the stage it ends at (Criteria::OnlyPartEnds)
+            ENTRY_SHAPESHIFT   = 0x400, // Tofu: the player turns into it: a mount with the script RETAIL_SHAPESHIFT, or a form
+            ENTRY_FORM         = 0x800, // Tofu: a class's shapeshift (CLASS_FORMS): the entry is the spell itself, no mount and no item
         };
 
         // Tofu: how a mount's speed goes by its rider, the last part of its <ride>.
@@ -280,7 +282,7 @@ namespace Journal::Collections
         constexpr std::size_t MAX_NEAR_SPOTS = 150;
 
         // Tofu: part of the hash, so that clients drop the catalogs they keep when the rows change shape.
-        constexpr uint32 CATALOG_FORMAT = 4;
+        constexpr uint32 CATALOG_FORMAT = 5;
 
         // Tofu: vendor lists a script opens, and who opens them: Kreemo's ammunition, Gizzlo's doubloons, and Asmongold's licenses.
         constexpr std::array<std::pair<uint32, uint32>, 3> SCRIPTED_LISTS = { { { 900043, 900003 }, { 900087, 900080 }, { 900105, 601020 } } };
@@ -299,6 +301,16 @@ namespace Journal::Collections
 
         // Tofu: mounts that are an item for a time, 14 days for both: the item is used each time and mounts the rider itself, and nothing is learned. The item, the mount spell it casts. Collected once ridden (Chris, 2026-12-31).
         constexpr std::array<std::pair<uint32, uint32>, 2> TEMPORARY_MOUNTS = { { { 33176, 42667 }, { 33189, 42692 } } }; // Flying Broom, Rickety Magic Broom
+
+        // Tofu: the forms of druids and shamans that are for travel, on the Mounts page as they are: the spell, and a creature that looks like it (Chris, 2026-12-31).
+        constexpr std::array<std::pair<uint32, uint32>, 5> CLASS_FORMS =
+        { {
+            { 783, 6573 },    // Travel Form: Travel Form (Druid)
+            { 1066, 4408 },   // Aquatic Form: Aquatic Form (Night Elf Druid)
+            { 33943, 24172 }, // Flight Form: Daggercap Hawk
+            { 40120, 25838 }, // Swift Flight Form: Hierophant Liandra
+            { 2645, 28267 }   // Ghost Wolf: Coyote Spirit
+        } };
 
         // Tofu: copies of retail mounts nobody can get any more; on no page.
         constexpr uint32 RETIRED_FIRST = 90600;
@@ -377,6 +389,7 @@ namespace Journal::Collections
         // The scripts of mod-retail-collection's mounts (its src/RetailMountsRide.cpp) that change a speed: the swim speed is the number at the end.
         constexpr std::string_view RETAIL_SWIM = "spell_retail_mounts_swim_";
         constexpr std::string_view RETAIL_SCALING = "spell_retail_mounts_scaling";
+        constexpr std::string_view RETAIL_SHAPESHIFT = "spell_retail_mounts_shapeshift";
 
         // Tofu: a special ability of mounts, a row of mod_forever_journal_tofu_mount_ability.
         struct MountAbility
@@ -834,6 +847,8 @@ namespace Journal::Collections
                         e.swim = uint16(Acore::StringTo<uint32>(std::string_view(script).substr(RETAIL_SWIM.size())).value_or(0));
                     else if (script == RETAIL_SCALING)
                         e.scales |= RIDE_SCALES_GROUND;
+                    else if (script == RETAIL_SHAPESHIFT)
+                        e.flags |= ENTRY_SHAPESHIFT;
                 // Older stock items ask for a riding spell in place of the skill.
                 for (uint32 item : e.items)
                     if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item))
@@ -1183,6 +1198,23 @@ namespace Journal::Collections
             markScripted(SCALING_FLYERS, ENTRY_FLYING | ENTRY_SCALING);
             markScripted(SCRIPTED_FLYERS, ENTRY_FLYING);
             ReadRides();
+
+            // Tofu: the forms, after the speeds: theirs are not a mount's. Their trainers say whose they are.
+            for (auto const& [spellId, creature] : CLASS_FORMS)
+            {
+                SpellInfo const* spell = sSpellMgr->GetSpellInfo(spellId);
+                if (!spell || Find(KIND_MOUNT, spellId))
+                    continue;
+                Entry e;
+                e.kind = KIND_MOUNT;
+                e.id = spellId;
+                e.spell = spellId;
+                e.creature = creature;
+                e.flags = ENTRY_SHAPESHIFT | ENTRY_FORM | (spell->HasAura(SPELL_AURA_FLY) ? ENTRY_FLYING : 0);
+                sData.byId[KIND_MOUNT][spellId] = sData.entries[KIND_MOUNT].size();
+                sData.bySpell[spellId].push_back({ KIND_MOUNT, sData.entries[KIND_MOUNT].size() });
+                sData.entries[KIND_MOUNT].push_back(std::move(e));
+            }
 
             // Race and class limits of the skill line, for mounts and pets no item teaches
             // (paladins' Thalassian Charger is for blood elves only).
