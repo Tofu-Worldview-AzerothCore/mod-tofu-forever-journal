@@ -67,6 +67,27 @@ local function railArt(b, layer, file, blend)
 	return parts
 end
 
+-- The names of one list all have the same size (Chris, 2026-12-31): a list at the top has the normal font, one under a heading the small font, and where a name needs more room than it has, every name of its list gets the next smaller size. Only a name too long at the last size ends in "...".
+local RAIL_SMALL, RAIL_SMALLEST = 10, 9 -- the small font's size, and the last one
+local RAIL_SPARE = 0.96 -- the client drew "Thousand Needles" wider than J.TextWidth allows for, so a name counts as fitting only with this much of its room
+
+-- The room a row's name has.
+local function nameRoom(c, width, gutter, depth)
+	local note = (c.note or "") ~= "" and J.TextWidth(c.note, GameFontDisableSmall) + 4 or 0
+	return width - 38 - (33 + gutter + depth * 14 + 12) - note
+end
+
+-- The font of a list's names, and a size when it is smaller than any font.
+local function listFont(list, width, gutter, depth)
+	local function fits(font)
+		for _, c in ipairs(list) do if J.TextWidth(c.name, font) > nameRoom(c, width, gutter, depth) * RAIL_SPARE then return false end end
+		return true
+	end
+	if depth == 0 and fits(GameFontNormal) then return GameFontNormal end
+	local small = depth > 0 and GameFontHighlightSmall or GameFontNormalSmall
+	return small, not fits(small) and RAIL_SMALLEST or nil
+end
+
 function J.CreateRail(parent, onSelect, opts)
 	opts = opts or {}
 	local rail = J.CreateInset(parent)
@@ -100,7 +121,7 @@ function J.CreateRail(parent, onSelect, opts)
 		b.note = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 		b.note:SetJustifyH("RIGHT")
 		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		b.label:SetHeight(14) -- one line (J.FitText); the hover has the name too
+		b.label:SetHeight(14) -- one line (listFont); the hover has the name too
 		b.label:SetJustifyH("LEFT")
 		railArt(b, "HIGHLIGHT", "UI-Achievement-Category-Highlight", "ADD")
 		b.chosen = railArt(b, "BORDER", "UI-Achievement-Category-Highlight", "ADD") -- over the plate, under the icon
@@ -140,6 +161,7 @@ function J.CreateRail(parent, onSelect, opts)
 		local function add(list, key, depth, parentRow)
 			local gutter = 0
 			for _, c in ipairs(list) do if canOpen(c) then gutter = 16 end end
+			local font, size = listFont(list, opts.width or J.RAIL_WIDTH, gutter, depth)
 			for _, c in ipairs(list) do
 				local b = rows:Get()
 				b.category, b.parentKey, b.at, b.depth = c, key, y, depth
@@ -167,12 +189,14 @@ function J.CreateRail(parent, onSelect, opts)
 				b.note:SetText(c.note or "")
 				J.SetLocked(b, c.locked, { size = 12, point = { "CENTER", b.icon, "BOTTOMRIGHT", -2, 5 } })
 				local color = c.locked and { r = 0.6, g = 0.6, b = 0.6 } or c.color or depth > 0 and { r = 1, g = 1, b = 1 } or { r = 1, g = 0.82, b = 0 }
+				b.label:SetFontObject(font)
+				if size then b.label:SetFont(STANDARD_TEXT_FONT, size) end
 				b.label:SetTextColor(color.r, color.g, color.b)
 				b.label:ClearAllPoints()
 				b.label:SetPoint("LEFT", b, "LEFT", 33 + gutter, lift)
 				if c.note and c.note ~= "" then b.label:SetPoint("RIGHT", b.note, "LEFT", -4, 0) else b.label:SetPoint("RIGHT", b, "RIGHT", -12, lift) end
-				local taken = 33 + gutter + depth * 14 + 12 + ((c.note or "") ~= "" and J.TextWidth(c.note, GameFontDisableSmall) + 4 or 0)
-				J.FitText(b.label, c.name, (opts.width or J.RAIL_WIDTH) - 38 - taken, depth > 0 and GameFontHighlight or GameFontNormal, depth > 0 and GameFontHighlightSmall or GameFontNormalSmall)
+				b.label:SetText(c.name)
+				b.label.cut = size ~= nil and J.TextWidth(c.name, font) * size / RAIL_SMALL > nameRoom(c, opts.width or J.RAIL_WIDTH, gutter, depth) -- the row's hover has it whole (tools/layout_test.py)
 				b.progress:SetCount(c.done, c.total)
 				J.SetShown(b.progress, counted)
 				local icon = c.icon or opts.icons and opts.icons[c.id]

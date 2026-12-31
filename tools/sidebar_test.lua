@@ -1,6 +1,9 @@
--- The Journal's sidebar (CoreSidebar.lua, J.CreateRail) and its arrow (J.SetCaret): the icon, arrow, padlock, and bar of every row stay inside the plate, and both arrows are the same button. Run: lua tools/sidebar_test.lua addon/Journal (Lua 5.1 or later; the core doc's Testing section has the runner).
+-- The Journal's sidebar (CoreSidebar.lua, J.CreateRail) and its arrow (J.SetCaret): the icon, arrow, padlock, and bar of every row stay inside the plate, both arrows are the same button, and the names of one list have one size. Run: lua tools/sidebar_test.lua addon/Journal (Lua 5.1 or later; the core doc's Testing section has the runner).
 local dir = arg and arg[1] or "addon/Journal"
 unpack = unpack or table.unpack
+
+STANDARD_TEXT_FONT = "font"
+GameFontNormal, GameFontNormalSmall, GameFontHighlight, GameFontHighlightSmall, GameFontDisableSmall = { 12 }, { 10 }, { 12 }, { 10 }, { 10 }
 
 -- A frame stand-in that keeps its size, anchors, texture, and texture coordinates.
 local frames = {}
@@ -23,6 +26,10 @@ local function stub()
 			Hide = function (self) self.__shown = false end,
 			ClearAllPoints = function (self) self.__points = {} end,
 			SetPoint = function (self, point, to, toPoint, x, y) self.__points[point] = { to = to, toPoint = toPoint, x = x or 0, y = y or 0 } end,
+			SetFontObject = function (self, font) self.__size = font[1] end,
+			SetFont = function (self, _, size) self.__size = size end,
+			SetText = function (self, text) self.__text = text end,
+			GetStringWidth = function (self) return #(self.__text or "") * (self.__size or 12) / 2 end, -- a letter is half its size wide
 			SetTexture = function (self, t) self.__texture = t end,
 			SetTexCoord = function (self, ...) self.__coords = { ... } end,
 		})[k] or (k:match("^%u") and function () end or nil) -- a field nobody set is nil
@@ -86,6 +93,26 @@ end
 check("every row drawn", seen.open and seen.child and seen.closed and seen.plain)
 check("one button for both arrows", seen.open.caret.__texture == seen.closed.caret.__texture)
 check("open arrow upright, closed arrow turned", #seen.open.caret.__coords == 4 and #seen.closed.caret.__coords == 8)
+
+-- The names of one list have one size, and the longest decides it.
+local function sizes(names, under)
+	local from, list, out = #frames, {}, {}
+	for i, name in ipairs(names) do list[i] = { id = name, name = name, note = "25-35" } end
+	J.CreateRail(UIParent, function () end, { width = J.RAIL_WIDE }):Set(under and { { id = "top", name = "Top", children = list } } or list, under and "top" or names[1])
+	for i = from + 1, #frames do
+		local c = rawget(frames[i], "category")
+		if c and c.id ~= "top" then
+			check(c.name .. ": its name is written", frames[i].label.__text == c.name)
+			table.insert(out, frames[i].label.__size)
+		end
+	end
+	return table.concat(out, " ")
+end
+local function same(what, got, want) check(what .. ": sizes " .. got .. ", not " .. want, got == want) end
+same("short names at the top", sizes({ "Durotar", "Mulgore" }), "12 12")
+same("a long name at the top", sizes({ "Durotar", "Stonetalon Mountains" }), "10 10")
+same("short names under a heading", sizes({ "Durotar", "Mulgore" }, true), "10 10")
+same("a name too long for the small font", sizes({ "Durotar", "Blade's Edge Mountains", "Mulgore" }, true), "9 9 9")
 
 print(errors == 0 and "sidebar test OK" or errors .. " error(s)")
 if errors > 0 then os.exit(1) end
