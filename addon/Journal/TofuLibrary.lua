@@ -2,10 +2,10 @@
 --
 -- Two views, by the switch under the search (Chris, 2026-12-30), each a page of core's template (CorePage.lua) whose list is a scene of its own, the bookcase:
 --   Archive     what is read where it stands: books, scrolls, plaques, gravestones, posters. One that has been read stands on its shelf; one that hasn't is its dark shape. A click shows it at the right: where it can be read, and Read, which opens its text over the shelves, once somebody of the view has read it.
---   Loose Leaf  letters, notes, and books that are items and stay with whoever has them. Each has a slot that keeps the real item for the whole account, by the rules of the trophy slots. A click shows where to get it.
+--   Loose Leaf  letters, notes, and books that are items. What can be kept has a slot that keeps the real item for the whole account, by the rules of the trophy slots; a book of a Collections page has the same slot there (Chris, 2026-12-31). What a quest takes back is a record: it counts once it was read, and one handed in unread can still be read here. A click shows where to get it.
 -- Both are sorted as Exploration is, by continent and zone. A thing in several places stands in each of them and counts once.
 --
--- The Library's progress is the Archive's books read, in the view shown, and the slots filled, which are the account's. What only one faction's quests give is in that faction's views and the account's alone.
+-- The Library's progress is the Archive's books and the records read, in the view shown, and the slots filled, which are the account's. What only one faction's quests give is in that faction's views and the account's alone.
 --
 -- What it looks like: the bronze, silver, stone, and parchment are the client's own textures, those it draws behind the same things when they are read in the world; the bindings, the gravestone, the frames, and the wood are Art\Library (tools/build_world_art.py), and so are the titles on the spines, because the client can't turn text.
 --
@@ -74,7 +74,7 @@ function J.LoadShelves(done)
 				table.insert(out.list, b)
 				out.byId[b.id] = b
 			elseif r[1] == "L" then
-				table.insert(out.leaves, { item = r[2], id = r[3], pages = tonumber(r[4]) or 1, team = tonumber(r[5]) or 0, era = tonumber(r[6]) or 0, quality = tonumber(r[7]) or 1, how = tostring(r[8]), title = Unescape(tostring(r[9] or "-")), places = placesIn(r[10]) })
+				table.insert(out.leaves, { item = r[2], id = r[3], pages = tonumber(r[4]) or 1, team = tonumber(r[5]) or 0, era = tonumber(r[6]) or 0, quality = tonumber(r[7]) or 1, how = tostring(r[8]), title = Unescape(tostring(r[9] or "-")), places = placesIn(r[10]), record = tonumber(r[11]) == 1, shared = tonumber(r[11]) == 2 })
 			end
 		end
 		return out
@@ -84,6 +84,11 @@ function J.LoadShelves(done)
 	end)
 end
 J.On("CACHE_RESET", function () shelves = nil end)
+
+-- The text of an item that has its slot on a Collections page and stands in the Loose Leaf too, for J.OpenLibrary; nil for any other, and until the Library's lists are here (J.LoadShelves).
+function J.LibraryBook(item)
+	for _, b in ipairs(shelves and shelves.leaves or {}) do if b.item == item and b.shared then return b.id end end
+end
 
 -- The Loose Leaf's slots: [item] = { kept, carried, by, at }.
 local function loadSlots(done)
@@ -96,13 +101,14 @@ local function loadSlots(done)
 	end)
 end
 
--- The books a view has read: { [book] = { time, by }, view, slots }.
+-- The books a view has read: { [book] = { time, by }, view, slots, handed = { [item] = who handed in a record nobody read } }.
 local reads, readsAt = {}, {}
 function J.LoadBooksRead(view, done, force)
 	if not force and reads[view] and GetTime() - readsAt[view] < 5 then done(reads[view]) return end
 	J.Fetch("LIBS" .. view, "LIBS", { view }, function (result)
-		local out = { view = view }
+		local out = { view = view, handed = {} }
 		for _, r in ipairs(result.rows) do
+			if r[1] == "H" then out.handed[tonumber(r[2]) or 0] = Unescape(tostring(r[3] or "-")) end
 			if tonumber(r[1]) then out[r[1]] = { time = tonumber(r[2]) or 0, by = J.NonEmpty(Unescape(tostring(r[3] or "-"))) } end
 		end
 		return out
@@ -127,7 +133,7 @@ end
 
 local function isDone(b, read)
 	if not read then return false end
-	if b.item then return read.slots[b.item] ~= nil and read.slots[b.item].kept end
+	if b.item and not b.record then return read.slots[b.item] ~= nil and read.slots[b.item].kept end
 	return read[b.id] ~= nil
 end
 
@@ -150,7 +156,7 @@ end
 local function report(view, read)
 	local done, total = J.CountBooks(view, read)
 	if total == 0 then return end
-	J.ReportProgress(KEY, view, done, total, "Read in the Archive, in the view shown, and kept in the Loose Leaf. One reader counts for the whole account, and so does a slot.")
+	J.ReportProgress(KEY, view, done, total, "Read in the Archive, in the view shown, and kept or recorded in the Loose Leaf. One reader counts for the whole account, and so does a slot.")
 end
 
 J.ProvideProgress(KEY, function ()
@@ -193,7 +199,7 @@ local function build(list, read, view)
 			local place = b.places[i]
 			local where = place and shelves.places[place]
 			table.insert(out.list, { id = (b.item and "i" .. b.item or b.id) .. "@" .. (place or 0), book = b, unit = b, name = b.title, place = where, first = i == 1, done = own, read = read[b.id], slot = b.item and read.slots[b.item] or nil,
-				item = b.item, how = b.how, look = b.look, quality = b.quality, team = b.team, faction = b.team == 1 and "A" or b.team == 2 and "H" or nil, era = where and where.era or b.era })
+				record = b.record, shared = b.shared, handed = b.record and not read[b.id] and read.handed[b.item] or nil, item = b.item, how = b.how, look = b.look, quality = b.quality, team = b.team, faction = b.team == 1 and "A" or b.team == 2 and "H" or nil, era = where and where.era or b.era })
 		end
 	end
 	return out
@@ -518,7 +524,7 @@ local function readLine(d, e)
 	if e.read then
 		local day = J.FormatDate(e.read.time)
 		d.Line("Read" .. (e.read.by and (" by " .. e.read.by) or "") .. (day and (" on " .. day) or "") .. ".", 0.4, 1, 0.4)
-	else
+	elseif not e.handed then
 		d.Line("Not read yet.", 1, 0.45, 0.4)
 	end
 	if J.StageLocked(e.era) then d.Line(J.StageLine(e.era), 1, 0.33, 0.33) end
@@ -547,21 +553,37 @@ local function createPage(host, opts, switch)
 			b.why:EnableMouse(true)
 			J.SetTooltip(b.why, "Nobody of the view has read it yet. Its text opens here once somebody has.")
 			b:SetScript("OnClick", function (self)
-				local book = self.book
-				J.Step(function ()
-					reading = book
-					page.DrawList()
+				local e = self.of
+				local function open()
+					J.Step(function ()
+						reading = e.book.id
+						page.DrawList()
+					end)
+				end
+				if e.read then open() return end
+				-- handed in unread: the Library's copy, which counts as read from now on
+				J.Request("LIBH", { tostring(e.item) }, function (result)
+					if not result or result.meta[2] ~= "ok" then
+						UIErrorsFrame:AddMessage(result and J.NonEmpty(Unescape(tostring(result.meta[3] or "-"))) or "The server did not answer. Try it again.", 1, 0.1, 0.1)
+						return
+					end
+					for _, x in ipairs(page.data and page.data.list or {}) do
+						if x.book == e.book then x.read, x.done, x.handed = { time = time(), by = UnitName("player") }, true, nil end
+					end
+					outdate()
+					if page.picked == e and host:IsVisible() then open() page.Draw() end
 				end)
 			end)
 			return b
 		end)
 		local b = readButton:Get()
-		b.book = e.book.id
+		b.of = e
 		b:SetWidth(d.width - 4)
 		d.Gap(4)
 		d.Put(b, 2, 30)
-		J.SetEnabled(b, e.read ~= nil)
-		setShown(b.why, e.read == nil)
+		local can = e.read ~= nil or e.handed ~= nil
+		J.SetEnabled(b, can)
+		setShown(b.why, not can)
 	end
 
 	page = J.CreateCatalogPage(host, {
@@ -772,6 +794,10 @@ local function createLeaf(host, switch)
 	local everRead = {}
 	local function move(e)
 		local slot = e.slot
+		if e.record then
+			if not e.read then UIErrorsFrame:AddMessage(e.handed and "Press Read: the Library kept a copy." or "A quest needs it. Right-click it in your bags to read it, and it counts.", 1, 0.82, 0) end
+			return
+		end
 		if not slot or not slot.kept and not slot.carried then return end
 		if not slot.kept and not everRead[e.book.id] then UIErrorsFrame:AddMessage("Read it first: right-click it in your bags.", 1, 0.1, 0.1) return end
 		J.Request(slot.kept and "LIBT" or "LIBP", { tostring(e.item) }, function (result, err)
@@ -782,6 +808,7 @@ local function createLeaf(host, switch)
 				UIErrorsFrame:AddMessage(why or ("That didn't work" .. (err and (" (" .. err .. ")") or "") .. "."), 1, 0.1, 0.1)
 			end
 			outdate()
+			if e.shared then J.RefreshTrophies(nil, true) end
 			page.Again()
 		end)
 	end
@@ -791,15 +818,27 @@ local function createLeaf(host, switch)
 		if kind ~= "item" then return end
 		if item ~= e.item then UIErrorsFrame:AddMessage("That isn't what belongs in this slot.", 1, 0.1, 0.1) return end
 		ClearCursor()
-		if e.slot and not e.slot.kept then e.slot.carried = true move(e) end
+		if e.record then move(e) elseif e.slot and not e.slot.kept then e.slot.carried = true move(e) end
 	end
-	local function stateOf(e) return e.slot and (e.slot.kept and "in" or e.slot.carried and "have") or nil end
+	local function stateOf(e)
+		if e.record then return e.read and "read" or (e.handed or e.slot and e.slot.carried) and "have" or nil end
+		return e.slot and (e.slot.kept and "in" or e.slot.carried and "have") or nil
+	end
+	-- What a record's slot says, and what is left to do.
+	local function recordText(e)
+		if e.read then return "Recorded", "|cff40ff40Recorded.|r A quest takes it back, so reading it is enough." end
+		if e.handed then return "Handed in, not read yet", "|cffffd200Handed in" .. (e.handed ~= "-" and " by " .. e.handed or "") .. ", not read yet.|r The Library kept a copy: press Read, and it counts." end
+		if e.slot and e.slot.carried then return "You have it, not read yet", "|cffffd200Not read yet.|r You have it: right-click it in your bags before you hand it in." end
+		return "Missing", "|cffffd200Missing.|r A quest takes it back, so reading it once is enough."
+	end
 	local function keptText(e)
 		local day = e.slot.at > 0 and J.FormatDate(e.slot.at)
 		return "Kept" .. (e.slot.by and (" by " .. e.slot.by) or "") .. (day and (" on " .. day) or "") .. "."
 	end
 	local function slotTip(tip, e)
-		if e.slot and e.slot.kept then
+		if e.record then
+			tip:AddLine((select(2, recordText(e))), 0.6, 0.6, 0.6, true)
+		elseif e.slot and e.slot.kept then
 			tip:AddLine("Click to take it out into your bags.", 0.6, 0.6, 0.6, true)
 		elseif e.slot and e.slot.carried then
 			tip:AddLine(everRead[e.book.id] and "Click to put it in its slot. It stays there for the whole account." or "Read it first: right-click it in your bags.", 0.6, 0.6, 0.6, true)
@@ -809,7 +848,7 @@ local function createLeaf(host, switch)
 	end
 
 	page = createPage(host, {
-		which = "leaf", word = "kept",
+		which = "leaf", word = "filled",
 		list = function (all)
 			J.LoadBooksRead("E", function (read) if read then everRead = read end end)
 			return all.leaves
@@ -826,7 +865,11 @@ local function createLeaf(host, switch)
 				J.SetTooltip(b, function (tip, self)
 					local e = self.entry
 					tip:SetText(e.name, J.QualityColor(e.quality))
-					if e.slot and e.slot.kept then tip:AddLine(keptText(e), 0.4, 1, 0.4) elseif e.slot and e.slot.carried then tip:AddLine("You have it.", 1, 0.82, 0) else tip:AddLine("Missing", 1, 0.45, 0.4) end
+					if e.record then
+						local r, g, b = 1, 0.45, 0.4
+						if e.read then r, g, b = 0.4, 1, 0.4 elseif stateOf(e) then r, g, b = 1, 0.82, 0 end
+						tip:AddLine((recordText(e)), r, g, b)
+					elseif e.slot and e.slot.kept then tip:AddLine(keptText(e), 0.4, 1, 0.4) elseif e.slot and e.slot.carried then tip:AddLine("You have it.", 1, 0.82, 0) else tip:AddLine("Missing", 1, 0.45, 0.4) end
 					if e.read then tip:AddLine("Read", 0.4, 1, 0.4) end
 					local where = whereText(e)
 					if where then tip:AddLine(where, 0.8, 0.8, 0.8, true) end
@@ -860,7 +903,9 @@ local function createLeaf(host, switch)
 		-- The quests that hand it out are the server's own answer: the shared lookup tells them of collectibles alone.
 		load = function (e, done)
 			local out = {}
-			local function ready() if out.near and out.quests then done(out) end end
+			local function ready() if out.near and out.quests and out.links then done(out) end end
+			-- the page that shares its slot
+			if e.shared then J.LoadCollectionLinks(function () out.links = true ready() end) else out.links = true end
 			J.LoadSourcesNear("I", e.item, function (list)
 				out.near = list or {}
 				ready()
@@ -878,13 +923,15 @@ local function createLeaf(host, switch)
 		end,
 		detail = function (d, e, extra, _, drawReadButton)
 			local state
-			if e.slot and e.slot.kept then state = "|cff40ff40In its slot.|r " .. keptText(e) elseif e.slot and e.slot.carried then state = "|cffffd200Missing.|r You have one: click the slot to keep it." else state = "|cffffd200Missing.|r" end
+			if e.record then state = select(2, recordText(e)) elseif e.slot and e.slot.kept then state = "|cff40ff40In its slot.|r " .. keptText(e) elseif e.slot and e.slot.carried then state = "|cffffd200Missing.|r You have one: click the slot to keep it." else state = "|cffffd200Missing.|r" end
 			local r, g, b = J.QualityColor(e.quality)
 			d.SlotHead({ item = e.item, state = stateOf(e), name = e.name, color = { r, g, b }, text = state, tip = function (tip) slotTip(tip, e) end, click = function ()
 				if GetCursorInfo() == "item" then dropOn(e) elseif not (IsModifiedClick() and J.HandleItemClick(e.item, e.name, e.quality)) then move(e) end
 			end, drop = function () dropOn(e) end })
 			readLine(d, e)
 			drawReadButton(d, e)
+			local link = e.shared and extra and J.CollectionLink(e.item)
+			if link and J.KINDS[link.kind] then d.Row({ icon = J.ItemIcon(e.item), name = "Also on " .. J.KINDS[link.kind].name, action = "Open", desc = "The same slot on both pages.", click = link.open, tip = link.tip }) end
 			if not d.Fold("get", "Where to get it") then return end
 			if not extra then d.Note("Loading...") return end
 			local list, had = {}, {}
@@ -897,6 +944,7 @@ local function createLeaf(host, switch)
 			if d.Sources(J.GroupSources(list, "I", e.item), open[e.item]) == 0 then d.Note("No source found.") end
 		end,
 	}, switch)
+	J.On("COLLECTION_OWNED", function () if not host:IsVisible() then outdate() page.Again() end end)
 	J.On("BAGS", function () if host:IsVisible() then J.Debounce("tofu-library-slots", 0.6, function () if host:IsVisible() then outdate() page.Again() end end) end end)
 	return page
 end
@@ -916,7 +964,7 @@ local function buildTab(panel)
 	local switch = {
 		choices = {
 			{ "archive", "Archive", "What is read where it stands: books, scrolls, plaques, gravestones, and posters." },
-			{ "leaf", "Loose Leaf", "Letters, notes, and books that you find or are given and that no quest takes back. Each has a slot that keeps it for the whole account." },
+			{ "leaf", "Loose Leaf", "Letters, notes, and books that you find or are given. What you can keep goes in a slot for the whole account, and what a quest takes back counts once you have read it." },
 		},
 		now = viewShown,
 		pick = function (which)

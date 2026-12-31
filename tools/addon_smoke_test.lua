@@ -833,7 +833,7 @@ local function serve(msg)
 		-- Tofu: the Archive: a book in two zones, a gravestone, a scroll, a plaque, one in a dungeon. The Loose Leaf: a letter no place gives, and one only the Horde's quests hand out.
 		list("LIB", req, "10", { "Z,1519,E,Stormwind City,0", "Z,12,E,Elwynn Forest,0", "Z,200036,D,The Deadmines,0", "B,1001,O,0,2,0,0,The Kaldorei and the Well of Eternity,p1519.12,bn",
 			"B,3003,O,0,1,0,0,Old Gravestone,p12,g", "B,5005,O,0,3,0,0,Mine Ledger,p200036,bk", "B,6006,O,0,1,0,0,First History Scroll,p12,s", "B,7007,O,0,1,0,0,Uther the Lightbringer,p1519,ps",
-			"L,777,2002,1,0,0,1,D,A Letter,-", "L,778,4004,1,2,0,1,Q,Horde Orders,p12" })
+			"L,777,2002,1,0,0,1,D,A Letter,-,0", "L,778,4004,1,2,0,1,Q,Horde Orders,p12,0" })
 	elseif cmd == "LIBW" then
 		if args[3] == "O" then
 			list("LIBW", req, "5", { "P,1519,1,120,0", "P,12,2,-1,0", "S,1519,405,551", "S,12,300,310", "S,12,450,460" })

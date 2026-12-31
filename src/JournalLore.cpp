@@ -799,6 +799,11 @@ namespace Journal::Lore
         return 0;
     }
 
+    void Read(Player* player, uint32 page)
+    {
+        ReadBook(player, page, player->GetZoneId());
+    }
+
     bool Ready()
     {
         return sEnabled && sData.ready;

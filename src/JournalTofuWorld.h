@@ -52,6 +52,9 @@ namespace Journal::Lore
 {
     // The first page a readable object shows (a book, plaque, or gravestone), 0 for any other object.
     uint32 PageOf(GameObjectTemplate const* info);
+
+    // A character read a text, by its first page: recorded the first time, with the banner. For a text it can read without the thing itself (the Library's copies).
+    void Read(Player* player, uint32 page);
 }
 
 // Exploration (JournalTofuExplore.cpp) and the Library (JournalTofuLibrary.cpp); the loader calls them.

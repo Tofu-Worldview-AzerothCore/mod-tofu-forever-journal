@@ -1,20 +1,26 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: World's Library tab (key library), server side. Addon side: addon/Journal/TofuLibrary.lua.
  *
- * Two lists (Chris, 2026-12-30). The Archive: what is read where it stands, objects that show a page (books, plaques, gravestones, scrolls on a wall) with a spawn players can reach. The Loose Leaf: letters, notes, and books that are items and that a character can keep. An item is no Loose Leaf when a turn-in destroys it (Player::RewardQuest: what the quest asks for, and its listed side drops) or when it starts a quest, which uses it up. One that a quest only hands out stays in the bags, so it is in, with that quest as its source.
+ * Two lists (Chris, 2026-12-30). The Archive: what is read where it stands, objects that show a page (books, plaques, gravestones, scrolls on a wall) with a spawn players can reach. The Loose Leaf: letters, notes, and books that are items. Whatever opens a page at a right-click is in, papers or not (Chris, 2026-12-31); an item that starts a quest opens the quest instead, so it is out. One that a quest only hands out stays in the bags, so it has a slot, with that quest as its source.
  *
  * A text is its first page: the same one in several places is one book. The texts and what a character has read are Lore's (JournalLore.cpp: commands P and J, table mod_forever_journal_book_read). A book counts once for the account, whoever reads it. One that only the quests of one faction give counts for that faction alone (Chris, 2026-12-26).
  *
- * Every Loose Leaf item has a slot that holds the item for the whole account, by the rules of the trophy slots (JournalTofuSlots.h; table mod_forever_journal_tofu_library_letter, named after the twelve letters that were the only ones until 2026-12-30). The Library's progress is the Archive's books read and the slots filled.
+ * A Loose Leaf item that can be kept has a slot that holds it for the whole account, by the rules of the trophy slots (JournalTofuSlots.h; table mod_forever_journal_tofu_library_letter, named after the twelve letters that were the only ones until 2026-12-30). One that is on a Collections page too has one slot for both, the trophy slot; what was in the Library's own slot is moved there at startup.
+ *
+ * One that a turn-in destroys (Player::RewardQuest: what the quest asks for, and its listed side drops) can't be kept, so it is a record: it counts once it was read, as a book does. The Library keeps a copy of one that was handed in unread, also long ago: LIBH reads it.
+ *
+ * The Library's progress is the Archive's books and the records read, and the slots filled.
  *
  * Built at startup, while the map files may be read for zones; what is left out, and why, is in journal_library_audit.tsv in the server's logs folder.
  *
  *   LIB:<req>                -> LIBR:<req>:<rows>, LIBD rows, LIBE        both lists: the same for everyone, so the addon asks once
  *       Z,<place>,<group>,<name>,<era>      a place they are in: a zone, or 200000 + the map of an instance; group as Quests::GroupOfZone
  *       B,<book>,O,0,<pages>,<team 0 both, 1 Alliance, 2 Horde>,<era>,<title>,<p and its places, by dots, or ->,<look: LookOf>
- *       L,<item>,<book>,<pages>,<team>,<era>,<quality>,<how it is had: Q quest, V vendor, D drop, C anything else>,<title>,<p and its places, or ->
+ *       L,<item>,<book>,<pages>,<team>,<era>,<quality>,<how it is had: Q quest, V vendor, D drop, C anything else>,<title>,<p and its places, or ->,<1 a record, 2 its slot is the trophy slot, 0 else>
  *   LIBS:<req>:<view>        -> LIBSR:<req>:<rows>, LIBSD rows, LIBSE     the books of both lists a view has read (view: C, A, H, or E)
  *       <book>,<when>,<who read it first>
+ *       H,<item>,<who handed it in>      a record nobody of the view has read, whose quest one has turned in
+ *   LIBH:<req>:<item>        -> LIBHR:<req>:0:<ok or err>:<message>, LIBHE        reads a record that a character of the account handed in
  *   LIBW:<req>:O:<book>      -> LIBWR:<req>:<rows>, LIBWD rows, LIBWE     where an object stands, the nearest place first
  *       P,<place>,<copies there>,<yards to the nearest, -1 on another map>,<the instance's journal ID, 0 for a zone>
  *       S,<place>,<x>,<y>    a copy, in tenths of a percent of its zone's map
@@ -36,6 +42,7 @@
 #include "JournalTofu.h"
 #include "JournalTofuSlots.h"
 #include "JournalTofuWorld.h"
+#include "DatabaseEnv.h"
 #include "DBCStores.h"
 #include "GameObject.h"
 #include "ItemTemplate.h"
@@ -68,11 +75,6 @@ namespace
     constexpr uint32 HORDE_RACES = 690;
     constexpr uint32 ALL_CLASSES = 0x5FF;
 
-    // Items with a text that nobody would call a paper.
-    constexpr uint32 NO_PAPER[] = {
-        18646, // The Eye of Divinity, a trinket
-    };
-
     // The twelve that had a slot before every Loose Leaf item got one (Chris, 2026-12-26): they keep it, whatever the rules say, so that nothing is shut in.
     constexpr uint32 LETTERS[] = { 4100, 4101, 4102, 6304, 6305, 6306, 3711, 5839, 34838, 39204, 44468, 36877 };
 
@@ -102,6 +104,7 @@ namespace
         uint8 team = 0;
         uint8 era = 0;
         char how = 'C';
+        bool record = false;                      // a quest takes it: it counts by being read, and has no slot
         std::string look = "c";
         std::string title;
         std::vector<uint32> places;
@@ -115,9 +118,36 @@ namespace
     std::unordered_map<uint32, std::size_t> sLeafOf;                // item -> index into sLeaves
     std::unordered_map<uint32, std::vector<uint32>> sHandedOut;     // item -> the listed quests that hand it out when they are taken
 
+    std::unordered_map<uint32, std::vector<uint32>> sTakenBy;       // first page -> the quests whose turn-in destroys an item with this text
+    std::vector<uint32> sTakers;                                    // all of them
+
+    Book const* LeafOf(uint32 item)
+    {
+        auto const itr = sLeafOf.find(item);
+        return itr == sLeafOf.end() ? nullptr : &sLeaves[itr->second];
+    }
+
     bool HasSlot(uint32 item)
     {
-        return sLeafOf.count(item) != 0;
+        Book const* leaf = LeafOf(item);
+        return leaf && !leaf->record;
+    }
+
+    // Where an item's slot is: with the trophy slots when a Collections page has it too.
+    Slots::Store& StoreOf(uint32 item)
+    {
+        return Slots::Trophies().accepts(item) ? Slots::Trophies() : sLetters;
+    }
+
+    // The account's filled slots of the Loose Leaf, in either store.
+    std::map<uint32, Slots::Kept> InSlots(Player* player)
+    {
+        uint32 const account = player->GetSession()->GetAccountId();
+        std::map<uint32, Slots::Kept> out = Slots::Filled(sLetters, account);
+        for (auto const& [item, kept] : Slots::Filled(Slots::Trophies(), account))
+            if (HasSlot(item))
+                out.emplace(item, kept);
+        return out;
     }
 
     // What an object looks like, by the name of its model: b a book (bg green, bn brown, bu blue, bk black, br red, b any other), s a scroll, p a plaque (pb bronze, pv silver, ps stone), g a gravestone, w a poster, c a curio.
@@ -225,6 +255,8 @@ namespace
         sLeaves.clear();
         sLeafOf.clear();
         sHandedOut.clear();
+        sTakenBy.clear();
+        sTakers.clear();
         std::map<uint32, std::string> leftOut;
 
         std::unordered_map<uint32, std::vector<Copy>> copies = CopiesByPage();
@@ -262,6 +294,18 @@ namespace
 
         // What quests do with an item: hand it out when they are taken (the source lookup knows only what they reward), or destroy it at the turn-in.
         std::unordered_set<uint32> destroyed;
+        auto takes = [&destroyed](uint32 questId, uint32 item)
+        {
+            ItemTemplate const* info = item ? sObjectMgr->GetItemTemplate(item) : nullptr;
+            if (!info)
+                return;
+            destroyed.insert(item);
+            if (!info->PageText)
+                return;
+            std::vector<uint32>& quests = sTakenBy[info->PageText];
+            if (std::find(quests.begin(), quests.end(), questId) == quests.end())
+                quests.push_back(questId);
+        };
         for (auto const& [questId, quest] : sObjectMgr->GetQuestTemplates())
         {
             uint32 zone = 0;
@@ -269,11 +313,10 @@ namespace
             if (uint32 item = quest->GetSrcItemId(); item && Quests::PlaceOf(questId, zone, side))
                 sHandedOut[item].push_back(questId);
             for (uint32 item : quest->RequiredItemId)
-                if (item)
-                    destroyed.insert(item);
+                takes(questId, item);
             for (uint8 i = 0; i < QUEST_SOURCE_ITEM_IDS_COUNT; ++i)
-                if (quest->ItemDrop[i] && quest->ItemDropQuantity[i])
-                    destroyed.insert(quest->ItemDrop[i]);
+                if (quest->ItemDropQuantity[i])
+                    takes(questId, quest->ItemDrop[i]);
         }
         for (auto& [item, quests] : sHandedOut)
             std::sort(quests.begin(), quests.end());
@@ -292,12 +335,8 @@ namespace
             uint32 const bits = Sources::SourceBits(Sources::KIND_ITEM, item->ItemId);
             if (Unlisted(item->Name1))
                 why = "test item: ";
-            else if (std::find(std::begin(NO_PAPER), std::end(NO_PAPER), item->ItemId) != std::end(NO_PAPER))
-                why = "no paper: ";
             else if (!bits && handed == sHandedOut.end() && !IsLetter(item->ItemId))
                 why = "nothing gives the item: ";
-            else if (destroyed.count(item->ItemId) && !IsLetter(item->ItemId))
-                why = "a quest takes it: ";
             else if (item->StartQuest && !IsLetter(item->ItemId))
                 why = "it starts a quest, which uses it up: ";
             else if (!texts.insert(item->PageText).second)
@@ -310,6 +349,7 @@ namespace
             Book b;
             b.page = item->PageText;
             b.item = item->ItemId;
+            b.record = destroyed.count(item->ItemId) && !IsLetter(item->ItemId);
             b.pages = PagesOf(item->PageText);
             b.quality = item->Quality;
             b.title = item->Name1;
@@ -330,9 +370,17 @@ namespace
                     if (zone && std::find(b.places.begin(), b.places.end(), zone) == b.places.end())
                         b.places.push_back(zone);
                 }
+            if (b.record)
+            {
+                std::vector<uint32> const& quests = sTakenBy[b.page];
+                sTakers.insert(sTakers.end(), quests.begin(), quests.end());
+            }
             sLeafOf[b.item] = sLeaves.size();
             sLeaves.push_back(std::move(b));
         }
+        std::sort(sTakers.begin(), sTakers.end());
+        sTakers.erase(std::unique(sTakers.begin(), sTakers.end()), sTakers.end());
+        std::size_t const records = std::count_if(sLeaves.begin(), sLeaves.end(), [](Book const& b) { return b.record; });
 
         for (std::vector<Book>* list : { &sBooks, &sLeaves })
             for (Book& b : *list)
@@ -353,14 +401,14 @@ namespace
                 audit << b.page << '\t' << (b.item ? "item" : "object") << '\t' << b.item << '\t' << b.pages << '\t' << uint32(b.team) << '\t' << uint32(b.era) << '\t' << b.title << '\t';
                 for (std::size_t i = 0; i < b.places.size(); ++i)
                     audit << (i ? ", " : "") << PlaceName(b.places[i]);
-                audit << '\t' << (b.item ? std::string(1, b.how) : b.look) << '\n';
+                audit << '\t' << (b.item ? std::string(1, b.how) + (b.record ? " record" : Slots::Trophies().accepts(b.item) ? " trophy slot" : "") : b.look) << '\n';
             }
         for (auto const& [page, why] : leftOut)
             audit << page << "\tleft out\t\t\t\t\t" << why << "\t\t\n";
         for (auto const& [item, why] : noLeaf)
             audit << "\tleft out\t" << item << "\t\t\t\t" << why << "\t\t\n";
 
-        LOG_INFO("server.loading", ">> mod-forever-journal: {} books in the Library's Archive and {} papers in its Loose Leaf ({} left out, see journal_library_audit.tsv) in {} ms", sBooks.size(), sLeaves.size(), leftOut.size() + noLeaf.size(), GetMSTimeDiffToNow(start));
+        LOG_INFO("server.loading", ">> mod-forever-journal: {} books in the Library's Archive and {} papers in its Loose Leaf ({} of them taken by a quest, {} left out, see journal_library_audit.tsv) in {} ms", sBooks.size(), sLeaves.size(), records, leftOut.size() + noLeaf.size(), GetMSTimeDiffToNow(start));
     }
 
     // ---- requests --------------------------------------------------------------------------------
@@ -392,7 +440,7 @@ namespace
         for (Book const& b : sBooks)
             rows.push_back(Acore::StringFormat("B,{},O,0,{},{},{},{},{},{}", b.page, b.pages, uint32(b.team), uint32(b.era), Escape(b.title, 60), PlacesText(b), b.look));
         for (Book const& b : sLeaves)
-            rows.push_back(Acore::StringFormat("L,{},{},{},{},{},{},{},{},{}", b.item, b.page, b.pages, uint32(b.team), uint32(b.era), b.quality, b.how, Escape(b.title, 60), PlacesText(b)));
+            rows.push_back(Acore::StringFormat("L,{},{},{},{},{},{},{},{},{},{}", b.item, b.page, b.pages, uint32(b.team), uint32(b.era), b.quality, b.how, Escape(b.title, 60), PlacesText(b), b.record ? 1 : Slots::Trophies().accepts(b.item) ? 2 : 0));
         Answer(player, "LIB", req, rows);
     }
 
@@ -475,7 +523,7 @@ namespace
     void HandleRead(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         Account::View view = args.size() > 2 && !args[2].empty() ? Account::ViewFromLetter(args[2].front(), Account::View::CHARACTER) : Account::View::CHARACTER;
-        Account::Load(player, { { Account::KIND_BOOK, {} } }, [req, view](Player* viewer, Account::Snapshot const& snapshot)
+        Account::Load(player, { { Account::KIND_BOOK, {} }, { Account::KIND_QUEST, sTakers } }, [req, view](Player* viewer, Account::Snapshot const& snapshot)
         {
             if (!viewer)
                 return;
@@ -492,7 +540,41 @@ namespace
                 Account::Character const* c = snapshot.Find(who.front().guid);
                 rows.push_back(Acore::StringFormat("{},{},{}", page, who.front().date, c ? Escape(c->name, 20) : std::string("-")));
             }
+            for (Book const& b : sLeaves)
+            {
+                if (!b.record || !snapshot.Who(Account::KIND_BOOK, b.page, view).empty())
+                    continue;
+                for (uint32 questId : sTakenBy[b.page])
+                    if (std::vector<Account::Done> const who = snapshot.Who(Account::KIND_QUEST, questId, view); !who.empty())
+                    {
+                        Account::Character const* c = snapshot.Find(who.front().guid);
+                        rows.push_back(Acore::StringFormat("H,{},{}", b.item, c ? Escape(c->name, 20) : std::string("-")));
+                        break;
+                    }
+            }
             Answer(viewer, "LIBS", req, rows);
+        });
+    }
+
+    // A record handed in before anybody read it: the Library's copy is read now, by the character that asks.
+    void HandleHandedIn(Player* player, std::string const& req, uint32 item)
+    {
+        Book const* leaf = LeafOf(item);
+        if (!leaf || !leaf->record)
+        {
+            Slots::Reply(player, "LIBH", req, false, "The Library has no copy of that.");
+            return;
+        }
+        uint32 const page = leaf->page;
+        std::vector<uint32> const& quests = sTakenBy[page];
+        Account::Load(player, { { Account::KIND_QUEST, quests } }, [req, page, quests](Player* viewer, Account::Snapshot const& snapshot)
+        {
+            if (!viewer)
+                return;
+            bool const handed = std::any_of(quests.begin(), quests.end(), [&snapshot](uint32 questId) { return snapshot.Has(Account::KIND_QUEST, questId); });
+            if (handed)
+                Lore::Read(viewer, page);
+            Slots::Reply(viewer, "LIBH", req, handed, handed ? "" : "Nobody of your account has handed it in yet.");
         });
     }
 
@@ -517,7 +599,7 @@ namespace
 
     void HandleLetters(Player* player, std::string const& req)
     {
-        std::map<uint32, Slots::Kept> const filled = Slots::Filled(sLetters, player->GetSession()->GetAccountId());
+        std::map<uint32, Slots::Kept> const filled = InSlots(player);
         std::map<uint32, Slots::Place> const carried = Slots::Missing(player, sLetters);
         std::vector<std::string> rows;
         for (Book const& b : sLeaves)
@@ -525,7 +607,7 @@ namespace
             uint32 const item = b.item;
             auto const kept = filled.find(item);
             bool const in = kept != filled.end();
-            rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", item, b.page, in ? 1 : 0, carried.count(item) ? 1 : 0, in ? Escape(kept->second.name, 24) : std::string("-"), in ? kept->second.at : 0));
+            rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", item, b.page, in ? 1 : 0, (b.record ? player->HasItemCount(item, 1, true) : carried.count(item) != 0) ? 1 : 0, in ? Escape(kept->second.name, 24) : std::string("-"), in ? kept->second.at : 0));
         }
         Answer(player, "LIBL", req, rows);
     }
@@ -534,9 +616,9 @@ namespace
     {
         if (!HasSlot(item))
             Slots::Reply(player, command, req, false, "That item has no slot in the Library.");
-        else if (Slots::Filled(sLetters, player->GetSession()->GetAccountId()).count(item))
+        else if (InSlots(player).count(item))
             Slots::Reply(player, command, req, false, "Its slot already holds one.");
-        else if (Slots::PutIn(player, sLetters, { item }).empty())
+        else if (Slots::PutIn(player, StoreOf(item), { item }).empty())
             Slots::Reply(player, command, req, false, "You don't have one that can be put in right now.");
         else
             Slots::Reply(player, command, req, true, "");
@@ -559,15 +641,17 @@ namespace
             HandleMap(player, req, args);
         else if (command == "LIBL")
             HandleLetters(player, req);
-        else if (command == "LIBP" || command == "LIBT")
+        else if (command == "LIBP" || command == "LIBT" || command == "LIBH")
         {
             uint32 item = 0;
             if (args.size() < 3 || !ParseUInt(args[2], item))
                 SendError(player, req, "bad");
             else if (command == "LIBP")
                 HandlePutIn(player, command, req, item);
+            else if (command == "LIBH")
+                HandleHandedIn(player, req, item);
             else
-                Slots::TakeOut(player, sLetters, command, req, item);
+                Slots::TakeOut(player, Slots::Filled(sLetters, player->GetSession()->GetAccountId()).count(item) ? sLetters : StoreOf(item), command, req, item);
         }
         else
             SendError(player, req, "unknown");
@@ -581,9 +665,24 @@ namespace
         // After the module's own startup (registered first), which builds the index, the source lookup, and the quests.
         void OnStartup() override
         {
-            LOG_INFO("server.loading", ">> mod-forever-journal: {} papers in their slots in the Library", Slots::Purge(sLetters));
             if (GetConfig().enabled && Lore::Ready())
                 Build();
+            Share();
+            LOG_INFO("server.loading", ">> mod-forever-journal: {} papers in their slots in the Library", Slots::Purge(sLetters));
+        }
+
+        // What the Library's own slots hold of items whose slot is the trophy slot goes there, before any account's slots are read. One whose trophy slot is full too stays, and can be taken out as before.
+        static void Share()
+        {
+            std::string shared;
+            for (Book const& b : sLeaves)
+                if (!b.record && Slots::Trophies().accepts(b.item))
+                    shared += (shared.empty() ? "" : ",") + std::to_string(b.item);
+            if (shared.empty())
+                return;
+            char const* const columns = "`account`, `item`, `item_guid`, `depositor`, `depositor_name`, `deposited`";
+            CharacterDatabase.DirectExecute("INSERT IGNORE INTO `{}` ({}) SELECT {} FROM `{}` WHERE `item` IN ({})", Slots::Trophies().table, columns, columns, sLetters.table, shared);
+            CharacterDatabase.DirectExecute("DELETE l FROM `{}` l JOIN `{}` t ON t.`item_guid` = l.`item_guid`", sLetters.table, Slots::Trophies().table);
         }
     };
 }

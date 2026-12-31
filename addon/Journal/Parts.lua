@@ -743,7 +743,7 @@ end
 -- head.Set(label, done, total) draws it; total nil: a plain number. head.height: how far down the list starts.
 local RECENT, TILE = 5, 28
 
--- A slot that holds a real item (the Library's letters, the Armory's pieces): b.icon, and b:Set(texture, state, r, g, b2): state "in" (in its slot; the frame in the color given), "have" (can be put in: a gold frame), or anything else (still to find).
+-- A slot that holds a real item (the Library's letters, the Armory's pieces): b.icon, and b:Set(texture, state, r, g, b2): state "in" (in its slot; the frame in the color given), "have" (can be put in: a gold frame), "read" (nothing to put in, but it counts: an amber frame), or anything else (still to find).
 function J.CreateItemSlot(parent, size)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(size, size)
@@ -763,10 +763,11 @@ function J.CreateItemSlot(parent, size)
 	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 	function b:Set(texture, state, red, green, blue)
 		self.icon:SetTexture(texture)
-		self.icon:SetDesaturated(state ~= "in")
-		self.icon:SetAlpha(state == "in" and 1 or state == "have" and 0.75 or 0.3)
-		J.SetShown(self.glow, state == "in" or state == "have")
-		if state == "have" then red, green, blue = 1, 0.82, 0 end
+		local full = state == "in" or state == "read"
+		self.icon:SetDesaturated(not full)
+		self.icon:SetAlpha(full and 1 or state == "have" and 0.75 or 0.3)
+		J.SetShown(self.glow, full or state == "have")
+		if state == "have" then red, green, blue = 1, 0.82, 0 elseif state == "read" then red, green, blue = 1, 0.5, 0.15 end
 		self.glow:SetVertexColor(red or 0.4, green or 1, blue or 0.4, 0.8)
 	end
 	return b

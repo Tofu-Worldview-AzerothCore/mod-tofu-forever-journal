@@ -8,7 +8,10 @@ local function put(old, new)
 	assert(a, "addon_smoke_test.lua no longer has: " .. old)
 	source = source:sub(1, a - 1) .. new .. source:sub(b + 1)
 end
-put('\telseif cmd == "LIBS" then', '\telseif cmd == "LIBL" or cmd == "LIBP" or cmd == "LIBT" then\n\t\tSLOTS(cmd, req, args, list, reply)\n\telseif cmd == "LIBS" then')
+put('\telseif cmd == "LIBS" then', '\telseif cmd == "LIBL" or cmd == "LIBP" or cmd == "LIBT" or cmd == "LIBH" then\n\t\tSLOTS(cmd, req, args, list, reply)\n\telseif cmd == "LIBS" then')
+-- three papers a quest takes back: one missing, one in the bags, one handed in unread; and one that Treasures has too
+put('"L,778,4004,1,2,0,1,Q,Horde Orders,p12,0" })', '"L,778,4004,1,2,0,1,Q,Horde Orders,p12,0", "L,801,8001,1,0,0,1,Q,Deed to the Farm,p1519,1", "L,802,8002,1,0,0,1,Q,Sealed Report,p1519,1", "L,803,8003,1,0,0,1,Q,Love Letter,p1519,1", "L,6292,8004,1,0,0,1,C,Fishing Guide,p200036,2" })')
+put('{ "1001,1700000000,Tester", "2002,1700000100,Altchar" }', 'READS()')
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. [==[
 CHECK({ step = step, tick = tick, find = find, findAll = findAll, textShown = textShown, buttonShown = buttonShown, clickRail = clickRail, railRow = railRow, fire = fire, sent = sent, menu = function () return lastMenu end, tip = function () return tipLines end, errors = function () return errors end, cursor = function (item) cursorItem = item end })
@@ -16,17 +19,24 @@ CHECK({ step = step, tick = tick, find = find, findAll = findAll, textShown = te
 
 date = date or os.date
 
-local asked, kept, carried = {}, {}, { [777] = true, [778] = true }
+local asked, kept, carried = {}, {}, { [777] = true, [778] = true, [802] = true, [6292] = true }
+local filed = false
+function READS()
+	local rows = { "1001,1700000000,Tester", "2002,1700000100,Altchar" }
+	table.insert(rows, filed and "8003,1700000200,Tester" or "H,803,Altchar")
+	return rows
+end
 function SLOTS(cmd, req, args, list, reply)
 	asked[cmd] = (asked[cmd] or 0) + 1
 	if cmd == "LIBL" then
 		local rows = {}
-		for _, l in ipairs({ { 777, 2002 }, { 778, 4004 } }) do table.insert(rows, l[1] .. "," .. l[2] .. "," .. (kept[l[1]] and 1 or 0) .. "," .. (carried[l[1]] and 1 or 0) .. "," .. (kept[l[1]] or "-") .. "," .. (kept[l[1]] and 1700000000 or 0)) end
+		for _, l in ipairs({ { 777, 2002 }, { 778, 4004 }, { 801, 8001 }, { 802, 8002 }, { 803, 8003 }, { 6292, 8004 } }) do table.insert(rows, l[1] .. "," .. l[2] .. "," .. (kept[l[1]] and 1 or 0) .. "," .. (carried[l[1]] and 1 or 0) .. "," .. (kept[l[1]] or "-") .. "," .. (kept[l[1]] and 1700000000 or 0)) end
 		list(cmd, req, tostring(#rows), rows)
 		return
 	end
 	local id = tonumber(args[3])
 	if FULL then list(cmd, req, "0:err:Your bags are full.", {}) return end
+	if cmd == "LIBH" then filed = true list(cmd, req, "0:ok:-", {}) return end
 	if cmd == "LIBP" then kept[id], carried[id] = "Tester", nil else kept[id], carried[id] = nil, true end
 	list(cmd, req, "0:ok:-", {})
 end
@@ -48,9 +58,9 @@ function CHECK(t)
 		t.clickRail(12)
 		assert(textShown("^1 of 3 read$"), "the case's count")
 		local done, total = J.CountBooks("E", nil)
-		assert(total == 7, "all of the Library: " .. total)
+		assert(total == 11, "all of the Library: " .. total)
 		done, total = J.CountBooks("A", nil)
-		assert(total == 6, "without the Horde's own: " .. total)
+		assert(total == 10, "without the Horde's own: " .. total)
 	end)
 	t.step("every thing in the shape of what it is, its pieces inside their sheets", function ()
 		for name, p in pairs(J.BOOK_ART) do assert(p[1] + p[3] <= 1024 and p[2] + p[4] <= 512, name .. " runs off its sheet") end
@@ -86,21 +96,21 @@ function CHECK(t)
 	end)
 	t.step("the Loose Leaf: a slot for each paper", function ()
 		view("Loose Leaf")
-		assert(t.railRow("anywhere") and t.railRow("E").category.total == 1 and textShown("^0 of 1 kept$"), "its sidebar")
+		assert(t.railRow("anywhere") and t.railRow("E").category.total == 4 and textShown("^0 of 1 filled$"), "its sidebar")
 		t.clickRail("anywhere")
 		click(entry("A Letter"))
 		assert(textShown("Missing.|r You have one") and textShown("^Where to get it$"), "the panel")
 		click(slot())
-		assert(asked.LIBP == 1 and textShown("In its slot.|r Kept by Tester") and textShown("^1 of 1 kept$") and t.railRow("anywhere").category.done == 1, "putting in")
+		assert(asked.LIBP == 1 and textShown("In its slot.|r Kept by Tester") and textShown("^1 of 1 filled$") and t.railRow("anywhere").category.done == 1, "putting in")
 		FULL = true click(slot()) FULL = nil
-		assert(textShown("^1 of 1 kept$"), "a refusal changed the slot")
+		assert(textShown("^1 of 1 filled$"), "a refusal changed the slot")
 		click(slot())
-		assert(asked.LIBT == 2 and textShown("^0 of 1 kept$"), "taking out")
+		assert(asked.LIBT == 2 and textShown("^0 of 1 filled$"), "taking out")
 		-- dropped on it
 		t.cursor(778) slot().__scripts.OnReceiveDrag(slot()) tick(1)
 		assert(asked.LIBP == 1, "another item was put in")
 		t.cursor(777) slot().__scripts.OnReceiveDrag(slot()) t.cursor(nil) tick(1)
-		assert(asked.LIBP == 2 and textShown("^1 of 1 kept$"), "a drop")
+		assert(asked.LIBP == 2 and textShown("^1 of 1 filled$"), "a drop")
 		click(slot())
 	end)
 	t.step("a paper a quest hands out: read first, and its source is the quest", function ()
@@ -120,6 +130,44 @@ function CHECK(t)
 		assert(not entry("Horde Orders") and not t.railRow(12), "the Horde's own paper on Alliance")
 		J.SetMasterView("E") tick(1)
 	end)
+	t.step("papers a quest takes back: recorded by reading, in the bags or from the Library's copy", function ()
+		if not t.railRow(1519) then t.clickRail("E") end
+		t.clickRail(1519)
+		assert(textShown("^0 of 3 filled$"), "the three of Stormwind")
+		local puts = asked.LIBP
+		click(entry("Deed to the Farm"))
+		assert(textShown("Missing.|r A quest takes it back") and t.buttonShown("Read").why:IsShown(), "one nobody had")
+		click(entry("Sealed Report"))
+		assert(textShown("You have it: right.click it in your bags") and t.buttonShown("Read").why:IsShown(), "one in the bags")
+		click(slot())
+		t.cursor(802) slot().__scripts.OnReceiveDrag(slot()) t.cursor(nil) tick(1)
+		assert(asked.LIBP == puts, "a paper a quest needs was put in a slot")
+		click(entry("Love Letter"))
+		assert(textShown("Handed in by Altchar, not read yet") and not textShown("^Not read yet") and not t.buttonShown("Read").why:IsShown(), "one handed in unread")
+		click(t.buttonShown("Read"))
+		assert(asked.LIBH == 1, "not asked") assert(t.buttonShown("Back to the shelf"), "its text isn't open") assert(textShown("Recorded.|r"), "not recorded")
+		click(t.buttonShown("Back to the shelf"))
+		assert(textShown("^1 of 3 filled$"), "the count after it")
+		J.LoadBooksRead("E", function () end, true) tick(1)
+		click(t.buttonShown("Read"))
+		assert(asked.LIBH == 1 and t.buttonShown("Back to the shelf"), "a second time it is only opened")
+		click(t.buttonShown("Back to the shelf"))
+	end)
+	t.step("a book that Treasures has too: one slot, a link each way", function ()
+		t.clickRail("D")
+		if not t.railRow(200036) then t.clickRail("D") end
+		t.clickRail(200036)
+		click(entry("Fishing Guide"))
+		local link = assert(row("^Also on Treasures$"), "no link to Treasures")
+		click(link)
+		assert(J.view.section == "fish", "Treasures didn't open: " .. tostring(J.view.section))
+		local back = assert(t.buttonShown("Library"), "no button to the Library")
+		click(back)
+		assert(J.view.section == "library" and textShown("^Also on Treasures$"), "the Library didn't open on it")
+		Journal.ShowCollection("fish", 43627) tick(1)
+		assert(not t.buttonShown("Library"), "a thing with no text has the button")
+		J.OpenSection("library", true) tick(1)
+	end)
 	t.step("Back over the two views, and the text that was open", function ()
 		J.OpenLibrary(1001) tick(1)
 		assert(t.buttonShown("Back to the shelf"), "the text")
@@ -134,7 +182,7 @@ function CHECK(t)
 		assert(J.view.section == "library", "an unknown book")
 		J.StartOver()
 		J.OpenSection("library", true) tick(1)
-		assert(t.railRow("E") and not textShown("kept$"), "it didn't start over on the Archive")
+		assert(t.railRow("E") and not textShown("filled$"), "it didn't start over on the Archive")
 	end)
 	assert(t.errors() == 0, "errors in the steps above")
 	print("library test OK")

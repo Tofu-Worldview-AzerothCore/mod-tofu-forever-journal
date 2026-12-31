@@ -406,6 +406,12 @@ local function buildPanel(d, page, kind, panel)
 	d.source = J.CreateSourceButton(host, kind)
 	d.source:SetSize(70, 24)
 	d.source:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
+	-- A book that can be read stands in the Library too, with this same slot.
+	d.library = J.CreateButton(host, "Library", 74, 24)
+	d.library:SetPoint("LEFT", d.source, "RIGHT", 4, 0)
+	d.library:SetScript("OnClick", function (self) J.OpenLibrary(self.book) end)
+	J.SetTooltip(d.library, "It can be read, so it is on the Library's Loose Leaf too. Both pages show the same slot. Click to open it there.")
+	d.library:Hide()
 	d.use = createUse(kind, panel, host)
 	d.frame:HookScript("OnHide", function () d.use.Sync(nil) end)
 
@@ -514,6 +520,8 @@ local function drawPanel(d, p, page, kind, catalog)
 
 	-- the foot
 	d.source:SetEntry(e)
+	d.library.book = J.LibraryBook(e.id)
+	setShown(d.library, d.library.book ~= nil)
 	d.use.Sync(e)
 end
 
@@ -542,7 +550,10 @@ function J.CreateCabinet(kind, panel)
 	-- What the player holds may have changed while the page was closed; each answer that changed anything draws it again (COLLECTION_OWNED).
 	local function refresh()
 		J.RefreshToys()
-		if info.trophy then J.RefreshTrophies() end
+		if info.trophy then
+			J.RefreshTrophies()
+			J.LoadShelves(function (all) if all and page and page.picked and panel:IsVisible() then page.DrawDetail() end end) -- which of them the Library has too
+		end
 		J.RefreshOwners(kind)
 	end
 
