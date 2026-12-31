@@ -112,6 +112,46 @@ function CHECK(t)
 		assert(m.__creature == 308 and not m.playerKey and units == 3, "the character comes back over a creature")
 	end)
 
+	t.step("a stand holds a weapon in each hand, whatever the client's next hand is", function ()
+		-- TryOn as the client has it (Wow.exe 0x5980D0): kinds by their inventory type, two lanes, and one "next hand" for all frames. grip: Titan's Grip.
+		local info, next, grip = GetItemInfo, "main", false
+		local kinds = { [1] = "INVTYPE_WEAPON", [2] = "INVTYPE_WEAPON", [3] = "INVTYPE_WEAPONMAINHAND", [4] = "INVTYPE_WEAPONOFFHAND", [5] = "INVTYPE_2HWEAPON", [6] = "INVTYPE_2HWEAPON", [7] = "INVTYPE_HOLDABLE", [2362] = "INVTYPE_SHIELD", [9] = "INVTYPE_HEAD" }
+		local unknown
+		GetItemInfo = function (id) id = tonumber(id) or tonumber(tostring(id):match("item:(%d+)")) if kinds[id] and id ~= unknown then return "Item", "item:" .. id, 1, 1, 1, "", "", 1, kinds[id] end end
+		local m = J.CreateStand(host, "scene")
+		local hands, head
+		function m:Undress() hands, head = {}, nil end
+		function m:TryOn(link)
+			local id = tonumber(link:match("item:(%d+)"))
+			local kind = kinds[id]
+			if kind == "INVTYPE_HEAD" then head = id return end
+			local lane
+			local held = hands.main and kinds[hands.main]
+			if kind == "INVTYPE_WEAPON" and not (held and held ~= "INVTYPE_SHIELD") then lane = "main"
+			elseif kind == "INVTYPE_WEAPON" or kind == "INVTYPE_2HWEAPON" and grip then lane, next = next, next == "main" and "off" or "main"
+			else lane, next = (kind == "INVTYPE_2HWEAPON" or kind == "INVTYPE_WEAPONMAINHAND") and "main" or "off", "main" end
+			hands[lane] = id
+		end
+		hands = {}
+		for _, pair in ipairs({ { 1, 2 }, { 3, 1 }, { 1, 4 }, { 1, 2362 }, { 3, 7 }, { 5, 6, true }, { 5, 1, true }, { 1, 5, true }, { 3, 5, true }, { 5, 2362, true } }) do
+			grip = pair[3]
+			for _, start in ipairs({ "main", "off" }) do
+				next = start
+				for try = 1, 3 do
+					m.Wear("hands" .. try, { 9 }, nil, pair[1], pair[2])
+					assert(hands.main == pair[1] and hands.off == pair[2] and head == 9, ("%d and %d, next %s, try %d: %s and %s"):format(pair[1], pair[2], start, try, tostring(hands.main), tostring(hands.off)))
+				end
+			end
+		end
+		grip, unknown = false, 2362
+		m.Wear("wait", {}, nil, 1, 2)
+		assert(hands.main == 1 and not hands.off, "the off hand doesn't wait for what the client doesn't know")
+		unknown = nil
+		m.Wear("wait", {}, nil, 1, 2)
+		assert(hands.main == 1 and hands.off == 2, "the off hand doesn't come once it is known")
+		GetItemInfo = info
+	end)
+
 	t.step("the camera's copy: neutral for it, whenever it comes, and the view back after", function ()
 		local m = CreateModelView(host)
 		J.ShowCreature(m, 308)

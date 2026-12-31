@@ -1,4 +1,4 @@
--- The Equipment page (TofuTryGear.lua) on the smoke test's stand-in for the game: the slots pick up, equip, and use as the game's own, the best set is looked for without a button, Show Suggestions puts it on the character with pink edges and equips nothing, Equip Suggested asks once about binding and then equips in order, the bank is left alone while it is closed, a slot's list has the best first, the hands give way to each other, equipment sets save, equip, and delete, the target sits beside the goal, raid buffs count for the set and for the cards, and better ammunition is loaded last. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/try_gear_test.lua addon/Journal (Lua 5.3 or later); expected: try gear test OK.
+-- The Equipment page (TofuTryGear.lua) on the smoke test's stand-in for the game: the slots pick up, equip, and use as the game's own, the best set is looked for without a button, Show Suggestions puts it on the character with pink edges and equips nothing, Equip Suggested asks once about binding and then equips in order, the bank is left alone while it is closed, a slot's list has the best first, the hands give way to each other, equipment sets save, equip, and delete, a button swaps the melee and the ranged weapons in the picture, the target sits beside the goal, raid buffs count for the set and for the cards, and better ammunition is loaded last. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/try_gear_test.lua addon/Journal (Lua 5.3 or later); expected: try gear test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -208,6 +208,26 @@ function CHECK(t)
 		list(10) row("Lock this slot") t.tick(2)
 		assert(last("CSTM")[5] == "1024" and SEARCHES > searched and slot(10).lock:IsVisible(), last("CSTM")[5])
 		list(10) row("Unlock this slot") t.tick(2)
+	end)
+	t.step("the button swaps the weapons in the picture and nothing else", function ()
+		local swap, model, bank = J.TryGear.swap, J.TryGear.model, ITEMS[6]
+		local function wears(id) return model.worn:find(":" .. id, 1, true) ~= nil end
+		local function bow(row, link) ITEMS[6], WORN[18] = row, link t.fire("UNIT_INVENTORY_CHANGED", "player") t.tick(3) end
+		assert(not swap:IsVisible(), "a button without a ranged weapon")
+		bow(bank:gsub("K,3,2", "E,17,1"), "item:106:0:0:0:0:0:0:0:80")
+		assert(swap:IsVisible() and swap:GetText() == "Show Ranged" and wears(101) and not wears(106), model.worn)
+		local before = set()
+		press("Show Ranged")
+		assert(swap:GetText() == "Show Melee" and wears(106) and not wears(101) and set() == before and calls() == "", model.worn)
+		aim("Tank")
+		assert(swap:GetText() == "Show Ranged" and wears(101) and not wears(106), "a new goal keeps the old pick: " .. model.worn)
+		aim("Ranged Damage")
+		assert(swap:GetText() == "Show Melee" and wears(106) and not wears(101), "Ranged Damage starts on melee: " .. model.worn)
+		press("Show Melee")
+		assert(wears(101) and not wears(106), model.worn)
+		aim("Melee Damage")
+		bow(bank, nil)
+		assert(not swap:IsVisible() and wears(101), model.worn)
 	end)
 	t.step("the target is beside the goal, and a new one gives a new search", function ()
 		local b = assert(t.find(function (f) return f.__kind == "Button" and f:IsVisible() and (f:GetText() or ""):find("^Raid Boss") end), "no target menu")

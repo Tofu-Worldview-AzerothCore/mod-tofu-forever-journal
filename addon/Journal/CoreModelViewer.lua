@@ -281,20 +281,38 @@ function J.ShowCreature(model, entry, locked)
 	end
 end
 
--- An armor stand: J.CreateStand(parent, kind) makes one, J.MakeStand(model) makes one of a detail panel's viewer. model.Wear(key, items, own) shows the player's character in the items (a list of IDs) and nothing else, or over its own gear with own. key names what it stands for: another one starts the view over. Items the client doesn't know yet are asked for; call it again at ITEM_INFO.
+-- TryOn has no way to name a hand. A second one-hand weapon, and any two-hander with Titan's Grip, goes where the client's own "next hand" says, one value for all model frames that turns around at each use (Wow.exe 0x5980D0, the value at 0xACF548), so the off hand's weapon often took the main hand's place. A shield sets the value back to the main hand. From there the off hand's weapon, put on as often as it takes to end in the left hand, and then the main hand's come out right whatever the two are. tools/model_view_test.lua has the client's rules.
+local HAND_RESET = 2362 -- Worn Wooden Shield; put on and taken off again, never seen
+local OFF_TRIES = { INVTYPE_WEAPON = 3, INVTYPE_2HWEAPON = 2 }
+local function dressHands(m, main, off)
+	for _ = 1, OFF_TRIES[select(9, GetItemInfo(off))] or 1 do m:TryOn("item:" .. off) end
+	m:TryOn("item:" .. main)
+end
+
+-- An armor stand: J.CreateStand(parent, kind) makes one, J.MakeStand(model) makes one of a detail panel's viewer. model.Wear(key, items, own, main, off) shows the player's character in the items (a list of IDs) and nothing else, or over its own gear with own. main and off are what it holds in each hand, given together, not in items, and never with own. key names what it stands for: another one starts the view over. Items the client doesn't know yet are asked for; call it again at ITEM_INFO.
 function J.MakeStand(model)
-	function model.Wear(key, items, own)
+	function model.Wear(key, items, own, main, off)
 		local worn = key .. (own and "+" or "=")
-		for _, id in ipairs(items) do
+		local function add(id)
 			local known = GetItemInfo(id)
 			if not known then J.QueryItem(id) end
 			worn = worn .. ":" .. id .. (known and "" or "?")
+			return known
+		end
+		for _, id in ipairs(items) do add(id) end
+		-- The off hand waits until the client knows all three, because it puts on an unknown item later, out of order.
+		local hands = false
+		if main and off then
+			local a, b, c = add(main), add(off), add(HAND_RESET)
+			hands = a and b and c
 		end
 		if model.worn == worn and model.playerKey then return end
 		model.worn = worn
 		J.ShowPlayer(model, "stand:" .. key, function (m)
+			if hands then m:TryOn("item:" .. HAND_RESET) end
 			if not own then m:Undress() end
 			for _, id in ipairs(items) do m:TryOn("item:" .. id) end
+			if hands then dressHands(m, main, off) elseif main and GetItemInfo(main) then m:TryOn("item:" .. main) end
 		end)
 	end
 	return model

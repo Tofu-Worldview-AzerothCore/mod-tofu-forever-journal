@@ -53,7 +53,7 @@ local WHY = {
 }
 
 -- items: by ID, all that could be worn. worn: slot -> ID. tried: what the character shows and doesn't wear: slot -> ID, or "0" for an empty slot. best: the set found, in the same way, nil until the search is over; bestKey: what it was found for. locked: slot -> true.
--- figures: the server's answer for the set the card is about: what is tried, else the best. note, failed: a line in the card, and that the last request was refused. search: the goal looked for now. open: the slot whose list is open. ranks: for that slot, what the goal comes to with each item.
+-- figures: the server's answer for the set the card is about: what is tried, else the best. note, failed: a line in the card, and that the last request was refused. search: the goal looked for now. open: the slot whose list is open. ranged: whether the character holds its ranged weapon, nil while the goal decides. ranks: for that slot, what the goal comes to with each item.
 local state = { items = nil, worn = {}, tried = {}, locked = {}, best = nil, bestKey = nil, figures = nil, note = nil, search = nil, open = nil, ranks = nil, failed = nil }
 local renderAll, loadFigures, loadRanks, suggest
 local hunt = 0 -- goes up when a search starts or stops
@@ -727,20 +727,36 @@ local function drawSlot(b)
 	if tried then b.edge:SetVertexColor(PINK[1], PINK[2], PINK[3]) elseif quality then b.edge:SetVertexColor(J.QualityColor(quality)) end
 end
 
--- What the character on the page wears: everything with a look. The client shows a ranged weapon in place of the others, so it is left out unless the goal is about it.
+-- What the ranged slot holds, when it has a look: a relic has none.
+local function rangedItem()
+	local item = on(17)
+	if item and select(9, GetItemInfo(item.entry)) ~= "INVTYPE_RELIC" then return item end
+end
+
+-- Whether the character holds its ranged weapon: as the button on it says, else as the goal needs. The client shows one or the other, never both.
+local function showsRanged()
+	if not rangedItem() then return false end
+	if state.ranged ~= nil then return state.ranged end
+	return goal().key == "R"
+end
+
+-- What the character on the page wears, everything with a look, as model.Wear takes it: the list, then both hands when both hold something.
 local function look()
 	local out = {}
-	local ranged = goal().key == "R" and on(17)
+	local ranged = showsRanged()
+	local main, off = on(MAIN), on(OFF)
+	local both = not ranged and main and off
 	for _, s in ipairs(SLOTS) do
 		local item = on(s.id)
 		local hand = s.id == MAIN or s.id == OFF
-		if item and s.id ~= 1 and (s.id < 10 or s.id > 13) and (s.id ~= 17 or ranged) and not (hand and ranged) then table.insert(out, item.entry) end
+		if item and s.id ~= 1 and (s.id < 10 or s.id > 13) and (s.id ~= 17 or ranged) and not (hand and (ranged or both)) then table.insert(out, item.entry) end
 	end
 	-- The shirt and the tabard can't be tried, but they show.
 	for _, slot in ipairs({ 4, 19 }) do
 		local id = GetInventoryItemID("player", slot)
 		if id then table.insert(out, 1, id) end
 	end
+	if both then return out, nil, main.entry, off.entry end
 	return out
 end
 
@@ -947,6 +963,7 @@ local function createCard(content)
 			end
 			table.insert(menu, { text = g.name, checked = goal() == g, disabled = not has(g) or nil, tooltipTitle = g.name, tooltipText = g.tip, func = function ()
 				S.saved().tryGoal = g.key
+				state.ranged = nil
 				changed()
 				suggest()
 				renderAll()
@@ -1196,6 +1213,15 @@ local function build(p)
 		for slot in pairs(state.tried) do if slot ~= AMMO then links[slot + 1] = on(slot) and on(slot).link or nil end end
 		return links
 	end, true)
+	-- Swaps the weapons in the picture, never the gear.
+	local swap = J.CreateButton(stage, "", 100, 20)
+	swap:SetFrameLevel(model:GetFrameLevel() + 3)
+	swap:SetPoint("TOPRIGHT", model, "TOPRIGHT", -4, -4)
+	swap:SetScript("OnClick", function ()
+		state.ranged = not showsRanged()
+		renderAll()
+	end)
+	J.SetTooltip(swap, "Changes which weapons your character holds in this picture. What you wear stays the same.")
 	local sets = createSets(doll)
 	sets.slots = slots
 
@@ -1266,6 +1292,8 @@ local function build(p)
 		local width = layout()
 		for _, b in ipairs(slots) do drawSlot(b) end
 		model.Wear("trygear", look())
+		J.SetShown(swap, rangedItem() ~= nil)
+		swap:SetText(showsRanged() and "Show Melee" or "Show Ranged")
 		corner:Update()
 		sets.Draw()
 		switch:Set(VIEWS, coins and "currencies" or "stats")
@@ -1306,6 +1334,7 @@ local function build(p)
 
 	p.Open = function ()
 		state.tried, state.showing, state.locked, state.figures, state.good, state.note, state.failed = {}, nil, {}, nil, nil, nil, nil
+		state.ranged = nil
 		same("gear")
 		same("auras")
 		loadItems()
@@ -1374,7 +1403,7 @@ local function build(p)
 		end
 	end)
 	J.On("READY", function () if p:IsVisible() then p.Open() end end)
-	J.TryGear = { state = state, slots = slots, model = model, writeSet = writeSet, pickGoal = card.pickGoal, show = card.show, time = card.time, sets = sets } -- tools/try_gear_test.lua
+	J.TryGear = { state = state, slots = slots, model = model, swap = swap, writeSet = writeSet, pickGoal = card.pickGoal, show = card.show, time = card.time, sets = sets } -- tools/try_gear_test.lua
 end
 
 Journal.TofuTab("trygear", {
