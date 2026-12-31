@@ -7,6 +7,7 @@ Runs every tools/*_test.lua with the real places and widths of tools/layout_geom
   OVER   two texts share the same place
   LONG   the same would happen with a name of 40 letters, as the longest quests, items, and achievements have
   CUT    a text ends in "..." for want of room, and no hover has the whole of it
+  SHORT  a text ends in "..." and only a hover has the whole of it: give it more lines (J.FitLines) or more room
   MORE   a text can be drawn on more lines than its page made room for, because the client draws letters a little wider than it says (J.TextWidth and J.TextHeight in Parts.lua allow for that)
   LOST   nothing places the text (with --all)
 
@@ -30,8 +31,8 @@ KNOWN = {
     ("LONG", "TofuServices.lua", "Oldwick"): "the same, without the mark",
 }
 
-# Files whose CUT, MORE, and "by measuring" texts still wait, because another thread held them when the rule came (2026-12-30): only take files off. Every other kind of finding counts in them too.
-WAITING = {"CorePage.lua"}
+# Files whose CUT, MORE, and "by measuring" texts still wait, because another thread holds them: only take files off. Every other kind of finding counts in them too.
+WAITING = set()
 
 GEOMETRY_AT = "math.atan2 = math.atan2 or math.atan"
 STEP = 'local function step(name, fn)\n'

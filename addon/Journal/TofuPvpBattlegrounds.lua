@@ -259,12 +259,7 @@ local function build(panel)
 		end
 		-- without levels the name stands in the middle
 		local _, fs = pg:Cell(text, x, levels and y or y - 8, w, TITLE_FONT, 1, 0.82, 0)
-		-- the width of the whole name on one line (0 is no limit); a smaller font when even that is too wide
-		fs:SetWidth(0)
-		if (fs:GetStringWidth() or 0) > w then
-			fs:SetFontObject(GameFontNormal)
-			fs:SetTextColor(1, 0.82, 0)
-		end
+		J.FitText(fs, text, w, TITLE_FONT, GameFontNormal)
 		fs:SetWidth(w)
 		if levels then pg:Cell(levels, x, y - 18, w, GameFontHighlightSmall) end
 		pg.y = top - h - 4

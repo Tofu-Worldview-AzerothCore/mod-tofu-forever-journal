@@ -82,6 +82,11 @@ function J.CreateEntryRow(b)
 		self.desc:SetText("")
 		self.marks:SetEntry({})
 	end
+	local function fit(self, name, room, left)
+		local _, lines = J.FitLines(self.name, name, room, 2, 14, GameFontNormal, GameFontNormalSmall)
+		self.name:ClearAllPoints()
+		self.name:SetPoint("TOPLEFT", self, "TOPLEFT", left, lines > 1 and -1 or -3)
+	end
 	function b:Fill(o)
 		if self.section and self.section:IsShown() then
 			self.section:Hide()
@@ -91,23 +96,20 @@ function J.CreateEntryRow(b)
 		self.check:SetAlpha(o.icon and 1 or o.bright or o.done and 1 or 0.35)
 		self.check:SetSize(o.icon and 28 or 14, o.icon and 28 or 14)
 		local left = o.icon and 36 or 22
-		self.name:ClearAllPoints()
-		self.name:SetPoint("TOPLEFT", self, "TOPLEFT", left, -3)
-		self.name:SetText(o.name)
 		local c = o.color or { 1, 0.82, 0 }
 		self.name:SetTextColor(c[1], c[2], c[3])
 		self.figure:SetText(o.figure or "")
 		J.SetShown(self.lock, o.locked)
 		self.tags:Reset()
+		local room = self:GetWidth() - left - J.TextWidth(o.figure) - (o.locked and 14 or 0) - 8
 		if o.tags and #o.tags > 0 then
 			local widths, taken = {}, 0
 			for i, text in ipairs(o.tags) do
 				widths[i] = self.tags:Get():Set(text)
 				taken = taken + widths[i] + 4
 			end
-			self.name:SetWidth(0)
-			local room = self:GetWidth() - left - (self.figure:GetStringWidth() or 0) - (o.locked and 14 or 0) - 10
-			local wide = math.max(40, math.min((self.name:GetStringWidth() or room) + 2, room - taken))
+			local wide = math.max(40, math.min(J.TextWidth(o.name, GameFontNormal), room - taken))
+			fit(self, o.name, wide, left)
 			self.name:SetWidth(wide)
 			local x = left + wide + 4
 			for i, width in ipairs(widths) do
@@ -117,7 +119,8 @@ function J.CreateEntryRow(b)
 				x = x + width + 4
 			end
 		else
-			self.name:SetPoint("RIGHT", o.locked and self.lock or self.figure, "LEFT", -4, 0)
+			fit(self, o.name, room, left)
+			self.name:SetWidth(room)
 		end
 		self.desc:SetText(o.desc or "")
 		self.marks:SetEntry(o.marks or {})

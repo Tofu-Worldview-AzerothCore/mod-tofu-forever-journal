@@ -117,7 +117,14 @@ do
 	function methods:SetScrollChild(c) c.__scrollOf = self gen = gen + 1 end
 	function methods:SetVerticalScroll(v) self.__vscroll = v gen = gen + 1 end
 	function methods:SetFont(_, s) self.__fsize = s gen = gen + 1 end
+	-- The client does nothing when a text already has that font object, even when SetFont gave it another size since (CSimpleFontable::SetFontObject; a sentence cut on Quests, 2026-12-31).
 	function methods:SetFontObject(f)
+		if type(f) == "string" then f = _G[f] end
+		if f ~= nil and f == (rg(self, "__fobj") or _G[rg(self, "__font") or ""]) then return end
+		self.__fobj = f
+		if type(f) == "table" and not rg(f, "GetFont") then
+			for k, v in pairs(_G) do if v == f and type(k) == "string" and k:find("Font") then local size = sizeOf({ __font = k }) f.GetFont = function () return "Fonts\\FRIZQT__.TTF", size end end end
+		end
 		for k, v in pairs(_G) do if v == f and type(k) == "string" and k:find("Font") then self.__font, self.__fsize = k, nil end end
 		gen = gen + 1
 	end
@@ -261,6 +268,7 @@ do
 					hover = rg(p, "__scripts") and p.__scripts.OnEnter ~= nil
 					p = rg(p, "__parent")
 				end
+				if hover then say("SHORT", step, o, string.format("needs %.0f, has %.0f", o.__need, a.rect[3] - a.rect[1])) end
 				if not hover then say("CUT", step, o, string.format("needs %.0f, has %.0f%s", o.__need, a.rect[3] - a.rect[1], rg(o, "cut") and ", and no hover" or "")) end
 			end
 		end

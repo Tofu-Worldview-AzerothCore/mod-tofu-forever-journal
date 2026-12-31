@@ -867,7 +867,7 @@ function J.CreateQuestLog(listHost, paneHost)
 			right = r:SetMarks(not crumb and q or nil, right)
 			local room = math.max(40, width - NAME_X - right)
 			r.name:SetWidth(room)
-			J.FitText(r.name, q.name, room, GameFontNormal, GameFontNormalSmall)
+			J.FitLines(r.name, q.name, room, 2, 14, GameFontNormal, GameFontNormalSmall)
 			y = y + ROW + GAP
 		end
 
@@ -934,7 +934,7 @@ function J.CreateQuestLog(listHost, paneHost)
 			right = g:SetMarks(g.limit, math.max(right, PIPS_WIDTH))
 			local room = math.max(40, full - NAME_X - right)
 			g.name:SetWidth(room)
-			J.FitText(g.name, g.chain, room, GameFontNormal, GameFontNormalSmall)
+			J.FitLines(g.name, g.chain, room, 2, 14, GameFontNormal, GameFontNormalSmall)
 			y = y + ROW + GAP
 			if open then
 				for _, m in ipairs(members) do if m.crumb then place(m.crumb, INDENT, true) else place(m, INDENT) end end

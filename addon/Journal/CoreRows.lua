@@ -180,8 +180,9 @@ local function fill(b, o, L, width)
 	b.figure:SetWidth(0)
 	b.figure:SetText(figure)
 	b.figure:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -math.floor((L.least - 11) / 2))
-	local right = figure ~= "" and math.min(J.TextWidth(figure), math.floor((width - left) * 0.6)) + 10 or 4
-	if figure ~= "" then b.figure:SetWidth(right - 9) end
+	local needed, most = figure ~= "" and J.TextWidth(figure) or 0, math.floor((width - left) * 0.6)
+	local right = figure ~= "" and math.min(needed, most) + 10 or 4
+	if needed > most then b.figure:SetWidth(right - 9) end -- else as wide as it is, so that nothing can cut it
 	J.SetShown(b.lock, o.locked)
 	if o.locked then
 		b.lock:SetPoint("TOPRIGHT", b, "TOPRIGHT", -right, -math.floor((L.least - 12) / 2))
@@ -189,7 +190,7 @@ local function fill(b, o, L, width)
 	end
 
 	-- the name, with its tags after it
-	b.name:SetFontObject(_G[L.font])
+	J.SetFont(b.name, L.font)
 	b.name:SetText(o.text or o.name or "")
 	local c = (o.dim or o.locked) and J.LOCKED_TEXT_COLOR or o.done and L.done or o.color or (acts and (o.click or o.item) and L.link or L.plain)
 	b.name:SetTextColor(c[1], c[2], c[3])

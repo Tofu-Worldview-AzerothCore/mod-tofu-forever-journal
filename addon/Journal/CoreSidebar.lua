@@ -67,7 +67,7 @@ local function railArt(b, layer, file, blend)
 	return parts
 end
 
--- The names of one list all have the same size (Chris, 2026-12-31): a list at the top has the normal font, one under a heading the small font, and where a name needs more room than it has, every name of its list gets the next smaller size. Only a name too long at the last size ends in "...".
+-- The names of one list all have the same size (Chris, 2026-12-31): a list at the top has the normal font, one under a heading the small font, and where a name needs more room than it has, every name of its list gets the next smaller size. A name too long at the last size goes on a second line.
 local RAIL_SMALL, RAIL_SMALLEST = 10, 9 -- the small font's size, and the last one
 local RAIL_SPARE = 0.96 -- the client drew "Thousand Needles" wider than J.TextWidth allows for, so a name counts as fitting only with this much of its room
 
@@ -121,7 +121,7 @@ function J.CreateRail(parent, onSelect, opts)
 		b.note = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 		b.note:SetJustifyH("RIGHT")
 		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		b.label:SetHeight(14) -- one line (listFont); the hover has the name too
+		b.label:SetHeight(14) -- one line (listFont), or two for a name that is too long even so; the hover has the name too
 		b.label:SetJustifyH("LEFT")
 		railArt(b, "HIGHLIGHT", "UI-Achievement-Category-Highlight", "ADD")
 		b.chosen = railArt(b, "BORDER", "UI-Achievement-Category-Highlight", "ADD") -- over the plate, under the icon
@@ -189,14 +189,20 @@ function J.CreateRail(parent, onSelect, opts)
 				b.note:SetText(c.note or "")
 				J.SetLocked(b, c.locked, { size = 12, point = { "CENTER", b.icon, "BOTTOMRIGHT", -2, 5 } })
 				local color = c.locked and { r = 0.6, g = 0.6, b = 0.6 } or c.color or depth > 0 and { r = 1, g = 1, b = 1 } or { r = 1, g = 0.82, b = 0 }
-				b.label:SetFontObject(font)
-				if size then b.label:SetFont(STANDARD_TEXT_FONT, size) end
+				J.SetFont(b.label, font, size)
 				b.label:SetTextColor(color.r, color.g, color.b)
 				b.label:ClearAllPoints()
 				b.label:SetPoint("LEFT", b, "LEFT", 33 + gutter, lift)
 				if c.note and c.note ~= "" then b.label:SetPoint("RIGHT", b.note, "LEFT", -4, 0) else b.label:SetPoint("RIGHT", b, "RIGHT", -12, lift) end
 				b.label:SetText(c.name)
-				b.label.cut = size ~= nil and J.TextWidth(c.name, font) * size / RAIL_SMALL > nameRoom(c, opts.width or J.RAIL_WIDTH, gutter, depth) -- the row's hover has it whole (tools/layout_test.py)
+				b.label:SetHeight(14)
+				local room = nameRoom(c, opts.width or J.RAIL_WIDTH, gutter, depth)
+				b.label.cut = size ~= nil and J.TextWidth(c.name, font) * size / RAIL_SMALL > room -- the row's hover has it whole (tools/layout_test.py)
+				if b.label.cut then -- on two lines, a little higher when the bar is under them
+					J.FitLines(b.label, c.name, room, 2, 14, font)
+					b.label:SetPoint("LEFT", b, "LEFT", 33 + gutter, lift * 2)
+					if not (c.note and c.note ~= "") then b.label:SetPoint("RIGHT", b, "RIGHT", -12, lift * 2) end
+				end
 				b.progress:SetCount(c.done, c.total)
 				J.SetShown(b.progress, counted)
 				local icon = c.icon or opts.icons and opts.icons[c.id]

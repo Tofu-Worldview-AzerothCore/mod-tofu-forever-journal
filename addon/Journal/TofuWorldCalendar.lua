@@ -12,7 +12,8 @@ local ART = "Interface\\Calendar\\"
 local PLAIN = ART .. "Holidays\\Calendar_DefaultHoliday"
 local HEAD, WEEK = 36, 22 -- the row with the month's name, and the weekdays
 local MOST = 4 -- names on a day
-local SMALL, BIG = 12, 24 -- a name's height: one line, or two when a day has one or two of them
+local SMALL = 12 -- a name's height on one line; a longer one goes on more lines where the day has the room
+local NUMBER = 20 -- the room of the day's number over the names
 local ICON = 40 -- the side of a day's icon, at most
 -- The game's days are 91 pixels wide and high; ours take the room there is.
 local STOCK_DAY = 91
@@ -128,29 +129,40 @@ local function createDay(grid, index, w, h, spec)
 		if o.art and not self.art:SetTexture(o.art) then self.art:SetTexture(PLAIN) end
 		J.SetShown(self.overlay, o.overlay ~= nil and self.overlay:SetTexture(o.overlay) and true or false)
 		local shown = math.min(#o.labels, MOST)
-		local height = shown <= 2 and BIG or SMALL
+		local texts, high, spare = self.labels, {}, math.floor((h - NUMBER - 3 - shown * SMALL) / 10)
+		local total = 0
+		for _, most in ipairs({ 2, 9 }) do -- a second line for each name first, then what is left
+			for i = 1, shown do
+				local fs, had = texts[i].text, high[i] and high[i].lines or 1
+				if not high[i] or fs.cut then
+					local height, lines = J.FitLines(fs, o.labels[i].text, w - 10, math.min(most, had + math.max(0, spare)), SMALL, GameFontHighlightSmall)
+					spare = spare - (lines - had)
+					high[i] = { height = height, lines = lines }
+				end
+			end
+		end
+		for i = 1, shown do total = total + high[i].height end
 		self.shown = shown
 		-- In the middle of the room over the names.
-		local room = h - 3 - shown * height
-		local size = math.min(ICON, room - 6)
+		local room = h - 3 - total
+		local size = math.max(8, math.min(ICON, room - 6))
 		J.SetShown(self.icon, o.icon ~= nil and o.art == nil)
 		self.icon:SetTexture(o.icon)
 		self.icon:SetSize(size, size)
 		self.icon:SetPoint("TOP", self, "TOP", 0, -(room - size) / 2)
 		self.more:SetText(#o.labels > MOST and "+" .. #o.labels - MOST or "")
 		J.SetShown(self.shade, shown > 0)
-		self.shade:SetHeight(math.min(h, shown * height + 24))
+		self.shade:SetHeight(math.min(h, total + 24))
+		local under = 3 + total
 		for i, b in ipairs(self.labels) do
 			local l = i <= shown and o.labels[i]
 			b.label = l or nil
 			J.SetShown(b, l)
 			if l then
-				b:SetSize(w - 10, height)
-				b:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 5, 3 + (shown - i) * height)
-				-- Both given, so that the client cuts a long name with "...".
-				b.text:SetSize(w - 10, height)
-				J.FitText(b.text, l.text, height == SMALL and w - 10 or math.huge, GameFontHighlightSmall)
-				b.text.cut = true -- the day's hover has every name whole
+				under = under - high[i].height
+				b:SetSize(w - 10, high[i].height)
+				b:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 5, under)
+				b.text:SetWidth(w - 10) -- the day's hover has every name whole
 				b.text:SetTextColor(l.r or 1, l.g or 1, l.b or 1)
 				J.SetShown(b.on, l.picked)
 			end

@@ -127,14 +127,23 @@ end
 
 local DRAWN = 1.08 -- how much wider than it says the client may draw a text
 local SMALLEST = 9
+-- Gives a text a font object, in a size of its own when there is one. The client does nothing when the text already has that object, even when SetFont changed its size since, so the size is always set.
+function J.SetFont(fs, font, size)
+	font = type(font) == "string" and _G[font] or font
+	fs:SetFontObject(font)
+	local path, own, flags = STANDARD_TEXT_FONT, nil, nil
+	if font and font.GetFont then path, own, flags = font:GetFont() end -- the tests' fonts have none
+	if size or own then fs:SetFont(path, size or own, flags) end
+end
+
 local ruler
 local function needs(text, font, size)
 	if not ruler then
 		ruler = (J.frame or UIParent):CreateFontString(nil, "BACKGROUND")
+		ruler:SetPoint("TOPLEFT")
 		ruler:Hide()
 	end
-	ruler:SetFontObject(font)
-	if size then ruler:SetFont(STANDARD_TEXT_FONT, size) end
+	J.SetFont(ruler, font, size)
 	ruler:SetText(text)
 	return math.ceil((ruler:GetStringWidth() or 0) * DRAWN) + 1
 end
@@ -157,7 +166,7 @@ function J.PutPair(name, value, host, x, y, width)
 	if left + right + 6 <= width then
 		name:SetSize(width - right - 6, 12)
 		value:SetPoint("TOPRIGHT", host, "TOPLEFT", x + width, -y)
-		value:SetSize(right, 12)
+		value:SetSize(0, 12) -- as wide as it is: it fits
 		value:SetJustifyH("RIGHT")
 		return y + 12
 	end
@@ -175,11 +184,28 @@ function J.FitText(fs, text, room, font, small)
 		font = small or font
 		if needs(text, font) > room then size = SMALLEST end
 	end
-	fs:SetFontObject(font)
-	if size then fs:SetFont(STANDARD_TEXT_FONT, size) end
+	J.SetFont(fs, font, size)
 	fs:SetTextColor(r, g, b) -- a font object brings its own color
 	fs.cut = size ~= nil and needs(text, font, size) > room
 	fs:SetText(text)
+end
+
+-- J.FitText for a place that can hold more lines: a text that is still too long at the smallest size goes on up to `most` lines of LINE pixels. The text's own height becomes `one` for a single line, else what its lines need, and is returned with the number of lines.
+local LINE = 10
+function J.FitLines(fs, text, room, most, one, font, small)
+	J.FitText(fs, text, room, font, small)
+	local lines, height = 1, one
+	if fs.cut and most > 1 then
+		local single = ruler:GetStringHeight() or LINE -- FitText measured it last, at the smallest size
+		ruler:SetWidth(room / DRAWN)
+		local all = math.max(2, math.floor((ruler:GetStringHeight() or 0) / math.max(1, single) + 0.5))
+		ruler:SetWidth(0)
+		fs.cut = all > most
+		lines = math.min(all, most)
+		height = lines * LINE + 1
+	end
+	fs:SetHeight(height)
+	return height, lines
 end
 
 function J.HoverWhole(frame, texts)

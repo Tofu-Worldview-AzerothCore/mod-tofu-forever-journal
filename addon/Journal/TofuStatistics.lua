@@ -223,7 +223,7 @@ local function build(panel)
 				for i = 1, #COLUMNS do
 					local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 					fs:SetPoint("RIGHT", f, "RIGHT", -8 - (#COLUMNS - i) * COLUMN, 0)
-					fs:SetWidth(COLUMN - 6)
+					fs:SetWidth(COLUMN - 2)
 					fs:SetHeight(12)
 					fs:SetJustifyH("RIGHT")
 					f.values[i] = fs
@@ -254,7 +254,7 @@ local function build(panel)
 					f.bg:SetAlpha(0.5)
 				end
 				f.name:SetText((item.own and BOOK or "") .. item.name)
-				for i, fs in ipairs(f.values) do J.FitText(fs, item.values[i], COLUMN - 6, GameFontHighlightSmall) end
+				for i, fs in ipairs(f.values) do J.FitText(fs, item.values[i], COLUMN - 2, GameFontHighlightSmall) end
 			end,
 		},
 	})

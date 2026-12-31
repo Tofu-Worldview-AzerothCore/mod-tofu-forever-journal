@@ -1020,18 +1020,18 @@ function J.CreateQuestList(parent, lazyItems)
 			r.status:SetText(status)
 			r.status:SetTextColor(statusColor[1], statusColor[2], statusColor[3])
 			local room = math.max(80, width - TEXT_X - J.TextWidth(status) - 16)
-			J.FitText(r.giver, giverText(q), room, GameFontHighlightSmall)
+			local more = J.FitLines(r.giver, giverText(q), room, 3, 12, GameFontHighlightSmall) - 12 -- a long line goes on under itself, and moves the rest down
 			r.giver:SetWidth(room)
 
-			local top = 42
+			local top = 42 + more
 			if not inGroup and q.start and (q.step or 0) > 0 then
 				r.chain.text:SetText(chainText(q))
 				r.chain.pin = q.start.giverKind ~= "I" and q.start.giver ~= "" and J.Has(J.HELLO_MAP_PINS)
 				r.chain:ClearAllPoints()
-				r.chain:SetPoint("TOPLEFT", r, "TOPLEFT", TEXT_X, -38)
+				r.chain:SetPoint("TOPLEFT", r, "TOPLEFT", TEXT_X, -38 - more)
 				r.chain:SetWidth(width - TEXT_X - 12)
 				r.chain:Show()
-				top = 54
+				top = 54 + more
 			else
 				r.chain:Hide()
 			end
