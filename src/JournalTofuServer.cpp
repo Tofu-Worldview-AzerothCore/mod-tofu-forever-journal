@@ -12,6 +12,10 @@
  *   SRVS:<req>:<text>             -> SRVSR:<req>:<rows>:<generation>, SRVSD rows, SRVSE
  *       <id>                          the entries whose name (first) or text (after them) contains the text, any case
  *
+ *   SRVG:<req>:<stage>            -> SRVGR:<req>:<rows>:<generation>:<id>:<the character's own stage>, SRVGD rows as SRVP's, SRVGE
+ *       the page of a progression stage: the entry whose name begins with "Stage <stage>:". Stage 0, or a stage without a page, gives id 0 and no rows
+ *   STAGE:0:<stage>               sent unasked, when a character in Progression mode has reached a stage: the addon shows its page in a pop-up
+ *
  * Released under the MIT License.
  */
 
@@ -19,9 +23,11 @@
 #include "DBCStores.h"
 #include "Journal.h"
 #include "JournalTofu.h"
+#include "JournalTofuGoals.h"
 #include "JournalTofuWiki.h"
 #include "Log.h"
 #include "Player.h"
+#include "PlayerScript.h"
 #include "WorldScript.h"
 #include <algorithm>
 #include <cstdint>
@@ -205,21 +211,68 @@ namespace
         Send(player, "SRVTE:" + req);
     }
 
+    // An entry's text in pieces, for SRVP and SRVG.
+    std::vector<std::string> TextRows(Player* player, Wiki::Entry const& entry)
+    {
+        std::vector<std::string> rows;
+        for (std::string const& piece : Cut(Escape(Fill(player, entry.text), TEXT_MAX), PIECE_SIZE))
+            rows.push_back(std::to_string(rows.size() + 1) + "," + piece);
+        return rows;
+    }
+
     void HandlePage(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         Snapshot const wiki = GetWiki();
         uint32 id = 0;
         std::vector<std::string> rows;
         if (wiki.list && args.size() > 2 && ParseUInt(args[2], id) && id > 0 && id <= wiki.list->size())
-        {
-            std::vector<std::string> const pieces = Cut(Escape(Fill(player, (*wiki.list)[id - 1].text), TEXT_MAX), PIECE_SIZE);
-            for (std::size_t i = 0; i < pieces.size(); ++i)
-                rows.push_back(std::to_string(i + 1) + "," + pieces[i]);
-        }
+            rows = TextRows(player, (*wiki.list)[id - 1]);
         Send(player, "SRVPR:" + req + ":" + std::to_string(rows.size()) + ":" + std::to_string(wiki.generation) + ":" + std::to_string(id));
         SendRows(player, "SRVPD:" + req, rows);
         Send(player, "SRVPE:" + req);
     }
+
+    void HandleStage(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        Snapshot const wiki = GetWiki();
+        uint32 stage = 0, id = 0;
+        std::vector<std::string> rows;
+        if (wiki.list && args.size() > 2 && ParseUInt(args[2], stage) && stage)
+        {
+            std::string const name = "Stage " + std::to_string(stage) + ":";
+            auto const found = std::ranges::find_if(*wiki.list, [&name](Wiki::Entry const& entry) { return entry.name.starts_with(name); });
+            if (found != wiki.list->end())
+            {
+                id = uint32(found - wiki.list->begin()) + 1;
+                rows = TextRows(player, *found);
+            }
+        }
+        Send(player, "SRVGR:" + req + ":" + std::to_string(rows.size()) + ":" + std::to_string(wiki.generation) + ":" + std::to_string(id) + ":" + std::to_string(Goals::ReachedStage(player)));
+        SendRows(player, "SRVGD:" + req, rows);
+        Send(player, "SRVGE:" + req);
+    }
+
+    // Tells a character's addon that it has reached a stage. Reaching one can fill in others (66001 to 66018, one quest after the other), so it waits and only the last counts; the wait also lets the loot window and the boss's last words come first.
+    constexpr Milliseconds STAGE_DELAY = 4s;
+
+    class JournalTofuServerPlayer : public PlayerScript
+    {
+    public:
+        JournalTofuServerPlayer() : PlayerScript("JournalTofuServerPlayer", { PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST }) { }
+
+        void OnPlayerCompleteQuest(Player* player, Quest const* quest) override
+        {
+            uint32 const id = quest->GetQuestId();
+            if (id <= Goals::STAGE_QUEST_BASE || id > Goals::STAGE_QUEST_BASE + Goals::LAST_STAGE || !GetConfig().enabled)
+                return;
+            uint8 const stage = uint8(id - Goals::STAGE_QUEST_BASE);
+            player->m_Events.AddEventAtOffset([player, stage]
+            {
+                if (AddonFeatures(player) && Goals::ReachedStage(player) == stage && Goals::PlayedStage(player, stage))
+                    Send(player, "STAGE:0:" + std::to_string(stage));
+            }, STAGE_DELAY);
+        }
+    };
 
     void HandleSearch(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
@@ -250,6 +303,8 @@ namespace
             HandlePage(player, req, args);
         else if (command == "SRVS")
             HandleSearch(player, req, args);
+        else if (command == "SRVG")
+            HandleStage(player, req, args);
         else
             SendError(player, req, "unknown");
     }
@@ -266,4 +321,5 @@ void AddJournalTofuServer()
     AddJournalTofuFigures();
     Journal::RegisterCommand("SRV", HandleServer, 1.0f);
     new JournalTofuServerWorld();
+    new JournalTofuServerPlayer();
 }

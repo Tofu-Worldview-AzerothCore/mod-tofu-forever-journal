@@ -16,6 +16,9 @@
 #define JOURNAL_TOFU_DRESSING_H
 
 #include "DBCStores.h"
+#if __has_include("IndividualProgressionHaste.h")
+#include "IndividualProgressionHaste.h"
+#endif
 #include "Item.h"
 #include "JournalTofuRaidBuffs.h"
 #include "Log.h"
@@ -87,6 +90,7 @@ namespace Journal::Dressing
         explicit Dressed(Player* player) : _player(player), _worn(WornBy(player)), _on(_worn), _health(player->GetHealth()), _ammo(player->GetUInt32Value(PLAYER_AMMO_ID))
         {
             Quiet() = true;
+            Haste();
             for (Item* item : _worn)
                 if (item)
                     _home[item] = { NULL_SLOT, nullptr }; // nowhere, while it is off
@@ -175,6 +179,7 @@ namespace Journal::Dressing
                 _player->_ApplyAmmoBonuses();
             }
             WeaponTalents();
+            Haste();
             _player->SetCanModifyStats(true);
             Settle();
         }
@@ -248,6 +253,14 @@ namespace Journal::Dressing
             Mods(item, slot, true);
         }
 
+        // A hunter's haste from the quiver or built into the shots goes by the ranged weapon and the progression stage. Bags are not tried, so a real change of weapon leaves this to the progression module, and so does this.
+        void Haste()
+        {
+#if __has_include("IndividualProgressionHaste.h")
+            RangedHaste::Refresh(_player);
+#endif
+        }
+
         // Talents and passives that need a certain weapon or armor. Buffs that need one stay, so that no real buff is lost.
         void WeaponTalents()
         {
@@ -264,7 +277,7 @@ namespace Journal::Dressing
                 _dropped.insert(id);
             }
             _player->ApplyItemDependentAuras(nullptr, true);
-            // That gives back only what the character has learned. One that a module put on (89507 of the progression module slows bows and crossbows) comes back here, as soon as a weapon fits it again.
+            // That gives back only what the character has learned. One that a module put on comes back here, as soon as a weapon fits it again.
             for (uint32 id : _dropped)
                 if (SpellInfo const* spell = sSpellMgr->GetSpellInfo(id); spell && !_player->HasAura(id) && _player->HasItemFitToSpellRequirements(spell))
                     _player->AddAura(id, _player);

@@ -508,6 +508,7 @@ AlertFrame = { events = { ACHIEVEMENT_EARNED = true }, RegisterEvent = function 
 local echoOnly = false -- a realm without the module: the whisper to yourself just comes back
 local servicesState -- the SVCS rows
 local patchGeneration = 1
+raidStage = 13 -- the character's own progression stage
 local patchRows = { "P,1,3.3.5 - 1.2.1,12/25/26,Bags", "P,2,3.3.5 - 1.2.0,12/24/26,Patch Notes", "P,3,3.3.5 - 1.1.x,Before patch notes,Old" } -- the PNTL rows
 local patchNews = {} -- the PNTN rows
 local emptyLibrary = false -- the J answer: no books read yet
@@ -540,10 +541,13 @@ local function serve(msg)
 		list("SVCX", req, "0:1", {})
 	elseif cmd == "SRVT" then
 		list("SRVT", req, "0:1:" .. wikiGeneration .. ":0", tonumber(args[3]) ~= wikiGeneration and {
-			"N,1,0,Collections,INV_Misc_Bag_10", "N,2,1,Codes,-", "N,3,2,Landro's Gift Box,-", "N,4,2,Pet Box,-", "N,5,0,Leveling,-", "N,6,5,Challenge Rewards,INV_Misc_Gift_02" } or {})
+			"N,1,0,Collections,INV_Misc_Bag_10", "N,2,1,Codes,-", "N,3,2,Landro's Gift Box,-", "N,4,2,Pet Box,-", "N,5,0,Leveling,-", "N,6,5,Challenge Rewards,INV_Misc_Gift_02", "N,7,5,Stage 14%3A Ulduar,-", "N,8,5,Stage 1%3A Blackwing Lair,-" } or {})
 	elseif cmd == "SRVP" then
 		local text = wikiTexts[tonumber(args[3])]
 		list("SRVP", req, "1:" .. wikiGeneration .. ":" .. args[3], text and { "1," .. text:sub(1, 40), "2," .. text:sub(41, 200), "3," .. text:sub(201) } or {})
+	elseif cmd == "SRVG" then
+		local text = args[3] == "14" and wikiTexts[7]
+		list("SRVG", req, "0:" .. wikiGeneration .. ":" .. (text and 7 or 0) .. ":" .. raidStage, text and { "1," .. text } or {})
 	elseif cmd == "SRVS" then
 		list("SRVS", req, "2:" .. wikiGeneration, args[3] == "box" and { "4", "3", "1" } or {})
 	elseif cmd == "PNTL" then
@@ -2562,6 +2566,49 @@ step("wiki: categories, a page's markup, links, search, and a reload", function 
 	J.OpenSection("server", true)
 	tick(1)
 	assert(button("Pet Box") and counts.SRVP == pages + 1, "a reload wasn't noticed")
+end)
+
+step("a new progression stage: the pop-up, its Wiki page, and what tooltips say", function ()
+	assert(J.raidStage == 13, "the stage wasn't asked for")
+	wikiTexts[7] = "Kel'Thuzad is defeated.%0A%0A**What changes**%0A- Hunters shoot faster"
+	local lines, item, spell = {}, nil, nil
+	local tip = { HookScript = function (self, event, fn) self[event] = fn end, AddLine = function (_, text) table.insert(lines, text) end, Show = function () end, NumLines = function () return 2 end, GetName = function () return "StageTip" end,
+		GetItem = function () return "x", item end, GetSpell = function () return "x", nil, spell end }
+	local fighting, inCombat, realTip = true, InCombatLockdown, GameTooltip
+	GameTooltip, ITEM_SPELL_TRIGGER_ONEQUIP = tip, "Equip:"
+	StageTipTextLeft2 = { GetText = function () return "Equip: Increases ranged attack speed by 15%." end }
+	GetItemFamily = function (link) return link == "quiver" and 1 or link == "pouch" and 2 or link == "arrow" and 1 or 0 end
+	InCombatLockdown = function () return fighting end
+	-- A fresh copy of the file, on that tooltip.
+	local on = J.On
+	J.On = function () end
+	assert(loadfile(dir .. "/TofuStage.lua"))("Journal", {})
+	J.On, GameTooltip = on, realTip
+	local function says(link, id)
+		local info = GetItemInfo
+		GetItemInfo = function (name) return name, name, 1, 1, 1, "", "", 1, name == "arrow" and "INVTYPE_AMMO" or "INVTYPE_BAG" end
+		lines, item, spell = {}, link, id
+		if link then tip:OnTooltipSetItem() else tip:OnTooltipSetSpell() end
+		GetItemInfo = info
+		return table.concat(lines, "\n")
+	end
+	assert(says("quiver"):find("Until patch 3.1:", 1, true) and says("quiver"):find("a bow or crossbow", 1, true) and says("pouch"):find("a gun", 1, true) and says("arrow") == "" and says("bag") == "", says("quiver"))
+	assert(says(nil, 75):find("not yet yours", 1, true) and says(nil, 76) == "")
+	raidStage = 14
+	reply("STAGE:0:14")
+	tick(1)
+	assert(J.raidStage == 14 and not (JournalStageFrame and JournalStageFrame:IsShown()), "the pop-up opened in combat")
+	assert(says("quiver"):find("no longer gives haste", 1, true) and says(nil, 75) == "")
+	fighting = false
+	fire("PLAYER_REGEN_ENABLED")
+	tick(1)
+	assert(JournalStageFrame and JournalStageFrame:IsShown() and textShown("Congratulations!", true) and textShown("Progression stage 14 of 18", true) and textShown("Kel'Thuzad is defeated.", true) and textShown("Hunters shoot faster", true), "the pop-up")
+	local see = find(function (f) return f.__kind == "Button" and f.__text == "See in the Wiki" end)
+	J.OpenSection("patches", true)
+	see.__scripts.OnClick(see)
+	tick(1)
+	assert(not JournalStageFrame:IsShown() and J.view.section == "server" and textShown("^Stage 14: Ulduar$"), "See in the Wiki")
+	InCombatLockdown, GetItemFamily = inCombat, nil
 end)
 
 step("patch notes: the tab, and the pop-up once per client", function ()

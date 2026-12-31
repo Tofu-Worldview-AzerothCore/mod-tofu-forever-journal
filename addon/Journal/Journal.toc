@@ -126,6 +126,7 @@ TofuGuild.lua
 TofuGroup.lua
 TofuWho.lua
 TofuServer.lua
+TofuStage.lua
 TofuPatches.lua
 TofuReport.lua
 TofuRedirect.lua

@@ -35,7 +35,7 @@ CST = {
 		if REFUSE then local why = REFUSE REFUSE = nil return why end
 		if args[3] == "D" and NOSPELL then return "unknown" end
 		local by = args[3] == "D" and { "by_1,49909,1", "by_2,11,1" } or args[3] == "H" and { "by_1,48782,4", "by_2,48825,2", "s_mana5c,120,75" } or args[3] == "T" and { "short,35" } or {}
-		local rows = { "g_T,20000,21000", "g_D,900,950", "g_H,3000,3300", "g_B,20000,21000", "g_M,500,450", "g_P,25000,26000", "g_R,0,0", "g_S,18000,18000", "g_avoid,20,22.5", "g_mh,500,450", "g_oh,0,0", "s_str,1200,1150", "s_mhSpeed,3.6,2.6", "c_capMelee,-5,12", args[4]:find("R", 1, true) and "ammo,0" or nil }
+		local rows = { "g_T,20000,21000", "g_D,900,950", "g_H,3000,3300", "g_B,20000,21000", "g_M,500,450", "g_P,25000,26000", "g_R,0,0", "g_S,18000,18000", "g_avoid,20,22.5", "g_mh,500,450", "g_oh,0,0", "s_str,1200,1150", "s_mhSpeed,3.6,2.6", "s_resilCritCut,8.14,0", "c_capMelee,-5,12", args[4]:find("R", 1, true) and "ammo,0" or nil }
 		for _, row in ipairs(by) do table.insert(rows, row) end
 		return "", rows
 	end,
@@ -175,7 +175,9 @@ function CHECK(t)
 		press("Show Suggestions")
 		assert(set() == "=Linf.P1e5.Qc" and pink(15) and pink(16) and pink(11) and not pink(10), set())
 		assert(J.TryGear.model.worn:find(":102", 1, true) and not J.TryGear.model.worn:find(":101", 1, true), "the character doesn't change")
-		shows("Small Sword") shows("Shield") shows("Strength") shows("-50") shows("Lost") assert(button("Equip Suggested") and not button("Show Suggestions")) assert(calls() == "")
+		shows("Small Sword") shows("Shield") shows("Strength") shows("-50") shows("Lost")
+		-- What the set is for first, beside it the other kind of weapon also when it stays the same, and a single sign on what is written with a minus.
+		assert(texts():find("Melee DPS\n.-Ranged DPS\n"), texts()) shows("Same") shows("+8.14%") hides("--8.14%") assert(button("Equip Suggested") and not button("Show Suggestions")) assert(calls() == "")
 		assert(last("CSTD")[8] == "0" and last("CSTD")[9] == "=Linf.P1e5.Qc", "the cards stay with what is worn: " .. table.concat(last("CSTD"), ":")) shows("Damage  with the suggested set")
 		press("Cancel")
 		assert(set() == "=" and not pink(15)) hides("Small Sword")

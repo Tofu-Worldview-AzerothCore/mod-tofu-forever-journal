@@ -34,17 +34,30 @@ local function loadTree(old, done)
 	end, true)
 end
 
+-- A text that came in pieces, "<n>,<piece>" a row.
+local function joinText(rows)
+	local pieces = {}
+	for _, r in ipairs(rows) do
+		local n, piece = J.SplitRow(r[1], 2)
+		n = tonumber(n)
+		if n then pieces[n] = piece or "" end
+	end
+	return J.Unescape(table.concat(pieces, ""))
+end
+
 -- One page's text: SRVP. done(text, generation).
 local function loadPage(id, done)
 	J.Request("SRVP", { tostring(id) }, function (result)
 		if not result then done(nil) return end
-		local pieces = {}
-		for _, r in ipairs(result.rows) do
-			local n, piece = J.SplitRow(r[1], 2)
-			n = tonumber(n)
-			if n then pieces[n] = piece or "" end
-		end
-		done(J.Unescape(table.concat(pieces, "")), tonumber(result.meta[2]) or 0)
+		done(joinText(result.rows), tonumber(result.meta[2]) or 0)
+	end, true)
+end
+
+-- The page of a progression stage, "Stage <stage>: ...": SRVG. done(text or nil without such a page, the character's own stage), or done() without an answer. Stage 0 asks for the character's stage alone.
+function J.LoadStagePage(stage, done)
+	J.Request("SRVG", { tostring(stage) }, function (result)
+		if not result then done() return end
+		done((tonumber(result.meta[3]) or 0) > 0 and joinText(result.rows) or nil, tonumber(result.meta[4]))
 	end, true)
 end
 
@@ -222,6 +235,17 @@ local function createWriter(content)
 	end
 	return writer
 end
+J.CreateWikiWriter, J.ParseWiki = createWriter, parse -- a page's text in another window (TofuStage.lua)
+
+-- Opens the Wiki at the first page whose name begins with start.
+local wanted, openWanted
+function J.OpenWiki(start)
+	wanted = start
+	J.Step(function ()
+		Journal.OpenTab("server")
+		if openWanted then openWanted() end
+	end)
+end
 
 local function build(panel)
 	local shell = J.CreatePageBody(panel)
@@ -369,11 +393,25 @@ local function build(panel)
 		renderPage()
 	end
 
+	openWanted = function ()
+		local tree = state.tree
+		for _, id in ipairs(wanted and tree and tree.order or {}) do
+			if tree.nodes[id].name:sub(1, #wanted) == wanted then
+				wanted = nil
+				searchBox:Clear()
+				state.hits = nil
+				select(id)
+				return
+			end
+		end
+	end
+
 	local function render()
 		local tree = state.tree
 		if not tree.available then shell.Say("The Wiki isn't on this server yet.") return end
 		if #tree.order == 0 then shell.Say("The Wiki has no pages right now.") return end
 		shell.Show()
+		openWanted()
 		if not tree.nodes[state.selected] then state.selected = tree.top[1] end
 		renderRail()
 		renderPage()

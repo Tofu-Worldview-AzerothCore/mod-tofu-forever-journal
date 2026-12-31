@@ -5,7 +5,6 @@
 local J = Journal
 
 local ROW_HEIGHT = 34
-local POPUP_WIDTH, POPUP_MIN, POPUP_MAX = 430, 170, 480
 local TAG_COLORS = { Added = "ff40ff40", Changed = "ffffd200", Fixed = "ff69ccf0", Removed = "ffff6060" }
 
 -- "Added: x" with its tag colored.
@@ -199,64 +198,20 @@ Journal.TofuTab("patches", {
 
 local popup
 
-local function createPopup()
-	local f = CreateFrame("Frame", "JournalPatchNotesFrame", UIParent)
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetSize(POPUP_WIDTH, POPUP_MIN)
-	f:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
-	f:SetMovable(true)
-	f:SetClampedToScreen(true)
-	f:EnableMouse(true)
-	f:Hide()
-	local top = J.DressWindow(f, { closeName = "JournalPatchNotesFrameCloseButton" })
-	f:SetTitleText("Patch Notes")
-	table.insert(UISpecialFrames, "JournalPatchNotesFrame")
-	f.top = -top + 10
-
-	f.scroll = J.CreateScrollArea(f)
-	f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 26, -f.top)
-	f.scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -44, 54)
-	f.write = createWriter(f.scroll.content)
-
-	local ok = J.CreateButton(f, "Got It", 110, 24)
-	ok:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -6, 20)
-	ok:SetScript("OnClick", function () f:Hide() end)
-	local all = J.CreateButton(f, "All Patch Notes", 130, 24)
-	all:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 20)
-	all:SetScript("OnClick", function ()
-		f:Hide()
-		Journal.OpenTab("patches")
-	end)
-	return f
-end
-
 local function clientId()
 	local id = _G.TOFU_CLIENT_ID
 	return type(id) == "string" and id:match("^%x+$") or nil
 end
 
 local function showPopup(patches)
-	popup = popup or createPopup()
-	local width = POPUP_WIDTH - 26 - 44 - 8
-	local height = popup.write(patches, width)
-	popup:SetHeight(math.max(POPUP_MIN, math.min(POPUP_MAX, height + popup.top + 66)))
-	popup:Show()
-	popup.scroll:SetContentHeight(height + 4)
-	popup.scroll:ScrollToTop()
+	if not popup then
+		popup = J.CreateNotice("JournalPatchNotesFrame", "Patch Notes", 430, "Got It", "All Patch Notes", function () Journal.OpenTab("patches") end)
+		popup.write = createWriter(popup.scroll.content)
+	end
+	popup:Open(popup.write(patches, popup.textWidth))
 	-- Shown: this client is not told again. The first patch is the newest.
 	J.Request("PNTS", { tostring(patches[1].number), clientId() })
 end
-
-local waiting
-local combat = CreateFrame("Frame")
-combat:RegisterEvent("PLAYER_REGEN_ENABLED")
-combat:SetScript("OnEvent", function ()
-	if not waiting then return end
-	local patches = waiting
-	waiting = nil
-	showPopup(patches)
-end)
 
 local asked = false
 J.On("READY", function ()
@@ -267,7 +222,7 @@ J.On("READY", function ()
 			if not result then return end
 			local patches = readRows(result.rows)
 			if #patches == 0 then return end
-			if InCombatLockdown() then waiting = patches else showPopup(patches) end
+			J.AfterCombat("patches", function () showPopup(patches) end)
 		end, true)
 	end)
 end)

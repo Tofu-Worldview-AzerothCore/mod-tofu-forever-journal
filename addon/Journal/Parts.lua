@@ -7,6 +7,8 @@
 --   J.DateText = J.FormatDate         "12/27/26" (CoreEntries.lua)
 --   J.Rate(part, all, none)           "60% (12 / 20)", a share with its count, or none ("-")
 --   J.SplitRow(row, n)                a raw server row as at most n values
+--   J.CreateNotice(name, title, width, close, other, run)   a window that tells the player something, with two buttons
+--   J.AfterCombat(key, run)            now, or when combat ends
 --   J.StageName(stage)                "Progression stage 9"
 --   J.StageLine(stage)                "Opens at progression stage 9", the short lock text; J.LockLine is the long one
 --   J.StageTag(stage)                 the same in red, for a line of details
@@ -871,6 +873,65 @@ function J.Newest(list, n, at)
 	end)
 	for i = #out, n + 1, -1 do out[i] = nil end
 	return out
+end
+
+-----------------------------------------
+-- A window of its own that tells the player something: a title, a scrolling text, and two buttons. Escape and its close button close it.
+--
+-- f = J.CreateNotice(name, title, width, close, other, run): close and other are the buttons' words, run is called after the second one closed the window. f.scroll.content holds the text, f.textWidth wide; f:Open(height) shows the window at the size its text needs.
+
+local NOTICE_MIN, NOTICE_MAX = 170, 480
+
+function J.CreateNotice(name, title, width, close, other, run)
+	local f = CreateFrame("Frame", name, UIParent)
+	f:SetFrameStrata("DIALOG")
+	f:SetToplevel(true)
+	f:SetSize(width, NOTICE_MIN)
+	f:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+	f:SetMovable(true)
+	f:SetClampedToScreen(true)
+	f:EnableMouse(true)
+	f:Hide()
+	local top = 10 - J.DressWindow(f, { closeName = name .. "CloseButton" })
+	f:SetTitleText(title)
+	table.insert(UISpecialFrames, name)
+	f.scroll = J.CreateScrollArea(f)
+	f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 26, -top)
+	f.scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -44, 54)
+	f.textWidth = width - 26 - 44 - 8
+
+	local ok = J.CreateButton(f, close, 110, 24)
+	ok:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -6, 20)
+	ok:SetScript("OnClick", function () f:Hide() end)
+	local more = J.CreateButton(f, other, 130, 24)
+	more:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 20)
+	more:SetScript("OnClick", function ()
+		f:Hide()
+		run()
+	end)
+
+	function f:Open(height)
+		self:SetHeight(math.max(NOTICE_MIN, math.min(NOTICE_MAX, height + top + 66)))
+		self:Show()
+		self.scroll:SetContentHeight(height + 4)
+		self.scroll:ScrollToTop()
+	end
+	return f
+end
+
+-- Runs run now, or when combat ends. A later call with the same key takes the place of one that still waits.
+local afterCombat, quiet = {}, nil
+function J.AfterCombat(key, run)
+	if not InCombatLockdown() then run() return end
+	afterCombat[key] = run
+	if quiet then return end
+	quiet = CreateFrame("Frame")
+	quiet:RegisterEvent("PLAYER_REGEN_ENABLED")
+	quiet:SetScript("OnEvent", function ()
+		local waiting = afterCombat
+		afterCombat = {}
+		for _, start in pairs(waiting) do start() end
+	end)
 end
 
 -----------------------------------------

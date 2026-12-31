@@ -465,6 +465,16 @@ namespace Journal::Goals
     void OnPvpKill(Player* player, uint32 figure);
     // A character's PvP figure rose by amount. Map threads.
     void OnFigure(Player* player, uint32 figure, uint32 amount = 1);
+
+    // ---- Progression mode (mod-individual-progression) ----
+
+    // Its hidden quests: 66000 plus the stage.
+    constexpr uint32 STAGE_QUEST_BASE = 66000;
+    constexpr uint8 LAST_STAGE = 18;
+    // The stage a character has reached, 0 to 18, in GM mode too (Journal::ProgressionState then says the last). Characters outside Progression are at the last.
+    uint8 ReachedStage(Player* player);
+    // Whether the character plays in Progression mode and has earned this stage itself, not started at it.
+    bool PlayedStage(Player* player, uint8 stage);
 }
 
 // Registers the rules, counters, and grants; the loader calls it.

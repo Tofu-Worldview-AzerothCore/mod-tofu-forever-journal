@@ -534,6 +534,11 @@ local function onAddonMessage(message)
 		local entry = tonumber(fields[1])
 		if entry then J.Fire("LORE_FOUND", entry, tonumber(fields[2]) or 0, tonumber(fields[3]) or 1, J.Unescape(fields[4] or "-")) end
 		return
+	elseif code == "STAGE" then
+		-- Sent unasked: "STAGE:0:<stage>", a progression stage the character has just reached.
+		local stage = tonumber((splitFields(rest))[1])
+		if stage then J.Fire("STAGE_REACHED", stage) end
+		return
 	elseif code == "BN" then
 		-- Sent unasked: "BN:0:<book>:<title>", a book just put on the character's shelf.
 		local fields = splitFields(rest)

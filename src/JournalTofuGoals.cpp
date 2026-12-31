@@ -91,9 +91,6 @@ namespace
     std::string const PROGRESSION_SETTINGS = "mod-tofu-progression";
     constexpr uint32 SETTING_PROGRESSION_STARTED = 0;
 
-    constexpr uint32 PROGRESSION_QUEST_BASE = 66000;
-    constexpr uint8 LAST_STAGE = 18;
-
     static_assert(PvpFigures::WORKSHOPS == 3 && PvpFigures::TOWERS == 4, "Goals::FigureCriterion goes by these numbers");
 
     // What Perrin Gravecamp (lists 1 to 9) and Victor Flagg (10 to 13) sell, by TofuBuffVendor.Slot<list> as shipped on 2026-12-24. No item is in two lists.
@@ -529,23 +526,21 @@ namespace
         return start;
     }
 
+    // In Progression mode, and mod-individual-progression has put it at its start.
+    bool InProgression(Player* player)
+    {
+        return GetConfig().progressionEnabled && player->GetPlayerSetting(CHALLENGE_SETTINGS, SETTING_PROGRESSION_MODE).value && player->GetPlayerSetting(PROGRESSION_SETTINGS, SETTING_PROGRESSION_STARTED).value;
+    }
+
     void CheckStage(Player* player, uint8 stage)
     {
-        if (!stage || !player->GetPlayerSetting(CHALLENGE_SETTINGS, SETTING_PROGRESSION_MODE).value || !player->GetPlayerSetting(PROGRESSION_SETTINGS, SETTING_PROGRESSION_STARTED).value)
+        if (!stage || !InProgression(player))
             return;
         uint8 const start = StartStage(player);
         for (Goal goal : { GOAL_CLASSIC, GOAL_OUTLAND, GOAL_NORTHREND })
             if (stage >= StageOf(goal) && StageOf(goal) > start)
                 if (uint32 const criterion = CriterionOf(goal, player->getClass(), player->GetTeamId(true)))
                     Raise(player, criterion, 1);
-    }
-
-    uint8 ReachedStage(Player* player)
-    {
-        for (uint8 stage = LAST_STAGE; stage; --stage)
-            if (player->IsQuestRewarded(PROGRESSION_QUEST_BASE + stage))
-                return stage;
-        return 0;
     }
 
     // ---- every class ----
@@ -607,7 +602,7 @@ namespace
         RaiseFish(player);
         // Big Fish, Small Pond, from kills made before it existed; the core asks for it only at the next honorable kill.
         player->UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_EARN_HONORABLE_KILL);
-        CheckStage(player, ReachedStage(player));
+        CheckStage(player, Goals::ReachedStage(player));
         // What was held before these existed, or while something kept it from counting. An achievement this completes counts for the ones made of it by itself.
         std::set<uint32> held;
         for (auto const& [ach, part] : sParts)
@@ -1044,8 +1039,8 @@ namespace
         void OnPlayerCompleteQuest(Player* player, Quest const* quest) override
         {
             uint32 const id = quest->GetQuestId();
-            if (id > PROGRESSION_QUEST_BASE && id <= PROGRESSION_QUEST_BASE + LAST_STAGE && GetConfig().enabled && Account::Tracked(player))
-                CheckStage(player, uint8(id - PROGRESSION_QUEST_BASE));
+            if (id > Goals::STAGE_QUEST_BASE && id <= Goals::STAGE_QUEST_BASE + Goals::LAST_STAGE && GetConfig().enabled && Account::Tracked(player))
+                CheckStage(player, uint8(id - Goals::STAGE_QUEST_BASE));
         }
 
         // As JournalCollections.cpp records a use: any spell cast from the item.
@@ -1196,6 +1191,21 @@ namespace
 
 namespace Journal::Goals
 {
+    uint8 ReachedStage(Player* player)
+    {
+        if (!GetConfig().progressionEnabled)
+            return LAST_STAGE;
+        for (uint8 stage = LAST_STAGE; stage; --stage)
+            if (player->IsQuestRewarded(STAGE_QUEST_BASE + stage))
+                return stage;
+        return 0;
+    }
+
+    bool PlayedStage(Player* player, uint8 stage)
+    {
+        return InProgression(player) && stage > StartStage(player);
+    }
+
     void RaiseTo(Player* player, uint32 criterion, uint32 to)
     {
         Raise(player, criterion, to);

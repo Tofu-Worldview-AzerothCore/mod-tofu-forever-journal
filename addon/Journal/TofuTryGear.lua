@@ -569,6 +569,13 @@ local function options(slot)
 	return list
 end
 
+-- A difference with as many decimals as it takes to see it.
+local function fine(diff) diff = math.abs(diff) return S.num(diff, diff < 1 and 2 or diff < 10 and 1 or 0) end
+-- " (5%)": how much that is of what is worn, nothing when it is under half a percent of it.
+local function share(diff, was)
+	local percent = was > 0 and math.floor(math.abs(diff) / was * 100 + 0.5) or 0
+	return percent > 0 and " (" .. percent .. "%)" or ""
+end
 local function signed(diff, show) return (diff > 0 and "+" or "-") .. show(math.abs(diff)) end
 -- better: 1 when more is better, -1 when less is, 0 when neither.
 local function change(was, is, show, better)
@@ -599,7 +606,7 @@ local function openList(owner, slot)
 		local out, now = {}, on(slot.id)
 		for _, o in ipairs(options(slot.id)) do
 			local diff = o.value and state.ranks.now and o.value - state.ranks.now
-			local gain = o.item == now and "" or o.clash and color(GRAY, "Can't join") or diff and (math.abs(diff) < 0.05 and color(GRAY, "Same") or color(diff > 0 and GREEN or RED, signed(diff, S.num))) or ""
+			local gain = o.item == now and "" or o.clash and color(GRAY, "Can't join") or diff and (math.abs(diff) < 0.005 and color(GRAY, "Same") or color(diff > 0 and GREEN or RED, signed(diff, fine))) or ""
 			local where = o.item.where == "E" and "Worn" or color(o.item.where == "B" and BAGS or BANK, o.item.where == "B" and "Bags" or "Bank")
 			table.insert(out, {
 				icon = GetItemIcon(o.item.entry), name = colored(o.item), on = o.item == now,
@@ -928,11 +935,15 @@ local function changes()
 	local ammo = now[AMMO] and state.items[now[AMMO]]
 	if ammo then table.insert(items, { name = colored(ammo), value = color(BAGS, "Bags"), icon = GetItemIcon(ammo.entry), item = ammo }) end
 	if not f then return items, stats end
-	local mine = goal().key
-	local function figure(key, name, tip, show)
+	local mine = goal()
+	-- at: its place in the list, last without one. always: it stands there also when it stays the same.
+	local function figure(key, name, tip, show, at, always)
+		show = show or S.num
 		local g = f["g_" .. key]
-		local diff = g and key ~= mine and change(g[1], g[2], show or S.num, 1) or ""
-		if diff ~= "" then table.insert(stats, { name = name, value = diff, tip = tip .. "\nWorn " .. (show or S.num)(g[1]) .. ", with this set " .. (show or S.num)(g[2]) .. "." }) end
+		local diff = g and change(g[1], g[2], show == S.num and fine or show, 1) or ""
+		if diff == "" and not (g and always) then return end
+		local value = diff == "" and color(GRAY, "Same") or diff .. (show == S.num and color(GRAY, share(g[2] - g[1], g[1])) or "")
+		table.insert(stats, at or #stats + 1, { name = name, value = value, tip = tip .. "\nWorn " .. show(g[1]) .. ", with this set " .. show(g[2]) .. "." })
 	end
 	for key, c in pairs(S.caps) do
 		local v = f["c_" .. c[1]]
@@ -942,19 +953,31 @@ local function changes()
 		end
 	end
 	table.sort(stats, function (a, b) return a.name < b.name end)
-	figure("M", "Melee DPS", "White swings of both hands together.")
-	figure("R", "Ranged DPS", "White shots.")
-	figure("D", "Spell Damage", "The average of your five strongest damage spells.")
-	figure("H", healTime() == 0 and "Biggest Heal" or "Healing per Second", "On one target, " .. healUnit() .. ".")
-	figure("P", "Physical Survival", "How much physical damage it takes to kill you.")
-	figure("S", "Magic Survival", "How much damage it takes to kill you from the school you resist least.")
+	local figures = {
+		M = { "Melee DPS", "White swings of both hands together." },
+		R = { "Ranged DPS", "White shots." },
+		D = { "Spell Damage", "The average of your five strongest damage spells." },
+		H = { healTime() == 0 and "Biggest Heal" or "Healing per Second", "On one target, " .. healUnit() .. "." },
+		P = { "Physical Survival", "How much physical damage it takes to kill you." },
+		S = { "Magic Survival", "How much damage it takes to kill you from the school you resist least." },
+	}
+	-- What the set is for comes first, before the caps, and beside one kind of weapon the other.
+	local own = figures[mine.key] or { mine.name, mine.tip }
+	local other = mine.key == "R" and "M" or mine.key == "M" and "R" or nil
+	figure(mine.key, own[1], own[2], nil, 1, true)
+	if other then figure(other, figures[other][1], figures[other][2], nil, 2, true) end
+	for _, key in ipairs({ "M", "R", "D", "H", "P", "S" }) do
+		if key ~= mine.key and key ~= other then figure(key, figures[key][1], figures[key][2]) end
+	end
 	figure("avoid", "Attacks Avoided", "Misses, dodges, and parries from the front. Not counted in survival.", S.pct)
 	for _, g in ipairs(J.StatsList) do
 		for _, r in ipairs(g.rows) do
 			local v = f["s_" .. r.key]
 			if v and not SPEEDS[r.kind] then
 				local function show(value) return (S.show(r, value):gsub("^%+", "")) end
-				local diff = change(v[1], v[2], show, betterOf(r))
+				-- The list writes what is taken off with a minus: more of it goes down.
+				local down = r.kind == "less"
+				local diff = change(down and -v[1] or v[1], down and -v[2] or v[2], down and S.pct or show, down and -1 or betterOf(r))
 				if diff ~= "" then table.insert(stats, { name = r.name, value = diff, tip = (r.tip and r.tip .. "\n" or "") .. "Worn " .. show(v[1]) .. ", with this set " .. show(v[2]) .. "." }) end
 			end
 		end
@@ -1121,7 +1144,7 @@ local function createCard(content)
 		if f and not (state.search and not next(state.tried)) then
 			tooltip:AddLine(S.num(f[2]) .. " " .. (g.unit or healUnit()), 1, 1, 1, 1)
 			local diff = f[2] - f[1]
-			if math.abs(diff) >= 0.05 then tooltip:AddLine(color(diff > 0 and GREEN or RED, signed(diff, S.num) .. (f[1] > 0 and (" (%d%%)"):format(math.floor(math.abs(diff) / f[1] * 100 + 0.5)) or "")) .. " compared with what you wear", 1, 1, 1, 1) end
+			if math.abs(diff) >= 0.005 then tooltip:AddLine(color(diff > 0 and GREEN or RED, signed(diff, fine) .. share(diff, f[1])) .. " compared with what you wear", 1, 1, 1, 1) end
 			for _, line in ipairs(beside(g)) do tooltip:AddLine(line, 1, 1, 1, 1) end
 		end
 		tooltip:AddLine((describe()), 1, 1, 1, 1)

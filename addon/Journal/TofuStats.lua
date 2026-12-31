@@ -1219,10 +1219,12 @@ J.StatsTotal = total -- tools/stats_test.lua
 local CLASSES = {
 	{ "Warrior", "Arms", "Fury", "Protection" }, { "Paladin", "Holy", "Protection", "Retribution" }, { "Hunter", "Beast Mastery", "Marksmanship", "Survival" }, { "Rogue", "Assassination", "Combat", "Subtlety" }, { "Priest", "Discipline", "Holy", "Shadow" }, { "Death Knight", "Blood", "Frost", "Unholy" }, { "Shaman", "Elemental", "Enhancement", "Restoration" }, { "Mage", "Arcane", "Fire", "Frost" }, { "Warlock", "Affliction", "Demonology", "Destruction" }, [11] = { "Druid", "Balance", "Feral Combat", "Restoration" },
 }
+local SHOT_HASTE = 34082 -- the 15% a hunter's shots have since patch 3.1; its own name says nothing
 -- What a source is: its icon, its name in its color, its amount, the hover of the real thing, and its link for the chat. s: a row of the server's answer to CSTH; a class and a tree after it add "Priest talent, Shadow" to the hover.
 local function sourceOf(s)
 	local spell, kind, id, rank = s[1], s[4], s[5], s[6]
 	local name, _, icon = GetSpellInfo(spell)
+	if spell == SHOT_HASTE then name, icon = "Built into Auto Shot", select(3, GetSpellInfo(75)) or icon end
 	local out = { icon = icon or ICONS .. "INV_Misc_QuestionMark", name = name or ("Spell " .. spell) }
 	if kind == "I" then
 		local itemName, link, quality = GetItemInfo(id)

@@ -268,7 +268,7 @@ namespace
                 { "mhit", SPELL_AURA_MOD_HIT_CHANCE }, { "rhit", SPELL_AURA_MOD_HIT_CHANCE }, { "shit", SPELL_AURA_MOD_SPELL_HIT_CHANCE },
                 { "mcrit", SPELL_AURA_MOD_WEAPON_CRIT_PERCENT }, { "mcrit", SPELL_AURA_MOD_CRIT_PCT }, { "rcrit", SPELL_AURA_MOD_WEAPON_CRIT_PERCENT }, { "rcrit", SPELL_AURA_MOD_CRIT_PCT },
                 { "mhaste", SPELL_AURA_MOD_MELEE_HASTE, true }, { "mhaste", SPELL_AURA_MOD_MELEE_RANGED_HASTE, true }, { "mhaste", SPELL_AURA_MOD_ATTACKSPEED, true }, { "mhaste", SPELL_AURA_MELEE_SLOW, true },
-                { "rhaste", SPELL_AURA_MOD_RANGED_HASTE, true }, { "rhaste", SPELL_AURA_HASTE_RANGED, true }, { "rhaste", SPELL_AURA_MOD_MELEE_RANGED_HASTE, true }, { "rhaste", SPELL_AURA_MELEE_SLOW, true },
+                { "rhaste", SPELL_AURA_MOD_RANGED_HASTE, true }, { "rhaste", SPELL_AURA_HASTE_RANGED, true }, { "rhaste", SPELL_AURA_MOD_RANGED_AMMO_HASTE, true }, { "rhaste", SPELL_AURA_MOD_MELEE_RANGED_HASTE, true }, { "rhaste", SPELL_AURA_MELEE_SLOW, true },
                 { "shaste", SPELL_AURA_HASTE_SPELLS, true }, { "shaste", SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK, true }, { "shaste", SPELL_AURA_MELEE_SLOW, true },
                 { "expMh", SPELL_AURA_MOD_EXPERTISE }, { "expOh", SPELL_AURA_MOD_EXPERTISE },
                 { "arp", SPELL_AURA_MOD_ARMOR_PENETRATION_PCT },
@@ -822,6 +822,10 @@ namespace
         return sum;
     }
 
+    // The 15% ranged haste every hunter has since patch 3.1, and what mod-individual-progression takes it away with before.
+    constexpr uint32 AUTO_SHOT_HASTE = 34082;
+    constexpr uint32 AUTO_SHOT_NO_HASTE = 89507;
+
     void HandleSources(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         if (args.size() < 3)
@@ -840,11 +844,13 @@ namespace
             if (GearUse const use = UseOf(player, key, type); use.factor)
                 amounts[{ from, 0, use.rating ? 'r' : 'f' }] += amount * use.factor;
         });
+        // Before patch 3.1 the progression module takes the shots' own 15% away with a spell of its own: neither is a source then.
+        bool const noOwnHaste = key == "rhaste" && player->HasAura(AUTO_SHOT_HASTE) && player->HasAura(AUTO_SHOT_NO_HASTE);
         for (std::vector<AuraStat> const* list : { &PureStats(), &PartStats() })
             for (AuraStat const& stat : *list)
                 if (key == stat.key)
                     for (AuraEffect const* effect : player->GetAuraEffectsByType(stat.type))
-                        if (Counts(stat, effect) && effect->GetAmount() && Fits(player, key, effect->GetSpellInfo()))
+                        if (Counts(stat, effect) && effect->GetAmount() && Fits(player, key, effect->GetSpellInfo()) && !(noOwnHaste && (effect->GetId() == AUTO_SHOT_HASTE || effect->GetId() == AUTO_SHOT_NO_HASTE)))
                             amounts[{ OriginOf(player, effect), effect->GetId(), stat.multiplies ? 'p' : 'f' }] += AmountOf(player, key, effect);
         if (CombatRating const rating = RatingOf(key); rating != MAX_COMBAT_RATING)
             for (AuraType type : { SPELL_AURA_MOD_RATING, SPELL_AURA_MOD_RATING_FROM_STAT })
