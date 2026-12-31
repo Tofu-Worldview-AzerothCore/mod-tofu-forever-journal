@@ -1,4 +1,4 @@
--- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), a tier's sets under a heading for each class, crafted ones by armor type, a weapon's one slot and large model, the reason each card is collected, Pinned, Organize, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
+-- The Armory (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), a tier's sets under a heading for each class and in its color, crafted ones by armor type, a weapon's one slot and large model, the reason each card is collected, Pinned, Organize, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -76,7 +76,17 @@ function CHECK(t)
 	local function button(text) return assert(t.buttonShown(text), "no button " .. text) end
 	local function slot(item) return assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "piece")) == "table" and f.piece.item == item and f:IsVisible() end), "no slot for " .. item) end
 	local function click(b, which) b.__scripts.OnClick(b, which or "LeftButton") tick(1) end
-	local function heading(name) return find(function (f) return f.__kind == "Button" and type(rawget(f, "heading")) == "table" and (f.heading.name == name or f.heading.name == name:upper()) and f:IsVisible() end) end
+	local function heading(name)
+		return find(function (f)
+			if f.__kind ~= "Button" or type(rawget(f, "heading")) ~= "table" or not f:IsVisible() then return false end
+			local text = f.heading.name:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+			return text == name or text == name:upper()
+		end)
+	end
+	local function colored(text, class)
+		local c, r, g, b = RAID_CLASS_COLORS[class] or { r = 1, g = 0.82, b = 0 }, text:GetTextColor()
+		return r == c.r and g == c.g and b == c.b
+	end
 	local function headings() return #t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "heading")) == "table" and f:IsVisible() end) end
 	local function choice(text) return find(function (f) return f.__kind == "Button" and f:IsVisible() and type(rawget(f, "text")) == "table" and tostring(f.text.__text or ""):find(text, 1, true) and rawget(f, "key") ~= nil end) end
 	local function page() return find(function (f) return type(rawget(f, "Page")) == "table" and f.Page.key == "gear" end).Page end
@@ -93,6 +103,7 @@ function CHECK(t)
 		assert(dressed("^1=:16866"), "the stand doesn't wear what is in its slots")
 		assert(headings() == 2 and heading("Warrior").heading.open and not heading("Shaman").heading.open and heading("Warrior").heading.figure:find("0 / 2"), "a heading for each class, the character's open")
 		assert(card("Battlegear of Might") and card("Might of the Other") and not card("The Earthfury"), "the class's sets")
+		assert(colored(card("Battlegear of Might").name, "WARRIOR") and colored(page().detail.name, "WARRIOR") and heading("Warrior").heading.name:find("|cffc69b6d", 1, true), "a set, its panel, or its heading isn't in the class's color")
 		open("Might of the Other")
 		assert(stand("Might of the Other") and heading("Warrior").heading.open, "the other set")
 		click(heading("Shaman"))
@@ -179,12 +190,22 @@ function CHECK(t)
 	end)
 	t.step("a weapon by itself, and in the hand where the client has no model of it", function ()
 		local shown, tries = nil, 0
-		methods.SetModel = function (self, name) tries = tries + 1 if NOFILE then error("Invalid model file: " .. name) end shown = name self.__model = name self.__creature = nil end
+		methods.SetUnit = function (self) self.__player = true self.__model = nil end
+		-- The client dresses whatever is loaded in a frame that ever showed the player as him.
+		methods.SetModel = function (self, name) tries = tries + 1 assert(not rawget(self, "__player"), "a weapon in a frame that showed the player") if NOFILE then error("Invalid model file: " .. name) end shown = name self.__model = name self.__creature = nil end
 		local get = methods.GetModel
 		methods.GetModel = function (self) return rawget(self, "__model") or get(self) end
+		Journal.OpenGear("R", "Tier 1") tick(1)
+		open("Might of the Other")
+		assert(find(function (f) return rawget(f, "__player") and f:IsVisible() end), "no character on the stand")
 		Journal.OpenGear("F", "Quests") tick(1)
 		assert(shown == "Interface\\TofuWeapons\\31347.m2" and not dressed("18608"), "Benediction isn't by itself: " .. tostring(shown))
 		local model = find(function (f) return f.__kind == "DressUpModel" and rawget(f, "shownWeapon") and f:IsVisible() end)
+		assert(model.shownWeapon and model:GetFrameLevel() > page().detail.model:GetFrameLevel(), "the weapon isn't over the page's viewer")
+		Journal.OpenGear("R", "Tier 1") tick(1)
+		assert(not model:IsShown() and dressed("^1=") and not model.shownWeapon, "the weapon lies over the character")
+		Journal.OpenGear("F", "Quests") tick(1)
+		assert(model:IsShown() and model.shownWeapon, "the weapon doesn't come back")
 		J.OpenSection("mounts", true) tick(1)
 		model.__scripts.OnHide(model) -- the client runs it
 		shown = nil
@@ -195,7 +216,7 @@ function CHECK(t)
 		NOFILE, tries = true, 0
 		J.OpenSection("gear", true) tick(1)
 		assert(dressed("^5=:18608") and tries == 1, "without the file it isn't in the hand: " .. tries)
-		methods.SetModel, methods.GetModel, NOFILE = nil, get, nil
+		methods.SetModel, methods.GetModel, methods.SetUnit, NOFILE = nil, get, nil, nil
 	end)
 	t.step("a weapon made from others", function ()
 		Journal.OpenGear("F", "Quests") tick(1)

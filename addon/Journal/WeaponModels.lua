@@ -20,24 +20,25 @@ function J.ShowWeapon(model, item)
 	local display = J.WEAPON_MODELS[item]
 	if not display or missing[display] then return false end
 	model.playerKey, model.shownEntry, model.worn, model.weapon = nil, nil, nil, item
-	if not model.weaponWired then
-		model.weaponWired = true
-		model:HookScript("OnHide", function (self) self.shownWeapon = nil end)
-		model:HookScript("OnShow", function (self) if self.weapon and not self.playerKey and not self.shownEntry then J.ShowWeapon(self, self.weapon) end end)
-	end
+	local own = J.SingleView(model)
 	-- A hidden one loads when it shows.
-	if not model:IsVisible() or model.shownWeapon == item then return true end
+	if not model:IsVisible() or own:IsShown() and own.shownWeapon == item then return true end
+	-- What the page's viewer had goes; shown again, the client has just put the player back in it.
 	ModelViewLib.BeforeLoad(model)
-	-- An error, or no file name after it: this client's patch hasn't the model.
-	local loaded = pcall(model.SetModel, model, "Interface\\TofuWeapons\\" .. display .. ".m2")
-	if not loaded or (model:GetModel() or "") == "" then
-		missing[display] = true
-		return false
-	end
-	model.shownWeapon = item
+	model:ClearModel()
 	model.status:SetText("")
 	if model.lockLayer then model.lockLayer:Hide() end
-	model:SetLight(unpack(LIGHT))
-	ModelViewLib.Frame(model, "weapon:" .. display, FACING, FIT)
+	own:Show()
+	ModelViewLib.BeforeLoad(own)
+	-- An error, or no file name after it: this client's patch hasn't the model.
+	local loaded = pcall(own.SetModel, own, "Interface\\TofuWeapons\\" .. display .. ".m2")
+	if not loaded or (own:GetModel() or "") == "" then
+		missing[display] = true
+		J.HideWeapon(model)
+		return false
+	end
+	own.shownWeapon = item
+	own:SetLight(unpack(LIGHT))
+	ModelViewLib.Frame(own, "weapon:" .. display, FACING, FIT)
 	return true
 end

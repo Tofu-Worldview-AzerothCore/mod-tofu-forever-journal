@@ -105,6 +105,8 @@ function CHECK(t)
 		for _, p in ipairs(OTHERS) do J.OpenSection(p[1], true) t.tick(2) assert(shown(p[3]), p[1] .. ": not drawn") end
 		-- pick a set, and open the page again when its data is old
 		J.OpenSection("gear", true) t.tick(1)
+		local class = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and type(rawget(f, "heading")) == "table" and f.heading.key == 7 end)
+		class.__scripts.OnClick(class) t.tick(1)
 		local row = t.find(function (f) return f.__kind == "Button" and f:IsVisible() and type(rawget(f, "entry")) == "table" and f.entry.name == "The Earthfury" end) -- the shaman's set
 		row.__scripts.OnClick(row) t.tick(1)
 		OTHERS[3][3] = "^The Earthfury$" -- its stand is open now

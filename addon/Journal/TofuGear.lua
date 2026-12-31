@@ -496,6 +496,14 @@ local PARTS = { "Cloth", "Leather", "Mail", "Plate" }
 local function hasClass(c, id) return c.classMask == 0 or band(c.classMask, 2 ^ (id - 1)) ~= 0 end
 local function firstClass(c) for _, id in ipairs(CLASSES) do if hasClass(c, id) then return id end end end
 
+-- A set's name in the color of its class, of several classes or none in the usual gold.
+local function setColor(c)
+	local first = c.classMask ~= 0 and firstClass(c)
+	local rgb = first and c.classMask == 2 ^ (first - 1) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[J.CLASS_FILE[first]]
+	if rgb then return rgb.r, rgb.g, rgb.b end
+	return 1, 0.82, 0
+end
+
 -- What a row says of when a card can be had, or nil.
 local function stageOf(c)
 	if complete(c) then return nil end
@@ -509,7 +517,7 @@ local function makeRow(b)
 	J.SetTooltip(b, function (tip, self)
 		local c = self.entry
 		if not c then return end
-		if isSet(c) then tip:SetText(c.name, 1, 0.82, 0) else tip:SetHyperlink("item:" .. c.item) end
+		if isSet(c) then tip:SetText(c.name, setColor(c)) else tip:SetHyperlink("item:" .. c.item) end
 		tip:AddLine(infoText(c), 0.8, 0.8, 0.8, true)
 		for _, k in ipairs(KINDS) do if k.one and c.kinds and band(c.kinds, k.bit) ~= 0 then tip:AddLine(k.one, 0.8, 0.8, 0.8) end end
 		tip:AddLine(J.Count(c.have, c.slots) .. " in their slots" .. (c.variants > 1 and (", " .. c.variants .. " versions") or ""), 1, 1, 1)
@@ -521,14 +529,14 @@ end
 local function drawRow(b, c, page)
 	local set, full = isSet(c), complete(c)
 	local where = page.Searching() or page.org.Row() == "pinned"
-	local r, g, bl = 1, 0.82, 0
+	local r, g, bl = setColor(c)
 	if not set then r, g, bl = J.QualityColor(c.quality) end
 	local kind
 	for _, k in ipairs(KINDS) do kind = kind or k.one and c.kinds and band(c.kinds, k.bit) ~= 0 and k.one end
 	local words = {}
 	if where then table.insert(words, c.tier) end
 	if set and not where and not page.headed and c.classMask ~= 0 then
-		for _, id in ipairs(CLASSES) do if hasClass(c, id) then table.insert(words, J.ClassName(id)) end end
+		for _, id in ipairs(CLASSES) do if hasClass(c, id) then table.insert(words, J.ClassColored(J.ClassName(id), id)) end end
 	end
 	if not set and not where then table.insert(words, kind) end
 	if set or c.slots > 1 then
@@ -549,25 +557,24 @@ local function clickRow(c)
 	return false
 end
 
--- The headings over the cards listed: { key, name, entries }, or nil where they would say nothing. Sets for several classes stand under each.
+-- The headings over the sets of every tier: { key, name, entries }, the armor types of crafted ones and else the classes, also where each has one set; nil for weapons, a search, and Pinned. Sets for several classes stand under each.
 local function groupsOf(entries, page)
 	if #entries == 0 or page.Searching() or page.org.Row() == "pinned" or not isSet(entries[1]) then return nil end
-	local out, several = {}, false
+	local out = {}
 	if entries[1].part then
 		for _, part in ipairs(PARTS) do
 			local g = { key = part, name = part, entries = {} }
 			for _, c in ipairs(entries) do if c.part == part then table.insert(g.entries, c) end end
 			if #g.entries > 0 then table.insert(out, g) end
 		end
-		return #out > 1 and out or nil
+		return out
 	end
 	for _, id in ipairs(CLASSES) do
-		local g = { key = id, name = J.ClassName(id), entries = {} }
+		local g = { key = id, name = J.ClassColored(J.ClassName(id), id), entries = {} }
 		for _, c in ipairs(entries) do if c.classMask ~= 0 and hasClass(c, id) then table.insert(g.entries, c) end end
 		if #g.entries > 0 then table.insert(out, g) end
-		several = several or #g.entries > 1
 	end
-	return several and out or nil
+	return #out > 0 and out or nil
 end
 
 -- The heading that is open: that of the card picked, of several the one of the class looked at.
@@ -786,7 +793,7 @@ local function drawPanel(d, c, x, page)
 	d.name:SetPoint("TOPLEFT", host, "TOPLEFT", left, 0)
 	d.name:SetWidth(width - left)
 	d.name:SetText(c.name)
-	if not set then d.name:SetTextColor(J.QualityColor(c.quality)) elseif complete(c) then d.name:SetTextColor(0.4, 1, 0.4) else d.name:SetTextColor(1, 0.82, 0) end
+	if not set then d.name:SetTextColor(J.QualityColor(c.quality)) else d.name:SetTextColor(setColor(c)) end
 	d.sub:SetWidth(width - left)
 	d.sub:SetText(table.concat(lines, "\n"))
 	-- Why it is collected; a set's group says it in the sidebar's hover.
@@ -822,10 +829,7 @@ local function drawPanel(d, c, x, page)
 		d.model:SetSize(width - (chain and column + 10 or 0), math.max(110, height - y - foot))
 		-- By itself when the client has a model for that (WeaponModels.lua), else in the hand of the bare character. Of two weapons that belong together, the one picked.
 		local alone = piece and piece.item or c.item
-		if not J.ShowWeapon(d.model, alone) then
-			d.model.shownWeapon = nil
-			d.model.Wear(c.id, { alone })
-		end
+		if not J.ShowWeapon(d.model, alone) then d.model.Wear(c.id, { alone }) end
 		setShown(d.area, chain)
 		if chain then
 			local top = d.rules:Put("Quest chain", y - 6, column, width - column)

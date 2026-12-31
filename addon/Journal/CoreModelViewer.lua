@@ -149,6 +149,7 @@ J.MODEL_KINDS = {
 function J.CreateModelView(parent, opts)
 	opts = type(opts) == "string" and assert(J.MODEL_KINDS[opts], opts) or opts or {}
 	local model = CreateFrame("DressUpModel", nil, parent)
+	model.kind = opts
 	if opts.raise then model:SetFrameLevel(parent:GetFrameLevel() + opts.raise + 1) end
 	model:SetScript("OnHide", function (self)
 		self.shownEntry = nil
@@ -199,8 +200,32 @@ function J.CreateModelView(parent, opts)
 	return model
 end
 
+-- A frame that ever showed the player keeps him for good: the client dresses every model loaded there after it as him, his helm, shoulders, and tabard hung on a sword (Wow.exe 0x5989E0 reads what SetUnit wrote at 0x5977F3, and neither SetModel nor ClearModel clears it). So a weapon (J.ShowWeapon) has a viewer of its own over the page's, model.single, and nothing else is ever loaded in that. Made at the first use, and shown by the page's viewer as long as model.weapon is set.
+function J.SingleView(model)
+	local own = model.single
+	if not own then
+		own = J.CreateModelView(model:GetParent(), J.Derive(model.kind, { backdrop = false }))
+		own:SetAllPoints(model)
+		own:Hide()
+		own:HookScript("OnHide", function (self) self.shownWeapon = nil end)
+		model.single = own
+		model:HookScript("OnHide", function () own:Hide() end)
+		model:HookScript("OnShow", function (self) if self.weapon then J.ShowWeapon(self, self.weapon) end end)
+	end
+	own:SetFrameLevel(model:GetFrameLevel() + 1)
+	own.over:SetFrameLevel(model:GetFrameLevel() + 2)
+	return own
+end
+
+-- Takes away the weapon that lies over a viewer (J.ShowWeapon), because it shows something else now.
+function J.HideWeapon(model)
+	model.weapon = nil
+	if model.single then model.single:Hide() end
+end
+
 -- Shows the player's own character. key names what it is shown for; dress(model), when given, changes what it wears after each load; facing is another start angle than the usual.
 function J.ShowPlayer(model, key, dress, facing)
+	J.HideWeapon(model)
 	model.playerKey, model.dress, model.playerFacing = key, dress, facing
 	model.shownEntry = nil
 	modelLoader.pending[model] = nil
@@ -217,6 +242,7 @@ end
 
 -- Shows a creature in a model viewer (J.CreateModelView); locked dims it and adds the padlock. Entry nil or 0 clears it.
 function J.ShowCreature(model, entry, locked)
+	J.HideWeapon(model)
 	model.playerKey = nil
 	-- Events refresh a page whose window is closed. The frame's OnShow comes back for it.
 	if not model:IsVisible() then

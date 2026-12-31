@@ -447,13 +447,11 @@ end
 -- Draws how the item looks. What is worn or held is on the player's character with nothing else on; clothes only once they are collected.
 local function drawLook(model, kind, e, how, what)
 	if how == "creature" then
-		model.shownWeapon = nil
 		J.ShowCreature(model, what)
 		return
 	end
 	local bare = kind == "appearance" and not e.mine
 	if not bare and J.ShowWeapon(model, e.id) then return end
-	model.shownWeapon = nil
 	local key = bare and "undressed" or "item:" .. e.id
 	-- Drawn again for every bag change: the character is only loaded for another item, or after it was hidden.
 	if model.playerKey == key and model.mvEntry then return end
