@@ -4,7 +4,7 @@
  * Three lists, each a checklist for the character:
  *
  *   Rares            every rare and rare elite (creature_template.rank 4 and 2) players can reach: a spawn on an open map or in an instance the journal lists, or a summon by something they can reach (SmartAI, a summon group, an item, a boss or script the journal knows of)
- *   World bosses     every boss-rank creature (creature_template.rank 3) with a reachable open-world spawn and loot, whose faction is hostile to every player (so the faction leaders, friendly city NPCs, and the bosses of quests and scenes are not in it)
+ *   World bosses     every boss-rank creature (creature_template.rank 3) with a reachable open-world spawn and loot, whose faction is hostile to every player or neutral, as Azuregos is (so the faction leaders, friendly city NPCs, and the bosses of quests and scenes are not in it)
  *   Critters         every critter (creature_template.type 8) players can reach, by spawn or by a SmartAI or summon group summon (companion pets have neither, so they stay out); one row per creature entry
  *
  * The faction bosses (JournalTofuPvpBosses.h) are recorded and placed here too, but listed only by PvP's Cities (Chris, 2026-12-24): they are in no group, total, or search answer of this tab.
@@ -365,11 +365,14 @@ namespace
         return !(open && out.zone == GM_ISLAND_ZONE);
     }
 
-    // A faction that attacks players of both teams (world bosses), not one team's leaders or a city's own NPCs.
-    bool HostileToAllPlayers(uint32 factionTemplate)
+    // Players of both teams can fight it (world bosses): it attacks them all, or it is neutral until someone attacks it (Azuregos). Not one team's leaders or a city's own NPCs.
+    bool FightsAllPlayers(uint32 factionTemplate)
     {
         FactionTemplateEntry const* ft = sFactionTemplateStore.LookupEntry(factionTemplate);
-        return ft && (ft->IsHostileToPlayers() || (ft->IsHostileToAlliancePlayers() && ft->IsHostileToHordePlayers()));
+        if (!ft)
+            return false;
+        bool const neutral = !ft->hostileMask && !(ft->friendlyMask & (FACTION_MASK_PLAYER | FACTION_MASK_ALLIANCE | FACTION_MASK_HORDE));
+        return neutral || ft->IsHostileToPlayers() || (ft->IsHostileToAlliancePlayers() && ft->IsHostileToHordePlayers());
     }
 
     void LoadCandidates()
@@ -392,7 +395,7 @@ namespace
                 continue;
             if (t.rank == CREATURE_ELITE_RARE || t.rank == CREATURE_ELITE_RAREELITE)
                 sCandidates[entry].section = SECTION_RARE;
-            else if (t.rank == CREATURE_ELITE_WORLDBOSS && HostileToAllPlayers(t.faction) && t.lootid && LootTemplates_Creature.HaveLootFor(t.lootid))
+            else if (t.rank == CREATURE_ELITE_WORLDBOSS && FightsAllPlayers(t.faction) && t.lootid && LootTemplates_Creature.HaveLootFor(t.lootid))
                 sCandidates[entry].section = SECTION_WORLD_BOSS;
             else if (t.type == CREATURE_TYPE_CRITTER && !(t.unit_flags & UNIT_FLAG_NOT_SELECTABLE) && !(t.flags_extra & CREATURE_FLAG_EXTRA_TRIGGER))
                 sCandidates[entry].section = SECTION_CRITTER;
