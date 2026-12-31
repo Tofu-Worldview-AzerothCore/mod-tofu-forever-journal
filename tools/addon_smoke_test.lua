@@ -1619,16 +1619,10 @@ step("mount sources: cost, boss link, quest, achievement, trainer, note, more", 
 	assert(says("1.5%%") and not says("about 1 in"), "a drop chance is a percentage alone")
 	assert(counts.T and counts.T >= 1, "live coin shop / auction info not asked")
 	-- A click goes to the likeliest source: the vendor, which always has it.
-	assert(says("Click to flag Katie Hunter on your map."), "the hover doesn't say what a click does")
-	local printed, say = nil, J.Print
-	J.Print = function (text) printed = text end
-	button.__scripts.OnClick(button)
-	tick(0.5)
-	J.Print = say
-	assert(sent[#sent]:match("^M:%d+:S:M:470:0$"), "vendor map flag not asked: " .. sent[#sent])
-	assert(printed and printed:find("Flagged on your map"), "map flag answer not shown")
+	-- This server is from before NEAR, so the vendor has no place to show (tools/sources_test.lua has one that knows it).
+	assert(not says("flag") and says("Click to open the achievement."), "the hover doesn't say what a click does: " .. said)
 	J.LoadSources("mounts", { id = 470 }, function (list)
-		for _, s in ipairs(list) do if s.kind == "D" then J.OpenSource("mounts", { id = 470 }, s) break end end
+		for _, s in ipairs(list) do if s.kind == "D" then select(3, J.LikeliestSource({ s }, "M", 470))() break end end
 	end)
 	tick(1)
 	assert(J.view.section == "dungeons" and J.view.instance == 6 and J.view.boss == 6 and J.view.tab == "loot"
@@ -1714,43 +1708,6 @@ step("mounts: summon, filters, search", function ()
 	assert(not textShown("^Twilight Witch's Sweeper$") and textShown("Collected: |cffffffff1 / 3|r"), "Unobtainable unticked")
 	J.SetFilterShown("mounts", "unobtainable", true)
 	assert(next(JournalCharDB.filters.mounts) == nil, "a choice back at its default is still saved")
-end)
-
-step("goal tracker: set, where to go, kills, collected", function ()
-	J.OpenSection("mounts")
-	tick(0.5)
-	local horse = find(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f.entry.id == 458 and f:IsVisible() end)
-	horse.__scripts.OnClick(horse)
-	tick(0.2)
-	local set = buttonShown("Set as goal")
-	assert(set, "no Set as goal button on an uncollected mount")
-	assert(set:GetFrameLevel() > set:GetParent():GetFrameLevel() + 1, "Set as goal under the model")
-	set.__scripts.OnClick(set)
-	tick(1)
-	assert(JournalCharDB.goal and JournalCharDB.goal.id == 458, "goal not saved")
-	assert(buttonShown("Stop tracking"), "button doesn't offer to stop tracking")
-	assert(JournalGoalTracker and JournalGoalTracker:IsVisible(), "tracker not shown")
-	assert(textShown("^Goal: mount$") and textShown("Vendor: Katie Hunter"), "tracker doesn't say where to go")
-	assert(textShown("Gold: 30"), "tracker has no gold progress for a vendor")
-	-- Kills of a creature that drops it count (a party kill of Edwin VanCleef, 639 = 0x00027F).
-	fire("COMBAT_LOG_EVENT_UNFILTERED", 0, "PARTY_KILL", "0x0000000000000001", "Tester", 0x511, "0xF13000027F000042", "Edwin VanCleef", 0xa48)
-	fire("COMBAT_LOG_EVENT_UNFILTERED", 0, "PARTY_KILL", "0x0000000000000009", "Stranger", 0x548, "0xF13000027F000043", "Edwin VanCleef", 0xa48)
-	assert(JournalCharDB.goal.kills == 1, "kill count wrong: " .. tostring(JournalCharDB.goal.kills))
-	-- Clicking the tracker opens the journal on it, whatever the search box holds.
-	JournalFrame:Hide()
-	JournalGoalTracker.__scripts.OnClick(JournalGoalTracker, "LeftButton")
-	tick(0.5)
-	assert(JournalFrame:IsShown() and J.view.section == "mounts", "tracker click didn't open the Mounts tab")
-	-- Learning it ends the goal.
-	table.insert(companions.MOUNT, { 284, "Brown Horse", 458, "Interface\\Icons\\M", false })
-	fire("COMPANION_LEARNED")
-	tick(1)
-	assert(JournalCharDB.goal == nil, "goal not cleared once collected")
-	assert(not JournalGoalTracker:IsVisible(), "tracker still up")
-	assert(played == "LEVELUPSOUND", "no cheer")
-	table.remove(companions.MOUNT)
-	fire("COMPANION_LEARNED")
-	tick(1)
 end)
 
 step("mounts: sort by newest and oldest, open on a new one", function ()

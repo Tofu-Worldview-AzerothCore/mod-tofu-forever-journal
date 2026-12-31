@@ -12,7 +12,7 @@
 --           done       filled green; full: also a check mark on the icon and a green figure
 --           mark       whether the second icon shows; near: it stands closer, in a list without eagles
 --   J.OPENING_ROW                      how high such a row is: as high as the eagle
---   J.CreateShowcase(parent, opts)     what stands beside such a list: a title with its marked icon, a line of facts, and the model, which fills the rest. opts: mark, pins (the keys of J.CreatePinButton it can have), marks(tip, o) (the hover of the icon), facts(tip, o) (the hover of the line). show.frame is placed by the page
+--   J.CreateShowcase(parent, opts)     what stands beside such a list: a title with its marked icon, a line of facts, and the model, which fills the rest. opts: mark, pins (the keys of J.CreatePinButton it can have, nil for none), marks(tip, o) (the hover of the icon), facts(tip, o) (the hover of the line). show.frame is placed by the page
 --     show.Set(o, creature, locked)    o: { id, name, icon, scarce, mark, facts = { texts }, pin = its key among opts.pins (the first) }; nil: nothing is picked
 --     show.Beside(width)               leaves room at the right of the model for a column of the page's own
 --     show.model, show.title
@@ -156,11 +156,11 @@ function J.CreateShowcase(parent, opts)
 	local shown -- what Set drew last
 	local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	show.title = title
-	title:SetPoint("RIGHT", frame, "RIGHT", -68, 0)
+	title:SetPoint("RIGHT", frame, "RIGHT", opts.pins and -68 or -12, 0)
 	title:SetHeight(18)
 	title:SetJustifyH("LEFT")
 	local pins = {}
-	for _, key in ipairs(opts.pins) do
+	for _, key in ipairs(opts.pins or {}) do
 		pins[key] = J.CreatePinButton(frame, key)
 		pins[key]:SetHeight(22)
 		pins[key]:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -7)
@@ -208,13 +208,13 @@ function J.CreateShowcase(parent, opts)
 		shown = o
 		setShown(model, o ~= nil)
 		setShown(badge, o ~= nil)
-		local key = o and (o.pin or opts.pins[1])
+		local key = o and (o.pin or opts.pins and opts.pins[1])
 		for k, b in pairs(pins) do setShown(b, k == key) end
 		title:SetText(o and o.name or "")
 		J.FitText(facts, o and table.concat(o.facts, "  |cff808080-|r  ") or "", frame:GetWidth() - NAME_X - 40, GameFontHighlightSmall)
 		J.ShowCreature(model, o and creature or nil, locked)
 		if not o then return end
-		pins[key]:SetEntry(o.id)
+		if key then pins[key]:SetEntry(o.id) end
 		icon:SetTexture(o.icon)
 		J.DrawEagle(eagle, o.scarce)
 		setShown(mark, o.mark or false)

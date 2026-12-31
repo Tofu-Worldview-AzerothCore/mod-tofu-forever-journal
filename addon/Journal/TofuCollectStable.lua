@@ -52,11 +52,10 @@ J.RegisterFilter(KEY, {
 -----------------------------------------
 -- categories: a sidebar row's id and what it lists
 
--- "pinned", "f<family>", "g<talent tree>", "x<stage>" and "x<stage>:<family>", "none" for looks nothing in the world has; anything else lists all.
+-- "f<family>", "g<talent tree>", "x<stage>" and "x<stage>:<family>", "none" for looks nothing in the world has; anything else lists all.
 local function categoryTest(id)
 	local kind, rest = id:sub(1, 1), id:sub(2)
 	if id == "none" then return function (e) return #e.places == 0 end end
-	if id == "pinned" then return function (e) return J.IsPinned(KEY, e.id) end end
 	if kind == "f" and tonumber(rest) then local f = tonumber(rest) return function (e) return e.family == f end end
 	if kind == "g" then local g = tonumber(rest) return function (e) return family(e.family).tree == g end end
 	if kind == "x" then
@@ -243,7 +242,7 @@ local function build(panel)
 	-- right: the picked one
 
 	local pane = J.CreateShowcase(body, {
-		pins = { KEY }, mark = EXOTIC_ICON,
+		mark = EXOTIC_ICON,
 		marks = function (tip, o) return addMarks(tip, o.scarce, o.mark) end,
 		-- Every pet with the look, since the line has room for one.
 		facts = function (tip, o)
@@ -289,7 +288,6 @@ local function build(panel)
 			return out
 		end
 		local by = order().key
-		table.insert(tree, row("pinned", J.PINNED.name, J.PINNED.icon, J.PINNED.tip))
 		if by == "expansion" then
 			for _, x in ipairs(J.EXPANSIONS) do
 				local id = "x" .. x.stage
@@ -436,7 +434,7 @@ local function build(panel)
 		local first, more = e.owners[1], #e.owners - 1
 		table.insert(parts, first and "|cff66ff66Collected: " .. first.pet .. ", " .. first.name .. "'s" .. (more > 0 and " and " .. more .. " more" or "") .. "|r" or "|cffff6666Not collected yet|r")
 		if J.StageLocked(e.era) then table.insert(parts, J.StageTag(e.era)) end
-		pane.Set({ id = e.id, name = e.name, pin = KEY, icon = family(e.family).icon, scarce = e.scarce, mark = e.exotic, facts = parts, owners = e.owners }, e.creature, J.StageLocked(e.era) and not collected(e, view))
+		pane.Set({ id = e.id, name = e.name, icon = family(e.family).icon, scarce = e.scarce, mark = e.exotic, facts = parts, owners = e.owners }, e.creature, J.StageLocked(e.era) and not collected(e, view))
 	end
 
 	renderDetail = function ()

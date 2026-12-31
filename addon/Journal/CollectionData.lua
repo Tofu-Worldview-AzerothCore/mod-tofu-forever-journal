@@ -1084,14 +1084,6 @@ function J.LoadLive(kind, e, done)
 	end)
 end
 
--- A red flag on the map for a source of an entry, or of an item (kind "item"); done(where text) when the server answers.
-function J.ShowSourceOnMap(kind, e, s, done)
-	J.Request("M", { "S", kind == "item" and "I" or J.KINDS[kind].letter, tostring(e.id), tostring(s.index) }, function (result, err)
-		local where = result and result[2] and Unescape(result[2])
-		if done then done(where, err) end
-	end)
-end
-
 J.On("CACHE_RESET", function () sources = {} end)
 
 -----------------------------------------

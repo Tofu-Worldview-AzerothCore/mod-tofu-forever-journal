@@ -138,6 +138,27 @@ function CHECK(t)
 		J.OpenInstance = openInstance
 		assert(instance == 6, "a boss's page")
 	end)
+	t.step("the Source button opens Exploration on the nearer of two vendors, and never flags the game's map", function ()
+		for i = #NEAR_ROWS, 1, -1 do if not NEAR_ROWS[i]:find("^V") and not NEAR_ROWS[i]:find("^[ZX],[456],?") then table.remove(NEAR_ROWS, i) end end -- the vendors alone
+		J.Fire("CACHE_RESET")
+		local b = J.CreateSourceButton(UIParent, "item")
+		b:Show()
+		local spot
+		local open = J.OpenExploreSpot
+		J.OpenExploreSpot = function (_, s) spot = s end
+		b:SetEntry({ id = 2770 })
+		b.__scripts.OnClick(b) -- before the places are known: it waits for them
+		assert(not spot, "it didn't wait")
+		t.tick(3)
+		assert(spot and spot.name == "Near Vendor", "the waiting click: " .. tostring(spot and spot.name))
+		spot = nil
+		b.__scripts.OnClick(b)
+		t.tick(1)
+		J.OpenExploreSpot = open
+		assert(spot and spot.name == "Near Vendor" and spot.x == 0.42, "its place")
+		-- A place no map of ours has: the hover names it, a click does nothing.
+		assert(J.SourceClick({ kind = "V", placed = true, name = "Nowhere", index = 0 }, "I", 1, "Nowhere") == nil, "a flag")
+	end)
 	if t.errors() == 0 then print("sources test OK") end
 end
 

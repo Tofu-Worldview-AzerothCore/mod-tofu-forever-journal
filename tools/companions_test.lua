@@ -34,10 +34,10 @@ step("Favorite is only for what is learned", function ()
 	assert(buttonShown("Unfavorite"):IsEnabled(), "an old pin can't be taken out")
 end)
 
-step("the other pages keep Pin", function ()
+step("the other pages have neither Pin nor Favorite", function ()
 	J.OpenSection("curiosities", true)
 	tick(1)
-	assert(buttonShown("Pin") and not buttonShown("Favorite"), "Curiosities lost its Pin")
+	assert(not buttonShown("Pin") and not buttonShown("Favorite"), "Curiosities has one")
 end)
 
 step("the page: three cards, the favorites, and what other characters have", function ()

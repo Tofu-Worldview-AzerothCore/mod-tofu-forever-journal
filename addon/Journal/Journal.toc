@@ -62,7 +62,6 @@ DirectoryTab.lua
 Lore.lua
 Collections.lua
 TofuCabinet.lua
-GoalTracker.lua
 TooltipHints.lua
 Minimap.lua
 TofuSeries.lua

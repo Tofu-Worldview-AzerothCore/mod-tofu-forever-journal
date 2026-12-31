@@ -106,8 +106,8 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 	says("under 0.01%%", "only on the hard version", "Dungeon Finder: Coren Direbrew\n", "once a day, |cff66ccffDuring Brewfest")
 	says("Fishing: Highland Mixed School", "Auction House\n", "0.45%%\n|cffc0c0c0To get that:|r Vendor: Meezlo Coinwhistle %- GM Island")
 	assert(not said:find("about 1 in"), "a chance is a percentage alone")
-	local best, does = J.LikeliestSource({ { kind = "H" }, { kind = "D", placed = true, name = "Somebody", ppm = 20000 }, { kind = "D", placed = true, name = "Another", ppm = 50000 } })
-	assert(best.name == "Another" and does == "Click to flag Another on your map.", "the likeliest drop")
+	local best, does = J.LikeliestSource({ { kind = "H" }, { kind = "D", placed = true, name = "Somebody", ppm = 20000, zones = { { zone = 12, map = 0, count = 1 } } }, { kind = "D", placed = true, name = "Another", ppm = 50000, zones = { { zone = 12, map = 0, count = 1 } } }, { kind = "D", placed = true, name = "On no map", ppm = 90000 } }, "M", 470)
+	assert(best.name == "Another" and does == "Click to see Another on Exploration.", "the likeliest drop")
 	-- A creature in a dungeon opens the dungeon, never a flag on the map.
 	do
 		local open, id, opts = J.OpenInstance
@@ -115,7 +115,7 @@ step("the Collections sidebar: by source, a category's list and count, a link in
 		local inside = { kind = "D", placed = true, name = "Somebody", ppm = 20000, inside = 47 }
 		local _, line = J.LikeliestSource({ inside })
 		assert(line == "Click to open its dungeon.", tostring(line))
-		J.OpenSource("mounts", { id = 470 }, inside)
+		select(3, J.LikeliestSource({ inside }, "M", 470))()
 		assert(id == 47 and opts.trash == true, "the Source button opens the dungeon of a creature in it")
 		J.OpenInstance = open
 	end

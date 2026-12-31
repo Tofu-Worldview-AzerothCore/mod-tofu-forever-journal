@@ -275,62 +275,55 @@ end
 
 J.DescribeSource = describe
 
--- Tofu: what a click on a source does, as the hover's last line, or nil when it does nothing (the auction house, a world drop); and what does it.
-local function opens(s, name)
-	local page = J.SourcePage(s)
-	if page then return page end
-	if s.kind == "A" then return "Click to open the achievement." end
-	if s.kind == "I" then
-		local link = J.CollectionLink(s.item)
-		if link then return link.tip end
-		return s.from and opens(s.from, name)
-	end
-	if s.placed then return "Click to flag " .. (name and s.name and s.name ~= "" and s.name or "it") .. " on your map." end
-end
-
--- Where a click goes: the source most likely to give it that a click can show, with the hover's line for it. One that always gives it (a vendor, a quest, an achievement) comes before a drop, a drop by its chance, and one the realm hasn't opened yet last.
-function J.LikeliestSource(list)
-	local best, bestScore, does
-	for _, s in ipairs(list) do
-		local line = opens(s, true)
-		if line then
-			local chance = s.ppm and s.ppm / 10000 or s.chance and s.chance > 0 and s.chance / 100 or 100
-			local score = chance - (s.untilState and (J.state or 18) >= s.untilState and 1000 or 0) - (J.StageLocked(s.reqState) and 1000 or 0)
-			if not best or score > bestScore then best, bestScore, does = s, score, line end
-		end
-	end
-	return best, does
-end
-
--- Opens a source of an entry: its achievement, its quest, its boss or dungeon in the dungeon journal, the page or the source of its box, or a flag on the map. say(text) is told where the flag went; the chat is when there's none.
-function J.OpenSource(kind, e, s, say)
-	if not s then return end
-	local page, open = J.SourcePage(s)
-	if page then
-		open()
-	elseif s.kind == "A" then
-		if Journal.OpenAchievement and Journal.OpenAchievement(s.achievement) then return end
-		if not AchievementFrame and AchievementFrame_LoadUI then AchievementFrame_LoadUI() end
-		if AchievementFrame and AchievementFrame_SelectAchievement then
-			ShowUIPanel(AchievementFrame)
-			AchievementFrame_SelectAchievement(s.achievement)
-		end
-	elseif s.kind == "I" then
-		local link = J.CollectionLink(s.item)
-		if link then link.open() elseif s.from then J.OpenSource("item", { id = s.item }, s.from, say) end
-	elseif s.placed then
-		J.ShowSourceOnMap(kind, e, s, function (where)
-			local text = where and ("|cff66ff66Flagged on your map:|r " .. where) or "|cff9d9d9dNot on any map the Journal knows|r"
-			if say then say(text) else J.Print(text) end
+-- Tofu: what a click on a source of an item or an entry (letter and id as the server knows it) does: the hover's last line and the function, or nil when it does nothing (the auction house, a world drop, a place no map has).
+local function clickOf(s, letter, id)
+	if s.kind ~= "I" then return J.SourceClick(s, letter, id, s.name and s.name ~= "" and s.name or "it", true) end
+	-- A container opens its own page, else the likeliest place it comes from.
+	local link = J.CollectionLink(s.item)
+	if link then return link.tip, link.open end
+	if not s.from then return end
+	local tip = clickOf(s.from, "I", s.item)
+	if not tip and s.from.placed then tip = "Click to see " .. (J.NonEmpty(s.from.name) or "it") .. " on Exploration." end
+	return tip, tip and function ()
+		J.LoadSourcesNear("I", s.item, function (near)
+			local best, _, open = J.LikeliestSource(near or {}, "I", s.item)
+			if best then open() else J.Print("no map has a place for " .. (J.NonEmpty(s.from.name) or "that") .. ".") end
 		end)
 	end
+end
+
+-- Where a click goes: the source most likely to give it that a click can show, the hover's line for it, and what opens it. One that always gives it (a vendor, a quest, an achievement) comes before a drop, a drop by its chance, and one the realm hasn't opened yet last; of two alike the nearer.
+function J.LikeliestSource(list, letter, id)
+	local best, bestScore, does, open
+	for _, s in ipairs(list) do
+		local line, click = clickOf(s, letter, id)
+		if line then
+			local chance = s.ppm and s.ppm / 10000 or s.chance and s.chance > 0 and s.chance / 100 or 100
+			local score = chance - (s.untilState and (J.state or 18) >= s.untilState and 1000 or 0) - (J.StageLocked(s.reqState) and 1000 or 0) - (s.hostile and 500 or 0)
+			if not best or score > bestScore or score == bestScore and s.kind == best.kind and J.SourceDistance(s) < J.SourceDistance(best) then best, bestScore, does, open = s, score, line, click end
+		end
+	end
+	return best, does, open
 end
 
 -- Tofu: the Source button of a Collections page: the hover has a heading for each kind of source with the nearest or likeliest of it named and the rest counted (CoreSources.lua), and a click goes to the likeliest one. b:SetEntry(entry) asks for its sources, once an entry. kind "item": for items that are no entries, { id = item, title = what the hover says at its top, none = what it says without a source }.
 function J.CreateSourceButton(parent, kind)
 	local b = J.CreateButton(parent, "Source", 80, 24)
-	local of = {} -- { entry =, list =, live = }, list nil until the answer is in and false when there was none
-	b:SetScript("OnClick", function () if of.list then J.OpenSource(kind, of.entry, (J.LikeliestSource(of.list))) end end)
+	local of = {} -- { entry =, list =, near =, live = }, list and near (every source, and where each stands) nil until the answer is in and false when there was none
+	local letter = kind == "item" and "I" or J.KINDS[kind].letter
+	local function likeliest()
+		-- Where a box comes from is asked for the first list alone.
+		for _, s in ipairs(of.near or {}) do
+			for _, t in ipairs(s.kind == "I" and not s.from and of.list or {}) do if t.index == s.index then s.from = t.from end end
+		end
+		return J.LikeliestSource(of.near or of.list or {}, letter, of.entry.id)
+	end
+	local function go()
+		local _, _, open = likeliest()
+		if open then open() end
+	end
+	-- A click before the places are known waits for them.
+	b:SetScript("OnClick", function () if of.entry and of.list ~= false then if of.near == nil then of.clicked = true else go() end end end)
 	J.SetTooltip(b, function (tip)
 		tip:SetText(of.entry and of.entry.title or "Where to get it", 1, 1, 1)
 		local list = of.list
@@ -338,7 +331,6 @@ function J.CreateSourceButton(parent, kind)
 			tip:AddLine(list and (of.entry.none or "Nothing on this realm gives it.") or list == nil and "Loading..." or "Couldn't ask the server.", 0.6, 0.6, 0.6, true)
 			return
 		end
-		local letter = kind == "item" and "I" or J.KINDS[kind].letter
 		for _, g in ipairs(J.GroupSources(of.near or list, letter, of.entry.id, of.live)) do
 			local first = g.rows[1]
 			local function named(icon, text) return (icon and "|T" .. icon .. ":16:16:0:0|t " or "") .. text end
@@ -353,8 +345,8 @@ function J.CreateSourceButton(parent, kind)
 				if rest > 0 then tip:AddLine("and " .. J.Number(rest) .. " more", 0.6, 0.6, 0.6) end
 			end
 		end
-		local _, does = J.LikeliestSource(list)
-		if does then
+		local _, does = likeliest()
+		if does and of.near ~= nil then
 			tip:AddLine(" ")
 			tip:AddLine(does, 0.1, 1, 0.1, true)
 		end
@@ -374,10 +366,14 @@ function J.CreateSourceButton(parent, kind)
 			if not list then return end
 			J.LoadOrigins(list, answered)
 			-- Every one of them, and where they stand.
-			if not e.extra then J.LoadSourcesNear(kind == "item" and "I" or J.KINDS[kind].letter, e.id, function (near)
-				if near and #near > 0 then mine.near = near end
+			local function located(near)
+				mine.near = near and #near > 0 and near or mine.near or false
 				answered()
-			end) end
+				if not mine.clicked then return end
+				mine.clicked = nil
+				if of == mine and b:IsVisible() then go() end
+			end
+			if e.extra then located() else J.LoadSourcesNear(letter, e.id, located) end
 			for _, s in ipairs(list) do
 				if s.kind == "S" or s.kind == "B" then
 					J.LoadLive(kind, e, function (live) mine.live = live or mine.live answered() end)
@@ -389,7 +385,7 @@ function J.CreateSourceButton(parent, kind)
 	return b
 end
 
--- Tofu: the Pin button of a Collections page: keeps the one shown in the sidebar's row Pinned, for the whole account. b:SetEntry(id).
+-- Tofu: the Pin button of a page with a Pinned row (Critters, the Pet page): keeps the one shown in the sidebar's row Pinned, for the whole account. b:SetEntry(id).
 function J.CreatePinButton(parent, kind)
 	local b = J.CreateButton(parent, "Pin", 54, 24)
 	b:SetScript("OnClick", function (self) if self.id then J.TogglePin(kind, self.id) end end)
@@ -404,6 +400,10 @@ function J.CreatePinButton(parent, kind)
 	end
 	return b
 end
+
+-- Pages that had Pin once (Chris, 2026-12-31): what was pinned there goes.
+local UNPINNED = { "toys", "consumables", "appearance", "curiosities", "fish", "stable", "gear" }
+J.On("LOGIN", function () for _, kind in ipairs(UNPINNED) do if JournalDB.pins then JournalDB.pins[kind] = nil end end end)
 
 -- Tofu: the Favorite button of a mount or pet, in place of Pin (Chris, 2026-12-31): the same record, but only for what one of the account's characters has learned, and gray with the reason for the rest. A tooltip can't hold a link, so a right-click opens the page it names; onPage leaves that out on the page itself. b:SetEntry(kind, entry).
 function J.CreateFavoriteButton(parent, onPage)
@@ -735,36 +735,11 @@ local function buildTab(kind, panel)
 		J.SummonCompanion(kind, state.selected)
 	end)
 
-	-- One not collected yet: make it the character's goal, and the tracker (GoalTracker.lua) shows
-	-- where to go for it while they play. Where Summon is for one they have.
-	local goalButton = J.CreateButton(right, "Set as goal", 110, 24)
-	goalButton:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6)
-	goalButton:SetScript("OnClick", function ()
-		local e = state.selected
-		if not e then return end
-		J.SetGoal(kind, not J.GoalIs(kind, e) and e or nil)
-	end)
-	J.SetTooltip(goalButton, function (tip)
-		local e = state.selected
-		if e and J.GoalIs(kind, e) then
-			tip:SetText("Stop tracking", 1, 1, 1)
-			tip:AddLine("Takes it off your screen.", 1, 0.82, 0, true)
-		else
-			tip:SetText("Set as goal", 1, 1, 1)
-			tip:AddLine("Shows it on your screen while you play: where to get it next, and how close you are. "
-				.. "Click the tracker to come back here.", 1, 0.82, 0, true)
-		end
-	end, "ANCHOR_TOP")
-	local function syncGoal()
-		local e = state.selected
-		goalButton:SetFrameLevel(model:GetFrameLevel() + 1)
+	local function placeSource()
 		sourceButton:SetFrameLevel(model:GetFrameLevel() + 1)
-		local can = e and not e.here and band(e.flags, J.ENTRY.UNOBTAINABLE) == 0 and J.Usable(e)
-		setShown(goalButton, can)
-		if can then goalButton:SetText(J.GoalIs(kind, e) and "Stop tracking" or "Set as goal") end
-		-- In the corner when neither button is there.
+		-- In the corner when there is nothing to summon.
 		sourceButton:ClearAllPoints()
-		if can or action:IsShown() then sourceButton:SetPoint("RIGHT", action, "LEFT", -4, 0) else sourceButton:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6) end
+		if action:IsShown() then sourceButton:SetPoint("RIGHT", action, "LEFT", -4, 0) else sourceButton:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6) end
 	end
 
 	-- Tofu: favorites stand in the sidebar's first row.
@@ -886,7 +861,7 @@ local function buildTab(kind, panel)
 			setShown(auto, c ~= nil and J.autoSummon ~= nil)
 			auto:SetChecked(J.autoSummon == e.id)
 		end
-		syncGoal()
+		placeSource()
 		syncRename()
 		sourceButton:SetEntry(e)
 		pin:SetEntry(kind, e)
@@ -1006,8 +981,7 @@ local function buildTab(kind, panel)
 		J.On("COMPANION_AURAS", function () if shown() then render() end end)
 	end
 	J.On("START_OVER", function () state.selected, state.orderBefore, state.reveal, state.revealCategory = nil, nil, nil, true end)
-	J.On("GOAL_CHANGED", function () if shown() then syncGoal() end end)
-	-- The goal tracker and LearnedAlert's New Mount toast open the tab on one entry: show it,
+	-- A link and LearnedAlert's New Mount toast open the tab on one entry: show it,
 	-- whatever the search box held, scrolled into view.
 	J.On("COLLECTION_SELECT", function (k, id)
 		if k ~= kind then return end

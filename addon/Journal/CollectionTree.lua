@@ -202,7 +202,7 @@ function J.CollectionTree(kind, order, catalog)
 	local byId = {}
 	local tree = {}
 	if pins.any then
-		byId.pinned = J.Derive(J.FAVORITE_KINDS[kind] and J.FAVORITES or J.PINNED, { id = "pinned", done = pins.done, total = pins.total })
+		byId.pinned = J.Derive(J.FAVORITES, { id = "pinned", done = pins.done, total = pins.total })
 		table.insert(tree, 1, byId.pinned)
 	end
 	local tip = order == "E" and EXPANSION_TIP or nil

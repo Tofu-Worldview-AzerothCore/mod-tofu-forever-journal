@@ -3,6 +3,8 @@
 --   J.LoadSourcesNear(letter, id, done)   done(list): J.ParseSources' sources with s.zones = { { zone, map, count, yards }, ... }, the nearest first (yards nil on another continent), s.zoneCount, and s.hostile; nil when it failed. done runs again when it is known where a container comes from.
 --   J.GroupSources(list, letter, id, live) the groups: { key, name, icon, unit, rows }; a row: { text, detail, side, tip(tooltip, hint: what a click does when the page gives it another), click, source, box (a container: its item), plain (its detail without where it comes from) }. live: J.LoadLive's answer, for the coin shop and the Black Market. Those, world drops, notes, and the auction house have no place: { loose, name, detail, icon }.
 --   J.SourceLines(groups, state, redraw)  what to draw now: { head, text, icon, side, fold, click }, { text, detail, side, tip, click, fold (a container, open or not) }, or { more, text, click }, each with its depth, 0 at the left. state: the page's own table, which holds what is open; redraw() runs after a click.
+--   J.SourceClick(s, letter, id, name, named)  what a click on a source does: the hover's line and the function, or nil. A place opens on Exploration, never as a flag on the game's map (Chris, 2026-12-31). named: the line says name
+--   J.SourceDistance(s)                   how far a source is, for sorting
 --   J.ZoneArea(zone)                      about how much land a zone has, in square kilometers, or nil.
 
 local J = Journal
@@ -129,22 +131,23 @@ function J.SourcePage(s)
 	if s.kind == "Q" and s.how ~= 2 and J.Has(J.HELLO_QUESTS) and J.Has(J.HELLO_QUEST_LINKS) then return "Click to open this quest.", function () Journal.OpenQuest(s.quest) end end
 end
 
+local function openAchievement(id)
+	if Journal.OpenAchievement and Journal.OpenAchievement(id) then return end
+	if not AchievementFrame and AchievementFrame_LoadUI then AchievementFrame_LoadUI() end
+	if AchievementFrame and AchievementFrame_SelectAchievement then
+		ShowUIPanel(AchievementFrame)
+		AchievementFrame_SelectAchievement(id)
+	end
+end
+
 -- What a click on a source does: the hover's line and the function, or nil. A container's opens its own sources instead (SourceLines).
-local function clickOf(s, letter, id, name)
+function J.SourceClick(s, letter, id, name, named)
 	local tip, open = J.SourcePage(s)
 	if tip then return tip, open end
 	local place = s.zones and s.zones[1]
-	if place and hasMap(place.zone) then return "Click to see it on Exploration.", function () openSpots(letter, id, place.zone, { s.index }, name) end end
-	if s.kind == "A" then return "Click to open the achievement.", function () J.OpenSource(nil, nil, s) end end
+	if place and hasMap(place.zone) then return "Click to see " .. (named and name or "it") .. " on Exploration.", function () openSpots(letter, id, place.zone, { s.index }, name) end end
+	if s.kind == "A" then return "Click to open the achievement.", function () openAchievement(s.achievement) end end
 	if s.kind == "F" and hasMap(s.area) then return "Click to open the zone on Exploration.", function () J.OpenLore(s.area) end end
-	if s.placed then
-		return "Click to flag it on your map.", function ()
-			J.Request("M", { "S", letter, tostring(id), tostring(s.index) }, function (result, err)
-				local where = result and result[2] and J.Unescape(result[2])
-				if where and where ~= "" then J.Print("flagged on your map: " .. where) elseif err then J.Print("no map flag for that one.") end
-			end)
-		end
-	end
 end
 
 -----------------------------------------
@@ -180,7 +183,7 @@ local function short(ppm)
 end
 
 -- How far, for sorting: on this continent, on another, nowhere on one, and last who won't deal with the character.
-local function farOf(s)
+function J.SourceDistance(s)
 	local place = s.zones and s.zones[1]
 	return (place and (place.yards or 1000000) or 2000000) + (s.hostile and 10000000 or 0)
 end
@@ -250,7 +253,7 @@ local function gathered(name, prefix, icon, list, letter, id)
 	-- One inside instances only, or a server that tells no places.
 	for _, s in ipairs(list) do
 		if not s.zones then
-			local hint, click = clickOf(s, letter, id, name)
+			local hint, click = J.SourceClick(s, letter, id, name)
 			table.insert(rows, { text = s.where ~= "" and s.where or name, detail = note, far = 2000000, chance = 0, click = click, tip = hint and function (tip) tip:SetText(name, 1, 0.82, 0) tip:AddLine(hint, 0.6, 0.8, 1, true) end or nil })
 		end
 	end
@@ -316,10 +319,10 @@ local function rowOf(s, kind, letter, id)
 		full = full .. (full ~= "" and "\n" or "") .. origin
 	end
 	if s.hostile then detail = detail .. (detail ~= "" and " - " or "") .. "|cffff5555won't deal with you|r" end
-	local hint, click = clickOf(s, letter, id, name)
+	local hint, click = J.SourceClick(s, letter, id, name)
 	return {
 		text = title, detail = detail ~= "" and detail or nil, side = chance, click = click, box = box, plain = plain,
-		chance = chanceOf(s), far = farOf(s), source = s,
+		chance = chanceOf(s), far = J.SourceDistance(s), source = s,
 		tip = function (tip, says)
 			tip:SetText(title, 1, 0.82, 0, 1, true)
 			if full ~= "" then tip:AddLine(full, 1, 1, 1, true) end

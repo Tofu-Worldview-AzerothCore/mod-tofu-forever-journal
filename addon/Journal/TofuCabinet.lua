@@ -1,4 +1,4 @@
--- Tofu: the item pages of Collections (Toys, Consumables, Wardrobe, Curiosities, Treasures) as a cabinet: at the left the sidebar, the only thing that sorts it; in the middle a place for each item of the category picked, with no headings of its own; at the right one panel, in this order: the item's slot beside its name, the slots of a chain, how it looks, what it does, and the buttons Source, Pin, and Use or Set as goal (claude/cj/collections.md, The cabinet). It is core's catalog page (CorePage.lua) with a scene in place of the list's rows.
+-- Tofu: the item pages of Collections (Toys, Consumables, Wardrobe, Curiosities, Treasures) as a cabinet: at the left the sidebar, the only thing that sorts it; in the middle a place for each item of the category picked, with no headings of its own; at the right one panel, in this order: the item's slot beside its name, the slots of a chain, how it looks, what it does, and the buttons Source and Use (claude/cj/collections.md, The cabinet). It is core's catalog page (CorePage.lua) with a scene in place of the list's rows.
 --
 --   J.CreateCabinet(kind, panel)       builds a page; returns what opens it
 --   J.CreateShelfCell, J.CreateShelves the middle's parts, which the Armory's weapons use too
@@ -406,20 +406,6 @@ local function buildPanel(d, page, kind, panel)
 	d.source = J.CreateSourceButton(host, kind)
 	d.source:SetSize(70, 24)
 	d.source:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
-	d.pin = J.CreatePinButton(host, kind)
-	d.pin:SetPoint("LEFT", d.source, "RIGHT", 4, 0)
-	d.goal = J.CreateButton(host, "Set as goal", 94, 24)
-	d.goal:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
-	d.goal:SetScript("OnClick", function () J.SetGoal(kind, not J.GoalIs(kind, page.slot) and page.slot or nil) end)
-	J.SetTooltip(d.goal, function (tip)
-		if J.GoalIs(kind, page.slot) then
-			tip:SetText("Stop tracking", 1, 1, 1)
-			tip:AddLine("Takes it off your screen.", 1, 0.82, 0, true)
-		else
-			tip:SetText("Set as goal", 1, 1, 1)
-			tip:AddLine("Shows it on your screen while you play: where to get it next, and how close you are. Click the tracker to come back here.", 1, 0.82, 0, true)
-		end
-	end, "ANCHOR_TOP")
 	d.use = createUse(kind, panel, host)
 	d.frame:HookScript("OnHide", function () d.use.Sync(nil) end)
 
@@ -528,10 +514,6 @@ local function drawPanel(d, p, page, kind, catalog)
 
 	-- the foot
 	d.source:SetEntry(e)
-	d.pin:SetEntry(p.id)
-	local carried = J.ItemInBags(kind, e)
-	setShown(d.goal, not carried and not e.mine and not J.KINDS[kind].consumable and band(e.flags, J.ENTRY.UNOBTAINABLE) == 0 and J.Usable(e))
-	d.goal:SetText(J.GoalIs(kind, e) and "Stop tracking" or "Set as goal")
 	d.use.Sync(e)
 end
 
@@ -604,7 +586,6 @@ function J.CreateCabinet(kind, panel)
 			end,
 			keep = function (p) return #p.slots > 0 end,
 			count = function (p) return complete(p) and 1 or 0, p.need > 0 and 1 or 0 end,
-			pinned = J.Derive(J.PINNED, { is = function (p) return J.IsPinned(kind, p.id) end }),
 		},
 		search = {
 			least = 1, delay = 0,
@@ -663,11 +644,9 @@ function J.CreateCabinet(kind, panel)
 
 	local function redraw() if panel:IsVisible() and page.data then page.Draw() end end
 	J.On("COLLECTION_OWNED", function (k) if k == kind then redraw() end end)
-	J.On("COLLECTION_PINS", function (k) if k == kind then redraw() end end)
-	J.On("GOAL_CHANGED", redraw)
 	J.On("LOCKOUTS_CHANGED", redraw)
 	J.On("CACHE_RESET", function () catalog = nil end)
-	-- The goal tracker, a link, and the newest five open the page on one entry.
+	-- A link and the newest five open the page on one entry.
 	J.On("COLLECTION_SELECT", function (k, id)
 		if k ~= kind then return end
 		if page.data and catalog then open(id) else asked = id end
