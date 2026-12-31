@@ -2,7 +2,7 @@
 --
 -- One list whose columns sort (CoreColumns.lua) on core's panel (CoreDetail.lua). A click on a currency opens it in place: Sources, with a drop-down for each kind, and Vendors. TofuTryGear.lua has the switch and gives the view its room.
 --
--- The list is CurrencyTypes.dbc without its test items, and the tokens of Outland's objectives, which the game keeps in the bags as plain items. The client only knows, and only puts on the backpack, what the character has had (GetCurrencyListInfo); the rest stands here with none. Server: EMB (bosses and quests, J.LoadCurrencySources in TofuEmblems.lua), VND and VNDM (vendors, CoreVendorGoods.lua), and PVPV (vendors for honor and arena points, TofuPvp.lua), asked for one currency when it is opened.
+-- The list is CurrencyTypes.dbc without its test items, and the tokens of Outland's objectives, which the game keeps in the bags as plain items. The client only knows, and only puts on the backpack, what the character has had (GetCurrencyListInfo); the rest stands here with none. Server: EMBL (when each was last earned), EMB (bosses and quests, J.LoadCurrencySources in TofuEmblems.lua), VND and VNDM (vendors, CoreVendorGoods.lua), and PVPV (vendors for honor and arena points, TofuPvp.lua), asked for one currency when it is opened.
 --
 --   J.CurrencyOf(item)            the currency an item is, or nil
 --   J.OpenCurrency(item)          opens the view with it open, or as it was without one; true when it is open
@@ -26,6 +26,7 @@ local BADGES = { "emblems", "Everything it buys", "Badges and Emblems" }
 local BATTLES = { "pvpbg", "Battlegrounds", "PvP" }
 local OBJECTIVES = { "pvpworld", "Objectives", "PvP" }
 local MARK = "Given at the end of the battleground, more to the winning side."
+-- The marks of honor are named the other way around here alone, so that they stand together; hovers and links keep the item's own name (Chris, 2026-12-31).
 local CURRENCIES = {
 	{ 49426, "Emblem of Frost", "pve", 3, 16, nil, BADGES },
 	{ 47241, "Emblem of Triumph", "pve", 3, 15, nil, BADGES },
@@ -35,13 +36,13 @@ local CURRENCIES = {
 	{ 29434, "Badge of Justice", "pve", 2, 8, nil, BADGES },
 	{ J.HONOR, "Honor Points", "pvp", 1, 0, "Honorable kills, battlegrounds, Wintergrasp, and objectives in the open world.", { "pvpcombat", "World", "PvP" } },
 	{ J.ARENA, "Arena Points", "pvp", 2, 8, "Rated arena games, paid out once a week by your team's rating.", { "pvparena", "Arena", "PvP" } },
-	{ 20558, "Warsong Gulch Mark of Honor", "pvp", 1, 0, MARK, BATTLES },
-	{ 20559, "Arathi Basin Mark of Honor", "pvp", 1, 0, MARK, BATTLES },
-	{ 20560, "Alterac Valley Mark of Honor", "pvp", 1, 0, MARK, BATTLES },
-	{ 29024, "Eye of the Storm Mark of Honor", "pvp", 2, 8, MARK, BATTLES },
-	{ 42425, "Strand of the Ancients Mark of Honor", "pvp", 3, 13, MARK, BATTLES },
-	{ 47395, "Isle of Conquest Mark of Honor", "pvp", 3, 13, MARK, BATTLES },
-	{ 43589, "Wintergrasp Mark of Honor", "pvp", 3, 13, "Given at the end of a battle for Wintergrasp, more to the winning side.", BATTLES },
+	{ 20558, "Mark of Honor: Warsong Gulch", "pvp", 1, 0, MARK, BATTLES },
+	{ 20559, "Mark of Honor: Arathi Basin", "pvp", 1, 0, MARK, BATTLES },
+	{ 20560, "Mark of Honor: Alterac Valley", "pvp", 1, 0, MARK, BATTLES },
+	{ 29024, "Mark of Honor: Eye of the Storm", "pvp", 2, 8, MARK, BATTLES },
+	{ 42425, "Mark of Honor: Strand of the Ancients", "pvp", 3, 13, MARK, BATTLES },
+	{ 47395, "Mark of Honor: Isle of Conquest", "pvp", 3, 13, MARK, BATTLES },
+	{ 43589, "Mark of Honor: Wintergrasp", "pvp", 3, 13, "Given at the end of a battle for Wintergrasp, more to the winning side.", BATTLES },
 	{ 43228, "Stone Keeper's Shard", "pvp", 3, 13, "Bosses in Northrend's dungeons drop them while your side holds Wintergrasp.", BATTLES },
 	{ 37836, "Venture Coin", "pvp", 3, 13, "Killing enemy players in Grizzly Hills.", OBJECTIVES },
 	{ 24579, "Mark of Honor Hold", "pvp", 2, 8, "The Alliance's quest for the towers of Hellfire Peninsula.", OBJECTIVES, true },
@@ -123,6 +124,20 @@ local shown = false     -- Equipment's right side shows the currencies, not the 
 local opened = {}       -- by item: which of them are open
 local turned = {}       -- what a click opened or closed inside them (d.Fold, d.Opens)
 local target            -- the currency J.OpenCurrency asked for, until the list is drawn
+
+-- When this character last got each one: asked for when the view opens and when something in the purse changes.
+local function loadEarned()
+	if not J.serverReady then return end
+	J.Request("EMBL", {}, function (result)
+		if not result then return end
+		for _, c in ipairs(CURRENCIES) do c.earned = nil end
+		for _, r in ipairs(result.rows) do
+			local c = byItem[r[1]]
+			if c and r[2] > 0 then c.earned = r[2] end
+		end
+		if view and view:IsVisible() then view.Draw() end
+	end)
+end
 
 local function redraw()
 	read()
@@ -291,14 +306,16 @@ end
 -- the list
 
 local ROW = 26
-local AMOUNT, SOURCE, BACKPACK = 156, 80, 0 -- how far a column's right edge is from the row's
-local WIDE = 70 -- of the last two
+local AMOUNT, SOURCE, EARNED, BACKPACK = 246, 170, 80, 0 -- how far a column's right edge is from the row's
+local WIDE = 70 -- of Source and Backpack
+local WIDE_DATE = 84
 
 local order = J.CreateOrder({
 	{ key = "name", name = "Name", left = 30, width = 120, value = function (c) return c.name end },
 	{ key = "amount", name = "Amount", right = AMOUNT, width = 80, first = "down", value = function (c) return c.count end, tip = "How many this character has." },
 	{ key = "source", name = "Source", right = SOURCE, width = WIDE, center = true, value = function (c) return c.source.order end, tip = "PvE, PvP, or Other." },
-	{ key = "backpack", name = "Backpack", right = BACKPACK, width = WIDE, center = true, value = function (c) return c.watched and 0 or 1 end, tip = "Which ones show under your bags when you open the backpack, " .. MOST .. " at most." },
+	{ key = "earned", name = "Last Earned", right = EARNED, width = WIDE_DATE, center = true, first = "down", value = function (c) return c.earned end, tip = "The day this character last got some, by any way. Counted since December 31, 2026; honor since December 23." },
+	{ key = "backpack", name = "Backpack", right = BACKPACK, width = WIDE, center = true, value = function (c) return c.watched and 0 or 1 end, tip = function () return "Which ones show under your bags when you open the backpack: " .. watchedCount() .. " of " .. MOST .. " picked." end },
 }, { default = "source" })
 
 local function whyNot(c)
@@ -328,6 +345,8 @@ local function makeRow(parent)
 	b.from = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.from:SetPoint("CENTER", b, "RIGHT", -SOURCE - WIDE / 2, 0)
 	b.from:SetTextColor(0.8, 0.74, 0.6)
+	b.earned = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.earned:SetPoint("CENTER", b, "RIGHT", -EARNED - WIDE_DATE / 2, 0)
 	b.watch = J.CreateCheck(b, "")
 	b.watch:SetSize(20, 20)
 	b.watch:SetPoint("CENTER", b, "RIGHT", -BACKPACK - WIDE / 2, 0)
@@ -356,18 +375,17 @@ local function drawRow(d, b, c)
 	b.check:SetSize(20, 20)
 	b.name:SetPoint("TOPLEFT", b, "TOPLEFT", 30, -6)
 	b.from:SetText(c.source.name)
+	b.earned:SetText(J.FormatDate(c.earned) or "|cff808080-|r")
 	J.SetShown(b.band, opened[c.id])
 	b.watch:SetChecked(c.watched)
 	J.SetEnabled(b.watch, c.known)
 	d.Put(b, 0, ROW)
 end
 
--- The view, hidden until its page shows it; it draws itself then. The room over it, 28 high, has the page's switch at the left and the view's own count at the right.
+-- The view, hidden until its page shows it; it draws itself then.
 function J.CreateCurrencyView(parent)
 	view = CreateFrame("Frame", nil, parent)
 	view:Hide()
-	local count = view:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	count:SetPoint("BOTTOMRIGHT", view, "TOPRIGHT", -8, 11)
 	local heads = J.CreateColumnHeads(view, order, redraw)
 	heads:SetPoint("TOPLEFT", view, "TOPLEFT", 8, 0)
 	heads:SetPoint("TOPRIGHT", view, "TOPRIGHT", -36, 0) -- where the rows end, left of the scroll bar
@@ -384,7 +402,6 @@ function J.CreateCurrencyView(parent)
 		for i, c in ipairs(CURRENCIES) do list[i] = c end
 		order.Sort(list, function (a, b) return a.order < b.order end)
 		heads.Draw()
-		count:SetText(GRAY .. watchedCount() .. " of " .. MOST .. " on your backpack|r")
 		d.Begin()
 		for _, c in ipairs(list) do
 			if c == target then at = d.y end
@@ -396,9 +413,10 @@ function J.CreateCurrencyView(parent)
 		target = nil
 		J.After(0.05, function () if view:IsVisible() then d.area:SetVerticalScroll(math.max(0, math.min(at, d.area:GetVerticalScrollRange() or 0))) end end)
 	end
-	view:SetScript("OnShow", redraw)
+	view:SetScript("OnShow", function () redraw() loadEarned() end)
+	J.On("READY", function () if view:IsVisible() then loadEarned() end end)
 	d.area:HookScript("OnSizeChanged", function () if view:IsVisible() then view.Draw() end end)
-	J.OnPurse(function () if view:IsVisible() then redraw() end end)
+	J.OnPurse(function () if view:IsVisible() then redraw() J.Debounce("tofu-currencies-earned", 1.5, loadEarned) end end)
 	J.On("ITEM_INFO", function () if view:IsVisible() then J.Debounce("tofu-currencies-items", 0.3, redraw) end end)
 	return view
 end

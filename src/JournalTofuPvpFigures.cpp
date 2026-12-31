@@ -611,6 +611,11 @@ namespace Journal::PvpFigures
             Account::Record(killed, Account::KIND_PVP_FIGURE, NPC_DEATHS);
     }
 
+    bool HasNewHonor(Player* player)
+    {
+        return Unsaved(player, false).contains(HONOR_EARNED);
+    }
+
     uint32 PvpKills(Player* player, uint32 extra)
     {
         return player->GetUInt32Value(PLAYER_FIELD_LIFETIME_HONORABLE_KILLS) + extra;

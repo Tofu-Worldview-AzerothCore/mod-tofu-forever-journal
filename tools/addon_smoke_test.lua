@@ -1032,6 +1032,8 @@ local function serve(msg)
 			E = { "V,0,15353,0,1,Ironforge,Katrina Shimmerstar,Hallow's End Treats", "G,20557,12,1,0,0,0,1,1,0,0,1,0,-,0,0,1000,0,0,0,0,Hallow's End Pumpkin Treat" },
 		}
 		list("VND", req, tostring(#goods[args[3]]), goods[args[3]])
+	elseif cmd == "EMBL" then
+		list("EMBL", req, "2", { "43308,1767100000", "47241,1767000000" })
 	elseif cmd == "EMB" then
 		list("EMB", req, "3", { "I,47241,650,255,3,9,9,15,255,-,Trial of the Crusader", "I,29434,574,1,3,3,3,13,255,Heroic,Utgarde Keep", "Q,47241,24789,2,D,0,Daily Heroic Random (Nth)" })
 	elseif cmd == "REP" then
@@ -1922,7 +1924,7 @@ step("the Stable tab: a character that is no hunter sees the account's looks", f
 	white.__scripts.OnClick(white)
 	tick(1)
 	assert(textShown("^White$") and textShown("Noodle, Zhaal's") and textShown("^Test Tiger$") and textShown("^Westfall$"), "the looks and who has one")
-	local function view(name) find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^|c%x+" .. name .. "|r$") and f:IsVisible() end).__scripts.OnClick() end
+	local function view(name) local b = find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == name and f:IsVisible() end) b.__scripts.OnClick(b) end
 	view("Stables")
 	tick(1)
 	assert(textShown("^There are no hunters here"), "the Stables without a hunter")

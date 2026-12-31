@@ -78,7 +78,7 @@ function J.CreateOrder(columns, opts)
 	J.On("START_OVER", function () by, falling = opts.default, nil end)
 	function order.Hover(tip, c)
 		tip:AddLine(c.title or c.name)
-		if c.tip then tip:AddLine(c.tip, 1, 1, 1, true) end
+		if c.tip then tip:AddLine(type(c.tip) == "function" and c.tip() or c.tip, 1, 1, 1, true) end
 		if not column(c.key) then return end
 		tip:AddLine(order.Now() == c and "Click to turn the order around." or "Click to sort by this column.", 0.6, 0.6, 0.6)
 	end

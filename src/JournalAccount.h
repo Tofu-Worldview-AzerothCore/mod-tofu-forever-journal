@@ -66,6 +66,7 @@ namespace Journal::Account
         KIND_GOLD_LOST = 23,     // gold lost to Asmongold, id 0, count in silver (JournalTofuIsland.cpp); date: the first loss
         KIND_LOAN_REPAID = 24,   // gold paid back to Blackwater Lending, the fee included, id 0, count in copper (JournalTofuIsland.cpp); date: the first payment
         KIND_BOSS = 25,          // dungeon or raid boss defeated on any difficulty, by Journal::Counts::BossId (JournalTofuCounts.cpp), earlier kills by what proves them (SetBossProofs); date: the first recorded one, 0 when only a proof is left
+        KIND_CURRENCY = 26,      // currency obtained, by item, count how many (JournalTofuEmblems.cpp); arena points (43307) alone are written there by hand: count is what the character held when last looked at, last 0 until it earned some
         KIND_COUNT
     };
 
@@ -186,7 +187,7 @@ namespace Journal::Account
     char ViewLetter(View view);
     View ViewFromLetter(char letter, View fallback);
 
-    // The wire letter of a kind (A Q T S K L G U H N B P O M W R D V Y I X Z J F C E), and back; KIND_COUNT for an unknown letter.
+    // The wire letter of a kind (A Q T S K L G U H N B P O M W R D V Y I X Z J F C E c), and back; KIND_COUNT for an unknown letter.
     char KindLetter(Kind kind);
     Kind KindFromLetter(char letter);
 }

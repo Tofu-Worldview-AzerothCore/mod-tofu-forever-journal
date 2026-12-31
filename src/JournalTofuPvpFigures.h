@@ -63,6 +63,9 @@ namespace Journal::PvpFigures
     // A character's PvP kills: its honorable kills and the kills that gave none (PLAYER_KILLS and NPC_KILLS, as extra).
     uint32 PvpKills(Player* player, uint32 extra);
 
+    // Whether a character earned honor since its last save, which is when HONOR_EARNED is written.
+    bool HasNewHonor(Player* player);
+
     // At startup: the kills by day before yesterday's.
     void ForgetOldDays();
 
