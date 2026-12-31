@@ -7,7 +7,7 @@ Why it is built this way: only a secure button may cast, a secure button locks e
   - In combat the spellbook key and the menu bar's button show and hide root: they run J.SPELLS_TOGGLE before the Journal follows (J.PressSpells). The Journal's other keys run J.SPELLS_HIDE (TofuRedirect.lua).
   - In combat secure covers lie over what leaves the page (the close button, Back, Forward, Stock, both rows of tabs), and Escape goes to the close cover. Each puts root away first, then does what is under it.
   - Anything else that takes the page away in combat, such as a chat command, leaves root on the screen with a plate behind it that says how to close it, until combat ends.
-  - Lines get their spells out of combat only; what is learned in combat waits for its end, and so do search, Organize, and Every rank. ]]
+  - Lines get their spells out of combat only; what is learned in combat waits for its end, and so do search, Organize, and the check boxes. ]]
 
 local J = Journal
 
@@ -15,6 +15,7 @@ local COLUMNS, CELL_WIDTH, CELL_HEIGHT = 5, 181, 38
 local HEAD_HEIGHT, CARD_GAP = 24, 8
 local LEFT, TOP = J.RAIL_WIDE + 10, 32 -- where the cards start
 local WIDTH = COLUMNS * CELL_WIDTH + 6
+local BOX_GAP = 14 -- before each check box over the cards
 local LATER = 20 -- seconds after login until the buttons are made, so that the key works in a first fight too
 
 local root = CreateFrame("Frame", "JournalSpells", UIParent, "SecureHandlerShowHideTemplate")
@@ -74,7 +75,8 @@ local FOLD = OF_ROOT .. [[ local fold = "fold" .. self:GetAttribute("card") root
 local SCROLL = OF_ROOT .. [[ root:SetAttribute("from", root:GetAttribute("from") + (self:GetAttribute("step") or -delta)) ]] .. LAYOUT
 local DRAG = [[ local slot = self:GetAttribute("slot") if not slot then return false end return "clear", "spell", slot, self:GetAttribute("book") ]]
 
-local panel, side, search, organize, rail, org, ranks, note, title, hint
+local panel, side, search, organize, rail, org, note, title, hint
+local boxes = {} -- the check boxes over the cards, from the left
 local lines, heads, rows, picks, covers = {}, {}, {}, {}, {}
 local sync
 local dirty, spells, cards, text = true, {}, {}, "" -- cards: by number, what each line's card is; text: what is searched for
@@ -83,6 +85,7 @@ local function saved()
 	JournalCharDB.spells = JournalCharDB.spells or {}
 	local s = JournalCharDB.spells
 	s.folds = s.folds or {} -- the cards folded, by "<row>/<card>"
+	-- Two choices that stay when the Journal closes (CoreReset.lua, KEEP; Chris, 2026-12-31): plain, no cards, and basics, the basic passives are listed.
 	return s
 end
 
@@ -99,7 +102,7 @@ end
 local GROUPS = { -- the cards of General
 	standard = { order = 1, name = "Standard", icon = "Interface\\Icons\\Ability_MeleeDamage" }, professions = { order = 2, name = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing" },
 	riding = { order = 3, name = "Riding", icon = "Interface\\Icons\\Ability_Mount_RidingHorse" }, racials = { order = 4, name = "Racials", icon = "Interface\\Icons\\Achievement_Character_Human_Male" },
-	other = { order = 5, name = "Other", icon = "Interface\\Icons\\INV_Misc_Book_09" },
+	other = { order = 5, name = "Other", icon = "Interface\\Icons\\INV_Misc_Book_09" }, basic = { order = 6, name = "Basic Passives", icon = "Interface\\Icons\\INV_Misc_Book_11", tip = "Weapon skills, armor types, languages, and the like." },
 }
 local TYPES = {}
 for i, kind in ipairs(J.SPELL_TYPES) do TYPES[kind.key] = J.Derive(kind, { order = i }) end
@@ -131,17 +134,44 @@ end
 -- Spells the page leaves out: Summon Friend, which every character knows, needs Refer-A-Friend (Chris, 2026-12-31).
 local LEFT_OUT = { [45927] = true }
 
+-- The basic passives (Chris, 2026-12-31), listed only while Hide Basic Passives is off. BASIC are spells of the book. The others the game leaves out of it: weapon skills, armor types, and languages are known from its Skills list (BASIC_SKILLS, by the name there), and the switches from the number of specializations. All of these have fixed, the line under their name, in place of a slot; one with a macro can be clicked.
+local BASIC = { [81] = true, [107] = true, [674] = true, [3127] = true, [18848] = true } -- Dodge, Block, Dual Wield, Parry, Spirit Weapons
+local BASIC_SKILLS = {}
+for kind, list in pairs({
+	["Weapon skill"] = { Axes = 196, ["Two-Handed Axes"] = 197, Bows = 264, Crossbows = 5011, Daggers = 1180, Defense = 204, ["Fist Weapons"] = 15590, Guns = 266, Maces = 198, ["Two-Handed Maces"] = 199, Polearms = 200, Staves = 227, Swords = 201, ["Two-Handed Swords"] = 202, Thrown = 2567, Unarmed = 203, Wands = 5009 },
+	["Armor type"] = { Cloth = 9078, Leather = 9077, Mail = 8737, ["Plate Mail"] = 750, Shield = 9116 },
+	Language = { ["Language: Common"] = 668, ["Language: Orcish"] = 669, ["Language: Taurahe"] = 670, ["Language: Darnassian"] = 671, ["Language: Dwarven"] = 672, ["Language: Thalassian"] = 813, ["Language: Draconic"] = 814, ["Language: Demon Tongue"] = 815, ["Language: Titan"] = 816, ["Language: Gnomish"] = 7340, ["Language: Troll"] = 7341, ["Language: Gutterspeak"] = 17737, ["Language: Draenei"] = 29932 },
+}) do for name, spell in pairs(list) do BASIC_SKILLS[name] = { spell, kind } end end
+local SWITCHES = { { 63645, "/usetalents 1" }, { 63644, "/usetalents 2" } } -- the game's own command; the spells themselves can't be cast from a button
+
+local skills -- as last read: the game's Skills window is left alone while it is open (TofuSkills.lua)
+local function eachBasic(run)
+	local function add(spell, fixed, macro)
+		local name, _, icon = GetSpellInfo(spell)
+		if name then run({ name = name, rank = "", icon = icon, id = spell, fixed = fixed, macro = macro, passive = not macro, basic = true }) end
+	end
+	if (GetNumTalentGroups(false, false) or 1) > 1 then for _, s in ipairs(SWITCHES) do add(s[1], "Specialization", s[2]) end end
+	if not skills or not (SkillFrame and SkillFrame:IsVisible()) then skills = J.ReadSkills() end
+	for _, group in ipairs(skills) do
+		for _, skill in ipairs(group.skills) do
+			local s = BASIC_SKILLS[skill.name]
+			if s then add(s[1], s[2]) end
+		end
+	end
+end
+
 -- Every spell of the character and its pet, with its school, what it is for (kind), how it works (way), and the level it is first learned at. One that stands on two cards is in the list twice, and both have the same one.
 local function readBook()
 	local all, out, class = GetCVarBool("ShowAllSpellRanks"), {}, select(2, UnitClass("player"))
 	local function add(s, order, name, icon)
-		if not s or LEFT_OUT[s.id] then return end
+		if not s or LEFT_OUT[s.id] or BASIC[s.id] and not saved().basics then return end
 		s.school, s.schoolOrder, s.schoolIcon, s.at, s.one = name, order, icon, #out, s
 		local places
 		if order == PET then places = { { "other", s.passive and "passives" or "casts" } } else places, s.level = J.SpellPlaces(s.name, class) end
 		if order == 1 then
 			s.group = J.GeneralGroup(s.name, s.rank)
 			if s.status then s.group, places = "other", { { "other", "buffs" } } end
+			if s.basic or BASIC[s.id] then s.group = "basic" end
 			if s.group == "racials" then s.level = s.level or 1 end
 		end
 		for _, place in ipairs(places or { { "other", s.passive and "passives" or "other" } }) do table.insert(out, J.Derive(s, { kind = place[1], way = place[2] })) end
@@ -153,7 +183,10 @@ local function readBook()
 			local slot = offset + n
 			add(readSpell(all and slot or GetKnownSlotFromHighestRankSlot(slot), BOOKTYPE_SPELL), i, name, icon)
 		end
-		if i == 1 then eachStatus(function (buff, art, spell) add({ name = buff, rank = "", icon = art, passive = true, status = true, id = spell }, i, name, icon) end) end
+		if i == 1 then
+			eachStatus(function (buff, art, spell) add({ name = buff, rank = "", icon = art, passive = true, status = true, fixed = "Buff", id = spell }, i, name, icon) end)
+			if saved().basics then eachBasic(function (s) add(s, i, name, icon) end) end
+		end
 	end
 	local count, token = HasPetSpells()
 	for slot = 1, count or 0 do add(readSpell(slot, BOOKTYPE_PET), PET, _G["PET_TYPE_" .. (token or "")] or "Pet", "Interface\\Icons\\Ability_Hunter_BeastCall") end
@@ -164,7 +197,7 @@ end
 local function bySchool(s) return { id = s.school, name = s.school, order = s.schoolOrder, icon = s.schoolIcon } end
 local function byKind(s) local k = TYPES[s.kind] return { id = k.key, name = k.name, order = k.order, icon = k.icon, tip = k.tip } end
 local function byWay(s) local w = WAYS[s.way] return { id = w.key, name = w.name, order = w.order, icon = w.icon, tip = w.tip } end
-local function byGroup(s) local g = GROUPS[s.group] return { id = s.group, name = g.name, order = g.order, icon = g.icon } end
+local function byGroup(s) local g = GROUPS[s.group] return { id = s.group, name = g.name, order = g.order, icon = g.icon, tip = g.tip } end
 local function byLevel(s)
 	local ten = s.level and math.floor((s.level - 1) / 10)
 	return { id = "L" .. (ten or "x"), name = ten and "Levels " .. ten * 10 + 1 .. " to " .. ten * 10 + 10 or "No level", order = ten or 80, icon = "Interface\\Icons\\INV_Misc_Book_07", tip = not ten and "Learned from a profession, a quest, an item, or this server." or nil }
@@ -180,7 +213,7 @@ for _, o in ipairs(ORDERS) do
 	function o.card(s) return s.schoolOrder == PET and byWay(s) or card(s) end
 	function o.path(s)
 		local first, last = o.top(s), o.card(s)
-		return o.inner and { first, J.Derive(last, { id = first.id .. "/" .. last.id }) } or { first }
+		return o.inner and not saved().plain and { first, J.Derive(last, { id = first.id .. "/" .. last.id }) } or { first }
 	end
 end
 
@@ -201,6 +234,8 @@ local function cellTip(self)
 			GameTooltip:SetUnitAura("player", index, filter)
 			return true
 		end)
+	elseif s.fixed then
+		GameTooltip:SetHyperlink("spell:" .. s.id)
 	else
 		GameTooltip:SetSpell(s.slot, s.book)
 	end
@@ -239,7 +274,7 @@ local function makeCell(line, i)
 			return
 		end
 		local link, trade
-		if s.status then link = GetSpellLink(s.id) else link, trade = GetSpellLink(s.slot, s.book) end
+		if s.fixed then link = GetSpellLink(s.id) else link, trade = GetSpellLink(s.slot, s.book) end
 		J.LinkInChat(trade or link)
 	end)
 	SecureHandlerWrapScript(b, "OnDragStart", root, DRAG)
@@ -247,16 +282,16 @@ local function makeCell(line, i)
 end
 
 local function drawCooldown(b)
-	if b.spell.status then b.cooldown:Hide() return end
+	if b.spell.fixed then b.cooldown:Hide() return end
 	local start, duration, enable = GetSpellCooldown(b.spell.slot, b.spell.book)
 	if start then CooldownFrame_SetTimer(b.cooldown, start, duration, enable) end
 end
 
 local function drawCell(b)
 	local s = b.spell
-	if s.status then
+	if s.fixed then
 		b.icon:SetTexture(s.icon)
-		b.sub:SetText("Buff")
+		b.sub:SetText(s.fixed)
 		drawCooldown(b)
 		return
 	end
@@ -272,9 +307,10 @@ local function setCell(b, s)
 	J.SetShown(b, s ~= nil)
 	if not s then return end
 	local pet, cast = s.book == BOOKTYPE_PET, not s.passive
-	b:SetAttribute("type1", cast and (pet and "macro" or "spell") or nil)
-	b:SetAttribute("spell1", cast and not pet and (s.id or s.name .. "(" .. s.rank .. ")") or nil)
-	b:SetAttribute("macrotext1", cast and pet and "/cast " .. s.name or nil)
+	local macro = s.macro or pet and "/cast " .. s.name
+	b:SetAttribute("type1", cast and (macro and "macro" or "spell") or nil)
+	b:SetAttribute("spell1", cast and not macro and (s.id or s.name .. "(" .. s.rank .. ")") or nil)
+	b:SetAttribute("macrotext1", cast and macro or nil)
 	b:SetAttribute("type2", cast and pet and "macro" or nil)
 	b:SetAttribute("macrotext2", cast and pet and "/petautocasttoggle " .. s.name or nil)
 	b:SetAttribute("slot", cast and s.slot or nil)
@@ -351,16 +387,21 @@ local function drawTitle()
 			for _, s in ipairs(c.spells) do
 				if not seen[s.one] then seen[s.one], count = true, count + 1 end
 			end
-			name = name or (c.key == node and c.row .. ": " .. c.name or c.row)
+			name = name or (c.key == node and not saved().plain and c.row .. ": " .. c.name or c.row)
 		end
 	end
 	title:SetText(name or "")
 	title.count:SetText(count == 1 and "1 spell" or count .. " spells")
+	-- The line of help stands at the right where the title and the check boxes leave it room.
+	local used = 4 + J.TextWidth(name or "", GameFontNormalLarge) + 10 + J.TextWidth(title.count:GetText())
+	for _, b in ipairs(boxes) do used = used + BOX_GAP + 24 + J.TextWidth(b.label:GetText()) end
+	local help = node and spells[#spells] and spells[#spells].schoolOrder == PET and (node == spells[#spells].school or node:find(spells[#spells].school .. "/", 1, true) == 1) and "Right-click a pet's spell for autocast." or "Click to cast, drag to a bar, shift-click to link."
+	hint:SetText(used + 20 + J.TextWidth(help, GameFontDisableSmall) <= WIDTH - 12 and help or "")
 end
 
 -- Makes the lines of every row of the sidebar, or of what the search finds. Out of combat only.
 local function setLines()
-	local order, byKey, needle = orderNow(), {}, text:lower()
+	local order, byKey, needle, plain = orderNow(), {}, text:lower(), saved().plain
 	cards = {}
 	for _, s in ipairs(spells) do
 		if needle == "" or s.name:lower():find(needle, 1, true) then
@@ -368,6 +409,7 @@ local function setLines()
 			local top, card = path[1], path[2] or order.card(s)
 			local key = path[2] and card.id or top.id .. "/" .. card.id
 			if needle ~= "" then top, card, key = { id = "found", name = "Search", order = 0 }, bySchool(s), "found/" .. s.school end
+			if plain then card, key = top, top.id end
 			local c = byKey[key]
 			if not c then
 				c = { key = key, top = top.id, row = top.name, name = card.name, topOrder = top.order, order = card.order, spells = {}, has = {} }
@@ -401,15 +443,18 @@ local function setLines()
 	end
 	for number, c in ipairs(cards) do
 		table.sort(c.spells, function (a, b) -- what is cast stands before what always works
-			if a.passive ~= b.passive then return b.passive end
+			if not plain and a.passive ~= b.passive then return b.passive end
 			return a.at < b.at
 		end)
-		heads[number] = heads[number] or makeHead()
-		local h, folded = heads[number], saved().folds[c.key] == true
-		add(h, number, HEAD_HEIGHT)
-		h.name:SetText(c.name)
-		h.count:SetText(#c.spells)
-		J.SetCaret(h.caret, not folded)
+		local folded = not plain and saved().folds[c.key] == true
+		if not plain then
+			heads[number] = heads[number] or makeHead()
+			local h = heads[number]
+			add(h, number, HEAD_HEIGHT)
+			h.name:SetText(c.name)
+			h.count:SetText(#c.spells)
+			J.SetCaret(h.caret, not folded)
+		end
 		root:SetAttribute("fold" .. number, folded)
 		local count = math.ceil(#c.spells / COLUMNS)
 		for n = 1, count do
@@ -598,7 +643,8 @@ local function tell()
 	if not panel then return end
 	local away = pageVisible() and not root:IsShown()
 	J.SetShown(note, away)
-	for _, f in ipairs({ title, title.count, hint, ranks }) do J.SetShown(f, not away) end
+	for _, f in ipairs({ title, title.count, hint }) do J.SetShown(f, not away) end
+	for _, b in ipairs(boxes) do J.SetShown(b, not away) end
 	local key = keyName()
 	note:SetText("Press " .. (key and "|cffffd200" .. key .. "|r" or "your spellbook key") .. " to show your spells.\n\nIn combat the game lets only the key and the menu bar's button do that.")
 end
@@ -716,7 +762,7 @@ end
 -- What waits for the end of combat.
 local function setWaiting(waiting)
 	if organize then J.SetEnabled(organize, not waiting) end
-	if ranks then J.SetEnabled(ranks, not waiting) end
+	for _, b in ipairs(boxes) do J.SetEnabled(b, not waiting) end
 end
 
 local function build(p)
@@ -730,22 +776,30 @@ local function build(p)
 	title:SetPoint("TOPLEFT", p, "TOPLEFT", LEFT + 4, -8)
 	title.count = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	title.count:SetPoint("LEFT", title, "RIGHT", 10, -1)
-	ranks = J.CreateCheck(p, "Every rank")
-	ranks:SetPoint("LEFT", title.count, "RIGHT", 16, 0)
-	ranks:SetScript("OnClick", function (self)
-		SetCVar("ShowAllSpellRanks", self:GetChecked() and "1" or "0")
-		dirty = true
-		sync()
-	end)
-	J.SetTooltip(ranks, "Lists the lower ranks of your spells too. The game's own spellbook follows the same choice.")
+	-- is(): whether it is ticked; set(on): a click.
+	local function box(label, tip, is, set)
+		local b = J.CreateCheck(p, label)
+		local last = boxes[#boxes]
+		b:SetPoint("LEFT", last and last.label or title.count, "RIGHT", last and BOX_GAP or BOX_GAP + 2, 0)
+		b:SetScript("OnClick", function (self)
+			set(self:GetChecked() and true or false)
+			dirty = true
+			sync()
+		end)
+		J.SetTooltip(b, tip)
+		b.is = is
+		table.insert(boxes, b)
+	end
+	box("Every Rank", "Lists the lower ranks of your spells too. The game's own spellbook follows the same choice.", function () return GetCVarBool("ShowAllSpellRanks") end, function (on) SetCVar("ShowAllSpellRanks", on and "1" or "0") end)
+	box("Show Dividers", "Sorts the spells of a row onto cards. Without it they stand in one list, as in the game's own spellbook.", function () return not saved().plain end, function (on) saved().plain = not on or nil end)
+	box("Hide Basic Passives", "Leaves out weapon skills, armor types, languages, the switches between your specializations, Dodge, Parry, Block, Dual Wield, and Spirit Weapons.", function () return not saved().basics end, function (on) saved().basics = not on or nil end)
 	hint = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	hint:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, -11)
-	hint:SetText("Click to cast, drag to a bar, shift-click to link." .. " Right-click a pet's spell for autocast.")
 	note = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	note:SetPoint("CENTER", p, "CENTER", 0, 20)
 	note:SetWidth(460)
 	p:HookScript("OnShow", function ()
-		ranks:SetChecked(GetCVarBool("ShowAllSpellRanks"))
+		for _, b in ipairs(boxes) do b:SetChecked(b.is()) end
 		setWaiting(InCombatLockdown())
 		drawTitle()
 		sync()
@@ -768,7 +822,7 @@ end
 local since, status = 0, ""
 root:SetScript("OnUpdate", function () if not InCombatLockdown() then place() end end)
 local events = CreateFrame("Frame")
-for _, e in ipairs({ "SPELLS_CHANGED", "UNIT_AURA", "UNIT_PET", "PET_BAR_UPDATE", "SPELL_UPDATE_COOLDOWN", "UPDATE_SHAPESHIFT_FORM", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do events:RegisterEvent(e) end
+for _, e in ipairs({ "SPELLS_CHANGED", "SKILL_LINES_CHANGED", "PLAYER_TALENT_UPDATE", "UNIT_AURA", "UNIT_PET", "PET_BAR_UPDATE", "SPELL_UPDATE_COOLDOWN", "UPDATE_SHAPESHIFT_FORM", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do events:RegisterEvent(e) end
 events:SetScript("OnUpdate", function (_, elapsed)
 	since = since + elapsed
 	if since < 1 then return end
@@ -778,6 +832,8 @@ end)
 events:SetScript("OnEvent", function (_, event, unit)
 	if event == "SPELLS_CHANGED" or event == "UNIT_PET" and unit == "player" then
 		learned()
+	elseif event == "SKILL_LINES_CHANGED" or event == "PLAYER_TALENT_UPDATE" then
+		if JournalCharDB and saved().basics then learned() end
 	elseif event == "UNIT_AURA" then
 		if unit ~= "player" then return end
 		local now = statusKey()
@@ -819,6 +875,6 @@ J.On("LOGIN", function ()
 		if not InCombatLockdown() then place() end
 	end)
 end)
-J.Spells = { lines = function () return lines end, cards = function () return cards end, rail = function () return rail end, organize = function () return organize end, title = function () return title end, picks = picks, arrows = arrows, wheel = wheel, covers = covers, plate = plate, stock = stock, over = over, events = events, note = function () return note end, search = function () return search end } -- for the tests
+J.Spells = { lines = function () return lines end, cards = function () return cards end, rail = function () return rail end, organize = function () return organize end, title = function () return title end, picks = picks, arrows = arrows, wheel = wheel, covers = covers, plate = plate, stock = stock, over = over, events = events, note = function () return note end, boxes = boxes, hint = function () return hint end, search = function () return search end } -- for the tests
 
 Journal.TofuTab("spells", { enabled = true, icon = "Interface\\Icons\\INV_Misc_Book_09", build = build })

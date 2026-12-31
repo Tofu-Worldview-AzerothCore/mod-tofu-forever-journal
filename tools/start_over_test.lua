@@ -12,7 +12,7 @@ date = os.date
 local failed = false
 local TRIES, CLICKS = tonumber(os.getenv("TRIES")) or 2, 14
 -- Buttons that do something in the world, or leave the page: not what a page looks like.
-local NEVER = { "^Sync", "^Auto%-sync", "^Leave", "^Join", "^Queue", "^Enter", "^Take", "^Craft", "^Resume", "^Stop", "^Got It", "^Stock", "^Viewing", "^Hide locked", "^Pause", "^Buy", "^Use ", "^Summon", "^Dismiss", "^Every rank", "^Pin", "^Unpin", "^Add Friend", "^Okay", "^Set as goal", "^Stop tracking", "^Auto%-summon", "^Track" }
+local NEVER = { "^Sync", "^Auto%-sync", "^Leave", "^Join", "^Queue", "^Enter", "^Take", "^Craft", "^Resume", "^Stop", "^Got It", "^Stock", "^Viewing", "^Hide locked", "^Pause", "^Buy", "^Use ", "^Summon", "^Dismiss", "^Every Rank", "^Show Dividers", "^Hide Basic Passives", "^Pin", "^Unpin", "^Add Friend", "^Okay", "^Set as goal", "^Stop tracking", "^Auto%-summon", "^Track" }
 -- Pages left out, and why.
 local WAITING = { profoverview = "nothing: the stand-in has no answer for it" }
 local ONLY = os.getenv("ONLY")

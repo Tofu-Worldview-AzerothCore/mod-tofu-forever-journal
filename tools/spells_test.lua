@@ -270,6 +270,57 @@ function CHECK(t)
 		UnitAura, GameTooltip.SetUnitAura = old, tip
 		row("Fire")
 	end)
+	local function tick_(label, on)
+		for _, b in ipairs(S.boxes) do if b.label:GetText() == label then b:SetChecked(on and 1 or nil) b.__scripts.OnClick(b, "LeftButton") tick(0.5) return end end
+		error("no box " .. label)
+	end
+	step("Show Dividers off: one list for a row, without cards, in the book's order", function ()
+		assert(S.boxes[2]:GetChecked() and S.boxes[3]:GetChecked(), "both are on at first")
+		row("Fire/offensive")
+		tick_("Show Dividers", false)
+		assert(node() == "Fire" and headsShown() == "" and #cells() == 2 and cells()[1].spell.name == "Fireball", tostring(node()) .. " " .. #cells())
+		assert(#rowsOf() == 4 and S.title():GetText() == "Fire" and S.title().count:GetText() == "2 spells", #rowsOf() .. S.title():GetText())
+		row("General")
+		assert(#cells() == 3 and cells()[2].spell.name == "Shadow Resistance", "the book's order")
+		S.search():SetText("frost 6") tick(1)
+		assert(#cells() == 11 and headsShown() == "")
+		S.order("type") assert(headsShown() == "" and names() == "Offensive,Passives & Other,Pet") S.order("tree")
+		J.frame:Hide() tick(0.5) click(key) tick(0.5)
+		assert(JournalCharDB.spells.plain and headsShown() == "", "it doesn't last")
+		tick_("Show Dividers", true)
+		row("Fire")
+		assert(headsShown() == "Offensive,Passives & Other", headsShown())
+	end)
+	step("Hide Basic Passives off: what the book has and what the game leaves out of it", function ()
+		local was, lines_, line, info, groups = BOOK[1], GetNumSkillLines, GetSkillLineInfo, GetSpellInfo, GetNumTalentGroups
+		BOOK[1] = { "Dodge", "Passive", true, 81 }
+		local LIST = { { "Weapon Skills", 1, 1 }, { "Swords", nil, nil, 5, 0, 0, 5 }, { "Languages", 1, 1 }, { "Language: Common", nil, nil, 300, 0, 0, 300 }, { "Riding", nil, nil, 75, 0, 0, 75 } }
+		GetNumSkillLines = function () return #LIST end
+		GetSkillLineInfo = function (i) return table.unpack(LIST[i], 1, 13) end
+		GetSpellInfo = function (id) return ({ [201] = "One-Handed Swords", [668] = "Language Common", [63645] = "Activate Primary Spec", [63644] = "Activate Secondary Spec" })[id], "", "icon" .. id end
+		GetNumTalentGroups = function () return 2 end
+		t.fire("SPELLS_CHANGED") tick(1)
+		row("General")
+		assert(headsShown() == "Riding,Racials", "hidden: " .. headsShown())
+		tick_("Hide Basic Passives", false)
+		assert(headsShown() == "Riding,Racials,Basic Passives", headsShown())
+		local c, said = cells("Basic Passives"), {}
+		for _, b in ipairs(c) do table.insert(said, b.spell.name) end
+		assert(table.concat(said, ",") == "Activate Primary Spec,Activate Secondary Spec,Dodge,One-Handed Swords,Language Common", table.concat(said, ","))
+		assert(cast(c[2]) == "macro:/usetalents 2" and not cast(c[3]) and not cast(c[4]), tostring(clicked[1]))
+		local drag = c[1].__wrap.OnDragStart
+		assert(run(drag[2], c[1], drag[1]) == false, "a switch is dragged")
+		assert(c[4].sub:GetText() == "Weapon skill")
+		local tip, asked = GameTooltip.SetHyperlink, nil
+		GameTooltip.SetHyperlink = function (_, link) asked = link end
+		c[4].__scripts.OnEnter(c[4])
+		assert(asked == "spell:201", tostring(asked))
+		GameTooltip.SetHyperlink = tip
+		row("Fire") assert(cast(cells("Offensive")[1]) == "spell:203", "a button used for a macro before: " .. tostring(clicked[1]))
+		tick_("Hide Basic Passives", true)
+		BOOK[1], GetNumSkillLines, GetSkillLineInfo, GetSpellInfo, GetNumTalentGroups = was, lines_, line, info, groups
+		t.fire("SPELLS_CHANGED") tick(1)
+	end)
 	step("Summon Friend is left out", function ()
 		local was = BOOK[1]
 		BOOK[1] = { "Summon Friend", "", false, 45927 }
@@ -337,7 +388,7 @@ function CHECK(t)
 		click(head("Standard"))
 		assert(#cells("Standard") == 0 and #cells("Riding") == 1, "folding in combat")
 		click(head("Standard"))
-		assert(#cells("Standard") == 1 and not S.organize():IsEnabled(), "Organize in combat")
+		assert(#cells("Standard") == 1 and not S.organize():IsEnabled() and not S.boxes[2]:IsEnabled() and not S.boxes[3]:IsEnabled(), "Organize in combat")
 		click(key) tick(0.5)
 		assert(not visible() and not J.frame:IsShown() and not escape, "the key again in combat")
 		click(S.over) tick(0.5)
