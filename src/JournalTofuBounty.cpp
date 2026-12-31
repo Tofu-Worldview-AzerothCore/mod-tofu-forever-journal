@@ -1,5 +1,5 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: World's Rares, Critters, and World Bosses tabs (keys rares, critters, and bosses; one tab, Bounty and then Rares and Critters, until 2026-12-26), server side (batch dec18-journal, T6). Addon side: addon/Journal/TofuBounty.lua.
+ * mod-forever-journal, Tofu Worldview fork: World's Rares, Critters, and World Bosses tabs (keys rares, critters, and bosses; one tab, Bounty and then Rares and Critters, until 2026-12-26), server side (batch dec18-journal, T6). Addon side: addon/Journal/TofuBounty.lua, and TofuCritters.lua for Critters.
  *
  * Three lists, each a checklist for the character:
  *
@@ -13,10 +13,10 @@
  *
  * Kills are recorded from install in mod_forever_journal_tofu_bounty_kill (characters database) by OnPlayerCreatureKillCredit, for the credited player and every group member that gets the kill credit the way KillRewarder gives it (on the map, at group reward distance, alive or without a corpse). /love on a listed critter is recorded there too (first_love). Earlier kills and loves come from the achievement criteria that name the creature (Bloody Rare, Frostbitten, For the Horde, For the Alliance, the two squirrel /love achievements, and any other), read live from the character's achievements, never stored. Random and addclass bots are never recorded.
  *
- * View: C the character (also when it is left out), A and H the account's characters of that faction, E the whole account (Journal::Account::View). Rares and critters count once for the account, a world boss once for each faction, so twice on E; a creature a faction can't attack is not in that faction's views (Chris, 2026-12-26).
+ * View: C the character (also when it is left out), A and H the account's characters of that faction, E the whole account (Journal::Account::View). Rares and critters count once for the account, a critter once it was killed or given a /love (Chris, 2026-12-30), a world boss once for each faction, so twice on E; a creature a faction can't attack is not in that faction's views (Chris, 2026-12-26).
  *
- *   BTY:<req>[:<view>]               -> BTYR:<req>:<groups>:<rares>:<rares killed>:0:0:<critters>:<critters loved>:<critters killed>:<world bosses>:<world bosses killed>, BTYD rows, BTYE (the two zeros were the faction leaders' counts; kept, so an addon of another version reads the rest right)
- *       row  G,<group>,<section>,<where>,<instance or zone>,<era>,<total>,<killed>,<loved>,<label>,<parent>
+ *   BTY:<req>[:<view>]               -> BTYR:<req>:<groups>:<rares>:<rares killed>:0:0:<critters>:<critters loved>:<critters killed>:<world bosses>:<world bosses killed>:<critters killed or loved>, BTYD rows, BTYE (the two zeros were the faction leaders' counts; kept, so an addon of another version reads the rest right)
+ *       row  G,<group>,<section>,<where>,<instance or zone>,<era>,<total>,<killed>,<loved>,<label>,<parent>,<killed or loved>
  *            section  R rares, W world bosses, C critters
  *            where    O open world (label: zone, parent: continent), I instance (its journal instance id), S summoned with no known place
  *   BTYG:<req>:<group>[:<view>]      -> BTYGR:<req>:<group>:<rows>, BTYGD rows, BTYGE        the group's creatures
@@ -27,6 +27,11 @@
  *            summoned 1 when it has no spawn of its own in this group (it is summoned there)
  *            areas    the subzones it spawns in here, most spawns first, or how it is summoned
  *   BTYB:<req>[:<view>[:<section>]]  -> BTYBR:<req>:<rows>, BTYBD rows as BTYG's with ,<stage it is there from>,<stage it is gone at, 0 for never> at the end, BTYBE      every world boss, or with section R every rare, one in several groups once for each
+ *   BTYC:<req>[:<view>]              -> BTYCR:<req>:<rows>, BTYCD rows, BTYCE                every critter, each followed by the groups it is in
+ *       row  C,<entry>,<min level>,<max level>,<state>,<kills>,<last kill>,<name>,<killed first by>,<when>,<loved first by>,<when>,<how it is summoned>
+ *            for the view C who is "-" and when the character's own
+ *       row  P,<entry>,<group>,<where>,<instance or zone>,<era>,<spawns here, 0 when it is summoned there>,<label>,<parent>,<areas>
+ *   BTYP:<req>:<entry>:<group>       -> BTYPR:<req>:<entry>:<rows>, BTYPD rows, BTYPE        where it stands in a zone's group, for Exploration's map: Shared::GroundRows
  *   BTYW:<req>:<entry>:<group>       -> BTYWR:<req>:<entry>:<rows>:<how it is summoned>, BTYWD rows, BTYWE    its spots in the group (0: all), at most 60
  *       row  <index>,<map>,<x x10>,<y x10>,<zone>,<area>    (x, y: zone map coordinates, -1 when unknown)
  *            for a world boss also ,<seconds it takes to come back>,<seconds until it is back, 0 when it is up, - when nobody knows>; for a rare of the open world the same, always with -, because its page doesn't say whether it is up (Chris, 2026-12-30)
@@ -1015,6 +1020,9 @@ namespace
 
     uint32 LovedIn(View const& v, uint32 index) { return v.state[index] & (STATE_LOVED | STATE_LOVED_ACH) ? 1 : 0; }
 
+    // Killed or, for a critter, loved: every bit of the state is one of the two.
+    uint32 DoneIn(View const& v, uint32 index) { return v.state[index] ? 1 : 0; }
+
     // ---- requests ------------------------------------------------------------------------------------
 
     // Another file's OnStartup may ask before this one's has run (WorldBossOf).
@@ -1047,7 +1055,7 @@ namespace
 
     void SendOverview(Player* player, std::string const& req, View const& v)
     {
-        uint32 rares = 0, raresKilled = 0, critters = 0, crittersLoved = 0, crittersKilled = 0, bosses = 0, bossesKilled = 0;
+        uint32 rares = 0, raresKilled = 0, critters = 0, crittersLoved = 0, crittersKilled = 0, crittersDone = 0, bosses = 0, bossesKilled = 0;
         for (uint32 i = 0; i < sEntries.size(); ++i)
         {
             Entry const& e = sEntries[i];
@@ -1069,6 +1077,7 @@ namespace
                 critters += weight;
                 crittersLoved += LovedIn(v, i);
                 crittersKilled += KilledIn(v, i);
+                crittersDone += DoneIn(v, i);
             }
         }
 
@@ -1076,20 +1085,21 @@ namespace
         rows.reserve(sGroups.size());
         for (GroupData const& g : sGroups)
         {
-            uint32 total = 0, killed = 0, loved = 0;
+            uint32 total = 0, killed = 0, loved = 0, done = 0;
             for (uint32 m : g.members)
                 if (uint32 weight = Weight(v, player, sEntries[m]))
                 {
                     total += weight;
                     killed += KilledIn(v, m);
                     loved += LovedIn(v, m);
+                    done += DoneIn(v, m);
                 }
             if (total)
-                rows.push_back(Acore::StringFormat("G,{},{},{},{},{},{},{},{},{},{}", g.id, g.section, g.where, g.where == WHERE_OPEN ? g.zone : g.instance, uint32(g.era),
-                    total, killed, loved, Escape(g.label, 40), Escape(g.parent, 30)));
+                rows.push_back(Acore::StringFormat("G,{},{},{},{},{},{},{},{},{},{},{}", g.id, g.section, g.where, g.where == WHERE_OPEN ? g.zone : g.instance, uint32(g.era),
+                    total, killed, loved, Escape(g.label, 40), Escape(g.parent, 30), done));
         }
-        Send(player, Acore::StringFormat("BTYR:{}:{}:{}:{}:0:0:{}:{}:{}:{}:{}", req, rows.size(), rares, raresKilled,
-            critters, crittersLoved, crittersKilled, bosses, bossesKilled));
+        Send(player, Acore::StringFormat("BTYR:{}:{}:{}:{}:0:0:{}:{}:{}:{}:{}:{}", req, rows.size(), rares, raresKilled,
+            critters, crittersLoved, crittersKilled, bosses, bossesKilled, crittersDone));
         SendRows(player, "BTYD:" + req, rows);
         Send(player, "BTYE:" + req);
     }
@@ -1200,6 +1210,43 @@ namespace
         });
     }
 
+    void HandleCritters(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        WithView(player, args, 2, [req](Player* viewer, View const& v)
+        {
+            // Who did it first; in the character's own view its own date, without a name.
+            auto first = [&v](std::unordered_map<uint32, First> const& all, uint32 entry, uint32 own) -> std::string
+            {
+                auto f = all.find(entry);
+                if (f != all.end())
+                    return Escape(f->second.name, 14) + "," + std::to_string(f->second.date);
+                return "-," + std::to_string(v.view == Account::View::CHARACTER ? own : 0);
+            };
+            std::vector<std::string> rows;
+            for (uint32 i = 0; i < sEntries.size(); ++i)
+            {
+                Entry const& e = sEntries[i];
+                if (e.section != SECTION_CRITTER || !Weight(v, viewer, e))
+                    continue;
+                Record r;
+                auto itr = v.records.find(e.entry);
+                if (itr != v.records.end())
+                    r = itr->second;
+                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{}", e.entry, uint32(e.minLevel), uint32(e.maxLevel), uint32(v.state[i]), r.kills, r.lastKill, Escape(e.name, 40),
+                    first(v.kills, e.entry, r.firstKill), first(v.loves, e.entry, r.firstLove), Escape(e.how, 48)));
+                for (Placement const& p : e.placements)
+                {
+                    GroupData const& g = sGroups[p.group - 1];
+                    rows.push_back(Acore::StringFormat("P,{},{},{},{},{},{},{},{},{}", e.entry, g.id, g.where, g.where == WHERE_OPEN ? g.zone : g.instance, uint32(g.era),
+                        uint32(p.summoned ? 0 : p.spots.size()), Escape(g.label, 40), Escape(g.parent, 30), Escape(p.areas, 48)));
+                }
+            }
+            Send(viewer, Acore::StringFormat("BTYCR:{}:{}", req, rows.size()));
+            SendRows(viewer, "BTYCD:" + req, rows);
+            Send(viewer, "BTYCE:" + req);
+        });
+    }
+
     // How long a world boss takes to come back, and how long it still takes now. The map keeps the time of a death also while nobody is near.
     std::string Return(Spot const& s)
     {
@@ -1212,8 +1259,8 @@ namespace
         return Acore::StringFormat(",{},{}", s.delay, left);
     }
 
-    // The spots of an entry in a group (0: all of them), in the order BTYW lists them.
-    std::vector<Spot const*> SpotsIn(Entry const& e, uint32 group)
+    // The spots of an entry in a group (0: all of them), in the order BTYW lists them, and no more than most.
+    std::vector<Spot const*> SpotsIn(Entry const& e, uint32 group, std::size_t most = MAX_SPOTS_SENT)
     {
         std::vector<Spot const*> out;
         for (Placement const& p : e.placements)
@@ -1246,8 +1293,8 @@ namespace
                 out.push_back(&s);
             }
         }
-        if (out.size() > MAX_SPOTS_SENT)
-            out.resize(MAX_SPOTS_SENT);
+        if (out.size() > most)
+            out.resize(most);
         return out;
     }
 
@@ -1302,6 +1349,24 @@ namespace
         Send(player, "BTYWE:" + req);
     }
 
+    void HandleGround(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        uint32 group = 0;
+        Entry const* e = EntryOf(args, group);
+        if (!e || !group || sGroups[group - 1].where != WHERE_OPEN)
+        {
+            SendError(player, req, "bad entry");
+            return;
+        }
+        std::vector<std::pair<float, float>> spots;
+        for (Spot const* s : SpotsIn(*e, group, e->spots.size() + e->summonSpots.size()))
+            spots.emplace_back(s->x, s->y);
+        std::vector<std::string> const rows = Shared::GroundRows(sGroups[group - 1].zone, spots);
+        Send(player, Acore::StringFormat("BTYPR:{}:{}:{}", req, e->entry, rows.size()));
+        SendRows(player, "BTYPD:" + req, rows);
+        Send(player, "BTYPE:" + req);
+    }
+
     void HandleMapPin(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
         uint32 group = 0;
@@ -1336,6 +1401,10 @@ namespace
             HandleSearch(player, req, args);
         else if (command == "BTYB")
             HandleWholeList(player, req, args);
+        else if (command == "BTYC")
+            HandleCritters(player, req, args);
+        else if (command == "BTYP")
+            HandleGround(player, req, args);
         else if (command == "BTYW")
             HandleWhere(player, req, args);
         else if (command == "BTYM")
@@ -1533,7 +1602,7 @@ namespace Journal::PvpBosses
 
 void AddJournalTofuBounty()
 {
-    // BTY and BTYG walk every listed creature for the character's state; the rest are short.
+    // BTY, BTYB, BTYC, and BTYG walk every listed creature for the character's state; the rest are short.
     Journal::RegisterCommand("BTY", HandleCommand, 2.0f);
     new JournalTofuBountyPlayer();
     new JournalTofuBountyWorld();

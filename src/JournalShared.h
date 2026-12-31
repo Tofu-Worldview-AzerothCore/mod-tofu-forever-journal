@@ -16,6 +16,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 class Player;
@@ -40,6 +41,9 @@ namespace Journal::Shared
 
     // A spot in percent of its zone's map, which it may lie off; false for a zone without a map.
     bool ZonePercent(uint32 zone, float x, float y, float& zx, float& zy);
+
+    // Where a kind of creature stands in a zone, for the ground J.OpenGround (CoreOpeningList.lua) circles on Exploration: x_y_x_y rows in tenths of a percent, spots closer than 1.2% taken together. Nothing for a zone without a map.
+    std::vector<std::string> GroundRows(uint32 zone, std::vector<std::pair<float, float>> const& spots);
 
     // The average item level of what a character wears, without shirt and tabard; 0 for nothing. WornItemLevel: of one in the world. The rest by their saved items: WornItemsQuery is the query for these characters, and WornItemLevels reads its answer, by character.
     uint32 WornItemLevel(Player* player);

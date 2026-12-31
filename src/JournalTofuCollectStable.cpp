@@ -1021,26 +1021,14 @@ namespace
     {
         uint32 id = 0, index = 0;
         auto itr = args.size() >= 4 && ParseUInt(args[2], id) && ParseUInt(args[3], index) ? sLooks.find(id) : sLooks.end();
-        std::vector<std::pair<int32, int32>> spots;
-        if (itr != sLooks.end() && index < itr->second.haunts.size() && itr->second.haunts[index].zone)
-            for (Spot const& spot : itr->second.haunts[index].spots)
-            {
-                float x = spot.x, y = spot.y;
-                Map2ZoneCoordinates(x, y, spot.zone);
-                if ((x == spot.x && y == spot.y) || x < 0.0f || x > 100.0f || y < 0.0f || y > 100.0f) // unchanged: the zone has no map
-                    continue;
-                std::pair<int32, int32> const at(int32(std::lround(x * 10.0f)), int32(std::lround(y * 10.0f)));
-                constexpr int32 CLOSE = 12;
-                if (std::none_of(spots.begin(), spots.end(), [&](auto const& o) { return std::abs(o.first - at.first) < CLOSE && std::abs(o.second - at.second) < CLOSE; }))
-                    spots.push_back(at);
-            }
-        constexpr std::size_t PER_ROW = 14; // of at most 10 characters each: well under a message
         std::vector<std::string> rows;
-        for (std::size_t i = 0; i < spots.size(); ++i)
+        if (itr != sLooks.end() && index < itr->second.haunts.size() && itr->second.haunts[index].zone)
         {
-            if (i % PER_ROW == 0)
-                rows.emplace_back();
-            rows.back() += Acore::StringFormat("{}{}_{}", rows.back().empty() ? "" : "_", spots[i].first, spots[i].second);
+            Haunt const& haunt = itr->second.haunts[index];
+            std::vector<std::pair<float, float>> spots;
+            for (Spot const& spot : haunt.spots)
+                spots.emplace_back(spot.x, spot.y);
+            rows = Shared::GroundRows(haunt.zone, spots);
         }
         Send(player, Acore::StringFormat("STBPR:{}:{}:{}", req, id, rows.size()));
         SendRows(player, "STBPD:" + req, rows);

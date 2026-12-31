@@ -20,6 +20,9 @@
 #include "SpellMgr.h"
 #include "StringFormat.h"
 #include "World.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
 
 #if __has_include("PlayerbotMgr.h")
 #include "PlayerbotMgr.h"
@@ -84,6 +87,30 @@ namespace Journal::Shared
             return false;
         Map2ZoneCoordinates(zx, zy, zone);
         return zx != x || zy != y; // unchanged: the zone has no map
+    }
+
+    std::vector<std::string> GroundRows(uint32 zone, std::vector<std::pair<float, float>> const& spots)
+    {
+        std::vector<std::pair<int32, int32>> kept;
+        for (auto const& [wx, wy] : spots)
+        {
+            float x = 0.0f, y = 0.0f;
+            if (!ZonePercent(zone, wx, wy, x, y) || x < 0.0f || x > 100.0f || y < 0.0f || y > 100.0f)
+                continue;
+            std::pair<int32, int32> const at(int32(std::lround(x * 10.0f)), int32(std::lround(y * 10.0f)));
+            constexpr int32 CLOSE = 12;
+            if (std::none_of(kept.begin(), kept.end(), [&](auto const& o) { return std::abs(o.first - at.first) < CLOSE && std::abs(o.second - at.second) < CLOSE; }))
+                kept.push_back(at);
+        }
+        constexpr std::size_t PER_ROW = 14; // of at most 10 characters each: well under a message
+        std::vector<std::string> rows;
+        for (std::size_t i = 0; i < kept.size(); ++i)
+        {
+            if (i % PER_ROW == 0)
+                rows.emplace_back();
+            rows.back() += Acore::StringFormat("{}{}_{}", rows.back().empty() ? "" : "_", kept[i].first, kept[i].second);
+        }
+        return rows;
     }
 
     namespace
