@@ -682,7 +682,7 @@ local function build(panel)
 		local have, need, kind, of = A.AmountIn(e, v)
 		local own = A.Criteria(e.id)
 		local list_ = listKind(how)
-		table.insert(blocks, { kind = "title", key = "criteria", text = "Criteria" .. (side and (" (" .. J.FactionText(side) .. ")") or "") })
+		table.insert(blocks, { kind = "title", key = "criteria", text = "Criteria", figure = side and J.FactionText(side) or nil })
 		if not have then
 			if #own > 0 and not (how and how.need == 1 and #how.ordered > 1) then ownRows(e, v, blocks)
 			elseif not how then table.insert(blocks, { kind = "text", text = "Loading...", color = { 0.6, 0.6, 0.6 } })
@@ -785,7 +785,7 @@ local function build(panel)
 			end
 		end
 		if #rows == 0 then return end
-		table.insert(blocks, { kind = "title", text = "Where" })
+		table.insert(blocks, { kind = "title", text = "Location" })
 		for _, r in ipairs(rows) do table.insert(blocks, r) end
 	end
 

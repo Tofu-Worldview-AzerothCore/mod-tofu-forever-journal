@@ -651,7 +651,7 @@ function J.CreateQuestPane(host, list)
 		objectives()
 		local bottom = y
 		y, from, width = top, half + 12, full - half - 12
-		if #ends > 0 and head("ends", "Turn in") then
+		if #ends > 0 and head("ends", "Turn-in") then
 			for _, s in ipairs(ends) do spot(s) end
 		end
 

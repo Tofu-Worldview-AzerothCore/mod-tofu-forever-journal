@@ -755,7 +755,7 @@ local function createArchive(host, switch)
 			d.Head(kind.icon, e.name, kind.one .. ", " .. e.book.pages .. (e.book.pages == 1 and " page" or " pages"))
 			readLine(d, e)
 			drawReadButton(d, e)
-			if not d.Fold("where", "Where to read it", extra and extra.places and J.Number(#extra.places)) then return end
+			if not d.Fold("where", "Location", extra and extra.places and J.Number(#extra.places)) then return end
 			if not extra then d.Note("Loading...") return end
 			if extra.failed or #extra.places == 0 then d.Note(extra.failed and "The server did not answer. Pick it again to retry." or "The Journal knows no place for it.") return end
 			for _, p in ipairs(extra.places) do

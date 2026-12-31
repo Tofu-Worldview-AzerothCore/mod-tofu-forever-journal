@@ -1333,7 +1333,7 @@ step("open Deadmines: bosses, rares, overview, lockout and requirements", functi
 	assert(textShown("Drops from Edwin VanCleef"), "requirement's source missing")
 	assert(textShown("Optional shortcut: complete .*AvailableQuestIcon.* Blackhand's Command"), "optional shortcut missing")
 	assert(textShown("Starts from the item Blackhand's Command, which drops from Edwin VanCleef"), "shortcut quest's item missing")
-	assert(textShown("^Your progress$"), "progress missing")
+	assert(textShown("^Progress$"), "progress missing")
 end)
 
 step("the way to the entrance, requirement pointers", function ()
@@ -1452,7 +1452,7 @@ step("boss: overview, abilities", function ()
 	J.Show({ tab = "overview" })
 	tick(0.5)
 	assert(textShown("Enrage timer: 10 min"), "enrage timer not on the overview")
-	assert(textShown("^Also rewards$") and textShown("Gives a Defias Coin"), "boss reward missing")
+	assert(textShown("^Rewards$") and textShown("Gives a Defias Coin"), "boss reward missing")
 end)
 
 step("loot: warrior filter, slots, links", function ()
@@ -2102,7 +2102,7 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 	assert(not buttonShown("Set waypoint") and not buttonShown("Open in Exploration"), "the old buttons are still there")
 	local function paneRow(what, detail) return find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "detail") and f:IsVisible() and (f.title:GetText() or ""):find(what, 1, true) and (not detail or f.detail:GetText() == detail) end) end
 	assert(textShown("^Details$") and textShown("^Goes away for good once you turn in .*The Defias Brotherhood") and textShown("^Goes away at 6 with .*Stormwind") and textShown("^One of 5 quests that take turns%. On offer today%.$"), "what ends it isn't shown")
-	assert(textShown("^Turn in$") and paneRow("Slay Edwin VanCleef") and paneRow("Head of VanCleef") and textShown("^Inside Deadmines$"), "what to do isn't listed")
+	assert(textShown("^Turn%-in$") and paneRow("Slay Edwin VanCleef") and paneRow("Head of VanCleef") and textShown("^Inside Deadmines$"), "what to do isn't listed")
 	paneRow("Slay Edwin VanCleef").__scripts.OnEnter(paneRow("Slay Edwin VanCleef"))
 	paneRow("Slay Edwin VanCleef").__scripts.OnLeave(paneRow("Slay Edwin VanCleef"))
 	assert(not buttonShown("Source") and not buttonShown("Turn in"), "the Source and Turn in buttons are still there")
@@ -2113,7 +2113,7 @@ step("quests tab: headings, where you are, chains, era, search, filters", functi
 		assert(J.view.section == "explore" and JournalCharDB.tofuExplore.page == page and textShown("^" .. name .. "$"), name .. " isn't marked on Exploration")
 		Journal.Back()
 		tick(0.5)
-		assert(J.view.section == "quests" and textShown("^Turn in$"), "Back doesn't return to the quest")
+		assert(J.view.section == "quests" and textShown("^Turn%-in$"), "Back doesn't return to the quest")
 	end
 	opens(paneRow("Gryan Stoutmantle"), "Gryan Stoutmantle", 40)
 	opens(paneRow("Wanted Poster"), "Wanted Poster", 17)
@@ -2740,7 +2740,7 @@ step("library: the Archive, reading, the banner", function ()
 	-- an unread one shows where it is and never opens
 	local pages = counts.P or 0
 	pick(3003)
-	assert((counts.P or 0) == pages and textShown("^Not read yet%.$") and textShown("^Where to read it$") and textShown("^Stormwind City$"), "an unread book's panel")
+	assert((counts.P or 0) == pages and textShown("^Not read yet%.$") and textShown("^Location$") and textShown("^Stormwind City$"), "an unread book's panel")
 	local read = buttonShown("Read")
 	assert(not read.__enabled or read.why:IsShown(), "an unread book can be opened")
 	pick(1001)
@@ -3418,7 +3418,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	-- the series is one card: n of m, then the furthest character's progress; its steps under it while open
 	assert(textShown("^1 of 2 · Horde: Zhaal 20 / 20 · Alliance: Tester 12 / 20$") and cell("Level 10"), "the series' card or its open steps")
 	-- the detail: a Progress line for each faction, its furthest character, the union only as a note
-	assert(textShown("^Progress$") and textShown("^Criteria %(|cff%x+Horde|r%)$") and textShown("^Series$"), "detail sections")
+	assert(textShown("^Progress$") and textShown("^Criteria$") and textShown("^|cff%x+Horde|r$") and textShown("^Series$"), "detail sections")
 	assert(textShown("Horde|r  Zhaal 20 / 20$") and textShown("Alliance|r  Tester 12 / 20$"), "a progress line for each faction")
 	assert(textShown("It completes when one of them gets there%.$"), "the together note")
 	assert(textShown("^7$") and not textShown("Origin"), "the ID at the bottom, no origin line")
@@ -3471,11 +3471,11 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	-- its detail: both factions' progress, the criteria of the version shown, the other a click away
 	cell("Call to Arms!").__scripts.OnClick(cell("Call to Arms!"))
 	tick(1)
-	assert(textShown("Horde|r  Zhaal 2 / 4$") and textShown("Alliance|r  0 / 4$") and textShown("^Criteria %(|cffff5a4aHorde|r%)$") and textShown("^2 / 4$") and textShown("^909$"), "a pair's progress lines")
+	assert(textShown("Horde|r  Zhaal 2 / 4$") and textShown("Alliance|r  0 / 4$") and textShown("^Criteria$") and textShown("^|cffff5a4aHorde|r$") and textShown("^2 / 4$") and textShown("^909$"), "a pair's progress lines")
 	local otherLine = block(function (b) return b.text and b.text:find("Alliance|r  0 / 4$") end)
 	otherLine.__scripts.OnClick(otherLine)
 	tick(1)
-	assert(textShown("^908$") and textShown("^Criteria %(|cff6aa8ffAlliance|r%)$") and textShown("^0 / 4$") and textShown("Horde|r  Zhaal 2 / 4$"), "the pair's other version")
+	assert(textShown("^908$") and textShown("^Criteria$") and textShown("^|cff6aa8ffAlliance|r$") and textShown("^0 / 4$") and textShown("Horde|r  Zhaal 2 / 4$"), "the pair's other version")
 	assert(cell("Call to Arms!").spec.selected, "the pair's card stays selected")
 	Journal.OpenAchievement(610)
 	tick(1)
@@ -3502,7 +3502,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	assert(cell("Flag Hero").spec.state == "started" and not cell("Flag Hero").fill:IsShown() and cell("Flag Hero").spec.line:find("^Horde: Zhaal .* · Alliance: Tester 3 / 5$") and cell("Flag Hero").spec.amount.have == 3, "a PvP card one faction has: " .. tostring(cell("Flag Hero").spec.line))
 	cell("Flag Hero").__scripts.OnClick(cell("Flag Hero"))
 	tick(1)
-	assert(textShown("Horde|r  Zhaal %d%d/%d%d/%d%d$") and textShown("Alliance|r  Tester 3 / 5$") and textShown("^Criteria %(|cff6aa8ffAlliance|r%)$") and textShown("^3 / 5$"), "a PvP one's detail, the faction still at it")
+	assert(textShown("Horde|r  Zhaal %d%d/%d%d/%d%d$") and textShown("Alliance|r  Tester 3 / 5$") and textShown("^Criteria$") and textShown("^|cff6aa8ffAlliance|r$") and textShown("^3 / 5$"), "a PvP one's detail, the faction still at it")
 	J.SetMasterView("H")
 	tick(1)
 	assert(cell("Flag Hero").spec.state == "done" and cell("Flag Hero").fill:IsShown(), "done on the Horde view")
@@ -3524,14 +3524,14 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	tick(1)
 	local tabard = block(function (b) return (b.text or ""):find("Arathor Battle Tabard", 1, true) end) -- the player's own faction has this one, Zhaal the Consortium's
 	assert(tabard and tabard.block.done and tabard.block.item == 20132 and textShown("Contest Winner's Tabard"), "the expanded list or what the account has of it")
-	assert(textShown("^Where$") and buttonShown("Map") == nil, "where, without a map flag for a vendor")
+	assert(textShown("^Location$") and buttonShown("Map") == nil, "where, without a map flag for a vendor")
 	-- earned: a full bar, no Where, and no guess at which ones counted
 	local by = A.byId[1020].by
 	A.byId[1020].by, A.byId[1020].first = { A = { guid = 3, date = 1766016000, name = "Brannoc" } }, { guid = 3, date = 1766016000, name = "Brannoc" }
 	J.SetMasterView("A")
 	Journal.OpenAchievement(1020)
 	tick(1)
-	assert(textShown("^2 / 2$") and textShown("no longer keeps which ones counted%.$") and not textShown("^Where$"), "an earned achievement whose progress the core deleted")
+	assert(textShown("^2 / 2$") and textShown("no longer keeps which ones counted%.$") and not textShown("^Location$"), "an earned achievement whose progress the core deleted")
 	A.byId[1020].by, A.byId[1020].first = by, nil
 	J.SetMasterView("E")
 	-- a zone's quests

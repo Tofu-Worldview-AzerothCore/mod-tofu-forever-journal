@@ -215,7 +215,7 @@ local function progression(inst, variant)
 	for _, l in ipairs(lines) do d.Line(l[1], unpack(l[2])) end
 end
 
--- Your progress: four small cards, two to a row. A click goes where the rest of it is.
+-- Progress: four small cards, two to a row. A click goes where the rest of it is.
 local cards = d.Pool(function ()
 	local b = CreateFrame("Button", nil, d.content)
 	b:SetHeight(28)
@@ -262,7 +262,7 @@ end
 local function progress(ctx, mine)
 	local inst, view = ctx.inst, J.ViewFor("dungeons")
 	local function now(fn) return function (...) if mine == serial then fn(...) end end end
-	heading("Your progress")
+	heading("Progress")
 	placed = 0
 	card("Bosses", "Bosses defeated at least once, on any difficulty.")(J.BossCount(inst, view, "bosses"))
 	local quests = card("Quests", "Click to list them.", function () J.Show({ tab = "quests" }) end)

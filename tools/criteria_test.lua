@@ -141,7 +141,7 @@ function CHECK(t)
 		assert(A.CountText({ A.byId[684] }, "E"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "1 / 1 | 0 / 1" and A.CountText({ A.byId[684] }, "H") == "1 / 1", "side by side, never added up")
 		assert(table.concat(A.EarnedViews(A.byId[684], "E")) == "H", "whose it is")
 		open(684)
-		shows("Criteria (Alliance)") -- the faction still at it
+		shows("Criteria") shows("Alliance") -- the faction still at it
 		fresh({ "684,1,1766116000,2,1766016000,1" })
 		open(684)
 		shows("Earned. The game no longer keeps which one counted.") hides("WHERE")

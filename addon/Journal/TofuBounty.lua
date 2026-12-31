@@ -264,7 +264,7 @@ local function drawDetail(d, e, where, page)
 		for i, l in ipairs(killLines(e)) do d.Row({ text = l[1], color = l[2], done = i == 1 and killed(e.state) or i > 1 and nil }) end
 	end
 
-	if not d.Fold("where", "Where", where and #where.spots > 0 and J.Number(#where.spots) or nil, nil, where and #where.spots) then return end
+	if not d.Fold("where", "Location", where and #where.spots > 0 and J.Number(#where.spots) or nil, nil, where and #where.spots) then return end
 	local g = page.data and page.data.byId[e.group]
 	if g and (g.instance or 0) > 0 then d.Row(J.InstanceRow(g.instance, g.label)) end
 	if not where then d.Note("Loading...") return end

@@ -83,7 +83,7 @@ function CHECK(t)
 		click(row("^Elwynn Forest$"))
 		assert(J.view.section == "explore", "a zone didn't open Exploration")
 		Journal.Back() tick(1)
-		assert(J.view.section == "library" and textShown("^Where to read it$"), "Back to the book")
+		assert(J.view.section == "library" and textShown("^Location$"), "Back to the book")
 	end)
 	t.step("Organize: by expansion, and by kind without repeats", function ()
 		local page = J.libraryTab.pages.archive

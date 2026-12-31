@@ -898,7 +898,7 @@ local function build(panel)
 			for _, p in ipairs(found.places) do if not p.found then table.insert(missing, p.name) end end
 			some(rows, "Not found yet", missing, 6)
 		end
-		some(rows, "Dungeons and raids", waysOf(zone, nil, true), 6)
+		some(rows, "Instances", waysOf(zone, nil, true), 6)
 		some(rows, "Ways to other lands", waysOf(zone), z.city and 10 or 4)
 		local flights = {}
 		for _, p in ipairs(found and found.pins or {}) do if p.kind == "F" then table.insert(flights, p.name) end end
@@ -952,7 +952,7 @@ local function build(panel)
 			for _, v in ipairs(inst.variants) do
 				local all = st.requirements[v.id]
 				if all and #all > 0 then
-					table.insert(rows, { head = "To enter" })
+					table.insert(rows, { head = "Requirements" })
 					for _, r in ipairs(all) do
 						local what = J.RequirementText(r)
 						if what then table.insert(rows, { text = what, color = r.have and GOOD or r.optional and { 0.75, 0.72, 0.65 } or BAD }) end
@@ -1682,7 +1682,7 @@ local function build(panel)
 				click = function () follow(t, way.e) end,
 			})
 		end
-		if #places > 0 and d.Fold("instances", "Dungeons and raids", #places) then for _, way in ipairs(places) do wayRow(way) end end
+		if #places > 0 and d.Fold("instances", "Instances", #places) then for _, way in ipairs(places) do wayRow(way) end end
 		local own = OWN_WAYS[zone] or {}
 		if #ways + #own > 0 and d.Fold("transit", "Transit", #ways + #own) then
 			for _, o in ipairs(own) do d.Row({ icon = o[1], name = o[2], color = WHITE, tip = function (tip) tip:AddLine(o[2], 1, 1, 1) tip:AddLine(o[3], 1, 0.82, 0, true) end }) end
