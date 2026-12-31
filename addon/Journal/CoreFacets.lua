@@ -28,7 +28,22 @@ for quality, r in pairs({
 	J.RARITIES[quality] = { id = "q" .. quality, order = 7 - quality, name = _G["ITEM_QUALITY" .. quality .. "_DESC"] or r[1], icon = ICONS .. r[2] }
 end
 
+-- A row for each progression stage, made when something first opens at it.
+local stages = {}
+local function stageRow(stage)
+	local row = stages[stage]
+	if not row then
+		row = { id = "s" .. stage, order = stage, name = "Stage " .. stage, icon = EXPANSION_AT[J.ExpansionStage(stage)].icon, tip = J.TIER_NAMES[stage] }
+		stages[stage] = row
+	end
+	return row
+end
+
 J.FACETS = {
+	stage = {
+		key = "stage", name = "By progression stage", tip = "The stage that opens each one.", when = hasProgression,
+		of = function (_, e) return stageRow(tonumber(e.stage or e.era) or 0) end,
+	},
 	expansion = {
 		key = "expansion", name = "By expansion", tip = "Which part of the progression opens each one on this server.", when = hasProgression,
 		of = function (_, e) return EXPANSION_AT[J.ExpansionStage(e.era)] end,

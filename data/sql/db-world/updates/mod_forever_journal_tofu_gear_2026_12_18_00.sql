@@ -14,55 +14,55 @@ CREATE TABLE `mod_forever_journal_tofu_gear_set` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal: Gear tab sets';
 
 INSERT INTO `mod_forever_journal_tofu_gear_set` (`set_id`, `group`, `tier`, `sort`, `split`, `faction`, `class_mask`) VALUES
-(181, 'D', 'Dungeon Set 1', 10, 0, 0, 128), -- Magister's Regalia
-(182, 'D', 'Dungeon Set 1', 10, 0, 0, 16), -- Vestments of the Devout
-(183, 'D', 'Dungeon Set 1', 10, 0, 0, 256), -- Dreadmist Raiment
-(184, 'D', 'Dungeon Set 1', 10, 0, 0, 8), -- Shadowcraft Armor
-(185, 'D', 'Dungeon Set 1', 10, 0, 0, 1024), -- Wildheart Raiment
-(186, 'D', 'Dungeon Set 1', 10, 0, 0, 4), -- Beaststalker Armor
-(187, 'D', 'Dungeon Set 1', 10, 0, 0, 64), -- The Elements
-(188, 'D', 'Dungeon Set 1', 10, 0, 0, 2), -- Lightforge Armor
-(189, 'D', 'Dungeon Set 1', 10, 0, 0, 1), -- Battlegear of Valor
-(511, 'D', 'Dungeon Set 2', 15, 0, 0, 1), -- Battlegear of Heroism
-(512, 'D', 'Dungeon Set 2', 15, 0, 0, 8), -- Darkmantle Armor
-(513, 'D', 'Dungeon Set 2', 15, 0, 0, 1024), -- Feralheart Raiment
-(514, 'D', 'Dungeon Set 2', 15, 0, 0, 16), -- Vestments of the Virtuous
-(515, 'D', 'Dungeon Set 2', 15, 0, 0, 4), -- Beastmaster Armor
-(516, 'D', 'Dungeon Set 2', 15, 0, 0, 2), -- Soulforge Armor
-(517, 'D', 'Dungeon Set 2', 15, 0, 0, 128), -- Sorcerer's Regalia
-(518, 'D', 'Dungeon Set 2', 15, 0, 0, 256), -- Deathmist Raiment
-(519, 'D', 'Dungeon Set 2', 15, 0, 0, 64), -- The Five Thunders
-(620, 'D', 'Dungeon Set 3', 45, 0, 0, 8), -- Assassination Armor
-(623, 'D', 'Dungeon Set 3', 45, 0, 0, 2), -- Righteous Armor
-(630, 'D', 'Dungeon Set 3', 45, 0, 0, 64), -- Tidefury Raiment
-(637, 'D', 'Dungeon Set 3', 45, 0, 0, 1024), -- Moonglade Raiment
-(644, 'D', 'Dungeon Set 3', 45, 0, 0, 256), -- Oblivion Raiment
-(647, 'D', 'Dungeon Set 3', 45, 0, 0, 128), -- Incanter's Regalia
-(650, 'D', 'Dungeon Set 3', 45, 0, 0, 4), -- Beast Lord Armor
-(653, 'D', 'Dungeon Set 3', 45, 0, 0, 1), -- Bold Armor
-(658, 'D', 'Dungeon Set 3', 45, 0, 0, 400), -- Mana-Etched Regalia
-(659, 'D', 'Dungeon Set 3', 45, 0, 0, 1032), -- Wastewalker Armor
-(660, 'D', 'Dungeon Set 3', 45, 0, 0, 68), -- Desolation Battlegear
-(661, 'D', 'Dungeon Set 3', 45, 0, 0, 3), -- Doomplate Battlegear
-(662, 'D', 'Dungeon Set 3', 45, 0, 0, 16), -- Hallowed Raiment
-(201, 'R', 'Tier 1 (Molten Core)', 20, 0, 0, 0), -- Arcanist Regalia
-(202, 'R', 'Tier 1 (Molten Core)', 20, 0, 0, 0), -- Vestments of Prophecy
-(203, 'R', 'Tier 1 (Molten Core)', 20, 0, 0, 0), -- Felheart Raiment
-(204, 'R', 'Tier 1 (Molten Core)', 20, 0, 0, 0), -- Nightslayer Armor
-(205, 'R', 'Tier 1 (Molten Core)', 20, 0, 0, 0), -- Cenarion Raiment
-(206, 'R', 'Tier 1 (Molten Core)', 20, 0, 0, 0), -- Giantstalker Armor
-(207, 'R', 'Tier 1 (Molten Core)', 20, 0, 0, 0), -- The Earthfury
-(208, 'R', 'Tier 1 (Molten Core)', 20, 0, 0, 0), -- Lawbringer Armor
-(209, 'R', 'Tier 1 (Molten Core)', 20, 0, 0, 0), -- Battlegear of Might
-(210, 'R', 'Tier 2 (Blackwing Lair)', 30, 0, 0, 0), -- Netherwind Regalia
-(211, 'R', 'Tier 2 (Blackwing Lair)', 30, 0, 0, 0), -- Vestments of Transcendence
-(212, 'R', 'Tier 2 (Blackwing Lair)', 30, 0, 0, 0), -- Nemesis Raiment
-(213, 'R', 'Tier 2 (Blackwing Lair)', 30, 0, 0, 0), -- Bloodfang Armor
-(214, 'R', 'Tier 2 (Blackwing Lair)', 30, 0, 0, 0), -- Stormrage Raiment
-(215, 'R', 'Tier 2 (Blackwing Lair)', 30, 0, 0, 0), -- Dragonstalker Armor
-(216, 'R', 'Tier 2 (Blackwing Lair)', 30, 0, 0, 0), -- The Ten Storms
-(217, 'R', 'Tier 2 (Blackwing Lair)', 30, 0, 0, 0), -- Judgement Armor
-(218, 'R', 'Tier 2 (Blackwing Lair)', 30, 0, 0, 0), -- Battlegear of Wrath
+(181, 'D', 'Classic Dungeons (D1)', 10, 0, 0, 128), -- Magister's Regalia
+(182, 'D', 'Classic Dungeons (D1)', 10, 0, 0, 16), -- Vestments of the Devout
+(183, 'D', 'Classic Dungeons (D1)', 10, 0, 0, 256), -- Dreadmist Raiment
+(184, 'D', 'Classic Dungeons (D1)', 10, 0, 0, 8), -- Shadowcraft Armor
+(185, 'D', 'Classic Dungeons (D1)', 10, 0, 0, 1024), -- Wildheart Raiment
+(186, 'D', 'Classic Dungeons (D1)', 10, 0, 0, 4), -- Beaststalker Armor
+(187, 'D', 'Classic Dungeons (D1)', 10, 0, 0, 64), -- The Elements
+(188, 'D', 'Classic Dungeons (D1)', 10, 0, 0, 2), -- Lightforge Armor
+(189, 'D', 'Classic Dungeons (D1)', 10, 0, 0, 1), -- Battlegear of Valor
+(511, 'D', 'Classic Dungeons, Upgraded (D2)', 15, 0, 0, 1), -- Battlegear of Heroism
+(512, 'D', 'Classic Dungeons, Upgraded (D2)', 15, 0, 0, 8), -- Darkmantle Armor
+(513, 'D', 'Classic Dungeons, Upgraded (D2)', 15, 0, 0, 1024), -- Feralheart Raiment
+(514, 'D', 'Classic Dungeons, Upgraded (D2)', 15, 0, 0, 16), -- Vestments of the Virtuous
+(515, 'D', 'Classic Dungeons, Upgraded (D2)', 15, 0, 0, 4), -- Beastmaster Armor
+(516, 'D', 'Classic Dungeons, Upgraded (D2)', 15, 0, 0, 2), -- Soulforge Armor
+(517, 'D', 'Classic Dungeons, Upgraded (D2)', 15, 0, 0, 128), -- Sorcerer's Regalia
+(518, 'D', 'Classic Dungeons, Upgraded (D2)', 15, 0, 0, 256), -- Deathmist Raiment
+(519, 'D', 'Classic Dungeons, Upgraded (D2)', 15, 0, 0, 64), -- The Five Thunders
+(620, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 8), -- Assassination Armor
+(623, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 2), -- Righteous Armor
+(630, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 64), -- Tidefury Raiment
+(637, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 1024), -- Moonglade Raiment
+(644, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 256), -- Oblivion Raiment
+(647, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 128), -- Incanter's Regalia
+(650, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 4), -- Beast Lord Armor
+(653, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 1), -- Bold Armor
+(658, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 400), -- Mana-Etched Regalia
+(659, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 1032), -- Wastewalker Armor
+(660, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 68), -- Desolation Battlegear
+(661, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 3), -- Doomplate Battlegear
+(662, 'D', 'Outland Dungeons (D3)', 45, 0, 0, 16), -- Hallowed Raiment
+(201, 'R', 'Molten Core (T1)', 20, 0, 0, 0), -- Arcanist Regalia
+(202, 'R', 'Molten Core (T1)', 20, 0, 0, 0), -- Vestments of Prophecy
+(203, 'R', 'Molten Core (T1)', 20, 0, 0, 0), -- Felheart Raiment
+(204, 'R', 'Molten Core (T1)', 20, 0, 0, 0), -- Nightslayer Armor
+(205, 'R', 'Molten Core (T1)', 20, 0, 0, 0), -- Cenarion Raiment
+(206, 'R', 'Molten Core (T1)', 20, 0, 0, 0), -- Giantstalker Armor
+(207, 'R', 'Molten Core (T1)', 20, 0, 0, 0), -- The Earthfury
+(208, 'R', 'Molten Core (T1)', 20, 0, 0, 0), -- Lawbringer Armor
+(209, 'R', 'Molten Core (T1)', 20, 0, 0, 0), -- Battlegear of Might
+(210, 'R', 'Blackwing Lair (T2)', 30, 0, 0, 0), -- Netherwind Regalia
+(211, 'R', 'Blackwing Lair (T2)', 30, 0, 0, 0), -- Vestments of Transcendence
+(212, 'R', 'Blackwing Lair (T2)', 30, 0, 0, 0), -- Nemesis Raiment
+(213, 'R', 'Blackwing Lair (T2)', 30, 0, 0, 0), -- Bloodfang Armor
+(214, 'R', 'Blackwing Lair (T2)', 30, 0, 0, 0), -- Stormrage Raiment
+(215, 'R', 'Blackwing Lair (T2)', 30, 0, 0, 0), -- Dragonstalker Armor
+(216, 'R', 'Blackwing Lair (T2)', 30, 0, 0, 0), -- The Ten Storms
+(217, 'R', 'Blackwing Lair (T2)', 30, 0, 0, 0), -- Judgement Armor
+(218, 'R', 'Blackwing Lair (T2)', 30, 0, 0, 0), -- Battlegear of Wrath
 (474, 'R', 'Zul''Gurub', 32, 0, 0, 0), -- Vindicator's Battlegear
 (475, 'R', 'Zul''Gurub', 32, 0, 0, 0), -- Freethinker's Armor
 (476, 'R', 'Zul''Gurub', 32, 0, 0, 0), -- Augur's Regalia
@@ -81,170 +81,170 @@ INSERT INTO `mod_forever_journal_tofu_gear_set` (`set_id`, `group`, `tier`, `sor
 (506, 'R', 'Ruins of Ahn''Qiraj', 33, 0, 0, 0), -- Battlegear of Eternal Justice
 (508, 'R', 'Ruins of Ahn''Qiraj', 33, 0, 0, 0), -- Finery of Infinite Wisdom
 (510, 'R', 'Ruins of Ahn''Qiraj', 33, 0, 0, 0), -- Trappings of the Unseen Path
-(493, 'R', 'Tier 2.5 (Temple of Ahn''Qiraj)', 35, 0, 0, 0), -- Genesis Raiment
-(496, 'R', 'Tier 2.5 (Temple of Ahn''Qiraj)', 35, 0, 0, 0), -- Conqueror's Battlegear
-(497, 'R', 'Tier 2.5 (Temple of Ahn''Qiraj)', 35, 0, 0, 0), -- Deathdealer's Embrace
-(499, 'R', 'Tier 2.5 (Temple of Ahn''Qiraj)', 35, 0, 0, 0), -- Doomcaller's Attire
-(501, 'R', 'Tier 2.5 (Temple of Ahn''Qiraj)', 35, 0, 0, 0), -- Stormcaller's Garb
-(503, 'R', 'Tier 2.5 (Temple of Ahn''Qiraj)', 35, 0, 0, 0), -- Enigma Vestments
-(505, 'R', 'Tier 2.5 (Temple of Ahn''Qiraj)', 35, 0, 0, 0), -- Avenger's Battlegear
-(507, 'R', 'Tier 2.5 (Temple of Ahn''Qiraj)', 35, 0, 0, 0), -- Garments of the Oracle
-(509, 'R', 'Tier 2.5 (Temple of Ahn''Qiraj)', 35, 0, 0, 0), -- Striker's Garb
-(521, 'R', 'Tier 3 (Naxxramas, level 60)', 40, 0, 0, 1024), -- Dreamwalker Raiment
-(523, 'R', 'Tier 3 (Naxxramas, level 60)', 40, 0, 0, 1), -- Dreadnaught's Battlegear
-(524, 'R', 'Tier 3 (Naxxramas, level 60)', 40, 0, 0, 8), -- Bonescythe Armor
-(525, 'R', 'Tier 3 (Naxxramas, level 60)', 40, 0, 0, 16), -- Vestments of Faith
-(526, 'R', 'Tier 3 (Naxxramas, level 60)', 40, 0, 0, 128), -- Frostfire Regalia
-(527, 'R', 'Tier 3 (Naxxramas, level 60)', 40, 0, 0, 64), -- The Earthshatterer
-(528, 'R', 'Tier 3 (Naxxramas, level 60)', 40, 0, 0, 2), -- Redemption Armor
-(529, 'R', 'Tier 3 (Naxxramas, level 60)', 40, 0, 0, 256), -- Plagueheart Raiment
-(530, 'R', 'Tier 3 (Naxxramas, level 60)', 40, 0, 0, 4), -- Cryptstalker Armor
-(621, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Netherblade
-(624, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Justicar Raiment
-(625, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Justicar Armor
-(626, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Justicar Battlegear
-(631, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Cyclone Raiment
-(632, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Cyclone Regalia
-(633, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Cyclone Harness
-(638, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Malorne Raiment
-(639, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Malorne Regalia
-(640, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Malorne Harness
-(645, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Voidheart Raiment
-(648, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Aldor Regalia
-(651, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Demon Stalker Armor
-(654, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Warbringer Armor
-(655, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Warbringer Battlegear
-(663, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Incarnate Raiment
-(664, 'R', 'Tier 4 (Karazhan, Gruul, Magtheridon)', 50, 0, 0, 0), -- Incarnate Regalia
-(622, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Deathmantle
-(627, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Crystalforge Raiment
-(628, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Crystalforge Armor
-(629, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Crystalforge Battlegear
-(634, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Cataclysm Raiment
-(635, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Cataclysm Regalia
-(636, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Cataclysm Harness
-(641, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Nordrassil Harness
-(642, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Nordrassil Raiment
-(643, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Nordrassil Regalia
-(646, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Corruptor Raiment
-(649, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Tirisfal Regalia
-(652, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Rift Stalker Armor
-(656, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Destroyer Armor
-(657, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Destroyer Battlegear
-(665, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Avatar Raiment
-(666, 'R', 'Tier 5 (Serpentshrine, Tempest Keep)', 60, 0, 0, 0), -- Avatar Regalia
-(668, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Slayer's Armor
-(669, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Gronnstalker's Armor
-(670, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Malefic Raiment
-(671, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Tempest Regalia
-(672, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Onslaught Battlegear
-(673, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Onslaught Armor
-(674, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Absolution Regalia
-(675, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Vestments of Absolution
-(676, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Thunderheart Harness
-(677, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Thunderheart Regalia
-(678, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Thunderheart Raiment
-(679, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Lightbringer Armor
-(680, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Lightbringer Battlegear
-(681, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Lightbringer Raiment
-(682, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Skyshatter Harness
-(683, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Skyshatter Raiment
-(684, 'R', 'Tier 6 (Hyjal, Black Temple, Sunwell)', 70, 0, 0, 0), -- Skyshatter Regalia
-(787, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Dreadnaught Plate
-(788, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Dreadnaught Battlegear
-(789, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Redemption Battlegear
-(790, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Redemption Regalia
-(791, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Redemption Plate
-(792, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Scourgeborne Battlegear
-(793, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Scourgeborne Plate
-(794, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Cryptstalker Battlegear
-(795, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Earthshatter Battlegear
-(796, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Earthshatter Garb
-(797, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Earthshatter Regalia
-(798, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Dreamwalker Battlegear
-(799, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Dreamwalker Regalia
-(800, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Dreamwalker Garb
-(801, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Bonescythe Battlegear
-(802, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Plagueheart Garb
-(803, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Frostfire Garb
-(804, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Regalia of Faith
-(805, 'R', 'Tier 7 (Naxxramas)', 80, 1, 0, 0), -- Garb of Faith
-(820, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Aegis Battlegear
-(821, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Aegis Plate
-(822, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Aegis Regalia
-(823, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Worldbreaker Battlegear
-(824, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Worldbreaker Garb
-(825, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Worldbreaker Regalia
-(826, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Terrorblade Battlegear
-(827, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Nightsong Battlegear
-(828, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Nightsong Garb
-(829, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Nightsong Regalia
-(830, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Siegebreaker Battlegear
-(831, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Siegebreaker Plate
-(832, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Sanctification Garb
-(833, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Sanctification Regalia
-(834, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Darkruned Battlegear
-(835, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Darkruned Plate
-(836, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Kirin Tor Garb
-(837, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Deathbringer Garb
-(838, 'R', 'Tier 8 (Ulduar)', 90, 1, 0, 0), -- Scourgestalker Battlegear
-(843, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Khadgar's Regalia
-(844, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Sunstrider's Regalia
-(845, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Gul'dan's Regalia
-(846, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Kel'Thuzad's Regalia
-(847, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Velen's Raiment
-(848, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Zabra's Raiment
-(849, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Velen's Regalia
-(850, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Zabra's Regalia
-(851, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Malfurion's Garb
-(852, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Runetotem's Garb
-(853, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Malfurion's Regalia
-(854, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Runetotem's Regalia
-(855, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Malfurion's Battlegear
-(856, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Runetotem's Battlegear
-(857, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- VanCleef's Battlegear
-(858, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Garona's Battlegear
-(859, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Windrunner's Battlegear
-(860, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Windrunner's Pursuit
-(861, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Nobundo's Garb
-(862, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Thrall's Garb
-(863, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Thrall's Regalia
-(864, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Nobundo's Regalia
-(865, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Nobundo's Battlegear
-(866, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Thrall's Battlegear
-(867, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Wrynn's Battlegear
-(868, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Hellscream's Battlegear
-(869, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Wrynn's Plate
-(870, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Hellscream's Plate
-(871, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Thassarian's Battlegear
-(872, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Koltira's Battlegear
-(873, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 32), -- Thassarian's Plate
-(874, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 32), -- Koltira's Plate
-(875, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Turalyon's Garb
-(876, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Liadrin's Garb
-(877, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Turalyon's Battlegear
-(878, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Liadrin's Battlegear
-(879, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 1, 0), -- Turalyon's Plate
-(880, 'R', 'Tier 9 (Trial of the Crusader)', 100, 1, 2, 0), -- Liadrin's Plate
-(883, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Bloodmage's Regalia
-(884, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Dark Coven's Regalia
-(885, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Crimson Acolyte's Raiment
-(886, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Crimson Acolyte's Regalia
-(887, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Lasherweave Garb
-(888, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Lasherweave Regalia
-(889, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Lasherweave Battlegear
-(890, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Shadowblade's Battlegear
-(891, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Ahn'Kahar Blood Hunter's Battlegear
-(892, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Frost Witch's Garb
-(893, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Frost Witch's Regalia
-(894, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Frost Witch's Battlegear
-(895, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Ymirjar Lord's Battlegear
-(896, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Ymirjar Lord's Plate
-(897, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Scourgelord's Battlegear
-(898, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Scourgelord's Plate
-(899, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Lightsworn Garb
-(900, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Lightsworn Battlegear
-(901, 'R', 'Tier 10 (Icecrown Citadel)', 110, 1, 0, 0), -- Lightsworn Plate
+(493, 'R', 'Temple of Ahn''Qiraj (T2.5)', 35, 0, 0, 0), -- Genesis Raiment
+(496, 'R', 'Temple of Ahn''Qiraj (T2.5)', 35, 0, 0, 0), -- Conqueror's Battlegear
+(497, 'R', 'Temple of Ahn''Qiraj (T2.5)', 35, 0, 0, 0), -- Deathdealer's Embrace
+(499, 'R', 'Temple of Ahn''Qiraj (T2.5)', 35, 0, 0, 0), -- Doomcaller's Attire
+(501, 'R', 'Temple of Ahn''Qiraj (T2.5)', 35, 0, 0, 0), -- Stormcaller's Garb
+(503, 'R', 'Temple of Ahn''Qiraj (T2.5)', 35, 0, 0, 0), -- Enigma Vestments
+(505, 'R', 'Temple of Ahn''Qiraj (T2.5)', 35, 0, 0, 0), -- Avenger's Battlegear
+(507, 'R', 'Temple of Ahn''Qiraj (T2.5)', 35, 0, 0, 0), -- Garments of the Oracle
+(509, 'R', 'Temple of Ahn''Qiraj (T2.5)', 35, 0, 0, 0), -- Striker's Garb
+(521, 'R', 'Naxxramas, level 60 (T3)', 40, 0, 0, 1024), -- Dreamwalker Raiment
+(523, 'R', 'Naxxramas, level 60 (T3)', 40, 0, 0, 1), -- Dreadnaught's Battlegear
+(524, 'R', 'Naxxramas, level 60 (T3)', 40, 0, 0, 8), -- Bonescythe Armor
+(525, 'R', 'Naxxramas, level 60 (T3)', 40, 0, 0, 16), -- Vestments of Faith
+(526, 'R', 'Naxxramas, level 60 (T3)', 40, 0, 0, 128), -- Frostfire Regalia
+(527, 'R', 'Naxxramas, level 60 (T3)', 40, 0, 0, 64), -- The Earthshatterer
+(528, 'R', 'Naxxramas, level 60 (T3)', 40, 0, 0, 2), -- Redemption Armor
+(529, 'R', 'Naxxramas, level 60 (T3)', 40, 0, 0, 256), -- Plagueheart Raiment
+(530, 'R', 'Naxxramas, level 60 (T3)', 40, 0, 0, 4), -- Cryptstalker Armor
+(621, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Netherblade
+(624, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Justicar Raiment
+(625, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Justicar Armor
+(626, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Justicar Battlegear
+(631, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Cyclone Raiment
+(632, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Cyclone Regalia
+(633, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Cyclone Harness
+(638, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Malorne Raiment
+(639, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Malorne Regalia
+(640, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Malorne Harness
+(645, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Voidheart Raiment
+(648, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Aldor Regalia
+(651, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Demon Stalker Armor
+(654, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Warbringer Armor
+(655, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Warbringer Battlegear
+(663, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Incarnate Raiment
+(664, 'R', 'Karazhan, Gruul, Magtheridon (T4)', 50, 0, 0, 0), -- Incarnate Regalia
+(622, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Deathmantle
+(627, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Crystalforge Raiment
+(628, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Crystalforge Armor
+(629, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Crystalforge Battlegear
+(634, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Cataclysm Raiment
+(635, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Cataclysm Regalia
+(636, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Cataclysm Harness
+(641, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Nordrassil Harness
+(642, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Nordrassil Raiment
+(643, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Nordrassil Regalia
+(646, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Corruptor Raiment
+(649, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Tirisfal Regalia
+(652, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Rift Stalker Armor
+(656, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Destroyer Armor
+(657, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Destroyer Battlegear
+(665, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Avatar Raiment
+(666, 'R', 'Serpentshrine, Tempest Keep (T5)', 60, 0, 0, 0), -- Avatar Regalia
+(668, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Slayer's Armor
+(669, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Gronnstalker's Armor
+(670, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Malefic Raiment
+(671, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Tempest Regalia
+(672, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Onslaught Battlegear
+(673, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Onslaught Armor
+(674, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Absolution Regalia
+(675, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Vestments of Absolution
+(676, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Thunderheart Harness
+(677, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Thunderheart Regalia
+(678, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Thunderheart Raiment
+(679, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Lightbringer Armor
+(680, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Lightbringer Battlegear
+(681, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Lightbringer Raiment
+(682, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Skyshatter Harness
+(683, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Skyshatter Raiment
+(684, 'R', 'Hyjal, Black Temple, Sunwell (T6)', 70, 0, 0, 0), -- Skyshatter Regalia
+(787, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Dreadnaught Plate
+(788, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Dreadnaught Battlegear
+(789, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Redemption Battlegear
+(790, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Redemption Regalia
+(791, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Redemption Plate
+(792, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Scourgeborne Battlegear
+(793, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Scourgeborne Plate
+(794, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Cryptstalker Battlegear
+(795, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Earthshatter Battlegear
+(796, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Earthshatter Garb
+(797, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Earthshatter Regalia
+(798, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Dreamwalker Battlegear
+(799, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Dreamwalker Regalia
+(800, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Dreamwalker Garb
+(801, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Bonescythe Battlegear
+(802, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Plagueheart Garb
+(803, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Frostfire Garb
+(804, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Regalia of Faith
+(805, 'R', 'Naxxramas (T7)', 80, 1, 0, 0), -- Garb of Faith
+(820, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Aegis Battlegear
+(821, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Aegis Plate
+(822, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Aegis Regalia
+(823, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Worldbreaker Battlegear
+(824, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Worldbreaker Garb
+(825, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Worldbreaker Regalia
+(826, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Terrorblade Battlegear
+(827, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Nightsong Battlegear
+(828, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Nightsong Garb
+(829, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Nightsong Regalia
+(830, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Siegebreaker Battlegear
+(831, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Siegebreaker Plate
+(832, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Sanctification Garb
+(833, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Sanctification Regalia
+(834, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Darkruned Battlegear
+(835, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Darkruned Plate
+(836, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Kirin Tor Garb
+(837, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Deathbringer Garb
+(838, 'R', 'Ulduar (T8)', 90, 1, 0, 0), -- Scourgestalker Battlegear
+(843, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Khadgar's Regalia
+(844, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Sunstrider's Regalia
+(845, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Gul'dan's Regalia
+(846, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Kel'Thuzad's Regalia
+(847, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Velen's Raiment
+(848, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Zabra's Raiment
+(849, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Velen's Regalia
+(850, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Zabra's Regalia
+(851, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Malfurion's Garb
+(852, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Runetotem's Garb
+(853, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Malfurion's Regalia
+(854, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Runetotem's Regalia
+(855, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Malfurion's Battlegear
+(856, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Runetotem's Battlegear
+(857, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- VanCleef's Battlegear
+(858, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Garona's Battlegear
+(859, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Windrunner's Battlegear
+(860, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Windrunner's Pursuit
+(861, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Nobundo's Garb
+(862, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Thrall's Garb
+(863, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Thrall's Regalia
+(864, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Nobundo's Regalia
+(865, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Nobundo's Battlegear
+(866, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Thrall's Battlegear
+(867, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Wrynn's Battlegear
+(868, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Hellscream's Battlegear
+(869, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Wrynn's Plate
+(870, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Hellscream's Plate
+(871, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Thassarian's Battlegear
+(872, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Koltira's Battlegear
+(873, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 32), -- Thassarian's Plate
+(874, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 32), -- Koltira's Plate
+(875, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Turalyon's Garb
+(876, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Liadrin's Garb
+(877, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Turalyon's Battlegear
+(878, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Liadrin's Battlegear
+(879, 'R', 'Trial of the Crusader (T9)', 100, 1, 1, 0), -- Turalyon's Plate
+(880, 'R', 'Trial of the Crusader (T9)', 100, 1, 2, 0), -- Liadrin's Plate
+(883, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Bloodmage's Regalia
+(884, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Dark Coven's Regalia
+(885, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Crimson Acolyte's Raiment
+(886, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Crimson Acolyte's Regalia
+(887, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Lasherweave Garb
+(888, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Lasherweave Regalia
+(889, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Lasherweave Battlegear
+(890, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Shadowblade's Battlegear
+(891, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Ahn'Kahar Blood Hunter's Battlegear
+(892, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Frost Witch's Garb
+(893, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Frost Witch's Regalia
+(894, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Frost Witch's Battlegear
+(895, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Ymirjar Lord's Battlegear
+(896, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Ymirjar Lord's Plate
+(897, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Scourgelord's Battlegear
+(898, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Scourgelord's Plate
+(899, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Lightsworn Garb
+(900, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Lightsworn Battlegear
+(901, 'R', 'Icecrown Citadel (T10)', 110, 1, 0, 0), -- Lightsworn Plate
 (421, 'C', 'Classic: Cloth', 10, 0, 0, 0), -- Bloodvine Garb
 (141, 'C', 'Classic: Leather', 11, 0, 0, 0), -- Volcanic Armor
 (142, 'C', 'Classic: Leather', 11, 0, 0, 0), -- Stormshroud Armor

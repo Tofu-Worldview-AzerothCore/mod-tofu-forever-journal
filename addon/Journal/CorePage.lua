@@ -18,6 +18,7 @@
 --   list                  { width, make(row, page), draw(row, entry, page), sort(list), head = J.CreateListHead's opts with label, click(entry) (true: the click was for something else than picking it) }; rows are J.CreateEntryRow's, and make adds to them
 --       note                  a card of one line over the list: { name, tip, figure() -> the text at its right, asked at every draw of the list }; for a page without head
 --       headings(entries, page)   rows that open and close over the entries, or nil for a plain list: { { key, name, figure, open, entries, click() (a step of Back) }, ... }; an entry may stand under several
+--       gather(entries, page)     rows that stand for several entries each, or nil for a row each: { { holds = the entries, ... }, ... }; make, draw, and click get such a row in the entry's place, and it is lit while one of them is picked
 --   detail                { model, kind, build(d, page), draw(d, entry, extra, page), load(entry, done(extra)), start(extra, page), intro(item) -> title, text, steady, default(page) }
 --       default               the entry shown while none is picked (page.all, page.entries, and page.Searching()), or nil
 --       load                  asks for more about the entry picked; draw gets nil until it is here. steady: it doesn't change when the data is asked for again
@@ -316,7 +317,7 @@ function J.CreateCatalogPage(panel, spec)
 		end
 		if drawScene("list") then return end
 		local headings = #entries > 0 and listSpec.headings and not (order and order.Now()) and listSpec.headings(entries, page)
-		lines = entries
+		lines = not headings and #entries > 0 and listSpec.gather and listSpec.gather(entries, page) or entries
 		if headings then
 			lines = {}
 			for _, h in ipairs(headings) do
@@ -337,7 +338,9 @@ function J.CreateCatalogPage(panel, spec)
 			end
 			if e then
 				listSpec.draw(b, e, page)
-				J.SetShown(b.selectedBg, page.picked == e)
+				local lit = page.picked == e
+				for _, held in ipairs(e.holds or {}) do lit = lit or page.picked == held end
+				J.SetShown(b.selectedBg, lit)
 			end
 		end
 		rows.Update(#lines, page.message)

@@ -6,12 +6,18 @@
 local J = Journal
 
 J.WEAPON_MODELS = {}
-for item, display in J.WEAPON_LIST:gmatch("(%d+):(%d+)") do J.WEAPON_MODELS[tonumber(item)] = tonumber(display) end
+local lying = {} -- [display] = true: made on its side (daggers, wands, guns, bows, and crossbows; Chris, 2026-12-31)
+for item, display, flat in J.WEAPON_LIST:gmatch("(%d+):(%d+)(%-?)") do
+	J.WEAPON_MODELS[tonumber(item)] = tonumber(display)
+	if flat ~= "" then lying[tonumber(display)] = true end
+end
 J.WEAPON_LIST = nil
 
 -- Every copy is a ball of 1 yard with its middle MIDDLE yards over the ground, seen by a camera of its own, as the 3D maps are.
 -- The ball's size is 0.9055; the height is taken as less, because a weapon is a line that only touches the ball at its ends and stands upright, so it may fill the frame.
 local FIT = { fit = { 0.7889, 0.7889, 0.85, 0.9055 } }
+-- What lies is no higher than 0.6 of the ball (FLAT in the tool that makes them), so it gets the frame's whole width.
+local FIT_LYING = { fit = { 0.7889, 0.7889, 0.54, 0.87 } }
 local FACING = 0.35 -- nearly flat to the viewer
 local LIGHT = { 1, 0, 0, -0.707, -0.707, 0.7, 1.0, 1.0, 1.0, 0.8, 1.0, 1.0, 0.8 }
 local missing = {}
@@ -39,6 +45,6 @@ function J.ShowWeapon(model, item)
 	end
 	own.shownWeapon = item
 	own:SetLight(unpack(LIGHT))
-	ModelViewLib.Frame(own, "weapon:" .. display, FACING, FIT)
+	ModelViewLib.Frame(own, "weapon:" .. display, FACING, lying[display] and FIT_LYING or FIT)
 	return true
 end

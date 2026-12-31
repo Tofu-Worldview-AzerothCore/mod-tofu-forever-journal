@@ -20,12 +20,13 @@
  * "Had before" is only shown: mod_forever_journal_tofu_gear_seen (characters database), written when a listed item is stored, bought, equipped, or taken from the mail, and by a scan of the character's items at login, at logout, and at every GEAR request. Random and addclass bots are never recorded.
  *
  *   GEAR:<req>              -> GEARR:<req>:<cards>:<complete>, GEARD rows, GEARE
- *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<slots>,<have>,<slots>,<have>,<slots>,<have>,<quality>,<kinds>,<item>,<end>
+ *       row  C,<card>,<group>,<sort>,<faction>,<class mask>,<era>,<slots>,<have>,<variants>,<tier>,<name>,<slots>,<have>,<slots>,<have>,<slots>,<have>,<quality>,<kinds>,<item>,<end>,<stage>
  *            group D, R, C, P, L, B, F, S, H; quality the best of its pieces; kinds: what it is, KIND_ bits below; sort orders tiers (and seasons) within the group; faction 0 both, 1 Alliance, 2 Horde; class mask 0 all classes;
- *            era the most open era of its pieces with a source; slots and have: of the variant with the most filled slots, the same for every view (sent for each, as older addons read them); item: its first piece, for an icon; end: the progression stage from which it can not be completed any more, and of a piece from which nothing gives it, 0 for never
+ *            era the most open era of its pieces with a source; slots and have: of the variant with the most filled slots, the same for every view (sent for each, as older addons read them); item: its first piece, for an icon; end: the progression stage from which it can not be completed any more, and of a piece from which nothing gives it, 0 for never; stage: the progression stage it belongs to, that of its raid (RAID_MAPS) or else era
  *       row  S,<card>,<variant>,<item.item...>   the items in the slots of that variant, only when there are some
  *       row  N,E,<card>,<item>,<date>            the piece of a card that was put in last, and when (Unix time)
- *   GEARC:<req>:<card>      -> GEARCR:<req>:<card>:<rows>, GEARCD rows, GEARCE
+ *   GEARC:<req>:<card[.card...]> -> GEARCR:<req>:<card[.card...]>:<rows>, GEARCD rows, GEARCE      up to 16 cards, for the sets that stand in one room
+ *       row  C,<card>                            the rows after it are this card's
  *       row  V,<variant>,<item level>,<quality>,<label>
  *       row  P,<variant>,<slot>,<item>,<in its slot>,<era>,<source bits>,<class mask>,<tokens>,<who>,<place>,<end>       tokens: "id/id" or "-"; who has had it: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; place: where the viewer has one now, B bags, K bank, E worn, or "-"
  *       row  K,<item>,<name>,<date>                                                    who put it in its slot, and when
@@ -140,32 +141,32 @@ namespace
     };
 
     constexpr Season SEASONS[] = {
-        { "Knight-Lieutenant's", "Vanilla rare (rank 7 to 10)", 50 },
-        { "Blood Guard's", "Vanilla rare (rank 7 to 10)", 50 },
-        { "Knight-Captain's", "Vanilla rare (rank 7 to 10)", 50 },
-        { "Legionnaire's", "Vanilla rare (rank 7 to 10)", 50 },
-        { "Lieutenant Commander's", "Vanilla rare (rank 7 to 10)", 50 },
-        { "Champion's", "Vanilla rare (rank 7 to 10)", 50 },
-        { "Grand Marshal's", "Burning Crusade honor", 52 },
-        { "High Warlord's", "Burning Crusade honor", 52 },
-        { "Field Marshal's", "Vanilla epic (rank 12 and 13)", 51 },
-        { "Warlord's", "Vanilla epic (rank 12 and 13)", 51 },
-        { "Marshal's", "Vanilla epic (rank 12 and 13)", 51 },
-        { "General's", "Vanilla epic (rank 12 and 13)", 51 },
-        { "Merciless Gladiator's", "Arena Season 2 (Merciless)", 54 },
-        { "Vengeful Gladiator's", "Arena Season 3 (Vengeful)", 55 },
-        { "Brutal Gladiator's", "Arena Season 4 (Brutal)", 56 },
-        { "Savage Gladiator's", "Wrath honor, rare (Savage)", 57 },
-        { "Hateful Gladiator's", "Arena Season 5 honor (Hateful)", 58 },
-        { "Deadly Gladiator's", "Arena Season 5 (Deadly)", 59 },
-        { "Furious Gladiator's", "Arena Season 6 (Furious)", 60 },
-        { "Relentless Gladiator's", "Arena Season 7 (Relentless)", 61 },
-        { "Wrathful Gladiator's", "Arena Season 8 (Wrathful)", 62 },
-        { "Gladiator's", "Arena Season 1 (Gladiator)", 53 },
+        { "Knight-Lieutenant's", "Officer, Rare (Rank 7 to 10)", 50 },
+        { "Blood Guard's", "Officer, Rare (Rank 7 to 10)", 50 },
+        { "Knight-Captain's", "Officer, Rare (Rank 7 to 10)", 50 },
+        { "Legionnaire's", "Officer, Rare (Rank 7 to 10)", 50 },
+        { "Lieutenant Commander's", "Officer, Rare (Rank 7 to 10)", 50 },
+        { "Champion's", "Officer, Rare (Rank 7 to 10)", 50 },
+        { "Grand Marshal's", "Burning Crusade Honor", 52 },
+        { "High Warlord's", "Burning Crusade Honor", 52 },
+        { "Field Marshal's", "Officer, Epic (Rank 12 and 13)", 51 },
+        { "Warlord's", "Officer, Epic (Rank 12 and 13)", 51 },
+        { "Marshal's", "Officer, Epic (Rank 12 and 13)", 51 },
+        { "General's", "Officer, Epic (Rank 12 and 13)", 51 },
+        { "Merciless Gladiator's", "Merciless (S2)", 54 },
+        { "Vengeful Gladiator's", "Vengeful (S3)", 55 },
+        { "Brutal Gladiator's", "Brutal (S4)", 56 },
+        { "Savage Gladiator's", "Savage Honor (S5)", 57 },
+        { "Hateful Gladiator's", "Hateful Honor (S5)", 58 },
+        { "Deadly Gladiator's", "Deadly (S5)", 59 },
+        { "Furious Gladiator's", "Furious (S6)", 60 },
+        { "Relentless Gladiator's", "Relentless (S7)", 61 },
+        { "Wrathful Gladiator's", "Wrathful (S8)", 62 },
+        { "Gladiator's", "Gladiator (S1)", 53 },
     };
     // Burning Crusade's level 70 rare PvP sets (Dreadweave, Satin, ...) carry no rank in their names.
     constexpr uint32 TBC_HONOR_ITEM_LEVEL = 115;
-    constexpr char const* TBC_HONOR_LABEL = "Burning Crusade honor";
+    constexpr char const* TBC_HONOR_LABEL = "Burning Crusade Honor";
     constexpr uint16 TBC_HONOR_SORT = 52;
 
     // Variant labels of the tiers that come in several item levels (split = 1).
@@ -274,6 +275,30 @@ namespace
         uint32 quality = 0;
         uint32 kinds = 0;
     };
+
+    // The raid of a row of Raid Tiers, Final Boss Weapons, and Set Weapons, by its place in the row's order (tools/build_gear_sets.py, tools/build_armory_weapons.py): a card belongs to the stage of its raid even when a piece of it can be had sooner. The level 60 Naxxramas has none, because its map is that of the level 80 one.
+    struct RaidMap
+    {
+        bool sets;    // Raid Tiers and Set Weapons, else Final Boss Weapons
+        uint16 sort;
+        uint32 map;
+    };
+
+    constexpr RaidMap RAID_MAPS[] = {
+        { true, 30, 469 }, { true, 32, 309 }, { true, 33, 509 }, { true, 35, 531 }, { true, 50, 532 }, { true, 60, 548 }, { true, 70, 534 }, { true, 80, 533 }, { true, 90, 603 }, { true, 100, 649 }, { true, 110, 631 },
+        { false, 3, 469 }, { false, 4, 309 }, { false, 5, 509 }, { false, 6, 531 }, { false, 8, 532 }, { false, 9, 565 }, { false, 10, 544 }, { false, 11, 548 }, { false, 12, 550 }, { false, 13, 534 }, { false, 14, 564 },
+        { false, 15, 568 }, { false, 16, 580 }, { false, 17, 533 }, { false, 18, 615 }, { false, 19, 616 }, { false, 20, 603 }, { false, 21, 649 }, { false, 22, 649 }, { false, 23, 631 },
+    };
+
+    uint8 StageOf(Card const& c)
+    {
+        bool const sets = c.group == GROUP_RAID || c.group == GROUP_SET_WEAPON;
+        if (sets || c.group == GROUP_FINAL_BOSS)
+            for (RaidMap const& r : RAID_MAPS)
+                if (r.sets == sets && r.sort == c.sort)
+                    return std::max(c.era, Index::MapEra(r.map));
+        return c.era;
+    }
 
     std::vector<Card> sCards;
     std::unordered_map<uint32, std::vector<uint32>> sSharing; // item -> every item that fits its slot, itself too
@@ -990,8 +1015,8 @@ namespace
             uint32 const got = HaveSlots(shown, have);
             if (slots && got == slots)
                 ++complete;
-            rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
-                slots, got, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48), slots, got, slots, got, slots, got, c.quality, c.kinds, c.variants[0].pieces[0].item, uint32(c.until)));
+            rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", c.id, c.group, c.sort, c.faction, c.classMask, c.era,
+                slots, got, c.variants.size(), Escape(c.tier, 40), Escape(c.name, 48), slots, got, slots, got, slots, got, c.quality, c.kinds, c.variants[0].pieces[0].item, uint32(c.until), uint32(StageOf(c))));
             std::string in;
             for (Piece const& p : shown.pieces)
                 if (have.count(p.item))
@@ -1018,13 +1043,25 @@ namespace
 
     void HandleCard(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
-        uint32 id = 0;
-        if (args.size() < 3 || !ParseUInt(args[2], id) || id == 0 || id > sCards.size())
+        constexpr std::size_t MAX_CARDS = 16;
+        std::vector<uint32> ids;
+        std::string const asked = args.size() < 3 ? "" : std::string(args[2]);
+        for (std::string_view part : Acore::Tokenize(asked, '.', true))
+        {
+            uint32 id = 0;
+            if (!ParseUInt(part, id) || id == 0 || id > sCards.size() || ids.size() == MAX_CARDS)
+            {
+                ids.clear();
+                break;
+            }
+            ids.push_back(id);
+        }
+        if (ids.empty())
         {
             SendError(player, req, "card");
             return;
         }
-        Account::Load(player, { { Account::KIND_GEAR, {} } }, [req, id](Player* viewer, Account::Snapshot const& snap)
+        Account::Load(player, { { Account::KIND_GEAR, {} } }, [req, ids, asked](Player* viewer, Account::Snapshot const& snap)
         {
             // Who has had each piece.
             Items const mine = Collected(viewer);
@@ -1036,44 +1073,48 @@ namespace
                 for (Account::Done const& d : who)
                     had[item] |= snap.InView(d.guid, Account::View::HORDE) ? 2 : 4;
 
-            Card const& c = sCards[id - 1];
             Keeps const keeps = InSlots(viewer);
             std::map<uint32, char> const carried = Carried(viewer);
             std::vector<std::string> rows;
-            for (std::size_t vi = 0; vi < c.variants.size(); ++vi)
+            for (uint32 id : ids)
             {
-                Variant const& v = c.variants[vi];
-                rows.push_back(Acore::StringFormat("V,{},{},{},{}", vi, v.itemLevel, v.quality, Escape(v.label, 40)));
-                for (Piece const& p : v.pieces)
+                Card const& c = sCards[id - 1];
+                rows.push_back("C," + std::to_string(id));
+                for (std::size_t vi = 0; vi < c.variants.size(); ++vi)
                 {
-                    std::string tokens;
-                    auto t = sTokens.find(p.item);
-                    if (t != sTokens.end())
-                        for (uint32 token : t->second)
-                            tokens += (tokens.empty() ? "" : "/") + std::to_string(token);
-                    auto const place = carried.find(p.item);
-                    auto const kept = keeps.find(p.item);
-                    rows.push_back(Acore::StringFormat("P,{},{},{},{},{},{},{},{},{},{},{}", vi, p.slot, p.item, kept != keeps.end() ? 1 : 0, p.era, p.bits,
-                        p.classMask, tokens.empty() ? "-" : tokens, had[p.item], place != carried.end() ? place->second : '-', uint32(p.until)));
-                    if (kept != keeps.end())
-                        rows.push_back(Acore::StringFormat("K,{},{},{}", p.item, Escape(kept->second.name, 24), kept->second.at));
+                    Variant const& v = c.variants[vi];
+                    rows.push_back(Acore::StringFormat("V,{},{},{},{}", vi, v.itemLevel, v.quality, Escape(v.label, 40)));
+                    for (Piece const& p : v.pieces)
+                    {
+                        std::string tokens;
+                        auto t = sTokens.find(p.item);
+                        if (t != sTokens.end())
+                            for (uint32 token : t->second)
+                                tokens += (tokens.empty() ? "" : "/") + std::to_string(token);
+                        auto const place = carried.find(p.item);
+                        auto const kept = keeps.find(p.item);
+                        rows.push_back(Acore::StringFormat("P,{},{},{},{},{},{},{},{},{},{},{}", vi, p.slot, p.item, kept != keeps.end() ? 1 : 0, p.era, p.bits,
+                            p.classMask, tokens.empty() ? "-" : tokens, had[p.item], place != carried.end() ? place->second : '-', uint32(p.until)));
+                        if (kept != keeps.end())
+                            rows.push_back(Acore::StringFormat("K,{},{},{}", p.item, Escape(kept->second.name, 24), kept->second.at));
+                    }
+                }
+                if (!c.reason.empty())
+                    rows.push_back("W," + Escape(c.reason, MAX_REASON));
+                for (std::size_t si = 0; si < c.chain.size(); ++si)
+                {
+                    ChainStep const& step = c.chain[si];
+                    Quest const* quest = sObjectMgr->GetQuestTemplate(step.quest);
+                    if (!quest)
+                        continue;
+                    std::string items;
+                    for (auto const& [item, count] : step.items)
+                        items += (items.empty() ? "" : "/") + Acore::StringFormat("{}*{}", item, count);
+                    rows.push_back(Acore::StringFormat("Q,{},{},{},{},{},{}", si, step.quest, quest->GetQuestLevel() > 0 ? quest->GetQuestLevel() : 0,
+                        items.empty() ? "-" : items, Escape(quest->GetTitle(), 60), Quests::WhoFields(step.quest)));
                 }
             }
-            if (!c.reason.empty())
-                rows.push_back("W," + Escape(c.reason, MAX_REASON));
-            for (std::size_t si = 0; si < c.chain.size(); ++si)
-            {
-                ChainStep const& step = c.chain[si];
-                Quest const* quest = sObjectMgr->GetQuestTemplate(step.quest);
-                if (!quest)
-                    continue;
-                std::string items;
-                for (auto const& [item, count] : step.items)
-                    items += (items.empty() ? "" : "/") + Acore::StringFormat("{}*{}", item, count);
-                rows.push_back(Acore::StringFormat("Q,{},{},{},{},{},{}", si, step.quest, quest->GetQuestLevel() > 0 ? quest->GetQuestLevel() : 0,
-                    items.empty() ? "-" : items, Escape(quest->GetTitle(), 60), Quests::WhoFields(step.quest)));
-            }
-            Send(viewer, Acore::StringFormat("GEARCR:{}:{}:{}", req, id, rows.size()));
+            Send(viewer, Acore::StringFormat("GEARCR:{}:{}:{}", req, asked, rows.size()));
             SendRows(viewer, "GEARCD:" + req, rows);
             Send(viewer, "GEARCE:" + req);
         });

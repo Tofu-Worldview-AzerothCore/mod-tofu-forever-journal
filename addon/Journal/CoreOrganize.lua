@@ -11,7 +11,7 @@
 --       tops          true: a top row is a page of its own, which lists everything under it; without it such a row only opens and closes
 --       all           { name, icon, tip } for a first row that lists everything, or nil
 --       pinned        { name, icon, tip, is(item) } for a first row ("pinned") with what the player pinned, there while it lists something; each item stays under its own row too
---   A node is a facet's (CoreFacets.lua). Its id is unique in the tree. Under a facet J.OrderBy puts the facet's value before a text id ("q4/F"); a number stays as it is, the same row in every order.
+--   A node is a facet's (CoreFacets.lua). With staged = true it stands by the first progression stage of what is in it, and only then by its order (Chris, 2026-12-31). Its id is unique in the tree. Under a facet J.OrderBy puts the facet's value before a text id ("q4/F"); a number stays as it is, the same row in every order.
 --   org.Order(), org.SetOrder(key)     the order now
 --   org.Build(items)                   the tree for the sidebar (rail:Set). When the row picked is gone, the next best one is picked: the first beside it, else the first of all
 --   org.Row(), org.Pick(id)            the row picked, "all", or nil
@@ -35,7 +35,9 @@ function J.OrderBy(facet, inner, changes)
 	return J.Derive(facet, changes)
 end
 
+-- A node that is staged stands by the first progression stage of what is in it (item.stage, else item.era), and then by its order.
 local function before(a, b)
+	if a.staged and b.staged and a.stage ~= b.stage then return a.stage < b.stage end
 	if a.order ~= b.order then return a.order < b.order end
 	return a.name < b.name
 end
@@ -96,7 +98,7 @@ function J.CreateOrganizer(spec)
 				local id = node.id
 				local row = byId[id]
 				if not row then
-					row = { id = id, name = node.name, order = node.order or 0, icon = node.icon, coords = node.coords, color = node.color, note = node.note, done = 0, total = 0, era = item.era or 0, children = depth < #path and {} or nil }
+					row = { id = id, name = node.name, order = node.order or 0, icon = node.icon, coords = node.coords, color = node.color, note = node.note, done = 0, total = 0, era = item.era or 0, staged = node.staged, stage = item.stage or item.era or 0, children = depth < #path and {} or nil }
 					local r = row
 					row.tip = function (tip)
 						if type(node.tip) == "function" then node.tip(tip, r) elseif node.tip then tip:AddLine(node.tip, 0.8, 0.8, 0.8, true) end
@@ -112,6 +114,7 @@ function J.CreateOrganizer(spec)
 					if unit then row.units[unit] = true end
 				end
 				row.era = math.min(row.era, item.era or 0)
+				row.stage = math.min(row.stage, item.stage or item.era or 0)
 				row.shown = row.shown or shown
 				list = row.children
 			end

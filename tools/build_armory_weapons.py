@@ -23,7 +23,7 @@ BOSSES = [
     ("Zul'Gurub", 4, "Dropped by Hakkar the Soulflayer, the last boss of Zul'Gurub.", [("C", 14834, "")]),
     ("Ruins of Ahn'Qiraj", 5, "Dropped by Ossirian the Unscarred, the last boss of the Ruins of Ahn'Qiraj.", [("C", 15339, "")]),
     ("Temple of Ahn'Qiraj", 6, "Dropped by C'Thun, the Old God at the end of the Temple of Ahn'Qiraj.", [("C", 15727, "")]),
-    ("Naxxramas (level 60)", 7, "Dropped by Kel'Thuzad in the 40 player Naxxramas, the last raid of the level 60 game.", [("C", 351019, "")]),
+    ("Naxxramas, level 60", 7, "Dropped by Kel'Thuzad in the 40 player Naxxramas, the last raid of the level 60 game.", [("C", 351019, "")]),
     ("Karazhan", 8, "Dropped by Prince Malchezaar, at the top of Karazhan.", [("C", 15690, "")]),
     ("Gruul's Lair", 9, "Dropped by Gruul the Dragonkiller, the last boss of his lair.", [("C", 19044, "")]),
     ("Magtheridon's Lair", 10, "Dropped by Magtheridon, the pit lord under Hellfire Citadel and the only boss of his lair.", [("C", 17257, "")]),

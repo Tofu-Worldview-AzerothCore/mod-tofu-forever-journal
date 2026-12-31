@@ -1,4 +1,4 @@
--- The Gear Vault (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), a tier's sets under a heading for each class and in its color, crafted ones by armor type, the views Armory and Arsenal, a weapon's one slot and large model, the reason each card is collected, Pinned, Organize, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
+-- The Gear Vault (TofuGear.lua) on the smoke test's stand-in for the game: a set's slots (putting in, taking out, dropping, all at once, one that is full), a tier's room for each class with a rack for each of its sets, crafted ones by armor type, one question for a room and an older server that takes one card, the views Armory and Arsenal, a weapon's one slot and large model, the reason each card is collected, Organize and its order by stage, the Kind filter, a weapon made from others, an older server, and what leaves at a stage. Expected: armory test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -8,7 +8,7 @@ local function put(old, new)
 	assert(a, "addon_smoke_test.lua no longer has: " .. old)
 	source = source:sub(1, a - 1) .. new .. source:sub(b + 1)
 end
-put('\telseif cmd == "GEAR" then', '\telseif cmd:sub(1, 4) == "GEAR" then\n\t\tARMORY(cmd, req, args, list)\n\telseif cmd == "GEAR" then')
+put('\telseif cmd == "GEAR" then', '\telseif cmd:sub(1, 4) == "GEAR" then\n\t\tARMORY(cmd, req, args, list, reply)\n\telseif cmd == "GEAR" then')
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
 source = source:sub(1, first) .. [==[
 METHODS = methods
@@ -44,13 +44,24 @@ for _, row in ipairs({ "S,1,0,16866", "S,3,0,18816", "N,E,1,16866,1766000000", "
 
 -- Card 1: the head in its slot, two makes of the chest (one carried), and the legs had before.
 local chest, asked = false, {}
-function ARMORY(cmd, req, args, list)
+function ARMORY(cmd, req, args, list, reply)
 	asked[cmd] = table.concat(args, ":", 3)
 	if cmd == "GEAR" then list(cmd, req, #CARDS .. ":1", OLDSERVER and OLD or CARDS) return end
 	if cmd == "GEARP" or cmd == "GEART" or cmd == "GEARA" then
 		if REFUSE then list(cmd, req, "0:err:Your bags are full.", {}) return end
 		chest = cmd ~= "GEART"
 		list(cmd, req, "0:ok:" .. (cmd == "GEARA" and "1" or "-"), {})
+		return
+	end
+	if args[3]:find(".", 1, true) then
+		if ONECARD then reply("ERR:" .. req .. ":card") return end
+		local rows, header = {}, args[3] .. ":1"
+		for id in args[3]:gmatch("%d+") do
+			table.insert(rows, "C," .. id)
+			ARMORY(cmd, req, { args[1], args[2], id }, function (_, _, _, more) for _, row in ipairs(more) do table.insert(rows, row) end end)
+		end
+		asked[cmd] = args[3]
+		list(cmd, req, header, rows)
 		return
 	end
 	local id = args[3]
@@ -77,15 +88,9 @@ function CHECK(t)
 		return false
 	end
 	local function button(text) return assert(t.buttonShown(text), "no button " .. text) end
-	local function slot(item) return assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "piece")) == "table" and f.piece.item == item and f:IsVisible() end), "no slot for " .. item) end
+	local function page() return find(function (f) return type(rawget(f, "Page")) == "table" and f.Page.key == "gear" end).Page end
+	local function slot(item) return assert(find(function (f) return f.__kind == "Button" and type(rawget(f, "piece")) == "table" and f.piece.item == item and f.card == page().picked and f:IsVisible() end), "no slot for " .. item) end
 	local function click(b, which) b.__scripts.OnClick(b, which or "LeftButton") tick(1) end
-	local function heading(name)
-		return find(function (f)
-			if f.__kind ~= "Button" or type(rawget(f, "heading")) ~= "table" or not f:IsVisible() then return false end
-			local text = f.heading.name:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-			return text == name or text == name:upper()
-		end)
-	end
 	local function colored(text, class)
 		local c, r, g, b = RAID_CLASS_COLORS[class] or { r = 1, g = 0.82, b = 0 }, text:GetTextColor()
 		return r == c.r and g == c.g and b == c.b
@@ -94,11 +99,17 @@ function CHECK(t)
 		local b = assert(find(function (f) return f.__kind == "Button" and (rawget(f, "key") == "armor" or rawget(f, "key") == "arms") and f.text.__text == name and f:IsVisible() end), "no view " .. name)
 		b.__scripts.OnClick(b) tick(1)
 	end
-	local function headings() return #t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "heading")) == "table" and f:IsVisible() end) end
 	local function choice(text) return find(function (f) return f.__kind == "Button" and f:IsVisible() and type(rawget(f, "text")) == "table" and tostring(f.text.__text or ""):find(text, 1, true) and rawget(f, "key") ~= nil end) end
-	local function page() return find(function (f) return type(rawget(f, "Page")) == "table" and f.Page.key == "gear" end).Page end
+	local function room(name)
+		return find(function (f)
+			return f.__kind == "Button" and rawget(f, "entry") and type(f.entry) == "table" and f.entry.holds and f:IsVisible() and f.entry.name:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):upper() == name:upper() and f:IsVisible()
+		end)
+	end
+	local function rooms() return #t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "entry")) == "table" and f.entry.holds and f:IsVisible() end) end
+	local function rack(name) return find(function (f) return f.__kind == "Button" and type(rawget(f, "card")) == "table" and rawget(f, "slots") and f.card.name == name and f:IsVisible() end) end
 	local function hidden(text) return not find(function (f) return f.__kind == "Button" and f.__text == text and f:IsVisible() end) end
-	local function stand(name) return textShown("^" .. name .. "$") and textShown("in their slots") end
+	local function stand(name) local b = rack(name) return b and b.lit:IsShown() and page().picked.name == name end
+	local function count(name, text) return rack(name).figure.__text == text end
 	local function dressed(kind) return find(function (f) return f.__kind == "DressUpModel" and f:IsVisible() and (rawget(f, "worn") or ""):find(kind) end) end
 	t.step("the groups, a stand, the shelves, and why each card is collected", function ()
 		JournalCharDB.tofuGear = { group = "W", tiers = { W = "Epics" } } -- saved before Showpiece Weapons went
@@ -108,49 +119,51 @@ function CHECK(t)
 		assert(row("H") and not row("B") and not row("F") and not row("S") and not row("W") and not row("all"), "the groups of Armory, or a row for everything")
 		assert(not textShown("^Recent pieces$") and textShown("^Complete: "), "Recent pieces, or no count")
 		assert(dressed("^1=:16866"), "the stand doesn't wear what is in its slots")
-		assert(headings() == 2 and heading("Warrior").heading.open and not heading("Shaman").heading.open and heading("Warrior").heading.figure:find("0 / 2"), "a heading for each class, the character's open")
-		assert(card("Battlegear of Might") and card("Might of the Other") and not card("The Earthfury"), "the class's sets")
-		assert(colored(card("Battlegear of Might").name, "WARRIOR") and colored(page().detail.name, "WARRIOR") and heading("Warrior").heading.name:find("|cffc69b6d", 1, true), "a set, its panel, or its heading isn't in the class's color")
-		open("Might of the Other")
-		assert(stand("Might of the Other") and heading("Warrior").heading.open, "the other set")
-		click(heading("Shaman"))
-		assert(stand("The Earthfury") and card("The Earthfury") and not card("Battlegear of Might") and dressed("^9=:16866"), "another class's set")
-		click(heading("Shaman"))
-		assert(stand("The Earthfury") and not card("The Earthfury") and headings() == 2, "a click on the open heading doesn't close it")
-		click(heading("Shaman"))
-		assert(card("The Earthfury"), "it doesn't open again")
-		click(heading("Warrior"))
+		assert(rooms() == 2 and room("Warrior").selectedBg:IsShown() and not room("Shaman").selectedBg:IsShown() and room("Warrior").figure.__text:find("0 / 2") and textShown("1 / 6 pieces"), "a room for each class, the character's open")
+		assert(rack("Battlegear of Might") and rack("Might of the Other") and not rack("The Earthfury") and not card("Battlegear of Might"), "the class's sets")
+		assert(asked.GEARC == "1.10", "the room isn't asked about in one go, the picked set first: " .. tostring(asked.GEARC))
+		assert(colored(rack("Battlegear of Might").name, "WARRIOR") and room("Warrior").entry.name:find("|cffc69b6d", 1, true), "a set or its room isn't in the class's color")
+		assert(count("Battlegear of Might", "1 / 3"), "a rack's count")
+		assert(not textShown("Not found yet") and not textShown("in their slots") and not textShown("^Head") and hidden("Pin") and not textShown("Item level 66"), "words the room has no need of")
+		click(rack("Might of the Other"))
+		assert(stand("Might of the Other") and room("Warrior").selectedBg:IsShown(), "the other set")
+		click(room("Shaman"))
+		assert(stand("The Earthfury") and not rack("Battlegear of Might") and dressed("^9=:16866"), "another class's room")
+		click(room("Warrior"))
 		assert(stand("Battlegear of Might"), "back to the first class")
 		view("Arsenal")
 		assert(row("L") and row("B") and row("F") and row("S") and row("H") and not row("R") and not row("C"), "the groups of Arsenal")
 		pick("H") assert(row("H:Weapons") and not row("H:Shoulders and Chests"), "heirlooms that are held")
 		pick("B") assert(row("B:Molten Core"), "the group didn't open")
 		pick("B:Molten Core")
-		assert(card("Perdition's Blade") and headings() == 0, "the weapons, or none is picked by itself")
+		assert(card("Perdition's Blade") and rooms() == 0, "the weapons, or none is picked by itself")
 		assert(#t.findAll(function (f) return f.__kind == "Button" and type(rawget(f, "piece")) == "table" and f:IsVisible() end) == 1, "a weapon has one slot")
 		assert(hidden("Put in what I carry") and not choice("Full set"), "a set's buttons on a weapon")
 		-- it takes the room: more than half of the window
 		local model = page().detail.model
 		assert(model:GetWidth() >= 400 and model:GetHeight() >= 300, "the model is small: " .. model:GetWidth() .. " x " .. model:GetHeight())
-		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("Item level 66   Level 60") and textShown("In its slot|r"), "the reason or the version")
+		assert(textShown("^Dropped by Ragnaros the Firelord%.$") and textShown("Item level 66   Level 60   |cff%x+In its slot|r") and not textShown("Molten Core   Item"), "the reason or the version")
 		assert(not textShown("proof that the raid was finished"), "the group's words over the card's")
 	end)
 	t.step("a set's slots", function ()
 		view("Armory")
 		pick("R:Tier 1")
-		assert(textShown("^Head: In its slot") and textShown("^Chest: In your bags$") and textShown("Had before$") and textShown("1 / 3 in their slots"), "the states of the slots")
+		assert(slot(16866).state == "in" and slot(16865).state == "have" and slot(16867).state == "had" and count("Battlegear of Might", "1 / 3"), "the states of the slots")
 		REFUSE = true click(slot(16865)) REFUSE = nil
-		assert(textShown("1 / 3 in their slots"), "a refusal changed a slot")
+		assert(count("Battlegear of Might", "1 / 3"), "a refusal changed a slot")
 		click(slot(16865))
-		assert(asked.GEARP == "16865" and textShown("2 / 3 in their slots") and dressed("^1=:16866%??:16865"), "putting in, or the character didn't put it on")
+		assert(asked.GEARP == "16865" and count("Battlegear of Might", "2 / 3") and dressed("^1=:16866%??:16865"), "putting in, or the character didn't put it on")
 		click(slot(16865), "RightButton")
 		assert(chest, "a right-click took it out")
 		click(slot(16865))
-		assert(asked.GEART == "16865" and textShown("1 / 3 in their slots"), "taking out")
+		assert(asked.GEART == "16865" and count("Battlegear of Might", "1 / 3"), "taking out")
 		click(slot(16867))
 		assert(asked.GEARP == "16865", "something not found was put in")
 		click(choice("Full set"))
 		assert(dressed("^1=:16866%??:16865%??:16867"), "the full set")
+		click(rack("Might of the Other"))
+		assert(dressed("^10=:16866%??:16865%??:16867"), "the full set of the room's other set")
+		click(rack("Battlegear of Might"))
 		click(choice("In slots"))
 		assert(dressed("^1=:16866") and not dressed("16867"), "what is in its slots again")
 		-- everything carried, after a question
@@ -159,7 +172,7 @@ function CHECK(t)
 		click(button("Put in what I carry"))
 		assert(shown and shown[1] == "JOURNAL_ARMORY_ALL" and not asked.GEARA, "no question")
 		StaticPopupDialogs.JOURNAL_ARMORY_ALL.OnAccept(nil, shown[3]) tick(1)
-		assert(asked.GEARA == "1:0" and textShown("2 / 3 in their slots"), "all at once")
+		assert(asked.GEARA == "1:0" and count("Battlegear of Might", "2 / 3"), "all at once")
 		assert(hidden("Put in what I carry"), "the button stays with nothing to put in")
 		StaticPopup_Show = old
 		-- dropped from the bags on a slot
@@ -169,35 +182,34 @@ function CHECK(t)
 		slot(16867).__scripts.OnReceiveDrag(slot(16867)) tick(1)
 		GetCursorInfo = cursor
 		assert(asked.GEARP == "16867:P:1:4", "the place it was dropped from: " .. tostring(asked.GEARP))
-		assert(button("Source") and button("Pin"), "no Source or Pin")
+		assert(button("Source"), "no Source")
+		-- a slot of another set of the room puts that set on the character
+		local other = find(function (f) return f.__kind == "Button" and type(rawget(f, "piece")) == "table" and f.piece.item == 16867 and f.card.name == "Might of the Other" and f:IsVisible() end)
+		click(other)
+		assert(stand("Might of the Other") and page().item == 16867, "a piece of the other set")
+		click(rack("Battlegear of Might"))
 	end)
 	t.step("crafted sets, for no class", function ()
 		assert(Journal.OpenGear("C", "Burning Crusade: Cloth")) tick(1)
 		assert(row("C:Burning Crusade") and not row("C:Burning Crusade: Cloth") and stand("Fel Skin") == nil and stand(CRAFTED[1]), "one row for an expansion, on the armor type asked for")
-		assert(headings() == 2 and heading("Cloth").heading.open and heading("Leather").heading.figure:find("0 / 1"), "a heading for each armor type")
-		for _, name in ipairs(CRAFTED) do assert(card(name), "no row for " .. name) end
-		open("Primal Mooncloth")
+		assert(rooms() == 2 and room("Cloth").selectedBg:IsShown() and room("Leather"), "a room for each armor type")
+		for _, name in ipairs(CRAFTED) do assert(rack(name), "no rack for " .. name) end
+		click(rack("Primal Mooncloth"))
 		assert(stand("Primal Mooncloth"), "another crafted set")
 		assert(Journal.OpenGear("C", "Burning Crusade: Leather")) tick(1)
-		assert(stand("Fel Skin") and heading("Leather").heading.open and not heading("Cloth").heading.open, "a link to the leather ones")
+		assert(stand("Fel Skin") and room("Leather").selectedBg:IsShown() and not room("Cloth").selectedBg:IsShown(), "a link to the leather ones")
 		Journal.OpenGear("R", "Tier 1") tick(1)
-		assert(heading("Warrior").heading.open and stand("Battlegear of Might"), "a tier again")
+		assert(room("Warrior").selectedBg:IsShown() and stand("Battlegear of Might"), "a tier again")
 	end)
-	t.step("a search, and Pinned", function ()
+	t.step("a search", function ()
 		J.SetMasterView("E")
 		J.OpenSection("mounts", true) J.OpenSection("gear", true) tick(2)
 		local box = find(function (f) return f.__kind == "EditBox" and rawget(f, "hint") and f.hint.__text == "Search" and f:IsVisible() end)
 		box:SetText("might") box.__scripts.OnTextChanged(box, true) tick(1)
-		assert(card("Battlegear of Might") and card("Smite's Mighty Hammer") and not card("Thunderfury") and headings() == 0, "a search through every group")
+		assert(card("Battlegear of Might") and card("Smite's Mighty Hammer") and not card("Thunderfury") and rooms() == 0, "a search through every group")
 		open("Battlegear of Might")
 		assert(stand("Battlegear of Might") and card("Smite's Mighty Hammer"), "a set found by a search shows, and the search stays")
-		click(button("Pin"))
-		local pins = JournalDB.pins.gear
-		assert(row("pinned") and pins["R|Tier 1|Battlegear of Might|-"], "the pin")
-		pick("pinned")
-		assert(card("Battlegear of Might") and headings() == 0 and stand("Battlegear of Might"), "Pinned doesn't list the set, or doesn't show it")
-		click(button("Unpin"))
-		assert(not row("pinned") and next(JournalDB.pins.gear) == nil, "unpinned")
+		assert(rack("Might of the Other") and not row("pinned"), "its room, or Pinned")
 	end)
 	t.step("a weapon by itself, and in the hand where the client has no model of it", function ()
 		local shown, tries = nil, 0
@@ -207,7 +219,7 @@ function CHECK(t)
 		local get = methods.GetModel
 		methods.GetModel = function (self) return rawget(self, "__model") or get(self) end
 		Journal.OpenGear("R", "Tier 1") tick(1)
-		open("Might of the Other")
+		click(rack("Might of the Other"))
 		assert(find(function (f) return rawget(f, "__player") and f:IsVisible() end), "no character on the stand")
 		Journal.OpenGear("F", "Quests") tick(1)
 		assert(shown == "Interface\\TofuWeapons\\31347.m2" and not dressed("18608"), "Benediction isn't by itself: " .. tostring(shown))
@@ -248,7 +260,7 @@ function CHECK(t)
 	end)
 	t.step("the two views", function ()
 		Journal.OpenGear("S", "Ruins of Ahn'Qiraj") tick(1)
-		assert(card("Dagger of Veiled Shadows") and headings() == 0 and textShown("^|cffc69b6dWarrior|r, Axe") and textShown("^R%a+, Dagger$"), "the sets' weapons with their classes")
+		assert(card("Dagger of Veiled Shadows") and rooms() == 0 and textShown("^|cffc69b6dWarrior|r, Axe") and textShown("^R%a+, Dagger$"), "the sets' weapons with their classes")
 		assert(page().picked.name == "Sickle of Unyielding Strength", "the character's class first")
 		view("Armory")
 		assert(row("R") and stand("Battlegear of Might") and not row("S"), "Armory as it was left")
@@ -281,6 +293,17 @@ function CHECK(t)
 		else
 			assert(not J.Has(J.HELLO_PROGRESSION), "no By expansion")
 		end
+		if organize("By progression stage") then
+			assert(row("s0") and row("s16") and row("s15") and not row("s13/H"), "the stages of Arsenal")
+			assert(row("s16/B:Icecrown Citadel"), "the picked card's row")
+			assert(card("Heaven's Fall, Kryss of a Thousand Lies"), "Icecrown at its stage")
+		else
+			assert(not J.Has(J.HELLO_PROGRESSION), "no By progression stage")
+		end
+		-- a raid stands by its stage before its order, and by its order at the same one
+		local org = J.CreateOrganizer({ saved = function () return {} end, count = function () return 0, 1 end, orders = { { key = "a", path = function (c) return { { id = c.id, name = c.id, order = c.sort, staged = true } } end } } })
+		local tree = org.Build({ { id = "late", sort = 1, era = 9 }, { id = "raid", sort = 2, era = 0, stage = 4 }, { id = "b", sort = 4, era = 4 }, { id = "a", sort = 9, era = 0 } })
+		assert(tree[1].id == "a" and tree[2].id == "raid" and tree[3].id == "b" and tree[4].id == "late", "the order by stage")
 		Journal.OpenGear("R", "Tier 1") tick(1)
 		assert(stand("Battlegear of Might") and row("R:Tier 1"), "OpenGear doesn't go back to the groups")
 	end)
@@ -303,12 +326,20 @@ function CHECK(t)
 		open("Thunderfury")
 		assert(textShown("The orange weapons"), "no reason on a legendary")
 	end)
+	t.step("a server that takes one card at a time", function ()
+		ONECARD = true
+		J.Fire("CACHE_RESET") J.OpenSection("mounts", true) tick(1)
+		Journal.OpenGear("R", "Tier 1") tick(3)
+		assert(stand("Battlegear of Might") and slot(16866).full and rack("Might of the Other").figure.__text == rack("Battlegear of Might").figure.__text, "the picked set, or the other one's count")
+		ONECARD = nil
+		J.Fire("CACHE_RESET")
+	end)
 	t.step("what leaves at a stage", function ()
 		OLDSERVER, ENDS = false, true
 		local has, stage = J.Has, J.state
 		J.Has = function (f) return f == J.HELLO_PROGRESSION or has(f) end
 		CARDS[1] = CARDS[1] .. ",8"
-		for _, case in ipairs({ { 3, "|cffc299ffBefore stage 8|r$", "leaves" }, { 9, "|cffff5555Gone since stage 8|r$", "passed" } }) do
+		for _, case in ipairs({ { 3, nil, "leaves" }, { 9, nil, "passed" } }) do
 			J.state = case[1]
 			J.LoadGearCatalog(function () end) tick(1) J.OpenSection("mounts", true) tick(1) J.Fire("CACHE_RESET")
 			Journal.OpenGear("R", "Tier 1") tick(3)
@@ -317,10 +348,12 @@ function CHECK(t)
 			for _, c in ipairs(J.FilterOf("gear")) do if c.key == case[3] then hidden = c.test({ ends = 8, have = 0, slots = 3 }, "E") and not c.test({ ends = 8, have = 3, slots = 3 }, "E") and not c.test({ have = 0, slots = 3 }, "E") end end
 			assert(hidden, "the Filter entry " .. case[3])
 			J.SetFilterShown("gear", case[3], true)
-			tick(1) open("Battlegear of Might") -- the class's other set took its place while it was hidden
+			tick(1) click(rack("Battlegear of Might")) -- the class's other set took its place while it was hidden
 			tick(1)
 			assert(textShown("Progression: only a Progression character can get this, and only before stage 8/18"), "no note on the card at stage " .. case[1])
-			assert(textShown(case[2]), "no mark on a missing piece at stage " .. case[1])
+			local b = slot(16867)
+			b.__scripts.OnEnter(b)
+			assert(table.concat(t.tip(), "\n"):find("before stage 8/18", 1, true), "nothing on a missing piece at stage " .. case[1])
 		end
 		J.Has, J.state = has, stage
 	end)

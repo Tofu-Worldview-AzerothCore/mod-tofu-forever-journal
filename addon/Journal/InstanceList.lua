@@ -206,9 +206,6 @@ end
 local function levelNode(e)
 	for i, l in ipairs(LEVELS) do if e.best < l[1] then return { id = "l" .. i, order = i, name = l[2], icon = ICONS .. "Achievement_Level_" .. l[3] } end end
 end
-local function stageNode(e)
-	return { id = "s" .. e.stage, order = e.stage, name = "Stage " .. e.stage, icon = J.FACETS.expansion:of(e).icon, tip = J.TIER_NAMES[e.stage] }
-end
 
 local ORDERS = {
 	{ key = "expansion", name = "By expansion", tip = "Each expansion's dungeons and raids.", path = function (e) return under(expansionNode(e), kindNode(e)) end },
@@ -218,7 +215,7 @@ local ORDERS = {
 		return under(continentNode(e), { id = zone, name = zone, icon = J.NameIcon(zone) })
 	end },
 	{ key = "level", name = "By level", tip = "The levels each one is made for.", path = function (e) return under(levelNode(e), kindNode(e)) end },
-	{ key = "stage", name = "By progression stage", tip = "The stage that opens each one.", when = function () return J.Has(J.HELLO_PROGRESSION) end, path = function (e) return under(stageNode(e), kindNode(e)) end },
+	J.OrderBy(J.FACETS.stage, function (e) return { kindNode(e) } end),
 }
 
 -----------------------------------------
