@@ -23,6 +23,10 @@
 --       panel(frame, page)    makes the page's own panel in the frame core places, in place of core's (for one that another list shares, the quest pane); returns it, and panel.Show(entry or nil, page) draws it. Of the rest of detail only default is used then
 --   switch                a page that shows one of several lists: { choices = J.CreateSwitch's list, now() -> key or nil (no switch), pick(key) }, under the search
 --   part                  true: one of several lists of a sub-tab, which answers the Back button itself, with page.place
+--       columns, before       a table: the list has headings whose columns sort (J.CreateOrder's columns), and before(a, b) is its order without one. A column sorts everything listed, so the list has no headings of headings() meanwhile; a click in the sidebar or another order of Organize ends the sorting. page.order is J.CreateOrder's. A row's texts for the columns are made in make and written in draw, from column.left
+--       without detail        the list is as wide as the page, and nothing is picked by a click unless list.click leaves it to core
+--   top                   { height, build(frame, page), draw(page) }: a strip of the page's own over the sidebar and the list
+--   mark(tree, page)      adds to the sidebar's rows before they are drawn (countText)
 --   scene                 a view of the page's own in place of the list, the panel, or both: { build(frame, page), mode(page) -> "list" (in place of the list's rows, beside the panel; page.entries, and page.message when there are none), "full" (all that is right of the sidebar), or nil (the list and the panel), draw(mode, page) }
 --   target(data)          an item another page asked this one to open on, once, or nil
 --   place                 what else is open on the page, a tab of its own: { get() -> a plain value, set(value) without drawing }, for Back and Forward (TofuHistory.lua)
@@ -119,7 +123,8 @@ function J.CreateEntryRow(b)
 end
 
 function J.CreateCatalogPage(panel, spec)
-	local KEY, data, listSpec, detailSpec = spec.key, spec.data, spec.list, spec.detail
+	local KEY, data, listSpec, detailSpec = spec.key, spec.data, spec.list, spec.detail or {}
+	local wide = spec.detail == nil -- a list alone, without a panel
 	local page = { key = KEY }
 	local lists = {}  -- [row] = its entries, for a page that asks for them row by row
 	local extras = {} -- [entry's ID] = what detail.load brought
@@ -132,6 +137,18 @@ function J.CreateCatalogPage(panel, spec)
 
 	local shell = J.CreatePageBody(panel, { loading = spec.loading })
 	local body = shell.body
+	if spec.top then
+		local strip = CreateFrame("Frame", nil, body)
+		strip:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
+		strip:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
+		strip:SetHeight(spec.top.height)
+		spec.top.build(strip, page)
+		body = CreateFrame("Frame", nil, shell.body)
+		body:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 0, 0)
+		body:SetPoint("BOTTOMRIGHT", shell.body, "BOTTOMRIGHT", 0, 0)
+	end
+	local order = listSpec.columns and J.CreateOrder(listSpec.columns)
+	page.order = order
 	function page.View() return J.ViewFor(KEY) end
 	local view = page.View
 	-- What the data on screen belongs to.
@@ -152,6 +169,7 @@ function J.CreateCatalogPage(panel, spec)
 	local organize = org.Button(side, 96, function (key)
 		local item = page.picked and (data.groupOf and data.groupOf(page.picked, page.data) or not data.groupOf and page.picked)
 		org.SetOrder(key)
+		if order then order.Clear() end
 		ties = {}
 		if item then org.PickFor(item) end
 		words, found, revealed = nil, nil, false
@@ -169,14 +187,23 @@ function J.CreateCatalogPage(panel, spec)
 	local column = CreateFrame("Frame", nil, body)
 	column:SetPoint("TOPLEFT", side, "TOPRIGHT", 6, 0)
 	column:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 6, 0)
-	column:SetWidth(listSpec.width)
+	if wide then column:SetPoint("RIGHT", body, "RIGHT", 0, 0) else column:SetWidth(listSpec.width) end
 	local head = listSpec.head and J.CreateListHead(column, listSpec.head)
 	local pane = J.CreateInset(column)
 	pane:SetPoint("TOPLEFT", column, "TOPLEFT", 0, head and -head.height or 0)
 	pane:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
 
+	local heads = order and J.CreateColumnHeads(pane, order, function ()
+		page.TopOfList()
+		page.DrawList()
+	end)
+	if heads then
+		heads:SetPoint("TOPLEFT", pane, "TOPLEFT", 6, -5)
+		heads:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -26, -5)
+	end
+
 	local own
-	local detail = detailSpec.panel and { frame = J.CreateInset(body) } or J.CreateDetailPanel(body, J.Derive(detailSpec, { left = column, folds = function ()
+	local detail = wide and { frame = CreateFrame("Frame", nil, body) } or detailSpec.panel and { frame = J.CreateInset(body) } or J.CreateDetailPanel(body, J.Derive(detailSpec, { left = column, folds = function ()
 		local db = spec.saved()
 		db.folds = db.folds or {}
 		return db.folds
@@ -238,7 +265,7 @@ function J.CreateCatalogPage(panel, spec)
 		return #all > 0 and "Nothing here matches the filter." or "Nothing here."
 	end
 
-	local rows
+	local rows, lines
 	local loadExtra, find
 	function page.Searching() return words ~= nil end
 	function page.DrawList()
@@ -247,7 +274,8 @@ function J.CreateCatalogPage(panel, spec)
 		for _, e in ipairs(all or {}) do
 			if passes(e, v) and (not words or spec.search.ask or spec.search.match(e, words)) then table.insert(entries, e) end
 		end
-		if listSpec.sort then listSpec.sort(entries) end
+		if order then order.Sort(entries, listSpec.before) elseif listSpec.sort then listSpec.sort(entries) end
+		if heads then heads.Draw() end
 		page.all, page.entries = all or {}, entries
 		if head then
 			local done, total = 0, 0
@@ -266,7 +294,8 @@ function J.CreateCatalogPage(panel, spec)
 			if detailSpec.load and not page.extra then loadExtra(first, true) end
 		end
 		if drawScene("list") then return end
-		local lines, headings = entries, #entries > 0 and listSpec.headings and listSpec.headings(entries, page)
+		local headings = #entries > 0 and listSpec.headings and not (order and order.Now()) and listSpec.headings(entries, page)
+		lines = entries
 		if headings then
 			lines = {}
 			for _, h in ipairs(headings) do
@@ -305,9 +334,11 @@ function J.CreateCatalogPage(panel, spec)
 			end
 			if self.entry and not (listSpec.click and listSpec.click(self.entry)) then page.Select(self.entry) end
 		end)
-	end, page.DrawList)
+	end, page.DrawList, order and { y = 6 + J.COLUMN_HEAD, pad = 12 + J.COLUMN_HEAD, box = { 4, -4 - J.COLUMN_HEAD, -26, 4 } } or nil)
+	function page.TopOfList() rows.Top() end
 
 	function page.DrawDetail()
+		if wide then return end
 		if drawScene("panel") then return end
 		local e = page.picked
 		if own then own.Show(e, page) return end
@@ -326,6 +357,7 @@ function J.CreateCatalogPage(panel, spec)
 
 	local function drawSide(reveal)
 		if switch then switch:Set(spec.switch.choices, spec.switch.now()) end
+		if page.data and spec.mark then spec.mark(page.tree or {}, page) end
 		if page.data then rail:Set(page.tree or {}, not words and org.Row() or nil, reveal) end
 	end
 
@@ -392,6 +424,7 @@ function J.CreateCatalogPage(panel, spec)
 		words, found, back = nil, nil, entry
 		search:Clear()
 		org.Pick(id)
+		if order then order.Clear() end
 		drop()
 		rows.Top()
 		if not page.data then return end
@@ -406,8 +439,10 @@ function J.CreateCatalogPage(panel, spec)
 		search:Clear()
 		if not filterTest()(e, view()) then J.ShowAll(KEY) end
 		org.PickFor(e)
+		if order then order.Clear() end
 		page.Draw()
 		pick(e)
+		for i, line in ipairs(wide and lines or {}) do if line == e then rows.Reveal(i, #lines) end end
 	end
 
 	-- Opens on a row of an order, or on the first one of a group (its top row's ID).
@@ -476,6 +511,7 @@ function J.CreateCatalogPage(panel, spec)
 		end
 		shell.Show()
 		data.report(page.data)
+		if spec.top then spec.top.draw(page) end
 		local asked = spec.target and spec.target(page.data)
 		if asked then
 			org.PickFor(asked)

@@ -7,6 +7,7 @@
       opts.sorts     true: the page sorts by itself from order.Now()
   order.Now()               the column, and whether it goes down; nil for the page's own order
   order.Click(key)          that column, or the other way when it is the one already
+  order.Clear()             back to the default column, or to the page's own order
   order.Sort(rows, before)  sorts rows in place; before(a, b) settles equal ones, and is the whole order without a column
   order.Hover(tip, column)  the hover of a heading
 
@@ -50,6 +51,10 @@ function J.CreateOrder(columns, opts)
 		if now == c then down = not down else down = firstWay(c) end
 		by, falling = key, down
 		if opts.set then opts.set(key, down) end
+	end
+	function order.Clear()
+		by, falling = opts.default, nil
+		if opts.set then opts.set(nil, nil) end
 	end
 	function order.Sort(rows, before)
 		local c, down = order.Now()
