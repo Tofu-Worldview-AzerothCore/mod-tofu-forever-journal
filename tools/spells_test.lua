@@ -346,6 +346,39 @@ function CHECK(t)
 		row("Fire")
 		t.fire("SPELLS_CHANGED") tick(1)
 	end)
+	step("a druid's Feral Combat has Cat Form and Bear Form, each with its own cards, in combat too", function ()
+		local was, tab, class = BOOK, GetSpellTabInfo, UnitClass
+		UnitClass = function () return "Druid", "DRUID", 11 end
+		local FERAL = { "Auto Attack", "Faerie Fire (Feral)", "Cat Form", "Claw", "Cower", "Feline Grace", "Maul", "Growl" }
+		BOOK = {}
+		for i, name in ipairs(FERAL) do BOOK[i] = { name, "", name == "Feline Grace", 400 + i } end
+		local slots = GetKnownSlotFromHighestRankSlot
+		GetKnownSlotFromHighestRankSlot = function (n) return n end
+		GetNumSpellTabs = function () return 2 end
+		GetSpellTabInfo = function (i) if i == 1 then return "General", "g", 0, 1, 0, 1 end return "Feral Combat", "c", 1, 7, 1, 7 end
+		t.fire("SPELLS_CHANGED") tick(1)
+		row("Feral Combat")
+		assert(headsShown() == "Offensive,Utility,Cat Form,Offensive,Defensive,Passives & Other,Bear Form,Offensive,Defensive", headsShown())
+		assert(#cells() == 7 and S.title().count:GetText() == "7 spells")
+		row("Feral Combat/cat")
+		assert(headsShown() == "Offensive,Defensive,Passives & Other" and S.title():GetText() == "Feral Combat: Cat Form" and S.title().count:GetText() == "3 spells", headsShown() .. S.title():GetText())
+		assert(cast(cells("Offensive")[1]) == "spell:404")
+		click(head("Offensive")) assert(#cells("Offensive") == 0 and JournalCharDB.spells.folds["Feral Combat/cat/offensive"]) click(head("Offensive"))
+		row("Feral Combat/cat/defensive")
+		assert(headsShown() == "Defensive" and #cells() == 1 and S.title():GetText() == "Cat Form: Defensive", S.title():GetText())
+		enter()
+		row("Feral Combat") assert(headsShown():find("Bear Form", 1, true) and #cells() == 7, "in combat")
+		row("Feral Combat/bear") assert(headsShown() == "Offensive,Defensive" and #cells() == 2 and S.title():GetText() == "Feral Combat: Bear Form", headsShown())
+		leave() tick(1)
+		tick_("Show Dividers", false)
+		assert(node() == "Feral Combat" and headsShown() == "" and #cells() == 7, tostring(node()))
+		tick_("Show Dividers", true)
+		S.order("type") row("offensive") assert(headsShown() == "Casts,Buffs", headsShown()) S.order("tree")
+		BOOK, GetSpellTabInfo, UnitClass, GetKnownSlotFromHighestRankSlot = was, tab, class, slots
+		GetNumSpellTabs = function () return 3 end
+		t.fire("SPELLS_CHANGED") tick(1)
+		row("Fire")
+	end)
 	step("every class: each line is a card and a way there is, no card has a spell twice, and a level is one", function ()
 		local kinds, ways = {}, {}
 		for _, k in ipairs(J.SPELL_TYPES) do kinds[k.key] = true end
@@ -371,6 +404,7 @@ function CHECK(t)
 			end
 		end
 		assert(count == 647, count .. " places")
+		assert(J.SpellForm("Claw", "DRUID") == "cat" and not J.SpellForm("Faerie Fire (Feral)", "DRUID") and not J.SpellForm("Track Humanoids", "HUNTER"))
 	end)
 	step("another sub-tab and closing put the buttons away", function ()
 		J.OpenSection("stats") tick(0.5) assert(not visible())

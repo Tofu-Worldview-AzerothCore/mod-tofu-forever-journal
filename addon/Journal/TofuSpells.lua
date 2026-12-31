@@ -37,7 +37,7 @@ local LAYOUT = ([[
 	for i = count, 1, -1 do
 		local line = root:GetFrameRef("line" .. i)
 		local head, folded = line:GetAttribute("head"), root:GetAttribute("fold" .. line:GetAttribute("card"))
-		local on = (line:GetAttribute("top") == node or line:GetAttribute("sub") == node) and (head or not folded) and true or false
+		local on = (line:GetAttribute("top") == node or line:GetAttribute("mid") == node or line:GetAttribute("sub") == node) and (head or not folded) and true or false
 		line:SetAttribute("listed", on)
 		if on then
 			local takes = line:GetAttribute("tall") + (head and folded and GAP or 0)
@@ -77,7 +77,7 @@ local DRAG = [[ local slot = self:GetAttribute("slot") if not slot then return f
 
 local panel, side, search, organize, rail, org, note, title, hint
 local boxes = {} -- the check boxes over the cards, from the left
-local lines, heads, rows, picks, covers = {}, {}, {}, {}, {}
+local lines, heads, bars, rows, picks, covers = {}, {}, {}, {}, {}, {}
 local sync
 local dirty, spells, cards, text = true, {}, {}, "" -- cards: by number, what each line's card is; text: what is searched for
 
@@ -108,7 +108,7 @@ local TYPES = {}
 for i, kind in ipairs(J.SPELL_TYPES) do TYPES[kind.key] = J.Derive(kind, { order = i }) end
 local WAYS = {}
 for i, way in ipairs(J.SPELL_WAYS) do WAYS[way.key] = J.Derive(way, { order = i }) end
-local PET = 90 -- the place of the pet's row
+local FORMS, PET = J.SPELL_FORMS, 90 -- PET: the place of the pet's row
 
 -- The status buffs of challenges and Progression (mod-challenge-modes, ChallengeStatusBuff, and Oathfallen). They are auras, not spells the character knows, so they stand on General's card Other only while the character has them (Chris, 2026-12-30).
 local STATUS = { [900080] = true, [900081] = true, [900082] = true, [900083] = true, [900084] = true }
@@ -168,6 +168,7 @@ local function readBook()
 		s.school, s.schoolOrder, s.schoolIcon, s.at, s.one = name, order, icon, #out, s
 		local places
 		if order == PET then places = { { "other", s.passive and "passives" or "casts" } } else places, s.level = J.SpellPlaces(s.name, class) end
+		if order ~= PET then s.form = J.SpellForm(s.name, class) end
 		if order == 1 then
 			s.group = J.GeneralGroup(s.name, s.rank)
 			if s.status then s.group, places = "other", { { "other", "buffs" } } end
@@ -193,7 +194,7 @@ local function readBook()
 	return out
 end
 
--- The ways Organize divides them. top(s): the sidebar's row; card(s): the card it stands on there. inner: the cards are rows of the sidebar too. The pet's spells are a row of their own in every order.
+-- The ways Organize divides them. top(s): the sidebar's row; card(s): the card it stands on there. inner: the cards are rows of the sidebar too, and what a druid can use in one form alone stands under that form, with cards of its own. The pet's spells are a row of their own in every order.
 local function bySchool(s) return { id = s.school, name = s.school, order = s.schoolOrder, icon = s.schoolIcon } end
 local function byKind(s) local k = TYPES[s.kind] return { id = k.key, name = k.name, order = k.order, icon = k.icon, tip = k.tip } end
 local function byWay(s) local w = WAYS[s.way] return { id = w.key, name = w.name, order = w.order, icon = w.icon, tip = w.tip } end
@@ -213,7 +214,11 @@ for _, o in ipairs(ORDERS) do
 	function o.card(s) return s.schoolOrder == PET and byWay(s) or card(s) end
 	function o.path(s)
 		local first, last = o.top(s), o.card(s)
-		return o.inner and not saved().plain and { first, J.Derive(last, { id = first.id .. "/" .. last.id }) } or { first }
+		if not o.inner or saved().plain then return { first } end
+		local form = s.form and J.Derive(FORMS[s.form], { id = first.id .. "/" .. s.form, order = 100 + FORMS[s.form].order }) -- after the tree's own cards
+		last = J.Derive(last, { id = (form or first).id .. "/" .. last.id })
+		if form then return { first, form, last } end
+		return { first, last }
 	end
 end
 
@@ -353,6 +358,16 @@ local function makeHead()
 	return h
 end
 
+-- The bar over a form's cards: core's blue one (J.CreateSectionBar) on a secure frame, and it doesn't fold.
+local function makeBar()
+	local bar = CreateFrame("Frame", nil, root, "SecureHandlerBaseTemplate")
+	bar:SetSize(WIDTH, J.SECTION_BAR)
+	J.CreateHeaderBand(bar)
+	bar.name = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	bar.name:SetPoint("LEFT", bar, "LEFT", 10, 0)
+	return bar
+end
+
 local function makeRow()
 	local row = CreateFrame("Frame", nil, root, "SecureHandlerBaseTemplate")
 	row:SetSize(WIDTH, CELL_HEIGHT)
@@ -383,11 +398,11 @@ local function drawTitle()
 	if not title then return end
 	local node, count, name, seen = root:GetAttribute("node"), 0, text ~= "" and "Search" or nil, {}
 	for _, c in ipairs(cards) do
-		if c.top == node or c.key == node then
+		if c.top == node or c.mid == node or c.key == node then
 			for _, s in ipairs(c.spells) do
 				if not seen[s.one] then seen[s.one], count = true, count + 1 end
 			end
-			name = name or (c.key == node and not saved().plain and c.row .. ": " .. c.name or c.row)
+			name = name or (c.key == node and not saved().plain and (c.form or c.row) .. ": " .. c.name or c.mid and c.mid == node and c.row .. ": " .. c.form or c.row)
 		end
 	end
 	title:SetText(name or "")
@@ -406,13 +421,13 @@ local function setLines()
 	for _, s in ipairs(spells) do
 		if needle == "" or s.name:lower():find(needle, 1, true) then
 			local path = order.path(s)
-			local top, card = path[1], path[2] or order.card(s)
+			local top, form, card = path[1], path[3] and path[2] or nil, path[2] and path[#path] or order.card(s)
 			local key = path[2] and card.id or top.id .. "/" .. card.id
-			if needle ~= "" then top, card, key = { id = "found", name = "Search", order = 0 }, bySchool(s), "found/" .. s.school end
+			if needle ~= "" then top, form, card, key = { id = "found", name = "Search", order = 0 }, nil, bySchool(s), "found/" .. s.school end
 			if plain then card, key = top, top.id end
 			local c = byKey[key]
 			if not c then
-				c = { key = key, top = top.id, row = top.name, name = card.name, topOrder = top.order, order = card.order, spells = {}, has = {} }
+				c = { key = key, top = top.id, row = top.name, mid = form and form.id, form = form and form.name, midOrder = form and form.order or 0, name = card.name, topOrder = top.order, order = card.order, spells = {}, has = {} }
 				byKey[key] = c
 				table.insert(cards, c)
 			end
@@ -425,17 +440,19 @@ local function setLines()
 	table.sort(cards, function (a, b)
 		if a.topOrder ~= b.topOrder then return a.topOrder < b.topOrder end
 		if a.top ~= b.top then return a.top < b.top end
+		if a.midOrder ~= b.midOrder then return a.midOrder < b.midOrder end
 		if a.order ~= b.order then return a.order < b.order end
 		return a.name < b.name
 	end)
 	for _, line in ipairs(lines) do line:Hide() end
 	lines = {}
-	local usedRows = 0
+	local usedRows, usedBars = 0, 0
 	local function add(line, number, tall)
 		local c = cards[number]
 		line.card = number
 		line:SetAttribute("card", number)
 		line:SetAttribute("top", c.top)
+		line:SetAttribute("mid", c.mid or "")
 		line:SetAttribute("sub", c.key)
 		line:SetAttribute("tall", tall)
 		table.insert(lines, line)
@@ -446,6 +463,16 @@ local function setLines()
 			if not plain and a.passive ~= b.passive then return b.passive end
 			return a.at < b.at
 		end)
+		if c.mid and (not cards[number - 1] or cards[number - 1].mid ~= c.mid) then -- the form's bar, on the tree's page alone
+			usedBars = usedBars + 1
+			bars[usedBars] = bars[usedBars] or makeBar()
+			local bar = bars[usedBars]
+			add(bar, number, J.SECTION_BAR + 6)
+			bar:SetAttribute("mid", "")
+			bar:SetAttribute("sub", "")
+			bar:SetAttribute("card", 0) -- no card's fold hides it
+			bar.name:SetText(c.form)
+		end
 		local folded = not plain and saved().folds[c.key] == true
 		if not plain then
 			heads[number] = heads[number] or makeHead()

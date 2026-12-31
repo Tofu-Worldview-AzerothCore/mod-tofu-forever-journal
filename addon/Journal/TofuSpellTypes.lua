@@ -4,7 +4,8 @@
 --
 --   J.SPELL_TYPES, J.SPELL_WAYS    { key, name, icon, tip }, in the order shown
 --   J.SpellPlaces(name, class)     where it stands, a list of { type's key, way's key }, and its level; nil for a spell not listed
---   J.GeneralGroup(name, rank)     the card of the General tab it stands on: standard, professions, riding, or racials (other, for the status buffs, is TofuSpells.lua's own)
+--   J.SpellForm(name, class)       cat or bear, for what a druid can use in that form alone (J.SPELL_FORMS)
+--   J.GeneralGroup(name, rank)     the card of the General tab it stands on: standard, professions, riding, or racials (other, for the status buffs, and basic are TofuSpells.lua's own)
 
 local J = Journal
 
@@ -24,6 +25,10 @@ J.SPELL_WAYS = {
 	{ key = "control", name = "Control & Debuffs", icon = ICONS .. "Spell_Nature_Polymorph", tip = "Stops, slows, weakens, or knocks back an enemy." },
 	{ key = "other", name = "Other", icon = ICONS .. "INV_Misc_Book_09" },
 	{ key = "passives", name = "Passives", icon = ICONS .. "INV_Misc_Book_11", tip = "Always works." },
+}
+J.SPELL_FORMS = {
+	cat = { order = 1, name = "Cat Form", icon = ICONS .. "Ability_Druid_CatForm", tip = "What you can use only as a cat." },
+	bear = { order = 2, name = "Bear Form", icon = ICONS .. "Ability_Racial_BearForm", tip = "What you can use only as a bear." },
 }
 
 local SPELLS = {
@@ -166,6 +171,11 @@ local RACIALS = {
 	["offensive.cooldowns"] = "Berserking|Blood Fury", ["defensive.cooldowns"] = "Stoneform|Will of the Forsaken", ["healing.cooldowns"] = "Cannibalize|Gift of the Naaru",
 	["utility.control"] = "Arcane Torrent|War Stomp", ["utility.casts"] = "Escape Artist|Every Man for Himself", ["utility.buffs"] = "Shadowmeld",
 }
+-- By the forms Spell.dbc asks for (ShapeshiftMask 0x1 cat, 0x90 bear and dire bear); Dash, Savage Roar, and the two passives, Feline Grace and Savage Defense, say it only in their text.
+local FORMS = {
+	cat = "Claw|Cower|Dash|Feline Grace|Feral Charge - Cat|Ferocious Bite|Maim|Mangle (Cat)|Pounce|Prowl|Rake|Ravage|Rip|Savage Roar|Shred|Swipe (Cat)|Tiger's Fury|Track Humanoids",
+	bear = "Bash|Challenging Roar|Demoralizing Roar|Enrage|Feral Charge - Bear|Frenzied Regeneration|Growl|Lacerate|Mangle (Bear)|Maul|Savage Defense|Swipe (Bear)",
+}
 
 -- The cards of the General tab. A race's own say so in their rank.
 local PROFESSIONS = "Alchemy|Blacksmithing|Enchanting|Engineering|Herbalism|Inscription|Jewelcrafting|Leatherworking|Mining|Skinning|Tailoring|Cooking|First Aid|Fishing|Smelting|Disenchant|Prospecting|Milling|Runeforging|Basic Campfire|Find Herbs|Find Minerals|Find Fish|Herb Gathering|Lifeblood|Toughness|Master of Anatomy"
@@ -173,8 +183,9 @@ local PROFESSIONS = "Alchemy|Blacksmithing|Enchanting|Engineering|Herbalism|Insc
 local RIDING = { ["Random Mount"] = 20, ["Random Ground Mount"] = 20, ["Apprentice Riding"] = 20, ["Journeyman Riding"] = 40, ["Expert Riding"] = 60, ["Artisan Riding"] = 70, ["Homeland Flying"] = 60, ["Cold Weather Flying"] = 77,
 	["Summon Warhorse"] = 20, ["Summon Charger"] = 40, ["Warhorse"] = 20, ["Charger"] = 40, ["Felsteed"] = 20, ["Dreadsteed"] = 40, ["Acherus Deathcharger"] = 55 }
 
-local byClass, professions = {}, {}
+local byClass, professions, forms = {}, {}, {}
 for name in PROFESSIONS:gmatch("[^|]+") do professions[name] = true end
+for form, names in pairs(FORMS) do for name in names:gmatch("[^|]+") do forms[name] = form end end
 
 -- The places stand in the order of J.SPELL_TYPES: a spell's first one is where it stands on a page without cards.
 local function listOf(class)
@@ -203,6 +214,8 @@ function J.SpellPlaces(name, class)
 	if found then return found.places, found.level end
 	return nil, RIDING[name]
 end
+
+function J.SpellForm(name, class) return class == "DRUID" and forms[name] or nil end
 
 function J.GeneralGroup(name, rank)
 	if (rank or ""):find("^Racial") then return "racials" end
