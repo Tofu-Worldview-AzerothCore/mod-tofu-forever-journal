@@ -1590,8 +1590,10 @@ local function build(panel)
 		end)
 	end
 
+	local heads = J.CreateDividers(list.content)
 	local function renderSide()
 		rows:Reset()
+		heads:Reset()
 		local zone = state.page
 		local info = state.data.world.zones[zone]
 		local y, width = 0, math.max(150, side:GetWidth() - 36)
@@ -1622,14 +1624,7 @@ local function build(panel)
 			end
 		end
 		local function head(str, note)
-			y = y + 6
-			local b = row(19)
-			b.name:SetFontObject(GameFontNormal)
-			b.name:SetTextColor(1, 0.82, 0)
-			b.name:SetText(str)
-			b.right:SetText(note or "")
-			b.right:SetTextColor(1, 1, 1)
-			b:EnableMouse(false)
+			y = heads:Put(str .. (note and "   |cffffffff" .. note .. "|r" or ""), y, width) - 2
 		end
 		local s = STATE[info.state]
 		local b = row(22)

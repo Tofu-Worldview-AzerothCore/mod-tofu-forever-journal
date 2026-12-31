@@ -478,8 +478,8 @@ local function drawQuests(d, rows)
 		local target, many = g.open or g.quests[1], #g.quests > 1
 		local locked, done = J.StageLocked(g.era), g.done == #g.quests
 		local faction = not many and target.faction
-		d.Row({ icon = not done and (g.repeats ~= "N" and g.repeats ~= "Y" and DAILY or QUEST) or nil, done = done, name = g.name, tags = REPEATS[g.repeats] and { REPEATS[g.repeats] } or nil, locked = locked,
-			figure = many and J.Count(g.done, #g.quests) or faction and J.CrestIcon(faction, 14) or "",
+		d.Row({ icon = not done and (g.repeats ~= "N" and g.repeats ~= "Y" and DAILY or QUEST) or nil, done = done, name = faction and J.QuestText({ name = g.name, team = faction, plain = locked, bare = true }) or g.name, tags = REPEATS[g.repeats] and { REPEATS[g.repeats] } or nil, locked = locked,
+			figure = many and J.Count(g.done, #g.quests) or "",
 			click = function () Journal.OpenQuest(target.quest) end,
 			tip = function (tip)
 				if not many and target.level > 0 then tip:AddLine("Level " .. target.level, 1, 1, 1) end

@@ -548,7 +548,7 @@ function J.CreateQuestPane(host, list)
 		put(sub, 4, 44)
 		y = math.max(y, 42)
 		local function objectives()
-			head("OBJECTIVES")
+			head("Objectives")
 			if not d.detail then line(d.detailFailed and "The objectives couldn't be loaded." or "|cff9d9d9dLoading...|r") return end
 			if d.detail.objectives ~= "" then line(d.detail.objectives) end
 			local any = false
@@ -624,7 +624,7 @@ function J.CreateQuestPane(host, list)
 			if most < #all then row({ title = "|cffffd200+" .. (#all - most) .. " more|r", click = function () self.allNotes = true self:Draw() end }) end
 		end
 		if q.reset and not q.reset.own then some(q.reset.weekly and "THIS WEEK" or "TODAY", L.resetLines(q)) end
-		some("PROGRESS", L.notesOf(q, list.view))
+		some("Progress", L.notesOf(q, list.view))
 
 		if beside then
 			local left, below = half + 12, 0
@@ -667,7 +667,7 @@ function J.CreateQuestPane(host, list)
 		-- two columns: what starts it and what to do, and beside them who takes it back and what it gives
 		local top = y
 		width = half
-		head(#list_ > 1 and "SOURCES" or "SOURCE")
+		head(#list_ > 1 and "Sources" or "Source")
 		if #list_ == 0 then line(d.src and "|cff9d9d9dNothing is known to give it.|r" or "|cff9d9d9dLoading...|r") end
 		-- what gives the item that starts it: grouped, as everywhere (CoreSources.lua)
 		local grouped = d.src and d.src.item and d.near and #d.near > 0
@@ -691,14 +691,14 @@ function J.CreateQuestPane(host, list)
 		local bottom = y
 		y, from, width = top, half + 12, full - half - 12
 		if #ends > 0 then
-			head("TURN IN")
+			head("Turn in")
 			for _, s in ipairs(ends) do spot(s) end
 		end
 
 		-- what it gives
 		local pay = L.payText(q)
 		if pay ~= "" or #q.rewards + #q.choices > 0 then
-			head("REWARDS")
+			head("Rewards")
 			if pay ~= "" then line(pay) end
 			local function reward(it, choice)
 				local name, _, quality = GetItemInfo(it.id)
@@ -717,13 +717,13 @@ function J.CreateQuestPane(host, list)
 		-- what ends it, what it asks for, and how often it comes
 		local known = J.QuestDetails(q, d.src)
 		if #known > 0 then
-			head("DETAILS")
+			head("Details")
 			y = details:Draw(known, y, full)
 		end
 
 		-- its rotation, and its chain
 		if q.reset and q.reset.set then
-			head("ROTATION")
+			head("Rotation")
 			line("|cffc8c8c8" .. L.oneOf(q) .. ".|r")
 			for _, m in ipairs(list.all or {}) do if m.reset and m.reset.set == q.reset.set then member(m) end end
 		end
@@ -732,7 +732,7 @@ function J.CreateQuestPane(host, list)
 			for _, m in ipairs(list.all or {}) do if m.group == q.group then table.insert(members, m) end end
 		end
 		if q.group or q.leadsTo then
-			head("CHAIN")
+			head("Chain")
 			if q.group then line("|cffffd200" .. (q.chainName or q.name) .. "|r") end
 			if (q.steps or 0) > 1 then line("|cffc8c8c8Part " .. ((q.step or 0) + 1) .. " of " .. q.steps .. "|r") end
 			local startHere = false

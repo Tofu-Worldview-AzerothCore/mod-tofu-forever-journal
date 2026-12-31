@@ -235,7 +235,6 @@ function J.DrawGood(d, good)
 	if good.reqLevel > 1 then d.Line("Requires level " .. good.reqLevel, 0.8, 0.8, 0.8) end
 	if J.StageLocked(good.era) then d.Line(J.LockLine(good.era), unpack(J.LOCK_LINE_COLOR)) end
 
-	d.Gap(4)
 	d.Heading("Price")
 	for _, p in ipairs(priceParts(good)) do
 		local ok, start = paid(p), d.y
@@ -258,7 +257,6 @@ function J.DrawGood(d, good)
 		d.Line("Requires " .. label .. (faction and " with " .. faction or ""), met and 0.4 or 1, met and 1 or 0.4, 0.4)
 	end
 
-	d.Gap(4)
 	d.Heading("Sold by")
 	for _, v in ipairs(good.vendors) do
 		local map, start = d.goodMaps:Get(), d.y

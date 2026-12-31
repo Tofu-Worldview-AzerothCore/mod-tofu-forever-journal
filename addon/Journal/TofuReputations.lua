@@ -736,7 +736,7 @@ local function drawHead(d, e, x, own)
 		if own then
 			local have, of, rank = inRank(own.standing)
 			local bar, tint, button = d.bar, COLOR[rank], d.track
-			y = d.rules:Put("STANDING", y + 2, wide)
+			y = d.rules:Put("Standing", y + 2, wide)
 			button.entry, button.met = e, canTrack(e)
 			button:SetText(isTracked(e) and "Stop Tracking" or "Track")
 			J.SetEnabled(button, button.met)
@@ -1022,7 +1022,7 @@ local function drawQuests(d, e, x, own)
 		local q = x.quests[i]
 		local over = own ~= nil and q.stop ~= nil and own.standing >= q.stop
 		local early = own ~= nil and rankOf(own.standing) < q.from
-		if d.Opens(e.id, "quest" .. q.quest, { icon = DAILY, dim = over or early or J.StageLocked(q.era), color = { 1, 0.82, 0 }, text = q.name .. "  " .. GRAY .. (REPEATS[q.repeats] or REPEATS.R) .. "|r" .. (J.StageLocked(q.era) and "  " .. J.StageTag(q.era) or ""),
+		if d.Opens(e.id, "quest" .. q.quest, { icon = DAILY, dim = over or early or J.StageLocked(q.era), color = { 1, 0.82, 0 }, text = J.QuestText({ name = q.name, team = q.faction, plain = not q.faction or over or early or J.StageLocked(q.era), bare = true }, 12) .. "  " .. GRAY .. (REPEATS[q.repeats] or REPEATS.R) .. "|r" .. (J.StageLocked(q.era) and "  " .. J.StageTag(q.era) or ""),
 			figure = plus(q.amount) .. GRAY .. (early and " from " .. label(q.from) or "") .. (q.stop and " " .. stopText(q.stop) or "") .. "|r" .. (over and OVER or ""), click = function () Journal.OpenQuest(q.quest) end, tip = function (tip)
 				tip:SetText(q.name, 1, 0.82, 0)
 				if q.stop then tip:AddLine((over and "This character can't take it any more. " or "") .. "It is offered " .. stopText(q.stop) .. ".", 1, 0.6, 0.4, true) end

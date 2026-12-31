@@ -925,7 +925,7 @@ local function build(panel)
 	local function reagentFor(e, redraw)
 		local list = usesOf[e.id] and usesOf[e.id].rows
 		if not list then
-			divide("REAGENT FOR")
+			divide("Reagent for")
 			line("Loading...")
 			return
 		end
@@ -942,7 +942,7 @@ local function build(panel)
 				all = all + 1
 			end
 		end
-		divide("REAGENT FOR   |cffffffff" .. J.Count(all, #list) .. "|r")
+		divide("Reagent for   |cffffffff" .. J.Count(all, #list) .. "|r")
 		table.sort(order, function (a, b) if #bySkill[a] ~= #bySkill[b] then return #bySkill[a] > #bySkill[b] end return a < b end)
 		for _, skill in ipairs(order) do
 			line(SKILLS[skill] or "Other", { fold = openUses[skill] == true, side = J.Count(bySkill[skill].known, #bySkill[skill]), tip = "How many of these recipes the characters of your account know, all of them together.", click = function ()
@@ -994,7 +994,7 @@ local function build(panel)
 		local made, by, into, gives = D.madeBy[e.id], D.givenBy[e.id], D.into[e.id], D.gives[e.id]
 		local redraw
 		local function whereFrom()
-			divide("WHERE TO GET IT")
+			divide("Where to get it")
 			if not sources or not extra then line("Loading...") return end
 			local any = false
 			for _, r in ipairs(extra) do
@@ -1025,12 +1025,12 @@ local function build(panel)
 			cardY = 0
 			whereFrom()
 			if made or by then
-				divide("MADE FROM")
+				divide("Made from")
 				for _, w in ipairs(made or {}) do way(w, e.id) end
 				for _, l in ipairs(by or {}) do link(l.from, (l.via == "M" and "Milling: " or "Prospecting: ") .. itemName(l.from)) end
 			end
 			if into or gives then
-				divide("TURNS INTO")
+				divide("Turns into")
 				for _, w in ipairs(into or {}) do way(w, e.id) end
 				for _, id in ipairs(gives and gives.out or {}) do link(id, (gives.via == "M" and "Milling: " or "Prospecting: ") .. itemName(id)) end
 			end

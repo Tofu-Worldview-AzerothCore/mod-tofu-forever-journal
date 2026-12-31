@@ -118,7 +118,7 @@ function CHECK(t)
 		-- Coal goes into Steel Bar and doesn't turn into it.
 		slot("Coal").__scripts.OnClick(slot("Coal"), "LeftButton")
 		tick(1)
-		assert(not textShown("^TURNS INTO$"), "Coal turns into Steel Bar")
+		assert(not textShown("^Turns into$"), "Coal turns into Steel Bar")
 		-- A click picks an item and never puts it in; dragged onto its slot at the right it goes in, and a click there takes it out.
 		slot("Copper Bar").__scripts.OnClick(slot("Copper Bar"), "LeftButton")
 		tick(1)
@@ -131,7 +131,7 @@ function CHECK(t)
 		GetCursorInfo = function () return nil end
 		tick(1)
 		assert(asked.CMPP == 1 and filled[2840] and textShown("2 / 9"), "dragging onto the slot didn't put it in")
-		assert(textShown("In its slot") and textShown("^WHERE TO GET IT$") and textShown("^MADE FROM$") and textShown("^TURNS INTO$") and textShown("^REAGENT FOR .*1 / 3") and textShown("Disenchant .*item level 16 to 20"), "the panel")
+		assert(textShown("In its slot") and textShown("^Where to get it$") and textShown("^Made from$") and textShown("^Turns into$") and textShown("^Reagent for .*1 / 3") and textShown("Disenchant .*item level 16 to 20"), "the panel")
 		-- Reagent for: closed by profession, the one with the most first; it opens into recipes that lead to their page.
 		local function row(text) return find(function (f) return f.__kind == "Button" and type(rawget(f, "text")) == "table" and f.text.__text == text and f:IsVisible() end) end
 		Journal.OpenRecipe = function (skill, spell) opened = skill .. ":" .. tostring(spell) end

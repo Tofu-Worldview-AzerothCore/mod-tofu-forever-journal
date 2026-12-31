@@ -5,7 +5,7 @@
 --     d.Pool(make)                     a pool of what the page adds (buttons, rows); emptied at every d.Begin()
 --     d.Begin()                        starts a draw: empties it, and shows the model
 --     d.Line(text, r, g, b, font, indent)   a line of text; returns it
---     d.Heading(text), d.Note(text)    a gold heading; a gray remark
+--     d.Heading(text), d.Note(text)    the heading of a section, one of J.CreateDividers; a gray remark
 --     d.Fold(key, text, figure, indent)  the heading of a section that a click closes and opens, in the look of J.CreateDividers with an arrow; whether it is open, so the page writes what is in it only then
 --     d.Gap(height)
 --     d.Put(frame, x, height)          places a frame at x and goes on height below
@@ -65,6 +65,7 @@ function J.CreateDetailPanel(parent, opts)
 	about:SetJustifyH("LEFT")
 	about:SetSpacing(3)
 
+	local rules = J.CreateDividers(d.content)
 	local pools = {}
 	function d.Pool(make)
 		local pool = J.CreatePool(make)
@@ -79,6 +80,7 @@ function J.CreateDetailPanel(parent, opts)
 
 	local function clear()
 		for _, pool in ipairs(pools) do pool:Reset() end
+		rules:Reset()
 		d.y, d.width = 0, math.max(200, d.content:GetWidth() - 4)
 	end
 	function d.Begin()
@@ -101,7 +103,7 @@ function J.CreateDetailPanel(parent, opts)
 		fs, d.y = J.WriteText(texts:Get(), d.content, indent, d.y, d.width - indent, text, r, g, b, font)
 		return fs
 	end
-	function d.Heading(text) return d.Line(text, 1, 0.82, 0, "GameFontNormal") end
+	function d.Heading(text) d.y = rules:Put(text, d.y, d.width) end
 	-- What a click has turned from how it starts.
 	function d.Turned(key) return opts.folds()[key] == true end
 	function d.Turn(key)
@@ -138,7 +140,7 @@ function J.CreateDetailPanel(parent, opts)
 		indent = indent or 0
 		b.fold = key
 		J.SetCaret(b.caret, open)
-		b.text:SetText(text:upper())
+		b.text:SetText(text)
 		b.figure:SetText(figure or "")
 		b:SetWidth(d.width - indent)
 		d.y = d.y + 6

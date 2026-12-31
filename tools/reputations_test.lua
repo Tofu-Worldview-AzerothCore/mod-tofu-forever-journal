@@ -145,7 +145,7 @@ function CHECK(t)
 		assert(not line("Ogunaro Wolfrunner") and not line("Bone") and not line("Horn of the Timber Wolf") and not line("Quests done once"), "a section is open")
 		for _, key in ipairs({ "quests", "items", "spill", "vendors", "rewards" }) do fold(key) end
 		assert(textShown("10%% less") and line("Ogunaro Wolfrunner") and line("Freka Bloodaxe") and line("Champion's Seals"), "the vendors")
-		assert(not line("Bone") and not textShown("OTHER CHARACTERS") and textShown("^QUESTS$") and textShown("^OTHER FACTIONS$") and not textShown("^KILLS$"), "the sections")
+		assert(not line("Bone") and not textShown("OTHER CHARACTERS") and textShown("^Quests$") and textShown("^Other factions$") and not textShown("^Kills$"), "the sections")
 		assert(line("Without a standing") and not line("Horn of the Timber Wolf"), "the standings under Rewards")
 		assert(line("Exalted").figure:GetText():find("1 item") and not line("Exalted").figure:GetText():find("reached"), line("Exalted").figure:GetText())
 		click(line("Exalted"))

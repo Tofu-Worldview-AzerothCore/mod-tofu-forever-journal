@@ -282,7 +282,7 @@ function P.CreateBattleMap(panel, o)
 		local cw = w - wide - GAP - 14 - 44
 		heads:Reset() texts:Reset() rows:Reset()
 		local from, to
-		local y = heads:Put("OBJECTIVE", -4, cw)
+		local y = heads:Put("Objective", -4, cw)
 		for _, line in ipairs(current.objective) do
 			if type(line) == "table" then line = "|cffffd100" .. line[1] .. ":|r " .. line[2] end
 			y = text(line, 0, y, cw, 1, 1, 1) + 4
@@ -305,7 +305,7 @@ function P.CreateBattleMap(panel, o)
 		-- features at the left and the places at the right, or below each other in a narrow window
 		local both = cw >= COLUMNS
 		local colw = both and math.floor((cw - BETWEEN) / 2) or cw
-		local left = heads:Put("FEATURES", y + 2, colw)
+		local left = heads:Put("Features", y + 2, colw)
 		for _, f in ipairs(current.features) do
 			left = text(f[1], 0, left, colw, 1, 0.82, 0) + 1
 			left = text(f[2], 0, left, colw, 0.85, 0.81, 0.7) + 7

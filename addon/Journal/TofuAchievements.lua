@@ -501,7 +501,7 @@ local function build(panel)
 	local function maskDone(mask, v) return bit.band(mask or 0, VIEW_BIT[v]) ~= 0 end
 
 	local function progressBlocks(e, v, blocks)
-		table.insert(blocks, { kind = "title", text = "PROGRESS" })
+		table.insert(blocks, { kind = "title", text = "Progress" })
 		local f = focus(e, v)
 		local _, need, kind, _, best, together = A.AmountIn(e, f)
 		-- x: the version of the achievement the side can earn; the other faction's version is a click away.
@@ -680,7 +680,7 @@ local function build(panel)
 		local have, need, kind, of = A.AmountIn(e, v)
 		local own = A.Criteria(e.id)
 		local list_ = listKind(how)
-		table.insert(blocks, { kind = "title", text = "CRITERIA" .. (side and (" (" .. J.FactionText(side) .. ")") or "") })
+		table.insert(blocks, { kind = "title", text = "Criteria" .. (side and (" (" .. J.FactionText(side) .. ")") or "") })
 		if not have then
 			if #own > 0 and not (how and how.need == 1 and #how.ordered > 1) then ownRows(e, v, blocks)
 			elseif not how then table.insert(blocks, { kind = "text", text = "Loading...", color = { 0.6, 0.6, 0.6 } })
@@ -741,12 +741,12 @@ local function build(panel)
 		if reward == nil then
 			local text = A.Info(e.id).reward
 			if text == "" then return end
-			table.insert(blocks, { kind = "title", text = "REWARDS" })
+			table.insert(blocks, { kind = "title", text = "Rewards" })
 			table.insert(blocks, { kind = "text", text = text })
 			return
 		end
 		if not reward or not (reward.title or reward.item or reward.buff or reward.extras) then return end
-		table.insert(blocks, { kind = "title", text = "REWARDS" })
+		table.insert(blocks, { kind = "title", text = "Rewards" })
 		if reward.title then
 			local me = UnitName("player") or ""
 			table.insert(blocks, { kind = "row", icon = TITLE_ICON, text = (reward.title:gsub("%%s", function () return me end)), tip = "Title reward.\n|cff1aff1aClick to open it in Titles.|r",
@@ -785,7 +785,7 @@ local function build(panel)
 			end
 		end
 		if #rows == 0 then return end
-		table.insert(blocks, { kind = "title", text = "WHERE" })
+		table.insert(blocks, { kind = "title", text = "Where" })
 		for _, r in ipairs(rows) do table.insert(blocks, r) end
 		if mapped then table.insert(blocks, { kind = "button", text = "Map", click = function () pin(mapped) end }) end
 	end
@@ -813,7 +813,7 @@ local function build(panel)
 		rewardBlocks(e, blocks)
 		local s = A.series[e.id]
 		if s then
-			table.insert(blocks, { kind = "title", text = "SERIES" })
+			table.insert(blocks, { kind = "title", text = "Series" })
 			for _, step in ipairs(s.list) do
 				if select(2, J.CountIn(step, v)) > 0 then
 					table.insert(blocks, { kind = "row", text = (step == e and "|cffffd200" or "") .. A.Info(step.id).name .. (step == e and "|r" or ""), done = J.DoneIn(step, v),

@@ -37,7 +37,7 @@ local function buttonRow(list, indent)
 end
 
 local function heading(text)
-	d.Gap(8)
+	d.Gap(2)
 	d.Heading(text)
 end
 
