@@ -5,7 +5,7 @@
  *
  *   Rares            every rare and rare elite (creature_template.rank 4 and 2) players can reach: a spawn on an open map or in an instance the journal lists, or a summon by something they can reach (SmartAI, a summon group, an item, a boss or script the journal knows of)
  *   World bosses     every boss-rank creature (creature_template.rank 3) with a reachable open-world spawn and loot, whose faction is hostile to every player or neutral, as Azuregos is (so the faction leaders, friendly city NPCs, and the bosses of quests and scenes are not in it)
- *   Critters         every critter (creature_template.type 8) players can reach, by spawn or by a SmartAI or summon group summon (companion pets have neither, so they stay out); one row per creature entry
+ *   Critters         every critter (creature_template.type 8) players can reach, by spawn or by a SmartAI or summon group summon (companion pets have neither, so they stay out), and what JournalTofuCritterList.h adds by hand: small creatures of another type, critters that a spell, an item, or a script brings, and those nobody can meet, which are in no total; one row per creature entry
  *
  * The faction bosses (JournalTofuPvpBosses.h) are recorded and placed here too, but listed only by PvP's Cities (Chris, 2026-12-24): they are in no group, total, or search answer of this tab.
  *
@@ -18,7 +18,7 @@
  *   BTY:<req>[:<view>]               -> BTYR:<req>:<groups>:<rares>:<rares killed>:0:0:<critters>:<critters loved>:<critters killed>:<world bosses>:<world bosses killed>:<critters killed or loved>, BTYD rows, BTYE (the two zeros were the faction leaders' counts; kept, so an addon of another version reads the rest right)
  *       row  G,<group>,<section>,<where>,<instance or zone>,<era>,<total>,<killed>,<loved>,<label>,<parent>,<killed or loved>
  *            section  R rares, W world bosses, C critters
- *            where    O open world (label: zone, parent: continent), I instance (its journal instance id), S summoned with no known place
+ *            where    O open world (label: zone, parent: continent), I instance (its journal instance id), S summoned with no known place, E elsewhere (critters alone: the tram, a battleground, or a boat, with its map id)
  *   BTYG:<req>:<group>[:<view>]      -> BTYGR:<req>:<group>:<rows>, BTYGD rows, BTYGE        the group's creatures
  *   BTYF:<req>:<text>[:<view>[:<section>]] -> BTYFR:<req>:<rows>, BTYFD rows, BTYFE          search by name or entry, at most 100, in one section or in all
  *       row  <group>,<entry>,<rank>,<min level>,<max level>,<era>,<state>,<kills>,<last kill>,<first love>,<spawns here>,<spawns>,<summoned>,<name>,<areas>,<killed first by>,<when>,<loved first by>,<when>
@@ -28,7 +28,7 @@
  *            areas    the subzones it spawns in here, most spawns first, or how it is summoned
  *   BTYB:<req>[:<view>[:<section>]]  -> BTYBR:<req>:<rows>, BTYBD rows as BTYG's with ,<stage it is there from>,<stage it is gone at, 0 for never> at the end, BTYBE      every world boss, or with section R every rare, one in several groups once for each
  *   BTYC:<req>[:<view>]              -> BTYCR:<req>:<rows>, BTYCD rows, BTYCE                every critter, each followed by the groups it is in
- *       row  C,<entry>,<min level>,<max level>,<state>,<kills>,<last kill>,<name>,<killed first by>,<when>,<loved first by>,<when>,<how it is summoned>
+ *       row  C,<entry>,<min level>,<max level>,<state>,<kills>,<last kill>,<name>,<killed first by>,<when>,<loved first by>,<when>,<how it is summoned>,<1 when nobody can meet it, else 0>,<the event it is there for, - for none>
  *            for the view C who is "-" and when the character's own
  *       row  P,<entry>,<group>,<where>,<instance or zone>,<era>,<spawns here, 0 when it is summoned there>,<label>,<parent>,<areas>
  *   BTYP:<req>:<entry>:<group>       -> BTYPR:<req>:<entry>:<rows>, BTYPD rows, BTYPE        where it stands in a zone's group, for Exploration's map: Shared::GroundRows
@@ -44,6 +44,7 @@
 #include "JournalAccount.h"
 #include "JournalShared.h"
 #include "JournalSources.h"
+#include "JournalTofuCritterList.h"
 #include "JournalTofu.h"
 #include "JournalTofuSpawnEras.h"
 #include "JournalTofuWorld.h"
@@ -52,6 +53,7 @@
 #include "Creature.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
+#include "GameEventMgr.h"
 #include "DisableMgr.h"
 #include "GameTime.h"
 #include "Group.h"
@@ -90,6 +92,7 @@ namespace
     constexpr char WHERE_OPEN = 'O';
     constexpr char WHERE_INSTANCE = 'I';
     constexpr char WHERE_SUMMONED = 'S';
+    constexpr char WHERE_ELSEWHERE = 'E';
 
     constexpr uint8 STATE_KILLED = 0x1;
     constexpr uint8 STATE_KILLED_ACH = 0x2;
@@ -157,6 +160,8 @@ namespace
         std::vector<Spot> summonSpots;  // where its summoners are, when it has no spot of its own
         std::string how;                // how it is summoned, when it has no spot of its own
         std::vector<Placement> placements;
+        bool noSource = false;          // a critter nothing gives (CritterList::NO_SOURCE)
+        std::vector<uint32> events;     // the game events that bring a critter, when all its spawns are theirs
     };
 
     struct GroupData
@@ -349,7 +354,7 @@ namespace
         if (!map)
             return false;
         bool open = Shared::IsOpenMapOrEnclave(data.mapid);
-        if (!open && !map->Instanceable())
+        if (!open && !map->Instanceable() && !CritterList::PlaceName(data.mapid))
             return false;
         out.map = data.mapid;
         out.x = data.posX;
@@ -402,7 +407,7 @@ namespace
                 sCandidates[entry].section = SECTION_RARE;
             else if (t.rank == CREATURE_ELITE_WORLDBOSS && FightsAllPlayers(t.faction) && t.lootid && LootTemplates_Creature.HaveLootFor(t.lootid))
                 sCandidates[entry].section = SECTION_WORLD_BOSS;
-            else if (t.type == CREATURE_TYPE_CRITTER && !(t.unit_flags & UNIT_FLAG_NOT_SELECTABLE) && !(t.flags_extra & CREATURE_FLAG_EXTRA_TRIGGER))
+            else if ((t.type == CREATURE_TYPE_CRITTER || CritterList::In(CritterList::OTHER_TYPES, entry)) && !(t.unit_flags & UNIT_FLAG_NOT_SELECTABLE) && !(t.flags_extra & CREATURE_FLAG_EXTRA_TRIGGER))
                 sCandidates[entry].section = SECTION_CRITTER;
         }
         for (uint32 entry : PvpBosses::Entries())
@@ -426,6 +431,9 @@ namespace
 
         // Summoners of candidates that may have no spawn of their own.
         std::unordered_map<uint32, std::vector<Summoner>> summoners = LoadSummoners();
+        for (CritterList::Source const& s : CritterList::SOURCES)
+            if (s.from == CritterList::From::CREATURE || s.from == CritterList::From::OBJECT || s.from == CritterList::From::INSTANCE)
+                summoners[s.critter].push_back({ s.from == CritterList::From::CREATURE ? 'U' : s.from == CritterList::From::OBJECT ? 'O' : 'M', s.id });
         std::unordered_set<uint32> summonerCreatures;
         std::unordered_set<uint32> summonerObjects;
         for (auto& [entry, c] : sCandidates)
@@ -491,6 +499,9 @@ namespace
         Index::Place place;
         return Shared::IsOpenMapOrEnclave(s.map) || Index::FindInstanceOnMap(s.map, place);
     }
+
+    // The same for a critter, which also lives on the tram, in a battleground, and on a boat.
+    bool ReachableCritter(Spot const& s) { return Reachable(s) || CritterList::PlaceName(s.map); }
 
     // Items whose use summons the creature: "Use <item>".
     std::unordered_map<uint32, std::string> ItemSummons(std::unordered_set<uint32> const& wanted)
@@ -567,12 +578,21 @@ namespace
         char where = WHERE_OPEN;
         uint32 key = spot.zone;
         Index::Place place;
+        char const* elsewhere = nullptr;
         if (!Shared::IsOpenMapOrEnclave(spot.map))
         {
-            if (!Index::FindInstanceOnMap(spot.map, place))
+            if (Index::FindInstanceOnMap(spot.map, place))
+            {
+                where = WHERE_INSTANCE;
+                key = place.instance;
+            }
+            else if (section == SECTION_CRITTER && (elsewhere = CritterList::PlaceName(spot.map)))
+            {
+                where = WHERE_ELSEWHERE;
+                key = spot.map;
+            }
+            else
                 return 0;
-            where = WHERE_INSTANCE;
-            key = place.instance;
         }
         auto itr = keys.find({ section, where, key });
         if (itr != keys.end())
@@ -589,6 +609,12 @@ namespace
             g.era = Era::Map(spot.map);
             g.label = place.name;
             g.parent = "Dungeons and raids";
+        }
+        else if (where == WHERE_ELSEWHERE)
+        {
+            g.instance = spot.map;
+            g.label = elsewhere;
+            g.parent = "Elsewhere";
         }
         else
         {
@@ -653,6 +679,8 @@ namespace
                     p.summoned = true;
                     p.areas = e.how;
                 }
+            if (byGroup.empty() && e.noSource)
+                return; // in no place at all
             if (byGroup.empty())
             {
                 Index::Place boss;
@@ -731,6 +759,88 @@ namespace
         }
     }
 
+    // The hand-written sources of a critter without a spawn: its text, and the zones that no summoner's spawn tells. False when it has none.
+    bool AddCritterSources(Entry& e)
+    {
+        bool found = false;
+        for (CritterList::Source const& s : CritterList::SOURCES)
+        {
+            if (s.critter != e.entry)
+                continue;
+            if (s.from == CritterList::From::ZONE)
+            {
+                AreaTableEntry const* area = sAreaTableStore.LookupEntry(s.id);
+                if (!area)
+                    continue;
+                Spot spot;
+                spot.map = area->mapid;
+                spot.zone = s.id;
+                e.summonSpots.push_back(spot);
+            }
+            else if (s.from != CritterList::From::ANYWHERE && e.summonSpots.empty())
+                continue; // what summons it stands nowhere
+            if (s.how)
+                e.how = s.how;
+            found = true;
+        }
+        return found;
+    }
+
+    // The game events that each critter's spawns belong to, for those whose every spawn is an event's.
+    void LoadCritterEvents()
+    {
+        std::unordered_map<uint32, uint32> eventOf; // spawn -> event
+        if (QueryResult result = WorldDatabase.Query("SELECT CAST(guid AS UNSIGNED), CAST(eventEntry AS SIGNED) FROM game_event_creature WHERE eventEntry > 0"))
+        {
+            do
+            {
+                Field* f = result->Fetch();
+                eventOf[f[0].Get<uint32>()] = uint32(f[1].Get<int64>());
+            } while (result->NextRow());
+        }
+        for (Entry& e : sEntries)
+        {
+            if (e.section != SECTION_CRITTER)
+                continue;
+            if (e.entry == CritterList::ATTUNED_FROG)
+                e.events.push_back(CritterList::ATTUNED_FROG_EVENT);
+            for (Spot const& s : e.spots)
+            {
+                auto itr = eventOf.find(s.spawn);
+                if (itr == eventOf.end())
+                {
+                    e.events.clear();
+                    break;
+                }
+                if (std::find(e.events.begin(), e.events.end(), itr->second) == e.events.end())
+                    e.events.push_back(itr->second);
+            }
+        }
+    }
+
+    // Whether an event never comes again: its last day is over. An event that is turned on again counts by itself.
+    bool IsOver(uint32 event)
+    {
+        GameEventMgr::GameEventDataMap const& events = sGameEventMgr->GetEventMap();
+        return event >= events.size() || (!sGameEventMgr->IsActiveEvent(uint16(event)) && events[event].End < GameTime::GetGameTime().count());
+    }
+
+    // What nobody can meet now. It is listed and in no total.
+    bool IsGone(Entry const& e)
+    {
+        return e.noSource || (!e.events.empty() && std::all_of(e.events.begin(), e.events.end(), IsOver));
+    }
+
+    // "Pilgrim's Bounty"; the Darkmoon Faire without its place, because it comes to three.
+    std::string EventName(Entry const& e)
+    {
+        GameEventMgr::GameEventDataMap const& events = sGameEventMgr->GetEventMap();
+        if (e.events.empty() || e.events.front() >= events.size())
+            return "";
+        std::string name = events[e.events.front()].Description;
+        return name.substr(0, name.find(" ("));
+    }
+
     void Build()
     {
         sBuilt = true;
@@ -770,7 +880,7 @@ namespace
                 e.horde = !(ft->friendlyMask & FACTION_MASK_HORDE);
             }
             for (Spot const& s : c.spots)
-                if (Reachable(s) && (c.section != SECTION_WORLD_BOSS || Shared::IsOpenMapOrEnclave(s.map)))
+                if ((c.section == SECTION_CRITTER ? ReachableCritter(s) : Reachable(s)) && (c.section != SECTION_WORLD_BOSS || Shared::IsOpenMapOrEnclave(s.map)))
                     e.spots.push_back(s);
             if (e.spots.empty() && c.section == SECTION_WORLD_BOSS)
                 continue; // a raid boss, or one no player can reach
@@ -809,8 +919,11 @@ namespace
                     if (!name.empty() && std::find(names.begin(), names.end(), name) == names.end())
                         names.push_back(name);
                 }
+                e.noSource = e.section == SECTION_CRITTER && CritterList::In(CritterList::NO_SOURCE, entry);
                 if (!names.empty())
                     e.how = "Summoned by " + names.front() + (names.size() > 1 ? Acore::StringFormat(" (+{} more)", names.size() - 1) : "");
+                if ((e.section == SECTION_CRITTER && AddCritterSources(e)) || !names.empty() || e.noSource)
+                    ; // its text is there, or nothing gives it
                 else if (e.section == SECTION_RARE && items.count(entry))
                     e.how = "Summoned: " + items[entry];
                 else if (e.section == SECTION_RARE && Index::IsSummonable(entry))
@@ -842,11 +955,15 @@ namespace
             });
 
         LoadLoveCriteria();
+        LoadCritterEvents();
 
+        std::size_t gone = 0;
+        for (Entry const& e : sEntries)
+            gone += IsGone(e) ? 1 : 0;
         std::size_t rares = 0, bosses = 0, leaders = 0, critters = 0;
         for (Entry const& e : sEntries)
             (e.section == SECTION_CRITTER ? critters : e.section == SECTION_WORLD_BOSS ? bosses : e.section == SECTION_LEADER ? leaders : rares) += 1;
-        LOG_INFO("module", "mod-forever-journal: Bounty: {} rares, {} world bosses, {} critters in {} groups, and {} faction bosses for PvP", rares, bosses, critters, sGroups.size(), leaders);
+        LOG_INFO("module", "mod-forever-journal: Bounty: {} rares, {} world bosses, {} critters ({} of them nobody can meet) in {} groups, and {} faction bosses for PvP", rares, bosses, critters, gone, sGroups.size(), leaders);
     }
 
     // ---- the character's state -----------------------------------------------------------------------
@@ -1060,7 +1177,7 @@ namespace
         {
             Entry const& e = sEntries[i];
             uint32 const weight = Weight(v, player, e);
-            if (!weight)
+            if (!weight || IsGone(e))
                 continue;
             if (e.section == SECTION_RARE)
             {
@@ -1087,7 +1204,7 @@ namespace
         {
             uint32 total = 0, killed = 0, loved = 0, done = 0;
             for (uint32 m : g.members)
-                if (uint32 weight = Weight(v, player, sEntries[m]))
+                if (uint32 weight = IsGone(sEntries[m]) ? 0 : Weight(v, player, sEntries[m]))
                 {
                     total += weight;
                     killed += KilledIn(v, m);
@@ -1232,8 +1349,8 @@ namespace
                 auto itr = v.records.find(e.entry);
                 if (itr != v.records.end())
                     r = itr->second;
-                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{}", e.entry, uint32(e.minLevel), uint32(e.maxLevel), uint32(v.state[i]), r.kills, r.lastKill, Escape(e.name, 40),
-                    first(v.kills, e.entry, r.firstKill), first(v.loves, e.entry, r.firstLove), Escape(e.how, 48)));
+                rows.push_back(Acore::StringFormat("C,{},{},{},{},{},{},{},{},{},{},{},{}", e.entry, uint32(e.minLevel), uint32(e.maxLevel), uint32(v.state[i]), r.kills, r.lastKill, Escape(e.name, 40),
+                    first(v.kills, e.entry, r.firstKill), first(v.loves, e.entry, r.firstLove), Escape(e.how, 48), IsGone(e) ? 1 : 0, Escape(EventName(e), 30)));
                 for (Placement const& p : e.placements)
                 {
                     GroupData const& g = sGroups[p.group - 1];

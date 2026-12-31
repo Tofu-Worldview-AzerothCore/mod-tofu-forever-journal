@@ -18,7 +18,7 @@ date = date or os.date
 
 function CRITTERS(cmd, req, args, list)
 	if cmd == "BTYP" then list(cmd, req, args[3], { "500_200_520_210", "900_800" }) return end
-	list(cmd, req, "7", {
+	list(cmd, req, "11", {
 		-- loved alone, killed alone, both, neither, an achievement's, one only of Northrend, and a summoned one
 		"C,721,1,1,4,0,0,Rabbit,-,0,Altchar,1766100000,-", "P,721,2,O,12,0,12,Elwynn Forest,Eastern Kingdoms,Goldshire", "P,721,3,O,14,0,9,Durotar,Kalimdor,Razor Hill",
 		"C,4075,1,1,1,3,1766200000,Rat,Tester,1766200000,-,0,-", "P,4075,2,O,12,0,1,Elwynn Forest,Eastern Kingdoms,-", "P,4075,9,I,34,0,6,The Stockade,Dungeons and raids,-",
@@ -27,6 +27,11 @@ function CRITTERS(cmd, req, args, list)
 		"C,1412,1,1,8,0,0,Squirrel,-,0,-,0,-", "P,1412,2,O,12,0,3,Elwynn Forest,Eastern Kingdoms,-",
 		"C,28407,1,1,0,0,0,Fjord Penguin,-,0,-,0,-", "P,28407,5,O,495,13,7,Howling Fjord,Northrend,-",
 		"C,99999,1,3,0,0,0,Zorp,-,0,-,0,Summoned by a Mage", "P,99999,8,S,0,0,0,Summoned%2C place unknown,Summoned,Summoned by a Mage",
+		-- an event's, one of an event that is over, one that nothing gives, and one on the tram
+		"C,32820,1,1,0,0,0,Wild Turkey,-,0,-,0,-,0,Pilgrim's Bounty", "P,32820,10,O,85,0,900,Tirisfal Glades,Eastern Kingdoms,Brill",
+		"C,40176,1,1,0,0,0,Sen'jin Frog,-,0,-,0,-,1,Zalazane's Fall", "P,40176,3,O,14,0,18,Durotar,Kalimdor,Echo Isles",
+		"C,1932,1,1,0,0,0,Black Sheep,-,0,-,0,-,1,-",
+		"C,13016,1,1,0,0,0,Deeprun Rat,-,0,-,0,-,0,-", "P,13016,11,E,369,0,13,Deeprun Tram,Elsewhere,-",
 	})
 end
 
@@ -35,7 +40,7 @@ function CHECK(t)
 	local function rail(id) return find(function (f) return f.__kind == "Button" and rawget(f, "category") and f.category.id == id and f:IsVisible() end) end
 	local function press(b, ...) assert(b, "nothing to press").__scripts.OnClick(b, ...) tick(1) end
 	local function row(name, place) return find(function (f) local r = rawget(f, "row") return type(r) == "table" and r.entry and r.entry.name == name and (place == nil and r.place == nil or r.place ~= nil and r.place.label == place) and f:IsVisible() end) end
-	local function rows() return #findAll(function (f) local r = rawget(f, "row") return type(r) == "table" and r.entry and not r.place and f:IsVisible() end) end
+	local function rows() return #findAll(function (f) local r = rawget(f, "row") return type(r) == "table" and r.entry and not r.place and not r.nowhere and f:IsVisible() end) end
 	local function page() return find(function (f) return rawget(f, "Page") and f.Page.key == "critters" end).Page end
 	local function searchFor(text) page().search:SetText(text) tick(1) end
 
@@ -43,9 +48,9 @@ function CHECK(t)
 		J.state = 0
 		J.SetMasterView("E")
 		J.OpenSection("critters", true) tick(2)
-		assert(rail("small") and rail("rats") and rail("small").category.done == 3 and rail("small").category.total == 4, "loved, killed, and an achievement's count, the untouched one not")
+		assert(rail("small") and rail("rats") and rail("small").category.done == 3 and rail("small").category.total == 5, "loved, killed, and an achievement's count, the untouched one not")
 		press(rail("rats"))
-		assert(rows() == 2 and row("Rat") and row("Black Rat"), "the family's critters")
+		assert(rows() == 3 and row("Rat") and row("Black Rat") and row("Deeprun Rat"), "the family's critters")
 		assert(row("Rat").fill:IsShown() and row("Rat").mark:IsShown() and not row("Black Rat").fill:IsShown() and not row("Black Rat").mark:IsShown(), "green and the skull")
 		assert(page().picked.name == "Black Rat" and textShown("Not yet: kill it"), "the first is shown: " .. tostring(page().picked.name))
 		press(row("Rat"))
@@ -68,13 +73,42 @@ function CHECK(t)
 		assert(J.view.section == before, "a place nowhere opens something")
 	end)
 
+	t.step("an event's, what nobody can meet, and the tram", function ()
+		press(rail("birds")) press(rail("turkeys"))
+		press(row("Wild Turkey"))
+		assert(textShown("Limited time: Pilgrim's Bounty") and textShown("Not yet: kill it"), "the event's name")
+		assert(rail("gone") and (rail("gone").category.total or 0) == 0, "Unobtainable is there and counts nothing")
+		press(rail("gone"))
+		assert(rows() == 2 and row("Sen'jin Frog") and row("Black Sheep"), "both under Unobtainable: " .. rows())
+		press(row("Black Sheep"))
+		assert(textShown("^Nowhere$") and textShown("Nothing on this server brings it") and textShown("Unobtainable") and not textShown("Not yet: kill it"), "why it is there")
+		press(row("Sen'jin Frog"))
+		assert(row("Sen'jin Frog", "Durotar") and textShown("Limited time: Zalazane's Fall"), "its place and its event")
+		J.SetFilterShown("critters", "unobtainable", false) tick(1)
+		assert(not rail("gone"), "unticked, the row goes")
+		J.ResetFilters("critters") tick(1)
+		for _, order in ipairs({ "place", "expansion" }) do
+			page().OpenAt(order, "gone") tick(1)
+			assert(rows() == 2 and row("Black Sheep"), "in the order " .. order .. ": " .. rows())
+		end
+		page().OpenAt("place", "e369") tick(1)
+		assert(rail("C:Elsewhere") and rows() == 1, "the tram")
+		press(row("Deeprun Rat"))
+		local before = J.view.section
+		press(row("Deeprun Rat", "Deeprun Tram"))
+		assert(J.view.section == before, "the tram has no page")
+		searchFor("frog")
+		assert(rows() == 1 and row("Sen'jin Frog"), "the search finds it")
+		searchFor("")
+	end)
+
 	t.step("the search lists each once, in every order", function ()
 		for _, order in ipairs({ "kind", "place", "expansion" }) do
 			page().OpenAt(order, nil) tick(1)
 			searchFor("rabbit")
 			assert(rows() == 1 and row("Rabbit"), order .. ": by name: " .. rows())
 			searchFor("durotar")
-			assert(rows() == 2 and row("Rabbit") and row("Black Rat"), order .. ": by zone")
+			assert(rows() == 3 and row("Rabbit") and row("Black Rat") and row("Sen'jin Frog"), order .. ": by zone")
 			searchFor("883")
 			assert(rows() == 1 and row("Deer"), order .. ": by ID")
 			searchFor("")
@@ -86,7 +120,7 @@ function CHECK(t)
 		assert(rail("o12").category.done == 4 and rail("o12").category.total == 4 and rows() == 4, "Elwynn Forest")
 		assert(rail("C:Eastern Kingdoms"), "its continent")
 		page().OpenAt("expansion", nil) tick(1)
-		assert(rail("e1").category.total == 6 and rail("e3").category.total == 1, "the expansions")
+		assert(rail("e1").category.total == 8 and rail("e3").category.total == 1, "the expansions")
 	end)
 
 	t.step("a link from Exploration", function ()

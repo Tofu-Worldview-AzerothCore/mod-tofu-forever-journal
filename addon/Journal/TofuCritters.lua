@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: World's Critters tab (key critters), laid out as the Stable's Bestiary (Chris, 2026-12-30). Server commands BTYC and BTYP (src/JournalTofuBounty.cpp); what it shares with Rares and World Bosses is J.Bounty (TofuBounty.lua). Docs: claude/cj/world.md, Rares, Critters, and World Bosses.
 --
--- Left: the critters by kind, place, or expansion, and the pinned ones. Middle: a row for each critter, green once somebody of the view killed it or gave it a /love, with a skull once it was killed; a click opens it to the places where it lives, each a click from Exploration's map or the dungeon's page. Right: the critter picked, large.
+-- Left: the critters by kind, place, or expansion, and the pinned ones. What nobody can meet stands under Unobtainable, gray and in no total (Chris, 2026-12-31). Middle: a row for each critter, green once somebody of the view killed it or gave it a /love, with a skull once it was killed; a click opens it to the places where it lives, each a click from Exploration's map or the dungeon's page. Right: the critter picked, large.
 
 local J = Journal
 local B = J.Bounty
@@ -14,14 +14,14 @@ local ICONS = "Interface\\Icons\\"
 local KINDS = {
 	{ id = "small", name = "Small Mammals", icon = "Spell_Magic_PolymorphRabbit", families = {
 		{ id = "rats", name = "Rats and Mice", icon = "INV_Misc_Monster_MouseTail", words = { "rat", "mouse", "vermin" }, names = {} },
-		{ id = "rabbits", name = "Rabbits and Hares", icon = "Spell_Magic_PolymorphRabbit", words = { "rabbit", "hare", "bunny", "wabbit" }, names = { "Fluffy", "Thudder" } },
-		{ id = "squirrels", name = "Squirrels and Marmots", icon = "INV_Misc_MonsterTail_03", words = { "squirrel", "marmot", "lemming", "prairie dog" }, names = { "Noarm", "Nibbles" } },
+		{ id = "rabbits", name = "Rabbits and Hares", icon = "Spell_Magic_PolymorphRabbit", words = { "rabbit", "hare", "bunny", "wabbit", "wolpertinger" }, names = { "Fizzles", "Fluffy", "Thudder" } },
+		{ id = "squirrels", name = "Squirrels and Marmots", icon = "INV_Misc_MonsterTail_03", words = { "squirrel", "marmot", "lemming", "prairie dog", "gopher" }, names = { "Noarm", "Nibbles", "Trapped Animal" } },
 		{ id = "skunks", name = "Skunks", icon = "INV_Misc_Pelt_03", words = { "skunk" }, names = { "Flora" } },
 	} },
 	{ id = "farm", name = "Farm and Pasture", icon = "Spell_Nature_Polymorph_Cow", families = {
 		{ id = "cattle", name = "Cows and Pigs", icon = "Spell_Nature_Polymorph_Cow", words = { "cow", "swine", "piglet", "bovine" }, names = { "Bess" } },
 		{ id = "sheep", name = "Sheep and Rams", icon = "Spell_Nature_Polymorph", words = { "sheep", "ewe", "ram" }, names = {} },
-		{ id = "chickens", name = "Chickens", icon = "Spell_Magic_PolymorphChicken", words = { "chicken" }, names = {} },
+		{ id = "chickens", name = "Chickens", icon = "Spell_Magic_PolymorphChicken", words = { "chicken" }, names = { "\"Plucky\" Johnson" } },
 		{ id = "horses", name = "Horses", icon = "Ability_Mount_RidingHorse", words = { "horse", "steed", "blanchy" }, names = {} },
 	} },
 	{ id = "wild", name = "Wild Grazers", icon = "Achievement_WorldEvent_Reindeer", families = {
@@ -29,30 +29,33 @@ local KINDS = {
 		{ id = "gazelles", name = "Gazelles", icon = "Ability_Druid_Cower", words = { "gazelle", "talbuk" }, names = {} },
 	} },
 	{ id = "tame", name = "Cats and Dogs", icon = "Ability_Hunter_Pet_Cat", families = {
-		{ id = "cats", name = "Cats", icon = "Ability_Hunter_Pet_Cat", words = { "cat", "bigglesworth" }, names = { "Badluck", "Cleo", "Effsee", "Fuzz", "Niblet", "Salome", "Underfoot", "Zena" } },
-		{ id = "dogs", name = "Dogs", icon = "Ability_Hunter_Pet_Wolf", words = { "dog" }, names = { "Fang", "Lady", "Soot", "Spike" } },
+		{ id = "cats", name = "Cats", icon = "Ability_Hunter_Pet_Cat", words = { "cat", "bigglesworth" }, names = { "Badluck", "Cleo", "Effsee", "Fuzz", "Narnie", "Niblet", "Salome", "Twinkle", "Underfoot", "Zena" } },
+		{ id = "dogs", name = "Dogs", icon = "Ability_Hunter_Pet_Wolf", words = { "dog" }, names = { "Fang", "Fei Fei", "Lady", "Soot", "Spike", "Tinkerbell" } },
 	} },
 	{ id = "birds", name = "Birds", icon = "INV_Feather_01", families = {
 		{ id = "turkeys", name = "Turkeys", icon = "INV_Thanksgiving_Turkey", words = { "turkey" }, names = {} },
 		{ id = "penguins", name = "Penguins", icon = "INV_Misc_PenguinPet", words = { "penguin" }, names = {} },
-		{ id = "flying", name = "Birds of the Air", icon = "INV_Misc_Birdbeck_01", words = { "parrot", "tickbird", "stormcrow" }, names = { "Corvax", "Ragnarose", "Rook" } },
+		{ id = "flying", name = "Birds of the Air", icon = "INV_Misc_Birdbeck_01", words = { "parrot", "tickbird", "stormcrow", "bat", "cockatrice", "dragonhawk", "hippogryph", "kaliri", "skytalon" }, names = { "Blackbeak", "Corvax", "Cricket", "Jia", "Molly", "O'Reily", "Ragnarose", "Rook", "Treasure" } },
 	} },
 	{ id = "water", name = "Water and Swamp", icon = "Spell_Shaman_Hex", families = {
-		{ id = "frogs", name = "Frogs and Toads", icon = "Spell_Shaman_Hex", words = { "frog", "toad", "biletoad" }, names = {} },
-		{ id = "snakes", name = "Snakes", icon = "Ability_Hunter_SnakeTrap", words = { "snake", "adder", "moccasin" }, names = {} },
-		{ id = "shells", name = "Crabs, Turtles, and Crocolisks", icon = "Ability_Hunter_Pet_Crab", words = { "crab", "turtle", "crocolisk" }, names = {} },
+		{ id = "frogs", name = "Frogs and Toads", icon = "Spell_Shaman_Hex", words = { "frog", "toad", "biletoad" }, names = { "Jubjub", "Umpi" } },
+		{ id = "snakes", name = "Snakes", icon = "Ability_Hunter_SnakeTrap", words = { "snake", "adder", "moccasin", "serpent", "viper" }, names = { "Serpentshrine Parasite" } },
+		{ id = "shells", name = "Crabs, Turtles, and Crocolisks", icon = "Ability_Hunter_Pet_Crab", words = { "crab", "turtle", "crocolisk" }, names = { "Crunchy", "Crusty Bob" } },
 		{ id = "fish", name = "Fish", icon = "INV_Misc_Fish_01", words = { "fish", "trout" }, names = {} },
 	} },
 	{ id = "bugs", name = "Bugs and Crawlers", icon = "Ability_Hunter_Pet_Spider", families = {
-		{ id = "spiders", name = "Spiders and Scorpions", icon = "Ability_Hunter_Pet_Spider", words = { "spider", "scorpion", "crawler" }, names = {} },
-		{ id = "beetles", name = "Beetles and Roaches", icon = "INV_Pet_Cockroach", words = { "roach", "cockroach", "beetle", "bug", "insect", "termite" }, names = {} },
-		{ id = "maggots", name = "Maggots and Larvae", icon = "Ability_Hunter_Pet_Worm", words = { "maggot", "larva", "parasite", "bloodworm" }, names = {} },
+		{ id = "spiders", name = "Spiders and Scorpions", icon = "Ability_Hunter_Pet_Spider", words = { "spider", "scorpion", "crawler", "bloodling" }, names = {} },
+		{ id = "beetles", name = "Beetles and Roaches", icon = "INV_Pet_Cockroach", words = { "roach", "cockroach", "beetle", "bug", "insect", "termite", "scarab", "swarm", "honeybee" }, names = { "Hazzali Parasite", "Wood Mite" } },
+		{ id = "maggots", name = "Maggots and Worms", icon = "Ability_Hunter_Pet_Worm", words = { "maggot", "larva", "parasite", "bloodworm", "worm" }, names = {} },
 	} },
 	{ id = "odd", name = "Spirits and Oddities", icon = "Spell_Nature_WispSplode", families = {
 		{ id = "wisps", name = "Wisps", icon = "Spell_Nature_WispSplode", words = { "wisp" }, names = {} },
 		{ id = "others", name = "Others", icon = "INV_Misc_QuestionMark", words = {}, names = { "Sagan" } },
 	} },
 }
+-- What nobody can meet (e.gone), whatever its kind: in every order it stands under this row, and in no total.
+local GONE = { id = "gone", name = "Unobtainable", icon = ICONS .. "INV_Misc_Bone_Skull_02", order = 99, tip = "Critters that nothing brings on this server: never released, or of an event that is over." }
+
 local FAMILY_OF, OTHERS = {}, nil -- by name
 for i, k in ipairs(KINDS) do
 	k.order, k.icon = i, ICONS .. k.icon
@@ -97,7 +100,7 @@ local function load(view, answer)
 			for _, r in ipairs(result.rows) do
 				local id = num(r[2])
 				if r[1] == "C" then
-					local e = { id = id, low = num(r[3]), high = num(r[4]), state = num(r[5]), kills = num(r[6]), lastKill = num(r[7]), name = text(r[8]), killedBy = J.NonEmpty(text(r[9])), killedAt = num(r[10]), lovedBy = J.NonEmpty(text(r[11])), lovedAt = num(r[12]), how = J.NonEmpty(text(r[13])), era = 0, places = {} }
+					local e = { id = id, low = num(r[3]), high = num(r[4]), state = num(r[5]), kills = num(r[6]), lastKill = num(r[7]), name = text(r[8]), killedBy = J.NonEmpty(text(r[9])), killedAt = num(r[10]), lovedBy = J.NonEmpty(text(r[11])), lovedAt = num(r[12]), how = J.NonEmpty(text(r[13])), gone = num(r[14]) == 1, event = J.NonEmpty(text(r[15])), era = 0, places = {} }
 					e.family = familyOf(e.name)
 					-- When it was first had, whichever came first.
 					e.had = e.killedAt > 0 and e.lovedAt > 0 and math.min(e.killedAt, e.lovedAt) or math.max(e.killedAt, e.lovedAt)
@@ -105,7 +108,7 @@ local function load(view, answer)
 					table.insert(out.entries, e)
 				elseif r[1] == "P" and byId[id] then
 					local where = tostring(r[4])
-					local p = { group = num(r[3]), at = num(r[5]), inside = where == "I", id = where:lower() .. num(r[5]), era = num(r[6]), count = num(r[7]), label = text(r[8]), parent = text(r[9]), areas = J.NonEmpty(text(r[10])) }
+					local p = { group = num(r[3]), at = num(r[5]), inside = where == "I", opens = (where == "I" or where == "O") and num(r[5]) > 0, id = where:lower() .. num(r[5]), era = num(r[6]), count = num(r[7]), label = text(r[8]), parent = text(r[9]), areas = J.NonEmpty(text(r[10])) }
 					table.insert(byId[id].places, p)
 				end
 			end
@@ -117,6 +120,7 @@ local function load(view, answer)
 					return a.label < b.label
 				end)
 				-- It is open to a character as soon as one of its places is.
+				if #e.places == 0 then table.insert(out.copies, setmetatable({ first = true }, { __index = e })) end -- nothing gives it
 				for i, p in ipairs(e.places) do
 					e.era = i == 1 and p.era or math.min(e.era, p.era)
 					table.insert(out.copies, setmetatable({ place = p, era = p.era, first = i == 1 }, { __index = e }))
@@ -133,13 +137,26 @@ end
 -----------------------------------------
 -- what is said about one
 
+local GRAY = { 0.6, 0.6, 0.6 }
+
 local function levels(e) return e.low == e.high and tostring(e.low) or e.low .. "-" .. e.high end
+
+-- The event a critter is there for, in the violet of what doesn't stay.
+local function limited(e) return "|cffc299ffLimited time: " .. e.event .. "|r" end
+
+-- Why nobody can meet it.
+local function whyGone(e) return e.event and e.event .. " is over on this server." or "Nothing on this server brings it." end
 
 local function facts(e)
 	local out = { e.family.name, "level " .. levels(e) }
 	if B.Loved(e.state) then table.insert(out, "|cffff99ccLoved" .. B.ByWhom(e.lovedBy, e.lovedAt) .. "|r") end
 	if B.Killed(e.state) then table.insert(out, "|cff66ff66Killed" .. B.ByWhom(e.killedBy, e.killedAt) .. "|r") end
-	if not done(e) then table.insert(out, "|cffff6666Not yet: kill it, or target it and type /love|r") end
+	if e.event then table.insert(out, limited(e)) end
+	if e.gone then
+		table.insert(out, "|cffff5555Unobtainable|r")
+	elseif not done(e) then
+		table.insert(out, "|cffff6666Not yet: kill it, or target it and type /love|r")
+	end
 	if J.StageLocked(e.era) then table.insert(out, J.StageTag(e.era)) end
 	return out
 end
@@ -154,7 +171,8 @@ local function factsHover(tip, o)
 	else
 		tip:AddLine("Not loved yet: target it and type /love", 1, 1, 1, true)
 	end
-	tip:AddLine("Either one collects it.", 1, 0.82, 0, true)
+	if e.event then tip:AddLine(limited(e), 1, 1, 1, true) end
+	if e.gone then tip:AddLine(whyGone(e) .. " It counts in no total.", 1, 0.33, 0.33, true) else tip:AddLine("Either one collects it.", 1, 0.82, 0, true) end
 	tip:AddLine("ID " .. e.id, 0.6, 0.6, 0.6)
 end
 
@@ -191,6 +209,7 @@ local function build(panel)
 			table.insert(out, { entry = e })
 			if state.spread[e.id] then
 				for _, p in ipairs(e.places) do table.insert(out, { entry = e, place = p }) end
+				if #e.places == 0 then table.insert(out, { entry = e, nowhere = true }) end
 			end
 		end
 		return out
@@ -204,12 +223,14 @@ local function build(panel)
 			local b, r = list.rows[i], state.lines[offset + i]
 			b.row = r
 			J.SetShown(b, r ~= nil)
-			if r and r.place then
+			if r and r.nowhere then
+				b:Fill({ cell = "Nowhere", sub = whyGone(r.entry) })
+			elseif r and r.place then
 				local p, locked = r.place, J.StageLocked(r.place.era)
-				b:Fill({ cell = p.at == 0 and "Summoned" or p.label, side = p.count > 0 and p.count .. (p.count == 1 and " spot" or " spots") or p.at > 0 and "summoned" or "", sub = (p.areas or p.parent) .. (locked and "  |cffff6655(stage " .. p.era .. ")|r" or "") })
+				b:Fill({ cell = p.at == 0 and "Summoned" or p.label, side = p.count > 0 and p.count .. (p.count == 1 and " spot" or " spots") or p.at > 0 and "summoned" or "", sub = (r.entry.event and limited(r.entry) or p.areas or p.parent) .. (locked and "  |cffff6655(stage " .. p.era .. ")|r" or "") })
 			elseif r then
 				local e = r.entry
-				b:Fill({ label = e.name, icon = e.family.icon, level = 0, open = state.spread[e.id] or false, done = done(e), mark = B.Killed(e.state), locked = J.StageLocked(e.era) and not done(e), picked = page.picked ~= nil and page.picked.id == e.id })
+				b:Fill({ label = e.name, icon = e.family.icon, level = 0, open = state.spread[e.id] or false, done = done(e), gray = e.gone, color = e.gone and GRAY or nil, mark = B.Killed(e.state), locked = J.StageLocked(e.era) and not done(e), picked = page.picked ~= nil and page.picked.id == e.id })
 			end
 		end
 		list.Update(#state.lines, page.message)
@@ -217,9 +238,9 @@ local function build(panel)
 
 	local function click(b)
 		local r = b.row
-		if not r then return end
+		if not r or r.nowhere then return end
 		if r.place then
-			if r.place.at == 0 then return end
+			if not r.place.opens then return end
 			-- Back returns to the critter it was a place of.
 			if not panel.Page.picked or panel.Page.picked.id ~= r.entry.id then panel.Page.Select(r.entry) end
 			J.Step(openPlace, r.entry, r.place)
@@ -235,6 +256,7 @@ local function build(panel)
 		local r = b.row
 		if not r then return end
 		local e, p = r.entry, r.place
+		if r.nowhere then tip:SetText(whyGone(e), 1, 1, 1, 1, true) return end
 		if not p then
 			tip:SetText(e.name, 1, 1, 1)
 			killedMark(tip, B.Killed(e.state))
@@ -242,8 +264,9 @@ local function build(panel)
 		end
 		tip:SetText(e.name, 1, 1, 1)
 		tip:AddLine(p.label .. (p.areas and ": " .. p.areas or ""), 0.75, 0.75, 0.75, true)
+		if e.event then tip:AddLine(limited(e), 1, 1, 1, true) end
 		if J.StageLocked(p.era) then tip:AddLine(J.LockLine(p.era), 1, 0.4, 0.3, true) end
-		if p.at > 0 then tip:AddLine(p.inside and "Click to open its page" or "Click to reveal in map", 0.5, 0.9, 0.5) end
+		if p.opens then tip:AddLine(p.inside and "Click to open its page" or "Click to reveal in map", 0.5, 0.9, 0.5) end
 	end
 
 	local page = J.CreateCatalogPage(panel, {
@@ -255,23 +278,32 @@ local function build(panel)
 			outdated = function (view) return B.Outdated(known[view]) end,
 			items = function (data) return byPlace() and data.copies or data.entries end,
 			report = function (data)
-				local n = 0
-				for _, e in ipairs(data.entries) do if done(e) then n = n + 1 end end
-				J.ReportProgress(KEY, data.view, n, #data.entries, B.SECTIONS.C.tip)
+				local n, total = 0, 0
+				for _, e in ipairs(data.entries) do
+					if not e.gone then
+						total = total + 1
+						if done(e) then n = n + 1 end
+					end
+				end
+				J.ReportProgress(KEY, data.view, n, total, B.SECTIONS.C.tip)
 			end,
 		},
 		organize = {
 			orders = {
-				{ key = "kind", name = "By kind", tip = "What sort of animal it is.", path = function (e) return { e.family.kind, e.family } end },
+				{ key = "kind", name = "By kind", tip = "What sort of animal it is.", path = function (e) return e.gone and { GONE } or { e.family.kind, e.family } end },
 				{ key = "place", name = "By place", tip = "Where they live: continents and their zones, dungeons and raids, and what is summoned.", path = function (e)
+					if e.gone then return { GONE } end
 					local p = e.place or e.places[1]
 					return p and { B.LandNode("C", p.parent), { id = p.id, name = p.label, icon = J.NameIcon(p.label) } }
 				end },
-				J.OrderBy(J.FACETS.expansion, function (e) return { e.family } end, { tip = "Which part of the progression opens the first place of each on this server." }),
+				J.OrderBy(J.Derive(J.FACETS.expansion, { of = function (_, e) return e.gone and GONE or J.FACETS.expansion:of(e) end }), function (e) return e.gone and {} or { e.family } end, { tip = "Which part of the progression opens the first place of each on this server." }),
 			},
 			-- A search looks through every place at once, so there a critter is listed once. The page asks with a view, the sidebar without.
 			keep = function (e, view) return not view or e.first ~= false or not panel.Page or not panel.Page.Searching() end,
-			count = function (e) return done(e) and 1 or 0, 1 end,
+			count = function (e)
+				if e.gone then return 0, 0 end
+				return done(e) and 1 or 0, 1
+			end,
 			pinned = J.Derive(J.PINNED, { is = function (e) return e.first ~= false and J.IsPinned(KEY, e.id) end }),
 		},
 		search = { delay = 0.2, match = function (e, words)

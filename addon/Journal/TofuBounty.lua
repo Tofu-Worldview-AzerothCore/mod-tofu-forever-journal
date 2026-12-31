@@ -16,7 +16,7 @@ local SECTIONS = {
 	C = { key = "critters", name = "Critters", icon = "Interface\\Icons\\Spell_Magic_PolymorphRabbit", tip = "Critters killed or given a /love, in the view shown. One counts for the whole account." },
 	W = { key = "bosses", name = "World Bosses", icon = "Interface\\Icons\\INV_Misc_Head_Dragon_Black", tip = "World bosses killed, in the view shown. One kill counts for the whole account." },
 }
-local PLACE_ICONS = { ["Dungeons and raids"] = "Interface\\Icons\\Achievement_Boss_EdwinVancleef", ["Summoned"] = "Interface\\Icons\\INV_Misc_Rune_01" }
+local PLACE_ICONS = { ["Dungeons and raids"] = "Interface\\Icons\\Achievement_Boss_EdwinVancleef", ["Elsewhere"] = "Interface\\Icons\\INV_Misc_Map_01", ["Summoned"] = "Interface\\Icons\\INV_Misc_Rune_01" }
 
 local function has(flags, b) return bit.band(flags or 0, b) ~= 0 end
 local function killed(state) return has(state, STATE_KILLED) or has(state, STATE_KILLED_ACH) end
@@ -28,7 +28,7 @@ for letter, s in pairs(SECTIONS) do
 	local function isKilled(e) return killed(e.state) end
 	local function isLoved(e) return loved(e.state) end
 	local love = letter == "C" and J.Filters.Choices("Love", { { "loved", "Loved", isLoved }, { "notLoved", "Not loved", function (e) return not isLoved(e) end } }) or {}
-	J.UseFilter(s.key, { J.Filters.Progress(isKilled, { "killed", "Killed" }, { "notKilled", "Not killed" }), love, J.Filters.Locked(letter == "C" and critterDone or isKilled), letter ~= "C" and J.Filters.Leaves(isKilled) or {} })
+	J.UseFilter(s.key, { J.Filters.Progress(isKilled, { "killed", "Killed" }, { "notKilled", "Not killed" }), love, J.Filters.Locked(letter == "C" and critterDone or isKilled), letter ~= "C" and J.Filters.Leaves(isKilled) or J.Filters.Unobtainable(critterDone, function (e) return e.gone end) })
 	J.RegisterViews(s.key, { E = true, A = true, H = true, C = true })
 end
 
@@ -201,7 +201,7 @@ function J.OpenBounty(section, zone, boss)
 end
 function J.OpenWorldBoss(entry) J.OpenBounty("W", nil, entry) end
 
-local ORDER = { ["Eastern Kingdoms"] = 1, ["Kalimdor"] = 2, ["Outland"] = 3, ["Northrend"] = 4, ["Dungeons and raids"] = 6, ["Summoned"] = 7 }
+local ORDER = { ["Eastern Kingdoms"] = 1, ["Kalimdor"] = 2, ["Outland"] = 3, ["Northrend"] = 4, ["Dungeons and raids"] = 6, ["Elsewhere"] = 7, ["Summoned"] = 8 }
 local GREEN, RED = "|cff66ff66", "|cffff6666"
 
 -- What was open is kept in JournalCharDB.tofuCreatures, by page; before 2026-12-27 as a group, and before 2026-12-26 for the three together.
