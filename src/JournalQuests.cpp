@@ -236,6 +236,8 @@ namespace Journal::Quests
 
         // Tofu: givers that no spawn and no script brings (checked by hand, 2026-12-25): a rule can't tell them from the ones a script does bring. One that gets a spawn leaves the list by itself.
         constexpr uint32 GIVER_NEVER_THERE[] = { 4118, 6846, 6847, 6848, 6901, 7001, 7002, 8900, 8901, 8902, 9165, 11022, 11242, 11403, 11454, 12062, 12318, 13481, 13482 };
+        // Tofu: quests nobody gets that share a listed quest's title but have a text of their own, and two whose title only looks like a developer's note (10061 has "nyi" in it, 2018 ends in " test"). Read by hand, 2026-12-31.
+        constexpr uint32 LISTED_ALL_THE_SAME[] = { 2018, 5383, 8329, 8896, 9347, 10046, 10061, 10080, 10088, 10214, 10404, 10529, 10530, 10933, 10934 };
         // Tofu: quests that ask for something only the level 60 Onyxia's Lair or the level 60 Naxxramas gives (the Head of Onyxia, the Mature Black Dragon Sinew, Atiesh's splinters, the Corrupted Ashbringer), so they end when those doors close.
         constexpr uint32 NEEDS_LEVEL_60_RAID[] = { 7490, 7495, 7635, 9250, 9251, 9501300, 9501301 };
         // Tofu: the ones of those that start with something only the level 60 Naxxramas gives (Atiesh's splinters, the Corrupted Ashbringer), so they open with its door. The rest of their chains follows (StagesByNeed).
@@ -1900,13 +1902,13 @@ namespace Journal::Quests
                 continue;
             }
             leftOut[questId] = why;
-            if (reason && IsReadableTitle(quest->GetTitle()))
+            if (reason && (IsReadableTitle(quest->GetTitle()) || In(LISTED_ALL_THE_SAME, questId)))
                 nobody[questId] = reason;
         }
         for (auto const& [questId, reason] : nobody)
         {
             Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
-            if (titles.count(quest->GetTitle()))
+            if (titles.count(quest->GetTitle()) && !In(LISTED_ALL_THE_SAME, questId))
                 continue; // another version of it is listed
             leftOut.erase(questId);
             addQuest(questId, quest);
