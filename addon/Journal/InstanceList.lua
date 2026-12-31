@@ -304,7 +304,7 @@ local function createTierBar(parent, page)
 				c:SetPoint("TOPLEFT", self, "TOPLEFT", 4 + (i - 1) * each, -4)
 				c:SetSize(each, BAR_HEIGHT - 8)
 				c.title:SetText((i == 1 and "Your raid tier" or i == 2 and "Next" or "After that") .. ", stage " .. t.stage)
-				c.name:SetText(namesOf(t))
+				J.FitText(c.name, namesOf(t), each - 16, GameFontHighlight, GameFontHighlightSmall)
 				c.howText = i > 1 and J.STAGE_OPENED_BY[t.stage] or nil
 				if i == 1 then
 					-- The stage is this character's own, and so is the count.

@@ -567,6 +567,7 @@ local function buildTab(kind, panel)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		J.HoverWhole(b, { b.name, b.sub })
 	end
 
 	-- Tofu: under a row's name, what it is listed under by source.
@@ -581,7 +582,8 @@ local function buildTab(kind, panel)
 		b.icon:SetTexture(J.EntryIcon(kind, e))
 		b.icon:SetDesaturated(not e.mine)
 		-- A pet's own name (mod-companion-auras); the row's tooltip still names the pet.
-		b.name:SetText((kind == "pets" and J.CompanionCustomName(e)) or J.EntryName(kind, e) or ("item " .. e.id))
+		local room = b:GetWidth() - 66 - (b.marks:SetEntry(e) or 0)
+		J.FitText(b.name, (kind == "pets" and J.CompanionCustomName(e)) or J.EntryName(kind, e) or ("item " .. e.id), room, GameFontNormal, GameFontNormalSmall)
 		if e.mine then
 			local r, g, bl = J.QualityColor(e.quality)
 			b.name:SetTextColor(r, g, bl)
@@ -589,10 +591,9 @@ local function buildTab(kind, panel)
 			b.name:SetTextColor(0.6, 0.6, 0.6)
 		end
 		local locked = J.EntryLocked(e)
-		b.sub:SetText(locked and J.StageTag(e.reqState) or summary(e))
+		J.FitText(b.sub, locked and J.StageTag(e.reqState) or summary(e), room, GameFontHighlightSmall)
 		setShown(b.lock, locked)
 		setShown(b.selectedBg, state.selected == e)
-		b.marks:SetEntry(e)
 		b:Show()
 	end
 

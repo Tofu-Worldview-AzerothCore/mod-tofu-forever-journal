@@ -982,9 +982,8 @@ function P.Page(panel)
 		fs:SetTextColor(r or 1, g or 1, b or 1)
 		fs:ClearAllPoints()
 		fs:SetPoint("TOPLEFT", content, "TOPLEFT", x or 0, self.y)
-		fs:SetWidth(w or (self.width - (x or 0)))
 		fs:SetText(str)
-		self.y = self.y - fs:GetStringHeight() - 4
+		self.y = self.y - J.TextHeight(fs, w or (self.width - (x or 0))) - 4
 		return fs
 	end
 
@@ -1000,9 +999,8 @@ function P.Page(panel)
 		fs:SetTextColor(r or 1, g or 1, b or 1)
 		fs:ClearAllPoints()
 		fs:SetPoint("TOPLEFT", content, "TOPLEFT", x, top)
-		fs:SetWidth(w)
 		fs:SetText(str)
-		return fs:GetStringHeight(), fs
+		return J.TextHeight(fs, w), fs
 	end
 
 	-- A row of cells { text, x, width, r, g, b }; returns the row's top.

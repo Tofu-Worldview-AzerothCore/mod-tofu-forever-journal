@@ -39,7 +39,7 @@ end
 -- J.CreateRail(parent, onSelect, opts) fills the parent's left side; onSelect(id) runs at a click. opts: top (how far below the parent's top it starts, 0 by default), width (J.RAIL_WIDTH by default; J.RAIL_WIDE for lists of zones), icons (textures by row id, for rows that bring none), folders (true: a row with children only opens and closes; without it such a row is a page of its own, and a second click on it closes it).
 -- rail:Mark(id) and rail:EachRow(run) are for secure buttons over the rows: see there.
 -- rail:Set(tree, selected, reveal): tree = { { id, name, icon, coords, color, note, locked, done, total, countText, tip, children = { the same }, opens } }. opens = true: the row opens, but its children are asked for when it is picked; it has the arrow from the start, and the page sets the tree again once it has them. countText() replaces "done / total" in the hover. A row without an icon has its parent's, else a question mark; one without a total has no bar. note is a short gray text at the right; locked draws the padlock and grays the name; tip is a line of the hover, or fn(tooltip). The branch that holds selected opens when selected changes; reveal opens it again and scrolls to it.
-J.RAIL_WIDTH, J.RAIL_WIDE = 196, 230
+J.RAIL_WIDTH, J.RAIL_WIDE = 196, 244
 local RAIL_ROW = 30
 local RAIL_ART = "Interface\\AchievementFrame\\"
 local RAIL_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -100,7 +100,7 @@ function J.CreateRail(parent, onSelect, opts)
 		b.note = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 		b.note:SetJustifyH("RIGHT")
 		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		b.label:SetHeight(14) -- one line; a name that does not fit ends in dots, and the hover has all of it
+		b.label:SetHeight(14) -- one line (J.FitText); the hover has the name too
 		b.label:SetJustifyH("LEFT")
 		railArt(b, "HIGHLIGHT", "UI-Achievement-Category-Highlight", "ADD")
 		b.chosen = railArt(b, "BORDER", "UI-Achievement-Category-Highlight", "ADD") -- over the plate, under the icon
@@ -166,13 +166,13 @@ function J.CreateRail(parent, onSelect, opts)
 				b.note:SetPoint("RIGHT", b, "RIGHT", -12, lift)
 				b.note:SetText(c.note or "")
 				J.SetLocked(b, c.locked, { size = 12, point = { "CENTER", b.icon, "BOTTOMRIGHT", -2, 5 } })
-				b.label:SetFontObject(depth > 0 and GameFontHighlight or GameFontNormal)
 				local color = c.locked and { r = 0.6, g = 0.6, b = 0.6 } or c.color or depth > 0 and { r = 1, g = 1, b = 1 } or { r = 1, g = 0.82, b = 0 }
 				b.label:SetTextColor(color.r, color.g, color.b)
 				b.label:ClearAllPoints()
 				b.label:SetPoint("LEFT", b, "LEFT", 33 + gutter, lift)
 				if c.note and c.note ~= "" then b.label:SetPoint("RIGHT", b.note, "LEFT", -4, 0) else b.label:SetPoint("RIGHT", b, "RIGHT", -12, lift) end
-				b.label:SetText(c.name)
+				local taken = 33 + gutter + depth * 14 + 12 + ((c.note or "") ~= "" and J.TextWidth(c.note, GameFontDisableSmall) + 4 or 0)
+				J.FitText(b.label, c.name, (opts.width or J.RAIL_WIDTH) - 38 - taken, depth > 0 and GameFontHighlight or GameFontNormal, depth > 0 and GameFontHighlightSmall or GameFontNormalSmall)
 				b.progress:SetCount(c.done, c.total)
 				J.SetShown(b.progress, counted)
 				local icon = c.icon or opts.icons and opts.icons[c.id]

@@ -412,6 +412,7 @@ local function makeRow(c)
 		end
 		Journal.OpenQuest(q.id)
 	end)
+	J.HoverWhole(r, { r.name, r.giver })
 	return r
 end
 
@@ -479,9 +480,8 @@ local function placeMarks(r, q, width)
 	for n, text in ipairs(tags) do
 		taken = taken + tagOf(r, n):Set(text) + 4
 	end
-	r.name:SetWidth(0)
-	local wanted = (r.name:GetStringWidth() or width) + 2
-	local nameWidth = math.max(60, math.min(wanted, width - taken - 6))
+	local nameWidth = math.max(60, math.min(J.TextWidth(r.name:GetText(), GameFontNormal), width - taken - 6))
+	J.FitText(r.name, r.name:GetText(), nameWidth, GameFontNormal, GameFontNormalSmall)
 	r.name:SetWidth(nameWidth)
 	r.name:SetHeight(14)
 	local x = TEXT_X + nameWidth + 4
@@ -988,12 +988,13 @@ function J.CreateQuestList(parent, lazyItems)
 			r.name:SetText(string.format("|cff%02x%02x%02x[%d]|r %s", color.r * 255, color.g * 255, color.b * 255, level or 0, q.name) .. flagText(q))
 			r.name:SetTextColor(nameColor(q))
 			r.pay:SetText(payText(q))
-			placeMarks(r, q, width - TEXT_X - (r.pay:GetStringWidth() or 0) - 16)
+			placeMarks(r, q, width - TEXT_X - J.TextWidth(r.pay:GetText()) - 16)
 			local status, statusColor = statusOf(q, list.view)
 			r.status:SetText(status)
 			r.status:SetTextColor(statusColor[1], statusColor[2], statusColor[3])
-			r.giver:SetText(giverText(q))
-			r.giver:SetWidth(math.max(80, width - TEXT_X - (r.status:GetStringWidth() or 120) - 16))
+			local room = math.max(80, width - TEXT_X - J.TextWidth(status) - 16)
+			J.FitText(r.giver, giverText(q), room, GameFontHighlightSmall)
+			r.giver:SetWidth(room)
 
 			local top = 42
 			if not inGroup and q.start and (q.step or 0) > 0 then

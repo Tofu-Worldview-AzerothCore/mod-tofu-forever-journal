@@ -151,14 +151,12 @@ local function fact(name, value, color, go, tip)
 	b.go, b.tip = go, tip
 	b:SetWidth(d.width)
 	b.name:SetText(name)
-	b.value:SetWidth(0)
 	b.value:SetText(value)
 	local room = d.width - LABEL - 4
-	b.value:SetWidth(math.min(room, (b.value:GetStringWidth() or room) + 2))
 	color = go and { 1, 0.82, 0 } or color or { 1, 1, 1 }
 	b.value:SetTextColor(color[1], color[2], color[3])
 	J.SetShown(b.glow, go ~= nil)
-	b:SetHeight(b.value:GetStringHeight() + 7)
+	b:SetHeight(J.TextHeight(b.value, room) + 7)
 	d.Put(b, 0, b:GetHeight() + 1)
 end
 

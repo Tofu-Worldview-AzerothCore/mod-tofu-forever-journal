@@ -646,8 +646,8 @@ local function drawRail(found)
 			local art = best and select(3, GetSpellInfo(best.source.spell))
 			J.SetShown(row.art, art ~= nil)
 			if art then row.art:SetTexture(art) end
-			row.name:SetText((not c and "|cffb0b0b0" or not best and GRAY or c.best == 2 and GREEN or YELLOW) .. category.name .. "|r")
-			row.by:SetText(not c and "" or not best and "|cff808080Missing|r" or "|cffd0d0d0" .. (GetSpellInfo(best.source.spell) or "") .. "|r")
+			J.FitText(row.name, (not c and "|cffb0b0b0" or not best and GRAY or c.best == 2 and GREEN or YELLOW) .. category.name .. "|r", 106, GameFontHighlightSmall)
+			J.FitText(row.by, not c and "" or not best and "|cff808080Missing|r" or "|cffd0d0d0" .. (GetSpellInfo(best.source.spell) or "") .. "|r", 88, GameFontHighlightSmall)
 			row.warn = #rivals(category.id) > 0
 			J.SetShown(row.mark, row.warn)
 			J.SetShown(row.selected, lit[category.id] or false)

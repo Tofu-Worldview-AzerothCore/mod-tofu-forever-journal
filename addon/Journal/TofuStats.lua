@@ -741,6 +741,7 @@ local function buildCards(content)
 		g.hover:EnableMouse(true)
 		g.hover:SetHeight(34)
 		J.SetTooltip(g.hover, function (tooltip) if g.tip then g.tip(tooltip) end end)
+		J.HoverWhole(g.hover, { g.note })
 		for _, index in ipairs(spec.hands) do
 			local h = HANDS[index]
 			local b = createSlot(damage)
@@ -937,6 +938,7 @@ local function buildCards(content)
 					region:SetPoint("TOP", damage, "TOPLEFT", middle, y)
 				end
 				g.note:SetWidth(wide - 6)
+				J.FitText(g.note, g.note:GetText(), wide - 6, GameFontDisableSmall)
 				g.hover:ClearAllPoints()
 				g.hover:SetPoint("TOP", damage, "TOPLEFT", middle, -HEAD - 68)
 				g.hover:SetWidth(wide - 6)

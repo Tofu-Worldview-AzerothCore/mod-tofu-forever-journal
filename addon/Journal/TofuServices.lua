@@ -417,6 +417,7 @@ local function buildRestore(v)
 	local foot = label(list, "GameFontHighlightSmall")
 	foot:SetPoint("BOTTOMLEFT", list, "BOTTOMLEFT", 12, 11)
 	foot:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -12, 11)
+	foot:SetHeight(24) -- two lines; held by its sides alone it would be cut to one
 	foot:SetText(NOT_RESTORED .. " " .. GUILD_AFTER)
 	local area = J.CreateScrollArea(list)
 	area:SetPoint("TOPLEFT", list, "TOPLEFT", 8, -38)

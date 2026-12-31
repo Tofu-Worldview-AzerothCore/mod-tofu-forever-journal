@@ -138,7 +138,8 @@ local function createDay(grid, index, w, h, spec)
 				b:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 5, 3 + (shown - i) * height)
 				-- Both given, so that the client cuts a long name with "...".
 				b.text:SetSize(w - 10, height)
-				b.text:SetText(l.text)
+				J.FitText(b.text, l.text, height == SMALL and w - 10 or math.huge, GameFontHighlightSmall)
+				b.text.cut = true -- the day's hover has every name whole
 				b.text:SetTextColor(l.r or 1, l.g or 1, l.b or 1)
 				J.SetShown(b.on, l.picked)
 			end

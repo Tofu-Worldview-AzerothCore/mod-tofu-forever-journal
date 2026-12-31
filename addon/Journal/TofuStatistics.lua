@@ -254,7 +254,7 @@ local function build(panel)
 					f.bg:SetAlpha(0.5)
 				end
 				f.name:SetText((item.own and BOOK or "") .. item.name)
-				for i, fs in ipairs(f.values) do fs:SetText(item.values[i]) end
+				for i, fs in ipairs(f.values) do J.FitText(fs, item.values[i], COLUMN - 6, GameFontHighlightSmall) end
 			end,
 		},
 	})

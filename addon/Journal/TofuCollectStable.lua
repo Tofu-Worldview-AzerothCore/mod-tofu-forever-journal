@@ -576,6 +576,7 @@ local function build(panel)
 		tip:SetText("Collected", 0.4, 1, 0.4)
 		for _, o in ipairs(e.owners) do tip:AddLine(o.pet .. ", " .. o.name .. "'s", 1, 1, 1) end
 	end)
+	J.HoverWhole(owners, { info })
 	local model = J.CreateModelView(right)
 	-- The model fills the pane, as on Mounts and Pets; beside a pet's stand its moves and talents.
 	local function layPane(pet)
@@ -995,7 +996,7 @@ local function build(panel)
 		local look = looks and looks.byId[p.look]
 		if look then table.insert(parts, look.name) end
 		if p.stored > 0 then table.insert(parts, "stored " .. J.FormatDate(p.stored)) end
-		info:SetText(table.concat(parts, "  |cff808080-|r  "))
+		J.FitText(info, table.concat(parts, "  |cff808080-|r  "), right:GetWidth() - NAME_X - 40, GameFontHighlightSmall)
 		J.ShowCreature(model, p.creature, false)
 
 		local stored = p.home == "J"
@@ -1057,8 +1058,8 @@ local function build(panel)
 		if e.exotic then table.insert(parts, "exotic, needs Beast Mastery") end
 		local first, more = e.owners[1], #e.owners - 1
 		table.insert(parts, first and "|cff66ff66Collected: " .. first.pet .. ", " .. first.name .. "'s" .. (more > 0 and " and " .. more .. " more" or "") .. "|r" or "|cffff6666Not collected yet|r")
-		if J.StageLocked(e.era) then table.insert(parts, "|cffff6655" .. J.LockLine(e.era) .. "|r") end
-		info:SetText(table.concat(parts, "  |cff808080-|r  "))
+		if J.StageLocked(e.era) then table.insert(parts, J.StageTag(e.era)) end
+		J.FitText(info, table.concat(parts, "  |cff808080-|r  "), right:GetWidth() - NAME_X - 40, GameFontHighlightSmall)
 		J.ShowCreature(model, e.creature, J.StageLocked(e.era) and not collected(e, view))
 	end
 

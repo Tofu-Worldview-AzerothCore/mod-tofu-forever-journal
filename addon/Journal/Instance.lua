@@ -208,6 +208,7 @@ local function makeBossRow()
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+	J.HoverWhole(b, { b.text })
 	b:SetScript("OnClick", function (self)
 		PlaySound("igMainMenuOptionCheckBoxOn")
 		if self.go then self.go() return end
@@ -328,7 +329,7 @@ local function drawNotes(inst, variant)
 			fs:SetText(text)
 		end
 		put(notes.lore, 0, width, note.lore or "")
-		if note.lore then y = y + notes.lore:GetStringHeight() + 5 end
+		if note.lore then y = y + J.TextHeight(notes.lore, width) + 5 end
 		for _, t in ipairs(TIPS) do
 			local text = shown[t[1]]
 			setShown(t.name, text ~= nil)
@@ -336,7 +337,7 @@ local function drawNotes(inst, variant)
 			if text then
 				put(t.name, 0, 44, t[2])
 				put(t.text, 46, width - 46, text)
-				y = y + t.text:GetStringHeight() + 4
+				y = y + J.TextHeight(t.text, width - 46) + 4
 			end
 		end
 		notes:SetContentHeight(y)
@@ -391,13 +392,17 @@ local function pickVariant(inst)
 	return options[1]
 end
 
+-- The room of a boss's name, between its badge and the checks at the right.
+local function nameRoom(b) return b:GetWidth() - 89 - (b.foldKey and 16 or 0) end
+
 -- Tofu: the word under a boss's name, or nil for none; returns how high the row is with it. The name keeps the row's width, on two lines when it needs them.
 local function setTag(b, text)
 	setShown(b.tag, text ~= nil)
+	J.FitText(b.text, b.text:GetText(), math.huge, GameFontHighlight) -- a member's row before may have made it smaller
 	local lines, height = 26, BOSS_ROW
 	if text then
 		b.tag:Set(text)
-		lines = (b.text:GetStringHeight() or 0) > 16 and 26 or 14
+		lines = J.TextWidth(b.text:GetText(), GameFontHighlight) > nameRoom(b) and 26 or 14
 		height = lines + J.TAG_HEIGHT + 7
 	end
 	b.text:SetHeight(lines)
@@ -484,6 +489,7 @@ local function layoutBosses(inst, bosses, variant, st)
 		b.text:SetText(m.name)
 		b.text:SetTextColor(like:GetTextColor())
 		setTag(b, nil)
+		J.FitText(b.text, m.name, nameRoom(b) - 8, GameFontHighlight, GameFontHighlightSmall)
 		b.text:SetHeight(14)
 		b.text:SetPoint("LEFT", b.badge, "RIGHT", 14, 0)
 		b:SetHeight(MEMBER_ROW)
