@@ -37,7 +37,7 @@
  *            a criterion that table disables turns off has no row, unless all of them are off
  *   ACHM:<req>:<criterion>      -> ACHMR:<req>:<ok|none>:<where>, ACHME   flags the criterion's creature or object on the map
  *   TTL:<req>                   -> TTLR:<req>:<rows>:<lifetime honorable kills>, TTLD rows, TTLE   every title
- *       row  <title id>,<bit index>,<known 0/1>,<kind>,<id>,<need>,<faction>,<name>,<source name>,<era>,<Alliance guid>,<Horde guid>,<group>,<class mask>,<race mask>,<Alliance date>,<Horde date>,<viewer's date>,<each faction earns it by itself 0/1>,<points>,<achievements>
+ *       row  <title id>,<bit index>,<known 0/1>,<kind>,<id>,<need>,<faction>,<name>,<source name>,<era>,<Alliance guid>,<Horde guid>,<group>,<class mask>,<race mask>,<Alliance date>,<Horde date>,<viewer's date>,<each faction earns it by itself 0/1>,<points>,<achievements>,<gone>
  *            kind    A achievement reward, from achievement_reward or mod-realm-first-titles (id = achievement, the viewer's faction's own when each faction has one), Q quest reward (id = quest), H honor rank (Journal::PvpRank; id = the achievement for holding the rank, 0 when the data has none; need = lifetime honorable kills), X unobtainable on this server (the arena season titles), - no source in this server's data
  *            faction A or H when only that faction can get the title, else -
  *            name    the male name (%s is the character), for clients without the title in their CharTitles.dbc; source name: the achievement's or quest's name
@@ -46,6 +46,7 @@
  *            masks   the classes and races that can get it, bit 1 << (id - 1), 0 for all
  *            dates   when that character earned the title's achievement (Unix time), 0 when nothing keeps a date (quest rewards)
  *            points  of the title's achievement and all that it takes, over how many achievements (PointsToward); 0 and 0 without an achievement
+ *            gone    the progression stage at which that achievement goes away for good, 0 for never
  *
  * Released under the MIT License.
  */
@@ -442,7 +443,7 @@ namespace
                     AddNeeded(c->complete_achievement.linkedAchievement, team, needed);
     }
 
-    // The points of an achievement and all that it takes, and how many achievements that is, as the last two fields of a TTL row.
+    // The points of an achievement and all that it takes, and how many achievements that is, as two fields of a TTL row.
     std::string PointsToward(uint32 id, TeamId team)
     {
         std::set<uint32> needed;
@@ -523,6 +524,9 @@ namespace
             s.id[TEAM_ALLIANCE] = s.id[TEAM_HORDE] = questId;
             if (uint32 map = Index::QuestMap(questId))
                 s.era = Era::Map(map);
+            else if (quest->GetZoneOrSort() > 0) // of the open world: its zone's (of the Shattered Sun: the Isle of Quel'Danas)
+                if (AreaTableEntry const* area = sAreaTableStore.LookupEntry(uint32(quest->GetZoneOrSort())))
+                    s.era = Era::Zone(area->mapid, area->zone ? area->zone : area->ID);
             if (auto itr = questAchievements.find(questId); itr != questAchievements.end())
             {
                 s.kind = 'A';
@@ -1274,7 +1278,8 @@ namespace
                 Account::Done const horde = EarliestHolder(snap, id, s, Account::View::HORDE);
                 tail += "," + std::to_string(alliance.guid) + "," + std::to_string(horde.guid) + "," + s.group + "," + std::to_string(s.classMask) + "," + std::to_string(s.raceMask) + "," + std::to_string(alliance.date) + "," + std::to_string(horde.date)
                     + "," + std::to_string(EarliestHolder(snap, id, s, Account::View::CHARACTER).date) + "," + (s.kind == 'H' || (s.kind == 'A' && PvpProgress::IsPvp(sourceId)) ? "1" : "0")
-                    + PointsToward(s.kind == 'A' || s.kind == 'H' ? sourceId : 0, s.id[team] ? TeamId(team) : team == TEAM_HORDE ? TEAM_ALLIANCE : TEAM_HORDE);
+                    + PointsToward(s.kind == 'A' || s.kind == 'H' ? sourceId : 0, s.id[team] ? TeamId(team) : team == TEAM_HORDE ? TEAM_ALLIANCE : TEAM_HORDE)
+                    + "," + std::to_string(Era::On() && s.kind == 'A' ? Criteria::GoneAt(sourceId) : 0);
                 std::string source = s.kind == 'A' || (s.kind == 'H' && sourceId) ? AchievementName(sourceId) : s.kind == 'Q' ? QuestName(sourceId) : "";
                 std::string row = head + Escape(DbcString(title->nameMale), 60) + "," + Escape(source, 60) + tail;
                 if (row.size() > budget)

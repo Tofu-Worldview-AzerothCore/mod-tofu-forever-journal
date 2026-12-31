@@ -2639,6 +2639,8 @@ namespace Journal::Collections
                     return 2;
                 case Journal::WorldBossGoals::OUTLAND:
                     return IP_TBC;
+                case 416: // Scarab Lord: the war effort and the gong come once Blackwing Lair is done
+                    return 3;
                 case 560: // Deadliest Catch: Gahz'ranka
                     return Index::MapEra(MAP_ZUL_GURUB);
                 case 144: // The Lurker Above

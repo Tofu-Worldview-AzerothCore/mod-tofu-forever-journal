@@ -63,6 +63,7 @@ local function loadTitles(done)
 				}
 				t.points, t.parts = tonumber(r[20]), tonumber(r[21]) or 0 -- of its achievement and all that it takes; none on an older server
 				if t.parts == 0 then t.points = nil end
+				t.gone = tonumber(r[22]) or 0 -- the stage from which its achievement can't be earned any more
 				t.scope = A.ScopeOf(tonumber(r[19]) == 1, t.faction) -- a title of PvP, as its achievement
 				if t.name == "" then t.name = GetTitleName and GetTitleName(t.bit) or ("Title " .. t.id) end
 				-- "%s the Diplomat" reads "<name> the Diplomat"; the list sorts by the title itself.
@@ -168,6 +169,8 @@ local function tooltip(t, tip)
 	if t.first and not t.doneHere then tip:AddLine("This character does not have it.", 0.7, 0.7, 0.7) end
 	if J.OtherFaction(t) then tip:AddLine("Only " .. (t.faction == "H" and "Horde" or "Alliance") .. " characters can have it.", 0.7, 0.7, 0.7) end
 	if t.group:sub(1, 1) == "F" then tip:AddLine(A.REALM_FIRST_NOTE, 0.7, 0.7, 0.7, true) end
+	local leaves = t.kind == "A" and A.GoneNote({ id = t.source, gone = t.gone })
+	if leaves then tip:AddLine(leaves, A.PROGRESSION_COLOR[1], A.PROGRESSION_COLOR[2], A.PROGRESSION_COLOR[3], true) end
 	for _, text in ipairs(t.kind == "A" and A.SpecialNotes(t.source) or {}) do tip:AddLine(text, 0.7, 0.7, 0.7, true) end
 	if t.kind == "H" then tip:AddLine("Every honorable kill counts, bots included. Ranks are kept for life.", 0.7, 0.7, 0.7, true) end
 	if fromAchievement(t) or t.kind == "Q" then tip:AddLine("Click to open the " .. (t.kind == "Q" and "quest" or "achievement") .. ".", 0.6, 0.6, 0.6) end

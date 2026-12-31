@@ -31,6 +31,7 @@ has(1420, "10 hours played (death knights: 5 hours)", "to 450 skill", "have 450 
 has(1402, "24 hours played, from", "killed the same boss")
 has(1463, "112 hours played", "four reputations")
 has(1414, "7 hours 30 minutes played (death knights: none)")
+has(416, "until stage 5/18", "at any time")
 has(60594, "One character", "different talent specialization")
 assert(A.SpecialNotes(6) == nil)
 print("achievement notes test OK")

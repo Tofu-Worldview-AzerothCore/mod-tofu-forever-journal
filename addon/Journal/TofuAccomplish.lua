@@ -277,7 +277,13 @@ local function hoursText(minutes)
 	return J.Number(h) .. (h == 1 and " hour" or " hours") .. (m > 0 and (" " .. m .. (m == 1 and " minute" or " minutes")) or "")
 end
 
+-- Achievements that a Progression character can earn only for a while and everyone else at any time, so that "only a Progression character" would be wrong.
+local WINDOWS = {
+	[416] = "Progression: a Progression character can ring the gong from stage 3/18 until stage 5/18, and the war effort quest it needs is there at stage 3 alone. Everyone else can do it at any time.",
+}
+
 function A.SpecialNotes(id)
+	if WINDOWS[id] and J.Has(J.HELLO_PROGRESSION) then return { WINDOWS[id] } end
 	local n = notes and notes[id]
 	if not n then return nil end
 	if n.need then
