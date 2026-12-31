@@ -30,6 +30,7 @@
 
 #include "Journal.h"
 #include "JournalSources.h"
+#include "JournalTofuDrops.h"
 #include "ConditionMgr.h"
 #include "CreatureData.h"
 #include "DBCStores.h"
@@ -318,7 +319,7 @@ namespace Journal::Loot
             o.flags = (o.flags & flags & EVERY_PATH) | ((o.flags | flags) & ~EVERY_PATH);
         }
 
-        OddsMap Compute(Table const& table, uint32 condSource, uint32 lootId, uint32 depth, bool hardMode);
+        OddsMap Compute(Table const& table, uint32 condSource, uint32 lootId, uint32 depth, bool hardMode, bool world);
 
         // A table that is one group of zero-chance entries (most raid boss tables): repeated runs
         // never pick the same equippable item twice (LootGroupInvalidSelector), so n runs over k
@@ -334,17 +335,17 @@ namespace Journal::Loot
             return true;
         }
 
-        void AddReference(OddsMap& into, Row const& row, float p, uint32 depth, uint32 extraFlags, bool hardMode)
+        void AddReference(OddsMap& into, Row const& row, float p, uint32 depth, uint32 extraFlags, bool hardMode, bool withWorld)
         {
             if (depth >= MAX_DEPTH || p <= 0.0f)
                 return;
             bool world = IsWorldDrop(row.reference);
-            if (world && !GetConfig().showWorldDrops)
+            if (world && !withWorld)
                 return;
             auto itr = sReference.find(row.reference);
             if (itr == sReference.end())
                 return;
-            OddsMap sub = Compute(itr->second, COND_REFERENCE_LOOT, row.reference, depth + 1, hardMode);
+            OddsMap sub = Compute(itr->second, COND_REFERENCE_LOOT, row.reference, depth + 1, hardMode, withWorld);
             // The core runs the reference uint32(MaxCount * rate) times, which can be none.
             float n = std::floor(float(row.maxCount) * sWorld->getRate(RATE_DROP_ITEM_REFERENCED_AMOUNT));
             if (n < 1.0f)
@@ -377,7 +378,7 @@ namespace Journal::Loot
             return hardMode || (row.lootMode & LOOT_MODE_DEFAULT_BIT);
         }
 
-        OddsMap Compute(Table const& table, uint32 condSource, uint32 lootId, uint32 depth, bool hardMode)
+        OddsMap Compute(Table const& table, uint32 condSource, uint32 lootId, uint32 depth, bool hardMode, bool world)
         {
             OddsMap out;
             float const refRate = sWorld->getRate(RATE_DROP_ITEM_REFERENCED);
@@ -391,7 +392,7 @@ namespace Journal::Loot
                 if (row.reference)
                 {
                     float p = row.chance >= 100.0f ? 1.0f : std::min(1.0f, row.chance * refRate / 100.0f);
-                    AddReference(out, row, p, depth, flags & LOOT_HARD_MODE, hardMode);
+                    AddReference(out, row, p, depth, flags & LOOT_HARD_MODE, hardMode, world);
                 }
                 else
                 {
@@ -433,7 +434,7 @@ namespace Journal::Loot
                 {
                     uint32 flags = RowFlags(*row, condSource, lootId);
                     if (row->reference)
-                        AddReference(out, *row, p, depth, flags & LOOT_HARD_MODE, hardMode);
+                        AddReference(out, *row, p, depth, flags & LOOT_HARD_MODE, hardMode, world);
                     else
                         Add(out, row->item, p, flags, row->minCount, row->maxCount, StagesOf(*row, condSource, lootId));
                 }
@@ -442,9 +443,10 @@ namespace Journal::Loot
         }
 
         // Normal mode's odds, plus what only hard mode drops (flagged).
-        OddsMap ComputeBothModes(Table const& table, uint32 condSource, uint32 lootId)
+        // world: with the world drop tables.
+        OddsMap ComputeBothModes(Table const& table, uint32 condSource, uint32 lootId, bool world)
         {
-            OddsMap normal = Compute(table, condSource, lootId, 0, false);
+            OddsMap normal = Compute(table, condSource, lootId, 0, false, world);
             bool anyHard = false;
             std::function<bool(Table const&, uint32)> hasHard = [&](Table const& t, uint32 depth) -> bool
             {
@@ -452,7 +454,7 @@ namespace Journal::Loot
                 {
                     if (!(row.lootMode & LOOT_MODE_DEFAULT_BIT))
                         return true;
-                    if (row.reference && depth < MAX_DEPTH)
+                    if (row.reference && depth < MAX_DEPTH && (world || !IsWorldDrop(row.reference)))
                     {
                         auto itr = sReference.find(row.reference);
                         if (itr != sReference.end() && hasHard(itr->second, depth + 1))
@@ -466,7 +468,7 @@ namespace Journal::Loot
                 return normal;
             for (auto& [item, odds] : normal)
                 odds.flags &= ~uint32(LOOT_HARD_MODE);
-            OddsMap hard = Compute(table, condSource, lootId, 0, true);
+            OddsMap hard = Compute(table, condSource, lootId, 0, true, world);
             for (auto const& [item, odds] : hard)
                 if (!normal.count(item))
                 {
@@ -529,12 +531,12 @@ namespace Journal::Loot
             pending.insert(pending.end(), refs.begin(), refs.end());
         }
 
-        // References, level by level. World drop tables are read too when they're shown.
+        // References, level by level. Tofu: world drop tables too, for WithWorldDrops; who doesn't ask for them passes them over (AddReference).
         for (uint32 depth = 0; depth < MAX_DEPTH && !pending.empty(); ++depth)
         {
             std::vector<uint32> wanted;
             for (uint32 ref : pending)
-                if (!sReference.count(ref) && (GetConfig().showWorldDrops || !IsWorldDrop(ref)))
+                if (!sReference.count(ref))
                     wanted.push_back(ref);
             std::sort(wanted.begin(), wanted.end());
             wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
@@ -547,7 +549,7 @@ namespace Journal::Loot
         {
             uint32 extra = store == std::size_t(Store::GameObject) ? uint32(LOOT_CHEST) : 0u;
             for (auto const& [id, table] : sTables[store])
-                sDrops[store][id] = ToDrops(ComputeBothModes(table, STORE_CONDITIONS[store], id), extra);
+                sDrops[store][id] = ToDrops(ComputeBothModes(table, STORE_CONDITIONS[store], id, GetConfig().showWorldDrops), extra);
         }
 
         LOG_INFO("server.loading", ">> mod-forever-journal: {} creature, {} chest, {} container, {} fishing, {} pickpocket and {} corpse "
@@ -560,6 +562,13 @@ namespace Journal::Loot
         auto const& map = sDrops[std::size_t(store)];
         auto itr = map.find(lootId);
         return itr != map.end() ? itr->second : sNone;
+    }
+
+    std::vector<Drop> WithWorldDrops(uint32 lootId)
+    {
+        auto const& tables = sTables[std::size_t(Store::Creature)];
+        auto itr = tables.find(lootId);
+        return itr != tables.end() ? ToDrops(ComputeBothModes(itr->second, STORE_CONDITIONS[std::size_t(Store::Creature)], lootId, true), 0) : std::vector<Drop>();
     }
 
     bool IsWorldDropTable(uint32 reference)

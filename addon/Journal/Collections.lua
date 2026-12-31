@@ -122,7 +122,7 @@ end
 local describe
 function describe(s, live, bare)
 	local title, detail, icon = "", nil, SOURCE_ICONS[s.kind]
-	local PER = { D = "kills", G = "chests", P = "pockets", F = "catches", I = "" }
+	local PER = { D = "kills", G = "opened", P = "pockets", F = "catches", I = "" }
 	local chance = not bare and chanceOf(s, s.school and "catches" or PER[s.kind]) or nil
 	if s.kind == "V" then
 		title = "Vendor: " .. s.name
@@ -174,6 +174,10 @@ function describe(s, live, bare)
 	elseif s.kind == "R" then
 		title = "World drop"
 		detail = "Drops from many creatures around the world"
+		if (s.others or 0) > 0 then
+			local levels = s.low == s.high and "level " .. s.low or "levels " .. s.low .. " to " .. s.high
+			detail = J.Number(s.others) .. (s.alone and "" or " other") .. " creature" .. (s.others == 1 and "" or "s") .. ", mostly " .. levels .. ", each under 2%"
+		end
 	elseif s.kind == "Q" then
 		title = (s.how == 1 and "By mail after: " or s.how == 3 and "Given at the start of: " or "Quest: ") .. s.name
 		local bits = {}

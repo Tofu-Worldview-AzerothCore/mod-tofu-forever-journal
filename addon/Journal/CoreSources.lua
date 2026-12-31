@@ -1,7 +1,7 @@
 -- Where a thing comes from, grouped and sorted (Chris, 2026-12-29): every source by kind (veins and herbs by their name, vendors, trainers, quests, drops, and so on), each kind a drop-down, the nearest to the character first and drops by their chance.
 -- The Compendium's Where to get it, a recipe's Learned from (TofuProfessions.lua), the item that starts a quest (TofuQuestLog.lua), and the hover of the Source button (Collections.lua) draw what this file works out, each in its own rows. Server: NEAR and NEARP (src/JournalCollections.cpp).
 --   J.LoadSourcesNear(letter, id, done)   done(list): J.ParseSources' sources with s.zones = { { zone, map, count, yards }, ... }, the nearest first (yards nil on another continent), s.zoneCount, and s.hostile; nil when it failed. done runs again when it is known where a container comes from.
---   J.GroupSources(list, letter, id, live) the groups: { key, name, icon, unit, rows }; a row: { text, detail, side, tip(tooltip, hint: what a click does when the page gives it another), click, source, box (a container: its item), plain (its detail without where it comes from) }. live: J.LoadLive's answer, for the coin shop and the Black Market. Those, world drops, notes, and the auction house have no place: { loose, name, detail, icon }.
+--   J.GroupSources(list, letter, id, live) the groups: { key, name, icon, unit, rows, last }; a row: { text, detail, side, tip(tooltip, hint: what a click does when the page gives it another), click, source, box (a container: its item), plain (its detail without where it comes from) }. live: J.LoadLive's answer, for the coin shop and the Black Market. Those, notes, and the auction house have no place: { loose, name, detail, icon }. last: a row under the others that Show all never hides, the world drop of Drops: every creature that drops the thing in under 2% of its kills, where more than 10 drop it (Chris, 2026-12-31; src/JournalTofuDrops.h decides).
 --   J.SourceLines(groups, state, redraw)  what to draw now: { head, text, icon, side, fold, click }, { text, detail, side, tip, click, fold (a container, open or not) }, or { more, text, click }, each with its depth, 0 at the left. state: the page's own table, which holds what is open; redraw() runs after a click.
 --   J.SourceClick(s, letter, id, name, named)  what a click on a source does: the hover's line and the function, or nil. A place opens on Exploration, never as a flag on the game's map (Chris, 2026-12-31). named: the line says name
 --   J.SourceDistance(s)                   how far a source is, for sorting
@@ -337,8 +337,23 @@ local function rowOf(s, kind, letter, id)
 	}
 end
 
+-- The world drop's row: how many creatures more, their levels, and how seldom. It leads nowhere, because they are everywhere.
+local function worldRow(s)
+	local title, detail = J.DescribeSource(s)
+	return {
+		text = title, detail = detail, source = s,
+		tip = function (tip)
+			tip:SetText(title, 1, 0.82, 0, 1, true)
+			tip:AddLine(detail .. ".", 1, 1, 1, true)
+			tip:AddLine("Part of what creatures of these levels drop now and then, so no single one is worth hunting for it.", 0.7, 0.7, 0.7, true)
+		end,
+	}
+end
+
 function J.GroupSources(list, letter, id, live)
 	local groups, byKind, names, order, loose = {}, {}, {}, {}, {}
+	local world -- the creatures that drop it too seldom to be named (s.others: how many), as the last row of Drops
+	for _, s in ipairs(list) do if s.kind == "R" and (s.others or 0) > 0 then world = s end end
 	for _, s in ipairs(list) do
 		local gather = s.kind == "G" and (s.instance or 0) == 0 and (GATHER[s.gather] or s.school and { "Fishing: ", "Interface\\Icons\\Trade_Fishing" })
 		if gather then
@@ -348,6 +363,8 @@ function J.GroupSources(list, letter, id, live)
 				table.insert(order, names[key])
 			end
 			table.insert(names[key].list, s)
+		elseif s == world then
+			byKind.D = byKind.D or {}
 		elseif LOOSE[s.kind] then
 			local title, detail, icon = J.DescribeSource(s, live)
 			table.insert(loose, { key = "loose", loose = true, name = title or "?", detail = detail, icon = icon, rows = {} })
@@ -361,7 +378,7 @@ function J.GroupSources(list, letter, id, live)
 	for i, g in ipairs(groups) do g.at = i end
 	table.sort(groups, function (a, b) if a.far ~= b.far then return a.far < b.far end return a.at < b.at end)
 	for _, k in ipairs(KINDS) do
-		if byKind[k.key] then table.insert(groups, { key = k.key, name = k.name, icon = k.icon, rows = sorted(byKind[k.key], BY_CHANCE[k.key]) }) end
+		if byKind[k.key] then table.insert(groups, { key = k.key, name = k.name, icon = k.icon, rows = sorted(byKind[k.key], BY_CHANCE[k.key]), last = k.key == "D" and world and worldRow(world) or nil }) end
 	end
 	for _, l in ipairs(loose) do table.insert(groups, l) end
 	return groups
@@ -414,6 +431,7 @@ function J.SourceLines(groups, state, redraw)
 		local shown = (state.all[key] or n <= FIRST + 1) and n or FIRST
 		for i = 1, shown do rowLine(g.rows[i], depth, key) end
 		if shown < n then table.insert(out, { depth = depth, more = true, text = "Show all " .. J.Number(n), click = click(function () state.all[key] = true end) }) end
+		if g.last then rowLine(g.last, depth, key) end
 	end
 	function add(list, depth, path)
 		local folds = 0
@@ -428,7 +446,7 @@ function J.SourceLines(groups, state, redraw)
 				local open = state.open[key]
 				if open == nil then open = folds == 1 end
 				local n = #g.rows
-				table.insert(out, { depth = depth, head = true, text = g.name, icon = g.icon, side = J.Number(n) .. (g.unit and " " .. g.unit .. (n == 1 and "" or "s") or ""), fold = open, click = click(function () state.open[key] = not open end) })
+				table.insert(out, { depth = depth, head = true, text = g.name, icon = g.icon, side = n == 0 and "" or J.Number(n) .. (g.unit and " " .. g.unit .. (n == 1 and "" or "s") or ""), fold = open, click = click(function () state.open[key] = not open end) })
 				if open then rowsOf(g, depth + 1, key) end
 			end
 		end

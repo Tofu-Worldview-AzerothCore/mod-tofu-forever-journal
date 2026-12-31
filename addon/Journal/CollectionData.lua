@@ -970,6 +970,8 @@ local function buildSources(rows)
 		elseif kind == "R" then
 			-- mod-companion-auras' world drop: 1 in this many kills of any creature (0: a loot table).
 			s.oneIn = tonumber(r[3]) or 0
+			-- Else so many creatures drop it, most of them of these levels, each too seldom to be named; alone: no other creature does.
+			s.others, s.low, s.high, s.alone = r[4] or 0, r[5], r[6], r[7] == 1
 		elseif kind == "Q" then
 			s.quest, s.level, s.reqState, s.placed, s.faction = r[3], r[4], r[5], r[6] == 1, r[7]
 			s.name, s.giver, s.where = Unescape(tostring(r[8])), Unescape(tostring(r[9] or "-")), Unescape(tostring(r[10] or "-"))

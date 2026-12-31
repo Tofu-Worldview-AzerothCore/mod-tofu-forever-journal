@@ -23,6 +23,7 @@
  */
 
 #include "Journal.h"
+#include "JournalTofuDrops.h"
 #include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofuCounts.h"
@@ -1893,6 +1894,86 @@ namespace Journal::Index
                     } while (result->NextRow());
         }
         return sData.summonable.count(creatureEntry) || sData.summonable.count(BaseEntry(creatureEntry));
+    }
+
+    std::vector<SummonPlace> SummonedAt(uint32 creatureEntry)
+    {
+        // Who summons what, and where every one of them stands. Read once, at the first question.
+        struct Summoner
+        {
+            bool object = false;
+            uint32 entry = 0;
+        };
+        static std::unordered_map<uint32, std::vector<Summoner>> summoners;
+        static std::unordered_map<uint32, std::vector<SummonPlace>> creatures, objects;
+        static bool read = false;
+        if (!read)
+        {
+            read = true;
+            // Creatures, objects, and the timed lists of creatures, whose ID is the creature's with two digits more. A negative ID is a single spawn.
+            if (QueryResult result = WorldDatabase.Query("SELECT CAST(entryorguid AS SIGNED), CAST(source_type AS UNSIGNED), CAST(action_param1 AS UNSIGNED) FROM smart_scripts WHERE action_type = 12 AND source_type IN (0, 1, 9)"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    int64 const id = f[0].Get<int64>();
+                    uint64 const type = f[1].Get<uint64>();
+                    Summoner by;
+                    by.object = type == 1;
+                    if (id > 0)
+                        by.entry = uint32(type == 9 ? id / 100 : id);
+                    else if (by.object)
+                    {
+                        if (GameObjectData const* data = sObjectMgr->GetGameObjectData(ObjectGuid::LowType(-id)))
+                            by.entry = data->id;
+                    }
+                    else if (CreatureData const* data = sObjectMgr->GetCreatureData(ObjectGuid::LowType(-id)))
+                        by.entry = data->id;
+                    if (by.entry)
+                        summoners[uint32(f[2].Get<uint64>())].push_back(by);
+                } while (result->NextRow());
+            // Summon groups: of a creature (0) or an object (1). A map's (2) stand wherever its script wants them.
+            if (QueryResult result = WorldDatabase.Query("SELECT DISTINCT CAST(summonerId AS UNSIGNED), CAST(summonerType AS UNSIGNED), CAST(entry AS UNSIGNED) FROM creature_summon_groups WHERE summonerType IN (0, 1)"))
+                do
+                {
+                    Field* f = result->Fetch();
+                    summoners[uint32(f[2].Get<uint64>())].push_back({ f[1].Get<uint64>() == 1, uint32(f[0].Get<uint64>()) });
+                } while (result->NextRow());
+            for (Instance const& inst : sData.instances)
+                for (Boss const& b : inst.bosses)
+                    for (uint32 c : b.creatures)
+                        for (uint32 s : Abilities::Summons(c))
+                            summoners[s].push_back({ false, c });
+            for (auto const& [spawnId, data] : sObjectMgr->GetAllCreatureData())
+                creatures[data.id].push_back({ data.mapid, data.posX, data.posY, data.posZ });
+            for (auto const& [spawnId, data] : sObjectMgr->GetAllGOData())
+                objects[data.id].push_back({ data.mapid, data.posX, data.posY, data.posZ });
+        }
+
+        // Who summons it can be summoned itself.
+        std::unordered_set<uint32> asked = { creatureEntry };
+        std::vector<uint32> level = { creatureEntry };
+        constexpr uint32 DEEPEST = 3;
+        for (uint32 depth = 0; depth < DEEPEST && !level.empty(); ++depth)
+        {
+            std::vector<SummonPlace> out;
+            std::vector<uint32> next;
+            for (uint32 entry : level)
+                if (auto itr = summoners.find(entry); itr != summoners.end())
+                    for (Summoner const& by : itr->second)
+                    {
+                        if (!by.object && !asked.insert(by.entry).second)
+                            continue;
+                        auto const& places = by.object ? objects : creatures;
+                        if (auto stands = places.find(by.entry); stands != places.end())
+                            out.insert(out.end(), stands->second.begin(), stands->second.end());
+                        else if (!by.object)
+                            next.push_back(by.entry);
+                    }
+            if (!out.empty())
+                return out;
+            level = std::move(next);
+        }
+        return {};
     }
 
     bool FindInstanceOnMap(uint32 map, Place& out)

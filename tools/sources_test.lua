@@ -75,6 +75,19 @@ function CHECK(t)
 		assert(texts(groups[3]) == "Near Vendor|Far Vendor|Hostile Vendor" and groups[3].rows[3].detail:find("won't deal with you"), "vendors by distance: " .. texts(groups[3]))
 		assert(texts(G.D) == "Good Dropper|Canal Frenzy|Edwin VanCleef|Rare Dropper" and G.D.rows[1].side == "20%" and not G.D.rows[1].detail:find("%%"), "drops by chance: " .. texts(G.D) .. " " .. tostring(G.D.rows[1].side))
 		assert(texts(G.I) == "Sparklematic-Wrapped Box|Lost Box", "a container's name: " .. texts(G.I))
+		-- Seldom droppers as one row, the last of Drops, which Show all never hides.
+		local many = {}
+		for i = 1, 14 do table.insert(many, { kind = "D", index = i, creature = i, name = "Dropper " .. i, where = "Durotar", ppm = 30000 - i, chance = 300 }) end
+		local world = { kind = "R", index = 15, others = 510, low = 6, high = 14 }
+		table.insert(many, world)
+		local drops = J.GroupSources(many, "I", 774)
+		assert(#drops == 1 and drops[1].key == "D" and #drops[1].rows == 14 and drops[1].last and drops[1].last.text == "World drop", "the world drop isn't in Drops")
+		local shown = J.SourceLines(drops, {}, function () end)
+		assert(#shown == 13 and shown[1].side == "14" and shown[12].more and shown[13].text == "World drop" and shown[13].detail:find("510 other creatures, mostly levels 6 to 14, each under 2%%"), "how it is drawn: " .. #shown .. " " .. tostring(shown[#shown].detail))
+		drops = J.GroupSources({ { kind = "R", index = 0, others = 571, low = 6, high = 6, alone = true } }, "I", 774)
+		shown = J.SourceLines(drops, {}, function () end)
+		assert(#shown == 2 and shown[1].side == "" and shown[2].detail == "571 creatures, mostly level 6, each under 2%", "alone: " .. tostring(shown[2] and shown[2].detail))
+		assert(J.GroupSources({ { kind = "R", index = 0, oneIn = 20000 } }, "I", 1)[1].loose, "a drop of every creature stays a line of its own")
 		-- What is drawn: closed at first, ten and a Show all.
 		local state, drawn = {}, 0
 		local function lines() return J.SourceLines(groups, state, function () drawn = drawn + 1 end) end

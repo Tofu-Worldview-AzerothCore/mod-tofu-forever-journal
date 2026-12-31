@@ -101,6 +101,7 @@
 #include "Journal.h"
 #include "JournalTofuCounts.h"
 #include "JournalSources.h"
+#include "JournalTofuDrops.h"
 #include "JournalAccount.h"
 #include "JournalShared.h"
 #include "JournalTofu.h"
@@ -1531,6 +1532,11 @@ namespace Journal::Collections
                             if (CreatureData const* data = sObjectMgr->GetCreatureData(uint32(f[0].Get<uint64>())); data && data->id != entry)
                                 sData.creatureSpawns[entry].push_back({ data->mapid, data->posX, data->posY, data->posZ });
                     } while (result->NextRow());
+                // Tofu: one that never stands anywhere by itself is where what summons it stands.
+                for (auto const& [entry, spot] : _creatures)
+                    if (!sData.creatureSpawns.count(entry))
+                        for (Index::SummonPlace const& p : Index::SummonedAt(entry))
+                            sData.creatureSpawns[entry].push_back({ p.map, p.x, p.y, p.z });
                 for (auto const& [spawnId, data] : sObjectMgr->GetAllGOData())
                     if (_objects.count(data.id))
                         sData.objectSpawns[data.id].push_back({ data.mapid, data.posX, data.posY, data.posZ });
@@ -2113,7 +2119,7 @@ namespace Journal::Collections
             }
         }
 
-        // Every catalog item a loot id's table gives, with its chance.
+        // Every catalog item a loot id's table gives, with its chance. Tofu: of a creature with the world drop tables counted; elsewhere what only they give has the chance -1.
         template <class Fn>
         void ForEachDrop(Loot::Store store, uint32 lootId, Fn&& fn)
         {
@@ -2122,7 +2128,7 @@ namespace Journal::Collections
             if (itr == wanted.end())
                 return;
             std::unordered_set<uint32> left = itr->second;
-            for (Loot::Drop const& d : Loot::For(store, lootId))
+            for (Loot::Drop const& d : store == Loot::Store::Creature ? Loot::WithWorldDrops(lootId) : Loot::For(store, lootId))
                 if (left.erase(d.item))
                     fn(d.item, d.chance, uint8((d.flags & LOOT_HARD_MODE ? 1 : 0) | (d.flags & LOOT_QUEST ? 2 : 0)));
             // Reached only through a world drop table, which the loot leaves out.
@@ -2130,7 +2136,55 @@ namespace Journal::Collections
                 fn(item, -1.0f, uint8(0));
         }
 
-        void BuildDrops(Spots& spots, Context const& ctx, std::vector<std::pair<uint32, Source>>& pending, std::unordered_set<uint32>& worldDrops)
+        // Tofu: whether a creature can be met at all, and from which stage on, before the places of what the sources name are known (Spots).
+        class Standing
+        {
+        public:
+            Standing()
+            {
+                for (auto const& [spawnId, data] : sObjectMgr->GetAllCreatureData())
+                    Add(data.id, data);
+                if (QueryResult result = WorldDatabase.Query("SELECT CAST(spawnId AS UNSIGNED), CAST(entry AS UNSIGNED) FROM creature_multispawn"))
+                    do
+                    {
+                        Field* f = result->Fetch();
+                        if (CreatureData const* data = sObjectMgr->GetCreatureData(uint32(f[0].Get<uint64>())))
+                            Add(uint32(f[1].Get<uint64>()), *data);
+                    } while (result->NextRow());
+            }
+
+            // The same test as for the sources themselves (Build).
+            bool Met(uint32 entry) const
+            {
+                uint32 const base = BaseOf(entry);
+                return _first.count(entry) || _first.count(base) || Index::IsSummonable(entry)
+                    || std::any_of(SCRIPTED_CREATURES.begin(), SCRIPTED_CREATURES.end(), [base](auto const& c) { return c.first == base; });
+            }
+
+            uint8 EraOf(uint32 entry) const
+            {
+                auto itr = _first.find(entry);
+                if (itr == _first.end())
+                    itr = _first.find(BaseOf(entry));
+                if (itr == _first.end())
+                    return 0;
+                Spawn const& s = itr->second;
+                if (s.map != 530)
+                    return WorldEra(s.map, 0);
+                auto const [era, added] = _outland.try_emplace(itr->first, uint8(0)); // finding the zone takes the map files
+                if (added)
+                    era->second = WorldEra(s.map, Shared::ZoneAt(s.map, s.x, s.y, s.z));
+                return era->second;
+            }
+
+        private:
+            void Add(uint32 entry, CreatureData const& data) { _first.try_emplace(entry, Spawn{ data.mapid, data.posX, data.posY, data.posZ }); }
+
+            std::unordered_map<uint32, Spawn> _first; // one spawn of each
+            mutable std::unordered_map<uint32, uint8> _outland;
+        };
+
+        void BuildDrops(Spots& spots, Context const& ctx, std::vector<std::pair<uint32, Source>>& pending)
         {
             auto chanceOf = [](float chance) { return uint32(std::lround(std::max(0.0f, chance) * 100.0f)); };
 
@@ -2145,22 +2199,60 @@ namespace Journal::Collections
                 if (t.SkinLootId && sData.lootItems[std::size_t(Loot::Store::Skinning)].count(t.SkinLootId))
                     byCorpse[t.SkinLootId].push_back(entry);
             }
+            // Tofu: who drops an item, first in short, because a world drop has hundreds: those the list names get a row, the others one together (JournalTofuDrops.h).
+            struct Dropped { uint32 entry; uint32 loot; float chance; uint8 only; };
+            std::unordered_map<uint32, std::vector<Dropped>> byItem;
             for (auto const& [loot, entries] : byLoot)
                 ForEachDrop(Loot::Store::Creature, loot, [&](uint32 item, float chance, uint8 only)
                 {
-                    if (chance < 0.0f)
+                    if (chance >= 0.0f)
+                        for (uint32 entry : entries)
+                            byItem[item].push_back({ entry, loot, chance, only });
+                });
+            Standing const standing;
+            for (auto& [item, dropped] : byItem)
+            {
+                std::vector<Drops::Dropper> all;
+                std::vector<Source> bound; // what its events, stages, and conditions say
+                std::erase_if(dropped, [&](Dropped const& d)
+                {
+                    Source src;
+                    if (!ctx.Creature(d.entry, src) || !ctx.Apply(ctx.Drop(Loot::Store::Creature, d.loot, item), src) || !standing.Met(d.entry))
+                        return true;
+                    Index::Place place;
+                    all.push_back({ BaseOf(d.entry), d.chance, sObjectMgr->GetCreatureTemplate(d.entry)->maxlevel, src.holiday || Index::FindBossOf(d.entry, place) });
+                    bound.push_back(std::move(src));
+                    return false;
+                });
+                Drops::World const world = Drops::SumUp(all);
+                if (world.count)
+                {
+                    Source sum;
+                    sum.kind = 'R';
+                    sum.b = world.count;
+                    sum.c = world.low;
+                    sum.d = world.high;
+                    sum.how = world.alone ? 1 : 0;
+                    sum.reqState = 255;
+                    for (std::size_t i : world.which)
+                        if (sum.reqState > bound[i].reqState)
+                            sum.reqState = std::min(sum.reqState, std::max(bound[i].reqState, standing.EraOf(dropped[i].entry)));
+                    pending.emplace_back(item, std::move(sum));
+                }
+                std::size_t next = 0;
+                for (std::size_t i = 0; i < dropped.size(); ++i)
+                {
+                    if (next < world.which.size() && world.which[next] == i)
                     {
-                        worldDrops.insert(item);
-                        return;
+                        ++next;
+                        continue;
                     }
-                    for (uint32 entry : entries)
+                    auto const [entry, loot, chance, only] = dropped[i];
                     {
                         CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
-                        Source src;
+                        Source src = std::move(bound[i]);
                         src.kind = 'D';
                         src.id = entry;
-                        if (!ctx.Creature(entry, src) || !ctx.Apply(ctx.Drop(Loot::Store::Creature, loot, item), src))
-                            continue;
                         src.a = chanceOf(chance);
                         src.chance = chance;
                         src.only = only;
@@ -2175,7 +2267,8 @@ namespace Journal::Collections
                         src.sort = chance;
                         pending.emplace_back(item, std::move(src));
                     }
-                });
+                }
+            }
             // Pockets, and what a skinner, herbalist, miner, or engineer gets from the corpse.
             auto const taken = [&](char kind, Loot::Store store, uint32 loot, std::vector<uint32> const& entries)
             {
@@ -3427,8 +3520,9 @@ namespace Journal::Collections
         {
             // Containers and world drops carry no era of their own: they only open an entry when
             // it has no other source to go by. (Achievements carry theirs: AchievementEra.)
-            auto eraless = [](char kind) { return kind == 'N' || kind == 'I' || kind == 'R' || kind == 'H' || kind == '+'; };
-            bool anyDated = std::any_of(e.list.begin(), e.list.end(), [&](Source const& s) { return !eraless(s.kind); });
+            // Tofu: a world drop that stands for known creatures (b) has theirs.
+            auto eraless = [](Source const& s) { return s.kind == 'N' || s.kind == 'I' || (s.kind == 'R' && !s.b) || s.kind == 'H' || s.kind == '+'; };
+            bool anyDated = std::any_of(e.list.begin(), e.list.end(), [&](Source const& s) { return !eraless(s); });
             e.sources = 0;
             uint8 era = 255;
             for (Source const& s : e.list)
@@ -3445,7 +3539,7 @@ namespace Journal::Collections
                     if ((s.kind == 'V' || s.kind == 'Q') && s.theme == Homes::PVP)
                         e.sources |= SRC_PVP;
                 }
-                if (s.kind != 'N' && (!anyDated || !eraless(s.kind)))
+                if (s.kind != 'N' && (!anyDated || !eraless(s)))
                     era = std::min(era, s.reqState);
             }
             e.reqState = era == 255 ? 0 : era;
@@ -3636,12 +3730,11 @@ namespace Journal::Collections
         uint32 start = getMSTime();
         Spots spots;
         std::vector<std::pair<uint32, Source>> pending;
-        std::unordered_set<uint32> worldDrops;
         std::vector<std::pair<Ref, Source>> trainers;
         Context ctx;
         ctx.Read();
         BuildVendors(spots, ctx, pending);
-        BuildDrops(spots, ctx, pending, worldDrops);
+        BuildDrops(spots, ctx, pending);
         BuildMade(pending);
         BuildStarts(pending);
         BuildTrainers(spots, trainers);
@@ -3676,6 +3769,8 @@ namespace Journal::Collections
                     }
                     else if (!Index::IsSummonable(src.id))
                         continue;
+                    else if (src.where.empty())
+                        src.where = "Summoned"; // Tofu: by what, or where, isn't known
                 }
                 if (src.where.empty())
                     src.where = PlaceName(src.spot);
@@ -3687,12 +3782,6 @@ namespace Journal::Collections
                     if (auto const itr = instanceOn.find(src.spot.placed ? src.spot.map : src.map); itr != instanceOn.end())
                         src.inside = itr->second;
             }
-            AddSourceForItem(item, src);
-        }
-        for (uint32 item : worldDrops)
-        {
-            Source src;
-            src.kind = 'R';
             AddSourceForItem(item, src);
         }
         BuildAchievements();
@@ -3946,7 +4035,7 @@ namespace Journal::Collections
                         Ppm(s), uint32(s.how), HolidayText(s), box ? Escape(box->Name1, 48) : "-", !from ? 2 : from->list.empty() ? 0 : 1);
                 }
                 case 'R':
-                    return Acore::StringFormat("R,{},{}", i, s.a);
+                    return Acore::StringFormat("R,{},{},{},{},{},{}", i, s.a, s.b, s.c, s.d, uint32(s.how)); // Tofu: b creatures of the levels c to d, how 1: nothing else drops it
                 case 'Q':
                 {
                     auto const [races, classes] = LimitsOf(s.id);
