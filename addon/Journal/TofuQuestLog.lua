@@ -2,7 +2,7 @@
 --
 -- The sections (Chains, a subzone) fold as the chains do; the arrow alone decides, and a quest asked for (list.reveal) opens what it stands in once.
 --
--- One line a quest: its state, level, name, who it is limited to, what kind it is, and what it comes from. Chains come first, a line each with a square per quest, and open on a click; the rest stands under the subzone it comes from. Everything else about a quest is in the pane.
+-- One line a quest: its state, level, name, who it is limited to, what kind it is, and what it comes from. Chains come first, a line each with who all of it is limited to and a square per quest (numbers past six), and open on a click; the rest stands under the subzone it comes from. Everything else about a quest is in the pane.
 --
 -- Where a quest comes from, and what ends it, is asked with J.LoadQuestSource (TofuQuestDetails.lua), which writes the pane's DETAILS too; what gives an item that starts one is the source lookup's (W, kind I). A server without QSTI answers with an error, and the pane then shows the giver the list already knows.
 
@@ -17,7 +17,8 @@ local TALK = "Interface\\GossipFrame\\GossipGossipIcon"
 local SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 local OBJECT = ICONS .. "INV_Misc_Note_01"
 local ELSE = ICONS .. "INV_Misc_Map_01"
-local MAX_PIPS = 14
+local MAX_PIPS = 6 -- a chain with more quests shows numbers
+local PIPS_WIDTH = 14 + MAX_PIPS * 8 -- the room of the squares or numbers at a chain's right, so that every chain's icons line up
 local MARK = 14
 local LINK = "|cffffd100" -- what a click opens
 -- A line's columns: what was done, what can be done now, the level, and the name.
@@ -61,6 +62,48 @@ local function text(parent, font, justify)
 	return fs
 end
 
+-- Who the quest is limited to, right before the given distance from the row's right edge; returns the distance left of them. q nil: none.
+local function setMarks(self, q, right)
+	local marks = q and L.marksOf(q) or {}
+	for i = 1, math.max(#marks, #self.marks) do
+		local m = self.marks[i]
+		if marks[i] then
+			if not m then
+				m = { icon = self:CreateTexture(nil, "ARTWORK"), slash = self:CreateTexture(nil, "OVERLAY") }
+				m.icon:SetSize(MARK, MARK)
+				m.slash:SetAllPoints(m.icon)
+				self.marks[i] = m
+			end
+			m.icon:ClearAllPoints()
+			m.icon:SetPoint("RIGHT", self, "RIGHT", -right - (#marks - i) * (MARK + 1), 0)
+			L.paintMark(m.icon, m.slash, marks[i])
+		elseif m then
+			m.icon:Hide()
+			m.slash:Hide()
+		end
+	end
+	return #marks > 0 and right + #marks * (MARK + 1) + 4 or right
+end
+
+-- Who a whole chain is limited to, as a quest's own fields: only what holds for every quest of it in the list, filtered or not. Races and classes are those that can do any of them; a quest open to all of them leaves none. A breadcrumb of another heading comes without them and isn't looked at.
+local function chainLimit(item, all)
+	local limit
+	for _, q in ipairs(all) do
+		if item.counted[q.id] then
+			local races, classes = q.races or 0, q.classes or 0
+			if not limit then
+				limit = { team = q.team, races = races, classes = classes }
+			else
+				limit.races = limit.team == q.team and limit.races ~= 0 and races ~= 0 and bit.bor(limit.races, races) or 0
+				limit.classes = limit.classes ~= 0 and classes ~= 0 and bit.bor(limit.classes, classes) or 0
+				if limit.team ~= q.team then limit.team = nil end
+			end
+		end
+	end
+	return limit
+end
+L.chainLimit = chainLimit
+
 local function makeRow(c, list)
 	local r = CreateFrame("Button", nil, c)
 	r:SetHeight(ROW)
@@ -83,28 +126,7 @@ local function makeRow(c, list)
 	r.source:SetPoint("RIGHT", r, "RIGHT", -5, 0)
 	r.side = text(r, "GameFontHighlightSmall", "RIGHT")
 	r.marks = {} -- { icon, slash } from the left
-	-- Who the quest is limited to, right before the given distance from the row's right edge; returns the distance left of them. q nil: none.
-	function r:SetMarks(q, right)
-		local marks = q and L.marksOf(q) or {}
-		for i = 1, math.max(#marks, #self.marks) do
-			local m = self.marks[i]
-			if marks[i] then
-				if not m then
-					m = { icon = self:CreateTexture(nil, "ARTWORK"), slash = self:CreateTexture(nil, "OVERLAY") }
-					m.icon:SetSize(MARK, MARK)
-					m.slash:SetAllPoints(m.icon)
-					self.marks[i] = m
-				end
-				m.icon:ClearAllPoints()
-				m.icon:SetPoint("RIGHT", self, "RIGHT", -right - (#marks - i) * (MARK + 1), 0)
-				L.paintMark(m.icon, m.slash, marks[i])
-			elseif m then
-				m.icon:Hide()
-				m.slash:Hide()
-			end
-		end
-		return #marks > 0 and right + #marks * (MARK + 1) + 4 or right
-	end
+	r.SetMarks = setMarks
 	quietHighlight(r)
 	r:SetScript("OnClick", function (self)
 		local q = self.quest
@@ -154,6 +176,8 @@ local function makeGroup(c, list)
 	g.count = text(g, "GameFontHighlightSmall", "RIGHT")
 	g.count:SetPoint("RIGHT", g, "RIGHT", -6, 0)
 	g.pips = {}
+	g.marks = {}
+	g.SetMarks = setMarks
 	quietHighlight(g)
 	g:SetScript("OnClick", function (self)
 		PlaySound("igMainMenuOptionCheckBoxOn")
@@ -164,6 +188,8 @@ local function makeGroup(c, list)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(self.chain, 1, 0.82, 0)
 		GameTooltip:AddLine(self.done .. " of " .. self.total .. " done", 1, 1, 1)
+		local who = self.limit and L.whoOf(self.limit)
+		if who then GameTooltip:AddLine(who, 1, 1, 1, true) end
 		if self.startsAt then GameTooltip:AddLine(self.startsAt, 0.75, 0.75, 0.75, true) end
 		GameTooltip:Show()
 	end)
@@ -960,6 +986,8 @@ function J.CreateQuestLog(listHost, paneHost)
 				g.count:SetText(item.done .. "/" .. item.total)
 				right = 14 + (g.count:GetStringWidth() or 30)
 			end
+			g.limit = chainLimit(item, self.all)
+			right = g:SetMarks(g.limit, math.max(right, PIPS_WIDTH))
 			g.name:SetText(g.chain)
 			g.name:SetWidth(math.max(40, full - NAME_X - right))
 			y = y + ROW + GAP

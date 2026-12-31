@@ -125,6 +125,51 @@ function CHECK(t)
 		local g = find(function (f) return f.__kind == "Button" and rawget(f, "pips") and f:IsVisible() end)
 		if g then assert(select(4, g.check:GetPoint()) < select(4, g.icon:GetPoint()), "the check isn't left of the icon") end
 	end)
+	t.step("a chain's line: who all of it is limited to, and squares up to six", function ()
+		local L = J.QuestLook
+		local PALADIN, WARRIOR, BLOOD_ELF, ORC, HUMAN = 2, 1, 512, 2, 1
+		local function is(want, ...)
+			local item, all = { counted = {} }, {}
+			for i, q in ipairs({ ... }) do all[i] = { id = i, team = q[1] or nil, races = q[2], classes = q[3] } item.counted[i] = true end
+			table.insert(all, { id = 99, team = "A", races = HUMAN, classes = WARRIOR }) -- of no chain
+			local got = L.whoOf(L.chainLimit(item, all)) or "all"
+			assert(got == want, got .. " in place of " .. want)
+		end
+		is("Horde only", { "H", 0, 0 }, { "H", 0, PALADIN }, { "H", BLOOD_ELF, PALADIN })
+		is("Horde, " .. J.ClassName(2) .. " only", { "H", 0, PALADIN }, { "H", BLOOD_ELF, PALADIN })
+		is("Blood Elf, " .. J.ClassName(2) .. " only", { "H", BLOOD_ELF, PALADIN }, { "H", BLOOD_ELF, PALADIN })
+		is("Orc or Blood Elf only", { "H", BLOOD_ELF, 0 }, { "H", ORC, 0 })
+		is("Alliance only", { "A", 0, 0 }, { "A", 0, 0 })
+		is("all", { "H", 0, 0 }, { "A", 0, 0 }, { "H", 0, 0 })
+		is("all", { false, 0, 0 }, { "H", BLOOD_ELF, 0 })
+		is(J.ClassName(2) .. " only", { "H", BLOOD_ELF, PALADIN }, { "A", HUMAN, PALADIN })
+
+		local host, paneHost = CreateFrame("Frame"), CreateFrame("Frame")
+		host:SetSize(400, 400) paneHost:SetSize(300, 400)
+		local list = J.CreateQuestLog(host, paneHost)
+		list.heading, list.view = 4242, "E"
+		L.setSectionOpen("4242:Chains", true)
+		local function line(n, team)
+			local quests = {}
+			for i = 1, n do quests[i] = { id = 900000 + i, name = "Part " .. i, chainName = "Chain of " .. n, group = 900001, step = i, steps = n, state = J.QUEST.AVAILABLE, level = 10, minLevel = 1, flags = 0, bits = 0, team = team, races = 0, classes = 0, giver = "", where = "", giverKind = "-", era = 0, rewards = {}, choices = {}, breadcrumbs = {} } end
+			list:Render(quests, quests)
+			local g = find(function (f) return f.__kind == "Button" and rawget(f, "pips") and rawget(f, "chain") == "Chain of " .. n and f:IsVisible() end)
+			assert(g, "no line for a chain of " .. n)
+			local shown = 0
+			for _, p in ipairs(g.pips) do if p:IsShown() then shown = shown + 1 end end
+			return shown, g.count:GetText() or "", g
+		end
+		local shown, count, g = line(6, "H")
+		assert(shown == 6 and count == "", "six quests are not six squares: " .. shown .. " " .. count)
+		assert(g.marks[1].icon:IsShown() and g.marks[1].icon:GetTexture():find("Horde"), "no crest on a Horde chain")
+		local x = select(4, g.marks[1].icon:GetPoint())
+		g.__scripts.OnEnter(g) g.__scripts.OnLeave(g)
+		shown, count, g = line(7, "H")
+		assert(shown == 0 and count == "0/7", "seven quests are not numbers: " .. shown .. " " .. count)
+		assert(select(4, g.marks[1].icon:GetPoint()) == x, "the crests don't line up")
+		shown, count, g = line(3, nil)
+		assert(shown == 3 and not (g.marks[1] and g.marks[1].icon:IsShown()), "a crest on a chain for both factions")
+	end)
 	t.step("a quest's boss opens its page", function ()
 		pick(7778)
 		local function paneRow(what) return find(function (f) return f.__kind == "Button" and rawget(f, "title") and rawget(f, "detail") and f:IsVisible() and (f.title:GetText() or ""):find(what, 1, true) end) end
