@@ -33,6 +33,7 @@ local function loadHowTo(id, done)
 				name = J.Unescape(tostring(r[7] or "-")), where = J.Unescape(tostring(r[8] or "-")), conditions = J.Unescape(tostring(r[9] or "-")),
 				group = tonumber(r[10]) or tonumber(r[1]) or 0, label = A.Has(tonumber(r[11]), 0x01), noSource = A.Has(tonumber(r[11]), 0x02), page = J.TargetPage(r, 12),
 			}
+			if row.kind == "Q" then J.QuestWho(row, r, 16) end
 			if row.kind == "U" and row.id >= MADE_UP_CREATURE then row.kind, row.id, row.pin, row.name, row.where = "-", 0, false, described[row.criterion] or "", "" end
 			out[row.criterion] = row
 			table.insert(out.ordered, row)
@@ -582,7 +583,7 @@ local function build(panel)
 			row.tip = "Click to open this achievement."
 			row.click = function () follow(h.id) end
 		elseif kind == "Q" and Journal.OpenQuest then
-			row.text = action .. LINK .. target .. "|r"
+			row.text = action .. J.QuestText({ name = target, team = h.team, races = h.races, classes = h.classes })
 			row.tip = "Click to open this quest."
 			row.click = function () Journal.OpenQuest(h.id) end
 		elseif kind == "F" and J.IsReputation and J.IsReputation(h.id) then

@@ -76,7 +76,7 @@ function CHECK(t)
 	local function open(item) return row(item) and row(item).band:IsShown() and true or false end
 	local function there() return J.view.section == "trygear" and J.CurrenciesShown() and #rows() == 25 end
 	local function on(item) return J.OpenCurrency(item) and (tick(1) or true) and there() and open(item) end
-	local function line(name) return find(function (f) local o = rawget(f, "line") return type(o) == "table" and o.name == name and f:IsVisible() end) end
+	local function line(name) return find(function (f) local o = rawget(f, "line") return type(o) == "table" and tostring(o.name):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub(" ?|T.-|t", "") == name and f:IsVisible() end) end
 	local function fold(key) return find(function (f) return rawget(f, "fold") == key and f:IsVisible() end) end
 	local function head(key) return find(function (f) local c = rawget(f, "column") return type(c) == "table" and c.key == key and f:IsVisible() end) end
 	local function part(key) return find(function (f) return rawget(f, "key") == key and rawget(f, "text") and f:IsVisible() and f.on ~= nil end) end

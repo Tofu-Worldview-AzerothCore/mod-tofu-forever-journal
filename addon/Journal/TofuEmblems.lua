@@ -55,7 +55,7 @@ local function parseSources(result, since)
 				table.insert(out, { from = "I", asked = item, id = table.concat({ item, "I", n(3), n(4), n(8), tostring(label) }, "/"), instance = n(3), variant = n(4) ~= 255 and n(4) or nil, bosses = n(5), fewest = n(6), most = n(7), era = math.max(since(item), n(8)), ends = ends, label = label, name = J.Unescape(tostring(r[11])) })
 			end
 		elseif item and r[1] == "Q" then
-			table.insert(out, { from = "Q", asked = item, id = item .. "/Q/" .. n(3), quest = n(3), most = n(4), fewest = n(4), repeats = tostring(r[5]), era = math.max(since(item), n(6)), name = J.Unescape(tostring(r[7])) })
+			table.insert(out, J.QuestWho({ from = "Q", asked = item, id = item .. "/Q/" .. n(3), quest = n(3), most = n(4), fewest = n(4), repeats = tostring(r[5]), era = math.max(since(item), n(6)), name = J.Unescape(tostring(r[7])) }, r, 8))
 		end
 	end
 	return out
@@ -104,6 +104,12 @@ function J.OpenCurrencySource(e)
 	if e.from == "I" then J.OpenInstance(e.instance, e.variant and { variant = e.variant } or nil) else Journal.OpenQuest(e.quest) end
 end
 
+-- The name of a source: a quest as everywhere (J.QuestText), bare in a row that has the ! as its icon and plain where the row is gray.
+function J.CurrencySourceName(e, size, bare)
+	if e.from == "I" then return e.name end
+	return J.QuestText({ name = e.name, team = e.team, races = e.races, classes = e.classes, repeats = e.repeats ~= "N", bare = bare, plain = J.StageLocked(e.era) }, size)
+end
+
 local function drawRow(b, e)
 	if not e.from then J.DrawGoodRow(b, e) return end
 	local desc
@@ -113,7 +119,7 @@ local function drawRow(b, e)
 		desc = J.CurrencyRepeat(e)
 	end
 	if J.StageLocked(e.era) then desc = desc .. "  " .. J.StageTag(e.era) elseif J.LeaveTag(e.ends, false) then desc = desc .. "  " .. J.LeaveTag(e.ends, false) end
-	b:Fill({ icon = "Interface\\Icons\\" .. (e.from == "I" and "INV_Misc_Bone_HumanSkull_01" or "INV_Misc_Note_01"), name = e.name, color = { 1, 0.82, 0 }, figure = amountText(e) .. " |T" .. J.ItemIcon(e.asked) .. ":13:13:0:-1|t", locked = J.StageLocked(e.era), desc = desc })
+	b:Fill({ icon = e.from == "I" and "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" or J.QuestIcon(e.repeats ~= "N"), name = J.CurrencySourceName(e, 14, true), color = { 1, 0.82, 0 }, figure = amountText(e) .. " |T" .. J.ItemIcon(e.asked) .. ":13:13:0:-1|t", locked = J.StageLocked(e.era), desc = desc })
 end
 
 local function buildDetail(d)
@@ -128,7 +134,7 @@ end
 local function drawSource(d, e)
 	local c = byItem[e.asked]
 	d.NoModel()
-	d.Line(e.name, 1, 0.82, 0, "GameFontNormalLarge")
+	d.Line(J.CurrencySourceName(e, 16), 1, 0.82, 0, "GameFontNormalLarge")
 	if e.from == "I" then
 		if e.label then d.Line(e.label, 0.8, 0.8, 0.8) end
 		d.Line(amountText(e) .. " " .. c.name .. " from " .. (e.bosses == 1 and "its boss" or e.bosses .. " bosses") .. ", one kill of each.")

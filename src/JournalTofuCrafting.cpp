@@ -32,7 +32,7 @@
  *       B,<character>,<bonus>,<have>,<of>,<skill needed>,<equipment slots without it joined by '/', or ->,<enchantments in use that only the profession can have, joined by '/', or ->    bonus: enum Bonus
  *       O,<bonus>,<equipment slot, or 0 for any>,<recipe>,<item it makes, 0 for an enchant>,<enchantment>,<learned at>,<what it does>    one of the choices for a bonus: every recipe somebody can learn whose enchantment asks for the profession's skill
  *       D,<character>,<skill>,<quests joined by '/'>     profession dailies done since the last reset
- *       Q,<quest>,<title>                                a quest of the D rows
+ *       Q,<quest>,<title>,<who it is for: Quests::WhoFields>                                a quest of the D rows
  *
  * Another online character's gear and dailies are those of its last save; the asking one's are live.
  *
@@ -51,6 +51,7 @@
 #include "JournalTofuGoals.h"
 #include "JournalTofuGoalsProfessions.h"
 #include "JournalTofuProfessions.h"
+#include "JournalTofuWorld.h"
 #include "Bag.h"
 #include "Config.h"
 #include "DBCStores.h"
@@ -1080,7 +1081,7 @@ namespace
                     }
                 }
                 for (auto const& [quest, title] : titles)
-                    rows.push_back("Q," + std::to_string(quest) + "," + Escape(title, 80));
+                    rows.push_back("Q," + std::to_string(quest) + "," + Escape(title, 80) + "," + Quests::WhoFields(quest));
                 int64 const reset = std::max<int64>(0, (sWorld->GetNextDailyQuestsResetTime() - GameTime::GetGameTime()).count());
                 Send(current, "CRFOR:" + req + ":" + std::to_string(rows.size()) + ":" + std::to_string(sWorld->getIntConfig(CONFIG_MAX_PRIMARY_TRADE_SKILL)) + ":" + std::to_string(reset));
                 SendRows(current, "CRFOD:" + req, rows);

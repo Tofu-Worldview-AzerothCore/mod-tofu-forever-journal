@@ -22,7 +22,7 @@ CHECK({ step = step, tick = tick, find = find, errors = function () return error
 
 -- 4784 and 4785 are each faction's version of one achievement, 547 is Alliance only; guid 1 is the player (Alliance), 2 Zhaal (Horde).
 local HOW = {
-	[684] = { 1, 0, { "1,0,U,10184,1,0,Kill: Onyxia,Onyxia's Lair,-,1,0,159,1,0,0", "2,42,I,17068,1,0,Loot: Deathbringer,Drop,-,2,0", "3,27,Q,7495,0,0,Complete the quest: Victory for the Alliance,-,-,3,0" } },
+	[684] = { 1, 0, { "1,0,U,10184,1,0,Kill: Onyxia,Onyxia's Lair,-,1,0,159,1,0,0", "2,42,I,17068,1,0,Loot: Deathbringer,Drop,-,2,0", "3,27,Q,7495,0,0,Complete the quest: Victory for the Alliance,-,-,3,0,0,0,0,0,1,0,0" } },
 	[1436] = { 1, 0, { "11,34,S,49322,0,0,Learn: Swift Zhevra,-,-,11,0", "12,36,I,37719,1,0,Own: Swift Zhevra,No source,-,11,0" } },
 	[621] = { 1, 0, { "21,57,I,1,1,0,Equip: Good Tabard,Vendor,-,21,0", "22,57,I,2,1,0,Equip: Lost Tabard,No source,-,22,2", "23,57,I,3,1,0,Equip: Lost but Owned,No source,-,23,2" } },
 	[429] = { 0, 0, { "31,36,I,5,1,0,Own: Left Half,Drop,-,31,0", "32,36,I,6,1,0,Own: Left Half,Drop,-,31,0", "33,36,I,7,3,0,Own: Dust,Drop,-,33,0" } },
@@ -76,10 +76,11 @@ function CHECK(t)
 	fresh()
 	t.step("any one of several", function ()
 		open(684)
-		shows("Any one of these proves it.") shows("Kill: Onyxia") shows("Loot: [icon] Deathbringer") shows("Complete the quest: Victory for the Alliance")
+		shows("Any one of these proves it.") shows("Kill: Onyxia") shows("Loot: [icon] Deathbringer")
 		local function row(text) return t.find(function (f) return f.__kind == "Button" and rawget(f, "block") and f.block.kind == "row" and f:IsVisible() and f.block.order == text end) end
 		assert(row("Loot: Deathbringer").block.item == 17068 and row("Loot: Deathbringer").block.click, "an item has its tooltip and its clicks")
 		assert(row("Loot: Deathbringer").block.text:find("|t |cff", 1, true), "the name in its rarity color")
+		assert(row("Complete the quest: Victory for the Alliance").block.text:find("^Complete the quest: |T.-|t |cff%x+Victory for the Alliance|r |T.-UI%-PVP%-Alliance"), "a quest has its icon, color, and faction")
 		assert(row("Complete the quest: Victory for the Alliance").block.tip == "Click to open this quest.", "a quest opens its page")
 		local boss, OpenInstance = row("Kill: Onyxia").block, J.OpenInstance
 		local at, extra
@@ -102,7 +103,7 @@ function CHECK(t)
 		open(1723)
 		shows("Kill: Players from a vehicle or cannon in Wintergrasp") shows("37 / 100")
 		open(432)
-		shows("Progression: only a Progression character can earn this, and only before stage 18/18.") shows("Feat of Strength: it gives no achievement points.") shows("Complete the quest: Trial of the Naaru: Magtheridon")
+		shows("Progression: only a Progression character can earn this, and only before stage 18/18.") shows("Feat of Strength: it gives no achievement points.") shows("Complete the quest: [icon] Trial of the Naaru: Magtheridon")
 	end)
 	t.step("marks and notes", function ()
 		local A = J.Accomplish

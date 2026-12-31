@@ -3,7 +3,7 @@
  *
  *   EMB:<req>:<item>[.<item>...] -> EMBR:<req>:<rows>, EMBD rows, EMBE
  *       I,<item>,<instance>,<variant, 255 any>,<bosses>,<fewest>,<most>,<stage from>,<stage until, 255 for good>,<its difficulties, or ->,<name>      what the bosses of an instance and their chests drop, one kill each: a drop that changes with the stage is a row for each part
- *       Q,<item>,<quest>,<count>,<D daily, W weekly, M monthly, R repeatable, N once>,<stage>,<name>
+ *       Q,<item>,<quest>,<count>,<D daily, W weekly, M monthly, R repeatable, N once>,<stage>,<name>,<who it is for: Quests::WhoFields>
  *
  * Quests: the ones Quests lists and the character can see; the Dungeon Finder's random dungeons are quests too.
  *
@@ -148,7 +148,7 @@ namespace
                         continue;
                     AreaTableEntry const* area = zone ? sAreaTableStore.LookupEntry(zone) : nullptr;
                     uint8 const stage = area ? Era::Zone(area->mapid, zone) : 0;
-                    rows.push_back("Q," + std::to_string(token) + "," + std::to_string(id) + "," + std::to_string(count) + "," + RepeatOf(quest) + "," + std::to_string(stage) + "," + Escape(quest->GetTitle(), 80));
+                    rows.push_back("Q," + std::to_string(token) + "," + std::to_string(id) + "," + std::to_string(count) + "," + RepeatOf(quest) + "," + std::to_string(stage) + "," + Escape(quest->GetTitle(), 80) + "," + Quests::WhoFields(id));
                 }
         Send(player, "EMBR:" + req + ":" + std::to_string(rows.size()));
         SendRows(player, "EMBD:" + req, rows);

@@ -915,7 +915,7 @@ local function serve(msg)
 	elseif cmd == "ACHW" and args[3] == "1020" then
 		list("ACHW", req, "1020:3", { "81,57,I,20132,0,0,Arathor Battle Tabard,Vendor,-", "82,57,I,31776,0,0,Consortium Tabard,Vendor,-", "83,57,I,19160,0,0,Contest Winner's Tabard,No source,-" })
 	elseif cmd == "ACHW" and args[3] == "909" then
-		list("ACHW", req, "909:2", { "1906,27,Q,11339,0,0,Call to Arms: Arathi Basin,-,-", "1907,27,Q,11340,0,0,Call to Arms: Alterac Valley,-,-" })
+		list("ACHW", req, "909:2", { "1906,27,Q,11339,0,0,Call to Arms: Arathi Basin,-,-,1906,0,0,0,0,0,2,0,0", "1907,27,Q,11340,0,0,Call to Arms: Alterac Valley,-,-" })
 	elseif cmd == "ACHW" and args[3] == "900" then
 		list("ACHW", req, "900:1", { "91,11,Z,3483,80,0,Hellfire Peninsula,-,-" })
 	elseif cmd == "ACHW" then

@@ -3309,6 +3309,15 @@ namespace Journal::Quests
     }
 
     // Tofu: for the Library. Where a quest is listed by zone, 0 when that is no zone; team as Entry's.
+    std::string WhoFields(uint32 questId)
+    {
+        auto itr = sData.entries.find(questId);
+        if (itr == sData.entries.end())
+            return "0,0,0";
+        Entry const& e = itr->second;
+        return Acore::StringFormat("{},{},{}", e.team == TEAM_ALLIANCE ? 1 : e.team == TEAM_HORDE ? 2 : 0, e.races, e.classes);
+    }
+
     bool PlaceOf(uint32 questId, uint32& zone, int8& team)
     {
         auto itr = sData.entries.find(questId);

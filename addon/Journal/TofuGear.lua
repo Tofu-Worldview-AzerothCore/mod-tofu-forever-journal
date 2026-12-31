@@ -235,7 +235,7 @@ local function loadCard(id, done)
 			elseif r[1] == "Q" then
 				local items = {}
 				for id, count in tostring(r[5] or "-"):gmatch("(%d+)%*(%d+)") do table.insert(items, { item = tonumber(id), count = tonumber(count) }) end
-				table.insert(out.chain, { step = tonumber(r[2]) or 0, quest = tonumber(r[3]) or 0, level = tonumber(r[4]) or 0, items = items, title = text(r[6]) })
+				table.insert(out.chain, J.QuestWho({ step = tonumber(r[2]) or 0, quest = tonumber(r[3]) or 0, level = tonumber(r[4]) or 0, items = items, name = text(r[6]) }, r, 7))
 			end
 		end
 		for _, v in ipairs(out.variants) do
@@ -720,8 +720,10 @@ local function buildPanel(d, page)
 		return b
 	end)
 	d.questButtons = d.Pool(function ()
-		local b = J.CreateButton(d.content, "Quest", 50, 18)
-		b:SetScript("OnClick", function (self) if self.quest and Journal.OpenQuest then Journal.OpenQuest(self.quest) end end)
+		local b = CreateFrame("Button", nil, d.content)
+		J.CreateHighlight(b, 0.2)
+		J.SetTooltip(b, "Click to open this quest.")
+		b:SetScript("OnClick", function (self) Journal.OpenQuest(self.quest) end)
 		return b
 	end)
 end
@@ -729,16 +731,16 @@ end
 -- A legendary's quest chain, with what each step asks for.
 local function drawChain(d, x, page)
 	for i, step in ipairs(x.chain) do
-		local qb = d.questButtons:Get()
-		qb.quest = step.quest
-		d.Put(qb, 0)
-		setShown(qb, Journal.OpenQuest ~= nil)
-		d.Line(string.format("%d. %s%s", i, step.title, step.level > 0 and (" |cff808080(level " .. step.level .. ")|r") or ""), 0.95, 0.95, 0.95, nil, 56)
+		local row, top = d.questButtons:Get(), d.y
+		row.quest = step.quest
+		d.Line(string.format("%d. %s%s", i, J.QuestText(step), step.level > 0 and (" |cff808080(level " .. step.level .. ")|r") or ""), 0.95, 0.95, 0.95, nil, 2)
+		row:SetSize(d.width, math.max(16, d.y - top))
+		row:SetPoint("TOPLEFT", d.content, "TOPLEFT", 0, -top)
 		for _, it in ipairs(step.items) do
 			local b = d.pieceRows:Get()
 			b.item = it.item
-			d.Put(b, 56)
-			b:SetWidth(d.width - 56)
+			d.Put(b, 20)
+			b:SetWidth(d.width - 20)
 			b.icon:SetTexture(J.ItemIcon(it.item))
 			b.label:SetText((it.count > 1 and (it.count .. " x ") or "") .. coloredItem(it.item))
 			setShown(b.selectedBg, page.part == it.item)

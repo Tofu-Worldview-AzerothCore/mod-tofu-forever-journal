@@ -211,8 +211,7 @@ end
 -- one that is open
 
 local GRAY = "|cffb0b0b0"
-local VENDOR, SKULL, QUEST = "Interface\\GossipFrame\\VendorGossipIcon", "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", "Interface\\GossipFrame\\DailyQuestIcon"
-local ONCE = "Interface\\GossipFrame\\AvailableQuestIcon"
+local VENDOR, SKULL = "Interface\\GossipFrame\\VendorGossipIcon", "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 local IN, DEEP, DEEPER = 24, 38, 56 -- how far a heading, what is in it, and what is in that stand to the right
 local function hint(text) return function (tip) tip:AddLine(text, 0.6, 0.8, 1, true) end end
 
@@ -237,7 +236,7 @@ local function drawSource(d, e)
 	local about = {}
 	table.insert(about, inside and J.NonEmpty(e.label or "") or nil)
 	table.insert(about, locked and J.StageTag(e.era) or inside and J.LeaveTag(e.ends, false) or nil)
-	d.Row({ indent = DEEPER, icon = inside and SKULL or e.repeats == "N" and ONCE or QUEST, name = e.name, desc = J.NonEmpty(table.concat(about, "  ")), figure = J.CurrencyAmount(e), locked = locked,
+	d.Row({ indent = DEEPER, icon = inside and SKULL or J.QuestIcon(e.repeats ~= "N"), name = J.CurrencySourceName(e, 12, true), desc = J.NonEmpty(table.concat(about, "  ")), figure = J.CurrencyAmount(e), locked = locked,
 		click = function () J.OpenCurrencySource(e) end, tip = hint(inside and "Click to open its page." or "Click to open the quest.") })
 end
 

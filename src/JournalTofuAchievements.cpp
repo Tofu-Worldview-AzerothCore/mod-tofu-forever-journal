@@ -25,7 +25,7 @@
  *       row  T,<achievement>,<seconds a character may have played>,<seconds a death knight may have>,<when: L at level 80, S at 450 skill, V at the four reputations, R when the raid is done>   each Realm First that has a time limit (mod-realm-first-titles); 0 seconds: no limit
  *       row  P,<achievement>   the viewer's own Path of the <class>, while it is not done (Journal::Paths::OpenPath); the specializations come with its criteria (ACHC)
  *   ACHW:<req>:<achievement>    -> ACHWR:<req>:<achievement>:<rows>:<need>:<gone>, ACHWD rows, ACHWE   how to do each criterion; need: how many of them are enough, 0 for all; gone: the progression stage at which it goes away for good, 0 for never (Journal::Criteria::GoneAt)
- *       row  <criterion>,<type>,<kind>,<id>,<count>,<pin>,<name>,<where>,<conditions>,<group>,<flags>,<page>
+ *       row  <criterion>,<type>,<kind>,<id>,<count>,<pin>,<name>,<where>,<conditions>,<group>,<flags>,<page>[,<who a quest is for: Quests::WhoFields>]
  *            kind    U creature, O game object, I item, Q quest, A achievement, S spell, Z zone or area, F faction, K skill, M map, - nothing to point at (the client's criterion text says it all)
  *            id      the creature, object, item, quest, achievement, spell, area, faction, skill or map
  *            count   how many the criterion asks for (0 when it doesn't say)
@@ -67,6 +67,7 @@
 #include "JournalTofuSeries.h"
 #include "JournalTofuTargets.h"
 #include "JournalTofuWarEffort.h"
+#include "JournalTofuWorld.h"
 #include "AchievementMgr.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
@@ -697,7 +698,7 @@ namespace
     // One ACHWD row, shortened until it fits a message.
     std::string HowToRow(AchievementCriteriaEntry const* c, uint32 type, char kind, uint32 id, uint32 count, bool pin, std::string const& name, std::string const& where, std::string const& conditions, uint32 group, uint32 flags, std::size_t budget)
     {
-        std::string const tail = "," + std::to_string(group) + "," + std::to_string(flags) + "," + Journal::Targets::Fields(kind == 'U' ? Journal::Targets::OfCreature(id) : Journal::Targets::Page());
+        std::string const tail = "," + std::to_string(group) + "," + std::to_string(flags) + "," + Journal::Targets::Fields(kind == 'U' ? Journal::Targets::OfCreature(id) : Journal::Targets::Page()) + (kind == 'Q' ? "," + Journal::Quests::WhoFields(id) : "");
         std::string head = std::to_string(c->ID) + "," + std::to_string(type) + "," + kind + "," + std::to_string(id) + "," + std::to_string(count) + "," + (pin ? "1" : "0") + ",";
         for (std::size_t cap : { std::size_t(100), std::size_t(60), std::size_t(40), std::size_t(24), std::size_t(12) })
         {

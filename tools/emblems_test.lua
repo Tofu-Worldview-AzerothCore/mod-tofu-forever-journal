@@ -27,7 +27,7 @@ local GOODS = {
 }
 local SOURCES = {
 	"I,47241,650,255,3,9,9,15,255,-,Trial of the Crusader", "I,47241,574,1,3,3,3,16,255,Heroic,Utgarde Keep", "I,40752,574,1,3,3,3,13,14,Heroic,Utgarde Keep",
-	"Q,47241,24789,2,D,0,Daily Heroic Random (Nth)", "Q,44990,13789,2,D,13,Taking Battle To The Enemy",
+	"Q,47241,24789,2,D,0,Daily Heroic Random (Nth)", "Q,44990,13789,2,D,13,Taking Battle To The Enemy,2,0,0",
 }
 local asked = {}
 function EMBLEMS(cmd, req, args, list)
@@ -131,6 +131,15 @@ function CHECK(t)
 		assert(not row("c47241"), "a locked currency stays with Locked unticked")
 		J.ResetFilters("emblems")
 		J.Has, J.state = has, 18
+	end)
+	t.step("a quest has its faction's icon and color", function ()
+		pick("c44990/from")
+		local e = page().entries[1]
+		eq(e.team, "H")
+		assert(textShown("|cff%x+Taking Battle To The Enemy|r |T.-UI%-PVP%-Horde"), "no crest in the list")
+		page().Select(e)
+		tick(1)
+		assert(textShown("^|T.-DailyQuestIcon.-|cff%x+Taking Battle To The Enemy|r |T.-Horde"), "no quest in the panel")
 	end)
 	t.step("a link opens the currency it asked for, also from another page", function ()
 		local function at() return page().org.Row():match("^c%d+") end

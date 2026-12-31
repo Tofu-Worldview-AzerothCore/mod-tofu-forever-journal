@@ -70,7 +70,7 @@ local function parse(result)
 			d.choices[bonus] = d.choices[bonus] or {}
 			table.insert(d.choices[bonus], { slot = tonumber(r[3]) or 0, spell = tonumber(r[4]) or 0, item = tonumber(r[5]) or 0, enchant = tonumber(r[6]) or 0, learnAt = tonumber(r[7]) or 0, does = Unescape(tostring(r[8] or "-")) })
 		elseif r[1] == "Q" then
-			titles[tonumber(r[2]) or 0] = Unescape(tostring(r[3]))
+			titles[tonumber(r[2]) or 0] = J.QuestWho({ name = Unescape(tostring(r[3])), repeats = true }, r, 4)
 		end
 	end
 	for _, list in pairs(d.choices) do
@@ -79,7 +79,7 @@ local function parse(result)
 	for _, c in ipairs(d.chars) do
 		table.sort(c.primary, function (a, b) return (NAMES[a.id] or "") < (NAMES[b.id] or "") end)
 		for _, list in pairs(c.dailies) do
-			for i, quest in ipairs(list) do list[i] = { id = quest, name = titles[quest] or ("Quest " .. quest) } end
+			for i, quest in ipairs(list) do list[i] = J.Derive(titles[quest] or { name = "Quest " .. quest, repeats = true }, { id = quest }) end
 		end
 	end
 	return d
@@ -432,7 +432,7 @@ local function build(panel)
 			addLine("Profession dailies, new ones in " .. duration(math.max(0, D.reset - (GetTime() - D.at))), { font = GameFontNormal })
 			for _, daily in ipairs(DAILIES) do
 				local state, name, names = dailyState(c, daily), NAMES[daily.skill], {}
-				for _, q in ipairs(c.dailies[daily.skill] or {}) do table.insert(names, q.name) end
+				for _, q in ipairs(c.dailies[daily.skill] or {}) do table.insert(names, J.QuestText(q, 12)) end
 				local first = c.dailies[daily.skill] and c.dailies[daily.skill][1]
 				addLine(name .. (#names > 0 and ": " .. table.concat(names, ", ") or ""), { icon = J.NameIcon(name), mark = state, value = state == "done" and "|cff66ff66done today|r" or state == "todo" and "to do" or "|cff999999from skill " .. daily.value .. ", level " .. daily.level .. "|r",
 					click = first and Journal.OpenQuest and function () Journal.OpenQuest(first.id) end or nil, tip = first and "Click to open it in Quests." or nil })
@@ -506,7 +506,7 @@ local function build(panel)
 				J.SetTooltip(b, function (tip)
 					tip:AddLine(NAMES[daily.skill] .. " daily")
 					tip:AddLine(state == "done" and "Done today:" or state == "todo" and "To do" or "From skill " .. daily.value .. " and level " .. daily.level, 1, 1, 1)
-					for _, q in ipairs(c.dailies[daily.skill] or {}) do tip:AddLine(q.name, 0.4, 1, 0.4) end
+					for _, q in ipairs(c.dailies[daily.skill] or {}) do tip:AddLine(J.QuestText(q, 12)) end
 					tip:AddLine("New ones in " .. duration(math.max(0, D.reset - (GetTime() - D.at))), 0.8, 0.8, 0.8)
 				end)
 			end

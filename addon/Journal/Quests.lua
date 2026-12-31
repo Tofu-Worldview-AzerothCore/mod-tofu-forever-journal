@@ -898,7 +898,7 @@ end
 function J.QuestText(q, size)
 	size = size or 14
 	local r, g, b = nameColor(q)
-	local out = (q.bare and "" or "|TInterface\\GossipFrame\\" .. (q.repeats and "DailyQuestIcon" or "AvailableQuestIcon") .. ":" .. size .. ":" .. size .. ":0:0|t ") .. (q.plain and q.name or ("|cff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) .. q.name .. "|r")
+	local out = (q.bare and "" or "|T" .. J.QuestIcon(q.repeats) .. ":" .. size .. ":" .. size .. ":0:0|t ") .. (q.plain and q.name or ("|cff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) .. q.name .. "|r")
 	if q.team then out = out .. " " .. J.CrestIcon(q.team, size) end
 	-- Those left out have a slash on the Quests page, which text can't draw: the hover says who.
 	local races, notRaces = raceLimit(q)
@@ -907,6 +907,16 @@ function J.QuestText(q, size)
 	if not notClasses then for _, id in ipairs(classes) do out = out .. " " .. J.ClassIcon(id, size) end end
 	return out
 end
+
+-- Who a quest is for, from the three fields the server's Quests::WhoFields puts at the end of a row (at: the first of them); from an older server, everyone. Fills q, for J.QuestText, and returns it.
+function J.QuestWho(q, r, at)
+	q.team = ({ "A", "H" })[tonumber(r[at]) or 0]
+	q.races, q.classes = tonumber(r[at + 1]) or 0, tonumber(r[at + 2]) or 0
+	return q
+end
+
+-- The ! of a quest as a picture, for a row that shows it in place of an icon.
+function J.QuestIcon(repeats) return "Interface\\GossipFrame\\" .. (repeats and "DailyQuestIcon" or "AvailableQuestIcon") end
 
 -- What the Quests page's own lists and pane share with this one.
 J.QuestLook = {

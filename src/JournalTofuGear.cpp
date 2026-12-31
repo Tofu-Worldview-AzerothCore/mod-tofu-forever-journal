@@ -30,7 +30,7 @@
  *       row  P,<variant>,<slot>,<item>,<in its slot>,<era>,<source bits>,<class mask>,<tokens>,<who>,<place>,<end>       tokens: "id/id" or "-"; who has had it: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; place: where the viewer has one now, B bags, K bank, E worn, or "-"
  *       row  K,<item>,<name>,<date>                                                    who put it in its slot, and when
  *       row  W,<reason>                                                               why it is collected (groups B, F, and S; the addon has the words of the others)
- *       row  Q,<step>,<quest>,<level>,<items>,<title>                                         legendaries: the chain, first step first; items: "id*count/id*count" or "-"
+ *       row  Q,<step>,<quest>,<level>,<items>,<title>,<who it is for: Quests::WhoFields>                                         legendaries: the chain, first step first; items: "id*count/id*count" or "-"
  *   GEARP:<req>:<item>[:<where>:<bag>:<slot>]   -> GEARPR:<req>:0:<ok|err>:<message>, GEARPE      puts one in its slot, from the place named (as TRPD), else from the bags, the bank, or off the character
  *   GEARA:<req>:<card>:<variant>                -> the same; puts in everything of that variant that the character carries or has in its bank, and answers how many
  *   GEART:<req>:<item>                          -> the same; takes it out
@@ -44,6 +44,7 @@
 #include "JournalSources.h"
 #include "JournalTofu.h"
 #include "JournalTofuSlots.h"
+#include "JournalTofuWorld.h"
 #include "Bag.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
@@ -1069,8 +1070,8 @@ namespace
                 std::string items;
                 for (auto const& [item, count] : step.items)
                     items += (items.empty() ? "" : "/") + Acore::StringFormat("{}*{}", item, count);
-                rows.push_back(Acore::StringFormat("Q,{},{},{},{},{}", si, step.quest, quest->GetQuestLevel() > 0 ? quest->GetQuestLevel() : 0,
-                    items.empty() ? "-" : items, Escape(quest->GetTitle(), 60)));
+                rows.push_back(Acore::StringFormat("Q,{},{},{},{},{},{}", si, step.quest, quest->GetQuestLevel() > 0 ? quest->GetQuestLevel() : 0,
+                    items.empty() ? "-" : items, Escape(quest->GetTitle(), 60), Quests::WhoFields(step.quest)));
             }
             Send(viewer, Acore::StringFormat("GEARCR:{}:{}:{}", req, id, rows.size()));
             SendRows(viewer, "GEARCD:" + req, rows);

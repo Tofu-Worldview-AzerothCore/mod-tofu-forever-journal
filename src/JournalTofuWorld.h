@@ -35,6 +35,9 @@ namespace Journal::Quests
     // The zone a quest is listed under (0: none), and the TeamId that alone can do it (-1: both). False for a quest that is not listed.
     bool PlaceOf(uint32 questId, uint32& zone, int8& team);
 
+    // Who a quest is for, as the last three fields of a row that names it: <side 0 both, 1 Alliance, 2 Horde>,<race mask, 0 whole faction or all>,<class mask, 0 all>. The addon reads them with J.QuestWho. After Quests::Build.
+    std::string WhoFields(uint32 questId);
+
     // Whether Quests lists a quest as one nobody can do. After Quests::Build.
     bool NobodyCanDo(uint32 questId);
 }

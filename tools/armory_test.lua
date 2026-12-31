@@ -55,7 +55,7 @@ function ARMORY(cmd, req, args, list)
 	end
 	local id = args[3]
 	if id == "5" then
-		list(cmd, req, id .. ":1", { "V,0,75,4,-", "P,0,17,18608,0,0,0,0,18659.18665,0,-", "W,The priest's epic quest staff%2C and back." })
+		list(cmd, req, id .. ":3", { "V,0,75,4,-", "P,0,17,18608,0,0,0,0,18659.18665,0,-", "W,The priest's epic quest staff%2C and back.", "Q,0,7622,60,18646*1,The Balance of Light and Shadow,0,0,16", "Q,1,7633,60,-,An Introduction,2,0,0" })
 	elseif id == "3" and not OLDSERVER then
 		list(cmd, req, id .. ":1", { "V,0,66,4,Level 60", "P,0,13,18816,1,0,2,0,-,7,-", "K,18816,Zhaal,1766100000", "W,Dropped by Ragnaros the Firelord." })
 	else
@@ -233,6 +233,15 @@ function CHECK(t)
 		Journal.OpenGear("F", "Quests") tick(1)
 		open("Benediction and Anathema")
 		assert(textShown("^The priest's epic quest staff, and back%.$"), "the reason")
+		do
+			assert(textShown("^1%. |T.-|cff%x+The Balance of Light and Shadow|r") and textShown("^2%. |T.-|cff%x+An Introduction|r |T.-UI%-PVP%-Horde"), "the chain's quests")
+			local real, went = Journal.OpenQuest, nil
+			Journal.OpenQuest = function (id) went = id end
+			local b = find(function (f) return rawget(f, "quest") == 7633 and f:IsVisible() end)
+			b.__scripts.OnClick(b)
+			Journal.OpenQuest = real
+			assert(went == 7633, "a click on a quest of the chain")
+		end
 		local parts = t.findAll(function (f) return f.__kind == "Button" and (rawget(f, "item") == 18659 or rawget(f, "item") == 18665) and f:IsVisible() end)
 		assert(#parts == 2, "what it is made of: " .. #parts)
 		assert(not textShown("no source on this realm"), "said to have no source")
