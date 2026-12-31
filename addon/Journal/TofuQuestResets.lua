@@ -313,7 +313,9 @@ function J.CreateQuestResets(host, spec)
 				done(out)
 			end, view, order, true)
 		end },
-		list = { width = LIST_WIDTH, make = makeRow, draw = drawRow, click = function (e) return L.linkClick(e.q) end },
+		-- The game counts only the character that is played, whatever the view (TofuUI's DailyCap.lua gives the server's own numbers).
+		list = { note = { name = "Daily quests done today", tip = "Counts this character only.", figure = function () return (GetDailyQuestsCompleted() or 0) .. " of " .. (GetMaxDailyQuests() or 25) end },
+			width = LIST_WIDTH, make = makeRow, draw = drawRow, click = function (e) return L.linkClick(e.q) end },
 		detail = { panel = createPanel, default = firstOf },
 	})
 

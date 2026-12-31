@@ -16,6 +16,7 @@
 --   organize              the organizer's orders, keep, count, tops, all, and, when the items are groups, filter (CoreOrganize.lua)
 --   search                { hint, least, delay, match(entry, text) } or, when the server searches, { ..., ask(text, view, done) }
 --   list                  { width, make(row, page), draw(row, entry, page), sort(list), head = J.CreateListHead's opts with label, click(entry) (true: the click was for something else than picking it) }; rows are J.CreateEntryRow's, and make adds to them
+--       note                  a card of one line over the list: { name, tip, figure() -> the text at its right, asked at every draw of the list }; for a page without head
 --       headings(entries, page)   rows that open and close over the entries, or nil for a plain list: { { key, name, figure, open, entries, click() (a step of Back) }, ... }; an entry may stand under several
 --   detail                { model, kind, build(d, page), draw(d, entry, extra, page), load(entry, done(extra)), start(extra, page), intro(item) -> title, text, steady, default(page) }
 --       default               the entry shown while none is picked (page.all, page.entries, and page.Searching()), or nil
@@ -37,6 +38,7 @@
 local J = Journal
 
 local ENTRY_ROW = 36
+local NOTE = 26 -- the height of list.note's card
 J.SWITCH_TOP, J.SWITCH_RAIL = 29, 56 -- the switch under a search box, and the sidebar under it
 local READY, NOT_READY = "Interface\\RaidFrame\\ReadyCheck-Ready", "Interface\\RaidFrame\\ReadyCheck-NotReady"
 
@@ -189,8 +191,23 @@ function J.CreateCatalogPage(panel, spec)
 	column:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 6, 0)
 	if wide then column:SetPoint("RIGHT", body, "RIGHT", 0, 0) else column:SetWidth(listSpec.width) end
 	local head = listSpec.head and J.CreateListHead(column, listSpec.head)
+	local note = listSpec.note and J.CreateCard(column)
+	if note then
+		note:SetPoint("TOPLEFT", column, "TOPLEFT", 0, 0)
+		note:SetPoint("RIGHT", column, "RIGHT", 0, 0)
+		note:SetHeight(NOTE)
+		local name = note:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		name:SetPoint("LEFT", note, "LEFT", 10, 0)
+		name:SetText(listSpec.note.name)
+		note.figure = note:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		note.figure:SetPoint("RIGHT", note, "RIGHT", -10, 0)
+		if listSpec.note.tip then
+			note:EnableMouse(true)
+			J.SetTooltip(note, listSpec.note.tip)
+		end
+	end
 	local pane = J.CreateInset(column)
-	pane:SetPoint("TOPLEFT", column, "TOPLEFT", 0, head and -head.height or 0)
+	pane:SetPoint("TOPLEFT", column, "TOPLEFT", 0, head and -head.height or note and -(NOTE + 4) or 0)
 	pane:SetPoint("BOTTOMRIGHT", column, "BOTTOMRIGHT", 0, 0)
 
 	local heads = order and J.CreateColumnHeads(pane, order, function ()
@@ -277,6 +294,7 @@ function J.CreateCatalogPage(panel, spec)
 		if order then order.Sort(entries, listSpec.before) elseif listSpec.sort then listSpec.sort(entries) end
 		if heads then heads.Draw() end
 		page.all, page.entries = all or {}, entries
+		if note then note.figure:SetText(listSpec.note.figure()) end
 		if head then
 			local done, total = 0, 0
 			for _, e in ipairs(all or {}) do

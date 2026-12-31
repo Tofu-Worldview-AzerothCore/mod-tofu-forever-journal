@@ -584,10 +584,7 @@ function J.CreateQuestPane(host, list)
 			stateHover:Show()
 		end
 		put(state, 3)
-		if q.reset then
-			local cap = not q.reset.weekly and GetDailyQuestsCompleted and GetMaxDailyQuests and (GetDailyQuestsCompleted() or 0) .. " of " .. (GetMaxDailyQuests() or 25) .. " daily quests done today"
-			line("|cffc8c8c8Resets in " .. J.Duration(math.max(0, q.reset.at - GetTime())) .. (cap and ". " .. cap or "") .. ".|r")
-		end
+		if q.reset then line("|cffc8c8c8Resets in " .. J.Duration(math.max(0, q.reset.at - GetTime())) .. ".|r") end
 		if home then
 			toZone:ClearAllPoints()
 			toZone:SetPoint("TOPLEFT", c, "TOPLEFT", from, -y - 1)
