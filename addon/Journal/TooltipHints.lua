@@ -38,8 +38,9 @@ local function itemHints(tip)
 	if not id then return end
 	achievementHints(tip, "I", id)
 	for _, ref in ipairs(collectionItems[id] or {}) do
-		if not J.Owned(ref.kind, ref.entry) then
-			local text = J.KINDS[ref.kind].item and "Collect " .. J.KINDS[ref.kind].noun or ("Learn " .. J.KINDS[ref.kind].noun)
+		local temporary = ref.entry.temporary -- a mount that is this item itself
+		if not (temporary and J.OwnedIn(ref.kind, ref.entry, "E") or not temporary and J.Owned(ref.kind, ref.entry)) then
+			local text = temporary and "Ride it once to collect it" or J.KINDS[ref.kind].item and "Collect " .. J.KINDS[ref.kind].noun or ("Learn " .. J.KINDS[ref.kind].noun)
 			if J.EntryLocked(ref.entry) then text = text .. " (later progression stage)"
 			elseif not J.Usable(ref.entry) then text = text .. " (another class or faction)" end
 			addHint(tip, text)

@@ -102,7 +102,7 @@ J.FAVORITES = { name = "Favorites", icon = "Interface\\TargetingFrame\\UI-RaidTa
 
 -- Whether an entry can become a favorite: this character has learned it, or another of the account has.
 function J.CanFavorite(kind, e)
-	return e ~= nil and J.OwnedIn(kind, e, "E") and true or false
+	return e ~= nil and not e.temporary and J.OwnedIn(kind, e, "E") and true or false
 end
 
 function J.InCategory(kind, id, e)

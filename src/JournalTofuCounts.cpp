@@ -250,12 +250,24 @@ namespace
             return;
         }
         Account::Kind const kind = letter == 'K' ? Account::KIND_USED : Account::KIND_SPELL;
-        Account::Load(player, { { kind, ids } }, [answer, kind, ids, riding](Player* viewer, Account::Snapshot const& snap)
+        std::vector<std::pair<uint32, uint32>> const temporary = letter == 'M' ? Collections::TemporaryMounts() : std::vector<std::pair<uint32, uint32>>();
+        auto wanted = std::vector<std::pair<Account::Kind, std::vector<uint32>>>{ { kind, ids } };
+        if (!temporary.empty())
+        {
+            std::vector<uint32> items;
+            for (auto const& [item, spell] : temporary)
+                items.push_back(item);
+            wanted.push_back({ Account::KIND_USED, items });
+        }
+        Account::Load(player, wanted, [answer, kind, ids, riding, temporary](Player* viewer, Account::Snapshot const& snap)
         {
             std::vector<std::string> rows;
             for (uint32 id : ids)
                 if (uint32 const who = WhoHas(snap, kind, id))
                     rows.push_back(Acore::StringFormat("{},{}", id, who));
+            for (auto const& [item, spell] : temporary)
+                if (uint32 const who = WhoHas(snap, Account::KIND_USED, item))
+                    rows.push_back(Acore::StringFormat("{},{}", spell, who));
             if (!riding.empty())
                 rows.push_back(riding);
             answer(viewer, rows);

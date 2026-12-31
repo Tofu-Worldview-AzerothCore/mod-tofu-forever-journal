@@ -45,6 +45,9 @@ namespace Journal::Criteria
 
     // The progression stage at which an achievement goes away for good, 0 for all that stay: only a Progression character before that stage can earn it.
     uint8 GoneAt(uint32 achievement);
+
+    // Whether that stage limits only one part of it, and the rest can be done at any later stage.
+    bool OnlyPartEnds(uint32 achievement);
 }
 
 #endif

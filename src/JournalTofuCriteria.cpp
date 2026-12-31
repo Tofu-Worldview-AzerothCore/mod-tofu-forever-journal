@@ -291,6 +291,9 @@ namespace
     // Achievements only a Progression character can earn, and the stage at which even that ends (Chris, 2026-12-26).
     std::map<uint32, uint8> const GONE_AT = { { 425, 13 }, { 430, 13 }, { 432, 18 }, { 533, 13 }, { 684, 13 }, { 879, 2 }, { 2019, 16 }, { 2079, 8 }, { 2116, 7 }, { 2456, 13 }, { 9391, 8 }, { 60388, 8 }, { 61600, 2 }, { 61601, 2 }, { 61659, 13 }, { 61855, 13 }, { 61856, 13 }, { 61912, 8 }, { 62000, 8 }, { 62001, 8 }, { 62002, 8 }, { 62003, 5 }, { 62004, 3 } };
 
+    // Those of them that only one part limits, Lord Kazzak's kill for all three. What that part is, in words: GONE_PART in addon/Journal/TofuAccomplish.lua.
+    std::unordered_set<uint32> const PART_ENDS = { 9391, 60388, 61912 };
+
     std::unordered_map<uint32, std::string> sTexts;
     void LoadTexts()
     {
@@ -399,6 +402,11 @@ namespace Journal::Criteria
                 return uint32(spell.SpellId);
         // An item whose use is the mount or pet itself.
         return proto->Spells[0].SpellId > 0 ? uint32(proto->Spells[0].SpellId) : 0;
+    }
+
+    bool OnlyPartEnds(uint32 achievement)
+    {
+        return PART_ENDS.count(achievement) != 0;
     }
 
     uint8 GoneAt(uint32 achievement)

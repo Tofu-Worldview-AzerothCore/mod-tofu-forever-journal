@@ -216,6 +216,8 @@ namespace Journal::Collections
             ENTRY_UNOBTAINABLE = 0x10, // no source found (only with ShowUnobtainable)
             ENTRY_SCALING      = 0x20, // a ground mount that flies where you can fly (with ENTRY_FLYING)
             ENTRY_HAD          = 0x80, // Tofu: collected once a character of the account has had it (CATEGORY_HAD); no trophy slot (0x40 was a used-up curiosity's until 2026-12-26)
+            ENTRY_TEMPORARY    = 0x100, // Tofu: a mount that is an item with a time limit (TEMPORARY_MOUNTS), never a spell the character learns: collected once a character of the account has ridden it
+            ENTRY_PART_ENDS    = 0x200, // Tofu: only one part of its achievement must be done before the stage it ends at (Criteria::OnlyPartEnds)
         };
 
         // Tofu: how a mount's speed goes by its rider, the last part of its <ride>.
@@ -277,7 +279,7 @@ namespace Journal::Collections
         constexpr std::size_t MAX_NEAR_SPOTS = 150;
 
         // Tofu: part of the hash, so that clients drop the catalogs they keep when the rows change shape.
-        constexpr uint32 CATALOG_FORMAT = 3;
+        constexpr uint32 CATALOG_FORMAT = 4;
 
         // Tofu: vendor lists a script opens, and who opens them: Kreemo's ammunition, Gizzlo's doubloons, and Asmongold's licenses.
         constexpr std::array<std::pair<uint32, uint32>, 3> SCRIPTED_LISTS = { { { 900043, 900003 }, { 900087, 900080 }, { 900105, 601020 } } };
@@ -293,6 +295,9 @@ namespace Journal::Collections
 
         // Tofu: mount spells Blizzard never finished: the first Swift Zhevra (its item is named OLD) and the Swift Mooncloth Carpet; on no page while nothing gives them.
         constexpr std::array<uint32, 2> UNFINISHED_MOUNTS = { 48954, 61442 };
+
+        // Tofu: mounts that are an item for a time, 14 days for both: the item is used each time and mounts the rider itself, and nothing is learned. The item, the mount spell it casts. Collected once ridden (Chris, 2026-12-31).
+        constexpr std::array<std::pair<uint32, uint32>, 2> TEMPORARY_MOUNTS = { { { 33176, 42667 }, { 33189, 42692 } } }; // Flying Broom, Rickety Magic Broom
 
         // Tofu: copies of retail mounts nobody can get any more; on no page.
         constexpr uint32 RETIRED_FIRST = 90600;
@@ -650,7 +655,8 @@ namespace Journal::Collections
             bool mount = false;
             for (SpellEffectInfo const& eff : spell->Effects)
             {
-                if (eff.Effect != SPELL_EFFECT_APPLY_AURA)
+                // Tofu: the core empties the effects of Magic Broom and Magic Rooster at startup and lets a script mount the rider, but leaves the aura and the creature in the record.
+                if (eff.Effect != SPELL_EFFECT_APPLY_AURA && !(eff.Effect == 0 && eff.ApplyAuraName == SPELL_AURA_MOUNTED))
                     continue;
                 if (eff.ApplyAuraName == SPELL_AURA_MOUNTED)
                 {
@@ -1127,6 +1133,15 @@ namespace Journal::Collections
                     LinkItem(*e, e->kind, sData.byId[e->kind][e->id], itemId);
                 }
             }
+
+            // Tofu: the ones an item is for a time.
+            for (auto const& [itemId, spellId] : TEMPORARY_MOUNTS)
+                if (sObjectMgr->GetItemTemplate(itemId))
+                    if (Entry* e = AddSpellEntry(spellId))
+                    {
+                        e->flags |= ENTRY_TEMPORARY;
+                        LinkItem(*e, e->kind, sData.byId[e->kind][e->id], itemId);
+                    }
 
             // Mounts trainers teach (paladins', warlocks') and quests give (death knights').
             for (auto const& [spellId, rows] : sTrainerRows)
@@ -3803,10 +3818,13 @@ namespace Journal::Collections
         }
         std::size_t ending = 0;
         for (uint8 kind = 0; kind < KIND_COUNT; ++kind)
-            for (Entry const& e : sData.entries[kind])
+            for (Entry& e : sData.entries[kind])
                 if (e.until)
                 {
-                    sEnds = Fnv(Fnv(Fnv(sEnds, kind), e.id), e.until);
+                    // The last source to go is an achievement that can still be finished after that stage.
+                    if (IsCatalogKind(kind) && std::any_of(e.list.begin(), e.list.end(), [&e](Source const& s) { return s.kind == 'A' && s.until == e.until && Criteria::OnlyPartEnds(s.id); }))
+                        e.flags |= ENTRY_PART_ENDS;
+                    sEnds = Fnv(Fnv(Fnv(Fnv(sEnds, kind), e.id), e.until), e.flags & ENTRY_PART_ENDS);
                     ending += IsCatalogKind(kind) ? 1 : 0;
                 }
         LOG_INFO("server.loading", ">> mod-forever-journal: {} things of the Collections pages leave at a progression stage", ending);
@@ -3826,6 +3844,15 @@ namespace Journal::Collections
                 for (Entry const& e : sData.entries[kind])
                     ids.push_back(e.id);
         return ids;
+    }
+
+    std::vector<std::pair<uint32, uint32>> TemporaryMounts()
+    {
+        std::vector<std::pair<uint32, uint32>> out;
+        for (auto const& [itemId, spellId] : TEMPORARY_MOUNTS)
+            if (Entry const* e = Find(KIND_MOUNT, spellId); e && (e->flags & ENTRY_TEMPORARY))
+                out.emplace_back(itemId, spellId);
+        return out;
     }
 
     uint8 ZoneEra(uint32 map, uint32 zone)
@@ -4057,10 +4084,11 @@ namespace Journal::Collections
         }
     }
 
-    // What is used from its page (a toy, a consumable, a curiosity, a fishing prize): used ones are recorded.
+    // What is used from its page (a toy, a consumable, a curiosity, a fishing prize), and the temporary mounts: used ones are recorded.
     bool TofuTracksUse(uint32 item)
     {
-        return sBuilt && (Find(KIND_TOY, item) || Find(KIND_CONSUMABLE, item) || Find(KIND_CURIOSITY, item) || Find(KIND_FISH, item));
+        return sBuilt && (Find(KIND_TOY, item) || Find(KIND_CONSUMABLE, item) || Find(KIND_CURIOSITY, item) || Find(KIND_FISH, item)
+            || std::any_of(TEMPORARY_MOUNTS.begin(), TEMPORARY_MOUNTS.end(), [item](auto const& m) { return m.first == item; }));
     }
 
     // Tofu: an item of the Toys page. Statistics asks.

@@ -88,9 +88,9 @@ function J.Filters.Locked(is, changes)
 	return with({ key = "locked", section = "Availability", text = "Locked by a later stage", when = hasProgression, test = function (e, view) return J.StageLocked(e.era) and not is(e, view) end }, changes)
 end
 
--- What nothing gives from a stage on (e.ends): still to come for this character, or past. Collected things are in neither.
+-- What nothing gives from a stage on (e.ends): still to come for this character, or past. Collected things are in neither, nor is what can still be finished after that stage (e.partEnds).
 function J.Filters.Leaves(is)
-	local function at(state) return function (e, view) return J.LeaveState(e.ends, is(e, view)) == state end end
+	local function at(state) return function (e, view) return J.LeaveState(e.ends, is(e, view), e.partEnds) == state end end
 	return {
 		{ key = "leaves", section = "Availability", text = "Leaves at a later stage", when = hasProgression, test = at("leaves") },
 		{ key = "passed", section = "Availability", text = "Gone since an earlier stage", when = hasProgression, test = at("gone") },

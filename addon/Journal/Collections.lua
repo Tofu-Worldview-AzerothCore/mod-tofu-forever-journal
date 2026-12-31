@@ -584,10 +584,11 @@ local function buildTab(kind, panel)
 			if not e then return end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetHyperlink("spell:" .. e.id)
-			if J.LeaveNote(e.ends) then
+			if J.LeaveNote(e.ends, e.partEnds) then
 				local c = J.PROGRESSION_COLOR
-				GameTooltip:AddLine(J.LeaveNote(e.ends), c[1], c[2], c[3], true)
+				GameTooltip:AddLine(J.LeaveNote(e.ends, e.partEnds), c[1], c[2], c[3], true)
 			end
+			if e.temporary then GameTooltip:AddLine(J.TEMPORARY_NOTE, 1, 0.82, 0, true) end
 			if e.here then GameTooltip:AddLine("Right-click to summon it.", 0.6, 0.8, 1) end
 			GameTooltip:Show()
 		end)
@@ -598,7 +599,7 @@ local function buildTab(kind, panel)
 	-- Tofu: under a row's name, what it is listed under by source.
 	local function summary(e)
 		if band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 then return "|cff9d9d9dUnobtainable|r" end
-		local tag, home = J.LeaveTag(e.ends, e.mine), J.HomeText(state.catalog, e)
+		local tag, home = J.LeaveTag(e.ends, e.mine, e.partEnds) or e.temporary and J.TEMPORARY_TAG, J.HomeText(state.catalog, e)
 		return tag and (tag .. (home and home ~= "" and ("  " .. home) or "")) or home
 	end
 
@@ -802,7 +803,7 @@ local function buildTab(kind, panel)
 	end
 
 	-- Tofu (C1): the names of the view's characters that have an entry, asked once; nil until they are here, and then the page is drawn again.
-	local holders = J.Account.Holders(kind, "S", function (e) if state.selected == e and panel:IsVisible() then render() end end)
+	local holders = J.Account.Holders(kind, function (e) if e.temporary then return "U", e.item end return "S", e.id end, function (e) if state.selected == e and panel:IsVisible() then render() end end)
 
 	local function renderDetail()
 		local e = state.selected
@@ -833,7 +834,7 @@ local function buildTab(kind, panel)
 		table.insert(bits, e.mine and ("|cff66ff66Collected|r" .. (who and (" (" .. who .. ")") or "")) or "|cff9d9d9dNot collected|r")
 		if kind == "pets" and J.autoSummon == e.id then table.insert(bits, "|cff66ccffAuto-summoned|r") end
 		if J.EntryLocked(e) then table.insert(bits, J.StageTag(e.reqState)) end
-		if J.LeaveTag(e.ends, e.mine) then table.insert(bits, J.LeaveTag(e.ends, e.mine)) end
+		if J.LeaveTag(e.ends, e.mine, e.partEnds) then table.insert(bits, J.LeaveTag(e.ends, e.mine, e.partEnds)) end
 		subtitle:SetText(table.concat(bits, " - "))
 		if auraLine then
 			local spell, rare = J.CompanionAura(e)

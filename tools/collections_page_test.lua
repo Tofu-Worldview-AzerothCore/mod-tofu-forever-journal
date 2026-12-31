@@ -11,7 +11,8 @@ source = source:sub(1, a) .. [==[
 		local rows = {
 			M = { "458,284,5656,1,1,0,1,0,horse", "470,308,2411,1,1,0,1,0,wolf", "32244,22720,25475,3,6,0,1,8,windrider",
 				"99999,1,1,1,0,0,1,0", -- 99999: a spell the client doesn't have
-				"90615,1,90615,4,20,0,0,0" }, -- nothing gives it (unobtainable): hidden unless asked for
+				"90615,1,90615,4,20,0,0,0", -- nothing gives it (unobtainable): hidden unless asked for
+				TEMPORARY and "472,23952,33176,3,256,0,64,0,carpet" or nil }, -- an item for a time, by the name of Pinto here
 			P = { "10673,7385,8485,1,0,0,1,0", "10674,7384,8486,1,0,0,3,0" },
 			T = { "1973,0,1973,3,0,0,2,0", "13379,0,13379,3,0,0,2,0" },
 			A = { "5976,0,5976,1,0,0,1,0", "45,0,45,1,0,0,1,0" },
@@ -224,6 +225,44 @@ step("mounts by function and by best", function ()
 	choice.order = nil
 	redraw()
 	RIDES = nil
+	J.OpenSection("fish", true)
+	tick(1)
+end)
+
+step("a temporary mount: collected once ridden, never summoned from the page, and no favorite; and one whose achievement only begins before a stage", function ()
+	RIDES, TEMPORARY = { [458] = "60-0-0-0-8", [472] = "60-150-0-0-8" }, true
+	J.Fire("CACHE_RESET")
+	J.Cache().collections = nil
+	J.SetMasterView("E")
+	J.OpenSection("mounts", true)
+	tick(3)
+	local e
+	J.LoadCatalog("mounts", function (c) e = c.byId[472] end)
+	assert(e and e.temporary and J.MountFunction(e) == "temporary" and not J.CanFavorite("mounts", e), "not temporary")
+	assert(#J.BestMounts({ e }, { abilities = {} })[1].sections[2].list == 0, "the best is one that is gone in some days")
+	local request = J.Request
+	local who = 0
+	J.Request = function (cmd, args, done) if cmd == "OWN" then done({ rows = { { "472", tostring(who) } }, meta = {} }) return end return request(cmd, args, done) end
+	local function seen(value)
+		who = value
+		J.Fire("CACHE_RESET")
+		J.RefreshOwners("mounts")
+		local out = {}
+		for _, view in ipairs({ "E", "H", "A", "C" }) do table.insert(out, J.OwnedIn("mounts", e, view) and view or "-") end
+		return table.concat(out)
+	end
+	assert(seen(0) == "----" and seen(4) == "E-A-" and seen(3) == "EH-C", "who has ridden it")
+	assert(not J.Owned("mounts", e), "it can be summoned from the page")
+	J.Request = request
+	-- Of three stages: before the end, and after it with and without a part that can still be finished.
+	local state = J.state
+	J.state = 5
+	assert(J.LeaveState(8, false, true) == "leaves" and J.LeaveState(8, false) == "leaves", "before the stage")
+	J.state = 10
+	assert(J.LeaveState(8, false, true) == "begun" and J.LeaveState(8, false) == "gone" and J.LeaveState(8, true, true) == "had", "after the stage")
+	assert(not J.LeaveTag(8, false, true):find("Gone") and J.LeaveNote(8, true):find("the rest can be done later"), "it says gone")
+	J.state = state
+	RIDES, TEMPORARY = nil, nil
 	J.OpenSection("fish", true)
 	tick(1)
 end)

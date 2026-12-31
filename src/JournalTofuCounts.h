@@ -38,6 +38,8 @@ namespace Journal
     {
         // The ids of a catalog kind (its wire letter): spells for M and P, items for the others.
         std::vector<uint32> CatalogIds(char letter);
+        // The mounts that are an item for a time: the item, the spell its entry goes by. Had once the item was used (Account::KIND_USED), never as a known spell.
+        std::vector<std::pair<uint32, uint32>> TemporaryMounts();
     }
 
     namespace Counts

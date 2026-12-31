@@ -27,6 +27,7 @@ UPDATES = os.path.join(HERE, "..", "data", "sql", "db-world", "updates")
 PAGES = os.path.join(HERE, "item_pages.tsv") # the item pages, one line per item: page, category, item, name
 OUT = "mod_forever_journal_tofu_collections_2026_12_26_00.sql"
 RETAIL_PETS = 410000 # mod-retail-collection: mounts below, companions from here
+TEMPORARY_MOUNTS = (42667, 42692) # Flying Broom, Rickety Magic Broom
 
 # ---- mounts and pets: category, then the words that name it, in order of preference. A word matches at a word's start, one with "=" only as a whole word. ----
 
@@ -254,6 +255,9 @@ def main():
         name = re.sub(r"^Summon ", "", name)
         entries.append((kind, spell, name, HAND[kind].get(spell) or file_creature(name, icon, by_name[kind], by_icon[kind]), icon))
 
+    # The temporary mounts (TEMPORARY_MOUNTS of src/JournalCollections.cpp): items that summon, so no skill line has to name them.
+    for spell in TEMPORARY_MOUNTS:
+        creature("M", spell, spells[spell]["name"])
     # Every spell an item teaches as a mount or pet, for the ones on no skill line.
     for line in lines:
         if line[1] in (777, 778) and line[2] in spells:

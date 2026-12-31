@@ -1,7 +1,7 @@
 -- Tofu: what each mount is good for (claude/cj/collections.md, Mounts by function and by best): its speeds and abilities from the catalog, the one function it is filed under, and the best ones, for the order by best (J.BestTree in CollectionTree.lua).
 --
 --   J.ParseRide(text)                 the catalog's "<ground>-<flight>-<swim>-<abilities>-<scales>" as { ground, flight, swim, abilities, scales }, or nil
---   J.MountFunction(e)                "flying", "ground", "swimming", or "vanity": what it is most used for
+--   J.MountFunction(e)                "flying", "ground", "swimming", "vanity", or "temporary": what it is most used for
 --   J.MOUNT_FUNCTIONS                 { { key, name, icon, tip } }, in the order shown
 --   J.RideSpeed(e, way, riding, fast) the percent it adds "ground", "flight", or "swim"; riding: the rider's skill, nil for the most it can do; fast: the rider knows a mount that always flies at +310%
 --   J.BestMounts(entries, spec)       the folders of the order by best: { { key, name, icon, sections = { { key, name, icon, speed, list, have, total } } } }. entries: what the view, the Filter, and the search let through, collected ones first by name. The cards are Fastest Speeds, Special Abilities, and No Riding Skill Needed; a mount can be in several. spec: riding and fast as above, and abilities = { { bit, icon, name } }, a section each, as the server lists them (mod_forever_journal_tofu_mount_ability)
@@ -24,12 +24,14 @@ J.MOUNT_FUNCTIONS = {
 	{ key = "ground", name = "Ground", icon = "Ability_Mount_RidingHorse", tip = "Mounts that are best on land." },
 	{ key = "swimming", name = "Swimming", icon = "Ability_Hunter_Pet_Turtle", tip = "Mounts that swim at least as fast as they run." },
 	{ key = "vanity", name = "Vanity", icon = "INV_Misc_Toy_10", tip = "Mounts too slow to be of use, kept for their looks." },
+	{ key = "temporary", name = "Temporary", icon = "INV_Misc_PocketWatch_01", tip = "Mounts that are an item for some days and are never learned." },
 }
 
 local SLOW_GROUND, SLOW_FLIGHT = 30, 60 -- as fast as this or slower is for the looks
 local LAND = { [401633] = true } -- Bestowed Trawling Mammoth swims as fast as it runs, and is a land animal all the same (Chris, 2026-12-28)
 
 function J.MountFunction(e)
+	if e.temporary then return "temporary" end
 	local r = e.ride
 	if not r then return band(e.flags or 0, J.ENTRY.FLYING) ~= 0 and "flying" or "ground" end
 	if r.flight > 0 then return r.flight <= SLOW_FLIGHT and "vanity" or "flying" end
@@ -70,8 +72,9 @@ local NO_SKILL = {
 	{ key = "water", name = "In the Water", icon = "Ability_Hunter_Pet_Turtle", test = function (e) return anyone(e) and e.ride.swim > 0 end },
 }
 
-function J.BestMounts(entries, spec)
-	local cards = {}
+function J.BestMounts(all, spec)
+	local cards, entries = {}, {}
+	for _, e in ipairs(all) do if not e.temporary then table.insert(entries, e) end end -- what is gone in some days is nobody's best
 	local abilities = {}
 	for _, a in ipairs(spec.abilities or {}) do table.insert(abilities, { key = "a" .. a.bit, name = a.name, icon = a.icon, test = function (e) return band(e.ride.abilities, a.bit) ~= 0 end }) end
 	local wanted = { { key = "speeds", name = "Fastest Speeds", icon = "Ability_Rogue_Sprint", sections = SPEEDS } }

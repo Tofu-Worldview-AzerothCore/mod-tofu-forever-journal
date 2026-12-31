@@ -115,7 +115,7 @@ function Account.Who(kind, id, done, view)
 	end)
 end
 
--- Who has the entries of a Collections page: a function (entry) that gives the names of the view's characters, three at most, or nil until the server has answered; then draw(entry) runs. Each is asked once, until what is owned changes. letter: the kind for Who.
+-- Who has the entries of a Collections page: a function (entry) that gives the names of the view's characters, three at most, or nil until the server has answered; then draw(entry) runs. Each is asked once, until what is owned changes. letter: the kind for Who, or a function (entry) that gives the kind and the id.
 function Account.Holders(kind, letter, draw)
 	local held = {}
 	J.On("COLLECTION_OWNED", function (k) if k == kind then held = {} end end)
@@ -124,7 +124,9 @@ function Account.Holders(kind, letter, draw)
 		local key = view .. e.id
 		if held[key] == nil then
 			held[key] = false
-			Account.Who(letter, e.id, function (list)
+			local ask, id = letter, e.id
+			if type(letter) == "function" then ask, id = letter(e) end
+			Account.Who(ask, id, function (list)
 				local names = {}
 				for i, w in ipairs(list or {}) do if i <= 3 and w.name then table.insert(names, w.name) end end
 				if #names == 0 then return end
