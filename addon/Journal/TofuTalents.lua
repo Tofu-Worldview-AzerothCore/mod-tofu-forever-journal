@@ -47,11 +47,35 @@ end
 -----------------------------------------
 -- a tree
 
+-- Plans that many points in a talent, or takes them back below 0, one at a time as the game's own window does.
+local function plan(tab, index, points)
+	for _ = 1, math.abs(points) do AddPreviewTalentPoints(tab, index, points < 0 and -1 or 1, picked.pet, picked.group) end
+end
+
+-- Takes back what is planned in one tree, the lowest row first, because the game keeps a point that another one rests on; again while that frees more.
+local function clearTree(tab)
+	local before
+	repeat
+		local rows, total = {}, 0
+		for i = 1, GetNumTalents(tab, false, picked.pet) or 0 do
+			local has, _, tier, _, learned, _, _, _, rank = GetTalentInfo(tab, i, false, picked.pet, picked.group)
+			if has and rank > learned then
+				table.insert(rows, { index = i, tier = tier, points = rank - learned })
+				total = total + rank - learned
+			end
+		end
+		if total == 0 or total == before then break end
+		before = total
+		table.sort(rows, function (a, b) return a.tier > b.tier end)
+		for _, r in ipairs(rows) do plan(tab, r.index, -r.points) end
+	until false
+	draw()
+end
+
 local function makeTalent(tree)
 	local b = CreateFrame("Button", nil, tree)
 	b:SetSize(ICON, ICON)
 	b:SetFrameLevel(tree:GetFrameLevel() + 3)
-	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	b.slot = b:CreateTexture(nil, "BACKGROUND")
 	b.slot:SetTexture("Interface\\Buttons\\UI-EmptySlot-White")
 	b.slot:SetSize(56, 56)
@@ -95,13 +119,18 @@ local function makeTalent(tree)
 	b.found:SetPoint("CENTER", b, "CENTER", 0, 0)
 	b:SetScript("OnEnter", tip)
 	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+	-- At the press, not the release: a quick series of clicks loses none.
+	b:RegisterForClicks("LeftButtonDown", "RightButtonDown")
 	b:SetScript("OnClick", function (self, button)
 		if IsModifiedClick("CHATLINK") then
-			local link = GetTalentLink(tree.tab, self.index, false, picked.pet, picked.group, true)
-			J.LinkInChat(link)
+			J.LinkInChat(GetTalentLink(tree.tab, self.index, false, picked.pet, picked.group, true))
 			return
 		end
-		if isActive(picked) then AddPreviewTalentPoints(tree.tab, self.index, button == "RightButton" and -1 or 1, picked.pet, picked.group) end
+		if not isActive(picked) then return end
+		local _, _, _, _, learned, most, _, _, rank = GetTalentInfo(tree.tab, self.index, false, picked.pet, picked.group)
+		local all, back = IsControlKeyDown(), button == "RightButton"
+		plan(tree.tab, self.index, back and -(all and rank - learned or 1) or all and math.min(most - rank, left(picked)) or 1)
+		draw()
 	end)
 	return b
 end
@@ -131,6 +160,13 @@ local function makeTree(i)
 	tree.title:SetJustifyH("LEFT")
 	tree.spent = tree:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	tree.spent:SetPoint("TOPRIGHT", tree, "TOPRIGHT", -12, -11)
+	tree.undo = CreateFrame("Button", nil, tree)
+	tree.undo:SetSize(18, 18)
+	tree.undo:SetPoint("RIGHT", tree.spent, "LEFT", -6, 0)
+	tree.undo:SetNormalTexture("Interface\\PaperDollInfoFrame\\UI-GearManager-Undo")
+	tree.undo:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	tree.undo:SetScript("OnClick", function () clearTree(tree.tab) end)
+	J.SetTooltip(tree.undo, "Clear the plan of this tree")
 	tree.talents = J.CreatePool(function () return makeTalent(tree) end)
 	tree.lines = J.CreatePool(function () return tree:CreateTexture(nil, "ARTWORK") end)
 	local top = CreateFrame("Frame", nil, tree)
@@ -198,7 +234,8 @@ local function drawTree(tree, v, points)
 	tree.title:SetText(name or "")
 	if want then for _, rank in pairs(want) do wantSpent = wantSpent + rank end end
 	tree.spent:SetText(want and wantSpent ~= spent and spent .. " > |cffffffff" .. wantSpent .. "|r" or spent)
-	tree.talents:Reset()
+	J.SetShown(tree.undo, active and (planned or 0) > 0)
+	tree.talents.used = 0 -- not Reset: a talent that hides for a moment loses the click and the hover on it
 	tree.lines:Reset()
 	tree.heads:Reset()
 	local count, taken = GetNumTalents(tree.tab, false, v.pet) or 0, {}
@@ -257,6 +294,7 @@ local function drawTree(tree, v, points)
 			if GameTooltip:IsOwned(b) then b:tip() end
 		end
 	end
+	for i = tree.talents.used + 1, #tree.talents.items do tree.talents.items[i]:Hide() end
 end
 
 -----------------------------------------
@@ -305,7 +343,8 @@ end
 
 local SCOPES = { { key = "c", text = "Character" }, { key = "a", text = "Account" }, { key = "s", text = "Server" } }
 local EMPTY = { c = "No sets yet. Save Current keeps your talents, glyphs, and action bars.", a = "No sets on this account for your class.", s = "No sets for your class yet." }
-local ROW = 40
+local ROW = 20
+local MOST_NAMES = 15 -- of a build in a hover
 local PAD = 12 -- between a card's edge and what is in it
 
 local function num(v) return tonumber(v) or 0 end
@@ -344,9 +383,14 @@ loadSets = function (which)
 		end
 		sets.failed = nil
 		sets.offered, sets.loadCost, sets.resetCost, sets.equipped = num(result.meta[2]) == 1, num(result.meta[3]), num(result.meta[4]), J.NonEmpty(J.Unescape(result.meta[5]))
+		sets.dualCost, sets.dualLevel = tonumber(result.meta[6]) or -1, num(result.meta[7])
 		local rows = {}
 		for _, r in ipairs(result.rows) do
-			table.insert(rows, { guid = num(r[1]), id = num(r[2]), name = tostring(J.Unescape(r[3])), owner = tostring(J.Unescape(r[4])), level = num(r[5]), trees = { num(r[6]), num(r[7]), num(r[8]) }, points = num(r[6]) .. " / " .. num(r[7]) .. " / " .. num(r[8]), used = num(r[9]) == 1, canDelete = num(r[10]) == 1 })
+			if r[1] == "A" then
+				if rows[#rows] then table.insert(rows[#rows].others, tostring(J.Unescape(r[4]))) end -- another name of the build before it
+			else
+				table.insert(rows, { guid = num(r[1]), id = num(r[2]), name = tostring(J.Unescape(r[3])), owner = tostring(J.Unescape(r[4])), level = num(r[5]), trees = { num(r[6]), num(r[7]), num(r[8]) }, points = num(r[6]) .. "/" .. num(r[7]) .. "/" .. num(r[8]), used = num(r[9]) == 1, canDelete = num(r[10]) == 1, others = {} })
+			end
 		end
 		sets[which] = rows
 		-- The picked set may be gone, or have another name now.
@@ -413,31 +457,32 @@ local function usualName(taken)
 end
 
 local function cost(copper) return copper > 0 and "\n\nCost: " .. J.Money(copper) or "" end
+-- Why a second specialization can't be learned now, or nil. The server checks it again.
+local function dualProblem()
+	if (UnitLevel("player") or 0) < sets.dualLevel then return "It opens at level " .. sets.dualLevel .. "." end
+	if (GetMoney() or 0) < sets.dualCost then return "You don't have enough money." end
+end
 local GOES = "\n\nYour pet and totems are sent away, your own buffs drop, and your mana, rage, energy, or runic power goes to 0."
+
+local function drawRow(r, set)
+	local v = picked
+	r.set = set
+	r.name:SetText(set.used and "|cff40ff40" .. set.name .. "|r" or set.name)
+	r.points:SetText(set.points)
+	local best = 1
+	for tab = 2, 3 do if set.trees[tab] > set.trees[best] then best = tab end end
+	r.icon:SetTexture(select(2, GetTalentTabInfo(best, false, false, v.pet and 1 or v.group)) or "Interface\\Icons\\INV_Misc_Book_11")
+	J.SetShown(r.selected, same(set, compared))
+	if GameTooltip:IsOwned(r) then r:tip() end
+end
 
 local function drawSets(v)
 	local c = controls
 	local rows = sets and sets[scope]
 	c.equipped:SetText(not sets and "" or sets.equipped and "Equipped: |cff40ff40" .. sets.equipped .. "|r" or "|cff808080Equipped: no saved set|r")
 	for _, s in ipairs(SCOPES) do c.scopes[s.key]:SetSelected(s.key == scope) end
-	c.rows:Reset()
-	for i, set in ipairs(rows or {}) do
-		local r = c.rows:Get()
-		r.set = set
-		r:ClearAllPoints()
-		r:SetPoint("TOPLEFT", c.area.content, "TOPLEFT", 0, -(i - 1) * ROW)
-		r:SetPoint("RIGHT", c.area.content, "RIGHT", 0, 0)
-		r.name:SetText(set.name)
-		r.points:SetText(set.points)
-		local best = 1
-		for tab = 2, 3 do if set.trees[tab] > set.trees[best] then best = tab end end
-		r.icon:SetTexture(select(2, GetTalentTabInfo(best, false, false, v.pet and 1 or v.group)) or "Interface\\Icons\\INV_Misc_Book_11")
-		r.line:SetText(set.used and "|cff40ff40Equipped|r" or set.id == 0 and "In use now by " .. set.owner or scope ~= "c" and "Saved by " .. set.owner .. ", level " .. set.level or "Saved")
-		J.SetShown(r.selected, same(set, compared))
-		if same(set, compared) then r:SetBackdropBorderColor(1, 0.82, 0, 1) else r:SetBackdropBorderColor(0.42, 0.36, 0.26, 1) end
-	end
 	c.Room(compared ~= nil)
-	c.area:SetContentHeight(#(rows or {}) * ROW)
+	c.DrawList()
 	J.SetShown(c.none, not rows or #rows == 0)
 	c.none:SetText(not J.serverReady and J.LoadingText() or sets and sets.failed and "Talent sets couldn't be loaded. Try again in a moment." or not rows and "Loading..." or not sets.offered and "Talent sets are not offered to this character." or EMPTY[scope])
 
@@ -519,16 +564,13 @@ local function buildSets(card)
 	for _, s in ipairs(SCOPES) do
 		local tab = J.CreateTab(card, s.text, function ()
 			scope, compared = s.key, nil
+			controls.list.Top()
 			draw()
 			loadSets()
 		end)
 		if prev then tab:SetPoint("LEFT", prev, "RIGHT", 0, 0) else tab:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 4, -2) end
 		controls.scopes[s.key], prev = tab, tab
 	end
-	local area = J.CreateScrollArea(box)
-	area:SetPoint("TOPLEFT", box, "TOPLEFT", 6, -7)
-	area:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -28, 6)
-	controls.area = area
 	-- Every side is set: the client cuts a line that has no height of its own instead of wrapping it.
 	local function text(key, host, left, top, right, bottom)
 		local t = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -546,32 +588,45 @@ local function buildSets(card)
 	controls.compare = foot:CreateFontString(nil, "OVERLAY", "GameFontHighlight") -- what the picked set would change
 	controls.compare:SetPoint("CENTER", foot, "CENTER", 0, 0)
 	controls.pick:SetText("Click a set to see on the trees what it would change.")
-	controls.rows = J.CreatePool(function ()
-		local r = CreateFrame("Button", nil, area.content)
-		r:SetHeight(ROW - 4)
-		J.SetBox(r, 10, 2, { 0.16, 0.14, 0.1, 0.9 }, { 0.42, 0.36, 0.26, 1 })
+	local list
+	function controls.DrawList()
+		local rows = sets and sets[scope] or {}
+		local count, offset = list.Begin()
+		for i = 1, count do
+			local set = rows[offset + i]
+			J.SetShown(list.rows[i], set ~= nil)
+			if set then drawRow(list.rows[i], set) end
+		end
+		list.Update(#rows)
+	end
+	list = J.CreateList(box, ROW, function (r)
 		r.selected = J.CreateSelected(r)
-		r.selected:SetDrawLayer("BORDER") -- over the row's own background
 		J.CreateHighlight(r)
 		r.icon = r:CreateTexture(nil, "ARTWORK")
-		r.icon:SetSize(26, 26)
-		r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
+		r.icon:SetSize(16, 16)
+		r.icon:SetPoint("LEFT", r, "LEFT", 4, 0)
 		r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 		r.points = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		r.points:SetPoint("TOPRIGHT", r, "TOPRIGHT", -8, -6)
+		r.points:SetPoint("RIGHT", r, "RIGHT", -6, 0)
 		r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 40, -5)
+		r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
 		r.name:SetPoint("RIGHT", r.points, "LEFT", -6, 0)
 		r.name:SetHeight(13)
 		r.name:SetJustifyH("LEFT")
-		r.line = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-		r.line:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
-		r.line:SetPoint("RIGHT", r, "RIGHT", -8, 0)
-		r.line:SetHeight(12)
-		r.line:SetJustifyH("LEFT")
+		function r.tip(self)
+			local others = self.set.others
+			if #others == 0 then GameTooltip:Hide() return end
+			local names = table.concat(others, ", ", 1, math.min(#others, MOST_NAMES))
+			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:SetText(self.set.name, 1, 0.82, 0)
+			GameTooltip:AddLine("Also called " .. names .. (#others > MOST_NAMES and ", and " .. #others - MOST_NAMES .. " more" or ""), 1, 1, 1, true)
+			GameTooltip:Show()
+		end
+		r:SetScript("OnEnter", r.tip)
+		r:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		r:SetScript("OnClick", function (self) compare(self.set) end)
-		return r
-	end)
+	end, controls.DrawList, { pad = 12 })
+	controls.list = list
 
 	button("load", "Load", "left", 37, function ()
 		local set = compared
@@ -626,6 +681,10 @@ draw = function ()
 			tab:SetSelected(v == picked)
 		end
 	end
+	local plus = controls.plus
+	J.SetShown(plus, not young and serves() and sets.dualCost >= 0 and (GetNumTalentGroups(false, false) or 1) == 1)
+	plus:SetPoint("LEFT", specTabs[math.min(#list, #specTabs)], "RIGHT", 0, 0)
+	plus:SetSelected(false)
 	local count = young and 0 or GetNumTalentTabs(false, picked.pet) or 0
 	local points = left(picked)
 	for i = 1, 3 do
@@ -646,7 +705,7 @@ draw = function ()
 	J.SetEnabled(controls.learn, planned > 0)
 	J.SetEnabled(controls.reset, planned > 0)
 	J.SetEnabled(controls.use, not (TALENT_ACTIVATION_SPELLS and IsCurrentSpell(TALENT_ACTIVATION_SPELLS[picked.group])))
-	controls.hint:SetText(not active and "This one is not in use. You can look at it, and place points once you switch." or points > 0 and "Click a talent to plan a point, right-click to take it back. Nothing is spent until you press Learn." or planned > 0 and "Press Learn to spend the points you planned." or "Every point is spent. Reset Talents takes them all back.")
+	controls.hint:SetText(not active and "This one is not in use. You can look at it, and place points once you switch." or (points > 0 or planned > 0) and "Left-click plans a point, right-click takes one back.\nHold Ctrl to plan or take back every rank at once.\nNothing is spent until you press Finalize Plan." or "Every point is spent. Unlearn Talents takes them all back.")
 	drawGlyphs(picked)
 	drawSets(picked)
 end
@@ -665,6 +724,24 @@ local function build(p)
 		if prev then tab:SetPoint("LEFT", prev, "RIGHT", 0, 0) else tab:SetPoint("TOPLEFT", p, "TOPLEFT", 6, -2) end
 		specTabs[i], prev = tab, tab
 	end
+	-- Behind them, until the character has it: Dual Talent Specialization, as a class trainer sells it.
+	local plus = J.CreateTab(p, "+", function ()
+		local why = dualProblem()
+		if why then UIErrorsFrame:AddMessage(why, 1, 0.1, 0.1) return end
+		J.Confirm("Learn |cffffd200Dual Talent Specialization|r?\n\nIt gives you a second set of talents, glyphs, and action bars, as at a class trainer." .. cost(sets.dualCost), "Learn", function () act("dualspec") end)
+	end)
+	plus:SetScript("OnEnter", function (self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+		GameTooltip:SetText("Dual Talent Specialization", 1, 0.82, 0)
+		GameTooltip:AddLine("Click to learn a second specialization, as at a class trainer.", 1, 1, 1, true)
+		if sets.dualCost > 0 then GameTooltip:AddLine("Cost: " .. J.Money(sets.dualCost), 1, 1, 1) end
+		local why = dualProblem()
+		if why then GameTooltip:AddLine(why, 1, 0.3, 0.25, true) end
+		GameTooltip:Show()
+	end)
+	plus:SetScript("OnLeave", function () GameTooltip:Hide() end)
+	plus:Hide()
+	controls.plus = plus
 
 	-- At the right: a card each for the points, the glyphs, and the talent sets.
 	local side = CreateFrame("Frame", nil, p)
@@ -672,25 +749,25 @@ local function build(p)
 	side:SetPoint("RIGHT", p, "RIGHT", -6, 0)
 	side:SetHeight(28 + HEAD + 11 * STEP_Y + 6)
 	controls.card = side
-	local card = makeCard(side, nil, 98)
+	local card = makeCard(side, nil, 111)
 	card.title:SetText("Points")
 	controls.points = card.figure
 	controls.hint = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	controls.hint:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -31)
 	controls.hint:SetPoint("RIGHT", card, "RIGHT", -PAD, 0)
-	controls.hint:SetHeight(26)
+	controls.hint:SetHeight(39)
 	controls.hint:SetJustifyH("LEFT")
 	controls.hint:SetJustifyV("TOP")
-	local learn = cardButton(card, "learn", "Learn", "left", 9, function ()
+	local learn = cardButton(card, "learn", "Finalize Plan", "left", 9, function ()
 		local v = picked
 		local planned = GetGroupPreviewTalentPointsSpent(v.pet, v.group) or 0
-		J.Confirm("Spend " .. planned .. (planned == 1 and " point" or " points") .. " as planned?", "Learn", function () LearnPreviewTalents(v.pet) end)
-	end, nil, 92)
+		J.Confirm("Spend " .. planned .. (planned == 1 and " point" or " points") .. " as planned?", "Finalize", function () LearnPreviewTalents(v.pet) end)
+	end, nil, 112)
 	local clear = cardButton(card, "reset", "Clear Plan", "right", 9, function () ResetGroupPreviewTalentPoints(picked.pet, picked.group) end)
 	cardButton(card, "use", "Switch to This One", "all", 9, function () SetActiveTalentGroup(picked.group) end)
-	local reset = cardButton(card, "resetAll", "Reset Talents", "right", 9, function ()
-		J.Confirm("Take back every point of the talents you are using now?" .. cost(sets.resetCost) .. GOES, "Reset", function () act("talentreset") end)
-	end, nil, 112)
+	local reset = cardButton(card, "resetAll", "Unlearn Talents", "right", 9, function ()
+		J.Confirm("Unlearn every talent you are using now? All their points come back." .. cost(sets.resetCost) .. GOES, "Unlearn", function () act("talentreset") end)
+	end, nil, 126)
 	clear:ClearAllPoints()
 	clear:SetPoint("LEFT", learn, "RIGHT", 4, 0)
 	clear:SetPoint("RIGHT", reset, "LEFT", -4, 0)
@@ -753,7 +830,7 @@ local function build(p)
 	events:SetScript("OnEvent", function (_, event)
 		if not p:IsVisible() then return end
 		if event == "ACTIVE_TALENT_GROUP_CHANGED" then picked = nil end
-		J.Debounce("tofu-talents", 0.05, draw)
+		J.Debounce("tofu-talents", 0, draw) -- at the next frame, once for all the events of this one
 		-- The name of the equipped set, and what counts as in use.
 		if event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_TALENT_UPDATE" then J.Debounce("tofu-talent-sets", 0.7, function () if p:IsVisible() then loadSets() end end) end
 	end)
