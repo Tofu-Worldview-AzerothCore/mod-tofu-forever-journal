@@ -61,6 +61,7 @@ local inflight = {}
 -- An entry is also a core entry (CoreEntries.lua, Account-wide display): faction, classMask (0 unless the row is limited to classes), and era.
 local function buildCatalog(rows)
 	local list, byId, byItem, sourceBits, headings = {}, {}, {}, {}, { list = {} }
+	local others = {} -- the further items of a mount or pet: [item] = its entry's ID
 	local rides, abilities = false, {} -- Tofu: the special abilities of mounts: { { bit, icon, name }, ... } in the server's order
 	for _, r in ipairs(rows) do
 		if r[1] == "N" then
@@ -70,6 +71,8 @@ local function buildCatalog(rows)
 				table.insert(headings.list, h)
 				if h.name ~= "" then headings[r[2]] = h end
 			end
+			local other = tonumber(tostring(r[2]):match("^item%-(%d+)$"))
+			if other then others[other] = tonumber(r[3]) end
 			local ability = tonumber(tostring(r[2]):match("^ability%-(%d+)$"))
 			if ability then table.insert(abilities, { bit = 2 ^ (ability - 1), icon = Unescape(tostring(r[3])), name = Unescape(tostring(r[4])) }) end
 		else
@@ -86,6 +89,7 @@ local function buildCatalog(rows)
 			if (e.item or 0) > 0 then byItem[e.item] = e end
 		end
 	end
+	for item, id in pairs(others) do byItem[item] = byItem[item] or byId[id] end
 	return { list = list, byId = byId, byItem = byItem, sourceBits = sourceBits, headings = headings, rides = rides, abilities = abilities }
 end
 
@@ -124,27 +128,73 @@ end
 -----------------------------------------
 -- Tofu: from an item to its Collections page (Chris, 2026-12-26), for pages that show items, such as an achievement's rewards.
 
--- Asks for every catalog J.CollectionLink looks in; each is asked for once and kept. Call it when the page is shown.
-function J.LoadCollectionLinks()
-	if J.ServerStatus() or not J.Has(J.HELLO_COLLECTIONS) then return end
-	for kind in pairs(J.KINDS) do J.LoadCatalog(kind, function () end) end
+-- Asks for every catalog J.CollectionLink looks in; each is asked for once and kept. done(), when given, is called once all of them are here or have failed, at once when nothing is missing. A page that lists items calls it when it is shown, so that the hovers know their pages.
+function J.LoadCollectionLinks(done)
+	local open = 1
+	local function one()
+		open = open - 1
+		if open == 0 and done then done() end
+	end
+	if not J.ServerStatus() and J.Has(J.HELLO_COLLECTIONS) then
+		for kind in pairs(J.KINDS) do
+			open = open + 1
+			J.LoadCatalog(kind, one)
+		end
+	end
+	one()
 end
 
--- The page an item is on: { kind, id, tip = "Click to open it in Mounts.", open = fn }; the item that teaches a mount or pet, else the item itself. nil when no page has it, or its catalog isn't loaded yet, so ask at the hover or the click and not when drawing.
+-- What an item teaches, for pages that are told so with their items: a recipe opens in Professions.
+local recipes = {}
+function J.NoteRecipe(item, skill, spell)
+	if (skill or 0) > 0 and (spell or 0) > 0 then recipes[item] = { skill = skill, spell = spell } end
+end
+
+-- The page an item is on: { kind, id, tip = "Click to open it in Mounts.", open = fn }; any item that teaches a mount or pet, a recipe J.NoteRecipe was told of, else the item itself. nil when no page has it, or its catalog isn't loaded yet, so ask at the hover or the click and not when drawing.
 function J.CollectionLink(item)
 	if J.CurrencyOf(item) then return { kind = "currency", id = item, tip = "Click to open it in Currencies.", open = function () return J.OpenCurrency(item) end } end
+	local r = recipes[item]
+	if r and Journal.OpenRecipe then return { kind = "recipe", id = r.spell, tip = "Click to open its recipe in Professions.", open = function () return Journal.OpenRecipe(r.skill, r.spell) end } end
 	if J.ServerStatus() or not J.Has(J.HELLO_COLLECTIONS) then return nil end
 	for kind, info in pairs(J.KINDS) do
 		local e = catalogs[kind] and catalogs[kind].byItem[item]
-		if e then return { kind = kind, id = e.id, tip = "Click to open it in " .. info.name .. ".", open = function () return Journal.ShowCollection(kind, e.id) end } end
+		if e then return { kind = kind, id = e.id, entry = e, tip = "Click to open it in " .. info.name .. ".", open = function () return Journal.ShowCollection(kind, e.id) end } end
 	end
 end
 
--- A click on an item that has a page: Shift links it in chat and Ctrl tries it on, as everywhere; else its page opens.
+-- What J.AccountHas needs: the links, and who of the account has which mount and pet. done() once, when both are here.
+function J.LoadCollected(done)
+	local open = 3
+	local function one()
+		open = open - 1
+		if open == 0 and done then done() end
+	end
+	J.LoadCollectionLinks(one)
+	J.RefreshOwners("mounts", one)
+	J.RefreshOwners("pets", one)
+end
+
+-- Whether the account has what an item gives: true or false, and nil for what no Collections page counts or isn't known yet.
+function J.AccountHas(item)
+	local link = J.CollectionLink(item)
+	if not link or not link.entry then return nil end
+	return J.OwnedIn(link.kind, link.entry, "E") and true or false
+end
+
+-- A click on an item that has a page: Shift links it in chat and Ctrl tries it on, as everywhere; else its page opens, after a moment when the catalogs still have to come.
+local lastClick = 0
 function J.OpenItemClick(item, name, quality)
+	lastClick = lastClick + 1
 	if J.HandleItemClick(item, name, quality) then return true end
 	local link = J.CollectionLink(item)
-	return link ~= nil and link.open()
+	if link then return link.open() end
+	local mine, waited = lastClick, false
+	J.LoadCollectionLinks(function ()
+		link = waited and mine == lastClick and J.frame and J.frame:IsVisible() and J.CollectionLink(item)
+		if link then link.open() end
+	end)
+	waited = true
+	return false
 end
 
 -- The same for a currency alone, on pages whose other items open nothing.

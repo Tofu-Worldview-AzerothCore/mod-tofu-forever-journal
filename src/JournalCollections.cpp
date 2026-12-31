@@ -276,7 +276,7 @@ namespace Journal::Collections
         constexpr std::size_t MAX_NEAR_SPOTS = 150;
 
         // Tofu: part of the hash, so that clients drop the catalogs they keep when the rows change shape.
-        constexpr uint32 CATALOG_FORMAT = 2;
+        constexpr uint32 CATALOG_FORMAT = 3;
 
         // Tofu: vendor lists a script opens, and who opens them: Kreemo's ammunition, Gizzlo's doubloons, and Asmongold's licenses.
         constexpr std::array<std::pair<uint32, uint32>, 3> SCRIPTED_LISTS = { { { 900043, 900003 }, { 900087, 900080 }, { 900105, 601020 } } };
@@ -3992,6 +3992,11 @@ namespace Journal::Collections
             std::sort(headings.begin(), headings.end(), [](Heading const& a, Heading const& b) { return std::tie(a.theme, a.group, a.place, a.name, a.sub) < std::tie(b.theme, b.group, b.place, b.name, b.sub); });
             for (Heading const& h : headings)
                 rows.push_back(Acore::StringFormat("N,{}-{},{},{}", h.theme, h.sub, uint32(h.group), h.name == "-" ? "-" : Escape(h.name, 40)));
+            // The other items that teach the same mount or pet, such as the other side's: N, item-<item>, <entry>. An older addon skips them.
+            if (kind == KIND_MOUNT || kind == KIND_PET)
+                for (Entry const& e : sData.entries[kind])
+                    for (std::size_t i = 1; i < e.items.size(); ++i)
+                        rows.push_back(Acore::StringFormat("N,item-{},{}", e.items[i], e.id));
             if (kind == KIND_MOUNT)
                 for (MountAbility const& a : sMountAbilities)
                     rows.push_back(Acore::StringFormat("N,ability-{},{},{}", a.id, Escape(a.icon, 60), Escape(a.name, 40)));
