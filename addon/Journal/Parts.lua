@@ -465,6 +465,23 @@ function J.CreateBadge(host, size)
 	return badge
 end
 
+-- The ID of what a detail panel shows, gray, at the panel's bottom right (achievements, quests): line:SetID(id, tip); without an id it is empty. tip is its hover, which says where the thing comes from. The panel leaves 24 px free at its foot.
+function J.CreateIDLine(pane)
+	local line = CreateFrame("Frame", nil, pane)
+	line:SetSize(80, 14)
+	line:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -10, 7)
+	line:EnableMouse(true)
+	line.text = line:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	line.text:SetPoint("RIGHT", line, "RIGHT", 0, 0)
+	line.text:SetJustifyH("RIGHT")
+	J.SetTooltip(line, function (tip) if line.tip then tip:AddLine(line.tip) end end)
+	function line:SetID(id, tip)
+		self.text:SetText(id and tostring(id) or "")
+		self.tip = id and tip or nil
+	end
+	return line
+end
+
 -- The lines of a page of running text (the Wiki, Patch Notes): lines.Line(font, text, x, y, width) writes one and returns its height and its text, lines.used is how many are out, and lines.Reset() hides them all and starts again. spacing: between the rows of one text.
 function J.CreateLines(content, spacing)
 	local lines, made = { used = 0 }, {}

@@ -374,6 +374,13 @@ function CHECK(t)
 			local hover = pane.stateHover:IsShown() and pane.stateHover.reason or nil
 			assert(pane.state:GetText() == status and seen == line and hover == reason, tostring(pane.state:GetText()) .. ", line " .. tostring(seen) .. ", hover " .. tostring(hover))
 		end
+		-- its ID at the foot, and what the hover says of where it comes from
+		for id, tip in pairs({ [1452] = "Quest ID", [900000] = "Quest ID: Tofu Worldview", [108743] = "Quest ID: added by a server module", [9501300] = "Quest ID: added by a server module" }) do
+			pane:Show(J.Derive({ id = id, name = "Kocktail", state = Q.LOCKED, level = 43, minLevel = 38, flags = 0, bits = 0, endStage = 0, endLevel = 0, rewards = {}, choices = {}, money = 0, giver = "G", where = "Tanaris", giverKind = "C" }, {}))
+			assert(pane.idLine.text:GetText() == tostring(id) and pane.idLine.tip == tip, "the quest's ID: " .. tostring(pane.idLine.text:GetText()) .. ", " .. tostring(pane.idLine.tip))
+		end
+		pane:Show(nil)
+		assert(pane.idLine.text:GetText() == "" and not pane.idLine.tip, "an ID without a quest")
 		local other = J.OwnFaction() == "A" and "H" or "A"
 		check({ bits = 1, team = other }, { why = "Not for this character" }, "Unavailable", false, other == "A" and "Needs an Alliance character" or "Needs a Horde character")
 		check({ state = Q.LOW_LEVEL }, { why = "Needs level 38" }, "Unavailable", false, "Needs level 38")

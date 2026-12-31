@@ -203,13 +203,21 @@ end
 
 local MOST_NOTES = 5 -- lines of who did it beside the map; one more line opens the rest
 
+-- What the hover of a quest's ID says: the game's own IDs end well below 60000.
+local function idTip(id)
+	if id >= 900000 and id <= 999999 then return "Quest ID: Tofu Worldview" end
+	if id >= 60000 then return "Quest ID: added by a server module" end
+	return "Quest ID"
+end
+
 -- J.CreateQuestPane(host, list): the pane of the quest picked, for both records: pane:Show(q or nil). list is the list beside it: list.all (the quests its chain and rotation are looked up in), list.view, list.heading ("search" during one), list:Pick(id), list:PickVersion(id), and list.ToZone(q), what "Show in" does (Journal.OpenQuest without it).
 function J.CreateQuestPane(host, list)
 	local pane = { data = {} }
 	local scroll = J.CreateScrollArea(host)
 	scroll:SetPoint("TOPLEFT", host, "TOPLEFT", 10, -10)
-	scroll:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -28, 8)
+	scroll:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -28, 24)
 	pane.scroll = scroll
+	pane.idLine = J.CreateIDLine(host)
 	local c = scroll.content
 
 	local empty = text(host, "GameFontDisable", "CENTER")
@@ -436,6 +444,7 @@ function J.CreateQuestPane(host, list)
 		local q = self.quest
 		setShown(empty, not q)
 		setShown(scroll, q ~= nil)
+		self.idLine:SetID(q and q.id, q and idTip(q.id))
 		if not q then return end
 		local d = self.data
 		local full = math.max(200, scroll:GetWidth() - 6)

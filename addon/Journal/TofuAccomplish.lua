@@ -20,7 +20,7 @@
 --   A.CreateList(parent, kinds)      a scrolling list that only draws what is visible: list:Set(items), items { kind, height, ... }
 --   A.CreateMini                     the summary page's small plate: plate:Fill(spec)
 --   A.CreateCell                     the Achievements list's card, border only, with a progress bar or an earned line
---   A.CreateDetail(parent, top)      the panel at the right: detail:Show(blocks), detail:SetFooter(text, tip)
+--   A.CreateDetail(parent, top)      the panel at the right: detail:Show(blocks), detail:SetFooter(id, tip)
 --
 -- The art is the client's own (Interface\AchievementFrame), with the sizes and colors of Blizzard_AchievementUI.
 
@@ -979,14 +979,7 @@ function A.CreateDetail(body, top, page)
 	area:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -28, 24)
 	local content = area.content
 	-- The achievement ID, gray, at the bottom right: its range tells where it comes from.
-	local footer = CreateFrame("Frame", nil, pane)
-	footer:SetSize(80, 14)
-	footer:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -10, 7)
-	footer:EnableMouse(true)
-	footer.text = footer:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	footer.text:SetPoint("RIGHT", footer, "RIGHT", 0, 0)
-	footer.text:SetJustifyH("RIGHT")
-	J.SetTooltip(footer, function (tip) if footer.tip then tip:AddLine(footer.tip) end end)
+	local footer = J.CreateIDLine(pane)
 	local WIDTH = A.DETAIL_WIDTH - 46
 
 	local turned, blocks_ = {}, nil
@@ -1009,10 +1002,7 @@ function A.CreateDetail(body, top, page)
 		J.SetTooltip(b, function (tip, self) tip:AddLine(self.block.toggle.open and "Hide what counts" or "Show everything that counts") end)
 		return b
 	end)
-	function detail:SetFooter(text, tip)
-		footer.text:SetText(text or "")
-		footer.tip = tip
-	end
+	function detail:SetFooter(id, tip) footer:SetID(id, tip) end
 	function detail:Show(blocks, keepScroll)
 		blocks_ = blocks
 		host.Reset()
