@@ -238,6 +238,8 @@ namespace Journal::Quests
         constexpr uint32 GIVER_NEVER_THERE[] = { 4118, 6846, 6847, 6848, 6901, 7001, 7002, 8900, 8901, 8902, 9165, 11022, 11242, 11403, 11454, 12062, 12318, 13481, 13482 };
         // Tofu: quests that ask for something only the level 60 Onyxia's Lair or the level 60 Naxxramas gives (the Head of Onyxia, the Mature Black Dragon Sinew, Atiesh's splinters, the Corrupted Ashbringer), so they end when those doors close.
         constexpr uint32 NEEDS_LEVEL_60_RAID[] = { 7490, 7495, 7635, 9250, 9251, 9501300, 9501301 };
+        // Tofu: the ones of those that start with something only the level 60 Naxxramas gives (Atiesh's splinters, the Corrupted Ashbringer), so they open with its door. The rest of their chains follows (StagesByNeed).
+        constexpr uint32 STARTS_WITH_NAXXRAMAS_60[] = { 9250, 9501300 };
         // Tofu: started by an item nothing gives: 14352 has replaced An Unholy Alliance's.
         constexpr uint32 ITEM_NEVER_FOUND[] = { 6522 };
 
@@ -406,6 +408,7 @@ namespace Journal::Quests
             uint32 giverFaction = 0;
             std::vector<GiverOption> others; // the other creatures that give it (one per faction, say)
             uint8 era = 0;
+            uint8 openEra = 0;     // Tofu: era without what its lowest level asks for (StagesByNeed), for a character that has that level already
             uint8 eraEnd = 255;    // the state its giver goes away at
             uint8 step = 0;        // quests before it in its chain
             uint32 first = 0;      // the quest its chain starts with
@@ -911,9 +914,15 @@ namespace Journal::Quests
             return std::any_of(e.ends.begin(), e.ends.end(), [player](QuestEnd const& end) { return end.kind == 'Q' && IsOver(player, end); });
         }
 
+        // Tofu: the stage a quest opens at for this character: its level only counts while the character is under it.
+        uint8 EraFor(Player* player, Quest const* q, Entry const& e)
+        {
+            return player->GetLevel() >= std::max<uint32>(q->GetMinLevel(), e.minLevel) ? e.openEra : e.era;
+        }
+
         QuestState StateOf(Player* player, Quest const* q, Entry const& e)
         {
-            QuestState state = StateOf(player, q, e.era, e.eraEnd, e.minLevel, e.maxLevel);
+            QuestState state = StateOf(player, q, EraFor(player, q, e), e.eraEnd, e.minLevel, e.maxLevel);
             // Tofu: nobody can take it; one in the log or turned in keeps its state.
             if (e.unobtainable && state != QSTATE_COMPLETE && state != QSTATE_ACTIVE && !player->IsQuestRewarded(q->GetQuestId()))
                 return QSTATE_LOCKED;
@@ -1486,6 +1495,53 @@ namespace Journal::Quests
             }
         }
 
+        // Tofu: the stage whose level cap first lets a character have this level: mod-individual-progression stops experience at 60 until stage 8 and at 70 until stage 13 (its OnPlayerGiveXP).
+        uint8 LevelEra(uint32 level)
+        {
+            return level > 70 ? Era::WOTLK : level > 60 ? Era::TBC : uint8(0);
+        }
+
+        // Tofu: raises each quest's stage to that of its lowest level, and to that of the quests it needs first (the earliest of those that are each enough), step by step down each chain. A stage at or past the quest's end is left alone: nobody can reach such a quest, and "from 13 to 12" would say nothing.
+        void StagesByNeed(std::vector<Quest const*> const& quests)
+        {
+            for (Quest const* q : quests)
+            {
+                Entry& e = sData.entries[q->GetQuestId()];
+                e.openEra = e.era;
+            }
+            if (!Era::On())
+                return;
+            for (Quest const* q : quests)
+            {
+                Entry& e = sData.entries[q->GetQuestId()];
+                uint8 const level = LevelEra(std::max<uint32>(q->GetMinLevel(), e.minLevel));
+                if (!e.unobtainable && level > e.era && level < e.eraEnd)
+                    e.era = level;
+            }
+            for (uint8 Entry::* stage : { &Entry::openEra, &Entry::era })
+                for (bool changed = true; changed;)
+                {
+                    changed = false;
+                    for (Quest const* q : quests)
+                    {
+                        Entry& e = sData.entries[q->GetQuestId()];
+                        if (e.unobtainable)
+                            continue;
+                        uint8 earliest = 255;
+                        for (int32 before : EarlierOf(q))
+                        {
+                            auto itr = sData.entries.find(uint32(std::abs(before)));
+                            // A hidden quest isn't listed: nothing is known of its stage.
+                            earliest = std::min(earliest, itr == sData.entries.end() ? uint8(0) : itr->second.unobtainable ? uint8(255) : itr->second.*stage);
+                        }
+                        if (earliest == 255 || earliest <= e.*stage || earliest >= e.eraEnd)
+                            continue;
+                        e.*stage = earliest;
+                        changed = true;
+                    }
+                }
+        }
+
         // Tofu: the quests that progression swaps for another one: listed quests of one name that the same character could do, one gone before the other comes. They are worked out from the givers' stages, so a new pair needs no list.
         void FindStageVersions(std::vector<Quest const*> const& quests)
         {
@@ -1738,19 +1794,17 @@ namespace Journal::Quests
             if (quest->GetNextQuestInChain())
                 started.insert(quest->GetNextQuestInChain());
 
-        // The highest mod-individual-progression state a quest's own conditions ask for.
+        // The mod-individual-progression state a quest's own conditions ask for: the highest within one alternative (ElseGroup), and of several alternatives the lowest (What Tomorrow Brings: the war effort, or stage 18).
         std::unordered_map<uint32, uint8> conditionEra;
         if (GetConfig().progressionEnabled && GetConfig().eraLocks)
-            if (QueryResult result = WorldDatabase.Query("SELECT CAST(SourceEntry AS UNSIGNED), CAST(ConditionValue1 AS UNSIGNED) "
-                "FROM conditions WHERE SourceTypeOrReferenceId = {} AND ConditionTypeOrReference = {} AND NegativeCondition = 0 "
-                "AND ConditionValue1 BETWEEN {} AND {}", uint32(CONDITION_SOURCE_TYPE_QUEST_AVAILABLE), uint32(CONDITION_QUESTREWARDED),
-                IP_QUEST_BASE + 1, IP_QUEST_BASE + IP_STATE_MAX))
+            if (QueryResult result = WorldDatabase.Query("SELECT CAST(SourceEntry AS UNSIGNED), CAST(MIN(state) AS UNSIGNED) FROM (SELECT SourceEntry, ElseGroup, "
+                "MAX(IF(ConditionTypeOrReference = {} AND NegativeCondition = 0 AND ConditionValue1 BETWEEN {} AND {}, ConditionValue1 - {}, 0)) AS state "
+                "FROM conditions WHERE SourceTypeOrReferenceId = {} GROUP BY SourceEntry, ElseGroup) AS alternatives GROUP BY SourceEntry HAVING MIN(state) > 0",
+                uint32(CONDITION_QUESTREWARDED), IP_QUEST_BASE + 1, IP_QUEST_BASE + IP_STATE_MAX, IP_QUEST_BASE, uint32(CONDITION_SOURCE_TYPE_QUEST_AVAILABLE)))
                 do
                 {
                     Field* f = result->Fetch();
-                    uint8 state = uint8(f[1].Get<uint64>() - IP_QUEST_BASE);
-                    uint8& era = conditionEra[uint32(f[0].Get<uint64>())];
-                    era = std::max(era, state);
+                    conditionEra[uint32(f[0].Get<uint64>())] = uint8(f[1].Get<uint64>());
                 } while (result->NextRow());
 
         // Tofu: and the lowest one that closes them (NOT rewarded: mod-individual-progression's quests of an era that ends).
@@ -2086,6 +2140,8 @@ namespace Journal::Quests
                 e.eraEnd = std::min(e.eraEnd, itr->second);
             if (Era::On() && In(NEEDS_LEVEL_60_RAID, q->GetQuestId()))
                 e.eraEnd = std::min(e.eraEnd, NAXXRAMAS_60_SHUTS);
+            if (Era::On() && In(STARTS_WITH_NAXXRAMAS_60, q->GetQuestId()))
+                era = std::max(era, NAXXRAMAS_60_OPENS);
             if (e.spot.placed)
                 era = std::max(era, Collections::ZoneEra(e.spot.map, e.spot.zone));
             if (auto itr = conditionEra.find(q->GetQuestId()); itr != conditionEra.end())
@@ -2100,6 +2156,7 @@ namespace Journal::Quests
             }
             e.era = era;
         }
+        StagesByNeed(quests);
         if (Heading* other = sData.byId.count(OTHER) ? &sData.headings[sData.byId[OTHER]] : nullptr)
             other->name = "Miscellaneous";
 
@@ -2401,7 +2458,7 @@ namespace Journal::Quests
         uint32 questId = q->GetQuestId();
         auto known = sData.entries.find(questId);
         Entry const& e = known != sData.entries.end() ? known->second : NO_ENTRY;
-        uint8 era = e.era;
+        uint8 era = EraFor(player, q, e);
         uint8 step = e.step;
         uint32 first = e.first;
         uint8 steps = e.steps;
@@ -2839,7 +2896,7 @@ namespace Journal::Quests
         if (state == QSTATE_AVAILABLE || state == QSTATE_ACTIVE || state == QSTATE_COMPLETE || state == QSTATE_DONE || e.unobtainable)
             return "";
         if (state == QSTATE_ERA)
-            return Acore::StringFormat("Opens at progression stage {}", uint32(e.era));
+            return Acore::StringFormat("Opens at progression stage {}", uint32(EraFor(player, q, e)));
         if (state == QSTATE_MISSED)
         {
             permanent = true;
