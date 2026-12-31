@@ -40,13 +40,17 @@ namespace Journal::Dressing
     // The core keeps these to itself. A class made from Player may name the members, and the pointers to them work on any Player.
     struct Inside : Player
     {
+        static constexpr std::size_t FLATS = TOTAL_VALUE + 1; // the flat numbers the core uses of each
+
         static Item*& WornAt(Player* player, uint8 slot) { return (player->*(&Inside::m_items))[slot]; }
 
         // Calls fn(<its first float>, <how many>) for every table of numbers that worn items change.
         template <typename Fn>
         static void Tables(Player* player, Fn&& fn)
         {
-            fn(&(player->*(&Inside::m_auraFlatModifiersGroup))[0][0], std::size_t(UNIT_MOD_END) * MODIFIER_TYPE_FLAT_END);
+            // The core has room for a third number of each, which it never sets: it holds whatever was in memory.
+            for (std::size_t mod = 0; mod < UNIT_MOD_END; ++mod)
+                fn(&(player->*(&Inside::m_auraFlatModifiersGroup))[mod][0], FLATS);
             fn(&(player->*(&Inside::m_auraPctModifiersGroup))[0][0], std::size_t(UNIT_MOD_END) * MODIFIER_TYPE_PCT_END);
             fn(&(player->*(&Inside::m_weaponDamage))[0][0][0], std::size_t(MAX_ATTACK) * MAX_WEAPON_DAMAGE_RANGE * MAX_ITEM_PROTO_DAMAGES);
             fn(&(player->*(&Inside::m_auraBaseFlatMod))[0], std::size_t(BASEMOD_END));
@@ -268,6 +272,9 @@ namespace Journal::Dressing
 
         static bool Near(float a, float b)
         {
+            // What is not a number never equals itself.
+            if (std::bit_cast<uint32>(a) == std::bit_cast<uint32>(b) || (std::isnan(a) && std::isnan(b)))
+                return true;
             return std::fabs(a - b) <= std::max(0.05f, std::max(std::fabs(a), std::fabs(b)) * 0.001f);
         }
 
@@ -314,7 +321,7 @@ namespace Journal::Dressing
             }
 
             std::string wrong;
-            std::size_t const weapons = std::size_t(UNIT_MOD_END) * (std::size_t(MODIFIER_TYPE_FLAT_END) + std::size_t(MODIFIER_TYPE_PCT_END)), each = std::size_t(MAX_WEAPON_DAMAGE_RANGE) * MAX_ITEM_PROTO_DAMAGES;
+            std::size_t const weapons = std::size_t(UNIT_MOD_END) * (Inside::FLATS + std::size_t(MODIFIER_TYPE_PCT_END)), each = std::size_t(MAX_WEAPON_DAMAGE_RANGE) * MAX_ITEM_PROTO_DAMAGES;
             std::size_t at = 0;
             Inside::Tables(_player, [&](float* first, std::size_t count)
             {
