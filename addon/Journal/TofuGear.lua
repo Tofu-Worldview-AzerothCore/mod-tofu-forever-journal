@@ -658,7 +658,7 @@ local function buildPanel(d, page)
 	local host = CreateFrame("Frame", nil, d.frame)
 	host:SetPoint("TOPLEFT", d.frame, "TOPLEFT", 12, -12)
 	host:SetPoint("BOTTOMRIGHT", d.frame, "BOTTOMRIGHT", -12, 10)
-	d.host, d.rules = host, J.CreateDividers(host) -- own: the heading over the slot, with nothing to fold
+	d.host = host
 	local empty = d.Empty
 	function d.Empty(...)
 		host:Hide()
@@ -700,6 +700,7 @@ end
 
 -- A legendary's quest chain, with what each step asks for.
 local function drawChain(d, x, page)
+	if not d.Fold("chain", "Quest chain", J.Number(#x.chain)) then return end
 	for i, step in ipairs(x.chain) do
 		d.Row(J.QuestRow(step.quest, i .. ". " .. J.QuestText(step), { name = step.name, figure = step.level > 0 and "|cff808080level " .. step.level .. "|r" or nil }))
 		for _, it in ipairs(step.items) do
@@ -753,7 +754,6 @@ local function drawPanel(d, c, x, page)
 	host:Show()
 	local width, height = host:GetWidth() or 0, host:GetHeight() or 0
 	if width < 200 then width, height = 668, 500 end -- not laid out yet
-	d.rules:Reset()
 	if page.whole ~= c.id then page.whole = nil end
 	local v, set = x and x.variants[page.variant], isSet(c)
 	local piece = pickPiece(v, page)
@@ -819,8 +819,7 @@ local function drawPanel(d, c, x, page)
 		if not J.ShowWeapon(d.model, alone) then d.model.Wear(c.id, { alone }) end
 		setShown(d.area, chain)
 		if chain then
-			local top = d.rules:Put("Quest chain", y - 6, column, width - column)
-			d.area:SetPoint("TOPLEFT", host, "TOPLEFT", width - column, -top)
+			d.area:SetPoint("TOPLEFT", host, "TOPLEFT", width - column, -(y - 6))
 			d.area:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -20, foot)
 			d.width = column - 28 -- the area is placed only now
 			drawChain(d, x, page)
