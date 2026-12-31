@@ -10,7 +10,7 @@ source = source:sub(1, a) .. [==[
 	elseif cmd == "PROF" then
 		list("PROF", req, "40:13", { "C,1,Tester,8,A,80", "C,2,Zhaal,7,H,80", "C,3,Selwyn,4,A,20", "S,182,1,0,0,Herbalism", "S,393,1,0,0,Skinning", "S,356,2,0,0,Fishing",
 			"S,171,1,120,150,Alchemy", "V,171,C,1,3,0,0,0,0", "V,171,E,2,3,1,1,0,1", "V,171,A,1,3,0,0,0,1", "V,171,H,1,3,1,1,0,0", "S,197,1,0,0,Tailoring", "V,197,E,0,0,0,0,0,0", "S,333,1,0,0,Enchanting", "V,333,E,1,1,0,0,0,0", "S,185,2,0,0,Cooking", "V,185,E,0,1,0,0,0,0", "V,185,A,0,1,0,0,0,0", "V,185,H,0,1,0,0,0,0",
-			"S,40,3,0,0,Poisons", "V,40,E,1,2,0,0,0,0", "X,171,28672,2", "X,171,28677,-", "X,171,28675,1", "U,2", "L,171,1,120,150", "L,171,2,300,300", "L,182,2,410,450", "L,333,2,400,450" })
+			"S,40,3,0,0,Poisons", "V,40,E,1,2,0,0,0,0", "X,171,28672,2", "X,171,28677,-", "X,171,28675,1", "U,5", "L,171,1,120,150", "L,171,2,300,300", "L,182,2,410,450", "L,333,2,400,450" })
 	elseif cmd == "PROFL" then
 		list("PROFL", req, args[3], ({
 			["171"] = { "C,1,Tester,8,A,120,150", "C,2,Zhaal,7,H,300,300", "P,Trainers", "P,Westfall", "R,2330,118,1,1,55,95,5,0,0,2447*1,-,1/2,-,i/0/1/0,0,0,-", "R,2337,858,1,55,85,125,0,0,34,118*1,-,2,1/2,i/0/1/0,0,663,c12", "R,28590,22861,1,335,350,370,2,8,2,22786*3,-,-,2,i/0/3/0,1,0,-", "R,60866,41508,1,450,480,490,18,0,1,-,H,2,-,i/15/5/0,2,0,-", "R,60867,44413,1,450,480,490,0,0,1,-,A,-,-,i/15/5/0,2,0,-" },
@@ -24,7 +24,7 @@ source = source:sub(1, a) .. [==[
 			["185"] = { "R,2538,2679,1,1,45,85,0,0,32,2672*1,-,-,1,i/0/5/0,0,4,-" },
 			["333"] = { "C,2,Zhaal,7,H,400,450", "R,7418,0,1,1,70,110,32,0,32,10940*1,-,1,-,e/9,0,0,c6" },
 			["40"] = { "C,3,Selwyn,4,A,20,0", "O,6947,20,0,1,1,Instant Poison,25,2928*1/3371*1", "O,2892,20,0,1,1,Deadly Poison,100,-", "O,43233,80,13,1,-,Deadly Poison IX,5000,-" },
-			["0"] = { "M,2336,171,2460,1,2,-", "M,53857,755,40001,2,1,-" },
+			["0"] = { "M,2336,171,2460,1,2,-,-", "M,53857,755,40001,2,1,-,-", "M,60975,197,44557,3,3,-,-", "M,0,129,8546,4,1,-,Powerful%20Smelling%20Salts", "M,48534,0,37312,3,1,-,-" },
 		})[args[3]] or {})
 	elseif cmd == "CRF" then
 		CRAFTS = CRAFTS or {}
@@ -321,17 +321,21 @@ function CHECK(t)
 		GetItemCount = count
 		clickRail(0)
 		tick(0.5)
-		assert(textShown("^Tongues$") and textShown("^Mystic Sun$") and textShown("^2 recipes, not counted$") and textShown("^Work in Progress$"), "Unobtainable and its notice")
+		assert(textShown("^Tongues$") and textShown("^Mystic Sun$") and textShown("^5 recipes, not counted$") and textShown("^Work in Progress$"), "Unobtainable and its notice")
 		buttonShown("Okay").__scripts.OnClick()
 		assert(not textShown("^Work in Progress$"), "its notice stayed")
 		J.SetFilterShown("profother", "unobtainable", false) tick(0.5)
-		assert(not textShown("^2 recipes, not counted$"), "Unobtainable unticked")
+		assert(not textShown("^5 recipes, not counted$"), "Unobtainable unticked")
 		for _, c in ipairs(J.FilterOf("professions")) do assert(c.key ~= "unobtainable", "a filter for nothing") end
 		J.SetFilterShown("profother", "unobtainable", true) tick(0.5)
 		clickRail(0) tick(0.5)
 		buttonShown("Okay").__scripts.OnClick()
 		press("Tongues")
-		assert(textShown("it does nothing") and textShown("No trainer, item, or quest"), "why it can't be learned")
+		assert(textShown("The elixir has no effect") and textShown("No trainer, item, or quest") and textShown("^|cffb9b2a6Does nothing|r$"), "why it can't be learned, and its state")
+		assert(textShown("^State$") and not textShown("^Can make$"), "the State column")
+		assert(textShown("^|cffff9933Faulty|r$") and textShown("^|cff66ff66Finished|r$") and textShown("^|cffff6655No craft|r$"), "each state in the list")
+		press("Powerful Smelling Salts")
+		assert(textShown("no craft for it any more") and textShown("the craft that made it is gone"), "an item without a craft")
 		-- A part this character can make itself comes first: Lesser Healing takes a Minor Healing.
 		J.OpenSection("professions", true)
 		tick(3)

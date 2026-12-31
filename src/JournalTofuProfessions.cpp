@@ -5,7 +5,7 @@
  *
  * Who knows what is read from the account's characters each time the addon asks (Journal::Account) and kept nowhere, so a recipe leaves the count with the character or the profession.
  *
- * Faction: a recipe is one faction's when its SkillLineAbility rows, or all the items that teach it, take only that faction's races, or when ONE_FACTION says so for what the data does not show. Unobtainable: MISSING names the recipes nobody can learn; one counts again by itself at the next start once the lookup finds a source for it.
+ * Faction: a recipe is one faction's when its SkillLineAbility rows, or all the items that teach it, take only that faction's races, or when ONE_FACTION says so for what the data does not show. Unobtainable: MISSING names the recipes nobody can learn; one counts again by itself at the next start once the lookup finds a source for it. UNLISTED has the crafts no profession has at all: they are sent with the others and are in no other list, so nothing counts, crafts, or looks them up.
  *
  * Era locks: a recipe's era is the later of its sources' era (Era::Of, kind spell) and the era of the skill it needs (Era::Skill). A locked recipe is sent like any other with the locked flag, so the tab always lists it (grayed out) and shows it as usual once the character's stage reaches it.
  *
@@ -37,7 +37,10 @@
  *           food       what a dish does: 1 stamina and spirit, 2 attack power, 3 spell power, 4 combat ratings, 5 mana, 6 a feast's everything, 7 another buff, 8 no buff; 0 for what is no dish
  *       H,<theme>-<sub>,<group>,<name>           a heading of the R rows: group, the expansion's first stage a reputation stands under
  *       O,<item>,<rogue level>,<era>,<source bits>,<known by>,<name>,<price>,<materials>   skill 40, Poisons: known by a rogue of that level; materials as reagents when the asking character makes it at its stage, or - when it buys it for price copper (JournalTofuCrafting.cpp)
- *       M,<spell>,<skill>,<item>,<why 1 no teacher, 2 its recipe item has no source>,<makes 1 a finished thing, 2 a thing that does nothing, 3 something else than its name>,<known by>   skill 0: the ones nobody can learn
+ *       M,<spell>,<skill>,<item>,<why>,<makes 1 a finished thing, 2 a thing that does nothing, 3 something else than its name>,<known by>,<name>   skill 0: the ones nobody can learn
+ *           spell      0 when the craft is gone from the game's data, and only the item is left; name is the item's then, else -
+ *           skill      0 when nothing tells its profession
+ *           why        1 no teacher, 2 its recipe item has no source, 3 no profession has it (no SkillLineAbility row), 4 its craft is gone
  *
  * Released under the MIT License.
  */
@@ -63,6 +66,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <set>
 #include <memory>
@@ -169,6 +173,44 @@ namespace
         { 36670, Missing::TEACHER, Product::FINISHED },     // Lifeblood Belt
         { 36672, Missing::TEACHER, Product::FINISHED },     // Lifeblood Bracers
         { 56048, Missing::TEACHER, Product::FINISHED },     // Duskweave Boots
+    };
+
+    // Crafts and products in the game's data that no profession has: the crafts have no SkillLineAbility row, so no tradeskill window shows them, and for some only the item is left (spell 0). The profession is by their materials or use, 0 when nothing tells. Read from the data on 2026-12-31 (claude/cj/professions.md, Unobtainable recipes).
+    struct UnlistedCraft { uint32 spell; uint32 skill; uint32 item; Missing why; Product product; };
+    constexpr UnlistedCraft UNLISTED[] =
+    {
+        { 12719, ENGINEERING, 10579, Missing::UNLISTED, Product::FINISHED },    // Explosive Arrow
+        { 30555, ENGINEERING, 23840, Missing::UNLISTED, Product::FINISHED },    // Remote Mail Terminal: its schematic (23885) has no source
+        { 67824, ENGINEERING, 48945, Missing::UNLISTED, Product::FINISHED },    // Gnomish Thinking Cap
+        { 50969, LEATHERWORKING, 38378, Missing::UNLISTED, Product::FINISHED },    // Protoscale Leg Armor makes Wyrmscale Leg Armor
+        { 50972, LEATHERWORKING, 38387, Missing::UNLISTED, Product::FINISHED },    // Grizzled Hat
+        { 50973, LEATHERWORKING, 38388, Missing::UNLISTED, Product::FINISHED },    // Cap of the North
+        { 50974, LEATHERWORKING, 38389, Missing::UNLISTED, Product::FINISHED },    // Comfy Raccoonskin Hat
+        { 50975, LEATHERWORKING, 38390, Missing::UNLISTED, Product::FINISHED },    // The Rugged Marksman
+        { 53686, LEATHERWORKING, 39710, Missing::UNLISTED, Product::FINISHED },    // Verdant Tundra Belt
+        { 53687, LEATHERWORKING, 39707, Missing::UNLISTED, Product::FINISHED },    // Verdant Tundra Cap
+        { 53688, LEATHERWORKING, 39709, Missing::UNLISTED, Product::FINISHED },    // Verdant Tundra Boots
+        { 53689, LEATHERWORKING, 39711, Missing::UNLISTED, Product::FINISHED },    // Verdant Tundra Bracers
+        { 53690, LEATHERWORKING, 39708, Missing::UNLISTED, Product::FINISHED },    // Verdant Tundra Shoulderpads
+        { 60974, TAILORING, 44555, Missing::UNLISTED, Product::FINISHED },    // Swift Mooncloth Carpet
+        { 60976, TAILORING, 44556, Missing::UNLISTED, Product::FINISHED },    // Swift Spellfire Carpet
+        { 60975, TAILORING, 44557, Missing::UNLISTED, Product::MIXED_UP },    // Swift Ebonweave Carpet: its use is the craft itself
+        { 55730, BLACKSMITHING, 41741, Missing::UNLISTED, Product::FINISHED },    // Cobalt Rod
+        { 60618, ENCHANTING, 44451, Missing::UNLISTED, Product::FINISHED },    // Runed Cobalt Rod
+        { 27964, ENCHANTING, 0, Missing::UNLISTED, Product::MIXED_UP },    // Enchant Weapon - Major Spirit applies Lifestealing
+        { 58309, INSCRIPTION, 43362, Missing::UNLISTED, Product::FINISHED },    // Glyph of the Bear Cub
+        { 64301, INSCRIPTION, 45908, Missing::UNLISTED, Product::FINISHED },    // Glyph of Envenom
+        { 71067, BLACKSMITHING, 37706, Missing::UNLISTED, Product::EMPTY },    // Reforged Saronite: no recipe takes the bar
+        { 26904, JEWELCRAFTING, 21785, Missing::UNLISTED, Product::EMPTY },    // Cut Emerald: no gem properties
+        { 26905, JEWELCRAFTING, 21786, Missing::UNLISTED, Product::EMPTY },    // Cut Azerothian Diamond: no gem properties
+        { 48534, 0, 37312, Missing::UNLISTED, Product::FINISHED },    // Carrot on a Stick: nothing tells its profession
+        { 0, ALCHEMY, 5632, Missing::CRAFT, Product::FINISHED },    // Cowardly Flight Potion
+        { 0, FIRST_AID, 8546, Missing::CRAFT, Product::FINISHED },    // Powerful Smelling Salts
+        { 0, POISONS, 5654, Missing::CRAFT, Product::FINISHED },    // Instant Toxin
+        { 0, FIRST_AID, 38640, Missing::CRAFT, Product::FINISHED },    // Dense Frostweave Bandage
+        { 0, INSCRIPTION, 44432, Missing::CRAFT, Product::FINISHED },    // Glyph of Raise Dead
+        { 0, FIRST_AID, 23684, Missing::CRAFT, Product::EMPTY },    // Crystal Infused Bandage
+        { 0, COOKING, 23683, Missing::CRAFT, Product::EMPTY },    // Crystal Flake Throat Lozenge
     };
 
     struct Poison
@@ -530,7 +572,7 @@ namespace
                 sPoisons.push_back({ id, item.RequiredLevel, Crafting::PoisonEra(id) });
         std::sort(sPoisons.begin(), sPoisons.end(), [](Poison const& a, Poison const& b) { return a.level != b.level ? a.level < b.level : a.item < b.item; });
 
-        LOG_INFO("module", "mod-forever-journal: Professions: {} recipes that can be learned, {} that nobody can, and {} poisons", total, gone, sPoisons.size());
+        LOG_INFO("module", "mod-forever-journal: Professions: {} recipes that can be learned, {} that nobody can, and {} poisons", total, gone + std::size(UNLISTED), sPoisons.size());
         if (!back.empty())
             LOG_INFO("module", "mod-forever-journal: Professions: these recipes have a source now and count again; take them out of MISSING (JournalTofuProfessions.cpp): {}", back);
     }
@@ -642,7 +684,7 @@ namespace
             std::size_t gone = 0;
             for (auto const& [skill, list] : sRecipes)
                 gone += std::count_if(list.begin(), list.end(), [](Recipe const& r) { return r.missing != Missing::NOT; });
-            rows.push_back("U," + std::to_string(gone));
+            rows.push_back("U," + std::to_string(gone + std::size(UNLISTED)));
 
             // Everyone's skill values; the viewer's from memory, because the database has those of its last save.
             WorldSession* session = viewer->GetSession();
@@ -774,7 +816,7 @@ namespace
                     Recipe const& r = *Find(spell);
                     if (!skill)
                     {
-                        rows.push_back("M," + std::to_string(r.spell) + "," + std::to_string(sBySpell.at(spell).first) + "," + std::to_string(r.item) + "," + std::to_string(uint32(r.missing)) + "," + std::to_string(uint32(r.product)) + "," + knowers.Of(spell));
+                        rows.push_back("M," + std::to_string(r.spell) + "," + std::to_string(sBySpell.at(spell).first) + "," + std::to_string(r.item) + "," + std::to_string(uint32(r.missing)) + "," + std::to_string(uint32(r.product)) + "," + knowers.Of(spell) + ",-");
                         continue;
                     }
                     uint32 flags = 0;
@@ -794,6 +836,12 @@ namespace
                     uint32 const bits = sources ? Sources::SourceBits(Sources::KIND_SPELL, spell) : 0;
                     ItemTemplate const* proto = r.item ? sObjectMgr->GetItemTemplate(r.item) : nullptr;
                     rows.push_back("R," + std::to_string(r.spell) + "," + std::to_string(r.item) + "," + std::to_string(r.count) + "," + std::to_string(r.learnAt) + "," + std::to_string(r.yellow) + "," + std::to_string(r.gray) + "," + std::to_string(flags) + "," + std::to_string(uint32(Era::On() ? r.era : 0)) + "," + std::to_string(bits) + "," + (r.reagents.empty() ? std::string("-") : r.reagents) + "," + (r.team == BOTH_TEAMS ? "-" : r.team == TEAM_HORDE ? "H" : "A") + "," + knowers.Of(spell) + "," + placesOf(spell) + "," + r.kind + "," + std::to_string(uint32(r.expansion)) + "," + std::to_string(r.station) + "," + (r.tools.empty() ? std::string("-") : r.tools) + "," + HomeKey(r) + "," + (proto ? std::to_string(proto->Quality) : std::string("-")) + "," + std::to_string(uint32(r.food)));
+                }
+            if (!skill)
+                for (UnlistedCraft const& u : UNLISTED)
+                {
+                    ItemTemplate const* item = u.spell ? nullptr : sObjectMgr->GetItemTemplate(u.item);
+                    rows.push_back("M," + std::to_string(u.spell) + "," + std::to_string(u.skill) + "," + std::to_string(u.item) + "," + std::to_string(uint32(u.why)) + "," + std::to_string(uint32(u.product)) + ",-," + (item ? Escape(item->Name1, 40) : std::string("-")));
                 }
             for (std::string& name : places)
                 name = "P," + name;

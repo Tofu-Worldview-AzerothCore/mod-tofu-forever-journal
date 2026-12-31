@@ -125,10 +125,54 @@ local function recipeIcon(r)
 	return icon or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
+-- What state a recipe nobody can learn is in: { name, its color, what it means }. Its craft or product decides (src/JournalTofuProfessions.cpp, MISSING and UNLISTED), and NOTES says what is wrong with one, by its spell, or by its item with a minus when it has none.
+local GONE_STATES = {
+	{ "Finished", "ff66ff66", "It works, and only lacks a way to learn it." },
+	{ "Faulty", "ffff9933", "It does something other than its name says." },
+	{ "Does nothing", "ffb9b2a6", "What it makes has no use." },
+	{ "No craft", "ffff6655", "The item works, but the craft that made it is gone." },
+}
+local NOTES = {
+	[2336] = "The elixir has no effect.",
+	[54020] = "No recipe takes what it makes.",
+	[12720] = "The box has no effect.",
+	[12722] = "The radio has no effect.",
+	[12904] = "The radio has no effect.",
+	[12900] = "Using it releases an explosive sheep.",
+	[67790] = "It makes a Wormhole Generator: Northrend, which has a recipe of its own.",
+	[57231] = "It makes a hunter's Glyph of Aimed Shot.",
+	[30555] = "Its schematic exists, but nothing gives it.",
+	[50969] = "It makes Wyrmscale Leg Armor.",
+	[48534] = "Nothing tells which profession it was for.",
+	[60975] = "Using the carpet runs the craft again. It never teaches the mount.",
+	[27964] = "It puts Lifestealing on the weapon.",
+	[71067] = "No recipe takes the bar it makes.",
+	[26904] = "The gem has no stats and fits no socket.",
+	[26905] = "The gem has no stats and fits no socket.",
+	[-23684] = "The bandage has no effect, and its craft is gone too.",
+	[-23683] = "The lozenge has no effect, and its craft is gone too.",
+}
+local function goneState(r)
+	return r.product == 3 and 2 or r.product == 2 and 3 or r.why == 4 and 4 or 1
+end
+-- Its name in color, and what to say about it.
+local function goneText(r)
+	local s = GONE_STATES[goneState(r)]
+	return "|c" .. s[2] .. s[1] .. "|r", NOTES[r.spell > 0 and r.spell or -r.item] or s[3]
+end
+local function addGoneState(r)
+	if r.skill ~= GONE then return end
+	local name, note = goneText(r)
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine("Unobtainable: " .. name, 1, 1, 1)
+	GameTooltip:AddLine(note, 1, 0.82, 0, true)
+end
+
 -- What it makes, or its spell.
 local function recipeTooltip(owner, r)
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	if r.item > 0 then GameTooltip:SetHyperlink("item:" .. r.item) else GameTooltip:SetHyperlink("spell:" .. r.spell) end
+	addGoneState(r)
 	GameTooltip:Show()
 end
 
@@ -137,6 +181,9 @@ local function ownTooltip(owner, r)
 	if r.spell == 0 then return recipeTooltip(owner, r) end
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:SetHyperlink("enchant:" .. r.spell)
+	-- The client may have no recipe tooltip for a craft no profession has.
+	if r.skill == GONE and r.item > 0 and GameTooltip:NumLines() == 0 then return recipeTooltip(owner, r) end
+	addGoneState(r)
 	GameTooltip:Show()
 end
 
@@ -287,7 +334,7 @@ local function loadList(skill, done)
 				if J.StageLocked(rec.era) then rec.flags = RECIPE_LOCKED end
 			elseif kind == "M" then
 				rec = { skill = GONE, of = tonumber(r[3]) or 0, spell = tonumber(r[2]) or 0, item = tonumber(r[4]) or 0, count = 1, learnAt = 0, yellow = 0, gray = 0, flags = 0, era = 0, bits = 0,
-					why = tonumber(r[5]) or 1, product = tonumber(r[6]) or 1, reagents = {}, faction = "-", who = pick(r[7], chars), places = {}, kind = "x", expansion = 0, station = 0, tools = "-" }
+					name = tonumber(r[2]) == 0 and Unescape(tostring(r[8] or "-")) or nil, why = tonumber(r[5]) or 1, product = tonumber(r[6]) or 1, reagents = {}, faction = "-", who = pick(r[7], chars), places = {}, kind = "x", expansion = 0, station = 0, tools = "-" }
 			end
 			if rec then table.insert(list, rec) end
 		end
@@ -847,11 +894,10 @@ end
 local ROW_ICONS = { [RUNEFORGING] = "Interface\\Icons\\Spell_DeathKnight_FrozenRuneWeapon", [POISONS] = "Interface\\Icons\\Ability_Poisons", [GONE] = "Interface\\Icons\\INV_Misc_Note_02" }
 
 -- Why nobody can learn a recipe, and what it would make (src/JournalTofuProfessions.cpp, MISSING).
-local WHY = { "No trainer, item, or quest teaches it.", "The item that teaches it exists, but nothing in the game gives it." }
-local PRODUCT = { nil, "What it makes is a name and a picture so far: it does nothing.", "It is mixed up: it points at something other than its name says." }
+local WHY = { "No trainer, item, or quest teaches it.", "The item that teaches it exists, but nothing in the game gives it.", "The game's data links it to no profession, and nothing teaches it.", "The game's data has no craft for it any more." }
 
 -- What the page takes from above, in one table: Lua 5.1 lets a function use 60 outer names at most. enchantMenu is made at the first enchant.
-local kit = { groups = Groups, treeOf = treeOf, ownTooltip = ownTooltip, credits = CREDITS, creditNow = creditNow, askCrafter = askCrafter, crafterPick = crafterPick, stations = STATIONS, toolText = toolText, specTooltip = specTooltip, enchantTargets = enchantTargets, craft = craft, resume = resume, stopLine = stopLine, dropEntry = dropEntry, recipeOf = recipeOf, shown = {} }
+local kit = { goneState = goneState, goneText = goneText, goneStates = GONE_STATES, groups = Groups, treeOf = treeOf, ownTooltip = ownTooltip, credits = CREDITS, creditNow = creditNow, askCrafter = askCrafter, crafterPick = crafterPick, stations = STATIONS, toolText = toolText, specTooltip = specTooltip, enchantTargets = enchantTargets, craft = craft, resume = resume, stopLine = stopLine, dropEntry = dropEntry, recipeOf = recipeOf, shown = {} }
 function kit.line() return line end
 function kit.job() return job end
 function kit.running() return running end
@@ -1061,7 +1107,7 @@ function kit.recipePanel(right, ctx)
 		if r.count > 1 then state = state .. "   |cffc0c0c0makes " .. r.count .. "|r" end
 		open()
 		local f = tile({ icon = recipeIcon(r), size = 44, text = recipeName(r), font = GameFontNormalLarge, sub = state, edge = { qr, qg, qb },
-			tip = function (self) if r.spell > 0 then kit.ownTooltip(self, r) else J.ShowItemTooltip(self, r.item) end end,
+			tip = function (self) if r.spell > 0 or gone then kit.ownTooltip(self, r) else J.ShowItemTooltip(self, r.item) end end,
 			click = r.item > 0 and function () J.HandleItemClick(r.item) end or nil })
 		f.text:SetTextColor(qr, qg, qb)
 		local n = drawNeeds(r, f)
@@ -1513,10 +1559,14 @@ function kit.recipePanel(right, ctx)
 		if not r then drawPeople(ctx.profession(), v) return end
 		drawHead(r, v)
 		if r.skill == GONE then
+			local name, note = kit.goneText(r)
+			open("State")
+			text(name)
+			text(note)
+			close()
 			open("Why it can't be learned")
 			text(WHY[r.why] or WHY[1])
-			if PRODUCT[r.product] then text(PRODUCT[r.product]) end
-			text("Not counted in any total. It joins its profession's list once the game has a way to learn it.", GameFontDisableSmall)
+			text("Not counted in any total." .. (r.why < 3 and " It joins its profession's list once the game has a way to learn it." or ""), GameFontDisableSmall)
 			close()
 			return
 		end
@@ -1672,6 +1722,16 @@ local function build(panel, page)
 		set = function (key, down) db.sort, db.sortDown = key, down end,
 	})
 
+	-- The recipes nobody can learn have their state in place of the last two columns.
+	local goneOrder = J.CreateOrder({
+		{ key = "name", name = "Recipe", left = 32, width = 120, value = recipeName },
+		{ key = "state", name = "State", right = 20, width = 60, value = kit.goneState, tip = function ()
+			local out = {}
+			for i, s in ipairs(kit.goneStates) do out[i] = "|c" .. s[2] .. s[1] .. "|r: " .. s[3] end
+			return table.concat(out, "\n")
+		end },
+	}, { default = "name" })
+
 	local legend = CreateFrame("Frame", nil, middle)
 	legend:SetSize(LIST_WIDTH, 16)
 	legend:SetPoint("BOTTOMLEFT", middle, "BOTTOMLEFT", 4, 3)
@@ -1699,6 +1759,11 @@ local function build(panel, page)
 	end)
 	heads:SetPoint("BOTTOMLEFT", listPane, "TOPLEFT", 0, 0)
 	heads:SetPoint("RIGHT", middle, "RIGHT", 0, 0)
+	local goneHeads = J.CreateColumnHeads(middle, goneOrder, function ()
+		listing.Top()
+		renderList()
+	end)
+	goneHeads:SetAllPoints(heads)
 	listPane:SetPoint("BOTTOMRIGHT", middle, "BOTTOMRIGHT", 0, 22)
 
 	local function makeListRow(b)
@@ -1885,7 +1950,7 @@ local function build(panel, page)
 	local function sorted(list)
 		local name, at, out = {}, {}, {}
 		for i, r in ipairs(list) do name[r], at[r], out[i] = recipeName(r), i, r end
-		return order.Sort(out, function (a, b)
+		return (state.skill == GONE and goneOrder or order).Sort(out, function (a, b)
 			if name[a] ~= name[b] then return name[a] < name[b] end
 			return at[a] < at[b]
 		end)
@@ -1958,7 +2023,7 @@ local function build(panel, page)
 		b.name:SetText(recipeName(r))
 		b.make:SetText(n > 0 and "|cff66ff66" .. n .. "|r" or "")
 		b.side:SetText(v == "E" and sideText(r.faction) or "")
-		b.level:SetText(r.learnAt > 0 and tostring(r.learnAt) or "")
+		b.level:SetText(r.skill == GONE and (kit.goneText(r)) or r.learnAt > 0 and tostring(r.learnAt) or "")
 		setShown(b.selectedBg, state.selected == r)
 		local known, mine = knownIn(r, v), knownIn(r, "C")
 		if not known and has(r.flags, RECIPE_LOCKED) then
@@ -2091,6 +2156,9 @@ local function build(panel, page)
 		setShown(hasMats, state.skill ~= GONE and not NO_RECIPES[state.skill])
 		hasMats:SetChecked(onlyMats())
 		heads.Draw()
+		goneHeads.Draw()
+		setShown(heads, state.skill ~= GONE)
+		setShown(goneHeads, state.skill == GONE)
 		setShown(legend, state.skill ~= GONE and not NO_RECIPES[state.skill] and v ~= "C")
 		renderList()
 	end

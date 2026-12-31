@@ -84,6 +84,8 @@ namespace Journal::Recipes
         NOT = 0,
         TEACHER = 1,    // no trainer, item, or quest teaches it
         ITEM = 2,       // its recipe item exists, but nothing gives it
+        UNLISTED = 3,   // no profession has it: it has no SkillLineAbility row
+        CRAFT = 4,      // its craft is gone from the game's data, and only the item is left
     };
     // What such a recipe would make.
     enum class Product : uint8
