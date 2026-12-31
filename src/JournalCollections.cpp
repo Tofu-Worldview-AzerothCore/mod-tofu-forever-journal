@@ -296,11 +296,11 @@ namespace Journal::Collections
         // Tofu: placeholder tabards whose names don't say so; on no page. Real things nobody can get stay listed as unobtainable (Chris, 2026-12-30), and the developers' jokes are on Treasures (Chris, 2026-12-31).
         constexpr std::array<uint32, 2> PLACEHOLDER_CLOTHES = { 23710, 34158 };
 
-        // Tofu: mount spells Blizzard never finished: the first Swift Zhevra (its item is named OLD) and the Swift Mooncloth Carpet; on no page while nothing gives them.
-        constexpr std::array<uint32, 2> UNFINISHED_MOUNTS = { 48954, 61442 };
+        // Tofu: a mount spell Blizzard never finished, the first Swift Zhevra (its item is named OLD); on no page while nothing gives them.
+        constexpr std::array<uint32, 1> UNFINISHED_MOUNTS = { 48954 };
 
-        // Tofu: mounts that are an item for a time, 14 days for both: the item is used each time and mounts the rider itself, and nothing is learned. The item, the mount spell it casts. Collected once ridden (Chris, 2026-12-31).
-        constexpr std::array<std::pair<uint32, uint32>, 2> TEMPORARY_MOUNTS = { { { 33176, 42667 }, { 33189, 42692 } } }; // Flying Broom, Rickety Magic Broom
+        // Tofu: mounts that are an item for a time, 14 days for each: the item is used each time and mounts the rider itself, and nothing is learned. The item, the mount spell it casts. Collected once ridden (Chris, 2026-12-31).
+        constexpr std::array<std::pair<uint32, uint32>, 5> TEMPORARY_MOUNTS = { { { 33176, 42667 }, { 33189, 42692 }, { 33182, 42668 }, { 33183, 42680 }, { 33184, 42683 } } }; // Flying Broom, Rickety Magic Broom, and three that never came out: Swift Flying Broom, Old Magic Broom, Swift Magic Broom
 
         // Tofu: the forms of druids and shamans that are for travel, on the Mounts page as they are: the spell, and a creature that looks like it (Chris, 2026-12-31).
         constexpr std::array<std::pair<uint32, uint32>, 5> CLASS_FORMS =
