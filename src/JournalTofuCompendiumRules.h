@@ -98,7 +98,7 @@ namespace Journal::Compendium
         { 5465, MEAT, CRAWLERS }, { 5466, MEAT, CRAWLERS }, { 3174, MEAT, CRAWLERS }, { 1081, MEAT, CRAWLERS }, { 22644, MEAT, CRAWLERS }, { 2251, MEAT, CRAWLERS }, { 12205, MEAT, CRAWLERS }, { 20424, MEAT, CRAWLERS }, { 43010, MEAT, CRAWLERS },   // Small Spider Leg, Scorpid Stinger, Spider Ichor, Crisp Spider Meat, Crunchy Spider Leg, Gooey Spider Leg, White Spider Meat, Sandworm Meat, Worm Meat
         { 6889, MEAT, EGGS }, { 3685, MEAT, EGGS }, { 12207, MEAT, EGGS }, { 43501, MEAT, EGGS },   // Small Egg, Raptor Egg, Giant Egg, Northern Egg
         { 3172, MEAT, ODDITIES }, { 723, MEAT, ODDITIES }, { 731, MEAT, ODDITIES }, { 2296, MEAT, ODDITIES }, { 12037, MEAT, ODDITIES }, { 27676, MEAT, ODDITIES }, { 27681, MEAT, ODDITIES }, { 43013, MEAT, ODDITIES },   // Boar Intestines, Goretusk Liver, Goretusk Snout, Great Goretusk Snout, Mystery Meat, Strange Spores, Warped Flesh, Chilled Meat
-        { 12662, ELEMENTALS, ORBS }, { 20520, ELEMENTALS, ORBS }, { 12811, ELEMENTALS, ORBS }, { 17010, ELEMENTALS, ORBS }, { 17011, ELEMENTALS, ORBS }, { 32428, ELEMENTALS, ORBS }, { 34664, ELEMENTALS, ORBS }, { 22682, ELEMENTALS, ORBS },
+        { 12811, ELEMENTALS, ORBS }, { 17010, ELEMENTALS, ORBS }, { 17011, ELEMENTALS, ORBS }, { 32428, ELEMENTALS, ORBS }, { 34664, ELEMENTALS, ORBS },
         { 43102, ELEMENTALS, ORBS }, { 45087, ELEMENTALS, ORBS }, { 47556, ELEMENTALS, ORBS }, { 49908, ELEMENTALS, ORBS }, { 23572, ELEMENTALS, ORBS }, { 30183, ELEMENTALS, ORBS },
         { 34055, ENCHANTING, ESSENCES },                                                                // Greater Cosmic Essence is filed as an elemental
         { 4470, PARTS, NO_GROUP }, { 11291, PARTS, NO_GROUP }, { 7071, PARTS, NO_GROUP }, { 20816, PARTS, SETTINGS }, { 20817, PARTS, SETTINGS }, { 20963, PARTS, SETTINGS }, { 21752, PARTS, SETTINGS }, { 31079, PARTS, SETTINGS },
@@ -122,15 +122,15 @@ namespace Journal::Compendium
         { 42170, PARTS }, { 42171, PARTS },                                                             // Silver and Emerald Brooch
     };
 
-    // Trade goods that are no material: half-eaten fish, quest pieces, tools, trinkets, containers, and Darkmoon cards. Explosives and devices are left out by their subclass.
-    inline constexpr std::uint32_t LEFT_OUT[] = { 45907, 37588, 23055, 39505, 46888, 20815, 9719, 17204, 13503, 35748, 35749, 35750, 35751, 44322, 44323, 44324, 27511, 27513, 44475, 37145, 37147, 37159, 37160, 37164, 19727, 20824 };
+    // Trade goods that are no material: half-eaten fish, quest pieces, tools, trinkets, containers, Darkmoon cards, and the runes that are consumables (Demonic, Dark, and Frozen; Chris, 2026-12-30). Explosives and devices are left out by their subclass.
+    inline constexpr std::uint32_t LEFT_OUT[] = { 45907, 37588, 23055, 39505, 46888, 20815, 9719, 17204, 13503, 35748, 35749, 35750, 35751, 44322, 44323, 44324, 27511, 27513, 44475, 37145, 37147, 37159, 37160, 37164, 19727, 20824, 12662, 20520, 22682 };
 
     // The expansion where the item's ID and level say something else.
     struct Aged { std::uint32_t id; Expansion expansion; };
     inline constexpr Aged AGED[] =
     {
         { 24478, OUTLAND }, { 24479, OUTLAND },             // Jaggal and Shadow Pearl
-        { 22682, VANILLA }, { 22202, VANILLA }, { 22203, VANILLA },
+        { 22202, VANILLA }, { 22203, VANILLA },
         { 34664, OUTLAND }, { 35128, OUTLAND }, { 35285, OUTLAND },     // Sunmote, Hardened Khorium, Giant Sunfish
         { 43107, VANILLA }, { 39341, VANILLA }, { 43108, OUTLAND }, { 39342, OUTLAND }, { 43124, OUTLAND }, { 43125, OUTLAND },
         { 43145, NORTHREND }, { 43146, NORTHREND },

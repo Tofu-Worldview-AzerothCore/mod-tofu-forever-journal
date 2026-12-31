@@ -208,6 +208,12 @@ int main(int argc, char** argv)
     group(4291, THREADS);       // Silken Thread
     group(4289, SALTS);         // Salt, beside the hides it cures
     group(4231, HIDES);
+    for (std::uint32_t rune : { 12662u, 20520u, 22682u })
+        if (byId.count(rune))
+        {
+            printf("wrong: the rune %u is a consumable\n", rune);
+            ++errors;
+        }
     for (Material const& m : all)
         if (m.parent && byId[m.parent]->group != m.group)
         {
