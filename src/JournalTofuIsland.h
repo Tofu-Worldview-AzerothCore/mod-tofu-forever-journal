@@ -1,5 +1,5 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: the achievements 60399 to 60480 and 60492 to 60502: GM Island, Gizzlo Coinwhistle's services, Asmongold, and the Everlook tomes and profession specializations. This header holds their IDs and what other modules report; the rules are in JournalTofuIsland.cpp.
+ * mod-forever-journal, Tofu Worldview fork: the achievements 60399 to 60480, 60492 to 60502, and 60514: GM Island, Gizzlo Coinwhistle's services, Asmongold, and the Everlook tomes and profession specializations. This header holds their IDs and what other modules report; the rules are in JournalTofuIsland.cpp.
  *
  * Other modules include it behind __has_include("JournalTofuIsland.h") and call the On... functions on the character's map thread, right after the thing happened. Each is safe for bots and while the Journal is off.
  *
@@ -51,13 +51,14 @@ namespace Journal::Island
         FIRST_SPECIALTY    = 60460,   // + index in SPECIALTIES
         FIRST_SPECIALTIES  = 60476,   // + index in SPECIALTY_SETS
         FIRST_LICENSE_BOUGHT = 60500, // + license: 0 Swimming, 1 Climbing, 2 Dancing
+        FULL_PURSE         = 60514,   // gold on hand; the core refuses any gain past the cap, so the data asks for whole gold just below it
     };
 
     constexpr uint32 FIRST = 60399;
     constexpr uint32 LAST = 60480;
     constexpr uint32 FIRST_LATER = 60492;
     constexpr uint32 LAST_LATER = 60502;
-    constexpr bool Is(uint32 achievement) { return (achievement >= FIRST && achievement <= LAST) || (achievement >= FIRST_LATER && achievement <= LAST_LATER); }
+    constexpr bool Is(uint32 achievement) { return (achievement >= FIRST && achievement <= LAST) || (achievement >= FIRST_LATER && achievement <= LAST_LATER) || achievement == FULL_PURSE; }
 
     // The series whose steps are not in a row, first to last. How much each asks for is in the data.
     constexpr uint32 LOAN_STEPS[] = { 60421, 60422, 60423, 60424, 60425, 60426, 60495 };                // gold paid back to Blackwater Lending in total: 1 to 5,000
@@ -70,12 +71,15 @@ namespace Journal::Island
     constexpr uint32 FIRST_LICENSE_PART_CRITERION = 61047;  // License to Do Nothing: one per license achievement
     constexpr uint32 FIRST_LICENSE_CRITERION = 61014;       // of 60500 to 60502
     constexpr uint32 LICENSE_COUNT = 3;
+    constexpr uint32 FULL_PURSE_CRITERION = 61062;
 
     // The criterion of an achievement that has one; 0 for the two that have several.
     constexpr uint32 CriterionOf(uint32 achievement)
     {
         if (!Is(achievement) || achievement == LICENSES || achievement == FOUR_TOMES)
             return 0;
+        if (achievement == FULL_PURSE)
+            return FULL_PURSE_CRITERION;
         for (uint32 n = 0; n < sizeof(DOUBLOON_STEPS) / sizeof(uint32); ++n)
             if (DOUBLOON_STEPS[n] == achievement)
                 return FIRST_DOUBLOON_CRITERION + n;

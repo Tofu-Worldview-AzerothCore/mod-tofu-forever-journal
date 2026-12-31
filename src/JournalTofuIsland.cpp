@@ -1,5 +1,5 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: the counters of the achievements 60399 to 60480 and 60492 to 60502 (IDs: JournalTofuIsland.h). Who may progress and how a made-up criterion is raised is JournalTofuGoals.cpp's.
+ * mod-forever-journal, Tofu Worldview fork: the counters of the achievements 60399 to 60480, 60492 to 60502, and 60514 (IDs: JournalTofuIsland.h). Who may progress and how a made-up criterion is raised is JournalTofuGoals.cpp's.
  *
  * Reported: what another module sees happen (the On... functions). A report that comes before the character's client is ready, such as a bond that ended while it was offline, waits in its session until READY_DELAY after the login, and one from the logout itself waits for the next login.
  *
@@ -236,6 +236,7 @@ namespace
         Raise(player, DIMENSION_ALL, held.inBagSlots + held.inBankSlots);
         RaiseSteps(player, FACE_STEPS, held.faceValue);
         RaiseSteps(player, DOUBLOON_STEPS, held.doubloons);
+        Raise(player, FULL_PURSE, player->GetMoney() / GOLD);
         for (uint32 n = 0; n < LICENSE_COUNT; ++n)
             if (held.licenses & (1 << n))
                 Raise(player, FIRST_LICENSE_BOUGHT + n, 1);
@@ -377,12 +378,13 @@ namespace
                     Shared::NeedCriterion(wrong, CriterionOf(id), id, ACHIEVEMENT_CRITERIA_TYPE_LEARN_SPELL, SPECIALTIES[id - FIRST_SPECIALTY]);
                 else if (uint32 const criterion = CriterionOf(id))
                     Shared::NeedMadeUpCriterion(wrong, criterion, id);
+            Shared::NeedMadeUpCriterion(wrong, FULL_PURSE_CRITERION, FULL_PURSE);
             for (uint32 n = 0; n < TOME_SKILL_COUNT; ++n)
                 Shared::NeedMadeUpCriterion(wrong, FIRST_TOME_CRITERION + n, FOUR_TOMES);
             for (uint32 n = 0; n < LICENSE_COUNT; ++n)
                 Shared::NeedCriterion(wrong, FIRST_LICENSE_PART_CRITERION + n, LICENSES, ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_ACHIEVEMENT, FIRST_LICENSE_BOUGHT + n);
             if (!wrong.empty())
-                LOG_ERROR("module", "mod-forever-journal: achievements 60399 to 60480 and 60492 to 60502: missing or not the ones expected: {}. Those can't be earned until the achievement tables have them (the internal repo's SQL) and the server restarts.", wrong);
+                LOG_ERROR("module", "mod-forever-journal: achievements 60399 to 60480, 60492 to 60502, and 60514: missing or not the ones expected: {}. Those can't be earned until the achievement tables have them (the internal repo's SQL) and the server restarts.", wrong);
         }
 
     private:

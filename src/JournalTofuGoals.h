@@ -15,7 +15,7 @@
  *   60550            Stitched for Outland, the Inferno Robe, of the Alliance (60395 is the Horde's)
  *   60590 to 60593   Making the Impossible Possible with every class, with every class of each faction, and on twenty characters at once: JournalTofuFullRuns.cpp grants them
  *   60594 and 60595   Path of the Druid, and every class's Path on one account: JournalTofuPaths.h has them, with 9320 to 9328
- *   60399 to 60480   (and 60492 to 60502) GM Island, Gizzlo, Asmongold, and the profession tomes and specializations: JournalTofuIsland.h has their table
+ *   60399 to 60480   (and 60492 to 60502, and 60514) GM Island, Gizzlo, Asmongold, and the profession tomes and specializations: JournalTofuIsland.h has their table
  *   60503 to 60513   characters, Character Services, Character Stats, the Hearthstone, and the first challenge: JournalTofuServiceGoals.h has their table
  *   60481 to 60491   more bounties: 25 and 50 different elites, and elite squads (duos and trios)
  *
