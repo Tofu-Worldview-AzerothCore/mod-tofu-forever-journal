@@ -7,6 +7,7 @@
 #include "JournalTofuDungeons.h"
 #include "JournalAccount.h"
 #include "JournalTofuGoals.h"
+#include "JournalTofuWorldBossGoals.h"
 #include "AchievementMgr.h"
 #include "AchievementScript.h"
 #include "AllMapScript.h"
@@ -354,4 +355,5 @@ void AddJournalTofuDungeons()
     new JournalTofuDungeonsMap();
     new JournalTofuDungeonsUnit();
     new JournalTofuDungeonsWorld();
+    AddJournalTofuWorldBossGoals(); // in the same block of IDs
 }
