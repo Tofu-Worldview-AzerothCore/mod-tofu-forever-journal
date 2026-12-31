@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Challenges and Progression sub-tab of Accomplishments (key challenges; claude/cj/achievements.md): one board for mod-challenge-modes' challenges and the progression mode. Shared parts: TofuAccomplish.lua. Server prefix CHL (src/JournalTofuChallenges.cpp).
+-- Tofu Worldview fork: the Challenges & Progression sub-tab of Accomplishments (key challenges; claude/cj/achievements.md): one board for mod-challenge-modes' challenges and the progression mode. Shared parts: TofuAccomplish.lua. Server prefix CHL (src/JournalTofuChallenges.cpp).
 --
 -- Left: a table, a row per class. Its columns are the challenges, Lord of Azeroth (every challenge on one character), and the expansions of progression, so each cell is one achievement: green with a check when done, yellow while in progress, else the level, count, or tier of the furthest character, X for one that died. Under it the classes done with the achievement for all of them, a row per faction in the view, and Making the Impossible Possible with, at its right, the achievements for doing that with every class.
 -- Right: this character. While it may still choose (the server says so) each goal it does not hold has a check box; a click on its card ticks it, one on its icon opens its achievement, and Take asks once for all that are ticked (CHLT, one after another). The challenges stand together; Progression, which is none, stands under a violet divider in a card of its own. The hovers hold the short rules, the question of Take the full ones.
@@ -205,7 +205,7 @@ local function opener(id)
 end
 
 -----------------------------------------
--- the sub-tab's label: every achievement of Challenges and Progression in the view, those for all classes included
+-- the sub-tab's label: every achievement of Challenges & Progression in the view, those for all classes included
 
 local function report()
 	local list = {}
@@ -1394,7 +1394,6 @@ end
 
 Journal.TofuTab(KEY, {
 	enabled = true,
-	name = "Challenges and Progression",
 	icon = ICONS .. "INV_Misc_Bone_HumanSkull_01",
 	build = build,
 	onShow = function (p) if p.Load then p.Load() end end,

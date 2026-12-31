@@ -3412,7 +3412,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	J.SetMasterView("E")
 	tick(1)
 	-- the labels of the sub-tabs beside it fill in without opening them
-	assert(subLabel("Achievements") == "Achievements (4/8, 50% | 1/8, 12%)" and subLabel("Titles"):find("^Titles %(%d+%% | %d+%%%)$") and subLabel("Challenges") == "Challenges and Progression" and subLabel("Statistics") == "Statistics", "the sub-tabs' labels: " .. table.concat({ subLabel("Achievements"), subLabel("Titles"), subLabel("Challenges") }, "; "))
+	assert(subLabel("Achievements") == "Achievements (4/8, 50% | 1/8, 12%)" and subLabel("Titles"):find("^Titles %(%d+%% | %d+%%%)$") and subLabel("Challenges & Progression") == "Challenges & Progression" and subLabel("Statistics") == "Statistics", "the sub-tabs' labels: " .. table.concat({ subLabel("Achievements"), subLabel("Titles"), subLabel("Challenges") }, "; "))
 
 	-- any of these count: the stock line and bar, the list behind the caret
 	Journal.OpenAchievement(1020)
@@ -3626,7 +3626,7 @@ step("Accomplishments: achievements, statistics, titles, and the challenges boar
 	backgroundProgress = false
 end)
 
-step("Accomplishments: Rewards, the category tree, and Challenges and Progression", function ()
+step("Accomplishments: Rewards, the category tree, and Challenges & Progression", function ()
 	local names = { "GetAchievementInfo", "GetAchievementCategory", "GetCategoryList", "GetStatisticsCategoryList", "GetCategoryInfo", "GetCategoryNumAchievements", "GetAchievementNumCriteria", "GetAchievementCriteriaInfo" }
 	local saved = {}
 	for _, n in ipairs(names) do saved[n] = _G[n] or false end
@@ -3636,7 +3636,7 @@ step("Accomplishments: Rewards, the category tree, and Challenges and Progressio
 		[60166] = { "Azeroth Reclaimed: Warrior", 10, "Clear Azeroth.", 15207, "" }, [60266] = { "Azeroth Reclaimed: Warrior", 10, "Clear Azeroth.", 15207, "" }, [60176] = { "Azeroth Reclaimed", 50, "Every class.", 15207, "" }, [60276] = { "Azeroth Reclaimed", 50, "Every class.", 15207, "" },
 		[60100] = { "The Unfallen: Warrior", 10, "Hardcore.", 15201, "" }, [60299] = { "Making the Impossible Possible", 100, "Everything at once.", 15200, "" },
 	}
-	local categories = { [92] = { "General", -1 }, [95] = { "Player vs. Player", -1 }, [14804] = { "Warsong Gulch", 95 }, [15200] = { "Challenges and Progression", -1 }, [15201] = { "Hardcore", 15200 }, [15207] = { "Progression", 15200 } }
+	local categories = { [92] = { "General", -1 }, [95] = { "Player vs. Player", -1 }, [14804] = { "Warsong Gulch", 95 }, [15200] = { "Challenges & Progression", -1 }, [15201] = { "Hardcore", 15200 }, [15207] = { "Progression", 15200 } }
 	local listed = { [15207] = { 60176, 60166 } }
 	GetAchievementInfo = function (id, i)
 		if i then id = listed[id] and listed[id][i] end
@@ -3653,7 +3653,7 @@ step("Accomplishments: Rewards, the category tree, and Challenges and Progressio
 	local A = J.Accomplish
 	overhaul = {
 		ACH = { "6,128,-,0", "2143,128,-,0", "60007,128,-,0", "60035,0,A,0", "60036,0,H,0", "60023,128,-,0", "399,128,-,0", "60019,0,A,0", "60100,8,A,0", "60166,8,A,0", "60266,8,H,0", "60176,8,A,0", "60276,8,H,0", "60299,136,-,0" },
-		ACHG = { "C,92,0,1,Achievement_General,General,-", "C,15216,92,1,Ability_Mount_RidingHorse,Mount Collection,-", "C,15219,92,1,INV_Misc_Toy_10,Toys,-", "C,95,0,1,Achievement_BG_winWSG,Player vs. Player,-", "C,14804,95,1,Achievement_BG_winWSG,Warsong Gulch,-", "C,15225,95,1,INV_Crown_02,City Raids and Defense,-", "C,15227,95,1,Achievement_Level_80,Level 19 Bracket,-", "C,15200,0,1,Achievement_Boss_Kiljaedan,Challenges and Progression,-", "C,15201,15200,1,INV_Misc_Bone_HumanSkull_01,Hardcore,-", "C,15207,15200,1,Achievement_Boss_LichKing,Progression,-", "P,15216,2143,2143", "P,15216,60007,60007", "P,15225,60035,60036", "P,15227,399,399", "P,15227,60023,60023" },
+		ACHG = { "C,92,0,1,Achievement_General,General,-", "C,15216,92,1,Ability_Mount_RidingHorse,Mount Collection,-", "C,15219,92,1,INV_Misc_Toy_10,Toys,-", "C,95,0,1,Achievement_BG_winWSG,Player vs. Player,-", "C,14804,95,1,Achievement_BG_winWSG,Warsong Gulch,-", "C,15225,95,1,INV_Crown_02,City Raids and Defense,-", "C,15227,95,1,Achievement_Level_80,Level 19 Bracket,-", "C,15200,0,1,Achievement_Boss_Kiljaedan,Challenges & Progression,-", "C,15201,15200,1,INV_Misc_Bone_HumanSkull_01,Hardcore,-", "C,15207,15200,1,Achievement_Boss_LichKing,Progression,-", "P,15216,2143,2143", "P,15216,60007,60007", "P,15225,60035,60036", "P,15227,399,399", "P,15227,60023,60023" },
 		ACHT = { "60035,60036", "60166,60266", "60176,60276" }, ACHN = {}, ACHP = { "60023,N,2,3,1,1,1,0,0,1,1,1,0,1" }, ACHA = { "60266,0,0,2,1766016000,0", "60276,0,0,2,1766016000,0" },
 		ACHW = { "60023,0,U,16060023,1,1,Some Creature,No fixed spawn: summoned or scripted,-", "60024,0,U,16060024,1,0,-,No fixed spawn: summoned or scripted,-", "60025,0,U,639,1,1,Edwin,Westfall,-" }, ACHC = { "60023,1,0,0,0,0" },
 	}
@@ -3712,10 +3712,10 @@ step("Accomplishments: Rewards, the category tree, and Challenges and Progressio
 	tick(1)
 	assert(cells("Nineteen Flags") == 1 and JournalCharDB.tofuAchievements.category == 95, "one whose subcategory folded opens in its parent")
 
-	-- Challenges and Progression
-	press(rail("Challenges and Progression"))
-	assert(cells("Making the Impossible Possible") == 1 and cells("The Unfallen: Warrior") == 1 and not rail("Hardcore") and rail("Progression").shownIcon ~= rail("Challenges and Progression").shownIcon, "the category and its icons")
-	assert(rail("Challenges and Progression").category.total == 7 and rail("Challenges and Progression").category.done == 2, "its totals")
+	-- Challenges & Progression
+	press(rail("Challenges & Progression"))
+	assert(cells("Making the Impossible Possible") == 1 and cells("The Unfallen: Warrior") == 1 and not rail("Hardcore") and rail("Progression").shownIcon ~= rail("Challenges & Progression").shownIcon, "the category and its icons")
+	assert(rail("Challenges & Progression").category.total == 7 and rail("Challenges & Progression").category.done == 2, "its totals")
 	press(rail("Progression"))
 	local n, card = cells("Azeroth Reclaimed: Warrior")
 	local m, meta = cells("Azeroth Reclaimed")
@@ -3729,7 +3729,7 @@ step("Accomplishments: Rewards, the category tree, and Challenges and Progressio
 	-- the board counts them, and a goal opens the class's own achievement
 	J.OpenSection("challenges", true)
 	tick(1)
-	assert(subLabel("Challenges and Progression") == "Challenges and Progression (2/3, 66% | 0/4, 0%)", "the board's label: " .. subLabel("Challenges"))
+	assert(subLabel("Challenges & Progression") == "Challenges & Progression (2/3, 66% | 0/4, 0%)", "the board's label: " .. subLabel("Challenges"))
 	local function boardCell(class, name) return find(function (f) return f.__kind == "Button" and rawget(f, "standings") and f.col.name == name and f.__parent.class == class and f:IsVisible() end) end
 	local metas = findAll(function (f) return f.__kind == "Button" and rawget(f, "count") and rawget(f, "frame") and f.col.name == "Classic" and f:IsVisible() end)
 	assert(#metas == 2 and metas[1].count:GetText() == "0/9", "a total for each faction, without death knights")
