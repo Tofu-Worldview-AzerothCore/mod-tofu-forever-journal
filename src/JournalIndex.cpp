@@ -232,7 +232,7 @@ namespace Journal::Index
             std::unordered_set<uint32> learnable;                // base entries whose casts are remembered
             std::unordered_set<uint32> journalMaps;
             std::map<std::pair<uint32, uint32>, uint32> normalKeys; // Tofu: map and bit on normal -> the boss's key, where that is another number (KeyOf)
-            std::unordered_set<uint32> worldBosses;              // Tofu: creatures of that rank with a spawn on an open map
+            std::unordered_set<uint32> loneFights;               // Tofu: world bosses with a spawn on an open map, and every rare: fights a page asks for by creature
             std::vector<SearchItem> search;
             std::unordered_set<uint32> summonable;               // filled on first IsSummonable
             bool summonableRead = false;
@@ -1965,18 +1965,30 @@ namespace Journal::Index
                 boxLoot.insert(boxLoot.end(), b.boxes.begin(), b.boxes.end());
             }
 
-        // Tofu: world bosses too, for INSA and INSL (JournalTofuInstance.cpp).
+        // Tofu: world bosses and rares too, for INSA and INSL (JournalTofuInstance.cpp).
+        std::size_t worldBosses = 0;
         for (auto const& [spawnId, data] : sObjectMgr->GetAllCreatureData())
         {
-            if (!Shared::IsOpenMap(data.mapid) || sData.worldBosses.count(data.id))
+            if (!Shared::IsOpenMap(data.mapid) || sData.loneFights.count(data.id))
                 continue;
             CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(data.id);
             if (!t || t->rank != CREATURE_ELITE_WORLDBOSS)
                 continue;
-            sData.worldBosses.insert(data.id);
+            ++worldBosses;
+            sData.loneFights.insert(data.id);
             bases.insert(data.id);
             if (t->lootid)
                 creatureLoot.insert(t->lootid);
+        }
+
+        for (auto const& [entry, t] : *sObjectMgr->GetCreatureTemplates())
+        {
+            if ((t.rank != CREATURE_ELITE_RARE && t.rank != CREATURE_ELITE_RAREELITE) || BaseEntry(entry) != entry)
+                continue;
+            sData.loneFights.insert(entry);
+            bases.insert(entry);
+            if (t.lootid)
+                creatureLoot.insert(t.lootid);
         }
 
         // Summoned adds are shown (and learned) too.
@@ -2055,7 +2067,7 @@ namespace Journal::Index
             quests += inst.quests.size();
         }
         LOG_INFO("server.loading", ">> mod-forever-journal: {} instances, {} bosses, {} world bosses, {} quests in {} ms",
-            sData.instances.size(), bosses, sData.worldBosses.size(), quests, GetMSTimeDiffToNow(start));
+            sData.instances.size(), bosses, worldBosses, quests, GetMSTimeDiffToNow(start));
     }
 
     uint32 QuestMap(uint32 questId)
@@ -2128,9 +2140,9 @@ namespace Journal::Index
         return true;
     }
 
-    bool FindWorldBoss(uint32 entry, std::vector<Fighter>& out)
+    bool FindLoneFight(uint32 entry, std::vector<Fighter>& out)
     {
-        if (!sData.worldBosses.count(entry))
+        if (!sData.loneFights.count(entry))
             return false;
         out = FightersOf({ entry }, REGULAR_DIFFICULTY, false);
         return !out.empty();
@@ -3039,7 +3051,7 @@ namespace Journal::Index
     void OnCreatureCast(Unit* caster, SpellInfo const* spell)
     {
         Creature* creature = caster->ToCreature();
-        if (!creature || !creature->IsInWorld() || (!sData.journalMaps.count(creature->GetMapId()) && !sData.worldBosses.count(creature->GetEntry())))
+        if (!creature || !creature->IsInWorld() || (!sData.journalMaps.count(creature->GetMapId()) && !sData.loneFights.count(creature->GetEntry())))
             return;
         // A boss under a player's control casts what the player picks.
         if (creature->GetCharmerOrOwnerGUID().IsPlayer())

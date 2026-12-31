@@ -167,7 +167,7 @@ function J.CreateBossView(parent)
 		r.label:SetText(name)
 		r.value:SetWidth(d.width - LABEL - 4)
 		r.value:SetText(value)
-		r:SetHeight(r.value:GetStringHeight() + 5)
+		r:SetHeight(J.TextHeight(r.value, d.width - LABEL - 4) + 5)
 		d.Put(r, 0, r:GetHeight())
 	end
 

@@ -26,10 +26,10 @@
  *            kills, last kill, first love: the player's own character's; who was first ("-", 0 when unknown) is not sent for the view C
  *            summoned 1 when it has no spawn of its own in this group (it is summoned there)
  *            areas    the subzones it spawns in here, most spawns first, or how it is summoned
- *   BTYB:<req>[:<view>]              -> BTYBR:<req>:<rows>, BTYBD rows as BTYG's with ,<stage it is there from>,<stage it is gone at, 0 for never> at the end, BTYBE      every world boss
+ *   BTYB:<req>[:<view>[:<section>]]  -> BTYBR:<req>:<rows>, BTYBD rows as BTYG's with ,<stage it is there from>,<stage it is gone at, 0 for never> at the end, BTYBE      every world boss, or with section R every rare, one in several groups once for each
  *   BTYW:<req>:<entry>:<group>       -> BTYWR:<req>:<entry>:<rows>:<how it is summoned>, BTYWD rows, BTYWE    its spots in the group (0: all), at most 60
  *       row  <index>,<map>,<x x10>,<y x10>,<zone>,<area>    (x, y: zone map coordinates, -1 when unknown)
- *            for a world boss also ,<seconds it takes to come back>,<seconds until it is back, 0 when it is up, - when nobody knows>
+ *            for a world boss also ,<seconds it takes to come back>,<seconds until it is back, 0 when it is up, - when nobody knows>; for a rare of the open world the same, always with -, because its page doesn't say whether it is up (Chris, 2026-12-30)
  *   BTYM:<req>:<entry>:<group>:<index> -> BTYMR:<req>:<ok|none>:<where>, BTYME              flags that spot on the map (group 0 for a faction boss)
  *
  * Released under the MIT License.
@@ -1150,34 +1150,50 @@ namespace
         });
     }
 
-    // The progression stages a world boss is there for: from the first until the second, 0 for good. Its zone's, narrowed by its script and by the phase it stands in.
-    std::pair<uint32, uint32> Stages(Entry const& e)
+    // The progression stages a creature is there for in a group: from the first until the second, 0 for good. The group's, narrowed by the script and the phase of each spawn; with several spawns, as long as one of them is there.
+    std::pair<uint32, uint32> Stages(Entry const& e, Placement const& p)
     {
-        uint32 from = sGroups[e.placements.front().group - 1].era, until = 255;
-        for (Spot const& s : e.spots)
-            if (CreatureData const* data = sObjectMgr->GetCreatureData(s.spawn))
+        uint32 const era = sGroups[p.group - 1].era;
+        CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(e.entry);
+        uint32 from = 255, until = 0;
+        for (uint32 i : p.spots)
+        {
+            CreatureData const* data = sObjectMgr->GetCreatureData(e.spots[i].spawn);
+            if (!data)
+                continue;
+            uint32 first = era, last = 255;
+            for (auto const& [opens, ends] : { Quests::SpawnEras(data->ScriptId ? data->ScriptId : t ? t->ScriptID : 0), Quests::PhaseEras(data->phaseMask, e.spots[i].zone) })
             {
-                CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(e.entry);
-                for (auto const& [first, last] : { Quests::SpawnEras(data->ScriptId ? data->ScriptId : t ? t->ScriptID : 0), Quests::PhaseEras(data->phaseMask, s.zone) })
-                {
-                    from = std::max<uint32>(from, first);
-                    until = std::min<uint32>(until, last);
-                }
+                first = std::max<uint32>(first, opens);
+                last = std::min<uint32>(last, ends);
             }
+            from = std::min(from, first);
+            until = std::max(until, last);
+        }
+        if (!until)
+            return { era, 0 };
         return { from, until == 255 ? 0 : until };
     }
 
-    void HandleWorldBosses(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    void HandleWholeList(Player* player, std::string const& req, std::vector<std::string_view> const& args)
     {
-        WithView(player, args, 2, [req](Player* viewer, View const& v)
+        char const section = args.size() > 3 && args[3] == "R" ? SECTION_RARE : SECTION_WORLD_BOSS;
+        WithView(player, args, 2, [req, section](Player* viewer, View const& v)
         {
             std::vector<std::string> rows;
             for (uint32 i = 0; i < sEntries.size(); ++i)
-                if (sEntries[i].section == SECTION_WORLD_BOSS && Weight(v, viewer, sEntries[i]) && !sEntries[i].placements.empty())
+            {
+                Entry const& e = sEntries[i];
+                if (e.section != section || !Weight(v, viewer, e))
+                    continue;
+                for (Placement const& p : e.placements)
                 {
-                    auto const [from, until] = Stages(sEntries[i]);
-                    rows.push_back(Acore::StringFormat("{},{},{}", EntryRow(v, i, sEntries[i].placements.front()), from, until));
+                    auto const [from, until] = Stages(e, p);
+                    rows.push_back(Acore::StringFormat("{},{},{}", EntryRow(v, i, p), from, until));
+                    if (section == SECTION_WORLD_BOSS)
+                        break; // one row for each, by its first place
                 }
+            }
             Send(viewer, Acore::StringFormat("BTYBR:{}:{}", req, rows.size()));
             SendRows(viewer, "BTYBD:" + req, rows);
             Send(viewer, "BTYBE:" + req);
@@ -1279,7 +1295,7 @@ namespace
                 zone = place.name;
             std::string area = s->area && s->area != s->zone ? Index::AreaName(s->area) : "";
             rows.push_back(Acore::StringFormat("{},{},{},{},{},{}", index++, s->map, x, y, Escape(zone, 36), Escape(area, 36))
-                + (e->section == SECTION_WORLD_BOSS && s->spawn ? Return(*s) : ""));
+                + (!s->spawn ? "" : e->section == SECTION_WORLD_BOSS ? Return(*s) : e->section == SECTION_RARE && !e->spots.empty() && Shared::IsOpenMapOrEnclave(s->map) ? Acore::StringFormat(",{},-", s->delay) : ""));
         }
         Send(player, Acore::StringFormat("BTYWR:{}:{}:{}:{}", req, e->entry, rows.size(), Escape(e->how, 80)));
         SendRows(player, "BTYWD:" + req, rows);
@@ -1319,7 +1335,7 @@ namespace
         else if (command == "BTYF")
             HandleSearch(player, req, args);
         else if (command == "BTYB")
-            HandleWorldBosses(player, req, args);
+            HandleWholeList(player, req, args);
         else if (command == "BTYW")
             HandleWhere(player, req, args);
         else if (command == "BTYM")

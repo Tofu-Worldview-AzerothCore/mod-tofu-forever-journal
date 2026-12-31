@@ -1,0 +1,3398 @@
+{
+ "61": {
+  "name": "Thuros Lightfingers",
+  "lore": "A Defias thief who speaks up for the Brotherhood with a freshly sharpened blade, seen about Mirror Lake, Jerod's Landing, and Crystal Lake.",
+  "basis": "place",
+  "from": "says, subzone lore",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "79": {
+  "name": "Narg the Taskmaster",
+  "lore": "A kobold who carries the title of Taskmaster, in a forest where his candle-bearing folk dig away in the mines of Elwynn.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "INV_Misc_Head_Kobold_01"
+ },
+ "99": {
+  "name": "Morgaine the Sly",
+  "lore": "A sly rogue who keeps to Mirror Lake Orchard, rough ground where Defias cutpurses and bandits prowl among the trees.",
+  "basis": "known",
+  "from": "lore 12204",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 12204
+ },
+ "100": {
+  "name": "Gruff Swiftbite",
+  "lore": "A Riverpaw gnoll that has pushed into the Forest's Edge, the wooded fringe toward Westfall that the pack shares with the brute Hogger.",
+  "basis": "known",
+  "from": "lore 12202, checked against the spawns",
+  "icon": "INV_Misc_Head_Gnoll_01",
+  "entry": 12202
+ },
+ "462": {
+  "name": "Vultros",
+  "lore": "A carrion bird that stands out from the other fleshrippers, circling Stendel's Pond, the Dead Acre, and the Dust Plains.",
+  "basis": "known",
+  "from": "lore 40200",
+  "icon": "Ability_Hunter_Pet_Vulture",
+  "entry": 40200
+ },
+ "471": {
+  "name": "Mother Fang",
+  "lore": "A great venomous spider that lairs in the Jasperlode Mine of Elwynn Forest, among the kobolds who hold its tunnels. The name calls her a mother of fangs.",
+  "basis": "place",
+  "from": "model, zone, checked against the spawns",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "472": {
+  "name": "Fedfennel",
+  "lore": "A gnoll who lurks around Stone Cairn Lake, where murloc huts line the shore and two of Stormwind's footmen were lost.",
+  "basis": "place",
+  "from": "model, Stone Cairn Lake lore",
+  "icon": "INV_Misc_Head_Gnoll_01"
+ },
+ "503": {
+  "name": "Lord Malathrom",
+  "lore": "A dread ghoulish figure who ranges from Raven Hill Cemetery to the Darkened Bank and Forlorn Rowe, where the dead refuse to rest.",
+  "basis": "known",
+  "from": "lore 10003",
+  "icon": "INV_Misc_Bone_HumanSkull_01",
+  "entry": 10003
+ },
+ "506": {
+  "name": "Sergeant Brashclaw",
+  "lore": "A gnoll sergeant of Westfall who is forever hungry, muttering about bones to gnaw and the smell of fresh meat.",
+  "basis": "known",
+  "from": "says, name",
+  "icon": "INV_Misc_Head_Gnoll_01"
+ },
+ "507": {
+  "name": "Fenros",
+  "lore": "A hunting beast of the worgen kind in Brightwood Grove, where the Nightbane hold sway and nothing is bright but the old name.",
+  "basis": "known",
+  "from": "lore 10011",
+  "icon": "Ability_Hunter_Pet_Wolf",
+  "entry": 10011
+ },
+ "519": {
+  "name": "Slark",
+  "lore": "A murloc of the Longshore, the western beach of Westfall, where hunters, warriors, and netters of its kind have settled along the sand below the bluffs.",
+  "basis": "place",
+  "from": "model, sea off Westfall, zone lore 40, checked against the spawns",
+  "icon": "INV_Misc_Head_Murloc_01"
+ },
+ "520": {
+  "name": "Brack",
+  "lore": "A murloc of the Longshore, where wrecked ships lie along the sand and villages of its kind have grown up among them.",
+  "basis": "place",
+  "from": "model, Longshore lore",
+  "icon": "INV_Misc_Head_Murloc_01"
+ },
+ "521": {
+  "name": "Lupos",
+  "lore": "The great wolf of Duskwood, known along the Darkened Bank and in Brightwood Grove, and seen even among the graves of Raven Hill.",
+  "basis": "known",
+  "from": "lore 10003 and 10011",
+  "icon": "Ability_Hunter_Pet_Wolf"
+ },
+ "534": {
+  "name": "Nefaru",
+  "lore": "A worgen hunting among the trunks of Duskwood, where the light fails and Darkshire's Night Watch stands alone against the forest.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Ability_Hunter_Pet_Wolf"
+ },
+ "572": {
+  "name": "Leprithus",
+  "lore": "A creature said to rise on some nights with the rotting ghouls of the Dead Acre, as though Westfall's misfortunes reach even its buried.",
+  "basis": "known",
+  "from": "lore 40010",
+  "icon": "INV_Misc_Bone_HumanSkull_01",
+  "entry": 40010
+ },
+ "573": {
+  "name": "Foe Reaper 4000",
+  "lore": "A heavy, battered harvest machine that grinds from field to field between Alexston and the Molsen Farm, long after anyone tended them.",
+  "basis": "known",
+  "from": "lore 40007 and 40200",
+  "icon": "INV_Gizmo_02",
+  "entry": 40007
+ },
+ "574": {
+  "name": "Naraxis",
+  "lore": "A venomous spider of Duskwood, one of the huge spinners that stretch their webs over the dark paths beneath the trees.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "584": {
+  "name": "Kazon",
+  "lore": "An orc of the Blackrock country who prowls Render's Camp and Render's Rock, among summoners who have brought dark arts to Redridge.",
+  "basis": "known",
+  "from": "lore 44006 and 44008",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "596": {
+  "name": "Brainwashed Noble",
+  "lore": "A man of noble birth, his mind no longer his own, found in the Dagger Hills where Defias thieves have gone to ground.",
+  "basis": "place",
+  "from": "name, model, Dagger Hills lore",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "599": {
+  "name": "Marisa du'Paige",
+  "lore": "A woman of genteel name keeping to the Dagger Hills, the broken southern country from which Defias highwaymen raid the farms.",
+  "basis": "place",
+  "from": "name, model, Dagger Hills lore",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "601": {
+  "name": "Capo the Mean",
+  "lore": "A human who has earned the nickname of the Mean. Capo is not the sort of person that a wise traveller would approach for help.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "616": {
+  "name": "Chatter",
+  "lore": "A tarantula of Alther's Mill, the old mill up off the road where orcs, black whelps, and dire condors share the ground.",
+  "basis": "place",
+  "from": "model, Alther's Mill lore",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "763": {
+  "name": "Lost One Chieftain",
+  "lore": "Headman of the Lost Ones in the Fallow Sanctuary, a village driven out of its mind, where stolen goods and sacred crystals are hoarded.",
+  "basis": "place",
+  "from": "name, model, lore 8005",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "771": {
+  "name": "Commander Felstrom",
+  "lore": "A skeletal commander stationed at Forlorn Rowe, the rising ground by the cemetery where the necromancer Morbent Fel makes his lair.",
+  "basis": "place",
+  "from": "name, model, Forlorn Rowe lore",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "947": {
+  "name": "Rohh the Silent",
+  "lore": "A gnoll called the Silent, who stalks below Stonewatch Falls and through Galardell Valley, the home ground of the Shadowhide clan.",
+  "basis": "known",
+  "from": "lore 44013, checked against the spawns",
+  "icon": "INV_Misc_Head_Gnoll_01",
+  "entry": 44013
+ },
+ "1037": {
+  "name": "Dragonmaw Battlemaster",
+  "lore": "A battle leader of the Dragonmaw at Angerfang Encampment, who bellows for his clan and vows to break bones under his boot.",
+  "basis": "known",
+  "from": "says; Angerfang Encampment lore",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "1063": {
+  "name": "Jade",
+  "lore": "A drake who keeps watch over the Pool of Tears and will let no one enter the sunken Temple of Atal'Hakkar, for their own good.",
+  "basis": "known",
+  "from": "lore 8010, says",
+  "icon": "INV_Misc_Head_Dragon_01"
+ },
+ "1106": {
+  "name": "Lost One Cook",
+  "lore": "The cook of the Lost Ones, tending to the pots among the huts and campfires of the Fallow Sanctuary.",
+  "basis": "place",
+  "from": "name, model, Fallow Sanctuary lore",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1112": {
+  "name": "Leech Widow",
+  "lore": "A spider of Thelgen Rock, a dank hollow in the Wetlands where leech stalkers creep about in the dark. Its name speaks of bloodletting.",
+  "basis": "place",
+  "from": "name, model, zone lore, checked against the spawns",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "1119": {
+  "name": "Hammerspine",
+  "lore": "A trogg called Hammerspine, eager to start bashing. His kind has burst up from the earth to wreck the quarries and tunnels of Dun Morogh.",
+  "basis": "place",
+  "from": "name, model, says, zone lore",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1130": {
+  "name": "Bjarn",
+  "lore": "A bear known to the locals by name, standing out among the wild beasts of the Tundrid Hills, where no village or guard post is near.",
+  "basis": "known",
+  "from": "lore 1201",
+  "icon": "Ability_Hunter_Pet_Bear",
+  "entry": 1201
+ },
+ "1132": {
+  "name": "Timber",
+  "lore": "A great wolf of the snows that prowls around Iceflow Lake, among the frozen waters and pine woods of the dwarven homeland.",
+  "basis": "place",
+  "from": "model, subzone Iceflow Lake",
+  "icon": "Ability_Hunter_Pet_Wolf"
+ },
+ "1137": {
+  "name": "Edan the Howler",
+  "lore": "The largest of the wendigo pack that has spread from the Grizzled Den, roaming the snow of Dun Morogh around Chill Breeze Valley.",
+  "basis": "known",
+  "from": "lore 1011",
+  "icon": "Ability_Hunter_Pet_Gorilla",
+  "entry": 1011
+ },
+ "1140": {
+  "name": "Razormaw Matriarch",
+  "lore": "A matriarch of the raptors in the Wetlands, who lets out a high screech to call others to her aid when threatened.",
+  "basis": "known",
+  "from": "says, model",
+  "icon": "Ability_Hunter_Pet_Raptor"
+ },
+ "1260": {
+  "name": "Great Father Arctikus",
+  "lore": "An elder ice troll of Frostmane Hold, the main stronghold of his tribe, who warns intruders that they defile it at their peril.",
+  "basis": "place",
+  "from": "name, model, says, Frostmane Hold lore",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "1398": {
+  "name": "Boss Galgosh",
+  "lore": "Chieftain of the Stonesplinter troggs, found at Ironband's Excavation Site, where his tribe promises doom to all who trespass.",
+  "basis": "known",
+  "from": "title, says",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1399": {
+  "name": "Magosh",
+  "lore": "Tribal shaman of the Stonesplinter troggs at Ironband's Excavation Site, who declares that the Loch now belongs to the tribe.",
+  "basis": "known",
+  "from": "title, says",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1424": {
+  "name": "Master Digger",
+  "lore": "A kobold who has earned the title of Master Digger, burrowing in the Jangolode Mine of Westfall, where farms and mines have fallen into other hands.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "INV_Misc_Head_Kobold_01"
+ },
+ "1425": {
+  "name": "Grizlak",
+  "lore": "A kobold of the Silver Stream Mine, a played-out dig turned tool depot where his kind now makes itself at home among the Miners' League crates.",
+  "basis": "place",
+  "from": "model, Silver Stream Mine lore",
+  "icon": "INV_Misc_Head_Kobold_01"
+ },
+ "1531": {
+  "name": "Lost Soul",
+  "lore": "A banshee of Agamand Mills, the fallen homestead where those who stayed to fight beside the Agamands died, and most of them rose again.",
+  "basis": "place",
+  "from": "model, subzone lore Agamand Mills",
+  "icon": "Spell_Shadow_AntiShadow"
+ },
+ "1533": {
+  "name": "Tormented Spirit",
+  "lore": "A wailing spirit that haunts the Agamand Mills in northern Tirisfal, now a Scourge camp where skeletal soldiers and bonecasters hold the grounds.",
+  "basis": "place",
+  "from": "name, model, subzone lore Agamand Mills",
+  "icon": "Spell_Shadow_AntiShadow"
+ },
+ "1552": {
+  "name": "Scale Belly",
+  "lore": "A fat old basilisk of Crystalvein Mine that eats the singing crystals growing there, the diet that makes its kind's hide so hard.",
+  "basis": "known",
+  "from": "lore 33022",
+  "icon": "Ability_Hunter_Pet_Crocolisk",
+  "entry": 33022
+ },
+ "1720": {
+  "name": "Bruegal Ironknuckle",
+  "lore": "A dwarf with fists to match the name, found among the rioting prisoners of the Stockade beneath Stormwind.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "1837": {
+  "name": "Scarlet Judge",
+  "lore": "One of the Crusade's judges in Hearthglen, where anyone suspected of carrying the plague must answer to the Scarlet order.",
+  "basis": "place",
+  "from": "name, subzone lore Hearthglen",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1838": {
+  "name": "Scarlet Interrogator",
+  "lore": "The Scarlet Crusade keeps this interrogator in Hearthglen to question suspected plague bearers in a town where strangers have no safe way in.",
+  "basis": "place",
+  "from": "name, subzone lore Hearthglen",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1839": {
+  "name": "Scarlet High Clerist",
+  "lore": "A high-ranking cleric of the Scarlet Crusade in the Western Plaguelands, where the zealots press south from Hearthglen and trust nobody.",
+  "basis": "place",
+  "from": "name, zone lore",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1841": {
+  "name": "Scarlet Executioner",
+  "lore": "An executioner of the Scarlet Crusade at Hearthglen, who deals with those suspected of plague and is known to fly into a rage in a fight.",
+  "basis": "known",
+  "from": "says, lore 28001",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1843": {
+  "name": "Foreman Jerris",
+  "lore": "Overseer of laborers for the Scarlet Crusade in Hearthglen, the old home of Tirion Fordring, now commanded from Mardenholde Keep by his son Taelan.",
+  "basis": "place",
+  "from": "title of name, subzone lore 28001",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1844": {
+  "name": "Foreman Marcrid",
+  "lore": "Foreman at the Northridge Lumber Camp below Hearthglen, where the Scarlet Crusade has seized the mill and cuts timber for its defenses.",
+  "basis": "place",
+  "from": "title of name, subzone lore Northridge Lumber Camp",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1847": {
+  "name": "Foulmane",
+  "lore": "A ghoul of Dalson's Tears, the farm north of Andorhal where a plague cauldron bubbles in the field under close Scourge guard.",
+  "basis": "place",
+  "from": "model, subzone lore 28008",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "1848": {
+  "name": "Lord Maldazzar",
+  "lore": "A lord found on Sorrow Hill, the old burial ground south of Andorhal, where skeletal flayers and slavering ghouls wander among the graves.",
+  "basis": "place",
+  "from": "name, model, subzone lore Sorrow Hill",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1849": {
+  "name": "Dreadwhisper",
+  "lore": "A shade whose very name speaks of hushed terror, a dark remnant of the dead that moves as little more than a whisper.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Spell_Shadow_AntiShadow"
+ },
+ "1850": {
+  "name": "Putridius",
+  "lore": "A flesh golem of the Ruins of Andorhal, the broken grain market of Lordaeron where the lich Araj the Summoner rules over skeletons and ghouls.",
+  "basis": "place",
+  "from": "model, subzone lore Ruins of Andorhal",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "1851": {
+  "name": "The Husk",
+  "lore": "A bog beast of the Weeping Cave in the eastern hills of the Western Plaguelands, a damp and sickly place where slimes creep and rotting behemoths prowl.",
+  "basis": "place",
+  "from": "name, model, zone lore, checked against the spawns",
+  "icon": "Spell_Nature_ForceOfNature"
+ },
+ "1885": {
+  "name": "Scarlet Smith",
+  "lore": "A smith of the Scarlet Crusade in Hearthglen, the walled town in the northern hills that the zealots have made a stronghold.",
+  "basis": "place",
+  "from": "name, subzone lore Hearthglen",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1910": {
+  "name": "Muad",
+  "lore": "One murloc of the Vile Fin with a name of its own, found on the lonely Whispering Shore among sand sharks, darkhounds, and great duskbats.",
+  "basis": "known",
+  "from": "lore 85203",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 85203
+ },
+ "1911": {
+  "name": "Deeb",
+  "lore": "A Vile Fin murloc with a name of its own, worth watching for on the cold North Coast of Tirisfal among the oracles and muckdwellers.",
+  "basis": "known",
+  "from": "lore 85202",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 85202
+ },
+ "1920": {
+  "name": "Dalaran Spellscribe",
+  "lore": "A Dalaran wizard of Ambermill, the last human hold in Silverpine, where the mages mean to wake a dormant ley energy node beneath the village.",
+  "basis": "place",
+  "from": "name, model, subzone lore Ambermill",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "1936": {
+  "name": "Farmer Solliden",
+  "lore": "A living human who still farms the Solliden Farmstead north of Deathknell, planting pumpkins in a land of the dead with the Scarlet tower watching over.",
+  "basis": "known",
+  "from": "lore 85004",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 85004
+ },
+ "1944": {
+  "name": "Rot Hide Bruiser",
+  "lore": "A brute of the Rot Hide gnolls on Fenris Isle, the Scourge's strongest position in Silverpine, where corpses ferried across Lordamere Lake end up.",
+  "basis": "place",
+  "from": "name, model, subzone lore Fenris Isle",
+  "icon": "INV_Misc_Head_Gnoll_01"
+ },
+ "1948": {
+  "name": "Snarlmane",
+  "lore": "A dead gnoll with a name for its snarl and mane, found on Fenris Isle among the savage Rot Hides and their mystics and plague weavers.",
+  "basis": "place",
+  "from": "name, model, lore 130008",
+  "icon": "INV_Misc_Head_Gnoll_01"
+ },
+ "2090": {
+  "name": "Ma'ruk Wyrmscale",
+  "lore": "Warlord of the Dragonmaw who has surged with his orcs into Dun Algaz, threatening to cut Menethil Harbor off from Loch Modan.",
+  "basis": "known",
+  "from": "lore 11018, title",
+  "icon": "INV_Misc_Head_Orc_01",
+  "entry": 11018
+ },
+ "2108": {
+  "name": "Garneg Charskull",
+  "lore": "A Dragonmaw orc at Angerfang Encampment, fierce in his clan's cause, where catapults are being built to besiege Menethil Harbor.",
+  "basis": "place",
+  "from": "says, Angerfang Encampment lore",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "2172": {
+  "name": "Strider Clutchmother",
+  "lore": "A tallstrider matriarch of the ground around Remtravel's Excavation, where stone golems burst from the earth and overran the dwarves' dig.",
+  "basis": "place",
+  "from": "name, model, subzone lore Remtravel's Excavation",
+  "icon": "Ability_Hunter_Pet_TallStrider"
+ },
+ "2175": {
+  "name": "Shadowclaw",
+  "lore": "A great striped cat of Darkshore's misty forest, whose name suits a hunter of the dim woods between the grey beaches and the mountains.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "Ability_Hunter_Pet_Cat"
+ },
+ "2184": {
+  "name": "Lady Moongazer",
+  "lore": "A night elf spirit of Ameth'Aran, where the cursed dead of a Highborne town still walk among the tablets that tell of its founding and fall.",
+  "basis": "place",
+  "from": "model, type, subzone lore Ameth'Aran",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "2186": {
+  "name": "Carnivous the Breaker",
+  "lore": "A furbolg of the Twilight Vale in southern Darkshore, a dim land of Highborne ruins where the hostile Blackwood tribe troubles the Sentinels.",
+  "basis": "place",
+  "from": "name, model, subzone lore Twilight Vale",
+  "icon": "Ability_Hunter_Pet_Gorilla"
+ },
+ "2191": {
+  "name": "Licillin",
+  "lore": "A grell of Bashal'Aran, the ruined Highborne town east of Auberdine, where its kind feed on the lingering magic and grow stronger the longer they stay.",
+  "basis": "place",
+  "from": "model, subzone lore Bashal'Aran",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "2192": {
+  "name": "Firecaller Radison",
+  "lore": "A firecaller of southern Darkshore, found at the Master's Glaive, where the Twilight's Hammer camps around the huge blade that felled an old lord of the earth.",
+  "basis": "place",
+  "from": "name, model, subzone lore The Master's Glaive",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "2258": {
+  "name": "Stone Fury",
+  "lore": "An elemental of living rock that walks the broken town of Strahnbrad, where the Syndicate rules and its prisoner Gol'dir is made to haul and dig in chains.",
+  "basis": "place",
+  "from": "model, subzone lore Strahnbrad",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "2283": {
+  "name": "Ravenclaw Regent",
+  "lore": "An undead regent in Beren's Peril, a cave in the southern hills of Silverpine where the drudgers and guardians of Thule Ravenclaw gather to prepare an attack on the Forsaken.",
+  "basis": "place",
+  "from": "name, subzone, lore 130006, checked against the spawns",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "2447": {
+  "name": "Narillasanz",
+  "lore": "A drake that lurks in the high country of Chillwind Point, the wind-scoured height where Bath'rah the Windwatcher keeps a long vigil.",
+  "basis": "known",
+  "from": "lore 36017",
+  "icon": "INV_Misc_Head_Dragon_01",
+  "entry": 36017
+ },
+ "2452": {
+  "name": "Skhowl",
+  "lore": "A wendigo that prowls the Ruins of Alterac, where the Crushridge ogres lord it over the rubble of the fallen capital and treasure still turns up in the wreckage.",
+  "basis": "place",
+  "from": "model, subzone lore Ruins of Alterac",
+  "icon": "Ability_Hunter_Pet_Gorilla"
+ },
+ "2453": {
+  "name": "Lo'Grosh",
+  "lore": "An ogre mage of the Crushridge clan, who wields fire among the brutes of Crushridge Hold and ranges as far as Slaughter Hollow.",
+  "basis": "known",
+  "from": "lore 36005, 36006, checked against the spawns",
+  "icon": "Ability_WarStomp",
+  "entry": 36005
+ },
+ "2476": {
+  "name": "Large Loch Crocolisk",
+  "lore": "A big and fierce crocolisk of the Loch, dug in among the wooded islands, with a hide that makes good leather.",
+  "basis": "place",
+  "from": "model, The Loch lore",
+  "icon": "Ability_Hunter_Pet_Crocolisk"
+ },
+ "2541": {
+  "name": "Lord Sakrasis",
+  "lore": "Leader of a naga expedition that has advanced upon the Nek'mani Wellspring, a spring whose water many peoples claim as holy.",
+  "basis": "known",
+  "from": "lore 33028",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 33028
+ },
+ "2598": {
+  "name": "Darbel Montrose",
+  "lore": "A warlock of the Shadow Council, the secretive order that traffics with demons. Darbel Montrose practices its dark arts.",
+  "basis": "place",
+  "from": "name, title, model",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "2600": {
+  "name": "Singer",
+  "lore": "A figure of Northfold Manor, the Syndicate base where highwaymen choke the supply road to Stromgarde and the traces of demonic summoning still linger.",
+  "basis": "known",
+  "from": "lore 45004",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 45004
+ },
+ "2601": {
+  "name": "Foulbelly",
+  "lore": "A great ogre with an unpleasant name to match an unpleasant belly, as large and as hungry as any of that heavy-handed kind.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Ability_WarStomp"
+ },
+ "2602": {
+  "name": "Ruul Onestone",
+  "lore": "An ogre mage whose name points to a single stone, joining the brute strength of that kind with a command of spells.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Ability_WarStomp"
+ },
+ "2603": {
+  "name": "Kovork",
+  "lore": "An ogre found at Boulder'gor, the western outpost where the Boulderfist live side by side with Witherbark trolls in common cause against the Horde.",
+  "basis": "known",
+  "from": "lore 45008",
+  "icon": "Ability_WarStomp",
+  "entry": 45008
+ },
+ "2604": {
+  "name": "Molok the Crusher",
+  "lore": "One of the strongest of the Boulderfist ogres, who stands among the brutes and magi of Boulderfist Hall, a cavern lair in the south of the Highlands.",
+  "basis": "known",
+  "from": "lore 45007",
+  "icon": "Ability_WarStomp",
+  "entry": 45007
+ },
+ "2605": {
+  "name": "Zalas Witherbark",
+  "lore": "This forest troll, a warband leader at Witherbark Village, belongs to a tribe that the Trollbanes fought for generations.",
+  "basis": "known",
+  "from": "title, lore 45009",
+  "icon": "INV_Misc_Head_Troll_01",
+  "entry": 45009
+ },
+ "2606": {
+  "name": "Nimar the Slayer",
+  "lore": "A warband leader of the Witherbark forest trolls, who leads fighters out of Witherbark Village in the south-east of the Highlands.",
+  "basis": "known",
+  "from": "title, lore 45009",
+  "icon": "INV_Misc_Head_Troll_01",
+  "entry": 45009
+ },
+ "2609": {
+  "name": "Geomancer Flintdagger",
+  "lore": "Master of the Drywhisker kobolds, whose diggers and surveyors poke into every seam of Drywhisker Gorge, near the strange Iridescent Shards.",
+  "basis": "known",
+  "from": "lore 45010",
+  "icon": "INV_Misc_Head_Kobold_01",
+  "entry": 45010
+ },
+ "2744": {
+  "name": "Shadowforge Commander",
+  "lore": "A commander of the Dark Iron's Shadowforge clan, posted at Angor Fortress, the barracks east of Kargath from which much mischief has come.",
+  "basis": "place",
+  "from": "name, Angor Fortress lore",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "2749": {
+  "name": "Siege Golem",
+  "lore": "A heavy golem of stone fitted with a cannon, tramping the parched Dustbowl and the empty waste of Apocryphan's Rest.",
+  "basis": "place",
+  "from": "model, subzone lore",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "2751": {
+  "name": "War Golem",
+  "lore": "A stone war golem that stands guard for the Shadowforge clan at the Maker's Terrace and Angor Fortress, while their diggers search for titan relics.",
+  "basis": "place",
+  "from": "model, Maker's Terrace and Angor Fortress lore",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "2752": {
+  "name": "Rumbler",
+  "lore": "An elemental of living stone that grinds about Camp Cagg, where the Dustbelcher ogres gather under Boss Tho'grun.",
+  "basis": "place",
+  "from": "model, Camp Cagg lore",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "2753": {
+  "name": "Barnabus",
+  "lore": "A coyote hunting the Mirage Flats and Agmond's End, where the heat plays tricks on the eye but some things seen out there are real enough to kill.",
+  "basis": "known",
+  "from": "lore 3014",
+  "icon": "Ability_Hunter_Pet_Wolf",
+  "entry": 3014
+ },
+ "2754": {
+  "name": "Anathemus",
+  "lore": "A lone mountain giant who strides across the Mirage Flats, among the ridge huntresses, coyotes, and elementals of stone.",
+  "basis": "known",
+  "from": "lore 3014",
+  "icon": "Ability_WarStomp",
+  "entry": 3014
+ },
+ "2779": {
+  "name": "Prince Nazjak",
+  "lore": "Master among the Daggerspine naga of the Drowned Reef, off Faldir's Cove, where two Blackwater ships met their end and their crews were slaughtered.",
+  "basis": "known",
+  "from": "lore 45016",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 45016
+ },
+ "2850": {
+  "name": "Broken Tooth",
+  "lore": "A great cat, named for a broken fang, that prowls the red rock of the Badlands and the ground about Angor Fortress.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "Ability_Hunter_Pet_Cat"
+ },
+ "2931": {
+  "name": "Zaricotl",
+  "lore": "A great carrion bird that haunts the skies over the Dustbowl and the Mirage Flats. It grows much calmer once it has eaten the remains of the fallen.",
+  "basis": "known",
+  "from": "lore 3013 and 3014, says",
+  "icon": "Ability_Hunter_Pet_Vulture",
+  "entry": 3013
+ },
+ "3056": {
+  "name": "Ghost Howl",
+  "lore": "A great white wolf of the Mulgore plains, its hide still scarred from battles against the Burning Legion. The hunters of Bloodhoof Village honor whoever brings it down.",
+  "basis": "known",
+  "from": "quest 770, lore 215034",
+  "icon": "Ability_Hunter_Pet_Wolf",
+  "entry": 215034
+ },
+ "3068": {
+  "name": "Mazzranache",
+  "lore": "A plainstrider of legend with red eyes, razor talons, and a venomous bite. Old stories at Bloodhoof Village tell of tauren who fought it on the plains and failed to kill it.",
+  "basis": "known",
+  "from": "quest 766, lore 215035",
+  "icon": "Ability_Hunter_Pet_TallStrider",
+  "entry": 215035
+ },
+ "3253": {
+  "name": "Silithid Harvester",
+  "lore": "A huge silithid that roams the Field of Giants among the earthen mounds of its kind, which swarm anyone who disturbs their eggs.",
+  "basis": "known",
+  "from": "lore 17014",
+  "icon": "Ability_Hunter_Pet_Silithid"
+ },
+ "3270": {
+  "name": "Elder Mystic Razorsnout",
+  "lore": "An elder mystic of the Razormane quilboar at Thorn Hill, a stronghold ringed with thorns that troubles the Horde's road nearby.",
+  "basis": "known",
+  "from": "lore 17205",
+  "icon": "INV_Misc_Head_Quillboar_01"
+ },
+ "3295": {
+  "name": "Sludge Beast",
+  "lore": "A living mass of slime in the Sludge Fen, the oily marsh of the northern Barrens where the Venture Company's derricks stand.",
+  "basis": "place",
+  "from": "model, lore of the Sludge Fen",
+  "icon": "INV_Misc_Slime_01"
+ },
+ "3398": {
+  "name": "Gesharahan",
+  "lore": "A hydra of Lushwater Oasis, the largest and greenest of the oases, where a strange taint has crept into the life of the waters.",
+  "basis": "place",
+  "from": "model, lore of Lushwater Oasis",
+  "icon": "Ability_Hunter_Pet_WindSerpent"
+ },
+ "3470": {
+  "name": "Rathorian",
+  "lore": "A felguard found at Dreadmist Peak, the steep northern hill where the Burning Blade keeps an altar of fire in a cave at the summit.",
+  "basis": "place",
+  "from": "model, lore of Dreadmist Peak",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "3535": {
+  "name": "Blackmoss the Fetid",
+  "lore": "A tainted timberling that roams Wellspring Lake and its river, whose heart, coated in dark, oily moss, keeps beating even after death.",
+  "basis": "known",
+  "from": "lore 141012, quest 927",
+  "icon": "Spell_Nature_ForceOfNature",
+  "entry": 141012
+ },
+ "3581": {
+  "name": "Sewer Beast",
+  "lore": "A great crocolisk that swims the canals of Stormwind, the waterways that divide the white city into its many quarters.",
+  "basis": "known",
+  "from": "from recall: swims the Stormwind canals; city lore",
+  "icon": "Ability_Hunter_Pet_Crocolisk"
+ },
+ "3586": {
+  "name": "Miner Johnson",
+  "lore": "A human miner still found in the Deadmines, the old diggings beneath Westfall that the Defias Brotherhood has turned into a hideout.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "3652": {
+  "name": "Trigore the Lasher",
+  "lore": "A many-headed hydra that lurks in the caves of the Wailing Caverns, where strange beasts have crawled up since the druid Naralex fell into nightmare.",
+  "basis": "known",
+  "from": "from recall: outer Wailing Caverns, lore 17007",
+  "icon": "Ability_Hunter_Pet_WindSerpent"
+ },
+ "3672": {
+  "name": "Boahn",
+  "lore": "A night elf of the Druids of the Fang, followers of Naralex who have gone over to the nightmare and would remake the Barrens in its image.",
+  "basis": "place",
+  "from": "title, lore 17007",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "3735": {
+  "name": "Apothecary Falthis",
+  "lore": "A Forsaken apothecary at work in the old ruins of Bathran's Haunt, with herbalists, seekers, and hired thugs, a presence that deeply troubles the night elves.",
+  "basis": "known",
+  "from": "lore 331003",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "3773": {
+  "name": "Akkrilus",
+  "lore": "A doomguard that stands among the demons of the Fire Scar Shrine, a scorched place of great evil where the warlock Ilkrud Magthrull makes a home.",
+  "basis": "known",
+  "from": "lore 331012",
+  "icon": "Spell_Shadow_SummonFelGuard",
+  "entry": 331012
+ },
+ "3792": {
+  "name": "Terrowulf Packlord",
+  "lore": "A wolf-man of the Howling Vale who bears the name of a packlord, at the ruined shrine of Mel'Thandris where the chilling cries of the worgen ring out.",
+  "basis": "place",
+  "from": "name, model, lore 331019",
+  "icon": "Ability_Hunter_Pet_Wolf"
+ },
+ "3872": {
+  "name": "Deathsworn Captain",
+  "lore": "An undead officer pledged to death, who holds a post in Shadowfang Keep, the dark castle above Silverpine Forest where the archmage Arugal made his lair.",
+  "basis": "place",
+  "from": "name, type, model",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "4015": {
+  "name": "Pridewing Patriarch",
+  "lore": "The patriarch of the pridewing wyverns that haunt Mirkfallon Lake, a high water north of Sun Rock Retreat.",
+  "basis": "known",
+  "from": "lore 406004",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "4030": {
+  "name": "Vengeful Ancient",
+  "lore": "An ancient of the Charred Vale, a land the Venture Company set ablaze. The fire left its protectors corrupted among spirits of flame and stone.",
+  "basis": "place",
+  "from": "name, model, lore 406008 and 406401",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "4066": {
+  "name": "Nal'taszar",
+  "lore": "A small dragonkin of the faerie kind, found in the woods of Stonetalon Peak, the green summit where dryads and keepers of the grove guard the forest.",
+  "basis": "place",
+  "from": "type, model, zone lore, checked against the spawns",
+  "icon": "INV_Misc_Head_Dragon_01"
+ },
+ "4132": {
+  "name": "Silithid Ravager",
+  "lore": "One of the hard shelled silithid that swarm over the Rustmaul Dig Site, where the dwarves of the Explorers' League once worked.",
+  "basis": "known",
+  "from": "lore 400013",
+  "icon": "Ability_Hunter_Pet_Silithid"
+ },
+ "4339": {
+  "name": "Brimgore",
+  "lore": "A great drake that prowls the Dragonmurk among the Firemane dragonkin, searing whelps, and drakes of Onyxia's brood.",
+  "basis": "known",
+  "from": "lore 15012",
+  "icon": "INV_Misc_Head_Dragon_01",
+  "entry": 15012
+ },
+ "4380": {
+  "name": "Darkmist Widow",
+  "lore": "A spider of Darkmist Cavern, an old mine north of Brackenwall Village in Dustwallow Marsh, where recluses and silkspinners crowd the tunnels.",
+  "basis": "place",
+  "from": "model, name, lore of Southern Barrens, checked against the spawns",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "4425": {
+  "name": "Blind Hunter",
+  "lore": "A sightless bat that hunts by other senses through the thorny passages of Razorfen Kraul, in the far south of the Barrens.",
+  "basis": "place",
+  "from": "family, name",
+  "icon": "Ability_Hunter_Pet_Bat"
+ },
+ "4438": {
+  "name": "Razorfen Spearhide",
+  "lore": "Armed with a spear, this quilboar stands guard among the giant thorns of Razorfen Kraul, the stronghold of the bristled folk in the southern Barrens.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Quillboar_01"
+ },
+ "4842": {
+  "name": "Earthcaller Halmgar",
+  "lore": "This quilboar spellcaster calls upon the power of the earth inside Razorfen Kraul, where huge briars twist into walls and tunnels.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Quillboar_01"
+ },
+ "5343": {
+  "name": "Lady Szallah",
+  "lore": "A siren who holds court on the shores of the Isle of Dread, the grim island south of Solarsal where the Hatecrest naga have dug in.",
+  "basis": "known",
+  "from": "lore 357017",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 357017
+ },
+ "5345": {
+  "name": "Diamond Head",
+  "lore": "A lobstrok at large in the surf around Sardor Isle, within reach of Feathermoon Stronghold, where coast crawlers scuttle and Hatecrest naga push up from the south.",
+  "basis": "known",
+  "from": "lore 357016",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 357016
+ },
+ "5346": {
+  "name": "Bloodroar the Stalker",
+  "lore": "A stalking beast that prowls Feral Scar Vale among the yetis, whose thick hides leatherworkers in Feathermoon and Camp Mojache prize.",
+  "basis": "known",
+  "from": "lore 357006",
+  "icon": "Ability_Hunter_Pet_Gorilla",
+  "entry": 357006
+ },
+ "5347": {
+  "name": "Antilus the Soarer",
+  "lore": "The great hippogryph of the Frayfeather Highlands, who rules the air above the nesting grounds of stagwings, skystormers, and patriarchs.",
+  "basis": "known",
+  "from": "lore 357007",
+  "icon": "Ability_Hunter_BeastCall",
+  "entry": 357007
+ },
+ "5348": {
+  "name": "Dreamwatcher Forktongue",
+  "lore": "A dragonspawn with a forked tongue, named as a watcher of dreams, one of the four-legged servants that dragonflights keep.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Dragon_01"
+ },
+ "5349": {
+  "name": "Arash-ethis",
+  "lore": "A wind serpent that hunts near the Twin Colossals, the towering peaks of northwestern Feralas, where land walkers and cliff giants tramp below.",
+  "basis": "known",
+  "from": "lore 357015",
+  "icon": "Ability_Hunter_Pet_WindSerpent",
+  "entry": 357015
+ },
+ "5350": {
+  "name": "Qirot",
+  "lore": "A silithid wasp that lurks in the Writhing Deep, where the Zukk'ash hive hangs its pods. Feathermoon and Camp Mojache alike see the hive as a danger to all Feralas.",
+  "basis": "known",
+  "from": "lore 357004",
+  "icon": "Ability_Hunter_Pet_Silithid",
+  "entry": 357004
+ },
+ "5352": {
+  "name": "Old Grizzlegut",
+  "lore": "An old bear that shares the broken night elf town of Isildien with wandering forest walkers, frayfeathers, and the Gordunni ogres who moved in.",
+  "basis": "known",
+  "from": "lore 357024",
+  "icon": "Ability_Hunter_Pet_Bear"
+ },
+ "5354": {
+  "name": "Gnarl Leafbrother",
+  "lore": "A walking tree that roams the slopes of the Woodpaw Hills, south of Camp Mojache, in country held by the Woodpaw gnolls.",
+  "basis": "known",
+  "from": "lore 357021",
+  "icon": "Spell_Nature_EarthShock",
+  "entry": 357021
+ },
+ "5356": {
+  "name": "Snarler",
+  "lore": "A dangerous wolf of the Lower Wilds, the thick southern forest of Feralas, where Woodpaw gnolls, groddoc apes, and longtooth howlers also range.",
+  "basis": "known",
+  "from": "lore 357019",
+  "icon": "Ability_Hunter_Pet_Wolf",
+  "entry": 357019
+ },
+ "5367": {
+  "name": "Scillia Daggerquil",
+  "lore": "A harpy with a name for daggers, one of the winged and taloned women who are known to defend their nesting grounds savagely.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "5399": {
+  "name": "Veyzhak the Cannibal",
+  "lore": "A troll branded a cannibal, lurking by the Pool of Tears, where relics of the Atal'ai still wash up above their sunken temple.",
+  "basis": "place",
+  "from": "name, model, Pool of Tears lore",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "5400": {
+  "name": "Zekkis",
+  "lore": "An undead troll who shambles along the Pool of Tears, above the drowned temple that the green dragonflight guards.",
+  "basis": "place",
+  "from": "model, Pool of Tears lore",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "5708": {
+  "name": "Spawn of Hakkar",
+  "lore": "A winged serpent named as offspring of Hakkar, the blood god of the trolls. It glides through the Sunken Temple in the Swamp of Sorrows.",
+  "basis": "place",
+  "from": "name, family",
+  "icon": "Ability_Hunter_Pet_WindSerpent"
+ },
+ "5785": {
+  "name": "Sister Hatelash",
+  "lore": "A harpy who raids at the edges of tauren territory in Mulgore, far from the peace of the villages on the plains.",
+  "basis": "place",
+  "from": "model, name, zone lore",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "5786": {
+  "name": "Snagglespear",
+  "lore": "A gnoll of Mulgore, whose kind slaughter the wildlife that the tauren take from only as they need. Its name speaks of a snagged and ragged spear.",
+  "basis": "place",
+  "from": "model, name, zone lore",
+  "icon": "INV_Misc_Head_Gnoll_01"
+ },
+ "5787": {
+  "name": "Enforcer Emilgund",
+  "lore": "An ogre who goes by the title of enforcer, at large in the grass country of Mulgore, the homeland the tauren wandered so long to find.",
+  "basis": "place",
+  "from": "model, name, zone lore",
+  "icon": "Ability_WarStomp"
+ },
+ "5789": {
+  "name": "Serra Mountainhome",
+  "lore": "Serra Mountainhome surveys land on behalf of Ironforge, a dwarf whose work is to study the ground and report what it holds.",
+  "basis": "place",
+  "from": "name, title, model",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "5790": {
+  "name": "Lizzle Sprysprocket",
+  "lore": "A gnome surveyor in the employ of Ironforge, whose trade is measuring the land and marking it down for the dwarves and their allies.",
+  "basis": "place",
+  "from": "name, title, model",
+  "icon": "INV_Misc_Head_Gnome_01"
+ },
+ "5793": {
+  "name": "Captain Armistice",
+  "lore": "A human captain of the Alliance peacekeepers, bearing a surname that means a truce and a charge to keep order.",
+  "basis": "place",
+  "from": "name, title, model",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "5794": {
+  "name": "Thurmonde the Devout",
+  "lore": "A devout man among the peacekeepers of the Alliance, Thurmonde carries a reputation for faith along with the duty of keeping order.",
+  "basis": "place",
+  "from": "name, title, model",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "5795": {
+  "name": "Grash Thunderbrew",
+  "lore": "A dwarf peacekeeper of the Alliance who travels with a pet bear called Ben, and whose family name, Thunderbrew, speaks of the brewer's craft.",
+  "basis": "known",
+  "from": "title, pet 5796",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "5796": {
+  "name": "Ben",
+  "lore": "A bear kept as the pet of Grash Thunderbrew, a dwarf who serves as a peacekeeper of the Alliance. Ben goes where that master leads.",
+  "basis": "known",
+  "from": "title",
+  "icon": "Ability_Hunter_Pet_Bear"
+ },
+ "5797": {
+  "name": "Aean Swiftriver",
+  "lore": "An outrunner of the Alliance, this night elf ranges the southern Barrens, a rough and lonely country far inside land where the Horde holds the roads.",
+  "basis": "place",
+  "from": "title, model, lore of Southern Barrens",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "5798": {
+  "name": "Thora Feathermoon",
+  "lore": "This night elf outrunner carries the Alliance's colors across the southern Barrens, past solitary seers and the fallen of skirmishes with the quilboar.",
+  "basis": "place",
+  "from": "title, model, lore of Southern Barrens",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "5799": {
+  "name": "Hannah Bladeleaf",
+  "lore": "One of the Alliance outrunners of the southern Barrens, a night elf abroad in country where the tauren remember being driven from their homes.",
+  "basis": "place",
+  "from": "title, model, lore of Southern Barrens",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "5800": {
+  "name": "Marcus Bel",
+  "lore": "A human scout in Alliance service, found out on the southern plains where thunder lizards shake the ground and dwarves blast at Bael Modan.",
+  "basis": "place",
+  "from": "title, model, lore of Southern Barrens",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "5807": {
+  "name": "The Rake",
+  "lore": "A great cat of the Golden Plains, where cougars and stalkers follow the herds of kodo and plainstriders across the open grass.",
+  "basis": "place",
+  "from": "model, subzone lore 215012",
+  "icon": "Ability_Hunter_Pet_Cat"
+ },
+ "5808": {
+  "name": "Warlord Kolkanis",
+  "lore": "A centaur warlord of Kolkar Crag, the camp over the ridge west of Sen'jin Village, from which the Kolkar raid Durotar and have plotted a strike in three waves.",
+  "basis": "place",
+  "from": "title, model, lore 14008, Kolkar Crag quest",
+  "icon": "INV_Misc_Head_Centaur_01"
+ },
+ "5809": {
+  "name": "Watch Commander Zalaphil",
+  "lore": "A human officer of the watch at Tiragarde Keep, where sailors and marines of Kul Tiras still hold the walls on Durotar's southern coast.",
+  "basis": "place",
+  "from": "name, model, lore 14007",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "5822": {
+  "name": "Felweaver Scornn",
+  "lore": "An orc felweaver at Skull Rock, the cave just outside Orgrimmar's gates where Burning Blade cultists perform their rituals and wear searing collars.",
+  "basis": "place",
+  "from": "name, model, lore 14010",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "5823": {
+  "name": "Death Flayer",
+  "lore": "A large scorpion of the hard red land of Durotar, scuttling through canyons and scrub where only the strong make a living.",
+  "basis": "place",
+  "from": "model, name, zone lore",
+  "icon": "Ability_Hunter_Pet_Scorpid"
+ },
+ "5824": {
+  "name": "Captain Flat Tusk",
+  "lore": "Captain of the Razormane battleguard, this quilboar leads fighters on the dry ground of the Razormane Grounds against the orcs who settled Durotar.",
+  "basis": "known",
+  "from": "title, lore 14205",
+  "icon": "INV_Misc_Head_Quillboar_01",
+  "entry": 14205
+ },
+ "5826": {
+  "name": "Geolord Mottle",
+  "lore": "Among the leaders of the Razormane quilboar is this caster, who roams their dry grounds in Durotar. The Razormane held this country before the orcs and still contest it.",
+  "basis": "known",
+  "from": "lore 14205",
+  "icon": "INV_Misc_Head_Quillboar_01",
+  "entry": 14205
+ },
+ "5827": {
+  "name": "Brontus",
+  "lore": "A mighty kodo of Blackthorn Ridge, the thorny heights in the far south of the Barrens, where the herds graze close to quilboar holdings.",
+  "basis": "place",
+  "from": "model, lore 17207",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "5828": {
+  "name": "Humar the Pridelord",
+  "lore": "A black lion who bears the name of Pridelord and walks among the patriarchs and matriarchs of the savannah on the plains north of Ratchet.",
+  "basis": "known",
+  "from": "from recall: black lion, zone lore, checked against the spawns",
+  "icon": "Ability_Hunter_Pet_Cat"
+ },
+ "5829": {
+  "name": "Snort the Heckler",
+  "lore": "A hyena of the Barrens savannah, named for its jeering cry, that roams country where the lions leave plenty for scavengers.",
+  "basis": "place",
+  "from": "model, name, zone lore",
+  "icon": "Ability_Hunter_Pet_Hyena"
+ },
+ "5830": {
+  "name": "Sister Rathtalon",
+  "lore": "A harpy of the Dry Hills, where the Witchwing flocks nest and raid the Horde's caravans under the leadership of Serena Bloodfeather.",
+  "basis": "place",
+  "from": "model, lore of the Dry Hills",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "5831": {
+  "name": "Swiftmane",
+  "lore": "A fleet zhevra of uncommon kind that runs the open savannah of the Barrens, where long grass and baked red earth stretch to the horizon.",
+  "basis": "place",
+  "from": "model, name, zone lore, from recall: zhevra",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "5832": {
+  "name": "Thunderstomp",
+  "lore": "A thunder lizard of the southern Barrens, whose heavy tread suits its name as it crosses plains dotted with silithid mounds.",
+  "basis": "place",
+  "from": "model, name, lore of Southern Barrens",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "5834": {
+  "name": "Azzere the Skyblade",
+  "lore": "A wind serpent that rides the air above the southern Barrens, its name hinting at a keen and cutting flight.",
+  "basis": "place",
+  "from": "model, name, subzone",
+  "icon": "Ability_Hunter_Pet_WindSerpent"
+ },
+ "5835": {
+  "name": "Foreman Grills",
+  "lore": "A foreman in the Sludge Fen, where the Venture Company drills for oil among derricks and shredders. He is not above reaching for a poisoned dagger.",
+  "basis": "known",
+  "from": "its own line, lore of the Sludge Fen",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "5836": {
+  "name": "Engineer Whirleygig",
+  "lore": "A goblin engineer in the Sludge Fen, where the Venture Company runs a research site full of experimental machinery beside its oil works.",
+  "basis": "place",
+  "from": "title words, model, lore of the Sludge Fen",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "5837": {
+  "name": "Stonearm",
+  "lore": "A centaur of the Barrens, where the Kolkar clan raids the caravans and contests the new oases. The name speaks of an arm as hard as rock.",
+  "basis": "place",
+  "from": "model, name, zone lore",
+  "icon": "INV_Misc_Head_Centaur_01"
+ },
+ "5838": {
+  "name": "Brokespear",
+  "lore": "Found at the Stagnant Oasis, south-east of the Crossroads, this centaur haunts murky water beside which the Kolkar have pitched their command tent.",
+  "basis": "place",
+  "from": "model, lore of Stagnant Oasis",
+  "icon": "INV_Misc_Head_Centaur_01"
+ },
+ "5841": {
+  "name": "Rocklance",
+  "lore": "Ranging the Stagnant Oasis, this centaur keeps to waters where a bubbling fissure can make dead seeds sprout and the Kolkar have made camp.",
+  "basis": "place",
+  "from": "model, lore of Stagnant Oasis",
+  "icon": "INV_Misc_Head_Centaur_01"
+ },
+ "5842": {
+  "name": "Takk the Leaper",
+  "lore": "A raptor of the Barrens, named for its spring. The raptors of these plains are known to be cleverer than their kin elsewhere.",
+  "basis": "place",
+  "from": "model, name, lore of Raptor Grounds",
+  "icon": "Ability_Hunter_Pet_Raptor"
+ },
+ "5847": {
+  "name": "Heggin Stonewhisker",
+  "lore": "Chief Engineer of Bael'dun, this dwarf serves at Bael Modan, where explosives and machines tear open hills that once cradled a tauren tribe.",
+  "basis": "place",
+  "from": "title, lore of Bael Modan",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "5848": {
+  "name": "Malgin Barleybrew",
+  "lore": "Morale officer of Bael'dun, a dwarf posted at the Bael Modan excavation, where a fortified keep watches over the dig in tauren country.",
+  "basis": "place",
+  "from": "title, lore of Bael Modan",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "5849": {
+  "name": "Digger Flameforge",
+  "lore": "A dwarven excavation specialist at Bael Modan, the dig in the southern Barrens whose first great find was the Tear of the Moons.",
+  "basis": "place",
+  "from": "title, lore of Bael Modan",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "5851": {
+  "name": "Captain Gerogg Hammertoe",
+  "lore": "Captain of the Guard at Bael'dun, this dwarf stands watch over Bael Modan, where the keep has grown strong enough to strike out from the dig.",
+  "basis": "place",
+  "from": "title, lore of Bael Modan",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "5859": {
+  "name": "Hagg Taurenbane",
+  "lore": "A champion of the Razormane who holds sway on Blackthorn Ridge, deep in quilboar country at the far southern end of the Barrens.",
+  "basis": "known",
+  "from": "lore 17207",
+  "icon": "INV_Misc_Head_Quillboar_01",
+  "entry": 17207
+ },
+ "5863": {
+  "name": "Geopriest Gukk'rok",
+  "lore": "A quilboar geopriest who stands among the defenders of Agama'gor, ground that the quilboar have named in their own harsh tongue.",
+  "basis": "known",
+  "from": "lore 17206, checked against the spawns",
+  "icon": "INV_Misc_Head_Quillboar_01",
+  "entry": 17206
+ },
+ "5864": {
+  "name": "Swinegart Spearhide",
+  "lore": "A quilboar who helps defend Agama'gor, not far from where a Venture Company supervisor and his crew have set to work.",
+  "basis": "known",
+  "from": "lore 17206",
+  "icon": "INV_Misc_Head_Quillboar_01",
+  "entry": 17206
+ },
+ "5865": {
+  "name": "Dishu",
+  "lore": "A tiger that stalks the long grass and thorn trees of the Barrens, where zhevra, kodo, and raptors roam the plains.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Ability_Hunter_Pet_Cat"
+ },
+ "5912": {
+  "name": "Deviate Faerie Dragon",
+  "lore": "A small dragon of faerie kind, warped like the other deviate beasts of the Wailing Caverns by the nightmare of the sleeping druid Naralex.",
+  "basis": "known",
+  "from": "name, model; from recall: deviate wildlife of the Wailing Caverns, checked against the spawns",
+  "icon": "INV_Misc_Head_Dragon_01"
+ },
+ "5915": {
+  "name": "Brother Ravenoak",
+  "lore": "Among the keepers of secrets on Stonetalon Peak is this night elf of the Talon Den, a sanctuary where the druids guard objects of power behind hidden keys.",
+  "basis": "place",
+  "from": "name, model, lore 406003",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "5916": {
+  "name": "Sentinel Amarassan",
+  "lore": "A night elf sentinel who keeps to Stonetalon Peak, the green summit where elves and keepers of the grove guard what forest remains.",
+  "basis": "place",
+  "from": "title, model, lore 406002",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "5928": {
+  "name": "Sorrow Wing",
+  "lore": "A wyvern that hunts over Mirkfallon Lake, where basilisks and stray flame spirits roam the shores and the rare Gaea seed grows near the water's edge.",
+  "basis": "known",
+  "from": "lore 406004, model, checked against the spawns",
+  "icon": "Ability_Hunter_BeastCall",
+  "entry": 406004
+ },
+ "5930": {
+  "name": "Sister Riven",
+  "lore": "A leader of the Bloodfury harpies in the Charred Vale, who let no one through to replant the land that fire laid waste.",
+  "basis": "known",
+  "from": "lore 406008",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 406008
+ },
+ "5931": {
+  "name": "Foreman Rigger",
+  "lore": "Foreman of the Venture Company's logging on Blackwolf River, where the slopes of Stonetalon are stripped and the waste is carried downstream.",
+  "basis": "known",
+  "from": "lore 406007",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 406007
+ },
+ "5932": {
+  "name": "Taskmaster Whipfang",
+  "lore": "A gnoll taskmaster who keeps the Venture Company's loggers and deforesters at work along the banks of Blackwolf River.",
+  "basis": "known",
+  "from": "lore 406007, title words",
+  "icon": "INV_Misc_Head_Gnoll_01",
+  "entry": 406007
+ },
+ "5933": {
+  "name": "Achellios the Banished",
+  "lore": "A centaur khan marked as banished, who wanders the deep red canyon of Thousand Needles, where the Galak roam below the tauren mesas.",
+  "basis": "place",
+  "from": "name, title words, model, zone lore",
+  "icon": "INV_Misc_Head_Centaur_01"
+ },
+ "5934": {
+  "name": "Heartrazor",
+  "lore": "An old wyvern that hunts on Highperch, the broad cliff shelf where patriarchs and consorts fiercely guard the eggs in their nests.",
+  "basis": "known",
+  "from": "lore 400009",
+  "icon": "Ability_Hunter_BeastCall",
+  "entry": 400009
+ },
+ "5935": {
+  "name": "Ironeye the Invincible",
+  "lore": "A basilisk of the Shimmering Flats, a beast that racers on the salt have learned to treat with caution amid the wreckage of past crashes.",
+  "basis": "known",
+  "from": "lore 400001",
+  "icon": "Ability_Hunter_Pet_Crocolisk",
+  "entry": 400001
+ },
+ "5937": {
+  "name": "Vile Sting",
+  "lore": "A scorpion to be wary of on the Shimmering Flats, the white salt pan where gnomes and goblins race and scorpid venom is prized as fuel.",
+  "basis": "known",
+  "from": "lore 400001",
+  "icon": "Ability_Hunter_Pet_Scorpid",
+  "entry": 400001
+ },
+ "6118": {
+  "name": "Varo'then's Ghost",
+  "lore": "A ghostly elf of Azshara that bears the name of Varo'then. It haunts Shadowsong Shrine, among Highborne apparitions and lichlings that still hunger for magic.",
+  "basis": "known",
+  "from": "lore 16004",
+  "icon": "Spell_Shadow_AntiShadow",
+  "entry": 16004
+ },
+ "6228": {
+  "name": "Dark Iron Ambassador",
+  "lore": "An envoy of the Dark Iron dwarves who has come into Gnomeregan. The irradiated blood that fouls the lost gnome city does this visitor no good at all.",
+  "basis": "known",
+  "from": "name, says; from recall: Gnomeregan rare",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "6488": {
+  "name": "Fallen Champion",
+  "lore": "A fallen champion who walks again among the restless dead, prowling the graveyard of the Scarlet Monastery in Tirisfal Glades.",
+  "basis": "known",
+  "from": "from recall: Scarlet Monastery graveyard rare, checked against the spawns",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "6489": {
+  "name": "Ironspine",
+  "lore": "A walking skeleton among the graves of the Scarlet Monastery. Little is left of it but hard bone, as the name Ironspine suggests.",
+  "basis": "known",
+  "from": "from recall: Scarlet Monastery graveyard rare",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "6490": {
+  "name": "Azshir the Sleepless",
+  "lore": "Sleep never comes to Azshir, a restless dead man who haunts the burial ground of the Scarlet Monastery in the north of Tirisfal Glades.",
+  "basis": "known",
+  "from": "from recall: Scarlet Monastery graveyard rare",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "6581": {
+  "name": "Ravasaur Matriarch",
+  "lore": "The matriarch of the ravasaurs rules the hunting packs of the Marshlands, the wet eastern lowland where they nest among the reeds.",
+  "basis": "known",
+  "from": "lore 490007",
+  "icon": "Ability_Hunter_Pet_Raptor",
+  "entry": 490007
+ },
+ "6582": {
+  "name": "Clutchmother Zavas",
+  "lore": "A silithid clutchmother lurking in the Slithering Scar, the southern gash where the Gorishi hive hangs its hatcheries with larvae.",
+  "basis": "known",
+  "from": "lore 490006",
+  "icon": "Ability_Hunter_Pet_Silithid",
+  "entry": 490006
+ },
+ "6583": {
+  "name": "Gruff",
+  "lore": "A fierce beast of the thunder lizard kind, counted among the worst of the great grazers that charge across Terror Run, the southwestern floor of the crater.",
+  "basis": "known",
+  "from": "lore 490005, checked against the spawns",
+  "icon": "Ability_Hunter_BeastCall",
+  "entry": 490005
+ },
+ "6584": {
+  "name": "King Mosh",
+  "lore": "The lord of the devilsaurs, larger and more dangerous than others of its kind. It roams so widely that no part of the jungle floor of Un'Goro is entirely safe.",
+  "basis": "known",
+  "from": "lore 490305",
+  "icon": "Ability_Hunter_Pet_Devilsaur",
+  "entry": 490305
+ },
+ "6585": {
+  "name": "Uhk'loc",
+  "lore": "A great gorilla of Un'Goro Crater, a steaming jungle walled by high cliffs, where a volcano smokes and creatures lost elsewhere still hunt.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Ability_Hunter_Pet_Gorilla"
+ },
+ "6646": {
+  "name": "Monnos the Elder",
+  "lore": "An old mountain giant who ranges the Bitter Reaches, the bleak northern cliffs of Azshara, beneath the circling hippogryphs and chimaeras.",
+  "basis": "known",
+  "from": "lore 16013",
+  "icon": "Ability_WarStomp",
+  "entry": 16013
+ },
+ "6647": {
+  "name": "Magister Hawkhelm",
+  "lore": "The blood elf magister who directs the surveyors of the Thalassian Base Camp as they strip northern Azshara of its magical treasures.",
+  "basis": "known",
+  "from": "lore 16011",
+  "icon": "INV_Misc_Head_Elf_02",
+  "entry": 16011
+ },
+ "6648": {
+  "name": "Antilos",
+  "lore": "A lone hippogryph of Azshara, ranging above old Highborne ruins and the drowned temples that the Spitelash naga now claim.",
+  "basis": "place",
+  "from": "name, model, zone",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "6649": {
+  "name": "Lady Sesspira",
+  "lore": "Mistress of the Spitelash naga in the Ruins of Eldarath, the largest of the Highborne ruins, where ancient runes and tablets still lie among the broken walls.",
+  "basis": "known",
+  "from": "lore 16014",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 16014
+ },
+ "6650": {
+  "name": "General Fangferror",
+  "lore": "Naga general of the Spitelash, commanding the sirens and myrmidons who throng the ruined Temple of Zin-Malor near Eldarath.",
+  "basis": "known",
+  "from": "lore 16015",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 16015
+ },
+ "6651": {
+  "name": "Gatekeeper Rageroar",
+  "lore": "Gatekeeper of Timbermaw Hold in northwestern Azshara, this furbolg watches over warriors and shamans who are quick to treat every stranger as a foe.",
+  "basis": "known",
+  "from": "lore 16008",
+  "icon": "Ability_Hunter_Pet_Gorilla",
+  "entry": 16008
+ },
+ "6652": {
+  "name": "Master Feardred",
+  "lore": "Master of the Legashi satyrs, ruling the rogues and hellcallers of the Legash Encampment while cliff giants and chimaeras roam close by.",
+  "basis": "known",
+  "from": "lore 16010",
+  "icon": "Spell_Shadow_SummonFelGuard",
+  "entry": 16010
+ },
+ "7015": {
+  "name": "Flagglemurk the Cruel",
+  "lore": "A murloc of the Twilight Shore with a name for cruelty, one more danger on a southern coast where the Greymist have built their huts.",
+  "basis": "known",
+  "from": "lore 148203",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 148203
+ },
+ "7016": {
+  "name": "Lady Vespira",
+  "lore": "A naga siren of the Ruins of Mathystra, where the Stormscale have come ashore among toppled elven stones that still hold fragments of old magic.",
+  "basis": "place",
+  "from": "model, subzone lore 148005",
+  "icon": "INV_Misc_Head_Murloc_01"
+ },
+ "7017": {
+  "name": "Lord Sinslayer",
+  "lore": "A naga lord with a den in the cave behind Cliffspring Falls, northeast of Auberdine, where the Stormscale share the dark with thugs of the Twilight's Hammer.",
+  "basis": "place",
+  "from": "model, lore 148006 sources, checked against the spawns",
+  "icon": "INV_Misc_Head_Murloc_01"
+ },
+ "7057": {
+  "name": "Digmaster Shovelphlange",
+  "lore": "A goblin who goes by the title of digmaster, found among the Stonevault troggs in the tunnels before Uldaman, the titan vault at the northern edge of the Badlands.",
+  "basis": "place",
+  "from": "name, model, zone lore, checked against the spawns",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "7104": {
+  "name": "Dessecus",
+  "lore": "A shambling bog beast of the Irontree Woods, where warpwood elementals and withered protectors are past all saving.",
+  "basis": "place",
+  "from": "model, subzone Irontree Woods",
+  "icon": "Spell_Nature_ForceOfNature"
+ },
+ "7137": {
+  "name": "Immolatus",
+  "lore": "A burning infernal that strides the craters of Shatter Scar Vale, where its kind was hurled down during the last great war.",
+  "basis": "place",
+  "from": "model, subzone Shatter Scar Vale",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "7354": {
+  "name": "Ragglesnout",
+  "lore": "A shaggy, long-snouted quilboar found in Razorfen Downs, the thorn warren at the southern end of the Barrens where the Scourge have taken hold.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Quillboar_01"
+ },
+ "7895": {
+  "name": "Ambassador Bloodrage",
+  "lore": "An undead who bears the title of ambassador, found at Razorfen Downs, where the quilboar have struck a bargain with the Scourge and the dead walk among them.",
+  "basis": "place",
+  "from": "title, model, lore 17017",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "8199": {
+  "name": "Warleader Krazzilak",
+  "lore": "One of the captains of the Sandfury trolls, who guard their walled city of Zul'Farrak in northwestern Tanaris with fierce care.",
+  "basis": "known",
+  "from": "lore 440003",
+  "icon": "INV_Misc_Head_Troll_01",
+  "entry": 440003
+ },
+ "8200": {
+  "name": "Jin'Zallah the Sandbringer",
+  "lore": "A Sandfury troll who holds Sandsorrow Watch, an outpost of axe throwers and firecallers built around one of the desert's few open pools.",
+  "basis": "known",
+  "from": "lore 440004",
+  "icon": "INV_Misc_Head_Troll_01",
+  "entry": 440004
+ },
+ "8201": {
+  "name": "Omgorn the Lost",
+  "lore": "An ogre who wanders southern Tanaris, from the Dunemaul Compound to the old troll ruins of Southmoon, and is known to fly into a rage in a fight.",
+  "basis": "known",
+  "from": "lore 440015 and 440016, says, checked against the spawns",
+  "icon": "Ability_WarStomp",
+  "entry": 440015
+ },
+ "8202": {
+  "name": "Cyclok the Mad",
+  "lore": "An ogre mage of the Dunemaul Compound, where a large band of nomadic ogres has newly made camp under Gor'marok the Ravager.",
+  "basis": "known",
+  "from": "lore 440015",
+  "icon": "Ability_WarStomp",
+  "entry": 440015
+ },
+ "8203": {
+  "name": "Kregg Keelhaul",
+  "lore": "A goblin of the Southsea crews at Lost Rigger Cove, the sheltered pirate haven on the eastern coast of Tanaris.",
+  "basis": "known",
+  "from": "lore 440011",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 440011
+ },
+ "8204": {
+  "name": "Soriid the Devourer",
+  "lore": "A great silithid that feeds among the Centipaar of the Noxious Lair, where the hive is draining what water remains.",
+  "basis": "known",
+  "from": "lore 440013",
+  "icon": "Ability_Hunter_Pet_Silithid",
+  "entry": 440013
+ },
+ "8205": {
+  "name": "Haarka the Ravenous",
+  "lore": "A huge silithid of the Gaping Chasm, the great pit in southern Tanaris that the Hazzali sandreavers, stingers, and tunnelers have overrun.",
+  "basis": "known",
+  "from": "lore 440012",
+  "icon": "Ability_Hunter_Pet_Silithid",
+  "entry": 440012
+ },
+ "8206": {
+  "name": "Soul of Tanaris",
+  "lore": "An elemental of earth and stone that is called the Soul of Tanaris, as if the desert itself had gathered into a walking shape.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "8207": {
+  "name": "Greater Firebird",
+  "lore": "The most dreaded of the birds that soar over the Abyssal Sands, a wide dune sea south of Gadgetzan with little shade and no water.",
+  "basis": "known",
+  "from": "lore 440020",
+  "icon": "Ability_Hunter_Pet_Vulture",
+  "entry": 440020
+ },
+ "8208": {
+  "name": "Murderous Blisterpaw",
+  "lore": "A hyena of the Tanaris desert with a killer's name, prowling dunes where water is scarce and the weary make easy prey.",
+  "basis": "place",
+  "from": "model, name, zone lore",
+  "icon": "Ability_Hunter_Pet_Hyena"
+ },
+ "8210": {
+  "name": "Razortalon",
+  "lore": "An owlbeast of the Hinterlands, one of the feathered brutes that stalk the pine woods around Quel'Danil Lodge. Its name tells of keen claws.",
+  "basis": "place",
+  "from": "name, zone lore, checked against the spawns",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "8211": {
+  "name": "Old Cliff Jumper",
+  "lore": "A dire wolf that hunts near Featherbeard's Hovel, south of Aerie Peak, where the dwarf's home now stands empty.",
+  "basis": "known",
+  "from": "lore 47011",
+  "icon": "Ability_Hunter_Pet_Wolf",
+  "entry": 47011
+ },
+ "8212": {
+  "name": "The Reak",
+  "lore": "A particularly large ooze that rules the sludges and jade oozes of Skulk Rock, where they crawl over an abandoned Horde base.",
+  "basis": "known",
+  "from": "lore 47005",
+  "icon": "INV_Misc_Slime_01",
+  "entry": 47005
+ },
+ "8213": {
+  "name": "Ironback",
+  "lore": "A great sea turtle that prowls the heights of the Overlook Cliffs, above a shore crowded with saltwater snapjaws on the eastern coast.",
+  "basis": "known",
+  "from": "lore 47001",
+  "icon": "Ability_Hunter_Pet_Turtle",
+  "entry": 47001
+ },
+ "8214": {
+  "name": "Jalinde Summerdrake",
+  "lore": "An elf who lives among the high elf scouts and rangers of Quel'Danil Lodge, in the northwest of the Hinterlands, where owlbeasts stalk the woods.",
+  "basis": "known",
+  "from": "lore 47004, checked against the spawns",
+  "icon": "INV_Misc_Head_Elf_02",
+  "entry": 47004
+ },
+ "8215": {
+  "name": "Grimungous",
+  "lore": "A mountain giant of the Hinterlands, a land of sharp ridges and sea cliffs that the Wildhammer dwarves and several troll tribes all contest.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Ability_WarStomp"
+ },
+ "8216": {
+  "name": "Retherokk the Berserker",
+  "lore": "A forest troll berserker of the Altar of Zul, the Vilebranch place of sacrifice, who is known to fly into a rage in a fight.",
+  "basis": "known",
+  "from": "name, says, subzone lore 47009",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "8217": {
+  "name": "Mith'rethis the Enchanter",
+  "lore": "An enchanter of the Vilebranch at Jintha'Alor, the terraced troll city where vessels of tainted blood feed the tribe the madness of the blood god.",
+  "basis": "place",
+  "from": "title of name, subzone lore Jintha'Alor",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "8218": {
+  "name": "Witherheart the Stalker",
+  "lore": "A Witherbark stalker who lies in wait at Shadra'Alor, the holy place of three temples around a lake where an altar stands to the spider god Shadra.",
+  "basis": "known",
+  "from": "lore Shadra'Alor",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "8219": {
+  "name": "Zul'arek Hatefowler",
+  "lore": "A Witherbark forest troll who watches over the venombloods and hideskinners of Hiri'watha and is also seen at Zun'watha.",
+  "basis": "known",
+  "from": "lore 47016, subzones",
+  "icon": "INV_Misc_Head_Troll_01",
+  "entry": 47016
+ },
+ "8277": {
+  "name": "Rekk'tilac",
+  "lore": "A great glassweb spider that hunts near Tanner Camp and the Sea of Cinders, a hazard even to the dwarves.",
+  "basis": "known",
+  "from": "lore 51007 and 51009",
+  "icon": "Ability_Hunter_Pet_Spider",
+  "entry": 51007
+ },
+ "8278": {
+  "name": "Smoldar",
+  "lore": "An elemental of earth with a smouldering name, roaming the cinders of the gorge that the Firelord's coming left a furnace.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "8279": {
+  "name": "Faulty War Golem",
+  "lore": "A war golem that has slipped out of good order, clanking across the Sea of Cinders among its heavy brethren and the Dark Iron lookouts.",
+  "basis": "known",
+  "from": "lore 51009",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "8280": {
+  "name": "Shleipnarr",
+  "lore": "A demonic steed of the nightmare kind, at large in the soot and slag of the Searing Gorge.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "8281": {
+  "name": "Scald",
+  "lore": "A fire elemental that burns about the Cauldron, the vast mine where Dark Iron overseers drive slaves through smoke and molten rock.",
+  "basis": "place",
+  "from": "name, model, The Cauldron lore",
+  "icon": "Spell_Fire_Fire"
+ },
+ "8282": {
+  "name": "Highlord Mastrogonde",
+  "lore": "The most dangerous of the Twilight's Hammer on Firewatch Ridge, where cultists honor the Firelord with idols that hum with foul magic.",
+  "basis": "known",
+  "from": "lore 51003",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 51003
+ },
+ "8283": {
+  "name": "Slave Master Blackheart",
+  "lore": "Master of the slaves in the Cauldron, who keeps the labor going there with the help of his Dark Iron sentries.",
+  "basis": "known",
+  "from": "lore 51001",
+  "icon": "INV_Misc_Head_Dwarf_01",
+  "entry": 51001
+ },
+ "8296": {
+  "name": "Mojo the Twisted",
+  "lore": "An ogre mage of Dreadmaul Hold, stronghold of ogres who came through the Dark Portal, never went home, and now bow to Grol the Destroyer.",
+  "basis": "place",
+  "from": "model, Dreadmaul Hold lore",
+  "icon": "Ability_WarStomp"
+ },
+ "8297": {
+  "name": "Magronos the Unyielding",
+  "lore": "A notorious ogre warlord at Dreadmaul Post, where felbeasts prowl beside his clan. He is known to fly into a frenzy in battle.",
+  "basis": "known",
+  "from": "lore 4005, says",
+  "icon": "Ability_WarStomp",
+  "entry": 4005
+ },
+ "8298": {
+  "name": "Akubar the Seer",
+  "lore": "A seer of the Lost Ones who lingers near the Dark Portal, where Nethergarde and the Argent Dawn once held back a surge of demons.",
+  "basis": "place",
+  "from": "name, model, Dark Portal lore",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "8299": {
+  "name": "Spiteflayer",
+  "lore": "A carrion bird that wheels over the Serpent's Coil and the Dark Portal, where war and harsh country leave plenty to pick over.",
+  "basis": "place",
+  "from": "model, subzone lore",
+  "icon": "Ability_Hunter_Pet_Vulture"
+ },
+ "8300": {
+  "name": "Ravage",
+  "lore": "A notorious hyena that ranges around Dreadmaul Post, the Serpent's Coil, and the Rise of the Defiler, on land the Dark Portal drained dry.",
+  "basis": "known",
+  "from": "lore 4005",
+  "icon": "Ability_Hunter_Pet_Hyena",
+  "entry": 4005
+ },
+ "8301": {
+  "name": "Clack the Reaver",
+  "lore": "One of the notorious hunters of Dreadmaul Post, the scorpion called the Reaver, which also scuttles below the Rise of the Defiler.",
+  "basis": "known",
+  "from": "lore 4005",
+  "icon": "Ability_Hunter_Pet_Scorpid",
+  "entry": 4005
+ },
+ "8302": {
+  "name": "Deatheye",
+  "lore": "A basilisk of the cracked red earth, most often met about Dreadmaul Hold and the Rise of the Defiler. Its name speaks of a deadly gaze.",
+  "basis": "place",
+  "from": "name, model, subzone lore",
+  "icon": "Ability_Hunter_Pet_Crocolisk"
+ },
+ "8303": {
+  "name": "Grunter",
+  "lore": "A great boar that roots across the Blasted Lands, from the twisting ground of the Serpent's Coil to the Rise of the Defiler, where the demon Razelikh has his lair.",
+  "basis": "place",
+  "from": "model, Serpent's Coil lore",
+  "icon": "Ability_Hunter_Pet_Boar"
+ },
+ "8304": {
+  "name": "Dreadscorn",
+  "lore": "An orc who goes by the name Dreadscorn, found in the Blasted Lands, a country of ogres, demons, and cultists under a troubled sky.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "8503": {
+  "name": "Gibblewilt",
+  "lore": "A leper gnome said to be worse than the rest of the wretches shuffling about the gates of fallen Gnomeregan. He is quick to threaten with a blade.",
+  "basis": "known",
+  "from": "lore 1010, says",
+  "icon": "INV_Misc_Head_Gnome_01",
+  "entry": 1010
+ },
+ "8660": {
+  "name": "The Evalcharr",
+  "lore": "A two-headed chimaera that soars over the broken coast of Azshara, where red and gold woods end in high cliffs above the sea.",
+  "basis": "place",
+  "from": "family, name, zone",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "8923": {
+  "name": "Panzor the Invincible",
+  "lore": "A golem of stone in Blackrock Depths that carries a name boasting it cannot be beaten. It stands among the works of the Dark Iron dwarves far below the mountain.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "8924": {
+  "name": "The Behemoth",
+  "lore": "A hulking dire troll rightly called the Behemoth, found in the quarry of Blackrock Mountain, where Anvilrage taskmasters and enforcers drive slaves to cut the stone.",
+  "basis": "place",
+  "from": "name, model, zone lore, checked against the spawns",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "8976": {
+  "name": "Hematos",
+  "lore": "A mighty drake that holds its own territory in Draco'dar, among searscale drakes and giant ember worgs on the blackened ground.",
+  "basis": "known",
+  "from": "lore 46012",
+  "icon": "INV_Misc_Head_Dragon_01",
+  "entry": 46012
+ },
+ "8978": {
+  "name": "Thauris Balgarr",
+  "lore": "A dwarf who guards the Ruins of Thaurissan and gives a cold welcome to the historians and treasure hunters who come seeking old relics.",
+  "basis": "known",
+  "from": "lore 46002",
+  "icon": "INV_Misc_Head_Dwarf_01",
+  "entry": 46002
+ },
+ "8979": {
+  "name": "Gruklash",
+  "lore": "An orc of the Burning Steppes who keeps to Blackrock Stronghold and the Altar of Storms, and fights in a frenzy when roused.",
+  "basis": "place",
+  "from": "model, says, subzone lore",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "8981": {
+  "name": "Malfunctioning Reaver",
+  "lore": "A war machine that no longer answers to anyone, stalking Terror Wing Path and the slopes by Dreadmaul Rock in disrepair.",
+  "basis": "known",
+  "from": "lore 46011",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "9024": {
+  "name": "Pyromancer Loregrain",
+  "lore": "A tauren master of fire magic found in Blackrock Depths, the city of the Dark Iron dwarves deep inside Blackrock Mountain, where flame and molten rock are never far away.",
+  "basis": "place",
+  "from": "name, title, model",
+  "icon": "INV_Misc_Head_Tauren_01"
+ },
+ "9041": {
+  "name": "Warder Stilgiss",
+  "lore": "A Dark Iron warder on guard in Blackrock Depths, deep beneath Blackrock Mountain. The hound Verek keeps watch at the warder's side.",
+  "basis": "known",
+  "from": "from recall: warder paired with Verek in Blackrock Depths",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "9042": {
+  "name": "Verek",
+  "lore": "A demonic hound of the Blackrock Depths that flies into a rage in battle. It stands watch with Warder Stilgiss in the halls of the Dark Iron dwarves.",
+  "basis": "known",
+  "from": "from recall: kept with Warder Stilgiss in Blackrock Depths; says",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "9046": {
+  "name": "Scarshield Quartermaster",
+  "lore": "A supply officer of the Scarshield Legion, posted with its grunts and sentries inside Blackrock Mountain, near the way into Blackrock Spire.",
+  "basis": "place",
+  "from": "title, Blackrock Stronghold lore, checked against the spawns",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "9217": {
+  "name": "Spirestone Lord Magus",
+  "lore": "The magic of the Spirestone ogres is wielded at its strongest by this lord of their magi, who keeps to the clan's halls inside Blackrock Spire.",
+  "basis": "known",
+  "from": "from recall: Spirestone ogre clan of Lower Blackrock Spire",
+  "icon": "Ability_WarStomp"
+ },
+ "9218": {
+  "name": "Spirestone Battle Lord",
+  "lore": "War leader among the Spirestone ogres, this huge fighter stands with the clan in the lower reaches of Blackrock Spire, under the roof of the Blackrock orcs.",
+  "basis": "known",
+  "from": "from recall: Spirestone ogre clan of Lower Blackrock Spire",
+  "icon": "Ability_WarStomp"
+ },
+ "9219": {
+  "name": "Spirestone Butcher",
+  "lore": "A heavily built ogre of the Spirestone clan, which holds its own corner of Blackrock Spire. The name of butcher says what sort of work this brute prefers.",
+  "basis": "known",
+  "from": "from recall: Spirestone ogre clan of Lower Blackrock Spire",
+  "icon": "Ability_WarStomp"
+ },
+ "9417": {
+  "name": "Sleeping Dragon",
+  "lore": "A great dragon that carries the name of a sleeper. Those who come upon it would be wise to wonder what might wake it.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Dragon_01"
+ },
+ "9596": {
+  "name": "Bannok Grimaxe",
+  "lore": "An orc champion of the Firebrand Legion, named for a grim axe, who is found among the forces gathered inside Blackrock Spire.",
+  "basis": "place",
+  "from": "name, title, model",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "9602": {
+  "name": "Hahk'Zor",
+  "lore": "An ogre warlord of Dreadmaul Rock, where the Firegut clan guards the mineral wealth of the crag for its Blackrock allies.",
+  "basis": "place",
+  "from": "model, Dreadmaul Rock lore",
+  "icon": "Ability_WarStomp"
+ },
+ "9604": {
+  "name": "Gorgon'och",
+  "lore": "One of the ogre chiefs who lord over the tunnels of Dreadmaul Rock. This mage of the Firegut greets strangers with a roar and a promise to smash them.",
+  "basis": "known",
+  "from": "lore 46001, says",
+  "icon": "Ability_WarStomp",
+  "entry": 46001
+ },
+ "9718": {
+  "name": "Ghok Bashguud",
+  "lore": "Champion of the Bloodaxe, this orc warrior is one of the fighters to reckon with in the halls of Blackrock Spire.",
+  "basis": "place",
+  "from": "name, title, model",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "10077": {
+  "name": "Deathmaw",
+  "lore": "A great wolf that roams Terror Wing Path in search of prey, beneath wheeling black drakes, and ranges as far as Dreadmaul Rock.",
+  "basis": "known",
+  "from": "lore 46011; model",
+  "icon": "Ability_Hunter_Pet_Wolf"
+ },
+ "10078": {
+  "name": "Terrorspark",
+  "lore": "A small demon that skulks among the broken towers of Thaurissan, the Dark Iron city destroyed when the Firelord was summoned.",
+  "basis": "place",
+  "from": "name, model, subzone lore",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "10080": {
+  "name": "Sandarr Dunereaver",
+  "lore": "A troll who roams Zul'Farrak, the walled city of the Sandfury in the Tanaris desert, and whose name tells of ripping through the dunes.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "10081": {
+  "name": "Dustwraith",
+  "lore": "A troll whose name joins dust and spirit, haunting Zul'Farrak, where old ruins bake under the desert sun of Tanaris.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "10082": {
+  "name": "Zerillis",
+  "lore": "Among the Sandfury of Zul'Farrak walks this troll, at home in the ancient stone streets that the tribe still holds against all comers.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "10119": {
+  "name": "Volchan",
+  "lore": "A mountain giant with a fiery ring to its name, looming by Dreadmaul Rock amid the ash and lava of the steppes.",
+  "basis": "place",
+  "from": "name, model, zone and subzone",
+  "icon": "Ability_WarStomp"
+ },
+ "10196": {
+  "name": "General Colbatann",
+  "lore": "A dragonspawn general of the blue flight, found near the caverns of Mazthoril south of Everlook among cobalt whelps and mageweavers.",
+  "basis": "known",
+  "from": "lore 618013",
+  "icon": "INV_Misc_Head_Dragon_01",
+  "entry": 618013
+ },
+ "10197": {
+  "name": "Mezzir the Howler",
+  "lore": "A wendigo known for its howling, which roams the pine slopes and frozen lakes of Winterspring high in northern Kalimdor.",
+  "basis": "place",
+  "from": "name, model, zone",
+  "icon": "Ability_Hunter_Pet_Gorilla"
+ },
+ "10198": {
+  "name": "Kashoch the Reaver",
+  "lore": "Among the ice giants of Frostwhisper Gorge stalks Kashoch, a mountain giant who carries the name of a reaver.",
+  "basis": "known",
+  "from": "lore 618014",
+  "icon": "Ability_WarStomp",
+  "entry": 618014
+ },
+ "10199": {
+  "name": "Grizzle Snowpaw",
+  "lore": "One of the savage Winterfall furbolgs, named for a grizzled and snowy paw, who lives by the village where a foul firewater has turned the tribe on everyone.",
+  "basis": "place",
+  "from": "model, subzone Winterfall Village",
+  "icon": "Ability_Hunter_Pet_Gorilla"
+ },
+ "10200": {
+  "name": "Rak'shiri",
+  "lore": "A fierce frostsaber that flies into rages around Frostsaber Rock, where the great white cats gather about their matriarch, Shy-Rotam.",
+  "basis": "place",
+  "from": "family, says, subzone Frostsaber Rock",
+  "icon": "Ability_Hunter_Pet_Cat"
+ },
+ "10201": {
+  "name": "Lady Hederine",
+  "lore": "A succubus who holds Darkwhisper Gorge at the southern end of Winterspring, where her demons stand guard and the air turns strangely warm.",
+  "basis": "known",
+  "from": "lore 618015",
+  "icon": "Spell_Shadow_SummonFelGuard",
+  "entry": 618015
+ },
+ "10202": {
+  "name": "Azurous",
+  "lore": "The blue drake Azurous haunts the Ice Thistle Hills southeast of Everlook, above the cave where the yetis make their home.",
+  "basis": "known",
+  "from": "lore 618012",
+  "icon": "INV_Misc_Head_Dragon_01",
+  "entry": 618012
+ },
+ "10203": {
+  "name": "Berylgos",
+  "lore": "A dragon whose name calls to mind the blue-green gem called beryl, a winged giant of the old and proud kind.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Dragon_01"
+ },
+ "10236": {
+  "name": "Wep",
+  "lore": "A centaur spellcaster of the four-legged clans, Wep wields magic where most of that warlike people would reach for a spear.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Centaur_01"
+ },
+ "10238": {
+  "name": "Staggon",
+  "lore": "One of the centaur who turns to spells in a fight, Staggon belongs to a fierce people of the open plains and dry canyons.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Centaur_01"
+ },
+ "10239": {
+  "name": "Tepolar",
+  "lore": "A centaur warrior, half horse and half fighter, from a race whose clans are known for raiding and for quarrels among themselves.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Centaur_01"
+ },
+ "10263": {
+  "name": "Burning Felguard",
+  "lore": "A felguard cloaked in flame, to judge by its name, one of the demons to be found in Blackrock Spire, the orc stronghold inside Blackrock Mountain.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "10356": {
+  "name": "Bayne",
+  "lore": "A demonic darkhound of Tirisfal Glades, loose in a grey land of twisted trees where the Forsaken contend with the Scourge and the Scarlet Crusade.",
+  "basis": "place",
+  "from": "model, type, zone lore",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "10357": {
+  "name": "Ressan the Needler",
+  "lore": "A felbat that haunts Nightmare Vale, where darkhounds and duskbats hunt and Scarlet missionaries carry their war into Forsaken country.",
+  "basis": "known",
+  "from": "lore 85205",
+  "icon": "Ability_Hunter_Pet_Bat",
+  "entry": 85205
+ },
+ "10358": {
+  "name": "Fellicent's Shade",
+  "lore": "A ghost of Balnir Farmstead, the abandoned farm near the Plaguelands border where stray Scourge gather and restless spirits haunt the fields.",
+  "basis": "place",
+  "from": "name, model, subzone lore Balnir Farmstead",
+  "icon": "Spell_Shadow_AntiShadow"
+ },
+ "10359": {
+  "name": "Sri'skulk",
+  "lore": "A spider of Venomweb Vale whose name the locals remember, dwelling where night web spiders spin among the trees and Scarlet zealots wander.",
+  "basis": "known",
+  "from": "lore 85206",
+  "icon": "Ability_Hunter_Pet_Spider",
+  "entry": 85206
+ },
+ "10376": {
+  "name": "Crystal Fang",
+  "lore": "A great spider of Blackrock Spire with fangs that give it its name. It lurks in the webbed tunnels of the lower spire.",
+  "basis": "known",
+  "from": "model; from recall: spider of the Skitterweb tunnels",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "10393": {
+  "name": "Skul",
+  "lore": "A skeletal mage that practices its spells amid the fires of Stratholme, one of the many dead who now hold the ruined city.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "10509": {
+  "name": "Jed Runewatcher",
+  "lore": "An orc of the Blackhand Legion whose name marks a keeper of runes. Jed serves in Blackrock Spire, the fortress of the Blackrock orcs within the burning mountain.",
+  "basis": "place",
+  "from": "name, title, model, checked against the spawns",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "10558": {
+  "name": "Hearthsinger Forresten",
+  "lore": "A dead singer of the hearth who still wanders Stratholme, the burning city of the Eastern Plaguelands, where few are left to hear a song.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "10559": {
+  "name": "Lady Vespia",
+  "lore": "A naga siren who keeps near the isle of her leader Ruuzel on the Zoram Strand, a shore that both Alliance and Horde want cleared of her kind.",
+  "basis": "known",
+  "from": "lore 331005",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 331005
+ },
+ "10639": {
+  "name": "Rorgish Jowl",
+  "lore": "A furbolg of Thistlefur Village, where the corrupted tribe under Dal Bloodclaw has grown greatly and bars the Horde's road from the coast to Splintertree.",
+  "basis": "place",
+  "from": "model, subzone lore Thistlefur Village",
+  "icon": "Ability_Hunter_Pet_Gorilla"
+ },
+ "10640": {
+  "name": "Oakpaw",
+  "lore": "One of the stronger fighters of the Foulweald furbolgs, a small but fierce tribe that dens around its totem mound in Greenpaw Village and preys on travelers.",
+  "basis": "known",
+  "from": "lore 331017",
+  "icon": "Ability_Hunter_Pet_Gorilla",
+  "entry": 331017
+ },
+ "10641": {
+  "name": "Branch Snapper",
+  "lore": "A corrupted treant of the Shadethicket that prowls the shores of Iris Lake, east of Astranaar, where the stone called Elune's Tear lies on the isle.",
+  "basis": "known",
+  "from": "lore 331009",
+  "icon": "Spell_Nature_ForceOfNature",
+  "entry": 331009
+ },
+ "10642": {
+  "name": "Eck'alom",
+  "lore": "A water elemental of Mystral Lake, near the mouth of the Talondeep Path, where fouled waters give rise to elementals that attack anyone on the road.",
+  "basis": "place",
+  "from": "model, subzone lore 331014",
+  "icon": "Spell_Frost_SummonWaterElemental"
+ },
+ "10643": {
+  "name": "Mugglefin",
+  "lore": "A Saltspittle murloc, among those that have overrun the island shrine of Lake Falathim, a small lake at the foot of Ashenvale's western mountains.",
+  "basis": "known",
+  "from": "lore 331007",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 331007
+ },
+ "10644": {
+  "name": "Mist Howler",
+  "lore": "A wolf of the great forest of Ashenvale, named for its howl, that roams woods where orc axes, Sentinel patrols, satyrs, and demons leave little peace.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "Ability_Hunter_Pet_Wolf"
+ },
+ "10647": {
+  "name": "Prince Raze",
+  "lore": "A satyr lord who holds court among tricksters and hellcallers in Satyrnaar, once a night elf shrine where the sick came to be healed by the Chalice of Elune.",
+  "basis": "known",
+  "from": "lore 331022",
+  "icon": "Spell_Shadow_SummonFelGuard",
+  "entry": 331022
+ },
+ "10809": {
+  "name": "Stonespine",
+  "lore": "A gargoyle with a spine of stone that makes its roost in plague-ridden Stratholme, in the north of the Eastern Plaguelands.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "10817": {
+  "name": "Duggan Wildhammer",
+  "lore": "A wandering Wildhammer dwarf of the Eastern Plaguelands who sings of old Duggan, gone to the plaguelands to send the Scourge back into the ground.",
+  "basis": "known",
+  "from": "says",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "10818": {
+  "name": "Death Knight Soulbearer",
+  "lore": "A mounted death knight in heavy armor, a servant of dark power whose name, Soulbearer, suggests that the souls of others ride along.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "10819": {
+  "name": "Baron Bloodbane",
+  "lore": "Riding a skeletal charger, this death knight holds the title of baron and a name that speaks of a curse upon the blood.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "10820": {
+  "name": "Duke Ragereaver",
+  "lore": "Clad as a death knight and seated on a dread steed, this duke carries a title of nobility and a name that promises fury.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "10821": {
+  "name": "Hed'mush the Rotting",
+  "lore": "A hulking, rotting horror that lurks close by Eastwall Tower, a watchtower of old Lordaeron that Alliance and Horde each want as an outpost.",
+  "basis": "known",
+  "from": "lore 139012",
+  "icon": "Ability_WarStomp",
+  "entry": 139012
+ },
+ "10822": {
+  "name": "Warlord Thresh'jin",
+  "lore": "Warlord of the Mossflayer trolls, who leads their town of Zul'Mashar in the northeastern hills, a tribe that the plague has now reached.",
+  "basis": "known",
+  "from": "lore 139014",
+  "icon": "INV_Misc_Head_Troll_01",
+  "entry": 139014
+ },
+ "10823": {
+  "name": "Zul'Brin Warpbranch",
+  "lore": "A forest troll of Zul'Mashar, the Mossflayer town where scouts, shadowhunters, and cannibals guard the approaches and tainted meat has spread the plague.",
+  "basis": "place",
+  "from": "model, subzone lore 139014",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "10824": {
+  "name": "Ranger Lord Hawkspear",
+  "lore": "A high elf ranger lord who holds out at Quel'Lithien Lodge with a small company, guarding a registry of Quel'Thalas that Nathanos Blightcaller covets.",
+  "basis": "known",
+  "from": "lore 139016",
+  "icon": "INV_Misc_Head_Elf_02",
+  "entry": 139016
+ },
+ "10825": {
+  "name": "Gish the Unmoving",
+  "lore": "A gargoyle of the Eastern Plaguelands, a land under a bruised sky where the dead walk in broad daylight and village after village belongs to the Scourge.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "10826": {
+  "name": "Lord Darkscythe",
+  "lore": "A skeletal lord of Plaguewood, the dead forest west of Stratholme that bristles with the ziggurats and slaughterhouses of the Scourge.",
+  "basis": "place",
+  "from": "name, model, subzone lore Plaguewood",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "10827": {
+  "name": "Deathspeaker Selendre",
+  "lore": "A speaker for the Cult of the Damned, under whom necromancers raise abominations and golems in the poisoned air of the Noxious Glade.",
+  "basis": "known",
+  "from": "lore 139011",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 139011
+ },
+ "10828": {
+  "name": "High General Abbendis",
+  "lore": "High General of the Scarlet Crusade in the walled city of Tyr's Hand. A voice taken for the Holy Light calls Abbendis to lead the most fervent of the order north to Northrend.",
+  "basis": "known",
+  "from": "lore 65305, 139008, quest 12464, checked against the spawns",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "10899": {
+  "name": "Goraluk Anvilcrack",
+  "lore": "Armorsmith of the Blackhand Legion in Blackrock Spire. Goraluk Anvilcrack bartered away a soul for forbidden craft, and the demon Lorax now means to collect it.",
+  "basis": "known",
+  "from": "quest 5127, title",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "11383": {
+  "name": "High Priestess Hai'watna",
+  "lore": "A high priestess who guards Zul'Gurub, the Gurubashi capital where the blood god Hakkar has been called back into the world.",
+  "basis": "known",
+  "from": "lore 33001",
+  "icon": "INV_Misc_Head_Troll_01",
+  "entry": 33001
+ },
+ "11447": {
+  "name": "Mushgog",
+  "lore": "A hulking bog beast of the Dire Maul arena in the old city of Eldre'Thalas. It has a gruff lesson for others about laying off the herb.",
+  "basis": "known",
+  "from": "from recall: Dire Maul arena, its own line",
+  "icon": "Spell_Nature_ForceOfNature"
+ },
+ "11467": {
+  "name": "Tsu'zee",
+  "lore": "An undead night elf who lingers in Dire Maul, the ruined elven city hidden among the great trees of Feralas, long after its days of splendor have passed.",
+  "basis": "place",
+  "from": "type, model",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "11497": {
+  "name": "The Razza",
+  "lore": "A chimaera that stalks the arena of Dire Maul, inside the walled ruins that were once the Highborne city of Eldre'Thalas.",
+  "basis": "known",
+  "from": "from recall: Dire Maul arena, lore 357025",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "11498": {
+  "name": "Skarr the Unbreakable",
+  "lore": "An ogre warlord who fights in the arena of Dire Maul, amid the ruins of Eldre'Thalas that the Gordok ogres now claim.",
+  "basis": "known",
+  "from": "from recall: Dire Maul arena, lore 357025",
+  "icon": "Ability_WarStomp"
+ },
+ "11580": {
+  "name": "Kelemis the Lifeless",
+  "lore": "A ghost that bears the name of the Lifeless. Whatever once bound Kelemis to the world of the living has not yet let the spirit go.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Spell_Shadow_AntiShadow"
+ },
+ "11676": {
+  "name": "Fjordune the Greater",
+  "lore": "A mountain giant of exceptional size, as the title of the Greater tells, with a body of living rock that few creatures could hope to topple.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Ability_WarStomp"
+ },
+ "11688": {
+  "name": "Cursed Centaur",
+  "lore": "A centaur who roams the Valley of Spears, the canyon country of the Maraudine, near the way down into their holy burial caverns of Maraudon.",
+  "basis": "place",
+  "from": "name, model, subzone lore 405012",
+  "icon": "INV_Misc_Head_Centaur_01"
+ },
+ "12037": {
+  "name": "Ursol'lok",
+  "lore": "A bear of Forest Song, the small glade in eastern Ashenvale where night elves and draenei settle side by side, ringed by satyrs, loggers, and demons.",
+  "basis": "place",
+  "from": "model, subzone lore Forest Song",
+  "icon": "Ability_Hunter_Pet_Bear"
+ },
+ "12116": {
+  "name": "Priestess of Elune",
+  "lore": "A night elf priestess who guards an altar of the goddess Elune as a sacred place, and demands to know who has come to disturb it.",
+  "basis": "known",
+  "from": "says, checked against the spawns",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "12237": {
+  "name": "Meshlok the Harvester",
+  "lore": "A hulking creature of muck and growing things that roams Maraudon, the holy burial caverns of the centaur in Desolace. Its name speaks of a reaper.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Spell_Nature_ForceOfNature"
+ },
+ "12431": {
+  "name": "Gorefang",
+  "lore": "A dire wolf of Silverpine, seen at Malden's Orchard, where worgs prowl between the untended trees and packs of hungry wolves fill the land to the east.",
+  "basis": "place",
+  "from": "model, subzone lore Malden's Orchard",
+  "icon": "Ability_Hunter_Pet_Wolf"
+ },
+ "12432": {
+  "name": "Old Vicejaw",
+  "lore": "An old bear of Silverpine Forest, a dark, misty country of tall pines whose farms and villages the plague has emptied.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "Ability_Hunter_Pet_Bear"
+ },
+ "12433": {
+  "name": "Krethis Shadowspinner",
+  "lore": "A spider of the north-western forest whose name speaks of spinning shadows, near the Skittering Dark, where its kind breed in great numbers.",
+  "basis": "place",
+  "from": "name, model, lore 130012",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "12876": {
+  "name": "Baron Aquanis",
+  "lore": "A water elemental that rises to protect the Fathom Stone in Blackfathom Deeps. It leaves behind a strange globe that the Earthen Ring wishes to study.",
+  "basis": "known",
+  "from": "says, quests 909 and 6922",
+  "icon": "Spell_Frost_SummonWaterElemental"
+ },
+ "12902": {
+  "name": "Lorgus Jett",
+  "lore": "A follower of the Twilight's Hammer at work in Blackfathom Deeps, where Lorgus Jett pursues a plan that Je'neu Sancrea of the Earthen Ring wants stopped before the cult can serve its Old Gods.",
+  "basis": "known",
+  "from": "quest 6565",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "13896": {
+  "name": "Scalebeard",
+  "lore": "A great sea turtle that prowls the water off the Shattered Strand in Azshara, below bluffs where the servants of Arkkoroc wade.",
+  "basis": "known",
+  "from": "lore 16023",
+  "icon": "Ability_Hunter_Pet_Turtle",
+  "entry": 16023
+ },
+ "13977": {
+  "name": "Gash'nak the Cannibal",
+  "lore": "A dire troll with the grim byname of the Cannibal, far larger and more brutish than the common run of trolls.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "14016": {
+  "name": "Ushalac the Gloomdweller",
+  "lore": "A troll whose name ties Ushalac to dwelling in gloom, a figure more at home in shadow and dark places than under an open sky.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "14018": {
+  "name": "Rezrelek",
+  "lore": "A troll hailed as a hero of the Winterax, the ice troll tribe that holds ground in Alterac Valley against every outsider.",
+  "basis": "known",
+  "from": "title; from recall: Winterax trolls of Alterac Valley",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "14019": {
+  "name": "Tatterhide",
+  "lore": "A wendigo with a ragged, weathered pelt, as its name suggests, belonging to the shaggy beast folk of cold and snowy country.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Ability_Hunter_Pet_Gorilla"
+ },
+ "14221": {
+  "name": "Gravis Slipknot",
+  "lore": "One of the men of Strahnbrad, a broken town the Syndicate holds as a headquarters, where fallen nobles of Alterac pass for common cutthroats.",
+  "basis": "place",
+  "from": "model, subzone lore Strahnbrad",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "14222": {
+  "name": "Araga",
+  "lore": "A fearsome tiger of the Alterac heights, at large from the bowl of Dalaran Crater to Gavin's Naze, where it hunts a land the mountain lions also claim.",
+  "basis": "known",
+  "from": "place lore Gavin's Naze, spawns",
+  "icon": "Ability_Hunter_Pet_Cat"
+ },
+ "14223": {
+  "name": "Cranky Benj",
+  "lore": "A surly-named sea turtle of Dandred's Fold, on the shore of Lordamere Lake below the manor where the Syndicate guards Lord Aliden Perenolde.",
+  "basis": "place",
+  "from": "name, model, subzone lore Dandred's Fold",
+  "icon": "Ability_Hunter_Pet_Turtle"
+ },
+ "14224": {
+  "name": "7:XT",
+  "lore": "A gnomish long distance recovery unit that roams the Mirage Flats and the Dustbowl, scanning every life form it meets for a target it has yet to find.",
+  "basis": "known",
+  "from": "says, lore 3014",
+  "icon": "INV_Gizmo_02"
+ },
+ "14225": {
+  "name": "Prince Kellen",
+  "lore": "A satyr found among the Hatefury in Sargeron, the broken elven ruins of northeastern Desolace, where rogues, felsworn, and hellcallers lurk between the fallen stones.",
+  "basis": "known",
+  "from": "lore 405008",
+  "icon": "Spell_Shadow_SummonFelGuard",
+  "entry": 405008
+ },
+ "14226": {
+  "name": "Kaskk",
+  "lore": "A felguard of Mannoroc Coven, the blasted hollow in southern Desolace where the Burning Blade opens portals and brings demons into the world.",
+  "basis": "place",
+  "from": "model, subzone lore 405013",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "14227": {
+  "name": "Hissperak",
+  "lore": "A basilisk that creeps across the cracked ground of Desolace, a barren country where the warring centaur clans and the Burning Blade are not the only dangers.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Ability_Hunter_Pet_Crocolisk"
+ },
+ "14228": {
+  "name": "Giggler",
+  "lore": "A hyena of the gray plains of Desolace, where bleached bones and broken ruins offer plenty to pick over. Its name suggests a laughing voice that carries far.",
+  "basis": "place",
+  "from": "model, name, zone lore",
+  "icon": "Ability_Hunter_Pet_Hyena"
+ },
+ "14229": {
+  "name": "Accursed Slitherblade",
+  "lore": "One of the naga of the western waters, who haunts Sar'theris Strand in Desolace. Its name marks it as accursed even beside the Slitherblade who come ashore there.",
+  "basis": "known",
+  "from": "lore 405004, name",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 405004
+ },
+ "14230": {
+  "name": "Burgle Eye",
+  "lore": "A murloc of the waters off Dustwallow Marsh, near the Dreadmurk Shore, where a wrecked Defias ship draws divers to the shallows and murloc oracles haunt the water's edge.",
+  "basis": "place",
+  "from": "model, name, lore 15022",
+  "icon": "INV_Misc_Head_Murloc_01"
+ },
+ "14231": {
+  "name": "Drogoth the Roamer",
+  "lore": "A roaming bog beast of Bluefen, the tangle of fen east of Brackenwall Village, where the walking Withervine creep among the pools.",
+  "basis": "known",
+  "from": "lore 15009",
+  "icon": "Spell_Nature_ForceOfNature"
+ },
+ "14232": {
+  "name": "Dart",
+  "lore": "A raptor of Dustwallow Marsh, named for quickness, that hunts where mud roads wind between black pools and hanging trees.",
+  "basis": "place",
+  "from": "model, name, zone lore",
+  "icon": "Ability_Hunter_Pet_Raptor"
+ },
+ "14233": {
+  "name": "Ripscale",
+  "lore": "A crocolisk of the Quagmire, the soft interior of Dustwallow Marsh, where deep pools lie beside the road south from North Point and big things live in the muck.",
+  "basis": "place",
+  "from": "model, lore 15016",
+  "icon": "Ability_Hunter_Pet_Crocolisk"
+ },
+ "14234": {
+  "name": "Hayoc",
+  "lore": "A wind serpent of Tidefury Cove, a sheltered stretch of sea where Nat Pagle keeps his fishing camp on a little island.",
+  "basis": "known",
+  "from": "lore 15024",
+  "icon": "Ability_Hunter_Pet_WindSerpent"
+ },
+ "14235": {
+  "name": "The Rot",
+  "lore": "A living ooze at Beezil's Wreck, where a goblin zeppelin came down near the eastern mountains and slimes slowly eat both the cargo and the twisted hull.",
+  "basis": "place",
+  "from": "model, lore 15019, Beezil's Wreck quests",
+  "icon": "INV_Misc_Slime_01"
+ },
+ "14236": {
+  "name": "Lord Angler",
+  "lore": "A great lobstrok that lurks in Tidefury Cove, southwest across the bay from Theramore, where muckshells crowd the sand and schools of fish draw anglers.",
+  "basis": "known",
+  "from": "lore 15024",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 15024
+ },
+ "14237": {
+  "name": "Oozeworm",
+  "lore": "A worm of the Dragonmurk, the smoldering southern reach of the marsh, where Onyxia's brood has spread and the coiled herb wyrmtail grows.",
+  "basis": "place",
+  "from": "model, lore 15012",
+  "icon": "Ability_Hunter_Pet_Worm"
+ },
+ "14266": {
+  "name": "Shanda the Spinner",
+  "lore": "A tarantula named for her spinning, at large in the green hills and pine woods around the long water of the Loch.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "14267": {
+  "name": "Emogg the Crusher",
+  "lore": "An ogre of Mo'grosh Stronghold with a taste for smashing, from a band that raids the town, the dam, and the dig across the water.",
+  "basis": "place",
+  "from": "model, says, Mo'grosh Stronghold lore",
+  "icon": "Ability_WarStomp"
+ },
+ "14268": {
+  "name": "Lord Condar",
+  "lore": "A carrion bird with a lordly name that circles over Ironband's Excavation Site and the hunters' lodge on the eastern shore of the Loch.",
+  "basis": "place",
+  "from": "model, subzone lore",
+  "icon": "Ability_Hunter_Pet_Vulture"
+ },
+ "14269": {
+  "name": "Seeker Aqualon",
+  "lore": "A water elemental that dwells in Lake Everstill, a seeker by name, moving through depths that hide sunken relics of the war.",
+  "basis": "place",
+  "from": "name, model, Lake Everstill lore",
+  "icon": "Spell_Frost_SummonWaterElemental"
+ },
+ "14270": {
+  "name": "Squiddic",
+  "lore": "A murloc of Lake Everstill, far from any sea, one of the throng whose heavy fishing leaves the dockmaster wondering what they flee.",
+  "basis": "place",
+  "from": "model, Lake Everstill lore",
+  "icon": "INV_Misc_Head_Murloc_01"
+ },
+ "14271": {
+  "name": "Ribchaser",
+  "lore": "A gnoll that haunts Three Corners and the Lakeridge Highway, roads where travellers must pass close by the camps of its kind.",
+  "basis": "place",
+  "from": "name, model, subzone lore, checked against the spawns",
+  "icon": "INV_Misc_Head_Gnoll_01"
+ },
+ "14272": {
+  "name": "Snarlflare",
+  "lore": "A dragon whelp that flutters about Alther's Mill and the Redridge Canyons, its name hinting at a fiery temper.",
+  "basis": "place",
+  "from": "model, subzone lore",
+  "icon": "INV_Misc_Head_Dragon_01"
+ },
+ "14273": {
+  "name": "Boulderheart",
+  "lore": "A mountain giant of the rust-red hills of Redridge, with a heart of boulder if its name is to be believed.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "Ability_WarStomp"
+ },
+ "14275": {
+  "name": "Tamra Stormpike",
+  "lore": "A dwarf of the Stormpike name at Dun Garok, the barracks against Thoradin's Wall where mountaineers and riflemen stand by their human neighbors.",
+  "basis": "place",
+  "from": "name, model, subzone lore Dun Garok",
+  "icon": "INV_Misc_Head_Dwarf_01"
+ },
+ "14276": {
+  "name": "Scargil",
+  "lore": "A large murloc of the Torn Fin, who lurks among the oracles and tidehunters on the Western Strand, the shore west of Southshore.",
+  "basis": "known",
+  "from": "lore 267010",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 267010
+ },
+ "14277": {
+  "name": "Lady Zephris",
+  "lore": "Mistress of the Daggerspine naga on the Eastern Strand, whose sirens, screamers, and hunters come out of the surf to trouble the beaches east of Southshore.",
+  "basis": "known",
+  "from": "lore 267009",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 267009
+ },
+ "14278": {
+  "name": "Ro'Bark",
+  "lore": "A gnoll that stands out among the Mudsnout pack at Nethander Stead, an abandoned farm south of Tarren Mill that the gnolls have overrun.",
+  "basis": "known",
+  "from": "lore 267007",
+  "icon": "INV_Misc_Head_Gnoll_01",
+  "entry": 267007
+ },
+ "14279": {
+  "name": "Creepthess",
+  "lore": "A tarantula of the Hillsbrad hills, one more creeping menace in a mild and fertile land that Alliance, Forsaken, and Syndicate are all fighting over.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "14280": {
+  "name": "Big Samras",
+  "lore": "A big bear that roams the grounds of Durnholde Keep, the ruined fortress where the Syndicate now holds orc captives in chains.",
+  "basis": "known",
+  "from": "lore 267003",
+  "icon": "Ability_Hunter_Pet_Bear",
+  "entry": 267003
+ },
+ "14281": {
+  "name": "Jimmy the Bleeder",
+  "lore": "A killer of the Syndicate who keeps to the camp at Sofera's Naze, among the footpads and thieves who gather round its fires north and west of Tarren Mill.",
+  "basis": "known",
+  "from": "lore 36011",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 36011
+ },
+ "14339": {
+  "name": "Death Howl",
+  "lore": "A dire wolf whose howl carries a deadly name through southern Felwood, near Morlos'Aran and the Ashenvale border.",
+  "basis": "place",
+  "from": "family, subzone Morlos'Aran",
+  "icon": "Ability_Hunter_Pet_Wolf"
+ },
+ "14340": {
+  "name": "Alshirr Banebreath",
+  "lore": "The most feared of the Jadefire satyrs in Jadefire Glen, where these evil shadows of the night elves spread their corruption to whatever they touch.",
+  "basis": "known",
+  "from": "lore 361010",
+  "icon": "Spell_Shadow_SummonFelGuard",
+  "entry": 361010
+ },
+ "14341": {
+  "name": "Felendor the Accuser",
+  "lore": "An undead woman who goes by the name of the Accuser, one of the risen dead, whose title speaks of charges laid against others.",
+  "basis": "place",
+  "from": "name, model, checked against the spawns",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "14342": {
+  "name": "Ragepaw",
+  "lore": "Among the fel-maddened Deadwood furbolgs of the far south roams this fighter, attacking any who come near the tribe's village.",
+  "basis": "place",
+  "from": "model, subzone Deadwood Village",
+  "icon": "Ability_Hunter_Pet_Gorilla"
+ },
+ "14343": {
+  "name": "Olm the Wise",
+  "lore": "An owl with a name for wisdom, perched in the Irontree Woods of northern Felwood where a few ancients still keep their wits.",
+  "basis": "place",
+  "from": "family, name, subzone Irontree Woods",
+  "icon": "Ability_Hunter_Pet_Owl"
+ },
+ "14344": {
+  "name": "Mongress",
+  "lore": "An ill-tempered bear of Felwood that is quick to fly into a rage, living where the trees weep green and the pools run foul.",
+  "basis": "place",
+  "from": "family, says, zone",
+  "icon": "Ability_Hunter_Pet_Bear"
+ },
+ "14345": {
+  "name": "The Ongar",
+  "lore": "A great mass of slime that ranges Bloodvenom Falls, where fouled water tumbles down among tainted oozes and the darkweavers of Jaedenar.",
+  "basis": "known",
+  "from": "lore 361008",
+  "icon": "INV_Misc_Slime_01"
+ },
+ "14346": {
+  "name": "Captain Greshkil",
+  "lore": "A doomguard who bears the rank of captain, one of the towering winged demons that serve as soldiers of the Burning Legion.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "14424": {
+  "name": "Mirelow",
+  "lore": "A bog beast notorious in Sundown Marsh, heaving its mossy bulk as far as the Bluegill Marsh north of Menethil.",
+  "basis": "known",
+  "from": "lore 11008",
+  "icon": "Spell_Nature_ForceOfNature",
+  "entry": 11008
+ },
+ "14425": {
+  "name": "Gnawbone",
+  "lore": "One of two notorious creatures known to roam Sundown Marsh, a gnoll among the Mosshide who make their home on the western fens.",
+  "basis": "known",
+  "from": "lore 11008",
+  "icon": "INV_Misc_Head_Gnoll_01",
+  "entry": 11008
+ },
+ "14426": {
+  "name": "Harb Foulmountain",
+  "lore": "A tauren of Darkcloud Pinnacle, the cluster of high needles joined by rope bridges where the Grimtotem clan has gathered.",
+  "basis": "place",
+  "from": "model, lore of Darkcloud Pinnacle",
+  "icon": "INV_Misc_Head_Tauren_01"
+ },
+ "14427": {
+  "name": "Gibblesnik",
+  "lore": "A kobold who keeps to Windbreak Canyon, east of Freewind Post, among elder cloud serpents, hyenas, and cougars.",
+  "basis": "known",
+  "from": "lore 400011",
+  "icon": "INV_Misc_Head_Kobold_01",
+  "entry": 400011
+ },
+ "14428": {
+  "name": "Uruson",
+  "lore": "A furbolg at Starbreeze Village, the quiet home of druids east of Dolanaar that the maddened Gnarlpine tribe ambushed, pillaged, and overran.",
+  "basis": "place",
+  "from": "model, subzone lore Starbreeze Village",
+  "icon": "Ability_Hunter_Pet_Gorilla"
+ },
+ "14429": {
+  "name": "Grimmaw",
+  "lore": "A furbolg of Gnarlpine Hold, once a peaceful village and now a war camp, where Ursal the Mauler drives the tribe mad with fel moss.",
+  "basis": "place",
+  "from": "model, subzone lore Gnarlpine Hold",
+  "icon": "Ability_Hunter_Pet_Gorilla"
+ },
+ "14430": {
+  "name": "Duskstalker",
+  "lore": "A striped cat that stalks the woods of Teldrassil at dusk, as its name suggests, beneath the boughs where the night elves make their new home.",
+  "basis": "place",
+  "from": "name, model, zone lore",
+  "icon": "Ability_Hunter_Pet_Cat"
+ },
+ "14431": {
+  "name": "Fury Shelda",
+  "lore": "A harpy of the Bloodfeather nesting grounds around the Oracle Glade, where her kind menace the Sentinels near the ancient Oracle Tree.",
+  "basis": "place",
+  "from": "name, model, subzone lore The Oracle Glade",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "14432": {
+  "name": "Threggil",
+  "lore": "A grell of Teldrassil, one of the small troublemakers that lurk with satyrs in the caves of the young World Tree while the night elves keep watch.",
+  "basis": "place",
+  "from": "model, type, zone lore",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "14433": {
+  "name": "Sludginn",
+  "lore": "A great ooze that creeps about the shallows and mudflats of Menethil Bay, swallowing whatever it can.",
+  "basis": "known",
+  "from": "lore 11003",
+  "icon": "INV_Misc_Slime_01",
+  "entry": 11003
+ },
+ "14445": {
+  "name": "Lord Captain Wyrmak",
+  "lore": "A dragonkin captain known to lead the wyrmkin and scalebanes of the green flight in the dripping reaches of Sorrowmurk and by the Pool of Tears.",
+  "basis": "known",
+  "from": "lore 8011",
+  "icon": "INV_Misc_Head_Dragon_01",
+  "entry": 8011
+ },
+ "14446": {
+  "name": "Fingat",
+  "lore": "A murloc of Stagalbog, the wide southern bog where marsh murlocs have come up from the sea to menace travellers.",
+  "basis": "place",
+  "from": "model, Stagalbog lore",
+  "icon": "INV_Misc_Head_Murloc_01"
+ },
+ "14447": {
+  "name": "Gilmorian",
+  "lore": "A murloc of Misty Reed Strand, the grey eastern shore of the Swamp of Sorrows, where marsh murlocs and monstrous crawlers move among the driftwood.",
+  "basis": "place",
+  "from": "model, sea off Swamp of Sorrows, checked against the spawns",
+  "icon": "INV_Misc_Head_Murloc_01"
+ },
+ "14448": {
+  "name": "Molt Thorn",
+  "lore": "An ancient horror of moss and muck seen abroad in the Shifting Mire and near the Harborage, where orc explorers cross warily.",
+  "basis": "known",
+  "from": "lore 8006",
+  "icon": "Spell_Nature_ForceOfNature",
+  "entry": 8006
+ },
+ "14471": {
+  "name": "Setis",
+  "lore": "An anubisath who roams in the shadow of the Scarab Wall, the barrier that night elves and dragons raised to imprison Ahn'Qiraj.",
+  "basis": "known",
+  "from": "lore 1377015",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 1377015
+ },
+ "14472": {
+  "name": "Gretheer",
+  "lore": "A large tarantula that hunts the desert of Silithus, a land west of Un'Goro Crater where the very sand heaves with silithid.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "14473": {
+  "name": "Lapress",
+  "lore": "A heavily shelled silithid of Hive'Regal, the southern hive of ambushers, slavemakers, and burrowers, which the Orgrimmar Legion faces from its camp.",
+  "basis": "place",
+  "from": "model, lore 1377011",
+  "icon": "Ability_Hunter_Pet_Silithid"
+ },
+ "14474": {
+  "name": "Zora",
+  "lore": "A great silithid wasp belonging to Hive'Zora, the western hive, outside which the Ironforge Brigade of Captain Blackanvil has dug in.",
+  "basis": "known",
+  "from": "lore 1377010",
+  "icon": "Ability_Hunter_Pet_Silithid"
+ },
+ "14475": {
+  "name": "Rex Ashil",
+  "lore": "A silithid of Hive'Ashi, the towering northern mound of resin and chitin, where workers, stingers, sandstalkers, and defenders swarm.",
+  "basis": "place",
+  "from": "name, model, lore 1377008",
+  "icon": "Ability_Hunter_Pet_Silithid"
+ },
+ "14476": {
+  "name": "Krellack",
+  "lore": "A scorpion of the scorched sands of Silithus, where three great silithid hives rise from the dunes and red crystals pulse among them.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "Ability_Hunter_Pet_Scorpid"
+ },
+ "14477": {
+  "name": "Grubthor",
+  "lore": "Burrowing through the dunes of Silithus, this worm lives under a land where the Cenarion Circle holds the line and an ancient war stirs again.",
+  "basis": "place",
+  "from": "model, name, zone lore",
+  "icon": "Ability_Hunter_Pet_Worm"
+ },
+ "14478": {
+  "name": "Huricanian",
+  "lore": "A wind elemental that blows through the Crystal Vale in northwestern Silithus, where tall crystals stand and dust stormers move across the ground.",
+  "basis": "known",
+  "from": "lore 1377007",
+  "icon": "Spell_Nature_Cyclone",
+  "entry": 1377007
+ },
+ "14479": {
+  "name": "Twilight Lord Everun",
+  "lore": "A lord of the Twilight's Hammer who leads the masters and avengers of Twilight Outpost, where the cult calls on elemental powers.",
+  "basis": "known",
+  "from": "title, lore 1377005",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 1377005
+ },
+ "14487": {
+  "name": "Gluggle",
+  "lore": "A murloc notable enough to have a name, among the Murkgill who gurgle in the broken troll stonework of the Kal'ai Ruins.",
+  "basis": "known",
+  "from": "lore 33014",
+  "icon": "INV_Misc_Head_Murloc_01",
+  "entry": 33014
+ },
+ "14488": {
+  "name": "Roloch",
+  "lore": "A hulking ogre often found with the brutes and witch doctors of the Mosh'Ogg in the old troll columns of the Mizjah Ruins.",
+  "basis": "known",
+  "from": "lore 33018",
+  "icon": "Ability_WarStomp",
+  "entry": 33018
+ },
+ "14490": {
+  "name": "Rippa",
+  "lore": "A toothy frenzy fish in the seas off Stranglethorn Vale, where the jungle gives way to open water on three sides.",
+  "basis": "place",
+  "from": "model, sea off Stranglethorn",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "14491": {
+  "name": "Kurmokk",
+  "lore": "A great gorilla that ranges through Mistvale Valley and down to the cape and the Crystal Shore, and is quick to become enraged.",
+  "basis": "known",
+  "from": "lore 33027, says",
+  "icon": "Ability_Hunter_Pet_Gorilla",
+  "entry": 33027
+ },
+ "14492": {
+  "name": "Verifonix",
+  "lore": "A goblin surveyor at work on the Cape of Stranglethorn, ground he shares with Venture Company crews, Bloodsail raiders, and basilisks.",
+  "basis": "place",
+  "from": "title, model, subzone lore",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "14506": {
+  "name": "Lord Hel'nurath",
+  "lore": "A dreadlord whose domain is Xoroth, where he keeps his precious dreadsteeds. He is the rival of Lord Banehollow in Felwood, and has a spy there to help him usurp that demon's power.",
+  "basis": "known",
+  "from": "quests 7624 and 7625",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "14697": {
+  "name": "Lumbering Horror",
+  "lore": "A shambling abomination of stitched flesh, one of the horrors that march with the Scourge when it launches its invasion upon living lands.",
+  "basis": "known",
+  "from": "from recall: Scourge Invasion rare",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "16179": {
+  "name": "Hyakiss the Lurker",
+  "lore": "A huge spider that lurks in the servants' quarters of Karazhan, the tower of Medivh, where vermin have overrun the old stables and halls.",
+  "basis": "known",
+  "from": "from recall: Karazhan servants' quarters rare",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "16180": {
+  "name": "Shadikith the Glider",
+  "lore": "A great bat that glides through the dark servants' quarters of Karazhan, a tower left to such creatures since the death of its last Guardian.",
+  "basis": "known",
+  "from": "from recall: Karazhan servants' quarters rare",
+  "icon": "Ability_Hunter_Pet_Bat"
+ },
+ "16181": {
+  "name": "Rokad the Ravager",
+  "lore": "A demon hound that ravages the lower rooms of Karazhan, one of the unwelcome things that have crept into Medivh's tower.",
+  "basis": "known",
+  "from": "from recall: Karazhan servants' quarters rare",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "16184": {
+  "name": "Nerubian Overseer",
+  "lore": "A nerubian overseer, a crypt fiend of the Scourge, that creeps along the eastern bank of the Thondroril River at the western edge of the Plaguelands.",
+  "basis": "known",
+  "from": "subzone lore Thondroril River",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "16379": {
+  "name": "Spirit of the Damned",
+  "lore": "A shade of the damned that comes with the Scourge Invasion, hovering where the minions of the Lich King gather to assail the living.",
+  "basis": "known",
+  "from": "from recall: Scourge Invasion rare",
+  "icon": "Spell_Shadow_AntiShadow"
+ },
+ "16380": {
+  "name": "Bone Witch",
+  "lore": "A skeletal caster that arrives among the Lich King's forces during the Scourge Invasion, weaving dark spells for the cause of undeath.",
+  "basis": "known",
+  "from": "from recall: Scourge Invasion rare",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "16854": {
+  "name": "Eldinarcus",
+  "lore": "A creature of living mana on the Azurebreeze Coast, a breezy shore of Eversong where lynxes prowl the grass and frenzied dragonhawks dart overhead.",
+  "basis": "place",
+  "from": "model, subzone lore Azurebreeze Coast",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "16855": {
+  "name": "Tregla",
+  "lore": "A troll abroad in the golden woods of Eversong, a realm still scarred by the Scourge and troubled from the south-east by Amani raiders.",
+  "basis": "place",
+  "from": "model, zone lore",
+  "icon": "INV_Misc_Head_Troll_01"
+ },
+ "17075": {
+  "name": "Sandworm",
+  "lore": "A burrowing worm of the sands that travels beneath the ground and bursts up without warning, all mouth and muscle.",
+  "basis": "place",
+  "from": "name, model",
+  "icon": "Ability_Hunter_Pet_Worm"
+ },
+ "17144": {
+  "name": "Goretooth",
+  "lore": "A crocolisk that hunts the shores of Halaani Basin, Lake Sunspring, and Skysong Lake, waters that Nagrand can ill afford to see spoiled.",
+  "basis": "known",
+  "from": "lore of Nagrand names a beast Goretooth",
+  "icon": "Ability_Hunter_Pet_Crocolisk"
+ },
+ "18241": {
+  "name": "Crusty",
+  "lore": "A great crab of the sea off Desolace, known to haunt Sar'theris Strand, where deepstrider giants wade and the Slitherblade naga come ashore.",
+  "basis": "known",
+  "from": "lore 405004",
+  "icon": "Ability_Hunter_Pet_Crab",
+  "entry": 405004
+ },
+ "18677": {
+  "name": "Mekthorg the Wild",
+  "lore": "A wild fel orc who prowls the Southern Rampart and the grounds of Hellfire Citadel, where Illidan's orcs muster for war and rage comes easily.",
+  "basis": "place",
+  "from": "model, says, subzones",
+  "icon": "INV_Misc_Head_Orc_01"
+ },
+ "18678": {
+  "name": "Fulgorge",
+  "lore": "A giant worm that bores through the Great Fissure, the deep cleft in western Hellfire Peninsula that crawls with rock flayers.",
+  "basis": "place",
+  "from": "model, subzone The Great Fissure",
+  "icon": "Ability_Hunter_Pet_Worm"
+ },
+ "18679": {
+  "name": "Vorakem Doomspeaker",
+  "lore": "A wrathguard and herald of Doom Lord Kazzak, found along the Legion's forge camps and the front where demons work to build their fel reavers.",
+  "basis": "known",
+  "from": "title, lore 3483004",
+  "icon": "Spell_Shadow_SummonFelGuard",
+  "entry": 3483004
+ },
+ "18680": {
+  "name": "Marticar",
+  "lore": "A long-legged marsh walker that wades from the dying Dead Mire to the Spawning Glen, where young sporelings grow in their sacs.",
+  "basis": "place",
+  "from": "model, subzones",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "18681": {
+  "name": "Coilfang Emissary",
+  "lore": "A naga envoy of Coilfang who travels the Bloodscale and Darkcrest holdings, where her people drain the marsh and enslave the Broken.",
+  "basis": "known",
+  "from": "name, subzones",
+  "icon": "INV_Misc_Head_Murloc_01"
+ },
+ "18682": {
+  "name": "Bog Lurker",
+  "lore": "A fungal creature that lies in wait among the towering mushrooms and shallow lakes of Zangarmarsh, lit only by the glow of the marsh.",
+  "basis": "place",
+  "from": "model, zone",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "18683": {
+  "name": "Voidhunter Yar",
+  "lore": "A lord of the void that stalks the Spirit Fields around Oshu'gun, where restless orc spirits drift, and taunts that in the void no one can hear a scream.",
+  "basis": "known",
+  "from": "says, lore 3518018",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "18684": {
+  "name": "Bro'Gaz the Clanless",
+  "lore": "An ogre mage without a clan, roaming about Kil'sorrow Fortress, where orcs of the Shadow Council practice their dark rites on the plains' southern edge.",
+  "basis": "place",
+  "from": "name, model, subzone Kil'sorrow Fortress",
+  "icon": "Ability_WarStomp"
+ },
+ "18685": {
+  "name": "Okrek",
+  "lore": "An arakkoa sage who moves among the village colonies of Terokkar Forest, from Veil Reskk and Veil Skith to Veil Shienor and Veil Shalas.",
+  "basis": "place",
+  "from": "model, subzones",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "18686": {
+  "name": "Doomsayer Jurim",
+  "lore": "A draenei prophet of doom who wanders Terokkar Forest and Shadowmoon Valley, two lands of Outland that have seen ruin enough.",
+  "basis": "place",
+  "from": "name, model, zones",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "18689": {
+  "name": "Crippler",
+  "lore": "A golem of bone that lurches across the Bone Wastes around Auchindoun, over ash and sand strewn with the remains of the draenei dead.",
+  "basis": "place",
+  "from": "model, subzones",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "18690": {
+  "name": "Morcrush",
+  "lore": "A roving giant of Blade's Edge who wanders from Bladed Gulch toward the edges of ogre country, where the Burning Legion's taint is spreading among the beasts.",
+  "basis": "known",
+  "from": "lore 3522034",
+  "icon": "Ability_WarStomp",
+  "entry": 3522034
+ },
+ "18692": {
+  "name": "Hemathion",
+  "lore": "A dragon that haunts the Vortex Pinnacle, a lofty plateau in the north-west of Blade's Edge where aether rays glide and the Legion's engineers have crept in.",
+  "basis": "place",
+  "from": "model, lore 3522051",
+  "icon": "INV_Misc_Head_Dragon_01"
+ },
+ "18693": {
+  "name": "Speaker Mar'grom",
+  "lore": "An ogre orator who calls the clans to war, scorns Mog'dorg's talk of Ogri'la as a lie, and yet wonders whether ogres will ever learn to work together.",
+  "basis": "known",
+  "from": "says",
+  "icon": "Ability_WarStomp"
+ },
+ "18694": {
+  "name": "Collidus the Warp-Watcher",
+  "lore": "A many-eyed observer whose name speaks of watching the warp, adrift over the blasted ground and green fel fissures of Shadowmoon Valley.",
+  "basis": "place",
+  "from": "name, model, zone",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "18695": {
+  "name": "Ambassador Jerrikar",
+  "lore": "A satyr envoy in the service of Illidan, found at his strongholds across Shadowmoon Valley, from Illidari Point to Coilskar Point.",
+  "basis": "known",
+  "from": "title, subzones",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "18696": {
+  "name": "Kraator",
+  "lore": "An abyssal of fel fire and stone that stalks Shadowmoon Valley near the Warden's Cage and the Deathforge, where the Legion's war machines are made.",
+  "basis": "place",
+  "from": "model, subzones",
+  "icon": "Spell_Shadow_SummonFelGuard"
+ },
+ "18697": {
+  "name": "Chief Engineer Lorthander",
+  "lore": "A blood elf chief engineer who moves among the manaforges of Netherstorm, where the Sunfury draw power from the broken land for Kael'thas.",
+  "basis": "place",
+  "from": "name, model, subzones",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "18698": {
+  "name": "Ever-Core the Punisher",
+  "lore": "An arcane golem that patrols the manaforges of Netherstorm, such as B'naar and Ara, and calls out intruders before moving to destroy them.",
+  "basis": "place",
+  "from": "model, says, subzones",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "20932": {
+  "name": "Nuramoc",
+  "lore": "A wild chimaera of Outland that ranges the Vortex Fields and the Crumbling Waste, where arcane vortexes spin and warp chasers roam.",
+  "basis": "known",
+  "from": "lore 3523025",
+  "icon": "Ability_Hunter_BeastCall",
+  "entry": 3523025
+ },
+ "22060": {
+  "name": "Fenissa the Assassin",
+  "lore": "A blood elf assassin of western Bloodmyst, seen at the Cryo-Core and the Vector Coil, where the Sunhawks strip the wreckage of the Exodar.",
+  "basis": "place",
+  "from": "title of name, model, subzone lore Cryo-Core and Vector Coil",
+  "icon": "INV_Misc_Head_Elf_02"
+ },
+ "22062": {
+  "name": "Dr. Whitherlimb",
+  "lore": "An undead mad scientist of the Ghostlands, found at Deatholme and the Sanctum of the Moon, who greets the living as fresh parts for new abominations.",
+  "basis": "known",
+  "from": "says, subzones",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "32357": {
+  "name": "Old Crystalbark",
+  "lore": "An ancient of the frozen treefolk in Coldarra, the blue dragonflight's icy island, where the flood of magic is changing the old trees.",
+  "basis": "place",
+  "from": "model, subzone Coldarra",
+  "icon": "Spell_Nature_ForceOfNature"
+ },
+ "32358": {
+  "name": "Fumblub Gearwind",
+  "lore": "A clockwork gnome that rattles about the Geyser Fields, among steaming pools, bubbling oil, and the sinkholes that nerubians have opened from below.",
+  "basis": "place",
+  "from": "name, model, subzone The Geyser Fields",
+  "icon": "INV_Gizmo_02"
+ },
+ "32361": {
+  "name": "Icehorn",
+  "lore": "A great woolly rhino of the eastern tundra, known to tread the Frozen Reach while tuskarr spearmen keep an eye on the approaches.",
+  "basis": "known",
+  "from": "lore 3537047",
+  "icon": "Ability_Hunter_Pet_Rhino",
+  "entry": 3537047
+ },
+ "32377": {
+  "name": "Perobas the Bloodthirster",
+  "lore": "A worgen with a thirst for blood that stalks the pine forests and deep inlets of Howling Fjord, on the south-eastern coast of Northrend.",
+  "basis": "place",
+  "from": "name, model, zone",
+  "icon": "Ability_Hunter_Pet_Wolf"
+ },
+ "32386": {
+  "name": "Vigdis the War Maiden",
+  "lore": "A vrykul maiden of war, one of a people long asleep who have now woken in the villages and keeps of Howling Fjord.",
+  "basis": "place",
+  "from": "name, model, zone",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "32398": {
+  "name": "King Ping",
+  "lore": "A penguin with a royal name, holding court on the Isle of Spears and Garvan's Reef, rocky shores that pirates and sea beasts also call home.",
+  "basis": "place",
+  "from": "name, model, subzones",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "32400": {
+  "name": "Tukemuth",
+  "lore": "A huge mammoth that plods across the Dragon Wastes and the Bronze Dragonshrine, between the bones of fallen dragons that ring Wyrmrest Temple.",
+  "basis": "place",
+  "from": "model, subzones",
+  "icon": "Ability_Hunter_BeastCall"
+ },
+ "32409": {
+  "name": "Crazed Indu'le Survivor",
+  "lore": "A crazed tuskarr of Indu'le, a village driven mad by the chaotic magic of the blue dragonflight, who roams the Lothalor Woodlands among corrupted ancients.",
+  "basis": "place",
+  "from": "quest 12125",
+  "icon": "INV_Misc_Head_Human_01"
+ },
+ "32417": {
+  "name": "Scarlet Highlord Daion",
+  "lore": "A highlord of the Scarlet Onslaught, found on the heights of Scarlet Point where the zealots guard the cave they call Frostmourne Cavern.",
+  "basis": "known",
+  "from": "lore 65035",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 65035
+ },
+ "32422": {
+  "name": "Grocklar",
+  "lore": "A stone giant of the north that tramps the low mountains of the Grizzly Hills, the old homeland of the furbolgs.",
+  "basis": "place",
+  "from": "model, zone",
+  "icon": "Ability_WarStomp"
+ },
+ "32429": {
+  "name": "Seething Hate",
+  "lore": "A heap of raw flesh given motion and named for its malice, loose among the pine forests and rivers of the Grizzly Hills.",
+  "basis": "place",
+  "from": "name, model, zone",
+  "icon": "INV_Misc_Slime_01"
+ },
+ "32435": {
+  "name": "Vern",
+  "lore": "A crocolisk with a homely name that lives in the Underbelly, the sewers beneath the streets of floating Dalaran, below a black market and a tavern.",
+  "basis": "place",
+  "from": "family, subzone Forlorn Woods, checked against the spawns",
+  "icon": "Ability_Hunter_Pet_Crocolisk"
+ },
+ "32438": {
+  "name": "Syreian the Bonecarver",
+  "lore": "A vrykul huntress known as the Bonecarver, one of the dangers a traveller may meet along the Eastwind Shore, where bound giants trudge north.",
+  "basis": "known",
+  "from": "lore 394015",
+  "icon": "INV_Misc_Head_Human_01",
+  "entry": 394015
+ },
+ "32447": {
+  "name": "Zul'drak Sentinel",
+  "lore": "A stone guardian of Zul'Drak make, standing near the Amphitheater of Anguish where challengers fight beasts and champions for gold.",
+  "basis": "place",
+  "from": "model, subzone Amphitheater of Anguish",
+  "icon": "Spell_Nature_EarthShock"
+ },
+ "32471": {
+  "name": "Griegen",
+  "lore": "A wight that drifts between the Scourge's grim works in western Zul'Drak, from the Reliquary of Agony to the Dead Fields and Thrym's End.",
+  "basis": "place",
+  "from": "name, model, subzones",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "32475": {
+  "name": "Terror Spinner",
+  "lore": "A spider of bone that haunts Zol'Heb, just south of Gundrak, where savage trolls and raptors gather about an old circle of power.",
+  "basis": "place",
+  "from": "family, model, subzone Zol'Heb",
+  "icon": "Ability_Hunter_Pet_Spider"
+ },
+ "32481": {
+  "name": "Aotona",
+  "lore": "A great bird of bright plumage that wings over the Wildgrowth Mangal and the Seabreach Flow, above crocolisks, cobras, and dripping jungle.",
+  "basis": "place",
+  "from": "family, subzones",
+  "icon": "Ability_Hunter_Pet_Owl"
+ },
+ "32485": {
+  "name": "King Krush",
+  "lore": "A mighty devilsaur that rules by the strength of its jaws in Sholazar Basin, the steaming jungle that the titans made a nursery for life.",
+  "basis": "known",
+  "from": "name, model; from recall: rare devilsaur of Sholazar Basin",
+  "icon": "Ability_Hunter_Pet_Devilsaur"
+ },
+ "32487": {
+  "name": "Putridus the Ancient",
+  "lore": "An old flesh giant of rot and stitches that lumbers through the Valley of Lost Hope and toward the great gates of Icecrown, among the Scourge's endless dead.",
+  "basis": "place",
+  "from": "name, model, subzones",
+  "icon": "Ability_WarStomp"
+ },
+ "32491": {
+  "name": "Time-Lost Proto Drake",
+  "lore": "A proto-drake that seems to have strayed out of its own time. It crosses the skies of the Storm Peaks over Bor's Breath and the country about Brunnhildar.",
+  "basis": "known",
+  "from": "lore 67027",
+  "icon": "INV_Misc_Head_Dragon_01"
+ },
+ "32495": {
+  "name": "Hildana Deathstealer",
+  "lore": "A dark val'kyr who takes her name from death. She is seen over Jotunheim, from Njorndar Village and the battle pit of Valhalas to Ymirheim.",
+  "basis": "place",
+  "from": "name, model, subzones",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "32500": {
+  "name": "Dirkee",
+  "lore": "A clockwork gnome that trundles through the titan country of the Storm Peaks, from the Terrace of the Makers to the Foot Steppes and Thunderfall.",
+  "basis": "place",
+  "from": "name, model, subzones",
+  "icon": "INV_Gizmo_02"
+ },
+ "32501": {
+  "name": "High Thane Jorfus",
+  "lore": "An undead vrykul lord who ranges the Court of Bones, Sindragosa's Fall, and the Fleshwerks, deep in the Lich King's own country.",
+  "basis": "place",
+  "from": "name, model, subzones",
+  "icon": "INV_Misc_Bone_HumanSkull_01"
+ },
+ "32517": {
+  "name": "Loque'nahak",
+  "lore": "A spectral great cat of Sholazar Basin, a rare spirit beast and the mate of Har'koa, the snow leopard goddess of the Drakkari.",
+  "basis": "known",
+  "from": "title; from recall: spirit beast",
+  "icon": "Ability_Druid_PrimalPrecision"
+ },
+ "32630": {
+  "name": "Vyragosa",
+  "lore": "The great blue dragon Vyragosa flies high over Bor's Breath and the heights near Brunnhildar Village, where frostfeather harpies nest below.",
+  "basis": "known",
+  "from": "lore 67027",
+  "icon": "INV_Misc_Head_Dragon_01",
+  "entry": 67027
+ },
+ "33776": {
+  "name": "Gondria",
+  "lore": "A spectral tiger, one of the spirit beasts, that prowls Mam'toth Crater and the Altar of Har'koa in the troll land of Zul'Drak.",
+  "basis": "place",
+  "from": "family, model, subzones",
+  "icon": "Ability_Druid_PrimalPrecision"
+ },
+ "35189": {
+  "name": "Skoll",
+  "lore": "A great spectral wolf that hunters speak of in hushed tones, prowling the hard high slopes of the Foot Steppes where ice rhinos graze.",
+  "basis": "known",
+  "from": "lore of The Foot Steppes; family",
+  "icon": "Ability_Druid_PrimalPrecision"
+ },
+ "38453": {
+  "name": "Arcturis",
+  "lore": "A spectral bear, one of the rare spirit beasts, that pads through the Grizzly Hills, the land where the furbolgs revere the bear god Ursoc.",
+  "basis": "known",
+  "from": "family; from recall: spirit beast bear of Grizzly Hills",
+  "icon": "Ability_Druid_PrimalPrecision"
+ }
+}

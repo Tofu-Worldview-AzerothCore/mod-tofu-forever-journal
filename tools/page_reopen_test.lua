@@ -129,13 +129,13 @@ function CHECK(t)
 		assert(count >= 2, "the picked set is no longer open: " .. count) -- its row, and the panel
 	end)
 	t.step("a creature picked while its list is asked for again keeps its places", function ()
-		local function pick(name) local row = t.find(function (f) return f.__kind == "FontString" and f:IsVisible() and f.__text == name end).__parent row.__scripts.OnClick(row) end
+		local function pick(id) local row = t.find(function (f) return f.__kind == "Button" and rawget(f, "category") and f.category.id == id and f:IsVisible() end) row.__scripts.OnClick(row) end
 		J.OpenSection("rares", true) t.tick(2)
 		J.OpenSection("services", true) t.tick(31)
 		J.OpenSection("rares", true)
-		-- the counts come, and the pick is made before the place's list does
-		SKIP = "BTYG" t.tick(0.5)
-		pick("Master Digger") t.tick(0.5)
+		-- the counts come, and the pick is made before the list does
+		SKIP = "BTYB" t.tick(0.5)
+		pick(1001424) t.tick(0.5)
 		SKIP = nil t.tick(1)
 		assert(shown("Jangolode Mine"), "the places stay on Loading")
 	end)

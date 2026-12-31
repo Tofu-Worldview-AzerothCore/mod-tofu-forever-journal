@@ -76,7 +76,7 @@ function CHECK(t)
 	t.step("the stage", function ()
 		pick(6109, "e1")
 		assert(buttonShown("Enlarge") and page().map:IsVisible(), "the map isn't in the middle at first")
-		local spot = page().map.spot
+		local spot = page().map.spots[1]
 		assert(spot and math.abs(spot[1] - 561.12) < 0.01 and math.abs(spot[2] - 541.08) < 0.01, "the boss's place on it")
 		press(buttonShown("Enlarge"))
 		assert(buttonShown("Map") and not page().map:IsVisible(), "the model isn't in the middle")

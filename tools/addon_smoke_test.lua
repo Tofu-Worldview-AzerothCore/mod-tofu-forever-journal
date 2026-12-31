@@ -986,6 +986,8 @@ local function serve(msg)
 			or { "2,721,0,1,1,0,5,1,1766200000,1766200000,9,9,0,Rabbit,-", "2,883,0,1,1,0,0,0,0,0,9,9,0,Deer,-" })
 	elseif cmd:match("^INS[CWAL]$") then -- a world boss's fight and loot; their own test is tools/world_bosses_test.lua
 		list(cmd, req, "0", {})
+	elseif cmd == "BTYB" and args[4] == "R" then
+		list("BTYB", req, nil, { "1,519,4,15,15,0,1,3,1766200000,0,1,1,0,Slark,-,Altchar,1766100000,-,0,0,0", "1,1424,4,15,15,9,0,0,0,0,1,1,0,Master Digger,-,-,0,-,0,9,0" })
 	elseif cmd == "BTYB" then
 		list("BTYB", req, nil, { "3,6109,3,60,60,0,1,0,0,0,1,1,0,Azuregos,-,Hordechar,1766100000,-,0", "3,6110,3,60,60,0,1,0,0,0,1,1,0,Twice Slain,-,Hordechar,1766100000,-,0" })
 	elseif cmd == "PROF" then
@@ -3992,13 +3994,14 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	fb.__scripts.OnClick(fb)
 	assert(check("Killed") and not check("Loved"), "love filters outside Critters")
 	J.filterMenu:Hide()
-	assert(railRow("R:Eastern Kingdoms").category.total == 2 and railRow(1) and not railRow(2) and not railRow("R:Kalimdor"), "Rares' sidebar, and the first group picked")
-	assert(textShown("^Slark$") and textShown("^Master Digger$"), "Rares' list")
+	local slark, digger = 1000519, 1001424
+	assert(railRow("R:Eastern Kingdoms").category.total == 2 and railRow("g1") and not railRow("g2") and not railRow("R:Kalimdor"), "Rares' sidebar, and the first zone opened")
+	assert(railRow(slark) and railRow(digger) and buttonShown("Overview"), "Rares' rows, and the first one's page")
 	J.SetFilterShown("rares", "killed", false)
-	assert(not textShown("^Slark$") and textShown("^Master Digger$"), "Rares' Killed")
+	assert(not railRow(slark) and railRow(digger), "Rares' Killed")
 	J.ResetFilters("rares")
 	J.SetFilterShown("rares", "locked", false)
-	assert(textShown("^Slark$") and not textShown("^Master Digger$"), "Rares' Locked")
+	assert(railRow(slark) and not railRow(digger), "Rares' Locked")
 	J.ResetFilters("rares")
 	J.OpenSection("critters", true)
 	tick(0.5)

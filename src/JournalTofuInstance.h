@@ -56,8 +56,8 @@ namespace Journal
         // Who is fought: args[at] the instance, then the boss and the tab. The boss's own creatures first, then what they summon (at most 8, only what has abilities).
         bool FindFight(std::vector<std::string_view> const& args, std::size_t at, Mode& mode, std::vector<Fighter>& out);
 
-        // The same for a world boss: any creature of that rank that has a spawn on an open map.
-        bool FindWorldBoss(uint32 entry, std::vector<Fighter>& out);
+        // The same for one creature by itself: a world boss (any of that rank that has a spawn on an open map) or a rare, inside an instance or not.
+        bool FindLoneFight(uint32 entry, std::vector<Fighter>& out);
 
         // The rows of A (abilities) and L (loot) for the same creatures; the fields are at HandleAbilities and HandleLoot.
         std::vector<std::string> AbilityRows(std::vector<Fighter> const& fighters, uint8 difficulty);

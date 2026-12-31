@@ -1,13 +1,13 @@
 /*
- * mod-forever-journal, Tofu Worldview fork: the numbers of a boss, a rare, or a world boss in the mode picked, and what the number of players does to them. Addon side: the instance page and World Bosses.
+ * mod-forever-journal, Tofu Worldview fork: the numbers of a boss, a rare, or a world boss in the mode picked, and what the number of players does to them. Addon side: the instance page, World Bosses, and Rares.
  *
  *   INSN:<req>:<instance>:<boss>:<variant> -> INSNR:<req>:<rows>, INSND rows, INSNE: a fight's numbers
- *   INSC:<req>:<creature>                  -> the same for a world boss
- *   INSA:<req>:<creature>                  -> a world boss's abilities, rows as AD's (JournalIndex.cpp, HandleAbilities)
- *   INSL:<req>:<creature>                  -> a world boss's loot, rows as LD's (HandleLoot), boss 0
+ *   INSC:<req>:<creature>                  -> the same for a world boss or a rare, by itself
+ *   INSA:<req>:<creature>                  -> its abilities, rows as AD's (JournalIndex.cpp, HandleAbilities)
+ *   INSL:<req>:<creature>                  -> its loot, rows as LD's (HandleLoot), boss 0
  *   INSG:<req>:<instance>:<variant>        -> INSGR:<req>:<players now>:<1 inside>:<made for>:<lets in>:<1 scales>, INSGD rows <players>,<health>,<damage>,<mana> in thousandths, INSGE
  *   INSF:<req>:<instance>:<boss>:<variant> -> INSFR:<req>:<rows>, INSFD rows, INSFE: when a fight's creatures do what
- *   INSW:<req>:<creature>                  -> the same for a world boss
+ *   INSW:<req>:<creature>                  -> the same for a world boss or a rare
  *   INSP and INST: JournalTofuInstancePlaces.cpp
  *
  * Rows of INSN and INSC. Every number is the stock one, for the players the mode is made for; the addon multiplies with INSG's.
@@ -582,7 +582,7 @@ namespace
         }
 
         uint32 entry = 0;
-        if (args.size() < 3 || !ParseUInt(args[2], entry) || !Index::FindWorldBoss(entry, fighters))
+        if (args.size() < 3 || !ParseUInt(args[2], entry) || !Index::FindLoneFight(entry, fighters))
         {
             SendError(player, req, "bad");
             return;

@@ -80,6 +80,7 @@ TofuProfessionGroups.lua
 TofuProfessions.lua
 TofuProfessionOverview.lua
 TofuCompendium.lua
+RareLore.lua
 TofuBounty.lua
 BookTitles.lua
 TofuLibrary.lua
