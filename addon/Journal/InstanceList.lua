@@ -404,9 +404,6 @@ local function makeTile(parent)
 	t.strip:SetTexture(0.08, 0.06, 0.03, 1)
 	t.strip:SetPoint("TOPLEFT", t.art, "BOTTOMLEFT")
 	t.strip:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -3, 3)
-	t.icon = t:CreateTexture(nil, "ARTWORK")
-	t.icon:SetSize(36, 36)
-	t.icon:SetPoint("TOPLEFT", t, "TOPLEFT", 9, -9)
 	t.name = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	t.name:SetPoint("TOPLEFT", t.art, "BOTTOMLEFT", 7, -4)
 	t.name:SetPoint("RIGHT", t, "RIGHT", -8, 0)
@@ -455,16 +452,8 @@ local function drawTile(t, e, width, yours)
 	t.entry = e
 	t:SetWidth(width)
 	J.SetInstanceArt(t.art, e.inst, width - 6, ART_HEIGHT)
-	local icon = e.inst.texture and "Interface\\LFGFrame\\LFGIcon-" .. e.inst.texture
-	if icon and t.icon:SetTexture(icon) then
-		J.SetPortrait(t.icon, icon)
-		t.icon:Show()
-	else
-		t.icon:Hide()
-	end
 	local locked = J.StageLocked(e.era)
 	t.art:SetDesaturated(locked)
-	t.icon:SetDesaturated(locked)
 	setShown(t.lock, locked)
 	t.opens:SetText(locked and J.StageTag(e.era) or "")
 	setShown(t.yours, yours and not locked)
