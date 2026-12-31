@@ -169,6 +169,23 @@ function CHECK(t)
 		assert(select(4, g.marks[1].icon:GetPoint()) == x, "the crests don't line up")
 		shown, count, g = line(3, nil)
 		assert(shown == 3 and not (g.marks[1] and g.marks[1].icon:IsShown()), "a crest on a chain for both factions")
+
+		-- the same on a dungeon page's Quests tab
+		local tab = J.CreateQuestList(host, {})
+		tab.view = "E"
+		local function head(team)
+			local quests = {}
+			for i = 1, 3 do quests[i] = { id = 910000 + i, name = "Step " .. i, chainName = "Dungeon chain", group = 910001, step = i, steps = 3, state = J.QUEST.AVAILABLE, level = 10, minLevel = 1, flags = 0, bits = 0, team = team, races = 0, classes = PALADIN, giver = "", where = "", giverKind = "-", era = 0, rewards = {}, choices = {}, breadcrumbs = {} } end
+			tab:Render(quests, quests)
+			local h = find(function (f) return f.__kind == "Button" and rawget(f, "key") == 910001 and rawget(f, "start") and f:IsVisible() end)
+			assert(h, "no chain on the dungeon's list")
+			local n = 0
+			for _, m in ipairs(h.marks) do if m:IsShown() then n = n + 1 end end
+			return n, h
+		end
+		local n, h = head("H")
+		assert(n == 2 and h.marks[1].icon:GetTexture():find("Horde") and h.marks[1].tip == "Horde, " .. J.ClassName(2) .. " only", "a dungeon's Horde Paladin chain: " .. n)
+		assert(head(nil) == 1, "a dungeon's Paladin chain keeps its crest")
 	end)
 	t.step("on Account a quest both factions can do counts for each, in its section and its chain too", function ()
 		local L = J.QuestLook

@@ -85,25 +85,6 @@ local function setMarks(self, q, right)
 	return #marks > 0 and right + #marks * (MARK + 1) + 4 or right
 end
 
--- Who a whole chain is limited to, as a quest's own fields: only what holds for every quest of it in the list, filtered or not. Races and classes are those that can do any of them; a quest open to all of them leaves none. A breadcrumb of another heading comes without them and isn't looked at.
-local function chainLimit(item, all)
-	local limit
-	for _, q in ipairs(all) do
-		if item.counted[q.id] then
-			local races, classes = q.races or 0, q.classes or 0
-			if not limit then
-				limit = { team = q.team, races = races, classes = classes }
-			else
-				limit.races = limit.team == q.team and limit.races ~= 0 and races ~= 0 and bit.bor(limit.races, races) or 0
-				limit.classes = limit.classes ~= 0 and classes ~= 0 and bit.bor(limit.classes, classes) or 0
-				if limit.team ~= q.team then limit.team = nil end
-			end
-		end
-	end
-	return limit
-end
-L.chainLimit = chainLimit
-
 local function makeRow(c, list)
 	local r = CreateFrame("Button", nil, c)
 	r:SetHeight(ROW)
@@ -930,7 +911,7 @@ function J.CreateQuestLog(listHost, paneHost)
 				g.count:SetText(item.countDone .. "/" .. item.countTotal)
 				right = 14 + J.TextWidth(g.count:GetText())
 			end
-			g.limit = chainLimit(item, self.all)
+			g.limit = L.chainLimit(item, self.all)
 			right = g:SetMarks(g.limit, math.max(right, PIPS_WIDTH))
 			local room = math.max(40, full - NAME_X - right)
 			g.name:SetWidth(room)

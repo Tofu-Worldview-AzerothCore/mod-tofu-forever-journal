@@ -502,8 +502,8 @@ local function tagOf(r, n)
 	return t
 end
 
--- Fills a row's icons and tags, and places them after its name, which gets what is left of width.
-local function placeMarks(r, q, width)
+-- Fills a row's icons and tags, and places them after its name, which gets what is left of width. left: where the name starts, TEXT_X unless given.
+local function placeMarks(r, q, width, left)
 	local marks, tags, who = marksOf(q), tagsOf(q), whoOf(q) or sidesText(q)
 	local taken = #marks * 18
 	for n, text in ipairs(tags) do
@@ -513,7 +513,7 @@ local function placeMarks(r, q, width)
 	J.FitText(r.name, r.name:GetText(), nameWidth, GameFontNormal, GameFontNormalSmall)
 	r.name:SetWidth(nameWidth)
 	r.name:SetHeight(14)
-	local x = TEXT_X + nameWidth + 4
+	local x = (left or TEXT_X) + nameWidth + 4
 	for n, mark in ipairs(marks) do
 		local m = markOf(r, n)
 		m.tip = who
@@ -586,6 +586,7 @@ end
 
 -- Tofu: a chain group's header: open or closed, the chain's name, done of total, level range,
 -- the next step's state, and where the chain starts when its first quest is elsewhere.
+local GROUP_X = 5 + J.CARET_SIZE + 22 + 16 + 6 -- where the chain's name starts
 local function makeGroupRow(c, list)
 	local g = CreateFrame("Button", nil, c)
 	g.toggle = g:CreateTexture(nil, "ARTWORK")
@@ -597,6 +598,7 @@ local function makeGroupRow(c, list)
 	g.check = g:CreateTexture(nil, "ARTWORK")
 	g.check:SetSize(16, 16)
 	g.check:SetPoint("LEFT", g.toggle, "RIGHT", 3, 0)
+	g.marks, g.tags = {}, {}
 	g.name = g:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	g.name:SetPoint("LEFT", g.icon, "RIGHT", 6, 0)
 	g.name:SetJustifyH("LEFT")
@@ -695,6 +697,24 @@ local function buildItems(quests, all)
 		if item.quest or #item.quests > 0 then table.insert(out, item) end
 	end
 	return out
+end
+
+-- Who a whole chain is limited to, as a quest's own fields: only what holds for every quest of it in the list, filtered or not. Races and classes are those that can do any of them; a quest open to all of them leaves none. A breadcrumb of another heading comes without them and isn't looked at.
+local function chainLimit(item, all)
+	local limit
+	for _, q in ipairs(all) do
+		if item.counted[q.id] then
+			local races, classes = q.races or 0, q.classes or 0
+			if not limit then
+				limit = { team = q.team, races = races, classes = classes }
+			else
+				limit.races = limit.team == q.team and limit.races ~= 0 and races ~= 0 and bit.bor(limit.races, races) or 0
+				limit.classes = limit.classes ~= 0 and classes ~= 0 and bit.bor(limit.classes, classes) or 0
+				if limit.team ~= q.team then limit.team = nil end
+			end
+		end
+	end
+	return limit
 end
 
 -- A chain's two icons, as columnsOf's: a check once all of it was done, and its next step: the first quest left to do that can be done now, else a repeatable that can be done again, else the first one left.
@@ -948,7 +968,7 @@ function J.QuestIcon(repeats) return "Interface\\GossipFrame\\" .. (repeats and 
 -- What the Quests page's own lists and pane share with this one.
 J.QuestLook = {
 	hoverOf = hoverOf, linkClick = linkClick,
-	statusOf = statusOf, iconOf = iconOf, columnsOf = columnsOf, crumbColumns = crumbColumns, chainColumns = chainColumns, paintColumns = paintColumns, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf,
+	statusOf = statusOf, iconOf = iconOf, columnsOf = columnsOf, crumbColumns = crumbColumns, chainColumns = chainColumns, chainLimit = chainLimit, paintColumns = paintColumns, nameColor = nameColor, tagsOf = tagsOf, whoOf = whoOf, notesOf = notesOf,
 	sideText = sideText, marksOf = marksOf, paintMark = paintMark, sectionOpen = sectionOpen, setSectionOpen = setSectionOpen,
 	doneBefore = doneBefore, memberDone = memberDone, countOf = countOf, sidesText = sidesText, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
 	whoDid = whoDid, resetLines = resetLines, oneOf = oneOf,
@@ -1083,7 +1103,7 @@ function J.CreateQuestList(parent, lazyItems)
 			paintColumns(g.check, g.icon, chainColumns(item))
 			local levels = low and (low == high and (" [" .. low .. "]") or (" [" .. low .. "-" .. high .. "]")) or ""
 			g.name:SetText((first.chainName or first.name) .. "|cff9d9d9d" .. levels .. "|r")
-			g.name:SetWidth(full - 185)
+			placeMarks(g, chainLimit(item, self.all) or {}, full - 179, GROUP_X)
 			local text = item.countDone .. "/" .. item.countTotal .. " done"
 			g.count:SetText(item.done >= item.total and ("|cff40ff40" .. text .. "|r") or text)
 			-- where the chain starts, when its first quest isn't in this group
