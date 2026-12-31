@@ -1,4 +1,4 @@
--- Tofu Worldview fork: Finder & Progress, the second view of Dungeons & Raids (Chris, 2026-12-30; J.view.page = "finder", the switch is J.DUNGEON_VIEWS in InstanceList.lua). At the left the game's own Dungeon Finder (TofuLfd.lua); at the right what the queue is doing, the dungeons entered this hour, Reset Dungeons, Clear Lockouts, and where every dungeon and raid stands for the characters that are looked at: locked, in progress, or fresh. Server side: LFDL and LFDC (src/JournalTofuRedirect.cpp), whose header has every field.
+-- Tofu Worldview fork: Finder & Progress, the second view of Dungeons & Raids (Chris, 2026-12-30; J.view.page = "finder", the switch is J.DUNGEON_VIEWS in InstanceList.lua). At the left the game's own Dungeon Finder (TofuLfd.lua); at the right what the queue is doing, the dungeons entered this hour, Reset Dungeons, Reset Raids, and where every dungeon and raid stands for the characters that are looked at: locked, in progress, or fresh. Server side: LFDL and LFDC (src/JournalTofuRedirect.cpp), whose header has every field. The two buttons with their rules, price, and questions are J.CreateResetButtons, which Group has too.
 
 local J = Journal
 local setShown = J.SetShown
@@ -17,7 +17,7 @@ local closed = { fresh = true } -- the sections, by key
 local draw, load
 
 local built = false
-local list, sections, rows, hourText, hourNext, resetButton, clearButton, empty, switch
+local list, sections, rows, hourText, hourNext, resets, empty, switch
 
 -----------------------------------------
 -- the two buttons
@@ -35,11 +35,11 @@ local function changed()
 	J.Fire("LOCKOUTS_CHANGED")
 end
 
-local function clearLockouts()
+local function resetRaids()
 	local price = priceText()
-	J.Confirm("Clear every lockout and every dungeon in progress of this character and of the bots in its group" .. (price and " for " .. price or "") .. "?\n\nThe instance you are standing in stays as it is.", "Clear", function ()
+	J.Confirm("Reset your raids" .. (price and " for " .. price or "") .. "?\n\nEvery raid and dungeon you are locked to or have in progress starts over, on every difficulty, for this character and the bots in its group. The one you are standing in stays as it is.", "Reset", function ()
 		J.Request("LFDC", nil, function (result, err)
-			J.Print(result and J.Unescape(tostring(result.meta[2] or "")) or err == "busy" and "the realm is busy. Try again in a moment." or "the lockouts couldn't be cleared.")
+			J.Print(result and J.Unescape(tostring(result.meta[2] or "")) or err == "busy" and "the realm is busy. Try again in a moment." or "the raids couldn't be reset.")
 			changed()
 		end)
 	end)
@@ -50,6 +50,52 @@ local function resetDungeons()
 		ResetInstances()
 		J.After(1.5, changed)
 	end)
+end
+
+-- Why the game's own reset can't run now, or nil: the rules of the stock menu's Reset all instances.
+local function dungeonsBlocked()
+	if HasLFGRestrictions and HasLFGRestrictions() then return "The Dungeon Finder made this group." end
+	if IsInInstance() then return "You have to be outside." end
+	if ((GetNumRaidMembers() or 0) > 0 or (GetNumPartyMembers() or 0) > 0) and not (IsPartyLeader() or IsRaidLeader()) then return "Only the leader of your group can do it." end
+	if not (CanShowResetInstances and CanShowResetInstances()) then return "There is nothing to reset." end
+end
+
+local made = {} -- every pair of buttons
+
+-- Reset Dungeons and Reset Raids for a page, which places them: r.dungeons, r.raids, r.Draw(), and r.Load(fresh), which asks the server for the price and what there is to reset, and draws again when it answers.
+function J.CreateResetButtons(parent, dungeonsWidth, raidsWidth)
+	local r = { dungeons = J.CreateButton(parent, "Reset Dungeons", dungeonsWidth, 22), raids = J.CreateButton(parent, "Reset Raids", raidsWidth, 22) }
+	r.dungeons:SetScript("OnClick", resetDungeons)
+	r.raids:SetScript("OnClick", resetRaids)
+	J.SetTooltip(r.dungeons, function (tip)
+		tip:SetText("Reset Dungeons", 1, 0.82, 0)
+		tip:AddLine("The game's own reset, for free: your dungeons in progress on normal difficulty start over.", 1, 1, 1, true)
+		local why = dungeonsBlocked()
+		if why then tip:AddLine(why, 1, 0.42, 0.35, true) end
+	end)
+	J.SetTooltip(r.raids, function (tip)
+		tip:SetText("Reset Raids", 1, 0.82, 0)
+		tip:AddLine("Every raid of the character you are playing is fresh again, and so is every dungeon it is locked to or has in progress, on every difficulty. The bots in its group are reset with it, other players are not. As often as you like.", 1, 1, 1, true)
+		if data and data.clearable == 0 then tip:AddLine("There is nothing to reset.", 0.6, 0.6, 0.6)
+		elseif data and priceText() then tip:AddLine("Costs " .. priceText() .. ".", 1, 1, 1) end
+		tip:AddLine("The dungeons and raids entered this hour still count.", 0.6, 0.6, 0.6, true)
+	end)
+	for _, b in ipairs({ r.dungeons, r.raids }) do if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end end
+	function r.Draw()
+		J.SetEnabled(r.dungeons, not dungeonsBlocked())
+		setShown(r.raids, data ~= nil and data.possible)
+		if not data then return end
+		local price = priceText()
+		r.raids:SetText("Reset Raids" .. (price and ": " .. (data.items == 0 and data.copper % 10000 == 0 and J.Number(data.copper / 10000) .. "g" or price) or ""))
+		J.SetEnabled(r.raids, data.clearable > 0)
+	end
+	function r.Load(fresh) load(fresh) end
+	table.insert(made, r)
+	return r
+end
+
+local function buttonsShown()
+	for _, r in ipairs(made) do if r.dungeons:IsVisible() then return true end end
 end
 
 -----------------------------------------
@@ -87,8 +133,8 @@ local function rowTip(tip, b)
 	writing = false
 	if run.left > 0 then tip:AddLine("Resets in " .. J.Duration(run.left) .. ".", 1, 1, 1) end
 	if run.inside then tip:AddLine("You are in it now.", 1, 1, 1)
-	elseif run.resets then tip:AddLine("Reset Dungeons or Clear Lockouts starts it over.", 1, 1, 1, true)
-	else tip:AddLine("Clear Lockouts starts it over before then.", 1, 1, 1, true) end
+	elseif run.resets then tip:AddLine("Reset Dungeons or Reset Raids starts it over.", 1, 1, 1, true)
+	else tip:AddLine("Reset Raids starts it over before then.", 1, 1, 1, true) end
 end
 
 local function makeRow()
@@ -128,8 +174,7 @@ draw = function ()
 	switch:Set(J.DUNGEON_VIEWS.choices, J.DUNGEON_VIEWS.now())
 	sections:Reset()
 	rows:Reset()
-	setShown(resetButton, data ~= nil)
-	setShown(clearButton, data ~= nil and data.possible)
+	resets.Draw()
 	empty:SetText(not data and (failed and "This realm's Journal can't show lockouts yet." or "Loading...") or "")
 	if not data then
 		hourText:SetText("")
@@ -138,10 +183,6 @@ draw = function ()
 	end
 	hourText:SetText("|cffffffff" .. data.used .. "|r of |cffffffff" .. data.limit .. "|r dungeons and raids entered")
 	hourNext:SetText(data.used > 0 and "The next one is free again in " .. J.Duration(math.max(data.next, 60)) .. "." or "Random dungeons of the finder don't count.")
-	local price = priceText()
-	clearButton:SetText("Clear Lockouts" .. (price and ": " .. (data.items == 0 and data.copper % 10000 == 0 and J.Number(data.copper / 10000) .. "g" or price) or ""))
-	J.SetEnabled(clearButton, data.clearable > 0)
-	J.SetEnabled(resetButton, CanShowResetInstances and CanShowResetInstances() and true or false)
 
 	J.LoadInstances(function (byId, all)
 		if not byId then return end
@@ -219,6 +260,7 @@ load = function (fresh)
 		elseif not data or data.view ~= view then
 			data, failed = nil, err or true
 		end
+		for _, r in ipairs(made) do r.Draw() end
 		draw()
 	end)
 end
@@ -266,21 +308,9 @@ local function build()
 	end
 	local state, details = text(queue.body, "GameFontHighlight", 8), text(queue.body, "GameFontHighlightSmall", 26)
 	hourText, hourNext = text(hour.body, "GameFontNormal", 8), text(hour.body, "GameFontHighlightSmall", 26)
-	resetButton = J.CreateButton(hour.body, "Reset Dungeons", 130, 22)
-	resetButton:SetPoint("BOTTOMLEFT", hour.body, "BOTTOMLEFT", 10, 10)
-	resetButton:SetScript("OnClick", resetDungeons)
-	J.SetTooltip(resetButton, "The game's own reset, for free: your dungeons in progress on normal difficulty start over. It works outside of them, and in a group for its leader alone.")
-	clearButton = J.CreateButton(hour.body, "Clear Lockouts", 180, 22)
-	clearButton:SetPoint("LEFT", resetButton, "RIGHT", 8, 0)
-	clearButton:SetScript("OnClick", clearLockouts)
-	J.SetTooltip(clearButton, function (tip)
-		tip:SetText("Clear Lockouts", 1, 0.82, 0)
-		tip:AddLine("Every dungeon and raid of the character you are playing is fresh again, on every difficulty, and so are those of the bots in its group. As often as you like.", 1, 1, 1, true)
-		if data and data.clearable == 0 then tip:AddLine("There is nothing to clear.", 0.6, 0.6, 0.6)
-		elseif data and priceText() then tip:AddLine("Costs " .. priceText() .. ".", 1, 1, 1) end
-		tip:AddLine("The dungeons entered this hour still count.", 0.6, 0.6, 0.6, true)
-	end)
-	for _, b in ipairs({ resetButton, clearButton }) do if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end end
+	resets = J.CreateResetButtons(hour.body, 130, 180)
+	resets.dungeons:SetPoint("BOTTOMLEFT", hour.body, "BOTTOMLEFT", 10, 10)
+	resets.raids:SetPoint("LEFT", resets.dungeons, "RIGHT", 8, 0)
 
 	local pane = J.CreateInset(right)
 	pane:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -CARD_HEIGHT - GAP)
@@ -316,7 +346,7 @@ function page:Refresh()
 	load()
 end
 
-J.On("LOCKOUTS_CHANGED", function () if page:IsVisible() then load(true) elseif data then data.at = -100 end end)
+J.On("LOCKOUTS_CHANGED", function () if buttonsShown() then load(true) elseif data then data.at = -100 end end)
 J.On("MASTER_VIEW", function () if page:IsVisible() then draw() load() end end)
 J.On("START_OVER", function ()
 	wipe(closed)

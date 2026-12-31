@@ -1,4 +1,4 @@
--- Finder & Progress (TofuFinder.lua, TofuLfd.lua) on the smoke test's stand-in for the game: the switch, the old sub-tab's key, the game's own finder in the page, the lockouts by section, their hover, Clear Lockouts, and Reset Dungeons. Run: lua tools/finder_test.lua addon/Journal (Lua 5.3 or later); expected: finder test OK. It cuts the smoke test at its step "raids tab": keep it.
+-- Finder & Progress (TofuFinder.lua, TofuLfd.lua) on the smoke test's stand-in for the game: the switch, the old sub-tab's key, the game's own finder in the page, the lockouts by section, their hover, Reset Raids, and Reset Dungeons. Run: lua tools/finder_test.lua addon/Journal (Lua 5.3 or later); expected: finder test OK. It cuts the smoke test at its step "raids tab": keep it.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -68,7 +68,7 @@ function CHECK(t)
 		assert(own.state.__text == "Locked 1/2, 2d 4h" and row("Naxxramas", "Tofupriest").state.__text == "Locked 0/2, 2h 0m", own.state.__text)
 		assert(row("Deadmines").state.__text == "In progress 1/2", row("Deadmines").state.__text)
 		row("Deadmines").__scripts.OnEnter(row("Deadmines")) tick(1)
-		assert(t.tip():find("Mr. Smite", 1, true) and t.tip():find("Reset Dungeons or Clear Lockouts", 1, true), t.tip())
+		assert(t.tip():find("Mr. Smite", 1, true) and t.tip():find("Reset Dungeons or Reset Raids", 1, true), t.tip())
 		local n = tonumber(bar("Fresh").figure.__text)
 		press(bar("Fresh"))
 		local fresh = 0
@@ -76,15 +76,20 @@ function CHECK(t)
 		assert(n > 0 and fresh == n, fresh .. " fresh rows of " .. n)
 	end)
 
-	t.step("Reset Dungeons and Clear Lockouts", function ()
+	t.step("Reset Dungeons and Reset Raids", function ()
 		press(buttonShown("Reset Dungeons")) tick(2)
 		assert(reset == 1, "the game's reset")
 		canReset = false
-		local clear = assert(buttonShown("Clear Lockouts: 250g"), "the price")
+		local inside = IsInInstance
+		IsInInstance = function () return 1, "party" end
+		buttonShown("Reset Dungeons").__scripts.OnEnter(buttonShown("Reset Dungeons"))
+		assert(t.tip():find("outside", 1, true), t.tip())
+		IsInInstance = inside
+		local clear = assert(buttonShown("Reset Raids: 250g"), "the price")
 		assert(clear:IsEnabled(), "gray with something to clear")
 		press(clear) tick(7)
 		assert(CLEARS == 1 and ASKED:find("250", 1, true), "asked, then cleared")
-		assert(tonumber(bar("Locked").figure.__text) == 0 and tonumber(bar("In Progress").figure.__text) == 0 and not buttonShown("Clear Lockouts: 250g"):IsEnabled() and not buttonShown("Reset Dungeons"):IsEnabled(), "after it")
+		assert(tonumber(bar("Locked").figure.__text) == 0 and tonumber(bar("In Progress").figure.__text) == 0 and not buttonShown("Reset Raids: 250g"):IsEnabled() and not buttonShown("Reset Dungeons"):IsEnabled(), "after it")
 	end)
 
 	assert(t.errors() == 0, t.errors() .. " error(s)")

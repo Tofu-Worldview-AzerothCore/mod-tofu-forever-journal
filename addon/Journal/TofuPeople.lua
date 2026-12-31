@@ -18,7 +18,7 @@
 
   J.PersonColored(name, class, dim)   a name in its class's color, darker with dim
 
-  J.PersonActions(name, o)       the actions every page has: Whisper, Invite to Group, Invite to Guild, Add Friend, Ignore. o: online, grouped, guilded (true leaves the invitation out), friend, ignored
+  J.PersonActions(name, o)       the actions every page has: Whisper, Invite to Group, Invite to Guild, Add Friend, Ignore. o: online, guilded (true leaves the invitation out), friend, ignored
 
 Released under the MIT License. ]]
 
@@ -61,11 +61,9 @@ function J.PersonActions(name, o)
 	if name == me() then return {} end
 	local offline = not o.online and name .. " is offline." or nil
 	local out = { { text = "Whisper", why = offline, run = function () ChatFrame_SendTell(name) end } }
-	if not o.grouped then
-		local grouped = (GetNumRaidMembers() or 0) > 0 or (GetNumPartyMembers() or 0) > 0
-		local leads = IsPartyLeader() or IsRaidLeader() or IsRaidOfficer()
-		table.insert(out, { text = "Invite to Group", why = offline or grouped and not leads and "Only the leader of your group can invite." or nil, run = function () InviteUnit(name) end })
-	end
+	local grouped = (GetNumRaidMembers() or 0) > 0 or (GetNumPartyMembers() or 0) > 0
+	local leads = IsPartyLeader() or IsRaidLeader() or IsRaidOfficer()
+	table.insert(out, { text = "Invite to Group", why = offline or grouped and not leads and "Only the leader of your group can invite." or nil, run = function () InviteUnit(name) end })
 	if not o.guilded and IsInGuild() then
 		table.insert(out, { text = "Invite to Guild", why = offline or not CanGuildInvite() and "Your guild rank can't invite." or nil, run = function () GuildInvite(name) end })
 	end

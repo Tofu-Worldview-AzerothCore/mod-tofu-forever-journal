@@ -1,4 +1,4 @@
--- The Guild, Group, and Who pages (TofuGuild.lua, TofuGroup.lua, TofuWho.lua, shared TofuPeople.lua) on the smoke test's stand-in for the game: the roster, its order, search, and Filter, what the server adds (race, item level, whose account), the game's own offline setting left as it was, what each rank may do, notes with the roster moving under them, friends, the ignore list, a party, a raid with its groups, a member's menu, roles, raid buffs, dragging, and a ready check, and that the game's own Who window stays shut while the page searches and gets its event back afterwards. Run: lua tools/people_test.lua addon/Journal (Lua 5.3 or later); expected: people test OK.
+-- The Guild, Group, and Who pages (TofuGuild.lua, TofuGroup.lua, TofuWho.lua, shared TofuPeople.lua) on the smoke test's stand-in for the game: the roster, its order, search, and Filter, what the server adds (race, item level, whose account), the game's own offline setting left as it was, what each rank may do, notes with the roster moving under them, friends, the ignore list, a party, a raid with its groups, the settings and resets over them, a member's menu, roles, raid buffs, dragging, and a ready check, and that the game's own Who window stays shut while the page searches and gets its event back afterwards. Run: lua tools/people_test.lua addon/Journal (Lua 5.3 or later); expected: people test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -185,15 +185,22 @@ function CHECK(t)
 	UnitClass = function (u) if u == "party1" then return "Mage", "MAGE" end return unitClass(u) end
 	UnitLevel = function (u) return u == "party1" and 80 or unitLevel(u) end
 	UnitIsDeadOrGhost = function () end
-	GetLootMethod = function () return "group" end
+	local loot, dungeonMode, raidMode = "group", 1, 2
+	GetLootMethod = function () return loot end
 	GetLootThreshold = function () return 2 end
-	GetDungeonDifficulty = function () return 1 end
-	GetRaidDifficulty = function () return 2 end
+	GetDungeonDifficulty = function () return dungeonMode end
+	GetRaidDifficulty = function () return raidMode end
+	local inside, dynamic = nil, nil
+	IsInInstance = function () return inside, inside and "raid" or "none" end
+	GetInstanceInfo = function () return "Icecrown Citadel", "raid", raidMode, "", 25, 0, dynamic end
+	CanChangePlayerDifficulty = function () return dynamic end
+	_GetPlayerDifficultyMenuOptions = function () return 2, "RAID_DIFFICULTY4" end
+	HasLFGRestrictions = function () end
+	local canReset, resetCount = 1, 0
+	CanShowResetInstances, ResetInstances = function () return canReset end, function () resetCount = resetCount + 1 end
 	GetRaidTargetIndex = function () end
 	CLASS_ICON_TCOORDS = CLASS_ICON_TCOORDS or setmetatable({}, { __index = function () return { 0, 0.25, 0, 0.25 } end })
-	local near = true
-	CheckInteractDistance = function () return near and 1 or nil end
-	for _, n in ipairs({ "InspectUnit", "InspectAchievements", "InitiateTrade", "FollowUnit", "StartDuel", "SetRaidTarget", "SetLootMethod", "SetLootThreshold", "SwapRaidSubgroup", "SetRaidDifficulty", "SetDungeonDifficulty" }) do record(n) end
+	for _, n in ipairs({ "SetLootMethod", "SetLootThreshold", "SwapRaidSubgroup", "SetRaidDifficulty", "SetDungeonDifficulty" }) do record(n) end
 	local ready = {}
 	GetReadyCheckStatus = function (u) return ready[u] end
 	local menu
@@ -225,20 +232,41 @@ function CHECK(t)
 		J.OpenTab("group") tick(0.5)
 		local g = J.Group
 		assert(g.cards[1]:IsShown() and not g.cards[2]:IsShown() and t.textShown("Not in a group"), "alone")
+		local c = g.controls
+		assert(c.dungeonMode:IsEnabled() and c.raidMode:IsEnabled() and not c.loot:IsEnabled() and hover(c.loot):find("not in a group", 1, true), "the settings alone")
+		assert(c.dungeonMode:GetText() == "Dungeon: Normal" and c.raidMode:GetText() == "Raid: 25 Player", c.raidMode:GetText())
+		assert(g.resets.raids:IsShown() and g.resets.raids:GetText() == "Reset Raids: 250g" and g.resets.raids:IsEnabled(), g.resets.raids:GetText())
+		J.Confirm = function (text, _, run) ASKED = text run() end
+		g.resets.dungeons.__scripts.OnClick(g.resets.dungeons) tick(2)
+		assert(resetCount == 1 and ASKED:find("^Reset your dungeons"), "the game's reset")
+		canReset = nil tick(0.1) g.resets.Draw()
+		assert(not g.resets.dungeons:IsEnabled() and hover(g.resets.dungeons):find("nothing to reset", 1, true), hover(g.resets.dungeons))
+		canReset = 1
 		party = 1 fire("PARTY_MEMBERS_CHANGED") tick(1)
 		local slot = g.cards[1].slots[2]
 		assert(slot.person.name == "Abe" and g.cards[1].slots[1].crown:IsShown() and g.controls.raid:IsEnabled(), "the party")
 		slot.__scripts.OnClick(slot, "RightButton")
 		pick(menu, "Make Leader").func() assert(last() == "PromoteToLeader(Abe,1)")
-		pick(menu, "Remove from Group").func() assert(last() == "UninviteUnit(Abe)")
-		pick(menu, "Trade").func() assert(last() == "InitiateTrade(party1)")
-		pick(menu, "Raid Target Icon", "None").func() assert(last() == "SetRaidTarget(party1,0)")
-		assert(not pick(menu, "Move to Group") and not pick(menu, "Set Main Tank"), "groups in a party")
-		near = false
-		assert(pick(g.menuOf("Abe"), "Inspect").disabled and pick(g.menuOf("Abe"), "Inspect").text:find("too far away"), "inspected from afar")
-		near = true
-		pick(g.menuOf(ME), "Loot Method", "Free for All").func() assert(last():find("^SetLootMethod%(freeforall"), last())
-		pick(g.menuOf(ME), "Raid Difficulty", "25 Player (Heroic)").func() assert(last() == "SetRaidDifficulty(4)", last())
+		pick(menu, "Uninvite").func() assert(last() == "UninviteUnit(Abe)")
+		for _, gone in ipairs({ "Whisper", "Inspect", "Trade", "Raid Target Icon", "Move to Group", "Set Main Tank", "Make Master Looter", "Ignore" }) do assert(not pick(menu, gone), gone .. " is in a party member's menu") end
+		assert(menu[#menu].text == "Cancel" and #g.menuOf(ME) == 2, "the own menu has more than its name and Cancel before the server answers: " .. #g.menuOf(ME))
+		local c = g.controls
+		assert(c.loot:IsEnabled() and c.loot:GetText() == "Loot: Group Loot", c.loot:GetText())
+		local function open(b) b.__scripts.OnClick(b) return menu end
+		pick(open(c.loot), "Free for All").func() assert(last() == "SetLootMethod(freeforall,nil)" or last():find("^SetLootMethod%(freeforall"), last())
+		pick(open(c.loot), "Master Looter").func() assert(last() == "SetLootMethod(master," .. ME .. ")", last())
+		assert(pick(menu, "Loot Threshold").isTitle and #menu == 10, "the threshold")
+		menu[10].func() assert(last() == "SetLootThreshold(4)", last())
+		pick(open(c.raidMode), "25 Player (Heroic)").func() assert(last() == "SetRaidDifficulty(4)", last())
+		pick(open(c.dungeonMode), "Heroic").func() assert(last() == "SetDungeonDifficulty(2)", last())
+		dungeonMode, raidMode, loot = 2, 4, "master" tick(1)
+		assert(c.dungeonMode:GetText() == "Dungeon: Heroic" and c.raidMode:GetText() == "Raid: 25 Player (Heroic)" and c.loot:GetText() == "Loot: Master Looter", "a change doesn't show")
+		pick(g.menuOf("Abe"), "Make Master Looter").func() assert(last() == "SetLootMethod(master,Abe)", last())
+		inside = 1 fire("PLAYER_DIFFICULTY_CHANGED") tick(1)
+		assert(not c.dungeonMode:IsEnabled() and not c.raidMode:IsEnabled() and not g.resets.dungeons:IsEnabled() and hover(c.raidMode):find("Not inside", 1, true), "changed from inside")
+		dynamic, raidMode = 1, 2 fire("PLAYER_DIFFICULTY_CHANGED") tick(1)
+		assert(c.raidMode:IsEnabled() and pick(open(c.raidMode), "10 Player").disabled and not pick(menu, "25 Player (Heroic)").disabled, "Icecrown's switch")
+		inside, dynamic = nil, nil
 		-- name, rank, group, level, class, file, zone, online, dead, role, looter
 		raid = { { ME, 2, 1, 80, "Warrior", "WARRIOR", "Naxxramas", 1 }, { "Abe", 0, 2, 80, "Mage", "MAGE", "Naxxramas", 1, nil, "MAINTANK" }, { "Bea", 1, 2, 0, "Paladin", "PALADIN", "Naxxramas", nil } }
 		for i = 1, 5 do table.insert(raid, { "Third" .. i, 0, 3, 80, "Priest", "PRIEST", "Naxxramas", 1 }) end
@@ -256,12 +284,10 @@ function CHECK(t)
 		slot.__scripts.OnClick(slot, "RightButton")
 		pick(menu, "Make Assistant").func() assert(last() == "PromoteToAssistant(Abe,1)")
 		assert(pick(menu, "Remove Main Tank") and pick(menu, "Set Main Assist"), "main tank and assist")
-		assert(pick(menu, "Move to Group", "Group 2").disabled and pick(menu, "Move to Group", "Group 3").disabled and not pick(menu, "Move to Group", "Group 4").disabled, "own group or a full one can be picked")
 		table.insert(raid, 2, table.remove(raid)) -- places move
-		pick(menu, "Move to Group", "Group 4").func() assert(last() == "SetRaidSubgroup(3,4)", last())
 		lead = nil MAY = 0 fire("RAID_ROSTER_UPDATE") tick(1)
 		local mine = g.menuOf("Abe")
-		assert(not pick(mine, "Make Assistant") and not pick(mine, "Remove from Group") and pick(mine, "Role").disabled and not pick(g.menuOf(ME), "Role").disabled and not g.controls.check:IsEnabled(), "a member leads")
+		assert(not pick(mine, "Make Assistant") and not pick(mine, "Uninvite") and not g.controls.dungeonMode:IsEnabled() and not g.controls.loot:IsEnabled() and not g.resets.dungeons:IsEnabled() and hover(g.controls.loot):find("Only the leader", 1, true) and pick(mine, "Role").disabled and not pick(g.menuOf(ME), "Role").disabled and not g.controls.check:IsEnabled(), "a member leads")
 		lead = 1 MAY = 1 fire("RAID_ROSTER_UPDATE") tick(1)
 	end)
 	step("roles, levels of the offline, and the composition", function ()

@@ -1,6 +1,6 @@
---[[ Tofu Worldview fork: the Group page (Character tab, claude/cj/character.md): the party, or the raid in its eight groups, with a menu on every member as the game's raid window has, the role each is meant to play, the raid by class and role, and at the right which raid buffs and boss debuffs the group can bring (Chris, 2026-12-29).
+--[[ Tofu Worldview fork: the Group page (Character tab, claude/cj/character.md): the party, or the raid in its eight groups, with a card over it for what belongs to the whole group (difficulty, loot, resets, and the group's buttons), a short menu on every member for role, rank, and uninvite (Chris, 2026-12-31), the role each is meant to play, the raid by class and role, and at the right which raid buffs and boss debuffs the group can bring (Chris, 2026-12-29).
 
-Who is in the group, who leads, and everything that can be done with somebody are the client's own. Race, talents, roles, what each brings, and the level of somebody offline come from the server (src/JournalTofuGroup.cpp). A role is a label: nothing in the game goes by it, and no bot plays by it.
+Who is in the group, who leads, and what can be done with somebody are the client's own. Race, talents, roles, what each brings, and the level of somebody offline come from the server (src/JournalTofuGroup.cpp). A role is a label: nothing in the game goes by it, and no bot plays by it.
 
 Main tank and main assist may be set only by a secure button, so one lies over their line of the menu, out of combat (placeSecure).
 
@@ -79,7 +79,7 @@ local COMMANDING_PRESENCE = 12318 -- helps two shouts, of which a warrior keeps 
 local panel, picked, dragged
 local cards, answers = {}, {}
 local controls, lower = {}, {}
-local rail
+local rail, resets
 local sources, info, maySet, trouble -- the server's answers: what can bring what; the members by name; whether this player sets anybody's role; why there are none
 local coverage = {} -- by category: the best strength, and who brings what
 local buffRows = {}
@@ -284,7 +284,7 @@ local function personTip(tip, p)
 		end
 	end
 	tip:AddLine(" ")
-	tip:AddLine("Right-click for everything you can do.", 0.5, 0.8, 1)
+	tip:AddLine("Click to light up what they bring. Right-click for role and rank.", 0.5, 0.8, 1)
 	if inRaid() and helps() and not restricted() then tip:AddLine("Drag to move to another group.", 0.5, 0.8, 1) end
 end
 
@@ -395,64 +395,18 @@ local function roleItems(p)
 	return items
 end
 
-local function moveItems(p, all)
-	local count, items = {}, {}
-	for _, q in ipairs(all) do count[q.group] = (count[q.group] or 0) + 1 end
-	for g = 1, GROUPS do
-		table.insert(items, line("Group " .. g, function ()
-			-- By name, because places in the roster move.
-			local q = personOf(p.name)
-			if q then SetRaidSubgroup(q.index, g) end
-		end, g == p.group and "now" or (count[g] or 0) >= SLOTS and "full" or nil))
-	end
-	return items
-end
-
-local function targetItems(unit)
-	local items, now = {}, GetRaidTargetIndex(unit) or 0
-	for i = 1, 8 do table.insert(items, choice("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i .. ":14|t " .. (_G["RAID_TARGET_" .. i] or i), now == i, function () SetRaidTarget(unit, i) end)) end
-	table.insert(items, choice("None", now == 0, function () SetRaidTarget(unit, 0) end))
-	return items
-end
-
-local function ownItems(p, add)
-	local why = inGroup() and not leads() and "leader only" or restricted() and "not in this group" or nil
-	if inGroup() then
-		local method = GetLootMethod()
-		local loot, threshold = {}, {}
-		for _, l in ipairs({ { "freeforall", "Free for All" }, { "roundrobin", "Round Robin" }, { "master", "Master Looter" }, { "group", "Group Loot" }, { "needbeforegreed", "Need Before Greed" } }) do table.insert(loot, choice(l[2], method == l[1], function () SetLootMethod(l[1], l[1] == "master" and p.name or nil) end)) end
-		for quality = 2, 4 do table.insert(threshold, choice(J.Colored(_G["ITEM_QUALITY" .. quality .. "_DESC"] or quality, J.QualityColor(quality)), GetLootThreshold() == quality, function () SetLootThreshold(quality) end)) end
-		add(sub("Loot Method", loot, why))
-		add(sub("Loot Threshold", threshold, why))
-	end
-	local dungeon, raid = {}, {}
-	for i, text in ipairs({ "Normal", "Heroic" }) do table.insert(dungeon, choice(text, GetDungeonDifficulty() == i, function () SetDungeonDifficulty(i) end)) end
-	for i, text in ipairs({ "10 Player", "25 Player", "10 Player (Heroic)", "25 Player (Heroic)" }) do table.insert(raid, choice(text, GetRaidDifficulty() == i, function () SetRaidDifficulty(i) end)) end
-	add(sub("Dungeon Difficulty", dungeon, why))
-	add(sub("Raid Difficulty", raid, why))
-	add(line("Reset All Instances", function () StaticPopup_Show("CONFIRM_RESET_INSTANCES") end, why))
-end
-
--- The lines of a member's menu, and those that need a secure click: { [1 main tank, 2 main assist] = { text, unit, action } }.
-local function menuOf(p, all)
+-- The lines of a member's menu: role, rank, and uninvite. The second value has those that need a secure click: { [1 main tank, 2 main assist] = { text, unit, action } }.
+local function menuOf(p)
 	local own, items, guarded = p.name == me(), { title(p.name) }, {}
 	local function add(item) table.insert(items, item) end
 	local away = not p.online and "offline" or nil
 	local bound = restricted() and "not in this group" or nil
 	if p.more then add(sub("Role: " .. ROLES[p.role].name, roleItems(p), not (own or maySet) and "leader and assistants" or nil)) end
-	if own then ownItems(p, add) end
-	if inGroup() and (not inRaid() or helps()) then add(sub("Raid Target Icon", targetItems(p.unit), away)) end
-	if not own then
-		local far = function (kind) return away or not CheckInteractDistance(p.unit, kind) and "too far away" or nil end
-		add(line("Whisper", function () ChatFrame_SendTell(p.name) end, away))
-		add(line("Inspect", function () InspectUnit(p.unit) end, far(1)))
-		add(line("Compare Achievements", function () InspectAchievements(p.unit) end, far(1)))
-		add(line("Trade", function () InitiateTrade(p.unit) end, far(2)))
-		add(line("Follow", function () FollowUnit(p.unit) end, far(4)))
-		add(line("Duel", function () StartDuel(p.unit) end, far(3)))
+	if leads() and inGroup() and not own then
+		add(line("Make Leader", function () PromoteToLeader(p.name, 1) end, away or bound))
+		if inRaid() then add(p.assistant and line("Remove Assistant", function () DemoteAssistant(p.name, 1) end) or line("Make Assistant", function () PromoteToAssistant(p.name, 1) end)) end
 	end
 	if inRaid() and helps() then
-		add(sub("Move to Group", moveItems(p, all), bound))
 		for i, a in ipairs({ { "MAINTANK", "Main Tank" }, { "MAINASSIST", "Main Assist" } }) do
 			local on = p.assigned == a[1]
 			local item = line((on and "Remove " or "Set ") .. a[2], function () end, InCombatLockdown() and "not in combat" or nil)
@@ -460,31 +414,81 @@ local function menuOf(p, all)
 			if not item.disabled then guarded[i] = { text = item.text, unit = p.unit, action = on and "clear" or "set" } end
 		end
 	end
-	if leads() and inGroup() then
-		if not own then
-			add(line("Make Leader", function () PromoteToLeader(p.name, 1) end, away or bound))
-			if inRaid() then add(p.assistant and line("Remove Assistant", function () DemoteAssistant(p.name, 1) end) or line("Make Assistant", function () PromoteToAssistant(p.name, 1) end)) end
-		end
-		if GetLootMethod() == "master" and not p.looter then add(line("Make Master Looter", function () SetLootMethod("master", p.name) end, away)) end
-	end
-	for _, a in ipairs(J.PersonActions(p.name, { online = p.online, grouped = true })) do
-		if a.text ~= "Whisper" then add(line(a.text, a.run, a.why and (away or "not allowed") or nil)) end
-	end
-	if own then
-		if inGroup() then add(line("Leave Group", function () LeaveParty() end)) end
-	elseif inGroup() and (helps() or HasLFGRestrictions()) then
+	if leads() and inGroup() and GetLootMethod() == "master" and not p.looter then add(line("Make Master Looter", function () SetLootMethod("master", p.name) end, away)) end
+	if not own and inGroup() and (helps() or HasLFGRestrictions()) then
 		local lfg = HasLFGRestrictions()
-		add(line(lfg and "Vote to Kick" or "Remove from Group", function () UninviteUnit(p.name) end, not lfg and (bound or not leads() and (p.leader or p.assistant) and "leader only") or nil))
+		add(line(lfg and "Vote to Kick" or "Uninvite", function () UninviteUnit(p.name) end, not lfg and (bound or not leads() and (p.leader or p.assistant) and "leader only") or nil))
 	end
 	add(line("Cancel", function () end))
 	return items, guarded
 end
 
 local function openMenu(p)
-	local items, guarded = menuOf(p, units())
+	local items, guarded = menuOf(p)
 	GameTooltip:Hide()
 	EasyMenu(items, JournalMenu, "cursor", 0, 0, "MENU")
 	placeSecure(guarded)
+end
+
+-----------------------------------------
+-- the settings of the whole group
+
+local DUNGEON, RAID = { "Normal", "Heroic" }, { "10 Player", "25 Player", "10 Player (Heroic)", "25 Player (Heroic)" }
+local LOOT = { { "freeforall", "Free for All" }, { "roundrobin", "Round Robin" }, { "master", "Master Looter" }, { "group", "Group Loot" }, { "needbeforegreed", "Need Before Greed" } }
+
+-- The one raid difficulty that may be picked inside a raid that lets its group switch (Icecrown Citadel), else nil.
+local function switchInside()
+	if not (select(7, GetInstanceInfo()) and CanChangePlayerDifficulty()) then return end
+	local _, allowed = _GetPlayerDifficultyMenuOptions()
+	return allowed and tonumber(tostring(allowed):match("(%d)$"))
+end
+
+-- Why a setting can't be changed now, or nil, by the rules of the game's own menu.
+local LEADER_ONLY = "Only the leader of your group can change it."
+local function dungeonBlocked() return HasLFGRestrictions() and "The Dungeon Finder made this group." or IsInInstance() and "Not inside a dungeon or raid." or inGroup() and not leads() and LEADER_ONLY or nil end
+local function raidBlocked()
+	if IsInInstance() then return not switchInside() and "Not inside a dungeon or raid." or nil end
+	return inGroup() and not leads() and LEADER_ONLY or nil
+end
+local function lootBlocked() return not inGroup() and "You are not in a group." or restricted() or not leads() and LEADER_ONLY or nil end
+
+-- The game says nothing when a setting changed for somebody without a group, so the page looks again by itself.
+local function after(run)
+	return function ()
+		run()
+		J.After(0.3, function () draw() end)
+	end
+end
+
+local function dungeonItems()
+	local items = { title("Dungeon Difficulty") }
+	for i, text in ipairs(DUNGEON) do table.insert(items, choice(text, GetDungeonDifficulty() == i, after(function () SetDungeonDifficulty(i) end))) end
+	return items
+end
+
+local function raidItems()
+	local items, only = { title("Raid Difficulty") }, IsInInstance() and switchInside()
+	for i, text in ipairs(RAID) do table.insert(items, choice(text, GetRaidDifficulty() == i, after(function () SetRaidDifficulty(i) end), only and i ~= only and i ~= GetRaidDifficulty() and "not in here" or nil)) end
+	return items
+end
+
+local function lootItems()
+	local items, method = { title("Loot Method") }, GetLootMethod()
+	for _, l in ipairs(LOOT) do table.insert(items, choice(l[2], method == l[1], after(function () SetLootMethod(l[1], l[1] == "master" and me() or nil) end))) end
+	table.insert(items, title("Loot Threshold"))
+	for quality = 2, 4 do table.insert(items, choice(J.Colored(_G["ITEM_QUALITY" .. quality .. "_DESC"] or quality, J.QualityColor(quality)), GetLootThreshold() == quality, after(function () SetLootThreshold(quality) end))) end
+	return items
+end
+
+local function drawSettings()
+	controls.dungeonMode:SetText("Dungeon: " .. (DUNGEON[GetDungeonDifficulty and GetDungeonDifficulty() or 1] or DUNGEON[1]))
+	controls.raidMode:SetText("Raid: " .. (RAID[GetRaidDifficulty and GetRaidDifficulty() or 1] or RAID[1]))
+	local method = inGroup() and GetLootMethod()
+	local name
+	for _, l in ipairs(LOOT) do if l[1] == method then name = l[2] end end
+	controls.loot:SetText(name and "Loot: " .. name or "Loot")
+	for _, b in ipairs({ controls.dungeonMode, controls.raidMode, controls.loot }) do J.SetEnabled(b, not b.blocked()) end
+	resets.Draw()
 end
 
 -----------------------------------------
@@ -592,7 +596,7 @@ local function drawSlot(slot, p, found)
 	J.SetShown(slot.selected, p ~= nil and p == found)
 end
 
-local function drawLower(all, found)
+local function drawLower(all)
 	local byClass, byRole = {}, {}
 	for _, p in ipairs(all) do
 		local class = J.CLASS_ID[p.class or ""]
@@ -605,27 +609,6 @@ local function drawLower(all, found)
 		b.art:SetDesaturated(#b.people == 0)
 		b.art:SetAlpha(#b.people == 0 and 0.45 or 1)
 	end
-	local m = found and found.more
-	lower.name:SetText(found and J.PersonColored(found.name, found.class) or "|cffffd200No member picked|r")
-	local text
-	if not found then
-		text = "Click a member to light up what they bring at the right. Right-click one for everything you can do."
-	else
-		local parts = {}
-		if m then
-			local spec, points = specOf(m)
-			table.insert(parts, spec .. (points and " (" .. points .. ")" or ""))
-		end
-		local own = tags(found)
-		if own ~= "" then table.insert(parts, own) end
-		if not found.online then
-			table.insert(parts, "Offline, so not counted in Raid Buffs")
-		elseif m and sources then
-			table.insert(parts, #m.brings == 0 and "Brings no raid buff or boss debuff" or "Lit up at the right: what they bring")
-		end
-		text = table.concat(parts, "\n")
-	end
-	lower.text:SetText(text)
 end
 
 local function drawRail(found)
@@ -681,8 +664,9 @@ draw = function ()
 		c.title:SetText(raid and "Group " .. g or grouped and "Party" or "You")
 		for i, slot in ipairs(c.slots) do drawSlot(slot, bySlot[g] and bySlot[g][i], found) end
 	end
-	drawLower(all, found)
+	drawLower(all)
 	drawRail(found)
+	drawSettings()
 	controls.count:SetText(raid and #all .. " in the raid" or grouped and #all .. " in the party" or "Not in a group. Invite somebody to start one.")
 	local why = restricted()
 	J.SetEnabled(controls.invite, not why and (not grouped or helps()))
@@ -761,11 +745,11 @@ local function buildCards(left)
 	end
 end
 
--- Under the groups: how many of each role and class, and the member picked.
+-- Under the groups: how many of each role and class.
 local function buildLower(left)
 	local y = -10 - 2 * (CARD_HEIGHT + 8)
 	local counts = J.CreateCard(left)
-	counts:SetSize(2 * CARD_STEP + CARD_WIDTH, 92)
+	counts:SetSize(3 * CARD_STEP + CARD_WIDTH, 92)
 	counts:SetPoint("TOPLEFT", left, "TOPLEFT", 10, y)
 	local head = counts:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	head:SetPoint("TOPLEFT", counts, "TOPLEFT", 10, -8)
@@ -790,21 +774,8 @@ local function buildLower(left)
 		end)
 		table.insert(lower.counts, b)
 	end
-	for role = TANK, DAMAGE do count(10 + (role - 1) * 110, -28, 100, { role = role }) end
-	for i, class in ipairs(CLASS_ORDER) do count(10 + (i - 1) * 62, -60, 50, { class = class }) end
-
-	local who = J.CreateCard(left)
-	who:SetSize(CARD_WIDTH, 92)
-	who:SetPoint("TOPLEFT", left, "TOPLEFT", 10 + 3 * CARD_STEP, y)
-	lower.name = who:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	lower.name:SetPoint("TOPLEFT", who, "TOPLEFT", 10, -8)
-	lower.name:SetSize(CARD_WIDTH - 20, 12)
-	lower.name:SetJustifyH("LEFT")
-	lower.text = who:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	lower.text:SetPoint("TOPLEFT", who, "TOPLEFT", 10, -26)
-	lower.text:SetSize(CARD_WIDTH - 20, 58)
-	lower.text:SetJustifyH("LEFT")
-	lower.text:SetJustifyV("TOP")
+	for role = TANK, DAMAGE do count(10 + (role - 1) * 170, -28, 100, { role = role }) end
+	for i, class in ipairs(CLASS_ORDER) do count(10 + (i - 1) * 85, -60, 50, { class = class }) end
 end
 
 local function buildRail(right)
@@ -851,36 +822,55 @@ end
 
 local function build(p)
 	panel = p
-	local bar = CreateFrame("Frame", nil, p)
-	bar:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
-	bar:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, 0)
-	bar:SetHeight(30)
-	controls.count = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	controls.count:SetPoint("LEFT", bar, "LEFT", 8, 0)
+	local top, below = J.CreatePeopleTop(p, "")
+	controls.count = top.title
 	local prev
 	local function button(key, text, width, click)
-		local b = J.CreateButton(bar, text, width, 22)
-		if prev then b:SetPoint("RIGHT", prev, "LEFT", -4, 0) else b:SetPoint("RIGHT", bar, "RIGHT", -4, 0) end
+		local b = J.CreateButton(top.body, text, width, 22)
+		if prev then b:SetPoint("RIGHT", prev, "LEFT", -4, 0) else b:SetPoint("RIGHT", top.body, "RIGHT", -10, 1) end
 		b:SetScript("OnClick", click)
 		prev, controls[key] = b, b
 	end
-	button("leave", "Leave Group", 110, function () LeaveParty() end)
-	button("check", "Ready Check", 110, function () DoReadyCheck() end)
-	button("invite", "Invite Player", 110, function () J.AskText("Invite which player to your group?", "Invite", "", 12, function (name) InviteUnit(name) end) end)
-	button("raid", "Convert to Raid", 120, function () ConvertToRaid() end)
+	button("leave", "Leave Group", 95, function () LeaveParty() end)
+	button("check", "Ready Check", 95, function () DoReadyCheck() end)
+	button("invite", "Invite Player", 95, function () J.AskText("Invite which player to your group?", "Invite", "", 12, function (name) InviteUnit(name) end) end)
+	button("raid", "Convert to Raid", 112, function () ConvertToRaid() end)
 
-	local below = CreateFrame("Frame", nil, p)
-	below:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
-	below:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
+	prev = nil
+	local function place(b)
+		if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", top.body, "LEFT", 10, 1) end
+		prev = b
+	end
+	local function setting(key, name, what, width, items, blocked)
+		local b = J.CreateDropdown(top.body, width, items)
+		b.blocked = blocked
+		J.SetTooltip(b, function (tip)
+			tip:SetText(name, 1, 0.82, 0)
+			tip:AddLine(what, 1, 1, 1, true)
+			local why = blocked()
+			if why then tip:AddLine(why, 1, 0.42, 0.35, true) end
+		end)
+		if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+		controls[key] = b
+		place(b)
+	end
+	setting("dungeonMode", "Dungeon Difficulty", "For the dungeons you or your group enter next.", 125, dungeonItems, dungeonBlocked)
+	setting("raidMode", "Raid Difficulty", "For the raids you or your group enter next.", 162, raidItems, raidBlocked)
+	setting("loot", "Loot", "How your group shares loot, and from which quality on. Right-click a member to make them the master looter.", 170, lootItems, lootBlocked)
+	resets = J.CreateResetButtons(top.body, 116, 126)
+	place(resets.dungeons)
+	place(resets.raids)
+
 	local left, right = J.CreatePeopleFrames(below)
 	buildCards(left)
 	buildLower(left)
 	buildRail(right)
-	J.Group = { cards = cards, controls = controls, lower = lower, rows = buffRows, menuOf = function (name) return menuOf(personOf(name), units()) end, startDrag = startDrag, stopDrag = stopDrag } -- for the tests
+	J.Group = { cards = cards, controls = controls, lower = lower, rows = buffRows, resets = resets, menuOf = function (name) return menuOf(personOf(name)) end, startDrag = startDrag, stopDrag = stopDrag } -- for the tests
 	p:HookScript("OnShow", function ()
 		askSources()
 		askMembers()
 		draw()
+		resets.Load()
 	end)
 	p:HookScript("OnHide", function ()
 		hideSecure()
@@ -895,7 +885,7 @@ end
 
 local round = 0
 local events = CreateFrame("Frame")
-for _, e in ipairs({ "PARTY_MEMBERS_CHANGED", "PARTY_LEADER_CHANGED", "RAID_ROSTER_UPDATE", "PARTY_LOOT_METHOD_CHANGED", "PARTY_LFG_RESTRICTED", "PLAYER_ENTERING_WORLD", "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED", "PLAYER_REGEN_DISABLED", "CHAT_MSG_ADDON" }) do events:RegisterEvent(e) end
+for _, e in ipairs({ "PARTY_MEMBERS_CHANGED", "PARTY_LEADER_CHANGED", "RAID_ROSTER_UPDATE", "PARTY_LOOT_METHOD_CHANGED", "PARTY_LFG_RESTRICTED", "PLAYER_ENTERING_WORLD", "PLAYER_DIFFICULTY_CHANGED", "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED", "PLAYER_REGEN_DISABLED", "CHAT_MSG_ADDON" }) do events:RegisterEvent(e) end
 events:SetScript("OnEvent", function (_, event, prefix, message)
 	if event == "PLAYER_REGEN_DISABLED" then
 		-- The last moment a secure button may be hidden.
@@ -926,7 +916,10 @@ events:SetScript("OnEvent", function (_, event, prefix, message)
 	end
 	if panel and panel:IsVisible() then
 		J.Debounce("tofu-group", 0.1, draw)
-		if not event:find("^READY") then J.Debounce("tofu-group-ask", 0.5, askMembers) end
+		if not event:find("^READY") then
+			J.Debounce("tofu-group-ask", 0.5, askMembers)
+			J.Debounce("tofu-group-resets", 1, function () resets.Load(true) end) -- a bot that came brings its lockouts
+		end
 	end
 end)
 
