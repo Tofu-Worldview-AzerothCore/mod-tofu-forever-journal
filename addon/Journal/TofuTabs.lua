@@ -80,7 +80,7 @@ J.TOFU_TABS = {
 	talents = { name = "Talents", order = 89, prefixes = {}, file = "TofuTalents.lua" },
 	guild = { name = "Guild", order = 89, prefixes = { "PPL" }, file = "TofuGuild.lua" }, -- shared by these three: TofuPeople.lua
 	group = { name = "Group", order = 89, prefixes = { "GRP" }, file = "TofuGroup.lua" },
-	who = { name = "Who", order = 89, prefixes = {}, file = "TofuWho.lua" },
+	who = { name = "Who", order = 89, prefixes = {}, file = "TofuWho.lua", notice = "Who is still being built. You can look around and use it, but some things may be missing or wrong." },
 	charpet = { name = "Pet", order = 89, prefixes = {}, file = "TofuCharPet.lua" }, -- shares CST with Attributes & Skills and STB with the Stable; not pets, which is Collections' page of companions
 	companions = { name = "Mounts & Companions", order = 89, prefixes = {}, file = "TofuCompanions.lua" },
 	report = { name = "Report an Issue", order = 89, prefixes = {}, file = "TofuReport.lua", notice = "Report an Issue is still being built. None of it works yet; the page says what it will do." },
