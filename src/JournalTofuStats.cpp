@@ -27,7 +27,7 @@
  * Try Gear (addon/Journal/TofuTryGear.lua). The figures come from a character dressed in the tried gear for the length of the request (JournalTofuDressing.h); nothing is equipped. Refused in combat and the like: error combat, dead, later (casting, trading, and so on), or off (Journal.TryGear.Enable, or a character that came out different). Other errors: gone when an item isn't there any more, together when the set can't be worn at once.
  *   CSTI:<req>              -> CSTID rows <=ID>,<entry>,<slots>,<where>,<bag>,<bound 0, 1, or 2>,<enchant>,<gem>,<gem>,<gem>,<suffix>,<seed>,<alone>    everything the character could wear, worn or not. The ID is the item's number in base 36. Slots: a bit for each slot it fits, by equipment slot. Where: E worn, B bags, K bank. Bag: for a worn item its slot; else 0 for the backpack or the bank itself, or the bag's place. Ammunition in the bags is there too, as =T<entry> with no slots; for what is loaded, where is E and bag -1. Bound: 1 soulbound or bound to the account, 2 would bind if it were equipped (also what binds when picked up and came from a GM command, which the core leaves unbound). The enchant to the seed are as in an item link. Alone: 1 when nothing fits in the off hand beside it
  *   CSTG:<req>:<goal>:<=set>:<target>:<behind>:<armor>:<resilience>:<seconds>:<raid> -> CSTGD rows    worn gear against the set
- *       g_<goal>,<worn>,<tried>    goal: M melee, R ranged, D spell damage (the average of the character's strongest damage spells), H healing on one target within the seconds (5 to 60, or 0 for the biggest single heal), P, S, B effective health (physical, the lowest school, half and half), T tank (B; T and P want no crits from the target and a shield for who uses one first), and mh, oh, avoid
+ *       g_<goal>,<worn>,<tried>    goal: M melee, R ranged, D spell damage (the average of the character's strongest damage spells), H healing on one target within the seconds (5 to 60, or 0 for the biggest single heal), P, S, B effective health (physical, the lowest school, half and half), T tank (B; T and P want no crits from the target and a shield for who uses one first), G health per 5 seconds out of combat, N mana per 5 seconds while not casting, and mh, oh, avoid
  *       by_<n>,<spell>,<casts>     for D and H, the spells the tried set's number comes from
  *       s_<key>,<worn>,<tried>     each stat of CSTS that differs
  *       c_<cap>,<worn>,<tried>     each cap reached in only one of them: the rating missing
@@ -412,6 +412,24 @@ namespace
         return player->OCTRegenHPPerSpirit() * sWorld->getRate(RATE_HEALTH) * LowLevelBoost(player) * player->GetTotalAuraMultiplier(SPELL_AURA_MOD_HEALTH_REGEN_PERCENT);
     }
 
+    // The health gear and auras give back in and out of combat alike, per 2 seconds. The core keeps the gear's health regeneration to itself, so it is read from the items (an enchant's is not counted).
+    double HealthRegenAlways(Player* player)
+    {
+        int32 gear = 0;
+        for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+            if (Item const* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                for (uint32 i = 0; i < item->GetTemplate()->StatsCount && i < MAX_ITEM_PROTO_STATS; ++i)
+                    if (item->GetTemplate()->ItemStat[i].ItemStatType == ITEM_MOD_HEALTH_REGEN)
+                        gear += item->GetTemplate()->ItemStat[i].ItemStatValue;
+        return player->GetTotalAuraModifier(SPELL_AURA_MOD_HEALTH_REGEN_IN_COMBAT) + gear / 2.5;
+    }
+
+    // Health per 5 seconds, standing out of combat (Player::RegenerateHealth runs every 2 seconds).
+    double HealthRegen(Player* player)
+    {
+        return (SpiritHealth(player) + player->GetTotalAuraModifier(SPELL_AURA_MOD_REGEN) * 0.4 + HealthRegenAlways(player)) * 2.5;
+    }
+
     std::vector<std::string> Collect(Player* player)
     {
         std::vector<std::string> rows;
@@ -503,15 +521,8 @@ namespace
 
         // Regeneration, per 5 seconds (Player::RegenerateHealth runs every 2 seconds).
         double const spirit = SpiritHealth(player);
-        // The core keeps the gear's health regeneration to itself, so it is read from the items (an enchant's is not counted).
-        int32 gear = 0;
-        for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
-            if (Item const* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
-                for (uint32 i = 0; i < item->GetTemplate()->StatsCount && i < MAX_ITEM_PROTO_STATS; ++i)
-                    if (item->GetTemplate()->ItemStat[i].ItemStatType == ITEM_MOD_HEALTH_REGEN)
-                        gear += item->GetTemplate()->ItemStat[i].ItemStatValue;
-        double const always = player->GetTotalAuraModifier(SPELL_AURA_MOD_HEALTH_REGEN_IN_COMBAT) + gear / 2.5;
-        add("hpRegen", (spirit + player->GetTotalAuraModifier(SPELL_AURA_MOD_REGEN) * 0.4 + always) * 2.5);
+        double const always = HealthRegenAlways(player);
+        add("hpRegen", HealthRegen(player));
         add("hpRegenCombat", ((player->HasRegenDuringCombatAura() ? spirit * player->GetTotalAuraModifier(SPELL_AURA_MOD_REGEN_DURING_COMBAT) / 100.0 : 0.0) + always) * 2.5);
         bool const mana = player->GetMaxPower(POWER_MANA) > 0;
         double const manaRate = ServerRate("mana5") * LowLevelBoost(player) * 5.0;
@@ -2230,7 +2241,7 @@ namespace
     // The gear goals this character can use, by their letters: a suggestion for any other could change nothing.
     std::string GoalsOf(Player* player, Target const& t)
     {
-        std::string goals = "MPSBT";
+        std::string goals = "MPSBTG";
         // These wear a relic where others have a ranged weapon.
         uint8 const cls = player->getClass();
         if (cls != CLASS_PALADIN && cls != CLASS_SHAMAN && cls != CLASS_DRUID && cls != CLASS_DEATH_KNIGHT)
@@ -2239,6 +2250,8 @@ namespace
             goals += 'D';
         if (!SpellsFor(player, t, true).empty())
             goals += 'H';
+        if (player->GetMaxPower(POWER_MANA) > 0)
+            goals += 'N';
         return goals;
     }
 
@@ -2799,6 +2812,9 @@ namespace
         std::vector<double> const& avoid = rows["avoid"];
         out["avoid"] = std::min(100.0, avoid[0] + avoid[1] + avoid[2]);
         out["T"] = out["B"];
+        out["G"] = HealthRegen(player);
+        // Mana per 5 seconds while nothing is being cast.
+        out["N"] = player->GetMaxPower(POWER_MANA) > 0 ? player->GetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER) + POWER_MANA) * ServerRate("mana5") * LowLevelBoost(player) * 5.0 : 0.0;
         out["D"] = SpellDamage(player, goal);
         out["H"] = Healing(player, goal);
     }
@@ -2859,10 +2875,10 @@ namespace
         return out;
     }
 
-    // Healing never misses, and spells need no cap of weapons. A hunter's spell damage is shots, which need ranged hit.
+    // Healing and regeneration never miss, and spells need no cap of weapons. A hunter's spell damage is shots, which need ranged hit.
     bool CapCounts(Goal const& goal, std::string const& key)
     {
-        if (goal.kind == 'H')
+        if (goal.kind == 'H' || goal.kind == 'G' || goal.kind == 'N')
             return false;
         if (goal.kind == 'D')
             return goal.shots ? key == "capRanged" : key.starts_with("capSpell");
@@ -2890,7 +2906,7 @@ namespace
 
     bool IsGoal(std::string_view text)
     {
-        return text.size() == 1 && std::string_view("MRDHPSBT").find(text[0]) != std::string_view::npos;
+        return text.size() == 1 && std::string_view("MRDHPSBTGN").find(text[0]) != std::string_view::npos;
     }
 
     // One piece of work with tried gear at a time on the whole server, so that nobody can hold the world up. The addon asks again by itself after "busy".

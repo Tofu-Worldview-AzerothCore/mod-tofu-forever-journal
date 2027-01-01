@@ -35,7 +35,7 @@ CST = {
 		if REFUSE then local why = REFUSE REFUSE = nil return why end
 		if args[3] == "D" and NOSPELL then return "unknown" end
 		local by = args[3] == "D" and { "by_1,49909,1", "by_2,11,1" } or args[3] == "H" and { "by_1,48782,4", "by_2,48825,2", "s_mana5c,120,75" } or args[3] == "T" and { "short,35" } or {}
-		local rows = { "g_T,20000,21000", "g_D,900,950", "g_H,3000,3300", "g_B,20000,21000", "g_M,500,450", "g_P,25000,26000", "g_R,0,0", "g_S,18000,18000", "g_avoid,20,22.5", "g_mh,500,450", "g_oh,0,0", "s_str,1200,1150", "s_mhSpeed,3.6,2.6", "s_resilCritCut,8.14,0", "c_capMelee,-5,12", args[4]:find("R", 1, true) and "ammo,0" or nil }
+		local rows = { "g_G,100,120", "g_N,0,0", "g_T,20000,21000", "g_D,900,950", "g_H,3000,3300", "g_B,20000,21000", "g_M,500,450", "g_P,25000,26000", "g_R,0,0", "g_S,18000,18000", "g_avoid,20,22.5", "g_mh,500,450", "g_oh,0,0", "s_str,1200,1150", "s_mhSpeed,3.6,2.6", "s_resilCritCut,8.14,0", "c_capMelee,-5,12", args[4]:find("R", 1, true) and "ammo,0" or nil }
 		for _, row in ipairs(by) do table.insert(rows, row) end
 		return "", rows
 	end,
@@ -58,7 +58,7 @@ CST = {
 		if args[3] == "T" then return "none" end
 		return "", { "target,83,10643,0,0", "mh,0,6.5,0,0,24,20,49.5,1250,2.5,500,300,43", "mhHit,600,900,420,720,1200,1800,1500,2", "capMelee,8,8,0,0,0", "gr_capMelee,164,0,0,0", "maxArmor,49905", "maxResist,1519.5", "maxCrit,61.8,104.8", "maxAvoid,88,47,16", "maxHaste,10,50,1200,8.97,860", "spell,9,10,5,95,1.5", "avoid,5,10,5,0", "ehp_phys,60000,49.98", "ehp_holy,30000,0", "ehp_fire,31000,3", "ehp_nature,30000,0", "ehp_frost,40000,25", "ehp_shadow,30000,0", "ehp_arcane,30000,0" }
 	end,
-	CSTL = function () return "", { "goals," .. (HEALS and "MRDHPSBT" or "MRDPSBT"), "49909,S,D", "49930,W,D", "48505,S,U", HEALS and "48782,S,H" or nil } end,
+	CSTL = function () return "", { "goals," .. (HEALS and "MRDHPSBTGN" or "MRDPSBTG"), "49909,S,D", "49930,W,D", "48505,S,U", HEALS and "48782,S,H" or nil } end,
 }
 
 date = date or os.date
@@ -288,6 +288,9 @@ function CHECK(t)
 		shows("Burst") says("from one heal") says("With Spell 48782, Spell 48825")
 		time.__scripts.OnValueChanged(time, 5) t.tick(2) assert(last("CSTM")[13] == "30") shows("30s")
 		time.__scripts.OnValueChanged(time, 3) t.tick(2)
+		J.TryGear.pickGoal.__scripts.OnClick(J.TryGear.pickGoal)
+		assert(not entry("Health Regen").disabled and not entry("Mana Regen").disabled, "a healer can't pick a regen goal")
+		aim("Health Regen") t.tick(2) hides("Keep My Caps") hides("30s")
 		NOSPELL = true aim("Spell Damage") t.tick(2) says("You know no spell for this goal.") NOSPELL = nil
 	end)
 	t.step("Tank: avoidance on the side, crits, and the stance", function ()

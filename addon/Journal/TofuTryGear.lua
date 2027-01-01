@@ -37,6 +37,8 @@ local GOALS = {
 	{ key = "T", group = "Tanking", name = "Tank", unit = "mixed damage to kill you", tip = "First no critical hits from your target, or as close as your gear gets. Warriors and paladins hold a shield if they have one. Then the most damage it takes to kill you, half of it physical and half from the school you resist least.", avoids = true, tank = true },
 	{ key = "P", group = "Tanking", name = "Tank: Physical", unit = "physical damage to kill you", tip = "As Tank, but only physical damage counts: health and armor.", avoids = true, tank = true },
 	{ key = "S", group = "Tanking", name = "Tank: Magic", unit = "magic damage to kill you", tip = "Health and resistance, against the school you resist least. Shields and defense are not looked at, because they don't stop spells." },
+	{ key = "G", group = "Recovery", name = "Health Regen", unit = "health every 5 seconds out of combat", nocaps = true, tip = "The most health you get back while standing out of combat, from spirit and health regeneration on your gear. Food and bandages are not counted, nor are enchants of health regeneration." },
+	{ key = "N", group = "Recovery", name = "Mana Regen", unit = "mana every 5 seconds without casting", nocaps = true, tip = "The most mana you get back while you cast nothing, from spirit, intellect, and mana regeneration on your gear. Drinking is not counted." },
 }
 -- How long the healing lasts, in seconds; 0 is the biggest single heal.
 local TIMES = { 0, 5, 10, 15, 30 }
@@ -976,6 +978,8 @@ local function changes()
 		H = { healTime() == 0 and "Biggest Heal" or "Healing per Second", "On one target, " .. healUnit() .. "." },
 		P = { "Physical Survival", "How much physical damage it takes to kill you." },
 		S = { "Magic Survival", "How much damage it takes to kill you from the school you resist least." },
+		G = { "Health Regen", "Every 5 seconds, standing out of combat." },
+		N = { "Mana Regen", "Every 5 seconds while you cast nothing." },
 	}
 	-- What the set is for comes first, before the caps, and beside one kind of weapon the other.
 	local own = figures[mine.key] or { mine.name, mine.tip }
@@ -989,7 +993,8 @@ local function changes()
 	for _, g in ipairs(J.StatsList) do
 		for _, r in ipairs(g.rows) do
 			local v = f["s_" .. r.key]
-			if v and not SPEEDS[r.kind] then
+			-- A regeneration goal stands first already.
+			if v and not SPEEDS[r.kind] and not (mine.key == "G" and r.key == "hpRegen" or mine.key == "N" and r.key == "mana5") then
 				local function show(value) return (S.show(r, value):gsub("^%+", "")) end
 				-- The list writes what is taken off with a minus: more of it goes down.
 				local down = r.kind == "less"
