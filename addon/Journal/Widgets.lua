@@ -218,31 +218,21 @@ function J.CreateWorkNotice(host, text, small)
 	return cover
 end
 
--- Shows a box's text from its first letter whenever all of it fits. The client moves the first letter it shows only when the cursor leaves what is shown (Wow.exe 0x966710), so a text that came while the box was narrower, or that was longer before, stays cut off at the left although there is room.
--- With the cursor at 0 the client goes back to the first letter at its next update. It says where the cursor is (OnCursorChanged) in that same update, before any key can come, and there the cursor goes back to its place.
+-- Keeps a box from staying cut off at the left. The client moves the first letter a box shows only when the cursor leaves what is shown (Wow.exe 0x966710), so a text that got shorter, or a box that got wider, would keep its old first letter although there is room. SetText with another text goes back to the first letter (Wow.exe 0x966580; with the same text it does nothing, so the box is emptied first). The cursor is put back in the same update, before the client draws the box, so it is never seen anywhere else. A text that only grows is left alone.
 local function showFromStart(eb)
-	local ruler = eb:CreateFontString(nil, "BACKGROUND") -- never placed, so never drawn
-	local text, width, looks, back
-	local function restore(self)
-		local at = back
-		back = nil
-		if at then self:SetCursorPosition(at) end
-	end
-	eb:HookScript("OnCursorChanged", restore)
+	local text, width, looks = "", nil, 0
 	eb:HookScript("OnUpdate", function (self)
-		restore(self)
 		local now, room = self:GetText() or "", self:GetWidth() or 0
-		if now ~= text or room ~= width then text, width, looks = now, room, 3 end -- the client may know a new width a frame later
-		if (looks or 0) == 0 then return end
+		if room ~= width then looks = 3 -- the client may know a new width a frame later
+		elseif #now < #text then looks = math.max(looks, 1) end
+		text, width = now, room
+		if looks == 0 then return end
 		looks = looks - 1
-		local font, size, flags = self:GetFont()
-		if not font or now == "" then return end
-		ruler:SetFont(font, size, flags)
-		ruler:SetText(now)
-		local left, right = self:GetTextInsets()
-		if ruler:GetStringWidth() + 6 > room - (left or 0) - (right or 0) then return end -- too long: the client follows the cursor
-		back = self:GetCursorPosition()
-		self:SetCursorPosition(0)
+		if now == "" then return end
+		local at = self:GetCursorPosition()
+		self:SetText("")
+		self:SetText(now)
+		self:SetCursorPosition(at)
 	end)
 end
 

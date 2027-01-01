@@ -31,7 +31,10 @@ local function editBox()
 	local b = base()
 	b.text, b.cursor, b.first, b.dirty = "", 0, 0, false
 	function b:GetText() return self.text end
-	function b:SetText(s) self.text, self.cursor, self.dirty = s, #s, true end
+	function b:SetText(s) -- another text goes back to the first letter (0x966580), the same text does nothing
+		if s == self.text then return end
+		self.text, self.cursor, self.first, self.dirty = s, #s, 0, true
+	end
 	function b:GetCursorPosition() return self.cursor end
 	function b:SetCursorPosition(n) self.cursor, self.dirty = math.max(0, math.min(n, #self.text)), true end
 	function b:GetTextInsets() return 0, 0, 0, 0 end
@@ -39,6 +42,10 @@ local function editBox()
 	function b:Key(c) -- a letter typed, before the frame's update
 		self.text = self.text:sub(1, self.cursor) .. c .. self.text:sub(self.cursor + 1)
 		self.cursor, self.dirty = self.cursor + 1, true
+	end
+	function b:Edit(from, to, new) -- what the player's keys do: letters from+1 to `to` become new, the first letter shown stays
+		self.text = self.text:sub(1, from) .. new .. self.text:sub(to + 1)
+		self.cursor, self.dirty = from + #new, true
 	end
 	function b:Shown() return self.text:sub(self.first + 1, self.first + math.floor(self.w / WIDE)) end
 	function b:Update()
@@ -48,6 +55,7 @@ local function editBox()
 		local fits = math.floor(self.w / WIDE)
 		if self.cursor < self.first then self.first = math.max(0, self.cursor - math.floor(fits * 0.25))
 		elseif self.cursor > self.first + fits then self.first = math.max(0, self.cursor - math.floor(fits * 0.75)) end
+		self.drawn = self.cursor -- where the caret is drawn this frame
 		self:Run("OnCursorChanged", 0, 0, 1, 12)
 	end
 	return b
@@ -101,35 +109,76 @@ end
 local function frames(f, n) for _ = 1, n or 5 do f:Update() end end
 
 local NAME = "X-53 Touring Rocket"
+local LONG = "Reins of the X-53 Touring Rocket"
+-- every frame, the caret is drawn where the cursor is: a caret drawn elsewhere for one frame is seen to jump
+local function still(what, box, n)
+	for _ = 1, n or 5 do
+		local at = box.cursor
+		box.drawn = nil
+		box:Update()
+		if box.drawn then check(what .. ": the caret drawn", box.drawn, at) end
+		check(what .. ": the cursor", box.cursor, at)
+	end
+end
+
 local b = J.CreateEditBox(UIParent, 0)
 b:SetText(NAME)
-frames(b)
+still("a text set before the box had its width", b)
 b:SetWidth(150)
-frames(b)
+still("the width arrives", b)
 check("a text set before the box had its width", b:Shown(), NAME)
-check("its cursor", b.cursor, #NAME)
 
 b = J.CreateEditBox(UIParent, 150)
-b:SetText("Reins of the X-53 Touring Rocket")
-frames(b)
+b:SetText(LONG)
+still("a long text", b)
 check("a text that is too long shows its end", b:Shown():sub(-6), "Rocket")
 b:SetText(NAME)
-frames(b)
+still("a shorter text after a longer one", b)
 check("a shorter text after a longer one", b:Shown(), NAME)
 
 b:SetText("")
 frames(b)
-for c in ("X-53 Turing Rocket"):gmatch(".") do b:Key(c) b:Update() end
-check("letters typed one a frame", b.text, "X-53 Turing Rocket")
+local sets = 0
+local set = b.SetText
+b.SetText = function (self, s) sets = sets + 1 set(self, s) end
+for c in LONG:gmatch(".") do b:Key(c) still("typing", b, 2) end
+check("letters typed one a frame", b.text, LONG)
+check("typing never sets the text", sets, 0)
+check("typing past the edge shows the end", b:Shown():sub(-6), "Rocket")
+
+while #b.text > #"Reins of the X-53" do
+	b:Edit(b.cursor - 1, b.cursor, "")
+	still("deleting", b, 2)
+end
+check("deleted down to what fits", b:Shown(), "Reins of the X-53")
+
+b:SetText(LONG)
+still("a long text again", b)
+b:Edit(0, #b.text, "T")
+still("a long text selected and typed over", b)
+for c in ("abard"):gmatch(".") do b:Key(c) still("typing after it", b, 2) end
+check("a long text selected and typed over", b:Shown(), "Tabard")
+
+b:SetText(LONG)
+still("a long text a third time", b)
+b:SetCursorPosition(8)
+still("the cursor moved into it", b)
+b:Edit(8, #b.text, "")
+still("its end deleted", b)
+check("its end deleted", b:Shown(), "Reins of")
+
+b:SetText(NAME)
+still("a text that fits", b)
 b:SetCursorPosition(6)
-frames(b)
+still("the cursor in the middle", b)
+b:Edit(5, 6, "")
+still("a letter deleted in the middle", b)
 b:Key("o")
-b:Update()
 b:Key("O")
-frames(b)
-check("letters typed in the middle", b.text, "X-53 ToOuring Rocket")
-check("the cursor after them", b.cursor, 8)
-check("all of it is shown", b:Shown(), "X-53 ToOuring Rocket")
+still("letters typed in the middle", b)
+check("letters typed in the middle", b.text, "X-53 oOouring Rocket")
+check("the cursor after them", b.cursor, 7)
+check("all of it is shown", b:Shown(), "X-53 oOouring Rocket")
 
 local function area()
 	local s = J.CreateScrollArea(UIParent)
