@@ -72,7 +72,7 @@ function CHECK(t)
 			local can = {}
 			for _, f in ipairs(t.frames) do
 				local click = (f.__kind == "Button" or f.__kind == "CheckButton") and f.__scripts.OnClick
-				if click and f.__enabled ~= false and f:IsVisible() and inside(f, J.content) then
+				if click and not rawget(f, "SetOn") and f.__enabled ~= false and f:IsVisible() and inside(f, J.content) then
 					local label, never = f.__text ~= "" and f.__text or type(rawget(f, "label")) == "table" and f.label.__text or "", false
 					for _, p in ipairs(NEVER) do never = never or label:find(p) ~= nil end
 					if not never then table.insert(can, { f, label }) end

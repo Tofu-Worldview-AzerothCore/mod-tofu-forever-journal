@@ -1,13 +1,15 @@
 -- Tofu Worldview fork: the Titles sub-tab of Accomplishments (claude/cj/achievements.md): every title the server has, who on the account has it, and where it comes from. Shared parts: TofuAccomplish.lua. Server prefix TTL (src/JournalTofuAchievements.cpp).
 --
--- Top: the title in use with the count, and the Recently earned card. Below, core's catalog page (CorePage.lua) without a detail panel: the sidebar with All titles, the categories or the expansions (Organize), and one table. Its headings are the sidebar's rows under the one picked; a column sorts everything listed and takes them away until another click in the sidebar. The box in Equipped puts a title on or takes it off; a click on a row opens where the title comes from.
+-- Top: the title in use with the count, and the Recently earned card. Below, core's catalog page (CorePage.lua) without a detail panel: the sidebar with All titles, the categories or the expansions (Organize), and one table. Its headings are the sidebar's rows under the one picked; a column sorts everything listed and takes them away until another click in the sidebar. The box in Equipped puts a title on or takes it off; a click on a row opens where the title comes from. The star makes a title a favorite (J.TogglePin, kind "titles"), for the whole account: Favorites is the sidebar's first row, and Equipment's Titles view lists them (Chris, 2026-12-31).
+--
+-- What Equipment's view (TofuTitleView.lua) shares is J.Titles: Data() the last answer, Load(done), Icon(t), Tooltip(t, tip), SourceRow(t) (the link of a side panel), Worn() (the title in use, by its bit), and CreateWearBox(row) with row.DrawWorn(t), the box and the green of the one in use. Event TITLE_WORN: what is in use may have changed.
 
 local J = Journal
 local A = J.Accomplish
 
 local KEY = "titles"
 local ICONS = "Interface\\Icons\\"
-local TITLE_END = 520 -- where the title's column ends
+local TITLE_END = 466 -- where the title's column ends
 
 -- The categories in the sidebar's order. A leaf's id is the server's group (GroupOf in src/JournalTofuAchievements.cpp).
 local GROUPS = {
@@ -177,6 +179,69 @@ local function tooltip(t, tip)
 end
 
 -----------------------------------------
+-- the title in use, and what Equipment's view shares
+
+-- The client learns of a change from the server a moment after the click, so the click's own choice shows until then.
+local asked, askedUntil
+local function worn()
+	local current = GetCurrentTitle and GetCurrentTitle() or -1
+	if asked and (current == asked or GetTime() > askedUntil) then asked = nil end
+	return asked or current
+end
+local function wear(bit_)
+	if not SetCurrentTitle then return end
+	PlaySound("igMainMenuOptionCheckBoxOn")
+	SetCurrentTitle(bit_)
+	asked, askedUntil = bit_, GetTime() + 3
+	J.Fire("TITLE_WORN")
+	J.After(3.2, function () J.Fire("TITLE_WORN") end)
+end
+local listener = CreateFrame("Frame")
+listener:RegisterEvent("UNIT_NAME_UPDATE") -- a title put on or taken off, here or in the character window
+listener:SetScript("OnEvent", function (_, _, unit) if unit == "player" then J.Fire("TITLE_WORN") end end)
+
+local T = { Icon = iconOf, Tooltip = tooltip, Worn = worn }
+J.Titles = T
+function T.Data() return data end
+function T.Load(done)
+	loadTitles(function (d)
+		if d then data = d end
+		done(d)
+	end)
+end
+function T.SourceRow(t)
+	-- The client lacks the other faction's achievements; the server sent the name of those.
+	if fromAchievement(t) and not A.Info(t.source).missing then return J.AchievementRow(t.source) end
+	if t.kind == "Q" then return J.QuestRow(t.source, sourceText(t), { icon = iconOf(t) }) end
+	return { icon = iconOf(t), text = sourceText(t) }
+end
+-- row.entry is the title; the caller places the box.
+function T.CreateWearBox(row)
+	row.worn = row:CreateTexture(nil, "BACKGROUND")
+	row.worn:SetAllPoints(row)
+	row.worn:SetTexture("Interface\\Buttons\\WHITE8X8")
+	row.worn:SetVertexColor(0.1, 0.5, 0.1, 0.5)
+	local box = J.CreateCheck(row)
+	row.wear = box
+	box:SetScript("OnClick", function ()
+		local t = row.entry
+		if t then wear(worn() == t.bit and -1 or t.bit) end
+	end)
+	J.SetTooltip(box, function (tip) tip:AddLine(row.entry and worn() == row.entry.bit and "Click to take this title off." or "Click to wear this title.") end)
+	function row.DrawWorn(t)
+		local on = worn() == t.bit
+		J.SetShown(row.worn, on)
+		J.SetShown(box, t.doneHere == true)
+		box:SetChecked(on)
+	end
+	return box
+end
+
+-- Only a title that somebody on the account has can become a favorite; one that is one can always be taken out.
+local function favorite(t) return J.IsPinned(KEY, t.id) end
+local function canFavorite(t) return t.first ~= nil or t.doneHere == true end
+
+-----------------------------------------
 -- the page
 
 local function saved()
@@ -188,22 +253,9 @@ local function build(panel)
 	local page
 	local function view() return J.ViewFor(KEY) end
 
-	-- The title in use. The client learns of a change from the server a moment after the click, so the click's own choice shows until then.
-	local asked, askedUntil
-	local function worn()
-		local current = GetCurrentTitle and GetCurrentTitle() or -1
-		if asked and (current == asked or GetTime() > askedUntil) then asked = nil end
-		return asked or current
-	end
 	local function redraw() if page and page.data and panel:IsVisible() then page.Draw() end end
-	local function wear(bit_)
-		if not SetCurrentTitle then return end
-		PlaySound("igMainMenuOptionCheckBoxOn")
-		SetCurrentTitle(bit_)
-		asked, askedUntil = bit_, GetTime() + 3
-		redraw()
-		J.After(3.2, redraw)
-	end
+	J.On("TITLE_WORN", redraw)
+	J.On("COLLECTION_PINS", function (kind) if kind == KEY then redraw() end end)
 
 	local orders = {
 		{ key = "category", name = "By category", tip = "What each title is given for.", path = function (t) return PATHS[t.group] end },
@@ -256,6 +308,7 @@ local function build(panel)
 		{ key = "date", name = "Date", tip = "When its achievement was earned.", first = "down", left = 680, width = 66, value = function (t) local f = shownFirst(t, view()) return f and (f.date or 0) > 0 and f.date or nil end },
 		{ key = "points", name = "Points", title = "Achievement points", tip = "The points of its achievement and of every achievement it takes to get there, each counted once. Feats of Strength give none.", first = "down", left = 758, width = 50, value = function (t) return t.points end },
 		{ key = "worn", name = "Equipped", tip = "Tick a title to wear it, and untick it to wear none.", first = "down", left = 822, width = 70, center = true, value = function (t) return worn() == t.bit and 2 or t.doneHere and 1 or nil end },
+		{ key = "favorite", name = "Favorite", tip = "A star keeps a title in Favorites, here and on Character, Equipment, for all your characters.", first = "down", left = 470, width = 62, center = true, value = function (t) return favorite(t) and 1 or nil end },
 	}
 
 	local function makeRow(b)
@@ -264,10 +317,6 @@ local function build(panel)
 		b.figure:SetPoint("TOPRIGHT", b, "TOPLEFT", TITLE_END, -4)
 		b.marks:ClearAllPoints()
 		b.marks:SetPoint("BOTTOMRIGHT", b, "BOTTOMLEFT", TITLE_END, 2)
-		b.worn = b:CreateTexture(nil, "BACKGROUND")
-		b.worn:SetAllPoints(b)
-		b.worn:SetTexture("Interface\\Buttons\\WHITE8X8")
-		b.worn:SetVertexColor(0.1, 0.5, 0.1, 0.5)
 		b.cells = {}
 		for i = 2, 4 do
 			local c = columns[i]
@@ -277,13 +326,19 @@ local function build(panel)
 			fs:SetJustifyH(c.key == "points" and "RIGHT" or "LEFT")
 			b.cells[c.key] = fs
 		end
-		b.wear = J.CreateCheck(b)
-		b.wear:SetPoint("CENTER", b, "LEFT", columns[5].left + columns[5].width / 2, 0)
-		b.wear:SetScript("OnClick", function ()
-			local t = b.entry
-			if t then wear(worn() == t.bit and -1 or t.bit) end
+		T.CreateWearBox(b):SetPoint("CENTER", b, "LEFT", columns[5].left + columns[5].width / 2, 0)
+		b.star = J.CreateFavoriteStar(b)
+		b.star:SetPoint("CENTER", b, "LEFT", columns[6].left + columns[6].width / 2, 0)
+		b.star:SetScript("OnClick", function ()
+			if not b.entry then return end
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			J.TogglePin(KEY, b.entry.id)
 		end)
-		J.SetTooltip(b.wear, function (tip) tip:AddLine(b.entry and worn() == b.entry.bit and "Click to take this title off." or "Click to wear this title.") end)
+		J.SetTooltip(b.star, function (tip)
+			local on = b.entry and favorite(b.entry)
+			tip:AddLine(on and "Unfavorite" or "Favorite")
+			tip:AddLine(on and "Takes it out of Favorites, here and on Character, Equipment, for all your characters." or "Keeps it in Favorites, the first category of this page, for all your characters. It also appears on Character, Equipment, under Titles, on every character that has it.", 1, 1, 1, true)
+		end)
 		J.SetTooltip(b, function (tip, self) if self.entry then tooltip(self.entry, tip) end end)
 		-- A heading has nothing of a title's.
 		local heading = b.Heading
@@ -291,12 +346,13 @@ local function build(panel)
 			heading(self, h)
 			self.worn:Hide()
 			self.wear:Hide()
+			self.star:Hide()
 			for _, fs in pairs(self.cells) do fs:SetText("") end
 		end
 	end
 
 	local function drawRow(b, t)
-		local first, on = shownFirst(t, view()), worn() == t.bit
+		local first = shownFirst(t, view())
 		local shade = not first and 0.55
 		b:Fill({ icon = iconOf(t), name = t.text, color = shade and { shade, shade, shade }, desc = sourceText(t), marks = t, locked = not first and J.StageLocked(t.era) })
 		b.check:SetDesaturated(not first)
@@ -304,9 +360,9 @@ local function build(panel)
 		b.cells.date:SetText(first and J.FormatDate(first.date) or "-")
 		b.cells.points:SetText(t.points and J.Number(t.points) or "-")
 		for _, fs in pairs(b.cells) do fs:SetTextColor(shade or 1, shade or 1, shade or 1) end
-		J.SetShown(b.worn, on)
-		J.SetShown(b.wear, t.doneHere == true)
-		b.wear:SetChecked(on)
+		b.DrawWorn(t)
+		J.SetShown(b.star, favorite(t) or canFavorite(t))
+		b.star:SetOn(favorite(t))
 	end
 
 	-----------------------------------------
@@ -382,8 +438,7 @@ local function build(panel)
 		data = {
 			peek = function () return data end,
 			load = function (_, done)
-				loadTitles(function (d)
-					if d then data = d end
+				T.Load(function (d)
 					done(d)
 					reveal()
 				end)
@@ -394,6 +449,7 @@ local function build(panel)
 		},
 		organize = {
 			orders = orders, tops = true,
+			pinned = J.Derive(J.FAVORITES, { tip = "Your favorites, on any character. Each is in its own category too, and those a character has are on Character, Equipment, under Titles.", is = favorite }),
 			all = { name = "All titles", icon = ICONS .. "INV_Scroll_11", tip = "Every title there is, under a heading for each part of this list." },
 			keep = function (t, v) return select(2, J.CountIn(t, v or view())) > 0 end,
 			count = function (t)
@@ -403,10 +459,11 @@ local function build(panel)
 		},
 		-- The hover of a row counts by faction too.
 		mark = function (tree)
-			local lists = { all = {} }
+			local lists = { all = {}, pinned = {} }
 			for _, t in ipairs(data.list) do
 				if not gone(t) then
 					table.insert(lists.all, t)
+					if favorite(t) then table.insert(lists.pinned, t) end
 					for _, node in ipairs(pathOf(t)) do
 						lists[node.id] = lists[node.id] or {}
 						table.insert(lists[node.id], t)
@@ -437,14 +494,8 @@ local function build(panel)
 
 	local events = CreateFrame("Frame", nil, panel)
 	events:RegisterEvent("KNOWN_TITLES_UPDATE")
-	events:RegisterEvent("UNIT_NAME_UPDATE") -- a title put on or taken off, here or in the character window
-	events:SetScript("OnEvent", function (_, event, unit)
-		if not panel:IsVisible() then return end
-		if event == "KNOWN_TITLES_UPDATE" then
-			J.Debounce("tofu-titles-update", 1.0, function () if panel:IsVisible() then page.Refresh() end end)
-		elseif unit == "player" then
-			redraw()
-		end
+	events:SetScript("OnEvent", function ()
+		if panel:IsVisible() then J.Debounce("tofu-titles-update", 1.0, function () if panel:IsVisible() then page.Refresh() end end) end
 	end)
 end
 

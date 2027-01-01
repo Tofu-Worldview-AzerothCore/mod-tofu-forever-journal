@@ -146,7 +146,8 @@ function J.CreateOrganizer(spec)
 		-- One saved long ago, or asked for by its group alone, says its top row itself.
 		if not top and type(picked) == "string" then top = picked:match("^[^:/]+") end
 		if spec.tops then
-			org.Pick(top and tops[top] and top or tree[1] and tree[1].id)
+			-- What the player pinned is a row they pick, never the one a page opens on while it has one for everything.
+			org.Pick(top and tops[top] and top or tree[1] and (spec.all and "all" or tree[1].id))
 			return tree
 		end
 		local best

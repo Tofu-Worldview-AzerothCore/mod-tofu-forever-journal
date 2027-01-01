@@ -312,6 +312,23 @@ function J.CreateSectionBar(parent, toggle)
 	return b
 end
 
+-- The star that makes a row of a list a favorite: gold when it is one, a faint gray when not. The page gives it its click and hover. star:SetOn(on).
+function J.CreateFavoriteStar(parent)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(20, 20)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetTexture(J.FAVORITES.icon)
+	b.icon:SetSize(16, 16)
+	b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+	J.CreateHighlight(b, 0.3)
+	function b:SetOn(on)
+		self.on = on and true or false
+		self.icon:SetDesaturated(not on)
+		self.icon:SetAlpha(on and 1 or 0.35)
+	end
+	return b
+end
+
 -- A card that lists things in sections under one header: an arrow that folds the whole card, its name, a count, a search, and the button that closes or opens every section (All Stats and All Skills on Attributes & Skills). The page draws the rows on card.content.
 -- o: saved() gives the table that keeps .folded and .closed (sections by name), names() every section's name, changed() draws the page again, tip the hover of the search.
 -- card:Begin(width) starts a drawing and returns whether the card is open and the y under the header; card:Section(name, figure, y) puts a section's blue bar there and returns whether it is open and the y under it; card:Finish(y, count) ends it and returns the card's height. card:Want() is what is searched, in lower case. card:Unfold() opens the card for the next drawing.
