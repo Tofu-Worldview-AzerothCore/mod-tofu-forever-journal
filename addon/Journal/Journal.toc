@@ -118,6 +118,7 @@ TofuCharPet.lua
 TofuCompanions.lua
 TofuSpellTypes.lua
 TofuCurrencies.lua
+TofuTitleView.lua
 TofuSpells.lua
 TofuTalents.lua
 TofuPeople.lua

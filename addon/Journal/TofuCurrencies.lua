@@ -7,8 +7,8 @@
 --   J.CurrencyOf(item)            the currency an item is, or nil
 --   J.OpenCurrency(item)          opens the view with it open, or as it was without one; true when it is open
 --   J.ToggleCurrencies()          the same for a key: closes the Journal while the view is shown
---   J.ShowCurrencies(on)          Equipment's switch; CURRENCY_VIEW is fired
---   J.CurrenciesShown()           whether it is on; off again when the Journal closes
+--   J.ShowCurrencies(on)          turns Equipment to this view, or back to its numbers (J.ShowEquipmentView, TofuTryGear.lua)
+--   J.CurrenciesShown()           whether Equipment is on it
 --   J.CreateCurrencyView(parent)  the view, once, for Equipment
 --   J.HONOR, J.ARENA              the items that stand for honor and arena points
 
@@ -120,7 +120,6 @@ local function watchedCount()
 end
 
 local view
-local shown = false     -- Equipment's right side shows the currencies, not the numbers
 local opened = {}       -- by item: which of them are open
 local turned = {}       -- what a click opened or closed inside them (d.Fold, d.Opens)
 local target            -- the currency J.OpenCurrency asked for, until the list is drawn
@@ -277,7 +276,7 @@ local function drawSources(d, c, f, loading)
 	if #list == 0 and not c.how then d.Line("Nothing the server lists gives it.", 0.6, 0.6, 0.6, nil, DEEP) end
 end
 
-local function onScreen() return shown and Journal.IsTabShown(KEY) end
+local function onScreen() return J.CurrenciesShown() and Journal.IsTabShown(KEY) end
 
 local function drawVendors(d, c, f, loading)
 	local list = f and f.vendors
@@ -424,22 +423,17 @@ end
 -----------------------------------------
 -- the ways in
 
-function J.CurrenciesShown() return shown end
+function J.CurrenciesShown() return J.EquipmentView() == "currencies" end
 
-function J.ShowCurrencies(on)
-	shown = on and true or false
-	J.Fire("CURRENCY_VIEW")
-	if view and view:IsVisible() then redraw() end
-	J.Fire("STOCK_CHANGED")
-end
+function J.ShowCurrencies(on) J.ShowEquipmentView(on and "currencies" or "stats") end
 
 function J.OpenCurrency(item)
 	local c = byItem[item]
 	J.RememberPlace(KEY)
 	if c then target, opened[c.id], failed[c.id] = c, true, nil end
-	shown = true
-	local done = J.OpenSection(KEY)
 	J.ShowCurrencies(true)
+	local done = J.OpenSection(KEY)
+	redraw()
 	return done
 end
 
@@ -449,13 +443,8 @@ function J.ToggleCurrencies()
 	return J.OpenCurrency()
 end
 
-J.RegisterPlace(KEY, {
-	get = function () return { view = shown and "currencies" or "stats", name = shown and "Currencies" or nil } end,
-	set = function (p) J.ShowCurrencies(p.view == "currencies") end,
-})
-
 J.On("START_OVER", function ()
-	shown, target = false, nil
+	target = nil
 	wipe(opened)
 	wipe(turned)
 	wipe(failed)
