@@ -24,6 +24,8 @@ looks = {int(m[1]): m[2] for m in re.finditer(r"^\(\d+, \d+, (\d+), '(.*)'\)", s
 assert len(looks) > 200, "only %d looks read" % len(looks)
 missing = [name for look, name in looks.items() if base + look % 1000000 not in listed]
 assert not missing, "no size for: " + ", ".join(missing)
-unplaced = [numbers for numbers, tail in listed.values() if "nil" not in numbers and not re.match(r", (true|false, -?[\d.]+, -?[\d.]+, [\d.]+)$", tail)]
+unplaced = [numbers for numbers, tail in listed.values() if "nil" not in numbers and not re.match(r", (true|false, -?[\d.]+, -?[\d.]+, [\d.]+)(, (x|y|side) = -?[\d.e-]+)*$", tail)]
 assert not unplaced, "%d creatures with a camera of their own have no place for it" % len(unplaced)
+ram, cow = listed[2098][1], listed[2442][1]
+assert re.search(r"side = -0\.[78]", ram) and "side" not in cow, "the Ram's camera looks to one side, the Cow's doesn't: %r, %r" % (ram, cow)
 print("model fit test OK (%d looks)" % len(looks))

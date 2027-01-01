@@ -258,6 +258,39 @@ function CHECK(t)
 		assert(tilt(22) == 0 and m.__y < -0.5, "a small one is leaned, or not brought down to where the camera looks: " .. m.__y)
 	end)
 
+	t.step("a fixed camera that looks to one side, and a middle that isn't over the feet: in the middle of the frame, turned too", function ()
+		-- The Ram's row: its middle 0.343 yards before its feet, and the camera looks 0.822 to its right.
+		local fit = { 1.26, 1.851, 1.469, 1.714, "2098", true, x = 0.343, y = 0.1, side = -0.822 }
+		ModelViewLib.LoadFits({ fit }, {})
+		local m = CreateModelView(host)
+		function m:GetEffectiveScale() return 0.9 end
+		local yard = 0.9 / (0.6 * math.sqrt(1 + (1024 / 768) ^ 2))
+		local forward, right, up
+		function m:SetPosition(d, x, y) forward, right, up = d * yard, x * yard, y * yard self.__y = y end
+		ModelViewLib.BeforeLoad(m)
+		ModelViewLib.Frame(m, 2098)
+		-- How far off the camera's line of sight, from (5.5556, 0) through (0, -0.822), its middle is.
+		local function off()
+			local turn = (m.__facing + math.pi) % (2 * math.pi) - math.pi
+			local tilt = math.floor(m.__facing / (2 * math.pi) + 0.5) * 0.01
+			local s = m.__scale * yard
+			local x, y = s * (fit.x * math.cos(turn) - fit.y * math.sin(turn)), s * (fit.x * math.sin(turn) + fit.y * math.cos(turn))
+			local high = s * fit[1]
+			return right + y - fit.side * (1 - (forward + x) / 5.5556), up + high * math.cos(tilt) - x * math.sin(tilt)
+		end
+		local side, height = off()
+		assert(math.abs(side) < 0.06 and math.abs(height - 1.851) < 1e-6, "it starts off to the side: " .. side .. ", " .. height)
+		for _ = 1, 4 do
+			ModelViewLib.Turn(m, 1.3)
+			side = off()
+			assert(math.abs(side) < 0.06, "turned, it swings out: " .. side)
+		end
+		m.mvView.tilt = 60
+		ModelViewLib.Turn(m, 0)
+		side, height = off()
+		assert(math.abs(side) < 0.12 and math.abs(height - 1.851) < 1e-6, "tilted, its middle moves: " .. side .. ", " .. height)
+	end)
+
 	t.step("the light of a locked one, and of a locked ghost", function ()
 		local m = CreateModelView(host)
 		local function light(entry, locked)
