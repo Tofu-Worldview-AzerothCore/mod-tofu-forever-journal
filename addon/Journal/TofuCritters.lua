@@ -1,19 +1,19 @@
 -- Tofu Worldview fork: World's Critters tab (key critters), laid out as the Stable's Bestiary (Chris, 2026-12-30). Server commands BTYC and BTYP (src/JournalTofuBounty.cpp); what it shares with Rares and World Bosses is J.Bounty (TofuBounty.lua). Docs: claude/cj/world.md, Rares, Critters, and World Bosses.
 --
--- Left: the critters by kind, place, or expansion, and the pinned ones. What nobody can meet stands under Unobtainable, gray and in no total (Chris, 2026-12-31). Middle: a row for each critter, green once somebody of the view killed it or gave it a /love, with a skull once it was killed; a click opens it to the places where it lives, each a click from Exploration's map or the dungeon's page. Right: the critter picked, large.
+-- Left: the critters by kind, place, or expansion, and the pinned ones. What nobody can meet stands under Unobtainable, gray and in no total (Chris, 2026-12-31). Middle: a row for each critter, green and with a star once somebody of the view killed it or gave it a /love, which the page never tells apart (Chris, 2026-12-31); a click opens it to the places where it lives, each a click from Exploration's map or the dungeon's page. Right: the critter picked, large.
 
 local J = Journal
 local B = J.Bounty
 
 local KEY = "critters"
 local LIST_WIDTH = 290 -- as the Bestiary's
-local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local ICONS = "Interface\\Icons\\"
 
 -- What Organize calls a kind: a group, and in it families with the names of their critters, by the models they have (CreatureDisplayInfo.dbc). A critter no family names goes by a word of its name (words), else to the last family.
 local KINDS = {
 	{ id = "small", name = "Small Mammals", icon = "Spell_Magic_PolymorphRabbit", families = {
-		{ id = "rats", name = "Rats and Mice", icon = "INV_Misc_Monster_MouseTail", words = { "rat", "mouse", "vermin" }, names = {} },
+		{ id = "rats", name = "Rats and Mice", icon = "INV_Pet_Mouse", words = { "rat", "mouse", "vermin" }, names = {} },
 		{ id = "rabbits", name = "Rabbits and Hares", icon = "Spell_Magic_PolymorphRabbit", words = { "rabbit", "hare", "bunny", "wabbit", "wolpertinger" }, names = { "Fizzles", "Fluffy", "Thudder" } },
 		{ id = "squirrels", name = "Squirrels and Marmots", icon = "INV_Misc_MonsterTail_03", words = { "squirrel", "marmot", "lemming", "prairie dog", "gopher" }, names = { "Noarm", "Nibbles", "Trapped Animal" } },
 		{ id = "skunks", name = "Skunks", icon = "INV_Misc_Pelt_03", words = { "skunk" }, names = { "Flora" } },
@@ -102,8 +102,9 @@ local function load(view, answer)
 				if r[1] == "C" then
 					local e = { id = id, low = num(r[3]), high = num(r[4]), state = num(r[5]), kills = num(r[6]), lastKill = num(r[7]), name = text(r[8]), killedBy = J.NonEmpty(text(r[9])), killedAt = num(r[10]), lovedBy = J.NonEmpty(text(r[11])), lovedAt = num(r[12]), how = J.NonEmpty(text(r[13])), gone = num(r[14]) == 1, event = J.NonEmpty(text(r[15])), era = 0, places = {} }
 					e.family = familyOf(e.name)
-					-- When it was first had, whichever came first.
+					-- When it was first had, and by whom, whichever came first.
 					e.had = e.killedAt > 0 and e.lovedAt > 0 and math.min(e.killedAt, e.lovedAt) or math.max(e.killedAt, e.lovedAt)
+					if e.lovedAt > 0 and e.lovedAt == e.had then e.by = e.lovedBy else e.by = e.killedBy or e.lovedBy end
 					byId[id] = e
 					table.insert(out.entries, e)
 				elseif r[1] == "P" and byId[id] then
@@ -147,10 +148,11 @@ local function limited(e) return "|cffc299ffLimited time: " .. e.event .. "|r" e
 -- Why nobody can meet it.
 local function whyGone(e) return e.event and e.event .. " is over on this server." or "Nothing on this server brings it." end
 
+local function collected(e) return "Collected" .. B.ByWhom(e.by, e.had) end
+
 local function facts(e)
 	local out = { e.family.name, "level " .. levels(e) }
-	if B.Loved(e.state) then table.insert(out, "|cffff99ccLoved" .. B.ByWhom(e.lovedBy, e.lovedAt) .. "|r") end
-	if B.Killed(e.state) then table.insert(out, "|cff66ff66Killed" .. B.ByWhom(e.killedBy, e.killedAt) .. "|r") end
+	if done(e) then table.insert(out, "|cff66ff66" .. collected(e) .. "|r") end
 	if e.event then table.insert(out, limited(e)) end
 	if e.gone then
 		table.insert(out, "|cffff5555Unobtainable|r")
@@ -164,22 +166,16 @@ end
 local function factsHover(tip, o)
 	local e = o.entry
 	tip:SetText(e.name, 1, 1, 1)
-	for _, l in ipairs(B.KillLines(e)) do tip:AddLine(l[1], l[2][1], l[2][2], l[2][3], true) end
-	if B.Loved(e.state) then
-		local who = B.ByWhom(e.lovedBy, e.lovedAt)
-		tip:AddLine("|cffff99ccLoved|r" .. (who ~= "" and who or " (an achievement shows it)"), 1, 1, 1, true)
-	else
-		tip:AddLine("Not loved yet: target it and type /love", 1, 1, 1, true)
-	end
+	if done(e) then tip:AddLine(collected(e) .. (e.had == 0 and " (an achievement shows it)" or ""), 0.4, 1, 0.4, true) end
 	if e.event then tip:AddLine(limited(e), 1, 1, 1, true) end
-	if e.gone then tip:AddLine(whyGone(e) .. " It counts in no total.", 1, 0.33, 0.33, true) else tip:AddLine("Either one collects it.", 1, 0.82, 0, true) end
+	if e.gone then tip:AddLine(whyGone(e) .. " It counts in no total.", 1, 0.33, 0.33, true) elseif not done(e) then tip:AddLine("Kill it, or target it and type /love: either one collects it.", 1, 0.82, 0, true) end
 	tip:AddLine("ID " .. e.id, 0.6, 0.6, 0.6)
 end
 
--- The hover's line on the skull; whether there was anything to say.
-local function killedMark(tip, killed)
-	if killed then tip:AddLine("Killed", 1, 0.82, 0) end
-	return killed
+-- The hover's line on the star; whether there was anything to say.
+local function starMark(tip, had)
+	if had then tip:AddLine("Collected", 1, 0.82, 0) end
+	return had
 end
 
 -----------------------------------------
@@ -230,7 +226,7 @@ local function build(panel)
 				b:Fill({ cell = p.at == 0 and "Summoned" or p.label, side = p.count > 0 and p.count .. (p.count == 1 and " spot" or " spots") or p.at > 0 and "summoned" or "", sub = (r.entry.event and limited(r.entry) or p.areas or p.parent) .. (locked and "  |cffff6655(stage " .. p.era .. ")|r" or "") })
 			elseif r then
 				local e = r.entry
-				b:Fill({ label = e.name, icon = e.family.icon, level = 0, open = state.spread[e.id] or false, done = done(e), gray = e.gone, color = e.gone and GRAY or nil, mark = B.Killed(e.state), locked = J.StageLocked(e.era) and not done(e), picked = page.picked ~= nil and page.picked.id == e.id })
+				b:Fill({ label = e.name, icon = e.family.icon, level = 0, open = state.spread[e.id] or false, done = done(e), gray = e.gone, color = e.gone and GRAY or nil, mark = done(e), locked = J.StageLocked(e.era) and not done(e), picked = page.picked ~= nil and page.picked.id == e.id })
 			end
 		end
 		list.Update(#state.lines, page.message)
@@ -259,7 +255,7 @@ local function build(panel)
 		if r.nowhere then tip:SetText(whyGone(e), 1, 1, 1, 1, true) return end
 		if not p then
 			tip:SetText(e.name, 1, 1, 1)
-			killedMark(tip, B.Killed(e.state))
+			starMark(tip, done(e))
 			return
 		end
 		tip:SetText(e.name, 1, 1, 1)
@@ -321,7 +317,7 @@ local function build(panel)
 				click = function (e) panel.Page.ShowEntry(e) end,
 				tooltip = function (tip, e)
 					tip:SetText(e.name, 1, 1, 1)
-					tip:AddLine((e.lovedAt == e.had and "Loved" .. B.ByWhom(e.lovedBy, e.had) or "Killed" .. B.ByWhom(e.killedBy, e.had)), 1, 0.82, 0)
+					tip:AddLine(collected(e), 1, 0.82, 0)
 					tip:AddLine("Click to show it.", 0.6, 0.8, 1)
 				end,
 			},
@@ -334,11 +330,11 @@ local function build(panel)
 			-- One is always shown, as in the Bestiary.
 			default = function (p) return p.entries[1] end,
 			panel = function (frame)
-				local show = J.CreateShowcase(frame, { pins = { KEY }, mark = SKULL, marks = function (tip, o) return killedMark(tip, o.mark) end, facts = factsHover })
+				local show = J.CreateShowcase(frame, { pins = { KEY }, mark = STAR, marks = function (tip, o) return starMark(tip, o.mark) end, facts = factsHover })
 				show.frame:SetAllPoints(frame)
 				return { show = show, Show = function (e)
 					if not e then show.Set(nil) return end
-					show.Set({ id = e.id, name = e.name, icon = e.family.icon, mark = B.Killed(e.state), facts = facts(e), entry = e }, e.id, J.StageLocked(e.era) and not done(e))
+					show.Set({ id = e.id, name = e.name, icon = e.family.icon, mark = done(e), facts = facts(e), entry = e }, e.id, J.StageLocked(e.era) and not done(e))
 				end }
 			end,
 		},
@@ -348,7 +344,7 @@ local function build(panel)
 				local host = J.CreateInset(frame)
 				host:SetAllPoints(frame)
 				list = J.CreateList(host, J.OPENING_ROW, function (b)
-					J.CreateOpeningRow(b, { mark = SKULL })
+					J.CreateOpeningRow(b, { mark = STAR })
 					b:SetScript("OnClick", click)
 					J.SetTooltip(b, hover)
 				end, drawRows)

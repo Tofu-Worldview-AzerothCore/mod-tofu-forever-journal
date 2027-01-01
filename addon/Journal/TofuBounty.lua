@@ -2,7 +2,7 @@
 --
 -- The faction leaders are on PvP's Cities (TofuPvpBosses.lua), which shows them on Exploration through J.OpenCreatureSpot below. Who of the view killed what counts from install plus what the achievements already prove.
 --
--- Counted: every entry once for the account, whichever faction did it (Chris, 2026-12-26). A critter counts once it was killed or given a /love (Chris, 2026-12-30).
+-- Counted: every entry once for the account, whichever faction did it (Chris, 2026-12-26). A critter counts once it was killed or given a /love (Chris, 2026-12-30), and its page never says which (Chris, 2026-12-31).
 
 local J = Journal
 local Unescape = J.Unescape
@@ -25,11 +25,11 @@ local function critterDone(e) return killed(e.state) or loved(e.state) end
 
 -- The Filter's options, per page.
 for letter, s in pairs(SECTIONS) do
-	local function isKilled(e) return killed(e.state) end
-	local function isLoved(e) return loved(e.state) end
-	local love = letter == "C" and J.Filters.Choices("Love", { { "loved", "Loved", isLoved }, { "notLoved", "Not loved", function (e) return not isLoved(e) end } }) or {}
+	local critters = letter == "C"
+	local is = critters and critterDone or function (e) return killed(e.state) end
+	local progress = critters and J.Filters.Progress(is, { "collected", "Collected" }, { "notCollected", "Not collected" }) or J.Filters.Progress(is, { "killed", "Killed" }, { "notKilled", "Not killed" })
 	local kinds = letter == "W" and J.Filters.Choices("Kind", { { "world", "World bosses", function (e) return e.rank == RANK_BOSS end }, { "elite", "Elite bosses", function (e) return e.rank ~= RANK_BOSS end } }) or {}
-	J.UseFilter(s.key, { J.Filters.Progress(isKilled, { "killed", "Killed" }, { "notKilled", "Not killed" }), love, kinds, J.Filters.Locked(letter == "C" and critterDone or isKilled), letter ~= "C" and J.Filters.Leaves(isKilled) or {}, J.Filters.Unobtainable(letter == "C" and critterDone or isKilled, function (e) return e.gone end) })
+	J.UseFilter(s.key, { progress, kinds, J.Filters.Locked(is), critters and {} or J.Filters.Leaves(is), J.Filters.Unobtainable(is, function (e) return e.gone end) })
 	J.RegisterViews(s.key, { E = true, A = true, H = true, C = true })
 end
 
@@ -303,7 +303,7 @@ end
 local function landNode(section, parent, tip) return { id = section .. ":" .. parent, name = parent, order = ORDER[parent] or 5, icon = PLACE_ICONS[parent] or J.NameIcon(parent), tip = tip } end
 
 -- For Critters (TofuCritters.lua).
-J.Bounty = { SECTIONS = SECTIONS, ORDER = ORDER, Killed = killed, Loved = loved, CritterDone = critterDone, Outdated = old, Saved = saved, ByWhom = byWhom, KillLines = killLines, LandNode = landNode }
+J.Bounty = { SECTIONS = SECTIONS, ORDER = ORDER, CritterDone = critterDone, Outdated = old, Saved = saved, ByWhom = byWhom, LandNode = landNode }
 
 -----------------------------------------
 -- Elite & World Bosses and Rares (keys bosses and rares): one page for both, laid out as a dungeon's (Chris, 2026-12-28, 30, and 31). Left: every boss or rare under its zone, by place, expansion, or progression stage, the bosses first by kind; what nobody can meet stands under Unobtainable, in no total. Middle: the zone's map with a skull on each spawn, or the creature's model, large; under it a card with a small model, a sentence or two of lore, and for a world boss tips. Right: Overview (when it is there and where, how long it takes to come back, who killed it, and core's boss view) and Loot (the instance page's list, Loot.lua). The list is server command BTYB (src/JournalTofuBounty.cpp), the fight and the loot INSC, INSA, INSW, and INSL (src/JournalTofuInstance.cpp). The rares' lore and icons are J.RARE_LORE (RareLore.lua, generated).

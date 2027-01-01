@@ -4095,11 +4095,11 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.SetFilterShown("gear", "locked", false)
 	assert(not textShown("^Tier 5$"), "the Armory's Locked")
 	J.ResetFilters("gear")
-	-- Rares, Critters, Elite & World Bosses: a page each, from the continents; Loved and Not loved only on Critters; a world boss once, whoever killed it.
+	-- Rares, Critters, Elite & World Bosses: a page each, from the continents; Collected and Not collected on Critters; a world boss once, whoever killed it.
 	J.OpenSection("rares", true)
 	tick(0.5)
 	fb.__scripts.OnClick(fb)
-	assert(check("Killed") and not check("Loved"), "love filters outside Critters")
+	assert(check("Killed") and not check("Collected"), "Critters' filters outside Critters")
 	J.filterMenu:Hide()
 	local slark, digger = 20000519, 20001424
 	assert(railRow("R:Eastern Kingdoms").category.total == 2 and railRow("g1") and not railRow("g2") and not railRow("R:Kalimdor"), "Rares' sidebar, and the first zone opened")
@@ -4112,8 +4112,8 @@ step("the Filter button: one spot, each page's own menu, views, and restriction 
 	J.ResetFilters("rares")
 	J.OpenSection("critters", true)
 	tick(0.5)
-	J.SetFilterShown("critters", "loved", false)
-	assert(fb:GetText():find("on") and not textShown("^Rabbit$") and textShown("^Deer$"), "Critters' Loved")
+	J.SetFilterShown("critters", "collected", false)
+	assert(fb:GetText():find("on") and not textShown("^Rabbit$") and textShown("^Deer$"), "Critters' Collected")
 	J.ResetFilters("critters")
 	J.OpenSection("bosses", true)
 	tick(0.5)
