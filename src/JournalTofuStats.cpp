@@ -16,7 +16,7 @@
  *       by_<cap>_<n>: <spell>,<amount>,<kind>,<ID>,<rank>,<class>,<tree>,<flags>,<group>    what a cap's part besides rating comes from. Kind: 0 a spell, 1 a talent, 2 a worn item, 3 the defense skill, 4 resilience. Flags: 1 CSTH does not list it for the stat, 2 somebody else's buff. Then its group, 5 for a debuff on the target
  *       gr_<cap>: <gear>,<talents>,<buffs>,<debuffs>    how much of the cap's rating comes from each group
  *       as_<cap>_<line>_<n>: the same up to <tree>, then <group>    a raid buff that is missing now; those of one line do not add up
- *   CSTL:<req>              -> CSTLD rows <spell>,<W, R, or S>,<D, H, or U>    the abilities for the slots: W with a melee weapon, R with a ranged one, S a spell; D damage, H healing, U one that can't be worked out
+ *   CSTL:<req>              -> CSTLD rows <spell>,<W, R, or S>,<D, H, or U>    the abilities for the slots: W with a melee weapon, R with a ranged one, S a spell; D damage, H healing, U one that can't be worked out; and one row goals,<letters of the gear goals the character can use>
  *   CSTB:<req>:<spell>:<D or H>:<target>:<behind>:<armor>:<resilience>[:<raid>:<=set>] -> CSTBD rows <key>,<value>    one ability against a target, raid and set as for CSTD
  *   CSTP:<req>              -> CSTPR, CSTPE    the character has a stat pinned; the addon keeps which
  *
@@ -2225,6 +2225,23 @@ namespace
         return spell->DmgClass == SPELL_DAMAGE_CLASS_MELEE || spell->DmgClass == SPELL_DAMAGE_CLASS_RANGED;
     }
 
+    std::vector<SpellInfo const*> SpellsFor(Player* player, Target const& t, bool healing);
+
+    // The gear goals this character can use, by their letters: a suggestion for any other could change nothing.
+    std::string GoalsOf(Player* player, Target const& t)
+    {
+        std::string goals = "MPSBT";
+        // These wear a relic where others have a ranged weapon.
+        uint8 const cls = player->getClass();
+        if (cls != CLASS_PALADIN && cls != CLASS_SHAMAN && cls != CLASS_DRUID && cls != CLASS_DEATH_KNIGHT)
+            goals += 'R';
+        if (!SpellsFor(player, t, false).empty())
+            goals += 'D';
+        if (!SpellsFor(player, t, true).empty())
+            goals += 'H';
+        return goals;
+    }
+
     void HandleList(Player* player, std::string const& req)
     {
         Target t;
@@ -2248,6 +2265,7 @@ namespace
                     rows.push_back(std::to_string(spell->Id) + (healing || !UsesWeapon(spell) ? ",S," : spell->DmgClass == SPELL_DAMAGE_CLASS_RANGED ? ",R," : ",W,") + (healing ? "H" : "D"));
             }
         }
+        rows.push_back("goals," + GoalsOf(player, t));
         Answer(player, "CSTL", req, "", rows);
     }
 
@@ -2657,6 +2675,7 @@ namespace
         std::string spellId = "0";             // whose own talents count for the spell hit cap; 0: the spell they help most
         bool shield = false;                   // T and P: the character could use one of its shields
         bool raid = false;                     // with the raid buffs and debuffs that are missing
+        bool shots = false;                    // D: a hunter, whose spells are shots
     };
 
     constexpr std::size_t SAMPLE = 5;                    // damage spells in the average
@@ -2669,10 +2688,12 @@ namespace
         for (auto const& known : player->GetSpellMap())
         {
             SpellInfo const* spell = sSpellMgr->GetSpellInfo(known.first);
-            if (!Offered(player, known.first, spell) || CannotWorkOut(spell) || UsesWeapon(spell))
+            // A hunter's magic shots are their spell damage, though the core counts them as ranged attacks.
+            bool const magicShot = !healing && player->getClass() == CLASS_HUNTER && spell && spell->DmgClass == SPELL_DAMAGE_CLASS_RANGED && !(spell->GetSchoolMask() & SPELL_SCHOOL_MASK_NORMAL);
+            if (!Offered(player, known.first, spell) || CannotWorkOut(spell) || (UsesWeapon(spell) && !magicShot))
                 continue;
             // A heal for the caster or its pet alone is no healer's spell.
-            if (healing && (spell->GetMaxRange(true) <= 0.0f || spell->Effects[0].TargetA.GetTarget() == TARGET_UNIT_PET))
+            if (healing && (spell->GetMaxRange(true) <= 0.0f || spell->Effects[0].TargetA.GetTarget() == TARGET_UNIT_PET || spell->GetFirstRankSpell()->Id == 47541)) // Death Coil heals only the undead
                 continue;
             Work const work = WorkOut(player, spell, t, healing);
             Pace const pace = PaceOf(player, spell, work);
@@ -2700,6 +2721,7 @@ namespace
         if (args.size() <= at + 4 || !ParseUInt(args[at + 4], seconds) || seconds > 60 || (seconds && seconds < 5))
             return false;
         goal.kind = kind[0];
+        goal.shots = player->getClass() == CLASS_HUNTER;
         goal.seconds = seconds;
         goal.raid = args.size() > at + 5 && args[at + 5] == "1";
         if (all || goal.kind == 'D')
@@ -2837,10 +2859,14 @@ namespace
         return out;
     }
 
-    // Healing never misses, and spells need no cap of weapons.
+    // Healing never misses, and spells need no cap of weapons. A hunter's spell damage is shots, which need ranged hit.
     bool CapCounts(Goal const& goal, std::string const& key)
     {
-        return goal.kind == 'H' ? false : goal.kind == 'D' ? key.starts_with("capSpell") : true;
+        if (goal.kind == 'H')
+            return false;
+        if (goal.kind == 'D')
+            return goal.shots ? key == "capRanged" : key.starts_with("capSpell");
+        return true;
     }
 
     // The caps the gear that is on reaches, of those that count for the goal.
@@ -3075,7 +3101,7 @@ namespace
             goal.shield = std::any_of(wardrobe.pieces.begin(), wardrobe.pieces.end(), [](Piece const& piece) { return piece.item->GetTemplate()->InventoryType == INVTYPE_SHIELD; });
         Worth value;
         uint32 const loaded = player->GetUInt32Value(PLAYER_AMMO_ID);
-        bool const shoots = goal.kind == 'R'; // else better ammunition changes nothing the goal is about
+        bool const shoots = goal.kind == 'R' || (goal.kind == 'D' && goal.shots); // else better ammunition changes nothing the goal is about
         {
             Dressed dressed(player);
             if (goal.raid)

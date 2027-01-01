@@ -58,7 +58,7 @@ CST = {
 		if args[3] == "T" then return "none" end
 		return "", { "target,83,10643,0,0", "mh,0,6.5,0,0,24,20,49.5,1250,2.5,500,300,43", "mhHit,600,900,420,720,1200,1800,1500,2", "capMelee,8,8,0,0,0", "gr_capMelee,164,0,0,0", "maxArmor,49905", "maxResist,1519.5", "maxCrit,61.8,104.8", "maxAvoid,88,47,16", "maxHaste,10,50,1200,8.97,860", "spell,9,10,5,95,1.5", "avoid,5,10,5,0", "ehp_phys,60000,49.98", "ehp_holy,30000,0", "ehp_fire,31000,3", "ehp_nature,30000,0", "ehp_frost,40000,25", "ehp_shadow,30000,0", "ehp_arcane,30000,0" }
 	end,
-	CSTL = function () return "", { "49909,S,D", "49930,W,D", "48505,S,U", HEALS and "48782,S,H" or nil } end,
+	CSTL = function () return "", { "goals," .. (HEALS and "MRDHPSBT" or "MRDPSBT"), "49909,S,D", "49930,W,D", "48505,S,U", HEALS and "48782,S,H" or nil } end,
 }
 
 date = date or os.date

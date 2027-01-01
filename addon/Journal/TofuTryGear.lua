@@ -32,8 +32,8 @@ local MAIN, OFF = 15, 16
 local GOALS = {
 	{ key = "M", group = "Damage", name = "Melee Damage", unit = "damage per second", tip = "White swings with both hands." },
 	{ key = "R", group = "Damage", name = "Ranged Damage", unit = "damage per second", tip = "White shots." },
-	{ key = "D", group = "Damage", name = "Spell Damage", unit = "damage per second", tip = "The average of your five strongest damage spells, each used as often as it can be on one target. Spell power, hit, crit, haste, and your talents all count. Mana does not." },
-	{ key = "H", group = "Support", name = "Healing", tip = "The most healing on one target in the time you pick, with your own heals. Mana does not count." },
+	{ key = "D", group = "Damage", name = "Spell Damage", unit = "damage per second", tip = "The average of your five strongest damage spells, each used as often as it can be on one target. Spell power, hit, crit, haste, and your talents all count. Mana does not. A hunter's spells are the magic shots." },
+	{ key = "H", group = "Support", name = "Healing", nocaps = true, tip = "The most healing on one target in the time you pick, with your own heals. Mana does not count." },
 	{ key = "T", group = "Tanking", name = "Tank", unit = "mixed damage to kill you", tip = "First no critical hits from your target, or as close as your gear gets. Warriors and paladins hold a shield if they have one. Then the most damage it takes to kill you, half of it physical and half from the school you resist least.", avoids = true, tank = true },
 	{ key = "P", group = "Tanking", name = "Tank: Physical", unit = "physical damage to kill you", tip = "As Tank, but only physical damage counts: health and armor.", avoids = true, tank = true },
 	{ key = "S", group = "Tanking", name = "Tank: Magic", unit = "magic damage to kill you", tip = "Health and resistance, against the school you resist least. Shields and defense are not looked at, because they don't stop spells." },
@@ -197,17 +197,17 @@ local function goalFields()
 	return target, behind, armor, resilience, tostring(healTime()), S.saved().raid and "1" or "0"
 end
 
-local function goal()
-	return GOAL_OF[S.saved().tryGoal] or GOALS[1]
-end
--- Whether the character has spells for a goal. True until its abilities are known.
+-- Whether the character can use a goal, as the server says. True until it has.
 local function has(g)
-	local all = S.abilities()
-	if not all or g.key ~= "D" and g.key ~= "H" then return true end
-	for _, a in ipairs(all.spell) do if a.mode == g.key then return true end end
-	return false
+	local goals = S.goals()
+	return not goals or goals:find(g.key, 1, true) ~= nil
 end
--- The stance a tank is not in, or nil.
+
+-- The picked goal, or the first one where the character can't use it.
+local function goal()
+	local picked = GOAL_OF[S.saved().tryGoal]
+	return picked and has(picked) and picked or GOALS[1]
+end-- The stance a tank is not in, or nil.
 local function missingStance()
 	local want
 	for _, id in ipairs(STANCES[select(2, UnitClass("player"))] or {}) do
@@ -1041,7 +1041,7 @@ function J.CreateGearSettings(host)
 		end)
 		return check
 	end
-	local keep = createCheck("Keep My Caps", "keepCaps", "The suggested set keeps every cap that your worn gear reaches against this target: hit, expertise, armor penetration, and defense. For Spell Damage only spell hit counts.")
+	local keep = createCheck("Keep My Caps", "keepCaps", "The suggested set keeps every cap that your worn gear reaches against this target: hit, expertise, armor penetration, and defense. For Spell Damage only spell hit counts, or ranged hit for a hunter.")
 	keep:SetPoint("LEFT", pickGoal, "RIGHT", 4, 0)
 	local raid = createCheck("Assume Raid Buffs", "raid", "Counts the buffs that other players in a full raid would give you, and what they would put on the boss, where you don't have it yet. The suggestions and cards on Equipment and the caps on Attributes & Skills use it. The other numbers there stay as they are now.", "Flasks, food, and Bloodlust are not counted.")
 	raid:SetPoint("LEFT", pickGoal, "RIGHT", 104, 0)
@@ -1074,7 +1074,7 @@ function J.CreateGearSettings(host)
 		pickGoal:SetText(g.name)
 		keep:SetChecked(S.saved().keepCaps ~= false)
 		raid:SetChecked(S.saved().raid == true)
-		J.SetShown(keep, g.key ~= "H")
+		J.SetShown(keep, not g.nocaps)
 		J.SetShown(slider, g.key == "H")
 		slider.drawing = true
 		for i, seconds in ipairs(TIMES) do if seconds == healTime() then slider:SetValue(i) end end

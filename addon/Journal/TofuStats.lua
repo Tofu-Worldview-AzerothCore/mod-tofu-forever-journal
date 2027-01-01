@@ -345,8 +345,10 @@ local function loadAbilities()
 	ask("abilities", "CSTL", nil, function (result)
 		if not result then return end
 		state.abilities = { weapon = {}, ranged = {}, spell = {} }
+		state.goals = nil
 		for _, r in ipairs(result.rows) do
-			local name, rank, icon = GetSpellInfo(r[1])
+			local name, rank, icon
+			if r[1] == "goals" then state.goals = r[2] else name, rank, icon = GetSpellInfo(r[1]) end
 			if name then
 				table.insert(state.abilities[SLOT_OF[r[2]] or "spell"], { id = r[1], mode = r[3], name = name, rank = rank or "", icon = icon })
 			end
@@ -1797,7 +1799,7 @@ J.StatsShared = {
 	addPage = function (frame, draw) table.insert(pages, { frame = frame, draw = draw }) end, -- draw() at every change, while frame is on the screen
 	leave = function () if picker then picker:Hide() end if partsPanel then partsPanel:Hide() end end,
 	setDress = function (d) dress = d end,
-	saved = saved, caps = CAPS, num = num, pct = pct,
+	saved = saved, goals = function () return state.goals end, caps = CAPS, num = num, pct = pct,
 	abilities = function () return state.abilities end, -- nil until loadAbilities is answered
 	loadAbilities = loadAbilities, -- fires STATS_ABILITIES
 	forgetAbilities = function () state.abilities = nil end,
