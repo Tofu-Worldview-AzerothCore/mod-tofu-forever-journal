@@ -26,6 +26,15 @@ local function num(value, n)
 	if whole == "0" and rest == "" then sign = "" end
 	return sign .. whole .. rest
 end
+-- A per-second number with always one decimal, in two parts: the whole number, and the point with its digit.
+local function tenths(value)
+	local whole, tenth = string.format("%.1f", tonumber(value) or 0):match("^(.-)(%.%d)$")
+	return num(whole), tenth
+end
+local function perSec(value)
+	local whole, tenth = tenths(value)
+	return whole .. tenth
+end
 local function pct(value) return num(value, 2) .. "%" end
 local function signed(value) return (value > 0 and "+" or "") .. pct(value) end
 
@@ -711,6 +720,9 @@ local function buildCards(content)
 		g.title = text(damage, "GameFontNormal", "CENTER")
 		g.title:SetText(spec.name)
 		g.big = text(damage, "GameFontHighlightLarge", "CENTER")
+		-- The decimal of a DPS or HPS figure, smaller, on the big number's baseline.
+		g.tenth = text(damage, "GameFontHighlight")
+		g.tenth:SetPoint("BOTTOMLEFT", g.big, "BOTTOMRIGHT", 0, 1)
 		g.note = text(damage, "GameFontDisableSmall", "CENTER")
 		g.note:SetHeight(12)
 		g.line = damage:CreateTexture(nil, "ARTWORK")
@@ -826,6 +838,7 @@ local function buildCards(content)
 	local function fillGroup(g, d)
 		local pick = saved()[g.name]
 		g.columns, g.n, g.tip = {}, nil, nil
+		g.tenth:SetText("")
 		if pick then
 			local work, name = state.work[g.name], GetSpellInfo(pick.id) or ""
 			local healing = pick.mode == "H"
@@ -839,11 +852,13 @@ local function buildCards(content)
 			g.columns[1] = cells
 			g.n, g.most = work.most ~= 1 and n or nil, work.most > 0 and work.most or ENEMIES
 			g.splits = (work.sharesDirect == 1 or work.sharesOver == 1) and g.most > FULL_DAMAGE
-			g.big:SetText(num(perSecond))
+			local whole, tenth = tenths(perSecond)
+			g.big:SetText(whole)
+			g.tenth:SetText(tenth)
 			g.note:SetText((healing and "HPS, " or "DPS, ") .. name)
 			g.tip = function (tooltip)
 				tooltip:SetText(name, 1, 0.82, 0)
-				tooltip:AddDoubleLine(healing and "Healing per Second" or "DPS on This Target", num(perSecond), 0.8, 0.8, 0.8, 1, 1, 1)
+				tooltip:AddDoubleLine(healing and "Healing per Second" or "DPS on This Target", perSec(perSecond), 0.8, 0.8, 0.8, 1, 1, 1)
 				tooltip:AddDoubleLine("One Use on Paper", num(work.paperDirect + work.paperOver), 0.8, 0.8, 0.8, 1, 1, 1)
 				tooltip:AddLine(healing and "On paper: with no crits." or "On paper: if it landed, was no crit, and the target had no armor or resistance.", 1, 1, 1, 1)
 				tooltip:AddLine("Used as often as its cast time, the global cooldown, and its cooldown allow. What it costs is not counted.", 1, 1, 1, 1)
@@ -873,13 +888,15 @@ local function buildCards(content)
 				dps, paper = dps + row[11], paper + row[10]
 			end
 		end
-		g.big:SetText(num(dps))
+		local whole, tenth = tenths(dps)
+		g.big:SetText(whole)
+		g.tenth:SetText(tenth)
 		g.note:SetText(#hands > 1 and "White DPS, Both Weapons" or "White DPS")
 		g.tip = function (tooltip)
 			tooltip:SetText("White DPS", 1, 0.82, 0)
-			if #hands > 1 then for _, h in ipairs(hands) do tooltip:AddDoubleLine(h[1], num(h[2][11]), 0.8, 0.8, 0.8, 1, 1, 1) end end
-			tooltip:AddDoubleLine("On This Target", num(dps), 0.8, 0.8, 0.8, 1, 1, 1)
-			tooltip:AddDoubleLine("On Paper", num(paper), 0.8, 0.8, 0.8, 1, 1, 1)
+			if #hands > 1 then for _, h in ipairs(hands) do tooltip:AddDoubleLine(h[1], perSec(h[2][11]), 0.8, 0.8, 0.8, 1, 1, 1) end end
+			tooltip:AddDoubleLine("On This Target", perSec(dps), 0.8, 0.8, 0.8, 1, 1, 1)
+			tooltip:AddDoubleLine("On Paper", perSec(paper), 0.8, 0.8, 0.8, 1, 1, 1)
 			tooltip:AddLine(ON_PAPER, 1, 1, 1, 1)
 		end
 	end
@@ -902,7 +919,7 @@ local function buildCards(content)
 		local top = HEAD + (split and 122 or 106)
 		for _, g in ipairs(groups) do
 			local wide = g.shown and #g.columns * each or 0
-			for _, region in ipairs({ g.title, g.big, g.note, g.line, g.hover, g.pick }) do J.SetShown(region, g.shown) end
+			for _, region in ipairs({ g.title, g.big, g.tenth, g.note, g.line, g.hover, g.pick }) do J.SetShown(region, g.shown) end
 			for _, b in ipairs(g.icons) do J.SetShown(b, g.shown and d[b.hand.key] ~= nil) end
 			for i, head in ipairs(g.heads) do
 				J.SetShown(head, g.shown and #g.columns > 1)
@@ -916,6 +933,8 @@ local function buildCards(content)
 					region:ClearAllPoints()
 					region:SetPoint("TOP", damage, "TOPLEFT", middle, y)
 				end
+				-- The big number and its decimal are centered as one.
+				g.big:SetPoint("TOP", damage, "TOPLEFT", middle - g.tenth:GetStringWidth() / 2, -HEAD - 70)
 				g.note:SetWidth(wide - 6)
 				J.FitText(g.note, g.note:GetText(), wide - 6, GameFontDisableSmall)
 				g.hover:ClearAllPoints()
@@ -1022,7 +1041,7 @@ local function buildCards(content)
 			-- The menu stays, so that another target can be picked.
 			rows:Reset()
 			for _, g in ipairs(groups) do
-				for _, region in ipairs({ g.title, g.big, g.note, g.line, g.hover, g.pick, g.slider }) do region:Hide() end
+				for _, region in ipairs({ g.title, g.big, g.tenth, g.note, g.line, g.hover, g.pick, g.slider }) do region:Hide() end
 				for _, b in ipairs(g.icons) do b:Hide() end
 				for _, head in ipairs(g.heads) do head:Hide() end
 			end
