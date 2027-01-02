@@ -12,14 +12,14 @@ local function stub()
 end
 function CreateFrame() return stub() end
 JournalCharDB = {}
-local own = { [60] = "7", [1125] = "Heavy Runecloth", [107] = "125952", [328] = "1234 coins" }
+local own = { [60] = "7", [1125] = "Heavy Runecloth", [107] = "125952", [328] = "1234 coins", [353] = "99", [594] = "99" }
 function GetStatistic(id) return own[id] or "--" end
 
-local names = { [60] = "Total deaths", [107] = "Creatures killed", [318] = "Total deaths from opposite faction", [328] = "Total gold acquired", [1125] = "Bandage used most", [1501] = "Total deaths from other players", [1488] = "World Killing Blows" }
+local names = { [60] = "Total deaths", [107] = "Creatures killed", [318] = "Total deaths from opposite faction", [353] = "Number of times hearthed", [594] = "Deaths from Hogger", [328] = "Total gold acquired", [1125] = "Bandage used most", [1501] = "Total deaths from other players", [1488] = "World Killing Blows" }
 local tab, items, pick, railTop, failing
 local answers = {
-	STAT = { { "60", "N", 1200, 999999, 1001199, 7 }, { "107", "N", 0, 3400000000, 3400000000, 125952 }, { "328", "G", 651270, 1259522719, 1260173989, 1259522719 }, { "1125", "M", 0, 501, 501, 501 } },
-	STATJ = { { "O182173", 1, 0, 12, 12, "The Overlook%2C East" }, { "K0", 5, 0, 5, 5 }, { "R2", 12, 0, 12, 12 }, { "C1", 3, 2, 4, 5 } },
+	STAT = { { "60", "N", 1200, 999999, 1001199, 7 }, { "107", "N", 0, 3400000000, 3400000000, 125952 }, { "328", "G", 651270, 1259522719, 1260173989, 1259522719 }, { "1125", "M", 0, 501, 501, 501 }, { "353", "S", 3, 4, 7, 2 }, { "594", "S", 0, 0, 0, 0 } },
+	STATJ = { { "O182173", 1, 0, 12, 12, "The Overlook%2C East" }, { "K0", 5, 0, 5, 5 }, { "R2", 12, 0, 12, 12 }, { "C1", 3, 2, 4, 5 }, { "M1", 125952, 0, 12000000000, 12000000000 } },
 }
 Journal = {
 	CreatePageBody = function () return { body = stub(), Ready = function () return true end, Show = function () end, Wait = function () end, Say = function () end } end,
@@ -39,7 +39,7 @@ Journal = {
 	Request = function (cmd, _, done) done(not failing and { rows = answers[cmd] } or nil) end,
 	TofuTab = function (_, spec) tab = spec end,
 	Pvp = {
-		LoadFigures = function (done) done(not failing and { J1 = { C = 1, H = 2, A = 3 }, J5 = { C = 10, H = 20000, A = 5 }, all = { C = 4, H = 9, A = 6 }, players = { C = 3, H = 5, A = 2 }, J8 = { C = 1, H = 4, A = 4 }, J9 = { C = 0, H = 2, A = 1 } } or nil) end,
+		LoadFigures = function (done) done(not failing and { J1 = { C = 1, H = 2, A = 3 }, J5 = { C = 10, H = 20000, A = 5 }, all = { C = 4, H = 9, A = 6 }, players = { C = 3, H = 5, A = 2 }, J8 = { C = 1, H = 4, A = 4 }, J9 = { C = 0, H = 2, A = 1 }, ["honor-kills"] = { C = 5, H = 7, A = 8 } } or nil) end,
 		Figure = function (f, key, view)
 			local v = f[key]
 			if not v then return 0 end
@@ -61,7 +61,7 @@ Journal.Accomplish = {
 			return out
 		end
 		local blows = c(137, "Killing Blows", { 1488 })
-		local top = { c(130, "Character", { 328, 1125 }), c(128, "Kills", { 107 }, { blows }), c(122, "Deaths", { 60 }), c(21, "Player vs. Player", { 1501, 318 }) }
+		local top = { c(130, "Character", { 328, 1125, 353, 594 }), c(128, "Kills", { 107 }, { blows }), c(122, "Deaths", { 60 }), c(21, "Player vs. Player", { 1501, 318 }) }
 		local byId = { [137] = blows }
 		for _, x in ipairs(top) do byId[x.id] = x end
 		return top, byId
@@ -85,6 +85,10 @@ rawget(panel, "Load")()
 -- Character, Horde, Alliance, Account.
 check("Total gold acquired", "125.9K|Tgold|t / 125.9K|Tgold|t / 65|Tgold|t 12|Tsilver|t 70|Tcopper|t / 126.0K|Tgold|t", "125952|Tgold|t 27|Tsilver|t 19|Tcopper|t / 125952|Tgold|t 27|Tsilver|t 19|Tcopper|t / 65|Tgold|t 12|Tsilver|t 70|Tcopper|t / 126017|Tgold|t 39|Tsilver|t 89|Tcopper|t")
 check("Bandage used most", "Heavy Runecloth / Heavy Runecloth / -- / Heavy Runecloth")
+check("Number of times hearthed", "2 / 4 / 3 / 7")
+check("Deaths from Hogger", "-- / -- / -- / --")
+check("Gold lost to Asmongold", "12|Tgold|t 59|Tsilver|t 52|Tcopper|t / 1.2M|Tgold|t / -- / 1.2M|Tgold|t")
+check("Gold repaid to Blackwater Lending", "-- / -- / -- / --")
 pick(122)
 check("Total deaths", "7 / 999.9K / 1,200 / 1.0M", "7 / 999,999 / 1,200 / 1,001,199")
 pick(128)
@@ -99,6 +103,7 @@ check("Enemy players killed", "3 / 5 / 2 / 7")
 check("Enemy NPCs killed", "1 / 4 / 4 / 8")
 check("Deaths to enemy NPCs", "-- / 2 / 1 / 3")
 check("Workshops captured", "-- / -- / -- / --")
+check("Honor from kills", "5 / 7 / 8 / 15")
 pick("objectives")
 check("The Overlook, East", "1 / 12 / -- / 12")
 pick("bounties")

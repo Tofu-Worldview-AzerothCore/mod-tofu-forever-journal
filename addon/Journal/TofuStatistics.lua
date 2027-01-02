@@ -40,7 +40,7 @@ end
 -----------------------------------------
 -- the Journal's own statistics
 --
--- { key, name, tip }: key is a figure of PVPG ("J5", "duelHonor", "all", "players"; several are added up) or of STATJ ("O182173", "K1", "R2", "C1"). A name of nil is the server's.
+-- { key, name, tip }: key is a figure of PVPG ("J5", "duelHonor", "all", "players", "honor-kills"; several are added up) or of STATJ ("O182173", "K1", "R2", "C1", "M1"). A name of nil is the server's; money means the figure is copper.
 
 local BLOWS = "Enemy players and bots you landed the killing blow on. NPCs, pets, and enemies too low to give honor don't count."
 local ARENA_BLOWS = "Enemies you landed the killing blow on. Pets don't count."
@@ -51,6 +51,7 @@ local UNIQUE = "Each one counts once, however many of your characters have it."
 local CAPTURE = "Times a character stood at the objective when it turned to their side."
 
 local function own(key, name, tip) return { key = key, name = name, tip = tip } end
+local function gold(key, name, tip) return { key = key, name = name, tip = tip, money = true } end
 
 -- In the place of a stock statistic: 318 counts every death (claude/cj/pvp.md, P18), and the core gives no honorable kills in arenas.
 local REPLACED = {
@@ -80,6 +81,7 @@ local AFTER = {
 	[1500] = { own("J409", "Deaths to players in Strand of the Ancients", DEATHS), own("J430", "Deaths to players in Isle of Conquest", DEATHS) },
 	[1501] = { own("J6", "Total deaths from players' pets", "Deaths to another player's pet or totem, which total deaths from other players leaves out.") },
 	[320] = { own("duelHonor", "Honor from duels", "Honor gained from duels won.") },
+	[328] = { gold("M1", "Gold lost to Asmongold", "Gold Asmongold took at Booty Bay."), gold("M2", "Gold repaid to Blackwater Lending", "Gold paid back on loans from Blackwater Lending.") },
 	[374] = { own("R5", "Best 5 man team rank", RANK), own("R3", "Best 3 man team rank", RANK), own("R2", "Best 2 man team rank", RANK) },
 }
 
@@ -92,6 +94,10 @@ local APPENDED = {
 		own("J8", "Enemy NPCs killed", "The enemy faction's guards, townsfolk, soldiers, and leaders, of any level. Wild creatures and monsters don't count."),
 		own("J9", "Deaths to enemy NPCs", "Times one of the enemy faction's NPCs killed you."),
 		own("J2", "Total honor earned", "Every point of honor earned, spent or not: kills, battlegrounds, quests, and duels. Other characters' as of their last save."),
+		own("honor-kills", "Honor from kills", "Honor gained from honorable kills."),
+		own("honor-battles", "Honor from battlegrounds and Wintergrasp", "Their quests are counted in."),
+		own("honor-quests", "Honor from quests", "Quests outside battlegrounds and Wintergrasp."),
+		own("honor-other", "Honor from other sources", "Honor that none of the other sources gave."),
 	},
 }
 local SUBCATEGORIES = {
@@ -276,7 +282,7 @@ local function build(panel)
 	-- A stock statistic's text in a column: short for the row, full for the hover.
 	local function valueText(id, view)
 		local v = values and values[id]
-		if view == "C" then
+		if view == "C" and not (v and v.kind == "S") then
 			if v and v.kind == "G" and v.C and v.C > 0 then return shortMoney(v.C), J.Money(v.C) end
 			local ok, value = pcall(GetStatistic, id)
 			value = ok and value and tostring(value) or "--"
@@ -300,7 +306,7 @@ local function build(panel)
 	local function ownText(s, view)
 		local n, missing = 0, false
 		for _, key in ipairs(type(s.key) == "table" and s.key or { s.key }) do
-			if key == "duelHonor" or key == "all" or key == "players" or key:find("^J") then
+			if key == "duelHonor" or key == "all" or key == "players" or key:find("^J") or key:find("^honor%-") then
 				if figures then n = n + J.Pvp.Figure(figures, key, view) else missing = figuresFailed and "?" or "..." end
 			elseif records then
 				n = n + (records[key] and records[key][view] or 0)
@@ -310,6 +316,7 @@ local function build(panel)
 		end
 		if missing then return missing, missing end
 		if n == 0 then return "--", "--" end
+		if s.money then return shortMoney(n), J.Money(n) end
 		return short(n), J.Number(n)
 	end
 

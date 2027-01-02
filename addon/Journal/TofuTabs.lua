@@ -46,7 +46,7 @@ end
 
 J.TOFU_TABS = {
 	achievements = { name = "Achievements", order = 60, prefixes = { "ACH" }, file = "TofuAchievements.lua" }, -- the Accomplishments sub-tabs share TofuAccomplish.lua
-	statistics = { name = "Statistics", order = 61, prefixes = { "STAT" }, file = "TofuStatistics.lua", notice = "Statistics works, but it still needs one last audit before it is finished. Until then, some numbers may be missing or wrong." },
+	statistics = { name = "Statistics", order = 61, prefixes = { "STAT" }, file = "TofuStatistics.lua" },
 	titles = { name = "Titles", order = 62, prefixes = { "TTL" }, file = "TofuTitles.lua" },
 	challenges = { name = "Challenges & Progression", order = 63, prefixes = { "CHL" }, file = "TofuChallenges.lua" },
 	progression = { name = "Progression", order = 64, prefixes = {}, file = "TofuProgression.lua" }, -- shares CHL
