@@ -1081,6 +1081,8 @@ local function serve(msg)
 		list("BTYB", req, nil, { "1,519,4,15,15,0,1,3,1766200000,0,1,1,0,Slark,-,Altchar,1766100000,-,0,0,0", "1,1424,4,15,15,9,0,0,0,0,1,1,0,Master Digger,-,-,0,-,0,9,0" })
 	elseif cmd == "BTYB" then
 		list("BTYB", req, nil, { "3,6109,3,60,60,0,1,0,0,0,1,1,0,Azuregos,-,Hordechar,1766100000,-,0", "3,6110,3,60,60,0,1,0,0,0,1,1,0,Twice Slain,-,Hordechar,1766100000,-,0" })
+	elseif cmd == "CRFC" then -- CONVERSIONS: tools/professions_test.lua's own
+		list("CRFC", req, "2", CONVERSIONS or { "C,10938,3,10939,1", "C,10939,1,10938,3" })
 	elseif cmd == "PROF" then
 		list("PROF", req, "40:13", { "C,1,Tester,8,A,80", "C,2,Zhaal,7,H,80", "C,3,Selwyn,4,A,20", "S,182,1,0,0,Herbalism", "S,393,1,0,0,Skinning", "S,356,2,0,0,Fishing",
 			"S,171,1,120,150,Alchemy", "V,171,C,1,3,0,0,0,0", "V,171,E,2,3,1,1,0,1", "V,171,A,1,3,0,0,0,1", "V,171,H,1,3,1,1,0,0", "S,197,1,0,0,Tailoring", "V,197,E,0,0,0,0,0,0", "S,333,1,0,0,Enchanting", "V,333,E,1,1,0,0,0,0", "S,185,2,0,0,Cooking", "V,185,E,0,1,0,0,0,0", "V,185,A,0,1,0,0,0,0", "V,185,H,0,1,0,0,0,0",
