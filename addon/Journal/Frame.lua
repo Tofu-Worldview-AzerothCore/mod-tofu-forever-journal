@@ -961,13 +961,13 @@ end)
 -----------------------------------------
 -- opening
 
--- Opens an instance's page; extra = { boss =, variant =, tab = }.
+-- Opens an instance's page; extra = { boss =, variant =, tab =, npc = }.
 function J.OpenInstance(id, extra)
 	J.LoadInstances(function (byId)
 		local inst = byId and byId[id]
 		if not inst then return end
 		local changes = { section = "dungeons", page = "instance",
-			instance = id, tab = "overview" }
+			instance = id, tab = "overview", npc = false }
 		-- Show it under the tier of the tab asked for, or the one it was listed under.
 		if extra and extra.variant then
 			local v = J.Variant(inst, extra.variant)

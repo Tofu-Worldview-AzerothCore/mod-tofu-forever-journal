@@ -451,6 +451,25 @@ local function pickedPoint(point)
 	return target ~= nil and point.kind == "target" and point.creature == target.creature
 end
 
+-- Whether a point is the quest giver a link asked for (J.view.npc), which has a red ring and its pins whatever the legend says.
+local function askedPoint(point)
+	return point.npc ~= nil and J.view.npc == J.ctx.inst.id .. ":" .. point.npc
+end
+
+-- Turns the flat map to the page of the quest giver just asked for, once the server's points are here.
+local function turnToAsked()
+	local list = state.seek and state.points and state.points.list
+	if not list then return end
+	state.seek = nil
+	local first
+	for _, p in ipairs(list) do
+		local page = askedPoint(p) and J.PlaceOnFlatMap(state.id, p.x, p.y, p.z)
+		if page == state.page then return end
+		first = first or page
+	end
+	if first then state.page, state.zoom, state.left, state.top = first, 1, 0, 0 end
+end
+
 -- The legend has only the kinds that this map has.
 local function drawLegend(rares, ways, points)
 	local room = math.max(120, bar:GetWidth() - (views:GetWidth() or 90) - (outside() and (toOutside:GetWidth() or 50) + 6 or 0) - 2 * INSET - 10)
@@ -516,7 +535,7 @@ local function drawPoints(points, page, taken)
 	local near, stacks = SPREAD / scale(), {}
 	for _, s in ipairs(points) do
 		local point, p, stack = s[1], s[2], nil
-		local own = pickedPoint(point)
+		local own = askedPoint(point) and "red" or pickedPoint(point)
 		if p[1] == page and (own or kindShown(point.kind)) then
 			for _, other in ipairs(own and {} or stacks) do
 				if other[1].kind == point.kind and not other[4] and (other[2][2] - p[2]) ^ 2 + (other[2][3] - p[3]) ^ 2 < near ^ 2 then stack = other break end
@@ -578,7 +597,7 @@ local function drawSolid(model, points)
 	end
 	local function putPoints()
 		for _, s in ipairs(points) do
-			local own = pickedPoint(s[1])
+			local own = askedPoint(s[1]) and "red" or pickedPoint(s[1])
 			if own or kindShown(s[1].kind) then dressPoint(put(s[2], own, POINT, nil, ICONS[s[1].kind], not own and s[1].kind or nil), s[1]) end
 		end
 	end
@@ -643,6 +662,8 @@ draw = function ()
 	setShown(solid, inSolid)
 	setShown(toApart, inSolid and model.apart ~= nil)
 	toApart:SetText(JournalDB.mapApart and "Floors together" or "Floors apart")
+	askServer()
+	turnToAsked()
 	local count = pageCount(map)
 	setShown(menu, count > 1)
 	setShown(before, count > 1)
@@ -652,7 +673,6 @@ draw = function ()
 		J.SetEnabled(before, state.page > 1)
 		J.SetEnabled(after, state.page < count)
 	end
-	askServer()
 	local points = placed((state.outside and state.around or not state.outside and state.points or {}).list, inSolid)
 	drawLegend((state.outside or inSolid) and model.rares or map.rares, inSolid and model.ways or map.ways, points)
 	if inSolid then
@@ -829,11 +849,12 @@ function pane:Refresh(ctx)
 		if mine == all then first = 1 end
 		state.page = first or 1
 	end
-	-- a boss or a quest mob just picked turns to its page
+	-- a boss, a quest mob, or a quest giver just picked turns to its page
 	local target = ctx.target
-	local picked = ctx.boss and ctx.boss.key or target and "q" .. target.creature
-	if picked ~= state.boss then
-		state.boss = picked
+	local picked = ctx.boss and ctx.boss.key or target and "q" .. target.creature or J.view.npc and "n" .. J.view.npc
+	if picked ~= state.boss or J.npcAsked then -- the same quest giver asked for again turns the map back to it
+		state.boss, J.npcAsked = picked, nil
+		state.seek = J.view.npc and true or nil
 		if picked then state.outside = target and target.outside and true or nil end -- a boss is inside
 		if state.outside then state.zoom, state.left, state.top = 1, 0, 0 end
 		local p = ctx.boss and placeOf(map, ctx.boss) or target and not target.outside and { J.PlaceOnFlatMap(state.id, target.places[1].x, target.places[1].y, target.places[1].z) }

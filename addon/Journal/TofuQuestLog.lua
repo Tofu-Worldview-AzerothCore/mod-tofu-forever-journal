@@ -276,7 +276,7 @@ function J.CreateQuestPane(host, list)
 	dungeon.hint = text(dungeon, "GameFontHighlightSmall")
 	dungeon.hint:SetPoint("BOTTOMLEFT", dungeon, "BOTTOMLEFT", 9, 8)
 	quietHighlight(dungeon)
-	dungeon:SetScript("OnClick", function (self) pane:OpenDungeon(self.inst, self.what) end)
+	dungeon:SetScript("OnClick", function (self) pane:OpenDungeon(self.inst, self.what, self.npc) end)
 	pane.dungeon = dungeon
 
 	-- A quest that progression swaps for another one: a button for each version, in the order of the stages.
@@ -316,7 +316,7 @@ function J.CreateQuestPane(host, list)
 		return y + math.ceil(#q.versions / across) * 24 + 4
 	end
 
-	-- The sources: { icon, title, detail, item, map, zone, area, x, y, here, placed, drop = index }
+	-- The sources: { icon, title, detail, item, npc, map, zone, area, x, y, here, placed, drop = index }
 	local function sourceList()
 		local q, d, out = pane.quest, pane.data, {}
 		local src = d.src
@@ -343,7 +343,7 @@ function J.CreateQuestPane(host, list)
 			if g.where ~= "" and g.where ~= where then where = where and (where .. ", " .. g.where) or g.where end
 			-- one of several who give it, each in some stages only
 			local stages = #src.givers > 1 and (g.era > 0 or g.ends > 0) and J.Has(J.HELLO_PROGRESSION) and L.stagesText(g.era, g.ends) or nil
-			table.insert(out, { icon = g.kind == "G" and OBJECT or TALK, title = g.name, detail = (where or "It has no fixed place: it appears during play.") .. (stages and "\n|cffc299ff" .. stages .. "|r" or ""), map = g.map, zone = g.zone ~= 0 and g.zone or nil, area = g.area, x = g.x, y = g.y,
+			table.insert(out, { icon = g.kind == "G" and OBJECT or TALK, title = g.name, npc = g.kind .. g.entry, detail = (where or "It has no fixed place: it appears during play.") .. (stages and "\n|cffc299ff" .. stages .. "|r" or ""), map = g.map, zone = g.zone ~= 0 and g.zone or nil, area = g.area, x = g.x, y = g.y,
 				here = g.here, placed = g.where ~= "", name = g.name })
 		end
 		if src.note then table.insert(out, { icon = ELSE, title = (q.type or 0) >= 1001 and L.giverText(q) or src.note }) end
@@ -367,10 +367,13 @@ function J.CreateQuestPane(host, list)
 		return found
 	end
 
-	-- Opens an instance on its map; what is an objective ("K<creature>"): a boss is picked there.
-	function pane:OpenDungeon(inst, what)
+	-- Opens an instance on its map; what is an objective ("K<creature>"): a boss is picked there. npc: a quest giver in there ("C<creature>" or "G<object>"), ringed in red.
+	function pane:OpenDungeon(inst, what, npc)
 		local creature = what and tonumber(what:match("^K(%d+)$"))
-		local function open(boss) J.OpenInstance(inst.id, { tab = "map", boss = boss or false }) end
+		local function open(boss)
+			J.npcAsked = npc and true or nil
+			J.OpenInstance(inst.id, { tab = "map", boss = boss or false, npc = npc and inst.id .. ":" .. npc or false })
+		end
 		if not creature then open() return end
 		J.LoadBosses(inst, function (bosses)
 			local boss
@@ -383,7 +386,7 @@ function J.CreateQuestPane(host, list)
 	local function linkOf(s)
 		if onMap(s) then return "Click to see it on Exploration.", function () pane:OpenSpot(s) end end
 		local inst = s.inside and instanceOf(s.inside) or s.group ~= "do" and s.placed and s.map and instanceOf(s.map)
-		if inst then return J.HasInstanceMap(inst) and "Click to open the map of " .. inst.name .. "." or "Click to open the page of " .. inst.name .. ".", function () pane:OpenDungeon(inst, s.what) end end
+		if inst then return J.HasInstanceMap(inst) and "Click to open the map of " .. inst.name .. "." or "Click to open the page of " .. inst.name .. ".", function () pane:OpenDungeon(inst, s.what, s.npc) end end
 	end
 
 	-- What the map shows (J.CreateQuestMap's spec); or nil and why there is none, once that is known.
@@ -430,6 +433,20 @@ function J.CreateQuestPane(host, list)
 			end
 		end
 		return name and instanceOf(name), count == 1 and what or nil
+	end
+
+	-- For a quest without any area: the instance its turn-in, else its source, is inside, and that row; nil when it is on a zone's map.
+	local function dungeonAt(list_, ends)
+		local d = pane.data
+		if not J.WORLD_ZONES or not (d.places or d.placesFailed) then return nil end
+		for _, a in ipairs(d.places and d.places.areas or {}) do if J.WORLD_ZONES[a.zone] then return nil end end
+		for _, group in ipairs({ ends, list_ }) do
+			for _, s in ipairs(group) do if onMap(s) then return nil end end
+			for _, s in ipairs(group) do
+				local inst = s.placed and s.map and instanceOf(s.map)
+				if inst then return inst, s end
+			end
+		end
 	end
 
 	-- The large map takes the pane's whole width, with the objectives under it; back at the quest the pane stands where it was.
@@ -488,6 +505,8 @@ function J.CreateQuestPane(host, list)
 		local steps = J.QuestSteps(q, d.detail, d.places)
 		for _, s in ipairs(steps) do if s.group == "end" then table.insert(ends, s) end end
 		local inst, target = dungeonOf(steps)
+		local giver
+		if not inst then inst, giver = dungeonAt(list_, ends) end
 		local spec, note
 		if not inst then spec, note = mapOf(list_, steps, ends) end
 		if not spec then self.large = nil end
@@ -603,7 +622,7 @@ function J.CreateQuestPane(host, list)
 			local wide = full - left
 			if inst then
 				local high = math.floor(wide * 2 / 3)
-				dungeon.inst, dungeon.what = inst, target
+				dungeon.inst, dungeon.what, dungeon.npc = inst, target, giver and giver.npc
 				dungeon:ClearAllPoints()
 				dungeon:SetPoint("TOPLEFT", c, "TOPLEFT", left, 0)
 				dungeon:SetSize(wide, high)

@@ -18,7 +18,7 @@ local J = Journal
 
 local MAX_STEPS = 100
 local LATE = 5 -- seconds a page may take to open what it was sent back to
-local DUNGEON_FIELDS = { "page", "tier", "instance", "boss", "target", "variant", "tab", "trash" }
+local DUNGEON_FIELDS = { "page", "tier", "instance", "boss", "target", "npc", "variant", "tab", "trash" }
 
 local steps, ahead = {}, {} -- the places Back and Forward lead to, the nearest last
 local places = {}

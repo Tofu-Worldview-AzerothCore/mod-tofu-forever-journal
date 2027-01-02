@@ -1,6 +1,6 @@
 -- An instance's page, in three parts. Left: the way back (Dungeons & Raids > Classic), and a card with the instance's art, its name in the color of the faction whose land its entrance is in, under it whether it is a dungeon or a raid and its levels, how many of its bosses are defeated, and over the name the line with its mode and the number of players; under it the bosses (split into the Dungeon Finder's wings, a check on those killed this lockout, and a yellow one, or one for each faction, on those defeated at least once), its rares, and Generic Drops. A click on the card is the whole instance, a click on a row that boss alone. Middle: the instance's map (TofuInstanceMap.lua, placed as it is) or the picked one's model, large; under it a card with a small model, one sentence of lore, and tips. Right: Overview (Overview.lua), Loot (Loot.lua), and Quests (Quests.lua), always the same three, about what is picked at the left.
 --
--- J.view.tab is what the right side shows: "overview", "loot", or "quests". "map" and "abilities" are asked for by pins and links: the first puts the map on the stage and keeps the tab, the second means "overview". J.view.trash = true: Generic Drops is picked. J.view.target = "<instance>:<creature>": a quest mob is picked, one with a name of its own that a quest here wants killed (J.LoadQuestTargets); a pick of anything else drops it. JournalCharDB.instanceStage = "model" while the player prefers the model on the stage.
+-- J.view.tab is what the right side shows: "overview", "loot", or "quests". "map" and "abilities" are asked for by pins and links: the first puts the map on the stage and keeps the tab, the second means "overview". J.view.trash = true: Generic Drops is picked. J.view.target = "<instance>:<creature>": a quest mob is picked, one with a name of its own that a quest here wants killed (J.LoadQuestTargets); a pick of anything else drops it. J.view.npc = "<instance>:<C or G><entry>": a quest giver a link asked for, ringed on the map; a pick of a boss, a quest mob, or Generic Drops drops it. JournalCharDB.instanceStage = "model" while the player prefers the model on the stage.
 -- J.ctx, for the panes: inst, variant, locked, bosses, boss, trash, target (J.LoadQuestTargets'), status = { inst, value }, scale (J.LoadScale's, or nil), players (how many are looked at when that isn't the group's own number; InstanceScaling.lua), unit (the creature whose model is shown, when it isn't the boss's own).
 
 local J = Journal
@@ -84,7 +84,7 @@ header.lock = J.CreateLock(header, 26)
 header.lock:SetPoint("TOPRIGHT", header, "TOPRIGHT", -6, -6)
 header:SetScript("OnClick", function ()
 	PlaySound("igMainMenuOptionCheckBoxOn")
-	J.Show({ boss = false, trash = false, target = false })
+	J.Show({ boss = false, trash = false, target = false, npc = false })
 end)
 J.SetTooltip(header, function (tip, self)
 	local inst = J.ctx.inst
@@ -628,6 +628,7 @@ function page:Refresh()
 		v.tab = v.side
 	end
 	if v.target and (v.boss or v.trash or v.target:match("^%d+") ~= tostring(inst.id)) then v.target = nil end
+	if v.npc and (v.boss or v.trash or v.target or v.npc:match("^%d+") ~= tostring(inst.id)) then v.npc = nil end
 	local about = inst.id .. ":" .. (v.tier or "") .. ":" .. (v.boss or "")
 	if v.target or v.tab ~= "loot" and v.tab ~= "quests" or v.tab == "quests" and hasQuests[about] == false then v.tab = "overview" end
 	v.side = v.tab

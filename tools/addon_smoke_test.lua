@@ -727,6 +727,8 @@ local function serve(msg)
 			reply("QSTID:" .. req .. ":G,0,C,1,0,40,108,500,500,1,Somebody,Sentinel Hill,-")
 			reply("QSTIE:" .. req)
 		end
+	elseif cmd == "QAR" and QAR_ROWS then
+		list("QAR", req, args[3] .. ":" .. #QAR_ROWS, QAR_ROWS)
 	elseif cmd == "QAR" then
 		-- Tofu: where a quest is done: two areas and a spot in Westfall, one across the border, and who takes it back
 		if args[3] == "167" then
@@ -1144,6 +1146,8 @@ local function serve(msg)
 		list("INSG", req, "1:0:5:5:0", {})
 	elseif cmd == "INSF" then
 		list("INSF", req, "1", { "T,639,5145,10000,12000,15000,20000" })
+	elseif cmd == "INSP" and QUEST_GIVERS then
+		list(cmd, req, "0", QUEST_GIVERS)
 	elseif cmd == "INSP" or cmd == "INST" then
 		list(cmd, req, "0", {})
 	elseif cmd == "PPL" then
@@ -1418,6 +1422,39 @@ step("the Map tab: pins, a picked boss, another page, the player's place, and th
 	J.Show({ boss = 8, tab = "map" })
 	tick(1)
 	assert(find(function (f) return f.__kind == "Texture" and f:IsVisible() and f.__texture == "Interface\\WorldMap\\Naxxramas\\Naxxramas3_12" end), "the client's floor isn't shown")
+	J.OpenInstance(6)
+	J.Show({ tab = "overview" })
+	tick(1)
+end)
+
+step("the Map tab: a quest giver a link asks for has a red ring, and its page shows", function ()
+	-- in the Scarlet Monastery, on a page that is not the first
+	local map = J.INSTANCE_MAPS[189]
+	local inst
+	J.LoadInstances(function (byId) inst = byId[18] end)
+	local x, y, z, page
+	local pin = map.bosses[4] -- on a later page: the place in the world that it stands on, from its level's formula and height
+	for _, l in ipairs(map.levels) do
+		for dz = 0, 30 do
+			local h = l.low + dz
+			local a, b, det = pin[2] - l.ox, pin[3] - l.oy + l.vz * h, l.ux * l.vy - l.uy * l.vx
+			local wx, wy = (a * l.vy - l.uy * b) / det, (l.ux * b - a * l.vx) / det
+			if not page and l.page == pin[1] and J.PlaceOnFlatMap(189, wx, wy, h) == pin[1] then x, y, z, page = wx, wy, h, pin[1] end
+		end
+	end
+	assert(page and page > 1, "no place on a later page")
+	QUEST_GIVERS = { "Q,C,4321,373,-", "P,q,C,4321,3," .. x .. "," .. y .. "," .. z .. ",1000,0,100,0,Asked Giver" }
+	local function ringed() return find(function (f) return f.__kind == "Button" and rawget(f, "ring") and f:IsVisible() and rawget(f, "point") and f.point.npc == "C4321" and f.ring:IsShown() end) end
+	J.Fire("CACHE_RESET") -- the points of this instance were asked for before
+	J.npcAsked = true
+	J.OpenInstance(18, { tab = "map", boss = false, npc = "18:C4321" })
+	tick(1)
+	assert(J.view.npc == "18:C4321", "the quest giver asked for is lost")
+	assert(ringed(), "the quest giver asked for has no ring, or the map isn't on its page")
+	J.Show({ boss = 2 })
+	tick(1)
+	assert(J.view.npc == nil, "a picked boss keeps the quest giver")
+	QUEST_GIVERS = nil
 	J.OpenInstance(6)
 	J.Show({ tab = "overview" })
 	tick(1)
@@ -2320,6 +2357,27 @@ step("quests: Journal.OpenQuest, chain starts", function ()
 	assert(textShown("^The Defias Brotherhood"), "chain group header missing")
 	assert(wasSent("^QD:%d+:167$"), "the quest wasn't opened")
 	J.ResetFilters("quests")
+	J.OpenSection("dungeons", true)
+	tick(0.5)
+end)
+
+step("quests: a turn-in inside a dungeon has the dungeon's picture, which opens its map on that NPC", function ()
+	QAR_ROWS = { "E,0,C,234,36,1581,0,-1,-1,0,Gryan Stoutmantle,The Deadmines,The Deadmines" }
+	J.Fire("CACHE_RESET")
+	tick(70) -- places are kept for a minute
+	J.Fire("START_OVER") -- the pane has the quest's places from before
+	J.Open()
+	tick(1)
+	Journal.OpenQuest(167)
+	tick(2)
+	local picture = find(function (f) return f.__kind == "Button" and rawget(f, "npc") == "C234" and rawget(f, "inst") and f:IsVisible() end)
+	assert(picture, "no dungeon picture for a turn-in in there")
+	local id = picture.inst.id
+	picture.__scripts.OnClick(picture)
+	tick(1)
+	assert(J.view.section == "dungeons" and J.view.instance == id and J.view.npc == id .. ":C234", "the picture didn't open the dungeon's map on the NPC")
+	QAR_ROWS = nil
+	J.Fire("CACHE_RESET")
 	J.OpenSection("dungeons", true)
 	tick(0.5)
 end)
@@ -4523,6 +4581,7 @@ step("Back: links, tabs, pages of Dungeons and Raids, what was picked, and mouse
 	Journal.OpenAchievement(900)
 	tick(1)
 	assert(#steps == 2, "steps after a link inside Achievements: " .. #steps)
+	tick(70) -- the pane keeps places for a minute
 	Journal.OpenQuest(167)
 	tick(1)
 	assert(J.view.section == "quests" and #steps == 3, "the quest")

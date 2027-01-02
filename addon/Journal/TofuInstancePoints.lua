@@ -5,7 +5,7 @@ local J = Journal
 local KINDS = { q = "quest", v = "vendor", c = "chest" } -- the server's letters; locked doors (d) aren't shown (Chris, 2026-12-28)
 
 -- kind "target": a quest mob with a name of its own (creature, quests = by ID, titles = the names of those on no instance's list); "mob": one of many.
--- { { kind, name, x, y, z, chance in ten-thousandths, repairs, boss = whether it holds a boss's loot, starts, ends = quests by ID, key, picking = what opens it } }
+-- { { kind, name, x, y, z, chance in ten-thousandths, repairs, boss = whether it holds a boss's loot, starts, ends = quests by ID, npc = "C<creature>" or "G<object>" of a quest giver, key, picking = what opens it } }
 local function build(rows)
 	local list, quests, locks, mobs, titles = {}, {}, {}, {}, {}
 	for _, r in ipairs(rows) do
@@ -29,7 +29,7 @@ local function build(rows)
 		if kind then
 			local p = { kind = kind, difficulties = r[5], x = r[6], y = r[7], z = r[8], chance = r[9] * 10, from = r[10], till = r[11], name = J.Unescape(tostring(r[13])) }
 			local mine, lock = quests[r[3] .. r[4]], locks[r[4]]
-			if kind == "quest" then p.starts, p.ends = mine and mine.starts or {}, mine and mine.ends or {} end
+			if kind == "quest" then p.starts, p.ends, p.npc = mine and mine.starts or {}, mine and mine.ends or {}, r[3] .. r[4] end
 			if kind == "vendor" then p.repairs = r[12] % 2 == 1 end
 			if kind == "chest" then
 				p.boss = r[12] % 2 == 1

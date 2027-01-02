@@ -87,7 +87,7 @@ local function progressOf(id)
 	return out
 end
 
--- What is to do and who takes it back, as rows of the pane: { icon, title, detail, item, group = "do" or "end", what, zone, area, x, y, here, placed, done, name }. detail is J.LoadQuestDetail's.
+-- What is to do and who takes it back, as rows of the pane: { icon, title, detail, item, group = "do" or "end", what, npc, zone, area, x, y, here, placed, done, name }. detail is J.LoadQuestDetail's.
 function J.QuestSteps(q, detail, found)
 	local out = {}
 	local progress = progressOf(q.id)
@@ -122,7 +122,7 @@ function J.QuestSteps(q, detail, found)
 		local where = e.place ~= "" and e.place or nil
 		if e.where ~= "" and e.where ~= where then where = where and (where .. ", " .. e.where) or e.where end
 		table.insert(out, { group = "end", what = "E" .. e.index, icon = e.kind == "G" and ICONS .. "INV_Misc_Note_01" or "Interface\\GossipFrame\\GossipGossipIcon", title = e.name, name = e.name,
-			detail = where or "It has no fixed place: it appears during play.", map = e.map, map = e.map, zone = e.zone ~= 0 and e.zone or nil, area = e.area, x = e.x, y = e.y, here = e.here, placed = e.where ~= "" })
+			detail = where or "It has no fixed place: it appears during play.", map = e.map, npc = e.kind .. e.entry, zone = e.zone ~= 0 and e.zone or nil, area = e.area, x = e.x, y = e.y, here = e.here, placed = e.where ~= "" })
 	end
 	return out
 end

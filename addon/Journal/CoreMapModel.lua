@@ -101,7 +101,7 @@ end
 
 local PINS, RING = "Interface\\AddOns\\Journal\\Art\\Instances\\pins", 6 -- 8 in a row; the last but one is a ring
 
--- J.CreateMapPin(parent, wheel, size): a pin of a map: a button with a letter, a number, or an icon. pin.Look(kind, text, icon, picked) sets which of pins.tga it is, what is on it (icon: a texture, or true for a skull), and whether it has a ring; pin.Stack(others) makes it stand for other pins too, whose number it shows and which pin.others holds (nil: for itself alone); pin.tip() fills GameTooltip, pin.click() is optional. wheel(delta): what the mouse wheel does over it; without one the map under it gets the wheel.
+-- J.CreateMapPin(parent, wheel, size): a pin of a map: a button with a letter, a number, or an icon. pin.Look(kind, text, icon, picked) sets which of pins.tga it is, what is on it (icon: a texture, or true for a skull), and whether it has a ring ("red": a red one, for what a link asked for); pin.Stack(others) makes it stand for other pins too, whose number it shows and which pin.others holds (nil: for itself alone); pin.tip() fills GameTooltip, pin.click() is optional. wheel(delta): what the mouse wheel does over it; without one the map under it gets the wheel.
 function J.CreateMapPin(parent, wheel, size)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(size or 22, size or 22)
@@ -141,6 +141,7 @@ function J.CreateMapPin(parent, wheel, size)
 			b.icon:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
 		end
 		J.SetShown(b.ring, picked)
+		if picked == "red" then b.ring:SetVertexColor(1, 0.1, 0.1) else b.ring:SetVertexColor(1, 1, 1) end
 		b.text:SetText(text or "")
 		b.click = nil
 	end
