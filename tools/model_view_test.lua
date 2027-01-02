@@ -372,6 +372,26 @@ function CHECK(t)
 		ModelViewLib.LoadFits({}, {})
 	end)
 
+	t.step("a file's own camera beside its model: the model stays on its line of sight, closer too", function ()
+		-- Hakkar's: 5.07 yards to its right. camy: one that also looks across, at an angle.
+		for _, camy in ipairs({ false, -6 }) do
+			ModelViewLib.LoadFits({ { 1.26, 4.661, 0.146, 0.215, "308", false, 38.4, 1.94, 2.518, side = -5.07, camy = camy or nil } }, {})
+			local m = CreateModelView(host)
+			local depth, across
+			local set = m.SetPosition
+			function m:SetPosition(d, r, u) depth, across = d, r return set(self, d, r, u) end
+			J.ShowCreature(m, 308)
+			t.tick(2)
+			local eye = camy or -5.07
+			-- Seen from the camera, the model is where -5.07 over the feet was: the same share sideways per yard of distance.
+			local shape = UIParent:GetWidth() / UIParent:GetHeight()
+			local move = 1 / (0.6 * math.sqrt(1 + shape * shape))
+			local got = (across / move - eye) / (38.4 - depth / move)
+			assert(math.abs(got - (-5.07 - eye) / 38.4) < 1e-6, "beside the line of sight: " .. got)
+		end
+		ModelViewLib.LoadFits({}, {})
+	end)
+
 	t.step("no model reaches past the far end of its file's own camera", function ()
 		local shape = UIParent:GetWidth() / UIParent:GetHeight()
 		-- Great wasp: blue, a far one that fills its frame at about its own size; a near one; and Mounts' widest wings.

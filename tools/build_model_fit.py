@@ -124,22 +124,22 @@ def fit(box, cam):
     if not cam:
         return unknown
     if cam["fov"] > 0:
-        x, z, tx, ty, tz, fov = cam["x"], cam["z"], cam["tx"], 0, cam["tz"], cam["fov"]
+        x, y, z, tx, ty, tz, fov = cam["x"], cam["y"], cam["z"], cam["tx"], cam["ty"], cam["tz"], cam["fov"]
     else:
-        x, z, fov = 200 / 36, 87 / 36, 0.5
+        x, y, z, fov = 200 / 36, 0, 87 / 36, 0.5
         tx, ty, tz = ((cam["headmin" + k] + cam["headmax" + k]) / 2 for k in "xyz")
     if x - tx < 0.01 or x < 0.05:
         return unknown
     aim = z + (tz - z) * x / (x - tx)  # where the line of sight passes over the feet
-    side = ty * x / (x - tx)
-    seen = 2 * math.hypot(x, side, z - aim) * math.tan(fov / math.sqrt(2) / 2)
+    side = y + (ty - y) * x / (x - tx)
+    seen = 2 * math.hypot(x, side - y, z - aim) * math.tan(fov / math.sqrt(2) / 2)
     turned = (box[3] - box[0]) * math.sin(FACING) + (box[4] - box[1]) * math.cos(FACING)
     # A camera may look at the ground or under it (small ones), but not straight up or down (boxes that are only a placeholder).
     tall = box[5] - box[2]
     if abs(aim) > 200 or abs(side) > 200 or tall < 0.02 or (box[5] + box[2]) / 2 < -SUNK * tall:
         return unknown
     # What is nearer to the camera than the feet looks larger; halved, because the near end of a creature is rarely its tallest and widest part.
-    near = FILL * max(box[3], 0) * math.cos(FACING) / math.hypot(x, side, z - aim) / 2
+    near = FILL * max(box[3], 0) * math.cos(FACING) / math.hypot(x, side - y, z - aim) / 2
     return (box[5] + box[2]) / 2, aim, (box[5] - box[2]) / seen + near, turned / seen + near, side, cam["fov"] <= 0
 
 
@@ -147,10 +147,14 @@ def rounded(v):
     return None if v is None else math.copysign(round(STEP ** round(math.log(max(abs(v), 0.01), STEP)), 3), v)
 
 
-def sideways(box, side):
+def sideways(box, side, camy=None):
     """((name, yards), ...): the numbers of a row that say how far off to a side things are, in steps of a fiftieth of the model's size, so that alike models share a row; none for what is less than a step."""
     step = STEP ** round(math.log(max(box[3] - box[0], box[4] - box[1], box[5] - box[2], 0.01), STEP)) / 50
-    return tuple((k, float("%.3g" % (round(v / step) * step))) for k, v in (("x", (box[0] + box[3]) / 2), ("y", (box[1] + box[4]) / 2), ("side", side)) if abs(v) > step)
+    found = [("x", (box[0] + box[3]) / 2), ("y", (box[1] + box[4]) / 2), ("side", side)]
+    # A file's own camera that also looks at an angle across: where it stands, apart from where it looks.
+    if camy is not None and abs(camy - side) > step:
+        found.append(("camy", camy))
+    return tuple((k, float("%.3g" % (round(v / step) * step))) for k, v in found if k == "camy" or abs(v) > step)
 
 
 def main():
@@ -196,7 +200,7 @@ def main():
         # About as tall as a person, or nothing to see (triggers).
         if g[1] is None and (abs(math.log(g[0] / DEFAULT_MIDDLE)) < 0.15 or g[0] < 0.02):
             continue
-        groups.setdefault((g, sideways(box, side) if g[1] is not None else ()), []).append(entry)
+        groups.setdefault((g, sideways(box, side, cam["y"] if not fixed else None) if g[1] is not None else ()), []).append(entry)
     race_rows, race_text = dbc(a.race)
     bodies = {key(race_text(r[2])).split("\\")[-1]: r for r in race_rows.values() if race_text(r[2]).lower().startswith("character\\")}
     players = []
@@ -209,7 +213,7 @@ def main():
     code = open(a.out, encoding="utf-8").read()
     if MARK not in code:
         raise SystemExit("%s has no line %r" % (a.out, MARK.strip()))
-    data = ["-- A row: the height of the model's middle in yards; the height the client's camera looks at, and how tall and how wide the model stands as a share of what a square frame shows (nil where its camera isn't known); the creatures; true when the client looks from its fixed point, or false and where the file's own camera is, before the feet and over them, and how far the model reaches from its feet to any side. By name, each only where it isn't about 0: how far its middle is before its feet (x) and to its left (y), and how far to its left the fixed camera looks (side). One not listed has its middle at %g." % DEFAULT_MIDDLE, "M.LoadFits({"]
+    data = ["-- A row: the height of the model's middle in yards; the height the client's camera looks at, and how tall and how wide the model stands as a share of what a square frame shows (nil where its camera isn't known); the creatures; true when the client looks from its fixed point, or false and where the file's own camera is, before the feet and over them, and how far the model reaches from its feet to any side. By name, each only where it isn't about 0: how far its middle is before its feet (x) and to its left (y), and how far to its left the camera looks over the feet (side), and where the file's own camera stands to its left when that differs (camy). One not listed has its middle at %g." % DEFAULT_MIDDLE, "M.LoadFits({"]
     for g, off in sorted(groups, key=lambda k: (tuple(-1 if v is None else v for v in k[0]), k[1])):
         data.append('\t{ %s, "%s"%s%s },' % (", ".join("nil" if v is None else "%g" % v for v in g[:4]), " ".join(map(str, sorted(groups[g, off]))), ", true" if g[4] else ", false, %g, %g, %g" % g[5:] if len(g) > 5 else "", "".join(", %s = %g" % o for o in off)))
     data += ["}, {", "\t-- The player's own character, by race and sex: the first four numbers."] + players + ["})"]

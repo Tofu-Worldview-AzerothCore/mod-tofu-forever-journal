@@ -82,7 +82,7 @@ def seen(view, cam, box, shape):
     if fixed:
         eye, target, fov = (200 / 36, 0, 87 / 36), [(cam["headmin" + k] + cam["headmax" + k]) / 2 for k in "xyz"], 0.5
     else:
-        eye, target, fov = (cam["x"], 0, cam["z"]), (cam["tx"], 0, cam["tz"]), cam["fov"]
+        eye, target, fov = (cam["x"], cam["y"], cam["z"]), (cam["tx"], cam["ty"], cam["tz"]), cam["fov"]
     ahead = unit(sub(target, eye))
     right = unit((-ahead[1], ahead[0], 0))
     if right[1] < 0:
