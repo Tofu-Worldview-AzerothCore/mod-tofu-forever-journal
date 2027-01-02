@@ -3,7 +3,7 @@
 --   J.LoadSourcesNear(letter, id, done)   done(list): J.ParseSources' sources with s.zones = { { zone, map, count, yards }, ... }, the nearest first (yards nil on another continent), s.zoneCount, and s.hostile; nil when it failed. done runs again when it is known where a container comes from.
 --   J.GroupSources(list, letter, id, live) the groups: { key, name, icon, unit, rows, last }; a row: { text, detail, side, tip(tooltip, hint: what a click does when the page gives it another), click, source, box (a container: its item), plain (its detail without where it comes from) }. live: J.LoadLive's answer, for the coin shop and the Black Market. Those, notes, and the auction house have no place: { loose, name, detail, icon }. last: a row under the others that Show all never hides, the world drop of Drops: every creature that drops the thing in under 2% of its kills, where more than 10 drop it (Chris, 2026-12-31; src/JournalTofuDrops.h decides).
 --   J.SourceLines(groups, state, redraw)  what to draw now, first a J.ReputationLink for each standing the sources ask for: { head, text, icon, side, fold, click }, { text, detail, side, tip, click, fold (a container, open or not) }, or { more, text, click }, each with its depth, 0 at the left. state: the page's own table, which holds what is open; redraw() runs after a click.
---   J.SourceClick(s, letter, id, name, named)  what a click on a source does: the hover's line and the function, or nil. A place opens on Exploration, never as a flag on the game's map (Chris, 2026-12-31). named: the line says name
+--   J.SourceClick(s, letter, id, name, named)  what a click on a source does: the hover's line and the function, or nil. A place opens on Exploration, in the nearest of its zones that has a map, never as a flag on the game's map (Chris, 2026-12-31). named: the line says name
 --   J.SourceDistance(s)                   how far a source is, for sorting
 --   J.ZoneArea(zone)                      about how much land a zone has, in square kilometers, or nil.
 
@@ -113,6 +113,11 @@ end
 
 local function hasMap(zone) return zone and J.WORLD_ZONES and J.WORLD_ZONES[zone] and J.OpenExploreSpot and true or false end
 
+-- Where a source is shown: the nearest of its zones that has a map (Chris, 2027-01-02: a Giant Clam had no link because its nearest zone has none).
+local function mappedPlace(s)
+	for _, p in ipairs(s.zones or {}) do if hasMap(p.zone) then return p end end
+end
+
 -- Opens a dungeon or raid on a chest or a creature that is no boss: a chest on its map, with the chests shown, a creature on what the others in there drop.
 local function openInside(s)
 	if s.kind == "G" then
@@ -145,8 +150,8 @@ function J.SourceClick(s, letter, id, name, named)
 	local tip, open = J.SourcePage(s)
 	if tip then return tip, open end
 	if s.kind == "C" and (s.skill or 0) > 0 and Journal.OpenRecipe then return "Click to open its recipe in Professions.", function () Journal.OpenRecipe(s.skill, s.spell) end end
-	local place = s.zones and s.zones[1]
-	if place and hasMap(place.zone) then return "Click to see " .. (named and name or "it") .. " on Exploration.", function () openSpots(letter, id, place.zone, { s.index }, name) end end
+	local place = mappedPlace(s)
+	if place then return "Click to see " .. (named and name or "it") .. " on Exploration.", function () openSpots(letter, id, place.zone, { s.index }, name) end end
 	if s.kind == "A" then return "Click to open the achievement.", function () openAchievement(s.achievement) end end
 	if s.kind == "F" and hasMap(s.area) then return "Click to open the zone on Exploration.", function () J.OpenLore(s.area) end end
 end
@@ -290,8 +295,8 @@ end
 
 local function rowOf(s, kind, letter, id)
 	local chance = BY_CHANCE[kind] and short(chanceOf(s)) or nil -- it stands at the right
-	local place = s.zones and s.zones[1]
-	local near = place and zoneName(place.zone) -- the zone it is nearest in
+	local place = mappedPlace(s) or s.zones and s.zones[1]
+	local near = place and zoneName(place.zone) -- the zone it is shown in
 	local function described(bare)
 		local title, detail = plainly(s, bare)
 		detail = detail or ""

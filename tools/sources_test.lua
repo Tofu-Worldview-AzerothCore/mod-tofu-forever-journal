@@ -151,6 +151,11 @@ function CHECK(t)
 		J.OpenInstance = openInstance
 		assert(instance == 6, "a boss's page")
 	end)
+	t.step("a source whose nearest zone has no map opens the nearest that has one", function ()
+		local row = J.GroupSources({ { kind = "G", index = 0, object = 1, name = "Giant Clam", where = "Nowhere", chance = 0.5, ppm = 5000, zones = { { zone = 99999, count = 1, yards = 10 }, { zone = 12, count = 2, yards = 900 } }, zoneCount = 2, instance = 0, inside = 0, gather = 0 } }, "I", 5500)[1].rows[1]
+		assert(row.click and row.detail:find("Elwynn Forest", 1, true) and not row.detail:find("Nowhere", 1, true), "the clam's row: " .. tostring(row.click) .. " " .. tostring(row.detail))
+	end)
+
 	t.step("the Source button opens Exploration on the nearer of two vendors, and never flags the game's map", function ()
 		for i = #NEAR_ROWS, 1, -1 do if not NEAR_ROWS[i]:find("^V") and not NEAR_ROWS[i]:find("^[ZX],[456],?") then table.remove(NEAR_ROWS, i) end end -- the vendors alone
 		J.Fire("CACHE_RESET")

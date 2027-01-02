@@ -36,6 +36,7 @@ TofuSync.lua
 Data.lua
 CollectionData.lua
 CoreSources.lua
+CoreLinkAudit.lua
 CollectionTypes.lua
 CollectionRides.lua
 CollectionTree.lua
