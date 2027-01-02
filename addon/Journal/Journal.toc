@@ -5,6 +5,7 @@
 ## Version: 2.14.0
 ## SavedVariables: JournalDB
 ## SavedVariablesPerCharacter: JournalCharDB
+## OptionalDeps: Clique
 
 Core.lua
 CoreReset.lua
@@ -119,6 +120,7 @@ TofuCompanions.lua
 TofuSpellTypes.lua
 TofuCurrencies.lua
 TofuTitleView.lua
+TofuClickCast.lua
 TofuSpells.lua
 TofuTalents.lua
 TofuPeople.lua

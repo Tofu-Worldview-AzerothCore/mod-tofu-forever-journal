@@ -14,6 +14,7 @@ local KEEP = {
 	stats = { pins = true },
 	petStats = true, -- the last stats seen of each pet, for while it is away
 	spells = { plain = true, basics = true }, -- the Spellbook's Show Dividers and Hide Basic Passives (Chris, 2026-12-31)
+	clicks = true, -- what each click on a unit frame casts (TofuClickCast.lua)
 	tofuProfessions = { line = true, queue = true }, -- the crafting queue
 	tofuEvents = { ahead = true }, -- the server's clock
 }

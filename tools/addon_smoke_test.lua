@@ -166,6 +166,11 @@ function GetMoney() return 300000 end
 local modified = {}
 function IsModifiedClick(what) return modified[what] or false end
 function IsShiftKeyDown() return modified.SHIFT or false end
+function IsControlKeyDown() return modified.CTRL or false end
+function IsAltKeyDown() return modified.ALT or false end
+-- No macros; tools/click_cast_test.lua has some.
+function GetNumMacros() return 0, 0 end
+function GetMacroInfo() end
 local inserted
 function ChatEdit_InsertLink(link) inserted = link return true end
 function ChatFrame_OpenChat() end

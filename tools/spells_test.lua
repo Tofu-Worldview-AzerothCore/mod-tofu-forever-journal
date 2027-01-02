@@ -1,4 +1,4 @@
--- The Spells page (TofuSpells.lua) on the smoke test's stand-in for the game, with the client's rule for secure frames: in combat nothing but a snippet run by the player's own click may show, hide, move, or change one. Checks what each button casts, the sidebar with Organize, the cards and folding them, scrolling, search, every rank, the pet, the key, the menu button, and Escape in combat, the covers, a page taken away in combat, and spells learned in combat. Run: lua tools/spells_test.lua addon/Journal (Lua 5.3 or later); expected: spells test OK.
+-- The Spells page (TofuSpells.lua) on the smoke test's stand-in for the game, with the client's rule for secure frames: in combat nothing but a snippet run by the player's own click may show, hide, move, or change one. Checks what each button casts, the sidebar with Organize, the cards and folding them, scrolling, search, every rank, the pet, the key, the menu button, and Escape in combat, the covers, a page taken away in combat, spells learned in combat, and Bind mode: its columns, its panel, a click bound to a spell, and back to Cast when combat starts. What a bound click does is tools/click_cast_test.lua. Run: lua tools/spells_test.lua addon/Journal (Lua 5.3 or later); expected: spells test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -6,7 +6,7 @@ local source = read("tools/addon_smoke_test.lua")
 local function cut(from, to) local a, b = source:find(from, 1, true) assert(a and not source:find(from, b + 1, true), "addon_smoke_test.lua no longer has once: " .. from) source = source:sub(1, a - 1) .. to .. source:sub(b + 1) end
 cut('math.atan2 = math.atan2 or', 'SECURE(methods, function () return CreateFrame end, function (f) CreateFrame = f end)\nmath.atan2 = math.atan2 or')
 local first = assert(source:find('\nstep("raids tab', 1, true), "addon_smoke_test.lua no longer has its raids step")
-source = source:sub(1, first) .. "\nCHECK({ step = step, tick = tick, textShown = textShown, fire = fire, errors = function () return errors end })\n"
+source = source:sub(1, first) .. "\nCHECK({ step = step, tick = tick, textShown = textShown, fire = fire, frames = allFrames, errors = function () return errors end })\n"
 date = date or os.date
 
 -----------------------------------------
@@ -53,6 +53,7 @@ function SECURE(methods, get, set)
 			return out
 		end
 	end
+	function methods:RegisterForClicks(...) assert(not locked(self), "RegisterForClicks in combat") self.__clicks = { ... } end
 	function methods:GetFrameRef(label) return assert(self.__refs[label], "no frame " .. label) end
 	function methods:Execute(body) assert(not combat) run(body, self, self) end
 	function methods:SetBindingClick(_, key, name) assert(inSnippet) if key == "ESCAPE" then escape = _G[name] end end
@@ -512,6 +513,106 @@ function CHECK(t)
 		PET = nil
 		click(key) t.fire("UNIT_PET", "player") tick(1)
 		assert(names() == "General,Fire,Frost", names())
+	end)
+	local function bound() local o = {} for _, c in ipairs(J.ClickCast.List()) do table.insert(o, c.key .. "=" .. c.e.name .. (c.e.rank and "/" .. c.e.rank or "")) end return table.concat(o, ",") end
+	local held = {}
+	IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = function () return held.shift end, function () return held.ctrl end, function () return held.alt end
+	IsHelpfulSpell = function (slot, book) return at(slot, book)[1]:find("^Frost") and 1 or nil end
+	IsHarmfulSpell = function (slot, book) return at(slot, book)[1] == "Fireball" and 1 or nil end
+	local function registered(b) return table.concat(b.__clicks, ",") end
+	step("Bind: three columns and the panel, a click with any button binds and casts nothing", function ()
+		row("Frost")
+		local first = cells()
+		assert(#first[1]:GetParent().cells == 5 and S.lines()[1]:GetWidth() == 911 and not S.bindPane():IsShown(), "Cast has five columns")
+		assert(registered(first[1]) == "LeftButtonUp,RightButtonUp", registered(first[1]))
+		assert(cast(first[1]):find("^spell:"), "Cast casts")
+		S.mode("bind") tick(0.5)
+		assert(S.bindPane():IsVisible() and S.lines()[1]:GetWidth() == 549 and node() == "Frost", "the panel")
+		for _, line in ipairs(S.lines()) do if line.cells then assert(not (line.cells[4] and line.cells[4]:IsShown()), "a fourth column") end end
+		local c = cells()
+		assert(#c == FROST and registered(c[1]) == "AnyUp", #c .. registered(c[1]))
+		for _, what in ipairs({ "type1", "type2", "spell1", "macrotext1", "slot" }) do assert(c[1]:GetAttribute(what) == nil, what) end
+		held = { shift = true, alt = true }
+		assert(not cast(c[1], "Button5"), "a bound click casts")
+		held = {}
+		assert(not cast(c[1], "RightButton"))
+		assert(bound() == "help:2=Frost 1,help:alt-shift-5=Frost 1", bound())
+		assert(c[1].clicks:GetText() == "Right, Alt-Shift-Button 5" or c[1].clicks:GetText() == "2 clicks", c[1].clicks:GetText())
+		assert(c[1].clicks:IsShown() and not c[1].sub:IsShown() and not c[2].clicks:IsShown() and c[2].sub:IsShown())
+		cast(c[1], "Button9")
+		assert(#J.ClickCast.List() == 2, "a button that can't be bound")
+		local drag = c[1].__wrap.OnDragStart
+		assert(run(drag[2], c[1], drag[1]) == false, "a spell is dragged in Bind")
+		c[1].__scripts.OnEnter(c[1])
+		row("General")
+		assert(not cast(cells("Racials")[1], "RightButton") and #J.ClickCast.List() == 2, "a passive is bound")
+		cells("Racials")[1].__scripts.OnEnter(cells("Racials")[1])
+	end)
+	step("Bind: friendly and hostile on one click, the newest of a kind stays, and the rank goes by Every Rank", function ()
+		row("Fire/offensive")
+		cast(cells()[1], "RightButton")
+		assert(bound() == "harm:2=Fireball,help:2=Frost 1,help:alt-shift-5=Frost 1", bound())
+		row("Frost") cast(cells()[2], "RightButton")
+		assert(bound() == "harm:2=Fireball,help:2=Frost 2,help:alt-shift-5=Frost 1", bound())
+		tick_("Every Rank", true)
+		row("Fire/offensive")
+		local c = cells()
+		assert(#c == 3 and c[3].clicks:IsShown() and not c[1].clicks:IsShown(), "a click without a rank is the highest rank's")
+		held = { ctrl = true } cast(c[1], "LeftButton") held = {}
+		assert(bound():find("harm:ctrl-1=Fireball/Rank 1", 1, true) and c[1].clicks:GetText() == "Ctrl-Left", bound())
+		tick_("Every Rank", false)
+		row("General") cast(cells("Standard")[1], "MiddleButton")
+		assert(bound():find("any:3=", 1, true), "neither kind is for every unit: " .. bound())
+	end)
+	step("the panel: Remove, the other actions, a macro, and the check boxes", function ()
+		local pane = S.bindPane()
+		tick(0.5) -- for tools/layout_test.py, here and below
+		assert(pane.rows.used == 5 and pane.removes.used == 5, pane.rows.used)
+		for i = 1, pane.removes.used do if pane.removes.items[i].key == "harm:ctrl-1" then click(pane.removes.items[i]) break end end
+		assert(not bound():find("ctrl-1", 1, true) and pane.rows.used == 4, bound())
+		assert(not pane.assign:IsEnabled())
+		local function action(key) for _, b in ipairs(t.frames) do if rawget(b, "__parent") == pane.actions and rawget(b, "key") == key then return click(b) end end error("no action " .. key) end
+		action("target")
+		assert(pane.assign:IsEnabled() and pane.assign:GetText() == "Click here to bind Target", pane.assign:GetText())
+		action("target") assert(not pane.assign:IsEnabled(), "picked twice")
+		action("focus") tick(0.5)
+		held = { shift = true } click(pane.assign, "LeftButton") held = {}
+		assert(bound():find("any:shift-1=Focus", 1, true) and not pane.assign:IsEnabled(), bound())
+		GetNumMacros = function () return 1, 1 end
+		GetMacroInfo = function (i) return ({ [1] = "Mount", [37] = "Heal Me Right Now" })[i], "m" .. i, "" end
+		local menu
+		local old = EasyMenu
+		EasyMenu = function (items) menu = items end
+		click(pane.macro)
+		assert(#menu == 2 and menu[1].menuList[1].text == "Heal Me Right Now" and menu[2].menuList[1].text == "Mount", "the macros")
+		menu[1].menuList[1].func() tick(0.5)
+		EasyMenu = old
+		click(pane.assign, "Button4")
+		assert(bound():find("any:4=Heal Me Right Now", 1, true), bound())
+		row("Frost") tick(0.5)
+		assert(pane.boxes[1]:GetChecked() and not pane.boxes[2]:GetChecked(), "how the boxes start")
+		pane.boxes[2]:SetChecked(1) click(pane.boxes[2])
+		assert(J.ClickCast.Option("blizzard"))
+		pane.boxes[2]:SetChecked(nil) click(pane.boxes[2])
+		assert(not J.ClickCast.Option("blizzard"))
+	end)
+	step("Bind goes back to Cast when combat starts, when it is picked, and when the Journal closes", function ()
+		row("Frost")
+		enter() tick(0.5)
+		assert(visible() and not S.bindPane():IsShown() and #cells()[1]:GetParent().cells == 5 and cells()[4]:GetParent() == cells()[1]:GetParent(), "combat")
+		assert(cast(cells()[1]):find("^spell:") and cells()[1].sub:IsShown() and not cells()[1].clicks:IsShown(), "it casts in combat")
+		row("Fire") assert(node() == "Fire")
+		S.mode("bind") tick(0.5)
+		assert(not S.bindPane():IsShown(), "the switch in combat")
+		row("Frost") leave() tick(0.5)
+		assert(not S.bindPane():IsShown() and registered(cells()[1]) == "LeftButtonUp,RightButtonUp")
+		S.mode("bind") tick(0.5) S.mode("cast") tick(0.5)
+		assert(not S.bindPane():IsShown() and S.lines()[1]:GetWidth() == 911 and cast(cells()[1]):find("^spell:"))
+		S.mode("bind") tick(0.5)
+		local was = bound()
+		J.frame:Hide() tick(0.5) click(key) tick(0.5)
+		assert(visible() and not S.bindPane():IsShown() and S.lines()[1]:GetWidth() == 911, "after closing")
+		assert(bound() == was and was ~= "", "the clicks are the player's own")
 	end)
 	if t.errors() > 0 then error(t.errors() .. " error(s)") end
 	print("spells test OK")

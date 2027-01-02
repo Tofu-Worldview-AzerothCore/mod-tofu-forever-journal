@@ -1,4 +1,4 @@
---[[ mod-forever-journal, Tofu Worldview fork: the Spellbook page (Character tab, claude/cj/character.md): the spellbook on core's sidebar with Organize, its spells as icons under cards that fold, cast by a click also in combat (Chris, 2026-12-29). The client's own data and TofuSpellTypes.lua; no server side.
+--[[ mod-forever-journal, Tofu Worldview fork: the Spellbook page (Character tab, claude/cj/character.md): the spellbook on core's sidebar with Organize, its spells as icons under cards that fold, cast by a click also in combat (Chris, 2026-12-29). The client's own data and TofuSpellTypes.lua; no server side. A switch under the search changes from Cast to Bind, where a click on a spell binds that click to it for unit frames (TofuClickCast.lua) and casts nothing.
 
 Why it is built this way: only a secure button may cast, a secure button locks every frame it sits in or hangs on while in combat, and in combat only the player's own press of a secure button can show, hide, or move one. So:
   - root, with all spell buttons, stands on UIParent and is placed by numbers over the Journal's page, never anchored to it. Out of combat it shows and hides with the page (sync).
@@ -7,7 +7,8 @@ Why it is built this way: only a secure button may cast, a secure button locks e
   - In combat the spellbook key and the menu bar's button show and hide root: they run J.SPELLS_TOGGLE before the Journal follows (J.PressSpells). The Journal's other keys run J.SPELLS_HIDE (TofuRedirect.lua).
   - In combat secure covers lie over what leaves the page (the close button, Back, Forward, Stock, both rows of tabs), and Escape goes to the close cover. Each puts root away first, then does what is under it.
   - Anything else that takes the page away in combat, such as a chat command, leaves root on the screen with a plate behind it that says how to close it, until combat ends.
-  - Lines get their spells out of combat only; what is learned in combat waits for its end, and so do search, Organize, and the check boxes. ]]
+  - Lines get their spells out of combat only; what is learned in combat waits for its end, and so do search, Organize, the check boxes, and the switch.
+  - Bind has fewer columns and a panel of the Journal's own at the right. When combat starts the page goes back to Cast, at the last moment before the game locks the buttons. ]]
 
 local J = Journal
 
@@ -15,6 +16,7 @@ local COLUMNS, CELL_WIDTH, CELL_HEIGHT = 5, 181, 38
 local HEAD_HEIGHT, CARD_GAP = 24, 8
 local LEFT, TOP = J.RAIL_WIDE + 10, 32 -- where the cards start
 local WIDTH = COLUMNS * CELL_WIDTH + 6
+local BIND_COLUMNS, BIND_GAP = 3, 26 -- in Bind, and the room for the arrows between the cards and the panel
 local BOX_GAP = 14 -- before each check box over the cards
 local LATER = 20 -- seconds after login until the buttons are made, so that the key works in a first fight too
 
@@ -76,6 +78,8 @@ local SCROLL = OF_ROOT .. [[ root:SetAttribute("from", root:GetAttribute("from")
 local DRAG = [[ local slot = self:GetAttribute("slot") if not slot then return false end return "clear", "spell", slot, self:GetAttribute("book") ]]
 
 local panel, side, search, organize, rail, org, note, title, hint
+local switch, bindPane
+local bind = false -- Bind mode, until the Journal closes or combat starts
 local boxes = {} -- the check boxes over the cards, from the left
 local lines, heads, bars, rows, picks, covers = {}, {}, {}, {}, {}, {}
 local sync
@@ -88,6 +92,9 @@ local function saved()
 	-- Two choices that stay when the Journal closes (CoreReset.lua, KEEP; Chris, 2026-12-31): plain, no cards, and basics, the basic passives are listed.
 	return s
 end
+
+local function columns() return bind and BIND_COLUMNS or COLUMNS end
+local function wide() return columns() * CELL_WIDTH + 6 end
 
 -----------------------------------------
 -- what the character knows
@@ -191,6 +198,9 @@ local function readBook()
 	end
 	local count, token = HasPetSpells()
 	for slot = 1, count or 0 do add(readSpell(slot, BOOKTYPE_PET), PET, _G["PET_TYPE_" .. (token or "")] or "Pet", "Interface\\Icons\\Ability_Hunter_BeastCall") end
+	local top = {} -- the book has a spell's ranks from the lowest up
+	for _, s in ipairs(out) do top[s.name] = s.one end
+	for _, s in ipairs(out) do s.one.highest = top[s.name] == s.one end
 	return out
 end
 
@@ -229,6 +239,11 @@ local function orderNow() for _, o in ipairs(ORDERS) do if o.key == org.Order() 
 
 local eachShownCell -- eachShownCell(run): every spell button on the screen
 
+-- What can be bound to a click: no passive, and nothing the book doesn't have.
+local function canBind(s) return not s.passive and not s.fixed end
+
+local function clicksOf(s) return canBind(s) and J.ClickCast.ClicksOf(s.name, s.rank, s.highest) or {} end
+
 local function cellTip(self)
 	if not self.spell then return end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -244,7 +259,19 @@ local function cellTip(self)
 	else
 		GameTooltip:SetSpell(s.slot, s.book)
 	end
+	if bind then
+		for _, click in ipairs(clicksOf(s)) do GameTooltip:AddLine("Bound to " .. click, 0.4, 1, 0.4) end
+		GameTooltip:AddLine(canBind(s) and "Click with any mouse button, and Shift, Ctrl, or Alt if you like, to bind that click." or "This can't be bound to a click.", 0.6, 0.8, 1, true)
+	end
 	GameTooltip:Show()
+end
+
+-- A click on a spell in Bind mode. With Every Rank on, the click keeps the rank; else it casts the highest one known.
+local function bindClick(s, button)
+	local click = J.ClickCast.ClickOf(button)
+	if not (s and click and canBind(s)) or InCombatLockdown() then return end
+	PlaySound("igMainMenuOptionCheckBoxOn")
+	J.ClickCast.Bind(click, { kind = "spell", name = s.name, rank = GetCVarBool("ShowAllSpellRanks") and J.NonEmpty(s.rank) or nil, icon = s.icon }, J.ClickCast.SetOf(s.slot, s.book))
 end
 
 local function makeCell(line, i)
@@ -268,11 +295,17 @@ local function makeCell(line, i)
 	b.sub:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -1)
 	b.sub:SetSize(CELL_WIDTH - 46, 12)
 	b.sub:SetJustifyH("LEFT")
+	b.clicks = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- in Bind, in place of the line above
+	b.clicks:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -1)
+	b.clicks:SetSize(CELL_WIDTH - 46, 12)
+	b.clicks:SetJustifyH("LEFT")
+	b.clicks:SetTextColor(0.4, 1, 0.4)
 	J.CreateHighlight(b)
 	b:SetScript("OnEnter", cellTip)
 	b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-	b:SetScript("PostClick", function (self)
+	b:SetScript("PostClick", function (self, button)
 		local s = self.spell
+		if bind then bindClick(s, button) return end
 		if not (s and IsModifiedClick("CHATLINK")) then return end
 		if MacroFrame and MacroFrame:IsShown() then
 			if not s.passive then ChatEdit_InsertLink(s.rank ~= "" and s.name .. "(" .. s.rank .. ")" or s.name) end -- own: the name goes into the open macro, not into the chat
@@ -294,6 +327,11 @@ end
 
 local function drawCell(b)
 	local s = b.spell
+	local clicks = bind and clicksOf(s) or {}
+	local said = table.concat(clicks, ", ")
+	b.clicks:SetText(J.TextWidth(said) > CELL_WIDTH - 46 and #clicks > 1 and #clicks .. " clicks" or said) -- the hover has them all
+	J.SetShown(b.clicks, #clicks > 0)
+	J.SetShown(b.sub, #clicks == 0)
 	if s.fixed then
 		b.icon:SetTexture(s.icon)
 		b.sub:SetText(s.fixed)
@@ -311,7 +349,11 @@ local function setCell(b, s)
 	b.spell = s
 	J.SetShown(b, s ~= nil)
 	if not s then return end
-	local pet, cast = s.book == BOOKTYPE_PET, not s.passive
+	local pet, cast = s.book == BOOKTYPE_PET, not s.passive and not bind
+	if b.binds ~= bind then
+		b.binds = bind
+		if bind then b:RegisterForClicks("AnyUp") else b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+	end
 	local macro = s.macro or pet and "/cast " .. s.name
 	b:SetAttribute("type1", cast and (macro and "macro" or "spell") or nil)
 	b:SetAttribute("spell1", cast and not macro and (s.id or s.name .. "(" .. s.rank .. ")") or nil)
@@ -411,6 +453,7 @@ local function drawTitle()
 	local used = 4 + J.TextWidth(name or "", GameFontNormalLarge) + 10 + J.TextWidth(title.count:GetText())
 	for _, b in ipairs(boxes) do used = used + BOX_GAP + 24 + J.TextWidth(b.label:GetText()) end
 	local help = node and spells[#spells] and spells[#spells].schoolOrder == PET and (node == spells[#spells].school or node:find(spells[#spells].school .. "/", 1, true) == 1) and "Right-click a pet's spell for autocast." or "Click to cast, drag to a bar, shift-click to link."
+	if bind then help = "A click on a spell binds that click to it." end
 	hint:SetText(used + 20 + J.TextWidth(help, GameFontDisableSmall) <= WIDTH - 12 and help or "")
 end
 
@@ -455,6 +498,7 @@ local function setLines()
 		line:SetAttribute("mid", c.mid or "")
 		line:SetAttribute("sub", c.key)
 		line:SetAttribute("tall", tall)
+		line:SetWidth(wide())
 		table.insert(lines, line)
 		SecureHandlerSetFrameRef(root, "line" .. #lines, line)
 	end
@@ -483,14 +527,15 @@ local function setLines()
 			J.SetCaret(h.caret, not folded)
 		end
 		root:SetAttribute("fold" .. number, folded)
-		local count = math.ceil(#c.spells / COLUMNS)
+		local across = columns()
+		local count = math.ceil(#c.spells / across)
 		for n = 1, count do
 			usedRows = usedRows + 1
 			rows[usedRows] = rows[usedRows] or makeRow()
 			local row = rows[usedRows]
 			add(row, number, CELL_HEIGHT + (n == count and CARD_GAP or 0))
 			for i = 1, COLUMNS do
-				local s = c.spells[(n - 1) * COLUMNS + i]
+				local s = i <= across and c.spells[(n - 1) * across + i] or nil
 				if s and not row.cells[i] then row.cells[i] = makeCell(row, i) end
 				if row.cells[i] then setCell(row.cells[i], s) end
 			end
@@ -528,7 +573,7 @@ local function makeSide()
 		rail:Set(rail.tree, id)
 		show(id)
 	end
-	rail = J.CreateRail(side, pick, { top = 30, width = J.RAIL_WIDE }) -- own: what stands beside it are secure buttons, which no list of core's can hold
+	rail = J.CreateRail(side, pick, { top = J.SWITCH_RAIL, width = J.RAIL_WIDE }) -- own: what stands beside it are secure buttons, which no list of core's can hold
 	local function reorder(key)
 		org.SetOrder(key)
 		text, dirty = "", true
@@ -536,7 +581,14 @@ local function makeSide()
 		sync()
 	end
 	organize = org.Button(side, 96, reorder)
-	J.Spells.pickRow, J.Spells.order = pick, reorder -- for the tests
+	local function setMode(key)
+		if InCombatLockdown() or bind == (key == "bind") then return end
+		bind, dirty = key == "bind", true
+		sync()
+	end
+	switch = J.CreateSwitch(side, setMode, J.RAIL_WIDE)
+	switch:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -J.SWITCH_TOP)
+	J.Spells.pickRow, J.Spells.order, J.Spells.mode = pick, reorder, setMode -- for the tests
 	organize:SetPoint("TOPRIGHT", side, "TOPRIGHT", 0, -3)
 	search = J.CreateSearch(side, J.RAIL_WIDE - 114, {})
 	search:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -4)
@@ -548,12 +600,30 @@ local function makeSide()
 end
 
 local over = false -- the Journal was closed: the next list starts at its top
-J.On("START_OVER", function () text, dirty, over = "", true, true end)
+J.On("START_OVER", function () text, dirty, over, bind = "", true, true, false end)
+J.On("CLICKS_CHANGED", function () if bind then eachShownCell(drawCell) end end)
+
+local wheel, arrows -- made below
+local MODES = { { "cast", "Cast", "A click on a spell casts it." }, { "bind", "Bind", "A click on a spell binds that click to it, for Grid2 and other unit frames." } }
+
+-- What stands beside the cards goes by how wide they are. Out of combat only.
+local function placeEdges()
+	local right = LEFT + wide()
+	wheel:ClearAllPoints()
+	wheel:SetPoint("TOPLEFT", root, "TOPLEFT", LEFT, -TOP)
+	if bind then wheel:SetPoint("BOTTOMRIGHT", root, "BOTTOMLEFT", right + BIND_GAP - 4, 0) else wheel:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", 0, 0) end -- the panel has a wheel of its own
+	for _, a in pairs(arrows) do
+		a:ClearAllPoints()
+		a:SetPoint(a.at[1], root, a.at[1], right + 3, a.at[2])
+	end
+	switch:Set(MODES, bind and "bind" or "cast")
+end
 
 local function fill()
 	if not dirty or InCombatLockdown() then return end
 	dirty = false
 	if not side then makeSide() end
+	placeEdges()
 	spells = readBook()
 	local tree, was = org.Build(spells), root:GetAttribute("node")
 	setLines()
@@ -587,7 +657,7 @@ local function placePicks()
 		end
 		b:SetAttribute("node", category.id)
 		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", root, "TOPLEFT", x, -30 - y)
+		b:SetPoint("TOPLEFT", root, "TOPLEFT", x, -J.SWITCH_RAIL - y)
 		b:SetSize(math.max(1, width), height)
 		b:Show()
 	end)
@@ -595,18 +665,16 @@ local function placePicks()
 end
 
 -- The wheel and the two arrows at the right scroll by lines, in combat too.
-local wheel = CreateFrame("Frame", nil, root, "SecureHandlerMouseWheelTemplate")
+wheel = CreateFrame("Frame", nil, root, "SecureHandlerMouseWheelTemplate")
 wheel:SetFrameLevel(root:GetFrameLevel())
-wheel:SetPoint("TOPLEFT", root, "TOPLEFT", LEFT, -TOP)
-wheel:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", 0, 0)
 wheel:SetAttribute("_onmousewheel", SCROLL)
 SecureHandlerSetFrameRef(wheel, "root", root)
 wheel:HookScript("OnMouseWheel", function () eachShownCell(drawCell) end)
-local arrows = {}
+arrows = {}
 for _, a in ipairs({ { "up", "Up", -1, "TOPLEFT", -TOP }, { "down", "Down", 1, "BOTTOMLEFT", 6 } }) do
 	local b = CreateFrame("Button", nil, root, "SecureHandlerClickTemplate")
 	b:SetSize(18, 16)
-	b:SetPoint(a[4], root, a[4], LEFT + WIDTH + 3, a[5])
+	b.at = { a[4], a[5] } -- placeEdges
 	for _, look in ipairs({ "Normal", "Pushed", "Highlight" }) do
 		local file = "Interface\\Buttons\\UI-ScrollBar-Scroll" .. a[2] .. "Button-" .. (look == "Normal" and "Up" or look == "Pushed" and "Down" or look)
 		if look == "Highlight" then b:SetHighlightTexture(file, "ADD") else b["Set" .. look .. "Texture"](b, file) end
@@ -672,6 +740,7 @@ local function tell()
 	J.SetShown(note, away)
 	for _, f in ipairs({ title, title.count, hint }) do J.SetShown(f, not away) end
 	for _, b in ipairs(boxes) do J.SetShown(b, not away) end
+	J.SetShown(bindPane, bind and not away)
 	local key = keyName()
 	note:SetText("Press " .. (key and "|cffffd200" .. key .. "|r" or "your spellbook key") .. " to show your spells.\n\nIn combat the game lets only the key and the menu bar's button do that.")
 end
@@ -789,6 +858,7 @@ end
 -- What waits for the end of combat.
 local function setWaiting(waiting)
 	if organize then J.SetEnabled(organize, not waiting) end
+	if switch then switch:SetAlpha(waiting and 0.5 or 1) end
 	for _, b in ipairs(boxes) do J.SetEnabled(b, not waiting) end
 end
 
@@ -822,6 +892,7 @@ local function build(p)
 	box("Hide Basic Passives", "Leaves out weapon skills, armor types, languages, the switches between your specializations, Dodge, Parry, Block, Dual Wield, and Spirit Weapons.", function () return not saved().basics end, function (on) saved().basics = not on or nil end)
 	hint = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	hint:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, -11)
+	bindPane = J.ClickCast.CreatePanel(p, LEFT + BIND_COLUMNS * CELL_WIDTH + 6 + BIND_GAP, TOP)
 	note = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	note:SetPoint("CENTER", p, "CENTER", 0, 20)
 	note:SetWidth(460)
@@ -878,7 +949,10 @@ events:SetScript("OnEvent", function (_, event, unit)
 			text, dirty = "", true
 			search:Clear()
 		end
+		local bound = bind
+		if bound then bind, dirty = false, true end
 		fill()
+		if bound then tell() end
 		place()
 		placePicks()
 		placeMenuButton()
@@ -902,6 +976,6 @@ J.On("LOGIN", function ()
 		if not InCombatLockdown() then place() end
 	end)
 end)
-J.Spells = { lines = function () return lines end, cards = function () return cards end, rail = function () return rail end, organize = function () return organize end, title = function () return title end, picks = picks, arrows = arrows, wheel = wheel, covers = covers, plate = plate, stock = stock, over = over, events = events, note = function () return note end, boxes = boxes, hint = function () return hint end, search = function () return search end } -- for the tests
+J.Spells = { lines = function () return lines end, cards = function () return cards end, rail = function () return rail end, organize = function () return organize end, title = function () return title end, picks = picks, arrows = arrows, wheel = wheel, covers = covers, plate = plate, stock = stock, over = over, events = events, note = function () return note end, boxes = boxes, hint = function () return hint end, search = function () return search end, switch = function () return switch end, bindPane = function () return bindPane end } -- for the tests
 
 Journal.TofuTab("spells", { enabled = true, icon = "Interface\\Icons\\INV_Misc_Book_09", build = build })
