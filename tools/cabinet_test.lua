@@ -118,6 +118,14 @@ step("the Filter, a link, and the other faction's half", function ()
 	click(railRow("T:summon"))
 	assert(#minis() == 0 and not textShown("Horde only"), "the Alliance's view shows the Horde's slot")
 	J.SetMasterView("E") tick(0.5)
+	-- An entry that comes from a reputation has a row that leads to it, on a page that writes no list of sources.
+	local faction, link = J.HomeFaction, J.ReputationLink
+	J.HomeFaction = function (e) if e.id == 14022 or e.id == 14023 then return 1106 end end
+	J.ReputationLink = function () return { text = "Reputation: Argent Crusade", icon = "Interface\\Icons\\X", click = function () end } end
+	click(railRow("T:summon"))
+	click(cell(14022) or cell(14023))
+	assert(textShown("^Reputation: Argent Crusade"), "no reputation row in the panel")
+	J.HomeFaction, J.ReputationLink = faction, link
 end)
 
 step("by source", function ()
@@ -211,7 +219,7 @@ step("Treasures: a Darkmoon Deck says how it is made, and what nothing gives sta
 	click(railRow("T:deck"))
 	assert(cell(19228) and not cell(42953), "the envelope stands among the decks")
 	click(cell(19228))
-	assert(textShown("^How to get it") and textShown("^1%. Collect the cards") and textShown("^Sources"), "the deck's panel lacks its steps")
+	assert(textShown("^Details") and textShown("^1%. Collect the cards") and textShown("^Sources"), "the deck's panel lacks its steps")
 	assert(not buttonShown("Source"), "the deck's panel has the Source button too")
 	local lines = J.SourceLines({ { key = "I", name = "Containers", rows = { { text = "Two of Beasts" }, { text = "Ace of Beasts" } } } }, { names = { I = "Cards" }, order = { I = function (r) return r.text:find("^Ace") and 1 or 2 end }, all = { I = true } }, function () end)
 	assert(lines[1].text == "Cards" and lines[2].text == "Ace of Beasts" and lines[3].text == "Two of Beasts", "the cards aren't headed Cards, Ace first")

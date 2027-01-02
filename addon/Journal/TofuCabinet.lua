@@ -456,8 +456,8 @@ local function buildPanel(d, page, kind, panel)
 		d.sub:Hide()
 		d.source:Hide()
 	end
-	-- The Wardrobe writes every source in the panel, and so does Treasures for a Darkmoon Deck.
-	if kind == "appearance" or kind == "fish" then J.CreatePanelRows(d, { page = kind, redraw = function () page.DrawDetail() end }) end
+	-- Rows and links in the panel: the Wardrobe's sources, a Darkmoon Deck's, and a reputation an entry comes from.
+	J.CreatePanelRows(d, { page = kind, redraw = function () page.DrawDetail() end })
 
 	-- The names of the view's characters that used a consumable, asked once.
 	local usedBy = J.Account.Holders(kind, "U", function (e) if page.slot == e and panel:IsVisible() then page.DrawDetail() end end)
@@ -527,14 +527,15 @@ local function isDeck(kind, e) return kind == "fish" and e.category == "deck" an
 
 local function deckSources(d, page, p, kind, e)
 	local name = J.EntryName(kind, e)
-	d.Heading("How to get it")
-	if name == "Lords Deck" then
-		d.Line("It is made from eight cards, Ace to Eight of Lords. They were never released, so nothing on this server gives them.")
-	else
-		d.Line("1. Collect the cards under Sources. Click one to see where it comes from.")
-		d.Line("2. Use any one of them. The deck appears in your bags.")
-		d.Line(SUMMONS[name] and "3. To trade it in, right-click the deck and take its quest, then use the deck to summon a Darkmoon Fortune Teller and give it to her." or "3. To trade it in, right-click the deck, take its quest, and turn it in at the Darkmoon Faire. This uses up the deck.")
-		if name == "Rogues Deck" then d.Note("The Ace, Two, and Three of Rogues are enough.") end
+	if d.Fold("howto", "Details") then
+		if name == "Lords Deck" then
+			d.Line("It is made from eight cards, Ace to Eight of Lords. They were never released, so nothing on this server gives them.")
+		else
+			d.Line("1. Collect the cards under Sources. Click one to see where it comes from.")
+			d.Line("2. Use any one of them. The deck appears in your bags.")
+			d.Line(SUMMONS[name] and "3. To trade it in, right-click the deck and take its quest, then use the deck to summon a Darkmoon Fortune Teller and give it to her." or "3. To trade it in, right-click the deck, take its quest, and turn it in at the Darkmoon Faire. This uses up the deck.")
+			if name == "Rogues Deck" then d.Note("The Ace, Two, and Three of Rogues are enough.") end
+		end
 	end
 	page.sources = page.sources or {}
 	page.sources.names, page.sources.order, page.sources.all = { I = "Cards" }, { I = rankOf }, page.sources.all or {}
