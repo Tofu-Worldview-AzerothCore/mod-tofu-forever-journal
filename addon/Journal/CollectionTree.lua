@@ -409,11 +409,11 @@ function J.CollectionOrdersOf(kind, catalog)
 		J.OrderBy(J.FACETS.rarity, theme),
 		J.OrderBy(J.FACETS.expansion, theme),
 	}
-	if kind ~= "appearance" then return orders end
-	-- What nothing gives stands in one row, last, and in no other (Chris, 2027-01-01).
+	if kind ~= "appearance" and kind ~= "fish" then return orders end
+	-- What nothing gives stands in one row, last, and in no other (Chris, 2027-01-01): all of the Wardrobe's, and of Treasures the Darkmoon Decks' (Chris, 2027-01-02).
 	for i, order in ipairs(orders) do
 		local path = order.path
-		orders[i] = J.Derive(order, { path = function (e) if nothingGives(e) then return { UNOBTAINABLE } end return path(e) end })
+		orders[i] = J.Derive(order, { path = function (e) if (kind == "appearance" or e.category == "deck") and nothingGives(e) then return { UNOBTAINABLE } end return path(e) end })
 	end
 	return orders
 end

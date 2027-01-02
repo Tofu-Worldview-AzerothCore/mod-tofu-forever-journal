@@ -34,7 +34,6 @@ J.COLLECTION_CHAINS = {
 	{ "Sturdy Masks", "20583 20584 20585 20586 20587 20588 20589 20590 20592 20593 20594 20595 20597 20598" },
 	{ "Keys to the Focusing Iris", "44582 44581" },
 	{ "Celestial Planetarium Keys", "45796 45798" },
-	{ "Darkmoon Card: Greatness", "42987 44253 44254 44255" },
 }
 
 -- [item] = its chain: { name, items = { item, ... }, row }.

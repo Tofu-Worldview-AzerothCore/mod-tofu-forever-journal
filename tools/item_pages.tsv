@@ -285,6 +285,8 @@ curiosities	ward	46083	Titan-Forged Rune of Accuracy
 curiosities	ward	46084	Titan-Forged Rune of Cruelty
 curiosities	ward	46085	Titan-Forged Rune of Alacrity
 curiosities	ward	12641	Invulnerable Mail
+curiosities	ward	19290	Darkmoon Card: Twisting Nether
+curiosities	ward	42988	Darkmoon Card: Illusion
 curiosities	blast	744	Thunderbrew's Boot Flask
 curiosities	blast	8348	Helm of Fire
 curiosities	blast	11905	Linken's Boomerang
@@ -318,6 +320,7 @@ curiosities	gadget	18587	Goblin Jumper Cables XL
 curiosities	gadget	40772	Gnomish Army Knife
 curiosities	odd	13544	Spectral Essence
 curiosities	odd	32235	Cursed Vision of Sargeras
+curiosities	odd	31859	Darkmoon Card: Madness
 curiosities	proc	810	Hammer of the Northern Wind
 curiosities	proc	3854	Frost Tiger Blade
 curiosities	proc	4090	Mug O' Hurt
@@ -906,153 +909,22 @@ treasures	coin-copper	43720	Squire Rowe's Copper Coin
 treasures	coin-copper	43721	Stalvan's Copper Coin
 treasures	coin-copper	43722	Vareesa's Copper Coin
 treasures	coin-copper	43723	Vargoth's Copper Coin
-treasures	deck-beasts	19227	Ace of Beasts
-treasures	deck-beasts	19230	Two of Beasts
-treasures	deck-beasts	19231	Three of Beasts
-treasures	deck-beasts	19232	Four of Beasts
-treasures	deck-beasts	19233	Five of Beasts
-treasures	deck-beasts	19234	Six of Beasts
-treasures	deck-beasts	19235	Seven of Beasts
-treasures	deck-beasts	19236	Eight of Beasts
-treasures	deck-beasts	19228	Beasts Deck
-treasures	deck-beasts	19288	Darkmoon Card: Blue Dragon
-treasures	deck-warlords	19258	Ace of Warlords
-treasures	deck-warlords	19259	Two of Warlords
-treasures	deck-warlords	19260	Three of Warlords
-treasures	deck-warlords	19261	Four of Warlords
-treasures	deck-warlords	19262	Five of Warlords
-treasures	deck-warlords	19263	Six of Warlords
-treasures	deck-warlords	19264	Seven of Warlords
-treasures	deck-warlords	19265	Eight of Warlords
-treasures	deck-warlords	19257	Warlords Deck
-treasures	deck-warlords	19287	Darkmoon Card: Heroism
-treasures	deck-portals	19276	Ace of Portals
-treasures	deck-portals	19278	Two of Portals
-treasures	deck-portals	19279	Three of Portals
-treasures	deck-portals	19280	Four of Portals
-treasures	deck-portals	19281	Five of Portals
-treasures	deck-portals	19282	Six of Portals
-treasures	deck-portals	19283	Seven of Portals
-treasures	deck-portals	19284	Eight of Portals
-treasures	deck-portals	19277	Portals Deck
-treasures	deck-portals	19290	Darkmoon Card: Twisting Nether
-treasures	deck-elementals	19268	Ace of Elementals
-treasures	deck-elementals	19269	Two of Elementals
-treasures	deck-elementals	19270	Three of Elementals
-treasures	deck-elementals	19271	Four of Elementals
-treasures	deck-elementals	19272	Five of Elementals
-treasures	deck-elementals	19273	Six of Elementals
-treasures	deck-elementals	19274	Seven of Elementals
-treasures	deck-elementals	19275	Eight of Elementals
-treasures	deck-elementals	19267	Elementals Deck
-treasures	deck-elementals	19289	Darkmoon Card: Maelstrom
-treasures	deck-blessings	31882	Ace of Blessings
-treasures	deck-blessings	31889	Two of Blessings
-treasures	deck-blessings	31888	Three of Blessings
-treasures	deck-blessings	31885	Four of Blessings
-treasures	deck-blessings	31884	Five of Blessings
-treasures	deck-blessings	31887	Six of Blessings
-treasures	deck-blessings	31886	Seven of Blessings
-treasures	deck-blessings	31883	Eight of Blessings
-treasures	deck-blessings	31890	Blessings Deck
-treasures	deck-blessings	31856	Darkmoon Card: Crusade
-treasures	deck-storms	31892	Ace of Storms
-treasures	deck-storms	31900	Two of Storms
-treasures	deck-storms	31899	Three of Storms
-treasures	deck-storms	31895	Four of Storms
-treasures	deck-storms	31894	Five of Storms
-treasures	deck-storms	31898	Six of Storms
-treasures	deck-storms	31896	Seven of Storms
-treasures	deck-storms	31893	Eight of Storms
-treasures	deck-storms	31891	Storms Deck
-treasures	deck-storms	31857	Darkmoon Card: Wrath
-treasures	deck-furies	31901	Ace of Furies
-treasures	deck-furies	31909	Two of Furies
-treasures	deck-furies	31908	Three of Furies
-treasures	deck-furies	31904	Four of Furies
-treasures	deck-furies	31903	Five of Furies
-treasures	deck-furies	31906	Six of Furies
-treasures	deck-furies	31905	Seven of Furies
-treasures	deck-furies	31902	Eight of Furies
-treasures	deck-furies	31907	Furies Deck
-treasures	deck-furies	31858	Darkmoon Card: Vengeance
-treasures	deck-lunacy	31910	Ace of Lunacy
-treasures	deck-lunacy	31918	Two of Lunacy
-treasures	deck-lunacy	31917	Three of Lunacy
-treasures	deck-lunacy	31913	Four of Lunacy
-treasures	deck-lunacy	31912	Five of Lunacy
-treasures	deck-lunacy	31916	Six of Lunacy
-treasures	deck-lunacy	31915	Seven of Lunacy
-treasures	deck-lunacy	31911	Eight of Lunacy
-treasures	deck-lunacy	31914	Lunacy Deck
-treasures	deck-lunacy	31859	Darkmoon Card: Madness
-treasures	deck-rogues	37140	Ace of Rogues
-treasures	deck-rogues	37143	Two of Rogues
-treasures	deck-rogues	37156	Three of Rogues
-treasures	deck-rogues	37157	Four of Rogues
-treasures	deck-rogues	37158	Five of Rogues
-treasures	deck-rogues	37163	Rogues Deck
-treasures	deck-swords	37145	Ace of Swords
-treasures	deck-swords	37147	Two of Swords
-treasures	deck-swords	37159	Three of Swords
-treasures	deck-swords	37160	Four of Swords
-treasures	deck-swords	37161	Five of Swords
-treasures	deck-swords	37164	Swords Deck
-treasures	deck-mages	44165	Ace of Mages
-treasures	deck-mages	44144	Two of Mages
-treasures	deck-mages	44145	Three of Mages
-treasures	deck-mages	44146	Four of Mages
-treasures	deck-mages	44147	Five of Mages
-treasures	deck-mages	44148	Mages Deck
-treasures	deck-demons	44143	Ace of Demons
-treasures	deck-demons	44154	Two of Demons
-treasures	deck-demons	44155	Three of Demons
-treasures	deck-demons	44156	Four of Demons
-treasures	deck-demons	44157	Five of Demons
-treasures	deck-demons	44158	Demons Deck
-treasures	deck-nobles	44268	Ace of Nobles
-treasures	deck-nobles	44269	Two of Nobles
-treasures	deck-nobles	44270	Three of Nobles
-treasures	deck-nobles	44271	Four of Nobles
-treasures	deck-nobles	44272	Five of Nobles
-treasures	deck-nobles	44273	Six of Nobles
-treasures	deck-nobles	44274	Seven of Nobles
-treasures	deck-nobles	44275	Eight of Nobles
-treasures	deck-nobles	44326	Nobles Deck
-treasures	deck-nobles	42987	Darkmoon Card: Greatness
-treasures	deck-nobles	44253	Darkmoon Card: Greatness
-treasures	deck-nobles	44254	Darkmoon Card: Greatness
-treasures	deck-nobles	44255	Darkmoon Card: Greatness
-treasures	deck-prisms	44260	Ace of Prisms
-treasures	deck-prisms	44261	Two of Prisms
-treasures	deck-prisms	44262	Three of Prisms
-treasures	deck-prisms	44263	Four of Prisms
-treasures	deck-prisms	44264	Five of Prisms
-treasures	deck-prisms	44265	Six of Prisms
-treasures	deck-prisms	44266	Seven of Prisms
-treasures	deck-prisms	44267	Eight of Prisms
-treasures	deck-prisms	44259	Prisms Deck
-treasures	deck-prisms	42988	Darkmoon Card: Illusion
-treasures	deck-chaos	44277	Ace of Chaos
-treasures	deck-chaos	44278	Two of Chaos
-treasures	deck-chaos	44279	Three of Chaos
-treasures	deck-chaos	44280	Four of Chaos
-treasures	deck-chaos	44281	Five of Chaos
-treasures	deck-chaos	44282	Six of Chaos
-treasures	deck-chaos	44284	Seven of Chaos
-treasures	deck-chaos	44285	Eight of Chaos
-treasures	deck-chaos	44276	Chaos Deck
-treasures	deck-chaos	42989	Darkmoon Card: Berserker!
-treasures	deck-undeath	44286	Ace of Undeath
-treasures	deck-undeath	44287	Two of Undeath
-treasures	deck-undeath	44288	Three of Undeath
-treasures	deck-undeath	44289	Four of Undeath
-treasures	deck-undeath	44290	Five of Undeath
-treasures	deck-undeath	44291	Six of Undeath
-treasures	deck-undeath	44292	Seven of Undeath
-treasures	deck-undeath	44293	Eight of Undeath
-treasures	deck-undeath	44294	Undeath Deck
-treasures	deck-undeath	42990	Darkmoon Card: Death
+treasures	deck	19228	Beasts Deck
+treasures	deck	19257	Warlords Deck
+treasures	deck	19277	Portals Deck
+treasures	deck	19267	Elementals Deck
+treasures	deck	31890	Blessings Deck
+treasures	deck	31891	Storms Deck
+treasures	deck	31907	Furies Deck
+treasures	deck	31914	Lunacy Deck
+treasures	deck	37163	Rogues Deck
+treasures	deck	37164	Swords Deck
+treasures	deck	44148	Mages Deck
+treasures	deck	44158	Demons Deck
+treasures	deck	44326	Nobles Deck
+treasures	deck	44259	Prisms Deck
+treasures	deck	44276	Chaos Deck
+treasures	deck	44294	Undeath Deck
 treasures	key	5396	Key to Searing Gorge
 treasures	key	6893	Workshop Key
 treasures	key	7146	The Scarlet Key
@@ -1219,16 +1091,8 @@ treasures	story	1386	Thistlewood Axe
 treasures	story	12447	Thistlewood Bow
 treasures	story	12448	Light Hunting Rifle
 treasures	story	12449	Primitive Bow
-treasures	deck-lords	42975	Ace of Lords
-treasures	deck-lords	42977	Two of Lords
-treasures	deck-lords	42978	Three of Lords
-treasures	deck-lords	42979	Four of Lords
-treasures	deck-lords	42980	Five of Lords
-treasures	deck-lords	42981	Six of Lords
-treasures	deck-lords	42982	Seven of Lords
-treasures	deck-lords	42983	Eight of Lords
-treasures	deck-lords	42976	Lords Deck
-treasures	deck-lords	42953	Strange Envelope
+treasures	deck	42976	Lords Deck
+treasures	deck	42953	Strange Envelope
 treasures	bag	1623	Raptor Skin Pouch
 treasures	bag	3762	Librarian's Satchel
 treasures	bag	4981	Agmond's Belt Pouch

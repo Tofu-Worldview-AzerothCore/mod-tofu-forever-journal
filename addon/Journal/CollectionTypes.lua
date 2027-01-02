@@ -104,11 +104,7 @@ J.COLLECTION_TYPES = {
 		{ "treasure", "Fishing Treasures", "INV_Box_02" },
 		{ "g-coin", "Fountain Coins", "INV_Misc_Coin_01", {
 			{ "coin-gold", "Gold Coins", "INV_Misc_Coin_01" }, { "coin-silver", "Silver Coins", "INV_Misc_Coin_03" }, { "coin-copper", "Copper Coins", "INV_Misc_Coin_05" } } },
-		{ "g-deck", "Darkmoon Decks", "INV_Misc_Ticket_Tarot_Stack_01", {
-			{ "deck-beasts", "Beasts Deck", "INV_Misc_Ticket_Tarot_Beasts_01" }, { "deck-warlords", "Warlords Deck", "INV_Misc_Ticket_Tarot_Warlord_01" }, { "deck-portals", "Portals Deck", "INV_Misc_Ticket_Tarot_Portal_01" }, { "deck-elementals", "Elementals Deck", "INV_Misc_Ticket_Tarot_Elemental_01" },
-			{ "deck-blessings", "Blessings Deck", "INV_Misc_Ticket_Tarot_Blessings" }, { "deck-storms", "Storms Deck", "INV_Misc_Ticket_Tarot_Storms" }, { "deck-furies", "Furies Deck", "INV_Misc_Ticket_Tarot_Furies" }, { "deck-lunacy", "Lunacy Deck", "INV_Misc_Ticket_Tarot_Lunacy" },
-			{ "deck-rogues", "Rogues Deck", "INV_Misc_Ticket_Tarot_Stack_01" }, { "deck-swords", "Swords Deck", "INV_Sword_27" }, { "deck-mages", "Mages Deck", "INV_Misc_Ticket_Tarot_BlueDragon_01" }, { "deck-demons", "Demons Deck", "INV_Misc_Ticket_Tarot_Madness" },
-			{ "deck-lords", "Lords Deck", "INV_Misc_Ticket_Tarot_Warlord_01" }, { "deck-nobles", "Nobles Deck", "INV_Inscription_TarotGreatness" }, { "deck-prisms", "Prisms Deck", "INV_Inscription_TarotPrism" }, { "deck-chaos", "Chaos Deck", "INV_Inscription_TarotChaos" }, { "deck-undeath", "Undeath Deck", "INV_Inscription_TarotUndeath" } } },
+		{ "deck", "Darkmoon Decks", "INV_Misc_Ticket_Tarot_Stack_01" },
 		{ "key", "Keys", "INV_Misc_Key_03" },
 		{ "joke", "Joke Items", "INV_Misc_Dice_02" },
 		{ "keepsake", "Gifts and Keepsakes", "INV_ValentinesCard01" },

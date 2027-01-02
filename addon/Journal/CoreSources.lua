@@ -404,6 +404,7 @@ function J.SourceSection(d, letter, id, title, state, redraw, none)
 	if d.Sources(J.GroupSources(list, letter, id), state) == 0 then d.Note(none or "Nothing on this server gives it: no creature, vendor, quest, achievement, or recipe.") end
 end
 
+-- state, optional, for a page with a list of its own (a Darkmoon Deck's cards): names = { [group key] = its heading }, order = { [group key] = function (row) its place }, and all = { [group key] = true } to show every row.
 -- A lone group stands open until it is closed. A container opens into its own sources, which are asked for at the first click: the rows alone when they are of one kind, else a group for each kind.
 local DEEPEST = 6
 function J.SourceLines(groups, state, redraw)
@@ -447,6 +448,8 @@ function J.SourceLines(groups, state, redraw)
 		end
 	end
 	local function rowsOf(g, depth, key)
+		local by = depth <= 1 and state.order and state.order[key]
+		if by then table.sort(g.rows, function (a, b) return by(a) < by(b) end) end
 		local n = #g.rows
 		local shown = (state.all[key] or n <= FIRST + 1) and n or FIRST
 		for i = 1, shown do rowLine(g.rows[i], depth, key) end
@@ -466,7 +469,7 @@ function J.SourceLines(groups, state, redraw)
 				local open = state.open[key]
 				if open == nil then open = folds == 1 end
 				local n = #g.rows
-				table.insert(out, { depth = depth, head = true, text = g.name, icon = g.icon, side = n == 0 and "" or J.Number(n) .. (g.unit and " " .. g.unit .. (n == 1 and "" or "s") or ""), fold = open, click = click(function () state.open[key] = not open end) })
+				table.insert(out, { depth = depth, head = true, text = depth == 0 and state.names and state.names[g.key] or g.name, icon = g.icon, side = n == 0 and "" or J.Number(n) .. (g.unit and " " .. g.unit .. (n == 1 and "" or "s") or ""), fold = open, click = click(function () state.open[key] = not open end) })
 				if open then rowsOf(g, depth + 1, key) end
 			end
 		end

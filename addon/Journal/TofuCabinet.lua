@@ -426,8 +426,9 @@ local function buildPanel(d, page, kind, panel)
 		d.out:SetScript("OnClick", function () if page.slot and J.Trophy(page.slot) then J.TrophyWithdraw(kind, page.slot) end end)
 		J.SetTooltip(d.out, "Takes it out of its slot into your bags. It stops counting as collected.")
 		d.out:Hide()
-		J.CreatePanelRows(d, { page = kind, redraw = function () page.DrawDetail() end })
 	end
+	-- The Wardrobe writes every source in the panel, and so does Treasures for a Darkmoon Deck.
+	if kind == "appearance" or kind == "fish" then J.CreatePanelRows(d, { page = kind, redraw = function () page.DrawDetail() end }) end
 
 	-- The names of the view's characters that used a consumable, asked once.
 	local usedBy = J.Account.Holders(kind, "U", function (e) if page.slot == e and panel:IsVisible() then page.DrawDetail() end end)
@@ -489,6 +490,29 @@ local function aboutClothing(d, e, loc, subtype)
 	end
 end
 
+-- A finished Darkmoon Deck, which is tracked instead of its cards: how it is made, over the list of them.
+local RANKS = { Ace = 1, Two = 2, Three = 3, Four = 4, Five = 5, Six = 6, Seven = 7, Eight = 8 }
+local SUMMONS = { ["Rogues Deck"] = true, ["Swords Deck"] = true, ["Mages Deck"] = true, ["Demons Deck"] = true } -- their quest ends at a Darkmoon Fortune Teller the player summons, not at the Faire
+local function rankOf(row) return RANKS[(row.text or ""):match("(%a+) of ")] or 9 end
+local function isDeck(kind, e) return kind == "fish" and e.category == "deck" and (J.EntryName(kind, e) or ""):find(" Deck$") ~= nil end
+
+local function deckSources(d, page, p, kind, e)
+	local name = J.EntryName(kind, e)
+	d.Heading("How to get it")
+	if name == "Lords Deck" then
+		d.Line("It is made from eight cards, Ace to Eight of Lords. They were never released, so nothing on this server gives them.")
+	else
+		d.Line("1. Collect the cards under Sources. Click one to see where it comes from.")
+		d.Line("2. Use any one of them. The deck appears in your bags.")
+		d.Line(SUMMONS[name] and "3. To trade it in, right-click the deck and take its quest, then use the deck to summon a Darkmoon Fortune Teller and give it to her." or "3. To trade it in, right-click the deck, take its quest, and turn it in at the Darkmoon Faire. This uses up the deck.")
+		if name == "Rogues Deck" then d.Note("The Ace, Two, and Three of Rogues are enough.") end
+	end
+	page.sources = page.sources or {}
+	page.sources.names, page.sources.order, page.sources.all = { I = "Cards" }, { I = rankOf }, page.sources.all or {}
+	page.sources.all.I = true
+	J.SourceSection(d, J.KINDS[kind].letter, e.id, "Sources", page.sources, function () if page.picked == p then page.DrawDetail() end end, "Nothing on this server gives its cards.")
+end
+
 local function drawPanel(d, p, page, kind, catalog)
 	local listed
 	for _, e in ipairs(p.slots) do listed = listed or e == page.slot end
@@ -529,11 +553,12 @@ local function drawPanel(d, p, page, kind, catalog)
 
 	-- how it looks: all the room the rest leaves it
 	local how, what = itemModel(e)
+	local deck = isDeck(kind, e)
 	local foot = 32
 	if how then
 		y = d.rules:Put("Look", y, width)
-		-- Clothing shares the room with its sources.
-		local tall = math.max(110, clothing and math.floor((height - y - foot) * 0.5) or height - y - foot - EFFECT - 24)
+		-- Clothing and a Darkmoon Deck share the room with their sources.
+		local tall = math.max(110, (clothing or deck) and math.floor((height - y - foot) * 0.5) or height - y - foot - EFFECT - 24)
 		d.model:ClearAllPoints()
 		d.model:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
 		d.model:SetPoint("RIGHT", host, "RIGHT", 0, 0)
@@ -568,10 +593,12 @@ local function drawPanel(d, p, page, kind, catalog)
 	if hasSlot(kind, e) then d.Note(J.Trophy(e) and "In its trophy slot. Click it above to take it out." or J.KINDS[kind].consumable and "It counts once one is in the slot here and one was used." or "Drag it to the slot here to collect it.") end
 	local home, faction = J.HomeText(catalog, e), J.HomeFaction(e)
 	local link = faction and J.ReputationLink and J.ReputationLink(faction)
-	if link then d.Row(link) elseif home ~= "" then d.Note(home) end
+	if deck then deckSources(d, page, p, kind, e)
+	elseif link then d.Row(link) elseif home ~= "" then d.Note(home) end
 
 	-- the foot
 	d.source:SetEntry(e)
+	setShown(d.source, not deck)
 	d.library.book = J.LibraryBook(e.id)
 	setShown(d.library, d.library.book ~= nil)
 	d.use.Sync(e)

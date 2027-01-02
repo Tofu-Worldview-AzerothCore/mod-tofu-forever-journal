@@ -35,6 +35,7 @@ put('\telseif cmd == "C" then', [==[
 				"14022,0,14022,3,2,0,4,0,summon,-,4-1", "14023,0,14023,3,1,0,4,0,summon,-,4-1", "1973,0,1973,3,0,0,2,0,movement,-,2-1" },
 			K = { "159,0,159,1,0,0,1,0,water,-,1-1", "2593,0,2593,1,0,0,1,0,alcohol,-,1-1", "25884,0,25884,1,16,0,0,0,water,-,0-0" }, -- the last: nothing gives it
 			A = { "45,0,45,1,0,0,1,0,shirt-city,-,1-1", "53,0,53,1,0,0,1,0,shirt-city,-,1-1", "2105,0,2105,1,16,0,0,0,shirt-city,-,0-0" }, -- the last: nothing gives it
+			F = { "19228,0,19228,3,0,0,1,0,deck,-,1-1", "42953,0,42953,3,16,0,0,0,deck,-,0-0" }, -- a deck, and an envelope nothing gives
 		}
 		local out = { "N,1-1,0,Other Vendors", "N,2-1,0,Raids", "N,4-1,0,Quest Chains" }
 		for _, r in ipairs(rows[args[3]] or {}) do
@@ -197,6 +198,20 @@ step("Wardrobe: what nothing gives stands last, and the panel says who can wear 
 	click(railRow("U"))
 	click(cell(2105))
 	assert(textShown("Unobtainable%.|r Nothing on this server gives it"), "it doesn't say why")
+end)
+step("Treasures: a Darkmoon Deck says how it is made, and what nothing gives stands last", function ()
+	local info = GetItemInfo
+	function GetItemInfo(item) local id = tonumber(item) or tonumber(tostring(item):match("item:(%d+)")) return id == 19228 and "Beasts Deck" or "Strange Envelope", "item:" .. id, 3, 1, 1, "Quest", "Quest", 1, "", "Interface\\Icons\\X", 0 end
+	J.OpenSection("fish", true) tick(4)
+	assert(railRow("U") and railRow("T:deck"), "no deck row, or none for what nothing gives")
+	click(railRow("T:deck"))
+	assert(cell(19228) and not cell(42953), "the envelope stands among the decks")
+	click(cell(19228))
+	assert(textShown("^How to get it") and textShown("^1%. Collect the cards") and textShown("^Sources"), "the deck's panel lacks its steps")
+	assert(not buttonShown("Source"), "the deck's panel has the Source button too")
+	local lines = J.SourceLines({ { key = "I", name = "Containers", rows = { { text = "Two of Beasts" }, { text = "Ace of Beasts" } } } }, { names = { I = "Cards" }, order = { I = function (r) return r.text:find("^Ace") and 1 or 2 end }, all = { I = true } }, function () end)
+	assert(lines[1].text == "Cards" and lines[2].text == "Ace of Beasts" and lines[3].text == "Two of Beasts", "the cards aren't headed Cards, Ace first")
+	GetItemInfo = info
 end)
 print(errors == 0 and "cabinet test OK" or errors .. " error(s)")
 ]==]
