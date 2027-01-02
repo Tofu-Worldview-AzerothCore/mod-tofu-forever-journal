@@ -187,11 +187,14 @@ namespace Journal::Collections
             return kind < CATALOG_KINDS || kind >= KIND_CONSUMABLE;
         }
 
-        // Tofu (C8, C15): the kinds collected in trophy slots. An item is of one catalog kind at most.
+        // Tofu (C8, C15): the kinds collected in trophy slots. An item is of one catalog kind at most, except what is worn or held and has a use: it is a toy and of the wardrobe, with one trophy slot for both.
         constexpr std::array<uint8, 4> TROPHY_KINDS = { KIND_TOY, KIND_APPEARANCE, KIND_CURIOSITY, KIND_FISH };
 
         // Tofu: the category of the keys, collected once a character of the account has had one; a key keeps out of trophy slots, so that it still opens its door.
         constexpr char const* CATEGORY_HAD = "key";
+
+        // Tofu: the same for the books that raise the fishing rank, which are used up when they are read: Expert Fishing - The Bass and You, Artisan Fishing - The Way of the Lure, and Master Fishing - The Art of Angling.
+        constexpr std::array<uint32, 3> BOOKS_HAD = { 16083, 16082, 27532 };
 
         constexpr char KIND_LETTERS[KIND_COUNT] = { 'M', 'P', 'T', 'I', 'S', 'K', 'A', 'U', 'F' };
 
@@ -216,7 +219,7 @@ namespace Journal::Collections
             ENTRY_CLASS        = 0x08, // a class's own (the class mask says which)
             ENTRY_UNOBTAINABLE = 0x10, // no source found (only with ShowUnobtainable)
             ENTRY_SCALING      = 0x20, // a ground mount that flies where you can fly (with ENTRY_FLYING)
-            ENTRY_HAD          = 0x80, // Tofu: collected once a character of the account has had it (CATEGORY_HAD); no trophy slot (0x40 was a used-up curiosity's until 2026-12-26)
+            ENTRY_HAD          = 0x80, // Tofu: collected once a character of the account has had it (CATEGORY_HAD, BOOKS_HAD); no trophy slot (0x40 was a used-up curiosity's until 2026-12-26)
             ENTRY_TEMPORARY    = 0x100, // Tofu: a mount that is an item with a time limit (TEMPORARY_MOUNTS), never a spell the character learns: collected once a character of the account has ridden it
             ENTRY_PART_ENDS    = 0x200, // Tofu: only one part of its achievement must be done before the stage it ends at (Criteria::OnlyPartEnds)
             ENTRY_SHAPESHIFT   = 0x400, // Tofu: the player turns into it: a mount with the script RETAIL_SHAPESHIFT, or a form
@@ -287,8 +290,9 @@ namespace Journal::Collections
         // Tofu: vendor lists a script opens, and who opens them: Kreemo's ammunition, Gizzlo's doubloons, and Asmongold's licenses.
         constexpr std::array<std::pair<uint32, uint32>, 3> SCRIPTED_LISTS = { { { 900043, 900003 }, { 900087, 900080 }, { 900105, 601020 } } };
 
-        // Tofu: creatures only a C++ script brings, and the map: Knight Dameron and Stone Guard Mukar (Wintergrasp), the Infinite Corruptor, The Crone, and Zul'Aman's Gunter and Kyren.
-        constexpr std::array<std::pair<uint32, uint32>, 6> SCRIPTED_CREATURES = { { { 32294, 571 }, { 32296, 571 }, { 32273, 595 }, { 18168, 532 }, { 24408, 568 }, { 24409, 568 } } };
+        // Tofu: creatures only a C++ script brings, and the map: Knight Dameron and Stone Guard Mukar (Wintergrasp), the Infinite Corruptor, The Crone, Zul'Aman's Gunter and Kyren, and the seven weapons that fight for Kael'thas in Tempest Keep, each of which drops the item of its name.
+        constexpr std::array<std::pair<uint32, uint32>, 13> SCRIPTED_CREATURES = { { { 32294, 571 }, { 32296, 571 }, { 32273, 595 }, { 18168, 532 }, { 24408, 568 }, { 24409, 568 },
+            { 21268, 550 }, { 21269, 550 }, { 21270, 550 }, { 21271, 550 }, { 21272, 550 }, { 21273, 550 }, { 21274, 550 } } };
 
         // Tofu: what an item turns into when its time runs out (the core's item_scripts.cpp, and the Unhatched Jubling Egg): the new item, the old one.
         constexpr std::array<std::pair<uint32, uint32>, 3> BECOMES = { { { 39883, 39878 }, { 44718, 44717 }, { 19450, 19462 } } };
@@ -547,6 +551,8 @@ namespace Journal::Collections
             bool coinWallet = false;
             bool blackMarket = false;
             uint32 hash = 0;
+            std::unordered_map<uint32, char> removed;   // Tofu: what left every item page -> the letter of the page it was on
+            bool pagesRead = false;                     // Tofu: whether the lists of all item pages were read
         };
 
         Data sData;
@@ -1243,6 +1249,12 @@ namespace Journal::Collections
                     classes = (classes && sla->ClassMask) ? (classes | sla->ClassMask) : 0;
                 }
 
+            if (QueryResult result = WorldDatabase.Query("SELECT ItemID, Page FROM mod_forever_journal_tofu_collections_removed"))
+                do
+                    if (std::string const page = result->Fetch()[1].Get<std::string>(); !page.empty())
+                        sData.removed[result->Fetch()[0].Get<uint32>()] = page[0];
+                while (result->NextRow());
+
             // Tofu (C15): what is on the Curiosities, Treasures, and Wardrobe pages, read first: the other lists leave these items out.
             if (QueryResult result = WorldDatabase.Query("SELECT ItemID, Page, Category FROM mod_forever_journal_tofu_collections_curiosity ORDER BY ItemID"))
                 do
@@ -1258,25 +1270,29 @@ namespace Journal::Collections
                     e.kind = kind;
                     e.id = itemId;
                     e.category = f[2].Get<std::string>();
-                    if (e.category == CATEGORY_HAD)
+                    if (e.category == CATEGORY_HAD || std::find(BOOKS_HAD.begin(), BOOKS_HAD.end(), itemId) != BOOKS_HAD.end())
                         e.flags |= ENTRY_HAD;
                     AddItemEntry(std::move(e), proto);
+                    sData.pagesRead = true;
                 } while (result->NextRow());
             else
                 LOG_ERROR("server.loading", "mod-forever-journal: mod_forever_journal_tofu_collections_curiosity is empty or missing; the Curiosities and Treasures pages are empty");
             auto listed = [](uint32 itemId) { return Find(KIND_CURIOSITY, itemId) || Find(KIND_FISH, itemId) || Find(KIND_APPEARANCE, itemId); };
 
-            // Toys, and (Tofu) the consumables: one item each, read from their table.
+            // Toys, and (Tofu) the consumables: one item each, read from their table. A toy can be of the wardrobe too.
             auto loadItems = [&listed](char const* query, uint8 kind)
             {
                 QueryResult result = WorldDatabase.Query(query);
                 if (!result)
+                {
+                    sData.pagesRead = false;
                     return;
+                }
                 do
                 {
                     uint32 itemId = result->Fetch()[0].Get<uint32>();
                     ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
-                    if (!proto || Find(kind, itemId) || listed(itemId))
+                    if (!proto || Find(kind, itemId) || (listed(itemId) && !(kind == KIND_TOY && Find(KIND_APPEARANCE, itemId))))
                         continue;
                     Entry e;
                     e.kind = kind;
@@ -1287,12 +1303,12 @@ namespace Journal::Collections
             loadItems("SELECT ItemID FROM mod_forever_journal_toy ORDER BY ItemID", KIND_TOY);
             loadItems("SELECT ItemID FROM mod_forever_journal_tofu_collections_consumable ORDER BY ItemID", KIND_CONSUMABLE);
 
-            // Tofu (C8): every tabard and shirt, except test, deprecated, placeholder, and developers' items and the ones on another page.
+            // Tofu (C8): every tabard and shirt, except test, deprecated, placeholder, and developers' items, the ones on another page, and the removed.
             for (auto const& [itemId, proto] : *sObjectMgr->GetItemTemplateStore())
             {
                 if (proto.InventoryType != INVTYPE_TABARD && proto.InventoryType != INVTYPE_BODY)
                     continue;
-                if (proto.HasFlag(ITEM_FLAG_DEPRECATED) || Find(KIND_TOY, itemId) || Find(KIND_CONSUMABLE, itemId) || listed(itemId))
+                if (proto.HasFlag(ITEM_FLAG_DEPRECATED) || Find(KIND_TOY, itemId) || Find(KIND_CONSUMABLE, itemId) || listed(itemId) || sData.removed.count(itemId))
                     continue;
                 if (proto.Name1.empty() || std::find(PLACEHOLDER_CLOTHES.begin(), PLACEHOLDER_CLOTHES.end(), itemId) != PLACEHOLDER_CLOTHES.end()
                     || Shared::IsMarked(proto.Name1, { " test", "(test", "deprecated", "unused", "[ph]", "dnd", "qa ", "(old)", "npc equip" }, { "test", "zz", "old ", "monster -" }))
@@ -4326,7 +4342,20 @@ namespace Journal::Collections
         return Find(KIND_CONSUMABLE, item) != nullptr;
     }
 
-    // Tofu: a key, collected once a character of the account has had one; it is recorded with the used ones.
+    // Tofu: the letter of the item page a thing was on before it left them all, 0 for one that is on a page or never was.
+    char TofuRemovedFrom(uint32 item)
+    {
+        auto const itr = sData.removed.find(item);
+        return itr == sData.removed.end() ? 0 : itr->second;
+    }
+
+    // Tofu: whether the catalog is built and the list of every item page was there, so that what it lacks is on none.
+    bool TofuPagesRead()
+    {
+        return sBuilt && sData.pagesRead;
+    }
+
+    // Tofu: a key or a fishing book, collected once a character of the account has had one; it is recorded with the used ones.
     bool TofuTracksHaving(uint32 item)
     {
         if (!sBuilt)

@@ -458,7 +458,7 @@ end
 -- Tofu: the sub-tab's label. The trophy kinds are the account's: a filled slot counts for both factions, unless the item is one faction's.
 function J.ReportCollection(kind, have, total)
 	local info = J.KINDS[kind]
-	J.ReportProgress(kind, J.ViewFor(kind), have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "consumables" and ", and used once" or kind == "curiosities" and ", or used up" or kind == "fish" and "; a key once one of you has had it" or "") .. ". Both factions share the slots." or " by the characters of the view shown."))
+	J.ReportProgress(kind, J.ViewFor(kind), have, total, (info.have or "Collected") .. (info.trophy and " on the account: in their trophy slots" .. (kind == "consumables" and ", and used once" or kind == "curiosities" and ", or used up" or kind == "fish" and "; a key or a fishing book once one of you has had it" or "") .. ". Both factions share the slots." or " by the characters of the view shown."))
 end
 
 -- The same without the page: the catalog, then what is owned.

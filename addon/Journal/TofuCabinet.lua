@@ -2,6 +2,8 @@
 --
 --   J.CreateCabinet(kind, panel)       builds a page; returns what opens it
 --   J.CreateShelfCell, J.CreateShelves the middle's parts, which the Armory's weapons use too
+-- What left the page with its item still in the slot stands in the sidebar's row Removed until it is taken out (J.EachListed: entry.removed), and in no count.
+--
 --   J.PlaceCount(kind, catalog)        the places filled and all of them, in the view shown: a chain is one, filled when every slot of it is
 --
 -- A place stands for one entry of the catalog, or for a chain of them (CollectionChains.lua): { id, name, entries (all of them), slots (those the view lists), have (how many of those are collected), chain }, and what core reads of an entry: quality, era, faction, classMask, category, and home of its first one.
@@ -17,11 +19,11 @@ local EFFECT = 92 -- the least room for what an item does
 -- Five places to a row in a window of 980; a wider one gives most of the rest to more of them.
 local ACROSS = math.floor((400 + math.max(0, (J.frame:GetWidth() or 980) - 980) * 0.7) / CELL_WIDTH)
 
--- Tofu: how an item shows as a 3D model. A weapon, a shield, or a held thing is by itself (WeaponModels.lua); what else can be seen when worn is put on the player's character; one that summons or turns you into a creature shows that creature (item:creature, the first one its spells name in the server's Spell.dbc; the ones the client draws nothing for are left out); the rest has only its icon.
+-- Tofu: how an item shows as a 3D model. A weapon, a shield, or a held thing is by itself (WeaponModels.lua); what else can be seen when worn is put on the player's character; one that summons or turns you into a creature shows that creature (item:creature, the first one its spells name in the server's Spell.dbc; the ones the client draws nothing for are left out, and of the figurines all but the boars); the rest has only its icon.
 local WORN = {}
 for loc in ("HEAD SHOULDER BODY CHEST ROBE WAIST LEGS FEET WRIST HAND CLOAK WEAPON 2HWEAPON WEAPONMAINHAND WEAPONOFFHAND HOLDABLE SHIELD RANGED RANGEDRIGHT TABARD"):gmatch("%S+") do WORN["INVTYPE_" .. loc] = true end
 local ITEM_CREATURES = {}
-for item, creature in ("1187:10656 3456:6867 4366:2673 4388:1211 4391:2676 4396:2678 5218:3570 5332:3619 9197:7863 10455:8506 10576:8615 10719:2675 13382:11199 13508:4277 14022:11637 14023:11636 15778:12257 16022:12473 16023:12426 17712:13636 18297:14362 18606:14465 18607:14466 18645:14434 19045:14752 19046:14751 20410:1554 20411:531 20414:3681 20503:15304 20534:1860 21039:11811 21325:15721 21326:15720 21579:15901 21748:15919 21756:15923 21758:15926 21760:15927 21763:15935 21769:15944 21777:15948 21784:15955 21789:15959 22261:16111 22728:19405 23379:17003 23767:17299 24124:17706 24125:17707 24126:17708 24127:17709 24128:17710 25498:18372 25880:18734 25881:18735 25882:18736 25883:18737 25884:18738 28455:19644 31122:21981 31337:441 31518:22226 31666:19405 32694:23320 32695:23320 32782:23423 32864:23320 34029:24529 34686:25305 34850:25518 35693:26242 35694:26238 35700:26243 35702:26244 35703:26240 37254:1108 37464:27434 37490:27866 37492:27870 37494:27908 37495:27958 37497:27867 37900:27866 37902:27870 37904:27908 37905:27958 37907:27867 37925:27865 38291:27998 38294:28000 40110:29238 40492:29337 40593:29401 40601:29443 42341:34279 42395:30191 42413:30192 42418:30568 43499:29370 44481:32345 44482:32233 44599:32247 44601:32248 44719:32584 44792:14886 44812:32820 44817:16372 44844:32956 45047:33357 45057:33404 46029:34068 46780:34632 48933:35646 49040:35642 49116:36024 49118:36021 49704:17258 52201:39089 52253:39048 54212:40246 54343:40281"):gmatch("(%d+):(%d+)") do ITEM_CREATURES[tonumber(item)] = tonumber(creature) end
+for item, creature in ("1187:10656 3456:6867 4366:2673 4388:1211 4391:2676 4396:2678 5218:3570 5332:3619 9197:7863 10455:8506 10576:8615 10719:2675 13382:11199 13508:4277 14022:11637 14023:11636 15778:12257 16022:12473 16023:12426 17712:13636 18297:14362 18606:14465 18607:14466 18645:14434 19045:14752 19046:14751 20410:1554 20411:531 20414:3681 20503:15304 20534:1860 21039:11811 21325:15721 21326:15720 21579:15901 21763:15935 22261:16111 22728:19405 23379:17003 23767:17299 24124:17706 25498:18372 25880:18734 25881:18735 25882:18736 25883:18737 25884:18738 28455:19644 31122:21981 31337:441 31518:22226 31666:19405 32694:23320 32695:23320 32782:23423 32864:23320 34029:24529 34686:25305 34850:25518 35694:26238 37254:1108 37464:27434 37490:27866 37492:27870 37494:27908 37495:27958 37497:27867 37900:27866 37902:27870 37904:27908 37905:27958 37907:27867 37925:27865 38291:27998 38294:28000 40110:29238 40492:29337 40593:29401 40601:29443 42418:30568 43499:29370 44481:32345 44482:32233 44599:32247 44601:32248 44719:32584 44792:14886 44812:32820 44817:16372 44844:32956 45047:33357 45057:33404 46029:34068 46780:34632 48933:35646 49040:35642 49116:36024 49118:36021 49704:17258 52201:39089 52253:39048 54212:40246 54343:40281"):gmatch("(%d+):(%d+)") do ITEM_CREATURES[tonumber(item)] = tonumber(creature) end
 
 -- "worn" and the item's slot, "creature" and its entry, or nil for an icon alone.
 local function itemModel(e)
@@ -72,6 +74,13 @@ local function placesOf(kind, catalog)
 	return list
 end
 
+-- The place of an item that left the page: always the same one, so that it stays picked.
+local function removedPlace(kind, e)
+	e.place = e.place or { id = -e.id, entries = { e }, slots = { e }, have = 1, need = 0, era = 0, classMask = 0, removed = true }
+	e.place.name, e.place.quality = J.EntryName(kind, e) or "item " .. e.id, e.quality
+	return e.place
+end
+
 -- Fills in each place's slots for a view and returns the places that have any.
 local function scan(kind, catalog, view)
 	local out, places = {}, placesOf(kind, catalog)
@@ -79,6 +88,7 @@ local function scan(kind, catalog, view)
 	local listed = {}
 	J.EachListed(kind, catalog, function (e, mine, counts)
 		e.mine, e.here = mine and true or false, J.Owned(kind, e) and true or false
+		if e.removed then table.insert(out, removedPlace(kind, e)) return end
 		e.half = J.KINDS[kind].consumable and not mine and (J.Trophy(e) ~= nil or J.UsedIn(e, view)) or nil -- stored or used, not both
 		listed[e] = counts and 1 or 0
 	end, view)
@@ -100,6 +110,17 @@ end
 
 -- A slot nothing can fill isn't asked for, and a place with no other is in no count.
 local function complete(p) return p.need > 0 and p.have == p.need end
+local function full(p) return p.removed or complete(p) end
+
+-- Whether the Filter leaves anything of a place. What left the page is never hidden.
+local function passing(kind)
+	local test = J.FilterTest(kind)
+	return function (p, view)
+		if p.removed then return true end
+		for _, e in ipairs(p.slots) do if test(e, view or J.ViewFor(kind)) then return true end end
+		return false
+	end
+end
 
 function J.PlaceCount(kind, catalog)
 	local have, total = 0, 0
@@ -110,7 +131,7 @@ function J.PlaceCount(kind, catalog)
 	return have, total
 end
 
--- Whether an item goes in a slot and stays there: all but a key (once had).
+-- Whether an item goes in a slot and stays there: all but a key and a fishing book (once had).
 local function hasSlot(kind, e) return J.KINDS[kind].trophy and not J.HadKind(e) end
 local function inBags(kind, e) return hasSlot(kind, e) and (J.FindInBags(e.id) or J.ItemInBags(kind, e)) and true or false end
 
@@ -142,6 +163,10 @@ end
 -- Where one that isn't collected is, or how the one that is came to be.
 local function stateText(kind, e, who)
 	local info = J.KINDS[kind]
+	if e.removed then
+		local by = J.Trophy(e) and J.Trophy(e).by or ""
+		return "No longer on this page." .. (by ~= "" and " Put in by " .. by .. "." or "")
+	end
 	if not hasSlot(kind, e) then
 		return e.mine and "|cff66ff66Collected|r (one of your characters has had it)" or "|cff9d9d9dNot collected|r (get one on any character)"
 	end
@@ -164,6 +189,7 @@ local function slotTip(tip, kind, e)
 	tip:AddLine(stateText(kind, e), 1, 1, 1, true)
 	local t = hasSlot(kind, e) and J.Trophy(e)
 	if t and t.at > 0 then tip:AddLine("Put in on " .. J.FormatDate(t.at) .. ".", 1, 1, 1) end
+	if t and J.OnlyInside(t.inside) then tip:AddLine(J.OnlyInside(t.inside), 1, 0.33, 0.33, true) end
 	if J.LeaveNote(e.ends) then
 		local c = J.PROGRESSION_COLOR
 		tip:AddLine(J.LeaveNote(e.ends), c[1], c[2], c[3], true)
@@ -292,10 +318,10 @@ local function makeCell(row, kind, page)
 		local shown, ready, started = p.slots[1], false, p.have > 0
 		for i = #p.slots, 1, -1 do if p.slots[i].mine then shown = p.slots[i] end end
 		for _, e in ipairs(p.slots) do ready, started = ready or not stored(kind, e) and inBags(kind, e), started or e.half end
-		self:Look({ icon = J.EntryIcon(kind, shown), state = complete(p) and "in" or ready and "have" or nil, started = started and not complete(p), name = p.name, quality = p.quality, bright = started,
+		self:Look({ icon = J.EntryIcon(kind, shown), state = full(p) and "in" or ready and "have" or nil, started = started and not complete(p), name = p.name, quality = p.quality, bright = started,
 			locked = J.StageLocked(p.era) and not complete(p), picked = page.picked == p })
 		-- A consumable has two marks: stored, and used.
-		if J.KINDS[kind].consumable and not p.chain then
+		if J.KINDS[kind].consumable and not p.chain and not p.removed then
 			local e = p.slots[1]
 			self:Pips(2, function (i) if i == 1 then return stored(kind, e) end return J.UsedIn(e, J.ViewFor(kind)) end)
 		else
@@ -371,7 +397,7 @@ local function buildPanel(d, page, kind, panel)
 		slotTip(tip, kind, e)
 		if not hasSlot(kind, e) then return end
 		if J.Trophy(e) then
-			tip:AddLine("Click to take it out into your bags. It stops counting as collected.", 0.6, 0.8, 1, true)
+			tip:AddLine("Click to take it out into your bags." .. (e.removed and "" or " It stops counting as collected."), 0.6, 0.8, 1, true)
 		else
 			tip:AddLine("Drag it here from your bags, bank, character, or the guild bank. It stays here for the whole account, and any of your characters that can use it can take it out." .. (info.consumable and " It counts once one is stored and one was used." or ""), 0.6, 0.8, 1, true)
 		end
@@ -415,17 +441,20 @@ local function buildPanel(d, page, kind, panel)
 	d.use = createUse(kind, panel, host)
 	d.frame:HookScript("OnHide", function () d.use.Sync(nil) end)
 
-	-- Clothing has no head: its shelf already shows the item and whether it is in. Its foot takes it out of its slot.
+	-- The foot of clothing, and of what left the page, takes the item out of its slot.
+	d.out = J.CreateButton(host, "Take out", 80, 24)
+	d.out:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
+	d.out:SetScript("OnClick", function () if page.slot and J.Trophy(page.slot) then J.TrophyWithdraw(kind, page.slot) end end)
+	J.SetTooltip(d.out, function (tip)
+		tip:AddLine("Takes it out of its slot into your bags." .. (page.slot.removed and "" or " It stops counting as collected."), 1, 1, 1, true)
+	end)
+	d.out:Hide()
+	-- Clothing has no head: its shelf already shows the item and whether it is in.
 	if kind == "appearance" then
 		d.slot:Hide()
 		d.name:Hide()
 		d.sub:Hide()
 		d.source:Hide()
-		d.out = J.CreateButton(host, "Take out", 80, 24)
-		d.out:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
-		d.out:SetScript("OnClick", function () if page.slot and J.Trophy(page.slot) then J.TrophyWithdraw(kind, page.slot) end end)
-		J.SetTooltip(d.out, "Takes it out of its slot into your bags. It stops counting as collected.")
-		d.out:Hide()
 	end
 	-- The Wardrobe writes every source in the panel, and so does Treasures for a Darkmoon Deck.
 	if kind == "appearance" or kind == "fish" then J.CreatePanelRows(d, { page = kind, redraw = function () page.DrawDetail() end }) end
@@ -576,21 +605,33 @@ local function drawPanel(d, p, page, kind, catalog)
 	d.area:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
 	d.area:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -20, foot)
 	d.width = width - 28 -- the area is placed only now
+	local trophy = hasSlot(kind, e) and J.Trophy(e)
+	local only = trophy and J.OnlyInside(trophy.inside)
+	setShown(d.out, trophy and (clothing or e.removed) and true or false)
+	if e.removed then
+		if clothing then d.Line(stateText(kind, e)) end
+		if does then d.Line(does) end
+		if only then d.Note(only) end
+		d.source:Hide()
+		d.library:Hide()
+		d.use.Sync(nil)
+		return
+	end
 	if clothing then
 		if does then d.Line(does) end
 		local _, _, _, _, _, _, subtype, _, loc = GetItemInfo(e.id)
 		aboutClothing(d, e, loc, subtype)
+		if only then d.Note(only) end
 		if not e.mine then d.Note("Drag it to its slot on the shelf to collect it. Your character shows it once it is in.") end
 		page.sources = page.sources or {} -- what was unfolded in them, until the page starts over
 		J.SourceSection(d, J.KINDS[kind].letter, e.id, "Sources", page.sources, function () if page.picked == p then page.DrawDetail() end end)
-		setShown(d.out, J.Trophy(e) and true or false)
 		d.library:Hide()
 		d.use.Sync(e)
 		return
 	end
 	if does then d.Line(does) end
 	if kind == "appearance" and not e.mine then d.Note("Your character shows it once it is in its slot.") end
-	if hasSlot(kind, e) then d.Note(J.Trophy(e) and "In its trophy slot. Click it above to take it out." or J.KINDS[kind].consumable and "It counts once one is in the slot here and one was used." or "Drag it to the slot here to collect it.") end
+	if hasSlot(kind, e) then d.Note(only and "In its trophy slot. " .. only or trophy and "In its trophy slot. Click it above to take it out." or J.KINDS[kind].consumable and "It counts once one is in the slot here and one was used." or "Drag it to the slot here to collect it.") end
 	local home, faction = J.HomeText(catalog, e), J.HomeFaction(e)
 	local link = faction and J.ReputationLink and J.ReputationLink(faction)
 	if deck then deckSources(d, page, p, kind, e)
@@ -659,21 +700,10 @@ function J.CreateCabinet(kind, panel)
 			items = function (data) return scan(kind, data, J.ViewFor(kind)) end,
 			report = function (data) J.ReportCollection(kind, J.PlaceCount(kind, data)) end,
 		},
-		passes = function ()
-			local test = J.FilterTest(kind)
-			return function (p, view)
-				for _, e in ipairs(p.slots) do if test(e, view) then return true end end
-				return false
-			end
-		end,
+		passes = function () return passing(kind) end,
 		organize = {
 			orders = J.CollectionOrdersOf(kind, function () return catalog end),
-			filter = function ()
-				local test = J.FilterTest(kind)
-				return function (p)
-					for _, e in ipairs(p.slots) do if test(e, J.ViewFor(kind)) then return true end end
-				end
-			end,
+			filter = function () return passing(kind) end,
 			keep = function (p) return #p.slots > 0 end,
 			count = function (p) return complete(p) and 1 or 0, p.need > 0 and 1 or 0 end,
 		},

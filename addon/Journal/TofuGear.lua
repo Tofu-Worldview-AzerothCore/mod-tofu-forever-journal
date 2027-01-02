@@ -6,7 +6,7 @@
 --
 -- Two views, by the switch under the search (Chris, 2026-12-30): Armory, what is worn, and Arsenal, what is held (weapons, shields, and off-hands). A weapon that belongs to a set is a card of its own in Arsenal (group "S"; the server takes it out of the set). A search goes through both.
 --
--- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "C", "J", "P", "N", "E", "L", "B", "F", "W", "S", "H"), in its view, and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
+-- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "C", "J", "P", "N", "E", "A", "L", "B", "F", "W", "S", "H"), in its view, and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
 
 local J = Journal
 local setShown = J.SetShown
@@ -27,6 +27,7 @@ local GROUPS = {
 	-- Jewelry of PvP; its cards stand under PvP, in a row of their own.
 	{ key = "N", name = "PvP Jewelry", icon = "Interface\\Icons\\INV_Jewelry_Necklace_07", plain = true, why = "The necks, rings, and trinkets that fighting other players earns." },
 	{ key = "E", name = "Final Boss", icon = "Interface\\Icons\\INV_Jewelry_Ring_53Naxxramas", plain = true, why = "Every neck, ring, and trinket that the last boss of a raid drops, except those of a set." },
+	{ key = "A", name = "Legendary Armor", icon = "Interface\\Icons\\INV_Jewelry_Talisman_07", why = "The orange armor: a shield of Kael'thas and two necklaces." },
 	{ key = "L", arms = true, name = "Legendary Weapons", icon = "Interface\\Icons\\INV_Hammer_Unique_Sulfuras", why = "The orange weapons, the rarest in the game. Each has a story, and most a long quest." },
 	{ key = "B", arms = true, name = "Final Boss Weapons", icon = "Interface\\Icons\\Achievement_Boss_LichKing", why = "Every epic weapon, shield, and off-hand that the last boss of a raid drops: proof that the raid was finished." },
 	{ key = "F", arms = true, name = "Famous Weapons", icon = "Interface\\Icons\\INV_Sword_39", why = "Weapons that players remember, for their quest, their maker, their story, or what they do." },
@@ -113,7 +114,7 @@ local function placeOf(group, tier)
 end
 
 -- The groups whose rows stand by the progression stage that opens them. The others are in the order of their time already: a season's pieces may be had at several stages.
-local STAGED = { R = true, J = true, B = true, E = true, S = true, L = true, F = true }
+local STAGED = { R = true, J = true, B = true, E = true, S = true, L = true, A = true, F = true }
 
 -- The group and the tier of a card, as rows of the sidebar.
 local function groupNodes(c)
@@ -252,7 +253,7 @@ local function parseCards(rows, id)
 				local tokens = {}
 				for token in tostring(r[9] or "-"):gmatch("%d+") do table.insert(tokens, tonumber(token)) end
 				local p = { slot = tonumber(r[3]) or 0, item = tonumber(r[4]) or 0, have = tonumber(r[5]) == 1, era = tonumber(r[6]) or 0,
-					bits = tonumber(r[7]) or 0, classMask = tonumber(r[8]) or 0, tokens = tokens, who = tonumber(r[10]) or 0, place = J.NonEmpty(text(r[11])), ends = tonumber(r[12]) }
+					bits = tonumber(r[7]) or 0, classMask = tonumber(r[8]) or 0, tokens = tokens, who = tonumber(r[10]) or 0, place = J.NonEmpty(text(r[11])), ends = tonumber(r[12]), inside = J.NonEmpty(text(r[13])) }
 				local last = v.slots[#v.slots]
 				if not last or last.slot ~= p.slot then
 					last = { slot = p.slot, pieces = {} }
@@ -405,7 +406,7 @@ local function makeSlot(parent, page, size)
 		tip:SetHyperlink("item:" .. p.item)
 		if self.full then
 			tip:AddLine("Put in" .. (kept and kept.by and (" by " .. kept.by) or "") .. (kept and kept.at > 0 and (" on " .. J.FormatDate(kept.at)) or ""), 0.4, 1, 0.4)
-			tip:AddLine("Click to take it out.", 0.6, 0.8, 1)
+			tip:AddLine(J.OnlyInside(p.inside) or "Click to take it out.", 0.6, 0.8, 1, true)
 		elseif p.place then
 			tip:AddLine(stateText(p) .. ". Click to put it in its slot.", 1, 0.82, 0, true)
 		else
@@ -456,7 +457,8 @@ end
 
 -- Heirloom armor and jewelry stand in rooms as sets do; heirloom weapons do not.
 local function isSet(c) return c ~= nil and (GROUP_OF[c.group].sets == true or c.group == "H" and c.part ~= nil) end
-local function isPlain(c) return GROUP_OF[c.group].plain == true or c.part == "Jewelry" end
+local NECKLACE = 0x1000 -- "Other pieces" (KINDS): of Legendary Armor, all but the shield
+local function isPlain(c) return GROUP_OF[c.group].plain == true or c.part == "Jewelry" or c.group == "A" and c.kinds == NECKLACE end
 -- Whether a card is one of several a tier has, one for each class.
 local function isClassed(c) return isSet(c) or c ~= nil and c.group == "S" end
 
@@ -1093,7 +1095,7 @@ local gearPanel = Journal.TofuTab(KEY, {
 	onShow = function (panel) if panel.Page then panel.Page.Open() end end,
 })
 
--- Opens the tab on a group ("D", "R", "C", "J", "P", "N", "E", "L", "B", "F", "W", "S", "H"), in the view it is in, and, optionally, a tier label.
+-- Opens the tab on a group ("D", "R", "C", "J", "P", "N", "E", "A", "L", "B", "F", "W", "S", "H"), in the view it is in, and, optionally, a tier label.
 function Journal.OpenGear(group, tier)
 	if not gearPanel then return false end
 	J.RememberPlace(KEY)

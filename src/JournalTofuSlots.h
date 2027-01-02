@@ -19,6 +19,7 @@
 
 class Item;
 class Player;
+struct ItemTemplate;
 
 namespace Journal::Slots
 {
@@ -57,6 +58,21 @@ namespace Journal::Slots
 
     // The trophy slots' own store, for a page whose item may have its slot there.
     Store& Trophies();
+
+    // Names a store whose items have their slot with the trophy slots when a Collections page lists them too (own, below); called when the scripts are added. ready says whether the store's list of items was read in whole. At startup the rows follow their items (JournalTofuCollectTrophy.cpp, Settle).
+    void ShareWithTrophies(Store& own, bool (*ready)());
+
+    // Where an item of such a store goes in: the trophy slots when it has one there, else own.
+    Store& HomeOf(Store& own, uint32 item);
+
+    // Where an item of such a store comes out of: the one that holds the account's, own first, since a second one stays there while the trophy slot is full.
+    Store& HolderOf(Store& own, uint32 account, uint32 item);
+
+    // The account's filled slots of such a store, in either place.
+    std::map<uint32, Kept> FilledIn(Store& own, uint32 account);
+
+    // The name of the map or zone an item is bound to, "" for most: in an inventory anywhere else the core destroys it at the next change of zone and at the next login (Player::DestroyZoneLimitedItem, Player::_LoadItem), so it only comes out of its slot there.
+    std::string OnlyInside(ItemTemplate const& proto);
 
     // Answers a command with "<CMD>R:<req>:0:<ok|err>:<message>" and "<CMD>E:<req>".
     void Reply(Player* player, std::string_view command, std::string const& req, bool ok, std::string const& message);

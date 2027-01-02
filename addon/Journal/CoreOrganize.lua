@@ -11,7 +11,7 @@
 --       tops          true: a top row is a page of its own, which lists everything under it; without it such a row only opens and closes
 --       all           { name, icon, tip } for a first row that lists everything, or nil
 --       pinned        { name, icon, tip, is(item) } for a first row ("pinned") with the player's favorites, there while it lists something; each item stays under its own row too
---   A node is a facet's (CoreFacets.lua). With staged = true it stands by the first progression stage of what is in it, and only then by its order (Chris, 2026-12-31). Its id is unique in the tree. Under a facet J.OrderBy puts the facet's value before a text id ("q4/F"); a number stays as it is, the same row in every order.
+--   A node is a facet's (CoreFacets.lua). With staged = true it stands by the first progression stage of what is in it, and only then by its order (Chris, 2026-12-31). With each = true its row counts every item in it as done, whatever count(item) says. Its id is unique in the tree. Under a facet J.OrderBy puts the facet's value before a text id ("q4/F"); a number stays as it is, the same row in every order.
 --   org.Order(), org.SetOrder(key)     the order now
 --   org.Build(items)                   the tree for the sidebar (rail:Set). When the row picked is gone, the next best one is picked: the first beside it, else the first of all
 --   org.Row(), org.Pick(id)            the row picked, "all", or nil
@@ -110,7 +110,7 @@ function J.CreateOrganizer(spec)
 				local unit = spec.unit and spec.unit(item)
 				if unit then row.units = row.units or {} end
 				if not unit or not row.units[unit] then
-					row.done, row.total = row.done + done, row.total + total
+					row.done, row.total = row.done + (node.each and 1 or done), row.total + (node.each and 1 or total)
 					if unit then row.units[unit] = true end
 				end
 				row.era = math.min(row.era, item.era or 0)

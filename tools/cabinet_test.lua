@@ -1,4 +1,4 @@
--- The item pages of Collections (TofuCabinet.lua, CollectionChains.lua) on the smoke test's stand-in for the game: the lists of chains against tools/item_pages.tsv, By effect first and no row for everything, a chain as one place that is collected once every slot is, its slots in the panel, a drop on it, Pinned, the search and the Filter through a chain, a link to one of a chain, by source, a consumable, clothes on the bare character, and a held thing by itself. Run: lua tools/cabinet_test.lua addon/Journal (Lua 5.3 or later); expected: cabinet test OK.
+-- The item pages of Collections (TofuCabinet.lua, CollectionChains.lua) on the smoke test's stand-in for the game: the lists of chains against tools/item_pages.tsv, By effect first and no row for everything, a chain as one place that is collected once every slot is, its slots in the panel, a drop on it, Pinned, the search and the Filter through a chain, a link to one of a chain, by source, a consumable, clothes on the bare character, a held thing by itself, what left a page with its item still in the slot, and a slot that opens in one place only. Run: lua tools/cabinet_test.lua addon/Journal (Lua 5.3 or later); expected: cabinet test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -44,9 +44,13 @@ put('\telseif cmd == "C" then', [==[
 		end
 		list("C", req, args[3] .. ":" .. #out, out)
 	elseif cmd == "TRPL" then
-		local out = { "46083,12,Altchar,1700000000,0", "53,12,Altchar,1700000000,0" }
+		local out = { "46083,12,Altchar,1700000000,0" .. (INSIDE and ",Tempest Keep,-" or ""), "53,12,Altchar,1700000000,0,-,-" }
+		for item, letter in pairs(LEFT or {}) do table.insert(out, item .. ",12,Altchar,1700000200,0,-," .. letter) end
 		for item in pairs(PUT or {}) do table.insert(out, item .. ",11,Tester,1700000100,1") end
 		list("TRPL", req, tostring(#out), out)
+	elseif cmd == "TRPW" then
+		LEFT[tonumber(args[3])] = nil
+		list("TRPW", req, "0:ok:", {})
 	elseif cmd == "TRPD" then
 		PUT = PUT or {}
 		PUT[tonumber(args[3])] = true
@@ -131,7 +135,7 @@ end)
 
 step("Consumables: one stored and one used", function ()
 	J.OpenSection("consumables", true) tick(4)
-	if not railRow("T:water") then click(railRow("T:g-cuisine")) end
+	if not railRow("T:water") then click(railRow("T:g-drink")) end
 	click(railRow("T:water"))
 	assert(cell(159) and cell(25884) and railRow("T:water").category.total == 1, "what nothing gives isn't listed, or counts")
 	J.SetFilterShown("consumables", "unobtainable", false) tick(0.3)
@@ -212,6 +216,52 @@ step("Treasures: a Darkmoon Deck says how it is made, and what nothing gives sta
 	local lines = J.SourceLines({ { key = "I", name = "Containers", rows = { { text = "Two of Beasts" }, { text = "Ace of Beasts" } } } }, { names = { I = "Cards" }, order = { I = function (r) return r.text:find("^Ace") and 1 or 2 end }, all = { I = true } }, function () end)
 	assert(lines[1].text == "Cards" and lines[2].text == "Ace of Beasts" and lines[3].text == "Two of Beasts", "the cards aren't headed Cards, Ace first")
 	GetItemInfo = info
+end)
+step("Removed: what left a page stays until it is taken out, and counts nowhere", function ()
+	LEFT = { [5173] = "F", [7808] = "K", [31279] = "A" }
+	J.RefreshTrophies(nil, true) tick(1)
+	J.LoadCatalog("fish", function (catalog)
+		local have, total = J.PlaceCount("fish", catalog)
+		assert(have == 0 and total == 1, "it counts in the page's label: " .. have .. " / " .. total)
+		for _, e in ipairs(J.RecentEntries("fish", catalog, 5)) do assert(e.id ~= 5173, "it is among the recent") end
+	end)
+	assert(not J.CollectionLink(5173), "its tooltip has a page")
+	J.OpenSection("fish", true) tick(4)
+	local row = railRow("removed")
+	assert(row and row.category.name == "Removed" and row.category.total == 1 and row.category.done == 1, "no row Removed with its count")
+	click(row)
+	assert(cell(-5173) and not cell(19228) and textShown("^No longer on this page%.") and buttonShown("Take out") and not buttonShown("Source"), "the panel of a removed one")
+	for _, key in ipairs({ "collected", "unobtainable" }) do J.SetFilterShown("fish", key, false) end
+	tick(0.3)
+	assert(cell(-5173), "the Filter hides it")
+	for _, key in ipairs({ "collected", "unobtainable" }) do J.SetFilterShown("fish", key, true) end
+	for _, order in ipairs({ "source", "rarity", "type" }) do
+		JournalCharDB.cabinet.fish.organize = order
+		J.OpenSection("toys", true) tick(1)
+		assert(not railRow("removed"), "another page's stand on Toys")
+		J.OpenSection("fish", true) tick(1)
+		assert(railRow("removed"), "no row in the order " .. order)
+	end
+	click(railRow("removed"))
+	click(buttonShown("Take out")) tick(1)
+	assert(not LEFT[5173] and not railRow("removed") and not buttonShown("Take out"), "taken out, it still stands there")
+	for _, page in ipairs({ { "consumables", 7808 }, { "appearance", 31279 } }) do
+		J.OpenSection(page[1], true) tick(4)
+		click(railRow("removed"))
+		assert(#cell(-page[2]).pips == 0 or not cell(-page[2]).pips[1]:IsShown(), "a mark of use on a removed one")
+		assert(textShown("^No longer on this page%.") and buttonShown("Take out"), "the panel on " .. page[1])
+	end
+	LEFT = nil
+	J.RefreshTrophies(nil, true) tick(1)
+end)
+step("a slot whose item comes out in one place only says so", function ()
+	INSIDE = true
+	JournalCharDB.cabinet.curiosities.organize = nil
+	J.RefreshTrophies(nil, true) tick(1)
+	J.OpenSection("curiosities", true) tick(4)
+	Journal.ShowCollection("curiosities", 46083) tick(1)
+	assert(textShown("In its trophy slot%. Only inside Tempest Keep can this be taken out%."), "the panel doesn't say it")
+	assert(not buttonShown("Take out"), "a button of the removed ones")
 end)
 print(errors == 0 and "cabinet test OK" or errors .. " error(s)")
 ]==]

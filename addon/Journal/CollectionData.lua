@@ -160,14 +160,17 @@ function J.NoteRecipe(item, skill, spell)
 	if (skill or 0) > 0 and (spell or 0) > 0 then recipes[item] = { skill = skill, spell = spell } end
 end
 
+-- An item that is a toy and of the Wardrobe opens in Toys.
+local LINKED = { "mounts", "pets", "toys", "consumables", "curiosities", "fish", "appearance" }
+
 -- The page an item is on: { kind, id, tip = "Click to open it in Mounts.", open = fn }; any item that teaches a mount or pet, a recipe J.NoteRecipe was told of, else the item itself. nil when no page has it, or its catalog isn't loaded yet, so ask at the hover or the click and not when drawing.
 function J.CollectionLink(item)
 	if J.CurrencyOf(item) then return { kind = "currency", id = item, tip = "Click to open it in Currencies.", open = function () return J.OpenCurrency(item) end } end
 	local r = recipes[item]
 	if r and Journal.OpenRecipe then return { kind = "recipe", id = r.spell, tip = "Click to open its recipe in Professions.", open = function () return Journal.OpenRecipe(r.skill, r.spell) end } end
 	if J.ServerStatus() or not J.Has(J.HELLO_COLLECTIONS) then return nil end
-	for kind, info in pairs(J.KINDS) do
-		local e = catalogs[kind] and catalogs[kind].byItem[item]
+	for _, kind in ipairs(LINKED) do
+		local info, e = J.KINDS[kind], catalogs[kind] and catalogs[kind].byItem[item]
 		if e then return { kind = kind, id = e.id, entry = e, tip = "Click to open it in " .. info.name .. ".", open = function () return Journal.ShowCollection(kind, e.id) end } end
 	end
 end
@@ -257,7 +260,7 @@ end
 local owned = { mounts = {}, pets = {}, toys = {}, consumables = {} } -- toys: of every held kind
 -- Tofu (C15): the used-up curiosities one of the account's characters has used, and the keys one has had, by item.
 local usedUp = {}
--- Tofu (C8): the account's trophy slots, item -> { by = name, byGuid = guid, at = unix time, mine = put in by this character }.
+-- Tofu (C8): the account's trophy slots, item -> { by = name, byGuid = guid, at = unix time, mine = put in by this character, inside = the only place it can be taken out in, or nil, left = the letter of the page it was on, for an item that no page lists any more }.
 local trophies = {}
 -- Tofu: the character holding a toy this one doesn't (state 2 below).
 local toyOwners = {}
@@ -363,7 +366,7 @@ function J.OwnedIn(kind, e, view)
 	return hadIn(kind, e, view, J.Owned(kind, e))
 end
 
--- Tofu: a key: collected once one of the account's characters has had it, and it has no trophy slot.
+-- Tofu: a key or a fishing book: collected once one of the account's characters has had it, and it has no trophy slot.
 function J.HadKind(e)
 	return band(e.flags or 0, J.ENTRY.HAD) ~= 0
 end
@@ -479,6 +482,11 @@ function J.Trophy(e)
 	return trophies[e.id]
 end
 
+-- What to say of an item that is bound to a place, for its slot; nil for one that isn't.
+function J.OnlyInside(place)
+	return place and "Only inside " .. place .. " can this be taken out." or nil
+end
+
 local trophiesAt = nil
 -- Asks the server for the account's slots, at most every few seconds unless forced.
 function J.RefreshTrophies(done, force)
@@ -489,11 +497,12 @@ function J.RefreshTrophies(done, force)
 		if J.IsKept() then trophiesAt = nil end
 		if result then
 			local list = {}
-			-- "<item>,<depositor guid>,<name>,<time>,<mine>"
+			-- "<item>,<depositor guid>,<name>,<time>,<mine>,<inside>,<left>"; an older server sends the first five
 			for _, r in ipairs(result.rows) do
 				local item = tonumber(r[1])
 				if item then
-					list[item] = { byGuid = tonumber(r[2]), by = Unescape(tostring(r[3] or "")), at = tonumber(r[4]) or 0, mine = tonumber(r[5]) == 1 }
+					list[item] = { byGuid = tonumber(r[2]), by = Unescape(tostring(r[3] or "")), at = tonumber(r[4]) or 0, mine = tonumber(r[5]) == 1,
+						inside = J.NonEmpty(Unescape(tostring(r[6] or "-"))), left = J.NonEmpty(Unescape(tostring(r[7] or "-"))) }
 				end
 			end
 			trophies = list
@@ -834,20 +843,25 @@ end
 
 -- Mounts and pets the character has that the catalog leaves out (nothing on the realm gives
 -- them: a promotion like Gurky, with Journal.Collections.ShowUnobtainable off) are listed all the
--- same, marked unobtainable: whatever the character owns shows.
+-- same, marked unobtainable: whatever the character owns shows. So is what left an item page with its item still in the slot (e.removed), until it is taken out.
 local function withOwned(kind, catalog)
-	local have = owned[kind]
+	local have, known = owned[kind], "extras"
+	if J.KINDS[kind].trophy then
+		have, known = {}, "removed"
+		for item, t in pairs(trophies) do if t.left == J.KINDS[kind].letter then have[item] = t end end
+	end
 	if not have or not next(have) then return catalog.list end
-	catalog.extras = catalog.extras or {}
+	catalog[known] = catalog[known] or {}
 	local list
-	for spell, c in pairs(have) do
-		if not catalog.byId[spell] then
-			local e = catalog.extras[spell]
+	for id, c in pairs(have) do
+		if known == "removed" or not catalog.byId[id] then
+			local e = catalog[known][id]
 			if not e then
-				e = { id = spell, creature = type(c) == "table" and c.creature or 0, item = 0, quality = 1, flags = J.ENTRY.UNOBTAINABLE,
-					classMask = 0, sources = 0, reqState = 0, era = 0, extra = true }
-				catalog.extras[spell] = e
+				e = { id = id, creature = type(c) == "table" and c.creature or 0, item = 0, quality = 1, flags = known == "extras" and J.ENTRY.UNOBTAINABLE or 0,
+					classMask = 0, sources = 0, reqState = 0, era = 0, extra = true, removed = known == "removed" or nil }
+				catalog[known][id] = e
 			end
+			if e.removed then e.quality = select(3, GetItemInfo(id)) or e.quality end
 			if not list then
 				list = {}
 				for i, x in ipairs(catalog.list) do list[i] = x end
@@ -858,8 +872,9 @@ local function withOwned(kind, catalog)
 	return list or catalog.list
 end
 
--- Whether an entry is on the page, before the filters and the search, whether it is collected, and whether it counts: what nothing gives counts once it is had.
+-- Whether an entry is on the page, before the filters and the search, whether it is collected, and whether it counts: what nothing gives counts once it is had, and what left the page never.
 local function onPage(kind, e, view, showUnobtainable)
+	if e.removed then return true, true, false end
 	local mine = J.OwnedIn(kind, e, view)
 	local counts = mine or band(e.flags, J.ENTRY.UNOBTAINABLE) == 0
 	if not counts and not showUnobtainable then return false, mine, false end

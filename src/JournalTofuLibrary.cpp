@@ -5,7 +5,7 @@
  *
  * A text is its first page: the same one in several places is one book. The texts and what a character has read are Lore's (JournalLore.cpp: commands P and J, table mod_forever_journal_book_read). A book counts once for the account, whoever reads it. One that only the quests of one faction give counts for that faction alone (Chris, 2026-12-26).
  *
- * A Loose Leaf item that can be kept has a slot that holds it for the whole account, by the rules of the trophy slots (JournalTofuSlots.h; table mod_forever_journal_tofu_library_letter, named after the twelve letters that were the only ones until 2026-12-30). One that is on a Collections page too has one slot for both, the trophy slot; what was in the Library's own slot is moved there at startup.
+ * A Loose Leaf item that can be kept has a slot that holds it for the whole account, by the rules of the trophy slots (JournalTofuSlots.h; table mod_forever_journal_tofu_library_letter, named after the twelve letters that were the only ones until 2026-12-30). One that is on a Collections page too has one slot for both, the trophy slot; the rows of both follow their items at startup (JournalTofuCollectTrophy.cpp).
  *
  * One that a turn-in destroys (Player::RewardQuest: what the quest asks for, and its listed side drops) can't be kept, so it is a record: it counts once it was read, as a book does. The Library keeps a copy of one that was handed in unread, also long ago: LIBH reads it.
  *
@@ -136,18 +136,13 @@ namespace
     // Where an item's slot is: with the trophy slots when a Collections page has it too.
     Slots::Store& StoreOf(uint32 item)
     {
-        return Slots::Trophies().accepts(item) ? Slots::Trophies() : sLetters;
+        return Slots::HomeOf(sLetters, item);
     }
 
     // The account's filled slots of the Loose Leaf, in either store.
     std::map<uint32, Slots::Kept> InSlots(Player* player)
     {
-        uint32 const account = player->GetSession()->GetAccountId();
-        std::map<uint32, Slots::Kept> out = Slots::Filled(sLetters, account);
-        for (auto const& [item, kept] : Slots::Filled(Slots::Trophies(), account))
-            if (HasSlot(item))
-                out.emplace(item, kept);
-        return out;
+        return Slots::FilledIn(sLetters, player->GetSession()->GetAccountId());
     }
 
     // What an object looks like, by the name of its model: b a book (bg green, bn brown, bu blue, bk black, br red, b any other), s a scroll, p a plaque (pb bronze, pv silver, ps stone), g a gravestone, w a poster, c a curio.
@@ -651,7 +646,7 @@ namespace
             else if (command == "LIBH")
                 HandleHandedIn(player, req, item);
             else
-                Slots::TakeOut(player, Slots::Filled(sLetters, player->GetSession()->GetAccountId()).count(item) ? sLetters : StoreOf(item), command, req, item);
+                Slots::TakeOut(player, Slots::HolderOf(sLetters, player->GetSession()->GetAccountId(), item), command, req, item);
         }
         else
             SendError(player, req, "unknown");
@@ -667,22 +662,6 @@ namespace
         {
             if (GetConfig().enabled && Lore::Ready())
                 Build();
-            Share();
-            LOG_INFO("server.loading", ">> mod-forever-journal: {} papers in their slots in the Library", Slots::Purge(sLetters));
-        }
-
-        // What the Library's own slots hold of items whose slot is the trophy slot goes there, before any account's slots are read. One whose trophy slot is full too stays, and can be taken out as before.
-        static void Share()
-        {
-            std::string shared;
-            for (Book const& b : sLeaves)
-                if (!b.record && Slots::Trophies().accepts(b.item))
-                    shared += (shared.empty() ? "" : ",") + std::to_string(b.item);
-            if (shared.empty())
-                return;
-            char const* const columns = "`account`, `item`, `item_guid`, `depositor`, `depositor_name`, `deposited`";
-            CharacterDatabase.DirectExecute("INSERT IGNORE INTO `{}` ({}) SELECT {} FROM `{}` WHERE `item` IN ({})", Slots::Trophies().table, columns, columns, sLetters.table, shared);
-            CharacterDatabase.DirectExecute("DELETE l FROM `{}` l JOIN `{}` t ON t.`item_guid` = l.`item_guid`", sLetters.table, Slots::Trophies().table);
         }
     };
 }
@@ -696,5 +675,6 @@ void AddJournalTofuLibrary()
             if (item.PageText)
                 items.push_back(entry);
     });
+    Slots::ShareWithTrophies(sLetters, [] { return !sLeaves.empty(); });
     new JournalTofuLibraryWorld();
 }
