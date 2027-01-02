@@ -14,7 +14,6 @@ local Unescape = J.Unescape
 local band = bit.band
 
 local SLOT, RACK_SLOT = 37, 34
-local RELIC = 28 -- InventoryType
 local LIST_WIDTH = 256 -- as on Mounts and Pets
 local RACK, RACK_GAP = 68, 6 -- a rack's height, and what is between two
 local RACKS_LEAST, RACKS_MOST = 270, 360 -- how wide the racks may be; the character has the rest
@@ -55,16 +54,16 @@ local KINDS = {
 	{ bit = 0x100, many = "Bows, guns, crossbows, and thrown", one = "Ranged weapon" },
 	{ bit = 0x200, many = "Wands", one = "Wand" },
 	{ bit = 0x400, many = "Shields", one = "Shield" },
-	{ bit = 0x800, many = "Off-hands and relics", one = "Off-hand" },
+	{ bit = 0x800, many = "Off-hands", one = "Off-hand" },
 	{ bit = 0x1000, many = "Other pieces" },
 }
 
 -- InventoryType, in the order the pieces are listed (src/JournalTofuGear.cpp folds robes into chest).
 local SLOT_ORDER = { [1] = 1, [3] = 2, [16] = 3, [5] = 4, [9] = 5, [10] = 6, [6] = 7, [7] = 8, [8] = 9, [2] = 10, [11] = 11, [12] = 12,
-	[13] = 13, [17] = 14, [21] = 15, [22] = 16, [14] = 17, [23] = 18, [15] = 19, [26] = 20, [25] = 21, [28] = 22 }
+	[13] = 13, [17] = 14, [21] = 15, [22] = 16, [14] = 17, [23] = 18, [15] = 19, [26] = 20, [25] = 21 }
 local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest", [6] = "Waist", [7] = "Legs", [8] = "Feet", [9] = "Wrist",
 	[10] = "Hands", [11] = "Finger", [12] = "Trinket", [13] = "One-Hand", [14] = "Shield", [15] = "Ranged", [16] = "Back", [17] = "Two-Hand",
-	[21] = "Main Hand", [22] = "Off Hand", [23] = "Held In Off-hand", [25] = "Thrown", [26] = "Ranged", [28] = "Relic" }
+	[21] = "Main Hand", [22] = "Off Hand", [23] = "Held In Off-hand", [25] = "Thrown", [26] = "Ranged" }
 
 local function playerClassMask()
 	local id = J.PlayerClass()
@@ -117,6 +116,16 @@ local STAGED = { R = true, J = true, B = true, S = true, L = true, F = true, H =
 local function groupNodes(c)
 	local g = GROUP_OF[c.group]
 	if not g then return {} end
+	-- What nothing gives has a row of its own, last, and is in no other. Under it a season's sets and weapons stand by their season, the rest by their group.
+	if c.lost then
+		local by = (g.sets or g.key == "W") and c.place or g.name
+		return {
+			{ id = "U", name = "Unobtainable", order = #GROUPS + 1, icon = "Interface\\Icons\\INV_Misc_QuestionMark", tip = function (tip)
+				tip:AddLine("Nothing on this server gives it. It counts in no total.", 0.8, 0.8, 0.8, true)
+			end },
+			{ id = "U:" .. g.key .. ":" .. by, name = by, order = g.order * 1000 + c.sort },
+		}
+	end
 	return {
 		{ id = g.key, name = g.name, order = g.order, icon = g.icon, tip = function (tip)
 			tip:AddLine(g.sets and "Complete sets" or "Collected", 1, 1, 1)
@@ -685,7 +694,7 @@ end
 local function roommates(c)
 	local out, class, passes, view = {}, classOf(c), J.FilterTest(KEY), J.ViewFor(KEY)
 	for _, o in ipairs(catalog and catalog.cards or {}) do
-		if o == c or o.group == c.group and o.place == c.place and o.part == c.part and (o.part or (class == 0) == (o.classMask == 0) and hasClass(o, class)) and J.InView(o, view) and passes(o, view) then table.insert(out, o) end
+		if o == c or o.group == c.group and o.place == c.place and o.part == c.part and o.lost == c.lost and (o.part or (class == 0) == (o.classMask == 0) and hasClass(o, class)) and J.InView(o, view) and passes(o, view) then table.insert(out, o) end
 	end
 	table.sort(out, function (a, b)
 		if a.name ~= b.name then return a.name < b.name end
@@ -921,7 +930,7 @@ local function drawPanel(d, c, x, page)
 	end
 
 	local foot, worn, carried = 32, c.wears, 0
-	local seen = not GROUP_OF[c.group].plain -- whether there is something to show: jewelry and relics have no look
+	local seen = not GROUP_OF[c.group].plain -- whether there is something to show: jewelry has no look
 	d.area:ClearAllPoints()
 	d.model:ClearAllPoints()
 	if set then
@@ -940,7 +949,6 @@ local function drawPanel(d, c, x, page)
 		-- By itself when the client has a model for that (WeaponModels.lua), else in the hand of the bare character. Of two weapons that belong together, the one picked.
 		local alone = piece and piece.item or c.item
 		if not J.ShowWeapon(d.model, alone) then d.model.Wear(c.id, { alone }) end
-		seen = not (piece and piece.slot == RELIC)
 		setShown(d.area, chain)
 		if chain then
 			d.area:SetPoint("TOPLEFT", host, "TOPLEFT", width - column, -(y - 6))
@@ -959,7 +967,7 @@ end
 -- A card was picked, or its pieces came: another set of the room keeps the version on show; else it starts on the fullest one, of equal ones the one this character has most for.
 local function startDetail(x, page)
 	local c = page.picked
-	local room = isSet(c) and table.concat({ c.group, c.place, c.part or classOf(c) }, "/") or nil
+	local room = isSet(c) and table.concat({ c.group, c.place, c.part or classOf(c), c.lost and "U" or "" }, "/") or nil
 	page.variant, page.item, page.part = 1, nil, nil
 	if not x then return end
 	if not room or room ~= page.room then page.room, page.level = room, nil end

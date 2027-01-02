@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tofu Worldview fork: writes the Gear Vault's Final Boss Weapons, Famous Weapons, and PvP Weapons (tables mod_forever_journal_tofu_gear_card and mod_forever_journal_tofu_gear_weapon, read by src/JournalTofuGear.cpp), each card with the reason it is collected.
 
-Final Boss Weapons are a rule, not a list: every epic item for the main hand, the off hand, or the ranged slot (weapons, shields, held items, relics) that the last boss of a raid drops, or that lies in the chest its death opens, read from this server's own loot. BOSSES names the bosses and chests. Legendaries are left out: they have a group of their own. Famous Weapons are the hand-made list FAMOUS, at most 100 cards. PvP Weapons are a rule too: every weapon, shield, held item, and relic whose name starts with a rank or a season (PVP), those that nothing on this server gives included (Chris, 2026-12-31). No item is here and on another page of Collections (tools/item_pages.tsv); the tool stops on one. A final boss weapon or a legendary is taken off the other page, a famous weapon gives way to it (Chris, 2026-12-27).
+Final Boss Weapons are a rule, not a list: every epic item for the main hand, the off hand, or the ranged slot (weapons, shields, held items) that the last boss of a raid drops, or that lies in the chest its death opens, read from this server's own loot. BOSSES names the bosses and chests. Legendaries are left out: they have a group of their own. Famous Weapons are the hand-made list FAMOUS, at most 100 cards. PvP Weapons are a rule too: every weapon, shield, and held item whose name starts with a rank or a season (PVP), those that nothing on this server gives included (Chris, 2026-12-31). No item is here and on another page of Collections (tools/item_pages.tsv); the tool stops on one. A final boss weapon or a legendary is taken off the other page, a famous weapon gives way to it (Chris, 2026-12-27).
 
 Usage: python3 -I tools/build_armory_weapons.py --here <internal repo>/tools/mount-origins/here.py --backup <tofu_server_*.tar.gz> --dbc <Data/dbc> [--cache FILE] [--report] > data/sql/db-world/updates/mod_forever_journal_tofu_gear_2026_12_26_00.sql
 here.py reads the backup's acore_world (never another schema) and works out the loot chances. --report prints the cards to read through instead of the SQL. Standard library only.
@@ -12,7 +12,7 @@ import importlib.util
 import pathlib
 import sys
 
-HANDS = {13, 14, 15, 17, 21, 22, 23, 25, 26, 28}  # InventoryType: one-hand, shield, bow, two-hand, main hand, off hand, held, thrown, gun and wand and crossbow, relic
+HANDS = {13, 14, 15, 17, 21, 22, 23, 25, 26}  # InventoryType: one-hand, shield, bow, two-hand, main hand, off hand, held, thrown, gun and wand and crossbow. No relics: a character carries none in sight (Chris, 2027-01-01)
 TEN, TWENTYFIVE, TENH, TWENTYFIVEH = "10 player", "25 player", "10 player heroic", "25 player heroic"
 
 # (category, order, reason, [(C creature or G chest, entry, version label)]). A Wrath boss has an entry of its own for each version.
@@ -88,7 +88,7 @@ PVP = [
 # The other half of a pair that the last boss drops only one of: item -> (category, reason of the card).
 PAIRS = {19866: ("Zul'Gurub", "A pair of swords: Hakkar, the last boss of Zul'Gurub, drops the main hand, and Bloodlord Mandokir the off hand.")}
 
-QUESTS, CRAFTING, CLASSIC, LATER, WORLD, EVENTS, RAIDS = ("Quests", 1), ("Crafting", 2), ("Classic Dungeons", 3), ("Outland and Northrend Dungeons", 4), ("World", 5), ("Alterac Valley", 6), ("Raids", 7)
+QUESTS, CRAFTING, CLASSIC, WORLD, EVENTS, RAIDS = ("Quests", 1), ("Crafting", 2), ("Classic Dungeons", 3), ("World", 5), ("Alterac Valley", 6), ("Raids", 7)
 
 # Items made by using another item, which the source lookup does not know: item -> what it is made from.
 MADE = {18608: [18659, 18665, 18646], 18609: [18659, 18665, 18646], 18713: [18707, 18724], 9372: [9379, 11086]}
@@ -99,18 +99,13 @@ FAMOUS = [
     (QUESTS, "Whirlwind Sword", "The warrior's own weapon quest: Bath'rah the Windwatcher makes one of three, and you keep only one.", [6977]),
     (QUESTS, "Whirlwind Warhammer", "The warrior's own weapon quest: Bath'rah the Windwatcher makes one of three, and you keep only one.", [6976]),
     (QUESTS, "Verigan's Fist", "The paladin's own weapon quest, The Test of Righteousness, with parts gathered from several dungeons.", [6953]),
-    (QUESTS, "Sword of Omen", "The Horde's reward for ending all four leaders of the Scarlet Monastery.", [6802]),
     (QUESTS, "Quel'Serrar", "The High Blade: an ancient elven sword that is made whole again in Onyxia's fire.", [18348]),
     (QUESTS, "Rhok'delar", "The hunter's epic quest bow, for hunters who bring down four demons alone.", [18713]),
     (QUESTS, "Lok'delar", "The hunter's staff that belongs with the bow Rhok'delar. Nothing on this server gives it.", [18715]),
     (QUESTS, "Benediction and Anathema", "The priest's epic quest staff. It turns from Benediction, for healing, into Anathema, for shadow, and back.", [18608, 18609]),
     (QUESTS, "Quel'Delar", "The sister blade of Quel'Serrar, found broken in Icecrown's halls and made whole at the Sunwell.", [([50046], "Cunning of the Shadows"), ([50047], "Lens of the Mind"), ([50048], "Might of the Faithful"), ([50049], "Ferocity of the Scorned")]),
-    (QUESTS, "Staff of Westfall", "One of the Alliance's rewards for ending the Defias Brotherhood, the long story that starts in Westfall.", [2042]),
-    (QUESTS, "Terokk's Quill", "The reward for gathering the relics of Terokk, the lost hero of the arakkoa.", [29329]),
     (CRAFTING, "Arcanite Reaper", "The best known axe a blacksmith could make in the first days of level 60.", [12784]),
     (CRAFTING, "Sulfuron Hammer", "Half of a legendary: with the Eye of Sulfuras it becomes Sulfuras, Hand of Ragnaros.", [17193]),
-    (CRAFTING, "Dark Iron Destroyer", "An axe of dark iron, made with the lava cores of Molten Core.", [17016]),
-    (CRAFTING, "Blackguard", "A parrying sword made with the cores of Molten Core.", [19168]),
     (CRAFTING, "Nightfall", "The axe that helps everyone else: its hits make the target take more damage from spells.", [19169]),
     (CRAFTING, "Blazefury", "The master swordsmith's one-hand sword, made in three steps, each from the last.", [([28425], "Fireguard"), ([28426], "Blazeguard"), ([28427], "Blazefury")]),
     (CRAFTING, "Lionheart Executioner", "The master swordsmith's two-hand sword, made in three steps, each from the last.", [([28428], "Lionheart Blade"), ([28429], "Lionheart Champion"), ([28430], "Lionheart Executioner")]),
@@ -118,50 +113,18 @@ FAMOUS = [
     (CRAFTING, "Bloodmoon", "The master axesmith's two-hand axe, made in three steps, each from the last.", [([28434], "Lunar Crescent"), ([28435], "Mooncleaver"), ([28436], "Bloodmoon")]),
     (CRAFTING, "Dragonstrike", "The master hammersmith's one-hand mace, made in three steps, each from the last.", [([28437], "Drakefist Hammer"), ([28438], "Dragonmaw"), ([28439], "Dragonstrike")]),
     (CRAFTING, "Stormherald", "The master hammersmith's two-hand mace, made in three steps, each from the last, and known for its stuns.", [([28440], "Thunder"), ([28441], "Deep Thunder"), ([28442], "Stormherald")]),
-    (CRAFTING, "Titansteel Destroyer", "A great hammer of titansteel, the finest metal smiths work in Northrend.", [41257]),
     (CRAFTING, "Annihilator", "The axe that breaks armor: each of its marks wears the target's armor down further.", [12798]),
-    (CRAFTING, "Hand of Eternity", "A healer's mace, one of the first epic weapons smiths could make in Outland.", [23556]),
-    (CRAFTING, "Titansteel Bonecrusher", "Titansteel worked into a one-hand mace for fighters.", [41383]),
-    (CLASSIC, "Cruel Barb", "Taken from Edwin VanCleef, the master of the Defias Brotherhood, at the end of the Deadmines.", [5191]),
-    (CLASSIC, "Cookie's Tenderizer", "The kitchen mallet of Cookie, the murloc cook of the ship in the Deadmines.", [5197]),
-    (CLASSIC, "Cookie's Stirring Rod", "A wand for casters, a kitchen spoon for Cookie, the murloc cook of the Deadmines.", [5198]),
-    (CLASSIC, "Taskmaster Axe", "The axe of Sneed, the goblin inside the shredder of the Deadmines.", [5194]),
-    (CLASSIC, "Smite's Mighty Hammer", "The hammer Mr. Smite fetches from his chest in the middle of the fight.", [7230]),
-    (CLASSIC, "Butcher's Cleaver", "The rarer blade of Razorclaw the Butcher, in the kitchen of Shadowfang Keep.", [1292]),
-    (CLASSIC, "Butcher's Slicer", "The other blade of Razorclaw the Butcher, in the kitchen of Shadowfang Keep.", [6633]),
     (CLASSIC, "Shadowfang", "The sword with Shadowfang Keep's own name, a very rare drop from the creatures inside.", [1482]),
     (CLASSIC, "Assassin's Blade", "The other very rare blade of Shadowfang Keep, a dagger that any of its creatures can carry.", [1935]),
-    (CLASSIC, "Corpsemaker", "The great axe of Overlord Ramtusk, in Razorfen Kraul.", [6687]),
-    (CLASSIC, "Hand of Righteousness", "The mace of High Inquisitor Whitemane, in the Scarlet Monastery.", [7721]),
-    (CLASSIC, "Mograine's Might", "The hammer of Scarlet Commander Mograine, the champion Whitemane raises from the dead.", [7723]),
-    (CLASSIC, "Illusionary Rod", "The staff of Arcanist Doan, who guards the library of the Scarlet Monastery.", [7713]),
-    (CLASSIC, "Hypnotic Blade", "The caster's dagger of Arcanist Doan, in the library of the Scarlet Monastery.", [7714]),
     (CLASSIC, "Pendulum of Doom", "A very slow axe from Uldaman, known for the fatal wounds it deals by chance.", [9425]),
     (CLASSIC, "The Jackhammer", "A hammer from the dwarves of Uldaman that speeds up as it hits.", [9423]),
     (CLASSIC, "Sul'thraze the Lasher", "Two swords from two trolls of Zul'Farrak, joined into one.", [9372]),
-    (CLASSIC, "Inventor's Focal Sword", "The caster's sword of Tinkerer Gizlock, the goblin of Maraudon.", [17719]),
     (CLASSIC, "Blade of Eternal Darkness", "The rarest drop of Princess Theradras in Maraudon, a dagger that gives mana back to its caster.", [17780]),
-    (CLASSIC, "Barman Shanker", "The knife of Plugger Spazzring, the barman of the Grim Guzzler in Blackrock Depths.", [12791]),
     (CLASSIC, "Ironfoe", "The rarest drop of Emperor Dagran Thaurissan, a mace that strikes extra blows in a row.", [11684]),
-    (CLASSIC, "Dreadforge Retaliator", "The great axe of Emperor Dagran Thaurissan, the last boss of Blackrock Depths.", [11931]),
-    (CLASSIC, "Blackhand Doomsaw", "The polearm of Warchief Rend Blackhand, in Upper Blackrock Spire.", [12583]),
     (CLASSIC, "Felstriker", "One of the rarest drops of Warchief Rend Blackhand: for a few seconds, every hit is a critical strike.", [12590]),
     (CLASSIC, "Dal'Rend's Arms", "Warchief Rend Blackhand's own two swords, the pair that rogues and warriors wanted before raiding.", [12940, 12939]),
-    (CLASSIC, "Demonshear", "The great sword of Balnazzar, the dreadlord behind the Scarlet Crusade of Stratholme.", [13348]),
-    (CLASSIC, "Skullforge Reaver", "Baron Rivendare's other sword, which drains the life of those it brands.", [13361]),
     (CLASSIC, "Headmaster's Charge", "One of the rarest drops of Darkmaster Gandling, the headmaster of Scholomance. It makes a whole party wiser.", [13937]),
-    (CLASSIC, "Rod of the Ogre Magi", "Part of the Gordok Tribute in Dire Maul, for becoming king of the ogres.", [18534]),
-    (LATER, "Hellreaver", "From the last chest of Hellfire Ramparts, the first dungeon of Outland.", [24044]),
-    (LATER, "Sonic Spear", "From Murmur, the elemental of sound at the end of the Shadow Labyrinth.", [27903]),
-    (LATER, "Latro's Flurry", "A pair of swords, two dungeons apart: Aeonus drops one in the Black Morass, and Vexallus the other in Magisters' Terrace.", [28189, 34703]),
-    (LATER, "Warp Splinter's Thorn", "A thorn of Warp Splinter, the great tree at the end of the Botanica.", [28345]),
-    (LATER, "Red Sword of Courage", "From King Ymiron, the last boss of Utgarde Pinnacle, on heroic.", [37401]),
-    (LATER, "Black Knight's Rondel", "The dagger of the Black Knight, who dies three times in the Trial of the Champion.", [49682]),
-    (LATER, "Liar's Tongue", "From the Captain's Chest in the Halls of Reflection, for getting away from the Lich King.", [50302]),
-    (LATER, "Tyrannical Beheader", "The axe of Scourgelord Tyrannus, the last boss of the Pit of Saron, on heroic.", [50267]),
     (WORLD, "Nightblade", "An epic world drop of level 39 that throws shadow bolts at whoever it hits.", [1982]),
-    (WORLD, "Julie's Dagger", "A rare world drop with a blessing: by chance, it heals its wielder.", [6660]),
-    (WORLD, "Shovelphlange's Mining Axe", "The mining axe of Digmaster Shovelphlange, a rare dwarf of the Badlands.", [9378]),
     (WORLD, "Bloodrazor", "An epic world drop of level 45 whose cuts keep bleeding.", [809]),
     (WORLD, "Glowing Brightwood Staff", "An epic world drop of level 49, for any caster who finds it.", [812]),
     (WORLD, "Staff of Jordan", "An epic world drop of level 35, a staff full of spell power.", [873]),
@@ -178,10 +141,8 @@ FAMOUS = [
     (WORLD, "Bow of Searing Arrows", "An epic world drop, the bow that shoots fire.", [2825]),
     (WORLD, "Skullflame Shield", "An epic world drop, a shield that burns and drains those who strike it.", [1168]),
     (WORLD, "Blackskull Shield", "An epic world drop of level 41, a shield for the long way to 60.", [1169]),
-    (WORLD, "Sword of Zeal", "A rare world drop that fills its bearer with zeal, for more damage and armor.", [6622]),
     (WORLD, "Hanzo Sword", "A rare world drop, a very fast sword that deals deep wounds by chance.", [8190]),
     (WORLD, "Alcor's Sunrazor", "One of the rarest world drops of level 60, a dagger that shoots fire.", [14555]),
-    (WORLD, "Blade of Misfortune", "A rare world drop of Outland's first levels, a great sword for its time.", [31134]),
     (WORLD, "The Night Blade", "An epic world drop of level 70, a dagger that finds the gaps in armor.", [31331]),
     (EVENTS, "The Immovable Object", "One of a pair with The Unstoppable Force, for those who are Exalted with their side in Alterac Valley.", [19321]),
     (EVENTS, "The Unstoppable Force", "One of a pair with The Immovable Object, for those who are Exalted with their side in Alterac Valley.", [19323]),

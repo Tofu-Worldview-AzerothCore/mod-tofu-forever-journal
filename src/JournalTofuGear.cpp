@@ -9,7 +9,7 @@
  *   J  Jewelry sets: necks, rings, and trinkets that belong together; the same table
  *   P  PvP: vanilla ranks, Burning Crusade honor, arena seasons 1 to 8 and their honor sets; one card per set and season, the season read from each piece's name (SEASONS below). Chancellor's sets, a season nothing gives, are sets of our own
  *   L  Legendary weapons: every quality 5 weapon that can be kept and has a source on this realm, one card per name (Atiesh's class versions are one card), with the quest chain that rewards it. Their parts, and legendary mounts and other items, are not gear (Chris, 2026-12-27)
- *   B  Final Boss Weapons: every epic for the main hand, the off hand, or the ranged slot from the last boss of a raid; F  Famous Weapons: picked by hand; W  PvP Weapons: everything held of the ranks and the arena seasons. All three from mod_forever_journal_tofu_gear_card and _gear_weapon (world database; tools/build_armory_weapons.py), each card with the reason it is collected
+ *   B  Final Boss Weapons: every epic for the main hand, the off hand, or the ranged slot from the last boss of a raid; F  Famous Weapons: picked by hand; W  PvP Weapons: everything held of the ranks and the arena seasons, relics aside. All three from mod_forever_journal_tofu_gear_card and _gear_weapon (world database; tools/build_armory_weapons.py), each card with the reason it is collected
  *   S  Set Weapons: the weapons, shields, and off-hands that belong to a listed set (Ruins of Ahn'Qiraj), a card each. They are taken out of the set's own card, which is about the armor (Chris, 2026-12-30)
  *   H  Heirlooms
  *
@@ -517,7 +517,8 @@ namespace
                 for (uint32 item : items)
                 {
                     ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
-                    if (!IsHeld(proto))
+                    // A relic is held by nobody's hand, so it gets no card.
+                    if (!IsHeld(proto) || proto->InventoryType == INVTYPE_RELIC)
                         continue;
                     Candidate& w = byName[proto->Name1];
                     if (w.name.empty())
