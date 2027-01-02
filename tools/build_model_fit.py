@@ -3,7 +3,7 @@
 
     python tools/build_model_fit.py --display <CreatureDisplayInfo.dbc> --model <CreatureModelData.dbc> --race <CreatureModelData.dbc of the server> --sql <file with creature_template_model rows> [--sql ...] [--solid tools/model_solid.tsv] [--cameras <model_cameras.tsv>] [--looks <the Stable's looks .sql>] [--out addon/Journal/ModelView.lua]
 
---display and --model are the client's (wow-tofuworld-internal, client-patches/work/mount-skins/CreatureDisplayInfo.dbc and work/retail/lib-work/CreatureModelData.dbc after a publish). --sql: AzerothCore's base creature_template_model.sql, then mod-retail-collection's, mod-retail-pets', mod-forever-journal's own, and the internal repo's tofu_2026_12_26_04_lost_mounts_pets.sql; a later file wins. --solid tools/model_solid.tsv: models to frame by the box in that file, because the one in the table is far larger than what stands there (see its first line). --cameras is what wow-tofuworld-internal's client-patches/tools/model_cameras.py wrote. --looks data/sql/db-world/updates/mod_forever_journal_tofu_stable_2026_12_26_00.sql: every look in it is listed too, as LOOK plus its display.
+--display and --model are the client's (wow-tofuworld-internal, client-patches/work/mount-skins/CreatureDisplayInfo.dbc and work/retail/lib-work/CreatureModelData.dbc after a publish). --sql: every file with creature_template_model rows that the server applies, a later file winning. A creature of a file left out is framed as a person. In order: the core's data/sql/base/db_world/creature_template_model.sql, then every file of its updates/db_world and pending_db_world, then the world SQL of every module in the server's modules folder, then mod-forever-journal's own, then the internal repo's sql/db_world. --solid tools/model_solid.tsv: models to frame by the box in that file, because the one in the table is far larger than what stands there (see its first line). --cameras is what wow-tofuworld-internal's client-patches/tools/model_cameras.py wrote. --looks data/sql/db-world/updates/mod_forever_journal_tofu_stable_2026_12_26_00.sql: every look in it is listed too, as LOOK plus its display.
 
 How the 3.3.5a client frames a creature (read in Wow.exe 12340, 2026-12-26): it looks through the model file's own full-body camera (camera type 1), or, for a model without one, from a fixed point 5.56 yards in front of it and 2.42 up, at the middle of the bounding box in the file's header (head... in --cameras; not the box around its vertices). The display's and the creature's scale play no part. The camera's angle is a diagonal one: what a frame of width / height = a shows from top to bottom shrinks with 1 / sqrt(1 + a * a).
 
@@ -46,22 +46,41 @@ def key(path):
     return re.sub(r"\.(mdx|mdl|m2)$", "", path.lower().replace("/", "\\"))
 
 
-def displays(path):
-    """creature -> its first display, from the INSERTs into and one-row UPDATEs of creature_template_model."""
-    out, inside = {}, False
+def displays(path, out=None):
+    """out, with creature -> the display of its lowest Idx in this file: the INSERTs into creature_template_model, its one-row UPDATEs, and an INSERT ... SELECT that copies another creature's. SET @names are put in. DELETEs are not followed."""
+    out = {} if out is None else out
+    inside, setting, names = False, False, {}
+    ref = r"@(\w+)(?:\s*([+-])\s*(\d+))?"
+    def value(m):
+        return str(names[m[1]] + int((m[2] or "+") + (m[3] or "0"))) if m[1] in names else m[0]
     for line in open(path, encoding="utf-8", errors="replace"):
         s = line.strip()
-        m = re.match(r"UPDATE `creature_template_model` SET `CreatureDisplayID` = (\d+) WHERE `CreatureID` = (\d+)\b", s)
+        if setting or re.match(r"SET(\s+@|$)", s, re.I):
+            for m in re.finditer(r"@(\w+)\s*:?=\s*(@\w+(?:\s*[+-]\s*\d+)?|\d+)\s*(?=[,;]|$|--)", s):
+                got = re.sub(ref, value, m[2])
+                if got.isdigit():
+                    names[m[1]] = int(got)
+            setting = ";" not in s
+            continue
+        if "@" in s:
+            s = re.sub(ref, value, s)
+        m = re.match(r"UPDATE\s+`creature_template_model`\s+SET\s+`CreatureDisplayID`\s*=\s*(\d+)\s+WHERE\s+`CreatureID`\s*=\s*(\d+)\b(?:\s+AND\s+`Idx`\s*=\s*(\d+))?", s)
         if m:
-            out[int(m[2])] = int(m[1])
+            if not int(m[3] or 0):
+                out[int(m[2])] = int(m[1])
+            continue
+        m = re.match(r"INSERT INTO `creature_template_model` \(.*\) SELECT (\d+), `Idx`, `CreatureDisplayID`.* WHERE `CreatureID` = (\d+)\b", s)
+        if m:
+            if int(m[2]) in out:
+                out[int(m[1])] = out[int(m[2])]
             continue
         if s.upper().startswith(("INSERT", "REPLACE")):
             inside = "creature_template_model`" in s.split("(")[0]
             s = s[s.upper().find("VALUES") + 6:].strip() if "VALUES" in s.upper() else ""
         if inside:
-            for m in re.finditer(r"\((\d+),\s*(\d+),\s*(\d+),", s):
+            for m in re.finditer(r"\((\d+),\s*'?(\d+)'?,\s*'?(\d+)'?,", s):
                 entry, idx, display = map(int, m.groups())
-                if idx == 0:
+                if idx == 0 or entry not in out:
                     out[entry] = display
             if s.endswith(";"):
                 inside = False
@@ -141,9 +160,9 @@ def main():
     cams, boxes = cameras(a.cameras), solid(a.solid)
     creatures = {}
     for path in a.sql:
-        found = displays(path)
-        print("%s: %d creatures" % (os.path.basename(path), len(found)))
-        creatures.update(found)
+        before = len(creatures)
+        displays(path, creatures)
+        print("%s: %d new creatures" % (os.path.basename(path), len(creatures) - before))
     if a.looks:
         creatures.update(looks(a.looks))
     groups, none, known = {}, 0, 0
