@@ -1,8 +1,8 @@
--- Tofu Worldview fork: the Pet page (Character tab, claude/cj/character.md). One pet at a time: its model, how it is, its stats, its spells, and its talents. In the Pet view it is the pet with this character, out or dismissed; a hunter's is known while it is away, a warlock's demon and the like only while it is out. In the Stable view it is the one picked in the Stables (TofuPetStable.lua), which every hunter of the account has.
+-- Tofu Worldview fork: the Pet page (Character tab, claude/cj/character.md). One pet at a time: its model, how it is, what it can use, its stats, its talents, and its spells. In the Pet view it is the pet with this character, out or dismissed; a hunter's is known while it is away, a warlock's demon and the like only while it is out. In the Stable view it is the one picked in the Stables (TofuPetStable.lua), which every hunter of the account has.
 --
--- Where things come from: the client for the pet that is out (its health, spells, and talents); the server for its stats (CSTA, CSTE, src/JournalTofuStats.cpp), for how a pet is that is away, and for the food in the bags (STB, STBF, src/JournalTofuCollectStable.cpp). The core keeps no stats of a pet that is away, so the page shows the last it saw of it, kept in JournalCharDB.petStats.
+-- Where things come from: the client for the pet that is out (its spells and talents); the server for its stats (CSTA, CSTE, src/JournalTofuStats.cpp), for how a pet is that is away, and for the food in the bags (STB, STBF, src/JournalTofuCollectStable.cpp). The core keeps no stats of a pet that is away, so the page shows the last it saw of it, kept in JournalCharDB.petStats.
 --
--- Calling, dismissing, reviving, feeding, and casting go through secure buttons (CoreSecure.lua), out of combat only.
+-- Calling, dismissing, reviving, feeding, and casting go through secure buttons (CoreSecure.lua), out of combat only. Food dropped on the model goes the way it does on the game's own pet frame. No addon may turn a spell's autocast on by itself, so a spell dragged to Active Spells is the server's to turn on (STBA).
 
 local J = Journal
 local P = J.Pets
@@ -10,8 +10,11 @@ local setShown = J.SetShown
 
 local KEY = "charpet"
 local LEFT, RIGHT, GAP = 290, 340, 6
-local TALENTS = 336 -- the height of the Talents card
+local TALENTS = 340 -- the height of the Talents card
 local CELL = 34
+local FOOT, HEAD, BAR, LINE = 38, 22, 28, 22 -- of the pet's card, from the bottom: its buttons, the heading of Active Spells, a bar, and the line with the name
+local ROWS = 3 -- of Active Spells at the least, so that the model keeps its size from pet to pet
+local LEAST = 150 -- the height the model keeps
 local CALL, DISMISS, REVIVE, FEED = 883, 2641, 982, 6991
 local PET = { pet = true, group = 1 } -- of J.LiveTalentTree
 
@@ -122,6 +125,12 @@ local function stance()
 	return table.concat(out, ", ")
 end
 
+-- The game's own commands and stances, by the names it shows.
+local COMMANDS = {}
+for token, name in pairs({ PET_ACTION_ATTACK = "Attack", PET_ACTION_FOLLOW = "Follow", PET_ACTION_WAIT = "Stay", PET_MODE_PASSIVE = "Passive", PET_MODE_AGGRESSIVE = "Aggressive", PET_MODE_DEFENSIVE = "Defensive" }) do COMMANDS[_G[token] or name] = true end
+
+local function complain(why) UIErrorsFrame:AddMessage(why, 1, 0.1, 0.1) end
+
 -- A pet of the character's own that is out: not a mind-controlled creature or a vehicle.
 local function isOut() return UnitExists("pet") and HasPetUI() and true or false end
 
@@ -167,7 +176,17 @@ local function build(panel)
 	card.title:SetJustifyH("LEFT")
 	local model = J.CreateModelView(card, "panel") -- own: the pet is the page, with its bars and buttons under it, not an entry of a list with a detail panel
 	model:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -28)
-	model:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -8, 172)
+	-- Food dropped on it, or clicked on it while on the cursor, as on the game's own pet frame: whether the pet eats it, the game says. Such a click doesn't turn the model.
+	local function feed()
+		if not CursorHasItem() then return end
+		local c = current()
+		local why = not (c and c.out) and "Call your pet to feed it." or not IsSpellKnown(FEED) and "This character hasn't learned Feed Pet." or c.dead and "Revive your pet to feed it." or (InCombatLockdown() or J.inCombat) and "Your pet can't be fed in combat."
+		if why then complain(why) else DropItemOnUnit("pet") end
+	end
+	local grab = model:GetScript("OnMouseDown")
+	model:SetScript("OnMouseDown", function (self, button) if not CursorHasItem() then grab(self, button) end end)
+	model:HookScript("OnMouseUp", function (_, button) if button == "LeftButton" then feed() end end)
+	model:SetScript("OnReceiveDrag", feed)
 	local over = CreateFrame("Frame", nil, card)
 	over:SetAllPoints(model)
 	over:SetFrameLevel(model:GetFrameLevel() + 6)
@@ -179,18 +198,16 @@ local function build(panel)
 	tag.text = small(tag)
 	tag.text:SetPoint("CENTER", tag, "CENTER", 0, 0)
 	J.SetTooltip(tag, function (tip) tip:SetText(tag.tip, 1, 1, 1, 1, true) end)
-	local kind = small(card, "GameFontHighlight")
-	kind:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 152)
-	kind:SetWidth(130)
+	local called = small(card, "GameFontHighlight")
+	called:SetWidth(130)
 	local status = small(card, nil, "RIGHT")
-	status:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -12, 152)
-	status:SetPoint("LEFT", kind, "RIGHT", 4, 0)
+	status:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+	status:SetPoint("LEFT", called, "RIGHT", 4, 0)
 
-	-- Four bars, from the top down. The marks of Happiness are where Content and Happy start.
+	-- Happiness and Experience, from the top down. The marks of Happiness are where Content and Happy start.
 	local bars = {}
-	for i = 1, 4 do
+	for i = 1, 2 do
 		local f = CreateFrame("Frame", nil, card)
-		f:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 38 + (4 - i) * 28)
 		f:SetPoint("RIGHT", card, "RIGHT", -12, 0)
 		f:SetHeight(26)
 		f:EnableMouse(true)
@@ -213,6 +230,79 @@ local function build(panel)
 		bars[i] = f
 	end
 
+	-- Under the bars: every spell the pet can use.
+	local active = CreateFrame("Frame", nil, card)
+	active:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 2, FOOT)
+	active:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -2, FOOT)
+	active:EnableMouse(true)
+	local activeHead = J.CreateHeadRow(active, 0, 18, HEAD, 10)
+	J.CreateHeaderBand(activeHead)
+	activeHead.name:SetText("Active Spells")
+	activeHead.figure:SetPoint("RIGHT", activeHead, "RIGHT", -10, 0)
+	J.SetTooltip(active, function (tip)
+		tip:SetText("Active Spells", 1, 0.82, 0)
+		tip:AddLine("These spells are all active: your pet can use every one of them, even those that aren't on the game's own pet bar above your toolbars.", 1, 1, 1, true)
+		tip:AddLine("Drag a spell here from the Spellbook card to turn its autocast on.", 0.6, 0.6, 0.6, true)
+	end)
+	-- Lies over the cells while a spell is dragged: what casts can't be dropped on.
+	local drop = CreateFrame("Frame", nil, active)
+	drop:SetAllPoints(active)
+	drop:EnableMouse(true)
+	drop:Hide()
+	local shade = drop:CreateTexture(nil, "BACKGROUND")
+	shade:SetAllPoints(drop)
+	shade:SetTexture(0.05, 0.12, 0.04, 0.92)
+	local dropHint = small(drop, "GameFontNormal", "CENTER")
+	dropHint:SetPoint("CENTER", drop, "CENTER", 0, 0)
+	dropHint:SetText("Drop it here to turn autocast on")
+	local dragged -- the spell on the cursor, and what the client calls it there
+	local function held()
+		if not dragged then return false end
+		local kind, slot, book = GetCursorInfo()
+		return (kind ~= nil or CursorHasSpell() ~= nil) and kind == dragged.at[1] and slot == dragged.at[2] and book == dragged.at[3]
+	end
+	local function drag(s)
+		if not s.slot then return end
+		local link = GetSpellLink(s.slot, BOOKTYPE_PET)
+		PickupSpell(s.slot, BOOKTYPE_PET)
+		dragged = { spell = s, id = link and link:match("spell:(%d+)"), at = { GetCursorInfo() } }
+		if not held() then dragged = nil return end
+		GameTooltip:Hide()
+		drop:SetFrameLevel(active:GetFrameLevel() + 20)
+		drop:Show()
+	end
+	local function take()
+		if not held() then return end
+		local s, id = dragged.spell, dragged.id
+		dragged = nil
+		ClearCursor()
+		drop:Hide()
+		if not s.can or not id then complain(s.name .. " can't be cast automatically.") return end
+		-- It only turns it on: one that is on stays on.
+		P.Order("STBA", { id }, function (ok, said) if not ok then complain(said or "That didn't work. Try again in a moment.") end end)
+	end
+	drop:SetScript("OnReceiveDrag", take)
+	drop:SetScript("OnMouseUp", take)
+	drop:SetScript("OnUpdate", function (self) if not held() then dragged = nil self:Hide() end end)
+	drop:SetScript("OnHide", function (self) self:Hide() end)
+
+	-- Places all of it for so many bars and rows of Active Spells; the model has the rest.
+	local laid
+	local function layout(barCount, rows)
+		if laid == barCount .. "/" .. rows then return end
+		laid = barCount .. "/" .. rows
+		local y = FOOT + HEAD + rows * CELL
+		active:SetHeight(y - FOOT)
+		y = y + 2
+		for i, f in ipairs(bars) do f:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, y + math.max(0, barCount - i) * BAR) end
+		y = y + barCount * BAR
+		called:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, y + 2)
+		-- Another size: the model is fitted to its frame when it loads.
+		J.ShowCreature(model, nil)
+		model:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -8, y + LINE)
+	end
+	layout(2, ROWS)
+
 	local diet = J.CreateSettingButton(card, "Diet", 84, 22)
 	diet:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 10)
 	local call = J.CreateButton(card, "", 92, 22)
@@ -228,7 +318,7 @@ local function build(panel)
 	end)
 	call:SetScript("OnClick", function () if call.run then call.run() end end)
 
-	local HEALTH, MANA, FOCUS, ENERGY, XP = { 0.2, 0.55, 0.17 }, { 0.2, 0.37, 0.72 }, { 0.75, 0.42, 0.16 }, { 0.72, 0.64, 0.2 }, { 0.45, 0.26, 0.66 }
+	local XP = { 0.45, 0.26, 0.66 }
 	local MOODS = { { "Unhappy", "75% damage", 0.68, 0.22, 0.14 }, { "Content", "100% damage", 0.7, 0.53, 0.13 }, { "Happy", "125% damage", 0.27, 0.6, 0.2 } }
 	local function drawBars(c)
 		local n = 0
@@ -244,18 +334,6 @@ local function build(panel)
 			for _, m in ipairs(f.marks) do setShown(m, marks) end
 		end
 		local p, out = c and c.p, c and c.out
-		if out then
-			local now, most = UnitHealth("pet"), UnitHealthMax("pet")
-			bar("Health", now, most, HEALTH, J.Count(now, most), "Its health now, and the most it can have.")
-			local kindOf = UnitPowerType("pet")
-			local power, top = UnitPower("pet"), UnitPowerMax("pet")
-			if top > 0 then bar(kindOf == 2 and "Focus" or kindOf == 3 and "Energy" or "Mana", power, top, kindOf == 2 and FOCUS or kindOf == 3 and ENERGY or MANA, J.Count(power, top), "What its abilities use.") end
-		elseif p and p.health then
-			local kept = JournalCharDB.petStats[p.number]
-			local most = kept and kept.stats.hp and kept.stats.hp[1]
-			if most then most = math.max(most, p.health) end
-			bar("Health", p.health == 0 and 0 or p.health, most or math.max(1, p.health), HEALTH, p.health == 0 and "Dead" or (most and J.Count(p.health, most) or J.Number(p.health)), "Its health when it was last out.")
-		end
 		if p and p.happiness then
 			local now = out and state.live and state.live.number == p.number and state.live.happiness or p.happiness
 			local mood = MOODS[out and GetPetHappiness() or math.min(3, math.floor(now / P.HAPPY) + 1)]
@@ -274,6 +352,103 @@ local function build(panel)
 		for i = n + 1, #bars do bars[i]:Hide() end
 	end
 
+	-- A card's cells, two in a row: an icon with the spell's name. It shows whether the pet casts the spell by itself; a click uses it, a right-click turns that on or off. drags: a spell can be dragged from here to Active Spells.
+	local function spellCells(parent, width, drags) return J.CreatePool(function ()
+		local b = CreateFrame("Button", nil, parent)
+		if drags then b.drag = function () drag(b.spell) end end
+		b:SetSize(width, CELL - 2)
+		b.item = J.CreateItemButton(b, 26)
+		b.item:SetPoint("LEFT", b, "LEFT", 4, 0)
+		b.item:EnableMouse(false)
+		b.item.border:SetVertexColor(1, 0.82, 0)
+		b.name = small(b, "GameFontNormalSmall")
+		b.name:SetPoint("TOPLEFT", b.item, "TOPRIGHT", 6, -1)
+		b.name:SetPoint("RIGHT", b, "RIGHT", -2, 0)
+		b.sub = small(b, "GameFontDisableSmall")
+		b.sub:SetPoint("BOTTOMLEFT", b.item, "BOTTOMRIGHT", 6, 1)
+		b.sub:SetPoint("RIGHT", b, "RIGHT", -2, 0)
+		J.CreateHighlight(b)
+		b:SetScript("OnEnter", function (self)
+			local s = self.spell
+			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			if s.slot then GameTooltip:SetSpell(s.slot, BOOKTYPE_PET) else GameTooltip:SetHyperlink("spell:" .. s.id) end
+			local word = s.passive and "" or not s.slot and "Call it to use this." or (InCombatLockdown() or J.inCombat) and "In combat, use the pet bar." or "Click to use it" .. (s.can and ", right-click to turn autocast " .. (s.auto and "off" or "on") or "") .. (b.drag and s.can and not s.auto and ", or drag it to Active Spells to turn it on" or "") .. "."
+			if word ~= "" then GameTooltip:AddLine(word, 0.6, 0.6, 0.6, true) end
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
+		b:RegisterForClicks("LeftButtonUp")
+		b:SetScript("OnClick", function (self) if IsModifiedClick("CHATLINK") then J.LinkInChat(self.link()) end end)
+		b.link = function () return b.spell.slot and GetSpellLink(b.spell.slot, BOOKTYPE_PET) or GetSpellLink(b.spell.id) end
+		J.MakeCaster(b)
+		return b
+	end) end
+
+	-- Draws as many of the spells as there is room for, from top down in two columns.
+	local function drawCells(cells, parent, c, spells, room, left, top, width)
+		cells:Reset()
+		local fight = InCombatLockdown() or J.inCombat
+		for i, s in ipairs(spells) do
+			if i > room then break end
+			local b = cells:Get()
+			b.spell = s
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", parent, "TOPLEFT", left + (i - 1) % 2 * width, -top - math.floor((i - 1) / 2) * CELL)
+			b.item.icon:SetTexture(s.icon)
+			b.item.icon:SetDesaturated(not c.out or fight and not s.passive or false)
+			setShown(b.item.border, s.auto)
+			b.name:SetText(s.name)
+			if s.passive then b.name:SetTextColor(0.6, 0.6, 0.6) else b.name:SetTextColor(1, 0.82, 0) end
+			b.sub:SetText(s.passive and "Passive" or s.auto and "Autocast" or s.rank)
+			b.casts = s.slot and not s.passive and not fight and { type1 = "macro", macrotext1 = "/cast " .. s.name, type2 = s.can and "macro" or nil, macrotext2 = s.can and "/petautocasttoggle " .. s.name or nil } or nil
+		end
+	end
+	local function spellCount(spells, room) return #spells > 0 and (#spells > room and room .. " of " .. #spells .. ", the rest on Spellbook" or tostring(#spells)) or "" end
+
+	-- What the pet can do: from the client for the one that is out, else as the server has it.
+	local function spellsOf(c)
+		local out = {}
+		if not c then return out end
+		if c.out then
+			for slot = 1, HasPetSpells() or 0 do
+				local name, rank = GetSpellName(slot, BOOKTYPE_PET)
+				if name then
+					local can, auto = GetSpellAutocast(slot, BOOKTYPE_PET)
+					table.insert(out, { slot = slot, name = name, rank = rank or "", icon = GetSpellTexture(slot, BOOKTYPE_PET), passive = IsPassiveSpell(slot, BOOKTYPE_PET) and true or false, can = can, auto = auto and true or false })
+				end
+			end
+		else
+			for _, a in ipairs(c.p and c.p.abilities or {}) do
+				local name, rank, icon = GetSpellInfo(a.id)
+				if name then table.insert(out, { id = a.id, name = name, rank = rank or "", icon = icon, auto = a.auto }) end
+			end
+		end
+		table.sort(out, function (a, b)
+			if (a.passive or false) ~= (b.passive or false) then return not a.passive end
+			return a.name < b.name
+		end)
+		return out
+	end
+
+	-- What the Active Spells of the pet's card list: all it can use. The commands and stances are no spells of the pet book, but one that came with them would be left out too.
+	local function activesOf(c)
+		local out = {}
+		for _, s in ipairs(spellsOf(c)) do if not s.passive and not COMMANDS[s.name] then table.insert(out, s) end end
+		return out
+	end
+
+	local activeCells = spellCells(active, (LEFT - 20) / 2)
+
+	local function renderActives(c)
+		-- A pet that isn't a hunter's has neither bar.
+		local spells = activesOf(c)
+		local barCount = c and not c.p and 0 or 2
+		local most = math.max(ROWS, math.floor(((card:GetHeight() or 0) - 28 - LEAST - FOOT - HEAD - barCount * BAR - 2 - LINE) / CELL))
+		layout(barCount, math.max(ROWS, math.min(most, math.ceil(#spells / 2))))
+		drawCells(activeCells, active, c, spells, most * 2, 8, HEAD, (LEFT - 20) / 2)
+		activeHead.figure:SetText(spellCount(spells, most * 2))
+	end
+
 	renderCard = function (c)
 		local stable = db.view == "stable"
 		views:Set({ { "pet", "Pet", "The pet with this character." }, { "stable", "Stable", "Every pet of your hunters." } }, db.view)
@@ -290,8 +465,7 @@ local function build(panel)
 			if c.out then tag:SetBackdropColor(0.14, 0.32, 0.1, 0.95) tag:SetBackdropBorderColor(0.44, 0.68, 0.31) tag.text:SetTextColor(0.85, 0.97, 0.77) else tag:SetBackdropColor(0.35, 0.23, 0.07, 0.95) tag:SetBackdropBorderColor(0.72, 0.54, 0.25) tag.text:SetTextColor(1, 0.88, 0.69) end
 			tag.tip = c.out and "It is out in the world with you." or "It is the pet you have with you, and waits to be called."
 		end
-		local tree = p and J.PET_TALENTS[P.Family(p.family).tree or -1]
-		kind:SetText(c and (c.kind or "") .. (tree and ", " .. tree.name or "") or "")
+		called:SetText(c and c.name or "")
 		local where = ""
 		if c then
 			if c.dead then where = "|cffff6655Dead|r"
@@ -455,114 +629,57 @@ local function build(panel)
 	end
 
 	-----------------------------------------
-	-- right: the spells and the talents
+	-- right: the talents and the spells
 
 	local side = CreateFrame("Frame", nil, body)
 	side:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
 	side:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
 	side:SetWidth(RIGHT)
 	local talents = J.CreateTitledCard(side, "Talents")
-	talents:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 0, 0)
-	talents:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", 0, 0)
+	talents:SetPoint("TOPLEFT", side, "TOPLEFT", 0, 0)
+	talents:SetPoint("TOPRIGHT", side, "TOPRIGHT", 0, 0)
 	talents:SetHeight(TALENTS)
 	local book = J.CreateTitledCard(side, "Spellbook")
-	book:SetPoint("TOPLEFT", side, "TOPLEFT", 0, 0)
-	book:SetPoint("BOTTOMRIGHT", talents, "TOPRIGHT", 0, 8)
+	book:SetPoint("TOPLEFT", talents, "BOTTOMLEFT", 0, -8)
+	book:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", 0, 0)
 	local none = small(book, "GameFontDisableSmall", "CENTER")
 	none:SetPoint("CENTER", book, "CENTER", 0, -8)
 
-	local cells = J.CreatePool(function ()
-		local b = CreateFrame("Button", nil, book)
-		b:SetSize((RIGHT - 20) / 2, CELL - 2)
-		b.item = J.CreateItemButton(b, 26)
-		b.item:SetPoint("LEFT", b, "LEFT", 4, 0)
-		b.item:EnableMouse(false)
-		b.item.border:SetVertexColor(1, 0.82, 0)
-		b.name = small(b, "GameFontNormalSmall")
-		b.name:SetPoint("TOPLEFT", b.item, "TOPRIGHT", 6, -1)
-		b.name:SetPoint("RIGHT", b, "RIGHT", -2, 0)
-		b.sub = small(b, "GameFontDisableSmall")
-		b.sub:SetPoint("BOTTOMLEFT", b.item, "BOTTOMRIGHT", 6, 1)
-		b.sub:SetPoint("RIGHT", b, "RIGHT", -2, 0)
-		J.CreateHighlight(b)
-		b:SetScript("OnEnter", function (self)
-			local s = self.spell
-			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-			if s.slot then GameTooltip:SetSpell(s.slot, BOOKTYPE_PET) else GameTooltip:SetHyperlink("spell:" .. s.id) end
-			local word = s.passive and "" or not s.slot and "Call it to use this." or (InCombatLockdown() or J.inCombat) and "In combat, use the pet bar." or "Click to use it" .. (s.can and ", right-click to turn autocast " .. (s.auto and "off" or "on") or "") .. "."
-			if word ~= "" then GameTooltip:AddLine(word, 0.6, 0.6, 0.6, true) end
-			GameTooltip:Show()
-		end)
-		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
-		b:RegisterForClicks("LeftButtonUp")
-		b:SetScript("OnClick", function (self) if IsModifiedClick("CHATLINK") then J.LinkInChat(self.link()) end end)
-		b.link = function () return b.spell.slot and GetSpellLink(b.spell.slot, BOOKTYPE_PET) or GetSpellLink(b.spell.id) end
-		J.MakeCaster(b)
-		return b
-	end)
-
-	-- What the pet can do: from the client for the one that is out, else as the server has it.
-	local function spellsOf(c)
-		local out = {}
-		if not c then return out end
-		if c.out then
-			for slot = 1, HasPetSpells() or 0 do
-				local name, rank = GetSpellName(slot, BOOKTYPE_PET)
-				if name then
-					local can, auto = GetSpellAutocast(slot, BOOKTYPE_PET)
-					table.insert(out, { slot = slot, name = name, rank = rank or "", icon = GetSpellTexture(slot, BOOKTYPE_PET), passive = IsPassiveSpell(slot, BOOKTYPE_PET) and true or false, can = can, auto = auto and true or false })
-				end
-			end
-		else
-			for _, a in ipairs(c.p and c.p.abilities or {}) do
-				local name, rank, icon = GetSpellInfo(a.id)
-				if name then table.insert(out, { id = a.id, name = name, rank = rank or "", icon = icon, auto = a.auto }) end
-			end
-		end
-		table.sort(out, function (a, b)
-			if (a.passive or false) ~= (b.passive or false) then return not a.passive end
-			return a.name < b.name
-		end)
-		return out
-	end
+	local cells = spellCells(book, (RIGHT - 20) / 2, true)
 
 	renderSpells = function (c)
-		cells:Reset()
 		local spells = spellsOf(c)
 		local room = math.floor(((book:GetHeight() or 200) - 34) / CELL) * 2
-		local fight = InCombatLockdown() or J.inCombat
-		for i, s in ipairs(spells) do
-			if i > room then break end
-			local b = cells:Get()
-			b.spell = s
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", book, "TOPLEFT", 10 + (i - 1) % 2 * ((RIGHT - 20) / 2), -30 - math.floor((i - 1) / 2) * CELL)
-			b.item.icon:SetTexture(s.icon)
-			b.item.icon:SetDesaturated(not c.out or fight and not s.passive or false)
-			setShown(b.item.border, s.auto)
-			b.name:SetText(s.name)
-			if s.passive then b.name:SetTextColor(0.6, 0.6, 0.6) else b.name:SetTextColor(1, 0.82, 0) end
-			b.sub:SetText(s.passive and "Passive" or s.auto and "Autocast" or s.rank)
-			b.casts = s.slot and not s.passive and not fight and { type1 = "macro", macrotext1 = "/cast " .. s.name, type2 = s.can and "macro" or nil, macrotext2 = s.can and "/petautocasttoggle " .. s.name or nil } or nil
-		end
-		book.figure:SetText(#spells > 0 and (#spells > room and room .. " of " .. #spells .. ", the rest on Spellbook" or tostring(#spells)) or "")
+		drawCells(cells, book, c, spells, room, 10, 30, (RIGHT - 20) / 2)
+		book.figure:SetText(spellCount(spells, room))
 		none:SetText(#spells == 0 and (c and "It has no abilities." or "") or "")
 		J.CastersChanged()
 	end
 
 	local width = 3 * 60 + 32
-	local tree = J.CreateTalentTree(talents, { width = RIGHT - 16, height = 272, left = (RIGHT - 16 - width) / 2, top = 8, click = function (t, back, all) if J.PlanTalent(t, PET, back, all) then renderTalents(current()) end end })
+	local tree = J.CreateTalentTree(talents, { width = RIGHT - 16, height = 262, left = (RIGHT - 16 - width) / 2, top = 8, click = function (t, back, all) if J.PlanTalent(t, PET, back, all) then renderTalents(current()) end end })
 	tree:SetPoint("TOPLEFT", talents, "TOPLEFT", 8, -28)
 	local points = small(talents)
 	local learn = J.CreateButton(talents, "Finalize Plan", 100, 22)
-	learn:SetPoint("BOTTOMRIGHT", talents, "BOTTOMRIGHT", -10, 9)
+	learn:SetPoint("BOTTOMLEFT", talents, "BOTTOMLEFT", 10, 9)
 	learn:SetScript("OnClick", function ()
 		local planned = GetGroupPreviewTalentPointsSpent(true, 1) or 0
 		J.Confirm("Spend " .. planned .. (planned == 1 and " point" or " points") .. " as planned?", "Finalize", function () LearnPreviewTalents(true) end)
 	end)
 	local clear = J.CreateButton(talents, "Clear Plan", 88, 22)
-	clear:SetPoint("RIGHT", learn, "LEFT", -4, 0)
+	clear:SetPoint("LEFT", learn, "RIGHT", 4, 0)
 	clear:SetScript("OnClick", function () ResetGroupPreviewTalentPoints(true, 1) end)
+	local reset = J.CreateButton(talents, "Unlearn Talents", 122, 22)
+	reset:SetPoint("BOTTOMRIGHT", talents, "BOTTOMRIGHT", -10, 9)
+	reset:SetScript("OnClick", function ()
+		J.Confirm("Unlearn every talent of |cffffd200" .. (UnitName("pet") or "your pet") .. "|r? All the points come back, and it is free.", "Unlearn", function ()
+			P.Order("STBU", nil, function (ok, said)
+				if not ok then complain(said or "That didn't work. Try again in a moment.") return end
+				ResetGroupPreviewTalentPoints(true, 1) -- a plan went on from what is gone
+				refresh(true)
+			end)
+		end)
+	end)
 	local untaught = small(talents, "GameFontDisableSmall", "CENTER")
 	untaught:SetPoint("CENTER", talents, "CENTER", 0, 0)
 	J.PreviewTalents(panel)
@@ -576,15 +693,17 @@ local function build(panel)
 		untaught:SetText(data and "" or c and "This pet has no talents." or "")
 		setShown(learn, live)
 		setShown(clear, live)
+		setShown(reset, live)
 		points:ClearAllPoints()
-		points:SetPoint("BOTTOMLEFT", talents, "BOTTOMLEFT", 12, 14)
-		points:SetPoint("RIGHT", talents, "RIGHT", live and -210 or -12, 0)
+		points:SetPoint("BOTTOMLEFT", talents, "BOTTOMLEFT", 12, live and 34 or 14)
+		points:SetPoint("RIGHT", talents, "RIGHT", -12, 0)
 		points:SetText("")
 		if live then
 			local left = J.TalentPointsLeft(PET)
 			points:SetText(left .. " to place" .. (data.planned > 0 and ", |cff40ff40" .. data.planned .. " planned|r" or ""))
 			J.SetEnabled(learn, data.planned > 0)
 			J.SetEnabled(clear, data.planned > 0)
+			J.SetEnabled(reset, data.spent > data.planned and not c.dead and not (InCombatLockdown() or J.inCombat))
 		elseif data then
 			points:SetText(c.mine and "Call it to change its talents." or "")
 		end
@@ -663,7 +782,7 @@ local function build(panel)
 			end
 		end
 		foods.Update(#rows, not state.food and "Loading..." or #rows == 0 and "Nothing in your bags is food for it." or nil)
-		hint:SetText(not (c and c.out) and "Call it to feed it." or c.dead and "Revive it to feed it." or not can and not IsSpellKnown(FEED) and "This character hasn't learned Feed Pet." or not can and "It can't be fed in combat." or "Click a food to feed it. It eats for 20 seconds, and stops when a fight starts.")
+		hint:SetText(not (c and c.out) and "Call it to feed it." or c.dead and "Revive it to feed it." or not can and not IsSpellKnown(FEED) and "This character hasn't learned Feed Pet." or not can and "It can't be fed in combat." or "Click a food to feed it, or drop it on the pet's picture. It eats for 20 seconds, and stops when a fight starts.")
 		J.CastersChanged()
 	end
 	foods = J.CreateList(inset, 26, function (b)
@@ -715,6 +834,7 @@ local function build(panel)
 	-- Draws what goes by the pet shown; the Stables draw themselves and call this.
 	local function drawPet()
 		local c = current()
+		renderActives(c) -- first: it says how much room the model has
 		renderCard(c)
 		renderSpells(c)
 		renderTalents(c)
@@ -804,7 +924,7 @@ local function build(panel)
 		if J.serverReady then refresh() end
 		if db.view == "stable" then stables.Warn() end
 	end
-	J.CharPet = { show = show, state = state, current = current, stables = stables, tree = tree, cells = cells, foods = foods, pop = pop, card = card, stats = stats, call = call, diet = diet, LIST = LIST, refresh = refresh } -- the pop-up, and tools/char_pet_test.lua
+	J.CharPet = { show = show, state = state, current = current, stables = stables, tree = tree, cells = cells, actives = activeCells, drop = drop, model = model, foods = foods, pop = pop, card = card, stats = stats, call = call, diet = diet, LIST = LIST, refresh = refresh } -- the pop-up, and tools/char_pet_test.lua
 
 	J.On("READY", function () if panel:IsVisible() then panel.Render() end end)
 	J.On("NOTICE_CLOSED", function () if panel:IsVisible() then warnNoPet() end end)
@@ -822,10 +942,10 @@ local function build(panel)
 	end)
 	panel:HookScript("OnHide", function () StaticPopup_Hide("JOURNAL_NO_PET") StaticPopup_Hide("JOURNAL_STABLE_NOT_HUNTER") end)
 
-	-- What changes while the page is open. Health and power are drawn at once, the rest asks the server, once for all the events of a moment.
+	-- What changes while the page is open. Whether it lives, its name, happiness, and experience are drawn at once, the rest asks the server, once for all the events of a moment.
 	local events = CreateFrame("Frame", nil, panel)
-	for _, e in ipairs({ "UNIT_PET", "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_FOCUS", "UNIT_MANA", "UNIT_ENERGY", "UNIT_HAPPINESS", "UNIT_PET_EXPERIENCE", "UNIT_LEVEL", "UNIT_NAME_UPDATE", "UNIT_AURA", "UNIT_ATTACK_POWER", "UNIT_STATS", "PET_BAR_UPDATE", "SPELLS_CHANGED", "PET_TALENT_UPDATE", "PREVIEW_PET_TALENT_POINTS_CHANGED", "PET_STABLE_SHOW", "PET_STABLE_UPDATE", "PET_STABLE_CLOSED", "BAG_UPDATE" }) do events:RegisterEvent(e) end
-	local LIVE = { UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_FOCUS = true, UNIT_MANA = true, UNIT_ENERGY = true, UNIT_HAPPINESS = true, UNIT_PET_EXPERIENCE = true, UNIT_NAME_UPDATE = true }
+	for _, e in ipairs({ "UNIT_PET", "UNIT_HEALTH", "UNIT_HAPPINESS", "UNIT_PET_EXPERIENCE", "UNIT_LEVEL", "UNIT_NAME_UPDATE", "UNIT_AURA", "UNIT_ATTACK_POWER", "UNIT_STATS", "PET_BAR_UPDATE", "SPELLS_CHANGED", "PET_TALENT_UPDATE", "PREVIEW_PET_TALENT_POINTS_CHANGED", "PET_STABLE_SHOW", "PET_STABLE_UPDATE", "PET_STABLE_CLOSED", "BAG_UPDATE" }) do events:RegisterEvent(e) end
+	local LIVE = { UNIT_HEALTH = true, UNIT_HAPPINESS = true, UNIT_PET_EXPERIENCE = true, UNIT_NAME_UPDATE = true }
 	local ASKS = { UNIT_LEVEL = true, UNIT_AURA = true, UNIT_ATTACK_POWER = true, UNIT_STATS = true, PET_TALENT_UPDATE = true, UNIT_HAPPINESS = true }
 	local WHOLE = { UNIT_PET = true, PET_STABLE_SHOW = true, PET_STABLE_UPDATE = true, PET_STABLE_CLOSED = true }
 	events:SetScript("OnEvent", function (_, event, unit)

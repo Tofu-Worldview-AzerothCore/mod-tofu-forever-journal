@@ -10,7 +10,7 @@
 --       filter()      a function (item) -> whether the Filter leaves anything of it, asked for once a build: a row the Filter empties leaves the sidebar, and the bars go on counting everything
 --       tops          true: a top row is a page of its own, which lists everything under it; without it such a row only opens and closes
 --       all           { name, icon, tip } for a first row that lists everything, or nil
---       pinned        { name, icon, tip, is(item) } for a first row ("pinned") with what the player pinned, there while it lists something; each item stays under its own row too
+--       pinned        { name, icon, tip, is(item) } for a first row ("pinned") with the player's favorites, there while it lists something; each item stays under its own row too
 --   A node is a facet's (CoreFacets.lua). With staged = true it stands by the first progression stage of what is in it, and only then by its order (Chris, 2026-12-31). Its id is unique in the tree. Under a facet J.OrderBy puts the facet's value before a text id ("q4/F"); a number stays as it is, the same row in every order.
 --   org.Order(), org.SetOrder(key)     the order now
 --   org.Build(items)                   the tree for the sidebar (rail:Set). When the row picked is gone, the next best one is picked: the first beside it, else the first of all
@@ -146,7 +146,7 @@ function J.CreateOrganizer(spec)
 		-- One saved long ago, or asked for by its group alone, says its top row itself.
 		if not top and type(picked) == "string" then top = picked:match("^[^:/]+") end
 		if spec.tops then
-			-- What the player pinned is a row they pick, never the one a page opens on while it has one for everything.
+			-- The favorites are a row the player picks, never the one a page opens on while it has one for everything.
 			org.Pick(top and tops[top] and top or tree[1] and (spec.all and "all" or tree[1].id))
 			return tree
 		end

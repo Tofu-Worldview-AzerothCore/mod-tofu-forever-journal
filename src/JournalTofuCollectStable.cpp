@@ -1,9 +1,9 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: the Stable (Collections, C16; claude/cj/collections/stable.md).
  *
- * Two things: unlimited stable room for hunter pets, and the collection of pet looks.
+ * Three things: unlimited stable room for hunter pets, the collection of pet looks, and what the Pet page asks of the pet that is out (autocast, its talents).
  *
- * THE JOURNAL STABLE. The core keeps 5 pets of a hunter in character_pet: the one with it (slot 0), a dismissed one (slot 100), and 4 in the stable (1 to 4). It deletes rows with any other slot at the next save, so more pets cannot wait there. They wait in mod_forever_journal_tofu_stable_pet, with their abilities and talents in mod_forever_journal_tofu_stable_spell.
+ * THE STABLE SHELF. The core keeps 5 pets of a hunter in character_pet: the one with it (slot 0), a dismissed one (slot 100), and 4 in the stable (1 to 4). It deletes rows with any other slot at the next save, so more pets cannot wait there. They wait in mod_forever_journal_tofu_stable_pet, with their abilities and talents in mod_forever_journal_tofu_stable_spell.
  *
  * How a pet is never lost:
  *   1. A move is one transaction (MoveTransaction). It copies the pet to its new home and deletes the old row only through a join on the copy, so a pet that was not copied is not deleted, and MySQL applies the whole transaction or none of it. At every moment the pet is in exactly one of the two tables.
@@ -14,13 +14,13 @@
  *   6. When character_pet has a column this file does not copy (a core update), moves are off until it does.
  * tools/stable_moves_test.py runs the statements of MoveTransaction on a real database and kills the server at each of them.
  *
- * BETWEEN HUNTERS. A pet in the Journal stable can be taken out by any hunter of the account: the move writes the taker as its owner in the new row (storer and taker in MoveTransaction). Not a pet above the taker's level, because the core would lower it for good, and not across the line between challenge characters and free ones (ChallengeModes::canDealWith, the rule of trade and mail). Pets with another hunter or in its stable slots are only shown.
+ * BETWEEN HUNTERS. A pet on the Stable Shelf can be taken out by any hunter of the account: the move writes the taker as its owner in the new row (storer and taker in MoveTransaction). Not a pet above the taker's level, because the core would lower it for good, and not across the line between challenge characters and free ones (ChallengeModes::canDealWith, the rule of trade and mail). Pets with another hunter or in its stable slots are only shown.
  *
  * LOOKS. A look is a model with its textures (mod_forever_journal_tofu_stable_look, tools/build_stable_data.py). It is collected while a hunter of the account has a pet with it, stored ones included. Listed: the looks of tameable beasts that stand somewhere players can go or that something calls (JournalTofuBeastList.h), any other look the account has, and the looks nobody can get, with the reason and in no total.
  *
  * Messages (Tofu list answers, src/JournalTofu.h):
  *   STB                         -> STBR:<req>:<rows>:<hunter 0/1>:<at a stable master 0/1>:<stable slots bought>:<exotic pets 0/1>:<why pets can't be moved, or ->
- *       P,<number>,<home>,<slot>,<creature to show: DISPLAY_CREATURES (Journal.h) and the display, or a real one>,<look>,<family>,<level>,<exotic 0/1>,<stored, unix time>,<name>     home: A with the hunter, D dismissed, S stable slot, J the Journal stable
+ *       P,<number>,<home>,<slot>,<creature to show: DISPLAY_CREATURES (Journal.h) and the display, or a real one>,<look>,<family>,<level>,<exotic 0/1>,<stored, unix time>,<name>     home: A with the hunter, D dismissed, S stable slot, J the Stable Shelf
  *       Q,<owner guid>,<the fields of P>  a pet of another hunter of the account; an addon from before these rows ignores them
  *       T,<number>,<spell>/<spell>...     the pet's talents, by the spell of every rank it has
  *       S,<number>,<happiness>,<experience>,<experience the next level takes>,<health>     how the pet is, of any of them; the core keeps no other figure of a pet that is away
@@ -36,10 +36,12 @@
  *       <x>_<y>_<x>_<y>...      in tenths of a percent of the zone's map; spots close together are one
  *   STBF                        -> STBFR:<req>:<rows>:<what it eats, CreatureFamily.dbc petFoodMask: a bit for each kind of food>: the food in the bags that the pet with this hunter eats, out or not
  *       <item>,<how many>,<kind of food, item_template.FoodType>,<happiness every 2 seconds; 0: too low for it>
- *   STBS:<pet>                  -> put a pet in the Journal stable
+ *   STBS:<pet>                  -> put a pet on the Stable Shelf
  *   STBT:<pet>:<slot>           -> take one out, whichever hunter of the account stored it: slot 0 to go with the hunter, 5 for the first free stable slot
  *   STBX:<stored pet>:<pet>     -> swap a stored pet with one of the other five
- *       each answers <cmd>R:<req>:0:<ok or err>:<message>
+ *   STBA:<spell>                -> turn on the autocast of a spell of the pet that is out (also a warlock's demon and the like), for a spell dragged to the page's Active Spells: the client lets no addon do it
+ *   STBU                        -> unlearn the talents of the hunter pet that is out, for free
+ *       each of these answers <cmd>R:<req>:0:<ok or err>:<message>
  */
 
 #include "Journal.h"
@@ -64,6 +66,7 @@
 #include "ObjectMgr.h"
 #include "Opcodes.h"
 #include "Pet.h"
+#include "PetPackets.h"
 #include "Player.h"
 #include "QueryResult.h"
 #include "ScriptMgr.h"
@@ -414,7 +417,7 @@ namespace
         if (player->getClass() != CLASS_HUNTER)
             return "Only hunters have pets to stable.";
         if (Shared::PlayedByBot(player))
-            return "Bots can't use the Journal stable.";
+            return "Bots can't use the Stable Shelf.";
         if (!sMovesOff.empty())
             return sMovesOff;
         if (!player->IsInWorld() || player->IsBeingTeleported())
@@ -480,7 +483,7 @@ namespace
     constexpr uint32 CHARACTER_PET_COLUMNS = 17;    // the 14 above, id, owner, and slot
     constexpr uint32 PET_SPELL_COLUMNS = 3;
 
-    // in: a pet that leaves character_pet for the Journal stable (0 for none). out: one that leaves the Journal stable, where storer put it, for character_pet as owner's, with number, in slot (0 for none). The statements are read by tools/stable_moves_test.py: keep each on one line.
+    // in: a pet that leaves character_pet for the Stable Shelf (0 for none). out: one that leaves the Stable Shelf, where storer put it, for character_pet as owner's, with number, in slot (0 for none). The statements are read by tools/stable_moves_test.py: keep each on one line.
     CharacterDatabaseTransaction MoveTransaction(uint32 owner, uint32 in, uint32 out, uint32 storer, uint32 number, uint32 slot)
     {
         CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
@@ -516,7 +519,7 @@ namespace
     {
         std::string command;
         std::string req;
-        uint32 in = 0;          // pet number that goes into the Journal stable
+        uint32 in = 0;          // pet number that goes on the Stable Shelf
         uint32 out = 0;         // pet number that comes out
         uint32 storer = 0;      // the hunter that stored it: this one, or another of the account
         uint32 number = 0;      // the number it comes out as
@@ -644,16 +647,16 @@ namespace
         bool const came = !move.out || FindPet(stable, move.number, slot);
         if (!gone || !came)
         {
-            LOG_ERROR("module", "mod-forever-journal: Journal stable: {} (guid {}): the move of pet {} in and pet {} out was not made in full; no pet was changed that is not in its new place", player->GetName(), guid, move.in, move.out);
+            LOG_ERROR("module", "mod-forever-journal: Stable Shelf: {} (guid {}): the move of pet {} in and pet {} out was not made in full; no pet was changed that is not in its new place", player->GetName(), guid, move.in, move.out);
             if (move.in && wasOut && !gone)
                 Summon(player, move.in);
             Reply(player, move.command, move.req, false, "That didn't work. No pet is lost: the list shows where each one is.");
             return;
         }
         if (move.in)
-            LOG_INFO("module", "mod-forever-journal: Journal stable: {} (guid {}) put in {} (pet {})", player->GetName(), guid, move.inName, move.in);
+            LOG_INFO("module", "mod-forever-journal: Stable Shelf: {} (guid {}) put in {} (pet {})", player->GetName(), guid, move.inName, move.in);
         if (move.out)
-            LOG_INFO("module", "mod-forever-journal: Journal stable: {} (guid {}) took out {} (pet {}, now {}), stored by {} (guid {})", player->GetName(), guid, move.outName, move.out, move.number, move.storerName, move.storer);
+            LOG_INFO("module", "mod-forever-journal: Stable Shelf: {} (guid {}) took out {} (pet {}, now {}), stored by {} (guid {})", player->GetName(), guid, move.outName, move.out, move.number, move.storerName, move.storer);
         std::string message;
         if (move.out && move.slot == PET_SAVE_NOT_IN_SLOT && !Summon(player, move.number))
             message = move.outName + " is yours again. Use Call Pet to bring it out.";
@@ -730,7 +733,7 @@ namespace
         }
         std::string why = WhyNot(player);
         if (why.empty() && !OneOutside(player))
-            why = "You have two pets outside the stable. Put one in a stable slot at the stable master first.";
+            why = "You have two pets outside the stable. Put one in your Active Stable at the stable master first.";
         uint32 from = 0;
         if (why.empty() && (in || swap))
         {
@@ -755,7 +758,7 @@ namespace
                     if (!stable.StabledPets[i])
                         move.slot = PET_SAVE_FIRST_STABLE_SLOT + i;
                 if (!move.slot)
-                    why = "Your stable slots are full. Swap with a pet in one, or buy a slot from the stable master.";
+                    why = "Your Active Stable is full. Swap with a pet in it, or buy a slot from the stable master.";
             }
             else
                 why = "There is no such slot.";
@@ -790,7 +793,7 @@ namespace
             if (why.empty() && move.in)
                 why = CheckIn(player, move.in, from, move.inName);
             if (why.empty() && !result)
-                why = "That pet isn't in your Journal stable.";
+                why = "That pet isn't on your Stable Shelf.";
             if (why.empty())
             {
                 Field* f = result->Fetch();
@@ -804,9 +807,9 @@ namespace
                 else if (move.storer != guid && !MaySwapWith(player, move.storer))
                     why = "Challenge characters can only swap pets with other challenge characters.";
                 else if (!creature)
-                    why = "That creature no longer exists on this server. The pet stays in the Journal stable.";
+                    why = "That creature no longer exists on this server. The pet stays on the Stable Shelf.";
                 else if (move.slot == PET_SAVE_NOT_IN_SLOT && !creature->IsTameable(player->CanTameExoticPets()))
-                    why = creature->IsTameable(true) ? "You need the Beast Mastery talent for exotic pets." : "That pet can't be called on this server. It stays in the Journal stable.";
+                    why = creature->IsTameable(true) ? "You need the Beast Mastery talent for exotic pets." : "That pet can't be called on this server. It stays on the Stable Shelf.";
                 move.number = f[2].Get<uint64>() ? sObjectMgr->GeneratePetNumber() : move.out;
             }
             if (!why.empty())
@@ -817,6 +820,62 @@ namespace
             }
             Run(player, move);
         }));
+    }
+
+    // ---- the pet that is out --------------------------------------------------------------------------
+
+    // Turns on the autocast of a spell of the pet, never off.
+    void HandleAutocast(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        uint32 id = 0;
+        if (args.size() < 3 || !ParseUInt(args[2], id))
+        {
+            SendError(player, req, "bad");
+            return;
+        }
+        Pet* pet = player->GetPet();
+        SpellInfo const* spell = sSpellMgr->GetSpellInfo(id);
+        std::string why;
+        if (!pet || pet->isBeingLoaded())
+            why = "Your pet isn't out.";
+        else if (!spell || !pet->HasSpell(id))
+            why = "Your pet doesn't know that spell.";
+        else if (!spell->IsAutocastable())
+            why = "That spell can't be cast automatically.";
+        if (why.empty())
+        {
+            // The game's own way, as for a right-click on the pet bar: the spell, the bar, and what the core keeps of a demon's autocast.
+            WorldPackets::Pet::PetSpellAutocast packet{WorldPacket(CMSG_PET_SPELL_AUTOCAST)};
+            packet.PetGUID = pet->GetGUID();
+            packet.SpellID = id;
+            packet.AutocastEnabled = true;
+            player->GetSession()->HandlePetSpellAutocastOpcode(packet);
+            player->PetSpellInitialize(); // the client changed nothing itself, so it is told
+        }
+        Reply(player, "STBA", req, why.empty(), why);
+    }
+
+    void HandleUnlearn(Player* player, std::string const& req)
+    {
+        Pet* pet = player->GetPet();
+        std::string why;
+        if (IsFrozen(player->GetGUID().GetCounter()))
+            why = "Your last move isn't done yet.";
+        else if (!pet || pet->getPetType() != HUNTER_PET || pet->isBeingLoaded())
+            why = "Call your pet first.";
+        else if (!pet->IsAlive())
+            why = "Revive your pet first.";
+        else if (player->IsInCombat() || pet->IsInCombat())
+            why = "You can't do that in combat.";
+        else if (!pet->m_usedTalentCount)
+            why = "Your pet has no talents to unlearn.";
+        else
+        {
+            player->ResetPetTalents(); // it also sends the client the talents, the spells, and the pet bar
+            if (pet->m_usedTalentCount)
+                why = "Your pet's talents can't be unlearned right now.";
+        }
+        Reply(player, "STBU", req, why.empty(), why);
     }
 
     // ---- My Stable -----------------------------------------------------------------------------------
@@ -838,7 +897,7 @@ namespace
         std::string name;
         char team = 'H';
         uint32 level = 0;
-        bool stores = false;    // has a pet in the Journal stable
+        bool stores = false;    // has a pet on the Stable Shelf
     };
 
     constexpr std::size_t ABILITIES_IN_A_ROW = 20;
@@ -1184,6 +1243,10 @@ namespace
             HandleFood(player, req);
         else if (command == "STBS" || command == "STBT" || command == "STBX")
             HandleMove(player, command, req, args);
+        else if (command == "STBA")
+            HandleAutocast(player, req, args);
+        else if (command == "STBU")
+            HandleUnlearn(player, req);
         else
             SendError(player, req, "unknown");
     }
@@ -1202,14 +1265,14 @@ namespace
             sMovesOff.clear();
             if (sConfigMgr->GetOption<uint32>("CharacterDatabase.WorkerThreads", 1) != 1)
             {
-                sMovesOff = "The Journal stable is closed: the server's settings don't fit it.";
-                LOG_ERROR("module", "mod-forever-journal: Journal stable: CharacterDatabase.WorkerThreads is not 1, so saves have no certain order; pets can't be moved");
+                sMovesOff = "The Stable Shelf is closed: the server's settings don't fit it.";
+                LOG_ERROR("module", "mod-forever-journal: Stable Shelf: CharacterDatabase.WorkerThreads is not 1, so saves have no certain order; pets can't be moved");
             }
             QueryResult columns = CharacterDatabase.Query("SELECT CAST(COALESCE(SUM(table_name = 'character_pet'), 0) AS UNSIGNED), CAST(COALESCE(SUM(table_name = 'pet_spell'), 0) AS UNSIGNED) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name IN ('character_pet', 'pet_spell')");
             if (!columns || columns->Fetch()[0].Get<uint64>() != CHARACTER_PET_COLUMNS || columns->Fetch()[1].Get<uint64>() != PET_SPELL_COLUMNS)
             {
-                sMovesOff = "The Journal stable is closed until it is updated for the new server version.";
-                LOG_ERROR("module", "mod-forever-journal: Journal stable: character_pet or pet_spell has columns this module doesn't know; pets can't be moved until JournalTofuCollectStable.cpp copies them");
+                sMovesOff = "The Stable Shelf is closed until it is updated for the new server version.";
+                LOG_ERROR("module", "mod-forever-journal: Stable Shelf: character_pet or pet_spell has columns this module doesn't know; pets can't be moved until JournalTofuCollectStable.cpp copies them");
             }
 
             // The core counts pet numbers from the highest in character_pet.
@@ -1224,9 +1287,9 @@ namespace
             }
             if (highest)
                 while (sObjectMgr->GeneratePetNumber() < highest) { }
-            LOG_INFO("server.loading", ">> mod-forever-journal: {} pets in the Journal stable", pets);
+            LOG_INFO("server.loading", ">> mod-forever-journal: {} pets on the Stable Shelf", pets);
             if (orphans)
-                LOG_WARN("module", "mod-forever-journal: Journal stable: {} of them belong to characters that no longer exist", orphans);
+                LOG_WARN("module", "mod-forever-journal: Stable Shelf: {} of them belong to characters that no longer exist", orphans);
         }
     };
 

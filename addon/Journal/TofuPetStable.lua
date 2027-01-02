@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Stables, the view of the Pet page (TofuCharPet.lua) that lists every pet (claude/cj/collections/stable.md). On Account, Horde, and Alliance it lists every hunter of the account with the pets each has, to look at. On Character it is this hunter's own stable, the five pets of the stock stable and any number in the Journal stable, and the pets its other hunters stored; at a stable master they can be stored, taken out, and swapped, which is how a pet passes from one hunter to another.
+-- Tofu Worldview fork: the Stables, the view of the Pet page (TofuCharPet.lua) that lists every pet (claude/cj/collections/stable.md). On Account, Horde, and Alliance it lists every hunter of the account with the pets each has, to look at. On Character it is this hunter's own stable, the one with it, the slots of the stock stable (Active Stable), any number on the Stable Shelf, and the pets its other hunters stored; at a stable master they can be stored, taken out, and swapped, which is how a pet passes from one hunter to another.
 --
 -- Nothing here decides anything: the server checks every move again (STBS, STBT, STBX), and after each one the page asks for the list anew.
 
@@ -11,7 +11,9 @@ local ROW = 24
 local RAIL = 190
 local FOOT = 118 -- of the card with the moves
 local FREE_SLOT = 5 -- STBT: the first free stable slot
-local ALL = "all"
+local STABLE_MASTERS = 11 -- the Directory's number for them (DirectoryTab.lua)
+local SLOTS = 5 -- rows of the Active Stable, its heading and the four slots: the stable masters stand under them
+local MASTER = "Interface\\Minimap\\Tracking\\StableMaster"
 local FAMILY_X, FAMILY_WIDTH = 154, 136
 
 StaticPopupDialogs["JOURNAL_STABLE_NOT_HUNTER"] = {
@@ -30,9 +32,9 @@ J.RegisterViews(KEY, { E = true, H = true, A = true, C = true })
 function J.CreateStables(host, o)
 	local _, class = UnitClass("player")
 	local hunter = class == "HUNTER"
-	local state = { group = ALL, closed = {}, query = nil, pet = nil, rows = {}, busy = false, note = nil }
+	local state = { group = nil, closed = {}, query = nil, pet = nil, rows = {}, busy = false, note = nil, masters = false, near = nil }
 	local stables = {}
-	local renderRail, renderList, renderMoves, choose, list
+	local renderRail, renderList, renderMoves, renderMasters, choose, list
 
 	-- The Stables are this character's own on Character; on the other views they show every hunter of the view, and nothing can be moved, because no hunter is meant.
 	local function own() return J.ViewFor(KEY) == "C" end
@@ -75,7 +77,7 @@ function J.CreateStables(host, o)
 		state.query = nil
 		search:Clear()
 	end
-	-- A category ends a search, which looks through all of them.
+	-- A category ends a search, which looks through all the pets.
 	local rail = J.CreateRail(left, function (id) -- own: a view inside the Pet page, between its cards, not a page
 		clearSearch()
 		state.group = id
@@ -105,6 +107,12 @@ function J.CreateStables(host, o)
 			state.closed[row.row.section] = not state.closed[row.row.section] or nil
 			renderList()
 		end })
+		J.SetTooltip(b.section, function (tip)
+			local r = b.row
+			if not r or not r.tip then return end
+			tip:SetText(r.head, 1, 0.82, 0)
+			tip:AddLine(r.tip, 1, 1, 1, true)
+		end)
 		b.kind = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		b.kind:SetPoint("LEFT", b, "LEFT", FAMILY_X - 2, 0)
 		b.kind:SetSize(FAMILY_WIDTH, 12)
@@ -155,6 +163,73 @@ function J.CreateStables(host, o)
 	end
 	list = J.CreateList(pane, ROW, makeRow, function () if list then drawList() end end)
 
+	-- the nearest stable masters, under the Active Stable
+
+	local under = CreateFrame("Frame", nil, card.body)
+	under:SetPoint("TOPLEFT", card.body, "TOPLEFT", 8, -J.COLUMN_HEAD - 16 - SLOTS * ROW)
+	under:SetPoint("BOTTOMRIGHT", card.body, "BOTTOMRIGHT", -8, 8)
+	local open = J.CreateSettingButton(under, "Stable Masters", 130, 22, true)
+	open:SetPoint("TOPLEFT", under, "TOPLEFT", 0, 0)
+	J.SetTooltip(open, "The stable masters nearest to you. Click a name to see it on the map.")
+	local area = J.CreateScrollArea(under)
+	area:SetPoint("TOPLEFT", open, "BOTTOMLEFT", 0, -4)
+	area:SetPoint("BOTTOMRIGHT", under, "BOTTOMRIGHT", -2, 0)
+	local masters = { content = area.content }
+	J.CreatePanelRows(masters, { page = KEY, folds = function () return {} end, redraw = function () renderMasters() end })
+
+	local zoneIds
+	-- Opens Exploration where a stable master stands; where the Journal has no map, the game's own gets a flag.
+	local function goTo(m)
+		if not zoneIds then
+			zoneIds = {}
+			for id, z in pairs(J.WORLD_ZONES) do zoneIds[z.name] = id end
+		end
+		local zone = zoneIds[m.zone]
+		if zone and m.x >= 0 and m.y >= 0 then
+			-- the server sends tenths of a percent
+			J.OpenExploreSpot(zone, { x = m.x / 1000, y = m.y / 1000, name = m.name, place = m.zone, icon = MASTER })
+			return
+		end
+		J.ShowDirectoryPlace(m, function (line) J.Print(line and line .. "." or m.name .. " can't be found right now.") end)
+	end
+	local function masterRow(m)
+		local near = m.yards >= 0 and J.Number(m.yards) .. " yards away" or m.continent
+		return J.VendorRow(nil, nil, { name = m.name, zone = m.zone }, nil, { icon = MASTER, desc = (m.area ~= "" and m.area ~= m.zone and m.area .. ", " or "") .. near, click = function () goTo(m) end })
+	end
+	-- The distances are from where the character stands, so every opening asks anew.
+	local asked = 0
+	local function loadMasters()
+		state.near = nil
+		asked = asked + 1
+		local mine = asked
+		J.DirectoryCategory(STABLE_MASTERS, function (list)
+			if mine ~= asked then return end
+			state.near = list or false
+			if host:IsVisible() then renderMasters() end
+		end)
+	end
+	open:SetScript("OnClick", function ()
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		state.masters = not state.masters
+		if state.masters then loadMasters() end
+		renderMasters()
+	end)
+
+	renderMasters = function ()
+		local shown = own() and hunter and state.group == "slots" and not state.query and J.Has(J.HELLO_DIRECTORY)
+		setShown(under, shown)
+		-- The list ends above them.
+		pane:SetPoint("BOTTOMRIGHT", shown and under or card.body, shown and "TOPRIGHT" or "BOTTOMRIGHT", shown and 8 or 0, 2)
+		J.SetCaret(open.caret, state.masters)
+		setShown(area, shown and state.masters)
+		masters.Reset()
+		if not shown or not state.masters then return end
+		masters.y, masters.width = 0, math.max(200, (area:GetWidth() or 0) - 14)
+		for _, m in ipairs(state.near or {}) do masters.Row(masterRow(m)) end
+		if masters.y == 0 then masters.Text(state.near == nil and "Loading..." or state.near and "There is no stable master you can use." or "The stable masters couldn't be loaded. Try again in a moment.", 0.6, 0.6, 0.6, 4) end
+		area:SetContentHeight(masters.y)
+	end
+
 	-- the moves, under the list
 
 	local foot = J.CreateTitledCard(host, "Move")
@@ -170,9 +245,9 @@ function J.CreateStables(host, o)
 		b:SetText(label)
 		return b
 	end
-	local store = button(J.CreateButton(foot, "", 100, 22), "Put in Journal Stable", { "left", -31 })
+	local store = button(J.CreateButton(foot, "", 100, 22), "Put on Stable Shelf", { "left", -31 })
 	local take = button(J.CreateButton(foot, "", 100, 22), "Take Out", { "left", -31 })
-	local toSlot = button(J.CreateButton(foot, "", 100, 22), "To a Stable Slot", { "right", -31 })
+	local toSlot = button(J.CreateButton(foot, "", 100, 22), "To Active Stable", { "right", -31 })
 	J.SetTooltip(store, "Room there is unlimited and free, and every hunter of your account can take the pet out.")
 	J.SetTooltip(toSlot, "The game's own stable, which Call Stabled Pet reaches.")
 
@@ -180,10 +255,8 @@ function J.CreateStables(host, o)
 		if state.busy then return end
 		state.busy, state.note = true, nil
 		renderMoves()
-		J.Request(command, fields, function (result, err)
+		P.Order(command, fields, function (ok, said, err)
 			state.busy = false
-			local ok = result and tostring(result.meta[2]) == "ok"
-			local said = result and J.NonEmpty(J.Unescape(tostring(result.meta[3] or "-")))
 			state.note = said and { ok = ok, text = said } or not ok and { text = err == "timeout" and "The server didn't answer. The list shows where each pet is." or "That didn't work. The list shows where each pet is." } or nil
 			if ok and PetStableFrame and PetStableFrame:IsShown() then ClosePetStables() end -- it still shows the pets from before
 			o.refresh()
@@ -256,15 +329,15 @@ function J.CreateStables(host, o)
 		if why then say(why, 1, 0.82, 0)
 		elseif barred then say(barred, 1, 0.4, 0.3)
 		elseif said then say(said.text, said.ok and 0.4 or 1, said.ok and 1 or 0.4, 0.3)
-		elseif stored and noBeast then say("Exotic: it needs the Beast Mastery talent to come with you. It can wait in a stable slot.", 0.8, 0.8, 0.8)
+		elseif stored and noBeast then say("Exotic: it needs the Beast Mastery talent to come with you. It can wait in your Active Stable.", 0.8, 0.8, 0.8)
 		elseif p.other then say("Stored by " .. p.owner.name .. ". Take it out and it's yours.", 0.8, 0.8, 0.8) end
 	end
 
 	-- drawing
 
-	-- "all", "pinned", a key of HOMES, "h<hunter>", "g<talent tree>", "f<family>".
+	-- "pinned", a key of HOMES, "h<hunter>", "g<talent tree>", "f<family>".
 	local function groupTest(id)
-		if id == ALL then return function () return true end end
+		if not id then return function () return false end end
 		if id == "pinned" then return function (p) return J.IsPinned(P.PINS, p.number) end end
 		for _, h in ipairs(P.HOMES) do if h.key == id then return function (p) return P.InHome(h, p) end end end
 		local kind, n = id:sub(1, 1), tonumber(id:sub(2))
@@ -277,6 +350,18 @@ function J.CreateStables(host, o)
 		return false
 	end
 
+	-- What the view opens on, and goes back to when the category picked is gone: the pet with this hunter, or the next place that has one; on the views of several hunters this one, or the first that has pets.
+	local function firstGroup(tree)
+		local places, first = {}, nil
+		for _, r in ipairs(tree) do
+			places[r.id] = r
+			if not first and r.count > 0 and r.id ~= "pinned" then first = r.id end
+		end
+		if own() then return first or P.HOMES[1].key end
+		for _, h in ipairs(huntersShown()) do if h.me and places["h" .. h.guid].count > 0 then return "h" .. h.guid end end
+		return first or tree[1] and tree[1].id
+	end
+
 	renderRail = function (reveal)
 		local tree, pets = {}, petsShown()
 		local function row(id, name, icon, more)
@@ -286,12 +371,11 @@ function J.CreateStables(host, o)
 			for k, v in pairs(more or {}) do r[k] = v end
 			return r
 		end
-		table.insert(tree, row(ALL, "All Pets", "Interface\\Icons\\INV_Misc_Book_11"))
 		local pinned = row("pinned", J.PINNED.name, J.PINNED.icon, { tip = J.PINNED.tip })
 		if pinned.count > 0 then table.insert(tree, pinned) end
 		for _, h in ipairs(own() and {} or huntersShown()) do table.insert(tree, row("h" .. h.guid, h.name, "Interface\\Icons\\INV_Weapon_Bow_07", { tip = "Level " .. h.level .. (h.team == "A" and " Alliance" or " Horde") .. " hunter" })) end
 		for _, h in ipairs(own() and P.HOMES or {}) do
-			local r = row(h.key, h.name, h.icon)
+			local r = row(h.key, h.name, h.icon, { tip = h.tip })
 			if h.key == "slots" then r.note = r.count .. "/" .. (P.mine and P.mine.slots or 0) end
 			if not h.others or r.count > 0 then table.insert(tree, r) end
 		end
@@ -303,7 +387,7 @@ function J.CreateStables(host, o)
 			for _, f in ipairs(families) do if P.Family(f).tree == g.tree then table.insert(r.children, row("f" .. f, P.Family(f).name, P.Family(f).icon)) end end
 			if #r.children > 0 then table.insert(tree, r) end
 		end
-		if not inTree(tree, state.group) then state.group, reveal = ALL, true end
+		if not inTree(tree, state.group) and P.mine then state.group, reveal = firstGroup(tree), true end -- before the answer nothing is known to be gone
 		rail:Set(tree, not state.query and state.group or nil, reveal)
 	end
 
@@ -316,7 +400,7 @@ function J.CreateStables(host, o)
 			end
 		end
 		-- A section with those of its pets that are listed, and all of them as its figure.
-		local function section(key, name, pets, figure, always)
+		local function section(key, name, pets, figure, always, tip)
 			local rows = {}
 			for _, p in ipairs(pets) do if test(p) then table.insert(rows, { pet = p }) end end
 			if #rows == 0 and not always then return end
@@ -325,7 +409,7 @@ function J.CreateStables(host, o)
 			order.Sort(rows, function (a, b) return places[a] < places[b] end)
 			-- A search looks into closed sections too.
 			local open = state.query ~= nil or not state.closed[key]
-			table.insert(out, { head = name, count = figure or tostring(#rows), section = key, open = open })
+			table.insert(out, { head = name, count = figure or tostring(#rows), section = key, open = open, tip = tip })
 			for _, r in ipairs(open and rows or {}) do table.insert(out, r) end
 		end
 		if not own() then
@@ -336,7 +420,7 @@ function J.CreateStables(host, o)
 		for _, h in ipairs(P.HOMES) do
 			local here = {}
 			for _, p in ipairs(pets) do if P.InHome(h, p) then table.insert(here, p) end end
-			section(h.key, h.head or h.name, here, h.key == "slots" and #slotted() .. "/" .. P.mine.slots or nil)
+			section(h.key, h.head or h.name, here, h.key == "slots" and #slotted() .. "/" .. P.mine.slots or nil, nil, h.tip)
 		end
 		return out
 	end
@@ -350,6 +434,7 @@ function J.CreateStables(host, o)
 			if not here then state.pet = nil end
 		end
 		state.rows = buildRows()
+		renderMasters()
 		drawList()
 	end
 
@@ -389,11 +474,11 @@ function J.CreateStables(host, o)
 	function stables.Get() return state.group, state.pet end
 	function stables.Set(group, number)
 		clearSearch()
-		state.group = group or ALL
+		state.group = group
 		state.pet = P.mine and P.mine.byNumber[number or 0] or nil
 	end
 	function stables.StartOver()
-		state.group, state.closed, state.query, state.pet, state.note = ALL, {}, nil, nil, nil
+		state.group, state.closed, state.query, state.pet, state.note, state.masters, state.near = nil, {}, nil, nil, nil, false, nil
 		order.Clear()
 	end
 	return stables

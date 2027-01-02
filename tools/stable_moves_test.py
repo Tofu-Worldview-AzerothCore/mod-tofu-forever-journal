@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Proves on a real MariaDB that the Journal stable never loses a pet (src/JournalTofuCollectStable.cpp).
+"""Proves on a real MariaDB that the Stable Shelf never loses a pet (src/JournalTofuCollectStable.cpp).
 
-It reads the statements of MoveTransaction from the C++ file itself, runs every kind of move against the core's own tables, and kills the database server (SIGKILL) after each statement, before the commit, and right after it. After each restart every pet must be in exactly one of character_pet and the Journal stable, whole, with its abilities and talents. It also runs the pet cleanup mod-playerbots does at every server start, the moves that must change nothing, pets that pass from one hunter to another, and the page's own query for every hunter of an account.
+It reads the statements of MoveTransaction from the C++ file itself, runs every kind of move against the core's own tables, and kills the database server (SIGKILL) after each statement, before the commit, and right after it. After each restart every pet must be in exactly one of character_pet and the Stable Shelf, whole, with its abilities and talents. It also runs the pet cleanup mod-playerbots does at every server start, the moves that must change nothing, pets that pass from one hunter to another, and the page's own query for every hunter of an account.
 
 Run: python3 -I tools/stable_moves_test.py --core <AzerothCore's data/sql> (needs mariadbd, mariadb-install-db, and pip install pymysql); expected: stable moves test OK.
 """
@@ -102,7 +102,7 @@ def script(connection, path):
 
 
 def seed(connection, core):
-    """The hunter has pet 1 (dismissed by the save the core makes first), 2 to 5 in slots 1 to 4, and 11 and 12 in the Journal stable."""
+    """The hunter has pet 1 (dismissed by the save the core makes first), 2 to 5 in slots 1 to 4, and 11 and 12 in the Stable Shelf."""
     run(connection, "DROP DATABASE IF EXISTS c; CREATE DATABASE c CHARACTER SET utf8mb4; USE c")
     for name in ("character_pet", "pet_spell", "pet_aura", "pet_spell_cooldown"):
         script(connection, core / "base/db_characters" / f"{name}.sql")

@@ -391,27 +391,27 @@ function J.CreateSourceButton(parent, kind)
 	return b
 end
 
--- Tofu: the Pin button of a page with a Pinned row (Critters, the Pet page): keeps the one shown in the sidebar's row Pinned, for the whole account. b:SetEntry(id).
+-- Tofu: the Favorite button of a page where anything can be one (Critters, the Pet page): keeps the one shown in the sidebar's row Favorites, for the whole account. b:SetEntry(id).
 function J.CreatePinButton(parent, kind)
-	local b = J.CreateButton(parent, "Pin", 54, 24)
+	local b = J.CreateButton(parent, "Favorite", 86, 24)
 	b:SetScript("OnClick", function (self) if self.id then J.TogglePin(kind, self.id) end end)
 	J.SetTooltip(b, function (tip)
 		local pinned = b.id and J.IsPinned(kind, b.id)
-		tip:SetText(pinned and "Unpin" or "Pin", 1, 1, 1)
-		tip:AddLine(pinned and "Takes it out of Pinned." or "Keeps it in Pinned, the first category of this page, for all your characters.", 1, 0.82, 0, true)
+		tip:SetText(pinned and "Unfavorite" or "Favorite", 1, 1, 1)
+		tip:AddLine(pinned and "Takes it out of Favorites." or "Keeps it in Favorites, the first category of this page, for all your characters.", 1, 0.82, 0, true)
 	end, "ANCHOR_TOP")
 	function b:SetEntry(id)
 		self.id = id
-		self:SetText(J.IsPinned(kind, id) and "Unpin" or "Pin")
+		self:SetText(J.IsPinned(kind, id) and "Unfavorite" or "Favorite")
 	end
 	return b
 end
 
--- Pages that had Pin once (Chris, 2026-12-31): what was pinned there goes.
+-- Pages that had favorites once (Chris, 2026-12-31): what was kept there goes.
 local UNPINNED = { "toys", "consumables", "appearance", "curiosities", "fish", "stable", "gear" }
 J.On("LOGIN", function () for _, kind in ipairs(UNPINNED) do if JournalDB.pins then JournalDB.pins[kind] = nil end end end)
 
--- Tofu: the Favorite button of a mount or pet, in place of Pin (Chris, 2026-12-31): the same record, but only for what one of the account's characters has learned, and gray with the reason for the rest. A tooltip can't hold a link, so a right-click opens the page it names; onPage leaves that out on the page itself. b:SetEntry(kind, entry).
+-- Tofu: the Favorite button of a mount or pet (Chris, 2026-12-31): the same record, but only for what one of the account's characters has learned, and gray with the reason for the rest. A tooltip can't hold a link, so a right-click opens the page it names; onPage leaves that out on the page itself. b:SetEntry(kind, entry).
 function J.CreateFavoriteButton(parent, onPage)
 	local b = J.CreateButton(parent, "Favorite", 86, 24)
 	if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end

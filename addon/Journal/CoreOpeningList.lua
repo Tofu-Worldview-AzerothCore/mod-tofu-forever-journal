@@ -156,7 +156,7 @@ function J.CreateShowcase(parent, opts)
 	local shown -- what Set drew last
 	local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	show.title = title
-	title:SetPoint("RIGHT", frame, "RIGHT", opts.pins and -68 or -12, 0)
+	title:SetPoint("RIGHT", frame, "RIGHT", opts.pins and -100 or -12, 0)
 	title:SetHeight(18)
 	title:SetJustifyH("LEFT")
 	local pins = {}

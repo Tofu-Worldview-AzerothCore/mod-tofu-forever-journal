@@ -27,6 +27,11 @@ local function make()
 	end)
 	c:SetScript("OnMouseDown", function (self) if self.host.pressed then self.host:SetButtonState("PUSHED") end end)
 	c:SetScript("OnMouseUp", function (self) if self.host.pressed then self.host:SetButtonState("NORMAL") end end)
+	c:SetScript("OnDragStart", function (self)
+		if InCombatLockdown() or not self.host.drag then return end
+		if self.host.pressed then self.host:SetButtonState("NORMAL") end
+		self.host.drag()
+	end)
 	c:SetScript("PostClick", function (self, button)
 		if IsModifiedClick("CHATLINK") and self.host.link then J.LinkInChat(self.host.link()) return end
 		if self.host.used then self.host.used(button) end
@@ -78,6 +83,11 @@ local function update()
 		if what and place(cover, host) then
 			any = true
 			apply(cover, what)
+			local drags = host.drag ~= nil
+			if (cover.drags or false) ~= drags then
+				cover.drags = drags
+				if drags then cover:RegisterForDrag("LeftButton") else cover:RegisterForDrag() end
+			end
 			if not cover:IsShown() then cover:Show() end
 		else
 			hide(cover)
@@ -87,7 +97,7 @@ local function update()
 end
 driver:SetScript("OnUpdate", update)
 
--- Makes a plain button of a page cast. host.casts: what a click does, { type1 = "spell", spell1 = name, type2 = "macro", macrotext2 = "..." }, or nil for nothing; set it and call J.CastersChanged(). host.link(): what a Shift-click links. host.used(button): after a click. host.pressed: it shows its presses, for a button with pushed art. In combat nothing casts: the page grays the button out (J.On("COMBAT", ...)).
+-- Makes a plain button of a page cast. host.casts: what a click does, { type1 = "spell", spell1 = name, type2 = "macro", macrotext2 = "..." }, or nil for nothing; set it and call J.CastersChanged(). host.link(): what a Shift-click links. host.used(button): after a click. host.drag(), when the page gives one: a drag with the left button began, never in combat; it puts something on the cursor. host.pressed: it shows its presses, for a button with pushed art. In combat nothing casts: the page grays the button out (J.On("COMBAT", ...)).
 function J.MakeCaster(host)
 	if covers[host] ~= nil then return end
 	covers[host] = false

@@ -1,4 +1,4 @@
--- The Attributes page and the Equipment page's cards (TofuStats.lua), GearScore (TofuGearScore.lua), and Inspect for enemies (TofuInspect.lua) on the smoke test's stand-in for the game: every stat of the page is one the server sends, the Damage table, the slots, the pinned stats, the caps, the Filter, folding, more than 10 enemies, scores that match GearScoreLite's, the menu's line, and the character window's buttons. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/stats_test.lua addon/Journal (Lua 5.3 or later); expected: stats test OK.
+-- The Attributes page and the Equipment page's cards (TofuStats.lua), GearScore (TofuGearScore.lua), and Inspect for enemies (TofuInspect.lua) on the smoke test's stand-in for the game: every stat of the page is one the server sends, the Damage table, the slots, the favorite stats, the caps, the Filter, folding, more than 10 enemies, scores that match GearScoreLite's, the menu's line, and the character window's buttons. Runs addon_smoke_test.lua with its own server answers and its own steps in place of the others. Run: lua tools/stats_test.lua addon/Journal (Lua 5.3 or later); expected: stats test OK.
 local dir = arg and arg[1] or "addon/Journal"
 arg = { dir }
 local function read(path) local f = assert(io.open(path)) local s = f:read("*a") f:close() return s end
@@ -109,7 +109,7 @@ function CHECK(t)
 		shows("Holy, your lowest")
 		button("Raid Boss, Behind")
 		assert(J.OpenTab("stats")) t.tick(1)
-		hides("Damage") hides("Effective Health") hides("Pinned Stats") hides("White DPS")
+		hides("Damage") hides("Effective Health") hides("Favorite Stats") hides("White DPS")
 	end)
 	t.step("caps, the Filter, and folding", function ()
 		shows("11% / 17% (-158 rating)") shows("8% / 8%") shows("28 / 25.8 (+18 rating)") shows("2.43% / 100% (-1,366 rating)") hides("Rating") hides("Other")
@@ -120,7 +120,7 @@ for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (
 		shows("Max: 50%") shows("Max: 75% (49,905)") shows("130% (9.1 yd/sec)") shows("49.98% (16,200)") shows("+120.5 DPS (3,192)") shows("0.16% per sec (240 HP5)") shows("+150%") hides("With Two Weapons, White Swings") hides("Against Parry")
 		shows("Strength") shows("Runic Power") hides("Off Hand Damage")
 		J.SetFilterShown("stats", "zero", true) t.tick(0.5)
-		shows("Off Hand Damage") shows("Water Breathing") hides("Water Breathing *") shows("Pinned")
+		shows("Off Hand Damage") shows("Water Breathing") hides("Water Breathing *") shows("Favorite")
 		J.ResetFilters("stats") t.tick(0.5)
 		local melee = t.find(function (f) return f.group == "Melee" and f:IsVisible() end)
 		melee.__scripts.OnClick(melee) t.tick(0.5)
@@ -132,9 +132,9 @@ for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (
 		local function card(name) return assert(t.find(function (f) return f.__kind == "Button" and f.caret and f.title and f.title:GetText() == name and f:IsVisible() end), "no card " .. name) end
 		local head = card("All Stats")
 		head.__scripts.OnClick(head) t.tick(0.5)
-		hides("Strength") hides("Pinned") hides("Primary Stats") shows("All Stats") shows("All Skills") shows("Riding")
+		hides("Strength") hides("Favorite") hides("Primary Stats") shows("All Stats") shows("All Skills") shows("Riding")
 		head.__scripts.OnClick(head) t.tick(0.5)
-		shows("Strength") shows("Pinned")
+		shows("Strength") shows("Favorite")
 	end)
 	t.step("the header has Equipment's settings, the same on both pages", function ()
 		local asked
@@ -173,8 +173,8 @@ for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (
 		shows("Cap") shows("8% / 8%")
 		CST.CSTD = answer
 	end)
-	t.step("pinned stats", function ()
-		J.OpenTab("trygear") t.tick(1) shows("Tick a stat in Attributes & Skills to pin it here.") J.OpenTab("stats") t.tick(1)
+	t.step("favorite stats", function ()
+		J.OpenTab("trygear") t.tick(1) shows("Tick a stat in Attributes & Skills to make it a favorite.") J.OpenTab("stats") t.tick(1)
 		local function pin(key)
 			local row = t.find(function (f) return f.pin and f.r and f.r.key == key and f.pin:IsVisible() end)
 			row.pin:SetChecked(not JournalCharDB.stats.pins[key])
@@ -183,18 +183,18 @@ for _, c in ipairs({ { -48, "ffff6060", " (+48 rating)" }, { -6, "ffff6060", " (
 		local function pinned(key) return t.find(function (f) return f.words and f.r and f.r.key == key and f:IsVisible() end) end
 		pin("shit") pin("str")
 		J.OpenTab("trygear") t.tick(1)
-		hides("Tick a stat in Attributes & Skills to pin it here.")
-		assert(pinned("str") and pinned("shit") and pinned("shit").bar:IsVisible() and not pinned("str").bar:IsVisible(), "not pinned, or without its cap")
+		hides("Tick a stat in Attributes & Skills to make it a favorite.")
+		assert(pinned("str") and pinned("shit") and pinned("shit").bar:IsVisible() and not pinned("str").bar:IsVisible(), "no favorite, or without its cap")
 		J.SetFilterShown("stats", "group1", false) t.tick(0.5)
-		assert(pinned("str"), "the Filter hides a pinned stat")
+		assert(pinned("str"), "the Filter hides a favorite stat")
 		J.ResetFilters("stats") t.tick(0.5)
 		J.OpenTab("stats") t.tick(1) pin("shit") J.OpenTab("trygear") t.tick(1)
-		assert(not pinned("shit") and pinned("str"), "still pinned")
+		assert(not pinned("shit") and pinned("str"), "still a favorite")
 		local row = pinned("str")
 		row.__scripts.OnEnter(row) t.tick(1)
-		assert(table.concat(t.tips(), "\n"):find("Right-click to unpin.", 1, true))
+		assert(table.concat(t.tips(), "\n"):find("Right-click to unfavorite.", 1, true))
 		row.__scripts.OnClick(row, "RightButton") t.tick(0.5)
-		assert(not pinned("str") and next(JournalCharDB.stats.pins) == nil, "right-click doesn't unpin")
+		assert(not pinned("str") and next(JournalCharDB.stats.pins) == nil, "right-click doesn't take it out")
 		J.OpenTab("stats") t.tick(1)
 	end)
 	t.step("a stat's hover", function ()

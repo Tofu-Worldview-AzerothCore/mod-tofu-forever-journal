@@ -29,7 +29,7 @@ end
 function J.CreateStatList(content, o)
 	local list = {}
 	local titles = {}
-	for i, label in ipairs({ "Stat", "Total", "Cap", o.pin and "Pinned" or nil }) do
+	for i, label in ipairs({ "Stat", "Total", "Cap", o.pin and "Favorite" or nil }) do
 		titles[i] = text(content, "GameFontNormalSmall")
 		titles[i]:SetText(label)
 	end

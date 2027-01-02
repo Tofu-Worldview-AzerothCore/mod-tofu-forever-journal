@@ -1,4 +1,4 @@
--- Tofu Worldview fork: the Equipment page (Character tab), the game's character pane with more in it. The slots around the character work as the game's own: a click or a drag picks an item up or puts one on, a right-click uses it. The arrow at a slot lists everything that fits there, the best for the goal first. The server looks for the best set for the goal by itself, in the worn gear, the bags, and the bank; Show Suggestions puts it on the character without equipping it, with a pink edge around each slot that changes, and Equip Set equips it for real. Under the character are the game's equipment sets. The Damage, Effective Health, and Pinned Stats cards are TofuStats.lua's and show what is worn.
+-- Tofu Worldview fork: the Equipment page (Character tab), the game's character pane with more in it. The slots around the character work as the game's own: a click or a drag picks an item up or puts one on, a right-click uses it. The arrow at a slot lists everything that fits there, the best for the goal first. The server looks for the best set for the goal by itself, in the worn gear, the bags, and the bank; Show Suggestions puts it on the character without equipping it, with a pink edge around each slot that changes, and Equip Set equips it for real. Under the character are the game's equipment sets. The Damage, Effective Health, and Favorite Stats cards are TofuStats.lua's and show what is worn.
 -- A switch in the picture's corner makes the right side show the numbers, the character's currencies (TofuCurrencies.lua), or its titles (TofuTitleView.lua); it opens on the numbers.
 --
 -- Server side: the Try Gear part of src/JournalTofuStats.cpp (CSTI, CSTG, CSTO, CSTM; the wire is at its top). The server never equips anything: that is the client's own calls here, as in the game's window.
@@ -1303,7 +1303,7 @@ local function build(p)
 	switch:SetPoint("TOPLEFT", model, "TOPLEFT", 4, -4)
 	local others = { currencies = J.CreateCurrencyView(side), titles = J.CreateTitleView(side) }
 	for _, v in pairs(others) do v:SetAllPoints(side) end
-	local VIEWS = { { "stats", "Stats", "The suggested set, your damage, your effective health, and the stats you pinned." }, { "currencies", "Currencies", "Every badge, emblem, mark, token, and point: how many you have, where they come from, and who takes them." }, { "titles", "Titles", "Your newest titles and your favorites: put one on, or see where it comes from." } }
+	local VIEWS = { { "stats", "Stats", "The suggested set, your damage, your effective health, and your favorite stats." }, { "currencies", "Currencies", "Every badge, emblem, mark, token, and point: how many you have, where they come from, and who takes them." }, { "titles", "Titles", "Your newest titles and your favorites: put one on, or see where it comes from." } }
 
 	local function layout()
 		local height = body:GetHeight() or 0

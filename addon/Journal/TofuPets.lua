@@ -4,17 +4,18 @@ local J = Journal
 
 J.Pets = {}
 local P = J.Pets
-P.PINS = "stablePets" -- pinned pets, by number
+P.PINS = "stablePets" -- favorite pets, by number
 P.HAPPY = 333000 -- a third of the happiness a pet can have: Unhappy, Content, and Happy
 
 local function text(v) return J.Unescape(tostring(v or "-")) end
 local function num(v) return tonumber(v) or 0 end
 
+-- tip: the hover of the category and of its heading in the list.
 local HOMES = {
 	{ key = "out", name = "With Me", icon = "Interface\\Icons\\Ability_Hunter_BeastCall", homes = { A = true, D = true } },
-	{ key = "slots", name = "Stable Slots", icon = "Interface\\Icons\\Ability_Hunter_BeastTaming", homes = { S = true } },
-	{ key = "stored", name = "Journal Stable", icon = "Interface\\Icons\\INV_Misc_Book_09", homes = { J = true } },
-	-- What the account's other hunters stored; only their Journal stable is within reach of this one.
+	{ key = "slots", name = "Active Stable", icon = "Interface\\Icons\\Ability_Hunter_BeastTaming", homes = { S = true }, tip = "The stable slots every hunter has, for storing pets at whim. Swap them in and out at the stable master." },
+	{ key = "stored", name = "Stable Shelf", icon = "Interface\\Icons\\INV_Misc_Book_09", homes = { J = true }, tip = "Pets here can be swapped in and out freely at any stable master. Room is unlimited and free, so you can keep more pets than the stable allows, and every hunter of your account can take them out." },
+	-- What the account's other hunters stored; only their Stable Shelf is within reach of this one.
 	{ key = "others", name = "Other Hunters", head = "Stored by Your Other Hunters", icon = "Interface\\Icons\\INV_Misc_GroupLooking", homes = {}, others = true },
 }
 local function inHome(h, p) if p.other then return h.others or false end return h.homes[p.home] or false end
@@ -22,7 +23,7 @@ local function inHome(h, p) if p.other then return h.others or false end return 
 -- Where a pet of any hunter is, in one or two words.
 local function whereIs(p)
 	if p.home == "A" then return "Summoned" elseif p.home == "D" then return "Dismissed" elseif p.home == "S" then return "Slot " .. p.slot end
-	return "Journal Stable"
+	return "Stable Shelf"
 end
 
 -- The three talent trees (J.PET_TALENTS), in the order of the client's own list.
@@ -148,6 +149,13 @@ function P.LoadLooks(done)
 			P.looks = l
 		end
 		if done then done(result and P.looks or nil) end
+	end)
+end
+
+-- Sends one of the server's orders about a pet (STBS, STBT, STBX, STBA, STBU): done(ok, what the server said or nil, err).
+function P.Order(command, fields, done)
+	J.Request(command, fields, function (result, err)
+		done(result ~= nil and tostring(result.meta[2]) == "ok", result and J.NonEmpty(text(result.meta[3])) or nil, err)
 	end)
 end
 

@@ -94,8 +94,8 @@ step("a drop on the chain goes in the slot that takes it", function ()
 	J.RefreshTrophies(nil, true) tick(1)
 end)
 
-step("no Pin, no goal, and no row for either", function ()
-	assert(not buttonShown("Pin") and not buttonShown("Set as goal") and buttonShown("Source") and not railRow("pinned"), "a button that is gone")
+step("no Favorite, no goal, and no row for either", function ()
+	assert(not buttonShown("Favorite") and not buttonShown("Set as goal") and buttonShown("Source") and not railRow("pinned"), "a button that is gone")
 end)
 
 step("the Filter, a link, and the other faction's half", function ()

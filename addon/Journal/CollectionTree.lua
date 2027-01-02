@@ -5,8 +5,8 @@
 --   J.CollectionOrder(kind)                   the order the character picked for a page
 --   J.CollectionTree(kind, order, catalog)    the sidebar's tree for the view shown, its rows by id, and the count of them all; only what has entries is in it. No row lists the whole page (Chris, 2026-12-28)
 --   J.FirstCategory(tree)                    the row a page opens on when none was picked
---   J.InCategory(kind, id, entry)             whether a category (a row's id) lists an entry; no id lists every one, "pinned" what the player pinned
---   J.IsPinned(kind, id), J.TogglePin(kind, id)   what the player keeps in the row Pinned, for the whole account; event COLLECTION_PINS (kind). Mounts and Pets call it Favorites (J.FAVORITE_KINDS, J.CanFavorite)
+--   J.InCategory(kind, id, entry)             whether a category (a row's id) lists an entry; no id lists every one, "pinned" the player's favorites
+--   J.IsPinned(kind, id), J.TogglePin(kind, id)   the player's favorites, in the row Favorites, for the whole account; event COLLECTION_PINS (kind). "Pin" is the old word, which the saved variables and ids keep. Mounts and Pets take only what is collected (J.FAVORITE_KINDS, J.CanFavorite)
 --   J.CollectionOrdersOf(kind, catalog)       the item pages' orders for core's organizer (TofuCabinet.lua): by effect, then the three above; catalog() gives the page's
 --   J.CategoryHome(kind, order, entry)        the id of the category that lists an entry
 --   J.HomeText(catalog, entry)                "PvP: Honor", what an entry's row says under its name
@@ -101,9 +101,10 @@ function J.TogglePin(kind, id)
 	J.Fire("COLLECTION_PINS", kind)
 end
 
-J.PINNED = { name = "Pinned", icon = ICONS .. "INV_Misc_Note_01", tip = "What you pinned, on any character. Each is in its own category too." }
+-- Not the star of J.FAVORITES: on Critters a star marks what has been met.
+J.PINNED = { name = "Favorites", icon = ICONS .. "INV_Misc_Note_01", tip = "Your favorites, on any character. Each is in its own category too." }
 
--- Mounts and pets are favorites instead (Chris, 2026-12-31): the same record under another name, only for what is collected, and shown on Character, Mounts & Companions too (TofuCompanions.lua).
+-- The favorites of Mounts and Pets (Chris, 2026-12-31): the same record, only for what is collected, and shown on Character, Mounts & Companions too (TofuCompanions.lua).
 J.FAVORITE_KINDS = { mounts = true, pets = true }
 J.FAVORITES = { name = "Favorites", icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", tip = "Your favorites, on any character. Each is in its own category too, and those a character has learned are on its Mounts & Companions page." }
 

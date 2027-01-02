@@ -1,6 +1,6 @@
 -- Tofu Worldview fork: the Attributes tab, and the Stats and Titles buttons on the game's character window. Server prefix CST (src/JournalTofuStats.cpp).
 --
--- The page lists every stat with its rating, what the rating is worth, everything else, and its cap: a bar for the one worth reaching, or a gray Max for what is only a limit, with every limit in the hover. What depends on an enemy is worked out against the target picked in the header, whose settings are Equipment's own bar (J.CreateGearSettings of TofuTryGear.lua). This file also has the cards of the Equipment page (TofuTryGear.lua): Damage, a table of what each weapon, an ability, and spells do to the target picked in it, Effective Health, and the stats the player pinned. The title bar's Filter picks the stats and the sections. The server works every number out; nothing is measured in a fight. GearScore and the average item level are TofuGearScore.lua's; inspecting enemies is TofuInspect.lua's.
+-- The page lists every stat with its rating, what the rating is worth, everything else, and its cap: a bar for the one worth reaching, or a gray Max for what is only a limit, with every limit in the hover. What depends on an enemy is worked out against the target picked in the header, whose settings are Equipment's own bar (J.CreateGearSettings of TofuTryGear.lua). This file also has the cards of the Equipment page (TofuTryGear.lua): Damage, a table of what each weapon, an ability, and spells do to the target picked in it, Effective Health, and the player's favorite stats. The title bar's Filter picks the stats and the sections. The server works every number out; nothing is measured in a fight. GearScore and the average item level are TofuGearScore.lua's; inspecting enemies is TofuInspect.lua's.
 
 local J = Journal
 
@@ -241,7 +241,7 @@ local function saved()
 	return s
 end
 
--- The server learns that a stat is pinned, for an achievement; once a session is enough.
+-- The server learns that a stat is a favorite, for an achievement; once a session is enough.
 local pinTold = false
 local function tellPin()
 	if pinTold or not J.serverReady or next(saved().pins) == nil then return end
@@ -1074,7 +1074,7 @@ end
 -----------------------------------------
 -- the list of every stat, with the caps
 
-local NAME_AT = 60 -- where a stat's name begins, after its check box under Pinned and its arrow
+local NAME_AT = 60 -- where a stat's name begins, after its check box under Favorite and its arrow
 
 -- The cap of a stat that is worth reaching: the server's key, the unit, what is so once it is reached, and whether only those who gather the stat see it.
 local CAPS = {
@@ -1639,21 +1639,21 @@ local function hoverStat(row, extra)
 end
 
 -----------------------------------------
--- the pinned stats: those ticked in the list, whatever the Filter hides (on the Equipment page)
+-- the favorite stats: those ticked in the list, whatever the Filter hides (on the Equipment page)
 
 -- Returns draw(width, top), which gives the card's height.
 local function buildPins(content)
-	local card = createCard(content, "Pinned Stats")
+	local card = createCard(content, "Favorite Stats")
 	local empty = text(card, "GameFontDisableSmall")
 	empty:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -30)
-	empty:SetText("Tick a stat in Attributes & Skills to pin it here.")
+	empty:SetText("Tick a stat in Attributes & Skills to make it a favorite.")
 	local all = J.CreateButton(card, "All Attributes", 110, 20)
 	all:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -6)
 	all:SetScript("OnClick", function ()
 		PlaySound("igMainMenuOptionCheckBoxOn")
 		J.OpenTab("stats")
 	end)
-	J.SetTooltip(all, "Every stat of your character, and where each comes from. Tick one there to pin it here.")
+	J.SetTooltip(all, "Every stat of your character, and where each comes from. Tick one there to make it a favorite.")
 	local cells = J.CreatePool(function ()
 		local b = CreateFrame("Button", nil, card)
 		b.name = text(b)
@@ -1674,7 +1674,7 @@ local function buildPins(content)
 			saved().pins[self.r.key] = nil
 			renderAll()
 		end)
-		b:SetScript("OnEnter", function (self) hoverStat(self, "Right-click to unpin.") end)
+		b:SetScript("OnEnter", function (self) hoverStat(self, "Right-click to unfavorite.") end)
 		b:SetScript("OnLeave", function () GameTooltip:Hide() end)
 		return b
 	end)
@@ -1745,7 +1745,7 @@ local function buildList(parent)
 			loadOpened()
 		end,
 		pin = {
-			tip = "Shows this stat in Pinned Stats, on the Equipment page.",
+			tip = "Keeps this stat in Favorite Stats, on the Equipment page.",
 			get = function (key) return saved().pins[key] end,
 			set = function (key, on)
 				saved().pins[key] = on
