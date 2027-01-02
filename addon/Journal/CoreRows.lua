@@ -6,7 +6,7 @@
 --   to try one in the game            /jlook <look>, /jlook <look> here (the sub-tab shown alone), /jlook off; without a word it lists them
 --
 --   J.CreatePanelRows(host, opts)     once for a panel: adds the functions below to host. host is a detail panel (J.CreateDetailPanel), or a table of the page's own with content (the frame), and y, width, and x (where the next line starts, the room there is, and how far right), which the page sets before it draws and may change for a second column.
---                                     opts: page (the sub-tab's key), redraw() (draws the panel again), folds() (a table to keep what was clicked in; a detail panel has its own), level() (optional, a frame level for the rows)
+--                                     opts: page (the sub-tab's key), redraw() (draws the panel again), folds() (a table to keep what was clicked in; a detail panel has its own), level() (optional, a frame level for the rows), fixed (true: its headings have no arrow and never close, in any look; then folds is needed for host.Opens alone)
 --     host.Reset()                    a table of the page's own only: empties it, before a draw
 --     host.Fold(key, text, figure, indent, count)   the heading of a section that a click closes and opens; returns whether it is open: write what is in it only then. count: how many rows it has; past J.PANEL_LONG it starts closed
 --     host.Row(o)                     a row that is a link as a whole; returns it. o:
@@ -295,17 +295,18 @@ function J.CreatePanelRows(host, opts)
 
 	function host.Fold(key, text, figure, indent, count)
 		local L, b, open = look(), heads:Get(), true
+		local folds = L.folds and not opts.fixed or false
 		indent = indent or 0
-		if L.folds then
+		if folds then
 			open = not (L.closed or (count or 0) > J.PANEL_LONG)
 			if turnedOver(key) then open = not open end
 			J.SetCaret(b.caret, open)
 		end
 		b.fold = key
-		b:EnableMouse(L.folds or false)
-		J.SetShown(b.caret, L.folds)
-		J.SetShown(b.glow, L.folds)
-		b.text:SetPoint("LEFT", b, "LEFT", L.folds and J.CARET_SIZE + 5 or 0, 1)
+		b:EnableMouse(folds)
+		J.SetShown(b.caret, folds)
+		J.SetShown(b.glow, folds)
+		b.text:SetPoint("LEFT", b, "LEFT", folds and J.CARET_SIZE + 5 or 0, 1)
 		b.text:SetText(text)
 		b.figure:SetText(figure or "")
 		b:SetSize(host.width - indent, 16)

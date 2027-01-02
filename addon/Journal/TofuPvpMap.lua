@@ -76,12 +76,8 @@ function P.CreateBattleMap(panel, o)
 	area:SetPoint("TOPLEFT", side, "TOPLEFT", 12, -44)
 	area:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -28, 8)
 	local content = area.content
-	local lines, turned = { content = content }, {}
-	J.CreatePanelRows(lines, { page = o.key, folds = function () return turned end, redraw = function () render() end })
-	local onMap = J.CreateSectionBar(content, function ()
-		open["on the map"] = not open["on the map"] or nil
-		render()
-	end)
+	local lines = { content = content }
+	J.CreatePanelRows(lines, { page = o.key, fixed = true }) -- its sections never close, unlike every other panel's (Chris, 2027-01-01); Details and the groups of places do
 	local texts = J.CreatePool(function ()
 		local fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		fs:SetJustifyV("TOP")
@@ -192,11 +188,11 @@ function P.CreateBattleMap(panel, o)
 		b.key, b.spot, b.spots = r.key, r.spot, r.spots
 		return lines.y
 	end
-	-- The heading of a section at x, y; whether it is open, and the y under it.
-	local function head(key, str, x, y, w)
+	-- The heading of a section at x, y; returns the y under it.
+	local function head(str, x, y, w, figure)
 		lines.x, lines.y, lines.width = x, y, w
-		local shows = lines.Fold(key, str)
-		return shows, lines.y
+		lines.Fold(nil, str, figure)
+		return lines.y
 	end
 
 	local function text(str, x, y, w, r, g, b, align)
@@ -254,8 +250,8 @@ function P.CreateBattleMap(panel, o)
 		local cw = w - wide - GAP - 14 - 44
 		texts:Reset() lines.Reset()
 		local from, to
-		local shows, y = head("objective", "Objective", 0, -4, cw)
-		for _, line in ipairs(shows and current.objective or {}) do
+		local y = head("Objective", 0, -4, cw)
+		for _, line in ipairs(current.objective) do
 			if type(line) == "table" then line = "|cffffd100" .. line[1] .. ":|r " .. line[2] end
 			y = text(line, 0, y, cw, 1, 1, 1) + 4
 		end
@@ -277,22 +273,15 @@ function P.CreateBattleMap(panel, o)
 		-- features at the left and the places at the right, or below each other in a narrow window
 		local both = cw >= COLUMNS
 		local colw = both and math.floor((cw - BETWEEN) / 2) or cw
-		local left
-		shows, left = head("features", "Features", 0, y + 2, colw)
-		for _, f in ipairs(shows and current.features or {}) do
+		local left = head("Features", 0, y + 2, colw)
+		for _, f in ipairs(current.features) do
 			left = text(f[1], 0, left, colw, 1, 0.82, 0) + 1
 			left = text(f[2], 0, left, colw, 0.85, 0.81, 0.7) + 7
 		end
 		local rx = both and colw + BETWEEN or 0
-		local ry = (both and y or left) + 4
 		local places = 0
 		for _, spot in ipairs(current.spots) do if not off()[spot[1]] then places = places + #spot - 4 end end
-		local listed = not open["on the map"] or pick ~= nil -- closed only when the player closed it, and never over what is picked
-		onMap:ClearAllPoints()
-		onMap:SetPoint("TOPLEFT", content, "TOPLEFT", rx, -ry)
-		onMap:SetWidth(colw)
-		onMap:Set("Places", places, listed)
-		ry = ry + J.SECTION_BAR + 4
+		local ry = head("Places", rx, (both and y or left) + 2, colw, places)
 		local function place(spot, indent, told)
 			if spot == show then from = ry end
 			ry = row({ spot = spot, spots = { spot }, text = spot[2], icon = spot[3], count = #spot - 4, indent = indent }, rx, ry, colw)
@@ -305,7 +294,7 @@ function P.CreateBattleMap(panel, o)
 		local done = {}
 		for _, spot in ipairs(current.spots) do
 			local name = spot.group
-			if off()[spot[1]] or not listed then -- hidden by the legend, or closed
+			if off()[spot[1]] then -- hidden by the legend
 			elseif not name then
 				place(spot)
 			elseif not done[name] then
