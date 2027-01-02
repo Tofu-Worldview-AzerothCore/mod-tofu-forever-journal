@@ -5,13 +5,15 @@ local J = Journal
 -- Creature previews. A 3.3.5 model frame shows a creature only once the client has it cached,
 -- and SetCreature never asks the server for one it lacks, so one it hasn't met (a mount or pet
 -- you don't own, a boss you never saw) stayed blank. The server sends the creature's record on
--- request (R), and the creature is set again until the frame reports a model file (GetModel).
+-- request (R), and the creature is set again until the frame reports a model file (GetModel). It is framed in the same call that gets the file.
+-- A model with a camera in its own file goes back to neutral while the client copies that camera, which comes some frames later when the file has to load (ModelView.lua). It is held at alpha 0 until the view is back: from the start where the fit knows of the camera, and from the copy on for every other viewer (a weapon, the player, a creature the fit lacks).
 -- A locked one keeps its colours under a dim light, with a padlock in the corner; one of GHOSTS, see-through and dark already, keeps the full light.
 local MODEL_LIGHT = { 1, 0, 0, -0.707, -0.707, 0.7, 1.0, 1.0, 1.0, 0.8, 1.0, 1.0, 0.8 }
 local MODEL_DIM = { 1, 0, 0, -0.707, -0.707, 0.3, 1.0, 1.0, 1.0, 0.3, 1.0, 1.0, 0.8 }
 local GHOSTS = { [29767] = true } -- Swift Spectral Gryphon
-local MODEL_RETRY = 0.4
-local MODEL_TRIES = 30 -- 12 seconds
+local MODEL_RETRY = 0.1
+local MODEL_WAIT = 12 -- seconds until a creature is given up on
+local HOLD_MAX = 1 -- seconds: a model whose camera copy is not reported shows after this
 
 local function modelLoaded(model)
 	local file = model.GetModel and model:GetModel()
@@ -32,8 +34,44 @@ local function setStatus(model, text)
 	if model.status then model.status:SetText(text or "") end
 end
 
+local holder = CreateFrame("Frame")
+holder:Hide()
+holder.held = {}
+
+local function release(model)
+	if not holder.held[model] then return end
+	holder.held[model] = nil
+	model.held = nil
+	model:SetAlpha(model.alpha or 1)
+end
+
+local function hold(model)
+	model.held = true
+	model.holdAlpha(model, 0)
+	holder.held[model] = { left = HOLD_MAX }
+	holder:Show()
+end
+
+holder:SetScript("OnUpdate", function (self, elapsed)
+	for model, wait in pairs(self.held) do
+		wait.left = wait.left - elapsed
+		if model.copied and model.mvView then
+			-- The copy is over by now: the view goes back on in the frame that shows the model.
+			ModelViewLib.Frame(model, model.mvEntry, model.mvStart, model.mvOwn)
+			release(model)
+		elseif wait.left <= 0 then
+			-- Not held again at the next framing of the same model.
+			model.copied = true
+			release(model)
+		end
+	end
+	if not next(self.held) then self:Hide() end
+end)
+
 local function frameCreature(model)
 	ModelViewLib.Frame(model, model.shownEntry)
+	-- A camera of the file's own (the fit's seventh value) that the client has yet to copy.
+	if model.mvFit and model.mvFit[7] and not model.copied then hold(model) end
 	if model.SetLight then model:SetLight(unpack(model.locked and not GHOSTS[model.shownEntry] and MODEL_DIM or MODEL_LIGHT)) end
 	setStatus(model, nil)
 end
@@ -42,10 +80,13 @@ local modelLoader = CreateFrame("Frame")
 modelLoader:Hide()
 modelLoader.pending = {}
 modelLoader.wait = 0
+modelLoader.since = 0
 modelLoader:SetScript("OnUpdate", function (self, elapsed)
 	self.wait = self.wait - elapsed
+	self.since = self.since + elapsed
 	if self.wait > 0 then return end
-	self.wait = MODEL_RETRY
+	local since = self.since
+	self.wait, self.since = MODEL_RETRY, 0
 	for model in pairs(self.pending) do
 		if not model:IsVisible() or not model.shownEntry then
 			self.pending[model] = nil
@@ -53,12 +94,16 @@ modelLoader:SetScript("OnUpdate", function (self, elapsed)
 			frameCreature(model)
 			self.pending[model] = nil
 		else
-			model.tries = model.tries + 1
-			if model.tries > MODEL_TRIES then
+			model.waited = model.waited + since
+			if model.waited > MODEL_WAIT then
 				self.pending[model] = nil
 				setStatus(model, "No preview available")
 			else
 				model:SetCreature(model.shownEntry)
+				if modelLoaded(model) then
+					frameCreature(model)
+					self.pending[model] = nil
+				end
 			end
 		end
 	end
@@ -171,12 +216,25 @@ function J.CreateModelView(parent, opts)
 	local model = CreateFrame("DressUpModel", nil, parent)
 	model.kind = opts
 	if opts.raise then model:SetFrameLevel(parent:GetFrameLevel() + opts.raise + 1) end
+	-- A page's own alpha waits while the model is held unseen.
+	model.holdAlpha = model.SetAlpha
+	function model:SetAlpha(alpha)
+		self.alpha = alpha
+		if not self.held then self:holdAlpha(alpha) end
+	end
 	model:SetScript("OnHide", function (self)
+		release(self)
 		self.shownEntry = nil
 		self.over:Hide()
 		if self.backdrop and not opts.keepBackdrop then self.backdrop:Hide() end
 	end)
 	ModelViewLib.Wire(model, VIEW_FACING)
+	-- A facing of exactly 0 marks the client copying the camera; an ordinary draw has the view's facing.
+	model:HookScript("OnUpdateModel", function (self)
+		if self:GetFacing() ~= 0 then return end
+		self.copied = true
+		if self.mvView then hold(self) end
+	end)
 	if opts.wheel == false then model:EnableMouseWheel(false) end
 	if opts.still then model:EnableMouse(false) end
 
@@ -253,6 +311,7 @@ function J.ShowPlayer(model, key, dress, facing)
 	if model.lockLayer then model.lockLayer:Hide() end
 	-- A hidden one loads when it shows (OnShow).
 	if not model:IsVisible() then return end
+	release(model)
 	ModelViewLib.BeforeLoad(model)
 	model:SetUnit("player")
 	if dress then dress(model) end
@@ -273,6 +332,7 @@ function J.ShowCreature(model, entry, locked)
 	locked = locked and true or false
 	if locked or model.lockLayer then J.SetShown(modelLock(model), locked and entry and entry ~= 0) end
 	if not entry or entry == 0 then
+		release(model)
 		ModelViewLib.BeforeLoad(model)
 		model:ClearModel()
 		setStatus(model, nil)
@@ -284,7 +344,8 @@ function J.ShowCreature(model, entry, locked)
 	model.locked = locked
 	if model.shownEntry ~= entry then
 		model.shownEntry = entry
-		model.tries = 0
+		model.waited, model.copied = 0, false
+		release(model)
 		ModelViewLib.BeforeLoad(model)
 		model:ClearModel()
 		model:SetCreature(entry)
@@ -296,6 +357,7 @@ function J.ShowCreature(model, entry, locked)
 	else
 		askRecord(entry)
 		setStatus(model, "Loading...")
+		if not next(modelLoader.pending) then modelLoader.wait, modelLoader.since = MODEL_RETRY, 0 end
 		modelLoader.pending[model] = true
 		modelLoader:Show()
 	end
