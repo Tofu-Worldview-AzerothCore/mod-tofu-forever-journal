@@ -228,8 +228,8 @@
         }
       ],
       "body": [
-        "Gizzlo's daughter learned her letters from bond certificates and her sums from her father's mistakes, which he still denies making.",
-        "She runs a counter of her own from the back of a gilded brutosaur, as far from the family office as a saddle bench allows."
+        "Vezzla and Rozzik's daughter learned her letters from bond certificates and her sums from Gizzlo's mistakes, which he still denies making.",
+        "Bored of the soft life on GM Island, she runs a counter of her own from the back of a gilded brutosaur. Her parents think she is still on the island."
       ],
       "sources": [
         "npc 900150 gossip",
@@ -239,14 +239,14 @@
     {
       "id": 876315,
       "kind": "person",
-      "title": "Tilly Vaultwick",
+      "title": "Tilly Coinwhistle",
       "triggers": [
         {
           "talk": 900149
         }
       ],
       "body": [
-        "Not a Coinwhistle, which may be why both traders who bought the gilded brutosaur were willing to hand her the keys.",
+        "Tilly ran the family's front counter for a year without losing a copper. It earned her the Coinwhistle signet, and city counters open for it.",
         "She learned the concierge's trade in cities where the bank, the post, and the auction house are a long walk apart, and decided that walking was the customer's real complaint."
       ],
       "sources": [
