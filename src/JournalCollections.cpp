@@ -302,6 +302,10 @@ namespace Journal::Collections
         // Tofu: mounts that are an item for a time, 14 days for each: the item is used each time and mounts the rider itself, and nothing is learned. The item, the mount spell it casts. Collected once ridden (Chris, 2026-12-31).
         constexpr std::array<std::pair<uint32, uint32>, 5> TEMPORARY_MOUNTS = { { { 33176, 42667 }, { 33189, 42692 }, { 33182, 42668 }, { 33183, 42680 }, { 33184, 42683 } } }; // Flying Broom, Rickety Magic Broom, and three that never came out: Swift Flying Broom, Old Magic Broom, Swift Magic Broom
 
+        // Tofu: retail mounts and pets of one faction, by item (mod-retail-collection's IDs), where this core's teaching items have no race limit. From retail's ItemSparse race masks (12.1.7). A label only: nothing stops the other faction from using them.
+        constexpr std::array<uint32, 48> ALLIANCE_COLLECTIBLES = { 400032, 400405, 400422, 400435, 400436, 400545, 400554, 400617, 400618, 400639, 400640, 400755, 400775, 400841, 400844, 400873, 400876, 400900, 400935, 400945, 401010, 401015, 401016, 401027, 401048, 401050, 401174, 401194, 401195, 401198, 401214, 401246, 401255, 401292, 401351, 401452, 401460, 401465, 401688, 401740, 410296, 410331, 410341, 411918, 411978, 412404, 412443, 412688 };
+        constexpr std::array<uint32, 44> HORDE_COLLECTIBLES = { 400388, 400389, 400406, 400423, 400546, 400555, 400638, 400641, 400645, 400648, 400756, 400784, 400842, 400843, 400874, 400882, 400901, 400926, 400936, 400946, 401026, 401038, 401045, 401173, 401196, 401197, 401215, 401245, 401256, 401285, 401352, 401451, 401459, 401466, 401689, 401741, 401776, 410332, 410342, 411919, 411979, 412415, 412444, 412687 };
+
         // Tofu: the forms of druids and shamans that are for travel, on the Mounts page as they are: the spell, and a creature that looks like it (Chris, 2026-12-31).
         constexpr std::array<std::pair<uint32, uint32>, 5> CLASS_FORMS =
         { {
@@ -333,13 +337,13 @@ namespace Journal::Collections
             { 37925, Homes::NOTE, Homes::OTHER_WAYS, "", "Junior Apothecary Lawrence in Dragonblight gives it", 571 },
             { 44738, Homes::NOTE, Homes::OTHER_WAYS, "", "Archmage Vargoth in Dalaran gives it, after the achievement Higher Learning", 571 },
             { 44817, Homes::NOTE, Homes::OTHER_WAYS, "", "Mailed by Minigob Manabonk, who picks random players in Dalaran", 571 },
-            { 45061, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Gift Box" },
-            { 45176, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Gift Box" },
-            { 45177, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Gift Box" },
-            { 45178, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Gift Box" },
-            { 45179, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Gift Box" },
+            { 45061, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Old or New Gift Box" },
+            { 45176, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Old or New Gift Box" },
+            { 45177, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Old or New Gift Box" },
+            { 45178, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Old or New Gift Box" },
+            { 45179, Homes::CONTAINER, 54218, "", "One of five colors from a Foam Sword Rack, itself in Landro's Old or New Gift Box" },
             { 46735, Homes::EVENT, 0, "Brewfest", "Goldark Snipehunter in Dun Morogh and Glodrak Huntsniper in Durotar give it, during Brewfest" },
-            { 46783, Homes::CONTAINER, 54218, "", "In the Pile of Candy an Ogre Pinata leaves; the pinata is in Landro's Gift Box" },
+            { 46783, Homes::CONTAINER, 54218, "", "In the Pile of Candy an Ogre Pinata leaves; the pinata is in Landro's Old or New Gift Box" },
             { 46767, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Threadbare challenge at level 80" },
             { 49278, Homes::DROP, Homes::RAIDS, "", "Zafod Boombox lends it during the Gunship Battle in Icecrown Citadel", 631 },
             { 49343, Homes::NOTE, Homes::CHALLENGES, "", "A code for finishing the Long Road challenge at level 80" },
@@ -351,12 +355,17 @@ namespace Journal::Collections
             { 402265, Homes::VENDOR, Homes::SPECIAL_CURRENCY, "", "Meezlo Coinwhistle on GM Island sells it for 25,000,000 gold in Steamwheedle Doubloons, to a character that has bought the Mighty Caravan Brutosaur from her; ask her for rumors" },
         } };
 
-        // Tofu: the containers with a heading of their own: Landro's two boxes, then Meezlo Coinwhistle's.
+        // Tofu: the containers with a heading of their own: Landro's six boxes and crates, then Meezlo Coinwhistle's.
         constexpr uint32 LANDRO_GIFT_BOX = 54218;
         constexpr uint32 LANDRO_PET_BOX = 50301;
+        bool IsLandroBox(uint32 item)
+        {
+            return item == LANDRO_GIFT_BOX || item == LANDRO_PET_BOX || item == 900297 || (item >= 900345 && item <= 900347);
+        }
+
         bool IsSoldBox(uint32 item)
         {
-            return item == LANDRO_GIFT_BOX || item == LANDRO_PET_BOX || (item >= 900082 && item <= 900091) || (item >= 900297 && item <= 900299);
+            return IsLandroBox(item) || (item >= 900082 && item <= 900091) || (item >= 900298 && item <= 900299);
         }
 
         // Spawns looked at per creature on Outland's map, where the zone decides the era.
@@ -1342,6 +1351,13 @@ namespace Journal::Collections
                             }
                         }
                     e.quality = std::max<uint8>(1, quality);
+                    for (uint32 itemId : e.items)
+                    {
+                        if (std::find(ALLIANCE_COLLECTIBLES.begin(), ALLIANCE_COLLECTIBLES.end(), itemId) != ALLIANCE_COLLECTIBLES.end())
+                            e.flags |= ENTRY_ALLIANCE;
+                        else if (std::find(HORDE_COLLECTIBLES.begin(), HORDE_COLLECTIBLES.end(), itemId) != HORDE_COLLECTIBLES.end())
+                            e.flags |= ENTRY_HORDE;
+                    }
                     if (!anyRace)
                     {
                         if (!(races & RACEMASK_HORDE))
@@ -4221,7 +4237,7 @@ namespace Journal::Collections
                 if (theme == Homes::VENDOR || theme == Homes::DROP || theme == Homes::QUEST || theme == Homes::PVP || theme == Homes::NOTE)
                     place = sub;
                 else if (theme == Homes::CONTAINER)
-                    place = sub == LANDRO_GIFT_BOX || sub == LANDRO_PET_BOX ? 0 : sub == Homes::WORLD_CONTAINERS ? 2 : 1;
+                    place = IsLandroBox(sub) ? 0 : sub == Homes::WORLD_CONTAINERS ? 2 : 1;
                 headings.push_back({ theme, place, std::move(name), sub, group });
             }
             std::sort(headings.begin(), headings.end(), [](Heading const& a, Heading const& b) { return std::tie(a.theme, a.group, a.place, a.name, a.sub) < std::tie(b.theme, b.group, b.place, b.name, b.sub); });

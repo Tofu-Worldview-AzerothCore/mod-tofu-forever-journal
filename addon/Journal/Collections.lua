@@ -1,5 +1,7 @@
 -- The Mounts and Pets tabs, and what every Collections page shares: what a source row says and opens, and the Source button. Tofu: at the left a search box, the Organize button, and core's sidebar with the page's categories (CollectionTree.lua); in the middle the category's list with its count and order; at the right the selected one's model, a Summon button, and Source. The item pages (Toys, Consumables, Wardrobe, Curiosities, Treasures) are in TofuCabinet.lua. Data from CollectionData.lua.
 
+-- Tofu: what a Horde character's preview shows for a flight form (Tauren): the spell, and a creature with that look. The catalog holds the Alliance one.
+local HORDE_FORMS = { [33943] = 900202, [40120] = 23134 }
 local J = Journal
 local setShown = J.SetShown
 local band = bit.band
@@ -864,7 +866,7 @@ local function buildTab(kind, panel)
 		end
 
 		-- One you haven't collected still shows, dimmed and with a padlock.
-		J.ShowCreature(model, e.creature, not e.mine)
+		J.ShowCreature(model, UnitFactionGroup("player") == "Horde" and HORDE_FORMS[e.id] or e.creature, not e.mine)
 		local c = J.Companion(kind, e)
 		raiseAction()
 		local slot = J.FormSlot(e)
