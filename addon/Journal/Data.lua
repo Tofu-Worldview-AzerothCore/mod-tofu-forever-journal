@@ -138,27 +138,20 @@ end)
 
 -- (Journal.InstanceLevels is the public one, by Dungeon Finder id.)
 -- An instance's levels on a tier's tab: its own, or for a tab of another expansion (40 player
--- Onyxia and Naxxramas with the classic raids) that expansion's top level, as its raids have. The
--- best level is a dungeon's, "~32-40" across its wings when they differ.
+-- Onyxia and Naxxramas with the classic raids) that expansion's top level, as its raids have.
 local TOP_LEVEL = { [0] = 60, [1] = 70, [2] = 80 }
 function J.TierLevels(inst, tier)
 	if tier and inst.expansion ~= tier and TOP_LEVEL[tier] then
-		return TOP_LEVEL[tier], TOP_LEVEL[tier], nil
+		return TOP_LEVEL[tier], TOP_LEVEL[tier]
 	end
-	local minLevel, maxLevel = inst.low or inst.minLevel, inst.high or inst.maxLevel
-	if inst.raid or not inst.targetLevel or inst.targetLevel == 0 then return minLevel, maxLevel, nil end
-	local lo, hi = inst.targetLevel, inst.targetLevel
-	for _, w in ipairs(inst.wings) do
-		if (w.targetLevel or 0) > 0 then lo, hi = math.min(lo, w.targetLevel), math.max(hi, w.targetLevel) end
-	end
-	return minLevel, maxLevel, lo == hi and ("~" .. lo) or ("~" .. lo .. "-" .. hi)
+	return inst.low or inst.minLevel, inst.high or inst.maxLevel
 end
 
 -- For other addons (Journal.API 3): an instance's levels as the journal shows them, by the
 -- Dungeon Finder id of the instance or of one of its wings, nil while unknown (asking starts
 -- loading the list). One entry per expansion it has tabs in (40 player Onyxia at 60, the Wrath one
--- at 80), oldest first: { expansion, raid, minLevel, maxLevel, best ("~31", "~32-40", nil for
--- raids), players (its largest tab), wings = { { name, minLevel, maxLevel, best } } }.
+-- at 80), oldest first: { expansion, raid, minLevel, maxLevel,
+-- players (its largest tab), wings = { { name, minLevel, maxLevel } } }.
 -- Journal.OnInstanceLevels(callback) calls back each time the list is loaded or reloaded.
 local levelCallbacks = {}
 
@@ -173,14 +166,13 @@ local function indexLevels()
 		players[inst.expansion] = players[inst.expansion] or 0
 		local wings = {}
 		for _, w in ipairs(inst.wings) do
-			table.insert(wings, { name = w.name, minLevel = w.minLevel, maxLevel = w.maxLevel,
-				best = (w.targetLevel or 0) > 0 and ("~" .. w.targetLevel) or nil })
+			table.insert(wings, { name = w.name, minLevel = w.minLevel, maxLevel = w.maxLevel })
 		end
 		local versions = {}
 		for e, size in pairs(players) do
-			local minLevel, maxLevel, best = J.TierLevels(inst, e ~= inst.expansion and e or nil)
+			local minLevel, maxLevel = J.TierLevels(inst, e ~= inst.expansion and e or nil)
 			table.insert(versions, { expansion = e, raid = inst.raid, minLevel = minLevel, maxLevel = maxLevel,
-				best = best, players = size > 0 and size or nil, wings = e == inst.expansion and wings or {} })
+				players = size > 0 and size or nil, wings = e == inst.expansion and wings or {} })
 		end
 		table.sort(versions, function (a, b) return a.expansion < b.expansion end)
 		if (tonumber(inst.lfgId) or 0) > 0 then levelsByLfg[inst.lfgId] = versions end
