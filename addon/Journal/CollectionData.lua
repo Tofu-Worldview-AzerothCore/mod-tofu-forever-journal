@@ -311,6 +311,7 @@ end
 
 -- Tofu (C1): who of the account has each mount, pet, and used consumable: id -> 1 this character, 2 a Horde one, 4 an Alliance one, added up (OWN, src/JournalTofuCounts.cpp). nil until the server answered, or for good from one without it.
 local owners, ownersAt = {}, {}
+local collectedOn = {} -- of mounts and pets from the same answer: id -> when the account first had it
 local riding -- this character's riding skill, from the same answer for mounts; nil when the server doesn't say
 function J.RidingSkill() return riding end
 local OWNER_KINDS = { mounts = true, pets = true, consumables = true }
@@ -322,15 +323,22 @@ function J.RefreshOwners(kind, done)
 	J.Request("OWN", { J.KINDS[kind].letter }, function (result)
 		if J.IsKept() then ownersAt[kind] = nil end
 		if result then
-			local list = {}
-			for _, r in ipairs(result.rows) do if r[1] == "R" then riding = tonumber(r[2]) elseif tonumber(r[1]) then list[tonumber(r[1])] = tonumber(r[2]) or 0 end end
-			owners[kind] = list
+			local list, dates = {}, {}
+			for _, r in ipairs(result.rows) do
+				if r[1] == "R" then riding = tonumber(r[2])
+				elseif tonumber(r[1]) then
+					local id, at = tonumber(r[1]), tonumber(r[3]) or 0
+					list[id] = tonumber(r[2]) or 0
+					if at > 0 then dates[id] = at end -- 1: had before the server kept count
+				end
+			end
+			owners[kind], collectedOn[kind] = list, dates
 			J.Fire("COLLECTION_OWNED", kind)
 		end
 		if done then done() end
 	end)
 end
-J.On("CACHE_RESET", function () owners, ownersAt = {}, {} end)
+J.On("CACHE_RESET", function () owners, ownersAt, collectedOn = {}, {}, {} end)
 
 -- Had by any character of the account, of a faction, or by this one (mine).
 local function hadIn(kind, e, view, mine)
@@ -688,6 +696,8 @@ function J.AcquiredAt(kind, e)
 		if t and kind == "consumables" then return math.max(t.at, stamps(kind).at[e.id] or 0) end
 		return t and t.at or nil
 	end
+	local at = collectedOn[kind] and collectedOn[kind][e.id]
+	if at then return at > 1 and at or 0 end
 	return stamps(kind).at[e.id]
 end
 
@@ -1134,6 +1144,11 @@ events:SetScript("OnEvent", function (self, event)
 		-- again when they're opened, so there's nothing to do while the journal is closed.
 		return
 	else
+		if event == "COMPANION_LEARNED" then
+			-- One just learned has its date on the server.
+			ownersAt.mounts, ownersAt.pets = nil, nil
+			if J.frame and J.frame:IsShown() then J.Debounce("collection-dates", 1.0, function () J.RefreshOwners("mounts") J.RefreshOwners("pets") end) end
+		end
 		J.Debounce("collection-companions", 0.3, function () J.Fire("COMPANIONS") end)
 	end
 end)

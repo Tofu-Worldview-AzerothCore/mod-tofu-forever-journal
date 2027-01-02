@@ -68,6 +68,7 @@ namespace Journal::Account
         KIND_BOSS = 25,          // dungeon or raid boss defeated on any difficulty, by Journal::Counts::BossId (JournalTofuCounts.cpp), earlier kills by what proves them (SetBossProofs); date: the first recorded one, 0 when only a proof is left
         KIND_CURRENCY = 26,      // currency obtained, by item, count how many (JournalTofuEmblems.cpp); arena points (43307) alone are written there by hand: count is what the character held when last looked at, last 0 until it earned some
         KIND_KEPT_QUEST = 27,    // quest turned in that a spell can take off the core's list again (TurnedIn), count 1; read as KIND_QUEST; date: when it was first recorded
+        KIND_COLLECTED = 28,     // mount or companion spell first had by the account, by spell (JournalTofuCounts.cpp), count 1; date: when it was learned, 0 for one had before it kept count. A copy written straight to character_spell has no row
         KIND_COUNT
     };
 

@@ -198,6 +198,7 @@ local function load()
 	if J.ServerStatus() or not J.Has(J.HELLO_COLLECTIONS) then return end
 	J.Fire("COMPANIONS")
 	for _, kind in ipairs({ "mounts", "pets" }) do
+		J.RefreshOwners(kind) -- brings when each was first had, which Recent goes by
 		J.LoadCatalog(kind, function (catalog)
 			if not catalog then
 				if not state.data[kind] then shell.Say("Your " .. J.KINDS[kind].name:lower() .. " couldn't be loaded", "Try again in a moment with /journal refresh.") end

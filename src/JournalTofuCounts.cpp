@@ -7,7 +7,7 @@
  *       <instance>,<bosses>,<viewer>,<Horde>,<Alliance>,<both>,<rares>,<viewer>,<Horde>,<Alliance>,<rare encounters>   bit masks by boss key; bosses: the encounters that are no rares; both: the ones with a Horde and an Alliance version, done for the account only once each faction has defeated its own; rares and the three after it: by boss key less 100, killed as the Rares page counts it (Account::KIND_KILL); rare encounters: the encounters that are a rare by rank, by boss key
  *       S,<instance>,<variant>,<players>                         the players a mode is made for, where that isn't how many it lets in (mod-dynamic-scaling)
  *   OWN:<req>:<kind>  -> OWNR:<req>:<kind>:<rows>, OWND rows, OWNE
- *       <id>,<who>    kind M mounts, P pets, K consumables; who: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; only what someone has. Of mounts also R,<skill>: the viewer's riding skill, for the speed of mounts that go by it
+ *       <id>,<who>,<date>    kind M mounts, P pets, K consumables; who: 1 the viewer, 2 a Horde character, 4 an Alliance character, added up; only what someone has; date: of mounts and pets, when the account first had it, 1 when it had it before the journal kept count, 0 when unknown. Of mounts also R,<skill>: the viewer's riding skill, for the speed of mounts that go by it
  *
  * Released under the MIT License.
  */
@@ -27,6 +27,7 @@
 #include "Map.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include "PlayerScript.h"
 #include "ScriptMgr.h"
 #include "StringFormat.h"
 #include "UnitScript.h"
@@ -36,6 +37,7 @@
 #include <map>
 #include <set>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace
 {
@@ -67,6 +69,7 @@ namespace
     // Built at startup and only read after, from map threads too.
     std::vector<Index::BossRef> sBosses;
     std::unordered_map<uint32, uint32> sEither; // creature whose death is a kill that the core credits nobody for -> boss id
+    std::unordered_set<uint32> sCollected; // the mount and companion spells of the catalogs
 
     // Everyone in the instance, on the map's own thread.
     void Defeated(Map* map, uint32 boss)
@@ -159,6 +162,46 @@ namespace
                 who |= snap.InView(d.guid, Account::View::HORDE) ? WHO_HORDE : WHO_ALLIANCE;
             }
         return who;
+    }
+
+    constexpr uint32 BEFORE_COUNT = 1;
+
+    // When the account first had a mount or companion: the earliest row of those who have it. BEFORE_COUNT when any of them had it before the journal kept count, 0 with no row. Copies that mod-account-bound writes have no row.
+    uint32 CollectedOn(Account::Snapshot const& snap, uint32 id)
+    {
+        std::vector<Account::Done> const* holders = snap.Who(Account::KIND_SPELL, id);
+        std::vector<Account::Done> const* rows = snap.Who(Account::KIND_COLLECTED, id);
+        if (!holders || !rows)
+            return 0;
+        uint32 first = 0;
+        for (Account::Done const& d : *holders)
+            for (Account::Done const& row : *rows)
+                if (row.guid == d.guid)
+                {
+                    if (!row.date)
+                        return BEFORE_COUNT;
+                    first = first ? std::min(first, row.date) : row.date;
+                }
+        return first;
+    }
+
+    // At startup, before anyone plays: everyone who has a spell that has no row at all had it before the journal kept count. Per spell, so that one new to the catalogs is covered, and a seed that failed runs again.
+    void ReadCollected()
+    {
+        for (char letter : { 'M', 'P' })
+            for (uint32 id : Collections::CatalogIds(letter))
+                sCollected.insert(id);
+        std::unordered_set<uint32> unseen = sCollected;
+        if (QueryResult result = CharacterDatabase.Query("SELECT DISTINCT `id` FROM `mod_forever_journal_tofu_account_record` WHERE `kind` = {}", uint32(Account::KIND_COLLECTED)))
+            do
+                unseen.erase(result->Fetch()[0].Get<uint32>());
+            while (result->NextRow());
+        if (unseen.empty())
+            return;
+        std::string ids;
+        for (uint32 id : unseen)
+            ids += (ids.empty() ? "" : ",") + std::to_string(id);
+        CharacterDatabase.DirectExecute("INSERT IGNORE INTO `mod_forever_journal_tofu_account_record` (`guid`, `kind`, `id`, `count`, `first`, `last`) SELECT `guid`, {}, `spell`, 1, 0, 0 FROM `character_spell` WHERE `spell` IN ({})", uint32(Account::KIND_COLLECTED), ids);
     }
 
     // A rare of the journal's lists, beside the encounters.
@@ -259,12 +302,14 @@ namespace
                 items.push_back(item);
             wanted.push_back({ Account::KIND_USED, items });
         }
+        if (kind == Account::KIND_SPELL)
+            wanted.push_back({ Account::KIND_COLLECTED, ids });
         Account::Load(player, wanted, [answer, kind, ids, riding, temporary](Player* viewer, Account::Snapshot const& snap)
         {
             std::vector<std::string> rows;
             for (uint32 id : ids)
                 if (uint32 const who = WhoHas(snap, kind, id))
-                    rows.push_back(Acore::StringFormat("{},{}", id, who));
+                    rows.push_back(Acore::StringFormat("{},{},{}", id, who, kind == Account::KIND_SPELL ? CollectedOn(snap, id) : 0));
             for (auto const& [item, spell] : temporary)
                 if (uint32 const who = WhoHas(snap, Account::KIND_USED, item))
                     rows.push_back(Acore::StringFormat("{},{}", spell, who));
@@ -273,6 +318,18 @@ namespace
             answer(viewer, rows);
         });
     }
+
+    class JournalTofuCountsPlayer : public PlayerScript
+    {
+    public:
+        JournalTofuCountsPlayer() : PlayerScript("JournalTofuCountsPlayer", { PLAYERHOOK_ON_LEARN_SPELL }) { }
+
+        void OnPlayerLearnSpell(Player* player, uint32 spell) override
+        {
+            if (sCollected.count(spell))
+                Account::Record(player, Account::KIND_COLLECTED, spell);
+        }
+    };
 
     class JournalTofuCountsEncounter : public GlobalScript
     {
@@ -318,6 +375,7 @@ namespace
             sBosses = Index::Bosses();
             ReadRares();
             ReadProofs();
+            ReadCollected();
         }
     };
 }
@@ -326,6 +384,7 @@ void AddJournalTofuCounts()
 {
     Journal::RegisterCommand("DNG", [](Player* player, std::string_view /*command*/, std::string const& req, std::vector<std::string_view> const& /*args*/) { HandleBosses(player, req); }, 2.0f);
     Journal::RegisterCommand("OWN", [](Player* player, std::string_view /*command*/, std::string const& req, std::vector<std::string_view> const& args) { HandleOwners(player, req, args); }, 2.0f);
+    new JournalTofuCountsPlayer();
     new JournalTofuCountsEncounter();
     new JournalTofuCountsDeath();
     new JournalTofuCountsWorld();
