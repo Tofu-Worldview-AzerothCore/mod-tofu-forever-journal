@@ -1,6 +1,7 @@
 -- Tofu Worldview fork: what there is to know about a quest besides its work and its rewards: what ends it, what it asks for, how often it comes, and its rotation. The one place that says it, for every list and pane of quests:
 --   J.LoadQuestSource(id, done)          what the server knows of where a quest comes from and what ends it (QSTI, src/JournalQuests.cpp); done(nil) when it can't say
---   J.QuestDetails(q, src)               the entries, a list of { key, icon, label, color, text, note, click, tip }; key: "limited", "gone", "choice", "event", "needs", "repeats", or "rotation". src nil: only what the quest's own row says
+--   J.AddLimitLines(tip, q)              the "limited" and "progression" entries in a quest's hover, asking the server first when it has to
+--   J.QuestDetails(q, src)               the entries, a list of { key, icon, label, color, text, note, click, tip }; key: "progression", "limited", "gone", "choice", "event", "needs", "repeats", or "rotation". src nil: only what the quest's own row says
 -- The V row's bits (Data.lua): 128 something besides a stage or a level ends the quest, 256 which it has for this character.
 
 local J = Journal
@@ -8,11 +9,11 @@ local Q = J.QUEST
 
 local VIOLET, RED, GRAY, GOLD, GREEN = "c299ff", "ff8060", "a8a298", "ffd200", "5fd35f"
 local ICONS = {
-	limited = "Interface\\Icons\\INV_Misc_PocketWatch_01", gone = "Interface\\RaidFrame\\ReadyCheck-NotReady", choice = "Interface\\Icons\\INV_Misc_Note_01", event = "Interface\\Icons\\INV_Misc_PocketWatch_02",
+	progression = "Interface\\Icons\\INV_Misc_PocketWatch_01", limited = "Interface\\Icons\\INV_Misc_PocketWatch_01", gone = "Interface\\RaidFrame\\ReadyCheck-NotReady", choice = "Interface\\Icons\\INV_Misc_Note_01", event = "Interface\\Icons\\INV_Misc_PocketWatch_02",
 	needs = "Interface\\Icons\\INV_Misc_Key_03", repeats = "Interface\\GossipFrame\\DailyQuestIcon", rotation = "Interface\\Icons\\INV_Misc_Dice_01",
 }
-local LABELS = { limited = "Limited time", gone = "Gone", choice = "Pick one", event = "World event", needs = "Requires", repeats = "Repeats", rotation = "Rotation" }
-local COLORS = { limited = VIOLET, gone = RED }
+local LABELS = { progression = "Progression", limited = "Limited time", gone = "Gone", choice = "Pick one", event = "World event", needs = "Requires", repeats = "Repeats", rotation = "Rotation" }
+local COLORS = { progression = VIOLET, limited = VIOLET, gone = RED }
 local CHECK = " |TInterface\\RaidFrame\\ReadyCheck-Ready:14|t"
 local MOST = 6 -- lines of one kind
 
@@ -91,11 +92,11 @@ end
 
 local function openQuest(id) return function () Journal.OpenQuest(id) end end
 local OPENS = {
-	q = openQuest, l = openQuest,
+	q = openQuest, l = openQuest, h = openQuest,
 	r = function (id) return J.IsReputation and J.IsReputation(id) and function () Journal.OpenReputation(id) end or nil end,
 	a = function (id) return Journal.OpenAchievement and function () Journal.OpenAchievement(id) end or nil end,
 }
-local TIPS = { q = "Click to open this quest.", l = "Click to open this quest.", r = "Click to open this reputation.", a = "Click to open this achievement." }
+local TIPS = { h = "Click to open this quest.", q = "Click to open this quest.", l = "Click to open this quest.", r = "Click to open this reputation.", a = "Click to open this achievement." }
 
 function J.QuestDetails(q, src)
 	local out, count = {}, {}
@@ -109,16 +110,19 @@ function J.QuestDetails(q, src)
 	local mine = not has(q, 1)
 	local once = q.state == Q.DONE and bit.band(q.flags or 0, 7) == 0 -- done, and it doesn't come back: nothing can end it or be missing
 
+	-- Tied to progression stages: said for every character, done or not.
+	local era = q.era or 0
+	if J.IsProgression(era, q.endStage, has(q, 4)) then
+		local on, stage = J.Has(J.HELLO_PROGRESSION), J.state or 18
+		local at = on and "You are at stage " .. stage .. "." or nil
+		local function named(n) local tier = J.TIER_NAMES and J.TIER_NAMES[n] return n .. (tier and " (" .. tier .. ")" or "") end
+		if era > 0 then add("progression", J.StageLine(named(era)) .. ".", on and stage >= era and "You are past it." or at) end
+		if (q.endStage or 0) > 0 and (not on or stage < q.endStage) and not once then add("progression", "Goes away for good at progression stage " .. named(q.endStage) .. ".", at) end
+	end
+
 	if not once then
 		-- what ended it, or will
-		if (q.endStage or 0) > 0 and J.Has(J.HELLO_PROGRESSION) then
-			local stage, tier = J.state or 18, J.TIER_NAMES and J.TIER_NAMES[q.endStage]
-			if stage < q.endStage then
-				add("limited", "Goes away for good at progression stage " .. q.endStage .. (tier and " (" .. tier .. ")" or "") .. ".", "You are at stage " .. stage .. ".")
-			else
-				add("gone", "It went away at progression stage " .. q.endStage .. ".")
-			end
-		end
+		if (q.endStage or 0) > 0 and J.Has(J.HELLO_PROGRESSION) and (J.state or 18) >= q.endStage then add("gone", "It went away at progression stage " .. q.endStage .. ".") end
 		if (q.endLevel or 0) > 0 and mine then
 			local level = UnitLevel("player") or 0
 			if level > q.endLevel then add("gone", "It can only be done up to level " .. q.endLevel .. ".") else add("limited", "Can't be done after level " .. q.endLevel .. ".", "You are level " .. level .. ".") end
@@ -142,7 +146,7 @@ function J.QuestDetails(q, src)
 			elseif name then
 				local where = e.kind == "Q" and (e.have == 1 and "It is in your quest log." or "You haven't turned it in yet.") or "You haven't taken it yet."
 				add("limited", "Goes away " .. (e.kind == "T" and "once you take " or "for good once you turn in ") .. name .. ".", mine and where or nil, "q", e.id)
-			elseif #ends == 1 then
+			elseif not count.limited then
 				add("limited", "Goes away once you get further in its story.")
 			end
 		end
@@ -159,8 +163,8 @@ function J.QuestDetails(q, src)
 
 		for _, n in ipairs(src and src.needs or {}) do
 			local name = paint(GOLD, n.name)
-			local text = n.kind == "r" and standing(n.value) .. " with " .. name or n.kind == "s" and name .. " " .. n.value or n.kind == "a" and "The achievement " .. name or n.kind == "l" and name .. " in your quest log" or name
-			add("needs", text .. (n.met and CHECK or ""), not n.met and (n.kind == "r" and "You are " .. progress(n.have) .. "." or n.kind == "s" and "You have " .. n.have .. ".") or nil, n.kind, n.id)
+			local text = n.kind == "r" and standing(n.value) .. " with " .. name or n.kind == "s" and name .. " " .. n.value or n.kind == "a" and "The achievement " .. name or n.kind == "l" and name .. " in your quest log" or n.kind == "h" and "Not while you are working toward " .. name or name
+			add("needs", text .. (n.met and CHECK or ""), not n.met and (n.kind == "r" and "You are " .. progress(n.have) .. "." or n.kind == "s" and "You have " .. n.have .. "." or n.kind == "h" and "Turn that in first.") or nil, n.kind, n.id)
 		end
 	end
 
@@ -176,4 +180,23 @@ function J.QuestDetails(q, src)
 	elseif bit.band(flags, 2) ~= 0 then add("repeats", "Weekly.")
 	elseif bit.band(flags, 4) ~= 0 then add("repeats", "It can be turned in again and again.") end
 	return out
+end
+
+function J.AddLimitLines(tip, q)
+	local server = has(q, 128)
+	if not (q.id and (server or (q.endStage or 0) > 0 or (q.endLevel or 0) > 0 or J.IsProgression(q.era, q.endStage, has(q, 4)))) then return end
+	local got, inline = nil, true
+	if server then
+		local owner = tip.GetOwner and tip:GetOwner()
+		J.LoadQuestSource(q.id, function (src)
+			if inline then got = src return end
+			-- the answer came after the hover was drawn: draw it again
+			if src and owner and tip:IsShown() and tip:GetOwner() == owner and owner:GetScript("OnEnter") then owner:GetScript("OnEnter")(owner) end
+		end)
+		inline = false
+	end
+	local c = J.PROGRESSION_COLOR
+	for _, e in ipairs(J.QuestDetails(q, got)) do
+		if e.key == "progression" or e.key == "limited" then tip:AddLine(LABELS[e.key] .. ": " .. e.text, c[1], c[2], c[3], true) end
+	end
 end

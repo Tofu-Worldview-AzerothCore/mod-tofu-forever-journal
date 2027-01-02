@@ -118,8 +118,10 @@ local function take(result)
 	if not J.IsKept() then db.ahead = (tonumber(result.meta[2]) or now) - now end
 	local ahead = db.ahead or 0
 	local first, last = now - (MONTHS_AWAY + 2) * 31 * DAY, now + (MONTHS_AWAY + 2) * 31 * DAY
-	for _, e in ipairs(list) do e.windows, e.endless = {}, false end
+	for _, e in ipairs(list) do e.windows, e.endless, e.gated = {}, false, false end
 	for _, r in ipairs(result.rows) do
+		local gate = r[1] == "G" and byEvent[tonumber(r[2]) or 0]
+		if gate then gate.gated = true end
 		local event = tonumber(r[1]) or 0
 		local e, period, last_ = byEvent[event], tonumber(r[4]) or 0, tonumber(r[5]) or 0
 		if e then
@@ -190,7 +192,7 @@ local function parseEvent(result)
 		elseif r[1] == "L" and boss[n(2)] then
 			table.insert(boss[n(2)].loot, { box = n(3) == 1, item = n(4), chance = n(5), quality = n(6), quest = n(7) == 1, name = s(8) })
 		elseif r[1] == "Q" then
-			table.insert(out.quests, { quest = n(2), faction = SIDES[n(3)], era = n(4), repeats = tostring(r[5]), A = n(6) == 1, H = n(7) == 1, C = n(8) == 1, shown = n(9) == 1, level = n(10), name = s(11) })
+			table.insert(out.quests, { quest = n(2), faction = SIDES[n(3)], era = n(4), repeats = tostring(r[5]), A = n(6) == 1, H = n(7) == 1, C = n(8) == 1, shown = n(9) == 1, level = n(10), name = s(11), limited = n(12) == 1 })
 		elseif r[1] == "X" then
 			local x = handIn[n(2)]
 			if not x then
@@ -342,7 +344,7 @@ local function rowFields(e, w)
 		desc, figure = windowText(w, now), w.start > now and inText(w.start - now) or ""
 	end
 	local label = w and e.labels and e.labels[w.event]
-	return { icon = e.icon, name = label and e.name .. ": " .. label or e.name, figure = figure, desc = desc }
+	return { icon = e.icon, name = label and e.name .. ": " .. label or e.name, figure = figure, desc = desc, tags = e.gated and { J.PROGRESSION_TAG } or nil }
 end
 
 -----------------------------------------
@@ -401,12 +403,55 @@ local function drawDates(d, e, x, picked)
 	if #e.windows == 0 then d.Note("The server has no date for it.") end
 end
 
+local function inView(q, view)
+	if view == "C" then return q.shown end
+	return view == "E" or not q.faction or q.faction == view
+end
+local function stagesIn(set)
+	local out = {}
+	for stage in pairs(set) do table.insert(out, stage) end
+	table.sort(out)
+	return out
+end
+local function addOpens(tip, set)
+	local c = J.PROGRESSION_COLOR
+	for _, stage in ipairs(stagesIn(set)) do
+		if stage > 0 then tip:AddLine("Progression: opens at stage " .. stage .. "/18.", c[1], c[2], c[3], true) end
+	end
+end
+
+-- What of the card waits for a progression stage: "Progression: 23 quests open at stage 8, 37 at stage 13.", or nil.
+local function progressionText(x, view)
+	local out = {}
+	local function add(list, one, many, counts)
+		local per, stages = {}, {}
+		for _, o in ipairs(list) do
+			if o.era > 0 and counts(o) then
+				per[o.era] = (per[o.era] or 0) + 1
+				stages[o.era] = true
+			end
+		end
+		local parts = {}
+		for i, stage in ipairs(stagesIn(stages)) do
+			local n = per[stage]
+			local what = i == 1 and " " .. (n == 1 and one or many) .. (n == 1 and " opens" or " open") or ""
+			table.insert(parts, J.Number(n) .. what .. " at stage " .. stage)
+		end
+		if #parts > 0 then table.insert(out, table.concat(parts, ", ") .. ".") end
+	end
+	add(x.quests, "quest", "quests", function (q) return inView(q, view) end)
+	add(x.bosses, "boss", "bosses", function () return true end)
+	add(x.decks, "deck", "decks", function () return true end)
+	if #out > 0 then return "Progression: " .. table.concat(out, " ") end
+end
+
 local function drawBosses(d, e, x)
 	local w = current(e)
 	for _, b in ipairs(x.bosses) do
 		local locked, inside = J.StageLocked(b.era), b.instance > 0
 		local tags = {}
 		if b.finder then table.insert(tags, "Dungeon Finder") end
+		if J.IsProgression(b.era, nil, true) then table.insert(tags, J.PROGRESSION_TAG) end
 		-- of the four of Zul'Gurub, the one that is there now
 		if #x.bosses > 1 and w and w.event == b.event and w.start <= time() then table.insert(tags, "|cff66ff66On now|r") end
 		local click, tip
@@ -417,6 +462,7 @@ local function drawBosses(d, e, x)
 		end
 		d.Row({ icon = b.creature > 0 and SKULL or ICONS .. "INV_Box_01", name = b.name, tags = tags, desc = b.where, locked = locked, click = click, tip = function (t)
 			if b.creature > 0 then t:AddLine("Level " .. (b.low < b.high and b.low .. " to " .. b.high or b.high), 1, 1, 1) end
+			addOpens(t, { [b.era] = true })
 			J.AddLockLine(t, b.era)
 			if tip then hint(tip)(t) end
 		end })
@@ -430,10 +476,6 @@ local function drawLoot(d, b)
 	end
 end
 
-local function inView(q, view)
-	if view == "C" then return q.shown end
-	return view == "E" or not q.faction or q.faction == view
-end
 local function doneIn(q, view)
 	if view == "E" then return q.A or q.H end
 	return q[view]
@@ -450,13 +492,15 @@ local function questRows(x, view)
 			local key = name .. "/" .. q.repeats
 			local g = by[key]
 			if not g then
-				g = { name = name, repeats = q.repeats, era = q.era, done = 0, quests = {} }
+				g = { name = name, repeats = q.repeats, era = q.era, done = 0, quests = {}, opens = {} }
 				by[key] = g
 				table.insert(out, g)
 			end
 			table.insert(g.quests, q)
 			if doneIn(q, view) then g.done = g.done + 1 else g.open = g.open or q end
 			g.era = math.min(g.era, q.era)
+			if q.era > 0 then g.opens[q.era] = true end
+			g.limited = g.limited or q.limited
 		end
 	end
 	local ORDER = { D = 1, W = 2, M = 3 }
@@ -477,12 +521,17 @@ local function drawQuests(d, rows)
 		local target, many = g.open or g.quests[1], #g.quests > 1
 		local locked, done = J.StageLocked(g.era), g.done == #g.quests
 		local faction = not many and target.faction
-		d.Row({ icon = not done and (g.repeats ~= "N" and g.repeats ~= "Y" and DAILY or QUEST) or nil, done = done, name = faction and J.QuestText({ name = g.name, team = faction, plain = locked, bare = true }) or g.name, tags = REPEATS[g.repeats] and { REPEATS[g.repeats] } or nil, locked = locked,
+		local tags = { REPEATS[g.repeats] }
+		if next(g.opens) then table.insert(tags, J.PROGRESSION_TAG) end
+		if g.limited then table.insert(tags, "|cffc299ffLimited|r") end
+		d.Row({ icon = not done and (g.repeats ~= "N" and g.repeats ~= "Y" and DAILY or QUEST) or nil, done = done, name = faction and J.QuestText({ name = g.name, team = faction, plain = locked, bare = true }) or g.name, tags = tags, locked = locked,
 			figure = many and J.Count(g.done, #g.quests) or "",
 			click = function () Journal.OpenQuest(target.quest) end,
 			tip = function (tip)
 				if not many and target.level > 0 then tip:AddLine("Level " .. target.level, 1, 1, 1) end
 				if faction then tip:AddLine(J.FactionText(faction, J.FACTION_NAME[faction] .. " only")) end
+				addOpens(tip, g.opens)
+				if g.limited then tip:AddLine("Limited time: something you do ends it. The quest's page says what.", J.PROGRESSION_COLOR[1], J.PROGRESSION_COLOR[2], J.PROGRESSION_COLOR[3], true) end
 				J.AddLockLine(tip, g.era)
 				hint(many and "Click to open the first one that is not done." or "Click to open the quest.")(tip)
 			end })
@@ -565,6 +614,8 @@ local function drawDetail(d, e, x, window)
 		d.Note(x and "The server did not answer. Pick the event again to retry." or "Loading...")
 		return
 	end
+	local progression = progressionText(x, view)
+	if progression then d.Line(progression, unpack(J.PROGRESSION_COLOR)) end
 	if #x.bosses > 0 then
 		if d.Fold("bosses", x.bosses[1].creature == 0 and "Treasure" or "Bosses", J.Number(#x.bosses)) then drawBosses(d, e, x) end
 		local b = x.bosses[1]
@@ -687,7 +738,7 @@ local function build(panel)
 				tip:AddLine(weekday(cell.from) .. ", " .. J.MONTHS[cell.month] .. " " .. cell.day, 1, 0.82, 0)
 				for _, o in ipairs(all) do
 					local w = o.w
-					tip:AddDoubleLine(o.e.name, o.e.own and clock(o.e.hour, o.e.minute) or isShort(w) and clockOf(w.start) or windowText(w, time()), 1, 1, 1, 0.7, 0.7, 0.7)
+					tip:AddDoubleLine(o.e.gated and o.e.name .. " " .. J.PROGRESSION_TAG or o.e.name, o.e.own and clock(o.e.hour, o.e.minute) or isShort(w) and clockOf(w.start) or windowText(w, time()), 1, 1, 1, 0.7, 0.7, 0.7)
 				end
 			end
 		end

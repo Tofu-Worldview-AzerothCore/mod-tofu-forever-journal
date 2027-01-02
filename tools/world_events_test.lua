@@ -26,6 +26,7 @@ local DATES = {
 	comes(20, 42 * DAY, at_(2026, 12, 18, 17), at_(2026, 12, 22, 17)),
 	comes(28, 60 * DAY, at_(2026, 12, 20), at_(2027, 1, 4)), comes(29, 60 * DAY, at_(2027, 1, 4), at_(2027, 1, 19)),
 	"7,1,1,0,0",
+	"G,12,8", "G,12,13",
 }
 local CARDS = {
 	["12"] = { "B,0,23682,12,80,80,13,285,189,0,-1,-1,Scarlet Monastery,Headless Horseman,8",
@@ -180,7 +181,7 @@ function CHECK(t)
 		eq(asked.VND, "E:12")
 		plain()
 		eq(page().detail.badges.items[1].icon.__texture, page().picked.icon)
-		assert(line("Headless Horseman").desc:GetText() == "Scarlet Monastery" and tags("Headless Horseman") == "Dungeon Finder", "the boss")
+		assert(line("Headless Horseman").desc:GetText() == "Scarlet Monastery" and tags("Headless Horseman") == "Dungeon Finder; Progression", "the boss")
 		local to = led("OpenInstance", function () click("Headless Horseman") end)
 		assert(to[1] == 189 and to[2].boss == 8, "the boss's row leads elsewhere")
 		assert(not find(function (f) return rawget(f, "fold") == "loot" and f:IsVisible() end), "loot of a boss that has a page")
@@ -220,11 +221,18 @@ function CHECK(t)
 		tick(1)
 		assert(J.view.section == "events" and page().picked and page().picked.id == "faire", "Back doesn't come back to the fair")
 	end)
+	t.step("what waits for a progression stage is labeled, whether or not it is open", function ()
+		button("Today")
+		local hallow = assert(line("Hallow's End"), "no Hallow's End: " .. names())
+		eq(tags("Hallow's End"), "Progression")
+		click("Hallow's End")
+		assert(textShown("^Progression: 1 boss opens at stage 13%.$"), "the card doesn't say what waits")
+	end)
 	t.step("several bosses: the one that is there now is marked, and each leads to its own page", function ()
 		button("Today")
 		pickLabel(12, 20, 2)
-		eq(tags("Hazza'rah"), "On now")
-		eq(tags("Gri'lek"), "")
+		eq(tags("Hazza'rah"), "Progression; On now")
+		eq(tags("Gri'lek"), "Progression")
 		local to = led("OpenInstance", function () click("Gri'lek") end)
 		assert(to[1] == 309 and to[2].boss == 10, "Gri'lek leads elsewhere")
 	end)

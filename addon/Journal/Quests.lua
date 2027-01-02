@@ -312,6 +312,7 @@ local function tagsOf(q)
 	elseif bit.band(flags, 2) ~= 0 then table.insert(tags, "Weekly")
 	elseif bit.band(flags, 4) ~= 0 then table.insert(tags, "Repeatable") end
 	if q.leadsTo then table.insert(tags, "Breadcrumb") end
+	if J.IsProgression(q.era, q.endStage, has(q, 4)) then table.insert(tags, J.PROGRESSION_TAG) end
 	if leaving(q) or limited(q) then table.insert(tags, "|cffc299ffLimited|r") end
 	if (q.unobtainable or 0) > 0 then table.insert(tags, "Unobtainable") end
 	return tags
@@ -939,6 +940,7 @@ local function hoverOf(tip, q, view)
 		tip:AddLine(" ")
 		for _, str in ipairs(resetLines(q)) do tip:AddLine(str, 1, 1, 1) end
 	end
+	J.AddLimitLines(tip, q)
 end
 
 -- A quest named anywhere else than in its own lists, as text: its !, its name in its color, and the icons of the faction, race, or class it is for, never those words. Whoever shows it as something to click opens it with Journal.OpenQuest(id). q: { name, team (A, H, or nil), races, classes (masks, 0 for all), repeats, plain (in the color of the line it stands in), bare (without the !, for a row with an icon of its own) }.
@@ -972,7 +974,7 @@ J.QuestLook = {
 	sideText = sideText, marksOf = marksOf, paintMark = paintMark, sectionOpen = sectionOpen, setSectionOpen = setSectionOpen,
 	doneBefore = doneBefore, memberDone = memberDone, countOf = countOf, sidesText = sidesText, groupOpen = groupOpen, setGroupOpen = setGroupOpen, buildItems = buildItems,
 	whoDid = whoDid, resetLines = resetLines, oneOf = oneOf,
-	stagesText = stagesText, stagesOf = stagesOf,
+	stagesText = stagesText, stagesOf = stagesOf, leaving = leaving, limited = limited,
 	payText = payText, giverText = giverText, chainText = chainText,
 }
 

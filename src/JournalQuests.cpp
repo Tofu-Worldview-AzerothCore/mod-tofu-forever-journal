@@ -3218,14 +3218,24 @@ namespace Journal::Quests
             if (mine && !Concerns(player, end))
                 continue;
             std::string name;
+            uint32 shown = end.id;
             if (end.kind == 'R')
             {
                 FactionEntry const* f = sFactionStore.LookupEntry(end.id);
                 name = f ? DbcString(f->name) : "a faction";
             }
-            else if (Quest const* ender = sObjectMgr->GetQuestTemplate(end.id); ender && !ender->HasFlag(QUEST_FLAGS_TRACKING))
-                name = TitleOf(ender);
-            rows.push_back(Acore::StringFormat("E,{},{},{},{},{},{}", end.kind, end.id, end.value, IsOver(player, end) ? 1 : 0, HaveOf(player, end), Escape(name, 60)));
+            else if (Quest const* ender = sObjectMgr->GetQuestTemplate(end.id))
+            {
+                // A hidden marker is named by the quest that sets it.
+                if (ender->HasFlag(QUEST_FLAGS_TRACKING))
+                    ender = GrantedBy(end.id, [player](Quest const* other) { return Mine(player, other); });
+                if (ender)
+                {
+                    name = TitleOf(ender) + CityOf(ender);
+                    shown = ender->GetQuestId();
+                }
+            }
+            rows.push_back(Acore::StringFormat("E,{},{},{},{},{},{}", end.kind, shown, end.value, IsOver(player, end) ? 1 : 0, HaveOf(player, end), Escape(name, 60)));
         }
         if (int32 choice = ChoiceOf(q))
         {
@@ -3377,6 +3387,12 @@ namespace Journal::Quests
             return "0,0,0";
         Entry const& e = itr->second;
         return Acore::StringFormat("{},{},{}", e.team == TEAM_ALLIANCE ? 1 : e.team == TEAM_HORDE ? 2 : 0, e.races, e.classes);
+    }
+
+    uint8 StageOf(uint32 questId)
+    {
+        auto itr = sData.entries.find(questId);
+        return itr == sData.entries.end() ? 0 : itr->second.era;
     }
 
     bool PlaceOf(uint32 questId, uint32& zone, int8& team)

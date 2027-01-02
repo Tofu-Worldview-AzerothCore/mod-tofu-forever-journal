@@ -12,6 +12,7 @@
 --   J.StageName(stage)                "Progression stage 9"
 --   J.StageLine(stage)                "Opens at progression stage 9", the short lock text; J.LockLine is the long one
 --   J.StageTag(stage)                 the same in red, for a line of details
+--   J.IsProgression(stage, ends, event)  whether it carries J.PROGRESSION_TAG, the label of what is tied to progression stages
 --   J.LeaveState(ends, mine, part)    of something that nothing gives from stage ends on: "leaves", "gone", "had" (mine: it is collected), or nil when it stays
 --   J.LeaveTag(ends, mine, part)      the same as a short colored text, or nil; J.LeaveNote(ends, part) is the sentence for a hover, in J.PROGRESSION_COLOR. part: only one part of what it asks for must be done before that stage, so afterwards it is "begun" and never "gone"
 --   J.FactionText(faction, text)      text (its name without one) in the faction's color
@@ -74,6 +75,13 @@ end
 
 -- The violet of everything that goes away at a later progression stage, as on Quests and Achievements.
 J.PROGRESSION_COLOR = { 0.76, 0.6, 1 }
+J.PROGRESSION_TAG = "|cffc299ffProgression|r"
+
+-- Whether something is labeled Progression, whatever the character and whether or not it is there yet: it goes away at a stage, or opens at one that is not just an expansion's first; anything of a world event that waits for a stage.
+function J.IsProgression(stage, ends, event)
+	stage = tonumber(stage) or 0
+	return (ends or 0) > 0 or stage > 0 and (event or stage ~= J.ExpansionStage(stage)) and true or false
+end
 
 function J.LeaveState(ends, mine, part)
 	if (ends or 0) == 0 or not J.Has(J.HELLO_PROGRESSION) then return nil end

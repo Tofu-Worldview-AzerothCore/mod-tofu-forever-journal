@@ -21,13 +21,18 @@ namespace Journal::Quests
         bool operator==(QuestEnd const&) const = default;
     };
 
+    // The quest that sets the hidden marker quest id when it is turned in (of several, the first that mine accepts), or nullptr.
+    Quest const* GrantedBy(uint32 id, std::function<bool(Quest const*)> const& mine);
+    // " (Thunder Bluff)" for a quest whose title another city's quest has too, else empty.
+    std::string CityOf(Quest const* q);
+
     // Each of these ends the quest by itself. For Build: the conditions have to be loaded.
     std::vector<QuestEnd> FindEnds(Quest const* q);
     bool IsOver(Player* player, QuestEnd const& end);
     // Where the player stands with it: 0 not taken, 1 in the log, 2 turned in; for R the reputation.
     int32 HaveOf(Player* player, QuestEnd const& end);
 
-    // kind: q a quest turned in, l one in the log, r value reputation with a faction, s value points of a skill, a an achievement.
+    // kind: q a quest turned in, l one in the log, r value reputation with a faction, s value points of a skill, a an achievement, h not while partway to the quest named (its turn-in lifts the hidden marker quest that holds this one back).
     struct QuestNeed
     {
         char kind;

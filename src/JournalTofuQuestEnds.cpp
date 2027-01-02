@@ -7,9 +7,12 @@
 #include "Player.h"
 #include "QuestDef.h"
 #include "ReputationMgr.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include <algorithm>
 #include <cstdlib>
 #include <map>
+#include <set>
 
 namespace Journal::Quests
 {
@@ -21,10 +24,57 @@ namespace Journal::Quests
 
         bool IsStageQuest(uint32 id) { return id >= STAGE_QUEST_FIRST && id <= STAGE_QUEST_LAST; }
 
-        // A quest that stays turned in: the core's conditions never count a repeatable one as rewarded, and a seasonal one only for its year.
+        // Hidden marker quests that spells turn in (granted) and take back (cleared): by quest id, the quests whose reward casts such a spell.
+        struct Markers
+        {
+            std::map<uint32, std::vector<uint32>> granted, cleared;
+        };
+
+        Markers const& Marks()
+        {
+            static Markers const marks = []()
+            {
+                Markers out;
+                std::map<uint32, std::vector<uint32>> casters; // spell id -> the quests that cast it at the turn-in
+                for (auto const& [id, q] : sObjectMgr->GetQuestTemplates())
+                    if (uint32 spell = q->GetRewSpellCast() > 0 ? uint32(q->GetRewSpellCast()) : q->GetRewSpell())
+                        casters[spell].push_back(id);
+                for (uint32 spell = 0; spell < sSpellMgr->GetSpellInfoStoreSize(); ++spell)
+                    if (SpellInfo const* info = sSpellMgr->GetSpellInfo(spell))
+                        for (auto const& effect : info->GetEffects())
+                            if (effect.Effect == SPELL_EFFECT_QUEST_COMPLETE || effect.Effect == SPELL_EFFECT_CLEAR_QUEST)
+                            {
+                                std::vector<uint32>& list = (effect.Effect == SPELL_EFFECT_CLEAR_QUEST ? out.cleared : out.granted)[uint32(effect.MiscValue)];
+                                if (auto itr = casters.find(spell); itr != casters.end())
+                                    list.insert(list.end(), itr->second.begin(), itr->second.end());
+                            }
+                for (auto* map : { &out.granted, &out.cleared })
+                    for (auto& [id, list] : *map)
+                        std::sort(list.begin(), list.end());
+                return out;
+            }();
+            return marks;
+        }
+
+        Quest const* FirstOf(std::map<uint32, std::vector<uint32>> const& map, uint32 id, std::function<bool(Quest const*)> const& mine)
+        {
+            if (auto itr = map.find(id); itr != map.end())
+                for (uint32 other : itr->second)
+                    if (Quest const* q = sObjectMgr->GetQuestTemplate(other); q && mine(q))
+                        return q;
+            return nullptr;
+        }
+
+        // A quest that stays turned in: the core's conditions never count a repeatable one as rewarded, and a seasonal one only for its year, and a spell takes some back.
         bool Stays(Quest const* q)
         {
-            return q && !q->IsRepeatable() && !q->IsSeasonal();
+            return q && !q->IsRepeatable() && !q->IsSeasonal() && !Marks().cleared.contains(q->GetQuestId());
+        }
+
+        bool IsCity(uint32 faction)
+        {
+            constexpr uint32 CITIES[] = { 47, 54, 68, 69, 72, 76, 81, 530, 911, 930 };
+            return std::find(std::begin(CITIES), std::end(CITIES), faction) != std::end(CITIES);
         }
 
         // Whether a condition holds in a state of the quest it asks about.
@@ -74,6 +124,29 @@ namespace Journal::Quests
             FactionEntry const* f = sFactionStore.LookupEntry(id);
             return f ? std::string(DbcString(f->name)) : std::string("a faction");
         }
+    }
+
+    Quest const* GrantedBy(uint32 id, std::function<bool(Quest const*)> const& mine)
+    {
+        return FirstOf(Marks().granted, id, mine);
+    }
+
+    std::string CityOf(Quest const* q)
+    {
+        // The titles that quests of more than one city share.
+        static std::set<std::string> const shared = []()
+        {
+            std::map<std::string, std::set<uint32>> cities;
+            for (auto const& [id, other] : sObjectMgr->GetQuestTemplates())
+                if (IsCity(other->RewardFactionId[0]))
+                    cities[other->GetTitle()].insert(other->RewardFactionId[0]);
+            std::set<std::string> out;
+            for (auto const& [title, factions] : cities)
+                if (factions.size() > 1)
+                    out.insert(title);
+            return out;
+        }();
+        return IsCity(q->RewardFactionId[0]) && shared.contains(q->GetTitle()) ? " (" + FactionName(q->RewardFactionId[0]) + ")" : std::string();
     }
 
     std::vector<QuestEnd> FindEnds(Quest const* q)
@@ -147,7 +220,7 @@ namespace Journal::Quests
             Quest const* other = sObjectMgr->GetQuestTemplate(id);
             // The core counts a quest that was turned in as one that is under way.
             bool const met = log ? player->GetQuestStatus(id) != QUEST_STATUS_NONE : player->IsQuestRewarded(id);
-            return { log ? 'l' : 'q', id, other ? other->GetTitle() : std::string(), 0, 0, met };
+            return { log ? 'l' : 'q', id, other ? other->GetTitle() + CityOf(other) : std::string(), 0, 0, met };
         };
 
         // The quests before it: one is enough, but of a group with a negative number all.
@@ -201,8 +274,16 @@ namespace Journal::Quests
                 if (AsksAboutQuest(*c))
                 {
                     Quest const* other = sObjectMgr->GetQuestTemplate(c->ConditionValue1);
-                    if (!other || IsStageQuest(c->ConditionValue1) || HoldsIn(*c, QUEST_STATUS_NONE))
+                    if (!other || IsStageQuest(c->ConditionValue1))
                         continue;
+                    if (HoldsIn(*c, QUEST_STATUS_NONE))
+                    {
+                        // Holds while the marker is not set: when a turn-in takes it back, that turn-in is what is asked for.
+                        if (other->HasFlag(QUEST_FLAGS_TRACKING) && !HoldsIn(*c, QUEST_STATUS_REWARDED))
+                            if (Quest const* lifts = FirstOf(Marks().cleared, c->ConditionValue1, mine))
+                                addTo(needs, { 'h', lifts->GetQuestId(), lifts->GetTitle(), 0, 0, !player->IsQuestRewarded(c->ConditionValue1) });
+                        continue;
+                    }
                     if (!mine(other))
                         possible = false;
                     else if (!other->HasFlag(QUEST_FLAGS_TRACKING))
@@ -211,6 +292,9 @@ namespace Journal::Quests
                         need.met = HoldsIn(*c, player->GetQuestStatus(c->ConditionValue1));
                         addTo(needs, need);
                     }
+                    else if (HoldsIn(*c, QUEST_STATUS_REWARDED))
+                        if (Quest const* grants = GrantedBy(c->ConditionValue1, mine))
+                            addTo(needs, { 'q', grants->GetQuestId(), grants->GetTitle(), 0, 0, player->IsQuestRewarded(c->ConditionValue1) });
                 }
                 else if (c->ConditionType == CONDITION_ACHIEVEMENT && !c->NegativeCondition)
                 {

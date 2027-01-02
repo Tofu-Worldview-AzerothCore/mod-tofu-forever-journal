@@ -333,7 +333,7 @@ function CHECK(t)
 		check(q({ flags = 1, bits = 8, state = Q.LOCKED }), src({ rotation = { on = false, count = 5 }, needs = { { kind = "a", id = 2817, met = false, value = 0, have = 0, name = "Exalted" } } }), "Requires: The achievement Exalted / Rotation: One of 5 quests that take turns. Not on offer today. / " .. daily)
 		check(q({ bits = 0 }), nil, daily)
 		J.flags, J.state = bit.bor(flags, J.HELLO_PROGRESSION), 13
-		check(q({ flags = 0, bits = 0, endStage = 18 }), nil, "Limited time: Goes away for good at progression stage 18 (Ruby Sanctum). You are at stage 13.")
+		check(q({ flags = 0, bits = 0, endStage = 18 }), nil, "Progression: Goes away for good at progression stage 18 (Ruby Sanctum). You are at stage 13.")
 		J.flags, J.state = flags, stage
 
 		-- the mark in the lists: violet for a limited one, whatever it is otherwise; not once it is over, or another character's

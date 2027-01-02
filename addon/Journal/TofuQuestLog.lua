@@ -581,6 +581,12 @@ function J.CreateQuestPane(host, list)
 			y = y + 27
 		end
 		if why and why ~= status and not (q.reset and q.reset.cover) then line("|cffff8060" .. why .. ".|r") end
+		-- a limited time is said up here too, not only under Details
+		if L.leaving(q) or L.limited(q) then
+			for _, e in ipairs(J.QuestDetails(q, d.src)) do
+				if e.key == "limited" then line("|cffc299ffLimited time: " .. e.text .. "|r") end
+			end
+		end
 		-- who has it, and what else to know
 		local function some(name, all)
 			if #all == 0 then return end

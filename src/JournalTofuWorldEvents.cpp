@@ -26,6 +26,7 @@
 #include "JournalAccount.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "JournalTofuQuestEnds.h"
 #include "JournalTofuVendorGoods.h"
 #include "JournalTofuWorld.h"
 #include "ObjectMgr.h"
@@ -135,7 +136,7 @@ namespace
         }
     }
 
-    void HandleDates(Player* player, std::string const& req, std::vector<uint32> const& events)
+    void HandleDates(Player* player, std::string const& req, std::vector<uint32> const& events, std::vector<std::string> gates)
     {
         time_t const now = GameTime::GetGameTime().count();
         GameEventMgr::GameEventDataMap const& all = sGameEventMgr->GetEventMap();
@@ -143,6 +144,8 @@ namespace
         for (uint32 id : events)
             if (id < all.size() && all[id].isValid())
                 AddTimes(rows, id, all[id], sGameEventMgr->IsActiveEvent(uint16(id)), now);
+        for (std::string& row : gates)
+            rows.push_back(std::move(row));
         Send(player, Acore::StringFormat("WEVR:{}:{}:{}", req, rows.size(), int64(now)));
         SendRows(player, "WEVD:" + req, rows);
         Send(player, "WEVE:" + req);
@@ -294,10 +297,9 @@ namespace
                 }
             Index::Place place;
             bool const known = inside && Index::FindBossOf(b.creature, place);
-            // The Dungeon Finder's holiday bosses are fought at the end of Northrend, whatever the age of their dungeon.
-            uint8 const stage = !Era::On() ? 0 : b.finder ? uint8(Era::WOTLK) : inside ? Index::MapEra(map) : Era::Zone(map, zone);
+            uint32 const stage = BossStage(b, map, zone);
             auto const [px, py] = OnMap(inside ? 0 : zone, x, y);
-            rows.push_back(Acore::StringFormat("B,{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, b.creature, b.event, t ? uint32(t->minlevel) : 0, t ? uint32(t->maxlevel) : 0, uint32(stage), b.finder, known ? place.instance : 0, zone, px, py, Escape(inside ? Index::MapName(map) : Index::AreaName(zone), 40), Escape(t ? t->Name : chest->name, 60), known ? place.boss : 0));
+            rows.push_back(Acore::StringFormat("B,{},{},{},{},{},{},{},{},{},{},{},{},{},{}", i, b.creature, b.event, t ? uint32(t->minlevel) : 0, t ? uint32(t->maxlevel) : 0, stage, b.finder, known ? place.instance : 0, zone, px, py, Escape(inside ? Index::MapName(map) : Index::AreaName(zone), 40), Escape(t ? t->Name : chest->name, 60), known ? place.boss : 0));
             if (known)
                 continue;
             BossLoot const& loot = LootOf(i);
@@ -376,6 +378,65 @@ namespace
         return quest->IsDaily() ? 'D' : quest->IsWeekly() ? 'W' : quest->IsMonthly() ? 'M' : quest->IsRepeatable() ? 'R' : 'N';
     }
 
+    // The stage a quest of an event opens at: its own, or its zone's when that is later.
+    uint32 QuestStage(uint32 id, uint32 zone)
+    {
+        if (!Era::On())
+            return 0;
+        AreaTableEntry const* area = zone ? sAreaTableStore.LookupEntry(zone) : nullptr;
+        return std::max<uint32>(Quests::StageOf(id), area ? Era::Zone(area->mapid, zone) : 0);
+    }
+
+    // The Dungeon Finder's holiday bosses are fought at the end of Northrend, whatever the age of their dungeon.
+    uint32 BossStage(Boss const& b, uint32 map, uint32 zone)
+    {
+        if (!Era::On())
+            return 0;
+        if (b.finder)
+            return Era::WOTLK;
+        MapEntry const* entry = sMapStore.LookupEntry(map);
+        return entry && entry->Instanceable() ? Index::MapEra(map) : Era::Zone(map, zone);
+    }
+
+    // G,event,stage: a progression stage that something of an event opens at, once for each.
+    std::vector<std::string> GateRows(std::vector<uint32> const& events)
+    {
+        static std::map<uint32, std::set<uint32>> kept;
+        std::vector<std::string> rows;
+        for (uint32 event : events)
+        {
+            auto [itr, fresh] = kept.try_emplace(event);
+            std::set<uint32>& stages = itr->second;
+            if (fresh)
+            {
+                for (uint32 id : QuestsOf({ event }))
+                {
+                    uint32 zone = 0;
+                    int8 team = Account::TEAM_BOTH;
+                    if (sObjectMgr->GetQuestTemplate(id) && Quests::PlaceOf(id, zone, team))
+                        stages.insert(QuestStage(id, zone));
+                }
+                for (Boss const& b : BOSSES)
+                    if (b.event == event)
+                    {
+                        uint32 map = b.map, zone = b.zone;
+                        MapEntry const* entry = sMapStore.LookupEntry(map);
+                        if (!(entry && entry->Instanceable()) && !zone)
+                            if (std::vector<Vendors::Spot> const spots = Vendors::SomeSpotsOf(b.creature, 1); !spots.empty())
+                            {
+                                map = spots.front().map;
+                                zone = spots.front().zone;
+                            }
+                        stages.insert(BossStage(b, map, zone));
+                    }
+                stages.erase(0);
+            }
+            for (uint32 stage : stages)
+                rows.push_back(Acore::StringFormat("G,{},{}", event, stage));
+        }
+        return rows;
+    }
+
     void AddQuests(std::vector<std::string>& rows, Player* player, Account::Snapshot const& snap, std::set<uint32> const& quests)
     {
         for (uint32 id : quests)
@@ -385,8 +446,7 @@ namespace
             int8 team = Account::TEAM_BOTH;
             if (!quest || !Quests::PlaceOf(id, zone, team))
                 continue;
-            AreaTableEntry const* area = zone ? sAreaTableStore.LookupEntry(zone) : nullptr;
-            uint32 const stage = area ? Era::Zone(area->mapid, zone) : 0;
+            uint32 const stage = QuestStage(id, zone);
             if (char const kind = HandInOf(quest))
             {
                 auto add = [&](uint32 item, bool choice)
@@ -401,7 +461,7 @@ namespace
                 continue;
             }
             auto done = [&](Account::View view) { return snap.Has(Account::KIND_QUEST, id, view) ? 1 : 0; };
-            rows.push_back(Acore::StringFormat("Q,{},{},{},{},{},{},{},{},{},{}", id, team == TEAM_ALLIANCE ? 1 : team == TEAM_HORDE ? 2 : 0, stage, RepeatOf(quest), done(Account::View::ALLIANCE), done(Account::View::HORDE), snap.ViewerHas(Account::KIND_QUEST, id) ? 1 : 0, Quests::Visible(player, quest) ? 1 : 0, std::max<int32>(0, quest->GetQuestLevel()), Escape(quest->GetTitle(), 80)));
+            rows.push_back(Acore::StringFormat("Q,{},{},{},{},{},{},{},{},{},{},{}", id, team == TEAM_ALLIANCE ? 1 : team == TEAM_HORDE ? 2 : 0, stage, RepeatOf(quest), done(Account::View::ALLIANCE), done(Account::View::HORDE), snap.ViewerHas(Account::KIND_QUEST, id) ? 1 : 0, Quests::Visible(player, quest) ? 1 : 0, std::max<int32>(0, quest->GetQuestLevel()), Escape(quest->GetTitle(), 80), Quests::FindEnds(quest).empty() ? 0 : 1)); // the last: something besides a stage ends it
         }
     }
 
@@ -493,7 +553,7 @@ namespace
         else if (!ReadEvents(args, events))
             SendError(player, req, "events");
         else if (command == "WEV")
-            HandleDates(player, req, events);
+            HandleDates(player, req, events, GateRows(events));
         else
             HandleEvent(player, req, events);
     }
