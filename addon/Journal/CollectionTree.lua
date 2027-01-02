@@ -379,17 +379,25 @@ local function sourceNodes(catalog, e)
 end
 
 local typeNodes = {} -- [kind] = { [category key] = its nodes }
+-- A group's children can be groups of their own (Professions, then Cooking, then a food kind).
+local function addType(into, g, path, order)
+	local nodes = {}
+	for i, n in ipairs(path) do nodes[i] = n end
+	table.insert(nodes, { id = "T:" .. g[1], name = g[2], icon = ICONS .. g[3], order = order })
+	if not g[4] then into[g[1]] = nodes return end
+	for n, c in ipairs(g[4]) do addType(into, c, nodes, n) end
+end
 for kind, groups in pairs(J.COLLECTION_TYPES) do
 	typeNodes[kind] = {}
-	for i, g in ipairs(groups) do
-		local top = { id = "T:" .. g[1], name = g[2], icon = ICONS .. g[3], order = i }
-		if not g[4] then typeNodes[kind][g[1]] = { top } end
-		for n, c in ipairs(g[4] or {}) do typeNodes[kind][c[1]] = { top, { id = "T:" .. c[1], name = c[2], icon = ICONS .. c[3], order = n } } end
-	end
+	for i, g in ipairs(groups) do addType(typeNodes[kind], g, {}, i) end
 end
 
 local UNOBTAINABLE = { id = "U", name = "Unobtainable", icon = ICONS .. "INV_Misc_QuestionMark", order = 1000000, tip = function (tip)
 	tip:AddLine("Nothing on this server gives it. It counts in no total.", 0.8, 0.8, 0.8, true)
+end }
+-- Every item in it is in its slot, which the row counts; no other count has it.
+local REMOVED = { id = "removed", name = "Removed", icon = ICONS .. "INV_Crate_02", order = 1000001, each = true, tip = function (tip)
+	tip:AddLine("No longer on this page. Each stays in its slot until you take it out. It counts in no total.", 0.8, 0.8, 0.8, true)
 end }
 -- An entry, or a place of them: none is collected, and nothing gives any.
 local function nothingGives(e)
@@ -409,11 +417,10 @@ function J.CollectionOrdersOf(kind, catalog)
 		J.OrderBy(J.FACETS.rarity, theme),
 		J.OrderBy(J.FACETS.expansion, theme),
 	}
-	if kind ~= "appearance" and kind ~= "fish" then return orders end
-	-- What nothing gives stands in one row, last, and in no other (Chris, 2027-01-01): all of the Wardrobe's, and of Treasures the Darkmoon Decks' (Chris, 2027-01-02).
+	-- What left the page has its own row in every order, on every page. What nothing gives stands in one row, last, and in no other (Chris, 2027-01-01): all of the Wardrobe's, and of Treasures the Darkmoon Decks' (Chris, 2027-01-02).
 	for i, order in ipairs(orders) do
 		local path = order.path
-		orders[i] = J.Derive(order, { path = function (e) if (kind == "appearance" or e.category == "deck") and nothingGives(e) then return { UNOBTAINABLE } end return path(e) end })
+		orders[i] = J.Derive(order, { path = function (e) if e.removed then return { REMOVED } end if (kind == "appearance" or kind == "fish" and e.category == "deck") and nothingGives(e) then return { UNOBTAINABLE } end return path(e) end })
 	end
 	return orders
 end
@@ -421,12 +428,14 @@ end
 -----------------------------------------
 -- what kind of thing an entry is: a section of the page's Filter, by the groups of CollectionTypes.lua
 
-local groupOf = {} -- [kind] = { [category key] = its group's key }
+local groupOf = {} -- [kind] = { [category key] = its top group's key }
+local function addGroup(into, g, top)
+	if not g[4] then into[g[1]] = top return end
+	for _, c in ipairs(g[4]) do addGroup(into, c, top) end
+end
 for kind, groups in pairs(J.COLLECTION_TYPES) do
 	groupOf[kind] = {}
-	for _, g in ipairs(groups) do
-		if g[4] then for _, c in ipairs(g[4]) do groupOf[kind][c[1]] = g[1] end else groupOf[kind][g[1]] = g[1] end
-	end
+	for _, g in ipairs(groups) do addGroup(groupOf[kind], g, g[1]) end
 	local types = {}
 	for _, g in ipairs(groups) do table.insert(types, { "type-" .. g[1], g[2], function (e) return J.TypeOf(kind, e) == g[1] end }) end
 	J.AddFilter(kind, J.Filters.Choices("Type", types))

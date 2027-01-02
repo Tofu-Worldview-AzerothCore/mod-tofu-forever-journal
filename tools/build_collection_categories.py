@@ -195,6 +195,14 @@ def read_items(path):
     return items
 
 
+def read_removed():
+    with open(os.path.join(HERE, "item_pages_removed.tsv"), encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+    for r in rows:
+        r["item"] = int(r["item"])
+    return rows
+
+
 def read_pages():
     with open(PAGES, encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))

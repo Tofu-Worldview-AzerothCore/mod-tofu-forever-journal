@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tofu Worldview fork: writes the Gear Vault's Final Boss Weapons, Famous Weapons, and PvP Weapons (tables mod_forever_journal_tofu_gear_card and mod_forever_journal_tofu_gear_weapon, read by src/JournalTofuGear.cpp), each card with the reason it is collected.
 
-The same bosses' necklaces, rings, and trinkets are Final Boss Jewelry, and PvP Jewelry is every one that only fighting gives; neither takes a piece of a set. Final Boss Weapons are a rule, not a list: every epic item for the main hand, the off hand, or the ranged slot (weapons, shields, held items) that the last boss of a raid drops, or that lies in the chest its death opens, read from this server's own loot. BOSSES names the bosses and chests. Legendaries are left out: they have a group of their own. Famous Weapons are the hand-made list FAMOUS, at most 100 cards. PvP Weapons are a rule too: every weapon, shield, and held item whose name starts with a rank or a season (PVP), those that nothing on this server gives included (Chris, 2026-12-31). No item is here and on another page of Collections (tools/item_pages.tsv); the tool stops on one. A final boss weapon or a legendary is taken off the other page, a famous weapon gives way to it (Chris, 2026-12-27).
+The same bosses' necklaces, rings, and trinkets are Final Boss Jewelry, and PvP Jewelry is every one that only fighting gives; neither takes a piece of a set. Final Boss Weapons are a rule, not a list: every epic item for the main hand, the off hand, or the ranged slot (weapons, shields, held items) that the last boss of a raid drops, or that lies in the chest its death opens, read from this server's own loot. BOSSES names the bosses and chests. Legendaries are left out: they have a group of their own. Famous Weapons are the hand-made list FAMOUS, at most 100 cards. PvP Weapons are a rule too: every weapon, shield, and held item whose name starts with a rank or a season (PVP), those that nothing on this server gives included (Chris, 2026-12-31). An item may stand here and on an item page of Collections (tools/item_pages.tsv): the two show one slot (Chris, 2027-01-02).
 
 Usage: python3 -I tools/build_armory_weapons.py --here <internal repo>/tools/mount-origins/here.py --backup <tofu_server_*.tar.gz> --dbc <Data/dbc> [--cache FILE] [--report] > data/sql/db-world/updates/mod_forever_journal_tofu_gear_2026_12_26_00.sql
 here.py reads the backup's acore_world (never another schema) and works out the loot chances. --report prints the cards to read through instead of the SQL. Standard library only.
@@ -161,12 +161,6 @@ def text(value):
     return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
 
 
-def elsewhere():
-    """The items on another page of Collections: item -> page."""
-    rows = (line.split("\t") for line in (pathlib.Path(__file__).resolve().parent / "item_pages.tsv").read_text(encoding="utf-8").splitlines()[1:])
-    return {int(row[2]): row[0] for row in rows if len(row) > 2}
-
-
 def cards(world):
     """Every card: [group, category, order, name, reason, [(item, version, label)]]"""
     out, by_name, taken = [], {}, {}
@@ -199,7 +193,6 @@ def cards(world):
                 if (item, version) in c[5]:
                     continue  # the same chest for another number of attempts
                 put(c, item, version)
-    pages = elsewhere()
     # The jewelry of the same bosses (E). A piece of a set stays with its set.
     for category, order, reason, sources in BOSSES:
         if category == "Onyxia's Lair":
@@ -209,7 +202,7 @@ def cards(world):
             drops = world.drops("creature", template["lootid"]) if kind == "C" else world.drops("gameobject", template["Data1"])
             for item in sorted(drops):
                 p = world.items.get(item)
-                if not p or p["Quality"] != 4 or p["InventoryType"] not in JEWELRY or p["itemset"] or item in pages:
+                if not p or p["Quality"] != 4 or p["InventoryType"] not in JEWELRY or p["itemset"]:
                     continue
                 c = card("E", category, order, p["name"].strip(), reason)
                 if item in taken and taken[item] == c[3]:
@@ -226,7 +219,7 @@ def cards(world):
     costs = world.costs
     fought = {r["item"] for r in world.q("select item, ExtendedCost from npc_vendor where item > 0 and ExtendedCost > 0") if r["ExtendedCost"] in costs and (costs[r["ExtendedCost"]][1] or costs[r["ExtendedCost"]][2] or MARKS & set(costs[r["ExtendedCost"]][4:9]))}
     for item, p in sorted(world.items.items(), key=lambda x: (JEWELRY_ORDER.get(x[1]["InventoryType"], 0), x[1]["name"], x[0])):
-        if p["InventoryType"] not in JEWELRY or p["class"] != 4 or p["Quality"] not in (3, 4) or p["itemset"] or item in pages or item in taken or item >= 60000 or SKIP.search(p["name"]):
+        if p["InventoryType"] not in JEWELRY or p["class"] != 4 or p["Quality"] not in (3, 4) or p["itemset"] or item in taken or item >= 60000 or SKIP.search(p["name"]):
             continue
         name = p["name"].strip()
         if name in PVP_NAMES or "Battlemaster's " in name:
@@ -258,10 +251,6 @@ def cards(world):
                 put(c, item, label)
     if len(FAMOUS) > 100:
         sys.exit(f"FAMOUS has {len(FAMOUS)} cards, more than 100")
-    pages.update((item, "legendary weapons") for item, p in world.items.items() if p["Quality"] == 5)
-    twice = [f"{world.items[item]['name']} ({item}): {pages[item]}" for item in taken if item in pages]
-    if twice:
-        sys.exit("also on another page, keep one: " + "; ".join(twice))
     order = {TEN: 1, TWENTYFIVE: 2, TENH: 3, TWENTYFIVEH: 4}
     for c in out:
         labels = sorted(dict.fromkeys(label for _, label in c[5]), key=lambda l: order.get(l.split(",")[0], 0))

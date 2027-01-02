@@ -3,15 +3,16 @@
 
     python3 tools/build_item_pages.py --items <item_template.sql of the core's data/sql/base/db_world> [--report]
 
-The list is tools/item_pages.tsv, edited by hand: page, category (a key of addon/Journal/CollectionTypes.lua), item, name. An item is on one page only, except a fish that can be held: it is on Treasures and again on Wardrobe (category held-fish), with one trophy slot for both (Chris, 2027-01-01). Wardrobe is for what is worn or held for its look: every shirt and tabard by its equipment slot, and otherwise nothing that is real gear. To add, move, or drop an item, change its line, run this tool, and when it is a toy or a consumable run tools/build_collection_categories.py too, which files those two pages.
+The list is tools/item_pages.tsv, edited by hand: page, category (a key of addon/Journal/CollectionTypes.lua), item, name. An item is on one page only, except a worn or held item with a use: it is on Toys and keeps its Wardrobe category, with one trophy slot for both (Chris, 2027-01-02). What leaves every page goes into tools/item_pages_removed.tsv (page it left, item, name), whose slots are emptied safely (src/JournalTofuCollectTrophy.cpp); take a line out of it when the item returns to a page. Wardrobe is for what is worn or held for its look: every shirt and tabard by its equipment slot, and otherwise nothing that is real gear. To add, move, or drop an item, change its line, run this tool, and when it is a toy or a consumable run tools/build_collection_categories.py too, which files those two pages.
 
 Writes data/sql/db-world/updates/mod_forever_journal_tofu_collections_2026_12_26_01.sql:
   mod_forever_journal_tofu_collections_curiosity    Curiosities (page U), Treasures (F), and Wardrobe (A), with their categories
   mod_forever_journal_toy                           Toys; the upstream seed's rows go
   mod_forever_journal_tofu_collections_consumable   Consumables
+  mod_forever_journal_tofu_collections_removed      what left every page, and the page it left
   mod_forever_journal_tofu_gear_item                ItemID, Tier, Sort (a card each in the Armory's group Showpiece Weapons)
 
-What has no source on this server is listed as unobtainable, so leave out what was never finished: placeholders and test items (Chris, 2026-12-30). The developers' jokes have a category of their own on Treasures (Chris, 2026-12-31). The tool stops on an item the core doesn't have, one listed twice, a name that differs from the core's, and one on the wrong side of the rule for used-up things (Chris, 2026-12-26): a consumable is gone after one use (spellcharges_1 = -1); one item with several uses is not a consumable, and nothing on Toys is gone after one use. Custom items (900000 and up) are not in the core's file and are not checked.
+What has no source on this server is listed as unobtainable, so leave out what was never finished: placeholders and test items (Chris, 2026-12-30). The developers' jokes have a category of their own on Treasures (Chris, 2026-12-31). The tool stops on an item the core doesn't have, one listed twice, a name that differs from the core's, and one on the wrong side of the rule for used-up things (Chris, 2026-12-26): a consumable is destroyed by its uses, however many (a negative spellcharges_1 to _5; Chris, 2027-01-02), and nothing on Toys, Curiosities, or Wardrobe is, except a fish that can be held (held-fish) and an item whose one charge only combines it (COMBINES). Custom items (900000 and up) are not in the core's file and are not checked.
 """
 import argparse
 import csv
@@ -21,7 +22,9 @@ import build_collection_categories as base
 
 OUT = "mod_forever_journal_tofu_collections_2026_12_26_01.sql"
 LETTERS = {"curiosities": "U", "treasures": "F", "wardrobe": "A"}
+PAGE_LETTERS = dict(LETTERS, toys="T", consumables="K")
 CUSTOM = 900000
+COMBINES = (11086,)  # Jang'thraze the Protector: its one charge joins it to its other half
 
 # The Armory's Showpiece Weapons, not an item page: weapons and shields worth having for their look, name, or story: not legendary, not part of a set. Versions of one weapon with the same name share a card.
 SHOWPIECES = [
@@ -46,16 +49,20 @@ def main():
     for r in listed:
         i = r["item"]
         if i in seen:
-            assert sorted((seen[i]["page"], r["page"])) == ["treasures", "wardrobe"] and "held-fish" in (seen[i]["category"], r["category"]), "%d %s is listed twice" % (i, r["name"])
+            assert sorted((seen[i]["page"], r["page"])) == ["toys", "wardrobe"], "%d %s is listed twice" % (i, r["name"])
         seen[i] = r
         assert r["page"] in LETTERS or r["page"] in ("toys", "consumables"), r
         if i >= CUSTOM:
             continue
         assert i in items, "the core has no item %d" % i
         assert items[i]["name"].strip() == r["name"], "%d is %s, not %s" % (i, items[i]["name"], r["name"])
-        gone = items[i]["spellcharges_1"] == "-1"
-        assert r["page"] != "consumables" or gone, "%d %s is not used up by one use" % (i, r["name"])
-        assert r["page"] != "toys" or not gone, "%d %s is used up by one use" % (i, r["name"])
+        gone = any(int(items[i]["spellcharges_%d" % n]) < 0 for n in range(1, 6))
+        assert r["page"] != "consumables" or gone, "%d %s is not used up by its uses" % (i, r["name"])
+        assert r["page"] not in ("toys", "curiosities", "wardrobe") or not gone or r["category"] == "held-fish" or i in COMBINES, "%d %s is used up" % (i, r["name"])
+    removed = base.read_removed()
+    for r in removed:
+        assert r["item"] not in seen, "%d %s is on a page and in item_pages_removed.tsv" % (r["item"], r["name"])
+        assert r["page"] in PAGE_LETTERS, r
 
     pieces, had = [], set()
     for sort, (tier, ids) in enumerate(SHOWPIECES, 1):
@@ -75,13 +82,18 @@ def main():
            "-- Check (SQL, acore_world): SELECT (SELECT COUNT(*) FROM mod_forever_journal_toy), (SELECT COUNT(*) FROM mod_forever_journal_tofu_collections_consumable);  -- %d, %d" % (count["toys"], count["consumables"]),
            "", "DROP TABLE IF EXISTS `mod_forever_journal_tofu_collections_curiosity`;",
            "CREATE TABLE `mod_forever_journal_tofu_collections_curiosity` (", "  `ItemID` INT UNSIGNED NOT NULL,",
-           "  `Page` CHAR(1) NOT NULL COMMENT 'U Curiosities, F Treasures, A Wardrobe; only a fish that can be held is on two',",
+           "  `Page` CHAR(1) NOT NULL COMMENT 'U Curiosities, F Treasures, A Wardrobe',",
            "  `Category` VARCHAR(20) NOT NULL COMMENT 'a key of addon/Journal/CollectionTypes.lua',", "  `Comment` VARCHAR(100) NOT NULL,", "  PRIMARY KEY (`ItemID`, `Page`)",
            ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): the items of Curiosities, Treasures, and Wardrobe';", "",
            "INSERT INTO `mod_forever_journal_tofu_collections_curiosity` (`ItemID`, `Page`, `Category`, `Comment`) VALUES",
            ",\n".join("(%d, '%s', '%s', '%s')" % (r["item"], LETTERS[r["page"]], r["category"], quote(r["name"])) for r in listed if r["page"] in LETTERS) + ";", "",
            "DELETE FROM `mod_forever_journal_toy`;", "INSERT INTO `mod_forever_journal_toy` (`ItemID`, `Comment`) VALUES", plain("toys"), "",
            "DELETE FROM `mod_forever_journal_tofu_collections_consumable`;", "INSERT INTO `mod_forever_journal_tofu_collections_consumable` (`ItemID`, `Comment`) VALUES", plain("consumables"), "",
+           "DROP TABLE IF EXISTS `mod_forever_journal_tofu_collections_removed`;", "CREATE TABLE `mod_forever_journal_tofu_collections_removed` (", "  `ItemID` INT UNSIGNED NOT NULL,",
+           "  `Page` CHAR(1) NOT NULL COMMENT 'the page it left: T Toys, K Consumables, U Curiosities, F Treasures, A Wardrobe',", "  `Comment` VARCHAR(100) NOT NULL,", "  PRIMARY KEY (`ItemID`)",
+           ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): items that left every item page, for their filled slots';", "",
+           "INSERT INTO `mod_forever_journal_tofu_collections_removed` (`ItemID`, `Page`, `Comment`) VALUES",
+           ",\n".join("(%d, '%s', '%s')" % (r["item"], PAGE_LETTERS[r["page"]], quote(r["name"])) for r in removed) + ";", "",
            "DROP TABLE IF EXISTS `mod_forever_journal_tofu_gear_item`;", "CREATE TABLE `mod_forever_journal_tofu_gear_item` (", "  `ItemID` INT UNSIGNED NOT NULL,",
            "  `Tier` VARCHAR(40) NOT NULL,", "  `Sort` SMALLINT UNSIGNED NOT NULL COMMENT 'order of the tier',", "  `Comment` VARCHAR(100) NOT NULL,", "  PRIMARY KEY (`ItemID`)",
            ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): the Armory''s Showpiece Weapons';", "",

@@ -35,23 +35,21 @@ local letters = { M = "mounts", P = "pets", T = "toys", K = "consumables", A = "
 local keys, used = {}, {}
 for kind, groups in pairs(J.COLLECTION_TYPES) do
 	keys[kind], used[kind] = {}, {}
-	local function add(c, key)
+	local function add(c)
+		local key = c[1]
 		check(kind .. ": category " .. key .. " twice", not keys[kind][key])
 		check(kind .. ": " .. key .. " has no name or icon", type(c[2]) == "string" and type(c[3]) == "string")
 		keys[kind][key] = c[4] and "group" or "leaf"
+		for _, x in ipairs(c[4] or {}) do add(x) end
 	end
-	for _, g in ipairs(groups) do
-		add(g, g[1])
-		for _, c in ipairs(g[4] or {}) do add(c, c[1]) end
-	end
+	for _, g in ipairs(groups) do add(g) end
 end
 local rows, moved = 0, {}
--- The items of Curiosities and Treasures (tools/item_pages.tsv): on no other page, so a row of Toys or Consumables for one files nothing.
+-- The items of Curiosities, Treasures, and Wardrobe (tools/item_pages.tsv): on no other page, so a row of Toys or Consumables for one files nothing; but what is worn or held and has a use is of Toys and Wardrobe.
 for line in io.lines(dir .. "/../../data/sql/db-world/updates/mod_forever_journal_tofu_collections_2026_12_26_01.sql") do
 	local item, letter, key = line:match("^%((%d+), '([UFA])', '([%w%-]+)', '")
 	if item then
-		-- A fish that can be held is on Treasures and on Wardrobe, with one slot (Chris, 2027-01-01).
-		check("item " .. item .. " is on two pages", not moved[item] or moved[item] == "F" and letter == "A" and key == "held-fish" or moved[item] == "A" and letter == "F")
+		check("item " .. item .. " is on two pages", not moved[item])
 		moved[item] = letter
 		check(letters[letter] .. ": item " .. item .. " is filed under " .. key .. ", which is not a category of the page", keys[letters[letter]][key] == "leaf")
 		used[letters[letter]][key] = true
@@ -60,7 +58,7 @@ end
 check("no rows read from the item pages' SQL", moved["4984"] and moved["6292"])
 for line in io.lines(dir .. "/../../data/sql/db-world/updates/mod_forever_journal_tofu_collections_2026_12_26_00.sql") do
 	local letter, id, key = line:match("^%('(%u)', (%d+), '([%w%-]+)'%)")
-	if letter and (letter == "M" or letter == "P" or not moved[id]) then
+	if letter and (letter == "M" or letter == "P" or not moved[id] or letter == "T" and moved[id] == "A") then
 		rows = rows + 1
 		if keys[letters[letter]][key] ~= "leaf" and not used[letters[letter]][key] then check(letters[letter] .. ": the SQL files under " .. key .. ", which is not a category of the page", false) end
 		used[letters[letter]][key] = true
@@ -118,7 +116,11 @@ is("S", "Vendor 0/1; No Known Source 0/1")
 -- The Filter's kinds.
 for kind, groups in pairs(J.COLLECTION_TYPES) do
 	check(kind .. ": a filter for each kind", #J.FilterOf(kind) == #groups)
-	for _, g in ipairs(groups) do for _, c in ipairs(g[4] or { g }) do check(kind .. ": " .. c[1] .. " has a kind", J.TypeOf(kind, { category = c[1] }) == g[1]) end end
+	local function kinds(c, top)
+		if not c[4] then check(kind .. ": " .. c[1] .. " has a kind", J.TypeOf(kind, { category = c[1] }) == top) end
+		for _, x in ipairs(c[4] or {}) do kinds(x, top) end
+	end
+	for _, g in ipairs(groups) do kinds(g, g[1]) end
 	check(kind .. ": no category is Miscellaneous", J.TypeOf(kind, {}) == "other" and J.TypeOf(kind, { category = "nonsense" }) == "other")
 end
 check("the default order", J.CollectionOrder("mounts") == "S")

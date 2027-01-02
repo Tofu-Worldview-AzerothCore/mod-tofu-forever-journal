@@ -63,9 +63,17 @@ J.COLLECTION_TYPES = {
 		OTHER,
 	},
 	consumables = {
-		{ "g-cuisine", "Cuisines of Azeroth", "INV_Misc_Food_15", {
-			{ "meat", "Meat", "INV_Misc_Food_14" }, { "fish", "Fish", "INV_Misc_Fish_02" }, { "bread", "Bread and Baking", "INV_Misc_Food_11" }, { "cheese", "Cheese", "INV_Misc_Food_06" }, { "fruit", "Fruit and Vegetables", "INV_Misc_Food_19" }, { "mushroom", "Mushrooms", "INV_Mushroom_11" },
-			{ "sweet", "Sweets and Snacks", "INV_Misc_Food_30" }, { "stew", "Stews and Feasts", "INV_Misc_Food_63" }, { "water", "Water, Tea, and Juice", "INV_Drink_07" }, { "alcohol", "Beer, Wine, and Spirits", "INV_Drink_05" }, { "conjured", "Conjured", "INV_Misc_Food_73CinnamonRoll" } } },
+		{ "g-food", "Food", "INV_Misc_Food_15", { { "bread", "Bread and Baking", "INV_Misc_Food_11" }, { "cheese", "Cheese", "INV_Misc_Food_06" }, { "fish", "Fish", "INV_Misc_Fish_02" }, { "fruit", "Fruit and Vegetables", "INV_Misc_Food_19" }, { "meat", "Meat", "INV_Misc_Food_14" }, { "mushroom", "Mushrooms", "INV_Mushroom_11" }, { "stew", "Stews and Feasts", "INV_Misc_Food_63" }, { "sweet", "Sweets and Snacks", "INV_Misc_Food_30" } } },
+		{ "g-drink", "Drinks", "INV_Drink_07", { { "water", "Water, Tea, and Juice", "INV_Drink_07" }, { "alcohol", "Beer, Wine, and Spirits", "INV_Drink_05" } } },
+		{ "potion", "Potions", "INV_Potion_54" },
+		{ "bandage", "Bandages", "INV_Misc_Bandage_12" },
+		{ "scroll", "Scrolls & Weapon Buffs", "INV_Scroll_03" },
+		{ "pvp", "PvP", "INV_BannerPVP_02" },
+		{ "class", "Class", "INV_Misc_Food_73CinnamonRoll" },
+		{ "g-prof", "Professions", "Trade_BlackSmithing", {
+			{ "alchemy", "Alchemy", "Trade_Alchemy" }, { "blacksmith", "Blacksmithing", "Trade_BlackSmithing" },
+			{ "g-cook", "Cooking", "INV_Misc_Food_15", { { "cook-bread", "Bread and Baking", "INV_Misc_Food_11" }, { "cook-fish", "Fish", "INV_Misc_Fish_02" }, { "cook-fruit", "Fruit and Vegetables", "INV_Misc_Food_19" }, { "cook-meat", "Meat", "INV_Misc_Food_14" }, { "cook-mushroom", "Mushrooms", "INV_Mushroom_11" }, { "cook-stew", "Stews and Feasts", "INV_Misc_Food_63" }, { "cook-sweet", "Sweets and Snacks", "INV_Misc_Food_30" }, { "cook-water", "Water, Tea, and Juice", "INV_Drink_07" }, { "cook-alcohol", "Beer, Wine, and Spirits", "INV_Drink_05" } } },
+			{ "enchant", "Enchanting", "Trade_Engraving" }, { "engineer", "Engineering", "Trade_Engineering" }, { "firstaid", "First Aid", "Spell_Holy_SealOfSacrifice" }, { "inscribe", "Inscription", "INV_Inscription_Tradeskill01" }, { "jewelcraft", "Jewelcrafting", "INV_Misc_Gem_01" }, { "leather", "Leatherworking", "Trade_LeatherWorking" }, { "tailor", "Tailoring", "Trade_Tailoring" } } },
 		{ "g-odd", "Oddities", "INV_Potion_10", {
 			{ "fun", "Fun and Cosmetic", "INV_Misc_Toy_10" }, { "firework", "Fireworks and Throwables", "INV_Misc_MissileSmall_Red" }, { "strange", "Strange Effects", "INV_Potion_10" } } },
 		{ "holiday", "Holiday", "INV_Holiday_Christmas_Present_01" },
@@ -91,17 +99,16 @@ J.COLLECTION_TYPES = {
 		{ "summon", "Summons", "INV_Misc_Head_Dragon_Bronze" },
 		{ "control", "Control", "Spell_Nature_Polymorph" },
 		{ "g-bottle", "Spells in a Bottle", "INV_Wand_01", {
-			{ "mana", "Mana and Health", "INV_Potion_76" }, { "ward", "Wards and Shields", "INV_Shield_06" }, { "blast", "Blasts", "Spell_Fire_FlameBolt" }, { "gadget", "Gadgets", "INV_Gizmo_01" }, { "odd", "Odd Effects", "INV_Potion_10" } } },
+			{ "mana", "Mana and Health", "INV_Potion_76" }, { "ward", "Wards and Shields", "INV_Shield_06" }, { "blast", "Blasts", "Spell_Fire_FlameBolt" }, { "charge", "Charges", "Ability_Warrior_Charge" }, { "gadget", "Gadgets", "INV_Gizmo_01" }, { "odd", "Odd Effects", "INV_Potion_10" } } },
 		{ "gamble", "Gambles", "INV_Misc_Dice_01" },
 		{ "proc", "Proc Weapons", "INV_Sword_27" },
+		{ "extra", "Extra Attacks", "Ability_Warrior_Cleave" },
 		{ "figurine", "Figurines", "INV_Misc_Gem_Emerald_01" },
 		OTHER,
 	},
 	fish = {
-		{ "g-fish", "Trophy Fish", "INV_Misc_Fish_35", {
-			{ "held", "Held Fish", "INV_Misc_Fish_35" }, { "big", "Groupers and Lobsters", "INV_Misc_Fish_14" }, { "contest", "Contest and Odd Fish", "INV_Misc_Fish_02" } } },
-		{ "gear", "Fishing Gear", "INV_Fishingpole_02" },
-		{ "treasure", "Fishing Treasures", "INV_Box_02" },
+		{ "g-fish", "Fishing", "INV_Fishingpole_02", {
+			{ "rod", "Rods", "INV_Fishingpole_02" }, { "fishgear", "Other Gear", "INV_Helmet_31" }, { "fishuse", "Fishing Consumables", "INV_Misc_Orb_03" }, { "contest", "Contest and Odd Fish", "INV_Misc_Fish_02" }, { "big", "Groupers and Lobsters", "INV_Misc_Fish_14" }, { "treasure", "Fished-up Treasures", "INV_Box_02" } } },
 		{ "g-coin", "Fountain Coins", "INV_Misc_Coin_01", {
 			{ "coin-gold", "Gold Coins", "INV_Misc_Coin_01" }, { "coin-silver", "Silver Coins", "INV_Misc_Coin_03" }, { "coin-copper", "Copper Coins", "INV_Misc_Coin_05" } } },
 		{ "deck", "Darkmoon Decks", "INV_Misc_Ticket_Tarot_Stack_01" },

@@ -1,17 +1,4 @@
 page	category	item	name
-toys	shop	44606	Toy Train Set
-toys	shop	45057	Wind-Up Train Wrecker
-toys	shop	46725	Red Rider Air Rifle
-toys	shop	54343	Blue Crashin' Thrashin' Racer Controller
-toys	shop	54437	Tiny Green Ragdoll
-toys	shop	54438	Tiny Blue Ragdoll
-toys	shop	34498	Paper Zeppelin Kit
-toys	summon	40768	MOLL-E
-toys	summon	49040	Jeeves
-toys	summon	52253	Sylvanas's Music Box
-toys	summon	13508	Eye of Arachnida
-toys	summon	28455	Archmage Vargoth's Staff
-toys	summon	40110	Haunted Memento
 toys	form	33079	Murloc Costume
 toys	form	35275	Orb of the Sin'dorei
 toys	form	43499	Iron Boot Flask
@@ -22,39 +9,29 @@ toys	form	54651	Gnomeregan Pride
 toys	form	54653	Darkspear Pride
 toys	form	18660	World Enlarger
 toys	form	23820	Critter Enlarger
-toys	form	31337	Orb of the Blackwhelp
-toys	form	15875	Rotten Apple
 toys	form	1973	Orb of Deception
 toys	form	32782	Time-Lost Figurine
 toys	form	37254	Super Simian Sphere
 toys	form	45854	Rituals of the New Moon
 toys	form	54822	Sen'jin Overcloak
 toys	gadget	5507	Ornate Spyglass
-toys	gadget	22728	Steam Tonk Controller
 toys	gadget	23831	Goblin Tonk Controller
 toys	gadget	23832	Gnomish Tonk Controller
-toys	gadget	31666	Battered Steam Tonk Controller
 toys	gadget	23767	Crashin' Thrashin' Robot
 toys	gadget	30690	Power Converter
 toys	gadget	35227	Goblin Weather Machine - Prototype 01-B
 toys	gadget	37460	Rope Pet Leash
 toys	gadget	44820	Red Ribbon Pet Leash
 toys	gadget	45984	Unusual Compass
-toys	gadget	41367	Dark Jade Focusing Lens
-toys	gadget	42420	Shadow Crystal Focusing Lens
-toys	gadget	42421	Shadow Jade Focusing Lens
 toys	gadget	54212	Instant Statue Pedestal
 toys	gadget	50471	The Heartbreaker
-toys	gadget	28111	Everlasting Underspore Frond
-toys	gadget	44435	Windle's Lighter
-toys	gadget	37198	Prototype Neural Needler
 toys	gadget	33047	Belbi's Eyesight Enhancing Romance Goggles
 toys	gadget	34008	Blix's Eyesight Enhancing Romance Goggles
 toys	gadget	46735	Synthebrew Goggles
 toys	gadget	43555	Deputy Pa'trolla Badge
 toys	gadget	40895	Gnomish X-Ray Specs
 toys	gadget	45631	High-powered Flashlight
-toys	gadget	40725	Steam-Powered Auctioneer
+toys	gadget	30847	X-52 Rocket Helmet
 toys	game	32542	Imp in a Ball
 toys	game	32566	Picnic Basket
 toys	game	33219	Goblin Gumbo Kettle
@@ -79,7 +56,6 @@ toys	game	45019	Gnomeregan Banner
 toys	game	45020	Exodar Banner
 toys	game	45021	Darnassus Banner
 toys	game	46843	Argent Crusader's Banner
-toys	game	1262	Keg of Thunderbrew Lager
 toys	game	13379	Piccolo of the Flaming Fire
 toys	game	45176	Foam Sword
 toys	game	45061	Foam Sword
@@ -87,30 +63,576 @@ toys	game	45177	Foam Sword
 toys	game	45178	Foam Sword
 toys	game	45179	Foam Sword
 toys	game	39769	Arcanite Ripper
-toys	game	31665	Toy RC Mortar Tank
 toys	holiday	17712	Winter Veil Disguise Kit
 toys	holiday	17716	Snowmaster 9000
 toys	holiday	21328	Wand of Holiday Cheer
 toys	holiday	21540	Elune's Lantern
-toys	holiday	21711	Lunar Festival Invitation
-toys	holiday	21713	Elune's Candle
 toys	holiday	33927	Brewfest Pony Keg
 toys	holiday	34480	Romantic Picnic Basket
 toys	holiday	34686	Brazier of Dancing Flames
-toys	holiday	19697	Bounty of the Harvest
 toys	holiday	37710	Crashin' Thrashin' Racer Controller
 toys	holiday	44844	Turkey Caller
-toys	holiday	21267	Toasting Goblet
-toys	holiday	20397	Hallowed Wand - Pirate
-toys	holiday	20398	Hallowed Wand - Ninja
-toys	holiday	20399	Hallowed Wand - Leper Gnome
-toys	holiday	20409	Hallowed Wand - Ghost
-toys	holiday	20410	Hallowed Wand - Bat
-toys	holiday	20411	Hallowed Wand - Skeleton
-toys	holiday	20413	Hallowed Wand - Random
-toys	holiday	20414	Hallowed Wand - Wisp
-toys	holiday	21813	Bag of Heart Candies
-toys	holiday	44792	Blossoming Branch
+toys	holiday	21174	Empty Festive Mug
+toys	holiday	32912	Yellow Brewfest Stein
+toys	holiday	33016	Blue Brewfest Stein
+toys	holiday	34683	Sandals of Summer
+toys	holiday	34685	Vestment of Summer
+toys	holiday	37892	Green Brewfest Stein
+toys	holiday	44800	Spring Robes
+toys	holiday	46861	Bouquet of Orange Marigolds
+toys	other	17074	Shadowstrike
+toys	other	18582	The Twin Blades of Azzinoth
+toys	other	18583	Warglaive of Azzinoth (Right)
+toys	other	18608	Benediction
+toys	other	22206	Bouquet of Red Roses
+toys	other	28788	Tabard of the Protector
+toys	other	34140	Dark Iron Tankard
+toys	other	44731	Bouquet of Ebon Roses
+toys	other	45037	Epic Purple Shirt
+toys	other	45073	Spring Flowers
+toys	other	49302	Reclaimed Shadowstrike
+toys	other	49496	Reinforced Shadowstrike
+toys	other	52252	Tabard of the Lightbringer
+toys	shop	44606	Toy Train Set
+toys	shop	45057	Wind-Up Train Wrecker
+toys	shop	46725	Red Rider Air Rifle
+toys	shop	54343	Blue Crashin' Thrashin' Racer Controller
+toys	shop	54437	Tiny Green Ragdoll
+toys	shop	54438	Tiny Blue Ragdoll
+toys	summon	52253	Sylvanas's Music Box
+toys	summon	13508	Eye of Arachnida
+toys	summon	12185	Bloodsail Admiral's Hat
+toys	summon	38506	Don Carlos' Famous Hat
+curiosities	blast	744	Thunderbrew's Boot Flask
+curiosities	blast	8348	Helm of Fire
+curiosities	blast	11905	Linken's Boomerang
+curiosities	blast	13171	Smokey's Lighter
+curiosities	blast	13213	Smolderweb's Eye
+curiosities	blast	13515	Ramstein's Lightning Bolts
+curiosities	blast	14134	Cloak of Fire
+curiosities	blast	19336	Arcane Infused Gem
+curiosities	blast	19953	Renataki's Charm of Beasts
+curiosities	blast	21891	Shard of the Fallen Star
+curiosities	blast	34429	Shifting Naaru Sliver
+curiosities	blast	43660	Fire Eater's Guide
+curiosities	blast	43663	Stormbound Tome
+curiosities	blast	10696	Enchanted Azsharite Felbane Sword
+curiosities	blast	10697	Enchanted Azsharite Felbane Dagger
+curiosities	blast	10698	Enchanted Azsharite Felbane Staff
+curiosities	blast	22783	Sunwell Blade
+curiosities	blast	22784	Sunwell Orb
+curiosities	blast	10455	Chained Essence of Eranikus
+curiosities	blast	1131	Totem of Infliction
+curiosities	blast	1168	Skullflame Shield
+curiosities	blast	1204	The Green Tower
+curiosities	blast	3475	Cloak of Flames
+curiosities	blast	7284	Red Whelp Gloves
+curiosities	blast	7747	Vile Protector
+curiosities	blast	9458	Thermaplugg's Central Core
+curiosities	blast	11669	Naglering
+curiosities	blast	11861	Girdle of Reprisal
+curiosities	blast	12588	Bonespike Shoulder
+curiosities	blast	12628	Demon Forged Breastplate
+curiosities	blast	12631	Fiery Plate Gauntlets
+curiosities	blast	12632	Storm Gauntlets
+curiosities	blast	13375	Crest of Retribution
+curiosities	blast	17066	Drillborer Disk
+curiosities	blast	17111	Blazefury Medallion
+curiosities	blast	18168	Force Reactive Disk
+curiosities	blast	18326	Razor Gauntlets
+curiosities	blast	18825	Grand Marshal's Aegis
+curiosities	blast	18826	High Warlord's Shield Wall
+curiosities	blast	20956	Silver Rose Pendant
+curiosities	blast	25828	Petrified Lichen Guard
+curiosities	blast	28767	The Decapitator
+curiosities	blast	38579	Venomous Tome
+curiosities	blast	40593	Argent Tome
+curiosities	blast	40601	Argent Dawn Banner
+curiosities	charge	9394	Horned Viking Helmet
+curiosities	charge	10588	Goblin Rocket Helmet
+curiosities	control	1404	Tidal Charm
+curiosities	control	50741	Vile Fumigator's Mask
+curiosities	control	13382	Cannonball Runner
+curiosities	control	9492	Electromagnetic Gigaflux Reactivator
+curiosities	control	5079	Cold Basilisk Eye
+curiosities	control	48945	Gnomish Thinking Cap
+curiosities	disguise	50362	Deathbringer's Will
+curiosities	disguise	50363	Deathbringer's Will
+curiosities	disguise	19979	Hook of the Master Angler
+curiosities	disguise	23792	Tree Disguise Kit
+curiosities	extra	871	Flurry Axe
+curiosities	extra	11684	Ironfoe
+curiosities	extra	11815	Hand of Justice
+curiosities	extra	17705	Thrash Blade
+curiosities	extra	31332	Blinkstrike
+curiosities	extra	44096	Battleworn Thrash Blade
+curiosities	extra	50034	Zod's Repeating Longbow
+curiosities	extra	50638	Zod's Repeating Longbow
+curiosities	figurine	21748	Figurine - Jade Owl
+curiosities	figurine	21756	Figurine - Golden Hare
+curiosities	figurine	21758	Figurine - Black Pearl Panther
+curiosities	figurine	21760	Figurine - Truesilver Crab
+curiosities	figurine	21763	Figurine - Truesilver Boar
+curiosities	figurine	21769	Figurine - Ruby Serpent
+curiosities	figurine	21777	Figurine - Emerald Owl
+curiosities	figurine	21784	Figurine - Black Diamond Crab
+curiosities	figurine	21789	Figurine - Dark Iron Scorpid
+curiosities	figurine	24124	Figurine - Felsteel Boar
+curiosities	figurine	24125	Figurine - Dawnstone Crab
+curiosities	figurine	24126	Figurine - Living Ruby Serpent
+curiosities	figurine	24127	Figurine - Talasite Owl
+curiosities	figurine	24128	Figurine - Nightseye Panther
+curiosities	figurine	35693	Figurine - Empyrean Tortoise
+curiosities	figurine	35694	Figurine - Khorium Boar
+curiosities	figurine	35700	Figurine - Crimson Serpent
+curiosities	figurine	35702	Figurine - Shadowsong Panther
+curiosities	figurine	35703	Figurine - Seaspray Albatross
+curiosities	figurine	42341	Figurine - Ruby Hare
+curiosities	figurine	42395	Figurine - Twilight Serpent
+curiosities	figurine	42413	Figurine - Sapphire Owl
+curiosities	figurine	42418	Figurine - Emerald Boar
+curiosities	figurine	44063	Figurine - Monarch Crab
+curiosities	gadget	4397	Gnomish Cloaking Device
+curiosities	gadget	10577	Goblin Mortar
+curiosities	gadget	23762	Ultra-Spectropic Detection Goggles
+curiosities	gadget	23763	Hyper-Vision Goggles
+curiosities	gadget	23836	Goblin Rocket Launcher
+curiosities	gadget	41121	Gnomish Lightning Generator
+curiosities	gadget	7148	Goblin Jumper Cables
+curiosities	gadget	18587	Goblin Jumper Cables XL
+curiosities	gadget	40772	Gnomish Army Knife
+curiosities	gadget	32461	Furious Gizmatic Goggles
+curiosities	gadget	32472	Justicebringer 2000 Specs
+curiosities	gadget	32473	Tankatronic Goggles
+curiosities	gadget	32474	Surestrike Goggles v2.0
+curiosities	gadget	32475	Living Replicator Specs
+curiosities	gadget	32476	Gadgetstorm Goggles
+curiosities	gadget	32478	Deathblow X11 Goggles
+curiosities	gadget	32479	Wonderheal XT40 Shades
+curiosities	gadget	32480	Magnified Moon Specs
+curiosities	gadget	32494	Destruction Holo-gogs
+curiosities	gadget	32495	Powerheal 4000 Lens
+curiosities	gadget	34353	Quad Deathblow X44 Goggles
+curiosities	gadget	34354	Mayhem Projection Goggles
+curiosities	gadget	34355	Lightning Etched Specs
+curiosities	gadget	34356	Surestrike Goggles v3.0
+curiosities	gadget	34357	Hard Khorium Goggles
+curiosities	gadget	34847	Annihilator Holo-Gogs
+curiosities	gadget	35181	Powerheal 9000 Lens
+curiosities	gadget	35182	Hyper-Magnified Moon Specs
+curiosities	gadget	35183	Wonderheal XT68 Shades
+curiosities	gadget	35184	Primal-Attuned Goggles
+curiosities	gadget	35185	Justicebringer 3000 Specs
+curiosities	gadget	42549	Armored Titanium Goggles
+curiosities	gadget	42550	Weakness Spectralizers
+curiosities	gadget	42551	Truesight Ice Blinders
+curiosities	gadget	42552	Charged Titanium Specs
+curiosities	gadget	42553	Visage Liquification Goggles
+curiosities	gadget	42554	Greensight Gogs
+curiosities	gadget	42555	Electroflux Sight Enhancers
+curiosities	gadget	44949	Unbreakable Healing Amplifiers
+curiosities	gamble	7734	Six Demon Bag
+curiosities	gamble	10645	Gnomish Death Ray
+curiosities	gamble	7506	Gnomish Universal Remote
+curiosities	gamble	10720	Gnomish Net-o-Matic Projector
+curiosities	gamble	10726	Gnomish Mind Control Cap
+curiosities	gamble	10716	Gnomish Shrink Ray
+curiosities	gamble	23835	Gnomish Poultryizer
+curiosities	gamble	23825	Nigh Invulnerability Belt
+curiosities	gamble	10721	Gnomish Harm Prevention Belt
+curiosities	gamble	10727	Goblin Dragon Gun
+curiosities	mana	14152	Robe of the Archmage
+curiosities	mana	11808	Circle of Flame
+curiosities	mana	30841	Lower City Prayerbook
+curiosities	mana	4264	Barbaric Belt
+curiosities	mana	6972	Fire Hardened Hauberk
+curiosities	mana	7133	Brutal Hauberk
+curiosities	mana	7507	Arcane Orb
+curiosities	mana	7508	Ley Orb
+curiosities	mana	7515	Celestial Orb
+curiosities	mana	9397	Energy Cloak
+curiosities	mana	11819	Second Wind
+curiosities	mana	15866	Veildust Medicine Bag
+curiosities	mana	19930	Mar'li's Eye
+curiosities	mana	19951	Gri'lek's Charm of Might
+curiosities	mana	19954	Renataki's Charm of Trickery
+curiosities	mana	20036	Fire Ruby
+curiosities	mana	23027	Warmth of Forgiveness
+curiosities	mana	34430	Glimmering Naaru Sliver
+curiosities	mana	43661	Book of Stars
+curiosities	mana	50339	Sliver of Pure Ice
+curiosities	mana	50346	Sliver of Pure Ice
+curiosities	mana	26055	Oculus of the Hidden Eye
+curiosities	mana	23587	Mirren's Drinking Hat
+curiosities	mana	1315	Lei of Lilies
+curiosities	mana	1933	Staff of Conjuring
+curiosities	mana	4696	Lapidis Tankard of Tidesippe
+curiosities	mana	833	Lifestone
+curiosities	mana	940	Robes of Insight
+curiosities	mana	1713	Ankh of Life
+curiosities	mana	4262	Gem-studded Leather Belt
+curiosities	mana	5323	Everglow Lantern
+curiosities	mana	6898	Orb of Soran'ruk
+curiosities	mana	7939	Truesilver Breastplate
+curiosities	mana	8345	Wolfshead Helm
+curiosities	mana	8346	Gauntlets of the Sea
+curiosities	mana	11832	Burst of Knowledge
+curiosities	mana	14153	Robe of the Void
+curiosities	mana	15107	Orb of Noh'Orahil
+curiosities	mana	15108	Orb of Dar'Orahil
+curiosities	mana	16608	Aquarius Belt
+curiosities	mana	16768	Furbolg Medicine Pouch
+curiosities	mana	19697	Bounty of the Harvest
+curiosities	mana	20130	Diamond Flask
+curiosities	mana	20967	Citrine Pendant of Golden Healing
+curiosities	mana	21780	Blood Crown
+curiosities	mana	24110	Living Ruby Pendant
+curiosities	mana	24390	Auslese's Light Channeler
+curiosities	mana	24551	Talisman of the Horde
+curiosities	mana	25829	Talisman of the Alliance
+curiosities	mana	27416	Fetish of the Fallen
+curiosities	mana	27529	Figurine of the Colossus
+curiosities	mana	28111	Everlasting Underspore Frond
+curiosities	mana	30620	Spyglass of the Hidden Fleet
+curiosities	mana	34471	Vial of the Sunwell
+curiosities	mana	40532	Living Ice Crystals
+curiosities	mana	43569	Endless Healing Potion
+curiosities	mana	43570	Endless Mana Potion
+curiosities	mana	43657	Royal Guide of Escape Routes
+curiosities	mana	44579	Medallion of Heroism
+curiosities	mana	44597	Medallion of Heroism
+curiosities	mana	45703	Spark of Hope
+curiosities	mana	47499	Flask of the North
+curiosities	mana	50354	Bauble of True Blood
+curiosities	mana	50726	Bauble of True Blood
+curiosities	movement	4984	Skull of Impending Doom
+curiosities	movement	2820	Nifty Stopwatch
+curiosities	movement	7189	Goblin Rocket Boots
+curiosities	movement	7391	Swift Boots
+curiosities	movement	10724	Gnomish Rocket Boots
+curiosities	movement	9404	Olaf's All Purpose Shield
+curiosities	movement	10518	Parachute Cloak
+curiosities	movement	18951	Evonice's Landin' Pilla
+curiosities	movement	32538	Skywitch's Drape
+curiosities	movement	32539	Skyguard's Drape
+curiosities	movement	11122	Carrot on a Stick
+curiosities	movement	25653	Riding Crop
+curiosities	movement	32863	Skybreaker Whip
+curiosities	movement	25835	Explorer's Walking Stick
+curiosities	movement	9452	Hydrocane
+curiosities	movement	10506	Deepdive Helmet
+curiosities	movement	21526	Band of Icy Depths
+curiosities	movement	7052	Azure Silk Belt
+curiosities	movement	18410	Sprinter's Sword
+curiosities	movement	23824	Rocket Boots Xtreme
+curiosities	movement	20048	Highlander's Plate Greaves
+curiosities	movement	20049	Highlander's Lamellar Greaves
+curiosities	movement	20050	Highlander's Chain Greaves
+curiosities	movement	20051	Highlander's Mail Greaves
+curiosities	movement	20052	Highlander's Leather Boots
+curiosities	movement	20053	Highlander's Lizardhide Boots
+curiosities	movement	20054	Highlander's Cloth Boots
+curiosities	movement	20091	Highlander's Chain Greaves
+curiosities	movement	20092	Highlander's Chain Greaves
+curiosities	movement	20093	Highlander's Padded Greaves
+curiosities	movement	20094	Highlander's Cloth Boots
+curiosities	movement	20095	Highlander's Cloth Boots
+curiosities	movement	20096	Highlander's Cloth Boots
+curiosities	movement	20100	Highlander's Lizardhide Boots
+curiosities	movement	20101	Highlander's Lizardhide Boots
+curiosities	movement	20102	Highlander's Lizardhide Boots
+curiosities	movement	20109	Highlander's Lamellar Greaves
+curiosities	movement	20110	Highlander's Lamellar Greaves
+curiosities	movement	20111	Highlander's Lamellar Greaves
+curiosities	movement	20112	Highlander's Leather Boots
+curiosities	movement	20113	Highlander's Leather Boots
+curiosities	movement	20114	Highlander's Leather Boots
+curiosities	movement	20121	Highlander's Mail Greaves
+curiosities	movement	20122	Highlander's Mail Greaves
+curiosities	movement	20123	Highlander's Mail Greaves
+curiosities	movement	20127	Highlander's Plate Greaves
+curiosities	movement	20128	Highlander's Plate Greaves
+curiosities	movement	20129	Highlander's Mail Greaves
+curiosities	movement	20154	Defiler's Chain Greaves
+curiosities	movement	20155	Defiler's Chain Greaves
+curiosities	movement	20156	Defiler's Chain Greaves
+curiosities	movement	20157	Defiler's Chain Greaves
+curiosities	movement	20159	Defiler's Cloth Boots
+curiosities	movement	20160	Defiler's Cloth Boots
+curiosities	movement	20161	Defiler's Cloth Boots
+curiosities	movement	20162	Defiler's Cloth Boots
+curiosities	movement	20167	Defiler's Lizardhide Boots
+curiosities	movement	20168	Defiler's Lizardhide Boots
+curiosities	movement	20169	Defiler's Lizardhide Boots
+curiosities	movement	20170	Defiler's Lizardhide Boots
+curiosities	movement	20181	Defiler's Lamellar Greaves
+curiosities	movement	20182	Defiler's Lamellar Greaves
+curiosities	movement	20183	Defiler's Lamellar Greaves
+curiosities	movement	20185	Defiler's Lamellar Greaves
+curiosities	movement	20186	Defiler's Leather Boots
+curiosities	movement	20187	Defiler's Leather Boots
+curiosities	movement	20188	Defiler's Leather Boots
+curiosities	movement	20189	Defiler's Leather Boots
+curiosities	movement	20199	Defiler's Mail Greaves
+curiosities	movement	20200	Defiler's Mail Greaves
+curiosities	movement	20201	Defiler's Mail Greaves
+curiosities	movement	20202	Defiler's Mail Greaves
+curiosities	movement	20208	Defiler's Plate Greaves
+curiosities	movement	20209	Defiler's Plate Greaves
+curiosities	movement	20210	Defiler's Mail Greaves
+curiosities	movement	20211	Defiler's Plate Greaves
+curiosities	movement	29512	Earthen Netherscale Boots
+curiosities	movement	33040	Repaired Diving Gear
+curiosities	movement	35581	Rocket Boots Xtreme Lite
+curiosities	movement	45067	Egg Basket
+curiosities	movement	49278	Goblin Rocket Pack
+curiosities	odd	13544	Spectral Essence
+curiosities	odd	32235	Cursed Vision of Sargeras
+curiosities	odd	31859	Darkmoon Card: Madness
+curiosities	odd	8197	Nightscape Boots
+curiosities	odd	10501	Catseye Ultra Goggles
+curiosities	odd	16397	Knight-Lieutenant's Dragonhide Gloves
+curiosities	odd	16448	Marshal's Dragonhide Gauntlets
+curiosities	odd	16496	Blood Guard's Dragonhide Gauntlets
+curiosities	odd	16555	General's Dragonhide Gloves
+curiosities	odd	18646	The Eye of Divinity
+curiosities	odd	19998	Bloodvine Lens
+curiosities	odd	20255	Whisperwalk Boots
+curiosities	odd	21181	Grace of Earth
+curiosities	odd	21647	Fetish of the Sand Reaver
+curiosities	odd	22003	Darkmantle Boots
+curiosities	odd	22013	Beastmaster's Cap
+curiosities	odd	22015	Beastmaster's Gloves
+curiosities	odd	22060	Beastmaster's Tunic
+curiosities	odd	22061	Beastmaster's Boots
+curiosities	odd	22863	Blood Guard's Dragonhide Grips
+curiosities	odd	23001	Eye of Diminution
+curiosities	odd	23073	Boots of Displacement
+curiosities	odd	23280	Knight-Lieutenant's Dragonhide Grips
+curiosities	odd	25786	Hypnotist's Watch
+curiosities	odd	25827	Muck-Covered Drape
+curiosities	odd	27467	Silent-Strider Kneeboots
+curiosities	odd	27900	Jewel of Charismatic Mystique
+curiosities	odd	29181	Timelapse Shard
+curiosities	odd	30621	Prism of Inner Calm
+curiosities	odd	30719	Spectrecles
+curiosities	odd	30721	Spectrecles
+curiosities	odd	30892	Beast-tamer's Shoulders
+curiosities	odd	31104	Evoker's Helmet of Second Sight
+curiosities	odd	31105	Overlord's Helmet of Second Sight
+curiosities	odd	31106	Stalker's Helmet of Second Sight
+curiosities	odd	31107	Shamanistic Helmet of Second Sight
+curiosities	odd	31109	Stealther's Helmet of Second Sight
+curiosities	odd	31110	Druidic Helmet of Second Sight
+curiosities	odd	31288	The Master's Treads
+curiosities	odd	31333	The Night Watchman
+curiosities	odd	40799	Savage Gladiator's Dreadplate Gauntlets
+curiosities	odd	40803	Hateful Gladiator's Dreadplate Gauntlets
+curiosities	odd	40806	Deadly Gladiator's Dreadplate Gauntlets
+curiosities	odd	40809	Furious Gladiator's Dreadplate Gauntlets
+curiosities	odd	40811	Relentless Gladiator's Dreadplate Gauntlets
+curiosities	odd	50834	Frost Witch's Shoulderguards
+curiosities	odd	50839	Frost Witch's Spaulders
+curiosities	odd	50845	Frost Witch's Shoulderpads
+curiosities	odd	51194	Sanctified Frost Witch's Spaulders
+curiosities	odd	51199	Sanctified Frost Witch's Shoulderguards
+curiosities	odd	51204	Sanctified Frost Witch's Shoulderpads
+curiosities	odd	51235	Sanctified Frost Witch's Shoulderpads
+curiosities	odd	51240	Sanctified Frost Witch's Shoulderguards
+curiosities	odd	51245	Sanctified Frost Witch's Spaulders
+curiosities	odd	51414	Wrathful Gladiator's Dreadplate Gauntlets
+curiosities	other	1447	Ring of Saviors
+curiosities	other	1979	Wall of the Dead
+curiosities	other	13243	Argent Defender
+curiosities	other	14554	Cloudkeeper Legplates
+curiosities	other	17782	Talisman of Binding Shard
+curiosities	other	20830	Amulet of the Moon
+curiosities	other	20831	Heavy Golden Necklace of Battle
+curiosities	other	20950	Pendant of the Agate Shield
+curiosities	other	20966	Jade Pendant of Blasting
+curiosities	other	21190	Wrath of Cenarius
+curiosities	other	21755	Aquamarine Pendant of the Warrior
+curiosities	other	24106	Thick Felsteel Necklace
+curiosities	other	24114	Braided Eternium Chain
+curiosities	other	24116	Eye of the Night
+curiosities	other	24117	Embrace of the Dawn
+curiosities	other	24121	Chain of the Twilight Owl
+curiosities	other	24122	Coronet of Verdant Flame
+curiosities	other	24123	Circlet of Arcane Might
+curiosities	other	28578	Masquerade Gown
+curiosities	other	28602	Robe of the Elder Scribes
+curiosities	other	32375	Bulwark of Azzinoth
+curiosities	other	38387	Grizzled Hat
+curiosities	other	38388	Cap of the North
+curiosities	other	38389	Comfy Raccoonskin Hat
+curiosities	other	38390	The Rugged Marksman
+curiosities	other	39737	Secret Strength of the Frenzyheart
+curiosities	other	43656	Tome of Kings
+curiosities	other	43664	Manual of Clouds
+curiosities	other	43667	Book of Clever Tricks
+curiosities	other	44308	Signet of Edward the Odd
+curiosities	proc	810	Hammer of the Northern Wind
+curiosities	proc	3854	Frost Tiger Blade
+curiosities	proc	4090	Mug O' Hurt
+curiosities	proc	7717	Ravager
+curiosities	proc	7954	The Shatterer
+curiosities	proc	9477	The Chief's Enforcer
+curiosities	proc	9608	Shoni's Disarming Tool
+curiosities	proc	10623	Winter's Bite
+curiosities	proc	10627	Bludgeon of the Grinning Dog
+curiosities	proc	10761	Coldrage Dagger
+curiosities	proc	11608	Dark Iron Pulverizer
+curiosities	proc	12528	The Judge's Gavel
+curiosities	proc	12796	Hammer of the Titans
+curiosities	proc	12797	Frostguard
+curiosities	proc	13198	Hurd Smasher
+curiosities	proc	13393	Malown's Slam
+curiosities	proc	13953	Silent Fang
+curiosities	proc	17073	Earthshaker
+curiosities	proc	18202	Eskhandar's Left Claw
+curiosities	proc	869	Dazzling Longsword
+curiosities	proc	7961	Phantom Blade
+curiosities	proc	12781	Serenity
+curiosities	proc	13408	Soul Breaker
+curiosities	proc	13505	Runeblade of Baron Rivendare
+curiosities	proc	11086	Jang'thraze the Protector
+curiosities	proc	22691	Corrupted Ashbringer
+curiosities	proc	2942	Iron Knuckles
+curiosities	proc	9465	Digmaster 5000
+curiosities	proc	647	Destiny
+curiosities	proc	880	Staff of Horrors
+curiosities	proc	934	Stalvan's Reaper
+curiosities	proc	1263	Brain Hacker
+curiosities	proc	1727	Sword of Decay
+curiosities	proc	2243	Hand of Edward the Odd
+curiosities	proc	6331	Howling Blade
+curiosities	proc	6622	Sword of Zeal
+curiosities	proc	6660	Julie's Dagger
+curiosities	proc	6909	Strike of the Hydra
+curiosities	proc	7960	Truesilver Champion
+curiosities	proc	8223	Blade of the Basilisk
+curiosities	proc	9372	Sul'thraze the Lasher
+curiosities	proc	9418	Stoneslayer
+curiosities	proc	9423	The Jackhammer
+curiosities	proc	9449	Manual Crowd Pummeler
+curiosities	proc	9485	Vibroblade
+curiosities	proc	9639	The Hand of Antu'sul
+curiosities	proc	10625	Stealthblade
+curiosities	proc	10626	Ragehammer
+curiosities	proc	11607	Dark Iron Sunderer
+curiosities	proc	11635	Hookfang Shanker
+curiosities	proc	11817	Lord General's Sword
+curiosities	proc	12531	Searing Needle
+curiosities	proc	12532	Spire of the Stoneshaper
+curiosities	proc	12582	Keris of Zul'Serak
+curiosities	proc	12590	Felstriker
+curiosities	proc	12621	Demonfork
+curiosities	proc	12769	Bleakwood Hew
+curiosities	proc	12790	Arcanite Champion
+curiosities	proc	12798	Annihilator
+curiosities	proc	12802	Darkspear
+curiosities	proc	12969	Seeping Willow
+curiosities	proc	13204	Bashguuder
+curiosities	proc	13218	Fang of the Crystal Spider
+curiosities	proc	13286	Rivenspike
+curiosities	proc	13361	Skullforge Reaver
+curiosities	proc	13401	The Cruel Hand of Timmy
+curiosities	proc	13937	Headmaster's Charge
+curiosities	proc	14024	Frightalon
+curiosities	proc	14145	Cursed Felblade
+curiosities	proc	14531	Frightskull Shaft
+curiosities	proc	17071	Gutgore Ripper
+curiosities	proc	17076	Bonereaver's Edge
+curiosities	proc	17104	Spinal Reaper
+curiosities	proc	17112	Empyrean Demolisher
+curiosities	proc	17142	Shard of the Defiler
+curiosities	proc	17766	Princess Theradras' Scepter
+curiosities	proc	17780	Blade of Eternal Darkness
+curiosities	proc	17943	Fist of Stone
+curiosities	proc	18203	Eskhandar's Right Claw
+curiosities	proc	18348	Quel'Serrar
+curiosities	proc	19019	Thunderfury, Blessed Blade of the Windseeker
+curiosities	proc	19166	Black Amnesty
+curiosities	proc	19323	The Unstoppable Force
+curiosities	proc	19324	The Lobotomizer
+curiosities	proc	19334	The Untamed Blade
+curiosities	proc	21128	Staff of the Qiraji Prophets
+curiosities	proc	21134	Dark Edge of Insanity
+curiosities	proc	23051	Glaive of the Defender
+curiosities	proc	23541	Khorium Champion
+curiosities	proc	27901	Blackout Truncheon
+curiosities	proc	28367	Greatsword of Forlorn Visions
+curiosities	proc	28437	Drakefist Hammer
+curiosities	proc	28438	Dragonmaw
+curiosities	proc	28439	Dragonstrike
+curiosities	proc	28441	Deep Thunder
+curiosities	proc	28442	Stormherald
+curiosities	proc	29182	Riftmaker
+curiosities	proc	29348	The Bladefist
+curiosities	proc	29962	Heartrazor
+curiosities	proc	29996	Rod of the Sun King
+curiosities	proc	30090	World Breaker
+curiosities	proc	30311	Warp Slicer
+curiosities	proc	30312	Infinity Blade
+curiosities	proc	30313	Staff of Disintegration
+curiosities	proc	30316	Devastation
+curiosities	proc	30317	Cosmic Infuser
+curiosities	proc	30318	Netherstrand Longbow
+curiosities	proc	31318	Singing Crystal Axe
+curiosities	proc	31322	The Hammer of Destiny
+curiosities	proc	31323	Don Santos' Famous Hunting Rifle
+curiosities	proc	31331	The Night Blade
+curiosities	proc	31336	Blade of Wizardry
+curiosities	proc	32471	Shard of Azzinoth
+curiosities	proc	34334	Thori'dal, the Stars' Fury
+curiosities	proc	43613	The Dusk Blade
+curiosities	proc	46017	Val'anyr, Hammer of Ancient Kings
+curiosities	proc	49303	Gleaming Quel'Serrar
+curiosities	proc	49437	Rusted Gutgore Ripper
+curiosities	proc	49465	Tarnished Gutgore Ripper
+curiosities	proc	49495	Burnished Quel'Serrar
+curiosities	proc	49982	Heartpierce
+curiosities	proc	50179	Last Word
+curiosities	proc	50641	Heartpierce
+curiosities	proc	50708	Last Word
+curiosities	summon	4396	Mechanical Dragonling
+curiosities	summon	10576	Mithril Mechanical Dragonling
+curiosities	summon	16022	Arcanite Dragonling
+curiosities	summon	38175	The Horseman's Blade
+curiosities	summon	14022	Barov Peasant Caller
+curiosities	summon	14023	Barov Peasant Caller
+curiosities	summon	13353	Book of the Dead
+curiosities	summon	20503	Enamored Water Spirit
+curiosities	summon	20534	Abyss Shard
+curiosities	summon	21326	Defender of the Timbermaw
+curiosities	summon	21579	Vanquished Tentacle of C'Thun
+curiosities	summon	46312	Vanquished Clutches of Yogg-Saron
+curiosities	summon	12344	Seal of Ascension
+curiosities	summon	32694	Overseer's Badge
+curiosities	summon	32695	Captain's Badge
+curiosities	summon	32864	Commander's Badge
+curiosities	summon	34029	Tiny Voodoo Mask
+curiosities	summon	49116	Bitter Balebrew Charm
+curiosities	summon	49118	Bubbling Brightbrew Charm
+curiosities	summon	49128	The Horseman's Baleful Blade
+curiosities	summon	29108	Blade of the Unyielding
+curiosities	summon	29109	Rod of the Unyielding
+curiosities	summon	10847	Dragon's Call
+curiosities	summon	12592	Blackblade of Shahram
+curiosities	summon	49992	Nibelung
+curiosities	summon	50648	Nibelung
+curiosities	summon	50966	Abracadaver
+curiosities	summon	51887	Abracadaver
+curiosities	summon	10725	Gnomish Battle Chicken
+curiosities	summon	10587	Goblin Bomb Dispenser
+curiosities	summon	44866	Faithful Mule
+curiosities	summon	17067	Ancient Cornerstone Grimoire
+curiosities	summon	40492	Argent War Horn
+curiosities	summon	40725	Steam-Powered Auctioneer
+curiosities	summon	40768	MOLL-E
+curiosities	summon	49040	Jeeves
+curiosities	summon	49308	Antique Cornerstone Grimoire
+curiosities	summon	49490	Antediluvian Cornerstone Grimoire
 curiosities	teleport	28585	Ruby Slippers
 curiosities	teleport	40585	Signet of the Kirin Tor
 curiosities	teleport	40586	Band of the Kirin Tor
@@ -141,125 +663,24 @@ curiosities	teleport	54452	Ethereal Portal
 curiosities	teleport	50287	Boots of the Bay
 curiosities	teleport	32757	Blessed Medallion of Karabor
 curiosities	teleport	900000	Pocket Portal
-curiosities	disguise	5387	Enchanted Moonstalker Cloak
-curiosities	disguise	50362	Deathbringer's Will
-curiosities	disguise	50363	Deathbringer's Will
-curiosities	disguise	19979	Hook of the Master Angler
-curiosities	disguise	31104	Evoker's Helmet of Second Sight
-curiosities	disguise	31105	Overlord's Helmet of Second Sight
-curiosities	disguise	31106	Stalker's Helmet of Second Sight
-curiosities	disguise	31107	Shamanistic Helmet of Second Sight
-curiosities	disguise	31109	Stealther's Helmet of Second Sight
-curiosities	disguise	31110	Druidic Helmet of Second Sight
-curiosities	movement	4984	Skull of Impending Doom
-curiosities	movement	10588	Goblin Rocket Helmet
-curiosities	movement	9394	Horned Viking Helmet
-curiosities	movement	30847	X-52 Rocket Helmet
-curiosities	movement	2820	Nifty Stopwatch
-curiosities	movement	7189	Goblin Rocket Boots
-curiosities	movement	7391	Swift Boots
-curiosities	movement	10724	Gnomish Rocket Boots
-curiosities	movement	9404	Olaf's All Purpose Shield
-curiosities	movement	10518	Parachute Cloak
-curiosities	movement	18951	Evonice's Landin' Pilla
-curiosities	movement	32538	Skywitch's Drape
-curiosities	movement	32539	Skyguard's Drape
-curiosities	movement	11122	Carrot on a Stick
-curiosities	movement	25653	Riding Crop
-curiosities	movement	32863	Skybreaker Whip
-curiosities	movement	25835	Explorer's Walking Stick
-curiosities	movement	9452	Hydrocane
-curiosities	movement	10506	Deepdive Helmet
-curiosities	movement	21526	Band of Icy Depths
-curiosities	movement	7052	Azure Silk Belt
-curiosities	movement	18410	Sprinter's Sword
-curiosities	movement	23824	Rocket Boots Xtreme
-curiosities	summon	4396	Mechanical Dragonling
-curiosities	summon	10576	Mithril Mechanical Dragonling
-curiosities	summon	16022	Arcanite Dragonling
-curiosities	summon	12185	Bloodsail Admiral's Hat
-curiosities	summon	38175	The Horseman's Blade
-curiosities	summon	38506	Don Carlos' Famous Hat
-curiosities	summon	14022	Barov Peasant Caller
-curiosities	summon	14023	Barov Peasant Caller
-curiosities	summon	13353	Book of the Dead
-curiosities	summon	20503	Enamored Water Spirit
-curiosities	summon	20534	Abyss Shard
-curiosities	summon	21326	Defender of the Timbermaw
-curiosities	summon	21579	Vanquished Tentacle of C'Thun
-curiosities	summon	46312	Vanquished Clutches of Yogg-Saron
-curiosities	summon	12344	Seal of Ascension
-curiosities	summon	32694	Overseer's Badge
-curiosities	summon	32695	Captain's Badge
-curiosities	summon	32864	Commander's Badge
-curiosities	summon	34029	Tiny Voodoo Mask
-curiosities	summon	49116	Bitter Balebrew Charm
-curiosities	summon	49118	Bubbling Brightbrew Charm
-curiosities	summon	49128	The Horseman's Baleful Blade
-curiosities	summon	29108	Blade of the Unyielding
-curiosities	summon	29109	Rod of the Unyielding
-curiosities	summon	10847	Dragon's Call
-curiosities	summon	12592	Blackblade of Shahram
-curiosities	summon	49992	Nibelung
-curiosities	summon	50648	Nibelung
-curiosities	summon	50966	Abracadaver
-curiosities	summon	51887	Abracadaver
-curiosities	summon	10725	Gnomish Battle Chicken
-curiosities	summon	10587	Goblin Bomb Dispenser
-curiosities	summon	3456	Dog Whistle
-curiosities	summon	15778	Mechanical Yeti
-curiosities	summon	21325	Mechanical Greench
-curiosities	summon	44866	Faithful Mule
-curiosities	control	1404	Tidal Charm
-curiosities	control	50741	Vile Fumigator's Mask
-curiosities	control	13382	Cannonball Runner
-curiosities	control	9492	Electromagnetic Gigaflux Reactivator
-curiosities	control	1191	Bag of Marbles
-curiosities	control	4388	Discombobulator Ray
-curiosities	control	29532	Drums of Panic
-curiosities	gamble	7734	Six Demon Bag
-curiosities	gamble	10645	Gnomish Death Ray
-curiosities	gamble	7506	Gnomish Universal Remote
-curiosities	gamble	10720	Gnomish Net-o-Matic Projector
-curiosities	gamble	10726	Gnomish Mind Control Cap
-curiosities	gamble	10716	Gnomish Shrink Ray
-curiosities	gamble	23835	Gnomish Poultryizer
-curiosities	gamble	23825	Nigh Invulnerability Belt
-curiosities	gamble	10721	Gnomish Harm Prevention Belt
-curiosities	gamble	10727	Goblin Dragon Gun
-curiosities	mana	14152	Robe of the Archmage
-curiosities	mana	11808	Circle of Flame
-curiosities	mana	19341	Lifegiving Gem
-curiosities	mana	30841	Lower City Prayerbook
-curiosities	mana	4381	Minor Recombobulator
-curiosities	mana	18637	Major Recombobulator
-curiosities	mana	4264	Barbaric Belt
-curiosities	mana	6972	Fire Hardened Hauberk
-curiosities	mana	7133	Brutal Hauberk
-curiosities	mana	7507	Arcane Orb
-curiosities	mana	7508	Ley Orb
-curiosities	mana	7515	Celestial Orb
-curiosities	mana	9397	Energy Cloak
-curiosities	mana	11819	Second Wind
-curiosities	mana	15866	Veildust Medicine Bag
-curiosities	mana	19930	Mar'li's Eye
-curiosities	mana	19951	Gri'lek's Charm of Might
-curiosities	mana	19954	Renataki's Charm of Trickery
-curiosities	mana	20036	Fire Ruby
-curiosities	mana	23027	Warmth of Forgiveness
-curiosities	mana	34430	Glimmering Naaru Sliver
-curiosities	mana	43661	Book of Stars
-curiosities	mana	50339	Sliver of Pure Ice
-curiosities	mana	50346	Sliver of Pure Ice
-curiosities	mana	13143	Mark of the Dragon Lord
-curiosities	mana	26055	Oculus of the Hidden Eye
-curiosities	mana	23587	Mirren's Drinking Hat
-curiosities	mana	1315	Lei of Lilies
-curiosities	mana	1933	Staff of Conjuring
-curiosities	mana	4696	Lapidis Tankard of Tidesippe
-curiosities	mana	34140	Dark Iron Tankard
-curiosities	mana	15873	Ragged John's Neverending Cup
-curiosities	mana	15723	Tea with Sugar
+curiosities	teleport	17690	Frostwolf Insignia Rank 1
+curiosities	teleport	17691	Stormpike Insignia Rank 1
+curiosities	teleport	17900	Stormpike Insignia Rank 2
+curiosities	teleport	17901	Stormpike Insignia Rank 3
+curiosities	teleport	17902	Stormpike Insignia Rank 4
+curiosities	teleport	17903	Stormpike Insignia Rank 5
+curiosities	teleport	17904	Stormpike Insignia Rank 6
+curiosities	teleport	17905	Frostwolf Insignia Rank 2
+curiosities	teleport	17906	Frostwolf Insignia Rank 3
+curiosities	teleport	17907	Frostwolf Insignia Rank 4
+curiosities	teleport	17908	Frostwolf Insignia Rank 5
+curiosities	teleport	17909	Frostwolf Insignia Rank 6
+curiosities	teleport	21711	Lunar Festival Invitation
+curiosities	teleport	22589	Atiesh, Greatstaff of the Guardian
+curiosities	teleport	22630	Atiesh, Greatstaff of the Guardian
+curiosities	teleport	22631	Atiesh, Greatstaff of the Guardian
+curiosities	teleport	22632	Atiesh, Greatstaff of the Guardian
+curiosities	teleport	46874	Argent Crusader's Tabard
 curiosities	ward	7375	Green Whelp Armor
 curiosities	ward	21625	Scarab Brooch
 curiosities	ward	22198	Jagged Obsidian Shield
@@ -287,265 +708,144 @@ curiosities	ward	46085	Titan-Forged Rune of Alacrity
 curiosities	ward	12641	Invulnerable Mail
 curiosities	ward	19290	Darkmoon Card: Twisting Nether
 curiosities	ward	42988	Darkmoon Card: Illusion
-curiosities	blast	744	Thunderbrew's Boot Flask
-curiosities	blast	8348	Helm of Fire
-curiosities	blast	11905	Linken's Boomerang
-curiosities	blast	13171	Smokey's Lighter
-curiosities	blast	13213	Smolderweb's Eye
-curiosities	blast	13515	Ramstein's Lightning Bolts
-curiosities	blast	14134	Cloak of Fire
-curiosities	blast	19336	Arcane Infused Gem
-curiosities	blast	19949	Zandalarian Hero Medallion
-curiosities	blast	19953	Renataki's Charm of Beasts
-curiosities	blast	21891	Shard of the Fallen Star
-curiosities	blast	34429	Shifting Naaru Sliver
-curiosities	blast	43660	Fire Eater's Guide
-curiosities	blast	43663	Stormbound Tome
-curiosities	blast	50259	Nevermelting Ice Crystal
-curiosities	blast	10696	Enchanted Azsharite Felbane Sword
-curiosities	blast	10697	Enchanted Azsharite Felbane Dagger
-curiosities	blast	10698	Enchanted Azsharite Felbane Staff
-curiosities	blast	22783	Sunwell Blade
-curiosities	blast	22784	Sunwell Orb
-curiosities	blast	10455	Chained Essence of Eranikus
-curiosities	blast	4403	Portable Bronze Mortar
-curiosities	gadget	4397	Gnomish Cloaking Device
-curiosities	gadget	10577	Goblin Mortar
-curiosities	gadget	23762	Ultra-Spectropic Detection Goggles
-curiosities	gadget	23763	Hyper-Vision Goggles
-curiosities	gadget	23836	Goblin Rocket Launcher
-curiosities	gadget	41121	Gnomish Lightning Generator
-curiosities	gadget	7148	Goblin Jumper Cables
-curiosities	gadget	18587	Goblin Jumper Cables XL
-curiosities	gadget	40772	Gnomish Army Knife
-curiosities	odd	13544	Spectral Essence
-curiosities	odd	32235	Cursed Vision of Sargeras
-curiosities	odd	31859	Darkmoon Card: Madness
-curiosities	proc	810	Hammer of the Northern Wind
-curiosities	proc	3854	Frost Tiger Blade
-curiosities	proc	4090	Mug O' Hurt
-curiosities	proc	7717	Ravager
-curiosities	proc	7954	The Shatterer
-curiosities	proc	9477	The Chief's Enforcer
-curiosities	proc	9608	Shoni's Disarming Tool
-curiosities	proc	10623	Winter's Bite
-curiosities	proc	10627	Bludgeon of the Grinning Dog
-curiosities	proc	10761	Coldrage Dagger
-curiosities	proc	11608	Dark Iron Pulverizer
-curiosities	proc	12528	The Judge's Gavel
-curiosities	proc	12796	Hammer of the Titans
-curiosities	proc	12797	Frostguard
-curiosities	proc	13198	Hurd Smasher
-curiosities	proc	13393	Malown's Slam
-curiosities	proc	13953	Silent Fang
-curiosities	proc	17073	Earthshaker
-curiosities	proc	18202	Eskhandar's Left Claw
-curiosities	proc	869	Dazzling Longsword
-curiosities	proc	7961	Phantom Blade
-curiosities	proc	12781	Serenity
-curiosities	proc	13408	Soul Breaker
-curiosities	proc	13505	Runeblade of Baron Rivendare
-curiosities	proc	17705	Thrash Blade
-curiosities	proc	31332	Blinkstrike
-curiosities	proc	11086	Jang'thraze the Protector
-curiosities	proc	22691	Corrupted Ashbringer
-curiosities	proc	50034	Zod's Repeating Longbow
-curiosities	proc	2942	Iron Knuckles
-curiosities	proc	9465	Digmaster 5000
-curiosities	proc	12709	Finkle's Skinner
-curiosities	proc	19901	Zulian Slicer
-curiosities	figurine	21748	Figurine - Jade Owl
-curiosities	figurine	21756	Figurine - Golden Hare
-curiosities	figurine	21758	Figurine - Black Pearl Panther
-curiosities	figurine	21760	Figurine - Truesilver Crab
-curiosities	figurine	21763	Figurine - Truesilver Boar
-curiosities	figurine	21769	Figurine - Ruby Serpent
-curiosities	figurine	21777	Figurine - Emerald Owl
-curiosities	figurine	21784	Figurine - Black Diamond Crab
-curiosities	figurine	21789	Figurine - Dark Iron Scorpid
-curiosities	figurine	24124	Figurine - Felsteel Boar
-curiosities	figurine	24125	Figurine - Dawnstone Crab
-curiosities	figurine	24126	Figurine - Living Ruby Serpent
-curiosities	figurine	24127	Figurine - Talasite Owl
-curiosities	figurine	24128	Figurine - Nightseye Panther
-curiosities	figurine	35693	Figurine - Empyrean Tortoise
-curiosities	figurine	35694	Figurine - Khorium Boar
-curiosities	figurine	35700	Figurine - Crimson Serpent
-curiosities	figurine	35702	Figurine - Shadowsong Panther
-curiosities	figurine	35703	Figurine - Seaspray Albatross
-curiosities	figurine	42341	Figurine - Ruby Hare
-curiosities	figurine	42395	Figurine - Twilight Serpent
-curiosities	figurine	42413	Figurine - Sapphire Owl
-curiosities	figurine	42418	Figurine - Emerald Boar
-curiosities	figurine	44063	Figurine - Monarch Crab
-wardrobe	shirt-crafted	2576	White Linen Shirt
-wardrobe	shirt-crafted	2577	Blue Linen Shirt
-wardrobe	shirt-crafted	2579	Green Linen Shirt
-wardrobe	shirt-crafted	2587	Gray Woolen Shirt
-wardrobe	shirt-crafted	4330	Stylish Red Shirt
-wardrobe	shirt-crafted	4332	Bright Yellow Shirt
-wardrobe	shirt-crafted	4333	Dark Silk Shirt
-wardrobe	shirt-crafted	4334	Formal White Shirt
-wardrobe	shirt-crafted	4335	Rich Purple Silk Shirt
-wardrobe	shirt-crafted	4336	Black Swashbuckler's Shirt
-wardrobe	shirt-crafted	4344	Brown Linen Shirt
-wardrobe	shirt-crafted	6384	Stylish Blue Shirt
-wardrobe	shirt-crafted	6385	Stylish Green Shirt
-wardrobe	shirt-crafted	6795	White Swashbuckler's Shirt
-wardrobe	shirt-crafted	6796	Red Swashbuckler's Shirt
-wardrobe	shirt-crafted	10034	Tuxedo Shirt
-wardrobe	shirt-crafted	10052	Orange Martial Shirt
-wardrobe	shirt-crafted	10054	Lavender Mageweave Shirt
-wardrobe	shirt-crafted	10055	Pink Mageweave Shirt
-wardrobe	shirt-crafted	10056	Orange Mageweave Shirt
-wardrobe	shirt-crafted	17723	Green Holiday Shirt
-wardrobe	shirt-crafted	41248	Red Lumberjack Shirt
-wardrobe	shirt-crafted	41249	Blue Lumberjack Shirt
-wardrobe	shirt-crafted	41250	Green Lumberjack Shirt
-wardrobe	shirt-crafted	41251	Yellow Lumberjack Shirt
-wardrobe	shirt-crafted	41252	Red Workman's Shirt
-wardrobe	shirt-crafted	41253	Blue Workman's Shirt
-wardrobe	shirt-crafted	41254	Rustic Workman's Shirt
-wardrobe	shirt-crafted	41255	Green Workman's Shirt
-wardrobe	shirt-start	38	Recruit's Shirt
-wardrobe	shirt-start	45	Squire's Shirt
-wardrobe	shirt-start	49	Footpad's Shirt
-wardrobe	shirt-start	53	Neophyte's Shirt
-wardrobe	shirt-start	127	Trapper's Shirt
-wardrobe	shirt-start	148	Rugged Trapper's Shirt
-wardrobe	shirt-start	154	Primitive Mantle
-wardrobe	shirt-start	2105	Thug Shirt
-wardrobe	shirt-start	6096	Apprentice's Shirt
-wardrobe	shirt-start	6097	Acolyte's Shirt
-wardrobe	shirt-start	6117	Squire's Shirt
-wardrobe	shirt-start	6120	Recruit's Shirt
-wardrobe	shirt-start	6125	Brawler's Harness
-wardrobe	shirt-start	6134	Primitive Mantle
-wardrobe	shirt-start	6136	Thug Shirt
-wardrobe	shirt-start	23473	Recruit's Shirt
-wardrobe	shirt-start	23476	Squire's Shirt
-wardrobe	shirt-city	45664	Silvermoon Doublet
-wardrobe	shirt-city	45666	Ironforge Doublet
-wardrobe	shirt-city	45667	Stormwind Doublet
-wardrobe	shirt-city	45668	Exodar Doublet
-wardrobe	shirt-city	45669	Sen'jin Doublet
-wardrobe	shirt-city	45670	Darnassus Doublet
-wardrobe	shirt-city	45671	Gnomeregan Doublet
-wardrobe	shirt-city	45672	Orgrimmar Doublet
-wardrobe	shirt-city	45673	Thunder Bluff Doublet
-wardrobe	shirt-city	45674	Undercity Doublet
-wardrobe	shirt-other	859	Fine Cloth Shirt
-wardrobe	shirt-other	2575	Red Linen Shirt
-wardrobe	shirt-other	3342	Captain Sanders' Shirt
-wardrobe	shirt-other	3426	Bold Yellow Shirt
-wardrobe	shirt-other	3427	Stylish Black Shirt
-wardrobe	shirt-other	3428	Common Gray Shirt
-wardrobe	shirt-other	5107	Deckhand's Shirt
-wardrobe	shirt-other	6833	White Tuxedo Shirt
-wardrobe	shirt-other	11840	Master Builder's Shirt
-wardrobe	shirt-other	14617	Sawbones Shirt
-wardrobe	shirt-other	16059	Common Brown Shirt
-wardrobe	shirt-other	16060	Common White Shirt
-wardrobe	shirt-other	18231	Sleeveless T-Shirt
-wardrobe	shirt-start	23345	Scout's Shirt
-wardrobe	shirt-start	6130	Trapper's Shirt
-wardrobe	shirt-start	20897	Lookout's Tunic
-wardrobe	shirt-start	20901	Warder's Shirt
-wardrobe	shirt-start	24143	Initiate's Shirt
-wardrobe	shirt-other	42360	Ebon Filigreed Doublet
-wardrobe	shirt-other	42361	Cerulean Filigreed Doublet
-wardrobe	shirt-other	42363	Golden Filigreed Doublet
-wardrobe	shirt-other	42365	Amber Filigreed Doublet
-wardrobe	shirt-other	42368	Scarlet Filigreed Doublet
-wardrobe	shirt-other	42369	Ebon Filigreed Shirt
-wardrobe	shirt-other	42370	Cerulean Filigreed Shirt
-wardrobe	shirt-other	42371	Amber Filigreed Shirt
-wardrobe	shirt-other	42372	Scarlet Filigreed Shirt
-wardrobe	shirt-other	42373	Golden Filigreed Shirt
-wardrobe	shirt-other	42374	Blue Martial Shirt
-wardrobe	shirt-other	42375	Green Martial Shirt
-wardrobe	shirt-other	42376	Yellow Martial Shirt
-wardrobe	shirt-other	42377	Purple Martial Shirt
-wardrobe	shirt-other	42378	Red Martial Shirt
-wardrobe	shirt-other	44693	Wound Dressing
-wardrobe	shirt-other	44694	Antiseptic-Soaked Dressing
-wardrobe	shirt-other	45037	Epic Purple Shirt
-wardrobe	shirt-other	3148	Work Shirt
-wardrobe	shirt-other	49278	Goblin Rocket Pack
-wardrobe	tabard-city	45574	Stormwind Tabard
-wardrobe	tabard-city	45577	Ironforge Tabard
-wardrobe	tabard-city	45578	Gnomeregan Tabard
-wardrobe	tabard-city	45579	Darnassus Tabard
-wardrobe	tabard-city	45580	Exodar Tabard
-wardrobe	tabard-city	45581	Orgrimmar Tabard
-wardrobe	tabard-city	45582	Sen'jin Tabard
-wardrobe	tabard-city	45583	Undercity Tabard
-wardrobe	tabard-city	45584	Thunder Bluff Tabard
-wardrobe	tabard-city	45585	Silvermoon City Tabard
-wardrobe	tabard-city	11364	Tabard of Stormwind
-wardrobe	tabard-faction	22999	Tabard of the Argent Dawn
-wardrobe	tabard-faction	23999	Honor Hold Tabard
-wardrobe	tabard-faction	24004	Thrallmar Tabard
-wardrobe	tabard-faction	31773	Mag'har Tabard
-wardrobe	tabard-faction	31774	Kurenai Tabard
-wardrobe	tabard-faction	31775	Sporeggar Tabard
-wardrobe	tabard-faction	31776	Consortium Tabard
-wardrobe	tabard-faction	31777	Keepers of Time Tabard
-wardrobe	tabard-faction	31778	Lower City Tabard
-wardrobe	tabard-faction	31779	Aldor Tabard
-wardrobe	tabard-faction	31780	Scryers Tabard
-wardrobe	tabard-faction	31781	Sha'tar Tabard
-wardrobe	tabard-faction	31804	Cenarion Expedition Tabard
-wardrobe	tabard-faction	32445	Skyguard Tabard
-wardrobe	tabard-faction	32828	Ogri'la Tabard
-wardrobe	tabard-faction	35221	Tabard of the Shattered Sun
-wardrobe	tabard-faction	38314	Tabard of the Defender
-wardrobe	tabard-faction	43154	Tabard of the Argent Crusade
-wardrobe	tabard-faction	43155	Tabard of the Ebon Blade
-wardrobe	tabard-faction	43156	Tabard of the Wyrmrest Accord
-wardrobe	tabard-faction	43157	Tabard of the Kirin Tor
-wardrobe	tabard-faction	46817	Silver Covenant Tabard
-wardrobe	tabard-faction	46818	Sunreaver Tabard
-wardrobe	tabard-faction	46874	Argent Crusader's Tabard
-wardrobe	tabard-faction	52252	Tabard of the Lightbringer
-wardrobe	tabard-pvp	15196	Private's Tabard
-wardrobe	tabard-pvp	15197	Scout's Tabard
-wardrobe	tabard-pvp	15198	Knight's Colors
-wardrobe	tabard-pvp	15199	Stone Guard's Herald
-wardrobe	tabard-pvp	19031	Frostwolf Battle Tabard
-wardrobe	tabard-pvp	19032	Stormpike Battle Tabard
-wardrobe	tabard-pvp	19505	Warsong Battle Tabard
-wardrobe	tabard-pvp	19506	Silverwing Battle Tabard
-wardrobe	tabard-pvp	20131	Battle Tabard of the Defilers
-wardrobe	tabard-pvp	20132	Arathor Battle Tabard
-wardrobe	tabard-pvp	45983	Furious Gladiator's Tabard
-wardrobe	tabard-pvp	49052	Tabard of Conquest
-wardrobe	tabard-pvp	49054	Tabard of Conquest
-wardrobe	tabard-pvp	51534	Wrathful Gladiator's Tabard
-wardrobe	tabard-pvp	49086	Relentless Gladiator's Tabard
-wardrobe	tabard-event	5976	Guild Tabard
-wardrobe	tabard-event	23192	Tabard of the Scarlet Crusade
-wardrobe	tabard-event	23705	Tabard of Flame
-wardrobe	tabard-event	23709	Tabard of Frost
-wardrobe	tabard-event	24344	Tabard of the Hand
-wardrobe	tabard-event	25549	Blood Knight Tabard
-wardrobe	tabard-event	31279	Enchanted Illidari Tabard
-wardrobe	tabard-event	31404	Green Trophy Tabard of the Illidari
-wardrobe	tabard-event	31405	Purple Trophy Tabard of the Illidari
-wardrobe	tabard-event	35279	Tabard of Summer Skies
-wardrobe	tabard-event	35280	Tabard of Summer Flames
-wardrobe	tabard-event	38309	Tabard of Nature
-wardrobe	tabard-event	38310	Tabard of the Arcane
-wardrobe	tabard-event	38311	Tabard of the Void
-wardrobe	tabard-event	38312	Tabard of Brilliance
-wardrobe	tabard-event	38313	Tabard of Fury
-wardrobe	tabard-event	40643	Tabard of the Achiever
-wardrobe	tabard-event	43300	Loremaster's Colors
-wardrobe	tabard-event	43348	Tabard of the Explorer
-wardrobe	tabard-event	43349	Tabard of Brute Force
-wardrobe	tabard-event	28788	Tabard of the Protector
-wardrobe	tabard-event	36941	Competitor's Tabard
-wardrobe	tabard-event	19160	Contest Winner's Tabard
+curiosities	ward	8367	Dragonscale Breastplate
+curiosities	ward	10418	Glimmering Mithril Insignia
+curiosities	ward	10543	Goblin Construction Helmet
+curiosities	ward	11302	Uther's Strength
+curiosities	ward	12639	Stronghold Gauntlets
+curiosities	ward	13143	Mark of the Dragon Lord
+curiosities	ward	13164	Heart of the Scale
+curiosities	ward	15138	Onyxia Scale Cloak
+curiosities	ward	16009	Voice Amplification Modulator
+curiosities	ward	16907	Bloodfang Gloves
+curiosities	ward	17759	Mark of Resolution
+curiosities	ward	18345	Murmuring Ring
+curiosities	ward	18606	Alliance Battle Standard
+curiosities	ward	18607	Horde Battle Standard
+curiosities	ward	18722	Death Grips
+curiosities	ward	18834	Insignia of the Horde
+curiosities	ward	18845	Insignia of the Horde
+curiosities	ward	18846	Insignia of the Horde
+curiosities	ward	18849	Insignia of the Horde
+curiosities	ward	18850	Insignia of the Horde
+curiosities	ward	18851	Insignia of the Horde
+curiosities	ward	18852	Insignia of the Horde
+curiosities	ward	18853	Insignia of the Horde
+curiosities	ward	18854	Insignia of the Alliance
+curiosities	ward	18856	Insignia of the Alliance
+curiosities	ward	18857	Insignia of the Alliance
+curiosities	ward	18858	Insignia of the Alliance
+curiosities	ward	18859	Insignia of the Alliance
+curiosities	ward	18862	Insignia of the Alliance
+curiosities	ward	18863	Insignia of the Alliance
+curiosities	ward	18864	Insignia of the Alliance
+curiosities	ward	19024	Arena Grand Master
+curiosities	ward	19045	Stormpike Battle Standard
+curiosities	ward	19046	Frostwolf Battle Standard
+curiosities	ward	19345	Aegis of Preservation
+curiosities	ward	20071	Talisman of Arathor
+curiosities	ward	20072	Defiler's Talisman
+curiosities	ward	21115	Defiler's Talisman
+curiosities	ward	21116	Defiler's Talisman
+curiosities	ward	21117	Talisman of Arathor
+curiosities	ward	21118	Talisman of Arathor
+curiosities	ward	21119	Talisman of Arathor
+curiosities	ward	21120	Defiler's Talisman
+curiosities	ward	21488	Fetish of Chitinous Spikes
+curiosities	ward	21517	Gnomish Turban of Psychic Might
+curiosities	ward	23533	Steelgrip Gauntlets
+curiosities	ward	23558	The Burrower's Shell
+curiosities	ward	23838	Foreman's Enchanted Helmet
+curiosities	ward	23839	Foreman's Reinforced Helmet
+curiosities	ward	24092	Pendant of Frozen Flame
+curiosities	ward	24093	Pendant of Thawing
+curiosities	ward	24095	Pendant of Withering
+curiosities	ward	24097	Pendant of Shadow's End
+curiosities	ward	24098	Pendant of the Null Rune
+curiosities	ward	24376	Runed Fungalcap
+curiosities	ward	27770	Argussian Compass
+curiosities	ward	28234	Medallion of the Alliance
+curiosities	ward	28235	Medallion of the Alliance
+curiosities	ward	28236	Medallion of the Alliance
+curiosities	ward	28237	Medallion of the Alliance
+curiosities	ward	28238	Medallion of the Alliance
+curiosities	ward	28239	Medallion of the Horde
+curiosities	ward	28240	Medallion of the Horde
+curiosities	ward	28241	Medallion of the Horde
+curiosities	ward	28242	Medallion of the Horde
+curiosities	ward	28243	Medallion of the Horde
+curiosities	ward	29347	Talisman of the Breaker
+curiosities	ward	29357	Master Thief's Gloves
+curiosities	ward	29592	Insignia of the Horde
+curiosities	ward	29593	Insignia of the Alliance
+curiosities	ward	30008	Pendant of the Lost Ages
+curiosities	ward	30314	Phaseshift Bulwark
+curiosities	ward	30343	Medallion of the Horde
+curiosities	ward	30344	Medallion of the Horde
+curiosities	ward	30345	Medallion of the Horde
+curiosities	ward	30346	Medallion of the Horde
+curiosities	ward	30348	Medallion of the Alliance
+curiosities	ward	30349	Medallion of the Alliance
+curiosities	ward	30350	Medallion of the Alliance
+curiosities	ward	30351	Medallion of the Alliance
+curiosities	ward	31154	Bronze Torc
+curiosities	ward	37220	Essence of Gossamer
+curiosities	ward	39748	Energized Polished Crystal
+curiosities	ward	40476	Insignia of the Alliance
+curiosities	ward	40477	Insignia of the Horde
+curiosities	ward	40483	Insignia of the Scourge
+curiosities	ward	40865	Noise Machine
+curiosities	ward	42122	Medallion of the Horde
+curiosities	ward	42123	Medallion of the Alliance
+curiosities	ward	42124	Medallion of the Alliance
+curiosities	ward	42126	Medallion of the Horde
+curiosities	ward	44097	Inherited Insignia of the Horde
+curiosities	ward	44098	Inherited Insignia of the Alliance
+curiosities	ward	45507	The General's Heart
+curiosities	ward	50356	Corroded Skeleton Key
+curiosities	ward	51377	Medallion of the Alliance
+curiosities	ward	51378	Medallion of the Horde
+wardrobe	dress	10035	Tuxedo Pants
+wardrobe	dress	10036	Tuxedo Jacket
+wardrobe	dress	6835	Black Tuxedo Pants
+wardrobe	dress	6836	Dress Shoes
+wardrobe	dress	6787	White Woolen Dress
+wardrobe	dress	6786	Simple Dress
+wardrobe	dress	6837	Wedding Dress
+wardrobe	dress	19028	Elegant Dress
+wardrobe	dress	13895	Formal Dangui
+wardrobe	dress	13896	Dark Green Wedding Hanbok
+wardrobe	dress	13897	White Traditional Hanbok
+wardrobe	dress	13898	Royal Dangui
+wardrobe	dress	13899	Red Traditional Hanbok
+wardrobe	dress	13900	Green Wedding Hanbok
+wardrobe	dress	22742	Bloodsail Shirt
+wardrobe	dress	22744	Bloodsail Boots
+wardrobe	dress	22745	Bloodsail Pants
+wardrobe	dress	44692	Dalaran Nurse's Gown
+wardrobe	dress	34716	Silver Cufflinks
+wardrobe	dress	34718	Black Leather Shoes
+wardrobe	dress	38089	Ruby Shades
+wardrobe	dress	38160	Soul-Trader's Bindings
+wardrobe	dress	38161	Soul-Trader's Gloves
+wardrobe	dress	38162	Soul-Trader's Boots
+wardrobe	dress	38285	Soul-Trader's Waistband
+wardrobe	dress	38286	Soul-Trader's Pauldrons
+wardrobe	dress	34828	Antique Silver Cufflinks
+wardrobe	dress	10040	White Wedding Dress
+wardrobe	dress	10053	Simple Black Dress
+wardrobe	dress	6834	Black Tuxedo
+wardrobe	dress	2618	Silver Dress Robes
+wardrobe	dress	9600	Lace Pants
+wardrobe	dress	21040	Narain's Robe
+wardrobe	dress	20406	Twilight Cultist Mantle
+wardrobe	dress	20407	Twilight Cultist Robe
+wardrobe	dress	38277	Haliscan Jacket
+wardrobe	dress	38278	Haliscan Pantaloons
+wardrobe	dress	53097	Gnomeregan Drape
+wardrobe	dress	54617	Darkspear Shroud
+wardrobe	dress	22743	Bloodsail Sash
+wardrobe	dress	44737	Draenic Silk Robes
 wardrobe	hat	44647	Violet Hat
 wardrobe	hat	44648	Purple Turban
 wardrobe	hat	45998	Battered Jungle Hat
@@ -590,50 +890,45 @@ wardrobe	hat	20594	Sturdy Male Nightelf Mask
 wardrobe	hat	20595	Sturdy Male Orc Mask
 wardrobe	hat	20597	Sturdy Male Troll Mask
 wardrobe	hat	20598	Sturdy Male Undead Mask
-wardrobe	dress	10035	Tuxedo Pants
-wardrobe	dress	10036	Tuxedo Jacket
-wardrobe	dress	6835	Black Tuxedo Pants
-wardrobe	dress	6836	Dress Shoes
-wardrobe	dress	6787	White Woolen Dress
-wardrobe	dress	6786	Simple Dress
-wardrobe	dress	6837	Wedding Dress
-wardrobe	dress	19028	Elegant Dress
-wardrobe	dress	13895	Formal Dangui
-wardrobe	dress	13896	Dark Green Wedding Hanbok
-wardrobe	dress	13897	White Traditional Hanbok
-wardrobe	dress	13898	Royal Dangui
-wardrobe	dress	13899	Red Traditional Hanbok
-wardrobe	dress	13900	Green Wedding Hanbok
-wardrobe	dress	22742	Bloodsail Shirt
-wardrobe	dress	22744	Bloodsail Boots
-wardrobe	dress	22745	Bloodsail Pants
-wardrobe	dress	44692	Dalaran Nurse's Gown
-wardrobe	dress	34716	Silver Cufflinks
-wardrobe	dress	34718	Black Leather Shoes
-wardrobe	dress	38089	Ruby Shades
-wardrobe	jewelry	38090	Sapphire Pinky Ring
-wardrobe	jewelry	38091	Gold Eternium Band
-wardrobe	dress	38160	Soul-Trader's Bindings
-wardrobe	dress	38161	Soul-Trader's Gloves
-wardrobe	dress	38162	Soul-Trader's Boots
-wardrobe	dress	38285	Soul-Trader's Waistband
-wardrobe	dress	38286	Soul-Trader's Pauldrons
-wardrobe	dress	34828	Antique Silver Cufflinks
-wardrobe	jewelry	34826	Gold Wedding Band
-wardrobe	jewelry	9333	Tarnished Silver Necklace
-wardrobe	dress	10040	White Wedding Dress
-wardrobe	dress	10053	Simple Black Dress
-wardrobe	dress	6834	Black Tuxedo
-wardrobe	dress	2618	Silver Dress Robes
-wardrobe	dress	9600	Lace Pants
-wardrobe	dress	21040	Narain's Robe
-wardrobe	dress	20406	Twilight Cultist Mantle
-wardrobe	dress	20407	Twilight Cultist Robe
-wardrobe	dress	38277	Haliscan Jacket
-wardrobe	dress	38278	Haliscan Pantaloons
-wardrobe	dress	53097	Gnomeregan Drape
-wardrobe	dress	54617	Darkspear Shroud
-wardrobe	dress	22743	Bloodsail Sash
+wardrobe	hat	33105	Budd's Guise of Zul'aman
+wardrobe	held-drink	44678	Wine Glass
+wardrobe	held-drink	44679	Red Wine Glass
+wardrobe	held-drink	34829	Ornate Drinking Stein
+wardrobe	held-drink	37892	Green Brewfest Stein
+wardrobe	held-drink	32912	Yellow Brewfest Stein
+wardrobe	held-drink	33016	Blue Brewfest Stein
+wardrobe	held-fish	6292	10 Pound Mud Snapper
+wardrobe	held-fish	6294	12 Pound Mud Snapper
+wardrobe	held-fish	6295	15 Pound Mud Snapper
+wardrobe	held-fish	6309	17 Pound Catfish
+wardrobe	held-fish	6310	19 Pound Catfish
+wardrobe	held-fish	6311	22 Pound Catfish
+wardrobe	held-fish	6363	26 Pound Catfish
+wardrobe	held-fish	6364	32 Pound Catfish
+wardrobe	held-fish	13882	42 Pound Redgill
+wardrobe	held-fish	13883	45 Pound Redgill
+wardrobe	held-fish	13884	49 Pound Redgill
+wardrobe	held-fish	13885	34 Pound Redgill
+wardrobe	held-fish	13886	37 Pound Redgill
+wardrobe	held-fish	13887	52 Pound Redgill
+wardrobe	held-fish	13901	15 Pound Salmon
+wardrobe	held-fish	13902	18 Pound Salmon
+wardrobe	held-fish	13903	22 Pound Salmon
+wardrobe	held-fish	13904	25 Pound Salmon
+wardrobe	held-fish	13905	29 Pound Salmon
+wardrobe	held-fish	13906	32 Pound Salmon
+wardrobe	held-fish	13914	70 Pound Mightfish
+wardrobe	held-fish	13915	85 Pound Mightfish
+wardrobe	held-fish	13916	92 Pound Mightfish
+wardrobe	held-fish	13917	103 Pound Mightfish
+wardrobe	held-fish	27516	Enormous Barbed Gill Trout
+wardrobe	held-fish	34484	Old Ironjaw
+wardrobe	held-fish	34486	Old Crafty
+wardrobe	held-fish	6360	Steelscale Crushfish
+wardrobe	held-fish	19808	Rockhide Strongfish
+wardrobe	held-fish	44703	Dark Herring
+wardrobe	held-fish	27515	Huge Spotted Feltail
+wardrobe	held-fish	16967	Feralas Ahi
 wardrobe	held-flower	22206	Bouquet of Red Roses
 wardrobe	held-flower	44731	Bouquet of Ebon Roses
 wardrobe	held-flower	45073	Spring Flowers
@@ -648,26 +943,21 @@ wardrobe	held-flower	3423	Bouquet of White Roses
 wardrobe	held-flower	3424	Bouquet of Black Roses
 wardrobe	held-flower	19295	Darkmoon Flower
 wardrobe	held-flower	33012	Terokkar Lilac
-wardrobe	held-prop	33014	Fine Poking Stick
 wardrobe	held-flower	43327	Stratholme Lily
-wardrobe	held-drink	44678	Wine Glass
-wardrobe	held-drink	44679	Red Wine Glass
 wardrobe	held-light	8624	Red Sparkler
 wardrobe	held-light	8625	White Sparkler
 wardrobe	held-light	8626	Blue Sparkler
-wardrobe	held-drink	34829	Ornate Drinking Stein
-wardrobe	held-drink	37892	Green Brewfest Stein
-wardrobe	held-drink	32912	Yellow Brewfest Stein
-wardrobe	held-drink	33016	Blue Brewfest Stein
-wardrobe	held-prop	45861	Diamond-tipped Cane
-wardrobe	held-light	13371	Father Flame
 wardrobe	held-light	2410	Smoky Torch
 wardrobe	held-light	3675	Extinguished Torch
-wardrobe	held-light	6653	Torch of the Dormant Flame
-wardrobe	held-light	6654	Torch of the Eternal Flame
-wardrobe	held-light	44915	Elune's Candle
+wardrobe	held-prop	33014	Fine Poking Stick
+wardrobe	held-prop	45861	Diamond-tipped Cane
 wardrobe	held-prop	3360	Stitches' Femur
-wardrobe	held-prop	37708	Stick
+wardrobe	held-prop	6651	Broken Wine Bottle
+wardrobe	held-prop	38268	Spare Hand
+wardrobe	held-tool	2901	Mining Pick
+wardrobe	held-tool	5956	Blacksmith Hammer
+wardrobe	held-tool	7005	Skinning Knife
+wardrobe	held-tool	6219	Arclight Spanner
 wardrobe	holiday	34683	Sandals of Summer
 wardrobe	holiday	34685	Vestment of Summer
 wardrobe	holiday	44800	Spring Robes
@@ -709,75 +999,201 @@ wardrobe	holiday	46824	Pilgrim's Robe
 wardrobe	holiday	44803	Spring Circlet
 wardrobe	holiday	46860	Whimsical Skull Mask
 wardrobe	holiday	33292	Hallowed Helm
-wardrobe	holiday	44802	Egg Basket
-wardrobe	holiday	45067	Egg Basket
 wardrobe	holiday	7809	Easter Dress
-wardrobe	held-tool	2901	Mining Pick
-wardrobe	held-tool	5956	Blacksmith Hammer
-wardrobe	held-tool	7005	Skinning Knife
-wardrobe	held-tool	6219	Arclight Spanner
-wardrobe	held-tool	4616	Ryedol's Lucky Pick
-wardrobe	held-fish	6292	10 Pound Mud Snapper
-wardrobe	held-fish	6294	12 Pound Mud Snapper
-wardrobe	held-fish	6295	15 Pound Mud Snapper
-wardrobe	held-fish	6309	17 Pound Catfish
-wardrobe	held-fish	6310	19 Pound Catfish
-wardrobe	held-fish	6311	22 Pound Catfish
-wardrobe	held-fish	6363	26 Pound Catfish
-wardrobe	held-fish	6364	32 Pound Catfish
-wardrobe	held-fish	13882	42 Pound Redgill
-wardrobe	held-fish	13883	45 Pound Redgill
-wardrobe	held-fish	13884	49 Pound Redgill
-wardrobe	held-fish	13885	34 Pound Redgill
-wardrobe	held-fish	13886	37 Pound Redgill
-wardrobe	held-fish	13887	52 Pound Redgill
-wardrobe	held-fish	13901	15 Pound Salmon
-wardrobe	held-fish	13902	18 Pound Salmon
-wardrobe	held-fish	13903	22 Pound Salmon
-wardrobe	held-fish	13904	25 Pound Salmon
-wardrobe	held-fish	13905	29 Pound Salmon
-wardrobe	held-fish	13906	32 Pound Salmon
-wardrobe	held-fish	13914	70 Pound Mightfish
-wardrobe	held-fish	13915	85 Pound Mightfish
-wardrobe	held-fish	13916	92 Pound Mightfish
-wardrobe	held-fish	13917	103 Pound Mightfish
-wardrobe	held-fish	27516	Enormous Barbed Gill Trout
-wardrobe	held-fish	34484	Old Ironjaw
-wardrobe	held-fish	34486	Old Crafty
-wardrobe	held-fish	6360	Steelscale Crushfish
-wardrobe	held-fish	19808	Rockhide Strongfish
-wardrobe	held-fish	44703	Dark Herring
-wardrobe	held-fish	27515	Huge Spotted Feltail
-wardrobe	held-fish	16967	Feralas Ahi
-treasures	held	6292	10 Pound Mud Snapper
-treasures	held	6294	12 Pound Mud Snapper
-treasures	held	6295	15 Pound Mud Snapper
-treasures	held	6309	17 Pound Catfish
-treasures	held	6310	19 Pound Catfish
-treasures	held	6311	22 Pound Catfish
-treasures	held	6363	26 Pound Catfish
-treasures	held	6364	32 Pound Catfish
-treasures	held	13882	42 Pound Redgill
-treasures	held	13883	45 Pound Redgill
-treasures	held	13884	49 Pound Redgill
-treasures	held	13885	34 Pound Redgill
-treasures	held	13886	37 Pound Redgill
-treasures	held	13887	52 Pound Redgill
-treasures	held	13901	15 Pound Salmon
-treasures	held	13902	18 Pound Salmon
-treasures	held	13903	22 Pound Salmon
-treasures	held	13904	25 Pound Salmon
-treasures	held	13905	29 Pound Salmon
-treasures	held	13906	32 Pound Salmon
-treasures	held	13914	70 Pound Mightfish
-treasures	held	13915	85 Pound Mightfish
-treasures	held	13916	92 Pound Mightfish
-treasures	held	13917	103 Pound Mightfish
-treasures	held	27516	Enormous Barbed Gill Trout
-treasures	held	34484	Old Ironjaw
-treasures	held	34486	Old Crafty
-treasures	held	27515	Huge Spotted Feltail
-treasures	held	16967	Feralas Ahi
+wardrobe	jewelry	38090	Sapphire Pinky Ring
+wardrobe	jewelry	38091	Gold Eternium Band
+wardrobe	jewelry	34826	Gold Wedding Band
+wardrobe	jewelry	9333	Tarnished Silver Necklace
+wardrobe	jewelry	7337	The Rock
+wardrobe	jewelry	7338	Mood Ring
+wardrobe	jewelry	7339	Miniscule Diamond Ring
+wardrobe	jewelry	7340	Flawless Diamond Solitaire
+wardrobe	jewelry	7341	Cubic Zirconia Ring
+wardrobe	jewelry	7342	Silver Piffeny Band
+wardrobe	jewelry	13473	Felstone Good Luck Charm
+wardrobe	jewelry	27940	Marvelous Madstone of Immortality
+wardrobe	jewelry	27941	Compassionate Critter's Friend
+wardrobe	jewelry	27944	Talisman of True Treasure Tracking
+wardrobe	jewelry	27945	Shark's Tooth of Bona Fide Fluidic Mobility
+wardrobe	jewelry	27976	Polished Pendant of Edible Energy
+wardrobe	jewelry	27978	Soap on a Rope
+wardrobe	jewelry	27979	Stone of Stupendous Springing Strides
+wardrobe	jewelry	27982	Charm of Potent and Powerful Passions
+wardrobe	jewelry	27992	Infallible Tikbalang Ward
+wardrobe	jewelry	33855	Tarnished Silver Ring
+wardrobe	jewelry	34249	Hula Girl Doll
+wardrobe	jewelry	37934	Noble's Elementium Signet
+wardrobe	jewelry	40687	Flores' Lost Seal of Approval
+wardrobe	shirt-city	45664	Silvermoon Doublet
+wardrobe	shirt-city	45666	Ironforge Doublet
+wardrobe	shirt-city	45667	Stormwind Doublet
+wardrobe	shirt-city	45668	Exodar Doublet
+wardrobe	shirt-city	45669	Sen'jin Doublet
+wardrobe	shirt-city	45670	Darnassus Doublet
+wardrobe	shirt-city	45671	Gnomeregan Doublet
+wardrobe	shirt-city	45672	Orgrimmar Doublet
+wardrobe	shirt-city	45673	Thunder Bluff Doublet
+wardrobe	shirt-city	45674	Undercity Doublet
+wardrobe	shirt-crafted	2576	White Linen Shirt
+wardrobe	shirt-crafted	2577	Blue Linen Shirt
+wardrobe	shirt-crafted	2579	Green Linen Shirt
+wardrobe	shirt-crafted	2587	Gray Woolen Shirt
+wardrobe	shirt-crafted	4330	Stylish Red Shirt
+wardrobe	shirt-crafted	4332	Bright Yellow Shirt
+wardrobe	shirt-crafted	4333	Dark Silk Shirt
+wardrobe	shirt-crafted	4334	Formal White Shirt
+wardrobe	shirt-crafted	4335	Rich Purple Silk Shirt
+wardrobe	shirt-crafted	4336	Black Swashbuckler's Shirt
+wardrobe	shirt-crafted	4344	Brown Linen Shirt
+wardrobe	shirt-crafted	6384	Stylish Blue Shirt
+wardrobe	shirt-crafted	6385	Stylish Green Shirt
+wardrobe	shirt-crafted	6795	White Swashbuckler's Shirt
+wardrobe	shirt-crafted	6796	Red Swashbuckler's Shirt
+wardrobe	shirt-crafted	10034	Tuxedo Shirt
+wardrobe	shirt-crafted	10052	Orange Martial Shirt
+wardrobe	shirt-crafted	10054	Lavender Mageweave Shirt
+wardrobe	shirt-crafted	10055	Pink Mageweave Shirt
+wardrobe	shirt-crafted	10056	Orange Mageweave Shirt
+wardrobe	shirt-crafted	17723	Green Holiday Shirt
+wardrobe	shirt-crafted	41248	Red Lumberjack Shirt
+wardrobe	shirt-crafted	41249	Blue Lumberjack Shirt
+wardrobe	shirt-crafted	41250	Green Lumberjack Shirt
+wardrobe	shirt-crafted	41251	Yellow Lumberjack Shirt
+wardrobe	shirt-crafted	41252	Red Workman's Shirt
+wardrobe	shirt-crafted	41253	Blue Workman's Shirt
+wardrobe	shirt-crafted	41254	Rustic Workman's Shirt
+wardrobe	shirt-crafted	41255	Green Workman's Shirt
+wardrobe	shirt-other	859	Fine Cloth Shirt
+wardrobe	shirt-other	2575	Red Linen Shirt
+wardrobe	shirt-other	3342	Captain Sanders' Shirt
+wardrobe	shirt-other	3426	Bold Yellow Shirt
+wardrobe	shirt-other	3427	Stylish Black Shirt
+wardrobe	shirt-other	3428	Common Gray Shirt
+wardrobe	shirt-other	5107	Deckhand's Shirt
+wardrobe	shirt-other	6833	White Tuxedo Shirt
+wardrobe	shirt-other	11840	Master Builder's Shirt
+wardrobe	shirt-other	14617	Sawbones Shirt
+wardrobe	shirt-other	16059	Common Brown Shirt
+wardrobe	shirt-other	16060	Common White Shirt
+wardrobe	shirt-other	18231	Sleeveless T-Shirt
+wardrobe	shirt-other	42360	Ebon Filigreed Doublet
+wardrobe	shirt-other	42361	Cerulean Filigreed Doublet
+wardrobe	shirt-other	42363	Golden Filigreed Doublet
+wardrobe	shirt-other	42365	Amber Filigreed Doublet
+wardrobe	shirt-other	42368	Scarlet Filigreed Doublet
+wardrobe	shirt-other	42369	Ebon Filigreed Shirt
+wardrobe	shirt-other	42370	Cerulean Filigreed Shirt
+wardrobe	shirt-other	42371	Amber Filigreed Shirt
+wardrobe	shirt-other	42372	Scarlet Filigreed Shirt
+wardrobe	shirt-other	42373	Golden Filigreed Shirt
+wardrobe	shirt-other	42374	Blue Martial Shirt
+wardrobe	shirt-other	42375	Green Martial Shirt
+wardrobe	shirt-other	42376	Yellow Martial Shirt
+wardrobe	shirt-other	42377	Purple Martial Shirt
+wardrobe	shirt-other	42378	Red Martial Shirt
+wardrobe	shirt-other	44693	Wound Dressing
+wardrobe	shirt-other	44694	Antiseptic-Soaked Dressing
+wardrobe	shirt-other	45037	Epic Purple Shirt
+wardrobe	shirt-other	3148	Work Shirt
+wardrobe	shirt-other	52019	Precious's Ribbon
+wardrobe	shirt-start	38	Recruit's Shirt
+wardrobe	shirt-start	45	Squire's Shirt
+wardrobe	shirt-start	49	Footpad's Shirt
+wardrobe	shirt-start	53	Neophyte's Shirt
+wardrobe	shirt-start	127	Trapper's Shirt
+wardrobe	shirt-start	148	Rugged Trapper's Shirt
+wardrobe	shirt-start	154	Primitive Mantle
+wardrobe	shirt-start	2105	Thug Shirt
+wardrobe	shirt-start	6096	Apprentice's Shirt
+wardrobe	shirt-start	6097	Acolyte's Shirt
+wardrobe	shirt-start	6117	Squire's Shirt
+wardrobe	shirt-start	6120	Recruit's Shirt
+wardrobe	shirt-start	6125	Brawler's Harness
+wardrobe	shirt-start	6134	Primitive Mantle
+wardrobe	shirt-start	6136	Thug Shirt
+wardrobe	shirt-start	23473	Recruit's Shirt
+wardrobe	shirt-start	23476	Squire's Shirt
+wardrobe	shirt-start	23345	Scout's Shirt
+wardrobe	shirt-start	6130	Trapper's Shirt
+wardrobe	shirt-start	20897	Lookout's Tunic
+wardrobe	shirt-start	20901	Warder's Shirt
+wardrobe	shirt-start	24143	Initiate's Shirt
+wardrobe	tabard-city	45574	Stormwind Tabard
+wardrobe	tabard-city	45577	Ironforge Tabard
+wardrobe	tabard-city	45578	Gnomeregan Tabard
+wardrobe	tabard-city	45579	Darnassus Tabard
+wardrobe	tabard-city	45580	Exodar Tabard
+wardrobe	tabard-city	45581	Orgrimmar Tabard
+wardrobe	tabard-city	45582	Sen'jin Tabard
+wardrobe	tabard-city	45583	Undercity Tabard
+wardrobe	tabard-city	45584	Thunder Bluff Tabard
+wardrobe	tabard-city	45585	Silvermoon City Tabard
+wardrobe	tabard-city	11364	Tabard of Stormwind
+wardrobe	tabard-event	5976	Guild Tabard
+wardrobe	tabard-event	23192	Tabard of the Scarlet Crusade
+wardrobe	tabard-event	23705	Tabard of Flame
+wardrobe	tabard-event	23709	Tabard of Frost
+wardrobe	tabard-event	24344	Tabard of the Hand
+wardrobe	tabard-event	25549	Blood Knight Tabard
+wardrobe	tabard-event	31404	Green Trophy Tabard of the Illidari
+wardrobe	tabard-event	31405	Purple Trophy Tabard of the Illidari
+wardrobe	tabard-event	35279	Tabard of Summer Skies
+wardrobe	tabard-event	35280	Tabard of Summer Flames
+wardrobe	tabard-event	38309	Tabard of Nature
+wardrobe	tabard-event	38310	Tabard of the Arcane
+wardrobe	tabard-event	38311	Tabard of the Void
+wardrobe	tabard-event	38312	Tabard of Brilliance
+wardrobe	tabard-event	38313	Tabard of Fury
+wardrobe	tabard-event	40643	Tabard of the Achiever
+wardrobe	tabard-event	43300	Loremaster's Colors
+wardrobe	tabard-event	43348	Tabard of the Explorer
+wardrobe	tabard-event	43349	Tabard of Brute Force
+wardrobe	tabard-event	28788	Tabard of the Protector
+wardrobe	tabard-event	36941	Competitor's Tabard
+wardrobe	tabard-event	19160	Contest Winner's Tabard
+wardrobe	tabard-faction	22999	Tabard of the Argent Dawn
+wardrobe	tabard-faction	23999	Honor Hold Tabard
+wardrobe	tabard-faction	24004	Thrallmar Tabard
+wardrobe	tabard-faction	31773	Mag'har Tabard
+wardrobe	tabard-faction	31774	Kurenai Tabard
+wardrobe	tabard-faction	31775	Sporeggar Tabard
+wardrobe	tabard-faction	31776	Consortium Tabard
+wardrobe	tabard-faction	31777	Keepers of Time Tabard
+wardrobe	tabard-faction	31778	Lower City Tabard
+wardrobe	tabard-faction	31779	Aldor Tabard
+wardrobe	tabard-faction	31780	Scryers Tabard
+wardrobe	tabard-faction	31781	Sha'tar Tabard
+wardrobe	tabard-faction	31804	Cenarion Expedition Tabard
+wardrobe	tabard-faction	32445	Skyguard Tabard
+wardrobe	tabard-faction	32828	Ogri'la Tabard
+wardrobe	tabard-faction	35221	Tabard of the Shattered Sun
+wardrobe	tabard-faction	38314	Tabard of the Defender
+wardrobe	tabard-faction	43154	Tabard of the Argent Crusade
+wardrobe	tabard-faction	43155	Tabard of the Ebon Blade
+wardrobe	tabard-faction	43156	Tabard of the Wyrmrest Accord
+wardrobe	tabard-faction	43157	Tabard of the Kirin Tor
+wardrobe	tabard-faction	46817	Silver Covenant Tabard
+wardrobe	tabard-faction	46818	Sunreaver Tabard
+wardrobe	tabard-faction	52252	Tabard of the Lightbringer
+wardrobe	tabard-pvp	15196	Private's Tabard
+wardrobe	tabard-pvp	15197	Scout's Tabard
+wardrobe	tabard-pvp	15198	Knight's Colors
+wardrobe	tabard-pvp	15199	Stone Guard's Herald
+wardrobe	tabard-pvp	19031	Frostwolf Battle Tabard
+wardrobe	tabard-pvp	19032	Stormpike Battle Tabard
+wardrobe	tabard-pvp	19505	Warsong Battle Tabard
+wardrobe	tabard-pvp	19506	Silverwing Battle Tabard
+wardrobe	tabard-pvp	20131	Battle Tabard of the Defilers
+wardrobe	tabard-pvp	20132	Arathor Battle Tabard
+wardrobe	tabard-pvp	45983	Furious Gladiator's Tabard
+wardrobe	tabard-pvp	49052	Tabard of Conquest
+wardrobe	tabard-pvp	49054	Tabard of Conquest
+wardrobe	tabard-pvp	51534	Wrathful Gladiator's Tabard
+wardrobe	tabard-pvp	49086	Relentless Gladiator's Tabard
+treasures	bag	1623	Raptor Skin Pouch
+treasures	bag	3762	Librarian's Satchel
+treasures	bag	4981	Agmond's Belt Pouch
+treasures	bag	6754	Large Moneybag
 treasures	big	13876	40 Pound Grouper
 treasures	big	13877	47 Pound Grouper
 treasures	big	13878	53 Pound Grouper
@@ -790,72 +1206,29 @@ treasures	big	13910	15 Pound Lobster
 treasures	big	13911	19 Pound Lobster
 treasures	big	13912	21 Pound Lobster
 treasures	big	13913	22 Pound Lobster
-treasures	contest	19803	Brownell's Blue Striped Racer
-treasures	contest	19805	Keefer's Angelfish
-treasures	contest	19806	Dezian Queenfish
-treasures	contest	6360	Steelscale Crushfish
-treasures	contest	19808	Rockhide Strongfish
-treasures	contest	44703	Dark Herring
-treasures	contest	27441	Felblood Snapper
-treasures	contest	27442	Goldenscale Vendorfish
-treasures	gear	6256	Fishing Pole
-treasures	gear	6365	Strong Fishing Pole
-treasures	gear	6366	Darkwood Fishing Pole
-treasures	gear	6367	Big Iron Fishing Pole
-treasures	gear	12225	Blump Family Fishing Pole
-treasures	gear	19022	Nat Pagle's Extreme Angler FC-5000
-treasures	gear	25978	Seth's Graphite Fishing Pole
-treasures	gear	44050	Mastercraft Kalu'ak Fishing Pole
-treasures	gear	45858	Nat's Lucky Fishing Pole
-treasures	gear	45991	Bone Fishing Pole
-treasures	gear	45992	Jeweled Fishing Pole
-treasures	gear	7996	Worn Fishing Hat
-treasures	gear	19972	Lucky Fishing Hat
-treasures	gear	33820	Weather-Beaten Fishing Hat
-treasures	gear	19969	Nat Pagle's Extreme Anglin' Boots
-treasures	gear	19970	Arcanite Fishing Pole
-treasures	gear	19944	Nat Pagle's Fish Terminator
-treasures	gear	19946	Tigule's Harpoon
-treasures	gear	19947	Nat Pagle's Broken Reel
-treasures	treasure	8350	The 1 Ring
-treasures	treasure	34837	The 2 Ring
-treasures	treasure	45859	The 5 Ring
-treasures	treasure	34109	Weather-Beaten Journal
-treasures	treasure	27388	Mr. Pinchy
-treasures	treasure	6307	Message in a Bottle
-treasures	treasure	34822	Ancient Coin
-treasures	treasure	34823	Beautiful Glass Eye
-treasures	treasure	34824	Silver Statuette
-treasures	treasure	34825	Mithril Shaving Razor
-treasures	treasure	34838	Mariner's Log
-treasures	treasure	34839	Piece of Polished Driftwood
-treasures	treasure	34840	Broken Spyglass
-treasures	treasure	34843	Giant Shark Tooth
-treasures	treasure	34859	Razor Sharp Fillet Knife
-treasures	treasure	34860	Rusted Lock
-treasures	treasure	45977	Porcelain Bell
-treasures	treasure	45978	Solid Gold Coin
-treasures	treasure	45979	Tower Key
-treasures	treasure	45980	Whale Statue
-treasures	treasure	45981	New Age Painting
-treasures	treasure	45999	Worthless Piece of White Glass
-treasures	treasure	46000	Worthless Piece of Red Glass
-treasures	treasure	46001	Worthless Piece of Green Glass
-treasures	treasure	46002	Worthless Piece of Violet Glass
-treasures	treasure	46003	Worthless Piece of Orange Glass
-treasures	treasure	46359	Velociraptor Skull
-treasures	treasure	46360	Stuffed Shark Head
-treasures	treasure	46361	Crafted Star
-treasures	treasure	54469	Blank Slate
-treasures	treasure	46023	A Steamy Romance Novel: Northern Exposure
-treasures	treasure	6301	Old Teamster's Skull
-treasures	treasure	6297	Old Skull
-treasures	treasure	6651	Broken Wine Bottle
-treasures	treasure	43645	Bent Fishing Hook
-treasures	treasure	43653	Partially Eaten Fish
-treasures	treasure	43658	Partially Rusted File
-treasures	treasure	43659	Bloodied Prison Shank
-treasures	treasure	43694	Drowned Rat
+treasures	coin-copper	43701	A Footman's Copper Coin
+treasures	coin-copper	43702	Alonsus Faol's Copper Coin
+treasures	coin-copper	43703	Ansirem's Copper Coin
+treasures	coin-copper	43704	Attumen's Copper Coin
+treasures	coin-copper	43705	Danath's Copper Coin
+treasures	coin-copper	43706	Dornaa's Shiny Copper Coin
+treasures	coin-copper	43707	Eitrigg's Copper Coin
+treasures	coin-copper	43708	Elling Trias' Copper Coin
+treasures	coin-copper	43709	Falstad Wildhammer's Copper Coin
+treasures	coin-copper	43710	Genn's Copper Coin
+treasures	coin-copper	43711	Inigo's Copper Coin
+treasures	coin-copper	43712	Krasus' Copper Coin
+treasures	coin-copper	43713	Kryll's Copper Coin
+treasures	coin-copper	43714	Landro Longshot's Copper Coin
+treasures	coin-copper	43715	Molok's Copper Coin
+treasures	coin-copper	43716	Murky's Copper Coin
+treasures	coin-copper	43717	Princess Calia Menethil's Copper Coin
+treasures	coin-copper	43718	Private Marcus Jonathan's Copper Coin
+treasures	coin-copper	43719	Salandria's Shiny Copper Coin
+treasures	coin-copper	43720	Squire Rowe's Copper Coin
+treasures	coin-copper	43721	Stalvan's Copper Coin
+treasures	coin-copper	43722	Vareesa's Copper Coin
+treasures	coin-copper	43723	Vargoth's Copper Coin
 treasures	coin-gold	43627	Thrall's Gold Coin
 treasures	coin-gold	43628	Lady Jaina Proudmoore's Gold Coin
 treasures	coin-gold	43629	Uther Lightbringer's Gold Coin
@@ -886,29 +1259,13 @@ treasures	coin-silver	43684	Medivh's Silver Coin
 treasures	coin-silver	43685	Maiev Shadowsong's Silver Coin
 treasures	coin-silver	43686	Alleria's Silver Coin
 treasures	coin-silver	43687	Aegwynn's Silver Coin
-treasures	coin-copper	43701	A Footman's Copper Coin
-treasures	coin-copper	43702	Alonsus Faol's Copper Coin
-treasures	coin-copper	43703	Ansirem's Copper Coin
-treasures	coin-copper	43704	Attumen's Copper Coin
-treasures	coin-copper	43705	Danath's Copper Coin
-treasures	coin-copper	43706	Dornaa's Shiny Copper Coin
-treasures	coin-copper	43707	Eitrigg's Copper Coin
-treasures	coin-copper	43708	Elling Trias' Copper Coin
-treasures	coin-copper	43709	Falstad Wildhammer's Copper Coin
-treasures	coin-copper	43710	Genn's Copper Coin
-treasures	coin-copper	43711	Inigo's Copper Coin
-treasures	coin-copper	43712	Krasus' Copper Coin
-treasures	coin-copper	43713	Kryll's Copper Coin
-treasures	coin-copper	43714	Landro Longshot's Copper Coin
-treasures	coin-copper	43715	Molok's Copper Coin
-treasures	coin-copper	43716	Murky's Copper Coin
-treasures	coin-copper	43717	Princess Calia Menethil's Copper Coin
-treasures	coin-copper	43718	Private Marcus Jonathan's Copper Coin
-treasures	coin-copper	43719	Salandria's Shiny Copper Coin
-treasures	coin-copper	43720	Squire Rowe's Copper Coin
-treasures	coin-copper	43721	Stalvan's Copper Coin
-treasures	coin-copper	43722	Vareesa's Copper Coin
-treasures	coin-copper	43723	Vargoth's Copper Coin
+treasures	contest	19803	Brownell's Blue Striped Racer
+treasures	contest	19805	Keefer's Angelfish
+treasures	contest	19806	Dezian Queenfish
+treasures	contest	27441	Felblood Snapper
+treasures	contest	27442	Goldenscale Vendorfish
+treasures	contest	27388	Mr. Pinchy
+treasures	contest	50289	Blacktip Shark
 treasures	deck	19228	Beasts Deck
 treasures	deck	19257	Warlords Deck
 treasures	deck	19277	Portals Deck
@@ -925,178 +1282,8 @@ treasures	deck	44326	Nobles Deck
 treasures	deck	44259	Prisms Deck
 treasures	deck	44276	Chaos Deck
 treasures	deck	44294	Undeath Deck
-treasures	key	5396	Key to Searing Gorge
-treasures	key	6893	Workshop Key
-treasures	key	7146	The Scarlet Key
-treasures	key	11000	Shadowforge Key
-treasures	key	11602	Grim Guzzler Key
-treasures	key	12382	Key to the City
-treasures	key	13704	Skeleton Key
-treasures	key	13873	Viewing Room Key
-treasures	key	16309	Drakefire Amulet
-treasures	key	17191	Scepter of Celebras
-treasures	key	18249	Crescent Key
-treasures	key	18266	Gordok Courtyard Key
-treasures	key	18268	Gordok Inner Door Key
-treasures	key	24490	The Master's Key
-treasures	key	27991	Shadow Labyrinth Key
-treasures	key	28395	Shattered Halls Key
-treasures	key	30622	Flamewrought Key
-treasures	key	30637	Flamewrought Key
-treasures	key	30623	Reservoir Key
-treasures	key	30633	Auchenai Key
-treasures	key	30634	Warpforged Key
-treasures	key	30635	Key of Time
-treasures	key	31084	Key to the Arcatraz
-treasures	key	31704	The Tempest Key
-treasures	key	32649	Medallion of Karabor
-treasures	key	42482	The Violet Hold Key
-treasures	key	44582	Key to the Focusing Iris
-treasures	key	44581	Heroic Key to the Focusing Iris
-treasures	key	45796	Celestial Planetarium Key
-treasures	key	45798	Heroic Celestial Planetarium Key
-treasures	joke	7337	The Rock
-treasures	joke	7338	Mood Ring
-treasures	joke	7339	Miniscule Diamond Ring
-treasures	joke	7340	Flawless Diamond Solitaire
-treasures	joke	7341	Cubic Zirconia Ring
-treasures	joke	7342	Silver Piffeny Band
-treasures	joke	10585	Goblin Radio
-treasures	joke	10723	Gnomish Ham Radio
-treasures	joke	18227	Nubless Pacifier
-treasures	joke	18228	Autographed Picture of Foror & Tigule
-treasures	joke	18229	Nat Pagle's Guide to Extreme Anglin'
-treasures	joke	18230	Broken I.W.I.N. Button
-treasures	joke	18234	Document from Boomstick Imports
-treasures	joke	18236	Gordok Chew Toy
-treasures	joke	18365	A Thoroughly Read Copy of "Nat Pagle's Extreme' Anglin."
-treasures	joke	20030	Pet Rock
-treasures	joke	5428	An Exotic Cookbook
-treasures	joke	5530	Worthless Blinding Powder
-treasures	joke	5173	Deathweed
-treasures	joke	5435	Shiny Dinglehopper
-treasures	joke	5362	Chew Toy
-treasures	joke	5361	Fishbone Toothpick
-treasures	joke	9355	Hoop Earring
-treasures	joke	24281	Carved Ivory Bone
-treasures	joke	24282	Rogue's Diary
-treasures	joke	29575	A Jack-o'-Lantern
-treasures	joke	29576	Shark Bait
-treasures	joke	32727	Vial of Tears
-treasures	joke	32728	Sludge
-treasures	joke	33854	Unidentified Eye
-treasures	joke	33856	List of Goods
-treasures	joke	33855	Tarnished Silver Ring
-treasures	joke	36805	Misshapen Foot
-treasures	joke	36806	Perfectly Rounded Foot
-treasures	joke	36812	Ground Gear
-treasures	joke	37677	Numbered Rod
-treasures	joke	38260	Empty Tobacco Pouch
-treasures	joke	38264	A Very Pretty Rock
-treasures	joke	38267	Kalieki's Notes
-treasures	joke	38268	Spare Hand
-treasures	joke	38274	Large Snail Shell
-treasures	joke	38348	Damaged Eye
-treasures	joke	39356	Mind-Soothing Bauble
-treasures	joke	39355	Haute Club Membership Card
-treasures	joke	40687	Flores' Lost Seal of Approval
-treasures	joke	41373	Voo Juice
-treasures	joke	43521	Stylish Toe Ring
-treasures	joke	43577	Carapace Cleanser
-treasures	joke	44464	Crude Eating Utensils
-treasures	joke	37467	A Steamy Romance Novel: Forbidden Love
-treasures	joke	41755	The Fire Extinguisher
-treasures	joke	30507	Lucky Rock
-treasures	joke	27940	Marvelous Madstone of Immortality
-treasures	joke	27941	Compassionate Critter's Friend
-treasures	joke	27944	Talisman of True Treasure Tracking
-treasures	joke	27945	Shark's Tooth of Bona Fide Fluidic Mobility
-treasures	joke	27976	Polished Pendant of Edible Energy
-treasures	joke	27978	Soap on a Rope
-treasures	joke	27979	Stone of Stupendous Springing Strides
-treasures	joke	27982	Charm of Potent and Powerful Passions
-treasures	joke	27992	Infallible Tikbalang Ward
-treasures	joke	34249	Hula Girl Doll
-treasures	joke	5373	Lucky Charm
-treasures	keepsake	52019	Precious's Ribbon
-treasures	keepsake	23500	Saltheril's Haven Party Invitation
-treasures	keepsake	23847	Nolkai's Band
-treasures	keepsake	18233	Tear Stained Handkerchief
-treasures	keepsake	23920	Tattered Handkerchief
-treasures	keepsake	5433	Rag Doll
-treasures	keepsake	13366	Ingenious Toy
-treasures	keepsake	11419	Mysterious Unhatched Egg
-treasures	keepsake	3235	Ring of Scorn
-treasures	keepsake	13473	Felstone Good Luck Charm
-treasures	keepsake	35683	Palladium Ring
-treasures	keepsake	37934	Noble's Elementium Signet
-treasures	keepsake	13343	Pet Stone
-treasures	keepsake	13342	Pet Fish
-treasures	story	2000	Archeus
-treasures	story	9648	Chainlink Towel
-treasures	story	13397	Stoneskin Gargoyle Cape
-treasures	story	50791	Saronite Gargoyle Cloak
-treasures	story	19945	Foror's Eyepatch
-treasures	story	19378	Cloak of the Brood Lord
-treasures	story	19379	Neltharion's Tear
-treasures	story	19380	Therazane's Link
-treasures	story	19382	Pure Elementium Band
-treasures	story	20082	Woestave
-treasures	story	22253	Tome of the Lost
-treasures	story	22322	The Jaw Breaker
-treasures	story	24091	Tenacious Defender
-treasures	story	24359	Princely Reign Leggings
-treasures	story	25556	Oversized Ogre Hauberk
-treasures	story	25616	Tim's Trusty Helmet
-treasures	story	25759	Mogor's Anointing Club
-treasures	story	25786	Hypnotist's Watch
-treasures	story	27427	Durotan's Battle Harness
-treasures	story	28032	Delicate Green Poncho
-treasures	story	28587	Legacy
-treasures	story	29362	The Sun Eater
-treasures	story	29997	Band of the Ranger-General
-treasures	story	30402	Field Agent's Bracers
-treasures	story	30879	Don Alejandro's Money Belt
-treasures	story	30894	Blue Suede Shoes
-treasures	story	30945	Grom'tor's Friend's Cousin's Tunic
-treasures	story	31036	Oronok's Ancient Scepter
-treasures	story	31062	Torn-heart Axe of Battle
-treasures	story	31071	Grom'tor's Charge
-treasures	story	31072	Lohn'goron, Bow of the Torn-heart
-treasures	story	33471	Two-toed Sandals
-treasures	story	33492	Trollbane
-treasures	story	34625	Kharmaa's Ring of Fate
-treasures	story	37018	G.E.H.T.A.
-treasures	story	38355	Thick Goblin Back Protector
-treasures	story	38457	Sawed-off Hand Cannon
-treasures	story	39344	Slayer of the Lifeless
-treasures	story	42812	The "D" Ring
-treasures	story	42822	K3 Pachyderm Prevention Device
-treasures	story	42864	Frozen Mood Ring
-treasures	story	43207	Hardened Tongue Tunic
-treasures	story	44505	Dustbringer
-treasures	story	45469	Sif's Promise
-treasures	story	45849	Twilight Tome
-treasures	story	45973	Stylish Power Cape
-treasures	story	46021	Royal Seal of King Llane
-treasures	story	47603	Merlin's Robe
-treasures	story	49074	Coren's Chromium Coaster
-treasures	story	49078	Ancient Pickled Egg
-treasures	story	49080	Brawler's Souvenir
-treasures	story	50357	Maghia's Misguided Quill
-treasures	story	50444	Rowan's Rifle of Silver Bullets
-treasures	story	17782	Talisman of Binding Shard
-treasures	story	17783	Talisman of Binding Fragment
-treasures	story	1386	Thistlewood Axe
-treasures	story	12447	Thistlewood Bow
-treasures	story	12448	Light Hunting Rifle
-treasures	story	12449	Primitive Bow
 treasures	deck	42976	Lords Deck
 treasures	deck	42953	Strange Envelope
-treasures	bag	1623	Raptor Skin Pouch
-treasures	bag	3762	Librarian's Satchel
-treasures	bag	4981	Agmond's Belt Pouch
-treasures	bag	6754	Large Moneybag
 treasures	developer	17	Martin Fury
 treasures	developer	192	Martin's Broken Staff
 treasures	developer	2586	Gamemaster's Robe
@@ -1137,400 +1324,306 @@ treasures	developer	46103	Shirt of Titanic Scaling
 treasures	developer	46104	Shirt of the Yogg-Slayer
 treasures	developer	46105	Shirt of the Future Champion
 treasures	developer	49917	Brazie's Gnomish Pleasure Device
-consumables	meat	5473	Scorpid Surprise
-consumables	meat	6888	Herb Baked Egg
-consumables	meat	20452	Smoked Desert Dumplings
-consumables	meat	28501	Ravager Egg Omelet
-consumables	meat	31672	Mok'Nathal Shortribs
-consumables	meat	32685	Ogri'la Chicken Fingers
-consumables	meat	32686	Mingo's Fortune Giblets
-consumables	meat	33866	Stormchops
-consumables	meat	33872	Spicy Hot Talbuk
-consumables	meat	33874	Kibler's Bits
-consumables	meat	35563	Charred Bear Kabobs
-consumables	meat	35565	Juicy Bear Burger
-consumables	meat	38427	Pickled Egg
-consumables	meat	38706	Bowels 'n' Brains
-consumables	meat	43004	Critter Bites
-consumables	meat	43488	Last Weeks Mammoth
-consumables	meat	44940	Corn-Breaded Sausage
-consumables	meat	44722	Aged Yolk
-consumables	meat	32563	Grilled Picnic Treat
-consumables	meat	3665	Curiously Tasty Omelet
-consumables	meat	12218	Monster Omelet
-consumables	meat	33254	Afrazi Forest Strider Drumstick
-consumables	meat	117	Tough Jerky
-consumables	meat	1017	Seasoned Wolf Kabob
-consumables	meat	2287	Haunch of Meat
-consumables	meat	2679	Charred Wolf Meat
-consumables	meat	2680	Spiced Wolf Meat
-consumables	meat	2681	Roasted Boar Meat
-consumables	meat	2684	Coyote Steak
-consumables	meat	2685	Succulent Pork Ribs
-consumables	meat	2687	Dry Pork Ribs
-consumables	meat	2888	Beer Basted Boar Ribs
-consumables	meat	3220	Blood Sausage
-consumables	meat	3662	Crocolisk Steak
-consumables	meat	3726	Big Bear Steak
-consumables	meat	3727	Hot Lion Chops
-consumables	meat	3728	Tasty Lion Steak
-consumables	meat	3770	Mutton Chop
-consumables	meat	3771	Wild Hog Shank
-consumables	meat	4457	Barbecued Buzzard Wing
-consumables	meat	4599	Cured Ham Steak
-consumables	meat	5472	Kaldorei Spider Kabob
-consumables	meat	5474	Roasted Kodo Meat
-consumables	meat	5479	Crispy Lizard Tail
-consumables	meat	5480	Lean Venison
-consumables	meat	6890	Smoked Bear Meat
-consumables	meat	7097	Leg Meat
-consumables	meat	8952	Roasted Quail
-consumables	meat	9681	Grilled King Crawler Legs
-consumables	meat	11444	Grim Guzzler Boar
-consumables	meat	12209	Lean Wolf Steak
-consumables	meat	12210	Roast Raptor
-consumables	meat	12224	Crispy Bat Wing
-consumables	meat	13851	Hot Wolf Ribs
-consumables	meat	17119	Deeprun Rat Kabob
-consumables	meat	17222	Spider Sausage
-consumables	meat	18045	Tender Wolf Steak
-consumables	meat	19223	Darkmoon Dog
-consumables	meat	19224	Red Hot Wings
-consumables	meat	19304	Spiced Beef Jerky
-consumables	meat	19305	Pickled Kodo Foot
-consumables	meat	19306	Crunchy Frog
-consumables	meat	21023	Dirge's Kickin' Chimaerok Chops
-consumables	meat	22645	Crunchy Spider Surprise
-consumables	meat	23495	Springpaw Appetizer
-consumables	meat	24105	Roasted Moongraze Tenderloin
-consumables	meat	27635	Lynx Steak
-consumables	meat	27636	Bat Bites
-consumables	meat	27651	Buzzard Bites
-consumables	meat	27655	Ravager Dog
-consumables	meat	27657	Blackened Basilisk
-consumables	meat	27658	Roasted Clefthoof
-consumables	meat	27659	Warp Burger
-consumables	meat	27660	Talbuk Steak
-consumables	meat	27854	Smoked Talbuk Venison
-consumables	meat	29292	Helboar Bacon
-consumables	meat	29451	Clefthoof Ribs
-consumables	meat	30610	Smoked Black Bear Meat
-consumables	meat	31673	Crunchy Serpent
-consumables	meat	33454	Salted Venison
-consumables	meat	34748	Mammoth Meal
-consumables	meat	34749	Shoveltusk Steak
-consumables	meat	34750	Worm Delight
-consumables	meat	34751	Roasted Worg
-consumables	meat	34752	Rhino Dogs
-consumables	meat	34754	Mega Mammoth Meal
-consumables	meat	34755	Tender Shoveltusk Steak
-consumables	meat	34756	Spiced Worm Burger
-consumables	meat	34757	Very Burnt Worg
-consumables	meat	34758	Mighty Rhino Dogs
-consumables	meat	35953	Mead Basted Caribou
-consumables	meat	40202	Sizzling Grizzly Flank
-consumables	meat	40358	Raw Tallhorn Chunk
-consumables	meat	40359	Fresh Eagle Meat
-consumables	meat	41729	Stewed Drakeflesh
-consumables	meat	42994	Rhinolicious Wormsteak
-consumables	meat	42995	Hearty Rhino
-consumables	meat	42997	Blackened Worg Steak
-consumables	meat	43001	Tracker Snacks
-consumables	meat	43005	Spiced Mammoth Treats
-consumables	meat	44072	Roasted Mystery Beast
-consumables	meat	44953	Worg Tartare
-consumables	meat	5845	Flank of Meat
-consumables	fish	6299	Sickly Looking Fish
-consumables	fish	6522	Deviate Fish
-consumables	fish	33004	Clamlette Magnifique
-consumables	fish	33867	Broiled Bloodfin
-consumables	fish	43491	Bad Clams
-consumables	fish	43492	Haunted Herring
-consumables	fish	45932	Black Jelly
-consumables	fish	2683	Crab Cake
-consumables	fish	787	Slitherskin Mackerel
-consumables	fish	1326	Sauteed Sunfish
-consumables	fish	2682	Cooked Crab Claw
-consumables	fish	4592	Longjaw Mud Snapper
-consumables	fish	4593	Bristle Whisker Catfish
-consumables	fish	4594	Rockscale Cod
-consumables	fish	5095	Rainbow Fin Albacore
-consumables	fish	5476	Fillet of Frenzy
-consumables	fish	5525	Boiled Clams
-consumables	fish	5527	Goblin Deviled Clams
-consumables	fish	6038	Giant Clam Scorcho
-consumables	fish	6290	Brilliant Smallfish
-consumables	fish	6316	Loch Frenzy Delight
-consumables	fish	6887	Spotted Yellowtail
-consumables	fish	8364	Mithril Head Trout
-consumables	fish	8957	Spinefin Halibut
-consumables	fish	12216	Spiced Chili Crab
-consumables	fish	12238	Darkshore Grouper
-consumables	fish	13546	Bloodbelly Fish
-consumables	fish	13755	Winter Squid
-consumables	fish	13893	Large Raw Mightfish
-consumables	fish	13927	Cooked Glossy Mightfish
-consumables	fish	13928	Grilled Squid
-consumables	fish	13929	Hot Smoked Bass
-consumables	fish	13930	Filet of Redgill
-consumables	fish	13932	Poached Sunscale Salmon
-consumables	fish	13934	Mightfish Steak
-consumables	fish	13935	Baked Salmon
-consumables	fish	21072	Smoked Sagefish
-consumables	fish	21217	Sagefish Delight
-consumables	fish	21552	Striped Yellowtail
-consumables	fish	27661	Blackened Trout
-consumables	fish	27662	Feltail Delight
-consumables	fish	27663	Blackened Sporefish
-consumables	fish	27664	Grilled Mudfish
-consumables	fish	27665	Poached Bluefish
-consumables	fish	27666	Golden Fish Sticks
-consumables	fish	27667	Spicy Crawdad
-consumables	fish	27858	Sunspring Carp
-consumables	fish	29452	Zangar Trout
-consumables	fish	30155	Clam Bar
-consumables	fish	33048	Stewed Trout
-consumables	fish	33052	Fisherman's Feast
-consumables	fish	33053	Hot Buttered Trout
-consumables	fish	33451	Fillet of Icefin
-consumables	fish	34759	Smoked Rockfin
-consumables	fish	34760	Grilled Bonescale
-consumables	fish	34761	Sauteed Goby
-consumables	fish	34762	Grilled Sculpin
-consumables	fish	34763	Smoked Salmon
-consumables	fish	34764	Poached Nettlefish
-consumables	fish	34765	Pickled Fangtooth
-consumables	fish	34766	Poached Northern Sculpin
-consumables	fish	34767	Firecracker Salmon
-consumables	fish	34768	Spicy Blue Nettlefish
-consumables	fish	34769	Imperial Manta Steak
-consumables	fish	35951	Poached Emperor Salmon
-consumables	fish	37452	Fatty Bluefin
-consumables	fish	42942	Baked Manta Ray
-consumables	fish	42993	Spicy Fried Herring
-consumables	fish	42996	Snapper Extreme
-consumables	fish	42998	Cuttlesteak
-consumables	fish	42999	Blackened Dragonfin
-consumables	fish	43000	Dragonfin Filet
-consumables	fish	44049	Freshly-Speared Emperor Salmon
-consumables	fish	44071	Slow-Roasted Eel
-consumables	fish	43572	Magic Eater
-consumables	fish	16971	Clamlette Surprise
-consumables	fish	45901	Homemade Fish Fry
-consumables	bread	13724	Enriched Manna Biscuit
-consumables	bread	19301	Alterac Manna Biscuit
-consumables	bread	38428	Rock-Salted Pretzel
-consumables	bread	8950	Homemade Cherry Pie
-consumables	bread	24072	Sand Pear Pie
-consumables	bread	44610	Fresh Dalaran Bread
-consumables	bread	44609	Fresh Dalaran Bread Slice
-consumables	bread	11109	Special Chicken Feed
-consumables	bread	16170	Steamed Mandu
-consumables	bread	724	Goretusk Liver Pie
-consumables	bread	3666	Gooey Spider Cake
-consumables	bread	4540	Tough Hunk of Bread
-consumables	bread	4541	Freshly Baked Bread
-consumables	bread	4542	Moist Cornbread
-consumables	bread	4544	Mulgore Spice Bread
-consumables	bread	4601	Soft Banana Bread
-consumables	bread	16169	Wild Ricecake
-consumables	bread	20857	Honey Bread
-consumables	bread	23160	Friendship Bread
-consumables	bread	27855	Mag'har Grainbread
-consumables	bread	29394	Lyribread
-consumables	bread	29449	Bladespire Bagel
-consumables	bread	30816	Spice Bread
-consumables	bread	33449	Crusty Flatbread
-consumables	bread	35950	Sweet Potato Bread
-consumables	cheese	44612	Dalaran Swiss Wheel
-consumables	cheese	44613	Aged Dalaran Sharp Wheel
-consumables	cheese	44607	Aged Dalaran Sharp
-consumables	cheese	44608	Dalaran Swiss
-consumables	cheese	414	Dalaran Sharp
-consumables	cheese	422	Dwarven Mild
-consumables	cheese	1707	Stormwind Brie
-consumables	cheese	2070	Darnassian Bleu
-consumables	cheese	3927	Fine Aged Cheddar
-consumables	cheese	8932	Alterac Swiss
-consumables	cheese	27857	Garadar Sharp
-consumables	cheese	29448	Mag'har Mild Cheese
-consumables	cheese	30458	Stromgarde Muenster
-consumables	cheese	33443	Sour Goat Cheese
-consumables	cheese	35952	Briny Hardcheese
-consumables	cheese	44749	Salted Yeti Cheese
-consumables	fruit	961	Healing Herb
-consumables	fruit	5066	Fissure Plant
-consumables	fruit	11415	Mixed Berries
-consumables	fruit	11584	Cactus Apple Surprise
-consumables	fruit	13810	Blessed Sunfruit
-consumables	fruit	18254	Runn Tum Tuber Surprise
-consumables	fruit	18255	Runn Tum Tuber
-consumables	fruit	20031	Essence Mango
-consumables	fruit	22324	Winter Kimchi
-consumables	fruit	24338	Hellfire Spineleaf
-consumables	fruit	24408	Edible Stalks
-consumables	fruit	24421	Nagrand Cherry
-consumables	fruit	24540	Edible Fern
-consumables	fruit	30355	Grilled Shadowmoon Tuber
-consumables	fruit	30357	Oronok's Tuber of Healing
-consumables	fruit	30358	Oronok's Tuber of Agility
-consumables	fruit	30359	Oronok's Tuber of Strength
-consumables	fruit	30361	Oronok's Tuber of Spell Power
-consumables	fruit	43088	Dalaran Apple Bowl
-consumables	fruit	43087	Crisp Dalaran Apple
-consumables	fruit	4536	Shiny Red Apple
-consumables	fruit	4537	Tel'Abim Banana
-consumables	fruit	4538	Snapvine Watermelon
-consumables	fruit	4539	Goldenbark Apple
-consumables	fruit	4602	Moon Harvest Pumpkin
-consumables	fruit	4656	Small Pumpkin
-consumables	fruit	5057	Ripe Watermelon
-consumables	fruit	8953	Deep Fried Plantains
-consumables	fruit	16168	Heaven Peach
-consumables	fruit	21030	Darnassus Kimchi Pie
-consumables	fruit	21031	Cabbage Kimchi
-consumables	fruit	21033	Radish Kimchi
-consumables	fruit	27856	Skethyl Berries
-consumables	fruit	29393	Diamond Berries
-consumables	fruit	29450	Telaari Grapes
-consumables	fruit	35948	Savory Snowplum
-consumables	fruit	35949	Tundra Berries
-consumables	fruit	37252	Frostberries
-consumables	fruit	40356	Grizzleberries
-consumables	mushroom	27656	Sporeling Snack
-consumables	mushroom	28112	Underspore Pod
-consumables	mushroom	3448	Senggin Root
-consumables	mushroom	4604	Forest Mushroom Cap
-consumables	mushroom	4605	Red-speckled Mushroom
-consumables	mushroom	4606	Spongy Morel
-consumables	mushroom	4607	Delicious Cave Mold
-consumables	mushroom	4608	Raw Black Truffle
-consumables	mushroom	8948	Dried King Bolete
-consumables	mushroom	24008	Dried Mushroom Rations
-consumables	mushroom	24539	Marsh Lichen
-consumables	mushroom	27859	Zangar Caps
-consumables	mushroom	29453	Sporeggar Mushroom
-consumables	mushroom	33452	Honey-Spiced Lichen
-consumables	mushroom	35947	Sparkling Frostcap
-consumables	mushroom	41751	Black Mushroom
-consumables	sweet	7228	Tigule and Foror's Strawberry Ice Cream
-consumables	sweet	7806	Lollipop
-consumables	sweet	7807	Candy Bar
-consumables	sweet	18632	Moonbrook Riot Taffy
-consumables	sweet	18633	Styleen's Sour Suckerpop
-consumables	sweet	18635	Bellara's Nutterbar
-consumables	sweet	19225	Deep Fried Candybar
-consumables	sweet	16167	Versicolor Treat
-consumables	sweet	33246	Funnel Cake
-consumables	sweet	33924	Delicious Chocolate Cake
-consumables	sweet	42428	Carrot Cupcake
-consumables	sweet	42429	Red Velvet Cupcake
-consumables	sweet	42430	Dalaran Doughnut
-consumables	sweet	42431	Dalaran Brownie
-consumables	sweet	42432	Berry Pie Slice
-consumables	sweet	42433	Chocolate Cake Slice
-consumables	sweet	42434	Lovely Cake Slice
-consumables	sweet	42436	Chocolate Celebration Cake
-consumables	sweet	42438	Lovely Cake
-consumables	sweet	42439	Big Berry Pie
-consumables	sweet	43490	Tasty Cupcake
-consumables	sweet	28486	Moser's Magnificent Muffin
-consumables	sweet	7808	Chocolate Square
-consumables	stew	733	Westfall Stew
-consumables	stew	1082	Redridge Goulash
-consumables	stew	3663	Murloc Fin Soup
-consumables	stew	3664	Crocolisk Gumbo
-consumables	stew	3729	Soothing Turtle Bisque
-consumables	stew	5477	Strider Stew
-consumables	stew	5478	Dig Rat Stew
-consumables	stew	6807	Frog Leg Stew
-consumables	stew	12212	Jungle Stew
-consumables	stew	12213	Carrion Surprise
-consumables	stew	12214	Mystery Stew
-consumables	stew	12215	Heavy Kodo Stew
-consumables	stew	12217	Dragonbreath Chili
-consumables	stew	20074	Heavy Crocolisk Stew
-consumables	stew	23756	Cookie's Jumbo Gumbo
-consumables	stew	29412	Jessen's Special Slop
-consumables	stew	33825	Skullfish Soup
-consumables	stew	34125	Shoveltusk Soup
-consumables	stew	34747	Northern Stew
-consumables	stew	42779	Steaming Chicken Soup
-consumables	stew	39691	Succulent Orca Stew
-consumables	stew	5526	Clam Chowder
-consumables	stew	13931	Nightfin Soup
-consumables	stew	13933	Lobster Stew
-consumables	stew	16766	Undermine Clam Chowder
-consumables	stew	43268	Dalaran Clam Chowder
-consumables	stew	16166	Bean Soup
-consumables	stew	16171	Shinsollo
-consumables	stew	34753	Great Feast
-consumables	stew	43015	Fish Feast
-consumables	stew	43478	Gigantic Feast
-consumables	stew	43480	Small Feast
-consumables	stew	32721	Skyguard Rations
-consumables	stew	42778	Crusader's Rations
-consumables	stew	34780	Naaru Ration
-consumables	stew	19060	Warsong Gulch Enriched Ration
-consumables	stew	19061	Warsong Gulch Iron Ration
-consumables	stew	19062	Warsong Gulch Field Ration
-consumables	stew	20062	Arathi Basin Enriched Ration
-consumables	stew	20063	Arathi Basin Field Ration
-consumables	stew	20064	Arathi Basin Iron Ration
-consumables	stew	20222	Defiler's Enriched Ration
-consumables	stew	20223	Defiler's Field Ration
-consumables	stew	20224	Defiler's Iron Ration
-consumables	stew	20225	Highlander's Enriched Ration
-consumables	stew	20226	Highlander's Field Ration
-consumables	stew	20227	Highlander's Iron Ration
-consumables	stew	24009	Dried Fruit Rations
-consumables	stew	900001	Gordo's Daily
-consumables	water	159	Refreshing Spring Water
-consumables	water	1179	Ice Cold Milk
-consumables	water	1205	Melon Juice
-consumables	water	1401	Green Tea Leaf
-consumables	water	1645	Moonberry Juice
-consumables	water	1708	Sweet Nectar
-consumables	water	4791	Enchanted Water
-consumables	water	7676	Thistle Tea
-consumables	water	8766	Morning Glory Dew
-consumables	water	9451	Bubbling Water
-consumables	water	10841	Goldthorn Tea
-consumables	water	13813	Blessed Sunfruit Juice
-consumables	water	18300	Hyjal Nectar
-consumables	water	19299	Fizzy Faire Drink
-consumables	water	19300	Bottled Winterspring Water
-consumables	water	19318	Bottled Alterac Spring Water
-consumables	water	23161	Freshly-Squeezed Lemonade
-consumables	water	24006	Grunt's Waterskin
-consumables	water	24007	Footman's Waterskin
-consumables	water	27860	Purified Draenic Water
-consumables	water	28399	Filtered Draenic Water
-consumables	water	29395	Ethermead
-consumables	water	29401	Sparkling Southshore Cider
-consumables	water	30457	Gilneas Sparkling Water
-consumables	water	32453	Star's Tears
-consumables	water	32455	Star's Lament
-consumables	water	43236	Star's Sorrow
-consumables	water	32722	Enriched Terocone Juice
-consumables	water	33042	Black Coffee
-consumables	water	33234	Iced Berry Slush
-consumables	water	33236	Fizzy Faire Drink "Classic"
-consumables	water	33444	Pungent Seal Whey
-consumables	water	33445	Honeymint Tea
-consumables	water	35954	Sweetened Goat's Milk
-consumables	water	37253	Frostberry Juice
-consumables	water	38429	Blackrock Spring Water
-consumables	water	38430	Blackrock Mineral Water
-consumables	water	38431	Blackrock Fortified Water
-consumables	water	38698	Bitter Plasma
-consumables	water	40357	Grizzleberry Juice
-consumables	water	41731	Yeti Milk
-consumables	water	42777	Crusader's Waterskin
-consumables	water	43086	Fresh Apple Juice
-consumables	water	44750	Mountain Water
-consumables	water	44941	Fresh-Squeezed Limeade
-consumables	water	900002	Ramsee's Special
+treasures	fishgear	7996	Worn Fishing Hat
+treasures	fishgear	16082	Artisan Fishing - The Way of the Lure
+treasures	fishgear	16083	Expert Fishing - The Bass and You
+treasures	fishgear	19969	Nat Pagle's Extreme Anglin' Boots
+treasures	fishgear	19972	Lucky Fishing Hat
+treasures	fishgear	27532	Master Fishing - The Art of Angling
+treasures	fishgear	33820	Weather-Beaten Fishing Hat
+treasures	fishgear	34109	Weather-Beaten Journal
+treasures	fishuse	6529	Shiny Bauble
+treasures	fishuse	6530	Nightcrawlers
+treasures	fishuse	6532	Bright Baubles
+treasures	fishuse	6533	Aquadynamic Fish Attractor
+treasures	fishuse	6811	Aquadynamic Fish Lens
+treasures	fishuse	7307	Flesh Eating Worm
+treasures	fishuse	19971	High Test Eternium Fishing Line
+treasures	fishuse	34832	Captain Rumsey's Lager
+treasures	fishuse	34836	Spun Truesilver Fishing Line
+treasures	fishuse	34861	Sharpened Fish Hook
+treasures	fishuse	46006	Glow Worm
+treasures	joke	18227	Nubless Pacifier
+treasures	joke	18228	Autographed Picture of Foror & Tigule
+treasures	joke	18230	Broken I.W.I.N. Button
+treasures	joke	18234	Document from Boomstick Imports
+treasures	joke	18365	A Thoroughly Read Copy of "Nat Pagle's Extreme' Anglin."
+treasures	joke	20030	Pet Rock
+treasures	joke	5435	Shiny Dinglehopper
+treasures	joke	24282	Rogue's Diary
+treasures	joke	29575	A Jack-o'-Lantern
+treasures	joke	29576	Shark Bait
+treasures	joke	33856	List of Goods
+treasures	joke	38264	A Very Pretty Rock
+treasures	joke	38267	Kalieki's Notes
+treasures	joke	39355	Haute Club Membership Card
+treasures	joke	41755	The Fire Extinguisher
+treasures	joke	6150	A Frayed Knot
+treasures	keepsake	23500	Saltheril's Haven Party Invitation
+treasures	keepsake	23847	Nolkai's Band
+treasures	keepsake	3235	Ring of Scorn
+treasures	key	5396	Key to Searing Gorge
+treasures	key	6893	Workshop Key
+treasures	key	7146	The Scarlet Key
+treasures	key	11000	Shadowforge Key
+treasures	key	11602	Grim Guzzler Key
+treasures	key	12382	Key to the City
+treasures	key	13704	Skeleton Key
+treasures	key	13873	Viewing Room Key
+treasures	key	16309	Drakefire Amulet
+treasures	key	17191	Scepter of Celebras
+treasures	key	18249	Crescent Key
+treasures	key	18266	Gordok Courtyard Key
+treasures	key	18268	Gordok Inner Door Key
+treasures	key	24490	The Master's Key
+treasures	key	27991	Shadow Labyrinth Key
+treasures	key	28395	Shattered Halls Key
+treasures	key	30622	Flamewrought Key
+treasures	key	30637	Flamewrought Key
+treasures	key	30623	Reservoir Key
+treasures	key	30633	Auchenai Key
+treasures	key	30634	Warpforged Key
+treasures	key	30635	Key of Time
+treasures	key	31084	Key to the Arcatraz
+treasures	key	31704	The Tempest Key
+treasures	key	32649	Medallion of Karabor
+treasures	key	42482	The Violet Hold Key
+treasures	key	44582	Key to the Focusing Iris
+treasures	key	44581	Heroic Key to the Focusing Iris
+treasures	key	45796	Celestial Planetarium Key
+treasures	key	45798	Heroic Celestial Planetarium Key
+treasures	key	8444	Executioner's Key
+treasures	key	11078	Relic Coffer Key
+treasures	key	11140	Prison Cell Key
+treasures	key	11197	Dark Keeper Key
+treasures	key	13302	Market Row Postbox Key
+treasures	key	13303	Crusaders' Square Postbox Key
+treasures	key	13304	Festival Lane Postbox Key
+treasures	key	13305	Elders' Square Postbox Key
+treasures	key	13306	King's Square Postbox Key
+treasures	key	13307	Fras Siabi's Postbox Key
+treasures	key	21761	Scarab Coffer Key
+treasures	key	21762	Greater Scarab Coffer Key
+treasures	key	29460	Ethereum Prison Key
+treasures	key	29750	Ethereum Stasis Chamber Key
+treasures	key	32079	Shaffar's Stasis Chamber Key
+treasures	key	32092	The Eye of Haramad
+treasures	rod	6256	Fishing Pole
+treasures	rod	6365	Strong Fishing Pole
+treasures	rod	6366	Darkwood Fishing Pole
+treasures	rod	6367	Big Iron Fishing Pole
+treasures	rod	12225	Blump Family Fishing Pole
+treasures	rod	19022	Nat Pagle's Extreme Angler FC-5000
+treasures	rod	19970	Arcanite Fishing Pole
+treasures	rod	25978	Seth's Graphite Fishing Pole
+treasures	rod	44050	Mastercraft Kalu'ak Fishing Pole
+treasures	rod	45858	Nat's Lucky Fishing Pole
+treasures	rod	45991	Bone Fishing Pole
+treasures	rod	45992	Jeweled Fishing Pole
+treasures	story	2000	Archeus
+treasures	story	27427	Durotan's Battle Harness
+treasures	story	29997	Band of the Ranger-General
+treasures	story	30945	Grom'tor's Friend's Cousin's Tunic
+treasures	story	33492	Trollbane
+treasures	story	37018	G.E.H.T.A.
+treasures	story	45469	Sif's Promise
+treasures	story	11902	Linken's Sword of Mastery
+treasures	treasure	8350	The 1 Ring
+treasures	treasure	34837	The 2 Ring
+treasures	treasure	45859	The 5 Ring
+treasures	treasure	6307	Message in a Bottle
+treasures	treasure	45981	New Age Painting
+consumables	alchemy	118	Minor Healing Potion
+consumables	alchemy	858	Lesser Healing Potion
+consumables	alchemy	929	Healing Potion
+consumables	alchemy	1710	Greater Healing Potion
+consumables	alchemy	2454	Elixir of Lion's Strength
+consumables	alchemy	2455	Minor Mana Potion
+consumables	alchemy	2456	Minor Rejuvenation Potion
+consumables	alchemy	2457	Elixir of Minor Agility
+consumables	alchemy	2458	Elixir of Minor Fortitude
+consumables	alchemy	2459	Swiftness Potion
+consumables	alchemy	3382	Weak Troll's Blood Elixir
+consumables	alchemy	3383	Elixir of Wisdom
+consumables	alchemy	3384	Minor Magic Resistance Potion
+consumables	alchemy	3385	Lesser Mana Potion
+consumables	alchemy	3386	Potion of Curing
+consumables	alchemy	3387	Limited Invulnerability Potion
+consumables	alchemy	3388	Strong Troll's Blood Elixir
+consumables	alchemy	3389	Elixir of Defense
+consumables	alchemy	3390	Elixir of Lesser Agility
+consumables	alchemy	3391	Elixir of Ogre's Strength
+consumables	alchemy	3823	Lesser Invisibility Potion
+consumables	alchemy	3824	Shadow Oil
+consumables	alchemy	3825	Elixir of Fortitude
+consumables	alchemy	3826	Major Troll's Blood Elixir
+consumables	alchemy	3827	Mana Potion
+consumables	alchemy	3828	Elixir of Detect Lesser Invisibility
+consumables	alchemy	3829	Frost Oil
+consumables	alchemy	3928	Superior Healing Potion
+consumables	alchemy	4596	Discolored Healing Potion
+consumables	alchemy	4623	Lesser Stoneshield Potion
+consumables	alchemy	5631	Rage Potion
+consumables	alchemy	5633	Great Rage Potion
+consumables	alchemy	5634	Free Action Potion
+consumables	alchemy	5996	Elixir of Water Breathing
+consumables	alchemy	5997	Elixir of Minor Defense
+consumables	alchemy	6048	Shadow Protection Potion
+consumables	alchemy	6049	Fire Protection Potion
+consumables	alchemy	6050	Frost Protection Potion
+consumables	alchemy	6051	Holy Protection Potion
+consumables	alchemy	6052	Nature Protection Potion
+consumables	alchemy	6149	Greater Mana Potion
+consumables	alchemy	6372	Swim Speed Potion
+consumables	alchemy	6373	Elixir of Firepower
+consumables	alchemy	6662	Elixir of Giant Growth
+consumables	alchemy	8827	Elixir of Water Walking
+consumables	alchemy	8949	Elixir of Agility
+consumables	alchemy	8951	Elixir of Greater Defense
+consumables	alchemy	8956	Oil of Immolation
+consumables	alchemy	9030	Restorative Potion
+consumables	alchemy	9036	Magic Resistance Potion
+consumables	alchemy	9088	Gift of Arthas
+consumables	alchemy	9144	Wildvine Potion
+consumables	alchemy	9154	Elixir of Detect Undead
+consumables	alchemy	9155	Arcane Elixir
+consumables	alchemy	9172	Invisibility Potion
+consumables	alchemy	9179	Elixir of Greater Intellect
+consumables	alchemy	9187	Elixir of Greater Agility
+consumables	alchemy	9197	Elixir of Dream Vision
+consumables	alchemy	9206	Elixir of Giants
+consumables	alchemy	9224	Elixir of Demonslaying
+consumables	alchemy	9233	Elixir of Detect Demon
+consumables	alchemy	9264	Elixir of Shadow Power
+consumables	alchemy	10592	Catseye Elixir
+consumables	alchemy	12190	Dreamless Sleep Potion
+consumables	alchemy	13442	Mighty Rage Potion
+consumables	alchemy	13443	Superior Mana Potion
+consumables	alchemy	13444	Major Mana Potion
+consumables	alchemy	13445	Elixir of Superior Defense
+consumables	alchemy	13446	Major Healing Potion
+consumables	alchemy	13447	Elixir of the Sages
+consumables	alchemy	13452	Elixir of the Mongoose
+consumables	alchemy	13453	Elixir of Brute Force
+consumables	alchemy	13454	Greater Arcane Elixir
+consumables	alchemy	13455	Greater Stoneshield Potion
+consumables	alchemy	13456	Greater Frost Protection Potion
+consumables	alchemy	13457	Greater Fire Protection Potion
+consumables	alchemy	13458	Greater Nature Protection Potion
+consumables	alchemy	13459	Greater Shadow Protection Potion
+consumables	alchemy	13460	Greater Holy Protection Potion
+consumables	alchemy	13461	Greater Arcane Protection Potion
+consumables	alchemy	13462	Purification Potion
+consumables	alchemy	13506	Potion of Petrification
+consumables	alchemy	13510	Flask of the Titans
+consumables	alchemy	13511	Flask of Distilled Wisdom
+consumables	alchemy	13512	Flask of Supreme Power
+consumables	alchemy	13513	Flask of Chromatic Resistance
+consumables	alchemy	17708	Elixir of Frost Power
+consumables	alchemy	18253	Major Rejuvenation Potion
+consumables	alchemy	18294	Elixir of Greater Water Breathing
+consumables	alchemy	20002	Greater Dreamless Sleep Potion
+consumables	alchemy	20004	Mighty Troll's Blood Elixir
+consumables	alchemy	20007	Mageblood Elixir
+consumables	alchemy	20008	Living Action Potion
+consumables	alchemy	21546	Elixir of Greater Firepower
+consumables	alchemy	22823	Elixir of Camouflage
+consumables	alchemy	22824	Elixir of Major Strength
+consumables	alchemy	22825	Elixir of Healing Power
+consumables	alchemy	22826	Sneaking Potion
+consumables	alchemy	22827	Elixir of Major Frost Power
+consumables	alchemy	22828	Insane Strength Potion
+consumables	alchemy	22829	Super Healing Potion
+consumables	alchemy	22830	Elixir of the Searching Eye
+consumables	alchemy	22831	Elixir of Major Agility
+consumables	alchemy	22832	Super Mana Potion
+consumables	alchemy	22833	Elixir of Major Firepower
+consumables	alchemy	22834	Elixir of Major Defense
+consumables	alchemy	22835	Elixir of Major Shadow Power
+consumables	alchemy	22836	Major Dreamless Sleep Potion
+consumables	alchemy	22837	Heroic Potion
+consumables	alchemy	22838	Haste Potion
+consumables	alchemy	22839	Destruction Potion
+consumables	alchemy	22840	Elixir of Major Mageblood
+consumables	alchemy	22841	Major Fire Protection Potion
+consumables	alchemy	22842	Major Frost Protection Potion
+consumables	alchemy	22844	Major Nature Protection Potion
+consumables	alchemy	22845	Major Arcane Protection Potion
+consumables	alchemy	22846	Major Shadow Protection Potion
+consumables	alchemy	22847	Major Holy Protection Potion
+consumables	alchemy	22848	Elixir of Empowerment
+consumables	alchemy	22849	Ironshield Potion
+consumables	alchemy	22850	Super Rejuvenation Potion
+consumables	alchemy	22851	Flask of Fortification
+consumables	alchemy	22853	Flask of Mighty Restoration
+consumables	alchemy	22854	Flask of Relentless Assault
+consumables	alchemy	22861	Flask of Blinding Light
+consumables	alchemy	22866	Flask of Pure Death
+consumables	alchemy	22871	Shrouding Potion
+consumables	alchemy	28100	Volatile Healing Potion
+consumables	alchemy	28101	Unstable Mana Potion
+consumables	alchemy	28102	Onslaught Elixir
+consumables	alchemy	28103	Adept's Elixir
+consumables	alchemy	28104	Elixir of Mastery
+consumables	alchemy	31676	Fel Regeneration Potion
+consumables	alchemy	31677	Fel Mana Potion
+consumables	alchemy	31679	Fel Strength Elixir
+consumables	alchemy	32062	Elixir of Major Fortitude
+consumables	alchemy	32063	Earthen Elixir
+consumables	alchemy	32067	Elixir of Draenic Wisdom
+consumables	alchemy	32068	Elixir of Ironskin
+consumables	alchemy	32839	Cauldron of Major Arcane Protection
+consumables	alchemy	32840	Major Arcane Protection Potion
+consumables	alchemy	32844	Major Nature Protection Potion
+consumables	alchemy	32845	Major Shadow Protection Potion
+consumables	alchemy	32846	Major Fire Protection Potion
+consumables	alchemy	32847	Major Frost Protection Potion
+consumables	alchemy	32849	Cauldron of Major Fire Protection
+consumables	alchemy	32850	Cauldron of Major Frost Protection
+consumables	alchemy	32851	Cauldron of Major Nature Protection
+consumables	alchemy	32852	Cauldron of Major Shadow Protection
+consumables	alchemy	33208	Flask of Chromatic Wonder
+consumables	alchemy	33447	Runic Healing Potion
+consumables	alchemy	33448	Runic Mana Potion
+consumables	alchemy	34440	Mad Alchemist's Potion
+consumables	alchemy	39666	Elixir of Mighty Agility
+consumables	alchemy	39671	Resurgent Healing Potion
+consumables	alchemy	40067	Icy Mana Potion
+consumables	alchemy	40068	Wrath Elixir
+consumables	alchemy	40070	Spellpower Elixir
+consumables	alchemy	40072	Elixir of Spirit
+consumables	alchemy	40073	Elixir of Mighty Strength
+consumables	alchemy	40076	Guru's Elixir
+consumables	alchemy	40077	Crazy Alchemist's Potion
+consumables	alchemy	40078	Elixir of Mighty Fortitude
+consumables	alchemy	40079	Lesser Flask of Toughness
+consumables	alchemy	40081	Potion of Nightmares
+consumables	alchemy	40087	Powerful Rejuvenation Potion
+consumables	alchemy	40093	Indestructible Potion
+consumables	alchemy	40097	Elixir of Protection
+consumables	alchemy	40109	Elixir of Mighty Mageblood
+consumables	alchemy	40195	Pygmy Oil
+consumables	alchemy	40211	Potion of Speed
+consumables	alchemy	40212	Potion of Wild Magic
+consumables	alchemy	40213	Mighty Arcane Protection Potion
+consumables	alchemy	40214	Mighty Fire Protection Potion
+consumables	alchemy	40215	Mighty Frost Protection Potion
+consumables	alchemy	40216	Mighty Nature Protection Potion
+consumables	alchemy	40217	Mighty Shadow Protection Potion
+consumables	alchemy	44325	Elixir of Accuracy
+consumables	alchemy	44327	Elixir of Deadly Strikes
+consumables	alchemy	44328	Elixir of Mighty Defense
+consumables	alchemy	44329	Elixir of Expertise
+consumables	alchemy	44330	Elixir of Armor Piercing
+consumables	alchemy	44331	Elixir of Lightning Speed
+consumables	alchemy	44332	Elixir of Mighty Thoughts
+consumables	alchemy	44939	Lesser Flask of Resistance
+consumables	alchemy	44958	Ethereal Oil
+consumables	alchemy	45621	Elixir of Minor Accuracy
+consumables	alchemy	46376	Flask of the Frost Wyrm
+consumables	alchemy	46377	Flask of Endless Rage
+consumables	alchemy	46378	Flask of Pure Mojo
+consumables	alchemy	46379	Flask of Stoneblood
 consumables	alcohol	2593	Flask of Port
 consumables	alcohol	2594	Flagon of Mead
 consumables	alcohol	2595	Jug of Bourbon
@@ -1569,7 +1662,6 @@ consumables	alcohol	30615	Halaani Whiskey
 consumables	alcohol	30858	Peon Sleep Potion
 consumables	alcohol	32667	Bash Ale
 consumables	alcohol	32668	Dos Ogris
-consumables	alcohol	34832	Captain Rumsey's Lager
 consumables	alcohol	35720	Lord of Frost's Private Label
 consumables	alcohol	37488	Wild Winter Pilsner
 consumables	alcohol	37490	Aromatic Honey Brew
@@ -1586,7 +1678,6 @@ consumables	alcohol	37899	Izzard's Ever Flavor
 consumables	alcohol	38350	Winterfin "Depth Charge"
 consumables	alcohol	38432	Plugger's Blackrock Ale
 consumables	alcohol	38466	Sulfuron Slammer
-consumables	alcohol	39520	Kungaloosh
 consumables	alcohol	40035	Honey Mead
 consumables	alcohol	40036	Snowplum Brandy
 consumables	alcohol	40042	Caraway Burnwine
@@ -1612,39 +1703,580 @@ consumables	alcohol	44623	Bottle of Dalaran Red
 consumables	alcohol	44625	Bottle of Aged Dalaran Red
 consumables	alcohol	44626	Cask of Aged Dalaran Red
 consumables	alcohol	44632	Cask of Dalaran Red
-consumables	alcohol	44620	Glass of Vintage Dalaran Red
-consumables	alcohol	44627	Bottle of Peaked Dalaran Red
-consumables	alcohol	44629	Cask of Peaked Dalaran Red
-consumables	conjured	1113	Conjured Bread
-consumables	conjured	1114	Conjured Rye
-consumables	conjured	1487	Conjured Pumpernickel
-consumables	conjured	2136	Conjured Purified Water
-consumables	conjured	2288	Conjured Fresh Water
-consumables	conjured	3772	Conjured Spring Water
-consumables	conjured	5349	Conjured Muffin
-consumables	conjured	5350	Conjured Water
-consumables	conjured	8075	Conjured Sourdough
-consumables	conjured	8076	Conjured Sweet Roll
-consumables	conjured	8077	Conjured Mineral Water
-consumables	conjured	8078	Conjured Sparkling Water
-consumables	conjured	8079	Conjured Crystal Water
-consumables	conjured	22018	Conjured Glacier Water
-consumables	conjured	22019	Conjured Croissant
-consumables	conjured	22895	Conjured Cinnamon Roll
-consumables	conjured	30703	Conjured Mountain Spring Water
-consumables	conjured	34062	Conjured Mana Biscuit
-consumables	conjured	43518	Conjured Mana Pie
-consumables	conjured	43523	Conjured Mana Strudel
-consumables	conjured	14894	Lily Root
+consumables	alcohol	1262	Keg of Thunderbrew Lager
+consumables	alcohol	23584	Loch Modan Lager
+consumables	alcohol	23586	Aerie Peak Pale Ale
+consumables	alcohol	30309	Stonebreaker Brew
+consumables	alcohol	30499	Brightsong Wine
+consumables	alcohol	33956	Harkor's Home Brew
+consumables	alcohol	37489	Izzard's Ever Flavor
+consumables	alcohol	37898	Wild Winter Pilsner
+consumables	alcohol	37900	Aromatic Honey Brew
+consumables	alcohol	37901	Metok's Bubble Bock
+consumables	alcohol	37902	Springtime Stout
+consumables	alcohol	37903	Blackrock Lager
+consumables	alcohol	37904	Stranglethorn Brew
+consumables	alcohol	37905	Draenic Pale Ale
+consumables	alcohol	37906	Binary Brew
+consumables	alcohol	37907	Autumnal Acorn Ale
+consumables	alcohol	37908	Bartlett's Bitter Brew
+consumables	alcohol	37909	Lord of Frost's Private Label
+consumables	alcohol	46319	Tournament Brew
+consumables	bandage	19066	Warsong Gulch Runecloth Bandage
+consumables	bandage	19067	Warsong Gulch Mageweave Bandage
+consumables	bandage	19068	Warsong Gulch Silk Bandage
+consumables	bandage	19307	Alterac Heavy Runecloth Bandage
+consumables	bandage	20232	Defiler's Mageweave Bandage
+consumables	bandage	20234	Defiler's Runecloth Bandage
+consumables	bandage	20235	Defiler's Silk Bandage
+consumables	bandage	20237	Highlander's Mageweave Bandage
+consumables	bandage	20243	Highlander's Runecloth Bandage
+consumables	bandage	20244	Highlander's Silk Bandage
+consumables	blacksmith	2862	Rough Sharpening Stone
+consumables	blacksmith	2863	Coarse Sharpening Stone
+consumables	blacksmith	2871	Heavy Sharpening Stone
+consumables	blacksmith	3239	Rough Weightstone
+consumables	blacksmith	3240	Coarse Weightstone
+consumables	blacksmith	3241	Heavy Weightstone
+consumables	blacksmith	7964	Solid Sharpening Stone
+consumables	blacksmith	7965	Solid Weightstone
+consumables	blacksmith	12404	Dense Sharpening Stone
+consumables	blacksmith	12643	Dense Weightstone
+consumables	blacksmith	15869	Silver Skeleton Key
+consumables	blacksmith	15870	Golden Skeleton Key
+consumables	blacksmith	15871	Truesilver Skeleton Key
+consumables	blacksmith	15872	Arcanite Skeleton Key
+consumables	blacksmith	18262	Elemental Sharpening Stone
+consumables	blacksmith	23528	Fel Sharpening Stone
+consumables	blacksmith	23529	Adamantite Sharpening Stone
+consumables	blacksmith	23559	Lesser Rune of Warding
+consumables	blacksmith	23575	Lesser Ward of Shielding
+consumables	blacksmith	23576	Greater Ward of Shielding
+consumables	blacksmith	25521	Greater Rune of Warding
+consumables	blacksmith	28420	Fel Weightstone
+consumables	blacksmith	28421	Adamantite Weightstone
+consumables	blacksmith	43853	Titanium Skeleton Key
+consumables	blacksmith	43854	Cobalt Skeleton Key
+consumables	bread	13724	Enriched Manna Biscuit
+consumables	bread	19301	Alterac Manna Biscuit
+consumables	bread	38428	Rock-Salted Pretzel
+consumables	bread	8950	Homemade Cherry Pie
+consumables	bread	24072	Sand Pear Pie
+consumables	bread	44610	Fresh Dalaran Bread
+consumables	bread	44609	Fresh Dalaran Bread Slice
+consumables	bread	11109	Special Chicken Feed
+consumables	bread	16170	Steamed Mandu
+consumables	bread	4540	Tough Hunk of Bread
+consumables	bread	4541	Freshly Baked Bread
+consumables	bread	4542	Moist Cornbread
+consumables	bread	4544	Mulgore Spice Bread
+consumables	bread	4601	Soft Banana Bread
+consumables	bread	16169	Wild Ricecake
+consumables	bread	20857	Honey Bread
+consumables	bread	23160	Friendship Bread
+consumables	bread	27855	Mag'har Grainbread
+consumables	bread	29394	Lyribread
+consumables	bread	29449	Bladespire Bagel
+consumables	bread	33449	Crusty Flatbread
+consumables	bread	35950	Sweet Potato Bread
+consumables	cheese	44612	Dalaran Swiss Wheel
+consumables	cheese	44613	Aged Dalaran Sharp Wheel
+consumables	cheese	44607	Aged Dalaran Sharp
+consumables	cheese	44608	Dalaran Swiss
+consumables	cheese	414	Dalaran Sharp
+consumables	cheese	422	Dwarven Mild
+consumables	cheese	1707	Stormwind Brie
+consumables	cheese	2070	Darnassian Bleu
+consumables	cheese	3927	Fine Aged Cheddar
+consumables	cheese	8932	Alterac Swiss
+consumables	cheese	27857	Garadar Sharp
+consumables	cheese	29448	Mag'har Mild Cheese
+consumables	cheese	30458	Stromgarde Muenster
+consumables	cheese	33443	Sour Goat Cheese
+consumables	cheese	35952	Briny Hardcheese
+consumables	cheese	44749	Salted Yeti Cheese
+consumables	class	1113	Conjured Bread
+consumables	class	1114	Conjured Rye
+consumables	class	1487	Conjured Pumpernickel
+consumables	class	2136	Conjured Purified Water
+consumables	class	2288	Conjured Fresh Water
+consumables	class	2892	Deadly Poison
+consumables	class	2893	Deadly Poison II
+consumables	class	3772	Conjured Spring Water
+consumables	class	3775	Crippling Poison
+consumables	class	5232	Minor Soulstone
+consumables	class	5237	Mind-numbing Poison
+consumables	class	5349	Conjured Muffin
+consumables	class	5350	Conjured Water
+consumables	class	5509	Healthstone
+consumables	class	5510	Greater Healthstone
+consumables	class	5511	Lesser Healthstone
+consumables	class	5512	Minor Healthstone
+consumables	class	5513	Mana Jade
+consumables	class	5514	Mana Agate
+consumables	class	6947	Instant Poison
+consumables	class	6949	Instant Poison II
+consumables	class	6950	Instant Poison III
+consumables	class	8007	Mana Citrine
+consumables	class	8008	Mana Ruby
+consumables	class	8075	Conjured Sourdough
+consumables	class	8076	Conjured Sweet Roll
+consumables	class	8077	Conjured Mineral Water
+consumables	class	8078	Conjured Sparkling Water
+consumables	class	8079	Conjured Crystal Water
+consumables	class	8926	Instant Poison IV
+consumables	class	8927	Instant Poison V
+consumables	class	8928	Instant Poison VI
+consumables	class	8984	Deadly Poison III
+consumables	class	8985	Deadly Poison IV
+consumables	class	9421	Major Healthstone
+consumables	class	10918	Wound Poison
+consumables	class	10920	Wound Poison II
+consumables	class	10921	Wound Poison III
+consumables	class	10922	Wound Poison IV
+consumables	class	14894	Lily Root
+consumables	class	16892	Lesser Soulstone
+consumables	class	16893	Soulstone
+consumables	class	16895	Greater Soulstone
+consumables	class	16896	Major Soulstone
+consumables	class	19004	Minor Healthstone
+consumables	class	19005	Minor Healthstone
+consumables	class	19006	Lesser Healthstone
+consumables	class	19007	Lesser Healthstone
+consumables	class	19008	Healthstone
+consumables	class	19009	Healthstone
+consumables	class	19010	Greater Healthstone
+consumables	class	19011	Greater Healthstone
+consumables	class	19012	Major Healthstone
+consumables	class	19013	Major Healthstone
+consumables	class	20844	Deadly Poison V
+consumables	class	21835	Anesthetic Poison
+consumables	class	21927	Instant Poison VII
+consumables	class	22018	Conjured Glacier Water
+consumables	class	22019	Conjured Croissant
+consumables	class	22044	Mana Emerald
+consumables	class	22053	Deadly Poison VI
+consumables	class	22054	Deadly Poison VII
+consumables	class	22055	Wound Poison V
+consumables	class	22103	Master Healthstone
+consumables	class	22104	Master Healthstone
+consumables	class	22105	Master Healthstone
+consumables	class	22116	Master Soulstone
+consumables	class	22895	Conjured Cinnamon Roll
+consumables	class	30703	Conjured Mountain Spring Water
+consumables	class	31535	Bloodboil Poison
+consumables	class	33312	Mana Sapphire
+consumables	class	34062	Conjured Mana Biscuit
+consumables	class	36799	Mana Gem
+consumables	class	36889	Demonic Healthstone
+consumables	class	36890	Demonic Healthstone
+consumables	class	36891	Demonic Healthstone
+consumables	class	36892	Fel Healthstone
+consumables	class	36893	Fel Healthstone
+consumables	class	36894	Fel Healthstone
+consumables	class	36895	Demonic Soulstone
+consumables	class	40773	Master Firestone
+consumables	class	41169	Firestone
+consumables	class	41170	Lesser Firestone
+consumables	class	41171	Greater Firestone
+consumables	class	41172	Major Firestone
+consumables	class	41173	Fel Firestone
+consumables	class	41174	Grand Firestone
+consumables	class	41191	Spellstone
+consumables	class	41192	Greater Spellstone
+consumables	class	41193	Major Spellstone
+consumables	class	41194	Master Spellstone
+consumables	class	41195	Demonic Spellstone
+consumables	class	41196	Grand Spellstone
+consumables	class	43230	Instant Poison VIII
+consumables	class	43231	Instant Poison IX
+consumables	class	43232	Deadly Poison VIII
+consumables	class	43233	Deadly Poison IX
+consumables	class	43234	Wound Poison VI
+consumables	class	43235	Wound Poison VII
+consumables	class	43237	Anesthetic Poison II
+consumables	class	43518	Conjured Mana Pie
+consumables	class	43523	Conjured Mana Strudel
+consumables	cook-alcohol	39520	Kungaloosh
+consumables	cook-bread	724	Goretusk Liver Pie
+consumables	cook-bread	3666	Gooey Spider Cake
+consumables	cook-bread	17197	Gingerbread Cookie
+consumables	cook-bread	30816	Spice Bread
+consumables	cook-fish	787	Slitherskin Mackerel
+consumables	cook-fish	2682	Cooked Crab Claw
+consumables	cook-fish	2683	Crab Cake
+consumables	cook-fish	4592	Longjaw Mud Snapper
+consumables	cook-fish	4593	Bristle Whisker Catfish
+consumables	cook-fish	4594	Rockscale Cod
+consumables	cook-fish	5095	Rainbow Fin Albacore
+consumables	cook-fish	5476	Fillet of Frenzy
+consumables	cook-fish	5525	Boiled Clams
+consumables	cook-fish	5527	Goblin Deviled Clams
+consumables	cook-fish	6038	Giant Clam Scorcho
+consumables	cook-fish	6290	Brilliant Smallfish
+consumables	cook-fish	6316	Loch Frenzy Delight
+consumables	cook-fish	6887	Spotted Yellowtail
+consumables	cook-fish	8364	Mithril Head Trout
+consumables	cook-fish	12216	Spiced Chili Crab
+consumables	cook-fish	13927	Cooked Glossy Mightfish
+consumables	cook-fish	13928	Grilled Squid
+consumables	cook-fish	13929	Hot Smoked Bass
+consumables	cook-fish	13930	Filet of Redgill
+consumables	cook-fish	13932	Poached Sunscale Salmon
+consumables	cook-fish	13934	Mightfish Steak
+consumables	cook-fish	13935	Baked Salmon
+consumables	cook-fish	21072	Smoked Sagefish
+consumables	cook-fish	21217	Sagefish Delight
+consumables	cook-fish	27661	Blackened Trout
+consumables	cook-fish	27662	Feltail Delight
+consumables	cook-fish	27663	Blackened Sporefish
+consumables	cook-fish	27664	Grilled Mudfish
+consumables	cook-fish	27665	Poached Bluefish
+consumables	cook-fish	27666	Golden Fish Sticks
+consumables	cook-fish	27667	Spicy Crawdad
+consumables	cook-fish	30155	Clam Bar
+consumables	cook-fish	33004	Clamlette Magnifique
+consumables	cook-fish	33048	Stewed Trout
+consumables	cook-fish	33052	Fisherman's Feast
+consumables	cook-fish	33053	Hot Buttered Trout
+consumables	cook-fish	33867	Broiled Bloodfin
+consumables	cook-fish	34759	Smoked Rockfin
+consumables	cook-fish	34760	Grilled Bonescale
+consumables	cook-fish	34761	Sauteed Goby
+consumables	cook-fish	34762	Grilled Sculpin
+consumables	cook-fish	34763	Smoked Salmon
+consumables	cook-fish	34764	Poached Nettlefish
+consumables	cook-fish	34765	Pickled Fangtooth
+consumables	cook-fish	34766	Poached Northern Sculpin
+consumables	cook-fish	34767	Firecracker Salmon
+consumables	cook-fish	34768	Spicy Blue Nettlefish
+consumables	cook-fish	34769	Imperial Manta Steak
+consumables	cook-fish	42942	Baked Manta Ray
+consumables	cook-fish	42993	Spicy Fried Herring
+consumables	cook-fish	42996	Snapper Extreme
+consumables	cook-fish	42998	Cuttlesteak
+consumables	cook-fish	42999	Blackened Dragonfin
+consumables	cook-fish	43000	Dragonfin Filet
+consumables	cook-fish	43491	Bad Clams
+consumables	cook-fish	43492	Haunted Herring
+consumables	cook-fish	45932	Black Jelly
+consumables	cook-fruit	18254	Runn Tum Tuber Surprise
+consumables	cook-meat	1017	Seasoned Wolf Kabob
+consumables	cook-meat	2679	Charred Wolf Meat
+consumables	cook-meat	2680	Spiced Wolf Meat
+consumables	cook-meat	2681	Roasted Boar Meat
+consumables	cook-meat	2684	Coyote Steak
+consumables	cook-meat	2685	Succulent Pork Ribs
+consumables	cook-meat	2687	Dry Pork Ribs
+consumables	cook-meat	2888	Beer Basted Boar Ribs
+consumables	cook-meat	3220	Blood Sausage
+consumables	cook-meat	3662	Crocolisk Steak
+consumables	cook-meat	3665	Curiously Tasty Omelet
+consumables	cook-meat	3726	Big Bear Steak
+consumables	cook-meat	3727	Hot Lion Chops
+consumables	cook-meat	3728	Tasty Lion Steak
+consumables	cook-meat	4457	Barbecued Buzzard Wing
+consumables	cook-meat	5472	Kaldorei Spider Kabob
+consumables	cook-meat	5473	Scorpid Surprise
+consumables	cook-meat	5474	Roasted Kodo Meat
+consumables	cook-meat	5479	Crispy Lizard Tail
+consumables	cook-meat	5480	Lean Venison
+consumables	cook-meat	6657	Savory Deviate Delight
+consumables	cook-meat	6888	Herb Baked Egg
+consumables	cook-meat	6890	Smoked Bear Meat
+consumables	cook-meat	12209	Lean Wolf Steak
+consumables	cook-meat	12210	Roast Raptor
+consumables	cook-meat	12218	Monster Omelet
+consumables	cook-meat	12224	Crispy Bat Wing
+consumables	cook-meat	13851	Hot Wolf Ribs
+consumables	cook-meat	17198	Egg Nog
+consumables	cook-meat	17222	Spider Sausage
+consumables	cook-meat	18045	Tender Wolf Steak
+consumables	cook-meat	20452	Smoked Desert Dumplings
+consumables	cook-meat	21023	Dirge's Kickin' Chimaerok Chops
+consumables	cook-meat	22645	Crunchy Spider Surprise
+consumables	cook-meat	24105	Roasted Moongraze Tenderloin
+consumables	cook-meat	27635	Lynx Steak
+consumables	cook-meat	27636	Bat Bites
+consumables	cook-meat	27651	Buzzard Bites
+consumables	cook-meat	27655	Ravager Dog
+consumables	cook-meat	27657	Blackened Basilisk
+consumables	cook-meat	27658	Roasted Clefthoof
+consumables	cook-meat	27659	Warp Burger
+consumables	cook-meat	27660	Talbuk Steak
+consumables	cook-meat	31672	Mok'Nathal Shortribs
+consumables	cook-meat	31673	Crunchy Serpent
+consumables	cook-meat	33866	Stormchops
+consumables	cook-meat	33872	Spicy Hot Talbuk
+consumables	cook-meat	33874	Kibler's Bits
+consumables	cook-meat	34411	Hot Apple Cider
+consumables	cook-meat	34748	Mammoth Meal
+consumables	cook-meat	34749	Shoveltusk Steak
+consumables	cook-meat	34750	Worm Delight
+consumables	cook-meat	34751	Roasted Worg
+consumables	cook-meat	34752	Rhino Dogs
+consumables	cook-meat	34754	Mega Mammoth Meal
+consumables	cook-meat	34755	Tender Shoveltusk Steak
+consumables	cook-meat	34756	Spiced Worm Burger
+consumables	cook-meat	34757	Very Burnt Worg
+consumables	cook-meat	34758	Mighty Rhino Dogs
+consumables	cook-meat	35563	Charred Bear Kabobs
+consumables	cook-meat	35565	Juicy Bear Burger
+consumables	cook-meat	42994	Rhinolicious Wormsteak
+consumables	cook-meat	42995	Hearty Rhino
+consumables	cook-meat	42997	Blackened Worg Steak
+consumables	cook-meat	43001	Tracker Snacks
+consumables	cook-meat	43004	Critter Bites
+consumables	cook-meat	43005	Spiced Mammoth Treats
+consumables	cook-meat	43488	Last Weeks Mammoth
+consumables	cook-meat	44836	Pumpkin Pie
+consumables	cook-meat	44837	Spice Bread Stuffing
+consumables	cook-meat	44838	Slow-Roasted Turkey
+consumables	cook-meat	44839	Candied Sweet Potato
+consumables	cook-meat	44840	Cranberry Chutney
+consumables	cook-meat	44953	Worg Tartare
+consumables	cook-meat	46691	Bread of the Dead
+consumables	cook-mushroom	27656	Sporeling Snack
+consumables	cook-stew	733	Westfall Stew
+consumables	cook-stew	1082	Redridge Goulash
+consumables	cook-stew	3663	Murloc Fin Soup
+consumables	cook-stew	3664	Crocolisk Gumbo
+consumables	cook-stew	3729	Soothing Turtle Bisque
+consumables	cook-stew	5477	Strider Stew
+consumables	cook-stew	5478	Dig Rat Stew
+consumables	cook-stew	5526	Clam Chowder
+consumables	cook-stew	12212	Jungle Stew
+consumables	cook-stew	12213	Carrion Surprise
+consumables	cook-stew	12214	Mystery Stew
+consumables	cook-stew	12215	Heavy Kodo Stew
+consumables	cook-stew	12217	Dragonbreath Chili
+consumables	cook-stew	13931	Nightfin Soup
+consumables	cook-stew	13933	Lobster Stew
+consumables	cook-stew	16766	Undermine Clam Chowder
+consumables	cook-stew	20074	Heavy Crocolisk Stew
+consumables	cook-stew	33825	Skullfish Soup
+consumables	cook-stew	34747	Northern Stew
+consumables	cook-stew	34753	Great Feast
+consumables	cook-stew	43015	Fish Feast
+consumables	cook-stew	43268	Dalaran Clam Chowder
+consumables	cook-stew	43478	Gigantic Feast
+consumables	cook-stew	43480	Small Feast
+consumables	cook-sweet	33924	Delicious Chocolate Cake
+consumables	cook-sweet	43490	Tasty Cupcake
+consumables	cook-water	7676	Thistle Tea
+consumables	cook-water	10841	Goldthorn Tea
+consumables	enchant	20744	Minor Wizard Oil
+consumables	enchant	20745	Minor Mana Oil
+consumables	enchant	20746	Lesser Wizard Oil
+consumables	enchant	20747	Lesser Mana Oil
+consumables	enchant	20748	Brilliant Mana Oil
+consumables	enchant	20749	Brilliant Wizard Oil
+consumables	enchant	20750	Wizard Oil
+consumables	enchant	22521	Superior Mana Oil
+consumables	enchant	22522	Superior Wizard Oil
+consumables	engineer	4358	Rough Dynamite
+consumables	engineer	4360	Rough Copper Bomb
+consumables	engineer	4365	Coarse Dynamite
+consumables	engineer	4366	Target Dummy
+consumables	engineer	4367	Small Seaforium Charge
+consumables	engineer	4370	Large Copper Bomb
+consumables	engineer	4374	Small Bronze Bomb
+consumables	engineer	4376	Flame Deflector
+consumables	engineer	4378	Heavy Dynamite
+consumables	engineer	4380	Big Bronze Bomb
+consumables	engineer	4381	Minor Recombobulator
+consumables	engineer	4384	Explosive Sheep
+consumables	engineer	4386	Ice Deflector
+consumables	engineer	4388	Discombobulator Ray
+consumables	engineer	4390	Iron Grenade
+consumables	engineer	4391	Compact Harvest Reaper Kit
+consumables	engineer	4392	Advanced Target Dummy
+consumables	engineer	4394	Big Iron Bomb
+consumables	engineer	4395	Goblin Land Mine
+consumables	engineer	4398	Large Seaforium Charge
+consumables	engineer	4403	Portable Bronze Mortar
+consumables	engineer	4852	Flash Bomb
+consumables	engineer	6714	Ez-Thro Dynamite
+consumables	engineer	9312	Blue Firework
+consumables	engineer	9313	Green Firework
+consumables	engineer	9318	Red Firework
+consumables	engineer	10507	Solid Dynamite
+consumables	engineer	10514	Mithril Frag Bomb
+consumables	engineer	10562	Hi-Explosive Bomb
+consumables	engineer	10586	The Big One
+consumables	engineer	10646	Goblin Sapper Charge
+consumables	engineer	10719	Mobile Alarm
+consumables	engineer	11590	Mechanical Repair Kit
+consumables	engineer	15778	Mechanical Yeti
+consumables	engineer	15993	Thorium Grenade
+consumables	engineer	16005	Dark Iron Bomb
+consumables	engineer	16023	Masterwork Target Dummy
+consumables	engineer	16040	Arcane Bomb
+consumables	engineer	18232	Field Repair Bot 74A
+consumables	engineer	18588	Ez-Thro Dynamite II
+consumables	engineer	18594	Powerful Seaforium Charge
+consumables	engineer	18637	Major Recombobulator
+consumables	engineer	18641	Dense Dynamite
+consumables	engineer	18645	Gnomish Alarm-o-Bot
+consumables	engineer	19026	Snake Burst Firework
+consumables	engineer	21557	Small Red Rocket
+consumables	engineer	21558	Small Blue Rocket
+consumables	engineer	21559	Small Green Rocket
+consumables	engineer	21569	Firework Launcher
+consumables	engineer	21570	Cluster Launcher
+consumables	engineer	21571	Blue Rocket Cluster
+consumables	engineer	21574	Green Rocket Cluster
+consumables	engineer	21576	Red Rocket Cluster
+consumables	engineer	21589	Large Blue Rocket
+consumables	engineer	21590	Large Green Rocket
+consumables	engineer	21592	Large Red Rocket
+consumables	engineer	21714	Large Blue Rocket Cluster
+consumables	engineer	21716	Large Green Rocket Cluster
+consumables	engineer	21718	Large Red Rocket Cluster
+consumables	engineer	22728	Steam Tonk Controller
+consumables	engineer	23736	Fel Iron Bomb
+consumables	engineer	23737	Adamantite Grenade
+consumables	engineer	23768	White Smoke Flare
+consumables	engineer	23769	Red Smoke Flare
+consumables	engineer	23770	Blue Smoke Flare
+consumables	engineer	23771	Green Smoke Flare
+consumables	engineer	23819	Elemental Seaforium Charge
+consumables	engineer	23826	The Bigger One
+consumables	engineer	23827	Super Sapper Charge
+consumables	engineer	23840	Remote Mail Terminal
+consumables	engineer	23841	Gnomish Flame Turret
+consumables	engineer	25886	Purple Smoke Flare
+consumables	engineer	32413	Frost Grenade
+consumables	engineer	33092	Healing Potion Injector
+consumables	engineer	33093	Mana Potion Injector
+consumables	engineer	34113	Field Repair Bot 110G
+consumables	engineer	40536	Explosive Decoy
+consumables	engineer	40769	Scrapbot Construction Kit
+consumables	engineer	40771	Cobalt Frag Bomb
+consumables	engineer	42641	Global Thermal Sapper Charge
+consumables	engineer	47828	Goblin Beam Welder
+consumables	firework	38577	Party G.R.E.N.A.D.E.
+consumables	firework	5740	Red Fireworks Rocket
+consumables	firework	9314	Red Streaks Firework
+consumables	firework	9315	Yellow Rose Firework
+consumables	firework	9317	Red, White and Blue Firework
+consumables	firework	41427	Dalaran Firework
+consumables	firework	24429	Expedition Flare
+consumables	firework	33083	Orcish Grog
+consumables	firework	18640	Happy Fun Rock
+consumables	firework	38266	Rotund Relic
+consumables	firework	38308	Ethereal Essence Sphere
+consumables	firework	34494	Paper Zeppelin
+consumables	firework	34497	Paper Flying Machine
+consumables	firework	54455	Paint Bomb
+consumables	firework	11325	Dark Iron Ale Mug
+consumables	firework	1178	Explosive Rocket
+consumables	firework	1191	Bag of Marbles
+consumables	firework	10830	M73 Frag Grenade
+consumables	firework	41119	Saronite Bomb
+consumables	firstaid	1251	Linen Bandage
+consumables	firstaid	2581	Heavy Linen Bandage
+consumables	firstaid	3530	Wool Bandage
+consumables	firstaid	3531	Heavy Wool Bandage
+consumables	firstaid	6450	Silk Bandage
+consumables	firstaid	6451	Heavy Silk Bandage
+consumables	firstaid	6452	Anti-Venom
+consumables	firstaid	6453	Strong Anti-Venom
+consumables	firstaid	8544	Mageweave Bandage
+consumables	firstaid	8545	Heavy Mageweave Bandage
+consumables	firstaid	14529	Runecloth Bandage
+consumables	firstaid	14530	Heavy Runecloth Bandage
+consumables	firstaid	19440	Powerful Anti-Venom
+consumables	firstaid	21990	Netherweave Bandage
+consumables	firstaid	21991	Heavy Netherweave Bandage
+consumables	firstaid	34721	Frostweave Bandage
+consumables	firstaid	34722	Heavy Frostweave Bandage
+consumables	fish	6299	Sickly Looking Fish
+consumables	fish	6522	Deviate Fish
+consumables	fish	1326	Sauteed Sunfish
+consumables	fish	8957	Spinefin Halibut
+consumables	fish	12238	Darkshore Grouper
+consumables	fish	13546	Bloodbelly Fish
+consumables	fish	13755	Winter Squid
+consumables	fish	13893	Large Raw Mightfish
+consumables	fish	21552	Striped Yellowtail
+consumables	fish	27858	Sunspring Carp
+consumables	fish	29452	Zangar Trout
+consumables	fish	33451	Fillet of Icefin
+consumables	fish	35951	Poached Emperor Salmon
+consumables	fish	37452	Fatty Bluefin
+consumables	fish	44049	Freshly-Speared Emperor Salmon
+consumables	fish	44071	Slow-Roasted Eel
+consumables	fish	43572	Magic Eater
+consumables	fish	4603	Raw Spotted Yellowtail
+consumables	fish	6289	Raw Longjaw Mud Snapper
+consumables	fish	6291	Raw Brilliant Smallfish
+consumables	fish	6303	Raw Slitherskin Mackerel
+consumables	fish	6308	Raw Bristle Whisker Catfish
+consumables	fish	6317	Raw Loch Frenzy
+consumables	fish	6361	Raw Rainbow Fin Albacore
+consumables	fish	6362	Raw Rockscale Cod
+consumables	fish	6458	Oil Covered Fish
+consumables	fish	8365	Raw Mithril Head Trout
+consumables	fish	8959	Raw Spinefin Halibut
+consumables	fish	13754	Raw Glossy Mightfish
+consumables	fish	13756	Raw Summer Bass
+consumables	fish	13758	Raw Redgill
+consumables	fish	13759	Raw Nightfin Snapper
+consumables	fish	13760	Raw Sunscale Salmon
+consumables	fish	13888	Darkclaw Lobster
+consumables	fish	13889	Raw Whitescale Salmon
+consumables	fish	21071	Raw Sagefish
+consumables	fish	21153	Raw Greater Sagefish
+consumables	fish	43571	Sewer Carp
+consumables	fish	43646	Fountain Goldfish
+consumables	fish	43647	Shimmering Minnow
+consumables	fish	43652	Slippery Eel
+consumables	fruit	961	Healing Herb
+consumables	fruit	5066	Fissure Plant
+consumables	fruit	11415	Mixed Berries
+consumables	fruit	11584	Cactus Apple Surprise
+consumables	fruit	13810	Blessed Sunfruit
+consumables	fruit	18255	Runn Tum Tuber
+consumables	fruit	20031	Essence Mango
+consumables	fruit	22324	Winter Kimchi
+consumables	fruit	24338	Hellfire Spineleaf
+consumables	fruit	24408	Edible Stalks
+consumables	fruit	24421	Nagrand Cherry
+consumables	fruit	24540	Edible Fern
+consumables	fruit	30355	Grilled Shadowmoon Tuber
+consumables	fruit	30357	Oronok's Tuber of Healing
+consumables	fruit	30358	Oronok's Tuber of Agility
+consumables	fruit	30359	Oronok's Tuber of Strength
+consumables	fruit	30361	Oronok's Tuber of Spell Power
+consumables	fruit	43088	Dalaran Apple Bowl
+consumables	fruit	43087	Crisp Dalaran Apple
+consumables	fruit	4536	Shiny Red Apple
+consumables	fruit	4537	Tel'Abim Banana
+consumables	fruit	4538	Snapvine Watermelon
+consumables	fruit	4539	Goldenbark Apple
+consumables	fruit	4602	Moon Harvest Pumpkin
+consumables	fruit	4656	Small Pumpkin
+consumables	fruit	5057	Ripe Watermelon
+consumables	fruit	8953	Deep Fried Plantains
+consumables	fruit	16168	Heaven Peach
+consumables	fruit	21030	Darnassus Kimchi Pie
+consumables	fruit	21031	Cabbage Kimchi
+consumables	fruit	21033	Radish Kimchi
+consumables	fruit	27856	Skethyl Berries
+consumables	fruit	29393	Diamond Berries
+consumables	fruit	29450	Telaari Grapes
+consumables	fruit	35948	Savory Snowplum
+consumables	fruit	35949	Tundra Berries
+consumables	fruit	37252	Frostberries
+consumables	fruit	40356	Grizzleberries
+consumables	fruit	11950	Windblossom Berries
 consumables	fun	38233	Path of Illidan
 consumables	fun	46779	Path of Cenarius
 consumables	fun	46783	Pink Gumball
 consumables	fun	38518	Cro's Apple
 consumables	fun	38294	Ethereal Liqueur
 consumables	fun	38320	Dire Brew
-consumables	fun	6657	Savory Deviate Delight
-consumables	fun	6662	Elixir of Giant Growth
-consumables	fun	8529	Noggenfogger Elixir
 consumables	fun	33218	Goblin Gumbo
 consumables	fun	5951	Moist Towelette
 consumables	fun	45047	Sandbox Tiger
@@ -1656,15 +2288,11 @@ consumables	fun	38291	Ethereal Mutagen
 consumables	fun	43352	Pet Grooming Kit
 consumables	fun	43626	Happy Pet Snack
 consumables	fun	35223	Papa Hummel's Old-Fashioned Pet Biscuit
-consumables	fun	44958	Ethereal Oil
-consumables	fun	40195	Pygmy Oil
-consumables	fun	44012	Underbelly Elixir
 consumables	fun	31122	Overseer Disguise
 consumables	fun	44114	Old Spices
 consumables	fun	44228	Baby Spice
 consumables	fun	5042	Red Ribboned Wrapping Paper
 consumables	fun	5048	Blue Ribboned Wrapping Paper
-consumables	fun	43850	Certificate of Ownership
 consumables	fun	44698	Intravenous Healing Potion
 consumables	fun	47541	Argent Pony Bridle
 consumables	fun	21039	Narain's Turban
@@ -1672,104 +2300,13 @@ consumables	fun	44481	Grindgear Toy Gorilla
 consumables	fun	44482	Trusty Copper Racer
 consumables	fun	44599	Zippy Copper Racer
 consumables	fun	44601	Heavy Copper Racer
-consumables	fun	12820	Winterfall Firewater
-consumables	fun	18258	Gordok Ogre Suit
 consumables	fun	44817	The Mischief Maker
-consumables	fun	25679	Comfortable Insoles
-consumables	firework	38577	Party G.R.E.N.A.D.E.
-consumables	firework	5740	Red Fireworks Rocket
-consumables	firework	9312	Blue Firework
-consumables	firework	9313	Green Firework
-consumables	firework	9314	Red Streaks Firework
-consumables	firework	9315	Yellow Rose Firework
-consumables	firework	9317	Red, White and Blue Firework
-consumables	firework	9318	Red Firework
-consumables	firework	19026	Snake Burst Firework
-consumables	firework	41427	Dalaran Firework
-consumables	firework	23768	White Smoke Flare
-consumables	firework	23769	Red Smoke Flare
-consumables	firework	23770	Blue Smoke Flare
-consumables	firework	23771	Green Smoke Flare
-consumables	firework	25886	Purple Smoke Flare
-consumables	firework	24429	Expedition Flare
-consumables	firework	33083	Orcish Grog
-consumables	firework	18640	Happy Fun Rock
-consumables	firework	18662	Heavy Leather Ball
-consumables	firework	38266	Rotund Relic
-consumables	firework	38308	Ethereal Essence Sphere
-consumables	firework	34494	Paper Zeppelin
-consumables	firework	34497	Paper Flying Machine
-consumables	firework	54455	Paint Bomb
-consumables	firework	21569	Firework Launcher
-consumables	firework	11325	Dark Iron Ale Mug
-consumables	firework	46029	Magnetic Core
-consumables	firework	46693	Small Paper Zeppelin
-consumables	firework	21560	Small Purple Rocket
-consumables	firework	21577	White Rocket Cluster
-consumables	firework	21578	Yellow Rocket Cluster
-consumables	firework	21591	Large Purple Rocket
-consumables	strange	9197	Elixir of Dream Vision
-consumables	strange	13506	Potion of Petrification
-consumables	strange	3387	Limited Invulnerability Potion
-consumables	strange	37118	Scroll of Recall
-consumables	strange	44314	Scroll of Recall II
-consumables	strange	44315	Scroll of Recall III
-consumables	strange	24335	Orb of Returning
-consumables	strange	8827	Elixir of Water Walking
-consumables	strange	4941	Really Sticky Glue
-consumables	strange	3434	Slumber Sand
-consumables	strange	2091	Magic Dust
-consumables	strange	4598	Goblin Fishing Pole
-consumables	strange	18297	Thornling Seed
-consumables	strange	1127	Flash Bundle
-consumables	strange	10684	Colossal Parachute
-consumables	strange	27553	Crimson Steer Energy Drink
-consumables	strange	38300	Diluted Ethereum Essence
-consumables	strange	22795	Fel Blossom
-consumables	strange	22710	Bloodthistle
-consumables	strange	25548	Tallstalk Mushroom
-consumables	strange	8410	R.O.I.D.S.
-consumables	strange	8411	Lung Juice Cocktail
-consumables	strange	8412	Ground Scorpok Assay
-consumables	strange	8423	Cerebral Cortex Compound
-consumables	strange	8424	Gizzard Gum
-consumables	strange	10719	Mobile Alarm
-consumables	strange	13509	Clutch of Foresight
-consumables	strange	1187	Spiked Collar
-consumables	strange	5332	Glowing Cat Figurine
-consumables	strange	4945	Faintly Glowing Skull
-consumables	strange	12650	Attuned Dampener
-consumables	strange	4391	Compact Harvest Reaper Kit
-consumables	strange	4366	Target Dummy
-consumables	strange	16023	Masterwork Target Dummy
-consumables	strange	18645	Gnomish Alarm-o-Bot
-consumables	strange	37464	Winterfin Horn of Distress
-consumables	strange	33865	Amani Hex Stick
-consumables	strange	44064	Nepeta Leaf
-consumables	strange	44065	Oracle Secret Solution
-consumables	strange	5218	Cleansed Timberling Heart
-consumables	strange	25498	Rough Stone Statue
-consumables	strange	25880	Coarse Stone Statue
-consumables	strange	25881	Heavy Stone Statue
-consumables	strange	25882	Solid Stone Statue
-consumables	strange	25883	Dense Stone Statue
-consumables	strange	25884	Primal Stone Statue
-consumables	strange	12662	Demonic Rune
-consumables	strange	20520	Dark Rune
-consumables	strange	22682	Frozen Rune
-consumables	strange	5859	Party Grenade
-consumables	strange	5878	Super Snuff
-consumables	strange	23840	Remote Mail Terminal
-consumables	strange	41178	ZX-5103 Mechanical Suit
-consumables	strange	43614	Broken Wrath Elixir
-consumables	strange	43620	Broken Spellpower Elixir
-consumables	strange	43621	Broken Noggenfogger Elixir
-consumables	strange	45705	Argent Tournament Invitation
-consumables	strange	46765	Blue War Fuel
-consumables	strange	46766	Red War Fuel
+consumables	fun	31666	Battered Steam Tonk Controller
+consumables	fun	32758	Brute Cologne
+consumables	fun	34498	Paper Zeppelin Kit
+consumables	fun	43489	Mohawk Grenade
+consumables	fun	44435	Windle's Lighter
 consumables	holiday	17196	Holiday Spirits
-consumables	holiday	17197	Gingerbread Cookie
-consumables	holiday	17198	Egg Nog
 consumables	holiday	17344	Candy Cane
 consumables	holiday	17402	Greatfather's Winter Ale
 consumables	holiday	17403	Steamwheedle Fizzy Spirits
@@ -1799,23 +2336,15 @@ consumables	holiday	22237	Dark Desire
 consumables	holiday	22238	Very Berry Cream
 consumables	holiday	22239	Sweet Surprise
 consumables	holiday	23211	Toasted Smorc
-consumables	holiday	23215	Bag of Smorc Ingredients
 consumables	holiday	23246	Fiery Festival Brew
 consumables	holiday	23326	Midsummer Sausage
 consumables	holiday	23327	Fire-toasted Bun
 consumables	holiday	23435	Elderberry Pie
 consumables	holiday	34410	Honeyed Holiday Ham
-consumables	holiday	34411	Hot Apple Cider
 consumables	holiday	34412	Sparkling Apple Cider
 consumables	holiday	44791	Noblegarden Chocolate
 consumables	holiday	46690	Candy Skull
-consumables	holiday	46691	Bread of the Dead
 consumables	holiday	46887	Bountiful Feast
-consumables	holiday	44836	Pumpkin Pie
-consumables	holiday	44837	Spice Bread Stuffing
-consumables	holiday	44838	Slow-Roasted Turkey
-consumables	holiday	44839	Candied Sweet Potato
-consumables	holiday	44840	Cranberry Chutney
 consumables	holiday	44854	Tangy Wetland Cranberries
 consumables	holiday	44855	Teldrassil Sweet Potato
 consumables	holiday	46793	Tangy Southfury Cranberries
@@ -1863,23 +2392,10 @@ consumables	holiday	21747	Festival Firecracker
 consumables	holiday	17202	Snowball
 consumables	holiday	35557	Huge Snowball
 consumables	holiday	21038	Hardpacked Snowball
-consumables	holiday	21557	Small Red Rocket
-consumables	holiday	21558	Small Blue Rocket
-consumables	holiday	21559	Small Green Rocket
 consumables	holiday	21561	Small White Rocket
 consumables	holiday	21562	Small Yellow Rocket
-consumables	holiday	21589	Large Blue Rocket
-consumables	holiday	21590	Large Green Rocket
-consumables	holiday	21592	Large Red Rocket
 consumables	holiday	21593	Large White Rocket
 consumables	holiday	21595	Large Yellow Rocket
-consumables	holiday	21571	Blue Rocket Cluster
-consumables	holiday	21574	Green Rocket Cluster
-consumables	holiday	21576	Red Rocket Cluster
-consumables	holiday	21714	Large Blue Rocket Cluster
-consumables	holiday	21716	Large Green Rocket Cluster
-consumables	holiday	21718	Large Red Rocket Cluster
-consumables	holiday	21570	Cluster Launcher
 consumables	holiday	21536	Elune Stone
 consumables	holiday	17303	Blue Ribboned Wrapping Paper
 consumables	holiday	17304	Green Ribboned Wrapping Paper
@@ -1917,3 +2433,516 @@ consumables	holiday	46400	Barleybrew Gold
 consumables	holiday	46401	Crimson Stripe
 consumables	holiday	46402	Promise of the Pandaren
 consumables	holiday	46403	Chuganpug's Delight
+consumables	holiday	20397	Hallowed Wand - Pirate
+consumables	holiday	20398	Hallowed Wand - Ninja
+consumables	holiday	20399	Hallowed Wand - Leper Gnome
+consumables	holiday	20409	Hallowed Wand - Ghost
+consumables	holiday	20410	Hallowed Wand - Bat
+consumables	holiday	20411	Hallowed Wand - Skeleton
+consumables	holiday	20413	Hallowed Wand - Random
+consumables	holiday	20414	Hallowed Wand - Wisp
+consumables	holiday	21212	Fresh Holly
+consumables	holiday	21267	Toasting Goblet
+consumables	holiday	21325	Mechanical Greench
+consumables	holiday	21519	Mistletoe
+consumables	holiday	21713	Elune's Candle
+consumables	holiday	21813	Bag of Heart Candies
+consumables	holiday	21816	Heart Candy
+consumables	holiday	21817	Heart Candy
+consumables	holiday	21818	Heart Candy
+consumables	holiday	21819	Heart Candy
+consumables	holiday	21820	Heart Candy
+consumables	holiday	21821	Heart Candy
+consumables	holiday	21822	Heart Candy
+consumables	holiday	21823	Heart Candy
+consumables	holiday	22259	Unbestowed Friendship Bracelet
+consumables	holiday	23379	Cinder Bracers
+consumables	holiday	33929	Brewfest Brew
+consumables	holiday	34191	Handful of Snowflakes
+consumables	holiday	38626	Empty Brew Bottle
+consumables	holiday	44792	Blossoming Branch
+consumables	holiday	44915	Elune's Candle
+consumables	holiday	46693	Small Paper Zeppelin
+consumables	inscribe	954	Scroll of Strength
+consumables	inscribe	955	Scroll of Intellect
+consumables	inscribe	1180	Scroll of Stamina
+consumables	inscribe	1181	Scroll of Spirit
+consumables	inscribe	1477	Scroll of Agility II
+consumables	inscribe	1478	Scroll of Protection II
+consumables	inscribe	1711	Scroll of Stamina II
+consumables	inscribe	1712	Scroll of Spirit II
+consumables	inscribe	2289	Scroll of Strength II
+consumables	inscribe	2290	Scroll of Intellect II
+consumables	inscribe	3012	Scroll of Agility
+consumables	inscribe	4419	Scroll of Intellect III
+consumables	inscribe	4422	Scroll of Stamina III
+consumables	inscribe	4424	Scroll of Spirit III
+consumables	inscribe	4425	Scroll of Agility III
+consumables	inscribe	4426	Scroll of Strength III
+consumables	inscribe	10306	Scroll of Spirit IV
+consumables	inscribe	10307	Scroll of Stamina IV
+consumables	inscribe	10308	Scroll of Intellect IV
+consumables	inscribe	10309	Scroll of Agility IV
+consumables	inscribe	10310	Scroll of Strength IV
+consumables	inscribe	27498	Scroll of Agility V
+consumables	inscribe	27499	Scroll of Intellect V
+consumables	inscribe	27501	Scroll of Spirit V
+consumables	inscribe	27502	Scroll of Stamina V
+consumables	inscribe	27503	Scroll of Strength V
+consumables	inscribe	33457	Scroll of Agility VI
+consumables	inscribe	33458	Scroll of Intellect VI
+consumables	inscribe	33460	Scroll of Spirit VI
+consumables	inscribe	33461	Scroll of Stamina VI
+consumables	inscribe	33462	Scroll of Strength VI
+consumables	inscribe	37091	Scroll of Intellect VII
+consumables	inscribe	37092	Scroll of Intellect VIII
+consumables	inscribe	37093	Scroll of Stamina VII
+consumables	inscribe	37094	Scroll of Stamina VIII
+consumables	inscribe	37097	Scroll of Spirit VII
+consumables	inscribe	37098	Scroll of Spirit VIII
+consumables	inscribe	37118	Scroll of Recall
+consumables	inscribe	43463	Scroll of Agility VII
+consumables	inscribe	43464	Scroll of Agility VIII
+consumables	inscribe	43465	Scroll of Strength VII
+consumables	inscribe	43466	Scroll of Strength VIII
+consumables	inscribe	43850	Certificate of Ownership
+consumables	inscribe	44314	Scroll of Recall II
+consumables	inscribe	44315	Scroll of Recall III
+consumables	inscribe	49632	Runescroll of Fortitude
+consumables	jewelcraft	25498	Rough Stone Statue
+consumables	jewelcraft	25880	Coarse Stone Statue
+consumables	jewelcraft	25881	Heavy Stone Statue
+consumables	jewelcraft	25882	Solid Stone Statue
+consumables	jewelcraft	25883	Dense Stone Statue
+consumables	jewelcraft	25884	Primal Stone Statue
+consumables	jewelcraft	41367	Dark Jade Focusing Lens
+consumables	jewelcraft	42420	Shadow Crystal Focusing Lens
+consumables	jewelcraft	42421	Shadow Jade Focusing Lens
+consumables	leather	18258	Gordok Ogre Suit
+consumables	leather	18662	Heavy Leather Ball
+consumables	leather	25679	Comfortable Insoles
+consumables	leather	29528	Drums of War
+consumables	leather	29529	Drums of Battle
+consumables	leather	29530	Drums of Speed
+consumables	leather	29531	Drums of Restoration
+consumables	leather	29532	Drums of Panic
+consumables	leather	49633	Drums of Forgotten Kings
+consumables	leather	49634	Drums of the Wild
+consumables	meat	28501	Ravager Egg Omelet
+consumables	meat	32685	Ogri'la Chicken Fingers
+consumables	meat	32686	Mingo's Fortune Giblets
+consumables	meat	38427	Pickled Egg
+consumables	meat	38706	Bowels 'n' Brains
+consumables	meat	44940	Corn-Breaded Sausage
+consumables	meat	44722	Aged Yolk
+consumables	meat	32563	Grilled Picnic Treat
+consumables	meat	33254	Afrazi Forest Strider Drumstick
+consumables	meat	117	Tough Jerky
+consumables	meat	2287	Haunch of Meat
+consumables	meat	3770	Mutton Chop
+consumables	meat	3771	Wild Hog Shank
+consumables	meat	4599	Cured Ham Steak
+consumables	meat	7097	Leg Meat
+consumables	meat	8952	Roasted Quail
+consumables	meat	9681	Grilled King Crawler Legs
+consumables	meat	11444	Grim Guzzler Boar
+consumables	meat	17119	Deeprun Rat Kabob
+consumables	meat	19223	Darkmoon Dog
+consumables	meat	19224	Red Hot Wings
+consumables	meat	19304	Spiced Beef Jerky
+consumables	meat	19305	Pickled Kodo Foot
+consumables	meat	19306	Crunchy Frog
+consumables	meat	23495	Springpaw Appetizer
+consumables	meat	27854	Smoked Talbuk Venison
+consumables	meat	29292	Helboar Bacon
+consumables	meat	29451	Clefthoof Ribs
+consumables	meat	30610	Smoked Black Bear Meat
+consumables	meat	33454	Salted Venison
+consumables	meat	35953	Mead Basted Caribou
+consumables	meat	40202	Sizzling Grizzly Flank
+consumables	meat	40358	Raw Tallhorn Chunk
+consumables	meat	40359	Fresh Eagle Meat
+consumables	meat	41729	Stewed Drakeflesh
+consumables	meat	44072	Roasted Mystery Beast
+consumables	meat	35285	Giant Sunfish
+consumables	meat	35794	Silvercoat Stag Meat
+consumables	meat	42342	Bag of Popcorn
+consumables	meat	42350	Bag of Peanuts
+consumables	mushroom	28112	Underspore Pod
+consumables	mushroom	3448	Senggin Root
+consumables	mushroom	4604	Forest Mushroom Cap
+consumables	mushroom	4605	Red-speckled Mushroom
+consumables	mushroom	4606	Spongy Morel
+consumables	mushroom	4607	Delicious Cave Mold
+consumables	mushroom	4608	Raw Black Truffle
+consumables	mushroom	8948	Dried King Bolete
+consumables	mushroom	24008	Dried Mushroom Rations
+consumables	mushroom	24539	Marsh Lichen
+consumables	mushroom	27859	Zangar Caps
+consumables	mushroom	29453	Sporeggar Mushroom
+consumables	mushroom	33452	Honey-Spiced Lichen
+consumables	mushroom	35947	Sparkling Frostcap
+consumables	other	18149	Rune of Recall
+consumables	other	18150	Rune of Recall
+consumables	other	19974	Mudskunk Lure
+consumables	other	24520	Honor Hold Favor
+consumables	other	24522	Thrallmar Favor
+consumables	other	35230	Darnarian's Scroll of Teleportation
+consumables	other	43950	Kirin Tor Commendation Badge
+consumables	other	44115	Wintergrasp Commendation
+consumables	other	44710	Wyrmrest Commendation Badge
+consumables	other	44711	Argent Crusade Commendation Badge
+consumables	other	44713	Ebon Blade Commendation Badge
+consumables	other	45706	Commendation of Bravery
+consumables	other	45714	Darnassus Commendation Badge
+consumables	other	45715	Exodar Commendation Badge
+consumables	other	45716	Gnomeregan Commendation Badge
+consumables	other	45717	Ironforge Commendation Badge
+consumables	other	45718	Stormwind Commendation Badge
+consumables	other	45719	Orgrimmar Commendation Badge
+consumables	other	45720	Sen'jin Commendation Badge
+consumables	other	45721	Silvermoon Commendation Badge
+consumables	other	45722	Thunder Bluff Commendation Badge
+consumables	other	45723	Undercity Commendation Badge
+consumables	other	49702	Sons of Hodir Commendation Badge
+consumables	other	54637	Commendation of Service
+consumables	potion	1177	Oil of Olaf
+consumables	potion	1450	Potion of Fervor
+consumables	potion	3087	Mug of Shimmer Stout
+consumables	potion	5816	Light of Elune
+consumables	potion	8410	R.O.I.D.S.
+consumables	potion	8411	Lung Juice Cocktail
+consumables	potion	8412	Ground Scorpok Assay
+consumables	potion	8423	Cerebral Cortex Compound
+consumables	potion	8424	Gizzard Gum
+consumables	potion	8529	Noggenfogger Elixir
+consumables	potion	12450	Juju Flurry
+consumables	potion	12451	Juju Power
+consumables	potion	12455	Juju Ember
+consumables	potion	12457	Juju Chill
+consumables	potion	12458	Juju Guile
+consumables	potion	12459	Juju Escape
+consumables	potion	12460	Juju Might
+consumables	potion	12820	Winterfall Firewater
+consumables	potion	17348	Major Healing Draught
+consumables	potion	17349	Superior Healing Draught
+consumables	potion	17351	Major Mana Draught
+consumables	potion	17352	Superior Mana Draught
+consumables	potion	18839	Combat Healing Potion
+consumables	potion	18841	Combat Mana Potion
+consumables	potion	20079	Spirit of Zanza
+consumables	potion	20080	Sheen of Zanza
+consumables	potion	20081	Swiftness of Zanza
+consumables	potion	22192	Bloodkelp Elixir of Dodging
+consumables	potion	22193	Bloodkelp Elixir of Resistance
+consumables	potion	23444	Goldenmist Special Brew
+consumables	potion	31838	Major Combat Healing Potion
+consumables	potion	31839	Major Combat Healing Potion
+consumables	potion	31840	Major Combat Mana Potion
+consumables	potion	31841	Major Combat Mana Potion
+consumables	potion	31852	Major Combat Healing Potion
+consumables	potion	31853	Major Combat Healing Potion
+consumables	potion	31854	Major Combat Mana Potion
+consumables	potion	31855	Major Combat Mana Potion
+consumables	potion	32596	Unstable Flask of the Elder
+consumables	potion	32597	Unstable Flask of the Soldier
+consumables	potion	32599	Unstable Flask of the Bandit
+consumables	potion	32600	Unstable Flask of the Physician
+consumables	potion	32783	Blue Ogre Brew
+consumables	potion	32784	Red Ogre Brew
+consumables	potion	32898	Shattrath Flask of Fortification
+consumables	potion	32899	Shattrath Flask of Mighty Restoration
+consumables	potion	32900	Shattrath Flask of Supreme Power
+consumables	potion	32901	Shattrath Flask of Relentless Assault
+consumables	potion	32902	Bottled Nethergon Energy
+consumables	potion	32903	Cenarion Mana Salve
+consumables	potion	32904	Cenarion Healing Salve
+consumables	potion	32905	Bottled Nethergon Vapor
+consumables	potion	32909	Blue Ogre Brew Special
+consumables	potion	32910	Red Ogre Brew Special
+consumables	potion	32947	Auchenai Healing Potion
+consumables	potion	32948	Auchenai Mana Potion
+consumables	potion	33934	Crystal Healing Potion
+consumables	potion	33935	Crystal Mana Potion
+consumables	potion	34537	Bloodberry Elixir
+consumables	potion	35716	Shattrath Flask of Pure Death
+consumables	potion	35717	Shattrath Flask of Blinding Light
+consumables	potion	37449	Breath of Murloc
+consumables	potion	38351	Murliver Oil
+consumables	potion	39327	Noth's Special Brew
+consumables	potion	41166	Runic Healing Injector
+consumables	potion	42545	Runic Mana Injector
+consumables	potion	43530	Argent Mana Potion
+consumables	potion	43531	Argent Healing Potion
+consumables	potion	44012	Underbelly Elixir
+consumables	pvp	900108	Smuggled Goldenmist Special Brew
+consumables	pvp	900109	Smuggled Crystal of Vitality
+consumables	pvp	900110	Smuggled Crystal of Insight
+consumables	pvp	900111	Smuggled Crystal of Ferocity
+consumables	pvp	900112	Smuggled Stormstout
+consumables	pvp	900114	Smuggled Bag of Marbles
+consumables	pvp	900115	Smuggled Really Sticky Glue
+consumables	pvp	900117	Smuggled Faintly Glowing Skull
+consumables	pvp	900118	Smuggled Severed Voodoo Claw
+consumables	pvp	900154	Scroll of Agility II
+consumables	pvp	900155	Scroll of Strength II
+consumables	pvp	900156	Scroll of Protection II
+consumables	pvp	900157	Scroll of Spirit II
+consumables	pvp	900158	Elixir of Lesser Agility
+consumables	pvp	900159	Elixir of Giant Growth
+consumables	pvp	900160	Elixir of Minor Accuracy
+consumables	pvp	900161	Elixir of Firepower
+consumables	pvp	900162	Strong Troll's Blood Elixir
+consumables	pvp	900163	Elixir of Defense
+consumables	pvp	900164	Elixir of Wisdom
+consumables	pvp	900165	Minor Magic Resistance Potion
+consumables	pvp	900166	Halaani Whiskey
+consumables	pvp	900167	Smoked Sagefish
+consumables	pvp	900168	Heavy Sharpening Stone
+consumables	pvp	900169	Heavy Weightstone
+consumables	pvp	900170	Minor Wizard Oil
+consumables	pvp	900171	Healing Potion
+consumables	pvp	900172	Lesser Mana Potion
+consumables	pvp	900173	Minor Rejuvenation Potion
+consumables	pvp	900174	Rage Potion
+consumables	pvp	900175	Swiftness Potion
+consumables	pvp	900176	Shadow Protection Potion
+consumables	pvp	900177	Holy Protection Potion
+consumables	pvp	900178	Demonic Rune
+consumables	pvp	900179	Thistle Tea
+consumables	pvp	900180	Heavy Stone Statue
+consumables	pvp	900181	Chipped Power Core
+consumables	pvp	900182	Big Bronze Bomb
+consumables	pvp	900183	Heavy Dynamite
+consumables	pvp	900184	Explosive Sheep
+consumables	pvp	900185	Magic Dust
+consumables	pvp	900186	Glowing Cat Figurine
+consumables	pvp	900187	Potion of Curing
+consumables	pvp	900188	Mageweave Bandage
+consumables	pvp	900189	Flame Deflector
+consumables	pvp	900190	Smuggled Raptor Punch
+consumables	pvp	900191	Smuggled "Enchantress" Perfume
+consumables	pvp	900192	Smuggled "VICTORY" Perfume
+consumables	pvp	900193	Smuggled "Forever" Perfume
+consumables	pvp	900194	Smuggled Lovely Ironforge Card
+consumables	pvp	900195	Smuggled Lovely Darnassus Card
+consumables	pvp	900196	Smuggled Lovely Stormwind Card
+consumables	pvp	900197	Smuggled Lovely Exodar Card
+consumables	pvp	900198	Smuggled Toasted Smorc
+consumables	pvp	900199	Smuggled Midsummer Sausage
+consumables	pvp	900200	Smuggled Fire-toasted Bun
+consumables	pvp	900201	Smuggled Elderberry Pie
+consumables	pvp	900202	Smuggled Toasting Goblet
+consumables	pvp	900203	Smuggled Mistletoe
+consumables	pvp	900204	Smuggled Lesser Mark of the Dawn
+consumables	pvp	900205	Smuggled Mark of the Dawn
+consumables	pvp	900206	Smuggled Greater Mark of the Dawn
+consumables	pvp	900207	Smuggled Pyroblast Cinnamon Ball
+consumables	pvp	900208	Smuggled G.N.E.R.D.S.
+consumables	pvp	900209	Smuggled Soothing Spearmint Candy
+consumables	pvp	900210	Smuggled Chewy Fel Taffy
+consumables	pvp	900211	Smuggled Oil of Olaf
+consumables	pvp	900212	Smuggled Bogling Root
+consumables	pvp	900213	Smuggled Bloodthistle
+consumables	pvp	900214	Smuggled Iron Boot Flask
+consumables	pvp	900215	Smuggled Fishliver Oil
+consumables	pvp	900216	Smuggled Battle Standard
+consumables	pvp	900217	Smuggled Tricky Treat
+consumables	pvp	900218	Smuggled Glowing Wax Stick
+consumables	pvp	900219	Smuggled Cinder Bracers
+consumables	pvp	900220	Smuggled Slow-Roasted Turkey
+consumables	pvp	900221	Smuggled Spice Bread Stuffing
+consumables	pvp	900222	Smuggled Pumpkin Pie
+consumables	pvp	900223	Smuggled Cranberry Chutney
+consumables	pvp	900224	Smuggled Candied Sweet Potato
+consumables	pvp	900226	Reliquary of Kindred Blessings
+consumables	pvp	900227	Rune of Arcane Amplification
+consumables	pvp	900228	Rune of Arcane Dampening
+consumables	pvp	900229	Ironforge Ward Candle
+consumables	scroll	3013	Scroll of Protection
+consumables	scroll	4421	Scroll of Protection III
+consumables	scroll	10305	Scroll of Protection IV
+consumables	scroll	23122	Consecrated Sharpening Stone
+consumables	scroll	23123	Blessed Wizard Oil
+consumables	scroll	27500	Scroll of Protection V
+consumables	scroll	33459	Scroll of Protection VI
+consumables	scroll	34538	Blessed Weapon Coating
+consumables	scroll	34539	Righteous Weapon Coating
+consumables	scroll	43467	Scroll of Protection VII
+consumables	stew	6807	Frog Leg Stew
+consumables	stew	23756	Cookie's Jumbo Gumbo
+consumables	stew	29412	Jessen's Special Slop
+consumables	stew	34125	Shoveltusk Soup
+consumables	stew	42779	Steaming Chicken Soup
+consumables	stew	39691	Succulent Orca Stew
+consumables	stew	16166	Bean Soup
+consumables	stew	16171	Shinsollo
+consumables	stew	32721	Skyguard Rations
+consumables	stew	42778	Crusader's Rations
+consumables	stew	34780	Naaru Ration
+consumables	stew	19060	Warsong Gulch Enriched Ration
+consumables	stew	19061	Warsong Gulch Iron Ration
+consumables	stew	19062	Warsong Gulch Field Ration
+consumables	stew	20062	Arathi Basin Enriched Ration
+consumables	stew	20063	Arathi Basin Field Ration
+consumables	stew	20064	Arathi Basin Iron Ration
+consumables	stew	20222	Defiler's Enriched Ration
+consumables	stew	20223	Defiler's Field Ration
+consumables	stew	20224	Defiler's Iron Ration
+consumables	stew	20225	Highlander's Enriched Ration
+consumables	stew	20226	Highlander's Field Ration
+consumables	stew	20227	Highlander's Iron Ration
+consumables	stew	24009	Dried Fruit Rations
+consumables	stew	900001	Gordo's Daily
+consumables	strange	24335	Orb of Returning
+consumables	strange	4941	Really Sticky Glue
+consumables	strange	3434	Slumber Sand
+consumables	strange	2091	Magic Dust
+consumables	strange	4598	Goblin Fishing Pole
+consumables	strange	18297	Thornling Seed
+consumables	strange	1127	Flash Bundle
+consumables	strange	10684	Colossal Parachute
+consumables	strange	27553	Crimson Steer Energy Drink
+consumables	strange	38300	Diluted Ethereum Essence
+consumables	strange	22795	Fel Blossom
+consumables	strange	22710	Bloodthistle
+consumables	strange	25548	Tallstalk Mushroom
+consumables	strange	13509	Clutch of Foresight
+consumables	strange	1187	Spiked Collar
+consumables	strange	5332	Glowing Cat Figurine
+consumables	strange	4945	Faintly Glowing Skull
+consumables	strange	12650	Attuned Dampener
+consumables	strange	37464	Winterfin Horn of Distress
+consumables	strange	33865	Amani Hex Stick
+consumables	strange	44064	Nepeta Leaf
+consumables	strange	44065	Oracle Secret Solution
+consumables	strange	5218	Cleansed Timberling Heart
+consumables	strange	12662	Demonic Rune
+consumables	strange	20520	Dark Rune
+consumables	strange	22682	Frozen Rune
+consumables	strange	46765	Blue War Fuel
+consumables	strange	46766	Red War Fuel
+consumables	strange	1322	Fishliver Oil
+consumables	strange	1399	Magic Candle
+consumables	strange	1434	Glowing Wax Stick
+consumables	strange	1703	Crystal Basilisk Spine
+consumables	strange	1970	Restoring Balm
+consumables	strange	3456	Dog Whistle
+consumables	strange	4546	Call of the Raptor
+consumables	strange	5205	Sprouted Frond
+consumables	strange	5206	Bogling Root
+consumables	strange	5457	Severed Voodoo Claw
+consumables	strange	11565	Crystal Yield
+consumables	strange	11566	Crystal Charge
+consumables	strange	12586	Immature Venom Sac
+consumables	strange	13514	Wail of the Banshee
+consumables	strange	17747	Razorlash Root
+consumables	strange	19183	Hourglass Sand
+consumables	strange	20620	Holy Mightstone
+consumables	strange	22778	Scourgebane Infusion
+consumables	strange	22779	Scourgebane Draught
+consumables	strange	22788	Flame Cap
+consumables	strange	23194	Lesser Mark of the Dawn
+consumables	strange	23195	Mark of the Dawn
+consumables	strange	23196	Greater Mark of the Dawn
+consumables	strange	23329	Enriched Lasher Root
+consumables	strange	23334	Cracked Power Core
+consumables	strange	23354	Crystalized Mana Residue
+consumables	strange	23381	Chipped Power Core
+consumables	strange	23386	Condensed Mana Powder
+consumables	strange	23501	Bloodthistle Petal
+consumables	strange	23857	Legacy of the Mountain King
+consumables	strange	23862	Redemption of the Fallen
+consumables	strange	23864	Torment of the Worgen
+consumables	strange	23865	Wrath of the Titans
+consumables	strange	23985	Crystal of Vitality
+consumables	strange	23986	Crystal of Insight
+consumables	strange	23989	Crystal of Ferocity
+consumables	strange	25550	Redcap Toadstool
+consumables	strange	31337	Orb of the Blackwhelp
+consumables	strange	31437	Medicinal Drake Essence
+consumables	strange	31449	Distilled Stalker Sight
+consumables	strange	31450	Stealth of the Stalker
+consumables	strange	31451	Pure Energy
+consumables	strange	32578	Charged Crystal Focus
+consumables	strange	33930	Amani Charm of the Bloodletter
+consumables	strange	33931	Amani Charm of Mighty Mojo
+consumables	strange	33932	Amani Charm of the Witch Doctor
+consumables	strange	33933	Amani Charm of the Raging Defender
+consumables	strange	35287	Luminous Bluetail
+consumables	strange	37198	Prototype Neural Needler
+consumables	strange	40110	Haunted Memento
+consumables	strange	43090	Fate Rune of Baneful Intent
+consumables	strange	43094	Fate Rune of Nigh Invincibility
+consumables	strange	43134	Fate Rune of Primal Energy
+consumables	strange	43135	Fate Rune of Fleet Feet
+consumables	strange	43141	Fate Rune of Unsurpassed Vigor
+consumables	sweet	7228	Tigule and Foror's Strawberry Ice Cream
+consumables	sweet	7806	Lollipop
+consumables	sweet	7807	Candy Bar
+consumables	sweet	18632	Moonbrook Riot Taffy
+consumables	sweet	18633	Styleen's Sour Suckerpop
+consumables	sweet	18635	Bellara's Nutterbar
+consumables	sweet	19225	Deep Fried Candybar
+consumables	sweet	16167	Versicolor Treat
+consumables	sweet	33246	Funnel Cake
+consumables	sweet	42428	Carrot Cupcake
+consumables	sweet	42429	Red Velvet Cupcake
+consumables	sweet	42430	Dalaran Doughnut
+consumables	sweet	42431	Dalaran Brownie
+consumables	sweet	42432	Berry Pie Slice
+consumables	sweet	42433	Chocolate Cake Slice
+consumables	sweet	42434	Lovely Cake Slice
+consumables	sweet	42436	Chocolate Celebration Cake
+consumables	sweet	42438	Lovely Cake
+consumables	sweet	42439	Big Berry Pie
+consumables	sweet	28486	Moser's Magnificent Muffin
+consumables	tailor	24268	Netherweave Net
+consumables	tailor	24269	Heavy Netherweave Net
+consumables	tailor	41509	Frostweave Net
+consumables	water	159	Refreshing Spring Water
+consumables	water	1179	Ice Cold Milk
+consumables	water	1205	Melon Juice
+consumables	water	1401	Green Tea Leaf
+consumables	water	1645	Moonberry Juice
+consumables	water	1708	Sweet Nectar
+consumables	water	4791	Enchanted Water
+consumables	water	8766	Morning Glory Dew
+consumables	water	9451	Bubbling Water
+consumables	water	13813	Blessed Sunfruit Juice
+consumables	water	18300	Hyjal Nectar
+consumables	water	19299	Fizzy Faire Drink
+consumables	water	19300	Bottled Winterspring Water
+consumables	water	19318	Bottled Alterac Spring Water
+consumables	water	23161	Freshly-Squeezed Lemonade
+consumables	water	24006	Grunt's Waterskin
+consumables	water	24007	Footman's Waterskin
+consumables	water	27860	Purified Draenic Water
+consumables	water	28399	Filtered Draenic Water
+consumables	water	29395	Ethermead
+consumables	water	29401	Sparkling Southshore Cider
+consumables	water	30457	Gilneas Sparkling Water
+consumables	water	32453	Star's Tears
+consumables	water	32455	Star's Lament
+consumables	water	43236	Star's Sorrow
+consumables	water	32722	Enriched Terocone Juice
+consumables	water	33042	Black Coffee
+consumables	water	33234	Iced Berry Slush
+consumables	water	33236	Fizzy Faire Drink "Classic"
+consumables	water	33444	Pungent Seal Whey
+consumables	water	33445	Honeymint Tea
+consumables	water	35954	Sweetened Goat's Milk
+consumables	water	37253	Frostberry Juice
+consumables	water	38429	Blackrock Spring Water
+consumables	water	38430	Blackrock Mineral Water
+consumables	water	38431	Blackrock Fortified Water
+consumables	water	38698	Bitter Plasma
+consumables	water	40357	Grizzleberry Juice
+consumables	water	41731	Yeti Milk
+consumables	water	42777	Crusader's Waterskin
+consumables	water	43086	Fresh Apple Juice
+consumables	water	44750	Mountain Water
+consumables	water	44941	Fresh-Squeezed Limeade
+consumables	water	900002	Ramsee's Special
+consumables	water	15723	Tea with Sugar
+consumables	water	39738	Thunderbrew's Hard Ale
