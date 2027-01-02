@@ -172,14 +172,22 @@ local function vendorsOf(goods)
 	local out, seen = {}, {}
 	for _, g in ipairs(goods) do
 		for _, v in ipairs(g.vendors) do
-			local id = v.entry .. "/" .. v.zone
+			local id = v.entry .. "/" .. v.zone .. "/" .. v.why
 			if not seen[id] then
 				seen[id] = true
-				table.insert(out, { entry = v.entry, name = v.name, zone = v.zone, title = v.title, faction = v.faction, era = v.era })
+				table.insert(out, v)
 			end
 		end
 	end
+	for _, v in ipairs(goods.vendors or {}) do
+		local id = v.entry .. "/" .. v.zone .. "/" .. v.why
+		if not seen[id] then
+			seen[id] = true
+			table.insert(out, v)
+		end
+	end
 	table.sort(out, function (a, b)
+		if (a.why == 3) ~= (b.why == 3) then return b.why == 3 end
 		if a.zone ~= b.zone then return a.zone < b.zone end
 		return a.name < b.name
 	end)
@@ -190,7 +198,7 @@ local function loadPoints(letter, got)
 	local P = J.Pvp
 	P.LoadVendors(letter, function (list)
 		local out = list and {}
-		for _, v in ipairs(list or {}) do table.insert(out, { entry = v.entry, name = v.name, zone = v.zone, title = J.NonEmpty(v.title), era = v.stage }) end
+		for _, v in ipairs(list or {}) do table.insert(out, J.Derive(v, { title = J.NonEmpty(v.title), era = v.stage })) end
 		got("vendors", out)
 	end)
 	P.ASK.pvp(nil, function (data) got("cap", data and (letter == "H" and data.honorCap or data.arenaCap)) end)
@@ -280,10 +288,15 @@ local function onScreen() return J.CurrenciesShown() and Journal.IsTabShown(KEY)
 
 local function drawVendors(d, c, f, loading)
 	local list = f and f.vendors
+	if list then
+		local shown = {}
+		for _, v in ipairs(list) do if J.VendorShown(v, KEY) then table.insert(shown, v) end end
+		list = shown
+	end
 	if not d.Fold(c.id .. "/vendors", "Vendors", list and J.Number(#list) or nil, IN, list and #list) then return end
 	if c.home == BADGES then drawHome(d, c) end
 	if not list then d.Line(loading and J.LoadingText() or "Its vendors couldn't be loaded.", 0.6, 0.6, 0.6, nil, DEEP) return end
-	if #list == 0 then d.Line("No vendor takes it from this character.", 0.6, 0.6, 0.6, nil, DEEP) end
+	if #list == 0 then d.Line(#f.vendors == 0 and "No vendor takes it." or "None in this view.", 0.6, 0.6, 0.6, nil, DEEP) end
 	for _, v in ipairs(list) do d.Row(J.VendorRow(POINTS[c.id] or "T", not POINTS[c.id] and c.id or nil, v, onScreen, { indent = DEEP })) end
 end
 
@@ -416,6 +429,7 @@ function J.CreateCurrencyView(parent)
 	J.On("READY", function () if view:IsVisible() then loadEarned() end end)
 	d.area:HookScript("OnSizeChanged", function () if view:IsVisible() then view.Draw() end end)
 	J.OnPurse(function () if view:IsVisible() then redraw() J.Debounce("tofu-currencies-earned", 1.5, loadEarned) end end)
+	J.On("MASTER_VIEW", function () if view:IsVisible() then view.Draw() end end)
 	J.On("ITEM_INFO", function () if view:IsVisible() then J.Debounce("tofu-currencies-items", 0.3, redraw) end end)
 	return view
 end
@@ -443,7 +457,15 @@ function J.ToggleCurrencies()
 	return J.OpenCurrency()
 end
 
+-- The view button picks whose vendors show, only while this view is the one shown: Equipment's numbers are this character's.
+local function offerViews()
+	J.RegisterViews(KEY, J.CurrenciesShown() and { E = true, A = true, H = true, C = true } or nil)
+	J.UpdateViewButton()
+end
+J.On("EQUIPMENT_VIEW", offerViews)
+
 J.On("START_OVER", function ()
+	J.RegisterViews(KEY, nil)
 	target = nil
 	wipe(opened)
 	wipe(turned)

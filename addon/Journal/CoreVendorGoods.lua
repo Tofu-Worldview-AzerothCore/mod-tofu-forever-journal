@@ -3,7 +3,8 @@
 --   J.LoadGoods(kind, ids, done)       asks for the goods of some ids; kind "T": what costs an item (an emblem), "F": what a standing with a faction buys, or its own coin, "E": what an event's vendors sell. done(list of goods), or done(nil) without an answer
 --       a good is what core reads of an entry (era, faction, raceMask, classMask, quality) and { id, item, asked (the id it answers to), name, class, subclass, invType, itemLevel, reqLevel, cost = { { item, count } }, honor, arena, copper, standing = { faction, rank (4 friendly to 7 exalted), free (the races that need none, as raceMask) } or nil, vendors = { vendor } }
 --       ends: the progression stage it is gone at, 0 for never; kind "F" also lists what is gone already (J.LeaveState)
---       a vendor is { entry, era, faction, zone, name, title, ends, together = { { faction, rank } }, the standings it asks for all at once }; one row for vendors nobody can tell apart
+--       a vendor is { entry, era, faction, zone, name, title, ends, together = { { faction, rank } }, the standings it asks for all at once, why (0 there now, 1 absent, 2 gone, 3 never placed), talk (this character can talk to it), reason }; one row for vendors nobody can tell apart and in one state; zone "" for one without any place. The list also has .vendors, every seller
+--   J.VendorWhy(v), J.VendorTag(v), J.VendorShown(v, page), J.VendorPlaced(v), J.SoldByLine(v)  a vendor's hover sentences, the words on its row, whether the page's view shows it, and "Sold by" in a good's hover
 --   J.GoodSlot(good)                   the sidebar's node for where it is worn: one of J.GOOD_SLOTS
 --   J.GoodType(good)                   "Head, item level 245"
 --   J.OpenVendor(kind, id, vendor, wanted)  opens Exploration where a vendor { entry, name, zone } stands: kind and id as J.LoadGoods takes them, or H, P, and O without an id for honor vendors, arena vendors, and Arena Organizers (P.LoadVendors). wanted(), when given, is asked once the server has answered: false when the player has gone elsewhere meanwhile. Without a map of ours it is flagged on the game's own
@@ -58,6 +59,69 @@ function J.GoodType(good)
 end
 
 -----------------------------------------
+-- a vendor's state (Vendors::Why): 0 there now, 1 absent for now, 2 gone, 3 never placed
+
+local SIDE_NAMES = { [1] = "Alliance", [2] = "Horde" }
+local SUN = { [107] = "Only once Sun's Reach reaches phase 3.", [109] = "Only once Sun's Reach has its anvil.", [114] = "Only once Sun's Reach has its alchemy lab." }
+
+local function heldBy(holder) return SIDE_NAMES[holder] and "The " .. SIDE_NAMES[holder] .. " holds it now." or "Nobody holds it now." end
+
+-- The sentences of a vendor's hover about where and when it is there; empty for one that always is.
+function J.VendorWhy(v)
+	local out = {}
+	local what, a, b = tostring(v.reason or "-"):match("^([^*]*)%*?([^*]*)%*?(.*)$")
+	local x, y = tonumber(a) or 0, tonumber(b) or 0
+	local side = SIDE_NAMES[x] or "?"
+	if what == "vb" then table.insert(out, "Only there while the " .. side .. " holds Venture Bay. " .. heldBy(y))
+	elseif what == "wg" then table.insert(out, "Only there while the " .. side .. " holds Wintergrasp. " .. heldBy(y))
+	elseif what == "halaa" then table.insert(out, "Only there while the " .. side .. " holds Halaa. " .. heldBy(y))
+	elseif what == "wgk" then table.insert(out, "In the Wintergrasp fortress while the " .. side .. " holds it, else at the " .. side .. "'s camp. " .. heldBy(y))
+	elseif what == "sun" then table.insert(out, SUN[x])
+	elseif what == "on" then table.insert(out, "Only there during " .. J.Unescape(a) .. ".")
+	elseif what == "off" then table.insert(out, "Away while " .. J.Unescape(a) .. " runs.")
+	elseif what == "season" then table.insert(out, "Arena season " .. x .. (x < y and " is over" or " has not started") .. ". Season " .. y .. " is running.")
+	elseif what == "never" then table.insert(out, "Never placed: it was never added to the game.")
+	elseif what == "icc" then table.insert(out, "Inside Icecrown Citadel, in " .. (x == 1 and "an Alliance" or "a Horde") .. " raid.")
+	elseif what == "av" then table.insert(out, "Inside Alterac Valley.")
+	end
+	if J.StageLocked(v.era or 0) then table.insert(out, J.LockLine(v.era)) end
+	if v.why == 2 and what ~= "season" then table.insert(out, "Gone since progression stage " .. (v.ends or 0) .. ".")
+	elseif v.why ~= 2 and J.LeaveState(v.ends) == "leaves" then table.insert(out, "Progression: only before stage " .. v.ends .. "/18.") end
+	return out
+end
+
+-- The few words on a vendor's row, nil for one that always is where it says.
+function J.VendorTag(v)
+	if v.why == 3 then return "|cff808080Unreachable|r" end
+	if v.why == 2 then return "|cffff5555" .. (tostring(v.reason or ""):find("^season") and "Gone" or "Gone since stage " .. (v.ends or 0)) .. "|r" end
+	if v.why == 1 then return "|cffffa500Not there now|r" end
+	if J.StageLocked(v.era or 0) then return J.StageTag(v.era) end
+	if J.LeaveState(v.ends) == "leaves" then return J.LeaveTag(v.ends) end
+	local reason = tostring(v.reason or "-")
+	if reason ~= "-" and reason ~= "av" and not reason:find("^icc") then return "|cff9d9d9dThere now|r" end
+	return nil
+end
+
+-- Whether the map can show where a vendor stands: one never placed has no spot, and Alterac Valley's are summoned inside the battleground.
+function J.VendorPlaced(v)
+	return v.why ~= 3 and v.reason ~= "av"
+end
+
+-- Whether a vendor shows on a page: by the view its view button shows (Account everyone, a faction its own and the neutral, Character those it can talk to), all on a page without that button.
+function J.VendorShown(v, page)
+	if not page or not J.ViewsOf(page) then return true end
+	local view = J.ViewFor(page)
+	if view == "C" then return v.talk ~= false end
+	return view == "E" or not v.faction or v.faction == view
+end
+
+-- "Sold by" in a good's hover, with the vendor's state.
+function J.SoldByLine(v)
+	local tag = J.VendorTag(v)
+	return "Sold by " .. v.name .. (J.NonEmpty(v.zone) and ", " .. v.zone or "") .. (tag and "  " .. tag or "")
+end
+
+-----------------------------------------
 -- talking to the server
 
 -- Some goods are two items alike in everything: a vendor shows one until the standing is reached and the other, which asks for none, from then on. Listed once, as the second, whose number is the lower.
@@ -80,7 +144,8 @@ local function parse(result, kind)
 	local vendors, goods = {}, {}
 	for _, r in ipairs(result.rows) do
 		if r[1] == "V" then
-			vendors[tostring(r[2])] = { entry = tonumber(r[3]) or 0, era = tonumber(r[4]) or 0, faction = SIDES[tonumber(r[5]) or 0], zone = J.Unescape(tostring(r[6])), name = J.Unescape(tostring(r[7])), title = J.NonEmpty(J.Unescape(tostring(r[8] or "-"))), ends = tonumber(r[9]) or 0, together = {} }
+			vendors[tostring(r[2])] = { entry = tonumber(r[3]) or 0, era = tonumber(r[4]) or 0, faction = SIDES[tonumber(r[5]) or 0], zone = J.Unescape(tostring(r[6])), name = J.Unescape(tostring(r[7])), title = J.NonEmpty(J.Unescape(tostring(r[8] or "-"))), ends = tonumber(r[9]) or 0, together = {}, why = tonumber(r[11]) or 0, talk = tonumber(r[12]) ~= 0, reason = tostring(r[13] or "-") }
+			if vendors[tostring(r[2])].zone == "-" then vendors[tostring(r[2])].zone = "" end
 			for faction, rank in tostring(r[10] or "-"):gmatch("(%d+)%*(%d+)") do table.insert(vendors[tostring(r[2])].together, { faction = tonumber(faction), rank = tonumber(rank) }) end
 		elseif r[1] == "G" then
 			local function n(i) return tonumber(r[i]) or 0 end
@@ -103,13 +168,18 @@ local function parse(result, kind)
 		local own = J.OwnFaction()
 		table.sort(g.vendors, function (a, b)
 			local x, y = a.faction and a.faction ~= own and 1 or 0, b.faction and b.faction ~= own and 1 or 0
+			if a.why ~= b.why then return a.why < b.why end
 			if x ~= y then return x < y end
 			if a.era ~= b.era then return a.era < b.era end
 			if a.name ~= b.name then return a.name < b.name end
 			return a.zone < b.zone
 		end)
 	end
-	return kind == "F" and withoutTwins(goods) or goods
+	local out = kind == "F" and withoutTwins(goods) or goods
+	-- every seller, also those that no good of the list names
+	out.vendors = {}
+	for _, v in pairs(vendors) do table.insert(out.vendors, v) end
+	return out
 end
 
 function J.LoadGoods(kind, ids, done)
@@ -118,6 +188,7 @@ end
 
 local STANDS = "Interface\\GossipFrame\\VendorGossipIcon"
 function J.OpenVendor(kind, id, vendor, wanted)
+	if not J.VendorPlaced(vendor) then return end
 	local fields = id and { kind, tostring(id), tostring(vendor.entry) } or { kind, tostring(vendor.entry) }
 	-- The row's zone, for one that stands in several.
 	if J.NonEmpty(vendor.zone) and not vendor.zone:find("[:;,|%%]") then table.insert(fields, vendor.zone) end
@@ -255,8 +326,10 @@ function J.DrawGood(d, good)
 			d.Row({ text = "Requires " .. label .. (faction and " with " .. faction or ""), done = met and true or false, color = met and { 0.4, 1, 0.4 } or { 1, 0.4, 0.4 }, click = opens and function () Journal.OpenReputation(s.faction) end or nil, tip = opens and "Click to open this faction on Reputations." or nil })
 		end
 	end
-	if d.Fold("sellers", "Vendors", J.Number(#good.vendors), nil, #good.vendors) then
-		for _, v in ipairs(good.vendors) do d.Row(J.VendorRow(good.kind, good.asked, v, function () return Journal.IsTabShown(d.goodPage) end)) end
+	local sellers = {}
+	for _, v in ipairs(good.vendors) do if J.VendorShown(v, d.goodPage) then table.insert(sellers, v) end end
+	if d.Fold("sellers", "Vendors", J.Number(#sellers), nil, #sellers) then
+		for _, v in ipairs(sellers) do d.Row(J.VendorRow(good.kind, good.asked, v, function () return Journal.IsTabShown(d.goodPage) end)) end
 	end
 end
 

@@ -58,6 +58,25 @@ namespace Journal::Vendors
     // The stage the character sees a spot from, its zone's, its script's, and its phase's: past the character's own when it is still to come. None when the character never sees it, now or later. bothSides: vendors of the other faction count too.
     std::optional<uint8> StageOf(Player* player, Spot const& spot, bool bothSides = false);
 
+    // Whether a vendor is there now: at a place, not there for now (an event, or who holds something), gone for good (a progression stage or an arena season that is over), or without any place.
+    enum class Why : uint8 { Here, Absent, Gone, Unreachable };
+
+    // A place of a vendor in whatever state. reason: what the addon words, "-" for none (J.VendorWhy, CoreVendorGoods.lua). byStage: gone because the character is past its stages. A vendor without any place has one spot of all zeroes.
+    struct Place
+    {
+        Spot spot{};
+        Stages stages;
+        Why why = Why::Here;
+        bool byStage = false;
+        std::string reason = "-";
+    };
+
+    // Every place of a vendor, as it is now for the character; never empty for a creature that exists. running(event) makes an event's spots count as there whatever the date.
+    std::vector<Place> PlacesOf(Player* player, uint32 entry, std::function<bool(int32)> const& running = {});
+
+    // Whether the character can talk to a vendor: not one of the other faction, and not a hostile one.
+    bool TalksTo(Player* player, uint32 entry);
+
     // Vendors a player can't tell apart are one row: those of a zone (or an instance) with the same name and title.
     std::string PlaceName(Spot const& spot);
 
@@ -83,9 +102,9 @@ namespace Journal::Vendors
     using FactionGoods = std::map<uint32, Goods>;
     FactionGoods const& GoodsByFaction();
 
-    // Flags a vendor's row on the character's map, the nearest of its spots, one the character can see now before a locked one. counts(entry) says whether another vendor of the row sells what is asked for. place: the PlaceName of the row, for a vendor that stands in several; empty, or one it doesn't stand in, for any.
+    // Flags a vendor's row on the character's map, the nearest of its places: one that is there now before an absent or gone one, and one the character can see before a locked one. counts(entry) says whether another vendor of the row sells what is asked for. place: the PlaceName of the row, for a vendor that stands in several; empty, or one it doesn't stand in, for any.
     // Returns the end of the answer: <ok|none>:<where>:<zone>:<x>:<y>, x and y in tenths of a percent of the zone's map, the zone 0 where there is none.
-    std::string Flag(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides = false, std::string_view place = {});
+    std::string Flag(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, std::string_view place = {});
 }
 
 void AddJournalTofuVendorGoods();

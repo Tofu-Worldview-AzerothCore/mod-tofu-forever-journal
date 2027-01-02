@@ -165,7 +165,7 @@ local function build(panel)
 		local v = view()
 		-- this character's honor, in every view (Chris, 2026-12-25), then Combat above Duels
 		pg:PointsCard({ key = "pvpcombat", icon = "honor", label = "Honor Points", value = figures.honor, cap = figures.honorCap, currency = J.HONOR, screens = { P.WINTERGRASP_SCREEN }, redraw = render, lists = {
-			{ kind = "H", text = "Honor Vendors", hide = "Hide Vendors", head = "Vendor", who = "vendors", goods = true, tip = "Lists every vendor who takes honor points from this character. Click one to see it on the map.", none = "No vendor takes honor points from this character right now." },
+			{ kind = "H", text = "Honor Vendors", hide = "Hide Vendors", head = "Vendor", who = "vendors", goods = true, tip = "Lists every vendor who takes honor points. Click one to see it on the map.", none = "No vendor takes honor points." },
 		} })
 		combat(v)
 		duels(v)

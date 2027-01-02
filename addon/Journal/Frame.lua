@@ -136,6 +136,7 @@ local function updateViewButton()
 		J.SetEnabled(viewButton, false)
 	end
 end
+J.UpdateViewButton = updateViewButton -- for a page that offers views only at times (TofuCurrencies.lua)
 if viewButton.SetMotionScriptsWhileDisabled then viewButton:SetMotionScriptsWhileDisabled(true) end
 viewButton:SetScript("OnEnter", function (self)
 	local key = J.view and J.view.section

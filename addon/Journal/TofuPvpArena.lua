@@ -475,7 +475,7 @@ local function build(panel)
 		pg:PointsCard({
 			key = "pvparena", icon = "arena", label = "Arena Points", value = data.arenaPoints, cap = data.arenaCap, currency = J.ARENA, screens = { ART[559] }, redraw = render,
 			lists = {
-				{ kind = "P", text = "Arena Vendors", hide = "Hide Vendors", head = "Vendor", who = "vendors", goods = true, tip = "Lists every vendor who takes arena points from this character. Click one to see it on the map.", none = "No vendor takes arena points from this character right now." },
+				{ kind = "P", text = "Arena Vendors", hide = "Hide Vendors", head = "Vendor", who = "vendors", goods = true, tip = "Lists every vendor who takes arena points. Click one to see it on the map.", none = "No vendor takes arena points." },
 				{ kind = "O", text = "Arena Organizers", hide = "Hide Organizers", head = "Organizer", who = "organizers", tip = "Lists every Arena Organizer, who sells the team charter. Click one to see it on the map.", none = "No Arena Organizer deals with this character right now." },
 			},
 			note = function ()

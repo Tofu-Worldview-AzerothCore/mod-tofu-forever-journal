@@ -431,9 +431,14 @@ end
 
 -- kind, id: what J.OpenVendor takes. wanted(), optional: whether the page is still shown when the answer comes.
 function J.VendorRow(kind, id, v, wanted, more)
-	local locked = J.StageLocked(v.era or 0)
-	return with({ icon = "Interface\\GossipFrame\\VendorGossipIcon", name = v.name, color = not locked and v.faction and J.FACTION_RGB[v.faction] or nil, locked = locked, figure = "|cffb0b0b0" .. v.zone .. "|r", action = "Map",
-		desc = J.NonEmpty((v.title or "") .. (locked and (v.title and "  " or "") .. J.StageTag(v.era) or "")), click = function () J.OpenVendor(kind, id, v, wanted) end, tip = "Click to see it on the map." }, more)
+	local locked, off, never = J.StageLocked(v.era or 0), (v.why or 0) >= 2, not J.VendorPlaced(v)
+	local title, tag = J.NonEmpty(v.title), J.VendorTag(v)
+	return with({ icon = "Interface\\GossipFrame\\VendorGossipIcon", name = v.name, color = not locked and not off and v.faction and J.FACTION_RGB[v.faction] or nil, locked = locked, dim = off, figure = "|cffb0b0b0" .. v.zone .. "|r", action = not never and "Map" or nil,
+		desc = J.NonEmpty((title or "") .. (tag and (title and "  " or "") .. tag or "")), click = not never and function () J.OpenVendor(kind, id, v, wanted) end or nil,
+		tip = function (tip)
+			for _, line in ipairs(J.VendorWhy(v)) do tip:AddLine(line, 1, 1, 1, true) end
+			if not never then tip:AddLine("Click to see it on the map.", 0.6, 0.8, 1, true) end
+		end }, more)
 end
 
 function J.InstanceRow(id, name, extra, more)

@@ -228,6 +228,32 @@ function CHECK(t)
 		NOMAP = nil
 		J.OpenExploreSpot = real
 	end)
+	t.step("every vendor shows with its state, and the view picks the side", function ()
+		local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+		local function why(v) return table.concat(J.VendorWhy(v), " ") end
+		local horde = { why = 0, faction = "H", talk = true, reason = "vb*2*2", zone = "Grizzly Hills", name = "Purkom", era = 0, ends = 0 }
+		local alliance = { why = 1, faction = "A", talk = false, reason = "vb*1*2", zone = "Grizzly Hills", name = "Adams", era = 0, ends = 0 }
+		local never = { why = 3, talk = true, reason = "never", zone = "", name = "Nobody", era = 0, ends = 0 }
+		eq(plain(J.VendorTag(horde)), "There now") eq(plain(J.VendorTag(alliance)), "Not there now") eq(plain(J.VendorTag(never)), "Unreachable")
+		eq(plain(J.VendorTag({ why = 2, reason = "season*5*8" })), "Gone") eq(plain(J.VendorTag({ why = 2, reason = "-", ends = 13 })), "Gone since stage 13")
+		eq(why(alliance), "Only there while the Alliance holds Venture Bay. The Horde holds it now.")
+		eq(why(never), "Never placed: it was never added to the game.")
+		eq(why({ why = 2, reason = "season*5*8" }), "Arena season 5 is over. Season 8 is running.")
+		eq(J.VendorRow("T", 37836, never).click, nil) assert(J.VendorRow("T", 37836, alliance).click)
+		local chosen = J.MasterView()
+		assert(on(37836))
+		assert(J.ViewsOf("trygear"), "no view button on Currencies")
+		for view, shows in pairs({ E = "111", H = "101", A = "011", C = "101" }) do
+			J.SetMasterView(view) tick(1)
+			local got = ""
+			for _, v in ipairs({ horde, alliance, never }) do got = got .. (J.VendorShown(v, "trygear") and "1" or "0") end
+			eq(view .. got, view .. shows)
+		end
+		J.SetMasterView(chosen) tick(1)
+		J.ShowCurrencies(false) tick(1)
+		assert(not J.ViewsOf("trygear"), "the numbers have one view")
+		J.ShowCurrencies(true) tick(1)
+	end)
 	t.step("a token the game keeps in the bags", function ()
 		asked = {}
 		assert(on(28558))

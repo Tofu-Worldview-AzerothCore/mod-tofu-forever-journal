@@ -4,10 +4,10 @@
  *   VND:<req>:<kind>:<id>[.<id>...]  -> VNDR:<req>:<rows>, VNDD rows, VNDE
  *       kind T: what costs one of these items (a badge, an emblem); F: what asks for a standing with one of these factions; E: what the vendors of one of these game events sell, while it runs
  *       G,<item>,<asked id>,<quality>,<class>,<subclass>,<inventory type>,<item level>,<level>,<classes>,<races>,<side 0 both, 1 Alliance, 2 Horde>,<stage>,<price "item*count/...", or ->,<honor>,<arena points>,<copper>,<faction>,<standing>,<vendors "n/n/n">,<races that need no standing>,<name>,<the stage it is gone at, 0 for never>,<the profession of the recipe it teaches, or 0>,<that recipe's spell>
- *       V,<n>,<vendor>,<stage>,<side>,<zone>,<name>,<title>,<the stage it is gone at, 0 for never>,<the standings its list asks for all at once "faction*rank/...", or ->       one row for vendors of one zone with the same name and title, before the goods that name it
+ *       V,<n>,<vendor>,<stage>,<side>,<zone>,<name>,<title>,<the stage it is gone at, 0 for never>,<the standings its list asks for all at once "faction*rank/...", or ->,<state>,<can talk 0/1>,<reason>       one row for vendors of one zone with the same name, title, and state, before the goods that name it
  *   VNDM:<req>:<kind>:<id>:<vendor>[:<zone name>]  -> VNDMR:<req>:<ok|none>:<where>:<zone>:<x>:<y>, VNDME: flags the vendor on the world map; x and y in tenths of a percent of the zone's map, the zone 0 inside an instance or without a map
  *
- * The core's vendor lists are read, so the database decides, not this file. Listed: vendors spawned in the world (an event's only while it runs, but for kind E), of both factions, each with its side. A spawn or an item that mod-individual-progression has taken away by the character's stage is left out, but for kind F, which lists it with the stage it left at; one still to come has its stage. A vendor that a fight or a script calls is listed where that is (JournalTofuSummonedHomes.h). An item that costs several of the asked ones stands under each.
+ * The core's vendor lists are read, so the database decides, not this file. Listed: every seller, of both factions, each with its side, whether the character can talk to it, and its state (Vendors::Why): there now, absent (an event, or who holds something), gone (a progression stage or an arena season that is over), or never placed. Only a seller that is there or can be again brings goods into the list; the others are named with the goods that are listed anyway. A spawn or an item of a stage still to come has its stage. A vendor that a fight or a script calls is listed where that is (JournalTofuSummonedHomes.h, SCRIPT_PLACED). An item that costs several of the asked ones stands under each.
  * A standing is the item's own, the one a condition on the vendor's row asks for, or the one a condition on the dialogue option that opens the list asks for (NeedsOf). Kind F also lists what Glowcaps and Apexis pieces buy and the cities' tabards at the Argent Tournament, with the standing 0 when none is asked for.
  *
  * Released under the MIT License.
@@ -15,6 +15,10 @@
 
 #include "JournalTofuVendorGoods.h"
 
+#include "AreaDefines.h"
+#include "ArenaSeasonMgr.h"
+#include "Battlefield.h"
+#include "BattlefieldMgr.h"
 #include "ConditionMgr.h"
 #include "Config.h"
 #include "Creature.h"
@@ -27,6 +31,7 @@
 #include "JournalShared.h"
 #include "JournalSources.h"
 #include "JournalTofu.h"
+#include "JournalTofuPvpSpend.h"
 #include "JournalTofuProfessions.h"
 #include "JournalTofuSpawnEras.h"
 #include "JournalTofuSummonedHomes.h"
@@ -117,6 +122,157 @@ namespace
         return objects;
     }
 
+    // mod-individual-progression's era phases (IndividualProgressionEras.cpp): one bit each for vanilla, TBC, and Wrath. A spawn of some eras only has just their bits, and every player has one.
+    constexpr uint32 ERA_BIT_VANILLA = 1u << 22;
+    constexpr uint32 ERA_BIT_TBC = 1u << 23;
+    constexpr uint32 ERA_BIT_WRATH = 1u << 24;
+    constexpr uint32 ERA_BITS = ERA_BIT_VANILLA | ERA_BIT_TBC | ERA_BIT_WRATH;
+
+    // Vendors that a core script puts into the world, so that they have no spawn. like: it stands where that creature does; else at x and y of the map.
+    struct ScriptPlaced { uint32 entry; uint16 map; uint32 like; float x; float y; float z; };
+    constexpr ScriptPlaced SCRIPT_PLACED[] =
+    {
+        // Zangarmarsh's Field Scouts (OutdoorPvPZM.h)
+        { 18564, 530, 0, 296.625f, 7818.4f, 42.6294f },
+        { 18581, 530, 0, 374.395f, 6230.08f, 22.8351f },
+        // Wintergrasp's keep (BattlefieldWG.h)
+        { 32296, 571, 0, 5373.47f, 2789.06f, 409.323f },
+        { 32294, 571, 0, 5373.47f, 2789.06f, 409.323f },
+        { 31101, 571, 0, 5296.56f, 2789.87f, 409.275f },
+        { 31051, 571, 0, 5296.56f, 2789.87f, 409.275f },
+        { 39173, 571, 0, 5372.67f, 2786.74f, 409.442f },
+        { 39172, 571, 0, 5372.67f, 2786.74f, 409.442f },
+        // Icecrown Citadel turns the Horde's armor vendors into these in an Alliance raid (instance_icecrown_citadel.cpp)
+        { 37999, 631, 37992, 0.0f, 0.0f, 0.0f },
+        { 37998, 631, 37993, 0.0f, 0.0f, 0.0f },
+        { 38283, 631, 38284, 0.0f, 0.0f, 0.0f },
+        { 37997, 631, 37991, 0.0f, 0.0f, 0.0f },
+        { 38840, 631, 38841, 0.0f, 0.0f, 0.0f },
+        { 38182, 631, 38181, 0.0f, 0.0f, 0.0f },
+    };
+
+    uint8 TeamSide(TeamId team) { return team == TEAM_ALLIANCE ? 1 : team == TEAM_HORDE ? 2 : 0; }
+
+    uint8 WintergraspHolder()
+    {
+        Battlefield* field = sBattlefieldMgr->GetBattlefieldByBattleId(BATTLEFIELD_BATTLEID_WG);
+        return field && field->IsEnabled() ? TeamSide(field->GetDefenderTeam()) : 0;
+    }
+
+    uint8 VentureBayHolder()
+    {
+        return sGameEventMgr->IsActiveEvent(65) ? 1 : sGameEventMgr->IsActiveEvent(66) ? 2 : 0;
+    }
+
+    // A reason that depends on who holds something: "what*side*holder".
+    std::string HeldReason(char const* what, uint8 side, uint8 holder)
+    {
+        return std::string(what) + "*" + std::to_string(uint32(side)) + "*" + std::to_string(uint32(holder));
+    }
+
+    // What an absent spot waits for.
+    std::string EventReason(int32 event)
+    {
+        uint32 const id = uint32(std::abs(event));
+        if (event > 0 && (id == 65 || id == 66))
+            return HeldReason("vb", id == 65 ? 1 : 2, VentureBayHolder());
+        if (event > 0 && (id == 107 || id == 109 || id == 114))
+            return "sun*" + std::to_string(id);
+        GameEventMgr::GameEventDataMap const& events = sGameEventMgr->GetEventMap();
+        std::string const name = id < events.size() ? events[id].Description : std::string();
+        return std::string(event > 0 ? "on*" : "off*") + Escape(name, 40);
+    }
+
+    // The core's own game events of the arena seasons.
+    std::map<uint32, uint32> const& SeasonEvents()
+    {
+        static std::map<uint32, uint32> const events = []
+        {
+            std::map<uint32, uint32> out;
+            if (QueryResult result = WorldDatabase.Query("SELECT `eventEntry`, `season` FROM `game_event_arena_seasons`"))
+                do
+                {
+                    Field* fields = result->Fetch();
+                    out[fields[0].Get<uint8>()] = fields[1].Get<uint8>();
+                } while (result->NextRow());
+            return out;
+        }();
+        return events;
+    }
+
+    // The arena season a spot is for, by its event or its spawn's script, and the live one; 0 and 0 for every other spot.
+    std::pair<uint32, uint32> SeasonOf(Vendors::Spot const& s)
+    {
+        if (s.event > 0)
+            if (auto const itr = SeasonEvents().find(uint32(s.event)); itr != SeasonEvents().end())
+                return { itr->second, sArenaSeasonMgr->GetCurrentSeason() };
+        std::string const& name = sObjectMgr->GetScriptName(s.script);
+        for (auto const& [prefix, key, standard] : { std::tuple{ "npc_ipp_tbc_S", "IndividualProgression.TBC.ArenaSeason", 1u }, std::tuple{ "npc_ipp_wotlk_S", "IndividualProgression.WotLK.ArenaSeason", 5u } })
+            if (name.starts_with(prefix))
+                if (uint32 season = 0; ParseUInt(std::string_view(name).substr(std::string_view(prefix).size()), season))
+                    return { season, sConfigMgr->GetOption<uint32>(key, standard, false) };
+        return { 0, 0 };
+    }
+
+    // The progression stages of a spot, whether or not it is there now.
+    Vendors::Stages StagesOfSpot(Player* player, Spot const& s)
+    {
+        auto const [scriptFrom, scriptUntil] = Quests::SpawnEras(s.script);
+        auto const [phaseFrom, phaseUntil] = Quests::PhaseEras(s.phaseMask, s.zone);
+        Vendors::Stages out{ std::max({ Era::Zone(s.map, s.zone), scriptFrom, phaseFrom }), std::min(scriptUntil, phaseUntil) };
+        if (uint32 const own = player->GetPhaseMask() & ERA_BITS; own && s.phaseMask && !(s.phaseMask & ~ERA_BITS))
+        {
+            // of some eras only
+            if (!(s.phaseMask & ERA_BIT_VANILLA))
+                out.from = std::max(out.from, s.phaseMask & ERA_BIT_TBC ? Era::TBC : Era::WOTLK);
+            if (!(s.phaseMask & ERA_BIT_WRATH))
+                out.until = std::min(out.until, s.phaseMask & ERA_BIT_TBC ? Era::WOTLK : Era::TBC);
+        }
+        return out;
+    }
+
+    // The arena season a spot belongs to is the live one; true for every other spot.
+    bool InSeason(Vendors::Spot const& s)
+    {
+        auto const [season, live] = SeasonOf(s);
+        return season == live;
+    }
+
+    // The conditions that a vendor's own number brings, on top of its spot's.
+    void ApplyCondition(Vendors::Place& p)
+    {
+        auto held = [&p](char const* what, uint8 side, uint8 holder)
+        {
+            p.reason = HeldReason(what, side, holder);
+            if (side != holder && p.why == Vendors::Why::Here)
+                p.why = Vendors::Why::Absent;
+        };
+        switch (p.spot.entry)
+        {
+            case 32294: case 39172: held("wg", 1, WintergraspHolder()); break;
+            case 32296: case 39173: held("wg", 2, WintergraspHolder()); break;
+            case 30489: held("wg", Vendors::SideOf(p.spot.entry), WintergraspHolder()); break; // seen only in the phase of Wintergrasp's holder
+            case 18822: case 21485: held("halaa", 1, Journal::PvpSpend::HalaaHolder()); break;
+            case 18821: case 21474: held("halaa", 2, Journal::PvpSpend::HalaaHolder()); break;
+            case 31051: case 31101:
+            {
+                // in the keep while its side holds Wintergrasp, else at its camp
+                uint8 const side = p.spot.entry == 31051 ? 1 : 2;
+                p.reason = HeldReason("wgk", side, WintergraspHolder());
+                if (WintergraspHolder() != side)
+                {
+                    p.spot.x = side == 1 ? 5081.70f : 5020.71f;
+                    p.spot.y = side == 1 ? 2173.73f : 3626.19f;
+                }
+                break;
+            }
+            case 37991: case 37992: case 37993: case 38181: case 38284: case 38841: p.reason = "icc*2"; break;
+            case 37997: case 37998: case 37999: case 38182: case 38283: case 38840: p.reason = "icc*1"; break;
+            case 12096: case 13216: case 13218: p.reason = "av"; break;
+            default: break;
+        }
+    }
+
     // Whether a spot is there now and its vendor deals with the character. Vendors that belong to the other side turn it away even where they don't attack.
     bool Open(Player* player, Spot const& s, bool bothSides)
     {
@@ -129,22 +285,6 @@ namespace
         FactionTemplateEntry const* faction = t ? sFactionTemplateStore.LookupEntry(t->faction) : nullptr;
         FactionTemplateEntry const* own = player->GetFactionTemplateEntry();
         return t && !(faction && own && faction->IsHostileTo(*own));
-    }
-
-    // mod-individual-progression's era phases (IndividualProgressionEras.cpp): one bit each for vanilla, TBC, and Wrath. A spawn of some eras only has just their bits, and every player has one.
-    constexpr uint32 ERA_BIT_VANILLA = 1u << 22;
-    constexpr uint32 ERA_BIT_TBC = 1u << 23;
-    constexpr uint32 ERA_BIT_WRATH = 1u << 24;
-    constexpr uint32 ERA_BITS = ERA_BIT_VANILLA | ERA_BIT_TBC | ERA_BIT_WRATH;
-
-    // The arena season a spawn's script belongs to is the live one; true for every other script.
-    bool InSeason(uint32 script)
-    {
-        std::string const& name = sObjectMgr->GetScriptName(script);
-        for (auto const& [prefix, key, standard] : { std::tuple{ "npc_ipp_tbc_S", "IndividualProgression.TBC.ArenaSeason", 1u }, std::tuple{ "npc_ipp_wotlk_S", "IndividualProgression.WotLK.ArenaSeason", 5u } })
-            if (name.starts_with(prefix))
-                return name == prefix + std::to_string(sConfigMgr->GetOption<uint32>(key, standard, false));
-        return true;
     }
 
     // The stages a vendor sells an item at, by the hidden progression quests (66001 to 66018) its conditions ask for: from the first until the second, FOR_GOOD when it stays. Several alternatives: the widest.
@@ -292,17 +432,6 @@ namespace
 
         // The asked event a spot belongs to, 0 for none.
         uint32 EventOf(Spot const& s) const { return kind == 'E' && s.event > 0 && ids.count(uint32(s.event)) ? uint32(s.event) : 0; }
-
-        // A spot as the question means it: an event's as it is while the event is on, whatever the date; none for one that isn't of an asked event.
-        std::optional<Spot> Meant(Spot spot) const
-        {
-            if (kind != 'E')
-                return spot;
-            if (!EventOf(spot))
-                return std::nullopt;
-            spot.event = 0;
-            return spot;
-        }
     };
 
     bool ReadAsk(std::vector<std::string_view> const& args, Ask& out)
@@ -345,7 +474,7 @@ namespace
         return false;
     }
 
-    struct VendorRow { std::size_t index = 0; uint32 entry = 0; uint8 stage = 0; uint8 until = 0; uint8 side = 0; };
+    struct VendorRow { std::size_t index = 0; uint32 entry = 0; uint8 stage = 0; uint8 until = 0; uint8 side = 0; Vendors::Why why = Vendors::Why::Here; bool talk = false; std::string reason; };
     struct Good { uint8 stage = FOR_GOOD; uint8 until = 0; uint8 sides = 0; std::set<std::size_t> vendors; std::optional<Need> need; };
     constexpr uint8 BOTH_SIDES = 3;
 
@@ -369,28 +498,33 @@ namespace
 
         uint8 const own = Era::State(player);
         bool const past = ask.kind == 'F'; // Reputations also lists what an earlier stage sold (Chris, 2026-12-30)
-        std::map<std::tuple<std::string, std::string, std::string>, VendorRow> vendors;
+        std::map<std::tuple<std::string, std::string, std::string, Vendors::Why>, VendorRow> vendors;
         std::map<std::tuple<uint32, uint32, uint32>, Good> goods; // the id asked for, the item, its extended cost
+        std::vector<std::pair<std::tuple<uint32, uint32, uint32>, std::size_t>> others; // goods of vendors that can't be reached, and who they are
+        auto running = [&ask](int32 event) { return ask.kind == 'E' && event > 0 && ask.ids.count(uint32(event)) > 0; };
         for (uint32 entry : sellers)
         {
             CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
             uint8 const side = Vendors::SideOf(entry);
-            for (Spot const& s : Vendors::HomesOf(entry))
+            bool const talk = Vendors::TalksTo(player, entry);
+            for (Vendors::Place const& p : Vendors::PlacesOf(player, entry, running))
             {
-                uint32 const event = ask.EventOf(s);
-                std::optional<Spot> const meant = ask.Meant(s);
-                std::optional<Vendors::Stages> const seen = meant ? Vendors::StagesAt(player, *meant, true) : std::nullopt;
-                if (!seen || (!past && own >= seen->until))
+                uint32 const event = ask.EventOf(p.spot);
+                if (ask.kind == 'E' && !event)
                     continue;
-                auto const [itr, added] = vendors.try_emplace({ Vendors::PlaceName(s), t->Name, t->SubName }, VendorRow{ vendors.size(), entry, seen->from, seen->until, side });
+                // what can still be bought: there now or for a while, and for Reputations what an earlier stage sold
+                bool const usable = p.why == Vendors::Why::Here || p.why == Vendors::Why::Absent || (past && p.why == Vendors::Why::Gone && p.byStage);
+                auto const [itr, added] = vendors.try_emplace({ p.why == Vendors::Why::Unreachable ? std::string() : Vendors::PlaceName(p.spot), t->Name, t->SubName, p.why }, VendorRow{ vendors.size(), entry, p.stages.from, p.stages.until, side, p.why, talk, p.reason });
                 VendorRow& row = itr->second;
-                // the row is open as soon as one of its vendors is
-                if (seen->from < row.stage)
+                // the row is open as soon as one of its vendors is, and is the one the character can talk to
+                if (p.stages.from < row.stage || (talk && !row.talk))
                 {
                     row.entry = entry;
-                    row.stage = seen->from;
+                    row.stage = std::min(row.stage, p.stages.from);
+                    row.reason = p.reason;
                 }
-                row.until = std::max(row.until, seen->until);
+                row.talk = row.talk || talk;
+                row.until = std::max(row.until, p.stages.until);
                 if (row.side != side)
                     row.side = 0;
                 for (VendorItem const* v : sObjectMgr->GetNpcVendorItemList(entry)->m_items)
@@ -403,13 +537,18 @@ namespace
                     if (matches.empty())
                         continue;
                     auto const [from, until] = StagesOf(entry, v->item);
-                    if (!past && own >= until)
-                        continue;
                     for (uint32 id : matches)
                     {
+                        if (!usable)
+                        {
+                            others.push_back({ { id, v->item, v->ExtendedCost }, row.index });
+                            continue;
+                        }
+                        if (!past && own >= until)
+                            continue;
                         Good& g = goods[{ id, v->item, v->ExtendedCost }];
-                        g.stage = std::min(g.stage, std::max(seen->from, from));
-                        g.until = std::max(g.until, std::min(seen->until, until));
+                        g.stage = std::min(g.stage, std::max(p.stages.from, from));
+                        g.until = std::max(g.until, std::min(p.stages.until, until));
                         g.sides |= side ? side : BOTH_SIDES;
                         g.vendors.insert(row.index);
                         // several vendors: the one that asks for the least
@@ -419,6 +558,10 @@ namespace
                 }
             }
         }
+        // They are named with what is listed anyway, and bring nothing into the list.
+        for (auto const& [key, index] : others)
+            if (auto const g = goods.find(key); g != goods.end())
+                g->second.vendors.insert(index);
 
         std::set<std::size_t> used;
         for (auto const& [key, g] : goods)
@@ -426,9 +569,10 @@ namespace
         std::vector<std::string> rows;
         for (auto const& [key, row] : vendors)
         {
-            auto const& [zone, name, title] = key;
-            if (used.count(row.index))
-                rows.push_back("V," + std::to_string(row.index) + "," + std::to_string(row.entry) + "," + std::to_string(row.stage) + "," + std::to_string(row.side) + "," + Escape(zone, 40) + "," + Escape(name, 40) + "," + Escape(title, 40) + "," + std::to_string(UntilField(row.until)) + "," + TogetherField(row.entry));
+            auto const& [zone, name, title, why] = key;
+            if (used.count(row.index) || why != Vendors::Why::Here)
+                rows.push_back("V," + std::to_string(row.index) + "," + std::to_string(row.entry) + "," + std::to_string(row.stage) + "," + std::to_string(row.side) + "," + Escape(zone, 40) + "," + Escape(name, 40) + "," + Escape(title, 40) + "," + std::to_string(UntilField(row.until)) + "," + TogetherField(row.entry)
+                    + "," + std::to_string(uint32(why)) + "," + (row.talk ? "1" : "0") + "," + row.reason);
         }
         for (auto const& [key, g] : goods)
         {
@@ -456,8 +600,8 @@ namespace
         Send(player, "VNDE:" + req);
     }
 
-    // Vendors::Flag, with the spots as meant() gives them.
-    std::string FlagAs(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides, std::string_view place, std::function<std::optional<Spot>(Spot const&)> const& meant);
+    // Vendors::Flag, with the events that running() says are on.
+    std::string FlagAs(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, std::string_view place, std::function<bool(int32)> const& running);
 
     void Handle(Player* player, std::string_view command, std::string const& req, std::vector<std::string_view> const& args)
     {
@@ -479,7 +623,7 @@ namespace
             return;
         }
         std::string_view const place = args.size() > 5 ? args[5] : std::string_view();
-        Send(player, "VNDMR:" + req + ":" + FlagAs(player, vendor, [&](uint32 entry) { return Sells(entry, ask); }, true, place, [&](Spot const& s) { return ask.Meant(s); }));
+        Send(player, "VNDMR:" + req + ":" + FlagAs(player, vendor, [&](uint32 entry) { return Sells(entry, ask); }, place, [&ask](int32 event) { return ask.kind == 'E' && event > 0 && ask.ids.count(uint32(event)) > 0; }));
         Send(player, "VNDME:" + req);
     }
 }
@@ -568,6 +712,29 @@ namespace Journal::Vendors
     std::vector<Spot> const& HomesOf(uint32 entry)
     {
         std::vector<Spot> const& spawns = SpotsOf(entry);
+        if (spawns.empty())
+            for (ScriptPlaced const& placed : SCRIPT_PLACED)
+                if (placed.entry == entry)
+                {
+                    static std::unordered_map<uint32, std::vector<Spot>> scripted;
+                    auto const [itr, added] = scripted.try_emplace(entry);
+                    CreatureTemplate const* t = added ? sObjectMgr->GetCreatureTemplate(entry) : nullptr;
+                    if (!t)
+                        return itr->second;
+                    if (placed.like)
+                        for (Spot s : SpotsOf(placed.like))
+                        {
+                            s.entry = entry;
+                            itr->second.push_back(s);
+                        }
+                    else
+                    {
+                        MapEntry const* map = sMapStore.LookupEntry(placed.map);
+                        uint32 const zone = map && !map->Instanceable() ? sMapMgr->GetZoneId(PHASEMASK_NORMAL, placed.map, placed.x, placed.y, placed.z) : 0;
+                        itr->second.push_back({ entry, placed.map, PHASEMASK_NORMAL, zone, placed.x, placed.y, t->ScriptID, 0 });
+                    }
+                    return itr->second;
+                }
         SummonedHome const* home = spawns.empty() ? SummonedHomeOf(entry) : nullptr;
         if (!home)
             return spawns;
@@ -639,19 +806,72 @@ namespace Journal::Vendors
 
     std::optional<Stages> StagesAt(Player* player, Spot const& s, bool bothSides)
     {
-        if (!Open(player, s, bothSides) || !InSeason(s.script))
+        if (!Open(player, s, bothSides) || !InSeason(s))
             return std::nullopt;
-        auto const [scriptFrom, scriptUntil] = Quests::SpawnEras(s.script);
-        auto const [phaseFrom, phaseUntil] = Quests::PhaseEras(s.phaseMask, s.zone);
-        Stages out{ std::max({ Era::Zone(s.map, s.zone), scriptFrom, phaseFrom }), std::min(scriptUntil, phaseUntil) };
-        if (uint32 const own = player->GetPhaseMask() & ERA_BITS; own && s.phaseMask && !(s.phaseMask & ~ERA_BITS))
+        return StagesOfSpot(player, s);
+    }
+
+    bool TalksTo(Player* player, uint32 entry)
+    {
+        uint8 const side = SideOf(entry);
+        if (side && side != (player->GetTeamId(true) == TEAM_HORDE ? 2 : 1))
+            return false;
+        CreatureTemplate const* t = sObjectMgr->GetCreatureTemplate(entry);
+        FactionTemplateEntry const* faction = t ? sFactionTemplateStore.LookupEntry(t->faction) : nullptr;
+        FactionTemplateEntry const* own = player->GetFactionTemplateEntry();
+        return t && !(faction && own && faction->IsHostileTo(*own));
+    }
+
+    std::vector<Place> PlacesOf(Player* player, uint32 entry, std::function<bool(int32)> const& running)
+    {
+        std::vector<Spot> const& spots = HomesOf(entry);
+        if (spots.empty())
         {
-            // of some eras only
-            if (!(s.phaseMask & ERA_BIT_VANILLA))
-                out.from = std::max(out.from, s.phaseMask & ERA_BIT_TBC ? Era::TBC : Era::WOTLK);
-            if (!(s.phaseMask & ERA_BIT_WRATH))
-                out.until = std::min(out.until, s.phaseMask & ERA_BIT_TBC ? Era::WOTLK : Era::TBC);
+            Place none;
+            none.spot.entry = entry;
+            none.why = Why::Unreachable;
+            none.reason = "never";
+            return { none };
         }
+        std::map<std::string, Place> places; // by place name, the best state of its spots
+        for (Spot const& s : spots)
+        {
+            Place p;
+            p.spot = s;
+            p.stages = StagesOfSpot(player, s);
+            if (s.event && !(running && running(s.event)) && sGameEventMgr->IsActiveEvent(uint16(std::abs(s.event))) != (s.event > 0))
+            {
+                p.why = Why::Absent;
+                p.reason = EventReason(s.event);
+            }
+            else if (s.event > 0 && (s.event == 65 || s.event == 66 || s.event == 107 || s.event == 109 || s.event == 114))
+                p.reason = EventReason(s.event); // a condition that holds now
+            ApplyCondition(p);
+            if (auto const [season, live] = SeasonOf(s); season != live)
+            {
+                p.why = season < live ? Why::Gone : Why::Absent;
+                p.reason = "season*" + std::to_string(season) + "*" + std::to_string(live);
+            }
+            if (p.stages.until != FOR_GOOD && Era::State(player) >= p.stages.until)
+            {
+                p.why = Why::Gone;
+                p.byStage = true;
+                p.reason = "-";
+            }
+            auto const [itr, added] = places.try_emplace(PlaceName(p.spot), p);
+            // Among equals: a spot of an asked event, then the earlier stage, then the nearer one.
+            auto const rank = [&](Place const& place)
+            {
+                Spot const& at = place.spot;
+                bool const asked = at.event && running && running(at.event);
+                return std::tuple<uint8, bool, uint8, float>{ uint8(place.why), !asked, place.stages.from, at.map == player->GetMapId() ? player->GetExactDist2d(at.x, at.y) : 1000000.0f };
+            };
+            if (!added && rank(p) < rank(itr->second))
+                itr->second = p;
+        }
+        std::vector<Place> out;
+        for (auto const& [name, p] : places)
+            out.push_back(p);
         return out;
     }
 
@@ -668,48 +888,45 @@ namespace Journal::Vendors
         return s.zone ? Index::AreaName(s.zone) : Index::MapName(s.map);
     }
 
-    std::string Flag(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides, std::string_view place)
+    std::string Flag(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, std::string_view place)
     {
-        return FlagAs(player, entry, counts, bothSides, place, [](Spot const& s) { return std::optional<Spot>(s); });
+        return FlagAs(player, entry, counts, place, {});
     }
 }
 
 namespace
 {
-    std::string FlagAs(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, bool bothSides, std::string_view place, std::function<std::optional<Spot>(Spot const&)> const& meant)
+    std::string FlagAs(Player* player, uint32 entry, std::function<bool(uint32)> const& counts, std::string_view place, std::function<bool(int32)> const& running)
     {
         std::string const NOWHERE = "none:-:0:0:0";
         CreatureTemplate const* asked = sObjectMgr->GetCreatureTemplate(entry);
         if (!asked || !counts(entry))
             return NOWHERE;
-        auto stageOf = [&](Spot const& s) -> std::optional<uint8>
-        {
-            std::optional<Spot> const spot = meant(s);
-            return spot ? Vendors::StageOf(player, *spot, bothSides) : std::nullopt;
-        };
+        auto reachable = [](Vendors::Place const& p) { return p.why != Vendors::Why::Unreachable && (p.spot.x != 0.0f || p.spot.y != 0.0f); };
         std::set<std::string> places;
-        for (Spot const& s : Vendors::SpotsOf(entry))
-            if (stageOf(s))
-                places.insert(Vendors::PlaceName(s));
+        for (Vendors::Place const& p : Vendors::PlacesOf(player, entry, running))
+            if (reachable(p))
+                places.insert(Vendors::PlaceName(p.spot));
         if (std::string const only(place); places.count(only))
             places = { only };
-        // One the character can see now comes before a locked one, then one on its own map before any other.
-        Spot const* best = nullptr;
-        float bestDistance = 0.0f;
+        // One that is there now comes before an absent or gone one, one the character can see before a locked one, then one on its own map before any other.
+        std::optional<Spot> best;
+        std::tuple<uint8, bool, float> bestRank;
         for (auto const& [other, t] : *sObjectMgr->GetCreatureTemplates())
         {
             if (t.Name != asked->Name || t.SubName != asked->SubName || (other != entry && !counts(other)))
                 continue;
-            for (Spot const& s : Vendors::SpotsOf(other))
+            for (Vendors::Place const& p : Vendors::PlacesOf(player, other, running))
             {
-                std::optional<uint8> const stage = places.count(Vendors::PlaceName(s)) ? stageOf(s) : std::nullopt;
-                if (!stage)
+                if (!reachable(p) || !places.count(Vendors::PlaceName(p.spot)))
                     continue;
-                float const distance = (s.map == player->GetMapId() ? player->GetExactDist2d(s.x, s.y) : 1000000.0f) + (Era::Locked(player, *stage) ? 10000000.0f : 0.0f);
-                if (!best || distance < bestDistance)
+                Spot const& s = p.spot;
+                float const distance = s.map == player->GetMapId() ? player->GetExactDist2d(s.x, s.y) : 1000000.0f;
+                std::tuple<uint8, bool, float> const rank{ uint8(p.why), Era::Locked(player, p.stages.from), distance };
+                if (!best || rank < bestRank)
                 {
-                    best = &s;
-                    bestDistance = distance;
+                    best = s;
+                    bestRank = rank;
                 }
             }
         }

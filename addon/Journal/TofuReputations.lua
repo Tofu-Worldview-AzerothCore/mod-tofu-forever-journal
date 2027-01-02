@@ -789,7 +789,7 @@ local function drawRewards(d, e, x, own)
 					o.tip = function (tip)
 						tip:AddLine(" ")
 						for _, v in ipairs(g.vendors) do
-							tip:AddLine("Sold by " .. v.name .. ", " .. v.zone, 0.8, 0.8, 0.8)
+							tip:AddLine(J.SoldByLine(v), 0.8, 0.8, 0.8)
 							if besides(e, v) then tip:AddLine("Also asks for " .. besides(e, v) .. ".", 1, 0.6, 0.4, true) end
 						end
 						if J.LeaveNote(g.ends) then tip:AddLine(J.LeaveNote(g.ends), J.PROGRESSION_COLOR[1], J.PROGRESSION_COLOR[2], J.PROGRESSION_COLOR[3], true) end

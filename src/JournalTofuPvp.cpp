@@ -215,6 +215,19 @@ namespace
         return h;
     }
 
+}
+
+namespace Journal::PvpSpend
+{
+    uint8 HalaaHolder()
+    {
+        TeamId const team = HolderOf("NA", sOutdoorPvPMgr->GetOutdoorPvPToZoneId(AREA_NAGRAND)).team;
+        return team == TEAM_ALLIANCE ? 1 : team == TEAM_HORDE ? 2 : 0;
+    }
+}
+
+namespace
+{
     struct Currency
     {
         uint32 item;

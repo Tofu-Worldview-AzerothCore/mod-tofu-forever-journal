@@ -271,7 +271,7 @@ P.DAY_LINE = "A new day starts at midnight UTC: 7 PM Eastern, 8 PM in summer."
 -- Enemy faction kills (once PvP kills) and honor by day (P rows): keys of P.Figure. They are honorable kills and every other kill of the enemy faction, NPCs too (JournalTofuPvpFigures.cpp).
 P.PVP = { ALL = "all", PLAYERS = "players", TODAY = "today", YESTERDAY = "yesterday", HONOR_TODAY = "honor-today", HONOR_YESTERDAY = "honor-yesterday" }
 
--- The vendors that take honor (kind H) or arena points (P), or the Arena Organizers (O), and deal with this character (PVPV): { { entry, goods, locked, stage, zone, name, title }, ... }, by zone and name. done(list) or done(nil).
+-- Every vendor that takes honor (kind H) or arena points (P), or every Arena Organizer (O) (PVPV): { { entry, goods, locked, stage, zone, name, title, faction, why, talk, ends, reason }, ... }, by zone and name (J.VendorRow's fields; why, talk, and reason as CoreVendorGoods.lua has them). done(list) or done(nil).
 function P.LoadVendors(kind, done)
 	J.Request("PVPV", { kind }, function (result)
 		if not result then done(nil) return end
@@ -279,7 +279,9 @@ function P.LoadVendors(kind, done)
 		for _, r in ipairs(result.rows) do
 			if r[1] == "V" then
 				local title = J.Unescape(tostring(r[8] or "-"))
-				table.insert(out, { entry = n(r[2]), goods = n(r[3]), locked = n(r[4]) == 1, stage = n(r[5]), zone = J.Unescape(tostring(r[6] or "-")), name = J.Unescape(tostring(r[7] or "-")), title = title ~= "-" and title or "" })
+				local zone = J.Unescape(tostring(r[6] or "-"))
+				table.insert(out, { entry = n(r[2]), goods = n(r[3]), locked = n(r[4]) == 1, stage = n(r[5]), era = n(r[5]), zone = zone ~= "-" and zone or "", name = J.Unescape(tostring(r[7] or "-")), title = title ~= "-" and title or "",
+					why = n(r[9]), faction = n(r[10]) == 1 and "A" or n(r[10]) == 2 and "H" or nil, talk = tonumber(r[11]) ~= 0, ends = n(r[12]), reason = tostring(r[13] or "-") })
 			end
 		end
 		done(out)
@@ -1437,20 +1439,22 @@ function P.Page(panel)
 		local zone
 		for _, v in ipairs(found) do
 			local top = self.y
+			local off, tag = v.why >= 2, J.VendorTag(v)
 			local cells = {
 				{ v.zone ~= zone and v.zone or "", c[1], c[2] - c[1] - 6, 1, 0.82, 0 },
-				{ v.name, c[2], c[3] - c[2] - 6 },
-				{ v.locked and P.LockText(v.stage) or list.goods and v.title or "", c[3], c[4] - c[3] - 6, 0.8, 0.75, 0.6 },
+				{ off and "|cff808080" .. v.name .. "|r" or v.name, c[2], c[3] - c[2] - 6 },
+				{ v.locked and not off and v.why == 0 and P.LockText(v.stage) or tag or list.goods and v.title or "", c[3], c[4] - c[3] - 6, 0.8, 0.75, 0.6 },
 			}
 			if list.goods then table.insert(cells, { J.Number(v.goods), c[4], wide - c[4] + 12 }) end
 			self:Row(cells, GameFontHighlightSmall)
 			zone = v.zone
 			self.y = math.min(self.y, top - PERSON_HEIGHT)
-			local b = self:Link("", nil, function ()
+			local b = self:Link("", nil, J.VendorPlaced(v) and function ()
 				J.OpenVendor(list.kind, nil, v, function () return Journal.IsTabShown(spec.key) end)
-			end, function (tip)
+			end or nil, function (tip)
 				tip:AddLine(v.name)
-				tip:AddLine("Click to see it on the map.", 0.6, 0.6, 0.6)
+				for _, line in ipairs(J.VendorWhy(v)) do tip:AddLine(line, 1, 1, 1, true) end
+				if J.VendorPlaced(v) then tip:AddLine("Click to see it on the map.", 0.6, 0.6, 0.6) end
 			end, { 4, top + 4, self.width - 8 })
 			b:SetWidth(self.width - 8)
 			b:SetHeight(top - self.y)
@@ -1496,10 +1500,12 @@ function P.Page(panel)
 		if spec.note then spec.note() end
 		local closed = start - self.y + CARD_TOP + CARD_BOTTOM
 		if shown then
-			if s.found and #s.found > 0 then
-				peopleRows(self, spec, shown, s.found)
+			local mine = {}
+			for _, v in ipairs(s.found or {}) do if J.VendorShown(v, spec.key) then table.insert(mine, v) end end
+			if #mine > 0 then
+				peopleRows(self, spec, shown, mine)
 			else
-				self:Line(s.found and shown.none or s.failed and "The " .. shown.who .. " couldn't be loaded. Close the list and open it again." or "Loading the " .. shown.who .. "...", GameFontHighlightSmall, 12, 0.8, 0.8, 0.8)
+				self:Line(s.found and #s.found > 0 and "None in this view." or s.found and shown.none or s.failed and "The " .. shown.who .. " couldn't be loaded. Close the list and open it again." or "Loading the " .. shown.who .. "...", GameFontHighlightSmall, 12, 0.8, 0.8, 0.8)
 			end
 		end
 		self:Screens(self:Box(start), spec.screens, nil, shown and closed or nil)
