@@ -108,6 +108,27 @@
       "sources": ["ref/51.md"]
     },
     {
+      "id": 51010,
+      "kind": "place",
+      "title": "The Slag Pit",
+      "triggers": [{ "areaId": 1443 }, { "kill": 14621 }],
+      "body": [
+        "A deep working inside the Cauldron, where slaves dig under Dark Iron slavers and taskmasters, and incendosaurs prowl the lava pools. The Dark Irons sleep down here too, on pillows that their enemies would dearly love to steal.",
+        "Their new commander is Overseer Maltorius, a turncoat from the Thorium Brotherhood who carried off its recipe for fiery flux."
+      ],
+      "sources": ["quests 7701, 7702, 7722, 7727 texts", "creatures 5843, 5844, 5846, 9318, 14621", "warcraft.wiki.gg: The Slag Pit"]
+    },
+    {
+      "id": 51011,
+      "kind": "place",
+      "title": "Stonewrought Pass",
+      "triggers": [{ "areaId": 2838 }],
+      "body": [
+        "A tunnel at the northern end of Dustfire Valley that leads through the mountains to Loch Modan. Locked gates bar it. On the Loch Modan side, Mountaineer Pebblebitty keeps watch, and gives up the key only to someone who can prove the killing of Margol the Rager."
+      ],
+      "sources": ["quests 3181, 3182, 3201 texts", "warcraft.wiki.gg: Stonewrought Pass"]
+    },
+    {
       "id": 51300,
       "kind": "person",
       "title": "Kalaran Windblade",

@@ -212,6 +212,17 @@
       "sources": ["quests 6681, 8233, 8234", "creature 13085 gossip"]
     },
     {
+      "id": 36019,
+      "kind": "place",
+      "title": "Alterac Valley",
+      "triggers": [{ "areaId": 2839 }],
+      "body": [
+        "A valley hidden deep in the Alterac Mountains. The Frostwolf clan, exiled long ago by Gul'dan, made a home in its southern reaches and chose to stay when Thrall gathered the orcs.",
+        "Then the dwarves of the Stormpike Expedition came, seeking resources and relics. The two sides clashed, and the Alliance and the Horde now fight over the valley, graveyard by graveyard."
+      ],
+      "sources": ["quest 7081 text", "page text 1964, 2034", "warcraft.wiki.gg: Alterac Valley"]
+    },
+    {
       "id": 36300,
       "kind": "person",
       "title": "Lord Aliden Perenolde",

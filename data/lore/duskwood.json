@@ -180,6 +180,28 @@
       "sources": ["creature 14890 spoken lines", "warcraft.wiki.gg: Duskwood"]
     },
     {
+      "id": 10016,
+      "kind": "place",
+      "title": "Dawning Wood Catacombs",
+      "triggers": [{ "areaId": 2098 }, { "kill": 570 }],
+      "body": [
+        "Old burial vaults run beneath Raven Hill Cemetery, with one way down in the east and another in the west.",
+        "Ghouls have made a den past the eastern entrance. Past the western one, skeletons keep watch over the tombs of those they once served beside. Brain eaters wander the passages between."
+      ],
+      "sources": ["creature 570", "warcraft.wiki.gg: Dawning Wood Catacombs"]
+    },
+    {
+      "id": 10017,
+      "kind": "place",
+      "title": "Roland's Doom",
+      "triggers": [{ "areaId": 2161 }, { "kill": 6170 }],
+      "body": [
+        "A mine in the southeast of Duskwood, east of the Rotting Orchard. It was here that a man called Jitters found the haft of the Scythe of Elune jutting from a pile of rubble and pulled it free, and the place turned deadly.",
+        "The Nightbane worgen now make it their base under their leader, Gutspill. Grimand Elmore of Stormwind wants the pack's burning blood for the making of armor."
+      ],
+      "sources": ["quest 1705 text", "page text 185, 186", "creature 6170", "warcraft.wiki.gg: Roland's Doom"]
+    },
+    {
       "id": 10300,
       "kind": "person",
       "title": "Commander Althea Ebonlocke",

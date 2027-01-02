@@ -180,6 +180,27 @@
       "sources": ["quest 4842 description and offer text", "npcs 14348, 16015 gossip"]
     },
     {
+      "id": 618016,
+      "kind": "place",
+      "title": "Ban'Thallow Barrow Den",
+      "triggers": [{ "areaId": 2254 }],
+      "body": [
+        "A barrow den behind Starfall Village. Barrow dens are the places where night elf druids go to sleep and, in time, to walk the Emerald Dream. This one stands empty."
+      ],
+      "sources": ["warcraft.wiki.gg: Ban'Thallow Barrow Den", "warcraft.wiki.gg: Barrow den"]
+    },
+    {
+      "id": 618017,
+      "kind": "place",
+      "title": "Moon Horror Den",
+      "triggers": [{ "areaId": 3139 }],
+      "body": [
+        "A small cave northeast of Everlook, the haunt of raging owlbeasts.",
+        "Wildkin are known to guard secrets of the night elves, which is why Trull Failbane in Felwood wants the raging owlbeasts of central Winterspring cleared away and the land opened."
+      ],
+      "sources": ["warcraft.wiki.gg: Moon Horror Den", "quest 4521 text", "creature 7451"]
+    },
+    {
       "id": 618300,
       "kind": "person",
       "title": "Donova Snowden",

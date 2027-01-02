@@ -180,6 +180,39 @@
       "sources": ["quests 6131, 8461, 8465 descriptions", "npcs 11554, 15395 gossip"]
     },
     {
+      "id": 361016,
+      "kind": "place",
+      "title": "Irontree Cavern",
+      "triggers": [{ "areaId": 1768 }, { "kill": 7101 }, { "kill": 7104 }],
+      "body": [
+        "A deep cave in the north of Felwood, where warpwood elementals crowd the dark. Shredders and moss flayers roam its passages, and a bog beast called Dessecus dwells among them.",
+        "Arathandris Silversky of the Cenarion Circle believes these creatures are beyond any cleansing. Their sap, the blood amber, may yet show how to save other forms of life."
+      ],
+      "sources": ["quest 4101 text", "creatures 7100, 7101, 7104", "warcraft.wiki.gg: Irontree Cavern, Dessecus"]
+    },
+    {
+      "id": 361017,
+      "kind": "place",
+      "title": "Shadow Hold",
+      "triggers": [{ "areaId": 1770 }, { "talk": 9516 }, { "talk": 14522 }, { "kill": 9517 }],
+      "body": [
+        "Once a night elf barrow den, now the main fortress of the Shadow Council in Jaedenar, a warren of tunnels where warlocks walk with their demons. Lord Banehollow keeps court here while suspecting a servant, Ulathek, of plotting against him. Another servant, Ur'dan, sells rare wares to those who can pay.",
+        "The way leads only downward. At the bottom waits Shadow Lord Fel'dan, attended by two succubi."
+      ],
+      "sources": ["quests 5157, 5242, 7623, 7624, 7625 texts", "creatures 9516, 9517, 14522", "warcraft.wiki.gg: Shadow Hold"]
+    },
+    {
+      "id": 361018,
+      "kind": "place",
+      "title": "Shrine of the Deceiver",
+      "triggers": [{ "areaId": 1771 }],
+      "body": [
+        "A corrupted barrow den at Jaedenar, given over to the warlocks of the Shadow Council. Adepts, cultists, guardians, and hounds keep watch around it.",
+        "The shrine takes its name from Kil'jaeden the Deceiver, a lord of the Burning Legion."
+      ],
+      "sources": ["creatures 7112, 7113, 7115, 7125", "warcraft.wiki.gg: Shrine of the Deceiver"]
+    },
+    {
       "id": 361300,
       "kind": "person",
       "title": "Greta Mosshoof",

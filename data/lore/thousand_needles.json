@@ -168,6 +168,38 @@
       "sources": ["creatures 4147, 4150, 4151, 4158", "quest 1175"]
     },
     {
+      "id": 400015,
+      "kind": "place",
+      "title": "Roguefeather Den",
+      "triggers": [{ "areaId": 487 }],
+      "body": [
+        "A small cavern west of Freewind Post, where screeching harpies guard their stores of food at the back.",
+        "Dorn Plainstalker sends seekers here as a test of endurance: spoil the harpies' provisions, survive their fury, and face Grenka Bloodscreech when she comes in answer."
+      ],
+      "sources": ["quest 1150 text", "creatures 4100, 4101, 4104", "warcraft.wiki.gg: Roguefeather Den"]
+    },
+    {
+      "id": 400016,
+      "kind": "place",
+      "title": "The Weathered Nook",
+      "triggers": [{ "areaId": 488 }, { "talk": 2986 }, { "talk": 5905 }],
+      "body": [
+        "A small, hidden cave on the northern wall of Thousand Needles, home to Dorn Plainstalker and the tauren Prate Cloudseer. Dorn tries the faith, endurance, and strength of those who come seeking. Prate guides shamans toward the totem of air."
+      ],
+      "sources": ["quests 1149, 1150, 1151, 1531, 1532 texts", "creatures 2986, 5905", "warcraft.wiki.gg: The Weathered Nook, Prate Cloudseer"]
+    },
+    {
+      "id": 400017,
+      "kind": "place",
+      "title": "Splithoof Hold",
+      "triggers": [{ "areaId": 1557 }, { "kill": 7404 }],
+      "body": [
+        "A cave in Splithoof Crag that the Galak centaur have made into a stronghold, heavily guarded even by the standards of the crag.",
+        "Here burns the Sacred Flame, which holds a centaur relic, the Cloven Hoof. Rau Cliffrunner of Freewind Post would have the flame doused just long enough to take it, though water will not keep it out for long."
+      ],
+      "sources": ["quest 1197 text", "warcraft.wiki.gg: Splithoof Hold", "creature 7404", "gameobject 20807"]
+    },
+    {
       "id": 400300,
       "kind": "person",
       "title": "Dorn Plainstalker",

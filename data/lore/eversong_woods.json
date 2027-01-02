@@ -291,6 +291,36 @@
       "sources": ["quests 8473, 10166 descriptions", "creature 15398 gossip"]
     },
     {
+      "id": 3430207,
+      "kind": "place",
+      "title": "Commons Hall",
+      "triggers": [{ "areaId": 3662 }, { "kill": 15949 }],
+      "body": [
+        "A hall in the Ruins of Silvermoon, where a bonfire now burns in the middle of the floor. The Wretched have made it theirs under Thaelis the Hungerer, a ringleader wanted for crimes against the people of Silvermoon, the murder of two city guards among them."
+      ],
+      "sources": ["quest 8468", "creature 15949", "warcraft.wiki.gg: Commons Hall, Thaelis the Hungerer"]
+    },
+    {
+      "id": 3430208,
+      "kind": "place",
+      "title": "Derelict Manor",
+      "triggers": [{ "areaId": 3663 }],
+      "body": [
+        "A run-down manor in Eversong Woods, the forest of golden and crimson leaves that surrounds Silvermoon City."
+      ],
+      "sources": ["warcraft.wiki.gg: Derelict Manor", "existing entry Eversong Woods"]
+    },
+    {
+      "id": 3430209,
+      "kind": "place",
+      "title": "Huntress of the Sun",
+      "triggers": [{ "areaId": 3664 }],
+      "body": [
+        "A golden statue among the Ruins of Silvermoon, set on a broad medallion: an elven archer with her bow drawn and aimed at the sky. Wretched prowl the broken streets around her."
+      ],
+      "sources": ["creature 15644", "warcraft.wiki.gg: Huntress of the Sun"]
+    },
+    {
       "id": 3430030,
       "kind": "person",
       "title": "Aeldon Sunbrand",

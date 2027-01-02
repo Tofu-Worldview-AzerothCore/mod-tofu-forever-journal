@@ -191,6 +191,28 @@
       "sources": ["quests 25, 1056", "npc 4489 gossip and lines"]
     },
     {
+      "id": 406017,
+      "kind": "place",
+      "title": "Windshear Mine",
+      "triggers": [{ "areaId": 2160 }],
+      "body": [
+        "A mine at the eastern end of Windshear Crag, where the Windshear kobolds dig while the Venture Company strips the land around it. Diggers, geomancers, and overlords crowd the workings.",
+        "Gaxim Rustfizzle wants the company's letters taken from inside, with a wagon of explosives near the entrance set off as a noisy distraction."
+      ],
+      "sources": ["quests 1062, 1080 texts", "page text 421, 931", "creatures 3999, 4003, 4004"]
+    },
+    {
+      "id": 406018,
+      "kind": "place",
+      "title": "Boulderslide Cavern",
+      "triggers": [{ "areaId": 3157 }],
+      "body": [
+        "The cave at the end of Boulderslide Ravine. Kobolds dig here at a frantic pace for Resonite, a rare purple crystal that glows, and let no one near it.",
+        "The crystals carry a trace of earthen magic. The digging has reached a Resonite cask in which an earthen named Goggeroc lies asleep, a threat that Mor'rogal of Sun Rock Retreat wants ended."
+      ],
+      "sources": ["quests 6421, 6481 texts", "gameobject 178145", "warcraft.wiki.gg: Boulderslide Cavern"]
+    },
+    {
       "id": 406300,
       "kind": "person",
       "title": "Gaxim Rustfizzle",

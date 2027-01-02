@@ -235,6 +235,38 @@
       "sources": ["quest 816 description and offer text", "creatures 3193, 3227, 10685, 3300, 3126 (who is found there)"]
     },
     {
+      "id": 14208,
+      "kind": "place",
+      "title": "Dustwind Cave",
+      "triggers": [{ "areaId": 371 }, { "kill": 3199 }],
+      "body": [
+        "A small cave in the cliffs above Razorwind Canyon, northeast of Razor Hill. The Burning Blade uses it as a hideout, and neophytes of the cult come here to learn under its cultists.",
+        "Horde shamans who seek the totem of fire are sent up to take a reagent pouch from one of the cultists."
+      ],
+      "sources": ["quest 1525 text", "creatures 3196, 3199", "warcraft.wiki.gg: Dustwind Cave"]
+    },
+    {
+      "id": 14209,
+      "kind": "place",
+      "title": "Hidden Path",
+      "triggers": [{ "areaId": 638 }],
+      "body": [
+        "A secret way through the mountains by the Valley of Trials. It ends at Spirit Rock, and from its heights a traveler can look out over the Barrens.",
+        "Young shamans follow it with an earth sapta to drink at the rock, for a sapta is drunk only in a holy place."
+      ],
+      "sources": ["quest 1517 text", "warcraft.wiki.gg: Hidden Path"]
+    },
+    {
+      "id": 14210,
+      "kind": "place",
+      "title": "Razor Hill Barracks",
+      "triggers": [{ "areaId": 2337 }, { "talk": 3169 }, { "talk": 3173 }, { "talk": 3706 }, { "talk": 5943 }, { "talk": 3164 }],
+      "body": [
+        "The largest building in Razor Hill, where people come to learn and to restock. Tarshaw Jaggedscar teaches warriors here, Swart teaches shamans, Tai'jin teaches priests, and Rawrk shows anyone willing how to bind a wound. Jark sells everyday goods."
+      ],
+      "sources": ["creatures 3169, 3173, 3706, 5943, 3164", "warcraft.wiki.gg: Razor Hill Barracks"]
+    },
+    {
       "id": 14030,
       "kind": "person",
       "title": "Eitrigg",

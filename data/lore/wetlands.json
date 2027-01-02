@@ -245,6 +245,28 @@
       "sources": ["book pages 1920 to 1927, 2019, 2021", "warcraft.wiki.gg: Wetlands (Grim Batol)"]
     },
     {
+      "id": 11022,
+      "kind": "place",
+      "title": "Menethil Keep",
+      "triggers": [{ "areaId": 2103 }, { "talk": 2104 }],
+      "body": [
+        "The four-towered stone keep of Menethil Harbor, held for Ironforge. Captain Stoutfist commands the town's militia from its war room and asks for help against the Dragonmaw orcs, who have built catapults to lay siege to the harbor.",
+        "Old books on the ordering of Azeroth and the charge of the dragonflights can be read on the same floor."
+      ],
+      "sources": ["quests 465, 473 texts", "creature 2104", "gameobjects 175725, 175726", "warcraft.wiki.gg: Menethil Keep"]
+    },
+    {
+      "id": 11023,
+      "kind": "place",
+      "title": "Deepwater Tavern",
+      "triggers": [{ "areaId": 2104 }, { "talk": 4963 }, { "talk": 2911 }, { "talk": 1464 }],
+      "body": [
+        "The tavern of Menethil Harbor, where Innkeeper Helbrek keeps house and Mikhail tends the bar.",
+        "Archaeologist Flagongut of the Explorers' League has holed up here to await an escort to Whelgar's excavation. Not every guest is honest: a man called Tapoke \"Slim\" Jahn listens a little too closely and keeps near the door."
+      ],
+      "sources": ["quests 942, 1249 texts", "creatures 1464, 2911, 4962, 4963", "warcraft.wiki.gg: Deepwater Tavern"]
+    },
+    {
       "id": 11300,
       "kind": "person",
       "title": "Rethiel the Greenwarden",

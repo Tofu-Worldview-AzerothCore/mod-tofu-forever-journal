@@ -223,6 +223,17 @@
       "sources": ["quests 261, 6134; creatures 11559, 11561, 11578"]
     },
     {
+      "id": 405020,
+      "kind": "place",
+      "title": "Bolgan's Hole",
+      "triggers": [{ "areaId": 600 }, { "kill": 5602 }],
+      "body": [
+        "A cave in Gelkis Village, home to the foremost of the Gelkis centaur and their leader, Khan Shaka.",
+        "Crystals called the tears of Theradras are hoarded inside. The Gelkis believe that Theradras, mother of the centaur, protects them. The rival Magram scorn the idea, and want both the tears broken and the Khan's head."
+      ],
+      "sources": ["warcraft.wiki.gg: Bolgan's Hole", "quests 1369, 1375 texts", "creature 5602", "gameobject 22246"]
+    },
+    {
       "id": 405300,
       "kind": "person",
       "title": "Selendra",

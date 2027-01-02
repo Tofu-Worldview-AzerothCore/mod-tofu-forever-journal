@@ -290,6 +290,16 @@
       "sources": ["npc 15600 gossip", "quest 8720", "reference: Ravencrest Monument", "pre-Cataclysm lore from memory: Kur'talos Ravencrest"]
     },
     {
+      "id": 16026,
+      "kind": "place",
+      "title": "Scalebeard's Cave",
+      "triggers": [{ "areaId": 3140 }],
+      "body": [
+        "A cave on a small island in the western Bay of Storms. It is the home of Scalebeard, a great turtle, though its owner is often away hunting in the sea."
+      ],
+      "sources": ["warcraft.wiki.gg: Scalebeard's Cave", "creature 13896"]
+    },
+    {
       "id": 16300,
       "kind": "person",
       "title": "Loramus Thalipedes",

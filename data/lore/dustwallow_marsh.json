@@ -301,6 +301,28 @@
       "sources": ["quests 8970, 11140, 11142 texts", "npc 15552 lines", "reference: Alcaz Island"]
     },
     {
+      "id": 15027,
+      "kind": "place",
+      "title": "Foothold Citadel",
+      "triggers": [{ "areaId": 514 }, { "talk": 4948 }, { "talk": 4964 }, { "talk": 8141 }, { "talk": 4889 }, { "talk": 4890 }, { "talk": 4891 }, { "talk": 12939 }],
+      "body": [
+        "The great barracks of Theramore, standing east of Lady Jaina Proudmoore's tower, and the headquarters of the city's guard. Captain Garran Vimes works from the top floor, where the burning of the Shady Rest Inn is under investigation. Clerk Lendry is found close by.",
+        "Below, soldiers find a gunsmith, a weaponsmith, a chef, and a surgeon close at hand."
+      ],
+      "sources": ["quests 1282, 1302, 11151 texts", "creatures 4944, 5083, 4889, 4890, 4891, 12939", "warcraft.wiki.gg: Foothold Citadel"]
+    },
+    {
+      "id": 15028,
+      "kind": "place",
+      "title": "Emberstrife's Den",
+      "triggers": [{ "areaId": 2158 }, { "talk": 10321 }, { "kill": 10321 }],
+      "body": [
+        "A large cave in the Wyrmbog, the lair of Emberstrife, an ancient black drake and old gatekeeper of Nefarian. His duty is to test the dragonspawn who hope to rise into Onyxia's elite guard, and he demands the skulls of champions from the other dragonflights.",
+        "Champions of the Horde have crept in wearing an amulet that disguises them as one of the black brood."
+      ],
+      "sources": ["quests 6570, 6582, 6583, 6601 texts", "creature 10321", "warcraft.wiki.gg: Emberstrife's Den"]
+    },
+    {
       "id": 15300,
       "kind": "person",
       "title": "Lady Jaina Proudmoore",

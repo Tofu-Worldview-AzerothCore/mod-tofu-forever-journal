@@ -179,6 +179,17 @@
       "sources": ["quests 5215, 5092, 5097", "creature 10838, 11056, 12425 gossip and quests 6184, 6185"]
     },
     {
+      "id": 28016,
+      "kind": "place",
+      "title": "Mardenholde Keep",
+      "triggers": [{ "areaId": 203 }, { "talk": 1842 }],
+      "body": [
+        "The fortress keep of Hearthglen. Tirion Fordring once ruled from it as Lord of Mardenholde, until he was found guilty of treason and sent into exile.",
+        "His son Taelan took his place and now commands here as Highlord of the Scarlet Crusade, with the Crusade's cavaliers and paladins about him. An outsider who hopes to reach him had best wear a Scarlet face."
+      ],
+      "sources": ["quests 5861, 5862 texts", "broadcast text 7222", "creatures 1842, 1836, 1834", "warcraft.wiki.gg: Mardenholde Keep"]
+    },
+    {
       "id": 28300,
       "kind": "person",
       "title": "Chromie",

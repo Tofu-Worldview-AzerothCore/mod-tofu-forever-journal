@@ -180,6 +180,17 @@
       "sources": ["quests 91, 94, 249 texts", "creatures 397, 819"]
     },
     {
+      "id": 44016,
+      "kind": "place",
+      "title": "Stonewatch Keep",
+      "triggers": [{ "areaId": 2099 }, { "kill": 334 }],
+      "body": [
+        "The main stronghold of Stonewatch, lost by the people of Lakeshire to the Blackrock clan. Warlord Gath'Ilzogg holds the upper keep with Singe close by, plotting new blows against the town while gladiators, hunters, and shadowcasters stand guard.",
+        "The conquerors are not at ease. Morganth, whose magic was blamed for the fury of their attack, is now at odds with them."
+      ],
+      "sources": ["quests 169, 248 texts", "page text 31", "creatures 334, 335, 436, 4462, 4464", "warcraft.wiki.gg: Stonewatch Keep"]
+    },
+    {
       "id": 44300,
       "kind": "person",
       "title": "Magistrate Solomon",

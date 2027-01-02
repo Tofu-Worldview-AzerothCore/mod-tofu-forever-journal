@@ -189,6 +189,27 @@
       "sources": ["quests 8743, 8745; creature 15693 lines"]
     },
     {
+      "id": 1377017,
+      "kind": "place",
+      "title": "Twilight's Run",
+      "triggers": [{ "areaId": 3446 }, { "kill": 15202 }],
+      "body": [
+        "A cave tucked into the northeast corner of Silithus, used by the Twilight's Hammer as one of its bases. Vyral the Vile, the cult's local leader, haunts it. Huum Wildmane of Cenarion Hold wants him dead and his signet ring brought back."
+      ],
+      "sources": ["quest 8321 text", "creature 15202", "warcraft.wiki.gg: Twilight's Run"]
+    },
+    {
+      "id": 1377018,
+      "kind": "place",
+      "title": "Ortell's Hideout",
+      "triggers": [{ "areaId": 3447 }, { "talk": 15194 }],
+      "body": [
+        "A small cave in southeastern Silithus, home to Hermit Ortell, who left the Twilight's Hammer and is still hunted for it.",
+        "Ortell asks for help against the old order: with the three chapters of the Twilight Lexicon a coded tablet can be read, and its secrets sent to Commander Mar'alith of the Cenarion forces."
+      ],
+      "sources": ["quests 8279, 8287, 8323 texts", "warcraft.wiki.gg: Ortell's Hideout", "creature 15194"]
+    },
+    {
       "id": 1377300,
       "kind": "person",
       "title": "Commander Mar'alith",

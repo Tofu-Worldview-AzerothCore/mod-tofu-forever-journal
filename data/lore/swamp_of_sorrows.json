@@ -147,6 +147,17 @@
       "sources": ["quests 3374, 3512 texts", "creature 5353 gossip and spoken line", "creatures 740, 741"]
     },
     {
+      "id": 8013,
+      "kind": "place",
+      "title": "Stagalbog Cave",
+      "triggers": [{ "areaId": 1817 }, { "kill": 950 }],
+      "body": [
+        "A large cave in Stagalbog, in the east of the swamp, home to murlocs of the marsh. Their leader, the Swamp Talker, is the one to fear.",
+        "A badly wounded Horde soldier, Bengor, tells of a murloc ambush on the way to the Blasted Lands, and of the Swamp Talker taking a set of orders from Bengor's hands. Bengor's last words before passing out point east, to a cave."
+      ],
+      "sources": ["quest 2623 text", "creatures 950, 752", "warcraft.wiki.gg: Stagalbog Cave"]
+    },
+    {
       "id": 8300,
       "kind": "person",
       "title": "Fel'zerul",

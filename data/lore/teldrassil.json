@@ -159,6 +159,17 @@
       "sources": ["quests 6341, 6342, 6343 descriptions and reward texts", "quests 3661, 978, 979 descriptions (Erelas Ambersky's wildkin research)", "quest 5250 description (Daryn Lightwind)", "creatures 3838 Vesprystus, 10118 Nessa Shadowsong, 7916 Erelas Ambersky gossip", "pre-Cataclysm lore: Rut'theran portal to Darnassus"]
     },
     {
+      "id": 141014,
+      "kind": "place",
+      "title": "The Cleft",
+      "triggers": [{ "areaId": 263 }],
+      "body": [
+        "A furbolg den northwest of Dolanaar, below the road to Darnassus. Its Gnarlpine are corrupted like the rest of their tribe. Their ambushers fall upon travelers and threaten the news and trade that pass along the road every day.",
+        "Moon Priestess Amara watches the road and asks passing adventurers to thin the furbolgs' numbers."
+      ],
+      "sources": ["quest 487 text", "creatures 2151, 2152", "warcraft.wiki.gg: Cleft"]
+    },
+    {
       "id": 141030,
       "kind": "person",
       "title": "Corithras Moonrage",

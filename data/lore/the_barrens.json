@@ -335,6 +335,28 @@
       "sources": ["creatures 12034, 3244, 3246, 3242 (who is found there)", "area name"]
     },
     {
+      "id": 17211,
+      "kind": "place",
+      "title": "Fray Island",
+      "triggers": [{ "areaId": 720 }, { "talk": 6236 }],
+      "body": [
+        "A small, dry island off the Barrens coast, south of Ratchet, reached by the sand bar shallows of the Merchant Coast. Warriors come here to meet and to fight. Klannoc Macleod, the Islander, is their chief.",
+        "Those who would learn from him must first survive the Affray. Twiggy Flathead announces the challenger, the crowd gathers round the grate, and the fighters come on until Big Will himself steps down."
+      ],
+      "sources": ["quests 1718, 1719 texts", "creatures 6236, 6248", "broadcast text 2301, 2319", "warcraft.wiki.gg: Fray Island"]
+    },
+    {
+      "id": 17212,
+      "kind": "place",
+      "title": "The Great Lift",
+      "triggers": [{ "areaId": 1718 }],
+      "body": [
+        "A great wooden elevator built by the tauren, carrying travelers between the southern edge of the Barrens and the floor of Thousand Needles far below.",
+        "Guards keep watch at the top. Grish Longrunner has stood there long enough to grow thoroughly tired of it, and would much rather be home with family."
+      ],
+      "sources": ["quests 1196, 5881 texts", "creatures 12576, 10079", "warcraft.wiki.gg: Great Lift"]
+    },
+    {
       "id": 17030,
       "kind": "person",
       "title": "Thork",

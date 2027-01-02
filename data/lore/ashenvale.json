@@ -444,6 +444,17 @@
       "sources": ["reference: Southfury River creatures", "pre-Cataclysm lore from memory: Southfury River"]
     },
     {
+      "id": 331040,
+      "kind": "place",
+      "title": "Kargathia Keep",
+      "triggers": [{ "areaId": 2637 }],
+      "body": [
+        "A spiked orc stronghold at the eastern end of Ashenvale, just west of the Southfury River and inside the Warsong lumber operation. It takes its name from the orc Kargath Bladefist.",
+        "Officers of the Warsong clan run their affairs from here. Its place near the river means help from Orgrimmar can reach it if open battle breaks out with the Alliance."
+      ],
+      "sources": ["creatures 11682, 11683", "warcraft.wiki.gg: Kargathia Keep"]
+    },
+    {
       "id": 331300,
       "kind": "person",
       "title": "Raene Wolfrunner",

@@ -410,6 +410,61 @@
       "sources": ["quests 207, 629"]
     },
     {
+      "id": 33037,
+      "kind": "place",
+      "title": "The Stockpile",
+      "triggers": [{ "areaId": 106 }, { "kill": 813 }],
+      "body": [
+        "A cave complex at the back of Kurzen's Compound, and the innermost refuge of the renegade colonel. Kurzen gives his orders from deep inside, with the most skilled and loyal of his soldiers between him and any visitor.",
+        "The rebels want more from these tunnels than the colonel's head. Somewhere among them sits Bookie Herod's strongbox, and what it holds points to a traitor in the Rebel Camp."
+      ],
+      "sources": ["quests 202, 328, 329, 574 texts", "creature 813", "gameobject 288", "warcraft.wiki.gg: The Stockpile, Colonel Kurzen"]
+    },
+    {
+      "id": 33038,
+      "kind": "place",
+      "title": "Janeiro's Point",
+      "triggers": [{ "areaId": 312 }, { "kill": 1493 }],
+      "body": [
+        "A little island off Booty Bay, where a giant stone goblin stands with arms spread wide.",
+        "The sea giant Mok'rash keeps the statue company and bellows for Captain Smotts to come out and play. Mok'rash is one of three giants who smashed Smotts' ships and killed the crews, three times over, and the captain would cheer the news of this one's death."
+      ],
+      "sources": ["creature_text 1493", "quest 8552 text", "creature 1493", "warcraft.wiki.gg: Janeiro's Point"]
+    },
+    {
+      "id": 33039,
+      "kind": "place",
+      "title": "The Crimson Veil",
+      "triggers": [{ "areaId": 1757 }, { "talk": 2546 }, { "kill": 2547 }],
+      "body": [
+        "The Bloodsail flagship, riding at anchor off the Wild Shore. Fleet Master Firallon waits below decks with work for anyone who is no friend of Booty Bay.",
+        "The plan of attack is Firallon's own. Ironpatch is to fire the guns and keep the Blackwater ships from leaving or entering port, and once the barrage is done the Veil will come alongside the Riptide with reserves."
+      ],
+      "sources": ["quests 1036, 4621 texts", "page text 307", "creatures 2546, 2547", "warcraft.wiki.gg: The Crimson Veil"]
+    },
+    {
+      "id": 33040,
+      "kind": "place",
+      "title": "The Riptide",
+      "triggers": [{ "areaId": 1758 }, { "kill": 2548 }, { "kill": 2549 }],
+      "body": [
+        "The westernmost of the three Bloodsail ships off the Wild Shore, under the goblin Captain Keelhaul, with the big tauren Garr Salthoof aboard.",
+        "The written orders give this crew the assault itself. The Riptide is to close on Booty Bay's shore from the southeast and put the men ashore on foot at the signal, while Salthoof leads a party that goes in swinging. Fleet Master Seahorn of the town wants Keelhaul dead before any of that can happen."
+      ],
+      "sources": ["page text 306", "quest 608 text", "creatures 2548, 2549", "warcraft.wiki.gg: The Riptide"]
+    },
+    {
+      "id": 33041,
+      "kind": "place",
+      "title": "The Damsel's Luck",
+      "triggers": [{ "areaId": 1759 }, { "kill": 2550 }, { "kill": 2551 }],
+      "body": [
+        "The easternmost of the three Bloodsail ships off the Wild Shore, there to see to the fleet's supplies. The gnome Captain Stillwater commands, with a golem called Brutus on board.",
+        "When the raid on Booty Bay comes, this is the crew meant to haul up the plunder. Fleet Master Seahorn of the town would rather see Stillwater dead first."
+      ],
+      "sources": ["page text 303, 305", "quest 608 text", "creatures 2550, 2551", "warcraft.wiki.gg: The Damsel's Luck"]
+    },
+    {
       "id": 33300,
       "kind": "person",
       "title": "Hemet Nesingwary Jr.",

@@ -286,6 +286,28 @@
       "sources": ["quests 7441, 7461, 7481, 7482, 7488; creature 11486 gossip and lines", "warcraft.wiki.gg: Dire Maul"]
     },
     {
+      "id": 357026,
+      "kind": "place",
+      "title": "Wildwind Lake",
+      "triggers": [{ "areaId": 1102 }],
+      "body": [
+        "A stretch of water beside Camp Mojache. Krueg Skullsplitter waits by the lake, having come to Feralas with companions on an errand for masters in Orgrimmar.",
+        "Krueg hopes to sew a new cloak for a life-mate from the gossamer wings of sprite darters."
+      ],
+      "sources": ["quest 2973 text", "creature 4544", "warcraft.wiki.gg: Wildwind Lake"]
+    },
+    {
+      "id": 357027,
+      "kind": "place",
+      "title": "Shalzaru's Lair",
+      "triggers": [{ "areaId": 3117 }, { "kill": 8136 }],
+      "body": [
+        "A winding naga cave at the northern end of the Isle of Dread, its chambers linked by water. Hatecrest sorceresses and serpent guards watch the passages.",
+        "Deep inside waits Lord Shalzaru, a cruel naga royal. During an excavation here he uncovered a strange relic, and Latronicus Moonspear wants both his death and the object brought back to Feathermoon."
+      ],
+      "sources": ["quest 2870 text", "warcraft.wiki.gg: Shalzaru's Lair", "creature 8136"]
+    },
+    {
       "id": 357300,
       "kind": "person",
       "title": "Shandris Feathermoon",

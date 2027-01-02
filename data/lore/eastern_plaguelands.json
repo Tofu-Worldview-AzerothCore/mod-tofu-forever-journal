@@ -322,6 +322,48 @@
       "sources": ["quests 12670, 12701, 12722, 12800"]
     },
     {
+      "id": 139029,
+      "kind": "place",
+      "title": "The Scarlet Basilica",
+      "triggers": [{ "areaId": 2267 }],
+      "body": [
+        "A great cathedral of the Scarlet Crusade inside the walls of Tyr's Hand, built on much the same lines as the Cathedral of Light in Stormwind. The city's abbey stands close by.",
+        "Crusader Lord Valdelmar walks its halls and the ground outside, and receives the commands of the Grand Crusader. Praetorians, curates, and archmages of the Crusade stand watch throughout."
+      ],
+      "sources": ["quest 6146 text", "creatures 11898, 9448, 9450, 9451", "warcraft.wiki.gg: Scarlet Basilica, Tyr's Hand"]
+    },
+    {
+      "id": 139030,
+      "kind": "place",
+      "title": "Mazra'Alor",
+      "triggers": [{ "areaId": 2274 }],
+      "body": [
+        "A large troll ziggurat at the heart of Zul'Mashar. Shadow hunters of the Mossflayer tribe keep to its heights, looking down over the rest of their town."
+      ],
+      "sources": ["creature 8561", "warcraft.wiki.gg: Mazra'Alor"]
+    },
+    {
+      "id": 139031,
+      "kind": "place",
+      "title": "Terrorweb Tunnel",
+      "triggers": [{ "areaId": 2626 }, { "kill": 16184 }],
+      "body": [
+        "A long, winding passage through the mountain between Terrordale and the Thondroril River. Crypt fiends, the nerubian dead of the Scourge, infest its length, and a Nerubian Overseer stalks among them. Those who hunt such creatures know the tunnel as a good place to find them."
+      ],
+      "sources": ["npc text 8408", "creature 16184", "warcraft.wiki.gg: Terrorweb Tunnel"]
+    },
+    {
+      "id": 139032,
+      "kind": "place",
+      "title": "Acherus: The Ebon Hold",
+      "triggers": [{ "areaId": 4281 }, { "talk": 31084 }, { "talk": 29196 }, { "talk": 29195 }],
+      "body": [
+        "A floating necropolis, once the Lich King's citadel of death, and now the home of the Knights of the Ebon Blade, who took it back from the Scourge.",
+        "In the Hall of Command the masters of blood, frost, and unholy train their fellow death knights. Above lies the Heart of Acherus, which Patchwerk and a horde of abominations held against the returning knights."
+      ],
+      "sources": ["quests 12636, 12801, 12849, 13165, 13166 texts", "creatures 31084, 29196, 29195"]
+    },
+    {
       "id": 139300,
       "kind": "person",
       "title": "Tirion Fordring",

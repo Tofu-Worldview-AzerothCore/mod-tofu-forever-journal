@@ -213,6 +213,38 @@
       "sources": ["warcraft.wiki.gg: Arathi Highlands", "book pages 1869, 1877", "creatures 2563, 2559"]
     },
     {
+      "id": 45019,
+      "kind": "place",
+      "title": "The Tower of Arathor",
+      "triggers": [{ "areaId": 325 }],
+      "body": [
+        "A mage tower in the south-west of Stromgarde, in what was once the city's mage quarter. Archmage Trelane tried to hold it when the city came under siege, failed, and fled, leaving many belongings behind.",
+        "Boulderfist ogres have the run of it now. Trelane's chests still sit inside, and gems taken from the tower can be made into keys that wake its old defenses."
+      ],
+      "sources": ["quests 690, 694, 695, 696 texts", "gameobjects 2716 to 2718", "creatures 2569, 2570, 2571", "warcraft.wiki.gg: Tower of Arathor"]
+    },
+    {
+      "id": 45020,
+      "kind": "place",
+      "title": "The Sanctum",
+      "triggers": [{ "areaId": 326 }, { "kill": 2780 }, { "kill": 2781 }, { "kill": 2782 }],
+      "body": [
+        "Beyond Stromgarde's chapel lies the crypt of the Trollbane family, where King Thoras Trollbane is entombed. Wardings seal the tomb, and only the four sigils divided among the survivors of Stromgarde, joined into one, can break them.",
+        "The stone hands on the tomb hold Trol'kalar, the sword that Lord Ignaeus once carried against the trolls. Caretakers Nevlin, Weston, and Alaric linger close by."
+      ],
+      "sources": ["quests 639, 645 texts", "gameobject 2703", "creatures 2780, 2781, 2782", "warcraft.wiki.gg: Sanctum (Stromgarde Keep)"]
+    },
+    {
+      "id": 45021,
+      "kind": "place",
+      "title": "Witherbark Caverns",
+      "triggers": [{ "areaId": 1837 }],
+      "body": [
+        "Behind Witherbark Village, in the south-east of the Highlands, a large cavern opens into the hills. The Witherbark forest trolls hold this ground, and the leaders of the tribe are often found inside, Zalas Witherbark among them."
+      ],
+      "sources": ["creature 2605", "warcraft.wiki.gg: Witherbark Village"]
+    },
+    {
       "id": 45300,
       "kind": "person",
       "title": "Captain Nials",

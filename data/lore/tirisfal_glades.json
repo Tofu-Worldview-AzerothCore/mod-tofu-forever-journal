@@ -257,6 +257,16 @@
       "sources": ["creatures 10359, 13158, 1555, 1537, 1538, 4281, 1549 (who is found there)"]
     },
     {
+      "id": 85207,
+      "kind": "place",
+      "title": "Brill Town Hall",
+      "triggers": [{ "areaId": 2118 }, { "talk": 1499 }],
+      "body": [
+        "The most prominent building in Brill. Magistrate Sevren governs the town from within, keeps records of its dead, and sends the Forsaken out against the Rot Hide gnolls who rob the mass graves for the Scourge."
+      ],
+      "sources": ["quests 358, 440 texts", "creature 1499", "warcraft.wiki.gg: Brill Town Hall"]
+    },
+    {
       "id": 85030,
       "kind": "person",
       "title": "Executor Zygand",

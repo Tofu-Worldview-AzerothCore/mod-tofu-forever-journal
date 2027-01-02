@@ -81,6 +81,37 @@
       "sources": ["creature 7376 found in the area", "warcraft.wiki.gg: Deadwind Pass (subzone on the map)"]
     },
     {
+      "id": 41007,
+      "kind": "place",
+      "title": "Ariden's Camp",
+      "triggers": [{ "areaId": 2560 }],
+      "body": [
+        "A deserted campsite just north of the road that runs through Deadwind Pass from Duskwood to the Swamp of Sorrows. A campfire marks the spot."
+      ],
+      "sources": ["gameobject 176464", "warcraft.wiki.gg: Ariden's Camp"]
+    },
+    {
+      "id": 41008,
+      "kind": "place",
+      "title": "The Master's Cellar",
+      "triggers": [{ "areaId": 2837 }],
+      "body": [
+        "South of Karazhan lie the ruins of a small village, and beneath them the cellars. One way down leads to a great wine cellar, another to a cellar whose floor has fallen through into caves. The dead crowd both.",
+        "There is a well down here, and an underground pond. Archmage Alturus wants readings from each, and they show a tower strangely drained of power, with only a faint demonic echo."
+      ],
+      "sources": ["quest 9824 texts", "creatures 12377 to 12380, 7370", "warcraft.wiki.gg: Master's Cellar"]
+    },
+    {
+      "id": 41009,
+      "kind": "place",
+      "title": "Grosh'gok Compound",
+      "triggers": [{ "areaId": 2937 }],
+      "body": [
+        "The southernmost and largest of the caves in the Vice, and the base of the Deadwind ogres. Their brutes, maulers, warlocks, and ogre magi hold the ground around it."
+      ],
+      "sources": ["creatures 7369, 7371, 7372, 7379", "warcraft.wiki.gg: Grosh'gok Compound, Deadwind Ogre"]
+    },
+    {
       "id": 41300,
       "kind": "person",
       "title": "Archmage Alturus",
