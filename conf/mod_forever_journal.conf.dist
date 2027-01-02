@@ -213,23 +213,23 @@ Journal.PvpRank.Enable = 0
 #    Journal.PvpRank.KillRequirement.Rank1 ... Rank14
 #        Description: Lifetime honorable kills each rank needs. A rank never needs fewer than the one
 #                     below it. .reload config reads new values; titles already granted stay.
-#        Default:     50, 200, 500, 1000, 1600, 2500, 3500, 5000, 7500, 11000, 16000, 23000, 32000, 45000
+#        Default:     25, 100, 250, 500, 800, 1250, 1750, 2500, 3750, 5500, 8000, 11500, 16000, 22500
 #
 
-Journal.PvpRank.KillRequirement.Rank1 = 50
-Journal.PvpRank.KillRequirement.Rank2 = 200
-Journal.PvpRank.KillRequirement.Rank3 = 500
-Journal.PvpRank.KillRequirement.Rank4 = 1000
-Journal.PvpRank.KillRequirement.Rank5 = 1600
-Journal.PvpRank.KillRequirement.Rank6 = 2500
-Journal.PvpRank.KillRequirement.Rank7 = 3500
-Journal.PvpRank.KillRequirement.Rank8 = 5000
-Journal.PvpRank.KillRequirement.Rank9 = 7500
-Journal.PvpRank.KillRequirement.Rank10 = 11000
-Journal.PvpRank.KillRequirement.Rank11 = 16000
-Journal.PvpRank.KillRequirement.Rank12 = 23000
-Journal.PvpRank.KillRequirement.Rank13 = 32000
-Journal.PvpRank.KillRequirement.Rank14 = 45000
+Journal.PvpRank.KillRequirement.Rank1 = 25
+Journal.PvpRank.KillRequirement.Rank2 = 100
+Journal.PvpRank.KillRequirement.Rank3 = 250
+Journal.PvpRank.KillRequirement.Rank4 = 500
+Journal.PvpRank.KillRequirement.Rank5 = 800
+Journal.PvpRank.KillRequirement.Rank6 = 1250
+Journal.PvpRank.KillRequirement.Rank7 = 1750
+Journal.PvpRank.KillRequirement.Rank8 = 2500
+Journal.PvpRank.KillRequirement.Rank9 = 3750
+Journal.PvpRank.KillRequirement.Rank10 = 5500
+Journal.PvpRank.KillRequirement.Rank11 = 8000
+Journal.PvpRank.KillRequirement.Rank12 = 11500
+Journal.PvpRank.KillRequirement.Rank13 = 16000
+Journal.PvpRank.KillRequirement.Rank14 = 22500
 
 #
 #    Journal.StockToggle.Show

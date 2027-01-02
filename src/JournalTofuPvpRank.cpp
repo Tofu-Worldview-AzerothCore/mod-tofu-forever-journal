@@ -27,8 +27,8 @@ namespace
     // The lifetime highest rank byte counts the vanilla ranks from 5 (rank 1) to 18 (rank 14).
     constexpr uint8 LIFETIME_RANK_OFFSET = 4;
 
-    // Tofu Worldview's thresholds (Chris, 2026-12-20 13:06): ranks 1 to 8 in about 25 Arathi Basin games at 19, rank 14 in about 225.
-    constexpr std::array<uint32, Journal::PvpRank::RANKS> DEFAULT_NEED = { 50, 200, 500, 1000, 1600, 2500, 3500, 5000, 7500, 11000, 16000, 23000, 32000, 45000 };
+    // Tofu Worldview's thresholds (Chris, 2026-12-20 13:06, halved 2027-01-02): ranks 1 to 8 in about 13 Arathi Basin games at 19, rank 14 in about 113.
+    constexpr std::array<uint32, Journal::PvpRank::RANKS> DEFAULT_NEED = { 25, 100, 250, 500, 800, 1250, 1750, 2500, 3750, 5500, 8000, 11500, 16000, 22500 };
 
     bool sEnabled = false;
     std::array<uint32, Journal::PvpRank::RANKS> sNeed = DEFAULT_NEED;
