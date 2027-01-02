@@ -272,6 +272,17 @@ namespace
         }
     }
 
+    // The Dungeon Finder's holiday bosses are fought at the end of Northrend, whatever the age of their dungeon.
+    uint32 BossStage(Boss const& b, uint32 map, uint32 zone)
+    {
+        if (!Era::On())
+            return 0;
+        if (b.finder)
+            return Era::WOTLK;
+        MapEntry const* entry = sMapStore.LookupEntry(map);
+        return entry && entry->Instanceable() ? Index::MapEra(map) : Era::Zone(map, zone);
+    }
+
     void AddBosses(std::vector<std::string>& rows, std::vector<uint32> const& events)
     {
         for (std::size_t i = 0; i < std::size(BOSSES); ++i)
@@ -385,17 +396,6 @@ namespace
             return 0;
         AreaTableEntry const* area = zone ? sAreaTableStore.LookupEntry(zone) : nullptr;
         return std::max<uint32>(Quests::StageOf(id), area ? Era::Zone(area->mapid, zone) : 0);
-    }
-
-    // The Dungeon Finder's holiday bosses are fought at the end of Northrend, whatever the age of their dungeon.
-    uint32 BossStage(Boss const& b, uint32 map, uint32 zone)
-    {
-        if (!Era::On())
-            return 0;
-        if (b.finder)
-            return Era::WOTLK;
-        MapEntry const* entry = sMapStore.LookupEntry(map);
-        return entry && entry->Instanceable() ? Index::MapEra(map) : Era::Zone(map, zone);
     }
 
     // G,event,stage: a progression stage that something of an event opens at, once for each.
