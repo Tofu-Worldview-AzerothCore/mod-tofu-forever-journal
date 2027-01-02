@@ -27,6 +27,7 @@ local GROUPS = {
 	K = { id = "K", order = 2, name = "Kalimdor" },
 	O = { id = "O", order = 3, name = "Outland" },
 	N = { id = "N", order = 4, name = "Northrend" },
+	G = { id = "G", order = 4.5, name = "GM Island" },
 	D = { id = "D", order = 5, name = "Dungeons", icon = ICONS .. "Achievement_Boss_EdwinVancleef" },
 	R = { id = "R", order = 6, name = "Raids", icon = ICONS .. "Achievement_Boss_LichKing" },
 	B = { id = "B", order = 7, name = "Battlegrounds", icon = ICONS .. "Achievement_BG_winWSG" },

@@ -202,7 +202,7 @@ function J.OpenBounty(section, zone, boss)
 end
 function J.OpenWorldBoss(entry) J.OpenBounty("W", nil, entry) end
 
-local ORDER = { ["Eastern Kingdoms"] = 1, ["Kalimdor"] = 2, ["Outland"] = 3, ["Northrend"] = 4, ["Dungeons and raids"] = 6, ["Elsewhere"] = 7, ["Summoned"] = 8 }
+local ORDER = { ["Eastern Kingdoms"] = 1, ["Kalimdor"] = 2, ["Outland"] = 3, ["Northrend"] = 4, ["GM Island"] = 5, ["Dungeons and raids"] = 6, ["Elsewhere"] = 7, ["Summoned"] = 8 }
 local GREEN, RED = "|cff66ff66", "|cffff6666"
 
 -- What was open is kept in JournalCharDB.tofuCreatures, by page; before 2026-12-27 as a group, and before 2026-12-26 for the three together.

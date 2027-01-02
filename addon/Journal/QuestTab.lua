@@ -28,10 +28,11 @@ local CONTINENTS = {
 	{ key = "K", name = "Kalimdor" },
 	{ key = "O", name = "Outland" },
 	{ key = "N", name = "Northrend" },
+	{ key = "G", name = "GM Island" },
 }
 local ORDERS = {
 	Z = { key = "Z", name = "By zone", tip = "Continents and their zones. A dungeon's or class's quest is in the zone of its entrance or its giver.",
-		groups = { CONTINENTS[1], CONTINENTS[2], CONTINENTS[3], CONTINENTS[4], { key = "X", name = "Miscellaneous", icon = ICONS .. "INV_Misc_Bag_08" } } },
+		groups = { CONTINENTS[1], CONTINENTS[2], CONTINENTS[3], CONTINENTS[4], CONTINENTS[5], { key = "X", name = "Miscellaneous", icon = ICONS .. "INV_Misc_Bag_08" } } },
 	S = { key = "S", name = "By source", tip = "Where a quest comes from: the world, a dungeon, a raid, PvP, a class, a profession, or an event.",
 		groups = {
 			{ key = "World", name = "World", icon = ICONS .. "INV_Misc_Map02", groups = CONTINENTS },

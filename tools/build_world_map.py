@@ -36,7 +36,7 @@ CITIES = (1519, 1537, 1657, 3557, 1637, 1638, 1497, 3487, 3703, 4395)
 DALARAN_BOX = (1052.510009765625, 222.4949951171875, 6066.669921875, 5513.330078125)  # DungeonMap.dbc 27: WorldMapArea has none for Dalaran
 FOLDER = {4395: ('Dalaran', 'Dalaran1_')}
 # Zones that no painted continent has, or that would be too small to see on it: drawn larger, at a place of our choice in its sea. box = their zone map's left, right, top, and bottom in yards of the world (the WorldMapArea row, which is custom SQL: internal repo, tofu_2026_12_30_04_gm_island_zone_map); on = where that map lies on the continent's: x, y, width, height.
-INSETS = {876: {'continent': 'kal', 'map': 'GMIsland', 'box': (16633, 16033, 16450, 16050), 'on': (302.7, 39.2, 92.6, 61.73)}}
+INSETS = {876: {'continent': 'kal', 'map': 'GMIsland', 'box': (16633, 16033, 16450, 16050), 'on': (629.1, 386.1, 92.6, 61.73)}}
 # Off the terrain or without ground of their own; their place on the map: x, y in map pixels.
 CITY_AT = {1537: (0, -5000, -900), 1497: (0, 1600, 240), 4395: (571, 5800, 640)}
 # Gilneas, never built in 3.3.5a: drawn by hand behind the Greymane Wall (column, row in chunks).
@@ -786,10 +786,10 @@ def zone_entry(z, c, mask, draw, area, wma, zone_map, overlays, hit, places, lev
         spot = hit.get(place)
         if spot and spot[0] == w and spot[1] > 0:
             marks.append('[%d] = { %s, %s }' % (place, f1(spot[1]), f1(spot[2])))
-        else:
+        elif place == z:
             marks.append('[%d] = { %d, %d }' % (place, MAP_W // 2, MAP_H // 2))
-            if place != z:
-                print('  no spot on the map:', area[z]['name'], area[place]['name'])
+        else:       # inside a building or a cave that the painted map doesn't show: a row in the list, and no dot
+            print('  no spot on the map:', area[z]['name'], area[place]['name'])
     out.append('\t\tplaces = {' + ''.join('\n\t\t\t' + x + ',' for x in cells) + ('\n\t\t' if cells else '') + '},')
     if marks:
         out.append('\t\tmarks = { ' + ', '.join(marks) + ' },')

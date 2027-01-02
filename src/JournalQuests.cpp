@@ -78,7 +78,7 @@
  * no character can do two: one per faction, class, or choice) are listed and counted once, as the
  * version the player is furthest along with.
  *
- * groups: E Eastern Kingdoms, K Kalimdor, O Outland, N Northrend, D dungeons, R raids,
+ * groups: E Eastern Kingdoms, K Kalimdor, O Outland, N Northrend, G GM Island, D dungeons, R raids,
  * B battlegrounds, C classes, P professions, W world events, X the rest. Headings are a zone's
  * area id, SORT_BASE + a quest sort, INSTANCE_BASE + a map, or 0 for quests with no place at all.
  * countable (Tofu) counts repeatable, daily, weekly, monthly, and seasonal quests too, done once
@@ -486,6 +486,8 @@ namespace Journal::Quests
         {
             switch (zone->ID)
             {
+                case 876:                                   // GM Island, which has a group of its own
+                    return 'G';
                 case 3430: case 3433: case 3487: case 4080: // Eversong Woods, Ghostlands, Silvermoon, Isle of Quel'Danas
                     return 'E';
                 case 3524: case 3525: case 3557:            // Azuremyst Isle, Bloodmyst Isle, the Exodar

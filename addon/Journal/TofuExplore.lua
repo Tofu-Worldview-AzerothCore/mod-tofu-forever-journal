@@ -58,6 +58,8 @@ local SPOT_COVER = 0.3
 -- the ground circled around the places of a creature: how far from each in map pixels; its edge, the strips it is drawn in, and the gaps it closes, in pixels of the screen
 local GROUND, GROUND_EDGE, GROUND_STEP, GROUND_GAP = 33, 3, 2, 8
 local SANCTUARY = { [3703] = true, [4395] = true, [876] = true }
+-- Zones with a row of their own in the sidebar, outside the continent whose painted map they are drawn on.
+local APART = { [876] = true }
 
 -- Ways that no boat or portal of the world is, by zone: { icon, name, what the tooltip says }.
 local OWN_WAYS = {
@@ -649,7 +651,7 @@ local function numbersOf(data, zone, continent)
 		out[key] = out[key] or { 0, 0 }
 		out[key][1], out[key][2] = out[key][1] + (done or 0), out[key][2] + total
 	end
-	local function here(id) return zone == nil and (continent == nil or J.WORLD_ZONES[id] and J.WORLD_ZONES[id].continent == continent) or id == zone end
+	local function here(id) return zone == nil and (continent == nil or J.WORLD_ZONES[id] and J.WORLD_ZONES[id].continent == continent and not APART[id]) or id == zone end
 	for id, z in pairs(data.world and data.world.zones or {}) do
 		if here(id) then
 			add("places", z.best, z.places)
@@ -1501,7 +1503,7 @@ local function build(panel)
 
 	local backButton = J.CreateButton(map.top, "", 170, 22)
 	backButton:SetPoint("TOPRIGHT", map, "TOPRIGHT", -8, -8)
-	map.onUp = function () J.Step(open, J.WORLD_ZONES[state.page].continent) end
+	map.onUp = function () J.Step(open, APART[state.page] and "world" or J.WORLD_ZONES[state.page].continent) end
 	map.onMove = function () Info.Leave() end
 	backButton:SetScript("OnClick", map.onUp)
 	backButton:SetFrameLevel(map.top:GetFrameLevel() + 7) -- over the icons
@@ -1579,7 +1581,7 @@ local function build(panel)
 	local function renderMap(w, h)
 		local z = J.WORLD_ZONES[state.page]
 		map.width, map.height, map.zone, map.continent = w, h, state.page, CONTINENT[z.continent]
-		backButton:SetText("Back to " .. CONTINENT[z.continent].name)
+		backButton:SetText("Back to " .. (APART[state.page] and "Azeroth" or CONTINENT[z.continent].name))
 		map:SetMap({ folder = z.map, tile = z.tile, x = 0, y = 0, w = MAP_WIDTH, overlays = z.overlays }, state.page)
 		local has = {}
 		for _, p in ipairs(state.zone and state.zone.pins or {}) do has[p.kind] = true end
@@ -1594,13 +1596,15 @@ local function build(panel)
 		if pick and pick.area then
 			p = state.zone and state.zone.byArea[pick.area]
 			entry = entryOf(pick.area)
+			-- a place named as its zone is the zone
+			if not entry and pick.area == state.page then entry = state.entries and state.entries[1] and state.entries[1].kind == 0 and state.entries[1] or nil end
 		elseif pick and pick.entry then
 			for _, e in ipairs(state.entries or {}) do if e.id == pick.entry then entry = e end end
 		else
 			entry = state.entries and state.entries[1] and state.entries[1].kind == 0 and state.entries[1] or nil
 		end
 		title:SetText(p and p.name or entry and entry.title or J.WORLD_ZONES[state.page].name)
-		kind:SetText(entry and entry.kind ~= 0 and (J.LORE_KINDS[entry.kind] or ""):gsub("^Places$", "Place") or p and "Place" or "The zone")
+		kind:SetText(entry and entry.kind ~= 0 and (J.LORE_KINDS[entry.kind] or ""):gsub("^Places$", "Place") or p and not (entry and entry.kind == 0) and "Place" or "The zone")
 		if not state.entries or (pick and pick.area and not state.zone) then setText("Loading...") return end
 		if not entry then
 			setText(p and (p.found and "Nothing is written about this place." or "Not found yet. Go there to put it on your map.") or "Nothing is written about this zone.")
@@ -1626,7 +1630,7 @@ local function build(panel)
 		local info = state.data.world.zones[zone]
 		local s = STATE[info.state]
 		d.Begin()
-		d.Head(J.NameIcon(J.WORLD_ZONES[zone].name) or "Interface\\Icons\\INV_Misc_Map02", J.WORLD_ZONES[zone].name, kindOf(zone))
+		d.Head(J.NameIcon(J.WORLD_ZONES[zone].name) or "Interface\\Icons\\INV_Misc_Map02", J.WORLD_ZONES[zone].name, kindOf(zone), nil, nil, function () state.pick = nil render() end, "Click for the zone's own story.")
 		local who = info.who and state.data.view ~= "C" and (info.state == EXPLORED and " by " .. info.who or info.state == STARTED and ", furthest " .. info.who) or ""
 		d.Line((s.mark and "|T" .. s.mark .. ":14:14|t " or "") .. s.text .. who, s.name[1], s.name[2], s.name[3])
 		if info.together > info.best then d.Note("Your characters have found " .. info.together .. " of " .. info.places .. " places between them. The zone turns green when one character has found them all.") end
@@ -1702,6 +1706,22 @@ local function build(panel)
 						click = function () state.pick = { area = p.area } render() end,
 					})
 				end
+				-- The lore's places that are no area of the game, or whose area another entry has: a row each, in no count.
+				local shown = {}
+				for _, p in ipairs(state.zone.places) do
+					local e = entryOf(p.area)
+					if e then shown[e] = true end
+				end
+				for _, e in ipairs(state.entries or {}) do
+					if e.kind == 1 and not shown[e] then
+						local unknown = e.state == LORE.UNKNOWN
+						d.Row({
+							icon = ART .. "icons", coords = { iconCoords(DOT) }, tint = STATE[unknown and UNEXPLORED or EXPLORED].cell, name = e.title, figure = J.LoreIsNew(e) and "|cff40ff40New|r" or nil, color = unknown and GRAY or WHITE,
+							lit = state.pick ~= nil and state.pick.entry == e.id,
+							click = function () state.pick = { entry = e.id } render() end,
+						})
+					end
+				end
 			end
 		end
 		for k = 2, 3 do
@@ -1736,25 +1756,33 @@ local function build(panel)
 		local world = state.data.world
 		local top = { id = "world", name = "Azeroth", icon = "Interface\\Icons\\INV_Misc_Map02", done = 0, total = 0, tip = "Places explored, by the character who has explored the most of each zone" }
 		local tree = { top }
+		local function zoneRow(id, z, info)
+			local color = STATE[info.state].name
+			return { id = id, name = z.name, icon = J.NameIcon(z.name), done = info.best, total = info.places, locked = J.StageLocked(info.era), color = { r = color[1], g = color[2], b = color[3] }, tip = function (tip)
+				tip:AddLine(STATE[info.state].text, color[1], color[2], color[3])
+				tip:AddLine(kindOf(id), 0.8, 0.8, 0.8)
+				if J.StageLocked(info.era) then tip:AddLine(J.StageLine(info.era), 1, 0.33, 0.33) end
+			end }
+		end
 		for _, c in ipairs({ CONTINENT.ek, CONTINENT.kal, CONTINENT.out, CONTINENT.nor }) do
 			local row = { id = c.key, name = c.name, icon = J.NameIcon(c.name), done = 0, total = 0, tip = "Places explored", children = {} }
 			for id, z in pairs(J.WORLD_ZONES) do
 				local info = world.zones[id]
-				if z.continent == c.key and info then
+				if z.continent == c.key and info and not APART[id] then
 					row.done, row.total = row.done + info.best, row.total + info.places
-					if showsState(info.state) or id == state.page then
-						local color = STATE[info.state].name
-						table.insert(row.children, { id = id, name = z.name, icon = J.NameIcon(z.name), done = info.best, total = info.places, locked = J.StageLocked(info.era), color = { r = color[1], g = color[2], b = color[3] }, tip = function (tip)
-							tip:AddLine(STATE[info.state].text, color[1], color[2], color[3])
-							tip:AddLine(kindOf(id), 0.8, 0.8, 0.8)
-							if J.StageLocked(info.era) then tip:AddLine(J.StageLine(info.era), 1, 0.33, 0.33) end
-						end })
-					end
+					if showsState(info.state) or id == state.page then table.insert(row.children, zoneRow(id, z, info)) end
 				end
 			end
 			table.sort(row.children, function (a, b) return a.name < b.name end)
 			top.done, top.total = top.done + row.done, top.total + row.total
 			table.insert(tree, row)
+		end
+		for id in pairs(APART) do
+			local z, info = J.WORLD_ZONES[id], world.zones[id]
+			if z and info then
+				top.done, top.total = top.done + info.best, top.total + info.places
+				if showsState(info.state) or id == state.page then table.insert(tree, zoneRow(id, z, info)) end
+			end
 		end
 		return tree
 	end
@@ -1833,7 +1861,11 @@ local function build(panel)
 					-- an entry about a place opens as that place
 					local pick = state.pick
 					if pick and pick.entry then
-						for _, e in ipairs(state.entries) do if e.id == pick.entry and e.kind == 1 and e.areas[1] then state.pick = { area = e.areas[1] } end end
+						local z = J.WORLD_ZONES[page]
+						for _, e in ipairs(state.entries) do
+							local a = e.id == pick.entry and e.kind == 1 and e.areas[1]
+							if a and (z.places[a] or z.marks and z.marks[a]) and entryOf(a) == e then state.pick = { area = a } end
+						end
 					end
 					redraw()
 				end, view)

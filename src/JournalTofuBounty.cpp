@@ -227,6 +227,8 @@ namespace
     {
         switch (zone)
         {
+            case 876:                                   // GM Island, which has a group of its own
+                return "GM Island";
             case 3430: case 3433: case 3487: case 4080: // Eversong Woods, Ghostlands, Silvermoon, Isle of Quel'Danas
                 return "Eastern Kingdoms";
             case 3524: case 3525: case 3557:            // Azuremyst Isle, Bloodmyst Isle, the Exodar
@@ -250,7 +252,8 @@ namespace
         if (name == "Kalimdor") return 1;
         if (name == "Outland") return 2;
         if (name == "Northrend") return 3;
-        return 4;
+        if (name == "GM Island") return 4;
+        return 5;
     }
 
     void BumpLoop()

@@ -19,7 +19,7 @@
 --                                       enter, leave (what else happens under the mouse), action (the word on its button in a look with buttons)
 --     host.Opens(key, o, open)        a row that a click opens and closes, closed at first unless open; returns whether it is open
 --     host.Sources(list, state, indent, change)   J.SourceLines (CoreSources.lua) as rows: list is J.GroupSources', state the page's table; change(o, line), optional, changes a row before it is drawn
---     host.Head(icon, name, kind, color, dim)   the top: the icon in its box, the name, and under it what it is; dim: a gray icon
+--     host.Head(icon, name, kind, color, dim, click, tip)   the top: the icon in its box, the name, and under it what it is; dim: a gray icon; click: the top is a button, which tip describes
 --     host.SlotHead(o)                the same with a slot for the icon: o = { item, state (J.CreateItemSlot's), name, text, color, tip(tooltip), click(), drop() }
 --     host.Text(text, r, g, b, indent, font)   a line of text, small without a font
 --   Links, each the o of host.Row, with o.<field> = what else the page knows; one look, hover, and click for each kind of thing everywhere:
@@ -331,7 +331,18 @@ function J.CreatePanelRows(host, opts)
 		badge.icon:SetPoint("CENTER", badge, "CENTER", 0, 0)
 		return badge
 	end)
-	function host.Head(icon, name, kind, color, dim)
+	-- click, optional: what a click on the top does; tip says it.
+	local tops = pool(function ()
+		local b = CreateFrame("Button", nil, content)
+		J.CreateHighlight(b, 0.15)
+		b:SetScript("OnClick", function (self)
+			PlaySound("igMainMenuOptionCheckBoxOn")
+			self.click()
+		end)
+		J.SetTooltip(b, function (tip, self) tip:SetText(self.tipText, 1, 1, 1) end)
+		return b
+	end)
+	function host.Head(icon, name, kind, color, dim, click, tip)
 		local badge, from, c = host.badges:Get(), host.y, color or GOLD
 		badge:ClearAllPoints()
 		badge:SetPoint("TOPLEFT", content, "TOPLEFT", host.x or 0, -from)
@@ -342,6 +353,13 @@ function J.CreatePanelRows(host, opts)
 		host.y = host.y - 2
 		if J.NonEmpty(kind) then host.Text(kind, 0.8, 0.74, 0.6, 44) end
 		host.y = math.max(host.y, from + 42)
+		if click then
+			local b = tops:Get()
+			b.click, b.tipText = click, tip
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", content, "TOPLEFT", host.x or 0, -from)
+			b:SetSize(host.width, host.y - from)
+		end
 	end
 	-- The top of a thing with a slot: the slot, a click on it, and what is dropped on it.
 	local slots = pool(function ()
