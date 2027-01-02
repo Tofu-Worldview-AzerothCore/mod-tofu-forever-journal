@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tofu Worldview fork: checks that the Journal's model viewer shows every boss and rare. It runs the real ModelView.lua on a stand-in model and works out what the client's camera then sees.
 
-    python tools/model_audit.py --display <CreatureDisplayInfo.dbc> --model <CreatureModelData.dbc> --cameras <model_cameras.tsv> --encounters <instance_encounters.sql> --creatures <creature_template.sql> --sql <file with creature_template_model rows> [--sql ...] [--solid tools/model_solid.tsv] [--list addon/Journal/ModelView.lua] [--bounty src/JournalTofuBountyList.h]
+    python tools/model_audit.py --display <CreatureDisplayInfo.dbc> --model <CreatureModelData.dbc> --cameras <model_cameras.tsv> --encounters <instance_encounters.sql> --creatures <creature_template.sql> --sql <file with creature_template_model rows> [--sql ...] [--solid tools/model_solid.tsv] [--boxes <model_boxes.tsv>] [--list addon/Journal/ModelView.lua] [--bounty src/JournalTofuBountyList.h]
 
 The inputs are the ones of build_model_fit.py (see its docstring), --encounters is the core's data/sql/base/db_world/instance_encounters.sql, and --creatures its creature_template.sql from the same folder. Needs lupa (pip install lupa).
 
@@ -17,7 +17,6 @@ from lupa.lua54 import LuaRuntime
 import build_model_fit as B
 
 KNOWN = {
-    14435: "the client's fixed camera aims at the middle of his model's header box, which lies behind the camera",
     32933: "Kologarn's left arm, a part of his body and not a boss of its own",
     33910: "Kologarn's left arm, a part of his body and not a boss of its own",
 }
@@ -121,12 +120,13 @@ def main():
         ap.add_argument(name, required=True)
     ap.add_argument("--sql", action="append", required=True)
     ap.add_argument("--solid")
+    ap.add_argument("--boxes")
     ap.add_argument("--list", default="addon/Journal/ModelView.lua")
     ap.add_argument("--bounty", default="src/JournalTofuBountyList.h")
     a = ap.parse_args()
     shown, _ = B.dbc(a.display)
     models, text = B.dbc(a.model)
-    cams, solid = B.cameras(a.cameras), B.solid(a.solid)
+    cams, solid = B.cameras_with(a.cameras, a.boxes), B.solid(a.solid)
     creatures = {}
     for path in a.sql:
         B.displays(path, creatures)

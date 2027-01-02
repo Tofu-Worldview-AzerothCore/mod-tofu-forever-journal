@@ -23,7 +23,7 @@
 -- - The middle of the header's box, at which the fixed point looks, is often off to one side (a ram's 0.77 yards to its right), and a model's own middle is rarely over its feet. The list has both where they matter, and apply puts the one on the other.
 -- - GetPosition reads the value from before a reload, so the view is kept here, and it is set again for a moment after a load (both measured by DragonUI).
 
-local VERSION = 13
+local VERSION = 14
 
 local M = _G.ModelViewLib
 if M and M.version >= VERSION then return end
@@ -2471,7 +2471,7 @@ M.LoadFits({
 	{ 21.725, 23.462, 1.587, 1.587, "25740 26241", false, 37.2, 24.9, 29.556, x = 2.19 },
 	{ 23.462, -0.027, 29.556, 25.339, "32173", true },
 	{ 23.462, 2.159, 29.556, 29.556, "11502 12804 26502", true, x = 3.54 },
-	{ 25.339, nil, nil, nil, "14435 35032 35540" },
+	{ 27.367, 2.332, 31.92, 37.232, "14435 35032 35540", true, x = 11.8, y = -2.36 },
 	{ 27.367, 29.556, 0.63, 0.463, "411350", false, 22.1, 28.9, 5.437, x = 0.444, y = 2.96 },
 	{ 27.367, 31.92, 0.63, 0.681, "410297", false, 159.1, 29.5, 37.232, x = 3.83 },
 	{ 29.556, nil, nil, nil, "35335 35336" },

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Tofu Worldview fork: writes the numbers the Journal's model viewer frames each creature by: everything in addon/Journal/ModelView.lua below its MARK line.
 
-    python tools/build_model_fit.py --display <CreatureDisplayInfo.dbc> --model <CreatureModelData.dbc> --race <CreatureModelData.dbc of the server> --sql <file with creature_template_model rows> [--sql ...] [--solid tools/model_solid.tsv] [--cameras <model_cameras.tsv>] [--looks <the Stable's looks .sql>] [--out addon/Journal/ModelView.lua]
+    python tools/build_model_fit.py --display <CreatureDisplayInfo.dbc> --model <CreatureModelData.dbc> --race <CreatureModelData.dbc of the server> --sql <file with creature_template_model rows> [--sql ...] [--solid tools/model_solid.tsv] [--cameras <model_cameras.tsv>] [--boxes <model_boxes.tsv>] [--looks <the Stable's looks .sql>] [--out addon/Journal/ModelView.lua]
 
---display and --model are the client's (wow-tofuworld-internal, client-patches/work/mount-skins/CreatureDisplayInfo.dbc and work/retail/lib-work/CreatureModelData.dbc after a publish). --sql: every file with creature_template_model rows that the server applies, a later file winning. A creature of a file left out is framed as a person. In order: the core's data/sql/base/db_world/creature_template_model.sql, then every file of its updates/db_world and pending_db_world, then the world SQL of every module in the server's modules folder, then mod-forever-journal's own, then the internal repo's sql/db_world. --solid tools/model_solid.tsv: models to frame by the box in that file, because the one in the table is far larger than what stands there (see its first line). --cameras is what wow-tofuworld-internal's client-patches/tools/model_cameras.py wrote. --looks data/sql/db-world/updates/mod_forever_journal_tofu_stable_2026_12_26_00.sql: every look in it is listed too, as LOOK plus its display.
+--display and --model are the client's (wow-tofuworld-internal, client-patches/work/mount-skins/CreatureDisplayInfo.dbc and work/retail/lib-work/CreatureModelData.dbc after a publish). --sql: every file with creature_template_model rows that the server applies, a later file winning. A creature of a file left out is framed as a person. In order: the core's data/sql/base/db_world/creature_template_model.sql, then every file of its updates/db_world and pending_db_world, then the world SQL of every module in the server's modules folder, then mod-forever-journal's own, then the internal repo's sql/db_world. --solid tools/model_solid.tsv: models to frame by the box in that file, because the one in the table is far larger than what stands there (see its first line). --cameras is what wow-tofuworld-internal's client-patches/tools/model_cameras.py wrote, and --boxes is its client-patches/data/model_boxes.tsv: the header boxes that the client patch replaces, which stand in for the measured ones. --looks data/sql/db-world/updates/mod_forever_journal_tofu_stable_2026_12_26_00.sql: every look in it is listed too, as LOOK plus its display.
 
 How the 3.3.5a client frames a creature (read in Wow.exe 12340, 2026-12-26): it looks through the model file's own full-body camera (camera type 1), or, for a model without one, from a fixed point 5.56 yards in front of it and 2.42 up, at the middle of the bounding box in the file's header (head... in --cameras; not the box around its vertices). The display's and the creature's scale play no part. The camera's angle is a diagonal one: what a frame of width / height = a shows from top to bottom shrinks with 1 / sqrt(1 + a * a).
 
@@ -101,6 +101,15 @@ def cameras(path):
     return out
 
 
+def cameras_with(path, boxes):
+    """cameras(path), with the header boxes of the --boxes file in place of the measured ones."""
+    out = cameras(path)
+    for model, box in solid(boxes).items():
+        if model in out:
+            out[model].update(zip(("headminx", "headminy", "headminz", "headmaxx", "headmaxy", "headmaxz"), box))
+    return out
+
+
 def solid(path):
     out = {}
     if path:
@@ -151,13 +160,14 @@ def main():
     ap.add_argument("--race", required=True)
     ap.add_argument("--sql", action="append", required=True)
     ap.add_argument("--cameras")
+    ap.add_argument("--boxes")
     ap.add_argument("--solid")
     ap.add_argument("--looks")
     ap.add_argument("--out", default="addon/Journal/ModelView.lua")
     a = ap.parse_args()
     shown, _ = dbc(a.display)
     models, text = dbc(a.model)
-    cams, boxes = cameras(a.cameras), solid(a.solid)
+    cams, boxes = cameras_with(a.cameras, a.boxes), solid(a.solid)
     creatures = {}
     for path in a.sql:
         before = len(creatures)
