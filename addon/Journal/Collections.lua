@@ -716,10 +716,15 @@ local function buildTab(kind, panel)
 		auraLine:Hide()
 	end
 
+	-- Tofu: the faction an entry is sold or given for, as a link under the subtitle and the pets' aura line.
+	local repLine = J.CreateLinkLine(right)
+	repLine:SetPoint("RIGHT", right, "RIGHT", -12, 0)
+	local top = kind == "pets" and -76 or -60
+
 	-- The space under the heading, which the model fills.
 	local stage = CreateFrame("Frame", nil, right)
 	-- Below the pets' aura line.
-	stage:SetPoint("TOPLEFT", right, "TOPLEFT", 8, kind == "pets" and -76 or -60)
+	stage:SetPoint("TOPLEFT", right, "TOPLEFT", 8, top)
 	stage:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -8, 8)
 
 	local model = J.CreateModelView(right, "item")
@@ -864,6 +869,11 @@ local function buildTab(kind, panel)
 				auraLine:Hide()
 			end
 		end
+		local faction = J.HomeFaction(e)
+		repLine:Set(faction and J.ReputationLink and J.ReputationLink(faction))
+		local under = auraLine and auraLine:IsShown() and auraLine or subtitle
+		repLine:SetPoint("TOPLEFT", under, "BOTTOMLEFT", 0, -2)
+		stage:SetPoint("TOPLEFT", right, "TOPLEFT", 8, repLine.link and top - 18 or top)
 
 		-- One you haven't collected still shows, dimmed and with a padlock.
 		J.ShowCreature(model, UnitFactionGroup("player") == "Horde" and HORDE_FORMS[e.id] or e.creature, not e.mine)

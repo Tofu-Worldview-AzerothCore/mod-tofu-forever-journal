@@ -126,6 +126,12 @@ local function sourceOf(bit)
 	for _, src in ipairs(J.SOURCE) do if src.bit == bit then return src end end
 end
 
+-- The faction of an entry that is listed under a reputation, or nil.
+function J.HomeFaction(e)
+	local theme, sub = homeOf(e)
+	if theme == REPUTATION and sub > 0 then return sub end
+end
+
 function J.HomeText(catalog, e)
 	local theme, sub = homeOf(e)
 	local src = sourceOf(theme)

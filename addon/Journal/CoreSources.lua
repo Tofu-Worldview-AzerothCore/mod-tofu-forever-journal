@@ -2,7 +2,7 @@
 -- The Compendium's Sources, a recipe's (TofuProfessions.lua), the item that starts a quest (TofuQuestLog.lua), and the hover of the Source button (Collections.lua) draw what this file works out, each in its own rows. Server: NEAR and NEARP (src/JournalCollections.cpp).
 --   J.LoadSourcesNear(letter, id, done)   done(list): J.ParseSources' sources with s.zones = { { zone, map, count, yards }, ... }, the nearest first (yards nil on another continent), s.zoneCount, and s.hostile; nil when it failed. done runs again when it is known where a container comes from.
 --   J.GroupSources(list, letter, id, live) the groups: { key, name, icon, unit, rows, last }; a row: { text, detail, side, tip(tooltip, hint: what a click does when the page gives it another), click, source, box (a container: its item), plain (its detail without where it comes from) }. live: J.LoadLive's answer, for the coin shop and the Black Market. Those, notes, and the auction house have no place: { loose, name, detail, icon }. last: a row under the others that Show all never hides, the world drop of Drops: every creature that drops the thing in under 2% of its kills, where more than 10 drop it (Chris, 2026-12-31; src/JournalTofuDrops.h decides).
---   J.SourceLines(groups, state, redraw)  what to draw now: { head, text, icon, side, fold, click }, { text, detail, side, tip, click, fold (a container, open or not) }, or { more, text, click }, each with its depth, 0 at the left. state: the page's own table, which holds what is open; redraw() runs after a click.
+--   J.SourceLines(groups, state, redraw)  what to draw now, first a J.ReputationLink for each standing the sources ask for: { head, text, icon, side, fold, click }, { text, detail, side, tip, click, fold (a container, open or not) }, or { more, text, click }, each with its depth, 0 at the left. state: the page's own table, which holds what is open; redraw() runs after a click.
 --   J.SourceClick(s, letter, id, name, named)  what a click on a source does: the hover's line and the function, or nil. A place opens on Exploration, never as a flag on the game's map (Chris, 2026-12-31). named: the line says name
 --   J.SourceDistance(s)                   how far a source is, for sorting
 --   J.ZoneArea(zone)                      about how much land a zone has, in square kilometers, or nil.
@@ -472,5 +472,19 @@ function J.SourceLines(groups, state, redraw)
 		end
 	end
 	add(groups, 0, "")
+	-- A link to each faction and standing the sources ask for, over the groups.
+	local linked, at = {}, 0
+	for _, g in ipairs(groups) do
+		for _, r in ipairs(g.rows) do
+			local s = r.source
+			local key = s and s.standing and s.standing .. "*" .. (s.standingRank or 0)
+			local link = key and not linked[key] and J.ReputationLink and J.ReputationLink(s.standing, s.standingRank)
+			if link then
+				linked[key], at = true, at + 1
+				link.depth, link.loose = 0, true
+				table.insert(out, at, link)
+			end
+		end
+	end
 	return out
 end

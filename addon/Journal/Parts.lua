@@ -254,6 +254,40 @@ function J.CreateHighlight(host, a, r, g, b)
 	return glow
 end
 
+-- A line that is a link, for a pane without panel rows: line:Set(link) with J.ReputationLink's { text, icon, tip, click }, or nil to hide it.
+function J.CreateLinkLine(parent)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetHeight(16)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetSize(14, 14)
+	b.icon:SetPoint("LEFT", b, "LEFT", 0, 0)
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.text:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
+	b.text:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+	b.text:SetJustifyH("LEFT")
+	J.CreateHighlight(b)
+	b:SetScript("OnClick", function (self)
+		if not self.link then return end
+		PlaySound("igMainMenuOptionCheckBoxOn")
+		self.link.click()
+	end)
+	J.SetTooltip(b, function (tip)
+		if not b.link then return end
+		tip:SetText(b.link.text, 1, 0.82, 0, 1, true)
+		tip:AddLine(b.link.tip, 0.6, 0.8, 1, true)
+	end, "ANCHOR_RIGHT")
+	function b:Set(link)
+		self.link = link
+		if link then
+			self.icon:SetTexture(link.icon)
+			self.text:SetText(link.text)
+		end
+		J.SetShown(self, link ~= nil)
+	end
+	b:Hide()
+	return b
+end
+
 function J.CreateSelected(host)
 	local bar = host:CreateTexture(nil, "BACKGROUND")
 	bar:SetAllPoints(host)

@@ -566,8 +566,9 @@ local function drawPanel(d, p, page, kind, catalog)
 	if does then d.Line(does) end
 	if kind == "appearance" and not e.mine then d.Note("Your character shows it once it is in its slot.") end
 	if hasSlot(kind, e) then d.Note(J.Trophy(e) and "In its trophy slot. Click it above to take it out." or J.KINDS[kind].consumable and "It counts once one is in the slot here and one was used." or "Drag it to the slot here to collect it.") end
-	local home = J.HomeText(catalog, e)
-	if home ~= "" then d.Note(home) end
+	local home, faction = J.HomeText(catalog, e), J.HomeFaction(e)
+	local link = faction and J.ReputationLink and J.ReputationLink(faction)
+	if link then d.Row(link) elseif home ~= "" then d.Note(home) end
 
 	-- the foot
 	d.source:SetEntry(e)

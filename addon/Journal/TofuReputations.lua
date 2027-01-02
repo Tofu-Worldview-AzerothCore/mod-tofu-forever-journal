@@ -1125,3 +1125,16 @@ function Journal.OpenReputation(id)
 end
 
 function J.IsReputation(id) return byId[id] ~= nil end
+
+-- J.ReputationLink(who, rank): the row that opens a faction on this page, for every page that names one; who is its ID or its name, rank the standing asked for (4 friendly to 7 exalted), optional. nil when the page doesn't list it.
+local byName
+function J.ReputationLink(who, rank)
+	if not byName then
+		byName = {}
+		for _, e in ipairs(list) do byName[e.name] = e end
+	end
+	local e = byId[who] or byName[who]
+	if not (tab and e) then return nil end
+	local label = rank and rank > 0 and _G["FACTION_STANDING_LABEL" .. rank + 1]
+	return { text = "Reputation: " .. (label and label .. " with " or "") .. e.name, icon = "Interface\\Icons\\Achievement_Reputation_01", tip = "Click to open this faction on Reputations.", click = function () Journal.OpenReputation(e.id) end }
+end
