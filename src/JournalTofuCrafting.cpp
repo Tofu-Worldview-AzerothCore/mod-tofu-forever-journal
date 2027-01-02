@@ -3,10 +3,16 @@
  *
  * Crafting: the server casts the recipe for the character with Player::CastSpell, not triggered, so the core checks the crafting station, the tools, the reagents in the bags, and the room for what is made as for any cast. Only the test that the character has the spell is missing there (it is in the packet handler), and that is the point: a recipe any character of the account knows will do, but in the character view. Refused: a recipe past the character's progression stage, runes, and research. A character on a challenge may borrow too; what it makes carries its own name, so Self-Made lets it be worn.
  *
- * Credit: a craft counts for one character of the view that knows the recipe, the asking one included. Which one is the player's choice, one of three:
+ * Tools: with core patch 0012 and Tofu.Crafting.CrafterTools = 1 (worldserver.conf) the tools of a borrowed craft are looked for where its crafter keeps them (Chris, 2027-01-01): worn, in its bags, or on its key ring, never in its bank; in memory when it is online, else as saved. A tool that asks for a skill, as the rods do, asks for the crafter's. The core asks HasTool at the start and at the end of the cast. Without the patch or the key the core looks at the caster's own, as it always does for a craft of the caster's.
+ *
+ * Conversions: a mote, an essence, or a crystallized one is turned into what it makes by using the item (Player::CastItemUseSpell, as a right click ends up), so the core takes the charge and the reagents. Which items do that and nothing else: Compendium::Conversions.
+ *
+ * Credit: a craft counts for one character of the view that knows the recipe, the asking one included. Which one is the player's choice, one of four:
+ *   d, this character: the asking one when it knows the recipe and has its tools, else as for f (Chris, 2027-01-01).
  *   s, most skill-ups: whoever the recipe is orange or yellow for, then whoever it is green for, then everyone else; one at its skill cap is among everyone else.
  *   i, most items: whoever has the specialization that makes more of it or a perfect one; with nobody like that, as for s.
  *   f, first to learn.
+ * With the crafter's tools asked for, one that has them comes before one that doesn't, whatever the rule; a picked name stays.
  * Ties go to the character that learned the recipe first. A borrowed craft is as if that character had made it: its specialization is rolled for what goes into the caster's bags, it may win the skill point and discover something, and its achievements count it, while the caster's own progress on the profession achievements and on criteria for casting that spell is refused. The caster's own specialization still works, and then the other one isn't rolled as well. The crafter is offline as a rule (one account), so its skill point is rolled when the craft is made, waits in the points table, and counts at once when the next crafter is chosen and wherever the tab shows a skill (Crafting::SkillValues); the point, a discovery, and the achievements come at its next login. An online one gets all of it on the world thread between two map updates. Nothing it could discover is taught to the caster. A socket enchant runs no crafting hook in the core, so it counts for nobody's crafting.
  *
  * Runes: only a character that knows the rune itself, so a Death Knight that was taught it; never borrowed.
@@ -18,13 +24,16 @@
  * Poisons: rogues made them until Wrath took the skill out, and the client's spell data no longer has the recipes. So the server takes the materials and gives the poison itself, by the recipes of the original game before stage 8 and The Burning Crusade's from there (MATERIALS, from the spell data of those two versions). From stage 13 on, and for everyone outside Progression, a poison costs its vendor price instead. A character of any class can do it once a rogue of the view has the poison's level.
  *
  *   CRF:<req>:<spell>:<view>[<credit>][:<where>:<bag>:<slot>]   -> CRFR:<req>:<ok or err>:<text>:<extra>:<skill>:<max skill>:<chance>, CRFE, sent when the cast has ended
- *       credit: s, i, or f as above, or =<name> for one character the player picked; s without one, and when the picked one isn't in the view or doesn't know the recipe. Character view has the asking character alone.
+ *       credit: d, s, i, or f as above, or =<name> for one character the player picked; s without one, and when the picked one isn't in the view or doesn't know the recipe. Character view has the asking character alone.
  *       where P: the item to enchant is in the backpack (bag 0) or a bag (1 to 4), slot from 1; E: it is worn, slot as the client counts, 1 to 19. A vellum is enchanted the same way.
  *       text: for ok the character that gets the credit, or - for the caster itself; for err why not. extra: how many more its specialization made, 1 for a perfect gem
  *       skill, max skill: the crafter's in the profession, with what this craft gave; chance: of a skill point from its next craft of this recipe, in tenths of a percent, 0 at the skill cap. All 0 for err
- *   CRFW:<req>:<spell>:<view>[<credit>]   -> CRFWR:<req>:<ok or err>:<name or why not>:<1 for the asking character>:<why>:<skill>:<max skill>:<specialization spell or 0>:<chance as in CRFR>, CRFWE   who a craft would count for now
- *       why: p the player's pick, i its specialization, o orange or yellow, g green, f it learned the recipe first
+ *   CRFW:<req>:<spell>:<view>[<credit>]   -> CRFWR:<req>:<ok or err>:<name or why not>:<1 for the asking character>:<why>:<skill>:<max skill>:<specialization spell or 0>:<chance as in CRFR>:<tools>, CRFWE   who a craft would count for now
+ *       tools: - when it needs none; else c (the crafter's are looked at) or m (the asking character's), and 1 or 0 for each tool of the recipe, in the order of PROFL's, for there or missing
+ *       why: p the player's pick, m the asking character knows it and has the tools, i its specialization, o orange or yellow, g green, f it learned the recipe first
  *   CRFX:<req>                                         -> CRFXR:<req>:ok, CRFXE   breaks off the craft under way, as the client does for Escape; that craft's own answer says so
+ *   CRFC:<req>                                         -> CRFCR:<req>:<rows>, CRFCD rows, CRFCE   C,<item>,<how many it takes>,<item made>,<how many>: what using an item does when it only turns it into another
+ *   CRFU:<req>:<item>                                  -> as CRF, when the use is over   uses such an item once
  *   CRFP:<req>:<item>:<count>:<view>                   -> CRFPR:<req>:<ok or err>:<text>, CRFPE   makes or buys poisons
  *   CRFO:<req>                                         -> CRFOR:<req>:<rows>:<primary professions a character can have>:<seconds to the daily reset>, CRFOD rows, CRFOE
  *       C,<guid>,<name>,<class>,<team A/H>,<level>,<race>,<gender>       a character of the account, the asking one first; the rows after count these from 1
@@ -81,9 +90,15 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <set>
+#include <shared_mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+#ifdef TOFU_CORE_PATCH_0012_CRAFTER_TOOLS   // mod-forever-journal.cmake looks for the patch
+extern bool (*TofuHasTool)(Player const* caster, SpellInfo const* spell, uint32 tool, bool category);    // Spell.cpp
+#endif
 
 namespace
 {
@@ -165,6 +180,9 @@ namespace
         uint32 learned = 0;     // 0: before the table existed
         bool extra = false;     // has the specialization that makes more of it
         bool perfect = false;   // has the one that makes a perfect gem of it
+        std::string tools;      // '1' or '0' for each tool the recipe asks for (ToolsOf); empty for none
+
+        bool HasTools() const { return tools.find('0') == std::string::npos; }
     };
 
     struct Craft
@@ -176,6 +194,7 @@ namespace
         bool made = false;      // the core's crafting hook has run for it
         uint32 item = 0;        // what the core made, and how many
         uint32 count = 0;
+        bool byTools = false;   // the crafter's tools are asked for, not the caster's
     };
 
     // A specialization's extra items (skill_extra_item_template) and perfect gems (skill_perfect_item_template). The core keeps its copies to itself and asks the caster's spells. Written at startup.
@@ -233,6 +252,136 @@ namespace
             *made = itr->second.made;
         return true;
     }
+
+    // -------------------------------------------------------------------------
+    // tools
+
+    // Whether a borrowed craft asks for its crafter's tools.
+    bool CrafterTools()
+    {
+#ifdef TOFU_CORE_PATCH_0012_CRAFTER_TOOLS
+        return sConfigMgr->GetOption<bool>("Tofu.Crafting.CrafterTools", false, false);
+#else
+        return false;
+#endif
+    }
+
+#ifdef TOFU_CORE_PATCH_0012_CRAFTER_TOOLS
+    // What Spell::CheckItems asks for each tool of every cast. For a craft with the crafter's tools, what Choose found; else what the core asks without this.
+    bool HasTool(Player const* caster, SpellInfo const* spell, uint32 tool, bool category)
+    {
+        if (sUnderWay)
+        {
+            std::lock_guard<std::mutex> guard(sLock);
+            auto const itr = sCrafts.find(caster->GetGUID().GetCounter());
+            if (itr != sCrafts.end() && itr->second.byTools && itr->second.spell == spell->Id)
+                return itr->second.by.HasTools();
+        }
+        return category ? caster->HasItemTotemCategory(tool) : caster->HasItemCount(tool);
+    }
+#endif
+
+    struct Tool { uint32 id; bool category; };
+
+    // In the order of Recipes::Recipe::tools.
+    std::vector<Tool> ToolsOf(SpellInfo const* info)
+    {
+        std::vector<Tool> out;
+        for (uint32 category : info->TotemCategory)
+            if (category)
+                out.push_back({ category, true });
+        for (uint32 item : info->Totem)
+            if (item)
+                out.push_back({ item, false });
+        return out;
+    }
+
+    // The tools of a character that is online, each there or not as the core would say.
+    std::string ToolsNow(Player const* player, std::vector<Tool> const& tools)
+    {
+        std::string out;
+        for (Tool const& t : tools)
+            out += (t.category ? player->HasItemTotemCategory(t.id) : player->HasItemCount(t.id)) ? '1' : '0';
+        return out;
+    }
+
+    // The items that are a tool: itself, or all of its category, as Player::IsTotemCategoryCompatiableWith has it but for the skill an item asks for.
+    std::vector<ItemTemplate const*> ItemsOf(Tool const& tool)
+    {
+        std::vector<ItemTemplate const*> out;
+        if (!tool.category)
+        {
+            if (ItemTemplate const* item = sObjectMgr->GetItemTemplate(tool.id))
+                out.push_back(item);
+            return out;
+        }
+        // Only some forty items have a category, and they are looked up once.
+        static std::vector<ItemTemplate const*> const all = []
+        {
+            std::vector<ItemTemplate const*> found;
+            for (auto const& [id, item] : *sObjectMgr->GetItemTemplateStore())
+                if (item.TotemCategory)
+                    found.push_back(&item);
+            return found;
+        }();
+        TotemCategoryEntry const* wanted = sTotemCategoryStore.LookupEntry(tool.id);
+        for (ItemTemplate const* item : all)
+            if (TotemCategoryEntry const* has = sTotemCategoryStore.LookupEntry(item->TotemCategory); has && wanted && has->categoryType == wanted->categoryType && (has->categoryMask & wanted->categoryMask) == wanted->categoryMask)
+                out.push_back(item);
+        return out;
+    }
+
+    // Two columns of a query on `characters` c: the tools a character carries or wears, and its skills that one of them asks for, as <item or skill>*<1 or value> joined by ','. The places are those of Player::HasItemCount without the bank.
+    std::string ToolColumns(std::vector<Tool> const& tools)
+    {
+        std::set<uint32> items, skills;
+        for (Tool const& t : tools)
+            for (ItemTemplate const* item : ItemsOf(t))
+            {
+                items.insert(item->ItemId);
+                if (item->RequiredSkill)
+                    skills.insert(item->RequiredSkill);
+            }
+        auto const list = [](std::set<uint32> const& ids)
+        {
+            std::string out;
+            for (uint32 id : ids)
+                out += (out.empty() ? "" : ",") + std::to_string(id);
+            return out.empty() ? std::string("0") : out;
+        };
+        return Acore::StringFormat("(SELECT GROUP_CONCAT(DISTINCT ii.`itemEntry`, '*1') FROM `character_inventory` ci JOIN `item_instance` ii ON ii.`guid` = ci.`item` LEFT JOIN `character_inventory` b ON ci.`bag` <> 0 AND b.`guid` = ci.`guid` AND b.`item` = ci.`bag` AND b.`bag` = 0 WHERE ci.`guid` = c.`guid` AND ii.`itemEntry` IN ({}) AND ((ci.`bag` = 0 AND (ci.`slot` < {} OR (ci.`slot` >= {} AND ci.`slot` < {}))) OR (b.`slot` >= {} AND b.`slot` < {}))), (SELECT GROUP_CONCAT(k.`skill`, '*', k.`value`) FROM `character_skills` k WHERE k.`guid` = c.`guid` AND k.`skill` IN ({}))",
+            list(items), uint32(INVENTORY_SLOT_ITEM_END), uint32(KEYRING_SLOT_START), uint32(CURRENCYTOKEN_SLOT_END), uint32(INVENTORY_SLOT_BAG_START), uint32(INVENTORY_SLOT_BAG_END), list(skills));
+    }
+
+    // What those columns say of each tool.
+    std::string ToolsSaved(std::vector<Tool> const& tools, std::string const& carried, std::string const& skills)
+    {
+        auto const read = [](std::string const& text)
+        {
+            std::map<uint32, uint32> out;
+            for (std::string_view pair : Acore::Tokenize(text, ',', false))
+                if (std::size_t const at = pair.find('*'); at != std::string_view::npos)
+                    out[Acore::StringTo<uint32>(pair.substr(0, at)).value_or(0)] = Acore::StringTo<uint32>(pair.substr(at + 1)).value_or(0);
+            return out;
+        };
+        std::map<uint32, uint32> const has = read(carried), values = read(skills);
+        std::string out;
+        for (Tool const& t : tools)
+        {
+            std::vector<ItemTemplate const*> const items = ItemsOf(t);
+            out += std::any_of(items.begin(), items.end(), [&](ItemTemplate const* item)
+            {
+                if (!has.count(item->ItemId))
+                    return false;
+                // The core asks for the skill of a tool it looks up by category only.
+                auto const value = values.find(item->RequiredSkill);
+                return !t.category || !item->RequiredSkill || (value != values.end() && value->second >= item->RequiredSkillRank);
+            }) ? '1' : '0';
+        }
+        return out;
+    }
+
+    std::string LacksTools(Crafter const& c) { return c.name + " doesn't have the tool for it in its bags."; }
 
     std::string Why(SpellCastResult result)
     {
@@ -329,6 +478,18 @@ namespace
         }, WATCH);
     }
 
+    // Notes the craft that is about to start; 0 when one is under way.
+    uint32 Begin(Player* player, std::string const& req, uint32 spell, Crafter const& by)
+    {
+        std::lock_guard<std::mutex> guard(sLock);
+        auto [itr, added] = sCrafts.try_emplace(player->GetGUID().GetCounter());
+        if (!added)
+            return 0;
+        itr->second = { req, spell, by, ++sSerial, false, 0, 0, by.guid && CrafterTools() };
+        ++sUnderWay;
+        return sSerial;
+    }
+
     void Start(Player* player, std::string const& req, uint32 spell, Target const& target, Crafter const& by)
     {
         SpellInfo const* info = sSpellMgr->GetSpellInfo(spell);
@@ -364,17 +525,7 @@ namespace
             return;
         }
         uint32 const guid = player->GetGUID().GetCounter();
-        uint32 serial = 0;
-        {
-            std::lock_guard<std::mutex> guard(sLock);
-            auto [itr, added] = sCrafts.try_emplace(guid);
-            if (added)
-            {
-                serial = ++sSerial;
-                itr->second = { req, spell, by, serial, false, 0, 0 };
-                ++sUnderWay;
-            }
-        }
+        uint32 const serial = Begin(player, req, spell, by);
         if (!serial)
         {
             Answer(player, req, false, Why(SPELL_FAILED_SPELL_IN_PROGRESS));
@@ -390,10 +541,67 @@ namespace
         {
             Craft craft;
             if (Drop(guid, serial, craft))
-                Answer(player, req, false, Why(result));
+                Answer(player, req, false, craft.byTools && (result == SPELL_FAILED_TOTEMS || result == SPELL_FAILED_TOTEM_CATEGORY) ? LacksTools(craft.by) : Why(result));
             return;
         }
         Watch(player, guid, serial, spell);
+    }
+
+    // Uses an item that turns into another one, once, with the tests of WorldSession::HandleUseItemOpcode that matter for it.
+    void HandleUse(Player* player, std::string const& req, std::vector<std::string_view> const& args)
+    {
+        uint32 entry = 0;
+        if (args.size() < 3 || !ParseUInt(args[2], entry))
+        {
+            SendError(player, req, "bad");
+            return;
+        }
+        std::vector<Compendium::Conversion> const& all = Compendium::Conversions();
+        auto const c = std::find_if(all.begin(), all.end(), [entry](Compendium::Conversion const& x) { return x.item == entry; });
+        SpellInfo const* info = c == all.end() ? nullptr : sSpellMgr->GetSpellInfo(c->spell);
+        if (!info)
+            return Answer(player, req, false, "That item doesn't turn into anything.");
+        if (!CanAct(player) || player->m_mover != player || player->IsNonMeleeSpellCast(false, false, true))
+            return Answer(player, req, false, Why(SPELL_FAILED_SPELL_IN_PROGRESS));
+        if (!player->IsAlive())
+            return Answer(player, req, false, Why(SPELL_FAILED_CASTER_DEAD));
+        if (player->IsInCombat() && !info->CanBeUsedInCombat())
+            return Answer(player, req, false, Why(SPELL_FAILED_AFFECTING_COMBAT));
+        Item* item = player->GetItemByEntry(entry);
+        if (!item || !player->HasItemCount(entry, c->count))
+            return Answer(player, req, false, Why(SPELL_FAILED_REAGENTS));
+        if (item->IsInTrade())
+            return Answer(player, req, false, "That item is in a trade.");
+        if (player->CanUseItem(item) != EQUIP_ERR_OK)
+            return Answer(player, req, false, "This character can't use that item.");
+        uint32 const made = c->out, count = c->made, spell = info->Id, guid = player->GetGUID().GetCounter();
+        uint32 const serial = Begin(player, req, spell, {});
+        if (!serial)
+            return Answer(player, req, false, Why(SPELL_FAILED_SPELL_IN_PROGRESS));
+        SpellCastTargets targets;   // none, as the client sends it
+        if (!sScriptMgr->OnItemUse(player, item, targets))
+            player->CastItemUseSpell(item, targets, 0, 0);
+        // The item may be gone now. A use without a cast time is over and has answered; one that was refused left no cast, and the core told the client why.
+        Spell const* cast = player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        if (cast && cast->GetSpellInfo()->Id == spell && cast->getState() != SPELL_STATE_FINISHED)
+            return Watch(player, guid, serial, spell);
+        Craft craft;
+        if (!Drop(guid, serial, craft))
+            return;
+        ItemPosCountVec dest;
+        bool const room = player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, made, count) == EQUIP_ERR_OK;
+        Answer(player, req, false, room ? "That item can't be used right now." : Why(SPELL_FAILED_DONT_REPORT));
+    }
+
+    void HandleConversions(Player* player, std::string const& req)
+    {
+        std::vector<std::string> rows;
+        for (Compendium::Conversion const& c : Compendium::Conversions())
+            rows.push_back("C," + std::to_string(c.item) + "," + std::to_string(c.count) + "," + std::to_string(c.out) + "," + std::to_string(c.made));
+        Send(player, "CRFCR:" + req + ":" + std::to_string(rows.size()));
+        if (!rows.empty())
+            SendRows(player, "CRFCD:" + req, rows);
+        Send(player, "CRFCE:" + req);
     }
 
     // How likely a skill point is: 2 for orange and yellow, 1 for green, 0 for gray and at the cap. The bands of core patch 0002.
@@ -436,6 +644,7 @@ namespace
     constexpr char MOST_SKILL = 's';
     constexpr char MOST_ITEMS = 'i';
     constexpr char FIRST = 'f';
+    constexpr char MINE = 'd';      // the asking character, when it knows the recipe and has the tools; else FIRST
     constexpr char PICKED = '=';
 
     // The view and credit field of CRF and CRFW: a view, and a credit letter or =<name>.
@@ -447,7 +656,7 @@ namespace
     {
         if (credit == MOST_ITEMS && (a.extra || a.perfect) != (b.extra || b.perfect))
             return a.extra || a.perfect;
-        if (credit != FIRST)
+        if (credit != FIRST && credit != MINE)
             if (int const x = Colour(a, r), y = Colour(b, r); x != y)
                 return x > y;
         if (a.learned != b.learned)
@@ -464,7 +673,7 @@ namespace
         if (!recipe || !info)
             return done(player, {}, "The server doesn't know that recipe.");
         Account::View const view = Account::ViewFromLetter(how.empty() ? 'C' : how[0], Account::View::CHARACTER);
-        char const credit = how.size() > 1 && (how[1] == MOST_ITEMS || how[1] == FIRST) ? how[1] : MOST_SKILL;
+        char const credit = how.size() > 1 && (how[1] == MOST_ITEMS || how[1] == FIRST || how[1] == MINE) ? how[1] : MOST_SKILL;
         std::string const picked(PickedName(how));
         uint32 const skill = SkillOf(spell);
         std::string alone;  // why no other character can make it
@@ -489,8 +698,20 @@ namespace
         self.extra = extraNeeds && player->HasSpell(extraNeeds);
         self.perfect = perfectNeeds && player->HasSpell(perfectNeeds);
         bool const knows = player->HasActiveSpell(spell);
+        std::vector<Tool> const tools = ToolsOf(info);
+        self.tools = ToolsNow(player, tools);
         if (!alone.empty())
             return knows ? done(player, self, "") : done(player, {}, alone);
+
+        // What the account's other characters in the world have with them, read here because the answers of the queries come on a map's thread.
+        std::map<uint32, std::string> online;
+        if (!tools.empty())
+        {
+            std::shared_lock<std::shared_mutex> guard(*HashMapHolder<Player>::GetLock());
+            for (auto const& [id, other] : ObjectAccessor::GetPlayers())
+                if (other && other != player && other->IsInWorld() && other->GetSession() && other->GetSession()->GetAccountId() == player->GetSession()->GetAccountId())
+                    online[id.GetCounter()] = ToolsNow(other, tools);
+        }
 
         std::vector<uint32> wanted = { spell };
         for (uint32 needs : { extraNeeds, perfectNeeds })
@@ -517,6 +738,7 @@ namespace
                         c.guid = ch.guid;
                         c.name = ch.name;
                         c.skill = skill;
+                        c.tools = std::string(tools.size(), '0');    // until its row says otherwise
                         c.extra = has(extraNeeds, ch.guid);
                         c.perfect = has(perfectNeeds, ch.guid);
                     }
@@ -527,7 +749,7 @@ namespace
                 return done(viewer, {}, "Nobody in this view knows that recipe.");
             WorldSession* session = viewer->GetSession();
             ObjectGuid const asked = viewer->GetGUID();
-            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(c.`guid` AS UNSIGNED), CAST(COALESCE(l.`learned`, 0) AS UNSIGNED), CAST(COALESCE(s.`value`, 0) AS UNSIGNED), CAST(COALESCE(s.`max`, 0) AS UNSIGNED), CAST(COALESCE(p.`points`, 0) AS UNSIGNED) FROM `characters` c LEFT JOIN {} l ON l.`guid` = c.`guid` AND l.`spell` = {} LEFT JOIN `character_skills` s ON s.`guid` = c.`guid` AND s.`skill` = {} LEFT JOIN {} p ON p.`guid` = c.`guid` AND p.`skill` = {} WHERE c.`guid` IN ({})", LEARNED, spell, skill, POINTS_TABLE, skill, guids))
+            session->GetQueryProcessor().AddCallback(CharacterDatabase.AsyncQuery(Acore::StringFormat("SELECT CAST(c.`guid` AS UNSIGNED), CAST(COALESCE(l.`learned`, 0) AS UNSIGNED), CAST(COALESCE(s.`value`, 0) AS UNSIGNED), CAST(COALESCE(s.`max`, 0) AS UNSIGNED), CAST(COALESCE(p.`points`, 0) AS UNSIGNED), {} FROM `characters` c LEFT JOIN {} l ON l.`guid` = c.`guid` AND l.`spell` = {} LEFT JOIN `character_skills` s ON s.`guid` = c.`guid` AND s.`skill` = {} LEFT JOIN {} p ON p.`guid` = c.`guid` AND p.`skill` = {} WHERE c.`guid` IN ({})", tools.empty() ? std::string("NULL, NULL") : ToolColumns(tools), LEARNED, spell, skill, POINTS_TABLE, skill, guids))
                 .WithCallback([=](QueryResult result) mutable
                 {
                     Player* current = session->GetPlayer();
@@ -546,6 +768,8 @@ namespace
                                 continue;
                             c.max = uint32(f[3].Get<uint64>());
                             c.value = std::min(c.max, uint32(f[2].Get<uint64>()) + uint32(f[4].Get<uint64>()) * sWorld->getIntConfig(CONFIG_SKILL_GAIN_CRAFTING));
+                            auto const now = online.find(c.guid);
+                            c.tools = now != online.end() ? now->second : ToolsSaved(tools, f[5].IsNull() ? "" : f[5].Get<std::string>(), f[6].IsNull() ? "" : f[6].Get<std::string>());
                         } while (result->NextRow());
                     Crafter const* best = nullptr;
                     for (auto const& [guid, c] : who)
@@ -554,7 +778,12 @@ namespace
                             best = &c;
                             break;
                         }
-                        else if (!best || Before(credit, *recipe, c, *best))
+                        else if (credit == MINE && c.guid == self.guid && c.HasTools())
+                        {
+                            best = &c;
+                            break;
+                        }
+                        else if (!best || (CrafterTools() && c.HasTools() != best->HasTools() ? c.HasTools() : Before(credit, *recipe, c, *best)))
                             best = &c;
                     done(current, *best, "");
                 }));
@@ -576,7 +805,10 @@ namespace
         {
             if (!refused.empty())
                 return Answer(current, req, false, refused);
-            Start(current, req, spell, target, c.guid == current->GetGUID().GetCounter() ? Crafter() : c);
+            bool const own = c.guid == current->GetGUID().GetCounter();
+            if (!own && !c.HasTools() && CrafterTools())
+                return Answer(current, req, false, LacksTools(c));
+            Start(current, req, spell, target, own ? Crafter() : c);
         });
     }
 
@@ -588,19 +820,22 @@ namespace
             SendError(player, req, "bad");
             return;
         }
-        bool const items = args[3].size() > 1 && args[3][1] == MOST_ITEMS, first = args[3].size() > 1 && args[3][1] == FIRST;
-        Choose(player, spell, args[3], [req, spell, items, first, picked = std::string(PickedName(args[3]))](Player* current, Crafter const& c, std::string const& refused)
+        bool const items = args[3].size() > 1 && args[3][1] == MOST_ITEMS, mine = args[3].size() > 1 && args[3][1] == MINE, first = mine || (args[3].size() > 1 && args[3][1] == FIRST);
+        Choose(player, spell, args[3], [req, spell, items, mine, first, picked = std::string(PickedName(args[3]))](Player* current, Crafter const& c, std::string const& refused)
         {
             if (!refused.empty())
-                Send(current, "CRFWR:" + req + ":err:" + Escape(refused, 160) + ":0:-:0:0:0:0");
+                Send(current, "CRFWR:" + req + ":err:" + Escape(refused, 160) + ":0:-:0:0:0:0:-");
             else
             {
                 Recipes::Recipe const* recipe = Recipes::Find(spell);
                 int const colour = recipe ? Colour(c, *recipe) : 0;
                 bool const special = c.extra || c.perfect;
-                char const why = !picked.empty() && c.name == picked ? 'p' : items && special ? 'i' : first || !colour ? 'f' : colour == 2 ? 'o' : 'g';
+                bool const own = c.guid == current->GetGUID().GetCounter();
+                char const why = !picked.empty() && c.name == picked ? 'p' : items && special ? 'i' : mine && own && c.HasTools() ? 'm' : first || !colour ? 'f' : colour == 2 ? 'o' : 'g';
+                SpellInfo const* info = sSpellMgr->GetSpellInfo(spell);
+                std::string const tools = c.tools.empty() || !info ? "-" : !own && CrafterTools() ? "c" + c.tools : "m" + ToolsNow(current, ToolsOf(info));
                 uint32 const needs = c.extra ? sExtras.at(spell).needs : c.perfect ? sPerfects.at(spell).needs : 0;
-                Send(current, "CRFWR:" + req + ":ok:" + Escape(c.name, 24) + ":" + (c.guid == current->GetGUID().GetCounter() ? "1" : "0") + ":" + why + ":" + std::to_string(c.value) + ":" + std::to_string(c.max) + ":" + std::to_string(needs) + ":" + std::to_string(ChanceFor(recipe, c.value, c.max)));
+                Send(current, "CRFWR:" + req + ":ok:" + Escape(c.name, 24) + ":" + (own ? "1" : "0") + ":" + why + ":" + std::to_string(c.value) + ":" + std::to_string(c.max) + ":" + std::to_string(needs) + ":" + std::to_string(ChanceFor(recipe, c.value, c.max)) + ":" + tools);
             }
             Send(current, "CRFWE:" + req);
         });
@@ -1117,6 +1352,10 @@ namespace
             HandleOverview(player, req);
         else if (command == "CRFX")
             HandleStop(player, req);
+        else if (command == "CRFC")
+            HandleConversions(player, req);
+        else if (command == "CRFU")
+            HandleUse(player, req, args);
         else
             SendError(player, req, "unknown");
     }
@@ -1340,4 +1579,7 @@ void AddJournalTofuCrafting()
     new JournalTofuCraftingPlayer();
     new JournalTofuCraftingSpells();
     new JournalTofuCraftingWorld();
+#ifdef TOFU_CORE_PATCH_0012_CRAFTER_TOOLS
+    TofuHasTool = HasTool;
+#endif
 }

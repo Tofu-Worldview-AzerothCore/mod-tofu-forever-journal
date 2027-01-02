@@ -140,6 +140,22 @@ namespace Journal::Recipes
     bool IsPoison(ItemTemplate const& item);
 }
 
+namespace Journal::Compendium
+{
+    // A trade good whose use only turns count of it into made of another: a mote, an essence, a crystallized or eternal one.
+    struct Conversion
+    {
+        uint32 item = 0;
+        uint32 count = 0;
+        uint32 out = 0;
+        uint32 made = 1;
+        uint32 spell = 0;
+    };
+
+    // All of them, by item (JournalTofuCompendium.cpp). Empty before startup.
+    std::vector<Conversion> const& Conversions();
+}
+
 // The Compendium, the tab's fourth subtab (JournalTofuCompendium.cpp); AddJournalTofuProfessions calls it.
 void AddJournalTofuCompendium();
 

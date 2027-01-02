@@ -1,7 +1,7 @@
 /*
  * mod-forever-journal, Tofu Worldview fork: the Compendium (Professions, R8; Chris, 2026-12-26), one of every trade good in a slot of its own, on a map of how materials turn into each other. Addon side: addon/Journal/TofuCompendium.lua. Which items are in it, on which page, and what stands behind what: JournalTofuCompendiumRules.h. How an item goes into its slot and comes out: JournalTofuSlots.h; the slots are the account's.
  *
- * Everything is worked out at startup from the server's own data: the items something gives (the collections' source lookup, and here disenchanting, prospecting, and milling, which that lookup doesn't read), the recipes somebody can learn (JournalTofuProfessions.h), the items that combine on use, and the prospecting and milling loot.
+ * In it are the trade goods and everything else a recipe takes that is no gear (Chris, 2027-01-01). Everything is worked out at startup from the server's own data: the items something gives (the collections' source lookup, and here disenchanting, prospecting, and milling, which that lookup doesn't read), the recipes somebody can learn (JournalTofuProfessions.h), the items that combine on use, and the prospecting and milling loot.
  *
  *   CMPI:<req>              -> CMPIR:<req>:<rows>:<stamp>, CMPID rows, CMPIE    what is in it; the addon keeps it until the stamp changes
  *       I,<item>,<page>,<expansion>,<group>,<quality>,<era>,<uses>,<parent>,<set>,<low>,<high>,<band>,<name>   in the order of the pages; page, expansion, group, parent, set, the levels it is used at (0 when unknown), and their band as in the rules (expansion 4: never released, outside every count); uses: how many rows CMPU has for it; era: mod-individual-progression's state it opens at
@@ -55,7 +55,9 @@ namespace
     using namespace Journal;
     using namespace Journal::Compendium;
 
-    constexpr uint32 SRC_CRAFTED = 0x10;            // Journal::Sources::SourceBits
+    // Journal::Sources::SourceBits
+    constexpr uint32 SRC_CRAFTED = 0x10;
+    constexpr uint32 SRC_VENDORS = 0x1 | 0x100;     // a vendor, or an event's
     constexpr std::size_t MAX_KNOWN_NAMES = 5;      // of who knows a recipe
 
     std::vector<uint32> sItems;                     // every item with a slot, in the order of the pages
@@ -76,7 +78,34 @@ namespace
     bool HasSlot(uint32 item) { return sPages.count(item) != 0; }
     Slots::Store sStore{ "mod_forever_journal_tofu_professions_compendium", HasSlot, "Compendium slot" };
 
-    Material MaterialOf(ItemTemplate const& item)
+    // Which skill has the most recipes that take an item, by item. From the DBC stores, because the source lookup asks before the recipe list is built.
+    std::unordered_map<uint32, uint32> const& Reagents()
+    {
+        static std::unordered_map<uint32, uint32> const most = []
+        {
+            std::map<uint32, std::map<uint32, std::set<uint32>>> uses;  // item -> skill -> recipes
+            for (uint32 i = 0; i < sSkillLineAbilityStore.GetNumRows(); ++i)
+            {
+                SkillLineAbilityEntry const* ability = sSkillLineAbilityStore.LookupEntry(i);
+                if (!ability || std::none_of(std::begin(Recipes::PROFESSIONS), std::end(Recipes::PROFESSIONS), [ability](Recipes::Profession const& p) { return p.skill == ability->SkillLine; }))
+                    continue;
+                SpellInfo const* info = sSpellMgr->GetSpellInfo(ability->Spell);
+                if (!info || !info->HasAttribute(SPELL_ATTR0_IS_TRADESKILL) || Recipes::ListedMissing(info->Id))
+                    continue;
+                for (uint8 r = 0; r < MAX_SPELL_REAGENTS; ++r)
+                    if (info->Reagent[r] > 0 && info->ReagentCount[r])
+                        uses[uint32(info->Reagent[r])][ability->SkillLine].insert(info->Id);
+            }
+            std::unordered_map<uint32, uint32> out;
+            for (auto const& [item, skills] : uses)
+                out[item] = std::max_element(skills.begin(), skills.end(), [](auto const& a, auto const& b) { return a.second.size() < b.second.size(); })->first;
+            return out;
+        }();
+        return most;
+    }
+
+    // crafted: the items a recipe makes, once they are known; before that nothing counts as bought, which changes the page and never whether there is one.
+    Material MaterialOf(ItemTemplate const& item, std::unordered_set<uint32> const* crafted = nullptr)
     {
         Material m;
         m.id = item.ItemId;
@@ -86,6 +115,10 @@ namespace
         m.itemLevel = item.ItemLevel;
         m.quality = item.Quality;
         m.gemProperties = item.GemProperties;
+        m.worn = item.InventoryType != INVTYPE_NON_EQUIP && item.InventoryType != INVTYPE_BAG;
+        if (auto const itr = Reagents().find(item.ItemId); itr != Reagents().end())
+            m.usedBy = itr->second;
+        m.sold = crafted && !crafted->count(item.ItemId) && (Sources::SourceBits(Sources::KIND_ITEM, item.ItemId) & SRC_VENDORS);
         std::tie(m.page, m.group) = PageOf(m);
         m.expansion = ExpansionOf(m);
         return m;
@@ -220,6 +253,53 @@ namespace
         return ways;
     }
 
+    // What using a trade good does when it does nothing else: it turns some of the item into another trade good. Motes, crystallized and eternal, essences, shards, and scraps.
+    std::vector<Conversion> sConversions;
+    void ReadConversions()
+    {
+        for (auto const& [id, item] : *sObjectMgr->GetItemTemplateStore())
+        {
+            if (item.Class != ITEM_CLASS_TRADE_GOODS || item.InventoryType != INVTYPE_NON_EQUIP || !HasSlot(id))
+                continue;
+            _Spell const* use = nullptr;
+            uint32 spells = 0;
+            for (_Spell const& s : item.Spells)
+                if (s.SpellId > 0)
+                {
+                    ++spells;
+                    use = &s;
+                }
+            SpellInfo const* info = spells == 1 && use->SpellTrigger == ITEM_SPELLTRIGGER_ON_USE ? sSpellMgr->GetSpellInfo(uint32(use->SpellId)) : nullptr;
+            // No station, tool, or wait: then it is no plain conversion.
+            if (!info || info->RequiresSpellFocus || info->Totem[0] || info->Totem[1] || info->TotemCategory[0] || info->TotemCategory[1] || info->RecoveryTime || info->CategoryRecoveryTime || info->StartRecoveryTime || use->SpellCooldown > 0 || use->SpellCategoryCooldown > 0)
+                continue;
+            Conversion c;
+            c.item = id;
+            c.spell = info->Id;
+            bool plain = true;
+            for (SpellEffectInfo const& eff : info->Effects)
+                if (eff.Effect == SPELL_EFFECT_CREATE_ITEM && eff.ItemType && !c.out && eff.DieSides <= 1)
+                {
+                    c.out = eff.ItemType;
+                    c.made = uint32(std::max(1, eff.BasePoints + 1));
+                }
+                else if (eff.Effect)
+                    plain = false;
+            // The used item itself goes too when it has a charge to lose.
+            c.count = use->SpellCharges < 0 ? 1 : 0;
+            for (uint8 i = 0; i < MAX_SPELL_REAGENTS; ++i)
+                if (info->Reagent[i] > 0 && info->ReagentCount[i])
+                {
+                    plain = plain && uint32(info->Reagent[i]) == id;
+                    c.count += info->ReagentCount[i];
+                }
+            ItemTemplate const* out = c.out ? sObjectMgr->GetItemTemplate(c.out) : nullptr;
+            if (plain && c.count && out && c.out != id && out->Class == ITEM_CLASS_TRADE_GOODS && HasSlot(c.out))
+                sConversions.push_back(c);
+        }
+        std::sort(sConversions.begin(), sConversions.end(), [](Conversion const& a, Conversion const& b) { return a.item < b.item; });
+    }
+
     // Every recipe somebody can learn, enchants and runes too, by what it takes; not for an item that the recipe turns into another one (TurnsInto). The highest skill first.
     // turned: recipe -> those items.
     void ReadUses(std::map<uint32, std::vector<uint32>> const& turned)
@@ -264,14 +344,19 @@ namespace
             given.insert(item);
         for (Yield const& l : yields)
             given.insert(l.out.begin(), l.out.end());
+        std::unordered_set<uint32> crafted;
         for (Way const& w : allWays)
+        {
             given.insert(w.out);
+            if (w.via != COMBINE)
+                crafted.insert(w.out);
+        }
 
         std::vector<Material> materials;
         uint32 unreleased = 0;
         for (auto const& [id, item] : *sObjectMgr->GetItemTemplateStore())
         {
-            Material m = MaterialOf(item);
+            Material m = MaterialOf(item, &crafted);
             if (m.page == NO_PAGE)
                 continue;
             // allWays has the crafts.
@@ -343,7 +428,8 @@ namespace
                 h = (h ^ uint8(c)) * 16777619u;
         sStamp = std::to_string(h);
 
-        LOG_INFO("module", "mod-forever-journal: Compendium: {} items, {} of them never released, {} ways between them, and {} filled slots", sItems.size(), unreleased, ways.size(), Slots::Purge(sStore));
+        ReadConversions();
+        LOG_INFO("module", "mod-forever-journal: Compendium: {} items, {} of them never released, {} ways between them, {} conversions by use, and {} filled slots", sItems.size(), unreleased, ways.size(), sConversions.size(), Slots::Purge(sStore));
     }
 
     void HandleItems(Player* player, std::string const& req)
@@ -504,6 +590,8 @@ namespace
         }
     };
 }
+
+std::vector<Journal::Compendium::Conversion> const& Journal::Compendium::Conversions() { return sConversions; }
 
 // Called by AddJournalTofuProfessions (JournalTofuProfessions.h).
 void AddJournalTofuCompendium()

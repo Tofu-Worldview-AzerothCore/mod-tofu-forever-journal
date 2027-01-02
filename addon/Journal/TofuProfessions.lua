@@ -2,13 +2,15 @@
 --
 -- Primary, Secondary, and Other are one page (build) with the professions of their group in core's sidebar: every one in every view, whether or not this character has it, Herbalism, Skinning, and Fishing with their skill alone. Other has Runeforging, Poisons, and the recipes nobody can learn (Unobtainable, never counted, under its own Work in Progress notice). The other subtabs are files of their own: TofuProfessionOverview.lua (Overview and Leveling Path) and TofuCompendium.lua.
 --
--- Each control does one thing. The view says whose recipes count and who can lend one. Organize, over the sidebar, says what a profession opens into (TofuProfessionGroups.lua). The title bar's Filter is the only thing that hides recipes; Has materials over the list is one of its choices at hand. The list's column heads sort it (CoreColumns.lua). The title bar's Stock opens the profession's own window. The search looks through every profession of the page.
+-- Each control does one thing. The view says whose recipes count and who can lend one. Organize, over the sidebar, says what a profession opens into (TofuProfessionGroups.lua). The title bar's Filter is the only thing that hides recipes; Has materials over the list is one of its choices at hand. The list's column heads sort it (CoreColumns.lua), the highest skill first. The title bar's Stock opens the profession's own window. The search over the sidebar looks through every profession of the page, the one over the list through the profession shown (Chris, 2027-01-01).
 --
 -- The master view: Account every recipe and every character; Horde or Alliance the neutral recipes and that faction's, known by that faction's characters; Character what this character can learn. Nothing is remembered: the page asks the server again each time it opens, so an unlearned profession or a character that left the account is gone from it.
 --
 -- Middle: the profession's highest skill in the view and its specializations as icons, lit when somebody in the view has them, then the recipes. A recipe past the character's progression era is never left out: it is grayed out with a padlock. Right (kit.recipePanel): the picked recipe as cards, its skill-up chance, materials, and where it comes from (the collections' source lookup), over one card with who crafts, how many, and the queue.
 --
 -- Crafting: the server casts for the character (CRF), so no tradeskill window is needed and a recipe of another character will do, except in the character view. One request is one craft; the next is sent when the server says that it is done, so a craft that fails or is broken off stops the rest. Craft puts a recipe in the queue (JournalCharDB.tofuProfessions.line, one for all professions), after the parts the characters of the view can make, and the queue goes on by itself until it is empty or stopped: by Stop, by moving, or by Escape. Then it waits for Resume, also over a logout.
+--
+-- How many can be made (Craft all, Can make, and Has materials all ask most) goes by the played character's bags alone and through every part that any recipe of the view makes, and through the items that turn into another when used, such as motes (the server's list, CRFC). Those are used one at a time as steps of the queue (CRFU). The station and the tools are not in the number: the queue stops and says so.
 
 local J = Journal
 local setShown = J.SetShown
@@ -24,6 +26,7 @@ local SUB_DEPTH = 6
 local PRIMARY, SECONDARY, OTHER = 1, 2, 3
 local POISONS, RUNEFORGING = 40, 776
 local NO_RECIPES = { [182] = true, [393] = true, [356] = true } -- Herbalism, Skinning, Fishing
+local USES = -1 -- the skill number, here alone, of an item that turns into another one when used
 local GONE = 0 -- the row and the server's skill number of the recipes nobody can learn
 
 local PAGES = {
@@ -75,6 +78,8 @@ local function makeable(r)
 	return n
 end
 
+local most -- how many of a recipe can be made with its parts made first: set further down, with the plans
+
 -- The kinds of source of a recipe, for the filter. Organize has its one main source (TofuProfessionGroups.lua).
 local SOURCES = {
 	{ key = "trainer", name = "Trainer", color = { 0.35, 0.8, 0.35 }, test = function (r) return has(r.bits, SRC_TRAINER) end },
@@ -97,7 +102,7 @@ local function filters(gone)
 	return {
 		J.Filters.Progress(function (r, view) return knownIn(r, view or "E") end, { "known", "Known" }, { "notKnown", "Not known" }),
 		gone and J.Filters.Unobtainable(function () return false end, function (r) return r.skill == GONE end) or {},
-		J.Filters.Choices("Materials in your bags", { { "haveMats", "Have them all", function (r) return makeable(r) > 0 end }, { "lackMats", "Missing some", function (r) return makeable(r) == 0 end } }),
+		J.Filters.Choices("Materials in your bags", { { "haveMats", "Have them all", function (r, view) return most(r, view or "E") > 0 end }, { "lackMats", "Missing some", function (r, view) return most(r, view or "E") == 0 end } }),
 		J.Filters.Choices("Skill-up for this character", colors, true),
 		J.Filters.Choices("Source", sources, true),
 		J.Filters.Locked(function (r, view) return knownIn(r, view or "E") end, { test = function (r, view) return has(r.flags, RECIPE_LOCKED) and not knownIn(r, view or "E") end }),
@@ -190,8 +195,10 @@ end
 -----------------------------------------
 -- data: the professions, and each one's recipes when they are needed, from the server
 
+-- old: the lists from before the professions were last asked for, good for OLD_LISTS seconds to plan with; listAt: when each came. uses: the items that turn into another one when used.
+local OLD_LISTS = 300
 -- chars: the account's characters, this one first. levels[skill]: { char, value, max } of everyone who has it. specs[skill]: { spell, who }.
-local P = { skills = nil, chars = {}, levels = {}, specs = {}, gone = 0, lists = {}, bySpell = {}, producers = nil, dirty = true, age = 0, waiters = nil, listWaiters = {} }
+local P = { skills = nil, chars = {}, levels = {}, specs = {}, gone = 0, lists = {}, old = {}, listAt = {}, bySpell = {}, uses = nil, useWaiters = nil, producers = nil, bags = 0, dirty = true, age = 0, waiters = nil, listWaiters = {} }
 
 local function parseReagents(text)
 	local out = {}
@@ -289,6 +296,7 @@ local function loadSkills(done)
 			end
 			for _, list in pairs(levels) do sortLevels(list) end
 			table.sort(skills, function (a, b) return a.name < b.name end)
+			for id, list in pairs(P.lists) do P.old[id] = list end
 			P.skills, P.chars, P.levels, P.specs, P.lists, P.bySpell, P.producers, P.age = skills, chars, levels, specs, {}, {}, nil, J.Now()
 			for id in pairs(NO_RECIPES) do P.lists[id] = {} end
 			report()
@@ -338,12 +346,37 @@ local function loadList(skill, done)
 			end
 			if rec then table.insert(list, rec) end
 		end
-		P.lists[skill] = list
+		P.lists[skill], P.listAt[skill] = list, J.Now()
 		P.producers = nil
 		local waiters = P.listWaiters[skill]
 		P.listWaiters[skill] = nil
 		for _, fn in ipairs(waiters) do fn(list, skill) end
 	end)
+end
+
+-- done() once the items that turn into another one when used are here: each looks like a recipe with one reagent. An older server has none.
+local function loadUses(done)
+	if P.uses then done() return end
+	if P.useWaiters then table.insert(P.useWaiters, done) return end
+	P.useWaiters = { done }
+	J.Request("CRFC", nil, function (result)
+		local list = {}
+		for _, r in ipairs(result and result.rows or {}) do
+			local item, takes, made, count = tonumber(r[2]), tonumber(r[3]), tonumber(r[4]), tonumber(r[5])
+			if r[1] == "C" and item and takes and made then
+				table.insert(list, { skill = USES, use = item, spell = 0, item = made, count = count or 1, reagents = { { item = item, count = takes } }, learnAt = 0, yellow = 0, gray = 0, flags = 0, who = {}, faction = "-", station = 0, tools = "-", kind = "x", name = "Material" })
+			end
+		end
+		P.uses, P.producers = list, nil
+		local waiters = P.useWaiters
+		P.useWaiters = nil
+		for _, fn in ipairs(waiters) do fn() end
+	end)
+end
+
+-- A profession's recipes to plan with: the newest here, or the ones from before, while they are young enough.
+local function listFor(skill)
+	return P.lists[skill] or GetTime() - (P.listAt[skill] or -OLD_LISTS) < OLD_LISTS and P.old[skill] or nil
 end
 
 local db
@@ -360,22 +393,25 @@ local function craftSkills(view)
 	return out
 end
 
--- done() once the recipes of those professions are here.
+-- done() once the recipes of those professions are here, and what using an item makes.
 local function loadOwn(done, view)
 	loadSkills(function (ok)
 		if not ok then done() return end
 		local mine, i = craftSkills(view), 0
 		local function nextSkill()
 			i = i + 1
+			while mine[i] and listFor(mine[i].id) do i = i + 1 end
 			if not mine[i] then done() return end
 			loadList(mine[i].id, nextSkill)
 		end
-		nextSkill()
+		loadUses(nextSkill)
 	end)
 end
 
-local function markDirty()
+-- learned: the recipes themselves changed, so the old lists are no good either.
+local function markDirty(learned)
 	P.dirty = true
+	if learned == true then P.old = {} end
 	J.Fire("TOFU_PROFESSIONS_DIRTY")
 end
 
@@ -388,17 +424,31 @@ end
 
 local canMake -- whether the view lets this character make a recipe: set further down
 
--- The recipe an item of the queue is crafted with, by anyone the view lets craft for this character: the most per craft, then the lowest skill.
+-- Every way to make an item for the queue: what turns into it when used, then the recipes of anyone the view lets craft for this character, the most per craft first, then the lowest skill.
 local function producers(view)
 	if P.producers and P.producers.view == view then return P.producers.of end
 	local out = {}
-	for skill, list in pairs(P.lists) do
-		for _, r in ipairs(skill ~= GONE and skill ~= POISONS and list or {}) do
-			if r.item > 0 and canMake(r, view) then
-				local cur = out[r.item]
-				if not cur or r.count > cur.count or (r.count == cur.count and r.learnAt < cur.learnAt) then out[r.item] = r end
+	local function add(r)
+		out[r.item] = out[r.item] or {}
+		table.insert(out[r.item], r)
+	end
+	for _, u in ipairs(P.uses or {}) do add(u) end
+	local seen = {}
+	for _, lists in ipairs({ P.lists, P.old }) do
+		for skill in pairs(lists) do
+			if not seen[skill] and skill ~= GONE and skill ~= POISONS then
+				seen[skill] = true
+				for _, r in ipairs(listFor(skill) or {}) do if r.item > 0 and #r.reagents > 0 and canMake(r, view) then add(r) end end
 			end
 		end
+	end
+	for _, list in pairs(out) do
+		table.sort(list, function (a, b)
+			if (a.use ~= nil) ~= (b.use ~= nil) then return a.use ~= nil end
+			if a.count ~= b.count then return a.count > b.count end
+			if a.learnAt ~= b.learnAt then return a.learnAt < b.learnAt end
+			return (a.use or a.spell) < (b.use or b.spell)
+		end)
 	end
 	P.producers = { view = view, of = out }
 	return out
@@ -427,7 +477,7 @@ end
 -----------------------------------------
 -- the queue: one list for this character, whatever the profession, made one entry after the other (Chris, 2026-12-28)
 
--- line holds the entries: { skill, spell, item, count, view, pick (the crafter picked by name), credit (the rule when it was put in the queue), poison, target (what to enchant), targetItem }. The line outlives a logout and then waits for Resume.
+-- line holds the entries: { skill, spell, item, count, view, pick (the crafter picked by name), credit (the rule when it was put in the queue), poison, use (the item that is used in place of a craft), target (what to enchant), targetItem }. The line outlives a logout and then waits for Resume.
 
 local function initDb()
 	if db then return db end
@@ -448,61 +498,188 @@ end
 -- The recipe of an entry. The lists are asked for again after every new skill point, so it is kept while the line needs it.
 local kept = setmetatable({}, { __mode = "k" })
 local function recipeOf(e)
-	local r = not e.poison and P.bySpell[e.spell] or nil
+	local r = not e.poison and not e.use and P.bySpell[e.spell] or nil
+	for _, u in ipairs(e.use and P.uses or {}) do if u.use == e.use and u.item == e.item then r = u end end
 	for _, p in ipairs(e.poison and P.lists[POISONS] or {}) do if p.item == e.item then r = p end end
 	if r then kept[e] = r end
 	return r or kept[e]
 end
 
--- What the bags have of an item and the line leaves over, with what the line makes of it.
-local function spare(item)
-	local n = GetItemCount(item) or 0
+-----------------------------------------
+-- plans: what is made before what, and how many there can be (Chris, 2027-01-01)
+
+-- What plans start from, until the bags, the line, or the recipes change (forget): { view, prods, line (what the line makes of an item, less what it takes), left (what there is of an item to plan with), most and sure (the answers of most), ceilings (those of ceilingOf, by level) }.
+local stock
+local function forget() stock = nil end
+
+local function stockOf(view)
+	local prods = producers(view)
+	if stock and stock.view == view and stock.prods == prods then return stock end
+	stock = { view = view, prods = prods, line = {}, left = {}, most = {}, sure = {}, ceilings = {} }
+	for i = 1, SUB_DEPTH do stock.ceilings[i] = {} end
 	for _, e in ipairs(line) do
 		local r = recipeOf(e)
 		if r then
-			if r.item == item then n = n + r.count * e.count end
-			for _, g in ipairs(r.reagents) do if g.item == item then n = n - g.count * e.count end end
+			if r.item > 0 then stock.line[r.item] = (stock.line[r.item] or 0) + r.count * e.count end
+			for _, g in ipairs(r.reagents) do stock.line[g.item] = (stock.line[g.item] or 0) - g.count * e.count end
 		end
 	end
-	return math.max(0, n)
+	return stock
 end
 
--- How many more of a recipe the bags have the materials for, beside what the line takes.
-local function spareCrafts(r)
+-- What the bags have of an item and the line leaves over, with what the line makes of it. The bank doesn't count.
+local function spare(s, item)
+	local n = s.left[item]
+	if not n then
+		n = math.max(0, (GetItemCount(item) or 0) + (s.line[item] or 0))
+		s.left[item] = n
+	end
+	return n
+end
+
+-- How many of a recipe an amount of each thing is enough for; of(item) says how much there is.
+local function enoughFor(r, of)
 	local n
 	for _, g in ipairs(r.reagents) do
-		local can = math.floor(spare(g.item) / math.max(1, g.count))
+		local can = math.floor(of(g.item) / math.max(1, g.count))
 		if not n or can < n then n = can end
 	end
 	return n or 0
 end
 
--- What n crafts of a recipe take: the crafts in their order, parts that a character of the view can make first, and the items nobody can make (item = how many are short). left: what is still to be had of an item.
-local function planFor(r, n, view)
-	local steps, missing, left = {}, {}, {}
-	local prods = producers(view)
-	local function make(recipe, times, depth, chain)
-		if recipe.item > 0 then chain[recipe.item] = true end
-		for _, g in ipairs(recipe.reagents) do
-			left[g.item] = left[g.item] or spare(g.item)
-			local short = g.count * times - left[g.item]
-			left[g.item] = math.max(0, -short)
-			if short > 0 then
-				local p = prods[g.item]
-				if p and p.spell ~= recipe.spell and not chain[g.item] and depth < SUB_DEPTH then
-					local k = math.ceil(short / p.count)
-					make(p, k, depth + 1, chain)
-					left[g.item] = left[g.item] + k * p.count - short
-				else
-					missing[g.item] = (missing[g.item] or 0) + short
-				end
-			end
-		end
-		if recipe.item > 0 then chain[recipe.item] = nil end
-		table.insert(steps, { r = recipe, n = times })
+-- The most there could be of an item with so many levels of parts, as if no two things ever needed the same material: what is more than that needs no try.
+local function ceilingOf(s, item, levels)
+	local ways = levels > 0 and s.prods[item]
+	if not ways then return spare(s, item) end
+	local known = s.ceilings[levels]
+	if not known[item] then
+		local n = spare(s, item)
+		for _, p in ipairs(ways) do n = n + enoughFor(p, function (part) return ceilingOf(s, part, levels - 1) end) * p.count end
+		known[item] = math.min(n, 1e6)
 	end
-	make(r, n, 0, {})
-	return steps, missing
+	return known[item]
+end
+
+-- The steps to n crafts of a recipe, in their order, or nil when the materials are not enough. Every way to make a part is tried, and several together when none is enough by itself. What is asked for is a chain: to have so many of an item (at most SUB_DEPTH levels of parts, and nothing that is being made already further up), or to note a step once its parts are there. A branch that fails takes back what it took.
+-- tries: how long to go on. Past that it counts as not enough, which is a few less of something that many transmutes lead to (measured on the real recipes: LIST_TRIES misses 1 in 20 of what can be made by a few, and none of them altogether).
+local TRIES, LIST_TRIES = 1500, 250
+local function solve(s, r, n, tries)
+	local left, steps = {}, {}
+	local run
+	local function have(item) return left[item] or spare(s, item) end
+	local function most_(item) return ceilingOf(s, item, SUB_DEPTH) end
+	local function within(p, times)
+		for _, g in ipairs(p.reagents) do if g.count * times > most_(g.item) then return false end end
+		return true
+	end
+	-- What times crafts of p need, before goal: first what is there already, then what has the fewest ways to be made.
+	local function parts(p, times, depth, above, goal)
+		local order = {}
+		for i, g in ipairs(p.reagents) do
+			local ways = have(g.item) >= g.count * times and 0 or #(s.prods[g.item] or {})
+			order[i] = { g = g, ways = ways, at = i }
+		end
+		table.sort(order, function (a, b) if a.ways ~= b.ways then return a.ways < b.ways end return a.at < b.at end)
+		goal = { make = p, times = times, goal = goal }
+		for i = #order, 1, -1 do goal = { item = order[i].g.item, count = order[i].g.count * times, depth = depth, above = above, from = 1, goal = goal } end
+		return goal
+	end
+	local function try(goal)
+		local before, done = {}, #steps
+		for item, count in pairs(left) do before[item] = count end
+		if not run(goal) then return false end
+		left = before
+		for i = #steps, done + 1, -1 do steps[i] = nil end
+		return true
+	end
+	function run(goal)
+		if not goal then return true end
+		tries = tries - 1
+		if tries < 0 then return false end
+		if goal.make then
+			local p, was = goal.make, have(goal.make.item)
+			if p.item > 0 then left[p.item] = was + p.count * goal.times end
+			table.insert(steps, { r = p, n = goal.times })
+			if run(goal.goal) then return true end
+			table.remove(steps)
+			left[p.item] = was
+			return false
+		end
+		local item, was = goal.item, have(goal.item)
+		local short = goal.count - was
+		if short <= 0 then
+			left[item] = was - goal.count
+			if run(goal.goal) then return true end
+			left[item] = was
+			return false
+		end
+		if goal.depth >= SUB_DEPTH or goal.count > most_(item) then return false end
+		local up = goal.above
+		while up do
+			if up.item == item then return false end
+			up = up.above
+		end
+		local ways, above = s.prods[item] or {}, { item = item, above = goal.above }
+		left[item] = 0
+		for i = goal.from, #ways do
+			local p = ways[i]
+			local times = math.ceil(short / p.count)
+			if p ~= r and within(p, times) and run(parts(p, times, goal.depth + 1, above, { item = item, count = short, depth = SUB_DEPTH, goal = goal.goal })) then return true end
+		end
+		-- As many as one way gives, and the rest from the ones after it.
+		for i = goal.from, #ways - 1 do
+			local p = ways[i]
+			local low, high = 0, p == r and 0 or math.min(math.ceil(short / p.count) - 1, enoughFor(p, most_))
+			while low < high do
+				local times = math.ceil((low + high) / 2)
+				if try(parts(p, times, goal.depth + 1, above)) then low = times else high = times - 1 end
+			end
+			if low > 0 and run(parts(p, low, goal.depth + 1, above, { item = item, count = short, depth = goal.depth, above = goal.above, from = i + 1, goal = goal.goal })) then return true end
+		end
+		left[item] = was
+		return false
+	end
+	if run(parts(r, n, 0, r.item > 0 and { item = r.item } or nil)) then return steps end
+	return nil
+end
+
+-- What n crafts of a recipe take: the steps in their order, or nil and the reagents there are not enough of, whatever is made first (item = true).
+local function planFor(r, n, view)
+	local s = stockOf(view)
+	local steps = solve(s, r, n, TRIES)
+	if steps then return steps, {} end
+	local missing, fine, short = {}, { item = r.item, count = r.count, reagents = {} }, {}
+	for _, g in ipairs(r.reagents) do
+		if spare(s, g.item) < g.count * n then table.insert(short, g) else table.insert(fine.reagents, g) end
+	end
+	for _, g in ipairs(short) do
+		table.insert(fine.reagents, g)
+		if not solve(s, fine, n, TRIES) then
+			table.remove(fine.reagents)
+			missing[g.item] = true
+		end
+	end
+	if not next(missing) then for _, g in ipairs(short) do missing[g.item] = true end end
+	return nil, missing
+end
+
+-- How many of a recipe can be made, its parts first, beside what the line takes. A poison is made by the server in one go, from what is there. sure: for the recipe picked; a list has hundreds and gives each less time.
+most = function (r, view, sure)
+	if #r.reagents == 0 then return 0 end
+	local s = stockOf(view)
+	if s.sure[r] or not sure and s.most[r] then return s.sure[r] or s.most[r] end
+	local low = s.most[r] or enoughFor(r, function (item) return spare(s, item) end)
+	if not r.poison then
+		local high = enoughFor(r, function (item) return ceilingOf(s, item, SUB_DEPTH) end)
+		if low == 0 and high > 0 and solve(s, r, 1, TRIES) then low = 1 end -- whether there is one at all is never a guess
+		while low > 0 and low < high do
+			local n = math.ceil((low + high) / 2)
+			if solve(s, r, n, sure and TRIES or LIST_TRIES) then low = n else high = n - 1 end
+		end
+	end
+	s.most[r] = low
+	if sure then s.sure[r] = low end
+	return low
 end
 
 -----------------------------------------
@@ -513,8 +690,9 @@ local running = false -- whether the next entry follows by itself
 local last -- the last craft that was made: { spell, by }
 local note -- why the line stands still
 
--- Who a craft counts for when several characters know the recipe (Chris, 2026-12-27; this order and First to learn at first, 2026-12-28): the letters of the CRF command (src/JournalTofuCrafting.cpp).
+-- Who a craft counts for when several characters know the recipe (Chris, 2026-12-27; this character at first, then this order, 2027-01-01): the letters of the CRF command (src/JournalTofuCrafting.cpp).
 local CREDITS = {
+	{ key = "d", name = "This character first", tip = "This character, when it knows the recipe and has the tools. Otherwise the character that learned it first." },
 	{ key = "f", name = "First to learn", tip = "The character that learned the recipe first." },
 	{ key = "s", name = "Most skill-ups", tip = "The character the recipe is orange or yellow for, then green." },
 	{ key = "i", name = "Most items", tip = "The character whose specialization makes extra items or perfect gems. Without one, as Most skill-ups." },
@@ -535,12 +713,12 @@ end
 -- What the CRF commands take for the view and who crafts.
 local function howTo(view, pick, credit) return view .. (pick and "=" .. pick or credit or creditNow().key) end
 
--- done(result) with who a craft would count for: { name, me, why, value, max, spec, chance of a skill point in tenths of a percent }, or nil.
+-- done(result) with who a craft would count for: { name, me, why, value, max, spec, chance of a skill point in tenths of a percent, tools (whose are looked at, c the crafter's or m this character's, then 1 or 0 for each) }, or nil.
 local function askCrafter(r, view, done)
 	J.Request("CRFW", { tostring(r.spell), howTo(view, pickedCrafter[r.skill]) }, function (result)
 		local m = result and result.meta
 		if not m or m[1] ~= "ok" then done(nil) return end
-		done({ name = Unescape(tostring(m[2] or "-")), me = tonumber(m[3]) == 1, why = tostring(m[4]), value = tonumber(m[5]) or 0, max = tonumber(m[6]) or 0, spec = tonumber(m[7]) or 0, chance = tonumber(m[8]) })
+		done({ name = Unescape(tostring(m[2] or "-")), me = tonumber(m[3]) == 1, why = tostring(m[4]), value = tonumber(m[5]) or 0, max = tonumber(m[6]) or 0, spec = tonumber(m[7]) or 0, chance = tonumber(m[8]), tools = tostring(m[9] or "-") })
 	end)
 end
 
@@ -561,6 +739,7 @@ local function bindEscape()
 end
 
 local function lineChanged()
+	forget()
 	bindEscape()
 	J.Fire("TOFU_PROFESSIONS_CRAFT")
 end
@@ -616,15 +795,15 @@ local function run(e, r)
 		return
 	end
 	job, note = this, nil
-	local fields = e.poison and { tostring(e.item), tostring(many), e.view } or { tostring(e.spell), howTo(e.view, e.pick, e.credit) }
+	local fields = e.use and { tostring(e.use) } or e.poison and { tostring(e.item), tostring(many), e.view } or { tostring(e.spell), howTo(e.view, e.pick, e.credit) }
 	for _, v in ipairs(e.target or {}) do table.insert(fields, tostring(v)) end
-	J.Request(e.poison and "CRFP" or "CRF", fields, function (result, err)
+	J.Request(e.use and "CRFU" or e.poison and "CRFP" or "CRF", fields, function (result, err)
 		if job ~= this then return end
 		job = nil
 		P.crafts = (P.crafts or 0) + 1
 		local ok, text = result and result.meta[1] == "ok", result and Unescape(tostring(result.meta[2] or "-"))
 		if ok and not this.drop then
-			if not e.poison then
+			if not e.poison and not e.use then
 				local t = tallies[e] or { made = 0, extra = 0, names = {}, by = {} }
 				tallies[e] = t
 				local by = text ~= "-" and text ~= "" and text or UnitName("player")
@@ -711,14 +890,15 @@ end
 -- Puts n crafts of a recipe at the end of the line, its missing parts before it, and starts. target: what to enchant, { "P", bag, slot } or { "E", 0, slot }, and targetItem its item.
 local function craft(r, n, view, target, targetItem)
 	initDb()
-	local steps = (r.poison or target) and { { r = r, n = n } } or planFor(r, n, view)
-	for _, s in ipairs(steps) do
-		local tail, x = line[#line], s.r
-		local pick = pickedCrafter[x.skill]
-		if tail and not target and not tail.target and tail.spell == x.spell and tail.item == x.item and tail.view == view and tail.pick == pick then
+	forget()
+	local steps = not r.poison and planFor(r, n, view) or { { r = r, n = n } }
+	for i, s in ipairs(steps) do
+		local tail, x, at = line[#line], s.r, i == #steps and target or nil
+		local pick = not x.use and pickedCrafter[x.skill] or nil
+		if tail and not at and not tail.target and tail.spell == x.spell and tail.item == x.item and tail.use == x.use and tail.view == view and tail.pick == pick then
 			tail.count = tail.count + s.n
 		else
-			local e = { skill = x.skill, spell = x.spell, item = x.item, count = s.n, view = view, pick = pick, credit = creditNow().key, poison = x.poison, target = target, targetItem = targetItem }
+			local e = { skill = x.skill, spell = x.spell, item = x.item, use = x.use, count = s.n, view = view, pick = pick, credit = creditNow().key, poison = x.poison, target = at, targetItem = at and targetItem }
 			kept[e] = x
 			table.insert(line, e)
 		end
@@ -776,7 +956,7 @@ local function renderSide()
 			table.insert(lines, "|cff808080...and " .. (#line - 12) .. " more|r")
 			break
 		end
-		table.insert(lines, (e.poison and GetItemInfo(e.item) or GetSpellInfo(e.spell) or ("Recipe " .. e.spell)) .. " |cffffffffx" .. e.count .. "|r")
+		table.insert(lines, ((e.poison or e.use) and GetItemInfo(e.item) or GetSpellInfo(e.spell) or ("Recipe " .. e.spell)) .. " |cffffffffx" .. e.count .. "|r")
 	end
 	side.text:SetText(table.concat(lines, "\n"))
 	side.craft:SetText((running or job) and "Stop" or "Resume")
@@ -818,8 +998,11 @@ events:RegisterEvent("SKILL_LINES_CHANGED")
 events:RegisterEvent("CHAT_MSG_SYSTEM")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:RegisterEvent("BAG_UPDATE")
 events:SetScript("OnEvent", function (self, event, a1, a2)
-	if event == "PLAYER_LOGIN" then
+	if event == "BAG_UPDATE" then
+		forget()
+	elseif event == "PLAYER_LOGIN" then
 		initDb()
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		if not InCombatLockdown() then ClearOverrideBindings(stopper) end -- Escape is the game's again in a fight
@@ -839,11 +1022,16 @@ events:SetScript("OnEvent", function (self, event, a1, a2)
 		local text = tostring(a1 or "")
 		local recipe = ERR_LEARN_RECIPE_S and ERR_LEARN_RECIPE_S:gsub("%%s", ".+")
 		local spell = ERR_LEARN_SPELL_S and ERR_LEARN_SPELL_S:gsub("%%s", ".+")
-		if (recipe and text:find(recipe)) or (spell and text:find(spell)) then J.Debounce("tofu-prof-dirty", 1.0, markDirty) end
+		if (recipe and text:find(recipe)) or (spell and text:find(spell)) then J.Debounce("tofu-prof-dirty", 1.0, function () markDirty(true) end) end
 	end
 end)
 
 J.On("TOFU_PROFESSIONS_CRAFT", renderSide)
+-- Before the pages', which draw from it.
+J.On("BAGS", function ()
+	P.bags = P.bags + 1
+	forget()
+end)
 
 -----------------------------------------
 -- the pages: Primary, Secondary, and Other
@@ -868,13 +1056,9 @@ local STATIONS = { [1] = "Anvil", [3] = "Forge", [4] = "Cooking Fire", [543] = "
 local TOOLS = { [6] = "Runed Copper Rod", [7] = "Runed Silver Rod", [8] = "Runed Golden Rod", [9] = "Runed Truesilver Rod", [10] = "Runed Arcanite Rod", [12] = "Philosopher's Stone", [14] = "Arclight Spanner", [15] = "Gyromatic Micro-Adjustor", [41] = "Runed Fel Iron Rod", [62] = "Runed Adamantite Rod", [63] = "Runed Eternium Rod", [121] = "Virtuoso Inking Set", [162] = "Blacksmith Hammer", [190] = "Runed Titanium Rod" }
 local TOOL_ITEMS = { [20815] = "Jeweler's Kit", [20824] = "Simple Grinder" }
 
-local function toolText(r)
-	local out = {}
-	for kind, id in r.tools:gmatch("([ci])(%d+)") do
-		id = tonumber(id)
-		table.insert(out, kind == "c" and (TOOLS[id] or "a tool") or TOOL_ITEMS[id] or GetItemInfo(id) or "a tool")
-	end
-	return table.concat(out, " and ")
+-- kind: c a category, i one item.
+local function toolName(kind, id)
+	return kind == "c" and (TOOLS[id] or "a tool") or TOOL_ITEMS[id] or GetItemInfo(id) or "a tool"
 end
 
 -- How to get a specialization here: the profession trainers' quests of the original game, or Meezlo Coinwhistle's tomes; the three weapon masters have only a tome.
@@ -897,7 +1081,7 @@ local ROW_ICONS = { [RUNEFORGING] = "Interface\\Icons\\Spell_DeathKnight_FrozenR
 local WHY = { "No trainer, item, or quest teaches it.", "The item that teaches it exists, but nothing in the game gives it.", "The game's data links it to no profession, and nothing teaches it.", "The game's data has no craft for it any more." }
 
 -- What the page takes from above, in one table: Lua 5.1 lets a function use 60 outer names at most. enchantMenu is made at the first enchant.
-local kit = { goneState = goneState, goneText = goneText, goneStates = GONE_STATES, groups = Groups, treeOf = treeOf, ownTooltip = ownTooltip, credits = CREDITS, creditNow = creditNow, askCrafter = askCrafter, crafterPick = crafterPick, stations = STATIONS, toolText = toolText, specTooltip = specTooltip, enchantTargets = enchantTargets, craft = craft, resume = resume, stopLine = stopLine, dropEntry = dropEntry, recipeOf = recipeOf, shown = {} }
+local kit = { goneState = goneState, goneText = goneText, goneStates = GONE_STATES, groups = Groups, treeOf = treeOf, ownTooltip = ownTooltip, credits = CREDITS, creditNow = creditNow, askCrafter = askCrafter, crafterPick = crafterPick, stations = STATIONS, toolName = toolName, specTooltip = specTooltip, enchantTargets = enchantTargets, craft = craft, resume = resume, stopLine = stopLine, dropEntry = dropEntry, recipeOf = recipeOf, shown = {} }
 function kit.line() return line end
 function kit.job() return job end
 function kit.running() return running end
@@ -1056,29 +1240,57 @@ function kit.recipePanel(right, ctx)
 	-----------------------------------------
 	-- the recipe
 
-	-- Station and tools, at the right of the head.
+	local crafterOf, crafter -- who crafts the recipe: what the answer is for, and the server's answer
+
+	-- A tool of the recipe, the i-th: whether it is there, and in whose bags that was looked up: nil and "Asking..." until the server has said who crafts.
+	local function toolState(r, v, i)
+		local c = crafter and crafter.recipe == r and crafter.view == v and crafter or nil
+		local whose, all = tostring(c and c.tools or ""):match("^([cm])(%d+)$")
+		if not whose then
+			if canMake(r, v) and r.skill ~= RUNEFORGING and not r.poison and not c then return nil, "Finding out who crafts this..." end
+			local has_ = not has(r.flags, RECIPE_NO_TOOL)
+			return has_, "Checked in your bags.", has_ and "You have it." or "You don't have it."
+		end
+		local has_ = all:sub(i, i) == "1"
+		if whose == "c" then return has_, "Checked in " .. c.name .. "'s bags, who is crafting this.", c.name .. (has_ and " has it." or " doesn't have it.") end
+		return has_, c.me and "Checked in your bags: this character is crafting it." or "Checked in your bags: " .. c.name .. " is crafting this with your tools.", has_ and "You have it." or "You don't have it."
+	end
+
+	-- Station and tools, at the right of the head, each tool with a mark for there or missing.
 	local needs = J.CreatePool(function () return makeTile(content) end)
 	local function drawNeeds(r, head)
 		needs:Reset()
 		local list = {}
 		if r.station > 0 then table.insert(list, { "Interface\\Icons\\" .. (kit.stationIcons[r.station] or "INV_Misc_Wrench_01"), "Crafted at: " .. (kit.stations[r.station] or "a crafting station") }) end
+		local tools = 0
 		for kind, id in r.tools:gmatch("([ci])(%d+)") do
-			local item = kind == "i" and tonumber(id) or kit.toolItems[tonumber(id)]
-			table.insert(list, { item and J.ItemIcon(item) or "Interface\\Icons\\INV_Misc_Wrench_01", nil, true })
+			id, tools = tonumber(id), tools + 1
+			local item = kind == "i" and id or kit.toolItems[id]
+			table.insert(list, { item and J.ItemIcon(item) or "Interface\\Icons\\INV_Misc_Wrench_01", "Tool: " .. kit.toolName(kind, id), tools })
 		end
+		local v = ctx.view()
 		for i, n in ipairs(list) do
 			local f = needs:Get()
 			f:ClearAllPoints()
 			f:SetWidth(34)
 			f:SetPoint("RIGHT", head, "RIGHT", -(#list - i) * 36, 0)
 			f:SetFrameLevel(head:GetFrameLevel() + 2)
-			local lacks = n[3] and has(r.flags, RECIPE_NO_TOOL)
-			fillTile(f, { icon = n[1], edge = lacks and { 0.9, 0.2, 0.15 } or nil, tip = function (self)
+			local there, where, says
+			if n[3] then there, where, says = toolState(r, v, n[3]) end
+			fillTile(f, { icon = n[1], edge = there and { 0.3, 0.75, 0.3 } or there == false and { 0.9, 0.2, 0.15 } or nil, tip = function (self)
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:AddLine(n[2] or "Tool: " .. kit.toolText(r), 1, 1, 1)
-				if lacks then GameTooltip:AddLine("This character doesn't have it.", 1, 0.33, 0.33) end
+				GameTooltip:AddLine(n[2], 1, 1, 1)
+				if where then GameTooltip:AddLine(where, 0.8, 0.8, 0.8, true) end
+				if says then GameTooltip:AddLine(says, there and 0.4 or 1, there and 1 or 0.33, there and 0.4 or 0.33, true) end
 				GameTooltip:Show()
 			end })
+			if not f.mark then
+				f.mark = f:CreateTexture(nil, "OVERLAY")
+				f.mark:SetSize(13, 13)
+				f.mark:SetPoint("BOTTOMRIGHT", f.icon, "BOTTOMRIGHT", 3, -3)
+			end
+			f.mark:SetTexture(there and TICK or "Interface\\RaidFrame\\ReadyCheck-NotReady")
+			setShown(f.mark, there ~= nil)
 		end
 		return #list
 	end
@@ -1193,6 +1405,31 @@ function kit.recipePanel(right, ctx)
 	local countBox -- set below
 	local function count() return math.max(1, tonumber(countBox:GetText()) or 1) end
 
+	-- What a click on a material opens, and what its hover says of it: its slot in the Compendium, or for a weapon or armor piece without one the quest that gives it (Chris, 2027-01-01). Nothing when there is neither.
+	local quests = {} -- by item: the source that is a quest, false for none, true while the server is asked
+	local function materialLink(item)
+		if Journal.InCompendium and Journal.InCompendium(item) then return function () Journal.OpenCompendium(item) end, "Click to open it in the Compendium." end
+		local place = select(9, GetItemInfo(item))
+		if not J.NonEmpty(place) or place == "INVTYPE_BAG" then
+			if place and Journal.InCompendium and Journal.InCompendium(item) == nil then return function () Journal.OpenCompendium(item) end, "Click to open it in the Compendium." end
+			return function () end
+		end
+		if quests[item] == nil then
+			quests[item] = true
+			J.LoadSourcesNear("I", item, function (list)
+				local found = false
+				for _, src in ipairs(list or {}) do if src.kind == "Q" and not found and J.SourcePage(src) then found = src end end
+				if list == nil then found = nil end -- no answer: asked again at the next draw
+				local was = quests[item]
+				quests[item] = found
+				if was == true and found and shown and right:IsVisible() then out.Show(shown) end
+			end)
+		end
+		local quest = type(quests[item]) == "table" and quests[item] or nil
+		if not quest then return function () end end
+		return function () Journal.OpenQuest(quest.quest) end, "Click to open the quest that gives it."
+	end
+
 	local function drawMaterials(r, v)
 		if #r.reagents == 0 then
 			if r.poison and not has(r.flags, RECIPE_LOCKED) then
@@ -1213,7 +1450,8 @@ function kit.recipePanel(right, ctx)
 			local need, bags = g.count * times, GetItemCount(g.item) or 0
 			local bank = (GetItemCount(g.item, true) or 0) - bags
 			local enough, comes = bags >= need, missing and not missing[g.item]
-			core("Row", i % 2 == 1 and 1 or 2, J.ItemRow(g.item, {
+			local click, tip = materialLink(g.item)
+			core("Row", i % 2 == 1 and 1 or 2, J.ItemRow(g.item, { click = click, tip = tip,
 				desc = (enough and "|cff66ff66" or comes and "|cffffd200" or "|cffff6666") .. J.Count(bags, need) .. "|r" .. (not enough and (comes and "  crafted first" or bank > 0 and "  |cffc0c0c0" .. bank .. " in the bank|r") or "") }))
 			tallest = math.max(tallest, rows.y - top - y)
 			if i % 2 == 0 or i == #r.reagents then
@@ -1270,7 +1508,6 @@ function kit.recipePanel(right, ctx)
 	-----------------------------------------
 	-- crafting: who, how many, and the line
 
-	local crafterOf, crafter -- what the text stands for, and the server's answer
 	function kit.colored(name)
 		for _, c in ipairs(P.chars) do if c.name == name then return J.ClassColored(name, c.class) end end
 		return name
@@ -1308,7 +1545,7 @@ function kit.recipePanel(right, ctx)
 		tip:AddLine("Your choice: " .. (pick and kit.colored(pick) or kit.creditNow().name), 1, 1, 1)
 		if crafter and crafter.recipe == shown then
 			local n = crafter.max > 0 and " (" .. J.Count(crafter.value, crafter.max) .. ")" or ""
-			tip:AddLine(crafter.name .. n .. ": " .. (crafter.why == "p" and "your pick" or crafter.why == "i" and "has " .. (GetSpellInfo(crafter.spec) or "the specialization") or crafter.why == "f" and "learned it first" or "can gain skill") .. ".", 0.4, 1, 0.4, true)
+			tip:AddLine(crafter.name .. n .. ": " .. (crafter.why == "p" and "your pick" or crafter.why == "m" and (crafter.tools == "-" and "knows it" or "knows it and has the tool") or crafter.why == "i" and "has " .. (GetSpellInfo(crafter.spec) or "the specialization") or crafter.why == "f" and "learned it first" or "can gain skill") .. ".", 0.4, 1, 0.4, true)
 		end
 		tip:AddLine("Whoever crafts gets the skill point and the achievement progress, at once or at its next login, and its specialization counts. What is made goes into this character's bags.", 1, 1, 1, true)
 	end)
@@ -1318,8 +1555,8 @@ function kit.recipePanel(right, ctx)
 	J.SetTooltip(countBox, "How many to craft.")
 	local makeButton = J.CreateButton(craftCard, "Craft", 110, 24)
 	local allButton = J.CreateButton(craftCard, "Craft all", 110, 24)
-	J.SetTooltip(makeButton, "Crafts it with the materials in your bags, at the right crafting station. Press it again, or on another recipe, and it goes in the queue. Parts your characters can make are crafted first.")
-	J.SetTooltip(allButton, "As many as the materials in your bags allow, beside what the queue needs.")
+	J.SetTooltip(makeButton, "Crafts it with the materials in your bags, at the right crafting station. Press it again, or on another recipe, and it goes in the queue. Parts your characters can make are crafted first, and motes, essences, and the like are turned into what it takes.")
+	J.SetTooltip(allButton, "As many as the materials in your bags allow, beside what the queue needs. Parts that your characters can make count too, and motes, essences, and the like that turn into what it takes. Those are made first.")
 
 	local rule = craftCard:CreateTexture(nil, "ARTWORK")
 	rule:SetTexture(0.36, 0.33, 0.27, 0.8)
@@ -1451,7 +1688,7 @@ function kit.recipePanel(right, ctx)
 	end
 	local function askCrafter(r, v)
 		J.SetEnabled(who, v ~= "C")
-		local key = r.spell .. v .. kit.creditNow().key .. (kit.crafterPick(r.skill) or "") .. "/" .. (P.crafts or 0)
+		local key = r.spell .. v .. kit.creditNow().key .. (kit.crafterPick(r.skill) or "") .. "/" .. (P.crafts or 0) .. (r.tools ~= "-" and "/" .. P.bags or "")
 		sayCrafter(r, v)
 		if crafterOf == key or kit.job() then return end
 		crafterOf = key
@@ -1515,9 +1752,8 @@ function kit.recipePanel(right, ctx)
 				x = x + (box and 46 or each) + 6
 			end
 			at = at + 30
-			local ready = buys or #r.reagents == 0 or (r.poison or enchant) and spareCrafts(r) >= (enchant and 1 or count())
-			if not ready and not r.poison and not enchant then ready = next(select(2, planFor(r, count(), v))) == nil end
-			local n = spareCrafts(r)
+			local n, wants = most(r, v, true), enchant and 1 or count()
+			local ready = buys or #r.reagents == 0 or n >= wants or not r.poison and planFor(r, wants, v) ~= nil
 			makeButton:SetText(enchant and "Enchant" or buys and "Buy" or "Craft")
 			J.SetEnabled(makeButton, ready)
 			allButton:SetText("Craft all" .. (n > 0 and " (" .. n .. ")" or ""))
@@ -1527,8 +1763,9 @@ function kit.recipePanel(right, ctx)
 				if enchant then enchantMenu(r, v, self) else kit.craft(r, count(), v) end
 			end)
 			allButton:SetScript("OnClick", function ()
-				local most = spareCrafts(r)
-				if most > 0 then kit.craft(r, most, v) end
+				forget()
+				local all = most(r, v, true)
+				if all > 0 then kit.craft(r, all, v) end
 			end)
 		end
 		at = drawLine(at, can)
@@ -1573,11 +1810,6 @@ function kit.recipePanel(right, ctx)
 		drawSkill(r, v)
 		drawMaterials(r, v)
 		drawSources(r)
-		-- Parts of other professions are known once their recipes are here.
-		if canMake(r, v) and not r.poison and #r.reagents > 0 and makeable(r) < count() and (kit.partsFrom ~= P.lists or kit.partsFor ~= v) then
-			kit.partsFrom, kit.partsFor = P.lists, v
-			loadOwn(function () if right:IsVisible() and shown == r then out.Show(r) end end, v)
-		end
 	end
 	countBox:SetScript("OnTextChanged", function ()
 		if drawn and right:IsVisible() and countBox.was ~= countBox:GetText() then
@@ -1591,12 +1823,12 @@ end
 local function build(panel, page)
 	initDb()
 	db.picked = db.picked or {}
-	local state = { skill = db.picked[page.key], cat = nil, selected = nil, rows = {}, search = "", shut = {} }
+	local state = { skill = db.picked[page.key], cat = nil, selected = nil, rows = {}, search = "", find = "", shut = {} }
 
 	local shell = J.CreatePageBody(panel)
 	local body = shell.body
 
-	local needPage
+	local needPage, needParts, findBox
 	local take, goneShown, render, renderRail, renderMiddle, renderList, renderDetail
 	local listing
 
@@ -1633,6 +1865,7 @@ local function build(panel, page)
 	local rail = J.CreateRail(left, function (id)
 		local skill = tonumber(id) or tonumber(tostring(id):match("^(%d+):"))
 		local goneAgain = skill == GONE and state.skill ~= GONE
+		if skill ~= state.skill then state.Unfind() end
 		state.skill, state.cat, state.selected = skill, tonumber(id) == nil and id or nil, nil
 		db.picked[page.key] = skill
 		state.search = ""
@@ -1706,16 +1939,16 @@ local function build(panel, page)
 		J.SetFilterShown(page.key, "haveMats", true)
 		J.SetFilterShown(page.key, "lackMats", not on)
 	end)
-	J.SetTooltip(hasMats, "Lists only what the materials in your bags are enough for. The same choice is in the Filter menu.")
+	J.SetTooltip(hasMats, "Lists only what the materials in your bags are enough for, the parts made first. The same choice is in the Filter menu.")
 	local function onlyMats() return J.FilterShown(page.key, "haveMats") and not J.FilterShown(page.key, "lackMats") end
 
 	local order = J.CreateOrder({
 		{ key = "name", name = "Recipe", left = 32, width = 120, value = recipeName },
-		{ key = "make", name = "Can make", first = "down", right = 88, width = 66, tip = "How many the materials in your bags are enough for, of the recipes that can be crafted here.", value = function (r)
-			local n = canMake(r, view()) and makeable(r) or 0
+		{ key = "make", name = "Can make", first = "down", right = 88, width = 66, tip = "How many the materials in your bags are enough for, the parts made first, of the recipes that can be crafted here.", value = function (r)
+			local n = canMake(r, view()) and most(r, view()) or 0
 			return n > 0 and n or nil
 		end },
-		{ key = "skill", name = "Skill", right = 46, width = 36, tip = "The skill the recipe is learned at.", value = function (r) return r.learnAt end },
+		{ key = "skill", name = "Skill", first = "down", right = 46, width = 36, tip = "The skill the recipe is learned at.", value = function (r) return r.learnAt end },
 	}, {
 		default = "skill",
 		get = function () return db.sort or "skill", db.sortDown end,
@@ -1731,6 +1964,20 @@ local function build(panel, page)
 			return table.concat(out, "\n")
 		end },
 	}, { default = "name" })
+
+	-- Searches the profession shown alone; the one over the sidebar searches them all, and takes this one's place while it does.
+	findBox = J.CreateSearch(middle, LIST_WIDTH - 14, { delay = 0 })
+	J.SetTooltip(findBox, "Finds a recipe, what it makes, or a reagent in this profession alone.")
+	findBox.onText = function (text)
+		state.find = text:lower()
+		if not P.skills then return end
+		listing.Top()
+		renderList()
+	end
+	function state.Unfind()
+		state.find = ""
+		findBox:Clear()
+	end
 
 	local legend = CreateFrame("Frame", nil, middle)
 	legend:SetSize(LIST_WIDTH, 16)
@@ -1855,18 +2102,18 @@ local function build(panel, page)
 	-----------------------------------------
 	-- rendering
 
-	local function passes(r)
-		if state.search == "" then return true end
-		if recipeName(r):lower():find(state.search, 1, true) then return true end
+	local function matches(r, text)
+		if text == "" then return true end
+		if recipeName(r):lower():find(text, 1, true) then return true end
 		if r.item > 0 then
 			local itemName = GetItemInfo(r.item)
-			if itemName and itemName:lower():find(state.search, 1, true) then return true end
+			if itemName and itemName:lower():find(text, 1, true) then return true end
 		end
 		for _, g in ipairs(r.reagents) do
 			local name = GetItemInfo(g.item)
-			if name and name:lower():find(state.search, 1, true) then return true end
+			if name and name:lower():find(text, 1, true) then return true end
 		end
-		return tostring(r.spell) == state.search
+		return tostring(r.spell) == text
 	end
 
 	local function sideText(faction) return J.FactionText(faction, J.FACTION_NAME[faction]) end
@@ -1968,7 +2215,7 @@ local function build(panel, page)
 		local function add(head, list)
 			local out, done = {}, 0
 			for _, r in ipairs(list) do
-				if passes(r) and (r.skill == GONE or (inView(r, v) and shown(r, v) and (searching() or inCategory(r)))) then
+				if matches(r, state.search) and (state.search ~= "" or matches(r, state.find)) and (r.skill == GONE or (inView(r, v) and shown(r, v) and (searching() or inCategory(r)))) then
 					table.insert(out, r)
 					if knownIn(r, v) then done = done + 1 end
 				end
@@ -2019,7 +2266,7 @@ local function build(panel, page)
 		b.caret:Hide()
 		b.icon:Show()
 		b.icon:SetTexture(recipeIcon(r))
-		local n = canMake(r, v) and makeable(r) or 0
+		local n = canMake(r, v) and most(r, v, state.selected == r) or 0
 		b.name:SetText(recipeName(r))
 		b.make:SetText(n > 0 and "|cff66ff66" .. n .. "|r" or "")
 		b.side:SetText(v == "E" and sideText(r.faction) or "")
@@ -2146,7 +2393,14 @@ local function build(panel, page)
 		tools:ClearAllPoints()
 		tools:SetPoint("TOPRIGHT", middle, "TOPRIGHT", 0, -20)
 		tools:SetWidth(140)
-		listPane:SetPoint("TOPLEFT", middle, "TOPLEFT", 0, (#shown > 0 and -68 or -44) - J.COLUMN_HEAD)
+		local top_ = #shown > 0 and 68 or 44
+		local finds = state.search == "" and state.skill ~= nil and not NO_RECIPES[state.skill]
+		setShown(findBox, finds)
+		if finds then
+			findBox:SetPoint("TOPLEFT", middle, "TOPLEFT", 8, -top_)
+			top_ = top_ + 24
+		end
+		listPane:SetPoint("TOPLEFT", middle, "TOPLEFT", 0, -top_ - J.COLUMN_HEAD)
 		-- The check box follows the name, which gives way when both don't fit beside the count.
 		local room = LIST_WIDTH - 20 - 112 - J.TextWidth(totals:GetText(), GameFontHighlight)
 		local named = math.min(room, J.TextWidth(title:GetText(), GameFontNormalLarge))
@@ -2183,12 +2437,27 @@ local function build(panel, page)
 		loadList(skill, function (list, asked)
 			if asked ~= state.skill or not panel:IsVisible() then return end
 			state.failed = not list
+			needParts()
 			state.selected = sameRecipe(list, state.selected)
 			take()
 			renderRail(true)
 			renderMiddle()
 			renderDetail()
 		end)
+	end
+
+	-- The recipes of the view's other professions, whose parts count in Can make, Has materials, and Craft all: once for each view while the lists are young (listFor), one profession after the other, after the list that is shown. What is here draws at once, and again when the rest is.
+	needParts = function ()
+		local v = view()
+		local since = kit.partsAt and GetTime() - kit.partsAt or OLD_LISTS
+		if kit.partsFor == v and P.old == kit.partsFrom and since < OLD_LISTS - 30 then return end
+		kit.partsFor, kit.partsFrom, kit.partsAt = v, P.old, GetTime()
+		loadOwn(function ()
+			if not panel:IsVisible() or not P.skills or view() ~= v then return end
+			if onlyMats() then renderRail() end
+			renderList()
+			renderDetail()
+		end, v)
 	end
 
 	-- Every recipe of the page, for a search.
@@ -2208,6 +2477,7 @@ local function build(panel, page)
 			first = first or s.id
 			if s.value > 0 and not NO_RECIPES[s.id] then own = own or s.id end
 		end
+		state.Unfind()
 		state.skill, state.cat, state.selected = own or first or (goneShown() and GONE) or nil, nil
 		if state.skill == GONE then panel.ShowGoneNotice() end
 	end
@@ -2218,6 +2488,7 @@ local function build(panel, page)
 		if not w or w.key ~= page.key then return end
 		if state.skill ~= w.skill or state.search ~= "" then
 			state.skill, state.cat, state.selected, state.search = w.skill, nil, nil, ""
+			state.Unfind()
 			db.picked[page.key] = w.skill
 			searchBox:Clear()
 		end
@@ -2228,6 +2499,7 @@ local function build(panel, page)
 			if r.spell == w.spell then
 				if not inView(r, view()) then J.SetMasterView("E") end
 				state.cat, state.selected, state.reveal = nil, r, r
+				state.Unfind()
 			end
 		end
 	end
@@ -2241,6 +2513,7 @@ local function build(panel, page)
 		renderMiddle()
 		renderDetail()
 		needList()
+		if state.skill and P.lists[state.skill] then needParts() end
 		if state.search ~= "" then needPage() end
 		if panel.HideGoneNotice and state.skill ~= GONE then panel.HideGoneNotice() end
 	end
@@ -2260,7 +2533,7 @@ local function build(panel, page)
 	end
 
 	panel.Render = render
-	J.On("START_OVER", function () state.skill, state.cat, state.selected, state.search, state.shut, state.reveal = nil, nil, nil, "", {}, nil end)
+	J.On("START_OVER", function () state.skill, state.cat, state.selected, state.search, state.find, state.shut, state.reveal = nil, nil, nil, "", "", {}, nil end)
 	-- The groups of Organize's order are the player's choice: a group of another order is no place to go back to.
 	J.RegisterPlace(page.key, {
 		get = function ()
@@ -2274,6 +2547,7 @@ local function build(panel, page)
 		end,
 		set = function (p)
 			if p.skill == GONE and not goneShown() then return end
+			if p.skill ~= state.skill or state.find ~= "" and p.recipe and not matches(p.recipe, state.find) then state.Unfind() end
 			state.skill, state.cat = p.skill, p.order == kit.groups.Order(db.organize).key and p.cat or nil
 			state.selected = p.skill and P.lists[p.skill] and sameRecipe(P.lists[p.skill], p.recipe) or p.recipe
 			state.reveal = state.selected
@@ -2312,6 +2586,10 @@ local function build(panel, page)
 		renderRail()
 		renderMiddle()
 	end)
+	-- The Compendium says which materials have a slot, and the client which are worn.
+	local function namesCame() if panel:IsVisible() and P.skills and state.selected then J.Debounce("tofu-prof-names-" .. page.key, 0.3, function () if panel:IsVisible() and P.skills and state.selected then renderDetail() end end) end end
+	J.On("ITEM_INFO", namesCame)
+	J.On("TOFU_COMPENDIUM_KNOWN", namesCame)
 	J.On("TOFU_PROFESSIONS_DIRTY", function () if panel:IsVisible() then render() end end)
 	J.On("BAGS", function () if panel:IsVisible() and P.skills and not P.dirty then if onlyMats() then renderRail() end renderList() renderDetail() end end)
 end

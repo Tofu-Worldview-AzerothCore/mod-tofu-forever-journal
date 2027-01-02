@@ -25,6 +25,7 @@ local PAGES = {
 	{ id = 10, name = "Enchanting", icon = "Interface\\Icons\\Trade_Engraving" },
 	{ id = 11, name = "Parts", icon = "Interface\\Icons\\INV_Gizmo_02" },
 	{ id = 12, name = "Profession Tools", icon = 6219 },
+	{ id = 13, name = "Crafting Supplies", icon = "Interface\\Icons\\INV_Misc_Bag_10" }, -- what recipes take that is no trade good and that is not just bought (Chris, 2027-01-01)
 }
 -- icon: a file, or the item whose icon it has. By level: a page's id is BAND and the band's number, as the server's CMPA wants it.
 local BAND = 100
@@ -46,16 +47,17 @@ local UNRELEASED = 4
 local VENDORS = "  |cffb0b0b0from vendors|r"
 local SECTIONS = {
 	[2] = { { 0, "Stones and Grinding Stones" }, { 18, "Fluxes and Powders" } },
-	[3] = { { 0, "Herbs, Pigments, and Inks" }, { 22, "Herbs That Can't Be Milled" }, { 10, "Vials" .. VENDORS }, { 11, "Vellum and Parchment" } },
+	[3] = { { 0, "Herbs, Pigments, and Inks" }, { 22, "Herbs That Can't Be Milled" }, { 10, "Vials" .. VENDORS }, { 11, "Vellum and Parchment" }, { 33, "Alchemy Supplies" .. VENDORS } },
 	[4] = { { 0, "Cloth and Bolts" }, { 19, "Spider Silk" }, { 8, "Thread" .. VENDORS }, { 9, "Dyes and Bleach" } },
 	[5] = { { 0, "Leather" }, { 5, "Hides" }, { 20, "Salts" }, { 6, "Scales" }, { 7, "Creature Parts" } },
-	[6] = { { 0, "Gems" }, { 12, "Pearls" } },
+	[6] = { { 0, "Gems" }, { 12, "Pearls" }, { 33, "Jeweler's Supplies" .. VENDORS } },
 	[7] = { { 0, "Fish" }, { 21, "Fish for Oils" }, { 13, "Clams and Clam Meat" } },
-	[8] = { { 0, "Game Meat" }, { 23, "Birds and Bats" }, { 24, "Reptiles" }, { 25, "Murlocs, Crabs, and Turtles" }, { 26, "Spiders, Scorpids, and Worms" }, { 27, "Eggs" }, { 28, "Organs and Oddities" }, { 14, "Spices and Flour" .. VENDORS } },
+	[8] = { { 0, "Game Meat" }, { 23, "Birds and Bats" }, { 24, "Reptiles" }, { 25, "Murlocs, Crabs, and Turtles" }, { 26, "Spiders, Scorpids, and Worms" }, { 27, "Eggs" }, { 28, "Organs and Oddities" }, { 14, "Spices and Flour" .. VENDORS }, { 32, "Fruit and Vegetables" .. VENDORS }, { 31, "Drinks" .. VENDORS } },
 	[9] = { { 0, "Elementals" }, { 15, "Orbs and Raid Materials" } },
-	[10] = { { 1, "Dusts" }, { 2, "Essences" }, { 3, "Shards and Crystals" } },
-	[11] = { { 0, "Engineering Parts" }, { 16, "Blasting Powder" }, { 17, "Settings and Wire" } },
+	[10] = { { 1, "Dusts" }, { 2, "Essences" }, { 3, "Shards and Crystals" }, { 33, "Seeds" .. VENDORS } },
+	[11] = { { 0, "Engineering Parts" }, { 16, "Blasting Powder" }, { 17, "Settings and Wire" }, { 33, "Bait, Powder, and Snow" .. VENDORS } },
 	[12] = { { 4, "Enchanting Rods" }, { 29, "Engineering Tools" }, { 30, "Tools of Other Professions" } },
+	[13] = { { 34, "Potions, Elixirs, Flasks, and Oils" }, { 35, "Runes" }, { 36, "Explosives and Devices" }, { 37, "Hides, Scales, and Feathers" }, { 38, "Food and Scrolls" }, { 0, "Rare Finds" } },
 }
 local SKILLS = { [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting", [755] = "Jewelcrafting", [773] = "Inscription", [776] = "Runeforging" }
 -- What a corpse is worked with, by skill line, and what that is called.
@@ -168,7 +170,9 @@ local function refresh(done, force)
 		local list = waiters
 		waiters = nil
 		if ok then
+			local first = not S.at
 			S.at = J.Now()
+			if first then J.Fire("TOFU_COMPENDIUM_KNOWN") end -- pages that link to slots
 			report()
 			J.Fire("TOFU_COMPENDIUM")
 		end
@@ -404,6 +408,7 @@ J.ProvideProgress(KEY, function (fresh) if fresh or not D then refresh() else re
 -- For the tooltips, once the login's own requests are through.
 J.On("READY", function () J.After(15, function () refresh() end) end)
 
+local wanted -- what Journal.OpenCompendium asked for
 local function build(panel)
 	local page, picked, query = 1, nil, ""
 	local draw, drawCard
@@ -771,7 +776,7 @@ local function build(panel)
 		local of, kinds = {}, 0
 		for _, s in ipairs(names) do of[s[1]] = {} end
 		for _, e in ipairs(list) do
-			local into = of[e.group] or names[1] and of[names[1][1]] -- a group this addon doesn't know yet: the first
+			local into = of[e.group] or of[0] or names[1] and of[names[1][1]] -- a group this addon doesn't know yet: the main one
 			if not into then return section(list, y, wide) end
 			if #into == 0 then kinds = kinds + 1 end
 			table.insert(into, e)
@@ -905,6 +910,22 @@ local function build(panel)
 				end
 			end
 		end
+	end
+
+	-- The item another page asked for: its page, with it picked and in sight.
+	local function take()
+		local e = wanted and D and D.byId[wanted]
+		if D then wanted = nil end
+		if not e then return false end
+		rail.pick(e)
+		for _, b in ipairs(slots.items) do
+			if b.entry == e and not b.leads and b:IsShown() then
+				local _, _, _, _, y = b:GetPoint(1)
+				area:SetVerticalScroll(math.max(0, -(y or 0) - 60))
+				break
+			end
+		end
+		return true
 	end
 
 	local cardFor, cardShows = 0, nil
@@ -1086,7 +1107,7 @@ local function build(panel)
 		local kept = JournalCharDB.compendiumPage
 		page = kept and kept > 0 and kept or page -- 0 was a row of its own until 2026-12-28
 		if (page >= BAND) ~= byLevel() then page = byLevel() and BAND + 1 or 1 end
-		if D then shell.Show() draw() elseif not shell.Ready() then return else shell.Wait() end
+		if D then shell.Show() if not take() then draw() end elseif not shell.Ready() then return else shell.Wait() end
 		refresh(function (ok)
 			if not panel:IsVisible() then return end
 			if not D and not ok then shell.Say("The Compendium couldn't be loaded. Try again in a moment.") end
@@ -1103,13 +1124,29 @@ local function build(panel)
 	J.On("TOFU_COMPENDIUM", function ()
 		if not panel:IsVisible() then return end
 		shell.Show()
-		draw()
+		if not take() then draw() end
 	end)
 	-- What the character has changed: ask again, but not for every item of a loot.
 	J.On("BAGS", function ()
 		if panel:IsVisible() and D then J.Debounce("compendium-bags", 1.5, function () if panel:IsVisible() then refresh(nil, true) end end) end
 	end)
 	J.On("READY", function () if panel:IsVisible() then panel.Opened() end end)
+end
+
+-- For other pages. InCompendium: whether an item has a slot; nil while that isn't known, and then it is asked for (TOFU_COMPENDIUM_KNOWN). OpenCompendium: opens the item's page with it picked; Back leads back. False when it has no slot or the page isn't there.
+function Journal.InCompendium(item)
+	if D then return D.byId[item] ~= nil end
+	if not waiters then refresh() end
+	return nil
+end
+function Journal.OpenCompendium(item)
+	if not J.SectionName(KEY) or D and not D.byId[item] then return false end
+	local open = Journal.IsTabShown(KEY)
+	wanted = item
+	J.RememberPlace(KEY)
+	J.OpenSection(KEY)
+	if open and D then J.Fire("TOFU_COMPENDIUM") end -- its onShow doesn't run again
+	return true
 end
 
 Journal.TofuTab(KEY, {

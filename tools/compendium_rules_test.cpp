@@ -1,5 +1,5 @@
 // The Compendium's rules (src/JournalTofuCompendiumRules.h) on data exported from the world database: prints every page as the addon lays it out, and checks a few rows. Build and run: g++ -std=gnu++20 -Isrc -o /tmp/crt tools/compendium_rules_test.cpp && /tmp/crt <folder> [print|rows]
-// <folder> holds three tab-separated files: items.tsv (id, name, class, subclass, item level, quality, gem properties, required level; only items something gives), unreleased.tsv (the same for NEVER_RELEASED), ways.tsv (via, skill, item made, how many, <item>*<count> joined by /), and loots.tsv (M or P, item milled or prospected, results joined by /). Expected last line: compendium rules test OK.
+// <folder> holds five tab-separated files: items.tsv (id, name, class, subclass, item level, quality, gem properties, required level, inventory type; only items something gives), unreleased.tsv (the same for NEVER_RELEASED), ways.tsv (via, skill, item made, how many, <item>*<count> joined by /), loots.tsv (M or P, item milled or prospected, results joined by /), and reagents.tsv (every item a recipe somebody can learn takes: id, 1 when a vendor sells it, <skill>*<recipes> joined by /). Expected last line: compendium rules test OK.
 #include "JournalTofuCompendiumRules.h"
 #include <cstdio>
 #include <fstream>
@@ -27,15 +27,43 @@ int main(int argc, char** argv)
     std::set<std::uint32_t> in;
     std::map<std::uint32_t, Product> products;
     std::string line;
+    std::map<std::uint32_t, std::pair<bool, std::uint32_t>> reagents;   // sold, and the skill with the most recipes
+    std::set<std::uint32_t> crafted;
+    for (std::ifstream f(folder + "/ways.tsv"); std::getline(f, line);)
+        if (auto const v = Split(line, '\t'); v[0] != "U")
+            crafted.insert(std::stoul(v[2]));
+    for (std::ifstream f(folder + "/reagents.tsv"); std::getline(f, line);)
+    {
+        auto const v = Split(line, '\t');
+        std::uint32_t skill = 0, most = 0;
+        for (std::string const& use : Split(v[2], '/'))
+            if (std::uint32_t const n = std::stoul(use.substr(use.find('*') + 1)); n > most)
+            {
+                skill = std::stoul(use);
+                most = n;
+            }
+        reagents[std::stoul(v[0])] = { v[1] == "1", skill };
+    }
+    std::vector<Material> gearReagents;
     for (char const* file : { "/items.tsv", "/unreleased.tsv" })
     for (std::ifstream f(folder + file); std::getline(f, line);)
     {
         auto const v = Split(line, '\t');
         Material m{ std::uint32_t(std::stoul(v[0])), v[1], std::uint32_t(std::stoul(v[2])), std::uint32_t(std::stoul(v[3])), std::uint32_t(std::stoul(v[4])), std::uint32_t(std::stoul(v[5])), std::uint32_t(std::stoul(v[6])) };
         products[m.id] = { m.itemClass == 2 || m.itemClass == 4, std::uint32_t(std::stoul(v[7])) };
+        m.worn = v.size() > 8 && v[8] != "0";
+        if (auto const itr = reagents.find(m.id); itr != reagents.end())
+        {
+            m.usedBy = itr->second.second;
+            m.sold = itr->second.first && !crafted.count(m.id);
+        }
         std::tie(m.page, m.group) = PageOf(m);
         if (m.page == NO_PAGE)
+        {
+            if (m.usedBy)
+                gearReagents.push_back(m);
             continue;
+        }
         m.expansion = file[1] == 'u' ? UNRELEASED : ExpansionOf(m);
         in.insert(m.id);
         all.push_back(m);
@@ -218,12 +246,45 @@ int main(int argc, char** argv)
             printf("wrong: %u isn't on Profession Tools\n", tool);
             ++errors;
         }
-    for (std::uint32_t rune : { 12662u, 20520u, 22682u })
-        if (byId.count(rune))
+    // Everything a recipe takes has a slot, but what is worn.
+    for (Material const& m : gearReagents)
+        if (m.itemClass != 2 && m.itemClass != 4 && !m.worn)
         {
-            printf("wrong: the rune %u is a consumable\n", rune);
+            printf("wrong: the reagent %u %s has no slot\n", m.id, m.name.c_str());
             ++errors;
         }
+    auto stands = [&](std::uint32_t id, Page page, Group wanted)
+    {
+        if (!byId.count(id) || byId[id]->page != page || byId[id]->group != wanted)
+        {
+            printf("wrong: %u isn't on page %d, section %d\n", id, page, wanted);
+            ++errors;
+        }
+    };
+    for (std::uint32_t rune : { 12662u, 20520u, 22682u })
+        stands(rune, SUPPLIES, RUNES);
+    stands(6260, CLOTH, DYES);          // Blue Dye, as before
+    stands(159, MEAT, DRINKS);          // Refreshing Spring Water, bought
+    stands(17034, ENCHANTING, BOUGHT);  // Maple Seed, bought
+    stands(6149, SUPPLIES, POTIONS);    // Greater Mana Potion, though a vendor has a few
+    stands(5373, SUPPLIES, NO_GROUP);   // Lucky Charm
+    for (std::uint32_t none : { 27503u, 3824u, 118u, 30816u })
+        turns(none, {});                // a scroll, an oil, a potion, and bread are no conversion of what goes into them
+    // One that HAND doesn't name.
+    Material fresh;
+    fresh.id = 999999;
+    fresh.name = "New Thing";
+    fresh.usedBy = 197;
+    fresh.itemClass = 15;
+    for (auto const& [sold, page] : { std::pair{ true, CLOTH }, std::pair{ false, SUPPLIES } })
+        if (fresh.sold = sold; PageOf(fresh).first != page)
+        {
+            printf("wrong: where a new reagent goes\n");
+            ++errors;
+        }
+    fresh.worn = true;
+    if (PageOf(fresh).first != NO_PAGE)
+        ++errors;
     for (Material const& m : all)
         if (m.parent && byId[m.parent]->group != m.group)
         {

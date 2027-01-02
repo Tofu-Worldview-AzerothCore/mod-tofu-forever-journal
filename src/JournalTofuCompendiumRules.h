@@ -3,6 +3,8 @@
  *
  * The rule is the item's class and subclass; HAND names what the subclass files wrongly, and LEFT_OUT the finished goods, trinkets, and containers among the trade goods. To move an item to another page, or to leave one out, edit those two.
  *
+ * Everything a recipe takes is in, whatever its class, but weapons, armor, and cut gems (Chris, 2027-01-01): what is only bought stands on the page of the profession that uses it, the rest on Crafting Supplies. HAND has all of 3.3.5a's; ReagentPage places one that is new.
+ *
  * Released under the MIT License.
  */
 
@@ -21,10 +23,10 @@
 namespace Journal::Compendium
 {
     // The pages, in the order of the sidebar. The addon has the same numbers (TofuProfessions.lua, PAGES).
-    enum Page : std::uint8_t { NO_PAGE = 0, ORE = 1, STONE = 2, HERBS = 3, CLOTH = 4, LEATHER = 5, GEMS = 6, FISH = 7, MEAT = 8, ELEMENTALS = 9, ENCHANTING = 10, PARTS = 11, TOOLS = 12 };
+    enum Page : std::uint8_t { NO_PAGE = 0, ORE = 1, STONE = 2, HERBS = 3, CLOTH = 4, LEATHER = 5, GEMS = 6, FISH = 7, MEAT = 8, ELEMENTALS = 9, ENCHANTING = 10, PARTS = 11, TOOLS = 12, SUPPLIES = 13 };
 
     // The section of a card an item stands in; NO_GROUP is the page's main one (Meat's is game meat). The addon has the same numbers, with their names and order (SECTIONS). A row never goes from one section into another.
-    enum Group : std::uint8_t { NO_GROUP = 0, DUSTS = 1, ESSENCES = 2, SHARDS = 3, RODS = 4, HIDES = 5, SCALES = 6, CREATURE_PARTS = 7, THREADS = 8, DYES = 9, VIALS = 10, PARCHMENT = 11, PEARLS = 12, CLAMS = 13, SPICES = 14, ORBS = 15, POWDERS = 16, SETTINGS = 17, FLUXES = 18, SILK = 19, SALTS = 20, OILS = 21, UNMILLED = 22, BIRDS = 23, REPTILES = 24, SHORE = 25, CRAWLERS = 26, EGGS = 27, ODDITIES = 28, ENGINEERING_TOOLS = 29, OTHER_TOOLS = 30 };
+    enum Group : std::uint8_t { NO_GROUP = 0, DUSTS = 1, ESSENCES = 2, SHARDS = 3, RODS = 4, HIDES = 5, SCALES = 6, CREATURE_PARTS = 7, THREADS = 8, DYES = 9, VIALS = 10, PARCHMENT = 11, PEARLS = 12, CLAMS = 13, SPICES = 14, ORBS = 15, POWDERS = 16, SETTINGS = 17, FLUXES = 18, SILK = 19, SALTS = 20, OILS = 21, UNMILLED = 22, BIRDS = 23, REPTILES = 24, SHORE = 25, CRAWLERS = 26, EGGS = 27, ODDITIES = 28, ENGINEERING_TOOLS = 29, OTHER_TOOLS = 30, DRINKS = 31, PRODUCE = 32, BOUGHT = 33, POTIONS = 34, RUNES = 35, DEVICES = 36, FEATHERS = 37, FOOD = 38 };
 
     // UNRELEASED: no expansion, but a card of its own after them on each page (NEVER_RELEASED). The addon has the same numbers (EXPANSIONS).
     enum Expansion : std::uint8_t { VANILLA = 1, OUTLAND = 2, NORTHREND = 3, UNRELEASED = 4 };
@@ -44,6 +46,9 @@ namespace Journal::Compendium
         std::uint32_t itemLevel = 0;
         std::uint32_t quality = 0;
         std::uint32_t gemProperties = 0;
+        std::uint32_t usedBy = 0;   // the skill with the most recipes that take it, 0 for none
+        bool worn = false;          // has an equipment slot
+        bool sold = false;          // a vendor sells it, and no recipe makes it
         // Worked out below.
         Page page = NO_PAGE;
         Group group = NO_GROUP;
@@ -105,6 +110,22 @@ namespace Journal::Compendium
         { 2901, TOOLS, OTHER_TOOLS }, { 7005, TOOLS, OTHER_TOOLS }, { 5956, TOOLS, OTHER_TOOLS }, { 9149, TOOLS, OTHER_TOOLS }, { 15846, TOOLS, OTHER_TOOLS },     // Mining Pick, Skinning Knife, Blacksmith Hammer, Philosopher's Stone, Salt Shaker
         { 4471, TOOLS, OTHER_TOOLS }, { 20815, TOOLS, OTHER_TOOLS }, { 20824, TOOLS, OTHER_TOOLS }, { 39505, TOOLS, OTHER_TOOLS },                                  // Flint and Tinder, Jeweler's Kit, Simple Grinder, Virtuoso Inking Set
         { 34055, ENCHANTING, ESSENCES },                                                                // Greater Cosmic Essence is filed as an elemental
+        // What recipes take that is no trade good, bought (Chris, 2027-01-01): beside the other things of the profession that uses it most.
+        { 159, MEAT, DRINKS }, { 1179, MEAT, DRINKS }, { 2593, MEAT, DRINKS }, { 2594, MEAT, DRINKS }, { 2596, MEAT, DRINKS }, { 17196, MEAT, DRINKS }, { 34412, MEAT, DRINKS },     // Refreshing Spring Water, Ice Cold Milk, Flask of Port, Flagon of Mead, Skin of Dwarven Stout, Holiday Spirits, Sparkling Apple Cider
+        { 35948, MEAT, PRODUCE }, { 35949, MEAT, PRODUCE }, { 44854, MEAT, PRODUCE }, { 44855, MEAT, PRODUCE }, { 46784, MEAT, PRODUCE }, { 46793, MEAT, PRODUCE }, { 46796, MEAT, PRODUCE }, { 46797, MEAT, PRODUCE },   // Savory Snowplum, Tundra Berries, and Pilgrim's Bounty's cranberries, sweet potatoes, and pumpkins
+        { 17194, MEAT, SPICES }, { 5051, MEAT, ODDITIES },                                              // Holiday Spices, Dig Rat
+        { 9260, HERBS, BOUGHT }, { 27860, GEMS, BOUGHT }, { 17034, ENCHANTING, BOUGHT }, { 17035, ENCHANTING, BOUGHT },     // Volatile Rum, Purified Draenic Water, Maple Seed, Stranglethorn Seed
+        { 6530, PARTS, BOUGHT }, { 17020, PARTS, BOUGHT }, { 17202, PARTS, BOUGHT },                    // Nightcrawlers, Arcane Powder, Snowball
+        // And what is found, won, or made.
+        { 118, SUPPLIES, POTIONS }, { 929, SUPPLIES, POTIONS }, { 2457, SUPPLIES, POTIONS }, { 2459, SUPPLIES, POTIONS }, { 3383, SUPPLIES, POTIONS }, { 3389, SUPPLIES, POTIONS }, { 3390, SUPPLIES, POTIONS }, { 3391, SUPPLIES, POTIONS }, { 3823, SUPPLIES, POTIONS }, { 3827, SUPPLIES, POTIONS },
+        { 5633, SUPPLIES, POTIONS }, { 6048, SUPPLIES, POTIONS }, { 6149, SUPPLIES, POTIONS }, { 8949, SUPPLIES, POTIONS }, { 8951, SUPPLIES, POTIONS }, { 9224, SUPPLIES, POTIONS }, { 10592, SUPPLIES, POTIONS }, { 13444, SUPPLIES, POTIONS }, { 13446, SUPPLIES, POTIONS },
+        { 13510, SUPPLIES, POTIONS }, { 13512, SUPPLIES, POTIONS }, { 22824, SUPPLIES, POTIONS }, { 22829, SUPPLIES, POTIONS }, { 22831, SUPPLIES, POTIONS }, { 22832, SUPPLIES, POTIONS }, { 33447, SUPPLIES, POTIONS }, { 33448, SUPPLIES, POTIONS },
+        { 3824, SUPPLIES, POTIONS }, { 3829, SUPPLIES, POTIONS },                                       // Shadow Oil, Frost Oil
+        { 12662, SUPPLIES, RUNES }, { 20520, SUPPLIES, RUNES }, { 22682, SUPPLIES, RUNES },             // Demonic, Dark, and Frozen Rune; they are on Collections' Consumables too
+        { 4394, SUPPLIES, DEVICES }, { 4407, SUPPLIES, DEVICES }, { 10507, SUPPLIES, DEVICES }, { 10546, SUPPLIES, DEVICES }, { 10586, SUPPLIES, DEVICES }, { 18232, SUPPLIES, DEVICES }, { 23826, SUPPLIES, DEVICES }, { 34113, SUPPLIES, DEVICES }, { 40769, SUPPLIES, DEVICES }, { 41146, SUPPLIES, DEVICES },   // bombs, scopes, and repair bots
+        { 4096, SUPPLIES, FEATHERS }, { 7287, SUPPLIES, FEATHERS }, { 12607, SUPPLIES, FEATHERS }, { 12753, SUPPLIES, FEATHERS }, { 17056, SUPPLIES, FEATHERS }, { 25719, SUPPLIES, FEATHERS },   // Coarse Gorilla Hair, Red Whelp Scale, Brilliant Chromatic Scale, Skin of Shadow, Light Feather, Arakkoa Feather
+        { 5373, SUPPLIES, NO_GROUP }, { 11040, SUPPLIES, NO_GROUP }, { 11754, SUPPLIES, NO_GROUP }, { 12938, SUPPLIES, NO_GROUP }, { 18335, SUPPLIES, NO_GROUP }, { 39970, SUPPLIES, NO_GROUP },   // Lucky Charm, Morrowgrain, Black Diamond, Blood of Heroes, Pristine Black Diamond, Fire Leaf
+        { 18255, SUPPLIES, FOOD }, { 30816, SUPPLIES, FOOD }, { 27503, SUPPLIES, FOOD },                // Runn Tum Tuber, Spice Bread, Scroll of Strength V
         { 4470, PARTS, NO_GROUP }, { 11291, PARTS, NO_GROUP }, { 7071, PARTS, NO_GROUP }, { 20816, PARTS, SETTINGS }, { 20817, PARTS, SETTINGS }, { 20963, PARTS, SETTINGS }, { 21752, PARTS, SETTINGS }, { 31079, PARTS, SETTINGS },
     };
 
@@ -129,8 +150,8 @@ namespace Journal::Compendium
         { 42170, PARTS }, { 42171, PARTS },                                                             // Silver and Emerald Brooch
     };
 
-    // Trade goods that are no material: half-eaten fish, quest pieces, trinkets, containers, Darkmoon cards, and the runes that are consumables (Demonic, Dark, and Frozen; Chris, 2026-12-30). Explosives and devices are left out by their subclass.
-    inline constexpr std::uint32_t LEFT_OUT[] = { 45907, 37588, 23055, 46888, 9719, 17204, 13503, 35748, 35749, 35750, 35751, 44322, 44323, 44324, 27511, 27513, 44475, 37145, 37147, 37159, 37160, 37164, 19727, 12662, 20520, 22682 };
+    // Trade goods that are no material: half-eaten fish, quest pieces, trinkets, containers, and Darkmoon cards. Explosives and devices are left out by their subclass, but the ones a recipe takes.
+    inline constexpr std::uint32_t LEFT_OUT[] = { 45907, 37588, 23055, 46888, 9719, 17204, 13503, 35748, 35749, 35750, 35751, 44322, 44323, 44324, 27511, 27513, 44475, 37145, 37147, 37159, 37160, 37164, 19727 };
 
     // The expansion where the item's ID and level say something else.
     struct Aged { std::uint32_t id; Expansion expansion; };
@@ -139,6 +160,7 @@ namespace Journal::Compendium
         { 24478, OUTLAND }, { 24479, OUTLAND },             // Jaggal and Shadow Pearl
         { 40892, NORTHREND }, { 40893, NORTHREND },         // Hammer Pick, Bladed Pickaxe
         { 22202, VANILLA }, { 22203, VANILLA },
+        { 22682, VANILLA }, { 25719, OUTLAND }, { 34113, OUTLAND },     // Frozen Rune, Arakkoa Feather, Field Repair Bot 110G
         { 34664, OUTLAND }, { 35128, OUTLAND }, { 35285, OUTLAND },     // Sunmote, Hardened Khorium, Giant Sunfish
         { 43107, VANILLA }, { 39341, VANILLA }, { 43108, OUTLAND }, { 39342, OUTLAND }, { 43124, OUTLAND }, { 43125, OUTLAND },
         { 43145, NORTHREND }, { 43146, NORTHREND },
@@ -159,6 +181,32 @@ namespace Journal::Compendium
         return NO_PAGE;
     }
 
+    // Where a recipe's ingredient goes that is no trade good and that HAND doesn't name: bought, on the page of the profession that uses it most; else on Crafting Supplies. NO_PAGE for weapons, armor, cut gems, and what no recipe takes.
+    inline std::pair<Page, Group> ReagentPage(Material const& m)
+    {
+        if (!m.usedBy || m.worn || m.itemClass == 2 || m.itemClass == 3 || m.itemClass == 4)
+            return { NO_PAGE, NO_GROUP };
+        if (m.sold)
+            switch (m.usedBy)
+            {
+                case 164: case 186: return { ORE, BOUGHT };                     // Blacksmithing, Mining
+                case 165: return { LEATHER, BOUGHT };
+                case 171: case 773: return { HERBS, BOUGHT };                   // Alchemy, Inscription
+                case 185: return { MEAT, BOUGHT };
+                case 129: case 197: return { CLOTH, BOUGHT };                   // First Aid, Tailoring
+                case 202: return { PARTS, BOUGHT };
+                case 333: return { ENCHANTING, BOUGHT };
+                case 755: return { GEMS, BOUGHT };
+                default: break;
+            }
+        if (m.itemClass == 0)
+            return { SUPPLIES, m.subClass >= 1 && m.subClass <= 3 ? POTIONS : m.subClass == 4 || m.subClass == 5 ? FOOD : NO_GROUP };
+        return { SUPPLIES, m.itemClass == 7 && (m.subClass == 2 || m.subClass == 3) ? DEVICES : NO_GROUP };
+    }
+
+    // The page and group of a trade good by its class, NO_PAGE for everything else.
+    inline std::pair<Page, Group> PageByClass(Material const& m);
+
     // The page and group of an item, before anyone asks whether something gives it; NO_PAGE for one that is no material.
     inline std::pair<Page, Group> PageOf(Material const& m)
     {
@@ -173,6 +221,13 @@ namespace Journal::Compendium
         for (Placed const& p : HAND)
             if (p.id == m.id)
                 return { p.page, p.group };
+        auto const place = PageByClass(m);
+        return place.first == NO_PAGE ? ReagentPage(m) : place;
+    }
+
+    inline std::pair<Page, Group> PageByClass(Material const& m)
+    {
+        std::string_view const n = m.name;
         if (m.itemClass == 3)   // gems: one with gem properties is cut
             return m.gemProperties ? std::pair{ NO_PAGE, NO_GROUP } : std::pair{ GEMS, Has(n, "Pearl") ? PEARLS : NO_GROUP };
         if (m.itemClass != 7)
@@ -317,6 +372,8 @@ namespace Journal::Compendium
                 continue;
             if (l.via == MILL)
             {
+                if (from->second->page != HERBS)
+                    continue;
                 std::uint32_t const first = *std::min_element(out.begin(), out.end());
                 from->second->set = first;
                 for (std::uint32_t id : out)
@@ -366,7 +423,7 @@ namespace Journal::Compendium
                 case 164: if (page != STONE) return out; break;                 // Blacksmithing: grinding stones
                 case 171: if (page != FISH) return out; break;                  // Alchemy: oils
                 case 333: if (group == RODS) return out; break;                 // Enchanting: shards, thorium, and leather
-                case 773: if (group == PARCHMENT) return out; break;            // Inscription: inks
+                case 773: if (page != HERBS || group == PARCHMENT) return out; break;   // Inscription: inks
                 default: return out;
             }
         }
@@ -401,11 +458,13 @@ namespace Journal::Compendium
         std::map<std::uint32_t, std::vector<std::uint32_t>> makes;      // material -> finished goods
         std::map<std::uint32_t, std::set<std::uint32_t>> becomes;       // material -> materials
         std::set<std::pair<std::uint32_t, std::uint32_t>> combined;     // from, to
+        // What stands on Crafting Supplies is a finished good that a recipe happens to take: a herb is for the levels of its potions.
+        auto finished = [&byId](std::uint32_t id) { auto const itr = byId.find(id); return itr == byId.end() || itr->second->page == SUPPLIES; };
         for (Way const& w : ways)
             for (auto const& [in, count] : w.in)
                 if (!byId.count(in) || in == w.out)
                     continue;
-                else if (!byId.count(w.out))
+                else if (finished(w.out))
                     makes[in].push_back(w.out);
                 else if (w.via != TRANSMUTE)
                 {

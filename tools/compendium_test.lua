@@ -17,6 +17,7 @@ date = date or os.date
 local ITEMS = COMPENDIUM_ROWS or {
 	"I,2770,1,1,0,1,0,0,0,0,5,13,1,Copper Ore", "I,2771,1,1,0,1,0,0,0,0,17,21,2,Tin Ore", "I,2840,1,1,0,1,0,35,2770,0,5,13,1,Copper Bar", "I,3576,1,1,0,1,0,0,2771,0,17,21,2,Tin Bar", "I,2841,1,1,0,1,0,36,3576,0,17,21,2,Bronze Bar", "I,3857,1,1,0,1,0,0,0,0,32,35,4,Coal", "I,3575,1,1,0,1,0,9,0,0,26,30,3,Iron Bar", "I,3859,1,1,0,1,0,9,3575,0,32,35,4,Steel Bar", "I,814,11,1,0,1,0,1,0,0,0,0,0,Flask of Oil", "I,36914,1,4,0,1,0,0,0,0,0,0,8,Azurite Bar", "I,40248,9,4,0,3,0,0,0,0,0,0,8,Eternal Might", "I,23424,1,2,0,1,8,0,0,0,61,70,7,Fel Iron Ore",
 	"I,765,3,1,0,1,0,3,0,39151,1,2,1,Silverleaf", "I,2447,3,1,0,1,0,3,0,39151,1,5,1,Peacebloom", "I,39151,3,1,0,1,0,0,0,39151,1,1,1,Alabaster Pigment", "I,39469,3,1,0,1,0,5,39151,0,1,1,1,Moonglow Ink", "I,3371,3,1,10,1,0,9,0,0,2,10,1,Empty Vial",
+	"I,159,8,1,31,1,0,9,0,0,5,20,2,Refreshing Spring Water", "I,769,8,1,0,1,0,4,0,0,1,5,1,Chunk of Boar Meat", "I,20520,13,1,35,2,0,8,0,0,58,58,6,Dark Rune", "I,929,13,1,34,1,0,1,0,0,25,25,3,Healing Potion", "I,5373,13,1,0,1,0,2,0,0,21,23,3,Lucky Charm",
 	"I,6217,12,1,4,1,0,1,0,0,5,5,1,Copper Rod", "I,6219,12,1,29,1,0,1,0,0,10,10,1,Arclight Spanner", "I,2901,12,1,30,1,0,1,0,0,4,4,1,Mining Pick", "I,774,6,1,0,2,0,7,0,2770,10,15,2,Malachite", "I,818,6,1,0,2,0,7,0,2770,13,15,2,Tigerseye",
 	"W,S,186,2840,1,2770*1", "W,S,186,3576,1,2771*1", "W,S,186,2841,2,2840*1/3576*1,2659", "W,S,773,39469,1,39151*1", "W,S,186,3859,1,3575*1/3857*1,3569,3575", "L,M,765,39151", "L,M,2447,39151", "L,P,2770,774/818",
 }
@@ -68,7 +69,7 @@ function CHECK(t)
 		if J.NoticeShown() then buttonShown("Okay").__scripts.OnClick() end
 		if COMPENDIUM_LOOK then COMPENDIUM_LOOK(t) return end
 		local tab = assert(find(function (f) return f.__kind == "Button" and f.__text and f.__text:find("^Compendium") and f:IsVisible() end), "no sub-tab Compendium")
-		assert(tab.__text:find("1/20", 1, true), "its label: " .. tab.__text)
+		assert(tab.__text:find("1/25", 1, true), "its label: " .. tab.__text)
 		assert(asked.CMPI == 1 and JournalDB.tofuCompendium.stamp == "77", "the items weren't asked once and kept")
 		for _, name in ipairs({ "Copper Ore", "Copper Bar", "Tin Ore", "Tin Bar", "Bronze Bar", "Coal", "Fel Iron Ore" }) do assert(slot(name), "no slot for " .. name) end
 		assert(not slot("Silverleaf") and textShown("^Classic$") and textShown("^The Burning Crusade$") and textShown("^Ore and Bars"), "the page's headings")
@@ -197,6 +198,27 @@ function CHECK(t)
 		t.clickRail(12)
 		tick(1)
 		assert(textShown("^Profession Tools") and slot("Copper Rod") and slot("Arclight Spanner") and slot("Mining Pick") and head("expansion1:4") and head("expansion1:29") and head("expansion1:30"), "Profession Tools")
+		-- What recipes take that is no trade good: bought, with the profession's things; else on a page of its own.
+		t.clickRail(8)
+		tick(1)
+		assert(slot("Refreshing Spring Water") and head("expansion1:31") and textShown("^Drinks"), "what Cooking buys")
+		t.clickRail(13)
+		tick(1)
+		assert(textShown("^Crafting Supplies") and slot("Dark Rune") and slot("Healing Potion") and head("expansion1:34") and head("expansion1:35") and textShown("^Rare Finds"), "Crafting Supplies")
+		-- From another page: the item's own page with it picked, and Back to where the link was.
+		assert(Journal.InCompendium(2841) and Journal.InCompendium(999) == false and Journal.OpenCompendium(999) == false, "what has a slot")
+		J.OpenSection("profoverview", true)
+		tick(1)
+		if J.NoticeShown() then buttonShown("Okay").__scripts.OnClick() end
+		assert(Journal.OpenCompendium(2841), "OpenCompendium")
+		tick(1)
+		assert(slot("Tin Bar") and textShown("^Bronze Bar$") and textShown("^Ore and Bars"), "the item it opened")
+		assert(Journal.OpenCompendium(20520) and slot("Dark Rune"), "OpenCompendium from the Compendium itself")
+		assert(Journal.Back() and slot("Tin Bar"), "Back to the item before")
+		Journal.Back()
+		tick(1)
+		assert(J.view.section == "profoverview", "Back to the page of the link")
+		J.OpenSection("profcatalog", true)
 		t.clickRail(6)
 		tick(1)
 		assert(slot("Malachite") and slot("Copper Ore"), "Raw Gems with their ore")
