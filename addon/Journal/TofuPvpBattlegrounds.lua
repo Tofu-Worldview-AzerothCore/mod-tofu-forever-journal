@@ -205,8 +205,8 @@ local function build(panel)
 		return data and data.maxGroup[id]
 	end
 
-	-- Join and Group Join of a battleground, for its card and its map: { { text, width, click, tip, enabled }, ... }.
-	local function joins(e, id, enabled)
+	-- Join and Group Join of a battleground, for its card and its map: { { text, width, click, tip, enabled }, ... }. why: the red line that says why both are off.
+	local function joins(e, id, enabled, why)
 		local name = e and e.name or "it"
 		local size, max = groupSize(), maxGroupOf(id)
 		local canGroup = CanJoinBattlefieldAsGroup and CanJoinBattlefieldAsGroup()
@@ -221,7 +221,7 @@ local function build(panel)
 			tip = "Queue for " .. name .. " with your party or raid" .. (max and (", up to " .. max .. " players.") or ".")
 		end
 		return {
-			{ "Join", JOIN_WIDTH, function () join(e, false) end, "Queue for " .. name .. " alone.", enabled and true or false },
+			{ "Join", JOIN_WIDTH, function () join(e, false) end, why or ("Queue for " .. name .. " alone."), enabled and true or false },
 			{ "Group Join", GROUP_WIDTH, function ()
 				local s, m = groupSize(), maxGroupOf(id)
 				if m and s > m then
@@ -229,7 +229,7 @@ local function build(panel)
 					return
 				end
 				join(e, true)
-			end, tip, enabled and size > 1 and canGroup and true or false },
+			end, why or tip, enabled and size > 1 and canGroup and true or false },
 		}
 	end
 
@@ -339,11 +339,19 @@ local function build(panel)
 		return e and e.canEnter ~= false and not lockLine, lockLine
 	end
 
+	-- The same for Random Battleground, whose least level is the server's Q row.
+	local function randomOpened(e)
+		local level, min = UnitLevel and UnitLevel("player") or 80, data and data.minLevel[RANDOM] or 0
+		local lockLine
+		if level < min then lockLine = string.format("|cffff5555Opens at level %d (you are %d).|r", min, level) end
+		return e.canEnter ~= false and not lockLine, lockLine
+	end
+
 	-- A battleground card (bg: the server's B row; e: the client's entry; cta: it is the running Call to Arms). Returns its lowest line, whether its achievements are all earned, and whether it is open.
 	local function bgCard(bg, e, cta, x, cw, top)
 		pg.y = top
 		local open, lockLine = opened(bg, e)
-		cardButtons(joins(e, bg.type, open), x, cw, top, J.BATTLE_MAPS[bg.type] and bg.type)
+		cardButtons(joins(e, bg.type, open, lockLine), x, cw, top, J.BATTLE_MAPS[bg.type] and bg.type)
 		local shown = titleLine("bg-" .. bg.type, ICON[bg.type] or "battlegrounds", bg.name, string.format("(%d-%d)", bg.minLevel, bg.maxLevel), cta and "Call to Arms", ctaHelp, x, cw)
 		if not shown then
 			local done, total = P.CountBox(boxes.entries(BOX[bg.type]), boxes.view)
@@ -376,10 +384,12 @@ local function build(panel)
 
 	local function randomCard(e, x, cw, top)
 		pg.y = top
-		cardButtons(joins(e, RANDOM, e.canEnter ~= false), x, cw, top)
+		local open, lockLine = randomOpened(e)
+		cardButtons(joins(e, RANDOM, open, lockLine), x, cw, top)
 		if not titleLine("bg-random", "battlegrounds", e.name or "Random Battleground", nil, nil, nil, x, cw) then return pg.y, false, false end
 		local bonus = bonuses(true)
 		firstWin(bonus, x, cw)
+		if lockLine then pg:Line(lockLine, GameFontHighlightSmall, x, nil, nil, nil, cw) end
 		pg.y = pg.y - 6
 		local tx, tw = x + PAD_TEXT, cw - 2 * PAD_TEXT
 		pg:Line(RANDOM_BATTLEGROUND_EXPLANATION or "Join a random battleground.", GameFontHighlightSmall, tx, 0.95, 0.95, 0.95, tw)
@@ -683,7 +693,7 @@ local function build(panel)
 			for _, bg in ipairs(data.battlegrounds) do
 				if bg.type == map then
 					local e = clientList().byType[map]
-					return joins(e, map, (opened(bg, e)))
+					return joins(e, map, opened(bg, e))
 				end
 			end
 			return {}

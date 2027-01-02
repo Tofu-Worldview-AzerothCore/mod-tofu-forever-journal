@@ -139,7 +139,7 @@ end
 P.ASK.pvp = function (_, done)
 	J.Request("PVP", nil, function (result)
 		if not result then done(nil) return end
-		local out = { at = J.Now(), team = tostring(result.meta[2] or "A"), teams = {}, bySlot = {}, battlegrounds = {}, zones = {}, currencies = {}, callToArms = {}, maxGroup = {}, arena = { locked = false, era = 0 } }
+		local out = { at = J.Now(), team = tostring(result.meta[2] or "A"), teams = {}, bySlot = {}, battlegrounds = {}, zones = {}, currencies = {}, callToArms = {}, maxGroup = {}, minLevel = {}, arena = { locked = false, era = 0, minLevel = 0, ratedLevel = 0, skirmishHonor = false } }
 		for _, r in ipairs(result.rows) do
 			local kind = r[1]
 			if kind == "S" then
@@ -161,7 +161,8 @@ P.ASK.pvp = function (_, done)
 			elseif kind == "B" then
 				table.insert(out.battlegrounds, { type = n(r[2]), map = n(r[3]), minLevel = n(r[4]), maxLevel = n(r[5]), played = n(r[6]), won = n(r[7]), locked = n(r[8]) == 1, era = n(r[9]), name = J.Unescape(tostring(r[10] or "-")) })
 			elseif kind == "A" then
-				out.arena = { locked = n(r[2]) == 1, era = n(r[3]) }
+				-- the least level to queue, the level a team can be made at, and whether skirmish kills pay honor (0 and false from an older server)
+				out.arena = { locked = n(r[2]) == 1, era = n(r[3]), minLevel = n(r[4]), ratedLevel = n(r[5]), skirmishHonor = n(r[6]) == 1 }
 			elseif kind == "Z" then
 				table.insert(out.zones, { key = tostring(r[2] or ""), zone = n(r[3]), loaded = n(r[4]) == 1, locked = n(r[5]) == 1, era = n(r[6]), name = J.Unescape(tostring(r[7] or "-")),
 					-- who holds it, each faction's part, and the whole (nil from an older server; HolderOf in JournalTofuPvp.cpp says what the parts are)
@@ -172,7 +173,7 @@ P.ASK.pvp = function (_, done)
 				local name = J.Unescape(tostring(r[5] or "-")):gsub("^Call to Arms:%s*", ""):gsub("!$", "")
 				table.insert(out.callToArms, { id = n(r[2]), active = n(r[3]) == 1, seconds = n(r[4]), name = name, lasts = n(r[6]) })
 			elseif kind == "Q" then
-				out.maxGroup[n(r[2])] = n(r[3])
+				out.maxGroup[n(r[2])], out.minLevel[n(r[2])] = n(r[3]), n(r[4])
 			elseif kind == "C" then
 				table.insert(out.currencies, { item = n(r[2]), count = n(r[3]), group = tostring(r[4] or ""), name = J.Unescape(tostring(r[5] or "-")) })
 			end

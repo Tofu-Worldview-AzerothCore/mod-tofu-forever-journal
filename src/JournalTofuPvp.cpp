@@ -9,12 +9,12 @@
  *       T,<slot>,<size>,<rating>,<week games>,<week wins>,<season games>,<season wins>,<rank>,<name>      an arena team of the character
  *       M,<slot>,<class>,<personal rating>,<season games>,<season wins>,<week games>,<online 0/1>,<name>  a member of that team
  *       B,<type>,<map>,<min level>,<max level>,<played statistic>,<won statistic>,<locked 0/1>,<era>,<name>  a battleground
- *       A,<locked 0/1>,<era>                                                                               the arena brackets
+ *       A,<locked 0/1>,<era>,<min level>,<level a team is made at>,<skirmish kills pay honor 0/1>                the arenas
  *       Z,<key>,<zone>,<loaded 0/1>,<locked 0/1>,<era>,<name>,<holder A|H|N>,<Horde's>,<Alliance's>,<of>      a world PvP zone (OutdoorPvPMgr) and who holds it (HolderOf)
  *       C,<item>,<count>,<group>,<name>                                                                    a PvP currency the character holds or can earn
  *       G,<valid 0/1>,<run on 0/1>,<seconds to the next run>,<chests up>,<locked 0/1>,<era>               the Gurubashi Arena chest (game event 16)
  *       V,<event>,<on 0/1>,<seconds to its end, or to its next start>,<name>,<seconds it lasts>            a Call to Arms battleground weekend
- *       Q,<type>,<max group size>                                                                          the largest party or raid that may join a battleground as a group (BattlemasterList.dbc maxGroupSize, which the core checks in Group::CanJoinBattlegroundQueue); the six and the Random Battleground (32)
+ *       Q,<type>,<max group size>,<min level>                                                              the largest party or raid that may join a battleground as a group (BattlemasterList.dbc maxGroupSize, which the core checks in Group::CanJoinBattlegroundQueue); the six and the Random Battleground (32)
  *
  *       R,<type>,<played>,<won>                                                                            from the played and won statistics' criteria in character_achievement_progress; an online character's figures are those of its last save
  *
@@ -63,6 +63,7 @@
 #include "ScriptMgr.h"
 #include "BattlefieldMgr.h"
 #include "BattlegroundMgr.h"
+#include "Config.h"
 #include "DBCStores.h"
 #include "Log.h"
 #include "ObjectMgr.h"
@@ -755,10 +756,15 @@ namespace
             BattlegroundTypeId const type = i < std::size(BATTLEGROUNDS) ? BATTLEGROUNDS[i].type : BATTLEGROUND_RB;
             BattlegroundTemplate const* t = sBattlegroundMgr->GetBattlegroundTemplateByTypeId(type);
             if (t && t->BattlemasterEntry)
-                rows.push_back("Q," + std::to_string(type) + "," + std::to_string(t->BattlemasterEntry->maxGroupSize));
+                rows.push_back("Q," + std::to_string(type) + "," + std::to_string(t->BattlemasterEntry->maxGroupSize) + "," + std::to_string(t->MinLevel));
         }
 
-        rows.push_back("A," + LockFields(player, Era::Map(ARENA_MAP)));
+        {
+            BattlegroundTemplate const* arena = sBattlegroundMgr->GetBattlegroundTemplateByTypeId(BATTLEGROUND_AA);
+            // Tofu.Arena.SkirmishHonor is core patch 0013's key: skirmish kills pay honor
+            rows.push_back("A," + LockFields(player, Era::Map(ARENA_MAP)) + "," + std::to_string(arena ? arena->MinLevel : 0) + "," + std::to_string(sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL))
+                + "," + (sConfigMgr->GetOption<bool>("Tofu.Arena.SkirmishHonor", false, false) ? "1" : "0"));
+        }
 
         for (Zone const& z : ZONES)
         {

@@ -18,13 +18,13 @@
  * Honor from duels: the core pays the winner HonorPointsAfterDuel times Rate.Honor (Player::DuelComplete, Player::RewardHonor) and keeps no total, so it is recorded here from the day this was built, in core's shared record table (KIND_DUEL_HONOR, id 0). OnPlayerDuelEnd runs just before the honor is paid, so the amount is worked out as RewardHonor does. A duel whose loser fled pays nothing and is in neither duel statistic.
  *
  * The Journal's own counts (KIND_PVP_FIGURE, from the day they were built, 2026-12-23; random and addclass bots are never recorded, and count as players killed and killing):
- *   killing blows, by place: only honorable ones (Chris, 2026-12-24: PvP counts honorable kills only). One counts when the core credited the killer with an honorable kill for that same death (Credit, below), so its rules are the core's own: an enemy player or bot, not gray to the killer, the killer alive. Arenas have no honor, so there it is any enemy player. The game's own killing blow statistics count every creature and are not shown.
+ *   killing blows, by place: only honorable ones (Chris, 2026-12-24: PvP counts honorable kills only). One counts when the core credited the killer with an honorable kill for that same death (Credit, below), so its rules are the core's own: an enemy player or bot, not gray to the killer, the killer alive. Rated arenas have no honor, so in an arena it is any enemy player. The game's own killing blow statistics count every creature and are not shown.
  *   deaths in battlegrounds and to the opposite faction: only to players, bots included, from RecordKill, by JournalTofuPvp.cpp's kill hooks. The game's own battleground deaths count NPCs and falls too and are not shown. A faction is the character's own, also in a cross-faction battleground.
  *   deaths to a player's pet or totem: the game's deaths to other players (1501) counts only a player's own blow, so the page adds these to it.
  *   the kill that ends a match counts (Counting, below).
- *   arena honorable kills: the core rewards none in an arena (Player::RewardHonor). The killer and each team mate near enough to share it (IsAtGroupRewardDistance), as Battleground::HandleKillPlayer keeps the scoreboard.
+ *   arena honorable kills: the core rewards none in a rated arena (Player::RewardHonor; skirmishes pay them with core-patches/0013). The killer and each team mate near enough to share it (IsAtGroupRewardDistance), as Battleground::HandleKillPlayer keeps the scoreboard.
  *   honor earned: the core has no hook and no total, but adds every honor gain to the character's honor of today (PLAYER_FIELD_TODAY_CONTRIBUTION), also past the honor cap. What it rose by since the last look is recorded at each save, so the count is exactly as durable as the honor itself; what the asking character earned since its save is added to the answer. The honor a character held before that (HONOR_BEFORE) is written once at its login and added to J,2.
- *   honor by source (Chris, 2026-12-29): every rise is given to a source as it is looked at (Settle), right after the core pays for a kill, a duel, or a quest, and at each zone change and save. Battlegrounds and Wintergrasp, with their quests, are never recorded: they are the honor gained less the other sources, so honor from before the sources were recorded shows there too (Chris). Arenas pay no honor.
+ *   honor by source (Chris, 2026-12-29): every rise is given to a source as it is looked at (Settle), right after the core pays for a kill, a duel, or a quest, and at each zone change and save. Battlegrounds and Wintergrasp, with their quests, are never recorded: they are the honor gained less the other sources, so honor from before the sources were recorded shows there too (Chris). Rated arenas pay no honor; a skirmish's kill honor is recorded as a kill's.
  *   Wintergrasp workshops and towers: JournalTofuPvpWintergrasp.cpp.
  *
  * Released under the MIT License.
@@ -62,7 +62,7 @@ namespace
 {
     using namespace Journal;
 
-    // The statistics the PvP pages show (achievement IDs; which page shows which: claude/cj/pvp.md). Left out on purpose, with the Journal's own count in their place: 318 (deaths to the opposite faction, in which the core counts every death), 383 and 1109 to 1111 (arena honorable kills, which the core never counts), 1487, 1488, and 1491 to 1499 with 4777 (killing blows, which count every creature), and 56, 57, 59, 1106, and 1500 (battleground deaths, which count NPCs and falls).
+    // The statistics the PvP pages show (achievement IDs; which page shows which: claude/cj/pvp.md). Left out on purpose, with the Journal's own count in their place: 318 (deaths to the opposite faction, in which the core counts every death), 383 and 1109 to 1111 (arena honorable kills, which the core never counts in rated arenas), 1487, 1488, and 1491 to 1499 with 4777 (killing blows, which count every creature), and 56, 57, 59, 1106, and 1500 (battleground deaths, which count NPCs and falls).
     constexpr uint32 STATISTICS[] =
     {
         319, 320, 381, 1501,                                                    // duels won and lost, world honorable kills, deaths from other players
@@ -285,7 +285,7 @@ namespace
     public:
         JournalTofuPvpCredit() : PlayerScript("JournalTofuPvpCredit", { PLAYERHOOK_ON_VICTIM_REWARD_AFTER }) { }
 
-        // Runs for every player credited, after the core counted the kill; never in an arena.
+        // Runs for every player credited, after the core counted the kill; in an arena only in a skirmish.
         void OnPlayerVictimRewardAfter(Player* player, Player* victim, uint32& /*killerTitle*/, int32& /*victimRank*/, float& /*honor*/) override
         {
             if (!player || !victim)

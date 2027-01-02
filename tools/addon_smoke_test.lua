@@ -895,7 +895,7 @@ local function serve(msg)
 		list("PVP", req, "16:H", {
 			"S,1200,75000,40,10000,612,14,31,8,100", "W,1,H," .. (fakePvp and fakePvp.war or "0,4320") .. ",0,13,75,1,0," .. (fakePvp and fakePvp.queued or "0"),
 			"B,2,489,10,80,52,105,0,0,Warsong Gulch", "B,3,529,20,80,55,51,0,0,Arathi Basin", "B,1,30,51,80,53,49,0,0,Alterac Valley", "B,7,566,61,80,54,50,1,8,Eye of the Storm", "B,9,607,71,80,1549,1550,1,13,Strand of the Ancients", "B,30,628,71,80,4096,4097,1,13,Isle of Conquest",
-			"A,0,8", "Z,EP,139,1,0,0,Eastern Plaguelands,H,3,1,4", "C,20558,20,2,Warsong Gulch Mark of Honor", "C,43589,0,WG,Wintergrasp Mark of Honor",
+			"Q,32,40,80", "A,0,8,10,80,1", "Z,EP,139,1,0,0,Eastern Plaguelands,H,3,1,4", "C,20558,20,2,Warsong Gulch Mark of Honor", "C,43589,0,WG,Wintergrasp Mark of Honor",
 			"T,0,2,1512,10,6,72,40,41,Tofu Tactics", "M,0,4,1530,72,40,6,1,Zhaal", "M,0,2,1498,70,39,6,0,Velyra", "G,1,0,6000,0,0,0", fakePvp and fakePvp.cta or "V,20,1,90000,Call to Arms: Arathi Basin!,345600",
 		})
 	elseif cmd == "PVPK" then -- field order as src/JournalTofuPvp.cpp sends it
@@ -2924,6 +2924,20 @@ step("PvP without its figures: what the server refuses is said, and the rest is 
 	assert(said and card, "Battlegrounds without its results")
 	pvpDrawn("Arena without figures")
 	assert(plainShown("Tofu Tactics") and dashes == 9, "a dash for each of Arena's nine figures: " .. dashes)
+end)
+
+step("PvP at level 19: Random Battleground says why it is off", function ()
+	local level, savedCount, savedInfo = UnitLevel, GetNumBattlegroundTypes, GetBattlegroundInfo
+	UnitLevel = function () return 19 end
+	GetNumBattlegroundTypes = function () return 1 end
+	GetBattlegroundInfo = function () return "Random Battleground", true, false, true, 32 end
+	J.Pvp.Stale()
+	J.OpenSection("pvpbg", true)
+	tick(2)
+	local said = textShown("Opens at level 80 %(you are 19%)%.") ~= nil
+	UnitLevel, GetNumBattlegroundTypes, GetBattlegroundInfo = level, savedCount, savedInfo -- before anything here can fail
+	J.Pvp.Stale()
+	assert(said, "no level line on the Random Battleground card")
 end)
 
 step("PvP: the title, the sub-tab labels, and Sync in each view", function ()

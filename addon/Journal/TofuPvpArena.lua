@@ -249,8 +249,11 @@ local function build(panel)
 		local leads = party > 1 and raid == 0 and (not IsPartyLeader or IsPartyLeader() and true or false)
 		-- why every button is off
 		local off
+		local level = UnitLevel and UnitLevel("player") or 80
 		if data.arena.locked then
 			off = P.LockText(data.arena.era)
+		elseif level < data.arena.minLevel then
+			off = string.format("Arena opens at level %d (you are %d).", data.arena.minLevel, level)
 		elseif q.any then
 			off = JOIN_RESULT.queued
 		elseif t and not mine then
@@ -259,11 +262,13 @@ local function build(panel)
 			off = "You're on a " .. P.NAME[P.Own()] .. " character. Pick Character at the top left to queue for its own " .. name .. "."
 		end
 		local group = not (leads and party == size) and ("Lead a party of exactly " .. size .. " to queue it.") or nil
-		local reasons = { R = off or (not t and "A rated game needs a " .. name .. " team.") or group, S = off, G = off or group }
+		local young = level < data.arena.ratedLevel and string.format("Rated arena needs level %d (you are %d).", data.arena.ratedLevel, level) or nil
+		local reasons = { R = off or (not t and (young or "A rated game needs a " .. name .. " team.")) or group, S = off, G = off or group }
+		local counts = data.arena.skirmishHonor and "Enemy kills give honor and honorable kills, so this is a way to play arena before level " .. data.arena.ratedLevel .. "." or "It counts only in kills and deaths."
 		local tips = {
 			R = "A rated " .. name .. " game with " .. (t and t.name or "your team") .. ".",
-			S = "A " .. name .. " practice game alone: you are put in a team with others in the queue. It changes no rating and counts only in kills and deaths.",
-			G = "A " .. name .. " practice game with your party. It changes no rating and counts only in kills and deaths.",
+			S = "A " .. name .. " practice game alone: you are put in a team with others in the queue. It changes no rating. " .. counts,
+			G = "A " .. name .. " practice game with your party. It changes no rating. " .. counts,
 		}
 		local x = pg.width - QUEUE_WIDTH
 		for _, def in ipairs(QUEUE_BUTTONS) do

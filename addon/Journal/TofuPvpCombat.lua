@@ -139,7 +139,7 @@ local function build(panel)
 			end
 			cell((i - 1) * (w + TILE_GAP), top, w, icon, title, {
 				figure("kills", "Enemy Faction Kills", PVP_KILL, view, of(kills), not own and day or nil),
-				figure("honor", "Honor Gained", "Every point of honor gained, spent or not. Battlegrounds and Wintergrasp include their quests. Arenas pay no honor.", view, of(honor), sources),
+				figure("honor", "Honor Gained", "Every point of honor gained, spent or not. Battlegrounds and Wintergrasp include their quests. Arena skirmish kills count as Kills; rated arenas pay no honor.", view, of(honor), sources),
 			})
 		end
 		card(1, faction == "E" and "account" or faction == "H" and "leadersH" or "leadersA", faction == "E" and "Account" or P.NAME[faction], faction, P.PVP.ALL, P.OWN.HONOR_EARNED, true, "")
