@@ -79,7 +79,9 @@ J.COLLECTION_TYPES = {
 		{ "dress", "Dress Clothes", "INV_Chest_Cloth_17" },
 		{ "hat", "Hats and Masks", "INV_Mask_01" },
 		{ "holiday", "Holiday Outfits", "INV_Holiday_Christmas_Present_01" },
-		{ "held", "Flowers and Held Items", "INV_RoseBouquet01" },
+		{ "jewelry", "Jewelry", "INV_Jewelry_Ring_03" },
+		{ "g-held", "Held Items", "INV_RoseBouquet01", {
+			{ "held-flower", "Flowers", "INV_RoseBouquet01" }, { "held-drink", "Drinks", "INV_Drink_11" }, { "held-light", "Lights and Torches", "INV_Torch_Lit" }, { "held-fish", "Fish", "INV_Misc_Fish_35" }, { "held-tool", "Tools", "INV_Pick_02" }, { "held-prop", "Props", "INV_Staff_13" } } },
 		OTHER,
 	},
 	curiosities = {

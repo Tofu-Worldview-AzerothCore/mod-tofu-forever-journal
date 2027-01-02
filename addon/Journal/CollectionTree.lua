@@ -382,16 +382,34 @@ for kind, groups in pairs(J.COLLECTION_TYPES) do
 	end
 end
 
+local UNOBTAINABLE = { id = "U", name = "Unobtainable", icon = ICONS .. "INV_Misc_QuestionMark", order = 1000000, tip = function (tip)
+	tip:AddLine("Nothing on this server gives it. It counts in no total.", 0.8, 0.8, 0.8, true)
+end }
+-- An entry, or a place of them: none is collected, and nothing gives any.
+local function nothingGives(e)
+	for _, x in ipairs(e.slots or { e }) do
+		if x.mine or bit.band(x.flags or 0, J.ENTRY.UNOBTAINABLE) == 0 then return false end
+	end
+	return true
+end
+
 function J.CollectionOrdersOf(kind, catalog)
 	local look = kind == "appearance" or kind == "fish"
 	local nodes = typeNodes[kind]
 	local function theme(e) return { themeNode(e) } end
-	return {
+	local orders = {
 		{ key = "type", name = look and "By kind" or "By effect", tip = look and "What kind of thing each one is." or "What each one does.", path = function (e) return nodes[e.category or ""] or nodes.other end },
 		{ key = "source", name = J.COLLECTION_ORDERS[1].name, tip = J.COLLECTION_ORDERS[1].tip, path = function (e) return sourceNodes(catalog(), e) end },
 		J.OrderBy(J.FACETS.rarity, theme),
 		J.OrderBy(J.FACETS.expansion, theme),
 	}
+	if kind ~= "appearance" then return orders end
+	-- What nothing gives stands in one row, last, and in no other (Chris, 2027-01-01).
+	for i, order in ipairs(orders) do
+		local path = order.path
+		orders[i] = J.Derive(order, { path = function (e) if nothingGives(e) then return { UNOBTAINABLE } end return path(e) end })
+	end
+	return orders
 end
 
 -----------------------------------------

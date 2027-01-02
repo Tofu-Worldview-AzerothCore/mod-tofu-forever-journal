@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tofu Worldview fork: writes the Gear Vault's Final Boss Weapons, Famous Weapons, and PvP Weapons (tables mod_forever_journal_tofu_gear_card and mod_forever_journal_tofu_gear_weapon, read by src/JournalTofuGear.cpp), each card with the reason it is collected.
 
-Final Boss Weapons are a rule, not a list: every epic item for the main hand, the off hand, or the ranged slot (weapons, shields, held items) that the last boss of a raid drops, or that lies in the chest its death opens, read from this server's own loot. BOSSES names the bosses and chests. Legendaries are left out: they have a group of their own. Famous Weapons are the hand-made list FAMOUS, at most 100 cards. PvP Weapons are a rule too: every weapon, shield, and held item whose name starts with a rank or a season (PVP), those that nothing on this server gives included (Chris, 2026-12-31). No item is here and on another page of Collections (tools/item_pages.tsv); the tool stops on one. A final boss weapon or a legendary is taken off the other page, a famous weapon gives way to it (Chris, 2026-12-27).
+The same bosses' necklaces, rings, and trinkets are Final Boss Jewelry, and PvP Jewelry is every one that only fighting gives; neither takes a piece of a set. Final Boss Weapons are a rule, not a list: every epic item for the main hand, the off hand, or the ranged slot (weapons, shields, held items) that the last boss of a raid drops, or that lies in the chest its death opens, read from this server's own loot. BOSSES names the bosses and chests. Legendaries are left out: they have a group of their own. Famous Weapons are the hand-made list FAMOUS, at most 100 cards. PvP Weapons are a rule too: every weapon, shield, and held item whose name starts with a rank or a season (PVP), those that nothing on this server gives included (Chris, 2026-12-31). No item is here and on another page of Collections (tools/item_pages.tsv); the tool stops on one. A final boss weapon or a legendary is taken off the other page, a famous weapon gives way to it (Chris, 2026-12-27).
 
 Usage: python3 -I tools/build_armory_weapons.py --here <internal repo>/tools/mount-origins/here.py --backup <tofu_server_*.tar.gz> --dbc <Data/dbc> [--cache FILE] [--report] > data/sql/db-world/updates/mod_forever_journal_tofu_gear_2026_12_26_00.sql
 here.py reads the backup's acore_world (never another schema) and works out the loot chances. --report prints the cards to read through instead of the SQL. Standard library only.
@@ -10,9 +10,15 @@ here.py reads the backup's acore_world (never another schema) and works out the 
 import argparse
 import importlib.util
 import pathlib
+import re
 import sys
 
 HANDS = {13, 14, 15, 17, 21, 22, 23, 25, 26}  # InventoryType: one-hand, shield, bow, two-hand, main hand, off hand, held, thrown, gun and wand and crossbow. No relics: a character carries none in sight (Chris, 2027-01-01)
+JEWELRY = {2: "Necklaces", 11: "Rings", 12: "Trinkets"}  # InventoryType -> the row of PvP Jewelry
+JEWELRY_ORDER = {2: 1, 11: 2, 12: 3}
+MARKS = {20558, 20559, 20560, 29024, 42425, 43589, 47395}  # the marks of the battlegrounds and of Wintergrasp
+PVP_NAMES = ("Insignia of the Alliance", "Insignia of the Horde", "Medallion of the Alliance", "Medallion of the Horde")
+BATTLEGROUND_FACTIONS = {509, 510, 729, 730, 889, 890}
 TEN, TWENTYFIVE, TENH, TWENTYFIVEH = "10 player", "25 player", "10 player heroic", "25 player heroic"
 
 # (category, order, reason, [(C creature or G chest, entry, version label)]). A Wrath boss has an entry of its own for each version.
@@ -86,6 +92,7 @@ PVP = [
 ]
 
 # The other half of a pair that the last boss drops only one of: item -> (category, reason of the card).
+SKIP = re.compile(r"monster|npc equip|deprecat|\btest\b|\bunused\b|\[ph\]|\(ph\)|^old |\bold\)|^zz|dnd|^qa ", re.I)
 PAIRS = {19866: ("Zul'Gurub", "A pair of swords: Hakkar, the last boss of Zul'Gurub, drops the main hand, and Bloodlord Mandokir the off hand.")}
 
 QUESTS, CRAFTING, CLASSIC, WORLD, EVENTS, RAIDS = ("Quests", 1), ("Crafting", 2), ("Classic Dungeons", 3), ("World", 5), ("Alterac Valley", 6), ("Raids", 7)
@@ -192,6 +199,22 @@ def cards(world):
                 if (item, version) in c[5]:
                     continue  # the same chest for another number of attempts
                 put(c, item, version)
+    pages = elsewhere()
+    # The jewelry of the same bosses (E). A piece of a set stays with its set.
+    for category, order, reason, sources in BOSSES:
+        if category == "Onyxia's Lair":
+            reason = "Dropped by Onyxia, the only boss of her lair."
+        for kind, entry, label in sources:
+            template = (world.creatures if kind == "C" else world.objects)[entry]
+            drops = world.drops("creature", template["lootid"]) if kind == "C" else world.drops("gameobject", template["Data1"])
+            for item in sorted(drops):
+                p = world.items.get(item)
+                if not p or p["Quality"] != 4 or p["InventoryType"] not in JEWELRY or p["itemset"] or item in pages:
+                    continue
+                c = card("E", category, order, p["name"].strip(), reason)
+                if item in taken and taken[item] == c[3]:
+                    continue
+                put(c, item, label)
     for name, (item, place) in ORIGINALS.items():
         c = by_name["B", "Onyxia's Lair", name]
         c[4] = f"The level 80 Onyxia drops two new makings of it. The first one is from {place}."
@@ -199,6 +222,26 @@ def cards(world):
     held = [(item, p, next((r for r in PVP if p["name"].startswith(r[0]) and r[1] in (0, p["Quality"])), None)) for item, p in world.items.items() if p["InventoryType"] in HANDS and p["class"] in (2, 4) and p["Quality"] in (3, 4)]
     for item, p, rule in sorted((x for x in held if x[2]), key=lambda x: (x[2][3], x[1]["name"], x[0])):
         put(card("W", *rule[2:4], p["name"].strip(), rule[4]), item, "")
+    # The jewelry of PvP (N): what carries a rank or a season, is bought with honor, arena points, or marks, or asks for a rank or a battleground's faction.
+    costs = world.costs
+    fought = {r["item"] for r in world.q("select item, ExtendedCost from npc_vendor where item > 0 and ExtendedCost > 0") if r["ExtendedCost"] in costs and (costs[r["ExtendedCost"]][1] or costs[r["ExtendedCost"]][2] or MARKS & set(costs[r["ExtendedCost"]][4:9]))}
+    for item, p in sorted(world.items.items(), key=lambda x: (JEWELRY_ORDER.get(x[1]["InventoryType"], 0), x[1]["name"], x[0])):
+        if p["InventoryType"] not in JEWELRY or p["class"] != 4 or p["Quality"] not in (3, 4) or p["itemset"] or item in pages or item in taken or item >= 60000 or SKIP.search(p["name"]):
+            continue
+        name = p["name"].strip()
+        if name in PVP_NAMES or "Battlemaster's " in name:
+            reason = "A trinket that fighters of other players wear."
+        elif any(name.startswith(r[0]) and r[1] in (0, p["Quality"]) for r in PVP):
+            reason = next(r[4] for r in PVP if name.startswith(r[0]) and r[1] in (0, p["Quality"]))
+        elif p["RequiredReputationFaction"] in BATTLEGROUND_FACTIONS:
+            reason = "The reward of a battleground's faction."
+        elif p["requiredhonorrank"]:
+            reason = "For a rank of the old honor system."
+        elif item in fought:
+            reason = "Bought with what fighting other players earns."
+        else:
+            continue
+        put(card("N", JEWELRY[p["InventoryType"]], JEWELRY_ORDER[p["InventoryType"]], name, reason), item, "")
     for item, (category, reason) in PAIRS.items():
         c = by_name["B", category, world.items[item]["name"]]
         c[4] = reason
@@ -215,7 +258,6 @@ def cards(world):
                 put(c, item, label)
     if len(FAMOUS) > 100:
         sys.exit(f"FAMOUS has {len(FAMOUS)} cards, more than 100")
-    pages = elsewhere()
     pages.update((item, "legendary weapons") for item, p in world.items.items() if p["Quality"] == 5)
     twice = [f"{world.items[item]['name']} ({item}): {pages[item]}" for item in taken if item in pages]
     if twice:
@@ -248,14 +290,14 @@ def main():
         for group, category, _, name, reason, items in found:
             if (group, category) != last:
                 last = (group, category)
-                print(f"\n## {dict(B='Final Boss', F='Famous', W='PvP')[group]} Weapons, {category} ({sum(c[0] == group and c[1] == category for c in found)})")
+                print(f"\n## {dict(B='Final Boss Weapons', F='Famous Weapons', W='PvP Weapons', E='Final Boss Jewelry', N='PvP Jewelry')[group]}, {category} ({sum(c[0] == group and c[1] == category for c in found)})")
             print(f"{name}: {', '.join(str(i) + (' ' + label if label else '') for i, _, label in items)}. {reason}")
-        print(f"\n{sum(c[0] == 'B' for c in found)} final boss cards, {sum(c[0] == 'F' for c in found)} famous cards, {sum(c[0] == 'W' for c in found)} PvP cards, {sum(len(c[5]) for c in found)} items")
+        print(f"\n{sum(c[0] == 'B' for c in found)} final boss cards, {sum(c[0] == 'F' for c in found)} famous cards, {sum(c[0] == 'W' for c in found)} PvP cards, {sum(c[0] == 'E' for c in found)} final boss jewelry, {sum(c[0] == 'N' for c in found)} PvP jewelry, {sum(len(c[5]) for c in found)} items")
         return
     w = sys.stdout.write
-    w("-- mod-forever-journal, Tofu Worldview fork: the Gear Vault's Final Boss Weapons, Famous Weapons, and PvP Weapons (src/JournalTofuGear.cpp). Generated by tools/build_armory_weapons.py; edit the tool, not this file.\n")
+    w("-- mod-forever-journal, Tofu Worldview fork: the Gear Vault's Final Boss Weapons, Famous Weapons, PvP Weapons, and the jewelry of final bosses and of PvP (src/JournalTofuGear.cpp). Generated by tools/build_armory_weapons.py; edit the tool, not this file.\n")
     w("DROP TABLE IF EXISTS `mod_forever_journal_tofu_gear_card`;\n")
-    w("CREATE TABLE `mod_forever_journal_tofu_gear_card` (\n  `Card` SMALLINT UNSIGNED NOT NULL,\n  `Group` CHAR(1) NOT NULL COMMENT 'B Final Boss Weapons, F Famous Weapons, W PvP Weapons',\n  `Tier` VARCHAR(40) NOT NULL COMMENT 'the category shown',\n  `Sort` SMALLINT UNSIGNED NOT NULL COMMENT 'order of the category',\n  `Name` VARCHAR(48) NOT NULL,\n  `Reason` VARCHAR(200) NOT NULL COMMENT 'why it is collected, shown on its card',\n  PRIMARY KEY (`Card`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): the Armory''s weapon cards';\n\n")
+    w("CREATE TABLE `mod_forever_journal_tofu_gear_card` (\n  `Card` SMALLINT UNSIGNED NOT NULL,\n  `Group` CHAR(1) NOT NULL COMMENT 'B Final Boss Weapons, F Famous Weapons, W PvP Weapons, E Final Boss Jewelry, N PvP Jewelry',\n  `Tier` VARCHAR(40) NOT NULL COMMENT 'the category shown',\n  `Sort` SMALLINT UNSIGNED NOT NULL COMMENT 'order of the category',\n  `Name` VARCHAR(48) NOT NULL,\n  `Reason` VARCHAR(200) NOT NULL COMMENT 'why it is collected, shown on its card',\n  PRIMARY KEY (`Card`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): the Armory''s weapon cards';\n\n")
     w("DROP TABLE IF EXISTS `mod_forever_journal_tofu_gear_weapon`;\n")
     w("CREATE TABLE `mod_forever_journal_tofu_gear_weapon` (\n  `ItemID` INT UNSIGNED NOT NULL,\n  `Card` SMALLINT UNSIGNED NOT NULL,\n  `Version` TINYINT UNSIGNED NOT NULL COMMENT 'items of one version count together',\n  `Label` VARCHAR(40) NOT NULL COMMENT 'the version, empty for none',\n  `MadeFrom` VARCHAR(40) NOT NULL COMMENT 'items it is made from by use, by spaces',\n  `Comment` VARCHAR(100) NOT NULL,\n  PRIMARY KEY (`ItemID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): the items of the Armory''s weapon cards';\n\n")
     w("INSERT INTO `mod_forever_journal_tofu_gear_card` (`Card`, `Group`, `Tier`, `Sort`, `Name`, `Reason`) VALUES\n")

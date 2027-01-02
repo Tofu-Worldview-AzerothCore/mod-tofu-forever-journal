@@ -6,7 +6,7 @@
 --
 -- Two views, by the switch under the search (Chris, 2026-12-30): Armory, what is worn, and Arsenal, what is held (weapons, shields, and off-hands). A weapon that belongs to a set is a card of its own in Arsenal (group "S"; the server takes it out of the set). A search goes through both.
 --
--- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "C", "J", "P", "L", "B", "F", "W", "S", "H"), in its view, and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
+-- For other tabs: Journal.OpenGear(group, tier) opens the tab on a group ("D", "R", "C", "J", "P", "N", "E", "L", "B", "F", "W", "S", "H"), in its view, and tier label; J.LoadGearCatalog(done) gives the catalog (the PvP tab's Gear section can list group "P" from it).
 
 local J = Journal
 local setShown = J.SetShown
@@ -24,6 +24,9 @@ local GROUPS = {
 	{ key = "C", name = "Crafted Sets", icon = "Interface\\Icons\\Trade_BlackSmithing", sets = true, why = "The sets that tailors, leatherworkers, and blacksmiths make, for anyone who can wear the armor." },
 	{ key = "J", name = "Jewelry Sets", icon = "Interface\\Icons\\INV_Jewelry_Ring_03", sets = true, plain = true, why = "Rings, necks, and trinkets that belong together. They have no look on a character." },
 	{ key = "P", name = "PvP", icon = "Interface\\Icons\\Achievement_BG_winWSG", sets = true, why = "The armor of the battlegrounds and arenas, one set for each season and rank." },
+	-- Jewelry of PvP; its cards stand under PvP, in a row of their own.
+	{ key = "N", name = "PvP Jewelry", icon = "Interface\\Icons\\INV_Jewelry_Necklace_07", plain = true, why = "The necks, rings, and trinkets that fighting other players earns." },
+	{ key = "E", name = "Final Boss", icon = "Interface\\Icons\\INV_Jewelry_Ring_53Naxxramas", plain = true, why = "Every neck, ring, and trinket that the last boss of a raid drops, except those of a set." },
 	{ key = "L", arms = true, name = "Legendary Weapons", icon = "Interface\\Icons\\INV_Hammer_Unique_Sulfuras", why = "The orange weapons, the rarest in the game. Each has a story, and most a long quest." },
 	{ key = "B", arms = true, name = "Final Boss Weapons", icon = "Interface\\Icons\\Achievement_Boss_LichKing", why = "Every epic weapon, shield, and off-hand that the last boss of a raid drops: proof that the raid was finished." },
 	{ key = "F", arms = true, name = "Famous Weapons", icon = "Interface\\Icons\\INV_Sword_39", why = "Weapons that players remember, for their quest, their maker, their story, or what they do." },
@@ -35,9 +38,9 @@ local GROUP_OF = {}
 for i, g in ipairs(GROUPS) do g.order = i GROUP_OF[g.key] = g end
 
 -- The view a group's cards are in; heirlooms are in both, by their tier.
-local HELD_HEIRLOOMS = "Weapons" -- the server's word (src/JournalTofuGear.cpp)
 local function partOf(group, tier)
-	if group == "H" then return tier == HELD_HEIRLOOMS and "arms" or "armor" end
+	-- "PvP Weapons" and "PvE Weapons" are the server's words (src/JournalTofuGear.cpp).
+	if group == "H" then return (tier or ""):match("Weapons$") and "arms" or "armor" end
 	return GROUP_OF[group] and GROUP_OF[group].arms and "arms" or "armor"
 end
 
@@ -60,9 +63,9 @@ local KINDS = {
 
 -- InventoryType, in the order the pieces are listed (src/JournalTofuGear.cpp folds robes into chest).
 local SLOT_ORDER = { [1] = 1, [3] = 2, [16] = 3, [5] = 4, [9] = 5, [10] = 6, [6] = 7, [7] = 8, [8] = 9, [2] = 10, [11] = 11, [12] = 12,
-	[13] = 13, [17] = 14, [21] = 15, [22] = 16, [14] = 17, [23] = 18, [15] = 19, [26] = 20, [25] = 21 }
+	[41] = 11.5, [42] = 12.5, [13] = 13, [17] = 14, [21] = 15, [22] = 16, [14] = 17, [23] = 18, [15] = 19, [26] = 20, [25] = 21 }
 local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest", [6] = "Waist", [7] = "Legs", [8] = "Feet", [9] = "Wrist",
-	[10] = "Hands", [11] = "Finger", [12] = "Trinket", [13] = "One-Hand", [14] = "Shield", [15] = "Ranged", [16] = "Back", [17] = "Two-Hand",
+	[10] = "Hands", [11] = "Finger", [12] = "Trinket", [41] = "Finger", [42] = "Trinket", [13] = "One-Hand", [14] = "Shield", [15] = "Ranged", [16] = "Back", [17] = "Two-Hand",
 	[21] = "Main Hand", [22] = "Off Hand", [23] = "Held In Off-hand", [25] = "Thrown", [26] = "Ranged" }
 
 local function playerClassMask()
@@ -100,9 +103,9 @@ J.UseFilter(KEY, {
 	J.Filters.Choices("Kind", kinds, true),
 })
 
--- Where a tier stands: its row of the sidebar, and for crafted sets ("Wrath: Cloth") the heading over it in the list.
+-- Where a tier stands: its row of the sidebar, and for crafted sets ("Wrath: Cloth") and heirloom armor ("PvP: Plate") the room it has in the list.
 local function placeOf(group, tier)
-	if group == "C" then
+	if group == "C" or group == "H" then
 		local place, part = tier:match("^(.-): (.+)$")
 		if place then return place, part end
 	end
@@ -110,7 +113,7 @@ local function placeOf(group, tier)
 end
 
 -- The groups whose rows stand by the progression stage that opens them. The others are in the order of their time already: a season's pieces may be had at several stages.
-local STAGED = { R = true, J = true, B = true, S = true, L = true, F = true, H = true }
+local STAGED = { R = true, J = true, B = true, E = true, S = true, L = true, F = true }
 
 -- The group and the tier of a card, as rows of the sidebar.
 local function groupNodes(c)
@@ -118,7 +121,7 @@ local function groupNodes(c)
 	if not g then return {} end
 	-- What nothing gives has a row of its own, last, and is in no other. Under it a season's sets and weapons stand by their season, the rest by their group.
 	if c.lost then
-		local by = (g.sets or g.key == "W") and c.place or g.name
+		local by = g.key == "N" and "PvP Jewelry" or (g.sets or g.key == "W") and c.place or g.name
 		return {
 			{ id = "U", name = "Unobtainable", order = #GROUPS + 1, icon = "Interface\\Icons\\INV_Misc_QuestionMark", tip = function (tip)
 				tip:AddLine("Nothing on this server gives it. It counts in no total.", 0.8, 0.8, 0.8, true)
@@ -126,12 +129,15 @@ local function groupNodes(c)
 			{ id = "U:" .. g.key .. ":" .. by, name = by, order = g.order * 1000 + c.sort },
 		}
 	end
+	local row = g.key .. ":" .. c.place
+	local name, order, staged = c.place, c.sort, STAGED[g.key]
+	if g.key == "N" then g, row, name, order = GROUP_OF.P, "P:Jewelry", "Jewelry", 1000 end
 	return {
 		{ id = g.key, name = g.name, order = g.order, icon = g.icon, tip = function (tip)
 			tip:AddLine(g.sets and "Complete sets" or "Collected", 1, 1, 1)
 			tip:AddLine(g.why, 0.8, 0.8, 0.8, true)
 		end },
-		{ id = g.key .. ":" .. c.place, name = c.place, order = c.sort, staged = STAGED[g.key] },
+		{ id = row, name = name, order = order, staged = staged },
 	}
 end
 
@@ -448,7 +454,9 @@ local function setPart(new)
 	if armory then armory.picked, armory.extra = nil, nil end
 end
 
-local function isSet(c) return c ~= nil and GROUP_OF[c.group].sets == true end
+-- Heirloom armor and jewelry stand in rooms as sets do; heirloom weapons do not.
+local function isSet(c) return c ~= nil and (GROUP_OF[c.group].sets == true or c.group == "H" and c.part ~= nil) end
+local function isPlain(c) return GROUP_OF[c.group].plain == true or c.part == "Jewelry" end
 -- Whether a card is one of several a tier has, one for each class.
 local function isClassed(c) return isSet(c) or c ~= nil and c.group == "S" end
 
@@ -585,7 +593,7 @@ local function makeRow(b)
 			for _, note in ipairs(notesOf(c.holds[1])) do tip:AddLine(note, 1, 1, 1, true) end
 			return
 		end
-		if isSet(c) then tip:SetText(c.name, setColor(c)) else tip:SetHyperlink("item:" .. c.item) end
+		if isSet(c) and c.group ~= "H" then tip:SetText(c.name, setColor(c)) else tip:SetHyperlink("item:" .. c.item) end
 		tip:AddLine(infoText(c), 0.8, 0.8, 0.8, true)
 		for _, k in ipairs(KINDS) do if k.one and c.kinds and band(c.kinds, k.bit) ~= 0 then tip:AddLine(k.one, 0.8, 0.8, 0.8) end end
 		tip:AddLine(J.Count(c.have, c.slots) .. " in their slots" .. (c.variants > 1 and (", " .. c.variants .. " versions") or ""), 1, 1, 1)
@@ -618,7 +626,7 @@ local function drawRow(b, c, page)
 	local set, full = isSet(c), complete(c)
 	local where = page.Searching()
 	local r, g, bl = setColor(c)
-	if not set then r, g, bl = J.QualityColor(c.quality) end
+	if not set or c.group == "H" then r, g, bl = J.QualityColor(c.quality) end
 	if lost(c) and not full then r, g, bl = 0.62, 0.62, 0.62 end
 	local kind
 	for _, k in ipairs(KINDS) do kind = kind or k.one and c.kinds and band(c.kinds, k.bit) ~= 0 and k.one end
@@ -644,7 +652,7 @@ local function classOf(c) return c.classMask ~= 0 and (hasClass(c, wanted or J.P
 
 -- A click on a row: an item on the cursor goes to its slot, a link into the chat, a room opens on its first set, and a set of another class makes that the class looked at.
 local function clickRow(c)
-	if putCursor() or not c.holds and not isSet(c) and J.HandleItemClick(c.item) then return true end
+	if putCursor() or not c.holds and (not isSet(c) or c.group == "H") and J.HandleItemClick(c.item) then return true end
 	if c.holds then
 		if type(c.key) == "number" and c.key ~= 0 then wanted = c.key end
 		for _, held in ipairs(c.holds) do if held == armory.picked then armory.DrawList() armory.DrawDetail() return true end end
@@ -666,10 +674,11 @@ end
 
 -- The rooms of a tier of sets, a row of the list each: one for each class, or for each armor type of crafted sets; nil for weapons and a search. A set for several classes is in each one's.
 local function roomsOf(entries, page)
-	if page.Searching() or not isSet(entries[1]) then return nil end
-	local out, byKey = {}, {}
+	if page.Searching() then return nil end
+	local out, byKey, alone = {}, {}, {}
 	for _, c in ipairs(entries) do
-		for _, place in ipairs(placesIn(c)) do
+		if not isSet(c) then table.insert(alone, c) end
+		for _, place in ipairs(isSet(c) and placesIn(c) or {}) do
 			local key, name, word = unpack(place)
 			byKey[key] = byKey[key] or { key = key, name = name, word = word, holds = {} }
 			local room = byKey[key]
@@ -682,11 +691,15 @@ local function roomsOf(entries, page)
 	end
 	-- By the column that sorts: the piece put in last, or the name.
 	local dated, back = J.CollectionDated(KEY), J.CollectionSort(KEY) == "za"
+	if #out == 0 then return nil end
 	table.sort(out, function (a, b)
+		-- Jewelry stands after the armor types.
+		if (a.word == "Jewelry") ~= (b.word == "Jewelry") then return b.word == "Jewelry" end
 		if dated or a.word == b.word then return a.order < b.order end
 		if back then return a.word > b.word end
 		return a.word < b.word
 	end)
+	for _, c in ipairs(alone) do table.insert(out, c) end
 	return out
 end
 
@@ -708,7 +721,13 @@ local function firstCard(page)
 	local entries = page.entries
 	local armorType = wantedPart
 	wantedPart = nil
-	if page.Searching() or not isClassed(entries[1]) then return entries[1] end
+	-- Heirlooms open on the first room: the armor types, then jewelry.
+	if not page.Searching() and entries[1] and entries[1].group == "H" and entries[1].part and not armorType then
+		for _, room in ipairs(PARTS) do
+			for _, c in ipairs(entries) do if c.part == room then return c end end
+		end
+	end
+	if page.Searching() or not isClassed(entries[1]) and not armorType then return entries[1] end
 	for _, c in ipairs(entries) do
 		if armorType and c.part == armorType or not armorType and (c.classMask == 0 or hasClass(c, wanted or J.PlayerClass())) then return c end
 	end
@@ -823,6 +842,14 @@ local function drawChain(d, x, page)
 	end
 end
 
+-- Every source of the piece picked, or of what it is bought or made with, listed as the Compendium lists them.
+local function drawSources(d, piece, page)
+	if not piece then return end
+	local item = page.part or piece.item
+	page.sources = page.sources or {}
+	J.SourceSection(d, "I", item, "Sources: " .. coloredItem(item), page.sources, function () if page.sources then page.DrawDetail() end end, sourceOf(item, not page.part and piece or nil).none)
+end
+
 -- The versions of a card (10 player, 25 player). A weapon's say how much of each is in its slots; a set's racks do that themselves.
 local function drawVersions(d, x, page, set)
 	local list = {}
@@ -845,7 +872,7 @@ local function sameVersion(x, v)
 end
 
 -- The racks at the right of the character, under a remark on a tier that is locked or leaves. Returns how wide they are.
-local function drawRacks(d, c, v, page, y, foot)
+local function drawRacks(d, c, v, page, y, foot, piece)
 	local cards, most, missing = roommates(c), 1, {}
 	for _, o in ipairs(cards) do
 		local x = known[o.id]
@@ -853,7 +880,7 @@ local function drawRacks(d, c, v, page, y, foot)
 		most = math.max(most, version and #version.slots or o.slots)
 		if not x and not asked[o.id] then table.insert(missing, o.id) end
 	end
-	local column = GROUP_OF[c.group].plain and d.host:GetWidth() >= 200 and d.host:GetWidth() or math.min(RACKS_MOST, math.max(RACKS_LEAST, most * (RACK_SLOT + 4) + 12 + 24))
+	local column = isPlain(c) and d.host:GetWidth() >= 200 and d.host:GetWidth() or math.min(RACKS_MOST, math.max(RACKS_LEAST, most * (RACK_SLOT + 4) + 12 + 24))
 	d.area:ClearAllPoints()
 	d.area:SetPoint("TOPRIGHT", d.host, "TOPRIGHT", -20, -y)
 	d.area:SetPoint("BOTTOMLEFT", d.host, "BOTTOMRIGHT", -column, foot)
@@ -864,6 +891,7 @@ local function drawRacks(d, c, v, page, y, foot)
 		local rack = d.Put(d.racks:Get(), 0, RACK + RACK_GAP)
 		rack:Present(o, o == c and v or sameVersion(known[o.id], v), known[o.id], d.width, step)
 	end
+	drawSources(d, piece, page)
 	-- A set the Filter let in since the room was asked about.
 	if v and #missing > 0 then loadCards(missing, function () if page.picked == c then page.DrawDetail() end end) end
 	return column
@@ -876,7 +904,7 @@ local function outfit(v, whole)
 		local p, state = slotPiece(slot)
 		if state == "have" and p.place ~= "E" then carried = carried + 1 end
 		-- A neck, a ring, and a trinket have no look.
-		if (state == "in" or whole) and slot.slot ~= 2 and slot.slot ~= 11 and slot.slot ~= 12 then table.insert(worn, p.item) end
+		if (state == "in" or whole) and slot.slot ~= 2 and slot.slot ~= 11 and slot.slot ~= 12 and slot.slot ~= 41 and slot.slot ~= 42 then table.insert(worn, p.item) end
 	end
 	return worn, carried
 end
@@ -930,31 +958,33 @@ local function drawPanel(d, c, x, page)
 	end
 
 	local foot, worn, carried = 32, c.wears, 0
-	local seen = not GROUP_OF[c.group].plain -- whether there is something to show: jewelry has no look
+	local seen = not isPlain(c) -- whether there is something to show: jewelry has no look
 	d.area:ClearAllPoints()
 	d.model:ClearAllPoints()
 	if set then
 		d.area:Show()
-		local column = drawRacks(d, c, v, page, y, foot)
+		local column = drawRacks(d, c, v, page, y, foot, piece)
 		d.model:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
 		d.model:SetSize(math.max(1, width - column - 10), math.max(110, height - y - foot))
 		if v then worn, carried = outfit(v, page.whole) end
 		d.model.Wear(c.id, worn)
 	else
-		-- All the room for the weapon, and a quest chain in a column of its own beside it.
+		-- The weapon, and beside it a column with its quest chain and its sources.
 		local chain = x and #x.chain > 0
-		local column = chain and 250 or 0
+		local listed = chain or piece ~= nil
+		local column = listed and 250 or 0
 		d.model:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
-		d.model:SetSize(width - (chain and column + 10 or 0), math.max(110, height - y - foot))
+		d.model:SetSize(width - (listed and column + 10 or 0), math.max(110, height - y - foot))
 		-- By itself when the client has a model for that (WeaponModels.lua), else in the hand of the bare character. Of two weapons that belong together, the one picked.
 		local alone = piece and piece.item or c.item
 		if not J.ShowWeapon(d.model, alone) then d.model.Wear(c.id, { alone }) end
-		setShown(d.area, chain)
-		if chain then
+		setShown(d.area, listed)
+		if listed then
 			d.area:SetPoint("TOPLEFT", host, "TOPLEFT", width - column, -(y - 6))
 			d.area:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -20, foot)
 			d.width = column - 28 -- the area is placed only now
-			drawChain(d, x, page)
+			if chain then drawChain(d, x, page) end
+			drawSources(d, piece, page)
 		end
 	end
 	d.dress:Set({ { "in", "In slots", "The character in what is in the slots." }, { "whole", "Full set", "The character in every piece, also those still to find." } }, page.whole and "whole" or "in")
@@ -968,7 +998,7 @@ end
 local function startDetail(x, page)
 	local c = page.picked
 	local room = isSet(c) and table.concat({ c.group, c.place, c.part or classOf(c), c.lost and "U" or "" }, "/") or nil
-	page.variant, page.item, page.part = 1, nil, nil
+	page.variant, page.item, page.part, page.sources = 1, nil, nil, nil
 	if not x then return end
 	if not room or room ~= page.room then page.room, page.level = room, nil end
 	local most = -1
@@ -1016,7 +1046,7 @@ local function build(panel)
 		},
 		switch = {
 			choices = {
-				{ "armor", "Armory", "What is worn: armor sets, and heirlooms for the shoulders, the chest, and the fingers." },
+				{ "armor", "Armory", "What is worn: armor sets, jewelry, and heirlooms." },
 				{ "arms", "Arsenal", "What is held: weapons, shields, and off-hands." },
 			},
 			now = function () return part end,
@@ -1063,7 +1093,7 @@ local gearPanel = Journal.TofuTab(KEY, {
 	onShow = function (panel) if panel.Page then panel.Page.Open() end end,
 })
 
--- Opens the tab on a group ("D", "R", "C", "J", "P", "L", "B", "F", "W", "S", "H"), in the view it is in, and, optionally, a tier label.
+-- Opens the tab on a group ("D", "R", "C", "J", "P", "N", "E", "L", "B", "F", "W", "S", "H"), in the view it is in, and, optionally, a tier label.
 function Journal.OpenGear(group, tier)
 	if not gearPanel then return false end
 	J.RememberPlace(KEY)

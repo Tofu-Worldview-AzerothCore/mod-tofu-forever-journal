@@ -34,7 +34,7 @@ put('\telseif cmd == "C" then', [==[
 			U = { "46081,0,46081,3,0,0,1,0,ward,-,1-1", "46082,0,46082,3,0,0,1,0,ward,-,1-1", "46083,0,46083,3,0,0,1,0,ward,-,1-1", "46084,0,46084,3,0,0,1,0,ward,-,1-1", "46085,0,46085,3,0,0,1,0,ward,-,1-1",
 				"14022,0,14022,3,2,0,4,0,summon,-,4-1", "14023,0,14023,3,1,0,4,0,summon,-,4-1", "1973,0,1973,3,0,0,2,0,movement,-,2-1" },
 			K = { "159,0,159,1,0,0,1,0,water,-,1-1", "2593,0,2593,1,0,0,1,0,alcohol,-,1-1", "25884,0,25884,1,16,0,0,0,water,-,0-0" }, -- the last: nothing gives it
-			A = { "45,0,45,1,0,0,1,0,shirt-city,-,1-1", "53,0,53,1,0,0,1,0,shirt-city,-,1-1" },
+			A = { "45,0,45,1,0,0,1,0,shirt-city,-,1-1", "53,0,53,1,0,0,1,0,shirt-city,-,1-1", "2105,0,2105,1,16,0,0,0,shirt-city,-,0-0" }, -- the last: nothing gives it
 		}
 		local out = { "N,1-1,0,Other Vendors", "N,2-1,0,Raids", "N,4-1,0,Quest Chains" }
 		for _, r in ipairs(rows[args[3]] or {}) do
@@ -185,6 +185,18 @@ step("Wardrobe: the bare character, and in a shirt once it is in its slot", func
 	assert(wore[1] == "undressed", "the character doesn't come back after it")
 	J.WEAPON_MODELS[45], J.WEAPON_MODELS[53], methods.SetModel, methods.GetModel = nil, nil, nil, get
 	GetItemInfo, methods.SetUnit, methods.Undress, methods.TryOn = info, nil, nil, nil
+end)
+step("Wardrobe: what nothing gives stands last, and the panel says who can wear one and where it comes from", function ()
+	J.OpenSection("appearance", true) tick(4)
+	assert(railRow("U") and railRow("U").category.total == 0, "no row for what nothing gives, or it counts")
+	if not railRow("T:shirt-city") then click(railRow("T:g-shirt")) end
+	click(railRow("T:shirt-city"))
+	assert(not cell(2105), "what nothing gives stands among the shirts too")
+	click(cell(45))
+	assert(textShown("^Who can wear it:") and textShown("^Sources"), "no About, or no sources")
+	click(railRow("U"))
+	click(cell(2105))
+	assert(textShown("Unobtainable%.|r Nothing on this server gives it"), "it doesn't say why")
 end)
 print(errors == 0 and "cabinet test OK" or errors .. " error(s)")
 ]==]

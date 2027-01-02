@@ -85,6 +85,12 @@ namespace
     constexpr char GROUP_PVP_WEAPON = 'W';
     constexpr char GROUP_SET_WEAPON = 'S';
     constexpr char GROUP_HEIRLOOM = 'H';
+    constexpr char GROUP_FINAL_JEWEL = 'E';
+    constexpr char GROUP_PVP_JEWEL = 'N';
+
+    // Slots of a card beyond InventoryType: the second ring and trinket of a jewelry set.
+    constexpr uint8 SLOT_SECOND_FINGER = 41;
+    constexpr uint8 SLOT_SECOND_TRINKET = 42;
 
     constexpr uint32 CLASSMASK_ALL = 0x5FF;
     constexpr uint32 ITEM_QUALITY_LEGEND = 5;
@@ -312,7 +318,7 @@ namespace
     uint8 StageOf(Card const& c)
     {
         bool const sets = c.group == GROUP_RAID || c.group == GROUP_SET_WEAPON;
-        if (sets || c.group == GROUP_FINAL_BOSS)
+        if (sets || c.group == GROUP_FINAL_BOSS || c.group == GROUP_FINAL_JEWEL)
             for (RaidMap const& r : RAID_MAPS)
                 if (r.sets == sets && r.sort == c.sort)
                     return std::max(c.era, Index::MapEra(r.map));
@@ -613,7 +619,18 @@ namespace
             sCandidates.push_back(std::move(c));
     }
 
-    // Heirlooms, one card each.
+    // Heirlooms that only a fighter wants: their stats grow with resilience.
+    bool IsPvpHeirloom(ItemTemplate const& proto)
+    {
+        ScalingStatDistributionEntry const* scaling = proto.ScalingStatDistribution ? sScalingStatDistributionStore.LookupEntry(proto.ScalingStatDistribution) : nullptr;
+        if (scaling)
+            for (int32 stat : scaling->StatMod)
+                if (stat == ITEM_MOD_RESILIENCE_RATING)
+                    return true;
+        return false;
+    }
+
+    // Heirlooms, one card each: PvP before PvE, the armor by its type at level 80 and jewelry apart.
     void AddHeirloomCandidates()
     {
         std::map<std::string, Candidate> byName;
@@ -624,16 +641,19 @@ namespace
             Candidate& c = byName[proto.Name1];
             c.group = GROUP_HEIRLOOM;
             c.name = proto.Name1;
-            bool const jewelry = proto.InventoryType == INVTYPE_TRINKET || proto.InventoryType == INVTYPE_FINGER;
-            c.tier = proto.Class == ITEM_CLASS_WEAPON ? "Weapons" : jewelry ? "Trinkets and Rings" : "Shoulders and Chests";
-            c.sort = proto.Class == ITEM_CLASS_WEAPON ? 1 : jewelry ? 3 : 2;
+            bool const jewelry = proto.InventoryType == INVTYPE_TRINKET || proto.InventoryType == INVTYPE_FINGER || proto.InventoryType == INVTYPE_NECK;
+            bool const pvp = IsPvpHeirloom(proto);
+            std::string const side = pvp ? "PvP" : "PvE";
+            char const* armor = jewelry ? "Jewelry" : proto.SubClass == ITEM_SUBCLASS_ARMOR_PLATE ? "Plate" : proto.SubClass == ITEM_SUBCLASS_ARMOR_MAIL ? "Mail" : proto.SubClass == ITEM_SUBCLASS_ARMOR_LEATHER ? "Leather" : "Cloth";
+            c.tier = proto.Class == ITEM_CLASS_WEAPON ? side + " Weapons" : side + ": " + armor;
+            c.sort = pvp ? 1 : 2;
             c.variants[0].push_back(proto.ItemId);
         }
         for (auto& [name, c] : byName)
             sCandidates.push_back(std::move(c));
     }
 
-    // Final Boss Weapons (B), Famous Weapons (F), and PvP Weapons (W): the cards of mod_forever_journal_tofu_gear_card with the items of mod_forever_journal_tofu_gear_weapon (tools/build_armory_weapons.py).
+    // Final Boss Weapons (B), Famous Weapons (F), PvP Weapons (W), and the jewelry of final bosses (E) and of PvP (N): the cards of mod_forever_journal_tofu_gear_card with the items of mod_forever_journal_tofu_gear_weapon (tools/build_armory_weapons.py).
     void AddWeaponCandidates()
     {
         QueryResult cards = WorldDatabase.Query("SELECT `Card`, `Group`, `Tier`, `Sort`, `Name`, `Reason` FROM `mod_forever_journal_tofu_gear_card`");
@@ -649,7 +669,7 @@ namespace
             Field* f = cards->Fetch();
             std::string const group = f[1].Get<std::string>();
             Candidate& c = byCard[f[0].Get<uint32>()];
-            c.group = group == "B" ? GROUP_FINAL_BOSS : group == "W" ? GROUP_PVP_WEAPON : GROUP_FAMOUS;
+            c.group = group == "B" ? GROUP_FINAL_BOSS : group == "W" ? GROUP_PVP_WEAPON : group == "E" ? GROUP_FINAL_JEWEL : group == "N" ? GROUP_PVP_JEWEL : GROUP_FAMOUS;
             c.tier = f[2].Get<std::string>();
             c.sort = f[3].Get<uint16>();
             c.name = f[4].Get<std::string>();
@@ -868,6 +888,20 @@ namespace
                             first = proto;
                         else if (proto->Name1 != first->Name1)
                             p.slot = INVTYPE_WEAPONOFFHAND;
+                    }
+                }
+                // A jewelry set asks for both of its rings and both of its trinkets, so the second has a slot of its own.
+                if (c.group == GROUP_JEWELRY)
+                {
+                    std::map<uint8, std::string> first;
+                    for (Piece& p : v.pieces)
+                    {
+                        if (p.slot != INVTYPE_FINGER && p.slot != INVTYPE_TRINKET)
+                            continue;
+                        std::string const& name = sObjectMgr->GetItemTemplate(p.item)->Name1;
+                        auto const [itr, added] = first.emplace(p.slot, name);
+                        if (!added && itr->second != name)
+                            p.slot = p.slot == INVTYPE_FINGER ? SLOT_SECOND_FINGER : SLOT_SECOND_TRINKET;
                     }
                 }
                 // Slot order: the item's slot; within a slot the sourced items first.

@@ -415,6 +415,20 @@ local function buildPanel(d, page, kind, panel)
 	d.use = createUse(kind, panel, host)
 	d.frame:HookScript("OnHide", function () d.use.Sync(nil) end)
 
+	-- Clothing has no head: its shelf already shows the item and whether it is in. Its foot takes it out of its slot.
+	if kind == "appearance" then
+		d.slot:Hide()
+		d.name:Hide()
+		d.sub:Hide()
+		d.source:Hide()
+		d.out = J.CreateButton(host, "Take out", 80, 24)
+		d.out:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
+		d.out:SetScript("OnClick", function () if page.slot and J.Trophy(page.slot) then J.TrophyWithdraw(kind, page.slot) end end)
+		J.SetTooltip(d.out, "Takes it out of its slot into your bags. It stops counting as collected.")
+		d.out:Hide()
+		J.CreatePanelRows(d, { page = kind, redraw = function () page.DrawDetail() end })
+	end
+
 	-- The names of the view's characters that used a consumable, asked once.
 	local usedBy = J.Account.Holders(kind, "U", function (e) if page.slot == e and panel:IsVisible() then page.DrawDetail() end end)
 	function d.Holders(e)
@@ -452,6 +466,29 @@ local function drawLook(model, kind, e, how, what)
 	end, what == "INVTYPE_CLOAK" and 0.5 + math.pi or nil)
 end
 
+-- Who can wear it, where on the body, and when: the About of a piece of clothing.
+local function aboutClothing(d, e, loc, subtype)
+	local where = loc and loc ~= "" and _G[loc]
+	if where then d.Line("Worn: " .. where .. (subtype and subtype ~= "" and subtype ~= "Miscellaneous" and " (" .. subtype .. ")" or "")) end
+	local who = {}
+	for _, r in ipairs(J.Restrictions(e)) do table.insert(who, r.kind == "faction" and J.FactionText(r.id, r.text) or r.text) end
+	local level = select(5, GetItemInfo(e.id)) or 0
+	if level > 1 then table.insert(who, "level " .. level .. " or higher") end
+	d.Line("Who can wear it: " .. (#who > 0 and table.concat(who, ", ") or "anyone") .. ".")
+	if band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 and not e.mine then
+		d.Line("|cff9d9d9dUnobtainable.|r Nothing on this server gives it: no creature, vendor, quest, achievement, or recipe. Blizzard never released it, or took it away before 3.3.5a.")
+	elseif J.EntryLocked(e) then
+		d.Line("When: " .. J.StageTag(e.reqState))
+	else
+		d.Line("When: available now.")
+	end
+	local leaves = J.LeaveNote(e.ends)
+	if leaves then
+		local c = J.PROGRESSION_COLOR
+		d.Line(leaves, c[1], c[2], c[3])
+	end
+end
+
 local function drawPanel(d, p, page, kind, catalog)
 	local listed
 	for _, e in ipairs(p.slots) do listed = listed or e == page.slot end
@@ -463,6 +500,7 @@ local function drawPanel(d, p, page, kind, catalog)
 
 	-- the head
 	local own = J.EntryName(kind, e) or "item " .. e.id
+	local clothing = kind == "appearance"
 	d.slot:Set(J.EntryIcon(kind, e), slotState(kind, e))
 	d.name:SetText(own)
 	d.name:SetTextColor(J.QualityColor(e.quality))
@@ -472,7 +510,7 @@ local function drawPanel(d, p, page, kind, catalog)
 	if J.LeaveTag(e.ends, e.mine) then table.insert(bits, J.LeaveTag(e.ends, e.mine)) end
 	if band(e.flags, J.ENTRY.UNOBTAINABLE) ~= 0 then table.insert(bits, "|cff9d9d9dUnobtainable|r") end
 	d.sub:SetText(table.concat(bits, "\n"))
-	local y = math.max(48, J.TextHeight(d.name, width - 58) + J.TextHeight(d.sub, width - 58) + 6)
+	local y = clothing and 0 or math.max(48, J.TextHeight(d.name, width - 58) + J.TextHeight(d.sub, width - 58) + 6)
 
 	-- the slots of a chain
 	if #p.slots > 1 then
@@ -494,7 +532,8 @@ local function drawPanel(d, p, page, kind, catalog)
 	local foot = 32
 	if how then
 		y = d.rules:Put("Look", y, width)
-		local tall = math.max(110, height - y - foot - EFFECT - 24)
+		-- Clothing shares the room with its sources.
+		local tall = math.max(110, clothing and math.floor((height - y - foot) * 0.5) or height - y - foot - EFFECT - 24)
 		d.model:ClearAllPoints()
 		d.model:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
 		d.model:SetPoint("RIGHT", host, "RIGHT", 0, 0)
@@ -512,6 +551,18 @@ local function drawPanel(d, p, page, kind, catalog)
 	d.area:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
 	d.area:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -20, foot)
 	d.width = width - 28 -- the area is placed only now
+	if clothing then
+		if does then d.Line(does) end
+		local _, _, _, _, _, _, subtype, _, loc = GetItemInfo(e.id)
+		aboutClothing(d, e, loc, subtype)
+		if not e.mine then d.Note("Drag it to its slot on the shelf to collect it. Your character shows it once it is in.") end
+		page.sources = page.sources or {} -- what was unfolded in them, until the page starts over
+		J.SourceSection(d, J.KINDS[kind].letter, e.id, "Sources", page.sources, function () if page.picked == p then page.DrawDetail() end end)
+		setShown(d.out, J.Trophy(e) and true or false)
+		d.library:Hide()
+		d.use.Sync(e)
+		return
+	end
 	if does then d.Line(does) end
 	if kind == "appearance" and not e.mine then d.Note("Your character shows it once it is in its slot.") end
 	if hasSlot(kind, e) then d.Note(J.Trophy(e) and "In its trophy slot. Click it above to take it out." or J.KINDS[kind].consumable and "It counts once one is in the slot here and one was used." or "Drag it to the slot here to collect it.") end
@@ -640,7 +691,7 @@ function J.CreateCabinet(kind, panel)
 			model = 150,
 			build = function (d, page) buildPanel(d, page, kind, panel) end,
 			draw = function (d, p, _, page) drawPanel(d, p, page, kind, catalog) end,
-			start = function (_, page) page.slot = nil end,
+			start = function (_, page) page.slot, page.sources = nil, nil end,
 			default = function (page) return page.entries[1] end, -- there is always one to look at
 		},
 		scene = {

@@ -144,6 +144,7 @@ end
 function J.SourceClick(s, letter, id, name, named)
 	local tip, open = J.SourcePage(s)
 	if tip then return tip, open end
+	if s.kind == "C" and (s.skill or 0) > 0 and Journal.OpenRecipe then return "Click to open its recipe in Professions.", function () Journal.OpenRecipe(s.skill, s.spell) end end
 	local place = s.zones and s.zones[1]
 	if place and hasMap(place.zone) then return "Click to see " .. (named and name or "it") .. " on Exploration.", function () openSpots(letter, id, place.zone, { s.index }, name) end end
 	if s.kind == "A" then return "Click to open the achievement.", function () openAchievement(s.achievement) end end
@@ -382,6 +383,25 @@ function J.GroupSources(list, letter, id, live)
 	end
 	for _, l in ipairs(loose) do table.insert(groups, l) end
 	return groups
+end
+
+-- Every source of an item as a section of a panel (J.CreatePanelRows), as the Compendium lists them. state: a table of the page's, kept between draws; none: what to say of an item without a source; redraw: draws the panel again once the answer is in.
+function J.SourceSection(d, letter, id, title, state, redraw, none)
+	if not d.Fold("sources", title) then return end
+	state.near = state.near or {}
+	local list = state.near[letter .. id]
+	if list == nil then
+		state.near[letter .. id] = false -- asked
+		local now = true
+		J.LoadSourcesNear(letter, id, function (got)
+			state.near[letter .. id] = got or {}
+			if not now then redraw() end
+		end)
+		now = false
+		list = state.near[letter .. id]
+	end
+	if not list then d.Note("Loading...") return end
+	if d.Sources(J.GroupSources(list, letter, id), state) == 0 then d.Note(none or "Nothing on this server gives it: no creature, vendor, quest, achievement, or recipe.") end
 end
 
 -- A lone group stands open until it is closed. A container opens into its own sources, which are asked for at the first click: the rows alone when they are of one kind, else a group for each kind.

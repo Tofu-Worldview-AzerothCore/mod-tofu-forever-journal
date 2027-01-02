@@ -444,7 +444,11 @@ wardrobe	shirt-other	14617	Sawbones Shirt
 wardrobe	shirt-other	16059	Common Brown Shirt
 wardrobe	shirt-other	16060	Common White Shirt
 wardrobe	shirt-other	18231	Sleeveless T-Shirt
-wardrobe	shirt-other	23345	Scout's Shirt
+wardrobe	shirt-start	23345	Scout's Shirt
+wardrobe	shirt-start	6130	Trapper's Shirt
+wardrobe	shirt-start	20897	Lookout's Tunic
+wardrobe	shirt-start	20901	Warder's Shirt
+wardrobe	shirt-start	24143	Initiate's Shirt
 wardrobe	shirt-other	42360	Ebon Filigreed Doublet
 wardrobe	shirt-other	42361	Cerulean Filigreed Doublet
 wardrobe	shirt-other	42363	Golden Filigreed Doublet
@@ -463,6 +467,8 @@ wardrobe	shirt-other	42378	Red Martial Shirt
 wardrobe	shirt-other	44693	Wound Dressing
 wardrobe	shirt-other	44694	Antiseptic-Soaked Dressing
 wardrobe	shirt-other	45037	Epic Purple Shirt
+wardrobe	shirt-other	3148	Work Shirt
+wardrobe	shirt-other	49278	Goblin Rocket Pack
 wardrobe	tabard-city	45574	Stormwind Tabard
 wardrobe	tabard-city	45577	Ironforge Tabard
 wardrobe	tabard-city	45578	Gnomeregan Tabard
@@ -473,6 +479,7 @@ wardrobe	tabard-city	45582	Sen'jin Tabard
 wardrobe	tabard-city	45583	Undercity Tabard
 wardrobe	tabard-city	45584	Thunder Bluff Tabard
 wardrobe	tabard-city	45585	Silvermoon City Tabard
+wardrobe	tabard-city	11364	Tabard of Stormwind
 wardrobe	tabard-faction	22999	Tabard of the Argent Dawn
 wardrobe	tabard-faction	23999	Honor Hold Tabard
 wardrobe	tabard-faction	24004	Thrallmar Tabard
@@ -512,6 +519,7 @@ wardrobe	tabard-pvp	45983	Furious Gladiator's Tabard
 wardrobe	tabard-pvp	49052	Tabard of Conquest
 wardrobe	tabard-pvp	49054	Tabard of Conquest
 wardrobe	tabard-pvp	51534	Wrathful Gladiator's Tabard
+wardrobe	tabard-pvp	49086	Relentless Gladiator's Tabard
 wardrobe	tabard-event	5976	Guild Tabard
 wardrobe	tabard-event	23192	Tabard of the Scarlet Crusade
 wardrobe	tabard-event	23705	Tabard of Flame
@@ -533,20 +541,15 @@ wardrobe	tabard-event	43300	Loremaster's Colors
 wardrobe	tabard-event	43348	Tabard of the Explorer
 wardrobe	tabard-event	43349	Tabard of Brute Force
 wardrobe	tabard-event	28788	Tabard of the Protector
+wardrobe	tabard-event	36941	Competitor's Tabard
+wardrobe	tabard-event	19160	Contest Winner's Tabard
 wardrobe	hat	44647	Violet Hat
 wardrobe	hat	44648	Purple Turban
 wardrobe	hat	45998	Battered Jungle Hat
 wardrobe	hat	46349	Chef's Hat
 wardrobe	hat	34827	Noble's Monocle
 wardrobe	hat	38163	Soul-Trader's Head Wrap
-wardrobe	hat	10008	White Bandit Mask
 wardrobe	hat	7997	Red Defias Mask
-wardrobe	hat	4393	Craftsman's Monocle
-wardrobe	hat	25680	Stylin' Purple Hat
-wardrobe	hat	25681	Stylin' Adventure Hat
-wardrobe	hat	25682	Stylin' Jungle Hat
-wardrobe	hat	25683	Stylin' Crimson Hat
-wardrobe	hat	10030	Admiral's Hat
 wardrobe	hat	23909	Blood Elf Bandit Mask
 wardrobe	hat	20408	Twilight Cultist Cowl
 wardrobe	hat	38276	Haliscan Brimmed Hat
@@ -605,15 +608,16 @@ wardrobe	dress	44692	Dalaran Nurse's Gown
 wardrobe	dress	34716	Silver Cufflinks
 wardrobe	dress	34718	Black Leather Shoes
 wardrobe	dress	38089	Ruby Shades
-wardrobe	dress	38090	Sapphire Pinky Ring
-wardrobe	dress	38091	Gold Eternium Band
+wardrobe	jewelry	38090	Sapphire Pinky Ring
+wardrobe	jewelry	38091	Gold Eternium Band
 wardrobe	dress	38160	Soul-Trader's Bindings
 wardrobe	dress	38161	Soul-Trader's Gloves
 wardrobe	dress	38162	Soul-Trader's Boots
 wardrobe	dress	38285	Soul-Trader's Waistband
 wardrobe	dress	38286	Soul-Trader's Pauldrons
 wardrobe	dress	34828	Antique Silver Cufflinks
-wardrobe	dress	34826	Gold Wedding Band
+wardrobe	jewelry	34826	Gold Wedding Band
+wardrobe	jewelry	9333	Tarnished Silver Necklace
 wardrobe	dress	10040	White Wedding Dress
 wardrobe	dress	10053	Simple Black Dress
 wardrobe	dress	6834	Black Tuxedo
@@ -627,37 +631,43 @@ wardrobe	dress	38278	Haliscan Pantaloons
 wardrobe	dress	53097	Gnomeregan Drape
 wardrobe	dress	54617	Darkspear Shroud
 wardrobe	dress	22743	Bloodsail Sash
-wardrobe	held	22206	Bouquet of Red Roses
-wardrobe	held	44731	Bouquet of Ebon Roses
-wardrobe	held	45073	Spring Flowers
-wardrobe	held	46861	Bouquet of Orange Marigolds
-wardrobe	held	49715	Forever-Lovely Rose
-wardrobe	held	2562	Bouquet of Scarlet Begonias
-wardrobe	held	3419	Red Rose
-wardrobe	held	3420	Black Rose
-wardrobe	held	3421	Simple Wildflowers
-wardrobe	held	3422	Beautiful Wildflowers
-wardrobe	held	3423	Bouquet of White Roses
-wardrobe	held	3424	Bouquet of Black Roses
-wardrobe	held	19295	Darkmoon Flower
-wardrobe	held	33012	Terokkar Lilac
-wardrobe	held	33014	Fine Poking Stick
-wardrobe	held	43327	Stratholme Lily
-wardrobe	held	44678	Wine Glass
-wardrobe	held	44679	Red Wine Glass
-wardrobe	held	8624	Red Sparkler
-wardrobe	held	8625	White Sparkler
-wardrobe	held	8626	Blue Sparkler
-wardrobe	held	34829	Ornate Drinking Stein
-wardrobe	held	37892	Green Brewfest Stein
-wardrobe	held	45861	Diamond-tipped Cane
-wardrobe	held	13371	Father Flame
-wardrobe	held	3360	Stitches' Femur
+wardrobe	held-flower	22206	Bouquet of Red Roses
+wardrobe	held-flower	44731	Bouquet of Ebon Roses
+wardrobe	held-flower	45073	Spring Flowers
+wardrobe	held-flower	46861	Bouquet of Orange Marigolds
+wardrobe	held-flower	49715	Forever-Lovely Rose
+wardrobe	held-flower	2562	Bouquet of Scarlet Begonias
+wardrobe	held-flower	3419	Red Rose
+wardrobe	held-flower	3420	Black Rose
+wardrobe	held-flower	3421	Simple Wildflowers
+wardrobe	held-flower	3422	Beautiful Wildflowers
+wardrobe	held-flower	3423	Bouquet of White Roses
+wardrobe	held-flower	3424	Bouquet of Black Roses
+wardrobe	held-flower	19295	Darkmoon Flower
+wardrobe	held-flower	33012	Terokkar Lilac
+wardrobe	held-prop	33014	Fine Poking Stick
+wardrobe	held-flower	43327	Stratholme Lily
+wardrobe	held-drink	44678	Wine Glass
+wardrobe	held-drink	44679	Red Wine Glass
+wardrobe	held-light	8624	Red Sparkler
+wardrobe	held-light	8625	White Sparkler
+wardrobe	held-light	8626	Blue Sparkler
+wardrobe	held-drink	34829	Ornate Drinking Stein
+wardrobe	held-drink	37892	Green Brewfest Stein
+wardrobe	held-drink	32912	Yellow Brewfest Stein
+wardrobe	held-drink	33016	Blue Brewfest Stein
+wardrobe	held-prop	45861	Diamond-tipped Cane
+wardrobe	held-light	13371	Father Flame
+wardrobe	held-light	2410	Smoky Torch
+wardrobe	held-light	3675	Extinguished Torch
+wardrobe	held-light	6653	Torch of the Dormant Flame
+wardrobe	held-light	6654	Torch of the Eternal Flame
+wardrobe	held-light	44915	Elune's Candle
+wardrobe	held-prop	3360	Stitches' Femur
+wardrobe	held-prop	37708	Stick
 wardrobe	holiday	34683	Sandals of Summer
 wardrobe	holiday	34685	Vestment of Summer
 wardrobe	holiday	44800	Spring Robes
-wardrobe	holiday	49126	The Horseman's Horrific Helm
-wardrobe	holiday	54806	Frostscythe of Lord Ahune
 wardrobe	holiday	21154	Festival Dress
 wardrobe	holiday	21157	Festive Green Dress
 wardrobe	holiday	21538	Festive Pink Dress
@@ -699,6 +709,43 @@ wardrobe	holiday	33292	Hallowed Helm
 wardrobe	holiday	44802	Egg Basket
 wardrobe	holiday	45067	Egg Basket
 wardrobe	holiday	7809	Easter Dress
+wardrobe	held-tool	2901	Mining Pick
+wardrobe	held-tool	5956	Blacksmith Hammer
+wardrobe	held-tool	7005	Skinning Knife
+wardrobe	held-tool	6219	Arclight Spanner
+wardrobe	held-tool	4616	Ryedol's Lucky Pick
+wardrobe	held-fish	6292	10 Pound Mud Snapper
+wardrobe	held-fish	6294	12 Pound Mud Snapper
+wardrobe	held-fish	6295	15 Pound Mud Snapper
+wardrobe	held-fish	6309	17 Pound Catfish
+wardrobe	held-fish	6310	19 Pound Catfish
+wardrobe	held-fish	6311	22 Pound Catfish
+wardrobe	held-fish	6363	26 Pound Catfish
+wardrobe	held-fish	6364	32 Pound Catfish
+wardrobe	held-fish	13882	42 Pound Redgill
+wardrobe	held-fish	13883	45 Pound Redgill
+wardrobe	held-fish	13884	49 Pound Redgill
+wardrobe	held-fish	13885	34 Pound Redgill
+wardrobe	held-fish	13886	37 Pound Redgill
+wardrobe	held-fish	13887	52 Pound Redgill
+wardrobe	held-fish	13901	15 Pound Salmon
+wardrobe	held-fish	13902	18 Pound Salmon
+wardrobe	held-fish	13903	22 Pound Salmon
+wardrobe	held-fish	13904	25 Pound Salmon
+wardrobe	held-fish	13905	29 Pound Salmon
+wardrobe	held-fish	13906	32 Pound Salmon
+wardrobe	held-fish	13914	70 Pound Mightfish
+wardrobe	held-fish	13915	85 Pound Mightfish
+wardrobe	held-fish	13916	92 Pound Mightfish
+wardrobe	held-fish	13917	103 Pound Mightfish
+wardrobe	held-fish	27516	Enormous Barbed Gill Trout
+wardrobe	held-fish	34484	Old Ironjaw
+wardrobe	held-fish	34486	Old Crafty
+wardrobe	held-fish	6360	Steelscale Crushfish
+wardrobe	held-fish	19808	Rockhide Strongfish
+wardrobe	held-fish	44703	Dark Herring
+wardrobe	held-fish	27515	Huge Spotted Feltail
+wardrobe	held-fish	16967	Feralas Ahi
 treasures	held	6292	10 Pound Mud Snapper
 treasures	held	6294	12 Pound Mud Snapper
 treasures	held	6295	15 Pound Mud Snapper
@@ -726,6 +773,8 @@ treasures	held	13917	103 Pound Mightfish
 treasures	held	27516	Enormous Barbed Gill Trout
 treasures	held	34484	Old Ironjaw
 treasures	held	34486	Old Crafty
+treasures	held	27515	Huge Spotted Feltail
+treasures	held	16967	Feralas Ahi
 treasures	big	13876	40 Pound Grouper
 treasures	big	13877	47 Pound Grouper
 treasures	big	13878	53 Pound Grouper

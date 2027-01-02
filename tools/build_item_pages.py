@@ -3,7 +3,7 @@
 
     python3 tools/build_item_pages.py --items <item_template.sql of the core's data/sql/base/db_world> [--report]
 
-The list is tools/item_pages.tsv, edited by hand: page, category (a key of addon/Journal/CollectionTypes.lua), item, name. An item is on one page only. To add, move, or drop an item, change its line, run this tool, and when it is a toy or a consumable run tools/build_collection_categories.py too, which files those two pages.
+The list is tools/item_pages.tsv, edited by hand: page, category (a key of addon/Journal/CollectionTypes.lua), item, name. An item is on one page only, except a fish that can be held: it is on Treasures and again on Wardrobe (category held-fish), with one trophy slot for both (Chris, 2027-01-01). Wardrobe is for what is worn or held for its look: every shirt and tabard by its equipment slot, and otherwise nothing that is real gear. To add, move, or drop an item, change its line, run this tool, and when it is a toy or a consumable run tools/build_collection_categories.py too, which files those two pages.
 
 Writes data/sql/db-world/updates/mod_forever_journal_tofu_collections_2026_12_26_01.sql:
   mod_forever_journal_tofu_collections_curiosity    Curiosities (page U), Treasures (F), and Wardrobe (A), with their categories
@@ -42,11 +42,12 @@ def main():
     items = base.read_items(a.items)
     listed = base.read_pages()
 
-    seen = set()
+    seen = {}
     for r in listed:
         i = r["item"]
-        assert i not in seen, "%d %s is listed twice" % (i, r["name"])
-        seen.add(i)
+        if i in seen:
+            assert sorted((seen[i]["page"], r["page"])) == ["treasures", "wardrobe"] and "held-fish" in (seen[i]["category"], r["category"]), "%d %s is listed twice" % (i, r["name"])
+        seen[i] = r
         assert r["page"] in LETTERS or r["page"] in ("toys", "consumables"), r
         if i >= CUSTOM:
             continue
@@ -74,8 +75,8 @@ def main():
            "-- Check (SQL, acore_world): SELECT (SELECT COUNT(*) FROM mod_forever_journal_toy), (SELECT COUNT(*) FROM mod_forever_journal_tofu_collections_consumable);  -- %d, %d" % (count["toys"], count["consumables"]),
            "", "DROP TABLE IF EXISTS `mod_forever_journal_tofu_collections_curiosity`;",
            "CREATE TABLE `mod_forever_journal_tofu_collections_curiosity` (", "  `ItemID` INT UNSIGNED NOT NULL,",
-           "  `Page` CHAR(1) NOT NULL COMMENT 'U Curiosities, F Treasures, A Wardrobe; the item is on no other page',",
-           "  `Category` VARCHAR(20) NOT NULL COMMENT 'a key of addon/Journal/CollectionTypes.lua',", "  `Comment` VARCHAR(100) NOT NULL,", "  PRIMARY KEY (`ItemID`)",
+           "  `Page` CHAR(1) NOT NULL COMMENT 'U Curiosities, F Treasures, A Wardrobe; only a fish that can be held is on two',",
+           "  `Category` VARCHAR(20) NOT NULL COMMENT 'a key of addon/Journal/CollectionTypes.lua',", "  `Comment` VARCHAR(100) NOT NULL,", "  PRIMARY KEY (`ItemID`, `Page`)",
            ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='mod-forever-journal (Tofu): the items of Curiosities, Treasures, and Wardrobe';", "",
            "INSERT INTO `mod_forever_journal_tofu_collections_curiosity` (`ItemID`, `Page`, `Category`, `Comment`) VALUES",
            ",\n".join("(%d, '%s', '%s', '%s')" % (r["item"], LETTERS[r["page"]], r["category"], quote(r["name"])) for r in listed if r["page"] in LETTERS) + ";", "",

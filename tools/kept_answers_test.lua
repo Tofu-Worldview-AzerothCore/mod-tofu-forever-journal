@@ -37,6 +37,12 @@ end
 
 -- pages without questions of their own, or with ones that are about this moment
 local LIVE = { lfd = true, spells = true, talents = true, guild = true, group = true, who = true, trygear = true, stats = true, services = true, server = true, patches = true, directory = true, charpet = true, companions = true, currencies = true, report = true, dungeons = true, emblems = true }
+-- How many texts a page draws of its own. The Wardrobe's sources are asked for when an item is shown, as the Compendium's are, so they are not counted.
+local function own(t, key)
+	local texts = t.texts()
+	if key == "appearance" then for i, s in ipairs(texts) do if s == "Sources" then return i end end end
+	return #texts
+end
 local seen, pages = {}, {}
 -- "Loading..." alone is a part of a page (a model, where something comes from).
 local function waits(t) for _, text in ipairs(t.texts()) do if text:find("^Loading %a") or text:find("couldn't be") then return text end end return nil end
@@ -52,7 +58,7 @@ function CHECK(t)
 				-- The stand-in has no answer for some pages.
 				if not waits(t) and #t.texts() > 2 then
 					table.insert(pages, key)
-					seen[key] = #t.texts()
+					seen[key] = own(t, key)
 				end
 			end
 		end end
@@ -75,7 +81,7 @@ function CHECK(t)
 			J.OpenSection(key, true)
 			t.tick(0.2)
 			local w = waits(t)
-			if w or #t.texts() < seen[key] * 0.8 then table.insert(bad, key .. " (" .. tostring(w) .. ", " .. #t.texts() .. " texts of " .. seen[key] .. ")") end
+			if w or own(t, key) < seen[key] * 0.8 then table.insert(bad, key .. " (" .. tostring(w) .. ", " .. own(t, key) .. " texts of " .. seen[key] .. ")") end
 			HOLD = false t.tick(1)
 		end
 		assert(#bad == 0, "not drawn: " .. table.concat(bad, "; "))

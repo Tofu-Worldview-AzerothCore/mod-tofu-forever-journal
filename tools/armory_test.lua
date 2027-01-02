@@ -26,7 +26,7 @@ local CARDS = {
 	"C,5,F,1,0,0,0,1,0,1,Quests,Benediction and Anathema,1,0,1,0,1,0,4,128,18608",
 	"C,6,F,3,0,0,0,1,0,1,Classic Dungeons,Smite's Mighty Hammer,1,0,1,0,1,0,3,8,7230",
 	"C,7,B,22,2,0,15,1,0,1,Argent Crusade Tribute Chest,A Horde Sword,1,0,1,0,1,0,4,2,48693",
-	"C,8,H,1,0,0,13,1,0,1,Weapons,Bloodied Arcanite Reaper,1,0,1,0,1,0,7,4,42943",
+	"C,8,H,1,0,0,13,1,0,1,PvE Weapons,Bloodied Arcanite Reaper,1,0,1,0,1,0,7,4,42943",
 	"C,9,R,1,0,64,0,3,0,1,Tier 1,The Earthfury,3,0,3,0,3,0,4,1,16842",
 	"C,10,R,1,0,1,0,3,0,1,Tier 1,Might of the Other,3,0,3,0,3,0,4,1,16866",
 }
@@ -35,13 +35,16 @@ local CRAFTED = { "Arcanoweave Vestments", "Battlecast Garb", "Imbued Netherweav
 for _, name in ipairs(CRAFTED) do table.insert(CARDS, "C," .. #CARDS + 1 .. ",C,20,0,0,0,3,0,1,Burning Crusade: Cloth," .. name .. ",3,0,3,0,3,0,4,1,16866") end
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",S,11,0,8,0,1,0,1,Ruins of Ahn'Qiraj,Dagger of Veiled Shadows,1,0,1,0,1,0,4,16,21404")
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",S,11,0,1,0,1,0,1,Ruins of Ahn'Qiraj,Sickle of Unyielding Strength,1,0,1,0,1,0,4,4,21392")
-table.insert(CARDS, "C," .. #CARDS + 1 .. ",H,2,0,0,13,1,0,1,Shoulders and Chests,Polished Spaulders of Valor,1,0,1,0,1,0,7,4096,42949")
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",H,2,0,0,13,1,0,1,PvE: Plate,Polished Spaulders of Valor,1,0,1,0,1,0,7,4096,42949")
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",C,21,0,0,0,3,0,1,Burning Crusade: Leather,Fel Skin,3,0,3,0,3,0,4,1,16866")
 -- What nothing gives (the last field) and jewelry.
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",W,6,0,0,8,1,0,1,Brutal (S4),Brutal Gladiator's Greatsword,1,0,1,0,1,0,4,2,35015,0,8,0")
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",W,6,0,0,8,1,0,1,Brutal (S4),Brutal Gladiator's Blade of Alacrity,1,0,1,0,1,0,4,2,37739,0,8,1")
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",J,10,0,0,0,2,0,1,Zul'Gurub,Zanzil's Concentration,2,0,2,0,2,0,3,1,19893,0,4,0")
 table.insert(CARDS, "C," .. #CARDS + 1 .. ",P,70,0,1,8,5,0,1,Chancellor's (never released),Chancellor's Plate,5,0,5,0,5,0,4,1,32165,0,8,1")
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",H,2,0,0,13,1,0,1,PvE: Jewelry,Dread Pirate Ring,1,0,1,0,1,0,7,4096,50255")
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",E,23,0,0,16,1,0,1,Icecrown Citadel,A Last Boss's Band,1,0,1,0,1,0,4,4096,50255")
+table.insert(CARDS, "C," .. #CARDS + 1 .. ",N,2,0,0,0,1,0,1,Rings,A Gladiator's Band,1,0,1,0,1,0,4,4096,50255")
 local OLD = {}
 for i, row in ipairs(CARDS) do OLD[i] = row:match("^" .. ("[^,]*,"):rep(17) .. "[^,]*") end
 -- N,E,card,item,date: the piece of a card put in last
@@ -138,7 +141,7 @@ function CHECK(t)
 		assert(stand("Battlegear of Might"), "back to the first class")
 		view("Arsenal")
 		assert(row("L") and row("B") and row("F") and row("S") and row("H") and not row("R") and not row("C"), "the groups of Arsenal")
-		pick("H") assert(row("H:Weapons") and not row("H:Shoulders and Chests"), "heirlooms that are held")
+		pick("H") assert(row("H:PvE Weapons") and not row("H:PvE"), "heirlooms that are held")
 		pick("B") assert(row("B:Molten Core"), "the group didn't open")
 		pick("B:Molten Core")
 		assert(card("Perdition's Blade") and rooms() == 0, "the weapons, or none is picked by itself")
@@ -269,19 +272,29 @@ function CHECK(t)
 		assert(page().picked.name == "Sickle of Unyielding Strength", "the character's class first")
 		view("Armory")
 		assert(row("R") and stand("Battlegear of Might") and not row("S"), "Armory as it was left")
-		pick("H") assert(row("H:Shoulders and Chests") and not row("H:Weapons"), "heirlooms that are worn")
-		pick("H:Shoulders and Chests") assert(card("Polished Spaulders of Valor"), "the shoulders")
+		pick("H") assert(row("H:PvE") and not row("H:PvE Weapons"), "heirlooms that are worn")
+		pick("H:PvE") assert(room("Plate") and room("Jewelry") and stand("Polished Spaulders of Valor"), "the rooms of heirlooms")
+		click(room("Jewelry")) tick(1)
+		assert(stand("Dread Pirate Ring"), "the room of jewelry")
+		click(room("Plate")) tick(1)
 		view("Arsenal")
 		assert(card("Sickle of Unyielding Strength"), "Arsenal as it was left")
 		Journal.Back() tick(1)
-		assert(row("R") and card("Polished Spaulders of Valor") and textShown("^Polished Spaulders of Valor$"), "Back doesn't go to the view before")
+		assert(row("R") and rack("Polished Spaulders of Valor"), "Back doesn't go to the view before")
 		page().search:SetText("sickle") tick(1)
 		assert(card("Sickle of Unyielding Strength"), "a search from Armory doesn't find a weapon")
 		page().search:SetText("") tick(1)
-		Journal.OpenGear("H", "Weapons") tick(1)
+		Journal.OpenGear("H", "PvE Weapons") tick(1)
 		assert(card("Bloodied Arcanite Reaper"), "a link to the held heirlooms")
 		J.Fire("START_OVER") J.OpenSection("mounts", true) tick(1) J.OpenSection("gear", true) tick(1)
 		assert(row("R") and not row("B"), "it doesn't start over on Armory")
+	end)
+	t.step("the jewelry of final bosses and of PvP", function ()
+		Journal.OpenGear("E", "Icecrown Citadel") tick(1)
+		assert(row("E:Icecrown Citadel") and card("A Last Boss's Band"), "the final bosses' jewelry")
+		Journal.OpenGear("P") tick(1)
+		assert(row("P:Jewelry") and not row("N"), "PvP jewelry stands under PvP")
+		pick("P:Jewelry") assert(card("A Gladiator's Band"), "the card of PvP jewelry")
 	end)
 	t.step("what nothing gives, and jewelry", function ()
 		Journal.OpenGear("W", "Brutal (S4)") tick(1)

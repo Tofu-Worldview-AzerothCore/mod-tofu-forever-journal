@@ -50,8 +50,9 @@ local rows, moved = 0, {}
 for line in io.lines(dir .. "/../../data/sql/db-world/updates/mod_forever_journal_tofu_collections_2026_12_26_01.sql") do
 	local item, letter, key = line:match("^%((%d+), '([UFA])', '([%w%-]+)', '")
 	if item then
-		check("item " .. item .. " is on two pages", not moved[item])
-		moved[item] = true
+		-- A fish that can be held is on Treasures and on Wardrobe, with one slot (Chris, 2027-01-01).
+		check("item " .. item .. " is on two pages", not moved[item] or moved[item] == "F" and letter == "A" and key == "held-fish" or moved[item] == "A" and letter == "F")
+		moved[item] = letter
 		check(letters[letter] .. ": item " .. item .. " is filed under " .. key .. ", which is not a category of the page", keys[letters[letter]][key] == "leaf")
 		used[letters[letter]][key] = true
 	end
