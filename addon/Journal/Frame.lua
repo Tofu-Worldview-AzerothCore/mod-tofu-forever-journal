@@ -790,6 +790,12 @@ end
 
 -- The Work in Progress notice of a sub-tab (J.TOFU_TABS) or a whole top tab (J.TOP_TABS) with a notice text: over the page each time a sub-tab opens, until Okay. NOTICE_CLOSED fires after Okay, for what draws above the window and hides while J.NoticeShown().
 local notice
+-- A page that errors says so in chat: a pcall that dropped it would leave a half drawn page and no word of why.
+local function run(s, fn)
+	local ok, err = pcall(fn, s.panel)
+	if not ok then J.Print("the " .. s.name .. " tab failed: " .. tostring(err)) end
+end
+
 local function showNotice(s)
 	local own = J.TOFU_TABS[s.key]
 	local text = own and own.notice
@@ -825,7 +831,7 @@ local function showSection()
 	end
 	if shownSection and shownSection ~= s then
 		shownSection.panel:Hide()
-		if shownSection.onHide then pcall(shownSection.onHide, shownSection.panel) end
+		if shownSection.onHide then run(shownSection, shownSection.onHide) end
 	end
 	-- Before the page is built and shown, so that it already knows it is covered.
 	if shownSection ~= s then showNotice(s) end
@@ -847,7 +853,7 @@ local function showSection()
 			end
 			shownSection = s
 			s.panel:Show()
-			if s.onShow and not was then s.onShow(s.panel) end
+			if s.onShow and not was then run(s, s.onShow) end
 		end, function ()
 			if shownSection == s and s.panel:IsVisible() then open(true) end
 		end, second)
@@ -881,7 +887,7 @@ function J.OpenSection(key, fromTab)
 	if not s or not s.listed then return false end
 	-- Clicking the tab that's already shown runs its onShow again (the Appearances tab reopens
 	-- the transmog window that way).
-	if fromTab and frame:IsShown() and shownSection == s and s.onShow then pcall(s.onShow, s.panel) end
+	if fromTab and frame:IsShown() and shownSection == s and s.onShow then run(s, s.onShow) end
 	local changes = { section = key }
 	if finder then changes.page = "finder" elseif key == "dungeons" and fromTab then changes.page = "home" end
 	if not frame:IsShown() then
@@ -951,7 +957,7 @@ frame:SetScript("OnShow", function ()
 end)
 frame:SetScript("OnHide", function ()
 	PlaySound("igCharacterInfoClose")
-	if shownSection and shownSection.onHide then pcall(shownSection.onHide, shownSection.panel) end
+	if shownSection and shownSection.onHide then run(shownSection, shownSection.onHide) end
 	if shownSection then shownSection.panel:Hide() end
 	shownSection = nil
 	-- Closed, not hidden with the whole interface by Alt-Z: the pages start over (CoreReset.lua).

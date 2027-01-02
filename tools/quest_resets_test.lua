@@ -177,6 +177,7 @@ function CHECK(t)
 		SERVER.sets = { "S,500,7791,7792,7793" }
 		again()
 		local done0, total0 = before:match("(%d+)/(%d+)")
+		done0, total0 = tonumber(done0), tonumber(total0)
 		assert(rowOf("set500") and not rowOf(7791) and count(40) == done0 .. "/" .. total0 + 1, "one line, one count: " .. count(40))
 		local e = rowOf("set500").entry
 		assert(#e.members == 3 and e.name == "Guard Thomas's rotation" and e.q.id == 7791 and not e.done and open("set500") and rowOf("set500").tags.used == 2, "what it shows")

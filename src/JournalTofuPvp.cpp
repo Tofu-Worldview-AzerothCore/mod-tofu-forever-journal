@@ -26,7 +26,7 @@
  *       P,<guid>,<level>,<class>,<kills>,<honor>,<own rank>,<viewer 0/1>,<name>,<team A|H>,<race>,<gender>  a character of the account in the view
  *
  *       The K row ends with both factions: <Horde rank>,<Horde kills>,<Alliance rank>,<Alliance kills>,<ranked team A|H> (the view's; on E the player's own)
- *   PVPS:<req>:<grant 0/1>:<auto 0/1/-> -> PVPSR:<req>:<granted>:<held rank>:<auto 0/1>, PVPSE: Sync (the own team's rank titles) and the Auto-sync setting
+ *   PVPS:<req>:<grant 0/1>:<auto 0/1/-> -> PVPSR:<req>:<granted>:<held rank>:<auto 0/1>:<honor achievements granted>:<held back>:<GM mode 0/1>, PVPSE: Sync (the own team's rank titles) and the Auto-sync setting
  *
  *   PVPA, PVPB, PVPC, PVPM, PVPU, PVPY: achievement boxes, Bounties, completion, marks, each sub-tab's Auto-sync, and the tab Syncs (JournalTofuPvpProgress.cpp).
  *   PVPL: Cities: the enemy city leaders, killed or not (JournalTofuPvpBosses.cpp).

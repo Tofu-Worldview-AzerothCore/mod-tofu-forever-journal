@@ -4815,6 +4815,16 @@ step("Forward: the way back again, a new way that drops it, mouse button 5, and 
 	wipe(steps) wipe(ahead)
 end)
 
+step("a page that errors says so in chat", function ()
+	J.AddSection({ key = "smokeboom", name = "Boom", build = function () end, onShow = function () error("smoke boom") end })
+	local before = #chatLines
+	J.OpenSection("smokeboom", true) tick(1)
+	local said = false
+	for i = before + 1, #chatLines do said = said or (chatLines[i]:find("the Boom tab failed") and chatLines[i]:find("smoke boom")) ~= nil end
+	assert(said, "a tab error was swallowed")
+	J.OpenSection("dungeons", true) tick(1)
+end)
+
 step("slash commands", function ()
 	SlashCmdList.JOURNAL("help")
 	SlashCmdList.JOURNAL("minimap")

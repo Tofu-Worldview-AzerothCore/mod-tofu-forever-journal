@@ -84,6 +84,7 @@ local function load()
 	if J.Has(J.HELLO_COLLECTIONS) then
 		J.Fire("COMPANIONS")
 		J.RefreshToys()
+		J.RefreshTrophies()
 		-- Spread catalog requests across the transport's token refill window.
 		for i, kind in ipairs({ "mounts", "pets", "toys", "curiosities", "fish" }) do
 			local k = kind

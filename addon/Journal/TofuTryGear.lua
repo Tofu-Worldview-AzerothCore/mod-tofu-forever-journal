@@ -1243,8 +1243,7 @@ local function createCard(content)
 			note:SetText(said)
 			note:ClearAllPoints()
 			note:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -y)
-			note:SetPoint("RIGHT", card, "RIGHT", -12, 0)
-			y = y + math.max(12, note:GetStringHeight() or 12) + 8
+			y = y + math.max(12, J.TextHeight(note, width - 24)) + 8
 			equip:ClearAllPoints()
 			equip:SetPoint("TOP", card, "TOP", 0, -y)
 			J.SetEnabled(equip, not busy and not InCombatLockdown())

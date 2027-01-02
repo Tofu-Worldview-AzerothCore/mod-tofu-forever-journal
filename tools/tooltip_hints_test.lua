@@ -3,6 +3,7 @@ local handlers, requests, delayed = {}, {}, {}
 local have, completed, criterionDone = false, false, false
 local capability = true
 local itemId = 900
+local trophies = 0
 Journal = {
  HELLO_HINTS = 512, HELLO_COLLECTIONS = 16, serverReady = true,
  KINDS = { mounts = { noun = "mount" }, pets = { noun = "pet" }, toys = { noun = "toy", item = true }, curiosities = { noun = "curiosity", item = true }, fish = { noun = "fishing trophy", item = true } },
@@ -15,6 +16,7 @@ Journal = {
  Usable = function() return true end,
  Fire = function() end,
  RefreshToys = function() end,
+ RefreshTrophies = function() trophies = trophies + 1 end,
  After = function(_, fn) table.insert(delayed, fn) end,
  LoadCatalog = function(kind, done)
   done({list = {{id = kind == "toys" and 900 or kind == "curiosities" and 902 or 123, item = 901}}})
@@ -39,6 +41,7 @@ local function contains(text)
  return table.concat(GameTooltip.lines, "\n"):find(text, 1, true) ~= nil
 end
 handlers.READY()
+assert(trophies == 1, "the trophy slots were never asked for")
 requests.E({rows = {{"U",1422,1206,77,"/love"}, {"U",999,1206,77,"Kill"}, {"I",900,906,77,"Eat / drink"}}})
 for _, fn in ipairs(delayed) do fn() end
 GameTooltip.hooks.OnTooltipSetUnit(GameTooltip)

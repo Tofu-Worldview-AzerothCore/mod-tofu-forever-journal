@@ -53,6 +53,7 @@
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "ItemTemplate.h"
+#include "Log.h"
 #include "ObjectMgr.h"
 #include "Config.h"
 #include "Creature.h"
@@ -141,7 +142,10 @@ namespace Journal
         for (std::string const& row : rows)
         {
             if (row.size() > budget)
-                continue; // never happens with Escape's length cap; a cut row would corrupt the list
+            {
+                LOG_ERROR("module", "mod-forever-journal: a row of {} bytes under {} is over the {} that fit and was left out", row.size(), header, budget);
+                continue; // a cut row would corrupt the list
+            }
             if (!line.empty() && line.size() + 1 + row.size() > budget)
             {
                 Send(player, header + ":" + line);

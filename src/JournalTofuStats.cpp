@@ -1970,6 +1970,26 @@ namespace
                     cast(id);
                 }
                 return false;
+            case 53301: // Explosive Shot: each tick of its aura casts 53352 with the aura's amount (HandlePeriodicDummyAuraTick). The cast can miss and the ticks can't, which on average is the miss chance 53352 is worked out with.
+                if (!healing)
+                    if (SpellInfo const* tick = sSpellMgr->GetSpellInfo(53352))
+                    {
+                        int32 const duration = DurationOf(player, spell);
+                        uint32 const amplitude = spell->Effects[EFFECT_0].Amplitude;
+                        uint32 const ticks = amplitude ? duration / amplitude + (spell->HasAttribute(SPELL_ATTR5_EXTRA_INITIAL_PERIOD) ? 1 : 0) : 0;
+                        int32 const amount = int32(AverageValue(player, spell, EFFECT_0, nullptr, work.roll));
+                        Work each;
+                        each.roll = work.roll;
+                        Evaluate(player, tick, t, false, each, depth + 1, &amount);
+                        work.overTime += each.direct * ticks;
+                        work.paperOverTime += each.paperDirect * ticks;
+                        work.miss = each.miss;
+                        work.crit = each.crit;
+                        work.stopped = each.stopped;
+                        work.rolled = true;
+                        work.duration = std::max<uint32>(work.duration, duration);
+                    }
+                return false;
             case 47897: // Shadowflame
                 if (!healing)
                     cast(spell->Id == 47897 ? 47960 : 61291);

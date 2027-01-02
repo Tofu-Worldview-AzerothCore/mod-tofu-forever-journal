@@ -652,8 +652,8 @@ local function build(panel)
 		end
 		results(byType)
 		pg:WorkCard("battlegrounds", "Battlegrounds to Come", "battlegrounds", {
-			"Team tactics for bots in Alterac Valley, Eye of the Storm, Strand of the Ancients, and Isle of Conquest.",
-		}, "You can play these battlegrounds now, but bots don't work as a team there yet. Their tactics are still being built.")
+			"Team tactics for your own bots in Alterac Valley, Eye of the Storm, Strand of the Ancients, and Isle of Conquest.",
+		}, "The other bots play as a team there. Your own bots don't take team jobs yet.")
 	end
 
 	page = P.Loader(panel, pg, {
