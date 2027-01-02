@@ -62,7 +62,7 @@
       "id": 1638005,
       "kind": "place",
       "title": "The Pools of Vision",
-      "triggers": [{ "talk": 3419 }, { "accept": 1065 }],
+      "triggers": [{ "area": "The Pools of Vision" }, { "talk": 3419 }, { "accept": 1065 }],
       "body": [
         "Beneath the Spirit Rise lies a cave of still pools, a place of visions. Apothecary Zamah of the Royal Apothecary Society makes her home here as a scholar and emissary of the Forsaken.",
         "The tauren welcomed the undead in the hope that their knowledge of disease might help heal the wounded land. The work brewed here is not always gentle, and Zamah has no qualms about poison."

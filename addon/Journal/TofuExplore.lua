@@ -1340,8 +1340,9 @@ local function build(panel)
 		map.lit = nil
 	end
 
-	-- The lore entry about a place, by its area.
+	-- The lore entry about a place, by its area. A place named as its zone is the zone, so no place entry takes it.
 	local function entryOf(place)
+		if place == state.page then return end
 		for _, e in ipairs(state.entries or {}) do
 			for _, a in ipairs(e.areas) do if a == place and e.kind == 1 then return e end end
 		end

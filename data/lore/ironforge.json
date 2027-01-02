@@ -62,7 +62,7 @@
       "id": 1537005,
       "kind": "place",
       "title": "The Forlorn Cavern",
-      "triggers": [{ "talk": 5172 }, { "talk": 5161 }],
+      "triggers": [{ "area": "The Forlorn Cavern" }, { "talk": 5172 }, { "talk": 5161 }],
       "body": [
         "At the back of the mountain a dark pool fills a cavern that most citizens avoid. Grimnur Stonebrand fishes its still waters and teaches others to do the same.",
         "The shadows also suit less welcome trades. Briarthorn instructs warlocks here and tolerates no doubters of the dark arts, and rogues learn their craft in the same gloom, well out of sight of the king's guards."

@@ -53,7 +53,7 @@
       "title": "Mirkfallon Lake",
       "triggers": [{ "area": "Mirkfallon Lake" }, { "accept": 6301 }, { "kill": 5928 }, { "kill": 4015 }],
       "body": [
-        "A high lake north of Sun Rock Retreat, haunted by the pridewing wyverns, their patriarch, and the harpy Sorrow Wing. Basilisks and stray flame spirits roam its shores.",
+        "A high lake north of Sun Rock Retreat, haunted by the pridewing wyverns, their patriarch, and the wyvern Sorrow Wing. Basilisks and stray flame spirits roam its shores.",
         "Life clings hard here. The rare Gaea seed grows near the water's edge and nowhere but these mountains. The wyverns' venom is also prized, and rumor holds that orc assassins gather it."
       ],
       "sources": ["quests 6301, 1134 descriptions"]

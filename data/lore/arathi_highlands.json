@@ -54,7 +54,7 @@
       "triggers": [{ "area": "Northfold Manor" }, { "accept": 681 }, { "kill": 2600 }],
       "body": [
         "A manor in the north-west, now a base of the Syndicate. Its highwaymen, mercenaries, and pathstalkers choke the road by which supplies from Southshore should reach Stromgarde's defenders.",
-        "Worse things happen here than robbery. The traces of demonic summoning cling to the place, and depleted amulets of bloodstone lie about on the ground. A man known as Singer is also found here."
+        "Worse things happen here than robbery. The traces of demonic summoning cling to the place, and depleted amulets of bloodstone lie about on the ground. A woman known as Singer is also found here."
       ],
       "sources": ["quests 671, 681 texts", "creatures 2586, 2587, 2589, 2600"]
     },

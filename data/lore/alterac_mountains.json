@@ -63,7 +63,7 @@
       "title": "Crushridge Hold",
       "triggers": [{ "area": "Crushridge Hold" }, { "kill": 2453 }, { "accept": 500 }],
       "body": [
-        "The ogre mound that the Crushridge clan has dug into the mountainside near the ruined city. Ogres and brutes crowd it, and a hulking fighter named Lo'Grosh stands among them.",
+        "The ogre mound that the Crushridge clan has dug into the mountainside near the ruined city. Ogres and brutes crowd it, and an ogre mage named Lo'Grosh stands among them.",
         "Southshore's marshal takes the mound seriously. If the ogres feel safe up here, he reasons, their next move will be down into the foothills and straight to the town's front door, so he pays for their knucklebones."
       ],
       "sources": ["quests 500, 518"]

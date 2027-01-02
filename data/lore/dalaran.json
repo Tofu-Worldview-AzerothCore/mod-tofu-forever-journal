@@ -18,7 +18,7 @@
       "id": 4395001,
       "kind": "place",
       "title": "The Violet Citadel",
-      "triggers": [{ "talk": 16128 }, { "talk": 30116 }],
+      "triggers": [{ "area": "The Violet Citadel" }, { "talk": 16128 }, { "talk": 30116 }],
       "body": [
         "The great spired tower is the seat of the Kirin Tor. Rhonin receives visitors in its upper hall with Archmages Modera and Aethas Sunreaver near him, and Vereesa Windrunner is often at his side.",
         "From this chamber the fate of the city is weighed, whether the matter is a blue dragon assault, a message from the titan city of Ulduar, or the endless quarrels between the city's guests."
@@ -29,7 +29,7 @@
       "id": 4395002,
       "kind": "place",
       "title": "Runeweaver Square",
-      "triggers": [{ "talk": 30726 }, { "talk": 28776 }, { "talk": 29495 }],
+      "triggers": [{ "area": "Runeweaver Square" }, { "talk": 30726 }, { "talk": 28776 }, { "talk": 29495 }],
       "body": [
         "The park at the very heart of the city is where its streets meet. Archivist Betha, the city historian, offers directions to the lost and asks strangers to respect the laws of Dalaran while they are here.",
         "Shops ring the square: tailors, cloak and tabard sellers, and the toymaker's Wonderworks draw shoppers from both factions, who pass one another with as much courtesy as the law requires."
@@ -40,7 +40,7 @@
       "id": 4395003,
       "kind": "place",
       "title": "Krasus' Landing",
-      "triggers": [{ "talk": 28674 }, { "talk": 28160 }, { "talk": 31238 }],
+      "triggers": [{ "area": "Krasus' Landing" }, { "talk": 28674 }, { "talk": 28160 }, { "talk": 31238 }],
       "body": [
         "A broad platform juts from the edge of the city, and here the gryphons, wind riders, and flying machines come and go. Aludane Whitecloud arranges flights, and Hira Snowdawn teaches riders to brave the cold skies of Northrend.",
         "Archmage Pentarus keeps a flying machine ready for those he sends to Sholazar Basin in search of the hunter Hemet Nesingwary, whose expedition he helped to fund."
@@ -62,7 +62,7 @@
       "id": 4395005,
       "kind": "place",
       "title": "The Silver Enclave",
-      "triggers": [{ "talk": 36669 }, { "talk": 32413 }],
+      "triggers": [{ "area": "The Silver Enclave" }, { "talk": 36669 }, { "talk": 32413 }],
       "body": [
         "The quarter in the southwest is where visitors of the Alliance keep to themselves. It holds an inn, where Isirami Fairwind is the innkeeper, and portals to the great cities of the Alliance and to its battlegrounds.",
         "The Silver Covenant guards it. Its agents trust the elves of the Horde very little, and Arcanist Tybalin warns listeners never to trust a Sunreaver."
@@ -73,7 +73,7 @@
       "id": 4395006,
       "kind": "place",
       "title": "Sunreaver's Sanctuary",
-      "triggers": [{ "talk": 36670 }, { "talk": 31557 }],
+      "triggers": [{ "area": "Sunreaver's Sanctuary" }, { "talk": 36670 }, { "talk": 31557 }],
       "body": [
         "The quarter in the northeast belongs to the Horde. Uda the Beast runs its inn, and portals lead from here to the Horde's capitals and battlegrounds.",
         "The Sunreavers, blood elves who serve the Kirin Tor, are its hosts. Magister Hathorel works from this place and has no more love for the Silver Covenant than they have for him, calling them weaklings when the two race each other to a prize."
@@ -84,7 +84,7 @@
       "id": 4395007,
       "kind": "place",
       "title": "The Magus Commerce Exchange",
-      "triggers": [{ "talk": 28703 }, { "talk": 28693 }, { "talk": 28701 }],
+      "triggers": [{ "area": "Magus Commerce Exchange" }, { "talk": 28703 }, { "talk": 28693 }, { "talk": 28701 }],
       "body": [
         "The trade district of the city gathers the finest teachers of craft in Northrend. Grand masters of alchemy, enchanting, jewelcrafting, inscription, engineering, tailoring, and more work side by side.",
         "Timothy Jones cuts gems, Enchanter Nalthanis binds magic to steel, and Linzy Blackbolt brews. Those who have mastered a craft elsewhere come here to take it one step further."
@@ -95,7 +95,7 @@
       "id": 4395008,
       "kind": "place",
       "title": "The Eventide",
-      "triggers": [{ "talk": 30604 }, { "talk": 28742 }, { "talk": 29527 }],
+      "triggers": [{ "area": "The Eventide" }, { "talk": 30604 }, { "talk": 28742 }, { "talk": 29527 }],
       "body": [
         "A square in the south of the city holds a bank and an enchanted fountain that is popular with anglers. Tellers count coin at their windows while Marcia Chase teaches the finer points of fishing.",
         "People toss coins into the waters and fish some of them out again. Elder Clearwater, an honored fisher, keeps company with those who prefer a quiet cast to the noise of the trade district."
@@ -106,7 +106,7 @@
       "id": 4395009,
       "kind": "place",
       "title": "The Underbelly",
-      "triggers": [{ "talk": 29665 }, { "talk": 29537 }],
+      "triggers": [{ "area": "The Underbelly" }, { "talk": 29665 }, { "talk": 29537 }],
       "body": [
         "Beneath the streets run the sewers, reached by entrances on two sides of the city and by a well that the adventurous use. Here are an arena, a black market, and the Cantrips and Crows tavern.",
         "Locksmiths, dealers in odd reagents, and agents of every cause do business in the damp. When the Sunreavers or the Silver Covenant plot against one another, their trail often leads down here."
@@ -117,7 +117,7 @@
       "id": 4395010,
       "kind": "place",
       "title": "The Violet Hold",
-      "triggers": [{ "talk": 31080 }, { "accept": 13158 }],
+      "triggers": [{ "area": "The Violet Hold" }, { "talk": 31080 }, { "accept": 13158 }],
       "body": [
         "The Kirin Tor keep their most dangerous captives in this fortress of a prison. Warden Alturas has charge of it, and guards stand at its doors.",
         "When the blue dragonflight launched an assault on the city, it was here that it struck. Rhonin sent champions to the warden with a strict order to act with discretion, so that the citizens would not be alarmed."

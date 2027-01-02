@@ -126,7 +126,7 @@
       "title": "Terror Wing Path",
       "triggers": [{ "area": "Terror Wing Path" }, { "kill": 7044 }, { "kill": 10077 }],
       "body": [
-        "Terror Wing Path earns its name. Black drakes wheel overhead, while dragonspawn and wyrmkin march below them, and broodlings snap at passing heels. Ember worgs and venomtip scorpids hunt among the rocks, the great scorpid Deathmaw roams in search of prey, and a malfunctioning reaver stalks about, a machine of war that no longer answers to anyone."
+        "Terror Wing Path earns its name. Black drakes wheel overhead, while dragonspawn and wyrmkin march below them, and broodlings snap at passing heels. Ember worgs and venomtip scorpids hunt among the rocks, the great wolf Deathmaw roams in search of prey, and a malfunctioning reaver stalks about, a machine of war that no longer answers to anyone."
       ],
       "sources": ["quest 4182", "ref/46.md"]
     },
