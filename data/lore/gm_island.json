@@ -278,7 +278,7 @@
       "title": "Collector Vexa",
       "triggers": [
         {
-          "talk": 900141
+          "talk": 900142
         }
       ],
       "body": [
@@ -286,7 +286,7 @@
         "She rides the bench opposite Razzik, which has saved their partnership more than once."
       ],
       "sources": [
-        "npc 900142 service and place, unlocked through Razzik because she has no gossip window",
+        "npc 900142 service and place",
         "Tofu Worldview lore, approved by Chris 2027-01-01"
       ]
     },
